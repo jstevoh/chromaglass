@@ -1,5 +1,6 @@
 import { useState, useCallback, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSets, SETLIST_FILE_EXT, writeSetListFile, starterSet, moveItem, type SetList } from '../lib/setList';
+import { ALBUM_FILE_EXT, ALBUM_FORMAT, type AlbumSheet } from '../lib/albumSheet';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SetAction, SetItemAction } from '../components/desk/deskProps';
 import { downloadText, parseSequenceFile, type UserPreset } from '../lib/userPresets';
@@ -28,11 +29,16 @@ interface SetActionsDeps {
   currentSong: SongRef | null;
   rideKeys: (keyof VisualizerSettings)[];
   settingsRef: RefObject<VisualizerSettings>;
+  clearAlbum?: () => void;
+  loadAlbumText?: (text: string) => { album: AlbumSheet; warnings: string[] };
+  openAlbumPicker?: () => void;
+  saveAlbumFile?: () => void;
 }
 
 export function useSetActions({
   changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
   sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+  clearAlbum, loadAlbumText, openAlbumPicker, saveAlbumFile,
 }: SetActionsDeps) {
   // ── The set's own edits ─────────────────────────────────────────
   const [addingToSet, setAddingToSet] = useState(false);
@@ -41,12 +47,28 @@ export function useSetActions({
   }, [changeSet]);
   /** A file into the set: a whole set list replaces it; a saved look or a sequence is one more item. */
   const importToSet = useCallback(async (file: File): Promise<{ summary: string; warnings: string[] }> => {
+    const text = await file.text();
+    let isAlbum = file.name.endsWith(ALBUM_FILE_EXT);
+    if (!isAlbum) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object' && parsed.format === ALBUM_FORMAT) isAlbum = true;
+      } catch { /* handled below */ }
+    }
+    if (isAlbum && loadAlbumText) {
+      const read = loadAlbumText(text);
+      const n = read.album.tracks.length;
+      return {
+        summary: `The set is now “${read.album.name}”: ${n} track${n === 1 ? '' : 's'}.`,
+        warnings: read.warnings,
+      };
+    }
     const known = (k: string) => k in DEFAULT_SETTINGS;
-    const read = readSetListFile(await file.text(), known);
+    const read = readSetListFile(text, known);
     for (const p of read.presets) userPresets.upsert(p);
     for (const q of read.sequences) sequencer.upsertSequence(q);
     const whole = read.list.items.length > 1 || /setlist/i.test(file.name);
-    if (whole) changeSet(read.list);
+    if (whole) { clearAlbum?.(); changeSet(read.list); }
     else changeSet(prev => ({ ...prev, items: [...prev.items, ...read.list.items] }));
     const n = read.list.items.length;
     return {
@@ -54,16 +76,18 @@ export function useSetActions({
       warnings: read.warnings,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [changeSet]);
+  }, [changeSet, loadAlbumText, clearAlbum]);
   const onSetAction = useCallback((a: SetAction, name?: string) => {
     if (a === 'import') setAddingToSet(true);
+    else if (a === 'open-album') openAlbumPicker?.();
+    else if (a === 'save-album') saveAlbumFile?.();
     else if (a === 'save') changeSaved(prev => withSavedSet(prev, setListRef.current));
     else if (a === 'open' && name) {
       const kept = loadSavedSets().find(x => x.name === name);
-      if (kept) { changeSet({ name: kept.name, items: kept.items.map(i => ({ ...i })) }); setLiveItemId(null); }
+      if (kept) { clearAlbum?.(); changeSet({ name: kept.name, items: kept.items.map(i => ({ ...i })) }); setLiveItemId(null); }
     } else if (a === 'delete' && name) changeSaved(prev => prev.filter(x => x.name !== name));
     else if (a === 'rename' && name?.trim()) changeSet(prev => ({ ...prev, name: name.trim() }));
-    else if (a === 'new') { changeSet({ name: 'New set', items: [], emptied: true }); setLiveItemId(null); }
+    else if (a === 'new') { clearAlbum?.(); changeSet({ name: 'New set', items: [], emptied: true }); setLiveItemId(null); }
     else if (a === 'export') {
       const list = setListRef.current;
       downloadText(`${list.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`,
@@ -98,9 +122,9 @@ export function useSetActions({
       };
       el.click();
     }
-    else if (a === 'clear') { changeSet(starterSet(PRESETS.map(p => p.id))); setLiveItemId(null); }
+    else if (a === 'clear') { clearAlbum?.(); changeSet(starterSet(PRESETS.map(p => p.id))); setLiveItemId(null); }
     else if (a === 'song-shows') setShowSongs(true);
-  }, [changeSet, changeSaved]);
+  }, [changeSet, changeSaved, clearAlbum, openAlbumPicker, saveAlbumFile]);
   const onItemAction = useCallback((id: string, a: SetItemAction) => {
     changeSet(prev => {
       if (a === 'up' || a === 'down') return moveItem(prev, id, a === 'up' ? -1 : 1);

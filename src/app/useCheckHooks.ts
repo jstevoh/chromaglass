@@ -41,12 +41,13 @@ interface CheckHooksDeps {
   songShowsRef: RefObject<SongShow[]>;
   songRuntimeRef: RefObject<SongShowRuntime>;
   startBenchRef: RefObject<((opts?: BenchOptions | undefined) => Promise<void>) | null>;
+  albumHookRef?: RefObject<((cmd?: { load?: string; go?: number }) => { track: number; tracks: number }) | null>;
 }
 
 export function useCheckHooks({
   cuePresetRef, goLookNowRef, runActionRef, setSettings, settingsRef, wallRef, setAmbientModeRef,
   activeTool, setActiveTool, setActiveLayer, setSelectedLiquidId, updateLiquidColor, liquidTypesRef,
-  setToolAmounts, playTrackRef, songShowsRef, songRuntimeRef, startBenchRef,
+  setToolAmounts, playTrackRef, songShowsRef, songRuntimeRef, startBenchRef, albumHookRef,
 }: CheckHooksDeps) {
   // `npm run shots` photographs the plate at 16:9, which is wider than the
   // width the overlay's preset menu exists at — above 1024px the desk owns the
@@ -154,5 +155,7 @@ export function useCheckHooks({
       (rows: { text: string; weight?: number }[], opts?: { colour?: string; columns?: [number, number] }) => wallRef.current?.pourText(rows, opts);
     window.chromaglassBench =
       (opts?: BenchOptions) => { void startBenchRef.current?.(opts); };
+    window.chromaglassAlbum =
+      (cmd?: { load?: string; go?: number }) => albumHookRef?.current?.(cmd) ?? { track: 0, tracks: 0 };
   }, []);
 }

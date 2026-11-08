@@ -15,6 +15,7 @@
 
 import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
+import type { AlbumSheet } from './albumSheet';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
 /** WebSocket path the relay listens on. */
@@ -124,6 +125,9 @@ export interface RemoteState {
    * where, and whether a destination is dropping frames or retrying.
    */
   live?: { test: boolean; seconds: number; names: string[]; trouble: boolean } | null;
+  /** The loaded album sheet and its active track index (PLAN 37x-3), so the phone shares `albumSetList` and plays tracks on the laptop's plate. */
+  album?: AlbumSheet | null;
+  albumTrack?: number;
 }
 
 export type RemoteMessage =
@@ -227,6 +231,7 @@ export type RemoteMessage =
    * a room by accident. Arm, then Go.
    */
   | { type: 'cue'; presetId: string | null }
+  | { type: 'album-go'; track: number }
   | { type: 'action'; action: RemoteAction }
   /**
    * The phone as a projectionist: a finger on its pad blows air or drops dye

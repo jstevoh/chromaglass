@@ -214,6 +214,8 @@ function CuesBody({ p }: { p: DeskProps }) {
             <div className="my-1 h-px bg-border" />
             <MenuItem onClick={() => setAct('import')} testId="set-import">Import a set list…</MenuItem>
             <MenuItem onClick={() => setAct('export')} testId="set-export">Export this set</MenuItem>
+            <MenuItem onClick={() => setAct('open-album')} testId="set-open-album">Open an album sheet…</MenuItem>
+            <MenuItem onClick={() => setAct('save-album')} testId="set-save-album">Save album sheet</MenuItem>
             <div className="my-1 h-px bg-border" />
             <MenuItem onClick={() => setAct('import-show')} testId="set-import-show">Import show kit…</MenuItem>
             <MenuItem onClick={() => setAct('export-show')} testId="set-export-show">Export show kit</MenuItem>

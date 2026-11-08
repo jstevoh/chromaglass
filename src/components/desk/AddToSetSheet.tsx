@@ -104,13 +104,13 @@ export function AddToSetSheet({ looks, saved, sequences, count, onAdd, onImport,
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <p className="text-[13px] text-text-2">
-              A set list file (<span className="font-mono text-[12px]">.chromaglass-setlist.json</span>) replaces this set with the one it holds.
+              A set list file (<span className="font-mono text-[12px]">.chromaglass-setlist.json</span>) or album sheet (<span className="font-mono text-[12px]">.chromaglass-album.json</span>) replaces this set with the one it holds.
               A saved look or a sequence file is added to the end as one item.
             </p>
             <input
               ref={fileRef}
               type="file"
-              accept=".json,application/json"
+              accept=".json,.chromaglass-setlist.json,.chromaglass-album.json,application/json"
               className="hidden"
               onChange={e => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = ''; }}
               data-testid="add-to-set-file-input"

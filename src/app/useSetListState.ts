@@ -1,9 +1,15 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, type RefObject } from 'react';
 import { type SetList, loadSetList, starterSet, loadSavedSets, storeSavedSets, saveSetList } from '../lib/setList';
+import type { AlbumSheet } from '../lib/albumSheet';
 import { PRESETS } from '../presets';
+import { PALETTE } from '../constants';
+import { PRESET_CONTRACTS } from '../presetPlate';
+import { isUserPresetId, type UserPreset } from '../lib/userPresets';
 import type { Cue } from '../components/desk/deskProps';
 import type { ShowSequence } from '../lib/sequencer';
 import { DEFAULT_FADE_SECONDS } from '../lib/lookFade';
+import type { ShowIntervalHandle } from '../lib/showClock';
+import type { VisualizerSettings } from '../types';
 import type { ArmedLook } from './shared';
 
 /**
@@ -12,7 +18,7 @@ import type { ArmedLook } from './shared';
  * them are `useLookFades` (Go, Back, Revert) and `useSetActions` (the set's
  * own edits).
  */
-export function useSetListState() {
+export function useSetListState(userPresetsRef: RefObject<UserPreset[]>) {
   // ── Cue and Go ────────────────────────────────────────────────────
   //
   // `applyPreset` (in App) clears every layer and reseeds, which is what you want
@@ -59,10 +65,45 @@ export function useSetListState() {
   const sequencerRef = useRef<{ startAt: (id: string, positionSec: number) => void; sequences: ShowSequence[] } | null>(null);
   const [fadeSeconds, setFadeSeconds] = useState<number>(DEFAULT_FADE_SECONDS);
   const [fading, setFading] = useState(0);        // 0..1 while a Go is running
+  const [album, setAlbum] = useState<AlbumSheet | null>(null);
+  const albumRef = useRef<AlbumSheet | null>(album);
+  albumRef.current = album;
+  const [albumTrack, setAlbumTrack] = useState<number>(0);
+  const albumTrackRef = useRef<number>(albumTrack);
+  albumTrackRef.current = albumTrack;
+
+  // On a timer rather than requestAnimationFrame, for the same reason the
+  // dimmer is: the laptop's window spends a show behind the projector's, and
+  // a hidden tab stops animating. A Go fired from a MIDI pad while the
+  // operator is watching the wall would otherwise freeze half-way through the
+  // crossfade and stay there. (rAF also runs at the compositor's rate, which
+  // on a machine with no GPU worth the name is under a frame a second —
+  // the fade would arrive in three steps.)
+  const lookFadeRef = useRef<ShowIntervalHandle | null>(null);
+  /** The look before the last Go, so one step back is always available. */
+  const previousLook = useRef<{ id: string | null; settings: VisualizerSettings } | null>(null);
+  const liveItemIdRef = useRef<string | null>(null);
+  liveItemIdRef.current = liveItemId;
+
+  /**
+   * The cue list: the looks, in order, each carrying two of its own dyes so a
+   * row is recognisable without reading it. The live one is what is on the
+   * wall; the next one is whatever is armed.
+   */
+  const swatchOf = useCallback((presetId: string | undefined): string => {
+    const contract = !presetId ? null : isUserPresetId(presetId)
+      ? userPresetsRef.current.find(u => u.id === presetId)?.contract
+      : PRESET_CONTRACTS[presetId];
+    const [a, b] = contract && contract.length
+      ? [PALETTE[contract[0]]?.hex ?? '#666', PALETTE[contract[1] ?? contract[0]]?.hex ?? '#333']
+      : ['#52525B', '#27272A'];
+    return `linear-gradient(135deg, ${a}, ${b})`;
+  }, [userPresetsRef]);
 
   return {
     cued, setCued, cuedRef, setList, setSetList, savedSets, setSavedSets, changeSaved, setListRef,
-    changeSet, liveItemId, setLiveItemId, cuesRef, sequencerRef, fadeSeconds, setFadeSeconds,
-    fading, setFading,
+    changeSet, liveItemId, setLiveItemId, liveItemIdRef, cuesRef, sequencerRef, fadeSeconds, setFadeSeconds,
+    fading, setFading, lookFadeRef, previousLook, swatchOf,
+    album, setAlbum, albumRef, albumTrack, setAlbumTrack, albumTrackRef,
   };
 }

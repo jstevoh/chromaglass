@@ -23,6 +23,7 @@ import { useLiveShow, onAir, stopLive, startSavedLive } from '../lib/liveShow';
 import { assistantLook } from '../lib/assistantLook';
 import { parseSongAction } from '../lib/songShows';
 import { addSongCue } from './songCue';
+import type { AlbumSheet } from '../lib/albumSheet';
 
 /**
  * The phone remote (`hooks/useRemoteLink.ts`, `lib/remoteProtocol.ts`): the
@@ -83,6 +84,9 @@ interface RemoteDeps {
   tempoRef: RefObject<TempoSource | null>;
   /** Where the server's OSC out state goes (PLAN.md 13.5-osc): `useShowFeed` holds the switch. */
   oscOutHearRef: RefObject<OscOutHear | null>;
+  album?: AlbumSheet | null;
+  albumTrack?: number;
+  goAlbumTrack?: (index: number) => void;
 }
 
 /** The server's word on OSC out, to whoever holds its switch. */
@@ -96,7 +100,7 @@ export function useRemote({
   setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky, setIsAutomated,
   hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording, togglePerformance,
   goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName, runActionRef, runAction,
-  tempoRef, oscOutHearRef,
+  tempoRef, oscOutHearRef, album, albumTrack, goAlbumTrack,
 }: RemoteDeps) {
   // ── Phone remote ────────────────────────────────────────────────
   // The laptop is authoritative: it publishes a snapshot of the show whenever
@@ -139,7 +143,9 @@ export function useRemote({
     markLoaded,
     rowFading,
     live,
-  }), [settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel.state.track?.title, sequencer.status, allPresets, blackout, recorder.recording, recorder.seconds, cued, fadeSeconds, filmSource, markLoaded, rowFading, live]);
+    album: album ?? null,
+    albumTrack: album ? (albumTrack ?? 0) : undefined,
+  }), [settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel.state.track?.title, sequencer.status, allPresets, blackout, recorder.recording, recorder.seconds, cued, fadeSeconds, filmSource, markLoaded, rowFading, live, album, albumTrack]);
 
   // Patches from a phone arrive at the rate of a thumb on a slider; apply
   // them in batches so the show isn't re-rendered thirty times a second.
@@ -223,6 +229,11 @@ export function useRemote({
         case 'cue':
           // Arm, do not apply: `preset` is the destructive one.
           if (message.presetId) cueLook(message.presetId); else setCued(null);
+          break;
+        case 'album-go':
+          if (typeof message.track === 'number' && Number.isFinite(message.track)) {
+            goAlbumTrack?.(message.track);
+          }
           break;
         // The owner's assistant (PLAN 44c): a look it made, armed for Go, and
         // in Full mode the live stream. Only the relay's guard sends these.

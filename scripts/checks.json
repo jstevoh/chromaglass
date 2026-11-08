@@ -631,7 +631,7 @@
     {
       "name": "The album sheet, its checks written first",
       "shard": "logic",
-      "run": "npm run album -- --owed=sheet,lineage,builds,seeds",
+      "run": "npm run album",
       "why": [
         "PLAN 37x-3's album sheet in node (scripts/album.mjs): the file read on the",
         "album's clock and as a set list, one palette lineage with bars read from",
@@ -3001,7 +3001,7 @@
     {
       "name": "The album's plate carries from song to song",
       "shard": "fifth",
-      "run": "npm run albumplate -- --owed=carry",
+      "run": "npm run albumplate",
       "why": [
         "PLAN 37x-3 (scripts/album.mjs --app): song 2's first half second keeps song",
         "1's dye (the picture's luma correlated, its spread held) while track 2's",

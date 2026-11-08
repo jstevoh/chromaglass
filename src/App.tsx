@@ -6,7 +6,6 @@ import { LiquidVisualizer, LiquidVisualizerHandle } from './components/LiquidVis
 import { followLine } from './lib/followedPlace';
 import { songCueFrom } from './lib/scenePacing';
 import { holdWhereItIs, shotLabel } from './lib/macroCamera';
-import { PRESET_CONTRACTS } from './presetPlate';
 import { SettingsPanel } from './components/SettingsPanel';
 import { resolveSection } from './lib/settingsMap';
 import { GuidePanel } from './components/GuidePanel';
@@ -754,9 +753,9 @@ export default function App() {
   }, [settings, musicIntel.overrides, stageLayers]);
 
   // Pin the visualizer's palette to the track's harmony (with evolution drift)
-  // — unless the user has locked a palette themselves.
+  // — unless the user has locked a palette themselves or an album sheet owns the palette.
   useEffect(() => {
-    if (musicIntel.harmonyIndex != null && paletteLock == null) {
+    if (musicIntel.harmonyIndex != null && paletteLock == null && !albumRef.current) {
       wallRef.current?.setHarmony(COLOR_HARMONIES[musicIntel.harmonyIndex]);
     }
   }, [musicIntel.harmonyIndex, paletteLock]);
@@ -1338,19 +1337,10 @@ export default function App() {
 
   const {
     cued, setCued, cuedRef, setList, setSetList, savedSets, setSavedSets, changeSaved, setListRef,
-    changeSet, liveItemId, setLiveItemId, cuesRef, sequencerRef, fadeSeconds, setFadeSeconds,
-    fading, setFading,
-  } = useSetListState();
-  // On a timer rather than requestAnimationFrame, for the same reason the
-  // dimmer is: the laptop's window spends a show behind the projector's, and
-  // a hidden tab stops animating. A Go fired from a MIDI pad while the
-  // operator is watching the wall would otherwise freeze half-way through the
-  // crossfade and stay there. (rAF also runs at the compositor's rate, which
-  // on a machine with no GPU worth the name is under a frame a second —
-  // the fade would arrive in three steps.)
-  const lookFadeRef = useRef<ShowIntervalHandle | null>(null);
-  /** The look before the last Go, so one step back is always available. */
-  const previousLook = useRef<{ id: string | null; settings: VisualizerSettings } | null>(null);
+    changeSet, liveItemId, setLiveItemId, liveItemIdRef, cuesRef, sequencerRef, fadeSeconds, setFadeSeconds,
+    fading, setFading, lookFadeRef, previousLook, swatchOf,
+    album, setAlbum, albumRef, albumTrack, setAlbumTrack, albumTrackRef,
+  } = useSetListState(userPresetsRef);
 
   const {
     phone, setPhone, phoneScreenUp, choosePhoneScreen, performing, designing, deskUp, overlayUp,
@@ -1425,21 +1415,6 @@ export default function App() {
     const v = lookValues[key];
     return typeof v === 'number' ? v : undefined;
   }, [lookValues]);
-
-  /**
-   * The cue list: the looks, in order, each carrying two of its own dyes so a
-   * row is recognisable without reading it. The live one is what is on the
-   * wall; the next one is whatever is armed.
-   */
-  const swatchOf = useCallback((presetId: string | undefined): string => {
-    const contract = !presetId ? null : isUserPresetId(presetId)
-      ? userPresetsRef.current.find(u => u.id === presetId)?.contract
-      : PRESET_CONTRACTS[presetId];
-    const [a, b] = contract && contract.length
-      ? [PALETTE[contract[0]]?.hex ?? '#666', PALETTE[contract[1] ?? contract[0]]?.hex ?? '#333']
-      : ['#52525B', '#27272A'];
-    return `linear-gradient(135deg, ${a}, ${b})`;
-  }, []);
   /*
     The phone's list of looks: the preset menu's groups (the projected show,
     the photographs, the closeups) and then the ones saved here, each with
@@ -1518,9 +1493,6 @@ export default function App() {
     () => allPresets.find(p => p.id === activePresetId)?.name ?? null,
     [allPresets, activePresetId]);
 
-  const liveItemIdRef = useRef<string | null>(null);
-  liveItemIdRef.current = liveItemId;
-
   const {
     blackout, blackoutRef, fadeRef, toggleBlackout,
   } = useBlackout({
@@ -1530,11 +1502,13 @@ export default function App() {
   const {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook,
+    goAlbumTrack, clearAlbum, loadAlbumText, openAlbumPicker, saveAlbumFile, albumHookRef,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
     setFading, rowFades, laterWrites, setLiveItemId, setRideKeys, setCued, sequencerRef,
     previousLook, pinnedPresetId, adoptPreset, visualizerRef, lookPhase, cued, fadeSeconds,
     userPresetsRef, setBackLook, setRowFading, blackoutRef, setListRef,
+    albumRef, setAlbum, albumTrackRef, setAlbumTrack, changeSet, paletteLock, activePresetId, docName, setToast, bothEngines, setClearTrigger,
   });
 
   const { timecodeRef, timecode } = useTimecode();
@@ -1637,6 +1611,7 @@ export default function App() {
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
     sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    clearAlbum, loadAlbumText, openAlbumPicker, saveAlbumFile,
   });
 
   const {
@@ -1652,6 +1627,7 @@ export default function App() {
     ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
     followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
     fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+    albumRef, albumTrackRef, goAlbumTrack,
   });
 
   const {
@@ -1953,7 +1929,7 @@ export default function App() {
     setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky, setIsAutomated,
     hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording,
     togglePerformance, goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName,
-    runActionRef, runAction, tempoRef, oscOutHearRef,
+    runActionRef, runAction, tempoRef, oscOutHearRef, album, albumTrack, goAlbumTrack,
   });
 
   const {
@@ -2087,6 +2063,7 @@ export default function App() {
     cuePresetRef, goLookNowRef, runActionRef, setSettings, settingsRef, wallRef, setAmbientModeRef,
     activeTool, setActiveTool, setActiveLayer, setSelectedLiquidId, updateLiquidColor,
     liquidTypesRef, setToolAmounts, playTrackRef, songShowsRef, songRuntimeRef, startBenchRef,
+    albumHookRef,
   });
 
   useCrashState({
@@ -3141,6 +3118,13 @@ export default function App() {
           recording={{ supported: true, on: recordingAny, seconds: recordSeconds, onToggle: toggleRecording, take: recorder.lastTake }}
           onAllControls={() => choosePhoneScreen('stage')}
           onOpenAccount={openAccount}
+          album={album}
+          albumSet={album ? setList : null}
+          albumTrack={albumTrack}
+          onAlbumTrack={(i) => {
+            goAlbumTrack(i);
+            if (remoteLink.status === 'connected') remoteLink.send({ type: 'album-go', track: i });
+          }}
         />
         </PanelGuard>
       )}
@@ -3753,6 +3737,8 @@ export default function App() {
           onSave={saveLook}
           onSaveOver={docId ? replaceLook : undefined}
           onNew={newLook}
+          onOpenAlbum={openAlbumPicker}
+          onSaveAlbum={saveAlbumFile}
           savedLooks={userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: swatchOf(u.id) }))}
           openLookId={docId}
           onOpenSaved={(id) => { const u = userPresets.presets.find(q => q.id === id); if (u) applyUserPreset(u); }}

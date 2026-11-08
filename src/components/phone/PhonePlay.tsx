@@ -9,6 +9,8 @@ import { PHONE_SHORT_SIDE } from '../../lib/phone';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { findPreset } from '../../presets';
 import { isPackLocked, openAccountSheet } from '../../lib/tierGates';
+import { albumSetList, type AlbumSheet } from '../../lib/albumSheet';
+import type { SetList } from '../../lib/setList';
 
 /** Evolve's top, the registry's: the dial runs on past 1 to its extreme on every surface. */
 const EVOLVE_MAX = PIN_RANGE.get('automateRate')?.max ?? 1;
@@ -109,6 +111,10 @@ export interface PhonePlayProps {
   recording: { supported: boolean; on: boolean; seconds: number; onToggle: () => void; take: { blob: Blob; filename: string; url: string } | null };
   onAllControls: () => void;
   onOpenAccount?: () => void;
+  album?: AlbumSheet | null;
+  albumSet?: SetList | null;
+  albumTrack?: number;
+  onAlbumTrack?: (index: number) => void;
 }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -299,6 +305,7 @@ export function PhonePlay(p: PhonePlayProps) {
   }, []);
 
   const accountShows = useAccountShows();
+  const albumSet = p.albumSet ?? (p.album ? albumSetList(p.album) : null);
   const s = p.settings;
   const zoom = zoomOf(s);
   const showHint = !sheet && !touched && picked === 'dropper' && visits < HINT_VISITS && accountShows.length === 0;
@@ -495,6 +502,35 @@ export function PhonePlay(p: PhonePlayProps) {
                   );
                 })}
               </div>
+
+              {albumSet && albumSet.items.length > 0 && (
+                <div className="mb-3 mt-3" data-testid="play-album-tracks">
+                  <div className="mb-1.5 flex items-baseline justify-between">
+                    <span className="truncate text-[13px] font-medium text-text">{albumSet.name}</span>
+                    <span className="text-[11px] text-muted">album set</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {albumSet.items.map((item, i) => {
+                      const on = i === (p.albumTrack ?? 0);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => p.onAlbumTrack?.(i)}
+                          aria-pressed={on}
+                          data-testid={`play-album-track-${i}`}
+                          className={`flex h-9 w-full items-center justify-between gap-2 rounded-[10px] border px-3 text-left text-[13px] ${
+                            on ? LIT : 'border-white/10 bg-white/[0.04] text-text-2 active:bg-white/10'
+                          }`}
+                        >
+                          <span className="truncate">{i + 1}. {item.name ?? item.ref}</span>
+                          <span className="shrink-0 font-mono text-[11px] text-muted">{on ? 'live' : item.fade === 0 ? 'cut' : `${item.fade ?? 6}s`}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-4 flex gap-2">
                 <button onClick={() => p.onListen(!p.listening)} aria-pressed={p.listening} data-testid="play-follow"

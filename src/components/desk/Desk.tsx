@@ -843,6 +843,8 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
                 ['New — an empty plate', '', p.onNew, 'doc-new'],
                 ['Save as a new preset…', '⌘S', p.onSave, 'doc-save'],
                 ...(p.onSaveOver ? [[`Save over “${p.lookName ?? 'Untitled'}”`, '', p.onSaveOver, 'doc-save-over']] : []),
+                ...(p.onOpenAlbum ? [['Open an album sheet…', '', p.onOpenAlbum, 'doc-open-album']] : []),
+                ...(p.onSaveAlbum ? [['Save album sheet', '', p.onSaveAlbum, 'doc-save-album']] : []),
               ] as [string, string, () => void, string][]).map(([label, kbd, run, id]) => (
                 <button
                   key={id}

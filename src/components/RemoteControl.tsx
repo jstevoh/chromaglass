@@ -20,6 +20,7 @@ import { Slider } from './RemoteSlider';
 import { LOCKUP_URL } from '../brand';
 import { AlphaBadge } from './AlphaBadge';
 import { isPhoneApp, relayFromUrl } from '../lib/appLink';
+import { albumSetList } from '../lib/albumSheet';
 import { AppModeBar, LaptopLinkForm } from './LaptopLink';
 import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN, type PadTool } from './DrawScreen';
 
@@ -210,6 +211,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       { label: 'Yours', presets: list.filter(p => p.user) },
     ].filter(g => g.presets.length > 0);
   }, [state?.presets]);
+
+  const albumSet = useMemo(() => (state?.album ? albumSetList(state.album) : null), [state?.album]);
 
   const connected = status === 'connected' && state !== null;
   const sliderProps = { onDrag: onSliderDrag, onChange: onSliderChange };
@@ -952,6 +955,35 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <ActionButton label="Drain" icon={Waves} onPress={() => action('drain')} connected={connected} />
             <ActionButton label="Clear" icon={Eraser} onPress={() => action('clear')} tone="warn" connected={connected} />
           </div>
+
+          {/* Album set list (PLAN 37x-3): the same albumSetList shared with the phone */}
+          {albumSet && albumSet.items.length > 0 && (
+            <section className="mb-7" data-testid="remote-album-setlist">
+              <h2 className="mb-3 text-[10px] uppercase tracking-[0.3em] text-white/30">Album set list — {albumSet.name}</h2>
+              <div className="flex flex-col gap-2">
+                {albumSet.items.map((item, i) => {
+                  const on = i === (state?.albumTrack ?? 0);
+                  return (
+                    <button
+                      aria-pressed={on}
+                      key={item.id}
+                      onClick={() => send({ type: 'album-go', track: i })}
+                      disabled={!connected}
+                      className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors active:scale-95 disabled:opacity-30 ${
+                        on ? LIT : 'border-white/10 bg-white/5 text-white/80'
+                      }`}
+                      data-testid={`remote-album-track-${i}`}
+                    >
+                      <span className="truncate text-sm font-bold">{i + 1}. {item.name ?? item.ref}</span>
+                      <span className={`ml-2 shrink-0 text-[10px] font-bold uppercase tracking-widest ${on ? 'text-red-300' : 'text-white/40'}`}>
+                        {on ? 'live' : item.fade === 0 ? 'cut' : `${item.fade ?? 6}s`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Presets */}
           <div className="mb-3 flex items-center justify-between">

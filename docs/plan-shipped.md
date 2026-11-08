@@ -11925,3 +11925,28 @@ and 22 of 22 mutants (the large still read from its JPEG header, the still kept 
 phones, the song action's modes and kicks), the page's own still rule on the real
 `PadPictureSender`; `npm run songs` 25/25 (the pour on the second drop fires on the
 drop's first frame and no sooner, through the runtime's own reading, `songShowTime`).
+
+## 37x-3. The album's family of looks (2026-11-08)
+
+`src/lib/albumSheet.ts` (pure data, no DOM or WebGPU) reads and writes
+`*.chromaglass-album.json` (`readAlbumFile(text, known)`, `writeAlbumFile`), derives
+each track's palette from the album's one palette of four or five `PALETTE` indices
+(`trackPalette(album, i)`, keeping track 0 as the album palette itself and stepping one
+slot at a time to its nearest unused `PALETTE` neighbour in OKLab so at most two dyes
+sit off the album's own at once), computes track start times on the album's clock
+(`trackStart(album, i)`), advances the album's building setting monotonically along a
+cosine ease that peaks halfway through the last track (`buildAt(album, sec)`), hashes
+each track's `uint32` seed from the album seed and the track number (`trackSeed(album, i)`),
+and converts the album into a `SetList` (`albumSetList(album)`). Playing an album track
+(`useLookFades.ts` `goAlbumTrack`, `useSongChangeFades.ts`, `LiquidVisualizer.tsx`,
+`fluidSimulation.ts`) pins the track's palette through `setHarmonyLock`, restarts the
+random streams from `trackSeed` (`setShowSeed(trackSeed)` then `restartStreams('album:' + i)`),
+applies `buildAt` on the album's clock, crossfades over the track's `fade` without
+clearing the plate, and clears every layer (`clearPlate`) when a track has
+`opensOnBlack: true`. `window.chromaglassAlbum({ load } | { go } | undefined) → { track, tracks }`
+is registered under `?debug` (`checkHooks.ts`, `useCheckHooks.ts`). The Design desk and
+set menu offer Open/Save for album files (`*.chromaglass-album.json`), and the phone's
+Play screen and remote share `albumSetList` and trigger tracks on the laptop's plate
+over `RemoteMessage` (`album-go`). Checks: `npm run album` 5/5 and `npm run albumplate`
+6/6 with nothing owed in `scripts/checks.json`. Left open: a full Design desk editor
+beyond open/save, and a shared motif action set across songs.

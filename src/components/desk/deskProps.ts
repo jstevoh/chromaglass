@@ -28,7 +28,7 @@ export interface Cue {
 /** What a set item's menu can do. */
 export type SetItemAction = 'link-song' | 'unlink-song' | 'capture' | 'up' | 'down' | 'remove';
 /** What the set's own menu can do. */
-export type SetAction = 'import' | 'export' | 'import-show' | 'export-show' | 'clear' | 'song-shows' | 'save' | 'open' | 'delete' | 'rename' | 'new';
+export type SetAction = 'import' | 'export' | 'open-album' | 'save-album' | 'import-show' | 'export-show' | 'clear' | 'song-shows' | 'save' | 'open' | 'delete' | 'rename' | 'new';
 
 /** How a control is learned: to a fader (drawn as a slider) or an encoder (a knob). */
 export type ControlKind = 'fader' | 'encoder';
@@ -104,6 +104,8 @@ export interface DeskProps {
   onSave: () => void;
   onSaveOver?: () => void;
   onNew: () => void;
+  onOpenAlbum?: () => void;
+  onSaveAlbum?: () => void;
   savedLooks: { id: string; name: string; swatch: string }[];
   openLookId: string | null;
   onOpenSaved: (id: string) => void;

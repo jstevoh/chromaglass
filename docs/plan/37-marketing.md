@@ -281,56 +281,7 @@ rest is routine and the owner's calls.
   drafts each note and a one-page permission (non-exclusive, worldwide, the film and its
   clips on YouTube and the short-video sites, the channel promotional), and the owner sends
   from support@. A yes goes into the queue (37x-7).
-- **37x-3. The album's family of looks.** *(build, M–L; its own thread.)* An **album
-  sheet** (`*.chromaglass-album.json`, a set list (`setList.ts`) whose items are song shows
-  (`songShows.ts`)) holds the tracks in order, each track's licence, and a **thread**: what
-  stays and what grows across the album. Each song still gets its own look, applied whole
-  (looks never inherit, `lookFade.ts`), but the sheet derives them from one place:
-  - *One palette lineage.* An album palette of four or five dyes (five is the plate's most,
-    25h); each song swaps a dye or two, never all five, so track 7 is recognisably the
-    same record as track 1. (It said "a step around the wheel or" too: on the 24-colour
-    palette every dye moved one hue along reads 0.125 to 0.207 in OKLab, more than half
-    as far as two different shipped looks, so the check's bar holds a song to a swap's
-    scale; 2026-11-08.) The changes land on song
-    boundaries, faded, as Evolve already does at a section (`slowEvolve.ts`).
-  - *One liquid, one motif.* The album picks its liquid (oil over ink, ferrofluid, soap
-    film) and a motif that returns (the title poured at each song's start, a ferrofluid
-    pool under the magnet, a ring of lace): one **action set** (`songShows.ts`) laid on
-    every song, so the motif comes back on each song's first note.
-  - *Something that builds.* One quantity rises over the whole album and peaks near its
-    end: a dye absent at track 1 and dominant by the last, the lamp warming, the
-    ferrofluid's pool growing a little each song. It is set on the album's clock, not the
-    song's, and moves at Evolve's pace (30–90 s glides), never as whole-frame motion.
-  - *The plate is not cleared between songs.* The real thread is the liquid itself: what
-    song 3 leaves on the glass is where song 4 starts, as an operator's plate would carry
-    from one number to the next. A song's look arrives by fading its settings and laying
-    new dye over the old (`lookFade.ts`), not by a drain, except where the sheet says a
-    track opens on black.
-  - *One seed lineage.* The album has a seed and each track's seed is drawn from it and the
-    track number (`rng.ts`), so each song starts from the same laid pattern in the
-    rehearsal and on the night, and a clip replayed later (37x-9) starts where the show's
-    song did. A live show is the same decisions, not the same pixels.
-  - The sheet starts from a draft Claude writes from the track list, the songs' lengths
-    and a listen to the album (the Mac app's sound readings over each track, saved from the
-    rehearsal, 37x-5), and the Design desk opens it for editing. Phone version: the phone's
-    Play screen shows the album's tracks as its set list and plays it on the laptop's plate
-    (the remote), since a phone does not render.
-  *Measure:* a lab check on a three-track sheet that the palette's distance between
-  neighbouring songs stays under a bar while track 1 and track 3 differ, that the building
-  quantity rises monotonically across the album, and that the plate's dye at a song's
-  first frame is the previous song's last.
-  *Check written first (2026-11-08), red on main:* `npm run album` (`scripts/album.mjs`,
-  node, the Measure lane's logic part, `--owed=sheet,lineage,builds,seeds`) holds the
-  contract, `src/lib/albumSheet.ts` (`readAlbumFile`, `trackPalette`, `trackStart`,
-  `buildAt`, `trackSeed`, `albumSetList`); its palette bars are read from the shipped
-  looks' palettes (neighbours within half their median OKLab distance, 0.079 today; track
-  1 and 3 at least 0.03 apart; track 7 nearer track 1 than the median). `npm run
-  albumplate -- --owed=carry` (the fifth Mac shard) is the plate's line through a new
-  `window.chromaglassAlbum` hook, with two controls that hold on main (Go keeps the plate,
-  Clear does not); it reads the picture's pattern and the settings, the mean dye only printed. A node line rather than the lab for all but `carry`, since the sheet is
-  data; `carry` is the app's, since only the app's song change can clear the plate.
-  Not measured: the motif, the Design desk's editor, and whether the plate draws the
-  track's palette (the owner judges the record).
+- **37x-3. The album's family of looks.** *(shipped 2026-11-08; story in `docs/plan-shipped.md` §37x-3.)* `src/lib/albumSheet.ts` (`readAlbumFile`, `writeAlbumFile`, `trackPalette`, `trackStart`, `buildAt`, `trackSeed`, `albumSetList`), `window.chromaglassAlbum` (`?debug`), Design desk open/save (`*.chromaglass-album.json`), and phone Play and remote track list sharing `albumSetList` (`npm run album` 5/5, `npm run albumplate` 6/6, nothing owed). Left open: a full Design desk editor beyond open/save, and a shared motif action set across songs.
 - **37x-4. Go live to YouTube from the Mac app.** *(build, M; its own thread.)* The owner
   chose 2026-10-29 to play the album from a streaming app and capture it live: "I would
   rather play off of youtube music/qobuz and capture the audio live as the video plays in

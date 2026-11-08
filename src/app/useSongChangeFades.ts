@@ -6,6 +6,7 @@ import { evolvedLook } from '../lib/lookFade';
 import { luckyLook } from '../lib/lucky';
 import { stream } from '../lib/rng';
 import { PRESETS } from '../presets';
+import type { AlbumSheet } from '../lib/albumSheet';
 import type { Ear } from '../hooks/useAudioAnalyzer';
 import type { MusicIntelResult } from '../hooks/useMusicIntelligence';
 import type { VisualizerSettings, LiquidType } from '../types';
@@ -38,18 +39,22 @@ interface SongChangeFadesDeps {
   liquidTypesRef: RefObject<LiquidType[]>;
   activePresetId: string | null;
   adoptPreset: (presetId: string) => void;
+  albumRef?: RefObject<AlbumSheet | null>;
+  albumTrackRef?: RefObject<number>;
+  goAlbumTrack?: (index: number) => void;
 }
 
 export function useSongChangeFades({
   ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
   followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
   fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+  albumRef, albumTrackRef, goAlbumTrack,
 }: SongChangeFadesDeps) {
   // ── A new song, a new look ──────────────────────────────────────
   // Heard as a gap between tracks, or named by track identification, on the
   // ear's own clock and landed on a beat (PLAN 14z). The sequencer owns the
   // evolution while it runs, so it is left alone then.
-  const songChange = useSongChange(ear.onReading, musicIntel.state.track?.isrc ?? null, settings.onNewSong !== 'off' && isActive && !renderHold);
+  const songChange = useSongChange(ear.onReading, musicIntel.state.track?.isrc ?? null, (settings.onNewSong !== 'off' || Boolean(albumRef?.current)) && isActive && !renderHold);
   /*
     How long the new song's look takes to come in, by how the song came.
 
@@ -67,6 +72,15 @@ export function useSongChangeFades({
   useEffect(() => {
     if (!songChange || songChange.seq === lastSongChangeSeq.current) return;
     lastSongChangeSeq.current = songChange.seq;
+    const song = musicIntel.state.track ? songRefFromTrack(musicIntel.state.track) : null;
+    if (albumRef?.current && albumRef.current.tracks.length > 0 && !designing && !sequencer.status.running) {
+      const matched = song && albumRef.current.tracks.some(t => sameSong(t.song, song));
+      if (!matched) {
+        const nextIdx = ((albumTrackRef?.current ?? 0) + 1) % albumRef.current.tracks.length;
+        goAlbumTrack?.(nextIdx);
+      }
+      return;
+    }
     const mode = settings.onNewSong ?? 'off';
     if (mode === 'off' || sequencer.status.running) return;
     // Nor does a new song get to replace a look while it is being built. The
@@ -74,7 +88,6 @@ export function useSongChangeFades({
     // thing that rewrites the settings without being asked.
     if (designing) return;
     // A preset or sequence made for the song that just started takes precedence.
-    const song = musicIntel.state.track ? songRefFromTrack(musicIntel.state.track) : null;
     if (song && (userPresets.presets.some(p => sameSong(p.song, song)) || sequencer.sequences.some(q => sameSong(q.song, song)))) return;
     // And so does a song's own show, when the Songs sheet is following songs.
     if (song && followSongs && showFor(songShowsRef.current, song)) return;

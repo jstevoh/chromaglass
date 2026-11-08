@@ -104,6 +104,8 @@ declare global {
     chromaglassPourText?: (rows: { text: string; weight?: number }[], opts?: { colour?: string; columns?: [number, number] }) => unknown;
     /** Start the bench (`npm run bench`). */
     chromaglassBench?: (opts?: BenchOptions) => void;
+    /** Load an album sheet or step to a track (`npm run albumplate`). */
+    chromaglassAlbum?: (cmd?: { load?: string; go?: number }) => { track: number; tracks: number };
     /** The cast session as the show sees it. */
     chromaglassCastState?: () => unknown;
     /** What a render could leave running in the live show: fades and glides on the film's clock. */
