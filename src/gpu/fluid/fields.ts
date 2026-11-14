@@ -312,16 +312,6 @@ export class FluidFields extends FluidCore {
     return this.swirlTail > 0;
   }
 
-  /** A 1×1 texture of zeros, for a pass whose optional field a plate does not have. */
-  protected blank(kind: 'r' | 'rgba'): GPUTexture {
-    if (!this.blankR || !this.blankRGBA) {
-      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
-      this.blankR = this.disposer.track(this.device.createTexture({ label: 'blank r', size: [1, 1], format: R32, usage }));
-      this.blankRGBA = this.disposer.track(this.device.createTexture({ label: 'blank rgba', size: [1, 1], format: 'rgba32float', usage }));
-    }
-    return kind === 'r' ? this.blankR : this.blankRGBA;
-  }
-
   /**
    * The film's kernels built now, as prepareThinGap builds the thin gap's:
    * for checks, which measure the film from a magnet's first step. The app

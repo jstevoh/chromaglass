@@ -732,6 +732,16 @@ export class FluidCore {
     this.run(pass, 'fill', dst, [], this.arg(`fill ${dst.label}`, [...value, size, size, 0, 0]), size);
   }
 
+  /** A 1×1 texture of zeros, for a pass whose optional field a plate does not have. */
+  protected blank(kind: 'r' | 'rgba'): GPUTexture {
+    if (!this.blankR || !this.blankRGBA) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+      this.blankR = this.disposer.track(this.device.createTexture({ label: 'blank r', size: [1, 1], format: R32, usage }));
+      this.blankRGBA = this.disposer.track(this.device.createTexture({ label: 'blank rgba', size: [1, 1], format: RGBA32, usage }));
+    }
+    return kind === 'r' ? this.blankR : this.blankRGBA;
+  }
+
   /** Lay the glasses' resting dome across both squeeze buffers via `squeezeUpdate` (mode A.a.x < -0.5). */
   protected layGapRest(pass: GPUComputePassEncoder): void {
     this.blank('r');
