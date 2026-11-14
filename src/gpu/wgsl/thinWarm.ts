@@ -149,24 +149,25 @@ ${TREE}
 }`,
 
     /*
-      The groups' sums added, and the coefficients (a, a′) of the guess
-      that leaves the least error in the energy, of three: (1, 0), the warm
-      start as it was; (h₁/G₁₁, 0), the last pressure scaled; and the
-      pair's Ritz fit, G⁻¹h, when the two are apart enough to fit. Each is
-      judged by ‖x − p‖²_A less ‖x‖²_A, −2(a h₁ + a′ h₂) + a²G₁₁ + 2aa′G₁₂
-      + a′²G₂₂, from the same sums (slot 0, bb, is zero and only shifts
-      them all). Nothing to fit (a first step, a cleared plate: G₁₁ is
-      zero) or sums that are not numbers keep (1, 0).
+      The groups' sums added, the coefficients (a, a′) of the guess that
+      leaves the least error in the energy (of (1, 0), (h₁/G₁₁, 0), and
+      G⁻¹h when the pair are apart enough to fit) fitted in the workgroup,
+      and the guess laid in across both packed planes with P₁ kept as the
+      next step's P₂ in the same pass. Every thread reaches every barrier;
+      the rim's cells hold zero in both, and zero they stay.
     */
-    hsWarmFit: `${HEAD}
-@group(0) @binding(2) var<storage, read_write> warm: array<f32>;
+    hsWarmScale: `${HEAD}
+@group(0) @binding(2) var<storage, read_write> pr: array<f32>;
+@group(0) @binding(3) var<storage, read_write> p2: array<f32>;
+@group(0) @binding(4) var<storage, read> warm: array<f32>;
 var<workgroup> pa: array<vec4f, 64>;
 var<workgroup> pb: array<vec2f, 64>;
+var<workgroup> fit: vec2f;
 fn left(a: vec2f, bb: f32, h: vec2f, g11: f32, g12: f32, g22: f32) -> f32 {
   return bb - 2.0 * dot(a, h) + a.x * a.x * g11 + 2.0 * a.x * a.y * g12 + a.y * a.y * g22;
 }
 @compute @workgroup_size(64)
-fn main(@builtin(local_invocation_index) li: u32) {
+fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
   var va = vec4f(0.0);
   var vb = vec2f(0.0);
   for (var k = li; k < ${WARM_GROUPS}u; k += 64u) {
@@ -195,27 +196,14 @@ ${TREE}
         if (abs(two.x) < 1e6 && abs(two.y) < 1e6 && l2 < least) { best = two; }
       }
     }
-    warm[${WARM_FIT}u] = best.x;
-    warm[${WARM_FIT}u + 1u] = best.y;
+    fit = best;
   }
-}`,
-
-    /*
-      The guess laid in, both packed planes, and this step's P₁ kept as the
-      next step's P₂ in the same pass. The rim's cells hold zero in both, and
-      zero they stay.
-    */
-    hsWarmScale: `${HEAD}
-@group(0) @binding(2) var<storage, read_write> pr: array<f32>;
-@group(0) @binding(3) var<storage, read_write> p2: array<f32>;
-@group(0) @binding(4) var<storage, read> warm: array<f32>;
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
+  workgroupBarrier();
   let n = i32(S.n);
   let i = i32(id.x);
   if (i >= n * n) { return; }
   let p1 = pr[i];
-  pr[i] = warm[${WARM_FIT}u] * p1 + warm[${WARM_FIT}u + 1u] * p2[i];
+  pr[i] = fit.x * p1 + fit.y * p2[i];
   p2[i] = p1;
 }`,
   };

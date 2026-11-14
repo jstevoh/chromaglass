@@ -19,6 +19,7 @@ export const SPLAT_KERNELS: Record<string, string> = {
     A.a.y > 0.5: bilinear-sample mulT (cpuMulTex) on the fly;
     A.a.y in [-0.5, 0.5]: textureLoad(mulT, p, 0) (deltaMulTex);
     A.a.y < -0.5: dye-only (pourImage / pourInk), skip dstVel write.
+    A.a.z > 0.5: bilinear-sample addDyeT / addVelT (cpuDyeTex / cpuVelTex) on the fly.
   */
   deltaFold: `${HEAD}${BILERP_N}
 @group(0) @binding(2) var dye: texture_2d<f32>;
@@ -31,13 +32,16 @@ export const SPLAT_KERNELS: Record<string, string> = {
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
+  let uv = uvOf(id);
+  let cpuDeltas = A.a.z > 0.5;
   let d = textureLoad(dye, p, 0);
-  let mul = select(textureLoad(mulT, p, 0).r, bilerpN(mulT, uvOf(id), S.l).r, A.a.y > 0.5);
-  textureStore(dstDye, p, capDye(d * mul + textureLoad(addDyeT, p, 0)));
+  let mul = select(textureLoad(mulT, p, 0).r, bilerpN(mulT, uv, S.l).r, A.a.y > 0.5);
+  let addD = select(textureLoad(addDyeT, p, 0), bilerpN(addDyeT, uv, S.l), cpuDeltas);
+  textureStore(dstDye, p, capDye(d * mul + addD));
   if (A.a.y < -0.5) { return; }
 
   let v0 = textureLoad(vel, p, 0);
-  let a = textureLoad(addVelT, p, 0);
+  let a = select(textureLoad(addVelT, p, 0), bilerpN(addVelT, uv, S.l), cpuDeltas);
   var u = v0.xy + a.xy;
   let sp = length(a.xy);
   if (A.a.x > 0.5 && sp > 0.0) {

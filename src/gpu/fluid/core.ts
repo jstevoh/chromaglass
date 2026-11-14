@@ -672,6 +672,37 @@ export class FluidCore {
     return n;
   }
 
+  /** A multi-destination compute dispatch (shared by `run`, `run2`, and `runN`). */
+  protected runN(
+    pass: GPUComputePassEncoder,
+    name: string,
+    dsts: GPUTexture[],
+    reads: (GPUTexture | GPUSampler)[],
+    args: GPUBuffer,
+    size = this.N,
+  ): void {
+    const pipe = this.pipeline(name, dsts[0].format);
+    if (!pipe) return;
+    let at = this.groupAt(this.groupRoot, pipe);
+    for (const d of dsts) at = this.groupAt(at, d);
+    at = this.groupAt(at, args);
+    for (const r of reads) at = this.groupAt(at, r);
+    let group = at.group;
+    if (!group) {
+      group = bindGroup(this.device, pipe, [
+        this.sim, args,
+        ...reads.filter((r) => r instanceof GPUTexture) as GPUTexture[],
+        ...dsts,
+        ...reads.filter((r) => !(r instanceof GPUTexture)) as GPUSampler[],
+      ]);
+      at.group = group;
+    }
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    const w = Math.ceil(size / 8);
+    pass.dispatchWorkgroups(w, w);
+  }
+
   /** A dispatch: the kernel, its args, the textures it reads, the one it writes, and a sampler if it wants one. */
   protected run(
     pass: GPUComputePassEncoder,
@@ -681,19 +712,7 @@ export class FluidCore {
     args: GPUBuffer,
     size = this.N,
   ): void {
-    const pipe = this.pipeline(name, dst.format);
-    if (!pipe) return;
-    let at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, pipe), dst), args);
-    for (const r of reads) at = this.groupAt(at, r);
-    let group = at.group;
-    if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ...reads.filter((r) => r instanceof GPUTexture) as GPUTexture[], dst, ...reads.filter((r) => !(r instanceof GPUTexture)) as GPUSampler[]]);
-      at.group = group;
-    }
-    pass.setPipeline(pipe);
-    pass.setBindGroup(0, group);
-    const w = Math.ceil(size / 8);
-    pass.dispatchWorkgroups(w, w);
+    this.runN(pass, name, [dst], reads, args, size);
   }
 
   /** A two-destination compute dispatch (for fused dye+velocity passes). */
@@ -706,28 +725,20 @@ export class FluidCore {
     args: GPUBuffer,
     size = this.N,
   ): void {
-    const pipe = this.pipeline(name, dst0.format);
-    if (!pipe) return;
-    let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, pipe), dst0), dst1), args);
-    for (const r of reads) at = this.groupAt(at, r);
-    let group = at.group;
-    if (!group) {
-      group = bindGroup(this.device, pipe, [
-        this.sim, args,
-        ...reads.filter((r) => r instanceof GPUTexture) as GPUTexture[],
-        dst0, dst1,
-        ...reads.filter((r) => !(r instanceof GPUTexture)) as GPUSampler[],
-      ]);
-      at.group = group;
-    }
-    pass.setPipeline(pipe);
-    pass.setBindGroup(0, group);
-    const w = Math.ceil(size / 8);
-    pass.dispatchWorkgroups(w, w);
+    this.runN(pass, name, [dst0, dst1], reads, args, size);
   }
 
   protected fill(pass: GPUComputePassEncoder, dst: GPUTexture, value: [number, number, number, number], size: number): void {
     this.run(pass, 'fill', dst, [], this.arg(`fill ${dst.label}`, [...value, size, size, 0, 0]), size);
+  }
+
+  /** Lay the glasses' resting dome across both squeeze buffers via `squeezeUpdate` (mode A.a.x < -0.5). */
+  protected layGapRest(pass: GPUComputePassEncoder): void {
+    this.blank('r');
+    const args = this.arg('gap rest', [-1, 0, 0, 0]);
+    for (const t of [this.squeeze.a, this.squeeze.b]) {
+      this.run(pass, 'squeezeUpdate', t, [this.blankRGBA!, this.blankRGBA!, this.blankR!], args);
+    }
   }
 
   // ── The plate ─────────────────────────────────────────────────────
@@ -766,7 +777,7 @@ export class FluidCore {
     this.liesLive = false;
     // At the dome's own shape, not flat: a plate filled flat then sprung
     // toward the dome pumps its liquid inward until the two agree.
-    for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
+    this.layGapRest(pass);
     this.hsPrimed = false;
     // The gap the ferrofluid last saw is from before the clear: the next
     // step must carry it by area until phaseGapSeen has read the new one.

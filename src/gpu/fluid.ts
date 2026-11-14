@@ -108,7 +108,6 @@ export class WebGPUFluid extends FluidCover {
     */
     const byFormat: [string, GPUTextureFormat[], boolean][] = [
       ['fill', [dye, RGBA32, VEL, R32], true],
-      ['gapRest', [RGBA32], true],
       // A change to the plate's shape: a look changed to mid-show, never an opening.
       ['gapReshape', [RGBA32], false],
       ['deltaFold', [dye], true],
@@ -132,7 +131,6 @@ export class WebGPUFluid extends FluidCover {
       // its dish ahead of its liquid at opening (PLAN 22j, opening.ts).
       ['spinSwirl', [VEL], open.spin],
       ['decay', [dye], true],
-      ['packView', ['rgba32uint'], true],
       ['downsample', [RGBA32], true],
       ...(opts.float32Filterable ? [['grainStep', [RGBA32], true] as [string, GPUTextureFormat[], boolean]] : []),
       // Vorticity (galaxy): the curl into a single-channel scratch.
@@ -298,8 +296,8 @@ export class WebGPUFluid extends FluidCover {
       */
       for (const [key, code] of WebGPUFluid.oldPlateBuilds(dye)) add(key, code, true);
     }
-    // Dye and velocity deltas brought up to the grid every step; cpuMulTex samples directly via deltaFold until bodyLand needs deltaMulTex.
-    add(`upsampleDelta:${RGBA32}`, splatKernel('upsampleDelta', RGBA32), true);
+    // Delta paths (video sum, bodyMul/oilAdd, hands, breath, sheet) build upsampleDelta lazily when first used.
+    add(`upsampleDelta:${RGBA32}`, splatKernel('upsampleDelta', RGBA32), false);
     add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), false);
     // A tool, a pour: the splats, always into the full-float deltas. And the
     // plate measured (`measure`), keyed by name as `statsRun` asks. Neither
@@ -1652,15 +1650,8 @@ export class WebGPUFluid extends FluidCover {
       }
     }, !!slump);
 
-    // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
-    stage('decay', (pass) => {
-      this.run2(pass, 'decay', this.dye.write, this.vel.write, [this.dye.read, this.vel.read], this.boilLive ? this.arg('decay boil', [1, 0, 0, 0]) : none);
-      this.dye.swap();
-      this.vel.swap();
-    });
-
-    // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => this.packView(pass));
+    // 10. Decay and view: damping, speed limit, evaporation, cap, heat decay, packed plate view
+    stage('decay', (pass) => this.decayAndView(pass));
 
     shared?.end();
 

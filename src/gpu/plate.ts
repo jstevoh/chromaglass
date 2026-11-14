@@ -194,6 +194,7 @@ export class WebGPUPlate {
       // in this order, and it is the longest compile of the show's opening
       // (`gpu/prepare.ts`).
       cache.renderPrep(displayName(format, false), displayRecipe(device, format, false)),
+      cache.computePrep('packDye', PACK_KERNELS.packDye),
       cache.computePrep('packVel', PACK_KERNELS.packVel),
       cache.computePrep('packDyeBodies', PACK_KERNELS.packDyeBodies, true),
       cache.renderPrep('derive', deriveRecipe(device)),
@@ -408,13 +409,15 @@ export class WebGPUPlate {
       && FerroDrop.wanted(this.pack.get('macroOn')[0], this.pack.get('macroRelief')[0], this.pack.get('phaseAmount')[0]);
     const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.get('macroRelief')[0], this.pack.get('magnets')) : null;
     if (!dropWanted) this.drop.cool();
-    for (let i = 0; i < fields.length; i++) {
-      const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
-      if (pipeVel) {
-        packPass.setPipeline(pipeVel);
-        packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies]));
+    if (height) {
+      const pipe = this.pipelines.computePipeline('packVelDrop', DROP_KERNELS.packVelDrop);
+      if (pipe) {
+        packPass.setPipeline(pipe);
+        packPass.setBindGroup(0, groupOf(this.device, pipe, [this.packArgs, fields[0].velForced, height, leadView!, this.layers[0].vel]));
         packPass.dispatchWorkgroups(groups, groups);
       }
+    }
+    for (let i = 0; i < fields.length; i++) {
       /*
         Where the oil carries its own colour (Oil Bodies), a cell part oil
         and part water lets through the two liquids' light side by side, not
@@ -423,20 +426,21 @@ export class WebGPUPlate {
       */
       const { oilDye, mix } = fields[i];
       const bodies = !!oilDye && !!mix && oilDye.width === fields[i].dye.width && mix.width === fields[i].dye.width;
-      if (bodies) {
-        const pipeDye = this.pipelines.computePipeline('packDyeBodies', PACK_KERNELS.packDyeBodies);
-        if (pipeDye) {
-          packPass.setPipeline(pipeDye);
-          packPass.setBindGroup(0, groupOf(this.device, pipeDye, [this.packArgs, fields[i].dye, oilDye!, mix!, this.layers[i].dye]));
-          packPass.dispatchWorkgroups(groups, groups);
-        }
+      const pipeDye = bodies
+        ? this.pipelines.computePipeline('packDyeBodies', PACK_KERNELS.packDyeBodies)
+        : this.pipelines.computePipeline('packDye', PACK_KERNELS.packDye);
+      if (pipeDye) {
+        packPass.setPipeline(pipeDye);
+        packPass.setBindGroup(0, groupOf(this.device, pipeDye, bodies
+          ? [this.packArgs, fields[i].dye, oilDye!, mix!, this.layers[i].dye]
+          : [this.packArgs, fields[i].dye, this.layers[i].dye]));
+        packPass.dispatchWorkgroups(groups, groups);
       }
-    }
-    if (height) {
-      const pipe = this.pipelines.computePipeline('packVelDrop', DROP_KERNELS.packVelDrop);
-      if (pipe) {
-        packPass.setPipeline(pipe);
-        packPass.setBindGroup(0, groupOf(this.device, pipe, [this.packArgs, fields[0].velForced, height, leadView!, this.layers[0].vel]));
+      if (i === 0 && height) continue;
+      const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
+      if (pipeVel) {
+        packPass.setPipeline(pipeVel);
+        packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies]));
         packPass.dispatchWorkgroups(groups, groups);
       }
     }

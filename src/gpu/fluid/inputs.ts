@@ -107,15 +107,16 @@ export class FluidInputs extends FluidPasses {
     this.writeSplatArgs(0);
     const enc = this.device.createCommandEncoder({ label: 'deltas' });
     const pass = enc.beginComputePass({ label: 'deltas' });
-    // Onto the full grid, the same bilinear the delta passes used to do
-    // themselves. The video pour's frames since the last flush are added
-    // on the way (pourVideo). Only cpuMulTex skips upsample when no bodyLand/bodyLay needs deltaMulTex.
+    // Only upload-upsample the delta fields when a downstream pass needs full-res
+    // storage (video frames added in, or bodyLand/bodyLay reading deltaDyeTex/deltaMulTex).
+    // Otherwise deltaFold and squeezeUpdate bilinear-sample cpuDyeTex/cpuVelTex/cpuMulTex directly.
     const bodyMul = !!((oilAdd || this.oilLayPending || (this.bodiesWanted && !this.oilDyeStale)) && this.mix && this.mixLive);
+    const fullDeltas = this.videoPending || bodyMul;
     if (this.videoPending) {
       this.upsampleSum(pass, this.cpuDyeTex, this.videoDye!.read, this.deltaDyeTex);
       this.upsampleSum(pass, this.cpuVelTex, this.videoVel!.read, this.deltaVelTex);
       this.videoPending = false;
-    } else {
+    } else if (bodyMul) {
       this.upsample(pass, this.cpuDyeTex, this.deltaDyeTex);
       this.upsample(pass, this.cpuVelTex, this.deltaVelTex);
     }
@@ -126,7 +127,7 @@ export class FluidInputs extends FluidPasses {
     if (breath) { this.upsample(pass, this.cpuBreathTex!, this.breathTex!); this.breathLive = true; }
     if (sheet) this.upsample(pass, this.cpuSheetTex!, this.sheetTex!);
     if (oilAdd) { this.upsample(pass, this.cpuOilTex!, this.deltaOilTex!); this.oilLayPending = true; }
-    this.foldDeltas(pass, !!sheet, bodyMul);
+    this.foldDeltas(pass, !!sheet, bodyMul, !fullDeltas);
     pass.end();
     this.submit(enc);
   }
@@ -418,7 +419,7 @@ export class FluidInputs extends FluidPasses {
   }
 
   /** The dye (and velocity when `writeVel`) takes up the delta fields (foldDeltas, and pourInk's ink on its own). */
-  private foldDye(pass: GPUComputePassEncoder, writeVel = false, fullRes = true): void {
+  private foldDye(pass: GPUComputePassEncoder, writeVel = false, fullMul = true, cpuDeltas = false): void {
     /*
       Oil Bodies: the dye that lands this frame is shared between the two
       liquids by how much of each is where it lands (bodyLand), before the
@@ -459,14 +460,20 @@ export class FluidInputs extends FluidPasses {
     }
     this.oilLayPending = false;
     const args = writeVel
-      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive ? 1 : 0, fullRes ? 0 : 1, 0, 0])
+      ? this.arg(fullMul && !cpuDeltas ? 'delta fold' : 'delta fold cpu', [this.thinLive ? 1 : 0, fullMul ? 0 : 1, cpuDeltas ? 1 : 0, 0])
       : this.arg('delta fold dye', [0, -1, 0, 0]);
     this.run2(
       pass,
       'deltaFold',
       this.dye.write,
       this.vel.write,
-      [this.dye.read, this.vel.read, this.deltaDyeTex, this.deltaVelTex, fullRes ? this.deltaMulTex : this.cpuMulTex],
+      [
+        this.dye.read,
+        this.vel.read,
+        cpuDeltas ? this.cpuDyeTex : this.deltaDyeTex,
+        cpuDeltas ? this.cpuVelTex : this.deltaVelTex,
+        fullMul ? this.deltaMulTex : this.cpuMulTex,
+      ],
       args,
     );
     this.dye.swap();
@@ -481,10 +488,11 @@ export class FluidInputs extends FluidPasses {
    * for, and twice on a step folded twice. It is the step's own now
    * (`stepLiquids`, passes.ts, which says what was measured).
    */
-  private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true): void {
-    this.foldDye(pass, true, fullRes);
-    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
-    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
+  private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullMul = true, cpuDeltas = false): void {
+    this.foldDye(pass, true, fullMul, cpuDeltas);
+    const velDelta = cpuDeltas ? this.cpuVelTex : this.deltaVelTex;
+    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, velDelta, this.sheetTex!], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, cpuDeltas ? 1 : 0]));
+    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, velDelta, this.blank('r')], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, cpuDeltas ? 1 : 0]));
     this.squeeze.swap();
   }
 

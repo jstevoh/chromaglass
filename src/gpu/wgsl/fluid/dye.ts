@@ -10,6 +10,7 @@
 
 import { HEAD, W } from './shared';
 import { OPEN_RIM } from '../../../lib/turntable';
+import { PHASE_VIEW_TOP } from '../standing';
 
 export const DYE_KERNELS: Record<string, string> = {
   /*
@@ -177,20 +178,47 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   // Fused dye evap/rim-spill + velocity damping/cooling/lamp-heating.
+  /*
+    Decay + packView fused into one pass: settles dye and velocity at the end
+    of the step and packs the plate's view texture (`dstView`, eight numbers in
+    pack2x16unorm + gap/BZ/film word). A.a.x carries `hasPhase + (boilLive ? 2 : 0)`,
+    A.a.y/z/w = mix/rxn/lies active, A.b = (BZ_GRID, LIES_GRID, filmSize, filmOn).
+  */
   decay: `${HEAD}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
-@group(0) @binding(4) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(5) var dstVel: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var phase: texture_2d<f32>;
+@group(0) @binding(5) var mixT: texture_2d<f32>;
+@group(0) @binding(6) var rxn: texture_2d<f32>;
+@group(0) @binding(7) var lies: texture_2d<f32>;
+@group(0) @binding(8) var sq: texture_2d<f32>;
+@group(0) @binding(9) var filmT: texture_2d<f32>;
+@group(0) @binding(10) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(11) var dstVel: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(12) var dstView: texture_storage_2d<rgba32uint, write>;
 
 // Beer–Lambert transmission for unit absorbance and amount (matching plate.ts lampThrough)
 fn lampThrough(unit: vec3f, amount: f32) -> vec3f {
   return pow(max(unit, vec3f(1e-4)), vec3f(max(amount, 0.0)));
 }
 
+fn grid(t: texture_2d<f32>, uv: vec2f, g: f32) -> vec4f {
+  let q = uv * g - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let m = i32(g) - 1;
+  let a = textureLoad(t, clamp(i, vec2i(0), vec2i(m)), 0);
+  let b = textureLoad(t, clamp(i + vec2i(1, 0), vec2i(0), vec2i(m)), 0);
+  let c = textureLoad(t, clamp(i + vec2i(0, 1), vec2i(0), vec2i(m)), 0);
+  let d = textureLoad(t, clamp(i + vec2i(1, 1), vec2i(0), vec2i(m)), 0);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
+  let boil = A.a.x >= 1.5;
+  let hasPhase = (A.a.x - select(0.0, 2.0, boil)) > 0.5;
   var d = textureLoad(dye, p, 0);
   // PLAN 18g: Colour leaves by flushing over the open rim (OPEN_RIM = 0.5), not by fading.
   // Liquid and dye carried past the circular dish rim spill into the overflow trough and leave the plate.
@@ -221,7 +249,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   v = vec4f(v.xy * S.damping, v.z, v.w);
   let sp = length(v.xy);
   if (sp > S.maxSpeed) { v = vec4f(v.xy * (S.maxSpeed / sp), v.z, v.w); }
-  if (A.a.x <= 0.0) {
+  if (!boil) {
     // Newton cooling with physical time constant tau ≈ 12.4s (PLAN §18f):
     let cool = pow(clamp(S.heatDecay, 0.001, 1.0), S.dt * 4.0);
     var temp = v.z * cool;
@@ -241,6 +269,26 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     v.z = temp;
   }
   textureStore(dstVel, p, vec4f(v.xyz, 0.0));
+
+  let uv = uvOf(id);
+  let ph = select(0.0, textureLoad(phase, p, 0).r, hasPhase);
+  let m = select(vec4f(0.0), textureLoad(mixT, p, 0), A.a.y > 0.5);
+  let r = select(vec4f(0.0), grid(rxn, uv, A.b.x), A.a.z > 0.5);
+  let l = select(vec4f(0.0), grid(lies, uv, A.b.y), A.a.w > 0.5);
+  let gap = textureLoad(sq, p, 0).r;
+  let film = select(0.0, grid(filmT, uv, A.b.z).r, A.b.w > 0.5);
+  // The activator: 0 at or under the plate's 0.0005, and at least step 6
+  // (0.000554 decoded) over it, so at a texel the gate answers as it did.
+  let bzu = select(0u, max(6u, u32(0.5 + 255.0 * sqrt(clamp(r.r, 0.0, 1.0)))), r.r > 0.0005);
+  let w = u32(0.5 + 65535.0 * clamp(gap / 0.06, 0.0, 1.0))
+        | (bzu << 16u)
+        | (u32(0.5 + 255.0 * clamp(film, 0.0, 1.0)) << 24u);
+  textureStore(dstView, p, vec4u(
+    // The ferrofluid as a share of PHASE_VIEW_TOP, so a dome past full reaches the plate.
+    pack2x16unorm(clamp(vec2f(ph / ${PHASE_VIEW_TOP}.0, m.r), vec2f(0.0), vec2f(1.0))),
+    pack2x16unorm(clamp(vec2f(m.b * 0.5 + 0.5, m.g), vec2f(0.0), vec2f(1.0))),
+    pack2x16unorm(clamp(vec2f(r.g, l.a * 0.25), vec2f(0.0), vec2f(1.0))),
+    w));
 }`,
 
   /*

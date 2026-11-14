@@ -537,7 +537,7 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
-  protected packView(pass: GPUComputePassEncoder): void {
+  protected decayAndView(pass: GPUComputePassEncoder): void {
     if (!this.viewTex) {
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
       this.viewTex = this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage }));
@@ -545,14 +545,18 @@ export class FluidPasses extends FluidFields {
     this.blank('r');
     const has = [this.phaseLive, this.mixLive && !!this.mix, this.rxnLive && !!this.rxn, this.liesLive && !!this.lies];
     const film = this.filmLaid > 0 && !!this.film;
-    this.run(pass, 'packView', this.viewTex, [
+    this.runN(pass, 'decay', [this.dye.write, this.vel.write, this.viewTex], [
+      this.dye.read,
+      this.vel.read,
       has[0] ? this.phase.read : this.blankR!,
       has[1] ? this.mix!.read : this.blankRGBA!,
       has[2] ? this.rxn!.read : this.blankRGBA!,
       has[3] ? this.lies!.read : this.blankRGBA!,
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
-    ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
+    ], this.arg('view', [(has[0] ? 1 : 0) + (this.boilLive ? 2 : 0), has[1] ? 1 : 0, has[2] ? 1 : 0, has[3] ? 1 : 0, BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
+    this.dye.swap();
+    this.vel.swap();
   }
 
   /**
@@ -1053,7 +1057,6 @@ export class FluidPasses extends FluidFields {
     */
     const warm = this.hsWarm!;
     this.hsRun(pass, 'hsWarmDot', 'hsWarmDot', this.arg('none', [0, 0, 0, 0]), [this.div, this.hsP!, mob, this.hsP2!, warm], WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg('none', [0, 0, 0, 0]), [warm], 64);
     this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg('none', [0, 0, 0, 0]), [this.hsP!, this.hsP2!, warm], this.N * this.N);
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;

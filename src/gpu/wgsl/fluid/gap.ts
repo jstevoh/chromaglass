@@ -7,7 +7,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, PACKED, PACKED_BILERP, W } from './shared';
+import { BILERP_N, HEAD, PACKED, PACKED_BILERP, W } from './shared';
 import { STEFAN_FILM } from '../../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
@@ -116,24 +116,28 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0));
 }`,
 
-  squeezeUpdate: `${HEAD}
+  squeezeUpdate: `${HEAD}${BILERP_N}
 @group(0) @binding(2) var sq: texture_2d<f32>;
 @group(0) @binding(3) var addT: texture_2d<f32>;
 @group(0) @binding(4) var sheetT: texture_2d<f32>;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
-  let s = textureLoad(sq, vec2i(id.xy), 0);
   // Where this cell sits on the plate: 0 in the middle, 1 at the rim.
   let d = uvOf(id) - vec2f(0.5);
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   // The dome the two glasses leave when nothing is pressing on them.
   let rest = clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP});
+  if (A.a.x < -0.5) {
+    textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0));
+    return;
+  }
+  let s = textureLoad(sq, vec2i(id.xy), 0);
   var gap = s.r;
   var dhdt = 0.0;
   var pressed = false;
   if (A.a.x > 0.5) {
-    let dg = textureLoad(addT, vec2i(id.xy), 0).a;
+    let dg = select(textureLoad(addT, vec2i(id.xy), 0).a, bilerpN(addT, uvOf(id), S.l).a, A.a.w > 0.5);
     if (dg != 0.0) {
       pressed = true;
       // A press closes the gap (down to the floor); the one thing that
