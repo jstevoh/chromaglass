@@ -45,6 +45,7 @@ import { PROJECTOR_WGSL } from './projectors';
 import { LIGHT_WGSL } from './plateLight';
 import { BENDAY_OUTLINE_WGSL } from './plateBenDay';
 import { FINE_WINDOW_WGSL } from './fineWindow';
+import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from './plateView';
 import { DYE_INDEX_WGSL } from './dyeIndex';
 import { SLOPE_WGSL } from './plateSlope';
 
@@ -1189,16 +1190,7 @@ ${SURFACE_PATH_WGSL}
 // Water, n 1.333 (589 nm, room temperature); .w holds the path less it (38u-20).
 const N_CLEAR: f32 = 1.333;
 
-fn viewProps(uv: vec2f) -> vec3f {
-  let dims = textureDimensions(viewSrc);
-  if (dims.x <= 1u) { return vec3f(0.0, 0.03, 0.0); }
-  let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
-  let q = textureLoad(viewSrc, coord, 0);
-  let oil = unpack2x16unorm(q.x).y;
-  let gap = unpack2x16unorm(q.w).x * 0.06;
-  let film = f32(q.w >> 24u) / 255.0;
-  return vec3f(oil, gap, film);
-}
+${VIEW_PROPS_WGSL}
 
 /*
   How far the poured liquids raise the column's index above the clear
@@ -1218,21 +1210,7 @@ fn pouredDn(uv: vec2f) -> f32 {
 }
 
 ${DYE_INDEX_WGSL}
-/*
-  The optical path through the column, OPL = n·h, with h in rest gaps
-  (DISH_REST_GAP, 6 mm on the 0.2 m dish), so a column of clear water at
-  rest reads 1.333. dyeN is dyeDn's (dyeIndex.ts), v is viewProps' (oil,
-  gap, film), dn is pouredDn's: every term an index rise, so they add.
-*/
-fn calcOpl(dyeN: f32, v: vec3f, dn: f32) -> f32 {
-  let deltaOil = v.x * 0.137;
-  let deltaFilm = v.z * 0.087;
-  let n = N_CLEAR + dyeN + deltaOil + deltaFilm + dn;
-  let gap = v.y;
-  let h = select(1.0, clamp(gap / 0.03, 0.3, 3.0), gap > 0.001);
-  return n * h;
-}
-
+${CALC_OPL_WGSL}
 // One tap's optical path, from its own view and its own poured index.
 fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   return calcOpl(dyeN, viewProps(uv), pouredDn(uv));
@@ -1266,7 +1244,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
   // the middle's: oil, a film, or any liquid poured (the species is 1×1
   // with none, so a plate with nothing poured pays for none of these reads).
   let poured = textureDimensions(speciesSrc).x > 1u;
-  let perTap = vC.x > 0.001 || vC.z > 0.001 || poured;
+  let perTap = vC.x > 0.001 || vC.z > 0.001 || poured || U.meniscus > 0.001;
 
   // The slope and the optical path's gradient from the same taps, at one
   // cell apart with Gaussian weights, each the mean of its cell (sobelGrad
@@ -2901,16 +2879,14 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
       }
       let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       /*
-        On a lamp ground with Two Projectors (PLAN 18b-10, 51a) the plates are
-        two projectors, each through its own plate from its own lamp, added in
-        linear light (projectors.ts). Outside the back plate's disc its filter
-        is 1 (PLAN 18e), so the second projector still lights the screen there.
-        For other looks, they are stacked dishes on one lamp: a second filter in the
-        light's path. A mixer row's own blend, above, still lays it as it did: PLAN 18b-5.
-        The grain is pigment, T^grain, as on the front plate (PLAN 38h-4): this
-        read grainedDepth's share of the opacity, 1 in a body near opaque, so the
-        back plate's pools lost their grain on the lamp. The raw grain is carried
-        in a var, so grainedDepth keeps its one use (Metal folded it otherwise).
+        On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
+        each through its own plate from its own lamp, added in linear light
+        (projectors.ts); outside the back plate's disc its filter is 1 (18e), so
+        B still lights the screen there. Otherwise stacked dishes on one lamp: a
+        second filter in the beam, and under the ring a deeper layer whose bent
+        light adds (backRingLight, 47b-11). A mixer row's blend, above: 18b-5.
+        The grain is pigment, T^grain, as on the front (38h-4); the raw grain
+        rides a var so grainedDepth keeps its one use (Metal folded it).
       */
       if (U.lampGround > 0.001) {
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
@@ -2918,6 +2894,9 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
           lit1 = wallAdd(outColor, wallB);
+        } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
+          wallB = backRingLight(near1, normal1) * filt1;
+          lit1 = wallAdd(lit1, wallB);
         }
         outColor = mix(painted1, lit1, U.lampGround);
       } else {

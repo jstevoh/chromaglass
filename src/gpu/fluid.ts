@@ -201,6 +201,7 @@ export class WebGPUFluid extends FluidCover {
       ['bodyJoin', [dye], false],
       ['bodyAdvectSharp', [dye], false],
       ['mixCarry', [RGBA32], false],
+      ['dyePress', [dye], !open.thinGap],
       // A hand's carry of the ferrofluid (PLAN.md §9n): no look runs it in
       // its first steps, only a Finger or a Blow does, so like mixCarry it is
       // built behind the show; waited for at the open, `npm run startup`
@@ -1625,7 +1626,7 @@ export class WebGPUFluid extends FluidCover {
     });
 
     // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => this.packView(pass));
+    stage('view', (pass) => this.packView(pass, p.meniscus));
 
     shared?.end();
 

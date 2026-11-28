@@ -9,6 +9,7 @@
 
 import { HEAD, W } from './shared';
 import { PHASE_VIEW_TOP } from '../standing';
+import { OIL_MENISCUS_WGSL } from './meniscus';
 
 export const FIELD_KERNELS: Record<string, string> = {
   /*
@@ -53,7 +54,9 @@ export const FIELD_KERNELS: Record<string, string> = {
 @group(0) @binding(5) var lies: texture_2d<f32>;
 @group(0) @binding(6) var sq: texture_2d<f32>;
 @group(0) @binding(7) var filmT: texture_2d<f32>;
-@group(0) @binding(8) var dst: texture_storage_2d<rgba32uint, write>;
+// The oil's column share at its wall (meniscus.ts, PLAN 47b-7); 1×1 when the Meniscus dial is 0.
+@group(0) @binding(8) var oilSeen: texture_2d<f32>;
+@group(0) @binding(9) var dst: texture_storage_2d<rgba32uint, write>;
 fn grid(t: texture_2d<f32>, uv: vec2f, g: f32) -> vec4f {
   let q = uv * g - 0.5;
   let i = vec2i(floor(q));
@@ -70,7 +73,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let uv = uvOf(id);
   let ph = select(0.0, textureLoad(phase, p, 0).r, A.a.x > 0.5);
-  let m = select(vec4f(0.0), textureLoad(mixT, p, 0), A.a.y > 0.5);
+  var m = select(vec4f(0.0), textureLoad(mixT, p, 0), A.a.y > 0.5);
+  if (textureDimensions(oilSeen).x > 1u) { m.r = textureLoad(oilSeen, p, 0).r; }
   let r = select(vec4f(0.0), grid(rxn, uv, A.b.x), A.a.z > 0.5);
   let l = select(vec4f(0.0), grid(lies, uv, A.b.y), A.a.w > 0.5);
   let gap = textureLoad(sq, p, 0).r;
@@ -88,6 +92,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     pack2x16unorm(clamp(vec2f(r.g, l.a * 0.25), vec2f(0.0), vec2f(1.0))),
     w));
 }`,
+
+  oilMeniscus: OIL_MENISCUS_WGSL(HEAD, W),
 
   // Box-filter a field down to the logical grid, for the CPU's readers.
   downsample: `${HEAD}

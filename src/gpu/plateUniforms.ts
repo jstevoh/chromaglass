@@ -25,7 +25,8 @@ import { mixBlendIndex, mixGrade, mixPositions } from '../lib/mixer';
 import { moireSheetIndex } from '../lib/moire';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
-import { focusBoxPx } from '../lib/projectorFocus';
+import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
+import { backBoxPx, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
@@ -302,6 +303,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     Dark Field 0 the display takes no branch and is bright field, as before.
   */
   pack.set('darkField', Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
+  pack.set('meniscus', Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
   const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
   pack.set('ringInner', ...ringGel(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel));
   pack.set('ringOuter', ...ringGel(Number.isFinite(s.rheinbergOuter) ? s.rheinbergOuter : RING_OUTER_HUE, gel));
@@ -422,6 +424,18 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     pack.set('projB', bankGains[4], bankGains[5], bankGains[6], bankGains[7]);
     // Each projector's focus (PLAN 51b), racked by a dissolve (51c): the box its defocus spreads a point into, in this frame's pixels (gpu/focus.ts).
     focusBoxPx(focusBox, s, two, Math.max(width, height), view.shot.zoom, view.rack);
+    /*
+      The back plate a deeper layer of A's beam under the ring (PLAN 47b-11,
+      lib/backDepth.ts): its bent light adds to the front's, so the display
+      keeps it as B's share and the pass blurs it by its own distance from
+      the plane A's head is focused on, the same lens law as a knob's.
+    */
+    const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
+    pack.set('backRing', backRing ? 1 : 0);
+    if (backRing) {
+      const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
+      backBoxPx(focusBox, s.projFocusA, s.backDepth, Math.max(width, height), view.shot.zoom, racking);
+    }
     // B with no light on the wall has no picture to blur (its share of every
     // pixel is 0): a deck dissolve (51c-2) holds it melted while dark, and the
     // pass sits out for it. Not A: where neither has light the Mixer's rows

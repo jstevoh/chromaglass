@@ -1041,6 +1041,23 @@ export class FluidInputs extends FluidPasses {
     this.runMixCarry(radius, take, [x, y, radius, take, share, 0, outer, 1]);
   }
 
+  /** Press ring move on live dye (PLAN §15d), matching pressMix without reading stale CPU mirrors. */
+  pressDye(x: number, y: number, radius: number, outer: number, take: number): boolean {
+    if (!(outer > radius) || !(radius > 0) || !(take > 0)) return false;
+    if (!this.pipeline('dyePress', this.dye.write.format)) return false;
+    const n = this.N;
+    const share = pressShare(n, x * n - 0.5, y * n - 0.5, radius * n, outer / radius);
+    const enc = this.device.createCommandEncoder({ label: 'press dye' });
+    const pass = enc.beginComputePass({ label: 'press dye' });
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.run(pass, 'dyePress', this.dye.write, [this.dye.read], this.arg('dye press', [x, y, radius, take, share, 0, outer, 1]));
+    this.dye.swap();
+    pass.end();
+    this.submit(enc);
+    return true;
+  }
+
   private runMixCarry(radius: number, take: number, args: number[]): void {
     if (!this.mix || !this.mixLive || !(radius > 0) || !(take > 0)) return;
     const m = this.mix;
