@@ -11,7 +11,7 @@ import { DrawGate, refreshStamp } from '../lib/drawGate';
 import { StepClock } from '../lib/stepClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate } from '../presetPlate';
+import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
 import { plateAreas, areaForBand, areaCentre, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
 import { magnetRadiusAt } from '../lib/magnetSize';
@@ -1412,29 +1412,24 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     */
     {
       /*
-        A look that says nothing about ferrofluid leaves it alone.
-
-        This cleared the field first and poured afterwards, so laying *any*
-        look — and every shipped look asks for none — binned whatever was on
-        the plate. For an instrument that is the wrong instinct: a thing
-        somebody poured by hand should not disappear because the look changed
-        underneath it. It also made the field unmeasurable, because a harness
-        pouring by hand was racing a seed that wiped it, which read as a
-        physics fault and was not one.
-
-        So the phase is only touched when a look actually asks for some.
+        A look that says nothing about ferrofluid leaves it alone. This
+        cleared the field and then poured, so laying any look (every shipped
+        look asks for none) binned what was on the plate: wrong for an
+        instrument, where what a hand poured stays when the look changes, and
+        it made the field unmeasurable (a harness pouring by hand raced a seed
+        that wiped it, which read as a physics fault). So the phase is touched
+        only when a look asks for some.
       */
       // A look laid before the GPU solver exists (the opening look, laid on
       // mount) owes its phase to the solver when it attaches: laid here it
       // went nowhere, and Magnet Garden opened as a bare gold pool.
       /*
         By the amount this look asks for (`phase`, from the app), not the
-        one in the settings: the app calls this before its new settings
-        have reached the plate, so the settings still held the last look's
-        amount, or the 0.6 that picking the Ferrofluid bottle used to set.
-        Laid by that, a look with no ferrofluid in it cleared what the hand
-        had poured and laid its own ring in its place: a big black chunk
-        from pressing Go (the owner's "deposits a huge chunk", 2026-10-04).
+        settings': the app calls this before its settings reach the plate,
+        so they held the last look's amount (or the 0.6 the Ferrofluid
+        bottle set), and a look with no ferrofluid cleared the hand's pour
+        and laid its own ring: a big black chunk from pressing Go (the
+        owner's "deposits a huge chunk", 2026-10-04).
       */
       const asked = phase?.phaseAmount ?? settingsRef.current.phaseAmount ?? 0;
       phasePendingRef.current = asked > 0.002 && !fluidsRef.current[0]?.gpu?.addPhase;
@@ -1442,7 +1437,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     }
     for (const later of laid.slice(1)) {
       // Laid again with a look of its own: from that look, and its handover,
-      // if one was running, is over (the plate it was rising into is gone).
+      // if running, is over (the plate it rose into is gone).
       const own = backDyesRef.current;
       if (own) {
         backHandoffRef.current = null;
@@ -1451,7 +1446,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const ownAreas = plateAreas(own.id);
         if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
         else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-      }
+      } else if (LAYS_BACK.has(presetId)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
     }
     injectStyleRef.current = PRESET_INJECT_STYLES[presetId] || ['drop'];
     plateLiquidsRef.current = PRESET_LIQUIDS[presetId] ?? [];
@@ -2017,9 +2012,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
           }
         }
-        // A back plate built for a look of its own is built by a Go to Back
-        // Plate on a one-plate look (App keeps it on the stage for as long as
-        // it has the look), and that Go's handover lays it.
+        // A back plate for a look of its own is built by a Go to Back Plate on
+        // a one-plate look (App keeps it staged while it has the look), whose
+        // handover lays it; one a look lays itself (47b-11) is laid here.
+        else if (LAYS_BACK.has(laidPresetRef.current ?? '')) fluid.seedPreset(laidPresetRef.current!, noise2D, harmonyLockRef.current);
         fluidsRef.current.push(fluid);
         rotationAnglesRef.current.push(DICE.lay.angle());
         spinVelRef.current.push(0);

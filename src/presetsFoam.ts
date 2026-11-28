@@ -118,11 +118,15 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
  *     azure 205; only the steep middle of a border reaches the outer, rose
  *     330. The reelreader structure read of the owner's film: border flanks
  *     azure 65%, border cores rose.
+ *   - A second foam a layer down (47b-11, lib/backDepth.ts): the back plate
+ *     laid with its own cells (LAYS_BACK), its borders' bent light added to
+ *     the front's through the black cells and soft by the projector lens's
+ *     defocus at its depth, so the foam has the films' depth, not one sheet.
  */
 export const FOAM_LIGHT: typeof FOAM_CELLS = {
   id: 'foam-light',
   name: 'Foam Light',
-  description: 'Clear cells pressed into a foam and lit from a ring outside the lens: the cells go black and every border glows as two curved glass walls, azure on the flanks and rose where they meet, as a macro lens sees soap foam.',
+  description: 'Clear cells pressed into a foam and lit from a ring outside the lens: the cells go black and every border glows as two curved glass walls, azure on the flanks and rose where they meet, with a softer foam a layer down glowing through the black cells, as a macro lens sees soap foam.',
   settings: {
     ...FOAM_CELLS.settings,
     darkField: 1,
@@ -130,6 +134,8 @@ export const FOAM_LIGHT: typeof FOAM_CELLS = {
     rheinbergInner: 205,
     rheinbergOuter: 330,
     meniscus: 1,
+    layerCount: 2,
+    backDepth: 0.6,
     saturationBoost: 1,
     // Its own list: presets.ts lays each look's music cords into it.
     sceneMappings: [

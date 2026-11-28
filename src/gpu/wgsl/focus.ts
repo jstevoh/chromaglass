@@ -64,6 +64,8 @@ ${PLATE_STRUCT}
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
 fn toLinear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
 fn toDisplay(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
+// B's light split out: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts, PLAN 47b-11).
+fn splitB() -> bool { return U.projA.w > 0.5 || U.backRing > 0.5; }
 /* How many taps a box of half-width h takes, and where the i-th lies (pixels from the middle). */
 fn tapsOf(h: f32) -> f32 { return select(clamp(ceil(h) + 1.0, 2.0, ${f(FOCUS_TAPS)}), 1.0, h < ${f(SHARP)}); }
 fn tapAt(i: f32, n: f32, h: f32) -> f32 { return select((-1.0 + (2.0 * i + 1.0) / n) * h, 0.0, n < 1.5); }
@@ -102,7 +104,7 @@ fn row(uv: vec2f, h: f32, b: f32) -> vec3f {
     let at = uv + vec2f(tapAt(i, n, h) * dx, 0.0);
     // One projector: no share to read (it is 0, all A's), half the reads of a row.
     var s = vec3f(0.0);
-    if (U.projA.w > 0.5) { s = tex2(share, at).rgb; }
+    if (splitB()) { s = tex2(share, at).rgb; }
     sum += toLinear(tex2(scene, at).rgb) * mix(vec3f(1.0) - s, s, b);
   }
   return sum / n;
@@ -111,7 +113,7 @@ fn row(uv: vec2f, h: f32, b: f32) -> vec3f {
   var o: Rows;
   o.a = vec4f(row(in.uv, U.projFocus.x, 0.0), 1.0);
   o.b = vec4f(0.0, 0.0, 0.0, 1.0);
-  if (U.projA.w > 0.5) { o.b = vec4f(row(in.uv, U.projFocus.z, 1.0), 1.0); }
+  if (splitB()) { o.b = vec4f(row(in.uv, U.projFocus.z, 1.0), 1.0); }
   return o;
 }
 `;
@@ -132,7 +134,7 @@ fn col(t: texture_2d<f32>, uv: vec2f, h: f32) -> vec3f {
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let uv = in.uv;
   var lin = col(rowsA, uv, U.projFocus.y);
-  if (U.projA.w > 0.5) { lin += col(rowsB, uv, U.projFocus.w); }
+  if (splitB()) { lin += col(rowsB, uv, U.projFocus.w); }
   let shown = toDisplay(lin);
   let fragGl = vec2f(in.pos.x, U.resolution.y - in.pos.y);
   if (U.lensFinish == 1) { return finishFrame(shown, uv, fragGl, markTex); }
@@ -154,7 +156,7 @@ struct Low {
   let d = i32(SCALE);
   let corner = vec2i(floor(in.pos.xy)) * d;
   let last = vec2i(textureDimensions(scene)) - vec2i(1);
-  let two = U.projA.w > 0.5;
+  let two = splitB();
   var a = vec3f(0.0);
   var b = vec3f(0.0);
   for (var y = 0; y < d; y++) {
@@ -202,7 +204,7 @@ struct Rows {
   o.a = vec4f(0.0, 0.0, 0.0, 1.0);
   o.b = vec4f(0.0, 0.0, 0.0, 1.0);
   if (soft(U.projFocus.x)) { o.a = vec4f(boxAlong(lowA, in.uv, U.projFocus.x / k, step), 1.0); }
-  if (U.projA.w > 0.5 && soft(U.projFocus.z)) { o.b = vec4f(boxAlong(lowB, in.uv, U.projFocus.z / k, step), 1.0); }
+  if (splitB() && soft(U.projFocus.z)) { o.b = vec4f(boxAlong(lowB, in.uv, U.projFocus.z / k, step), 1.0); }
   return o;
 }
 `;
@@ -216,7 +218,7 @@ export const LOW_COLS_WGSL = /* wgsl */ `${LOW_HEAD}
   let step = vec2f(0.0, 1.0 / f32(textureDimensions(rowsA).y));
   var lin = vec3f(0.0);
   if (soft(U.projFocus.x)) { lin += boxAlong(rowsA, in.uv, U.projFocus.y / k, step); }
-  if (U.projA.w > 0.5 && soft(U.projFocus.z)) { lin += boxAlong(rowsB, in.uv, U.projFocus.w / k, step); }
+  if (splitB() && soft(U.projFocus.z)) { lin += boxAlong(rowsB, in.uv, U.projFocus.w / k, step); }
   return vec4f(lin, 1.0);
 }
 `;
@@ -233,7 +235,7 @@ ${FINISH_WGSL}
   // The small picture covers a whole number of its pixels, a little past the frame's edge when the frame is not a multiple of them.
   let k = scaleOf(wall);
   var lin = tex2(wall, uv * U.resolution.xy / (k * vec2f(textureDimensions(wall)))).rgb;
-  let two = U.projA.w > 0.5;
+  let two = splitB();
   let sharpA = !soft(U.projFocus.x);
   let sharpB = two && !soft(U.projFocus.z);
   if (sharpA || sharpB) {
