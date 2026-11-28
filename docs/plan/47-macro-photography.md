@@ -521,6 +521,13 @@ an unsteady measure says "may vary from take to take", and every word names its 
   on 12 clips marked only 2 or 3 these are leads, not findings. Next: rate a round of takes only,
   spread on purpose from bad to good, and see whether those three hold; a canon built on them
   would be what tells one take from another.
+- **47x-16** calibrate `REAL_SHOW_CARDS` (now in the reelreader package, `scripts/watchcard.mjs`)
+  with more real optical liquid-show references so leave-one-out scoring (`(f2)` in
+  `npm run watchcard`) passes `>= 6` on at least five canons per row; today three rows leave each
+  film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
+  47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
+  its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
+  ends the quarantine here when the pin is raised.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
 
@@ -692,7 +699,7 @@ under the MIT licence (the owner, 2026-11-28). Five pieces, one PR each, in this
 order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-plan.md`.
 
 - **47p-7a** the open reelreader items (47p-3b, 47p-3c, 47p-4b, 47p-5c to 47p-5i, 47p-6c to
-  47p-6f, 47x-6b, 47x-9, 47x-16, 47x-17; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
+  47p-6f, 47x-6b, 47x-9, 47x-17, and 47x-16's bands, whose quarantined check stays here; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
   ids; work on them happens there. What stays here is ChromaGlass's side: the owner's ratings
   for 47x-15, the settings map, and our films as references.
 - **47p-5j** the refit only learns "real show or take" when every take is marked below 4: `likedOf`
