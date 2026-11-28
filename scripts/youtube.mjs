@@ -51,6 +51,7 @@ import { port } from './ports.mjs';
 import { captionRoutes, textScenario } from './youtubeText.mjs';
 import { shortsScenario } from './youtubeShorts.mjs';
 import { ANALYTICS_MUTANTS, analyticsRoutes, analyticsScenario } from './youtubeAnalytics.mjs';
+import { COMMENTS_MUTANTS, commentRoutes, commentsScenario } from './youtubeComments.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SERVER = resolve(import.meta.dirname, '../mcp/youtube-mcp.js');
@@ -182,6 +183,7 @@ function standIn(gport) {
       if (!authed(req)) { g.rejected401++; await body(req); return err(res, 401, 'authError', 'Invalid Credentials'); }
       if (await captionRoutes(g, req, res, p, q, { json, err, body })) return;
       if (analyticsRoutes(g, req, res, p, q, { json, err })) return;
+      if (await commentRoutes(g, req, res, p, q, { json, err, body })) return;
       if (p === '/upload/youtube/v3/videos' && req.method === 'POST' && q.get('uploadType') === 'resumable') {
         g.startCalls++;
         if (g.onStartEnter) g.onStartEnter();
@@ -362,7 +364,7 @@ async function scenario(server, gport) {
     const init = await a.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '1' } });
     const list = await a.rpc('tools/list', {});
     const names = (list.result?.tools ?? []).map((t) => t.name);
-    line('protocol', `it speaks MCP: initialize with a guide, and its eighteen tools listed (${names.join(', ')})`, init.result?.serverInfo?.name === 'youtube' && /PRIVATE/.test(init.result?.instructions ?? '') && names.length === 18 && names.includes('analytics') && names.includes('queue_folder') && names.includes('add_captions') && names.includes('list_captions'));
+    line('protocol', `it speaks MCP: initialize with a guide, and its twenty tools listed (${names.join(', ')})`, init.result?.serverInfo?.name === 'youtube' && /PRIVATE/.test(init.result?.instructions ?? '') && names.length === 20 && names.includes('analytics') && names.includes('comments') && names.includes('reply_comment') && names.includes('queue_folder') && names.includes('add_captions') && names.includes('list_captions'));
     const before = g.refreshes;
     const ch = await a.tool('channel');
     line('refresh', 'an access key Google refuses is refreshed once and the call goes through', !ch.error && ch.v.title === 'Stand-in Channel' && g.refreshes === before + 1 && g.rejected401 >= 1, ch.text.slice(0, 160));
@@ -786,6 +788,9 @@ async function scenario(server, gport) {
     // (o) analytics (44i-2d): the opt-in scope, the four reports, Pacific dates (scripts/youtubeAnalytics.mjs)
     await analyticsScenario({ server, start, env, conf, dir, g, line, logs });
 
+    // (p) comments (44i-2e): the opt-in scope, unanswered threads across pages, a reply checked before it is sent (scripts/youtubeComments.mjs)
+    await commentsScenario({ server, start, env, conf, dir, g, line, logs });
+
     // (i) nothing secret in any reply, the log, the manifest, uploads.json or the plist
     const manifestRaw = readText(join(conf, 'manifest.json'));
     const uploadsRaw = readText(join(conf, 'uploads.json'));
@@ -925,6 +930,7 @@ const MUTANTS = [
   { rule: 'folderMax', in: 'youtube/folder.js', find: 'if (films.length > FOLDER_MAX) throw', replace: 'if (false) throw' },
   { rule: 'releasePlan', in: 'youtube/release.js', find: 'const slotMs = every % 24 === 0\n      ? zoneWall(y, mo, d + i * (every / 24), h, min, 0)\n      : slot0Ms + i * every * 3600_000;', replace: 'const slotMs = slot0Ms + i * every * 3600_000;' },
   ...ANALYTICS_MUTANTS,
+  ...COMMENTS_MUTANTS,
 ];
 
 function mutant(m) {

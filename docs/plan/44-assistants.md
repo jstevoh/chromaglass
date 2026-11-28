@@ -237,7 +237,23 @@ through cords and preset patches, and the plate shader is untouched.
     the owner's own question; wants the owner's word on where the look name lives.
   - **44i-2d-2.** Retention by audience (`audienceType` ORGANIC vs ads) and by day (`day`
     dimension) are supported by the API and not asked for yet.
-  - **44i-2e.** Comments: list and reply (its own scope, also asked only when wanted).
+  - **44i-2e. Comments.** **Built 2026-11-28** (`npm run youtube`,
+    `scripts/youtubeComments.mjs`): `comments` and `reply_comment` after `login --add comments`,
+    which asks for `youtube.force-ssl` on top of the saved sign-in's scopes (the second entry in
+    `OPT_IN`; a later `login` keeps it; `setup` says whether it is on). `comments` lists one
+    video's threads (`video_id` or manifest `key`) or the whole channel's, newest first or by
+    relevance, as plain text with a link to each comment, and says whether the channel has
+    answered each: its own thread, or a reply of its own, read in full when the five replies the
+    list carries do not say. `unanswered` keeps the threads waiting on the channel (up to five
+    pages of 100, saying when there are more); `held` lists the ones held for review.
+    `reply_comment` reads the thread first and refuses a thread on another channel's video, one
+    closed to replies, one not there, no words or more than 10,000 characters, and the channel's
+    own words said already (also when its reply is past the five shown) unless `again`. Module
+    `mcp/youtube/comments.js`, its two tools beside it (the server is 93.9 KB of 100).
+  - **44i-2e-1.** Moderation: approve or reject a held comment (`comments.setModerationStatus`,
+    same scope) is not built; Studio does it. Pinning and hearting a comment are not in the API.
+  - **44i-2e-2.** `mcp/youtube-mcp.js` is 93.9 KB of the 100 KB ceiling: 44i-2g (Vimeo) starts
+    with a pure move (the upload jobs or the tool list into `youtube/`).
   - **44i-2g.** Vimeo: upload (tus, resumable), edit, privacy, showcases, on a personal
     access token (no app review).
   - **44i-2h.** TikTok drafts: the Content Posting API's upload mode, which lands a clip

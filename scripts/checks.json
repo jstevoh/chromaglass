@@ -2972,9 +2972,13 @@
         "queuing only what is new; since 44i-2d (scripts/youtubeAnalytics.mjs, a stand-in reports endpoint",
         "that refuses what the API refuses) analytics asked for only after login --add analytics, kept by",
         "a later login, an unticked scope a failed login, four reports per video with Pacific dates, the",
-        "retention's clock times and steepest drop, the channel's videos named by manifest key. Then an",
-        "unchanged copy that must fail no line and a hundred and thirty-six",
-        "mutants, eight at a time, each of which must fail its own line. No GPU, no build, no network; about three minutes."
+        "retention's clock times and steepest drop, the channel's videos named by manifest key; since",
+        "44i-2e (scripts/youtubeComments.mjs, stand-in comment endpoints that refuse what the API refuses)",
+        "comments asked for only after login --add comments, plain text, answered read from the channel's",
+        "own words (a busy thread's replies in full), unanswered across pages and capped at five, and a",
+        "reply checked before it is sent (another channel, closed, said already, too long). Then an",
+        "unchanged copy that must fail no line and a hundred and seventy-one",
+        "mutants, eight at a time, each of which must fail its own line. No GPU, no build, no network; about five minutes."
       ]
     },
     {
