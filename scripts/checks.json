@@ -3805,9 +3805,6 @@
       "name": "The ferrofluid's spikes",
       "shard": "plate",
       "run": "npm run spikes",
-      "quarantine": [
-        { "line": "the plate lights a point on the domes", "plan": "9e-1", "since": "2026-11-22", "until": "2026-12-06" }
-      ],
       "why": [
         "The magnet held close stands the ferrofluid up: the pool parts into",
         "lit domes and its outline stops being a blob's; a look's own far",
