@@ -778,6 +778,10 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Outer Hue" value={settings.rheinbergOuter ?? 205} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergOuter: v })}
               settingKey="rheinbergOuter"
             />
+            {/* The back plate as the next layer down (PLAN 47b-11): its borders glow through the black cells, soft by the lens's defocus at that depth. */}
+            <Slider label="Back Depth" value={settings.backDepth ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ backDepth: v })}
+              settingKey="backDepth"
+            />
           </>
         )}
         {/* Polarised light (PLAN 31p-1): a polariser under the plate and an

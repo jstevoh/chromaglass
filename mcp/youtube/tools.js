@@ -18,6 +18,7 @@
 import { CAPTION_UNITS } from './captions.js';
 import { COMMENT_TOOLS } from './comments.js';
 import { MANIFEST_STATUS } from './manifest.js';
+import { VIMEO_TOOLS } from './vimeo.js';
 
 export const PRIVACY = ['private', 'unlisted', 'public'];
 export const FOLDER_SHARED = ['description', 'tags', 'privacy', 'category_id', 'made_for_kids', 'language', 'playlist_id', 'music', 'credits', 'short'];
@@ -41,6 +42,7 @@ export const GUIDE = `You manage the owner's YouTube channel. Nothing here needs
 - analytics: watch time, average view, retention (who is still watching at each tenth of the film and the steepest drop) and traffic sources for one video (video_id or key, plus the search terms that found it), or the channel's videos by watch time. Dates are YouTube's, in Pacific time, the last 28 days by default; numbers arrive a day or three late. It needs the owner to have run login --add analytics once; if it says so, pass that on, do not retry.
 - comments: the comments on one video (video_id or key) or the whole channel, newest first; unanswered: true keeps the threads nobody on the channel has replied to, held: true the ones YouTube holds for review. reply_comment posts in public under the channel's name and cannot be taken back here: show the owner the comment and your words first, and reply only when the owner said so in this conversation (50 quota units each). Both need the owner to have run login --add comments once; if a tool says so, pass that on.
 - Deleting is not here on purpose: tell the owner to delete in YouTube Studio.
+- Vimeo (the vimeo_ tools, after the owner ran vimeo-login once): vimeo_upload goes up ONLY ME (privacy nobody) unless the owner said otherwise in this conversation, and resumes like upload_video when asked again with the same file and title. showcase_id puts it in a showcase (vimeo_showcases lists them; vimeo_create_showcase makes one, only-me unless the owner said public). Vimeo transcodes for a few minutes after the bytes are up: vimeo_status with the video_id says when it plays. If a tool says the token lacks a scope or Vimeo is not signed in, pass that on: the token is made by hand on Vimeo's site and never passes through you. A free Vimeo account holds 3 GB of private films; vimeo_account shows the space left. Deleting is on vimeo.com.
 - Quota: 100 uploads a day; an update, thumbnail or playlist change costs 50 of 10,000 a day (release_plan costs 50 per live video updated, 0 per queued job — state the cost first); reading (and each manifest sync page or playlist scan) costs 1.`;
 
 const str = { type: 'string' };
@@ -72,6 +74,7 @@ const uploadProps = {
 };
 export const TOOLS = [
   ...COMMENT_TOOLS,
+  ...VIMEO_TOOLS,
   {
     name: 'analytics',
     description: "How videos are watched (YouTube Analytics, after login --add analytics): for one video (video_id or the manifest's key) its views, watch minutes, average view, share watched, retention at each tenth of the film with the steepest drop, traffic sources and the search terms that found it; with no video, the channel's totals, its videos by watch time and its traffic sources. Dates in Pacific time, as YouTube counts them: the last 28 days unless days or start/end say otherwise. Read-only; costs 1 Data API unit for a named video's title and length.",

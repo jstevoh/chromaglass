@@ -1887,9 +1887,9 @@ export class FluidSimulation {
         break;
       }
 
-      case 'foam-cells':
+      case 'foam-cells': case 'foam-light':
         layFoamCells(this.rng.float, harmony.length, this.gpu?.N ?? S, S, (f) => this.gpu?.layOil?.(f), (x, y, d, k) => {
-          const c = col(k); (k > 0 ? this.addOilDensity : this.addDensity).call(this, x, y, d, c.r, c.g, c.b);
+          const c = col(k); if (c.r + c.g + c.b < 3) (k > 0 ? this.addOilDensity : this.addDensity).call(this, x, y, d, c.r, c.g, c.b);
         });
         break;
 
@@ -3039,11 +3039,10 @@ export class FluidSimulation {
       oilThickness: settings.oilThickness,
       oilWeight: Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05)),
       filmHold: c01(settings.filmHold),
+      meniscus: c01(settings.meniscus),
       surfactantFlow: c01(settings.surfactantFlow),
       soapBreakdown: c01(settings.soapBreakdown),
-      // The front plate only: the display reads the film from the front
-      // plate's packed view alone, so a film on the back plate would be
-      // computed and never seen (PLAN 20b-5).
+      // The front plate only (solverTypes.ts says why).
       clearFilm: this.layerIndex === 0 ? c01(settings.clearFilm) : 0,
       solutalBuoyancy: Math.max(0, Math.min(2, settings.solutalBuoyancy ?? 0)),
       plateUpright: c01(settings.plateUpright),
