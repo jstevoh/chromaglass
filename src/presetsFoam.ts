@@ -84,14 +84,17 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
       the lab without sound kept every cell; the hands that pour a stream on
       the mids and a swell on the energy are laid whatever the routes say.
       So Sound Drive 0, the master every one of those hands rides (as Lava
-      Lamp's), no route and no bloom: a kick only presses the whole glass a
-      little (platePressure, the look's own cord, on no master), which
-      squeezes the column and moves no cell against another.
+      Lamp's), no route and no bloom: a kick only firms the glass under a
+      hand that presses it (platePressure, the gain on a press, the look's
+      own cord, on no master), and pushes nothing where no hand is; and the mids
+      tighten the films (oilTension), which rounds each cell where it stands
+      and pushes none (the snare's stir it had before set them swimming).
     */
     kickBloom: 0,
     audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
+      { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
     ],
   }
 };
@@ -129,6 +132,9 @@ export const FOAM_LIGHT: typeof FOAM_CELLS = {
     meniscus: 1,
     saturationBoost: 1,
     // Its own list: presets.ts lays each look's music cords into it.
-    sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 }],
+    sceneMappings: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
+      { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
+    ],
   },
 };

@@ -700,8 +700,13 @@ page, add one build and a note:
   on the mids and a swell on the energy (the last two whatever the routes say) and press the
   glass on the bass; each drives cells into each other until the films give. Foam Cells and
   Foam Light now hold every one of them silent (Sound Drive 0, Kick Bloom 0, no routes) and keep
-  one cord of their own, the kick pressing the whole glass by 0.2: lab, 19 of 19 cells after
-  six seconds of two kicks a second at 256². The Mac film with a band is the judge.
+  two cords of their own (the shelf's floor, `npm run soundpatch`): the kick on Plate Pressure
+  by 0.2 (the gain on a hand's or a sheet's press, so it pushes nothing where none presses),
+  and the mids tightening the films (Oil Tension +0.1), which rounds each cell where it stands;
+  the snare's stir they had before set the cells swimming into each other. The lab drives both
+  at full depth (a kick twice a second, the mids half of every second) for six seconds at 256²,
+  counts the cells kept and asks that the cords moved the oil; it lays no press, so only the
+  mids' cord is measured there. The Mac film with a band is the judge.
 - **47z-8. Smaller cells.** A cell must be about fifty grid cells across for its films (four
   cells each, the field's edge) to leave under a sixth of the dish water; under that the cells
   round up into a wet crowd (lab: twenty across, fill 0.69, 68 cells to 33 in twelve seconds).
