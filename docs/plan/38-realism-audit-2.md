@@ -321,7 +321,9 @@ is in the project's files).
   kick), the advection's diffusion or Cahn–Hilliard.
 - **38w-38. oilride's hand is 60x the app's** (S; Low, a note from 38w-28's probe). oilride.mjs
   passes Beat Squeeze's dial (0.6) as lab.sheetPress's amount; the app passes kickDepth × share
-  (about 0.01). Hand it the app's amount and re-read its numbers.
+  (about 0.01). Hand it the app's amount and re-read its numbers. Red on main meanwhile
+  (2026-11-28, software WebGPU, 9e226c1 and 38e-2b alike): "the oil's colour stays in the
+  oil" reads 99.0% against its 99.0% bar (96.1% of the share at the start); start here.
 - **38w-29. The oil's colour rides the oil's own flux** (M; High, the owner's round five: "the
   colors seem to get washed out"). A shortcut named in PR #946: the dye and the oil's dye are
   carried on their own (minmod) and the Cahn–Hilliard step moves the oil fraction `c` but not

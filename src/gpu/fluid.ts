@@ -253,6 +253,9 @@ export class WebGPUFluid extends FluidCover {
       // reaction's own looks included, but each is one setting away, and a
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
+      ['capCurve', [RGBA32], open.capFaces],
+      ['capSpread', [RGBA32], open.capFaces],
+      ['capFace', [RGBA32], open.capFaces],
       // Film Hold's push, inside the mix force: waited for where that runs at once with it on (Opening.filmHold).
       ['mixFilm', [VEL], open.filmHold],
       ['sharpenDye', [dye], false],
@@ -738,7 +741,7 @@ export class WebGPUFluid extends FluidCover {
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
     const pull = oil * oilTensionOf(this.oilSigma, thin) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
-    // The cap, negative on the open thin gap, where a wide body's is OIL_WIDE_CELLS (it says why) and a thread's still this.
+    // The cap; negative on the open thin gap, a wide body's pull laid at the faces unclipped (capFace).
     const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
     const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
     stage('phase capillary', (pass) => {
@@ -767,23 +770,17 @@ export class WebGPUFluid extends FluidCover {
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
       const wax = buoy * DYE_WEIGHT * perSecond, heatLift = buoy * HEAT_LIFT * perSecond;
       const args = this.arg('mix force', [pull, cells, lamp, Math.max(0.05, Math.min(0.5, p.gravityReach ?? 0.3)), gx, gy, sealed ? 0 : wax, sealed ? 0 : heatLift]);
-      /*
-        The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY in
-        wgsl/fluid.ts): φ round the ring, from this step's oil, for the
-        force to take its gradient off near the rim. Run with every mix
-        force, with oil or without (it is then zero), so what mixForce
-        reads is never an earlier oil's. One workgroup.
-      */
+      // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none), one workgroup.
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read], args, 1);
+      const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
+      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, gx, gy, wax, heatLift);
-      // Film Hold's push: the film between two drops holds them apart (mixFilm).
-      const hold = Math.max(0, Math.min(1, p.filmHold ?? 0));
-      if (hold > 0.001 && oil > 0.001) {
-        this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth],
-          this.arg('mix film', [pull * FILM_PUSH * hold, cells, cells < 0 ? pull * hold : 0, 0]));
+      // Film Hold's push between two drops (mixFilm).
+      if (film) {
+        this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth], this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));
         this.vel.swap();
       }
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
