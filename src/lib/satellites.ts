@@ -136,10 +136,13 @@ export const N_WATER = 1.333;
 /** The projector's pupil, radians of bend per aperture radius (plateTransmit.ts's DROP_NA). */
 export const DROP_NA = 0.25;
 
+/** At or under this the dial holds none: lib/glint glintWanted's threshold, so a speck is never stepped where the pass would not draw it. */
+export const SAT_DIAL_MIN = 0.001;
+
 /** How many satellites the dial suspends. */
 export function satelliteCount(dial: number): number {
   const d = Number.isFinite(dial) ? Math.min(1, Math.max(0, dial)) : 0;
-  return Math.round(d * SATELLITE_MAX);
+  return d <= SAT_DIAL_MIN ? 0 : Math.round(d * SATELLITE_MAX);
 }
 
 /** A speck's rise through the water, m/s (Stokes, rigid surface: a soapy bubble's). */

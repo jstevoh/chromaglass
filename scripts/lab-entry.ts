@@ -630,7 +630,8 @@ const api = {
   async glintSpecks(count: number, which: 'flakes' | 'sats' = 'flakes') {
     const l = lab!;
     const buf = (which === 'sats' ? l.kept?.glint.sats.specks : l.kept?.glint['specks']) as GPUBuffer | null | undefined;
-    if (!buf) return [];
+    // The satellites' check reads an empty answer as specks alive and in the oil, so a missing buffer is an error there.
+    if (!buf) { if (which === 'sats') throw new Error('glintSpecks: no satellite buffer (the lens pass never stepped them)'); return []; }
     const device = l.solver['device'] as GPUDevice;
     const size = count * (which === 'sats' ? 32 : 48);
     const read = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });

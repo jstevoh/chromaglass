@@ -19,25 +19,33 @@
  *      middle goes straight on and bends more toward the rim, and past 1/n
  *      the face turns it back whole.
  *   B. Off is off (the real shaders): Satellites under its threshold
- *      (lib/glint glintWanted's) is the plate to the byte; just above it, not.
+ *      (lib/glint glintWanted's, and satelliteCount's SAT_DIAL_MIN) is the
+ *      plate to the byte; just above it, not; and the same with Glitter up,
+ *      where the lens pass runs anyway and a speck stepped under the
+ *      threshold would join the flakes.
  *   C. The population on Foam Light at the app's 384 grid, its frames run with
  *      the plate's clock: every speck the dial asks for is alive; they keep
  *      out of the cells (at least 97% with under a fifth of oil at their
  *      centre, where points laid at random over the dish would be in the oil
- *      over half the time) and press on them (at least half touch a cell: in
- *      the borders, not the open water); over three seconds the cells take
- *      few of them (at most a tenth born again); and it is the push that
+ *      over half the time) and press on them (at least half touch a cell, no
+ *      fewer than the random points in the water do, less a tenth); over
+ *      three seconds few vanish (at most a tenth born again); and it is the push that
  *      keeps them out, against a control with the push taken out (PUSHLESS)
  *      in which at least a tenth sit in the oil, five times the share with
  *      it. (The first control counted rebirths without the push, but the
  *      lab's cells, sheared for a second, never sweep deep enough over a
  *      speck to take it in three seconds: 0 with and 0 without, a control
  *      measuring nothing; where the specks sit is what the push decides.)
+ *      Coalescence has its own known answer: specks born on a plate with no
+ *      oil, then its left half laid with oil all through; nine in ten on the
+ *      left are taken (born again in the water), one in twenty at most on
+ *      the right. The lab's reads throw on an empty answer, which the counts
+ *      would otherwise take for every speck alive and in the oil.
  *   D. They ride the flow: on a plate with no oil pushed to +x, each
  *      speck's travel over its roll share (lib/satellites rollShare) is the
  *      dye's own within 30%, and the big ones go further than the small.
  *   E. Each is a lens, read on the screen at the specks the GPU reports,
- *      zoomed in until a speck is many pixels across: under Dark Field an
+ *      zoomed in until the smallest speck read is 11 px in radius: under Dark Field an
  *      annulus near half its radius is lit well above its middle, a band at
  *      three quarters of its radius is dark (the bend carried past the ring,
  *      short of the critical angle), and its rim, turned back whole, is lit
@@ -45,7 +53,9 @@
  *      is dark. (The dark middle the ring's model gives is a twenty-fifth of
  *      the radius, under a pixel: the first bar asked for a dark centre,
  *      which was a wrong reading of the model, and 34 specks read their
- *      middle at 109 of 255 against 254 at the annulus.)
+ *      middle at 109 of 255 against 254 at the annulus.) A control with the
+ *      turned-back ray sent outside the pupil (NO_TIR) must fail the rim bar,
+ *      so the rim read is the rim and not a smear of the annulus.
  */
 import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
@@ -102,6 +112,46 @@ const PUSHLESS = {
   },
 };
 
+/*
+  The rim's control: the splat's turned-back ray sent far outside every pupil
+  (bend 1e3), so the thin rim total internal reflection lights goes dark. The
+  lens line's rim bar must fail on it, or the bar is reading a smear of the
+  annulus and not the rim.
+*/
+const NO_TIR = {
+  name: 'notir',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]satellites\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const src = readFileSync(a.path, 'utf8');
+      const from = 'bend = (PI - 2.0 * phi) / ${f(DROP_NA)};';
+      if (src.split(from).length !== 2) throw new Error('satellites: the control found no turned-back ray');
+      return { contents: src.replace(from, 'bend = 1e3;'), loader: 'ts' };
+    });
+  },
+};
+
+/*
+  E's pictures: zoomed until the smallest speck is about 12 px in radius
+  (ZOOM 15 at 512: 200 um is 11.5 px), so the rim, the outer 7% of the
+  radius, is about a pixel even on the smallest the profile admits.
+*/
+const LENS_SIZE = 512, LENS_ZOOM = 15;
+const lensRead = async ({ SIZE, ZOOM }) => {
+  await lab.create(128, 128);
+  lab.flush(); await lab.step(1);
+  const read = async (dark) => {
+    // On the lamp (its ground), so bright field has a light for the speck's middle to keep.
+    const set = { satellites: 1, darkField: dark, rheinberg: 0, meniscus: 0, lampGround: 1 };
+    const cam = (t) => ({ zoom: ZOOM, cx: 0.5, cy: 0.5, macroAmount: 0, keepPlate: true, time: t });
+    await lab.render(SIZE, set, cam(0));
+    const px = await lab.render(SIZE, set, cam(1 / 60));
+    const sp = await lab.glintSpecks(8192, 'sats');
+    return { px: Array.from(px), sp };
+  };
+  return { dark: await read(1), bright: await read(0) };
+};
+
 const population = async ({ N, SECONDS, dial, count, L_DISH }) => {
   await lab.create(N, N);
   const { settings: s, dyes } = lab.look('foam-light');
@@ -130,9 +180,10 @@ const population = async ({ N, SECONDS, dial, count, L_DISH }) => {
     await lab.render(32, set, cam(f / 60));
   }
   const last = await lab.glintSpecks(count, 'sats');
+  if (first.length !== count * 8 || last.length !== count * 8) throw new Error(`satellites: read ${first.length}/${last.length} floats, wanted ${count * 8}`);
   const m = (await lab.chemistry('mix')).data;
   const oil = (x, y) => { const i = Math.min(N - 1, Math.max(0, Math.floor(x * N))), j = Math.min(N - 1, Math.max(0, Math.floor(y * N))); return m[(i + j * N) * 4]; };
-  let alive = 0, clear = 0, touch = 0, reborn = 0, randomOil = 0;
+  let alive = 0, clear = 0, touch = 0, reborn = 0, randomOil = 0, randomWater = 0, randomTouch = 0;
   const cell = 1 / N;
   for (let i = 0; i < count; i++) {
     const o = i * 8;
@@ -144,13 +195,16 @@ const population = async ({ N, SECONDS, dial, count, L_DISH }) => {
     if (first[o + 5] >= 0.5 && last[o + 4] !== first[o + 4]) reborn++;
     // The same count of points at random over the dish (where specks are born: past its rim there is no oil at all).
     const ang = 2 * Math.PI * ((i * 0.6180339887) % 1), rad = L_DISH * Math.sqrt(((i + 0.5) / count));
-    if (oil(0.5 + rad * Math.cos(ang), 0.5 + rad * Math.sin(ang)) >= 0.2) randomOil++;
+    const rx = 0.5 + rad * Math.cos(ang), ry = 0.5 + rad * Math.sin(ang);
+    if (oil(rx, ry) >= 0.2) randomOil++;
+    // The touch test at the random points in the water, at the same reach: how near a cell the water itself lies.
+    else { randomWater++; if (Math.max(oil(rx + r, ry), oil(rx - r, ry), oil(rx, ry + r), oil(rx, ry - r)) > 0.5) randomTouch++; }
   }
-  return { count, alive, clear, touch, reborn, randomOil };
+  return { count, alive, clear, touch, reborn, randomOil, randomWater, randomTouch };
 };
 
 const { page, close } = await openLab();
-let pop, offs, ride, lens;
+let pop, offs, ride, lens, take;
 try {
   const dial = L.FOAM_LIGHT.settings.satellites;
   // B. Off is off.
@@ -165,7 +219,11 @@ try {
     const zero = hash(await lab.render(256, { ...s, satellites: 0 }, plain));
     const under = hash(await lab.render(256, { ...s, satellites: 0.0009 }, plain));
     const up = hash(await lab.render(256, { ...s, satellites: 0.3 }, plain));
-    return { zero, under, up };
+    // With Glitter up the lens pass runs anyway: under the threshold no speck may join the flakes.
+    const gZero = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0 }, plain));
+    const gUnder = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.0009 }, plain));
+    const gUp = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, plain));
+    return { zero, under, up, gZero, gUnder, gUp };
   });
   pop = await page.evaluate(population, { N, SECONDS, dial, count: L.satelliteCount(dial), L_DISH: L.DISH_RIM });
   // D. Riding the flow, on a plate with no oil.
@@ -196,37 +254,60 @@ try {
     }
     return { dye, per };
   });
-  // E. The lens up close, under dark field and bright field.
-  lens = await page.evaluate(async () => {
-    await lab.create(128, 128);
+  /*
+    C, the known answer for coalescence: specks born on a plate with no oil,
+    then the left half laid with oil all through (a cell over them). The film
+    between a speck and the cell breaks past COALESCE at its centre, so those
+    are the cell's and are born again in the water on the right; a margin of
+    two hundredths each side of the edge, where the push can still shove a
+    speck out first, is left out.
+  */
+  take = await page.evaluate(async () => {
+    await lab.create(256, 256);
     lab.flush(); await lab.step(1);
-    const SIZE = 512, ZOOM = 6;
-    const read = async (dark) => {
-      // On the lamp (its ground), so bright field has a light for the speck's middle to keep.
-      const set = { satellites: 1, darkField: dark, rheinberg: 0, meniscus: 0, lampGround: 1 };
-      const cam = (t) => ({ zoom: ZOOM, cx: 0.5, cy: 0.5, macroAmount: 0, keepPlate: true, time: t });
-      await lab.render(SIZE, set, cam(0));
-      const px = await lab.render(SIZE, set, cam(1 / 60));
-      const sp = await lab.glintSpecks(8192, 'sats');
-      return { px: Array.from(px), sp };
-    };
-    return { dark: await read(1), bright: await read(0) };
+    const set = { satellites: 1 }, count = 8192;
+    const cam = (t) => ({ zoom: 1, keepPlate: true, time: t });
+    await lab.render(32, set, cam(0)); await lab.render(32, set, cam(1 / 60));
+    const born = await lab.glintSpecks(count, 'sats');
+    lab.solver().layOil((x) => (x < 0.5 ? 1 : 0));
+    lab.flush(); await lab.step(1);
+    for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60));
+    const after = await lab.glintSpecks(count, 'sats');
+    let left = 0, right = 0, leftTaken = 0, rightTaken = 0;
+    for (let i = 0; i < count; i++) {
+      const o = i * 8;
+      if (born[o + 5] < 0.5) continue;
+      const x = born[o], gone = after[o + 4] !== born[o + 4];
+      if (x < 0.48) { left++; if (gone) leftTaken++; } else if (x > 0.52) { right++; if (gone) rightTaken++; }
+    }
+    return { left, right, leftTaken, rightTaken };
   });
+  // E. The lens up close, under dark field and bright field.
+  lens = await page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM });
 } finally { await close(); }
 
 const ctl = await openLab({ plugins: [PUSHLESS], tag: 'satellites-pushless' });
 let pushless;
 try { pushless = await ctl.page.evaluate(population, { N, SECONDS, dial: L.FOAM_LIGHT.settings.satellites, count: L.satelliteCount(L.FOAM_LIGHT.settings.satellites), L_DISH: L.DISH_RIM }); } finally { await ctl.close(); }
+const dim = await openLab({ plugins: [NO_TIR], tag: 'satellites-notir' });
+let lensDim;
+try { lensDim = await dim.page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM }); } finally { await dim.close(); }
 
 check('B. Satellites under its threshold is the plate to the byte; up, it is not', offs.zero === offs.under && offs.up !== offs.zero, `${offs.zero}, ${offs.under}, ${offs.up}`);
+check('   and with Glitter up (the lens pass running anyway), under the threshold no speck joins the flakes; up, they do', offs.gZero === offs.gUnder && offs.gUp !== offs.gZero, `${offs.gZero}, ${offs.gUnder}, ${offs.gUp}`);
 check(`C. every speck the dial asks for is alive on Foam Light (${N}²)`, pop.alive === pop.count, `${pop.alive} of ${pop.count}`);
 check('   they keep out of the cells: at least 97% with under a fifth of oil at their centre, where random points are in the oil over half the time',
   pop.clear >= 0.97 * pop.alive && pop.randomOil > 0.5 * pop.count, `${(100 * pop.clear / pop.alive).toFixed(1)}% clear; random points ${(100 * pop.randomOil / pop.count).toFixed(0)}% in oil`);
-check('   and sit in the borders, pressed on a cell: at least half touch one', pop.touch >= 0.5 * pop.alive, `${(100 * pop.touch / pop.alive).toFixed(1)}%`);
+const waterTouch = pop.randomTouch / Math.max(1, pop.randomWater);
+check('   and sit in the borders, pressed on a cell: at least half touch one, and no fewer than the water\'s own points do (less a tenth)',
+  pop.touch >= 0.5 * pop.alive && pop.touch / pop.alive >= waterTouch - 0.1 && pop.randomWater >= 100, `${(100 * pop.touch / pop.alive).toFixed(1)}%; random points in the water ${(100 * waterTouch).toFixed(1)}% (${pop.randomWater})`);
 const inOil = (p) => (p.alive - p.clear) / Math.max(1, p.alive);
-check(`   over ${SECONDS} s the cells take few (a tenth at most born again), and it is the push that keeps them out: without it at least a tenth sit in the oil, five times the share with it`,
+check(`   it is the push that keeps them out: without it at least a tenth sit in the oil, five times the share with it; and over ${SECONDS} s few vanish (a tenth at most born again)`,
   pop.reborn <= 0.1 * pop.alive && inOil(pushless) >= 0.1 && inOil(pushless) >= 5 * inOil(pop),
-  `${pop.reborn} of ${pop.alive} born again; in the oil ${(100 * inOil(pop)).toFixed(1)}% with the push, ${(100 * inOil(pushless)).toFixed(1)}% without (${pushless.reborn} born again)`);
+  `in the oil ${(100 * inOil(pop)).toFixed(1)}% with the push, ${(100 * inOil(pushless)).toFixed(1)}% without; ${pop.reborn} of ${pop.alive} born again (${pushless.reborn} without the push)`);
+check('   a cell laid over them takes them (born again in the water), and leaves the rest: the left half oiled, at least nine in ten taken there, at most one in twenty on the right',
+  take.left >= 100 && take.right >= 100 && take.leftTaken >= 0.9 * take.left && take.rightTaken <= 0.05 * take.right,
+  `left ${take.leftTaken} of ${take.left}, right ${take.rightTaken} of ${take.right}`);
 
 {
   const per = ride.per.map((p) => ({ ...p, k: L.rollShare(p.a) }));
@@ -246,7 +327,7 @@ check(`   over ${SECONDS} s the cells take few (a tenth at most born again), and
     rows from the top. The radial profile, averaged over every speck wholly on
     the screen and at least 10 px across, at shares of its radius.
   */
-  const SIZE = 512, ZOOM = 6;
+  const SIZE = LENS_SIZE, ZOOM = LENS_ZOOM;
   const profile = ({ px, sp }) => {
     const bins = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0];
     const sum = new Float64Array(bins.length), cnt = new Float64Array(bins.length);
@@ -257,12 +338,12 @@ check(`   over ${SECONDS} s the cells take few (a tenth at most born again), and
       const pxPerUv = SIZE * 1.5 * ZOOM;
       const cx = (sp[o] - 0.5) * pxPerUv + SIZE / 2, cy = SIZE / 2 - (sp[o + 1] - 0.5) * pxPerUv;
       const r = sp[o + 2] / 0.2 * pxPerUv;
-      if (r < 5 || cx < r + 2 || cy < r + 2 || cx > SIZE - r - 2 || cy > SIZE - r - 2) continue;
+      if (r < 11 || cx < r + 2 || cy < r + 2 || cx > SIZE - r - 2 || cy > SIZE - r - 2) continue;
       n++;
       for (let k = 0; k < bins.length; k++) {
         const rr = Math.min(0.97, bins[k]) * r;
         for (let t = 0; t < 16; t++) {
-          const a = (t / 16) * 2 * Math.PI, x = Math.round(cx + rr * Math.cos(a)), y = Math.round(cy + rr * Math.sin(a));
+          const a = (t / 16) * 2 * Math.PI, x = Math.floor(cx + rr * Math.cos(a)), y = Math.floor(cy + rr * Math.sin(a));
           const p = (x + y * SIZE) * 4;
           sum[k] += 0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2]; cnt[k]++;
         }
@@ -274,8 +355,11 @@ check(`   over ${SECONDS} s the cells take few (a tenth at most born again), and
   const fmt = (p) => Object.entries(p.at).map(([k, v]) => `${k}:${v.toFixed(0)}`).join(' ');
   const annulus = Math.max(d.at[0.45], d.at[0.6]);
   const rim = Math.max(d.at[0.9], d.at[1.0]);
+  const c = profile(lensDim.dark), rimC = Math.max(c.at[0.9], c.at[1.0]);
   check('E. under Dark Field each is a lens: a lit annulus near half its radius above its middle, a dark band at three quarters, the turned-back rim lit again',
     d.n >= 3 && annulus > 1.5 * d.at[0] + 10 && annulus > 3 * d.at[0.75] + 10 && rim > 2 * d.at[0.75] + 10, `${d.n} specks; ${fmt(d)}`);
+  check('   and the rim is the turned-back light: with that ray sent outside the pupil (NO_TIR) the rim bar fails',
+    c.n >= 3 && !(rimC > 2 * c.at[0.75] + 10), `${c.n} specks; rim ${rimC.toFixed(0)} against band ${c.at[0.75].toFixed(0)}`);
   check('   in bright field the centre keeps the plate\'s light and the rim is dark', b.n >= 3 && b.at[0] > 2 * b.at[0.9] + 10, `${b.n} specks; ${fmt(b)}`);
 }
 
