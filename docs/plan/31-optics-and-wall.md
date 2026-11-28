@@ -247,26 +247,46 @@ how much dye sits in a cell, not from the shape of the oil and water surface, an
 only darkened where it is, never moved, so there are no caustics: no bright rims focused by a
 lens-shaped drop, no shadow beside it.*
 
-- **31s-1. The liquid's surface height as a solver field.** A height field h (the oil layer's
-  thickness over the water, and the water's own free surface) advected by the flow and levelled
-  by the thin-film (lubrication) equation: dh/dt + div(h u) = -div( h^3/(3 mu) grad(p) ), with
-  p = -sigma lap(h) + rho g h. Surface tension pulls a drop's edge into a meniscus whose width is
-  the capillary length (about 2 mm for oil on water, sqrt(sigma/(rho g))); gravity levels a
-  wide pool. Interfacial tension between oil and water sets the contact shape where the phases
-  meet (the phase field already knows where). *Measure (lab):* a still lens of oil keeps the
-  meniscus profile set by the capillary length (within 10%); a sine ripple of wavenumber k on a
-  layer h0 decays on tau = 3 mu / (h0^3 (sigma k^4 + rho g k^2)) (within 15%); mass of h is
-  kept to 0.1% over 600 steps.
-- **31s-2. Light traced through the surface, gathered on the wall.** Each lamp ray leaves the
-  lamp, bends at the surface by Snell's law (air, oil, water and glass indices, the slope from
-  31s-1), and lands on the wall where its new direction takes it; the wall's brightness is how
-  many rays land in each pixel (the inverse Jacobian of that map). A lens-shaped drop then
-  focuses a bright rim and throws a shadow beside it by itself, as on an overhead projector.
-  This replaces the dye-thickness optical path and the aperture darkening (refractionOptics),
-  and the stopgap's dense slope stencil (15g-15). *Measure (lab):* a plano-convex drop of
-  radius R focuses at R/(n-1) within 10%; a flat plate lights the wall evenly (1%); light is
-  kept (total on the wall within 1% of total in); no feature is drawn twice (one peak per drop
-  in the wall's autocorrelation).
+- **31s-2b. The pupil's loss from the same traced path** (M; changes every oil look in focus, so
+  films for the owner). In focus `oplPupilLoss` still reads the derive pass's `.z`, |grad OPL|
+  from the view's oil share, a phase-field edge a cell or two wide, where the trace reads the
+  height's meniscus. Move `.z` onto the same path (`surfacePath` per tap) and let the trace drop
+  rays bent past the lens's acceptance (the aperture loss as optics, not a stencil), then retire
+  `oplPupilLoss`. Measure: an oil drop's in-focus rim width against 2 l_c; light kept apart from
+  what the pupil takes.
+- **31s-2c. Each projector traces its own Focus** (S). The trace runs once a frame at the main
+  uniforms' Focus; a projector source drawn again with its own (`drawSource`) reads the header,
+  sees another dz, and falls back to the first-order shadowgraph. Trace per source when two
+  projectors' Focus differ. Measure: two sources at Focus 0.5 and 0.8, the second traced.
+- **31s-2d. The trace's cost on the Air** (S). Off focus it adds, per layer, a ray pass over
+  (m + 9)^2 vertices, 2 (m + 8)^2 triangles drawn and splatted (m = half the packed dye, at most
+  512, so about 0.54 M triangles at grid 768) and two blur passes. Measure the frame on the Air at
+  1600^2 at Focus 0.8 against 0.5 (`npm run encode` counts the passes); if it is past a
+  millisecond, trace at m/2 when the lamp's disc is wider than two texels. Measured on the
+  owner's Mac in the first films (Oil & Water, 1440x900, 10.8 s takes): Focus 0.8 recorded 485
+  frames against main's 566 (about 45 fps against 52); at 0.5 and 0.6 both 646 to 647 (60 fps).
+  So it is the far throw that costs, where more triangles gather into splats and folds overlap.
+- **31s-2e. The pupil's conversion still takes a rest gap as 6 mm** (S, found building 31s-2).
+  `oplPupilLoss` turns rest gaps per texel into plate widths by `DISH_REST_GAP * logicalGrid`,
+  which is a rest gap of 0.03 plate widths (6 mm); since 38r the gap is 2 mm
+  (`DISH_GAP_METRES`), as the trace uses. Fold into 31s-2b, or fix alone with the in-focus films.
+- **31s-2g. The ripple's last points are the path's half floats** (S, found building 31s-2f).
+  The derive pass holds `.w` in rgba16float, and the light is the path's second difference: a CPU
+  copy of the trace reads line 7 at -2.3% with the path in f64, -4.7% with it truncated to halves
+  as the lab writes it, and -7.2% rounded to nearest as a GPU writes a half. So the line passes on
+  the lab's truncation, and the app's real light carries a few percent of texel-scale grain where
+  rays gather. Fix: the derive pass writes the trace an r32float path beside `.w` (textureLoad
+  needs no float32-filterable), and the lab hands it f32.
+- **31s-2h. `npm run nolight` line 13 reads the pour 1.38 of the oil's predicted strength on the
+  Mac** (S, found building 31s-2f; bar 1.33). Red on the owner's Mac on main (1.38) and with
+  31s-2f (1.39); the cloud read 1.30 only because SwiftShader's sixteenth-texel grid snapped the
+  oil's barely moved corners back to rest, where every texel centre sits on its cell's diagonal and
+  one rule picked the same triangle each time. With 31s-2f the cloud reads as the Mac (1.37): the
+  oil's summed |ln T| at Focus 0.56 is 291 there, 289 on the Mac, against 304 snapped. At rest the
+  texel centre is on the diagonal of its two triangles, so the drawn light point-samples whichever
+  one a hair's displacement picks; look first at whether a texel should take its two triangles'
+  light by area (what the wall truly receives) rather than one centre's, and at whether the
+  prediction (each lens as strong as its index step) holds for a pancake of oil against a dome.
 - **31s-3. The other sparse stencils.** Still reading the plate at a stride: the camera's
   camLap (an 8-tap max, plateTransmit.ts), lacing() (a 4-tap cross at 3 cells, 33c), the
   lamp's lampBendAt and defocusShadow's reads of the derived layer, and blurAlpha (3x3). (The
@@ -276,8 +296,9 @@ lens-shaped drop, no shadow beside it.*
   ghost copies of anything narrower than its stride the way the slope did. Replace each with the
   traced light of 31s-2 where it is optics, or a dense stencil where it is a field read. `npm run flower`
   measures only the slope and its ∇², so none of these is covered by it yet (31s-10).
-- **31s-4. Retune the looks on the traced light.** Once 31s-2 draws the plate, every preset's
-  brightness, contrast and rim weight moves. Retune on films from the Mac, judged by the owner
+- **31s-4. Retune the looks on the traced light.** Now 31s-2 draws the plate off focus (and
+  31s-2b will in focus), every preset's brightness, contrast and rim weight moves where Focus is
+  set off its middle. Retune on films from the Mac, judged by the owner
   against the reference library (watch skill).
 - **31s-6. Open, found on main's deploy of 2026-11-22 (ebfa3324): `npm run holeline` was
   calibrated on the stride-3 stencil 15g-15 replaced.** The dense slope (#933, `plateSlope.ts`,

@@ -131,3 +131,125 @@ blur.
   maps every comparable measure to `DEFAULT_SETTINGS` keys (`src/types.ts`) with real physics
   before post grades, and `gapSettings(gaps)` writes `## Settings to try` under `--vs` (with
   current values when `--settings` or a take's settings block is given).
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-1** unhook it from this repository~~ (shipped, this PR): the shared folder, the owner's
+  Mac folders, Homebrew's bin folder and the settings map moved out of the code into
+  `scripts/reelreader.config.json` (`scripts/watchconfig.mjs`); "Settings to try" only when a map is
+  configured; `docs/watch.md` with the limits (YouTube only from a home connection, Vimeo
+  can't be fetched, only videos you have the right to). `npm run watchconfig` 16/16 (before:
+  10 lines in watch.mjs and watchrefs.mjs named a project place); (h2) in `npm run watchcard`.
+
+## 47x. Watching in words, and what changed between two films (S–M)
+
+- ~~**47x-6**~~ the watch selftest's A, B (sound against motion lag) and D (one composition change
+  in the crossfade) failed on a Mac's ffmpeg-full 9.0.2, and the Homebrew default ffmpeg has no
+  libvorbis (shipped, 47p-2). Reproduced on Ubuntu's ffmpeg 6.1 by making the clips with libopus:
+  the same three failed. The encoder moved where the container puts the first frame (libvorbis
+  32 ms in, libopus 7 ms), and the reads counted picture and sound each from its own start, with
+  ffmpeg's fps filter taking for sample k the frame up to half a sample after k / rate. Now the
+  picture's first frame is zero for both (`sampleAt`, `pictureStart` in watch.mjs) and sample k
+  is the frame on screen at k / rate; the colour-cut test bins colours softly (`softBin`), since
+  a crossfade crossing a hard bin edge jumped 0.31 in one sample and read as a cut. Clips are made
+  with libvorbis or libopus, whichever the build has (`clipAudio`). Both encoders: all ok, A's
+  r 0.72 → 0.83. Not yet run on the Mac's ffmpeg-full 9.0.2 itself: **47x-6b**.
+- ~~**47x-11**~~ two takes of one look read as changed on Ubuntu (shipped, 47p-2): show/turnover
+  and own flow speed 1.3 steps apart. The stripes are one-way and repeating, and the flow read
+  failed both ways on them. With no texture up and down, every level of the search took a
+  vertical shift at random, the chain through time scaled it, and seeds left the picture; and
+  the seeded match was judged by a ratio of two SADs both at the codec's floor, so in some pairs
+  a quarter of the blocks took the stripes' alias 17 pixels back and dragged the fit to half the
+  speed. `flowField` now keeps a one-way block's motion along its texture to what the level above
+  or the seed predicted (`seen`, the aperture problem, structure tensor under `APERTURE` 0.02),
+  and lets the search's own match beat the seed only by more than the pair's grain (the median
+  best match). The two takes now read 0.112 and 0.120 % a second (were 0.75 and 1.26), eight
+  phases 0.11 to 0.16, p90 0.23 to 0.27 (was up to 8). Quarantine lifted.
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-2**~~ the self-test green on a stock ffmpeg (shipped, this PR): 47x-6 (A, B, D fail on ffmpeg-full 9.0.2, the
+  Homebrew default has no libvorbis) and 47x-11 (two takes of one look read as changed on
+  Ubuntu, quarantined to 12-06). The root cause, not the bar.
+- ~~**47p-3** general mode by default~~ (shipped, this PR): `scripts/watchmode.mjs` reads a film
+  as liquid only on three cues (one take, its own motion, coloured light on a dark ground), or
+  a page naming a liquid technique and two of them, or `--liquid` / `--general` / the config's
+  `mode`; the summary's **Read as** says which and why. General footage gets a **Motion**
+  section in place of Physics and Techniques, no report card or Settings to try, and general
+  words (low-key, linear, clustered, colour field). Measured: Big Buck Bunny graded Arc
+  9.0/10 against the real shows before, now reads general with no card; the Joshua Light
+  Show, glow ink and four app takes read liquid. `npm run watchmode` 21/21.
+- ~~**47p-4** an HTML report and the best moment~~ (shipped, this PR): every run writes
+  `report.html` (one self-contained page: the best moment, the timeline, the read, the words,
+  the numbers and palette, every sheet, the detail; pictures inside it as JPEG, the clip too
+  under 8 MB; no folder of the machine, the video page's words escaped; reads on a phone),
+  `best.mp4` (the strongest 12 s, H.264 with sound) and `best.png` (its strongest frame), from
+  `scripts/watchreport.mjs`; `--no-report` turns them off. The moment is the window with most
+  motion, colour, lit area and loudness by rank, with no title card and a cost per hard cut.
+  `npm run watchreport` 41/41; each choice rule and both seeks shown to catch a mutant.
+- ~~**47p-5b**~~ the public judging skill (shipped, 2026-11-28): `reelreader/skill/`, a
+  self-contained skill folder the release copies: honesty rules first, the reading order, a
+  content read from the sheets, lenses for anyone, an editor, a colourist and a VJ or liquid
+  artist, the helper agent and the words guide (moved here from `docs/`), a worked example,
+  an eval-set guide on `ratings.json`, and a test set of four clips with known answers (an
+  edited cartoon, a good liquid take, the same take frozen and the same take turned as a
+  whole, both bad takes run with `--liquid`) plus a linked real show. `npm run reelset` holds
+  the folder whole, free of this project's names, and the key's measured half true.
+  ChromaGlass's layer stays on top in `.claude/skills/watch/` (our faults, the Mac route, the
+  settings map, the real shows). The agreement line now says "your ratings", not the owner's.
+- ~~**47p-5**~~ a shot list and batch runs: cut and dissolve times, each shot's length, the average
+  shot length, a palette per shot and the share of cuts on a beat (CSV and in the summary);
+  `--batch <folder|playlist>` with a table across the videos. Shipped (this PR), with the rating
+  page, the refit and the notes' themes (handoff "Ratings for everyone"): `scripts/watchshots.mjs`,
+  `watchbatch.mjs`, `watchrate.mjs`, `watchfit.mjs`, `watchnotes.mjs`; checks `npm run watchshots`,
+  `npm run watchbatch`, `npm run ratepage`.
+
+## 47x. Watching in words, and what changed between two films (S–M)
+
+- ~~**47x-15**~~ refit the card's bands from the owner's ratings (shipped, this PR, with 47p-5f). The
+  owner rated 19 clips 1 to 5 on the phone page (12 of our takes, 7 cuts of real shows; two more
+  lost their marks to a page bug, fixed on the page). The real-show card already agrees with those
+  marks, rho 0.59 over 19 (a shuffled-marks test beats it about 1 time in 100), so it is kept. The
+  fit does not: its bands come from the three clips rated 4, all real shows, and on clips left out
+  it agrees only 0.17 (needs 0.3), so `card-fit.json` says `used: false` and later cards grade as
+  before. What the 0.59 hides is 47x-18.
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-5f**~~ the owner's own ratings into a refit (shipped, this PR): the phone page's rows,
+  each with its film's read inline, merged into the library's ratings.json and fitted with
+  `npm run watch -- --refit`; the result is 47x-15.
+- ~~**47p-6**~~ the release build (shipped, this PR). reelreader's public repository is a build
+  of this one, never edited by hand: `scripts/reelreaderpack.mjs --out DIR [--demo] [--zip]
+  [--test]` copies every watch module but the settings map (and every file they import, so
+  watchreadtest.mjs goes too), the tests that need only node and ffmpeg, the skill as
+  `skills/reelreader/` with its helper again as `agents/`, and `reelreader/release/` (README,
+  package.json, MIT licence, `.claude-plugin/` plugin + marketplace, the `/reelreader` command, CI
+  and a tag-driven release workflow that puts the skill zip on the GitHub release and the
+  package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
+  every import resolves, npm packs no test, clip or demo, one version everywhere, no home
+  folder, address or model name, and the command runs through a bin link as npx runs it.
+
+## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
+
+- ~~**47q-1**~~ the read (shipped, this PR): `scripts/watchstructure.mjs` (cells and borders by
+  a search over edge and brightness segmentations scored on convex cells; sides, μ2, junction
+  angles against 120°, border thickness; edge profiles classed step, line, double line, halo;
+  dark-field index, light on borders, hue of interiors, border flanks, cores and nodes,
+  speculars, lateral fringe; a speck census by octave with satellites, Clark–Evans and chains;
+  the illustrated index and its parts), `scripts/watchdepth.mjs` (focus layers from the fine
+  over coarse gradient ratio; motion layers from the flow with wild vectors dropped: own motion,
+  glide, glide with parallax, zoom, a turn or a steady turn under own motion with its period and
+  centre), `scripts/watchimage.mjs` (the plumbing). In every watch summary and design.json,
+  `structure.png` the overlay, and alone on stills (`node scripts/watchstructure.mjs`). The
+  physics read's rotation line says "no turn" when the motion layers find a glide.
+  `npm run watchstructure` holds 55 known answers. ChromaGlass's layer, not shipped:
+  `npm run structuretargets -- <reference read> <our read>` turns each gap into the phenomenon
+  behind it and the control or plan item that gives the plate the same.
+  First reads (2026-11-28, the owner's foam film against Foam Cells and the clock-glass look,
+  cropped to the picture): dark-field index 0.64 against 0.17 and -0.26; double-line borders
+  65% against 19% and 2%; 82 speculars a frame against 2; 396 satellite specks against 0; 54%
+  of edges sharp against 5% and 0%; illustrated 0.18 against 0.61 and 0.62. The film's motion
+  is a steady clockwise turn about (0.48, 0.78) of the frame, one turn in about 33 s, not a
+  glide: the old read's "turning" was right, and the new one says a dish and a camera's roll
+  read alike.

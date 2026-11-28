@@ -1,4 +1,5 @@
 import type { SloshDrive } from '../lib/slosh';
+import type { LiquidBehaviour } from '../types';
 /**
  * What a solver is told, and what the plate needs of one
  * (docs/webgpu-plan.md, P7).
@@ -339,10 +340,11 @@ export interface PlateSolver {
    * Optional because only the WebGPU solver carries a phase field.
    */
   addPhase?(x: number, y: number, radius: number, amount: number): void;
-  addLiquidDrop?(x: number, y: number, radius: number, what: { soap?: number; body?: number; repel?: number; weight?: number; polarity?: number; bz?: number }, amount: number, seconds?: number): void;
+  addLiquidDrop?(x: number, y: number, radius: number, what: { soap?: number; body?: number; repel?: number; weight?: number; polarity?: number; bz?: number; viscosity?: number; tension?: number; density?: number }, amount: number, seconds?: number): void;
   clearPhase?(): void;
   /** The liquids' own physics and chemistry (docs/physics-plan.md): pours into the mix and the reactions. */
-  addMix?(x: number, y: number, radius: number, what: { oil?: number; soap?: number; acid?: number }): void;
+  /** `of`, the bottle the oil came from, for its tension against water (PLAN 38e, lib/liquidProps.ts interfacialTension); the shelf's Oil without it. */
+  addMix?(x: number, y: number, radius: number, what: { oil?: number; soap?: number; acid?: number; viscosity?: number; tension?: number; density?: number; of?: LiquidBehaviour }): void;
   /** Lay the oil cell for cell, replacing the mix (Foam Cells' pressed drops, PLAN 47z-5): `oil` is asked at each cell's middle in plate units, with the mix's size. */
   layOil?(oil: (x: number, y: number, n: number) => number): void;
   /**
@@ -397,6 +399,14 @@ export interface PlateSolver {
    * 192² grid it came up through the bilinear upsample as facets.
    */
   pressBowl?(x: number, y: number, radius: number, amount: number): void;
+  /**
+   * A lift's spokes opening the glass on a thin gap, at the solver's own cells
+   * (PLAN 18a-15; lib/squish.ts `squishDisc`'s lift, `spokeLift` in
+   * wgsl/splat.ts): centre (logical cells, a cell's middle), the press's
+   * radius, the lift's reach, the opening at a spoke's full strength, and the
+   * spokes (`spokesAt`). Folded at the next flush, as pressBowl's bowls are.
+   */
+  liftSpokes?(x: number, y: number, radius: number, reach: number, gap: number, count: number, phase: number, seed: number): void;
   /** Oil Bodies: the oil a press squeezes out, onto the ring (radius to outer) the dye lands on (pressOil). */
   pressMix?(x: number, y: number, radius: number, outer: number, take: number): void;
   /** The ferrofluid carried along a gesture, or straight out from its middle for a puff (Finger and Blow), in plate units. */
