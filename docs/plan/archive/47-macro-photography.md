@@ -203,6 +203,32 @@ blur.
   page, the refit and the notes' themes (handoff "Ratings for everyone"): `scripts/watchshots.mjs`,
   `watchbatch.mjs`, `watchrate.mjs`, `watchfit.mjs`, `watchnotes.mjs`; checks `npm run watchshots`,
   `npm run watchbatch`, `npm run ratepage`.
+
+## 47x. Watching in words, and what changed between two films (S–M)
+
+- ~~**47x-15**~~ refit the card's bands from the owner's ratings (shipped, this PR, with 47p-5f). The
+  owner rated 19 clips 1 to 5 on the phone page (12 of our takes, 7 cuts of real shows; two more
+  lost their marks to a page bug, fixed on the page). The real-show card already agrees with those
+  marks, rho 0.59 over 19 (a shuffled-marks test beats it about 1 time in 100), so it is kept. The
+  fit does not: its bands come from the three clips rated 4, all real shows, and on clips left out
+  it agrees only 0.17 (needs 0.3), so `card-fit.json` says `used: false` and later cards grade as
+  before. What the 0.59 hides is 47x-18.
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-5f**~~ the owner's own ratings into a refit (shipped, this PR): the phone page's rows,
+  each with its film's read inline, merged into the library's ratings.json and fitted with
+  `npm run watch -- --refit`; the result is 47x-15.
+- ~~**47p-6**~~ the release build (shipped, this PR). reelreader's public repository is a build
+  of this one, never edited by hand: `scripts/reelreaderpack.mjs --out DIR [--demo] [--zip]
+  [--test]` copies every watch module but the settings map (and every file they import, so
+  watchreadtest.mjs goes too), the tests that need only node and ffmpeg, the skill as
+  `skills/reelreader/` with its helper again as `agents/`, and `reelreader/release/` (README,
+  package.json, MIT licence, `.claude-plugin/` plugin + marketplace, the `/reelreader` command, CI
+  and a tag-driven release workflow that puts the skill zip on the GitHub release and the
+  package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
+  every import resolves, npm packs no test, clip or demo, one version everywhere, no home
+  folder, address or model name, and the command runs through a bin link as npx runs it.
 - ~~**47p-7**~~ reelreader is made in its own repository (shipped, this PR; the owner,
   2026-11-28: "stand up a new project for reelreader so we can continue to improve it").
   jstevoh/reelreader became the source of truth (its PR #1: a plan, a contributor guide, and

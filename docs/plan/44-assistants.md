@@ -216,11 +216,6 @@ through cords and preset patches, and the plate shader is untouched.
     films), so the Shorts check refuses it; reelreader's side is to cut a 9:16 copy of its
     best moment (with a `best.youtube.json` card carrying `short: true`), which is also what
     37c needs. Its own thread, in reelreader's files, after 47p-5.
-  - **44i-2c-2.** **Done 2026-11-28** (a pure move: the server 97,833 bytes before, 85,243
-    after; `mcp/youtube/manifest.js` 8,510 and `release.js` 7,081; `npm run youtube` unchanged).
-    `mcp/youtube-mcp.js` was about 96 KB of the 100 KB ceiling. 44i-2d's analytics
-    cannot land in it: first a pure move (the manifest, or the release plan, into
-    `youtube/`), then 2d beside it.
   - **44i-2c-3.** AVI and other kinds are not read, so a Short in one is refused ("export it
     as MP4"), and its chapters are not held to its length.
   - **44i-2d. Analytics.** **Built 2026-11-28** (`npm run youtube`,
@@ -242,7 +237,23 @@ through cords and preset patches, and the plate shader is untouched.
     the owner's own question; wants the owner's word on where the look name lives.
   - **44i-2d-2.** Retention by audience (`audienceType` ORGANIC vs ads) and by day (`day`
     dimension) are supported by the API and not asked for yet.
-  - **44i-2e.** Comments: list and reply (its own scope, also asked only when wanted).
+  - **44i-2e. Comments.** **Built 2026-11-28** (`npm run youtube`,
+    `scripts/youtubeComments.mjs`): `comments` and `reply_comment` after `login --add comments`,
+    which asks for `youtube.force-ssl` on top of the saved sign-in's scopes (the second entry in
+    `OPT_IN`; a later `login` keeps it; `setup` says whether it is on). `comments` lists one
+    video's threads (`video_id` or manifest `key`) or the whole channel's, newest first or by
+    relevance, as plain text with a link to each comment, and says whether the channel has
+    answered each: its own thread, or a reply of its own, read in full when the five replies the
+    list carries do not say. `unanswered` keeps the threads waiting on the channel (up to five
+    pages of 100, saying when there are more); `held` lists the ones held for review.
+    `reply_comment` reads the thread first and refuses a thread on another channel's video, one
+    closed to replies, one not there, no words or more than 10,000 characters, and the channel's
+    own words said already (also when its reply is past the five shown) unless `again`. Module
+    `mcp/youtube/comments.js`, its two tools beside it (the server is 93.9 KB of 100).
+  - **44i-2e-1.** Moderation: approve or reject a held comment (`comments.setModerationStatus`,
+    same scope) is not built; Studio does it. Pinning and hearting a comment are not in the API.
+  - **44i-2e-2.** `mcp/youtube-mcp.js` is 93.9 KB of the 100 KB ceiling: 44i-2g (Vimeo) starts
+    with a pure move (the upload jobs or the tool list into `youtube/`).
   - **44i-2g.** Vimeo: upload (tus, resumable), edit, privacy, showcases, on a personal
     access token (no app review).
   - **44i-2h.** TikTok drafts: the Content Posting API's upload mode, which lands a clip

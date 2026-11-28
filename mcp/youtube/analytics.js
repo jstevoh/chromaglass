@@ -24,7 +24,7 @@
  * fixes it. The read is checked against the saved key's own list before any
  * request, so a missing scope costs nothing and says what to do; a key saved
  * before the list was kept is tried, and Google's refusal is read the same way.
- * 44i-2e's comments will be the second entry in `OPT_IN`. The reports page also says
+ * 44i-2e's comments are the second entry in `OPT_IN`. The reports page also says
  * a query needs `youtube.readonly`; the upload sign-in's `youtube` scope covers it, so
  * analytics adds only its own.
  *
@@ -51,9 +51,11 @@
  * Pure apart from `ask` (the server's call to the reports endpoint) and
  * `lookup` (the server's titles), so the check drives it through the server.
  */
+import { COMMENTS_SCOPE } from './comments.js';
 import { QUOTA_ZONE, zoneParts } from './zone.js';
 
-export const OPT_IN = { analytics: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+/* Every opt-in scope, by the name `login --add` takes; 44i-2e's comments.js says why its own is apart. */
+export const OPT_IN = { analytics: 'https://www.googleapis.com/auth/yt-analytics.readonly', comments: COMMENTS_SCOPE };
 export const ANALYTICS_SCOPE = OPT_IN.analytics;
 export const TOP_MAX = 200;
 export const TERMS_MAX = 25;
