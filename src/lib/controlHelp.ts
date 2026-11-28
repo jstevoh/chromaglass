@@ -63,7 +63,7 @@ export const CONTROL_HELP: Record<string, string> = {
   grainScale: 'How fine that speckle is. Higher is a finer grain. Needs Granulation above 0.',
   layerScaleVariety: 'Shows the second layer magnified and drifting, so one frame carries two scales of pattern. Needs 2 Layers.',
   boundaryContrast: 'How strongly edges show with Projector Focus off 50%, plus the back plate\'s bright rim at 2 Layers.',
-  glossiness: 'Steepens the surface the lens sees. Zero is real. On dye alone it shows only with Dye Index Boost up; oil and pours show it at once. Needs Edge Relief, Photo, or Macro.',
+  glossiness: 'Steepens the surface slope for Edge Relief, Photograph, or Macro. Zero is real; on dye alone it needs Dye Index Boost up.',
   colourBody: 'How solid the colour reads. Zero is the dye\'s own thin tint, one is an opaque body of colour.',
   postBlurRadius: 'Final blur over fluid boundaries before gooey thresholding, letting shapes run together. Needs Gooey Blending above 0.',
   melodyWalk: 'Each note of a tune lets go of a drop, low notes at one side of the plate and high ones at the other. Zero lays none.',
