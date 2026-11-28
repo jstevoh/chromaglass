@@ -701,3 +701,38 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-25c, open (Claude Code): `lampzero` dies in a cloud session ("Execution context was
     destroyed" in its first lab, three runs in a row on this branch, whose only change it reads is one look's Lamp Ground); it runs on the Linux runner and the
     Mac. Find what navigates the lab page there.
+- **19ak-26. Main's slow checks red on every deploy of 2026-11-28 (runs 1080 to 1119).** None
+  came from that day's merges: the cloud shards' lines were red on every deploy from run 1080
+  (the first read), the Mac's since 1084. Fixed in one PR, each the check reading a name or a
+  place the app had moved, or the app losing a control:
+  - ~~`assistant`: the relay's room keys 75 against the page's 86~~ **shipped**: 51c's projector
+    keys (Lamp, Focus, Shutter A/B, Cross, Deck, Rack), `filmRing` and `keepFull` were in
+    RIG_KEYS but never in server/assistant-room-keys.json, so the assistant could move the
+    projectors outside Full mode. Rewritten from the page's lists.
+  - ~~`inktitle`: no phone file binds inkTitle beside the word Title~~ **shipped**: 49d (#1006)
+    named the switch "Song titles" on the desk and the phone; the read now takes the desk
+    Toggle's own name and asks the phone for it.
+  - ~~`tiers` 8: tiles=7~~ **shipped**: Song ID's tile went with Song ID (#999); the read names
+    the seven tiles in order instead of counting eight.
+  - ~~`liveshow`: the free note's words~~ **shipped**: 49j (#973) gave the panel the one lock card
+    ("Unlocked by ChromaGlass Home or Pro"); the read asked for the old "Home and Pro".
+  - ~~`remotemix`: Lamp, Focus, Focus Dissolve, Level 44 px tall~~ **shipped**: 49h (#971) set a
+    touch fader's name button to 44 px; back to 48 (the touch rule), icon kept.
+  - ~~`tippad`: a thumb drag on the phone tipped nothing~~ **shipped**: the pad sat below the
+    844 px phone's fold (middle at y 869) and the touches landed on nothing. Scrolled to, as a
+    thumb would, and the line now says the pad is on screen.
+  - ~~`followview`: page.click timed out~~ **shipped**: the track panel's only opener was the old
+    overlay's music button, deleted in 49c-2 (#1040), so nothing in the app opened the panel
+    (the tag by hand, the listens, the takes). ⌘K has "The track" now; the check opens it so.
+  - 19ak-26a, open: `layout` at 1024: the header is already at fold level 2 (every dot in the
+    Status button) with 62 px left, and the check's extra span (the room left plus 8 px, meant
+    to force a fold from level 1) cannot fold further, so it reads -14 px in every layout. Find
+    what made 1024 fold all the way (the header grew), then decide whether the 1024 half asks a
+    dot's width at level 2. Not a looser bar until the cause is known.
+  - 19ak-26b, open: `lean display` (lab9) mushy-mushy draws with display rgba16float flipped aux,
+    0 of 102400 bytes differ from the whole one, read as red; and `moiré sheets` (lab9) exits 1
+    with no FAIL line. Both red since 1080 at least.
+  - Still open and owned elsewhere: `looksgrid --owed=preview` (19ak-24b's four stills flat at
+    32 px), `openingtime` 82 pipelines against 52 (19ak-24a), the Mac's `benday`, `wall`,
+    `canvasloop`, `lavaround` (19ak-25b), `songrender` same seed 232 of 240 frames differ,
+    the fifth shard's oil/rim/foam/kick lines (red since 1084), `nolight` 13 (31s-2h).
