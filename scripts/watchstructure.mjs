@@ -762,7 +762,12 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
   return structureRead(frames, { lum, rate: 10, cut, out });
 }
 
-const main = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// The basename test matters: `npm run film` bundles film.mjs (which imports the
+// watch tool, and so this file) into one script, where import.meta.url is the
+// bundle's own path and equals argv[1]; without it this CLI ran inside the film
+// and exited 2 with its usage line (Film (macOS) on PR 47q-1).
+const main = !!process.argv[1] && path.basename(process.argv[1]) === 'watchstructure.mjs'
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (main) {
   const args = process.argv.slice(2), files = [], opt = {};
   for (let i = 0; i < args.length; i++) {

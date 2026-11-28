@@ -117,7 +117,12 @@ export function targetLines({ rows, illustratedParts }, refName, oursName) {
   ];
 }
 
-const main = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// The basename test matters: `npm run film` bundles film.mjs (which imports the
+// watch tool, and so this file) into one script, where import.meta.url is the
+// bundle's own path and equals argv[1]; without it this CLI ran inside the film
+// and exited 2 with its usage line (Film (macOS) on PR 47q-1).
+const main = !!process.argv[1] && path.basename(process.argv[1]) === 'structuretargets.mjs'
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (main) {
   const args = process.argv.slice(2).filter(a => a !== '--json'), json = process.argv.includes('--json');
   if (args.length !== 2) { console.log('usage: npm run structuretargets -- <reference read> <our read> [--json]\n(each a structure.json, a design.json from a watch, or a folder holding one)'); process.exit(2); }
