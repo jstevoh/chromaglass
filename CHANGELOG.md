@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Press the Whole Glass, and Lava Pop's hand (PLAN 38w-28)
+
+- **Press the Whole Glass** (`kickGlass`, Settings → Look → Show under Beat Squeeze, on the
+  phone's settings sheet too): Beat Squeeze's kick bears on the whole cover glass, pressed
+  down and let back up as one rigid piece, instead of a fingertip on the rhythm sheet.
+  A switch, so not MIDI-learnable, as LED Platform.
+- Lava Pop presses the whole glass on the kick, with Plate Rock at a real hand's lean.
+
+### Fixed — the glass kick pumped the oil to the rim (PLAN 38w-28)
+
+- A kick that pressed the glass across the dish (Bass Drop's) closed the gap one way and let
+  it open another, and every kick carried the oil a little further out. The glass now goes
+  down and comes back up along one path, and the liquid comes back with it.
+
+### Added — real caustics: each drop focuses the lamp's light (PLAN 31s-2)
+
+- With **Projector Focus** turned off its middle, the lamp's light is traced through the
+  liquid to the wall: every ray bends by the slope of the light's path through the oil, dye
+  and pours, and the wall is as bright as the rays that land there. An oil drop gathers its
+  light into a bright core and, further off focus, crosses it into a bright rim with a dark
+  band beside it, the way it does on an overhead projector. The oil's shape is its real
+  surface (its meniscus), so the rim is one smooth line. The lamp's size softens the lines the
+  further off focus they are. Nothing changes at Focus's middle. The phone's Projector Focus
+  slider drives it too.
+
+### Changed — the dye bends light at its real strength (PLAN 38u-10)
+
+- The dye's refractive index is its measured one (tartrazine's dn/dc over its absorbance),
+  about 2e-5 for a deep dye, where it was a stand-in 300 to 600 times that scaled by Boundary
+  Contrast. A dye-only look no longer shows bright and dark lines at its edges out of focus.
+- **Dye Index Boost** (Settings → Look, MIDI, the desks, the phone) brings them back: ×1 is
+  real, up to ×4000 (the strong fringe the plate drew before sits at about ×1500 to ×3400, by how many colours a dye takes). The phone remote has it too, and Evolve leaves it alone.
+- The optical path is stored less clear water's, so a real dye's step is kept and not rounded
+  to ten times its size (PLAN 38u-20).
+
+### Fixed — the Magnet's domes have depth in the closeup (PLAN 29a-13)
+
+- Zoomed in, the domes a magnet stands out of the ferrofluid show a dark glossy sheen down
+  their sides (the lit liquid round them, mirrored) and a glint on each top, where they were
+  flat black blobs. The plate at 1x is unchanged.
+
 ### Added — Keep it full, for a plate left running (PLAN 18a-22)
 
 - **Keep it full** (`keepFull`): when the dish runs below the amount its look is made with,

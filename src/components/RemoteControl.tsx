@@ -849,6 +849,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           </div>
           <Slider label="Dye Budget" field="dyeBudget" step={0.05} value={value('dyeBudget') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Projector Focus" field="projectorFocus" step={0.05} value={value('projectorFocus') as number | undefined} {...sliderProps} connected={connected} />
+          <Slider label="Dye Index Boost" field="dyeIndexBoost" step={1} value={value('dyeIndexBoost') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Heat" field="heat" step={0.05} value={value('heat') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Melody Walk" field="melodyWalk" step={0.05} value={value('melodyWalk') as number | undefined} {...sliderProps} connected={connected} />
@@ -924,6 +925,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             </>
           )}
           {/* Polarised light (PLAN 31p-1), and while the sheets are in the analyser's turn and the liquid's strength, as on the desk. */}
+          {/* Dark field and Rheinberg's ring (PLAN 47b): the lamp moved outside the lens, so only bent light reaches the wall; its two gels while it is on. */}
+          <Slider label="Dark Field" field="darkField" step={0.05} value={value('darkField') as number | undefined} {...sliderProps} connected={connected} />
+          {(settings?.darkField ?? 0) > 0.001 && (
+            <>
+              <Slider label="Ring Colour" field="rheinberg" step={0.05} value={value('rheinberg') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Inner Hue" field="rheinbergInner" step={5} value={value('rheinbergInner') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Outer Hue" field="rheinbergOuter" step={5} value={value('rheinbergOuter') as number | undefined} {...sliderProps} connected={connected} />
+            </>
+          )}
           <Slider label="Polarisers" field="polariser" step={0.05} value={value('polariser') as number | undefined} {...sliderProps} connected={connected} />
           {(settings?.polariser ?? 0) > 0.001 && (
             <>

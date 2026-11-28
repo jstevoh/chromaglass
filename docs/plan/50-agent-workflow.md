@@ -25,18 +25,12 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
 
 - **50a** *Clear the hitches already found* (rank 1, S to M each, Antigravity; §46's items,
   not new ones). In order of what the eye sees: **46m** Tank and the lamp's boil compile 13
-  pipelines on the frame that turns them on, a two to six second stop; ~~**46o**~~ (gone with Song ID, retired
+  pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
   2026-11-27); **46h** a MIDI fader or a Go
   fade renders every desk panel, ten to thirty times a second; **46p** the remote's whole
   snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
   garbage. Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
-- **50b** *One smoothness number per look* (rank 2, S, Antigravity). Not a gate: an
-  instrument. On the owner's Mac, every look for 30 s with the band: the 99th-percentile frame
-  time, frames over one refresh, and long tasks over 8 ms, at 60 and 120 Hz (46c's
-  `npm run stutter`, 46e-2's real ProMotion stamps), written as one table into the owner's
-  files, best and worst first. It tells 50a and 50c where the jitter is and whether a PR
-  made it smaller.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
   the seam, Antigravity moves the pieces). 19ai-10 done as a programme, not when a PR happens
   to touch it: the loop becomes `src/engine/`, a plain module that owns the plate's per-frame
@@ -44,23 +38,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   Each PR moves one piece (the input writers, the readbacks, the post chain, the governor's
   feed) as a pure move, held against the 26 checks that read the file as text (19ai-3a) and
   `samelook`. Done when `LiquidVisualizer.tsx` is under 40 KB.
-  - **50c-1 shipped** (2026-11-27): the seam written down (`src/engine/README.md`: the engine
-    owns the per-frame state, takes typed messages, sends events, imports no React) and the
-    first piece moved verbatim: the pointer and the fingers (mouse, touches, Spin hands, the
-    closeup's Alt-drag and two-finger camera) to `src/engine/pointer.ts`, `coverPinch.ts`
-    from `components/` beside it. `LiquidVisualizer.tsx` 390,411 to 373,454 bytes. No check
-    read the moved text. The order of the next moves (50c-2 debug report, 50c-3 the GPU's
-    guards, 50c-4 the governor, 50c-5 the clocks: Antigravity's, briefed 2026-11-27 in the
-    owner's files under `antigravity/engine-50c/`, strictly one after another; 50c-6 the
-    device's start, which writes the effect's own state, so Claude designs its home first;
-    50c-7 on: `renderFrame` by stage) is the README's table.
-  - **50c-2 shipped** (2026-11-27): the debug report (`chromaglassDebug()`), the three
-    hooks `?debug` puts on `window`, and the crash log's provider and report part moved
-    verbatim to `src/engine/debug.ts` (`attachDebug`). `LiquidVisualizer.tsx` 373,274 to
-    359,503 bytes. 254 of the block's 259 lines are main's text less two spaces of indent;
-    the five that differ are one getter (`getRenderer()`) and four setters, below. The
-    report's 66 top-level keys are the same names in the same order on main and after the
-    move, the renderer's own part spread after them as before. No check read the moved text. Next: 50c-3, the GPU's guards.
   - **50c-2a. Found along the way: the report writes the loop's state, it does not only
     read it.** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
     `errorStorm(n)`) set four of the effect's own `let`s that the guard and the frame read.
@@ -166,7 +143,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   sizes matched, `npm run rig` skipped as not a check, about a minute. Off on its own with
   `FOREMAN_RECEIPTS=0` in the foreman's launchd environment.
 
-
 The last three from the parked list, taken up the same day (the owner, 2026-11-27 14:45Z:
 "Let's get all of these going. You can leave the MacBook Pro one until I get that
 computer"). They came from the write-up of an agent-built service port (mismatches grouped
@@ -186,17 +162,11 @@ more gates: a check that can no longer fail is worse than none, because it reads
   line of the first run becomes a check (Claude), one PR per area; **50l-2** a fault per
   area the list does not yet reach (the desks, the phone, the server) as their fixes land;
   **50l-3** the app's checks (`--app`) in the weekly run once a run's length is known.
-- **50m** *The scorecard as a script* (S, Claude). `/mnt/project-files/workflow/scorecard.md`
-  is written by hand; a script that reads the merged PRs, main's deploy runs and the plan's
-  status writes it, weekly, beside the mutation report.
-- **50n** *Every folder's README names what its code exports* (S, Claude; **shipped**,
-  `npm run readmes`, an always-run check in `logic`). CLAUDE.md's rule, held: a name a PR
-  newly exports under `src/` or `server/` is named in that folder's README, one it removes
-  is not still named there as live, and no README names a code name no code has. Its first
-  run found two: `src/gpu/README.md` described `gateDisplayWgsl` and `leanConstants`, names
-  #870's lean display never shipped; fixed in the same PR.
-- **50o** *The owner's corrections become checks* (rule, Claude; **shipped** in
-  `docs/handoff.md`). A correction's fix PR adds a check red on what the owner saw and the
-  fault itself to `scripts/mutants.json` with that check as `expect`, so the weekly run
-  proves it every week; one no check can see goes to `docs/judging.md` and still into the
-  list, where it shows as a hole until a check exists.
+- **50m** *The scorecard as a script* (S, Antigravity under brief `50k`; **shipped** 2026-11-27,
+  `npm run scorecard -- --since <date>`). `scripts/scorecard.mjs` reads git and the GitHub
+  API only, and prints per day (Pacific time, at most five lines a day, plus `--json`)
+  merged PRs by side (`antigravity/` or `claude/`), escapes (revert commits on `main`, or
+  merged PRs whose title or body says they fix something an earlier merged PR broke, naming
+  that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
+  printing no names, emails or account figures. Open: **50m-1** weekly run beside the
+  mutation report writing `scorecard.md` if still wanted.
