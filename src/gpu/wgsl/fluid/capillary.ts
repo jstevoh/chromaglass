@@ -11,7 +11,7 @@
 import { OPEN_RIM, DISH_GAP_FIELD_UV } from '../../../lib/turntable';
 import { HEAD, W } from './shared';
 import { RIM_SIDE } from './oil';
-import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS, OIL_CELLS, OIL_WIDE_CELLS } from '../../fluid/constants';
+import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS } from '../../fluid/constants';
 
 /*
   How far inside the rim the rim's pressure is laid in (CAPILLARY, below), in
@@ -28,8 +28,9 @@ export const THREAD_CELLS = 2.0;
 /** How far THREAD reads across the oil each way, in cells: past a 768² grid's rest gap (7.7 cells) and its blur; a walk that runs out of it is across a wide body. */
 export const THREAD_REACH = 12;
 /*
-  How many gaps across a body of oil must be before its pull may pass the
-  cap (OIL_WIDE_CELLS, PLAN 38e-2). Measured (`npm run pinch`, 512², the
+  How many gaps across a body of oil must be before THREAD_PULL no longer
+  slows its pull on the open thin gap, and before it is laid at the solve's
+  faces unclipped (capFace, PLAN 38e-2b) and not at the cells. Measured (`npm run pinch`, 512², the
   gap 5.1 cells): with every body that is not a thread held at the wide
   cap, a thread's beads and bulges, wider than the gap but not by much,
   pulled at six caps beside a neck that THREAD_PULL slows, so they sucked
@@ -37,7 +38,8 @@ export const THREAD_REACH = 12;
   widths a bead against the law's 4.7. A body is a Hele-Shaw pancake, the
   drop whose rounding 38e-2 measures, once it is several gaps across every
   way; under that its in-plane curve is the gap's own size and it belongs
-  with the thread it came from, at the cap the thread is tuned to. So both
+  with the thread it came from, at the cells and the cap the thread is
+  tuned to (38e-2 had wide bodies at six caps, 38e-2b at the faces). So both
   ways: two gaps along the edge's normal (the thread's own walk, carried
   on), and as broad again a gap in from the edge, across the normal.
   Width along the normal alone was not enough (6.70 widths a bead): at a
@@ -50,6 +52,7 @@ export const THREAD_REACH = 12;
   and flank, and R 10 rounds at 0.88, as with no gate.
 */
 export const WIDE_ACROSS = 2;
+
 /*
   A thread's pull, slowed as a whole (PLAN 47k, \`npm run pinch\`): σ in a
   thread's cells is at most THREAD_PULL caps (A.a.y, OIL_CELLS a step) per
@@ -84,8 +87,8 @@ export const WIDE_ACROSS = 2;
 
   Wide bodies (threadCurve 0) take none of the factor, and that is its own
   limit: a bead or a pool wider than the gap pushes at its full tension
-  (under OIL_WIDE_CELLS on the open thin gap since PLAN 38e-2, at the clip
-  before) beside a slowed neck, so late in a break-up, and where a thread
+  (laid at the faces with no clip on the open thin gap since PLAN 38e-2b)
+  beside a slowed neck, so late in a break-up, and where a thread
   leaves a pool, the two sides are not on one law (the skeptic pass on
   \`npm run pinch\`, 2026-11-28). And while the factor binds, which on
   the thin gap is from Oil Tension 0.05 or so up, the dial no longer
@@ -127,7 +130,7 @@ export const THREAD_PULL = 8;
   the solve's p' = p − Φ held at zero on the rim is p held at φ there.
   Everywhere short of the band the force is untouched, to the bit.
 */
-const CAPILLARY = /* wgsl */ `
+export const CAPILLARY = /* wgsl */ `
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
 fn grad(p: vec2i, n: f32) -> vec2f {
   return 0.5 * vec2f(cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n), cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n));
@@ -185,7 +188,7 @@ fn rimRamp(r: f32, n: f32) -> f32 { return smoothstep(${OPEN_RIM.toFixed(2)} - (
   has no thread to bead and nothing changes there; at the app's 512² the
   gap is 5.1 cells and at 768² 7.7.
 */
-const THREAD = /* wgsl */ `
+export const THREAD = /* wgsl */ `
 // The oil's blur between its four cells round g, in cells. (Not mix(): mixForce's oil texture has that name.)
 fn csAt(g: vec2f, n: f32) -> f32 {
   let c0 = vec2i(floor(g));
@@ -203,19 +206,22 @@ fn broad(q: vec2f, t: vec2f, far: f32, n: f32) -> f32 {
   for (var k = 1; k <= ${THREAD_REACH}; k++) { let s = csAt(q - t * f32(k), n); if (s < 0.02) { break; } w += s; if (w >= far) { return 1.0; } }
   return 0.0;
 }
-// x: the thread's own curvature across the gap (0 off a thread); y: 1 on a
-// body wide both ways, WIDE_ACROSS gaps along the normal and as broad a gap
-// in from the edge: the only oil whose pull may pass the cap on the open thin
-// gap (OIL_WIDE_CELLS; WIDE_ACROSS says why both).
+// x: the thread's own curvature across the gap, 2/w − 2/h (0 off a thread
+// and on a body wider than the gap); y: 1 on a body wide both ways,
+// WIDE_ACROSS gaps along the normal and as broad a gap in from the edge, and
+// off the thin gap or off an edge: the only oil that is not a thread's,
+// whose pull THREAD_PULL does not slow on the open thin gap (WIDE_ACROSS).
 fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
-  if (S.thinGap < 0.5) { return vec2f(0.0, 0.0); }
+  if (S.thinGap < 0.5) { return vec2f(0.0, 1.0); }
   let h = max(textureLoad(sq, clampP(p, n), 0).r, 0.0) * ${DISH_GAP_FIELD_UV.toFixed(6)} * n;
   let gl = length(g);
-  if (gl < 0.004) { return vec2f(0.0, 0.0); }
+  if (gl < 0.004) { return vec2f(0.0, 1.0); }
   let u = g / gl;
   let o = vec2f(p);
   let far = ${WIDE_ACROSS.toFixed(1)} * h;
-  let wide = broad(o + u * h, vec2f(-u.y, u.x), far, n);
+  // A gap in from the edge's middle (c̃ ½), not from the cell, so every cell across one edge's band reads
+  // the same: from the cell, an R 8 drop's outer tail read thin and its pull went to the cells (PLAN 38e-2b).
+  let wide = broad(o + u * (clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0) + h), vec2f(-u.y, u.x), far, n);
   var w = cs(p, n);
   // A walk that runs out of reach still in the oil is across a wide body
   // (a lifted gap on a fine grid is wider than the reach), and reads as one.
@@ -233,7 +239,9 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
     if (w >= far) { return vec2f(0.0, wide); }
   }
   if (out < 2) { return vec2f(0.0, wide); }
-  if (w >= h || h <= ${THREAD_CELLS.toFixed(1)}) { return vec2f(0.0, 0.0); }
+  // A gap no wider than the field's narrowest thread has no thread to bead (THREAD), and nothing to slow.
+  if (h <= ${THREAD_CELLS.toFixed(1)}) { return vec2f(0.0, 1.0); }
+  if (w >= h) { return vec2f(0.0, 0.0); }
   return vec2f(2.0 / max(w, ${THREAD_CELLS.toFixed(1)}) - 2.0 / h, 0.0);
 }
 // σ κ ∇c̃. The normal's divergence by central differences of the normals
@@ -241,17 +249,26 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
 // grid out of it. And the thread's own curvature across the gap (above),
 // its whole pull slowed by THREAD_PULL's one factor before the clip, so the
 // clip does not flatten Rayleigh–Plateau (PLAN 47k).
-// A.a.y is the cap (OIL_CELLS a step); negative, a wide body's (threadCurve's y: WIDE_ACROSS says which) is OIL_WIDE_CELLS instead (PLAN 38e-2), and a thread's and its beads' still |A.a.y|.
-fn capillaryAt(p: vec2i, n: f32) -> vec2f {
+// On the open thin gap (A.a.y < 0), a body wide both ways (tw.y, WIDE_ACROSS) has its pull laid at the
+// solve's faces, unclipped (capFace, PLAN 38e-2b); a thread and its beads keep theirs at the cells (capillaryAt).
+fn atFaces(tw: vec2f) -> bool { return A.a.y < 0.0 && tw.x == 0.0 && tw.y > 0.5; }
+// σ(κ + t) at a cell, the pull per unit of ∇c̃, a thread's slowed by THREAD_PULL caps (|A.a.y|).
+fn capPull(tw: vec2f, kappa: f32) -> f32 {
+  var k = A.a.x * (kappa + tw.x);
+  if (tw.x != 0.0) { k *= min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20)); }
+  return k;
+}
+// The force at a cell, clipped at |A.a.y| (the old plate's OIL_CELLS, the sealed bottle's SEALED_CELLS, a
+// thread's and its beads' OIL_CELLS on the open thin gap) but where the faces lay it (atFaces): there it is
+// the unclipped force, or nothing for \`own\`, mixForce's ask for what the cell lays itself (rimLaplace's
+// line integral takes the whole force, as both ways lay it).
+fn capillaryAt(p: vec2i, n: f32, own: bool) -> vec2f {
   let g = grad(p, n);
   let tw = threadCurve(p, g, n);
-  let t = tw.x;
-  var f = A.a.x * (curvature(p, n) + t) * g;
-  let cap = abs(A.a.y);
-  if (t != 0.0) { f *= min(1.0, ${THREAD_PULL.toFixed(2)} * cap / max(A.a.x, 1e-20)); }
-  let most = select(cap, cap * ${(OIL_WIDE_CELLS / OIL_CELLS).toFixed(4)}, tw.y > 0.5 && A.a.y < 0.0);
+  if (atFaces(tw)) { return select(capPull(tw, curvature(p, n)) * g, vec2f(0.0), own); }
+  var f = capPull(tw, curvature(p, n)) * g;
   let l = length(f);
-  if (l > most) { f *= most / l; }
+  if (l > abs(A.a.y)) { f *= abs(A.a.y) / l; }
   return f;
 }
 `;
@@ -305,9 +322,24 @@ fn capillaryAt(p: vec2i, n: f32) -> vec2f {
   of the real rupture but not its timing: a real film also breaks by chance
   as it drains, sooner when it is dirty or hot.
 */
+/** rimHeld(q, n): Φ = w(r)·φ(θ) at a cell (CAPILLARY), for mixForce and capFace; needs `rimPhi`. */
+export const RIM_HELD = /* wgsl */ `
+fn rimHeld(q: vec2i, n: f32) -> f32 {
+  let d = (vec2f(q) + 0.5) / n - vec2f(0.5);
+  let w = rimRamp(length(d), n);
+  if (w <= 0.0) { return 0.0; }
+  let k = i32(textureDimensions(rimPhi).x);
+  let s = fract(atan2(d.y, d.x) / 6.2831853 + 1.0) * f32(k) - 0.5;
+  let i0 = i32(floor(s));
+  let a = textureLoad(rimPhi, vec2i((i0 + k) % k, 0), 0).r;
+  let b = textureLoad(rimPhi, vec2i((i0 + 1 + k) % k, 0), 0).r;
+  // (Not mix(): the oil's texture has that name in this kernel.)
+  return w * (a + (b - a) * (s - floor(s)));
+}
+`;
 export const FILM_REACH = 6;
 export const FILM_DECAY = 2.5;
-const FILM_WGSL = /* wgsl */ `
+export const FILM_WGSL = /* wgsl */ `
 fn filmReach(p: vec2i, e: vec2i, n: f32) -> f32 {
   let len = length(vec2f(e));
   var m = 0.0;
@@ -423,14 +455,16 @@ var<workgroup> oilOn: array<f32, ${RIM_SAMPLES}>;
 var<workgroup> part: array<vec2f, 64>;
 var<workgroup> least: array<vec2f, 64>;
 var<workgroup> total: vec3f;
-// A cell's (capillary force, oil) between the four cells round g.
+// A cell's (capillary force, oil) between the four cells round g. The force at the cells, κ read cell by
+// cell, where the faces lay κ carried to the edge's middle and spread (capFace): Φ answers a body at the
+// rim with the raw pull, not quite the faces' near its edge, and nowhere else (PLAN 38e-2c).
 fn sampleAt(g: vec2f, n: f32) -> vec3f {
   let c0 = vec2i(floor(g));
   let f = g - floor(g);
-  let a = vec3f(capillaryAt(c0, n), cs(c0, n));
-  let b = vec3f(capillaryAt(c0 + vec2i(1, 0), n), cs(c0 + vec2i(1, 0), n));
-  let c = vec3f(capillaryAt(c0 + vec2i(0, 1), n), cs(c0 + vec2i(0, 1), n));
-  let d = vec3f(capillaryAt(c0 + vec2i(1, 1), n), cs(c0 + vec2i(1, 1), n));
+  let a = vec3f(capillaryAt(c0, n, false), cs(c0, n));
+  let b = vec3f(capillaryAt(c0 + vec2i(1, 0), n, false), cs(c0 + vec2i(1, 0), n));
+  let c = vec3f(capillaryAt(c0 + vec2i(0, 1), n, false), cs(c0 + vec2i(0, 1), n));
+  let d = vec3f(capillaryAt(c0 + vec2i(1, 1), n, false), cs(c0 + vec2i(1, 1), n));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) t: u32) {
@@ -528,7 +562,7 @@ fn sampleAt(g: vec2f, n: f32) -> vec3f {
     from the centre, downhill, where a standing plate goes out of view; or,
     where the wax is the oil, the warm glass floor (LAMP_GLASS) it lies on.
   */
-  mixForce: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}
+  mixForce: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${RIM_HELD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var mix: texture_2d<f32>;
 @group(0) @binding(4) var dye: texture_2d<f32>;
@@ -536,34 +570,24 @@ fn sampleAt(g: vec2f, n: f32) -> vec3f {
 @group(0) @binding(6) var rimPhi: texture_2d<f32>;
 @group(0) @binding(7) var sq: texture_2d<f32>;
 @group(0) @binding(8) var dst: texture_storage_2d<rgba16float, write>;
-// Φ = w(r)·φ(θ) at a cell (CAPILLARY): φ read round the ring, between its samples.
-fn rimHeld(q: vec2i, n: f32) -> f32 {
-  let d = (vec2f(q) + 0.5) / n - vec2f(0.5);
-  let w = rimRamp(length(d), n);
-  if (w <= 0.0) { return 0.0; }
-  let k = i32(textureDimensions(rimPhi).x);
-  let s = fract(atan2(d.y, d.x) / 6.2831853 + 1.0) * f32(k) - 0.5;
-  let i0 = i32(floor(s));
-  let a = textureLoad(rimPhi, vec2i((i0 + k) % k, 0), 0).r;
-  let b = textureLoad(rimPhi, vec2i((i0 + 1 + k) % k, 0), 0).r;
-  // (Not mix(): the oil's texture has that name in this kernel.)
-  return w * (a + (b - a) * (s - floor(s)));
-}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
   var v = textureLoad(vel, p, 0);
-  var capillary = capillaryAt(p, n);
+  // On the open thin gap a wide body's force is laid at the solve's faces (capFace, PLAN 38e-2b), not here.
+  var capillary = capillaryAt(p, n, true);
   // On a thin gap, the rim held at the oil's own pressure (CAPILLARY says why).
   // Past the open rim there is no cover glass and no pressure solve (hsPrep
   // holds p = 0 there): a body straddling the rim must not feed an unopposed
   // trough capillary force into hsDivergence, which raised pressure inside the
-  // rim and pumped an unpoured lens out over it (PLAN 19ak-24d).
+  // rim and pumped an unpoured lens out over it (PLAN 19ak-24d). On the open
+  // thin gap Φ's gradient is taken off at the faces (capFace); the sealed
+  // bottle's, whose cap is positive, here.
   if (S.thinGap > 0.5) {
     if (rimSide(p, n)) {
       capillary = vec2f(0.0);
-    } else {
+    } else if (A.a.y > 0.0) {
       capillary -= 0.5 * vec2f(rimHeld(p + vec2i(1, 0), n) - rimHeld(p - vec2i(1, 0), n), rimHeld(p + vec2i(0, 1), n) - rimHeld(p - vec2i(0, 1), n));
     }
   }
@@ -654,38 +678,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     exp(−h / FILM_DECAY), times how much edge the cell holds (|∇c̃|).
 
     A.a.x = the push at h = 0 per unit of edge (σ's own scale times Film
-    Hold), A.a.y = the most a cell may add, as mixForce's (negative: OIL_WIDE_CELLS),
-    A.a.z = σ times Film Hold for the waist's pull taken back (below; 0
-    where the cap stands).
-
-    The waist's pull taken back (PLAN 38e-2). The push held a crowd only
-    while mixForce was capped (OIL_CELLS): the blur reads two drops a film
-    apart as one body with a waist, whose curvature is up to about one over
-    a cell, and the push, FILM_PUSH at h = 0, is 0.55 at the two or three
-    cells a film is drawn as; the cap, which clipped the pull and the push
-    alike, was what kept the pull from winning. Uncapped on the thin gap,
-    the lab's crowd of 35 kept 19 (\`npm run filmhold\`, measured in October
-    on the 6 mm gap; the cap put back, 29); OIL_WIDE_CELLS is six caps. The pull is the blur's artefact,
-    not a force a real film feels: a held film's faces are each its own
-    drop's surface, flat or bowed into the bigger drop by the smaller's
-    1/R, never a neck as tight as the blur's. So in a film the concave part
-    of the blur's curvature is taken back out of the force and the push
-    answers the drops' own Laplace pressure, as a real disjoining pressure
-    does. A face's own convexity is left alone. A film is where
-    FILM_WGSL's filmSqueeze says so (oil past 0.55 on both sides of the cell
-    along one of four lines within FILM_REACH), the very cells whose water
-    the hold already charges for in mixMu; gated by the push's own ray, which
-    runs along the cell's normal and misses a neck's saddle, the crowd kept
-    28 of 35, by the four lines 31. A lone round drop is convex everywhere
-    and reads no film, so it is untouched to the bit.
+    Hold), A.a.y = the most a cell may add, as mixForce's; negative, the open
+    thin gap, where nothing clips it (PLAN 38e-2b). The waist's pull the
+    blur makes in a film is taken back where the pull itself is laid
+    (capFace's take-back on the open thin gap, PLAN 38e-2).
   */
-  mixFilm: `${HEAD}${CAPILLARY}${FILM_WGSL}
+  mixFilm: `${HEAD}${CAPILLARY}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var mix: texture_2d<f32>;
 @group(0) @binding(4) var soft: texture_2d<f32>;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
 fn oilAt(q: vec2f, n: f32) -> f32 { return textureLoad(mix, clampP(vec2i(floor(q)), n), 0).r; }
-fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -707,12 +710,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     if (h > 0.0) {
       var f = A.a.x * exp(-h / ${FILM_DECAY.toFixed(2)}) * g;
       let l = length(f);
-      let most = select(A.a.y, -A.a.y * ${(OIL_WIDE_CELLS / OIL_CELLS).toFixed(4)}, A.a.y < 0.0);
-      if (l > most) { f *= most / l; }
+      if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }
       v = vec4f(v.xy + f, v.zw);
     }
-    // And the waist's pull taken back wherever the cell is in a film (above).
-    if (A.a.z > 0.0 && filmSqueeze(p, n) > 0.01) { v = vec4f(v.xy - A.a.z * min(curvature(p, n), 0.0) * g, v.zw); }
   }
   textureStore(dst, p, safeVel(v));
 }`,

@@ -209,6 +209,12 @@ export interface Opening {
   oil: boolean;
   /** That oil's surface tension: smoothed shape, rim pressure and force (Oil Tension on, over oil that is there). */
   oilPull: boolean;
+  /**
+   * That pull laid at the faces of the open thin gap (PLAN 38e-2b: capCurve,
+   * capSpread, capFace), where the old plate and the sealed bottle keep the
+   * clipped force in mixForce and never run the three.
+   */
+  capFaces: boolean;
   /** Oil Bodies: each body's colour kept to it (partition, unspread, land, lay), which runs only over oil that pulls. */
   oilBodies: boolean;
   /** Film Hold's push between two drops, on over oil that pulls or under a standing plate's weight. */
@@ -287,6 +293,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     display: LEAN_OFF ? WHOLE_DISPLAY : displayMayMask(s),
     oil: oilWaiting,
     oilPull,
+    capFaces: oilPull && thin && !on(s.plateUpright),
     oilBodies: oilPull && on(s.oilBodies),
     filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),

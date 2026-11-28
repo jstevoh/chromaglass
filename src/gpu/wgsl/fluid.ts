@@ -10,6 +10,7 @@ import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { OIL_KERNELS } from './fluid/oil';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
+import { CAP_FACE_KERNELS } from './fluid/capFace';
 import { DYE_KERNELS } from './fluid/dye';
 import { GRID_FILTER_KERNELS } from './fluid/gridFilter';
 import { REACTION_KERNELS } from './fluid/reactions';
@@ -40,6 +41,7 @@ export const KERNELS: Record<string, string> = {
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
   ...CAPILLARY_KERNELS,
+  ...CAP_FACE_KERNELS,
   ...DYE_KERNELS,
   ...GRID_FILTER_KERNELS,
   ...REACTION_KERNELS,
