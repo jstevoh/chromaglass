@@ -3,6 +3,7 @@ import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
+import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
 import { BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
 import { createNoise2D } from 'simplex-noise';
 import { AudioData } from '../hooks/useAudioAnalyzer';
@@ -85,7 +86,7 @@ import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SEC
 import { dropBottle, layStream } from '../sim/dropSplash';
 import { keepFullState, stepKeepFull } from '../sim/keepFull';
 import { hueJourneyTurns } from '../sim/hueJourney';
-import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, stirAlongMove, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
+import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
 import { STAGE_TIMINGS, PREPARE_OFF, PINNED_RUNG, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { stepPlateBubbles, syncBubblesGpu } from '../sim/speciesPoll';
@@ -877,6 +878,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
    * whether the wind lost its direction or waited on readings.
    */
   const blowStepsRef = useRef({ straw: 0, wind: 0, carried: 0, strawFirst: 0, directed: 0, carries: 0, aired: 0 });
+  const remoteHandsRef = useRef(createRemoteHands());
   /**
    * Every finger on the glass after the first (the phone).
    *
@@ -1205,9 +1207,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // between this hand's messages (blowWind, PLAN.md 15g-5), and the
         // carries off one. A puff with no direction keeps the carries (15g-2).
         if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
+          clearRemoteBlow(remoteHandsRef.current, layer, g.id);
           af.blowWind(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy, true);
           af.blowPhase(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy);
         } else {
+          holdRemoteBlow(remoteHandsRef.current, layer, g.id, x, y, amt, BLOW_LEASH * GRID_SCALE);
           af.blowWind(x, y, remoteBlowRadius(amt, false), BLOW_STRENGTH * amt, 0, 0);
           af.blowPhase(x, y, remoteBlowRadius(amt, false), BLOW_STRENGTH * amt, 0, 0);
         }
@@ -1246,19 +1250,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         break;
       }
       case 'finger': {
-        /*
-          A finger from any hand but the mouse.
-
-          It was only ever wired to the local pointer, so a finger arriving
-          from the phone pad, a pen, the gamepad, OSC, a replayed performance
-          or the room camera fell through to `default` and *dropped dye* —
-          the opposite of mixing, and it added colour to a plate the performer
-          was trying to blend. The direction is the gesture's own, the same
-          one a directed blow uses; with no direction there is no drag, which
-          is right, because you mix by moving.
-        */
+        // Remote finger at mouse strength, smoothed across steps between messages (lib/remoteHands.ts).
         if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
-          af.fingerDrag(x, y, 7, 0.09 * amt * 0.5, g.dx, g.dy, true, { x: g.dx * S, y: g.dy * S });
+          holdRemoteFinger(remoteHandsRef.current, af, layer, g.id, x, y, S, g.dx, g.dy, amt, af.dtSeconds);
         }
         break;
       }
@@ -3250,15 +3244,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                 }
 
               } else if (tool === 'finger') {
-                /*
-                  A finger through the liquid: it carries what it touches and
-                  loosens it.
-
-                  The direction is the pointer's own motion since last frame,
-                  the same way the directed blow takes its. A finger standing
-                  still does nothing, which is right — you mix by moving.
-                */
-                af.fingerDrag(x, y, 7, Math.min(0.25, 0.09 * k), strokeDx, strokeDy);
+                // Moving pointer finger carried smoothly between events (lib/remoteHands.ts).
+                smoothPointerFinger(remoteHandsRef.current, af, primary ? mousePosRef : hand, x, y, k, strokeDx, strokeDy, simStepS);
 
               } else if (tool === 'spray') {
                 // Wide cone of fine mist — many small random particles in a radius
@@ -3381,7 +3368,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             hand.clock++;
             if (primary) { strokeLastRef.current = hand.stroke; blowDirRef.current = hand.blowDir; dropClockRef.current = hand.clock; }
           }
-          for (const f of fluidsRef.current) f?.bankHand();
+          fluidsRef.current.forEach((f, li) => {
+            if (!f) return;
+            stepRemoteHands(remoteHandsRef.current, li, simStepS, f, li === 0 ? bubblesRef.current : null, simStep === 0, GRID_SCALE);
+            f.bankHand();
+          });
 
           // ── Automation logic ───────────────────────────────────
           if (isAutomatedRef.current && isActiveRef.current && drainFrameRef.current === 0) {

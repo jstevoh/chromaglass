@@ -50,7 +50,7 @@ the component.
 - `solverLay.ts`: `layClassicOnSolver` (Classic's dye and oil cells laid at the solver's own grid through `FluidInputs.layDye`, not on the CPU's 192² and carried up bilinearly, which blurred every rim; PLAN 38w-8) and `SolverSeeds` (which captured seeds hold such a lay, so `addSeedShare` sends each share to the solver too through `layShare`, and the dish mean the solver's lay added, which `seedPreset`'s CPU sum cannot see), `SolverSeeds.plain()` (no capture or scaling running), `OwedLay` (a look that lays directly on the solver grid without `mixWait`, `SOLVER_OIL_LOOKS`: `'classic'` and `'foam-cells'`, whose CPU dye is taken back and the look laid again at the first attach that carries no plate; PLAN 38w-21) and `dishMean` (seedPreset's measure of what a look laid).
 - `stepping.ts`: the step's pinned grid, timings, `?prepare=0` and recovery switches,
   `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap).
-- `tools.ts`: the hands' settle and hold, the bottles' laying and reach, the pointer's press and stir along a move (`stirAlongMove`), `kickCenter`.
+- `tools.ts`: the hands' settle and hold, the bottles' laying and reach (`layBottle`, `areaSink`), remote held-pad tracking (`recordRemoteHold`, `syncBoilHolds`), `kickCenter` (`stirAlongMove` retired in PLAN 15g-9).
 
 ## Checks
 
