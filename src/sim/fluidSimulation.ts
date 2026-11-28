@@ -15,7 +15,7 @@
  * the solver's constants (`constants.ts`) and the step (`stepping.ts`).
  */
 import { layFinger, handEdge } from '../lib/handSolid';
-import { layBreath, holdBreath, breatheHeld, type HeldBreath } from '../lib/breath';
+import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } from '../lib/breath';
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
@@ -45,7 +45,7 @@ import { glassSpring, PressLifts, KickRelease, KICK_HOLD, KICK_RELEASE, BassPres
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
 import { showNow } from '../lib/showClock';
-import { pressDye, pressOil, pressTake } from '../lib/pressRing';
+import { squeezeStep } from '../lib/pressRing';
 import { dyeAbsorbances } from '../lib/dye';
 import { macroAmountOf, GRID_SIZE, GRID_SCALE, TURB_SPEED, CUR_BUOY, CUR_GRAV, BLOW_SWIRL, FINGER_SWIRL, FILM_POUR, BODY_DROP, BODY_COVER, GRID_AREA, SHARP_FLOOR } from './constants';
 import { SIM_STEP, stepCurrentCpu, pressSheetKick } from './stepping';
@@ -819,29 +819,17 @@ export class FluidSimulation {
       bringing it back when you release"). On top of the flow it moved the
       colour out twice and back once.
     */
-    if (this.thinGap) return;
-    if (!this.gpu || !this.dyeMirrorCurrent()) return;
-    const N = this.size;
-    const R = Math.max(2, radius);
-    // How much of what is under the palm goes, this press (pressRing.ts).
-    const take = pressTake(amount);
+    if (this.thinGap || !this.gpu || !this.dyeMirrorCurrent()) return;
     /*
       With Oil Bodies the oil goes with its colour (PLAN 15d): the same share
       of every cell, landed on the same cell of the ring as the colour it
-      carried (pressMix; pressDye below is the same map on the CPU). Without
-      it a press drew a body's colour out into the water and left the oil
-      where it was, colourless. Before the dye's own early return, so a body
-      the old fault already left clear can still be pressed out, and on its
-      own clock, once a dye reading as the dye's is: with no colour under the
-      palm the dye never marks its move pending, so without this the oil
-      would be pressed every step at a share sized for one press a reading.
+      carried (pressMix; dyePress moves live GPU dye on the same map).
     */
-    if ((this.lastSettings?.oilBodies ?? 0) > 0.001 && this.gpu.rbDyeLanded >= this.oilPressAfter) {
-      pressOil(this.gpu, cx, cy, R, N, take);
-      this.oilPressAfter = this.gpu.rbDyeIssued + 1;
-    }
     const out = { mul: this.mul, density: this.density, densityR: this.densityR, densityG: this.densityG, densityB: this.densityB };
-    if (!(pressDye(this.gpu.rbDyeView, N, cx, cy, R, take, out) > 1e-4)) return;
+    const r = squeezeStep(this.gpu, this.size, cx, cy, radius, amount, this.lastSettings?.oilBodies ?? 0, this.oilPressAfter, out);
+    if (r.oilIssued !== null) this.oilPressAfter = r.oilIssued;
+    if (r.gpuMoved) { this.dyeMoved(); return; }
+    if (!r.cpuMoved) return;
     this.dirty = true;
     this.dyeMoved();
   }
@@ -2230,9 +2218,10 @@ export class FluidSimulation {
       colour carried here lands in the oil that went with it and stays the
       oil's.
     */
-    if (carried && (this.lastSettings?.oilBodies ?? 0) > 0.001 && this.gpu?.carryMix) {
+    if (carried && (this.lastSettings?.oilBodies ?? 0) > 0.001 && this.gpu?.carryMix && this.gpu.rbDyeLanded >= this.oilPressAfter) {
       const L = this.size;
       this.gpu.carryMix(x / L, y / L, r / L, ux, uy, Math.min(0.75, strength * 8), Math.max(1, Math.round(r * 0.45)) / L);
+      this.oilPressAfter = this.gpu.rbDyeIssued + 1;
     }
     /*
       And the ferrofluid, the same take and the same hop, when the colour
@@ -2333,8 +2322,10 @@ export class FluidSimulation {
       the step. Held still, a puff keeps the carries until the jet's dimple
       is built (PLAN.md 15g-2), for the hands that still ask for one.
     */
-    if (moving && this.airsFilm()) {
+    if (this.airsFilm()) {
       const r = radius * GRID_SCALE, share = strength / BLOW_STRENGTH;
+      if (this.gpu!.pressBowl) { this.gpu!.pressBowl(x + 0.5, y + 0.5, r, breathDimple(share, this.dtSeconds)); this.foldDue = true; }
+      if (!moving) { this.lastBlowAired = true; return 0; }
       if (!this.breath) this.breath = new Float32Array(GRID_AREA * 4);
       if (remote) { holdBreath(this.held, x, y, r, dx, dy, share); this.lastBlowAired = true; }
       else if (layBreath(this.breath, this.size, x, y, r, dx, dy, share, this.rows) > 0) this.breathLaid = this.lastBlowAired = true;
@@ -2375,9 +2366,7 @@ export class FluidSimulation {
    * solver's shaders, has the numbers).
    */
   blowPhase(x: number, y: number, radius: number, strength: number, dx: number, dy: number): void {
-    if (!this.gpu?.carryPhase) return;
-    // A moving wind on a thin gap is air on the film, whose flow carries the ferrofluid (blowWind).
-    if (Math.hypot(dx, dy) > 1e-4 && this.airsFilm()) return;
+    if (!this.gpu?.carryPhase || this.airsFilm()) return;
     const c = blowCarry(x, y, radius, strength, dx, dy, this.size);
     this.gpu.carryPhase(c.x, c.y, c.r, c.ux, c.uy, c.take, c.hop, c.outward);
   }
