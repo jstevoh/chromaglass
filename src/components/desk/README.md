@@ -22,6 +22,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 
 - `AddToSetSheet.tsx`: add a look to a set list.
 - `CommandPalette.tsx`: the Cmd-K box (`Command`).
+- `deskEqual.ts`: per-panel `React.memo` prop comparators (`panelBodyEqual`, `cuesEqual`, `ridesEqual`, `recipeEqual`, `bottlesEqual`, `dyesEqual`, `toolsEqual`, `knobsEqual`, `mixerBodyEqual`, `sectionBodyEqual`, `sameMixerSettings`, `samePhoneStageSettings`, `sameSettingsKeys`, `SECTION_SETTING_KEYS`, `MIXER_SETTING_KEYS`) so a MIDI fader or Go fade renders only the panel and control whose setting moved (PLAN 46h).
 - `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, PLAN 34b-1).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
 - `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`).

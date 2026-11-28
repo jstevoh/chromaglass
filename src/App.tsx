@@ -138,6 +138,7 @@ import { useListen } from './app/useListen';
 import { useSongRendering } from './app/useSongRendering';
 import { useControllers } from './app/useControllers';
 import { useCommandPalette } from './app/useCommandPalette';
+import { useDeskHandlers } from './app/useDeskHandlers';
 import { useCheckHooks } from './app/useCheckHooks';
 import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
@@ -817,7 +818,7 @@ export default function App() {
     rowFades.forget(['gel', 'lumia']);
   };
 
-  const updateSettings = (patch: Partial<VisualizerSettings>) => {
+  const updateSettingsImpl = (patch: Partial<VisualizerSettings>) => {
     const clean = sanitizePatch(patch);
     if (Object.keys(clean).length === 0) return;
     flushRide();
@@ -840,6 +841,9 @@ export default function App() {
     driftAnchor.current = { ...driftAnchor.current, ...newSettings };
     for (const k of Object.keys(newSettings)) driftGlide.current.delete(k);
   };
+  const updateSettingsRef = useRef(updateSettingsImpl);
+  updateSettingsRef.current = updateSettingsImpl;
+  const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
 
   /*
     Adding and taking off the back layer, from the Design desk and the phone.
@@ -1838,7 +1842,7 @@ export default function App() {
     phone: livePhoneCount > 0,
     rec: recordingAny ? clockText(recordSeconds) : null,
     recWhat: runningText({ videoOn: recorder.recording, takeOn: perfLive }),
-  }), [audioSource, isVideoPlaying, isCasting, midi.enabled, livePhoneCount, recordingAny, recordSeconds, recorder.recording, perfLive]);
+  }), [audioSource, filmSource, isCasting, midi.enabled, livePhoneCount, recordingAny, recordSeconds, recorder.recording, perfLive]);
 
   /*
     Where each status dot goes.
@@ -1870,7 +1874,10 @@ export default function App() {
   const earDeaf = ear.deaf && audioSource !== 'none' && !renderHold;
   const deskAudioLine = audioSource === 'none' ? 'silent'
     : `${earDeaf ? 'not hearing · ' : ''}${audioSource === 'simulated' ? 'band' : audioSource}`;
-  const deskAudio = audioSource === 'none' ? deskAudioLine : <>{deskAudioLine}<EarPercent view={earView} />{songLine ? ` · ${songLine}` : ''}</>;
+  const deskAudio = useMemo(
+    () => (audioSource === 'none' ? deskAudioLine : <>{deskAudioLine}<EarPercent view={earView} />{songLine ? ` · ${songLine}` : ''}</>),
+    [audioSource, deskAudioLine, earView, songLine],
+  );
 
   /** The dyes on the desk's tray: the bottles that are colours, not behaviours. */
   const trayDyes = useMemo(() => liquidTypes.filter(l => !l.behaviour).map(l => l.color), [liquidTypes]);
@@ -2051,6 +2058,37 @@ export default function App() {
   );
   // A section as a panel.
   const sectionPanel = (id: string) => settingsPanel({ embed: id, focusSection: null, onGoTo: openSettingsAt, onClose: () => {} });
+  const onPhoneRandomLook = useCallback(() => randomLookPlate(randomLook(activePresetId, stream('phone.look').float) ?? null), [activePresetId, randomLookPlate]);
+
+  const dh = useDeskHandlers({
+    deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
+    setShowSongs, setShowSequencer, setShowTrackPanel, setShowStage, setShowSettings, setShowHelp, setHelpFocus,
+    setShowPalette, setShowShortcuts, setShowRecordPanel, setAddingToSet, setSettingsSection, setBench,
+    openSettingsAt, openAllSettings, openAccount, hideOverlays, sendToWallRef, saveLook, replaceLook,
+    replacePresetById, saveCurrentPreset, newPlate, userPresets, applyUserPreset, deleteSavedLook, swatchOf,
+    docId, docName, pinnedLookName, pinnedPresetId, activePresetId, allPresets, toggleRecording, recordingAny,
+    recordSeconds, recorderLastTake: recorder.lastTake, perfLive, perfClock,
+    perfTitle: musicIntel.performance.live?.title, setActiveLayer, activeLayer, addLayer, removeLayer,
+    cues, savedSets, addToSet, onSetAction, onItemAction, currentSong, setActive, setListRef, lookOfItem,
+    sendLook, fadeSeconds, setFadeSeconds, cued, setCued, cueAny, cueLook, goLookNow, goLook, revertLook,
+    goBackPlate, backLookNow, backFollowsFront, backLookName, settings, updateSettings, isActive, setIsActive,
+    isAutomated, setIsAutomated, ccFor, rideKeys, setRideKeys, recipeKeys, setRecipeKeys, drainPlate,
+    clearPlate, luckyPlate, randomLookPlate, showPanelClosedUndo, liquidTypes, selectedLiquidId,
+    setSelectedLiquidId, updateLiquidColor, selectPalette, paletteFromFile, fileInputRef, videoInputRef,
+    musicInputRef, activeTool, setActiveTool, toolAmounts, setToolAmount, flickPlate, pinchZoom, deskAudio,
+    engineStatus, sequencerStatus: sequencer.status, sequencerPlay: sequencer.play, sequencerStop: sequencer.stop,
+    livePhoneCount, audioSource, handleSourceChange, musicFollow: musicIntel.state.follow,
+    musicTrackTitle: musicIntel.state.track?.title, musicFile, musicPlaying, toggleMusic, playTrack, earDeaf,
+    tempoLabel, heardBpm, tilt, toggleTilt, choosePhoneScreen, setPhone, setPhoneMoreOpen, ambientMode,
+    setAmbientMode, showActivity, setShowActivity, midi, mixTakes, musicEnabled: musicSettings.enabled,
+    earView, audioInputs, audioInputId, blackout, projectorMode: projector.mode,
+    projectorLabel: projector.projector?.label ?? null, output, wakeLock, wallTest, oscOut, timecode,
+    sceneOn, sceneState: scene.state, cameras: cameras.devices, sceneDeviceId, filmSource, filmName, video,
+    filmCameraId, filmCamera, filmCameraLost, markLoaded, musicTime, musicLoop, droneParams, droneRunning,
+    songShows, actionSets, lookChoices, followSongs, listen, songRuntimeStatus: songRuntime.status,
+    sequencerSequences: sequencer.sequences, sequencerSelectedId: sequencer.selectedId,
+    musicSection: musicIntel.state.section,
+  });
 
   const evolveAt = travelOfKey('automateRate', settings.automateRate);
   return (
@@ -2866,16 +2904,8 @@ export default function App() {
       </AnimatePresence>
 
       {/* ── The phone (components/phone/PhoneStage.tsx) ─────────── */}
-      {phone && showControls && (() => {
-        const phoneSave = {
-          saveSuggestion: docId ? `${docName} 2` : pinnedLookName ? `${pinnedLookName} (mine)` : 'My look',
-          replaceName: docId ? docName : null,
-          onReplace: replaceLook,
-          songName: musicIntel.state.track?.title ?? null,
-          existingLooks: userPresets.presets,
-          onReplaceExisting: replacePresetById,
-        };
-        return (<>
+      {phone && showControls && (
+        <>
       {phoneScreenUp === 'play' && (
         <PanelGuard name="Play">
         <PhonePlay
@@ -2884,54 +2914,34 @@ export default function App() {
           looks={phoneLooks}
           activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
           lookSlot={phoneLookSlot}
-          onLook={(id) => goLookNow(id)}
-          onShuffle={luckyPlate}
-          onSave={(name, desc, forSong) => saveCurrentPreset(name, desc ?? '', forSong ?? false)}
-          {...phoneSave}
-          dyes={DROPPER_COLORS.slice(0, 8)}
+          onLook={dh.handlers.onPhoneLook}
+          onShuffle={dh.handlers.onRandomise}
+          onSave={dh.handlers.onPhoneSaveLook}
+          {...dh.phoneSave}
+          dyes={dh.phonePlayDyes}
           dye={liquidTypes.find(t => t.id === selectedLiquidId)?.color ?? DROPPER_COLORS[0]}
-          onDye={(hex) => updateLiquidColor(selectedLiquidId, hex)}
-          onTool={setActiveTool}
+          onDye={dh.handlers.onDye}
+          onTool={dh.handlers.onPhoneTool}
           settings={settings}
-          onSetting={updateSettings}
+          onSetting={dh.handlers.onSetting}
           lookValueOf={lookValueOf}
           onZoom={pinchZoom}
           listening={audioSource !== 'none'}
           deaf={earDeaf}
-          onListen={(on) => {
-            /*
-              Following the music is listening to the room (the stereo, for
-              the person this screen is for) and letting it move the plate. A
-              look whose Sound Drive is at zero would hear it and do nothing,
-              which reads as a broken switch, so it is brought to the middle;
-              any look with a drive of its own keeps it.
-            */
-            if (on && (settings.audioImpact ?? 0) < 0.05) updateSettings({ audioImpact: 0.5 });
-            void handleSourceChange(on ? 'microphone' : 'none');
-          }}
+          onListen={dh.handlers.onPhoneListen}
           wandering={isAutomated}
-          onWander={setIsAutomated}
-          onClear={clearPlate}
-          recording={{ supported: true, on: recordingAny, seconds: recordSeconds, onToggle: toggleRecording, take: recorder.lastTake }}
-          onAllControls={() => choosePhoneScreen('stage')}
-          onOpenAccount={openAccount}
+          onWander={dh.handlers.onAutomate}
+          onClear={dh.handlers.onClear}
+          recording={dh.phonePlayRecording}
+          onAllControls={dh.handlers.onAllControls}
+          onOpenAccount={openAccount ? dh.handlers.onOpenAccount : undefined}
         />
         </PanelGuard>
       )}
       {phoneScreenUp === 'stage' && (
           <PanelGuard name="The phone controls">
           <PhoneStage
-            deskTabs={{
-              tabs: deskTabs.tabs,
-              tab: deskTab,
-              onTab: setDeskTab,
-              onEdit: deskTabs.edit,
-              panels: openPanels(deskLayout),
-              onAdd: (id) => onDeskLayout(l => openPanel(l, id, 'deck')),
-              onRemove: (id) => onDeskLayout(l => closePanel(l, id)),
-              render: (id) => (id === 'songs' ? songsScreen(true) : id === 'sequences' ? sequencesScreen(true)
-                : isSectionPanel(id) && id !== 'mixer' ? sectionPanel(id) : null),
-            }}
+            deskTabs={dh.phoneDeskTabs}
             // Mid-fade the settings are between two looks and match neither,
             // so the look is named by where it is going: the name a thumb
             // just picked, not "Custom" for the two seconds of the crossfade.
@@ -2942,61 +2952,61 @@ export default function App() {
             lookSlot={phoneLookSlot}
             // A look from the phone crossfades in, as Go does on the desk: a
             // thumb in front of a room should never cut the plate to clean glass.
-            onLook={(id) => goLookNow(id)}
-            onRandomLook={() => randomLookPlate(randomLook(activePresetId, stream('phone.look').float) ?? null)}
-            onRevert={previousLook.current ? revertLook : null}
-            onSaveLook={(name, desc, forSong) => saveCurrentPreset(name, desc ?? '', forSong ?? false)}
-            {...phoneSave}
-            userLookIds={new Set(userPresets.presets.map(p => p.id))}
-            onDeleteLook={deleteSavedLook}
-            onExportLook={(id) => { const p = userPresets.presets.find(u => u.id === id); if (p) userPresets.exportPreset(p); }}
-            onBackLook={(id) => backLookNow(id)}
+            onLook={dh.handlers.onPhoneLook}
+            onRandomLook={onPhoneRandomLook}
+            onRevert={previousLook.current ? dh.handlers.onRevert : null}
+            onSaveLook={dh.handlers.onPhoneSaveLook}
+            {...dh.phoneSave}
+            userLookIds={dh.userLookIds}
+            onDeleteLook={dh.handlers.onDeleteSaved}
+            onExportLook={dh.handlers.onExportLook}
+            onBackLook={dh.handlers.onBackLook}
             backLook={backLookName}
-            onBackFollowsFront={backFollowsFront}
+            onBackFollowsFront={dh.handlers.onBackFollowsFront}
             tool={activeTool}
-            onTool={setActiveTool}
+            onTool={dh.handlers.onPhoneTool}
             amount={toolAmount}
-            onAmount={(v) => setToolAmount(activeTool, v)}
+            onAmount={dh.handlers.onToolAmount}
             liquids={liquidTypes}
             selectedLiquidId={selectedLiquidId}
             dyeRoom={readDyeRoom}
-            onLiquid={setSelectedLiquidId}
+            onLiquid={dh.handlers.onBottle}
             dyeColors={DROPPER_COLORS}
-            onDyeColor={(hex) => updateLiquidColor(selectedLiquidId, hex)}
+            onDyeColor={dh.handlers.onDye}
             palettes={palettes}
             paletteLock={paletteLock}
-            onPalette={selectPalette}
-            onPicturePalette={paletteFromFile}
-            onImageDye={() => fileInputRef.current?.click()}
-            onVideoDye={() => videoInputRef.current?.click()}
+            onPalette={dh.handlers.onPalette}
+            onPicturePalette={dh.handlers.onPicturePalette}
+            onImageDye={dh.handlers.onImageDye}
+            onVideoDye={dh.handlers.onVideoDye}
             video={video}
             playing={isActive}
-            onPlay={() => setIsActive(v => !v)}
+            onPlay={dh.handlers.onPlayToggle}
             evolving={isAutomated}
-            onEvolve={setIsAutomated}
+            onEvolve={dh.handlers.onAutomate}
             evolveSpeed={settings.automateRate ?? 0}
-            onEvolveSpeed={(v) => updateSettings({ automateRate: v })}
+            onEvolveSpeed={dh.handlers.onEvolveSpeed}
             layers={stageLayers}
             activeLayer={activeLayer}
-            onLayer={setActiveLayer}
-            onAddLayer={addLayer}
-            onRemoveLayer={removeLayer}
-            onClear={clearPlate}
-            onDrain={drainPlate}
-            onSpin={() => flickPlate(activeLayer)}
-            spin={{ auto: settings.spinAuto ?? 0, rpm: settings.spinRpm ?? 6, beats: settings.spinBeats ?? 16, bpm: tempoLabel.source ? tempoLabel.bpm : heardBpm, onChange: updateSettings }}
-            onLucky={luckyPlate}
+            onLayer={dh.handlers.onLayer}
+            onAddLayer={dh.handlers.onAddLayer}
+            onRemoveLayer={backLook ? undefined : dh.handlers.onRemoveLayer}
+            onClear={dh.handlers.onClear}
+            onDrain={dh.handlers.onDrain}
+            onSpin={dh.handlers.onSpin}
+            spin={dh.phoneSpin}
+            onLucky={dh.handlers.onRandomise}
             zoom={settings.macroZoom ?? 1}
             onZoom={pinchZoom}
             camera={settings.macroCamera ?? 'hold'}
             cameraShot={shotLabel(settings.macroHold)}
-            onCamera={(c) => updateSettings({ macroCamera: c })}
-            tilt={{ supported: tilt.supported, on: tilt.on, refused: tilt.refused, silent: tilt.silent, onToggle: () => { void toggleTilt(); } }}
+            onCamera={dh.handlers.onCamera}
+            tilt={dh.phoneTilt}
             audioSource={audioSource}
-            onAudioSource={(src) => { void handleSourceChange(src); }}
-            onMusicFile={() => musicInputRef.current?.click()}
+            onAudioSource={dh.handlers.onAudioSource}
+            onMusicFile={dh.handlers.onMusicFile}
             tracks={LIBRARY}
-            nowPlaying={musicFile ? { name: musicFile.name, src: musicFile.track?.src ?? null } : null}
+            nowPlaying={dh.phoneNowPlaying}
             musicPlaying={musicPlaying}
             onToggleMusic={toggleMusic}
             onTrack={playTrack}
@@ -3012,78 +3022,54 @@ export default function App() {
             oscOut={oscOut}
             onOscOut={onOscOut}
             readTempo={readTempo}
-            show={{
-              running: sequencer.status.running,
-              paused: !!sequencer.status.sequenceId && !sequencer.status.running,
-              name: sequencer.status.name,
-              // Scenes only when Pacing is up: a sequence that never sets it
-              // plays its stages as it always did, with no rests or dark.
-              scenes: (settings.pacing ?? 0) > 0,
-              // Stop what runs, resume what is paused, and otherwise start the
-              // paced night: a paused set is the performer's, not the tile's to replace.
-              onToggle: () => {
-                if (sequencer.status.running) sequencer.stop();
-                else if (sequencer.status.sequenceId) sequencer.play();
-                else sequencer.play('light-show-night');
-              },
-            }}
+            show={dh.phoneShow}
             songFollow={settings.songFollow ?? 0}
-            onSongFollow={(v) => updateSettings({ songFollow: v })}
+            onSongFollow={dh.handlers.onSongFollow}
             beatAccent={settings.beatAccent ?? 0}
-            onBeatAccent={(v) => updateSettings({ beatAccent: v })}
+            onBeatAccent={dh.handlers.onBeatAccent}
             fingering={settings.fingering ?? 0}
-            onFingering={(v) => updateSettings({ fingering: v })}
+            onFingering={dh.handlers.onFingering}
             thinGap={settings.thinGap ?? 1}
-            onThinGap={(v) => updateSettings({ thinGap: v })}
+            onThinGap={dh.handlers.onThinGap}
             pressLift={settings.plateSpring ?? 0.35}
-            onPressLift={(v) => updateSettings({ plateSpring: v })}
+            onPressLift={dh.handlers.onPressLift}
             magnetSize={settings.magnetSize ?? 0.5}
-            onMagnetSize={(v) => updateSettings({ magnetSize: v })}
+            onMagnetSize={dh.handlers.onMagnetSize}
             benDay={settings.benDay ?? 0}
-            onBenDay={(v) => updateSettings({ benDay: v })}
-            reaction={{
-              on: (settings.chemistry ?? 0) > 0.001 || (settings.turingPrint ?? 0) > 0.001,
-              pattern: settings.chemistryPattern ?? 0,
-              width: settings.chemistryWidth ?? 0.5,
-              print: settings.turingPrint ?? 0,
-              ink: settings.turingInk ?? 0,
-              drift: settings.turingDrift ?? 0,
-            }}
-            onReaction={(patch) => updateSettings(patch)}
+            onBenDay={dh.handlers.onBenDay}
+            reaction={dh.phoneReaction}
+            onReaction={dh.handlers.onSetting}
             lampGround={settings.lampGround ?? 0}
-            onLampGround={(v) => updateSettings({ lampGround: v })}
+            onLampGround={dh.handlers.onLampGround}
             twoProjectors={settings.twoProjectors ?? 0}
-            onTwoProjectors={(v) => updateSettings({ twoProjectors: v })}
+            onTwoProjectors={dh.handlers.onTwoProjectors}
             projectorFocus={settings.projectorFocus ?? 0.5}
-            onProjectorFocus={(v) => updateSettings({ projectorFocus: v })}
-            film={settings}
-            onFilm={updateSettings}
+            onProjectorFocus={dh.handlers.onProjectorFocus}
+            film={dh.phoneFilm}
+            onFilm={dh.handlers.onSetting}
             slosh={settings.slosh ?? 0}
-            onSlosh={(v) => updateSettings({ slosh: v })}
+            onSlosh={dh.handlers.onSlosh}
             barLine={audioSource === 'none' ? '' : barKnown}
-            onSoundDrive={(v) => updateSettings({ audioImpact: v })}
-            mixer={{ settings, onSetting: updateSettings, hasFilm: filmSource !== 'none', hasMark: markLoaded, takes: mixTakes, backLook: backLookName }}
-            onSettings={() => { setSettingsSection(null); setShowSettings(true); setShowHelp(false); }}
-            onSongs={() => { setShowSongs(true); setShowTrackPanel(false); }}
-            onGuide={() => { setShowHelp(true); setShowSettings(false); }}
-            onShortcuts={() => setShowShortcuts(true)}
+            onSoundDrive={dh.handlers.onSoundDrive}
+            mixer={dh.phoneMixer}
+            onSettings={dh.handlers.onPhoneSettings}
+            onSongs={dh.handlers.onPhoneSongs}
+            onGuide={dh.handlers.onPhoneGuide}
+            onShortcuts={dh.handlers.onOpenShortcuts}
             recording={phoneRecording}
             ambientMode={ambientMode}
             onAmbientMode={setAmbientMode}
-            midiProps={{ midi, presets: allPresets, setItems: cues.map((c, index) => ({ index, name: c.name })), activity: showActivity, onActivity: setShowActivity, onSetup: () => openSettingsAt('midi') }}
+            midiProps={dh.phoneMidiProps}
             onHide={hideOverlays}
-            onFullLayout={() => {
-              try { sessionStorage.setItem(PHONE_OFF_KEY, '1'); } catch { /* private: this render only */ }
-              setPhone(false);
-            }}
-            onPlayScreen={() => choosePhoneScreen('play')}
-            onOpenAccount={openAccount}
+            onFullLayout={dh.handlers.onFullLayout}
+            onPlayScreen={dh.handlers.onPlayScreen}
+            onOpenAccount={openAccount ? dh.handlers.onOpenAccount : undefined}
             onMoreOpen={setPhoneMoreOpen}
           />
           </PanelGuard>
           )}
-        </>);
-      })()}
+        </>
+      )}
 
       {/* ── Run-it-locally nudge (hosted build, once the governor has stepped down) ── */}
       {/* One child per AnimatePresence: it tells its children apart by key, two
@@ -3093,14 +3079,14 @@ export default function App() {
         {showControls && !showSettings && !isMinimized && !phone && <RunLocallyCard status={engineStatus} />}
       </AnimatePresence>
       <AnimatePresence>
-        <PanelGuard name="The bench" onClose={() => setBench(b => ({ ...b, text: null }))}>
+        <PanelGuard name="The bench" onClose={dh.handlers.onCloseBench}>
         <BenchOverlay
           running={bench.running}
           done={bench.done}
           total={bench.total}
           label={bench.label}
           text={bench.text}
-          onClose={() => setBench(b => ({ ...b, text: null }))}
+          onClose={dh.handlers.onCloseBench}
         />
         </PanelGuard>
       </AnimatePresence>
@@ -3445,41 +3431,32 @@ export default function App() {
         can be a panel in any of them.
       */}
       {deskUp && (
-        <PanelGuard name="The desk" onClose={() => deskTabs.reset(deskTab)} closeLabel="Put this tab's panels back as it shipped">
+        <PanelGuard name="The desk" onClose={dh.handlers.onResetDeskGuard} closeLabel="Put this tab's panels back as it shipped">
         <Desk
           bare={!overlaysVisible}
           tabs={deskTabs.tabs}
           tab={deskTab}
-          onTab={(id) => { setShowSongs(false); setShowSequencer(false); setDeskTab(id); }}
+          onTab={dh.handlers.onTab}
           onTabEdit={deskTabs.edit}
-          screens={{ songs: songsScreen(true), sequences: sequencesScreen(true) }}
+          screens={dh.screens}
           layout={deskLayout}
           onLayout={onDeskLayout}
           onResetLayout={onDeskReset}
-          renderSection={sectionPanel}
+          renderSection={dh.renderSection}
           sheetOpen={showSettings || showStage}
-          onOpenSection={openSettingsAt}
-          onStage={() => { setShowStage(true); setShowSettings(false); setShowHelp(false); }}
+          onOpenSection={dh.handlers.onOpenSection}
+          onStage={dh.handlers.onStage}
           onRelayout={preview.remeasure}
           dots={deskDots}
           midiName={midi.activeInputName ?? null}
           onSound={deskOpen.sound}
           onVideo={deskOpen.video}
           onMidi={deskOpen.midi}
-          onSearch={() => setShowPalette(true)}
-          onOpenSettings={openAllSettings}
-          onOpenShortcuts={() => setShowShortcuts(true)}
-          onOpenAccount={openAccount}
-          status={{
-            audio: deskAudio,
-            engine: engineStatus,
-            sequence: sequencer.status.running
-              ? `${sequencer.status.name ?? 'sequence'}${sequencer.status.stageName ? ` · ${sequencer.status.stageName}` : ''}`
-              : null,
-            phone: livePhoneCount,
-            rec: recordingAny ? clockText(recordSeconds) : null,
-            song: audioSource === 'none' ? null : followLine(musicIntel.state.follow, musicIntel.state.track?.title),
-          }}
+          onSearch={dh.handlers.onSearch}
+          onOpenSettings={dh.handlers.onOpenSettings}
+          onOpenShortcuts={dh.handlers.onOpenShortcuts}
+          onOpenAccount={openAccount ? dh.handlers.onOpenAccount : undefined}
+          status={dh.status}
           onBlackout={toggleBlackout}
           blackout={blackout}
           plateRef={preview.ref}
@@ -3488,98 +3465,93 @@ export default function App() {
           lookName={docName}
           edited={docDirty}
           dirty={docDirty}
-          onSendToWall={() => sendToWallRef.current()}
-          onSave={saveLook}
-          onSaveOver={docId ? replaceLook : undefined}
-          onNew={newPlate}
-          savedLooks={userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: swatchOf(u.id), description: u.description }))}
+          onSendToWall={dh.handlers.onSendToWall}
+          onSave={dh.handlers.onSave}
+          onSaveOver={docId ? dh.handlers.onSaveOver : undefined}
+          onNew={dh.handlers.onNew}
+          savedLooks={dh.savedLooks}
           openLookId={docId}
-          onOpenSaved={(id) => { const u = userPresets.presets.find(q => q.id === id); if (u) applyUserPreset(u); }}
-          onDeleteSaved={deleteSavedLook}
+          onOpenSaved={dh.handlers.onOpenSaved}
+          onDeleteSaved={dh.handlers.onDeleteSaved}
           videoRecording={recorder.recording}
           videoSeconds={recorder.seconds}
-          onToggleRecord={toggleRecording}
+          onToggleRecord={dh.handlers.onToggleRecord}
           recordChoice={recordChoice}
-          onRecordOptions={() => setShowRecordPanel(true)}
-          performance={musicIntel.performance.live ? { clock: perfClock ?? '0:00', title: musicIntel.performance.live.title } : null}
+          onRecordOptions={dh.handlers.onRecordOptions}
+          performance={dh.performance}
           layer={activeLayer}
           layers={stageLayers}
-          onLayer={setActiveLayer}
+          onLayer={dh.handlers.onLayer}
           // Two: the compositor draws the lead plate and one behind it, and a
           // third was simulated in full — a whole solver's GPU time — and never shown.
-          onAddLayer={addLayer}
-          onRemoveLayer={removeLayer}
+          onAddLayer={dh.handlers.onAddLayer}
+          onRemoveLayer={backLook ? undefined : dh.handlers.onRemoveLayer}
           layerHeld={backLookName}
           layerReport={layerReport}
           cues={cues}
           setName={setList.name}
-          savedSets={savedSets.map(x => x.name)}
-          onAddToSet={() => setAddingToSet(true)}
-          onSetAction={onSetAction}
-          onItemAction={onItemAction}
-          songNow={currentSong ? songLabel(currentSong) : null}
+          savedSets={dh.savedSetsNames}
+          onAddToSet={dh.handlers.onAddToSet}
+          onSetAction={dh.handlers.onSetAction}
+          onItemAction={dh.handlers.onItemAction}
+          songNow={dh.songNow}
           score={scoreProps}
           liveId={setActive ? liveItemId : activePresetId}
           nextId={setActive ? (cued?.item ?? null) : (cued?.id ?? null)}
-          onCue={cueAny}
-          onCueNow={(id) => {
-            if (!setActive) { goLookNow(id); return; }
-            const item = setListRef.current.items.find(i => i.id === id);
-            const look = item ? lookOfItem(item) : null;
-            if (look) sendLook(look, look.fade ?? fadeSeconds);
-          }}
-          onGo={() => goLook()}
-          onBack={revertLook}
+          onCue={dh.handlers.onCue}
+          onCueNow={dh.handlers.onCueNow}
+          onGo={dh.handlers.onGo}
+          onBack={dh.handlers.onBack}
           canBack={!!previousLook.current}
-          onGoBackPlate={() => goBackPlate()}
+          onGoBackPlate={dh.handlers.onGoBackPlate}
           backLook={backLookName}
-          onBackFollowsFront={backFollowsFront}
+          onBackFollowsFront={dh.handlers.onBackFollowsFront}
           fade={fadeSeconds}
-          onFade={setFadeSeconds}
-          cuedLook={cued && !cued.item ? { id: cued.id, name: cued.name } : null}
+          onFade={dh.handlers.onFade}
+          cuedLook={dh.cuedLook}
           liveLookId={activePresetId}
-          onCueSaved={cueLook}
-          onSendSaved={(id) => goLookNow(id)}
-          onAddSavedToSet={(id) => addToSet('saved', id)}
-          onDrain={drainPlate}
+          onCueSaved={dh.handlers.onCueSaved}
+          onSendSaved={dh.handlers.onSendSaved}
+          onAddSavedToSet={dh.handlers.onAddSavedToSet}
+          onDrain={dh.handlers.onDrain}
           settings={settings}
-          onSetting={updateSettings}
+          onSetting={dh.handlers.onSetting}
           automated={isAutomated}
-          onAutomate={setIsAutomated}
-          ccFor={ccFor}
+          onAutomate={dh.handlers.onAutomate}
+          ccFor={dh.ccFor}
           lookValueOf={lookValueOf}
           rideKeys={rideKeys}
-          onRideKeys={setRideKeys}
+          onRideKeys={dh.handlers.onRideKeys}
           recipeKeys={recipeKeys}
-          onRecipeKeys={setRecipeKeys}
-          onRandomise={luckyPlate}
-          onPanelClosed={showPanelClosedUndo}
+          onRecipeKeys={dh.handlers.onRecipeKeys}
+          onRandomise={dh.handlers.onRandomise}
+          onPanelClosed={dh.handlers.onPanelClosed}
           hasFilm={filmSource !== 'none'}
           hasMark={markLoaded}
           takes={mixTakes}
-          dyeBottles={liquidTypes.filter(l => !l.behaviour)}
-          behaviourBottles={liquidTypes.filter(l => !!l.behaviour)}
+          dyeBottles={dh.dyeBottles}
+          behaviourBottles={dh.behaviourBottles}
           bottleId={selectedLiquidId}
           dyeRoom={readDyeRoom}
-          onBottle={(id) => { setSelectedLiquidId(id); }}
-          swatches={PALETTE.map(c => ({ hex: c.hex, name: c.name }))}
+          onBottle={dh.handlers.onBottle}
+          swatches={dh.swatches}
           dye={selectedLiquid?.color ?? null}
-          onDye={(hex) => { updateLiquidColor(selectedLiquidId, hex); }}
+          onDye={dh.handlers.onDye}
           palettes={palettes}
           paletteLock={paletteLock}
-          onPalette={selectPalette}
-          onPicturePalette={paletteFromFile}
-          onImageDye={() => fileInputRef.current?.click()}
-          onVideoDye={() => videoInputRef.current?.click()}
+          onPalette={dh.handlers.onPalette}
+          onPicturePalette={dh.handlers.onPicturePalette}
+          onImageDye={dh.handlers.onImageDye}
+          onVideoDye={dh.handlers.onVideoDye}
           video={video}
           tool={activeTool}
-          onTool={(t) => setActiveTool(t as typeof activeTool)}
+          onTool={dh.handlers.onTool}
           toolAmount={toolAmount}
-          onToolAmount={(v) => setToolAmount(activeTool, v)}
-          amountOf={(t: string) => toolAmounts[t] ?? 1}
-          onAmountFor={setToolAmount}
+          onToolAmount={dh.handlers.onToolAmount}
+          amountOf={dh.amountOf}
+          onAmountFor={dh.handlers.onAmountFor}
           magnetSize={settings.magnetSize ?? 0.5}
-          onMagnetSize={(v) => updateSettings({ magnetSize: v })}
+          onMagnetSize={dh.handlers.onMagnetSize}
         />
         </PanelGuard>
       )}
@@ -3642,19 +3614,19 @@ export default function App() {
       {/* ── ⌘K, ? & About ──────────────────────────────────────── */}
       <CommandAndShortcuts
         showPalette={showPalette}
-        onClosePalette={() => setShowPalette(false)}
+        onClosePalette={dh.handlers.onClosePalette}
         commands={paletteCommands}
         showShortcuts={showShortcuts}
-        onCloseShortcuts={() => setShowShortcuts(false)}
+        onCloseShortcuts={dh.handlers.onCloseShortcuts}
         showHelp={showHelp}
         helpFocus={helpFocus}
-        onCloseHelp={() => { setShowHelp(false); setHelpFocus(null); }}
+        onCloseHelp={dh.handlers.onCloseHelp}
       />
 
       {/* ── The cued look, and the button that sends it ────────── */}
       <AnimatePresence>
         {overlayUp && (cued || fading > 0 || previousLook.current) && (
-          <PanelGuard name="The cue bar" onClose={() => setCued(null)} closeLabel="Clear the cue">
+          <PanelGuard name="The cue bar" onClose={dh.handlers.onCancelCue} closeLabel="Clear the cue">
           <CueBar
             cued={cued}
             liveName={liveLookName}
@@ -3663,10 +3635,10 @@ export default function App() {
             liveAt={deskLookSlot}
             fading={fading}
             fadeSeconds={fadeSeconds}
-            onFadeSeconds={setFadeSeconds}
-            onGo={() => goLook()}
-            onCancel={() => setCued(null)}
-            onRevert={previousLook.current ? revertLook : null}
+            onFadeSeconds={dh.handlers.onFade}
+            onGo={dh.handlers.onGo}
+            onCancel={dh.handlers.onCancelCue}
+            onRevert={previousLook.current ? dh.handlers.onRevert : null}
           />
           </PanelGuard>
         )}

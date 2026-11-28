@@ -1,4 +1,4 @@
-import { useRef, useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { fadeTempo, barsToMs, fadeBarsOf, type RowFades, type FadeWay } from '../lib/mixFade';
 import { type MixSource, MIX_SOURCE_INFO } from '../lib/mixer';
@@ -60,7 +60,7 @@ export function useRowFades({
     const at = performance.now();
     for (const [row, v] of Object.entries(levels)) log.push([at, row, v]);
   };
-  const fadeRow = (id: MixSource) => {
+  const fadeRow = useCallback((id: MixSource) => {
     const cur = settingsRef.current as unknown as Record<string, unknown>;
     const levelKey = String(MIX_SOURCE_INFO[id].level);
     const level = typeof cur[levelKey] === 'number' ? cur[levelKey] as number : 1;
@@ -82,9 +82,10 @@ export function useRowFades({
       setRowFading(prev => Object.keys(prev).join() === Object.keys(running).join() && Object.values(prev).join() === Object.values(running).join() ? prev : running);
       if (!Object.keys(running).length && rowFadeTimer.current) { clearShowInterval(rowFadeTimer.current); rowFadeTimer.current = null; }
     }, 16, 'row-fade');
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [glidesRef, rowFades, setDocDirty, setRowFading, setSettings, settingsRef]);
   useEffect(() => () => { if (rowFadeTimer.current) clearShowInterval(rowFadeTimer.current); }, []);
-  const mixTakes = { onFade: fadeRow, fading: rowFading };
+  const mixTakes = useMemo(() => ({ onFade: fadeRow, fading: rowFading }), [fadeRow, rowFading]);
 
   return {
     rowFadeTimer, fadeRow, mixTakes,

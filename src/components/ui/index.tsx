@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Info as InfoIcon } from 'lucide-react';
 import { useMidiTouch } from '../../hooks/useMidiTouch';
 import { useEscape } from '../../hooks/useEscape';
@@ -88,7 +88,7 @@ const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   ghost:     'text-muted hover:bg-hover hover:text-text',
 };
 
-export function Button({
+export const Button = memo(function Button({
   children, onClick, variant = 'secondary', kbd, height = 40, full, title, disabled, testId, icon, midiKey, pressed, live = false,
 }: {
   children: ReactNode;
@@ -138,11 +138,11 @@ export function Button({
       <span className={`${variant === 'primary' ? 'text-[14px]' : 'text-[13px]'} font-medium`}>{children}</span>
     </button>
   );
-}
+});
 
 // ── Segmented control ────────────────────────────────────────────────
 
-export function Segmented<T extends string>({
+function SegmentedInner<T extends string>({
   value, options, onChange, height = 36, testId, compact = false, divideBefore, tight = false, fill = false,
 }: {
   value: T;
@@ -207,6 +207,7 @@ export function Segmented<T extends string>({
     </div>
   );
 }
+export const Segmented = memo(SegmentedInner) as typeof SegmentedInner;
 
 // ── Tag ──────────────────────────────────────────────────────────────
 
@@ -254,7 +255,7 @@ export interface SwatchProps extends Keyed {
   testId?: string;
 }
 
-export function Swatch({ hex, selected, onClick, midiKey, className = '', gap = 'var(--color-bg)', title, testId }: SwatchProps) {
+export const Swatch = memo(function Swatch({ hex, selected, onClick, midiKey, className = '', gap = 'var(--color-bg)', title, testId }: SwatchProps) {
   const hit = useMidiTouch(midiKey ?? null);
   return (
     <button
@@ -271,11 +272,11 @@ export function Swatch({ hex, selected, onClick, midiKey, className = '', gap = 
       }}
     />
   );
-}
+});
 
 // ── Status dot ───────────────────────────────────────────────────────
 
-export function StatusDot({ on, label, short, tone = 'ok', testId, onClick, title, tight = false }: {
+export const StatusDot = memo(function StatusDot({ on, label, short, tone = 'ok', testId, onClick, title, tight = false }: {
   on: boolean; label: string;
   /** What it says where there is little room (under the dot); the label when absent. */
   short?: string;
@@ -346,7 +347,7 @@ export function StatusDot({ on, label, short, tone = 'ok', testId, onClick, titl
       {body}
     </button>
   );
-}
+});
 
 // ── Ride slider ──────────────────────────────────────────────────────
 
@@ -378,7 +379,7 @@ export interface SliderProps extends Keyed {
   disabled?: boolean;
 }
 
-export function Slider({ label, value, min, max, step, onChange, display, cc, white, touch, testId, midiKey, resetTo, help, dense, disabled = false }: SliderProps) {
+export const Slider = memo(function Slider({ label, value, min, max, step, onChange, display, cc, white, touch, testId, midiKey, resetTo, help, dense, disabled = false }: SliderProps) {
   /*
     The travel is not always the value.
 
@@ -508,7 +509,7 @@ export function Slider({ label, value, min, max, step, onChange, display, cc, wh
       {track}
     </div>
   );
-}
+});
 
 // ── Toggle ───────────────────────────────────────────────────────────
 
@@ -540,7 +541,7 @@ export function SwitchPill({ on }: { on: boolean }) {
   );
 }
 
-export function Toggle({ label, on, onChange, testId, title, disabled }: {
+export const Toggle = memo(function Toggle({ label, on, onChange, testId, title, disabled }: {
   label: string; on: boolean; onChange: (v: boolean) => void; testId?: string; title?: string; disabled?: boolean;
 }) {
   return (
@@ -560,7 +561,7 @@ export function Toggle({ label, on, onChange, testId, title, disabled }: {
       <SwitchPill on={on} />
     </button>
   );
-}
+});
 
 // ── Knob ─────────────────────────────────────────────────────────────
 
@@ -831,7 +832,7 @@ export function Knob({ label, value, min, max, step, onChange, display, mapping,
   only Bring it back (which closes the window and puts it where it was) and
   the fold.
 */
-export function PanelFrame({
+export const PanelFrame = memo(function PanelFrame({
   id, title, group, meta, floating = false, collapsed = false, children, onFloat, onDock, onCollapse, onClose,
   onPopOut, popped = false, onPopIn,
   onGripDown, onHeaderDown, onResizeDown, onTitleMenu, style, className = '', bodyClassName = '',
@@ -963,7 +964,7 @@ export function PanelFrame({
       )}
     </section>
   );
-}
+});
 
 // ── Cue row ──────────────────────────────────────────────────────────
 
@@ -995,7 +996,7 @@ export interface CueRowProps extends Keyed {
   midiKey?: string | null;
 }
 
-export function CueRow({ index, name, note, swatch, state, trailing, onClick, onDoubleClick, onContextMenu, testId, midiKey }: CueRowProps) {
+export const CueRow = memo(function CueRow({ index, name, note, swatch, state, trailing, onClick, onDoubleClick, onContextMenu, testId, midiKey }: CueRowProps) {
   const hit = useMidiTouch(midiKey ?? null);
   const shell = state === 'live' ? 'bg-live-bg border-live-border'
     : state === 'next' ? 'bg-elevated border-accent-border'
@@ -1020,7 +1021,7 @@ export function CueRow({ index, name, note, swatch, state, trailing, onClick, on
       {trailing}
     </button>
   );
-}
+});
 
 // ── Sheet ────────────────────────────────────────────────────────────
 

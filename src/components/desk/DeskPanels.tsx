@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortalBody } from '../portalBody';
 import { ImagePlus, Palette, SlidersHorizontal, Video } from 'lucide-react';
 import { PicturePaletteButton } from '../PicturePaletteButton';
-import { Button, Knob, Segmented, Sheet, Slider, Swatch, Tag, Toggle, LIT } from '../ui';
+import { Button, Knob, Segmented, Sheet, Slider, Swatch, Toggle, LIT } from '../ui';
+import {
+  SECTION_SETTING_KEYS, bottlesEqual, cuesEqual, dyesEqual, knobsEqual,
+  mixerBodyEqual, panelBodyEqual, recipeEqual, ridesEqual, sectionBodyEqual, toolsEqual,
+} from './deskEqual';
 import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { PanelGuard } from '../PanelGuard';
@@ -54,11 +58,17 @@ const TOOLS = DESK_TOOLS;
  * switch as well: up from zero turns it on, down to zero turns it off. Shared
  * by every surface that draws it, so a knob and a ride agree.
  */
-function setControl(p: DeskProps, key: keyof VisualizerSettings, n: number) {
-  p.onSetting({ [key]: n } as Partial<VisualizerSettings>);
+function setControl(
+  onSetting: (patch: Partial<VisualizerSettings>) => void,
+  onAutomate: (on: boolean) => void,
+  automated: boolean,
+  key: keyof VisualizerSettings,
+  n: number,
+) {
+  onSetting({ [key]: n } as Partial<VisualizerSettings>);
   if (key === 'automateRate') {
-    if (n > 0.005 && !p.automated) p.onAutomate(true);
-    else if (n <= 0.005 && p.automated) p.onAutomate(false);
+    if (n > 0.005 && !automated) onAutomate(true);
+    else if (n <= 0.005 && automated) onAutomate(false);
   }
 }
 
@@ -67,13 +77,31 @@ function setControl(p: DeskProps, key: keyof VisualizerSettings, n: number) {
  * control's (`ControlGrid`, the Rides strip).
  *
  * The value is the settings' own, so a fader, the mouse and the phone are
- * three ways to move one number.
+ * three ways to move one number. Memoised on primitive props so a setting
+ * ride or look fade renders only the controls whose value actually moved.
  */
-function DeskControl({ spec, p, testId, asKnob, dense }: { spec: DeskSpec; p: DeskProps; testId: string; asKnob: boolean; dense?: boolean }) {
+const DeskControl = memo(function DeskControl({
+  spec, value: v, cc, resetTo, automated, onSetting, onAutomate, testId, asKnob, dense,
+}: {
+  spec: DeskSpec;
+  value: number;
+  cc: number | null;
+  resetTo: number | undefined;
+  automated: boolean;
+  onSetting: (patch: Partial<VisualizerSettings>) => void;
+  onAutomate: (on: boolean) => void;
+  testId: string;
+  asKnob: boolean;
+  dense?: boolean;
+  key?: string | number;
+}) {
   const key = spec.key;
-  const raw = p.settings[key];
-  const v = typeof raw === 'number' ? raw : spec.min;
-  const cc = p.ccFor(key);
+  const liveRef = useRef({ onSetting, onAutomate, automated, key });
+  liveRef.current = { onSetting, onAutomate, automated, key };
+  const onChange = useCallback((n: number) => {
+    const c = liveRef.current;
+    setControl(c.onSetting, c.onAutomate, c.automated, c.key, n);
+  }, []);
   const display = readSetting(String(key), v, spec.min, spec.max);
   if (asKnob) {
     return (
@@ -85,8 +113,8 @@ function DeskControl({ spec, p, testId, asKnob, dense }: { spec: DeskSpec; p: De
         step={spec.step}
         display={display}
         mapping={cc != null ? `CC${cc}` : null}
-        resetTo={p.lookValueOf?.(key)}
-        onChange={n => setControl(p, key, n)}
+        resetTo={resetTo}
+        onChange={onChange}
         midiKey={`setting:${String(key)}`}
         testId={testId}
       />
@@ -104,10 +132,30 @@ function DeskControl({ spec, p, testId, asKnob, dense }: { spec: DeskSpec; p: De
       display={display}
       cc={cc}
       white={WHITE.has(String(key))}
-      resetTo={p.lookValueOf?.(key)}
-      onChange={n => setControl(p, key, n)}
+      resetTo={resetTo}
+      onChange={onChange}
       midiKey={`setting:${String(key)}`}
       testId={testId}
+      dense={dense}
+    />
+  );
+});
+
+function renderDeskControl(spec: DeskSpec, p: DeskProps, testId: string, asKnob: boolean, dense?: boolean) {
+  const raw = p.settings[spec.key];
+  const value = typeof raw === 'number' ? raw : spec.min;
+  return (
+    <DeskControl
+      key={String(spec.key)}
+      spec={spec}
+      value={value}
+      cc={p.ccFor(spec.key)}
+      resetTo={p.lookValueOf?.(spec.key)}
+      automated={spec.key === 'automateRate' ? p.automated : false}
+      onSetting={p.onSetting}
+      onAutomate={p.onAutomate}
+      testId={testId}
+      asKnob={asKnob}
       dense={dense}
     />
   );
@@ -135,16 +183,17 @@ function ControlGrid({ keys, p, prefix }: { keys: (keyof VisualizerSettings)[]; 
   if (specs.length === 0) return null;
   return (
     <div className="grid grid-cols-4 justify-items-center gap-x-1 gap-y-1.5 pt-1">
-      {specs.map(s => <DeskControl key={String(s.key)} spec={s} p={p} testId={`${prefix}-${String(s.key)}`} asKnob />)}
+      {specs.map(s => renderDeskControl(s, p, `${prefix}-${String(s.key)}`, true))}
     </div>
   );
 }
 
 const scroller = 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden cg-scroll';
+const FADE_OPTIONS = FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`] as const);
 
 // ── Cues ─────────────────────────────────────────────────────────────
 
-function CuesBody({ p }: { p: DeskProps }) {
+const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
@@ -364,7 +413,7 @@ function CuesBody({ p }: { p: DeskProps }) {
           <span className="shrink-0 text-[12px] text-muted">Fade</span>
           <Segmented
             value={String(p.fade)}
-            options={FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`] as const)}
+            options={FADE_OPTIONS}
             onChange={v => p.onFade(Number(v))}
             height={28}
             fill
@@ -400,7 +449,7 @@ function CuesBody({ p }: { p: DeskProps }) {
       </div>
     </div>
   );
-}
+}, (a, b) => cuesEqual(a.p, b.p));
 
 // ── Rides ────────────────────────────────────────────────────────────
 
@@ -409,10 +458,19 @@ export const RIDES_WIDTH = 312;
 /** The left column's width (the cue list's, in Gig). */
 export const LEFT_WIDTH = 272;
 
-function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
+const RidesBody = memo(function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
   const portalBody = usePortalBody();
   const [picking, setPicking] = useState(false);
   const [mixerOpen, setMixerOpen] = useState(false);
+  const liveRef = useRef(p);
+  liveRef.current = p;
+  const onToggleEvolve = useCallback((on: boolean) => {
+    const cur = liveRef.current;
+    cur.onAutomate(on);
+    if (on && (cur.settings.automateRate ?? 0) < 0.02) cur.onSetting({ automateRate: 0.15 });
+  }, []);
+  const onToggleKeepFull = useCallback((on: boolean) => liveRef.current.onSetting({ keepFull: on }), []);
+  const openMixer = useCallback(() => setMixerOpen(true), []);
   /*
     The Mixer sheet lies over the rides, on whichever side they are, at that
     column's width, so it covers none of the plate. With the Mixer out as a
@@ -445,7 +503,7 @@ function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
           {p.rideKeys.map(key => {
             const spec = RANGE.get(String(key));
             if (!spec) return null;          // a key saved by an older build
-            return <DeskControl key={String(key)} spec={spec} p={p} testId={`ride-${String(key)}`} asKnob={false} dense />;
+            return renderDeskControl(spec, p, `ride-${String(key)}`, false, true);
           })}
           <div className="mt-1.5 border-t border-border pt-1.5">
             <Toggle
@@ -454,10 +512,7 @@ function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
               // 0.15, which only sets how often an evolving plate does something:
               // with evolving off (the default) it showed "on" and did nothing.
               on={p.automated}
-              onChange={on => {
-                p.onAutomate(on);
-                if (on && (p.settings.automateRate ?? 0) < 0.02) p.onSetting({ automateRate: 0.15 });
-              }}
+              onChange={onToggleEvolve}
               testId="toggle-evolve"
             />
             {/*
@@ -469,7 +524,7 @@ function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
             <Toggle
               label="Keep it full"
               on={!!p.settings.keepFull}
-              onChange={on => p.onSetting({ keepFull: on })}
+              onChange={onToggleKeepFull}
               testId="toggle-keepfull"
             />
             {/*
@@ -516,7 +571,7 @@ function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
         >
           <SlidersHorizontal size={13} /> {picking ? 'Done' : 'Choose'}
         </button>
-        {!mixerOut && <Button full height={32} onClick={() => setMixerOpen(true)} testId="open-mixer">Mixer</Button>}
+        {!mixerOut && <Button full height={32} onClick={openMixer} testId="open-mixer">Mixer</Button>}
         <Button full height={32} onClick={p.onDrain} midiKey="action:drain" testId="drain-button">Drain</Button>
       </div>
       {mixerOpen && !mixerOut && createPortal(
@@ -537,7 +592,7 @@ function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
       )}
     </div>
   );
-}
+}, (a, b) => ridesEqual(a.p, b.p, (a.narrow ?? false) === (b.narrow ?? false)));
 
 // ── Recipe ───────────────────────────────────────────────────────────
 
@@ -548,8 +603,16 @@ function RidesBody({ p, narrow = false }: { p: DeskProps; narrow?: boolean }) {
   can ride there can sit here. All knobs, whatever each is learned to on the
   controller: one panel, one kind of control (`ControlGrid`, PLAN 8d-3).
 */
-function RecipeBody({ p }: { p: DeskProps }) {
+const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
   const [picking, setPicking] = useState(false);
+  const liveRef = useRef(p);
+  liveRef.current = p;
+  const onToggleEvolve = useCallback((on: boolean) => {
+    const cur = liveRef.current;
+    cur.onAutomate(on);
+    if (on && (cur.settings.automateRate ?? 0) < 0.02) cur.onSetting({ automateRate: 0.15 });
+  }, []);
+  const onToggleKeepFull = useCallback((on: boolean) => liveRef.current.onSetting({ keepFull: on }), []);
   /*
     Random evolve is the rides' too. With both panels out (anyone can dock the
     recipe beside the rides now) it would be on the screen twice, and a control
@@ -578,16 +641,13 @@ function RecipeBody({ p }: { p: DeskProps }) {
               <Toggle
                 label="Evolve"
                 on={p.automated}
-                onChange={on => {
-                  p.onAutomate(on);
-                  if (on && (p.settings.automateRate ?? 0) < 0.02) p.onSetting({ automateRate: 0.15 });
-                }}
+                onChange={onToggleEvolve}
                 testId="toggle-evolve"
               />
               <Toggle
                 label="Keep it full"
                 on={!!p.settings.keepFull}
-                onChange={on => p.onSetting({ keepFull: on })}
+                onChange={onToggleKeepFull}
                 testId="toggle-keepfull"
               />
             </div>
@@ -627,11 +687,11 @@ function RecipeBody({ p }: { p: DeskProps }) {
       </div>
     </div>
   );
-}
+}, (a, b) => recipeEqual(a.p, b.p));
 
 // ── Bottles, dyes, tools ─────────────────────────────────────────────
 
-function BottlesBody({ p }: { p: DeskProps }) {
+const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
   return (
     <div className="grid grid-cols-3 gap-1" data-testid="bench-left">
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
@@ -659,9 +719,9 @@ function BottlesBody({ p }: { p: DeskProps }) {
       ))}
     </div>
   );
-}
+}, (a, b) => bottlesEqual(a.p, b.p));
 
-function DyesBody({ p }: { p: DeskProps }) {
+const DyesBody = memo(function DyesBody({ p }: { p: DeskProps }) {
   const portalBody = usePortalBody();
   const bottle = [...p.dyeBottles, ...p.behaviourBottles].find(l => l.id === p.bottleId);
   const natural = isNatural(bottle);
@@ -800,14 +860,14 @@ function DyesBody({ p }: { p: DeskProps }) {
       {p.video?.name && (
         <div className="mt-1 flex flex-col gap-1">
           <span className="text-[12px] uppercase tracking-wider text-dim">Video in</span>
-          <VideoShelf {...p.video} prefix="dyes-" mixOrder={p.settings.mixOrder} filmRing={p.settings.filmRing} onPlace={patch => p.onSetting(patch)} />
+          <VideoShelf {...p.video} prefix="dyes-" mixOrder={p.settings.mixOrder} filmRing={p.settings.filmRing} onPlace={p.onSetting} />
         </div>
       )}
     </div>
   );
-}
+}, (a, b) => dyesEqual(a.p, b.p));
 
-function ToolsBody({ p }: { p: DeskProps }) {
+const ToolsBody = memo(function ToolsBody({ p }: { p: DeskProps }) {
   /** A tool's own options, open by a right-click on it or the Amount chip. */
   const [toolMenu, setToolMenu] = useState<{ tool: string; at: { x: number; y: number } } | null>(null);
   return (
@@ -910,7 +970,7 @@ function ToolsBody({ p }: { p: DeskProps }) {
       )}
     </div>
   );
-}
+}, (a, b) => toolsEqual(a.p, b.p));
 
 /**
  * The line under a panel that left some of its controls to another on the
@@ -930,10 +990,9 @@ function Elsewhere({ held, testId }: { held: Map<string, string>; testId: string
 
 // ── A section, as knobs or whole ─────────────────────────────────────
 
-const SECTION_KEYS = new Map<string, (keyof VisualizerSettings)[]>();
-for (const s of PINNABLE) SECTION_KEYS.set(s.section, [...(SECTION_KEYS.get(s.section) ?? []), s.key]);
+const SECTION_KEYS = SECTION_SETTING_KEYS;
 
-function KnobsBody({ id, p }: { id: string; p: DeskProps }) {
+const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps }) {
   const keys = SECTION_KEYS.get(id) ?? [];
   const name = PANEL_BY_ID.get(id)?.name ?? id;
   // A knob the Rides or the Recipe have out is drawn there, not here as well (`drawnElsewhere`).
@@ -964,9 +1023,9 @@ function KnobsBody({ id, p }: { id: string; p: DeskProps }) {
       </button>
     </div>
   );
-}
+}, (a, b) => a.id === b.id && knobsEqual(a.id, a.p, b.p));
 
-function SectionBody({ id, p }: { id: string; p: DeskProps }) {
+const SectionBody = memo(function SectionBody({ id, p }: { id: string; p: DeskProps }) {
   if (p.sheetOpen) {
     return (
       <p className="py-3 text-[12px] leading-relaxed text-dim" data-testid={`panel-${id}-in-sheet`}>
@@ -975,15 +1034,15 @@ function SectionBody({ id, p }: { id: string; p: DeskProps }) {
     );
   }
   return <div className={scroller}>{p.renderSection(id)}</div>;
-}
+}, (a, b) => a.id === b.id && sectionBodyEqual(a.id, a.p, b.p));
 
-function MixerBody({ p }: { p: DeskProps }) {
+const MixerBody = memo(function MixerBody({ p }: { p: DeskProps }) {
   return (
     <div className={scroller}>
       <MixerPanel settings={p.settings} onSetting={p.onSetting} hasFilm={p.hasFilm} hasMark={p.hasMark} onFade={p.takes?.onFade} fading={p.takes?.fading} backLook={p.onGoBackPlate ? (p.backLook ?? null) : undefined} testId="deck-mixer" />
     </div>
   );
-}
+}, (a, b) => mixerBodyEqual(a.p, b.p));
 
 // ── Phone · iPad ─────────────────────────────────────────────────────
 
@@ -1007,7 +1066,7 @@ function MixerBody({ p }: { p: DeskProps }) {
   When the last phone disconnects and the count returns to 0, the toggle resets
   and the code is displayed again automatically.
 */
-function PhoneBody({ p }: { p: DeskProps }) {
+const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
   const [info, setInfo] = useState<RelayInfo | null | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -1114,7 +1173,7 @@ function PhoneBody({ p }: { p: DeskProps }) {
       )}
     </div>
   );
-}
+}, (a, b) => a.p.status.phone === b.p.status.phone);
 
 /*
   The link as a QR code (PLAN 8f): the address is sixty-odd characters with a
@@ -1149,7 +1208,7 @@ function QrCodeImage({ text, maxPx = 168 }: { text: string; maxPx?: number }) {
 
 // ── Which body ───────────────────────────────────────────────────────
 
-export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps; narrow?: boolean }): ReactNode {
+export const PanelBody = memo(function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps; narrow?: boolean }): ReactNode {
   switch (id) {
     case 'cues': return <CuesBody p={p} />;
     case 'rides': return <RidesBody p={p} narrow={narrow} />;
@@ -1168,7 +1227,7 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
   if (spec.kind === 'mixer') return <MixerBody p={p} />;
   if (spec.kind === 'knobs') return <KnobsBody id={id} p={p} />;
   return <SectionBody id={id} p={p} />;
-}
+}, (a, b) => a.id === b.id && panelBodyEqual(a.id, a.p, b.p, (a.narrow ?? false) === (b.narrow ?? false)));
 
 /** The faint line in a panel's header: what it rides, or what it is on. */
 export function panelMeta(id: string, p: DeskProps): string | null {

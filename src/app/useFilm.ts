@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { useCameras } from '../hooks/useCameras';
 import { cameraChoices, cameraPresent } from '../lib/cameras';
 import type { VideoShelfProps } from '../components/VideoShelf';
@@ -224,14 +224,14 @@ export function useFilm({
     playing, Play unlit, and the camera had no Pour (the owner, 2026-11-27:
     "hard to understand and control what is on screen").
   */
-  const video: VideoShelfProps = liveName ? {
+  const video = useMemo<VideoShelfProps>(() => liveName ? {
     name: liveName,
     kind: filmSource === 'camera' ? 'camera' : 'window',
     filming: true,
     // Lit only while this picture pours; a file still pouring from before is said, and Pour swaps to the camera.
     pouring: pourName !== null && pourLive,
     pourName: pourLive ? null : pourName,
-    onFilm: () => clearFilm(),
+    onFilm: () => live.current.clearFilm(),
     onPour: () => {
       if (pourName !== null && pourLive) { stopPour(); return; }
       const s = wallRef.current?.filmVideoEl()?.srcObject;
@@ -243,10 +243,10 @@ export function useFilm({
     kind: 'file',
     filming: filmSource === 'file',
     pouring: pourName !== null,
-    onFilm: () => { if (filmSource === 'file') clearFilm(); else if (loaded) void filmLoaded(loaded); },
+    onFilm: () => { if (filmSource === 'file') live.current.clearFilm(); else if (loaded) void live.current.filmLoaded(loaded); },
     onPour: () => { if (pourName !== null) stopPour(); else if (loaded) pourLoaded(loaded); },
     preview: filmPreview,
-  };
+  }, [liveName, filmSource, pourName, pourLive, stopPour, wallRef, liveKey, pourStream, filmPreview, loaded, pourLoaded]);
 
   return {
     filmSource, filmName, loadFilm, cameras, filmCameraId, filmCamera, filmCameraLost,

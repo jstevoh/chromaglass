@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Info } from './Info';
 import type { RelayInfo, RemoteMessage } from '../lib/remoteProtocol';
 import { NetworkDisplayAddresses } from './NetworkDisplayAddresses';
@@ -62,7 +63,7 @@ function TvAsk({ ask, tv }: { ask: { id: string; code: string }; tv: TvAtHome })
  * at both, and a menu nobody has opened would leave the TV waiting. It goes
  * when answered, or after the relay's two minutes.
  */
-export function TvAsks({ tv }: { tv: TvAtHome }) {
+export const TvAsks = memo(function TvAsks({ tv }: { tv: TvAtHome }) {
   if (tv.asks.length === 0) return null;
   return (
     <div className="fixed top-14 left-1/2 z-50 -translate-x-1/2 w-[min(92vw,380px)] space-y-2 rounded-2xl border border-white/15 bg-black/80 px-4 py-3 text-white backdrop-blur-xl" data-testid="tv-asks">
@@ -70,7 +71,7 @@ export function TvAsks({ tv }: { tv: TvAtHome }) {
       <div className="text-[11px] opacity-50 leading-snug">Allow it if these digits are the ones on your TV.</div>
     </div>
   );
-}
+}, (a, b) => (a.tv.asks.length === 0 && b.tv.asks.length === 0 ? true : a.tv === b.tv));
 
 export function CastNetworkItems({ relay, mirrorCount, tv }: { relay: RelayInfo | null; mirrorCount: number; tv: TvAtHome }) {
   const tvCount = tv.count;

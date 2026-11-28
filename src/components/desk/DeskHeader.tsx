@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
 import { TabStrip } from './TabStrip';
@@ -31,7 +31,7 @@ export interface DeskDots {
   recWhat?: string;
 }
 
-export function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onSearch, leading, trailing }: {
+export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onSearch, leading, trailing }: {
   breadcrumb: ReactNode;
   /** The owner's tabs (lib/deskTabs.ts), the one up, and the editor's changes. */
   tabs: { id: string; name: string }[];
@@ -391,4 +391,19 @@ export function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel
       </div>
     </header>
   );
-}
+}, (a, b) => {
+  const keys = Object.keys(a) as (keyof typeof a)[];
+  if (keys.length !== Object.keys(b).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k === 'trailing') continue;
+    if (!Object.is(a[k], b[k])) return false;
+  }
+  if (a.trailing === b.trailing) return true;
+  if (isValidElement<{ pressed?: boolean; onClick?: unknown }>(a.trailing) && isValidElement<{ pressed?: boolean; onClick?: unknown }>(b.trailing)) {
+    return a.trailing.type === b.trailing.type &&
+      a.trailing.props.pressed === b.trailing.props.pressed &&
+      a.trailing.props.onClick === b.trailing.props.onClick;
+  }
+  return false;
+});

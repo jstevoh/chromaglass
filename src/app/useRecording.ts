@@ -1,5 +1,5 @@
 import { useRecorder, videoFormats } from '../hooks/useRecorder';
-import { useState, useCallback, useEffect, useRef, type MutableRefObject } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { portraitStage, type ClipShape } from '../lib/clipFrame';
 import { isFreeTierGated } from '../lib/tierGates';
@@ -140,13 +140,17 @@ export function useRecording({
 
   // What the phone's More sheet shows of Record: the clock, the choice, the clip's frame (a portrait
   // pick also asks for sound, which a Reels clip without it would not be) and the last take to share.
-  const phoneRecording = {
+  const onPhoneShape = useCallback(
+    (shape: ClipShape) => live.current.recorder.setOptions(shape === 'portrait' ? { shape, includeAudio: true } : { shape }),
+    [],
+  );
+  const phoneRecording = useMemo(() => ({
     supported: true, on: recordingAny, seconds: recordSeconds, onToggle: toggleRecording,
     choice: recordChoice, onChoice: setRecordChoice,
     shape: recorder.options.shape,
-    onShape: (shape: ClipShape) => recorder.setOptions(shape === 'portrait' ? { shape, includeAudio: true } : { shape }),
+    onShape: onPhoneShape,
     take: recorder.lastTake,
-  };
+  }), [recordingAny, recordSeconds, toggleRecording, recordChoice, setRecordChoice, recorder.options.shape, onPhoneShape, recorder.lastTake]);
 
   return {
     recorder, showRecordPanel, setShowRecordPanel, recordChoice, setRecordChoice, toggleRecording,

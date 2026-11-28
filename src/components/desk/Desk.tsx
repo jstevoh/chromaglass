@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LogIn, User } from 'lucide-react';
 import { Button, PanelFrame, Segmented, Tag } from '../ui';
@@ -9,6 +9,7 @@ import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
 import { LooksGrid } from './LooksGrid';
 import { LEFT_WIDTH, PanelBody, RIDES_WIDTH, panelMeta } from './DeskPanels';
+import { panelBodyEqual } from './deskEqual';
 import { PanelBrowser } from './PanelBrowser';
 import { PanelWindow, openPanelWindow } from './PanelWindow';
 import {
@@ -56,6 +57,22 @@ const STRIP_H = 36;
 const SCREENS = new Set(['songs', 'sequences']);
 const FLEX_COLUMN_PANELS = new Set(['cues', 'rides', 'recipe', 'audio-input']);
 const COLUMN_W = { left: LEFT_WIDTH, right: RIDES_WIDTH } as const;
+const PLATE_MODE_OPTIONS = [['live', 'Live'], ['preview', 'Preview']] as const;
+const DEFAULT_RECORD_CHOICE = { video: true, take: false };
+const NOOP = () => {};
+
+interface PanelSlotActions {
+  onFloat: (id: string) => void;
+  onDock: (id: string) => void;
+  onPopOut: (id: string) => void;
+  onPopIn: (id: string) => void;
+  onCollapse: (id: string) => void;
+  onClose: (id: string, closePop?: boolean) => void;
+  onGripDown: (id: string, e: React.PointerEvent) => void;
+  onHeaderDown: (id: string, e: React.PointerEvent) => void;
+  onResizeDown: (id: string, e: React.PointerEvent) => void;
+  onTitleMenu: (id: string, e: React.MouseEvent) => void;
+}
 /**
  * A side column: as wide as the widest panel in it asks (`columnWidth`), at
  * least the column's own, and never more than 28% of the window. Uncapped, a
@@ -274,73 +291,46 @@ export function Desk(p: DeskProps) {
   };
 
   // ── One panel ───────────────────────────────────────────────────────
-  const frame = (id: string, opts: { floating?: boolean; popped?: boolean; className?: string; style?: React.CSSProperties } = {}): ReactNode => {
-    const spec = PANEL_BY_ID.get(id);
-    if (!spec) return null;
-    const collapsed = l.collapsed.includes(id);
-    const closeWithUndo = (closePop?: boolean) => {
-      const spot = snapshotPanelSpot(l, id);
-      if (closePop) popIn(id);
-      set(x => closePanel(x, id));
-      p.onPanelClosed?.(spec.name, () => set(x => restoreClosedPanel(x, spot)));
-    };
-    if (popped[id] && !opts.popped) {
-      // Its place on the desk while it is out: what it is, where, and the way back.
-      return (
-        <PanelFrame
-          key={id}
-          id={id}
-          title={spec.name}
-          group={spec.category}
-          floating={opts.floating}
-          collapsed={false}
-          className={opts.className}
-          style={opts.style}
-          onFloat={() => set(x => floatPanel(x, id))}
-          onDock={() => set(x => dockPanel(x, id, 'deck'))}
-          onClose={() => closeWithUndo(true)}
-          onGripDown={startDrag(id)}
-          onHeaderDown={opts.floating ? startFloatGesture(id, 'move') : undefined}
-          onResizeDown={opts.floating ? startFloatGesture(id, 'resize') : undefined}
-          onTitleMenu={(e) => { e.preventDefault(); setMenu({ id, x: e.clientX, y: e.clientY }); }}
-        >
-          <div className="flex flex-1 flex-col items-start justify-center gap-2 py-2" data-testid={`panel-${id}-away`}>
-            <span className="text-[13px] text-muted">In its own window.</span>
-            <Button height={32} onClick={() => popIn(id)} testId={`panel-${id}-bring-back`}>Bring it back</Button>
-          </div>
-        </PanelFrame>
-      );
-    }
+  const slotRef = useRef({ l, set, onPanelClosed: p.onPanelClosed, popOut, popIn, startDrag, startFloatGesture, setMenu });
+  slotRef.current = { l, set, onPanelClosed: p.onPanelClosed, popOut, popIn, startDrag, startFloatGesture, setMenu };
+  const slotActions = useRef<PanelSlotActions>({
+    onFloat: (id) => slotRef.current.set(x => floatPanel(x, id)),
+    onDock: (id) => slotRef.current.set(x => dockPanel(x, id, 'deck')),
+    onPopOut: (id) => slotRef.current.popOut(id),
+    onPopIn: (id) => slotRef.current.popIn(id),
+    onCollapse: (id) => slotRef.current.set(x => toggleCollapsed(x, id)),
+    onClose: (id, closePop) => {
+      const cur = slotRef.current;
+      const spec = PANEL_BY_ID.get(id);
+      if (!spec) return;
+      const spot = snapshotPanelSpot(cur.l, id);
+      if (closePop) cur.popIn(id);
+      cur.set(x => closePanel(x, id));
+      cur.onPanelClosed?.(spec.name, () => cur.set(x => restoreClosedPanel(x, spot)));
+    },
+    onGripDown: (id, e) => slotRef.current.startDrag(id)(e),
+    onHeaderDown: (id, e) => slotRef.current.startFloatGesture(id, 'move')(e),
+    onResizeDown: (id, e) => slotRef.current.startFloatGesture(id, 'resize')(e),
+    onTitleMenu: (id, e) => { e.preventDefault(); slotRef.current.setMenu({ id, x: e.clientX, y: e.clientY }); },
+  }).current;
+
+  const frame = (id: string, opts: { floating?: boolean; popped?: boolean; className?: string; style?: CSSProperties } = {}): ReactNode => {
+    if (!PANEL_BY_ID.has(id)) return null;
     return (
-      <PanelFrame
+      <DeskPanelSlot
         key={id}
         id={id}
-        title={spec.name}
-        group={spec.category}
-        meta={panelMeta(id, p)}
+        p={p}
+        narrow={narrow}
+        collapsed={l.collapsed.includes(id)}
         floating={opts.floating}
-        collapsed={collapsed}
-        className={`${opts.className ?? ''} ${drag?.moved && drag.id === id ? 'opacity-40' : ''}`}
-        // A screen drawn in a panel brings its own padding and scrolling.
-        bodyClassName={SCREENS.has(id) ? 'px-0! pb-0! overflow-hidden!' : ''}
-        style={opts.style}
-        onFloat={() => set(x => floatPanel(x, id))}
-        onDock={() => set(x => dockPanel(x, id, 'deck'))}
-        onPopOut={() => popOut(id)}
+        poppedAway={!!popped[id] && !opts.popped}
         popped={opts.popped}
-        onPopIn={() => popIn(id)}
-        onCollapse={() => set(x => toggleCollapsed(x, id))}
-        onClose={() => closeWithUndo()}
-        onGripDown={startDrag(id)}
-        onHeaderDown={opts.floating ? startFloatGesture(id, 'move') : undefined}
-        onResizeDown={opts.floating ? startFloatGesture(id, 'resize') : undefined}
-        onTitleMenu={opts.popped ? undefined : (e) => { e.preventDefault(); setMenu({ id, x: e.clientX, y: e.clientY }); }}
-      >
-        {/* Its own guard: one panel that throws is a card in its place, not the end of the desk. */}
-        <PanelGuard name={spec.name} inline onClose={() => closeWithUndo()}>
-          <PanelBody id={id} p={p} narrow={windowW < 1024} />
-        </PanelGuard>
-      </PanelFrame>
+        dragging={!!(drag?.moved && drag.id === id)}
+        className={opts.className}
+        style={opts.style}
+        actions={slotActions}
+      />
     );
   };
 
@@ -408,6 +398,48 @@ export function Desk(p: DeskProps) {
   const tabName = p.tabs.find(t => t.id === p.tab)?.name ?? '';
   const nPanels = openPanels(l).length;
 
+  const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
+  const breadcrumb = useMemo(() => (
+    <DocMenu
+      crumb="Look"
+      lookName={p.lookName}
+      edited={p.edited}
+      liveLookId={p.liveLookId}
+      openLookId={p.openLookId}
+      savedLooks={p.savedLooks}
+      onNew={p.onNew}
+      onSave={p.onSave}
+      onSaveOver={p.onSaveOver}
+      onOpenSaved={p.onOpenSaved}
+      onDeleteSaved={p.onDeleteSaved}
+      onSendSaved={p.onSendSaved}
+    />
+  ), [p.lookName, p.edited, p.liveLookId, p.openLookId, p.savedLooks, p.onNew, p.onSave, p.onSaveOver, p.onOpenSaved, p.onDeleteSaved, p.onSendSaved]);
+  const headerLeading = useMemo(() => (
+    <button
+      ref={browserButton}
+      onClick={openBrowser}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover"
+      title="Open any panel (⌘P)"
+      aria-label="Open a panel"
+      data-testid="panel-browser-button"
+    >
+      +<span className="hidden xl:inline"> Panel</span>
+    </button>
+  ), [openBrowser]);
+  const saveLabel = useMemo(() => (
+    <span className="relative">
+      Save
+      <span
+        aria-hidden
+        data-testid="save-dirty"
+        className={`absolute -right-[10px] top-0 leading-none ${p.dirty ? '' : 'invisible'}`}
+      >
+        •
+      </span>
+    </span>
+  ), [p.dirty]);
+
   const windows = Object.entries(popped).map(([id, win]) => (
     <PanelWindow key={id} win={win} onGone={() => popIn(id)}>
       {frame(id, { popped: true, className: 'min-h-0 flex-1' })}
@@ -439,7 +471,7 @@ export function Desk(p: DeskProps) {
       data-narrow={narrow ? 'true' : undefined}
     >
       <DeskHeader
-        breadcrumb={<DocMenu p={p} crumb="Look" />}
+        breadcrumb={breadcrumb}
         tabs={p.tabs}
         tab={p.tab}
         onTab={p.onTab}
@@ -454,18 +486,7 @@ export function Desk(p: DeskProps) {
         onMidi={p.onMidi}
         onRecord={p.onRecordOptions ?? p.onToggleRecord}
         onSearch={p.onSearch}
-        leading={
-          <button
-            ref={browserButton}
-            onClick={openBrowser}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover"
-            title="Open any panel (⌘P)"
-            aria-label="Open a panel"
-            data-testid="panel-browser-button"
-          >
-            +<span className="hidden xl:inline"> Panel</span>
-          </button>
-        }
+        leading={headerLeading}
         trailing={
           /*
             Solid red while it is on: a blacked-out room is exactly when the
@@ -510,12 +531,21 @@ export function Desk(p: DeskProps) {
           <RecordControls
             videoRecording={p.videoRecording ?? false}
             videoSeconds={p.videoSeconds ?? 0}
-            choice={p.recordChoice ?? { video: true, take: false }}
-            onToggleRecord={p.onToggleRecord ?? (() => {})}
+            choice={p.recordChoice ?? DEFAULT_RECORD_CHOICE}
+            onToggleRecord={p.onToggleRecord ?? NOOP}
             performance={p.performance}
-            onOptions={p.onRecordOptions ?? (() => {})}
+            onOptions={p.onRecordOptions ?? NOOP}
           />
-          <Layers p={p} report={!live} />
+          <Layers
+            layers={p.layers}
+            layer={p.layer}
+            onLayer={p.onLayer}
+            onAddLayer={p.onAddLayer}
+            onRemoveLayer={p.onRemoveLayer}
+            layerHeld={p.layerHeld}
+            layerReport={p.layerReport}
+            report={!live}
+          />
           <span className="flex shrink-0 items-center gap-2">
             {/*
               Live | Preview: the whole of the old Perform/Design split.
@@ -532,8 +562,8 @@ export function Desk(p: DeskProps) {
             */}
             <Segmented
               value={l.plateMode}
-              options={[['live', 'Live'], ['preview', 'Preview']] as const}
-              onChange={m => set(x => ({ ...x, plateMode: m }))}
+              options={PLATE_MODE_OPTIONS}
+              onChange={onPlateMode}
               height={32}
               testId="plate-mode-segmented"
             />
@@ -555,16 +585,7 @@ export function Desk(p: DeskProps) {
               testId="save-look"
               title={p.dirty ? 'The look has changed since it was last saved' : undefined}
             >
-              <span className="relative">
-                Save
-                <span
-                  aria-hidden
-                  data-testid="save-dirty"
-                  className={`absolute -right-[10px] top-0 leading-none ${p.dirty ? '' : 'invisible'}`}
-                >
-                  •
-                </span>
-              </span>
+              {saveLabel}
             </Button>
           </span>
         </div>
@@ -809,6 +830,119 @@ export function Desk(p: DeskProps) {
   );
 }
 
+interface DeskPanelSlotProps {
+  id: string;
+  p: DeskProps;
+  narrow: boolean;
+  collapsed: boolean;
+  floating?: boolean;
+  poppedAway?: boolean;
+  popped?: boolean;
+  dragging?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  actions: PanelSlotActions;
+  key?: string;
+}
+
+/**
+ * One docked, floated or popped-out panel slot (PLAN 46h).
+ *
+ * Bails out before `PanelFrame`, `PanelGuard` or `PanelBody` runs whenever the
+ * slot's own geometry, header meta and panel body inputs (`panelBodyEqual`)
+ * are unchanged, so a MIDI fader or a Go crossfade skips every untouched panel
+ * at the slot boundary.
+ */
+const DeskPanelSlot = memo(function DeskPanelSlot({
+  id, p, narrow, collapsed, floating, poppedAway, popped, dragging, className, style, actions,
+}: DeskPanelSlotProps) {
+  const spec = PANEL_BY_ID.get(id);
+  const onFloat = useCallback(() => actions.onFloat(id), [actions, id]);
+  const onDock = useCallback(() => actions.onDock(id), [actions, id]);
+  const onPopOut = useCallback(() => actions.onPopOut(id), [actions, id]);
+  const onPopIn = useCallback(() => actions.onPopIn(id), [actions, id]);
+  const onCollapse = useCallback(() => actions.onCollapse(id), [actions, id]);
+  const onClose = useCallback(() => actions.onClose(id), [actions, id]);
+  const onClosePop = useCallback(() => actions.onClose(id, true), [actions, id]);
+  const onGripDown = useCallback((e: React.PointerEvent) => actions.onGripDown(id, e), [actions, id]);
+  const onHeaderDown = useCallback((e: React.PointerEvent) => actions.onHeaderDown(id, e), [actions, id]);
+  const onResizeDown = useCallback((e: React.PointerEvent) => actions.onResizeDown(id, e), [actions, id]);
+  const onTitleMenu = useCallback((e: React.MouseEvent) => actions.onTitleMenu(id, e), [actions, id]);
+  if (!spec) return null;
+  if (poppedAway) {
+    // Its place on the desk while it is out: what it is, where, and the way back.
+    return (
+      <PanelFrame
+        id={id}
+        title={spec.name}
+        group={spec.category}
+        floating={floating}
+        collapsed={false}
+        className={className}
+        style={style}
+        onFloat={onFloat}
+        onDock={onDock}
+        onClose={onClosePop}
+        onGripDown={onGripDown}
+        onHeaderDown={floating ? onHeaderDown : undefined}
+        onResizeDown={floating ? onResizeDown : undefined}
+        onTitleMenu={onTitleMenu}
+      >
+        <div className="flex flex-1 flex-col items-start justify-center gap-2 py-2" data-testid={`panel-${id}-away`}>
+          <span className="text-[13px] text-muted">In its own window.</span>
+          <Button height={32} onClick={onPopIn} testId={`panel-${id}-bring-back`}>Bring it back</Button>
+        </div>
+      </PanelFrame>
+    );
+  }
+  return (
+    <PanelFrame
+      id={id}
+      title={spec.name}
+      group={spec.category}
+      meta={panelMeta(id, p)}
+      floating={floating}
+      collapsed={collapsed}
+      className={`${className ?? ''} ${dragging ? 'opacity-40' : ''}`}
+      // A screen drawn in a panel brings its own padding and scrolling.
+      bodyClassName={SCREENS.has(id) ? 'px-0! pb-0! overflow-hidden!' : ''}
+      style={style}
+      onFloat={onFloat}
+      onDock={onDock}
+      onPopOut={onPopOut}
+      popped={popped}
+      onPopIn={onPopIn}
+      onCollapse={onCollapse}
+      onClose={onClose}
+      onGripDown={onGripDown}
+      onHeaderDown={floating ? onHeaderDown : undefined}
+      onResizeDown={floating ? onResizeDown : undefined}
+      onTitleMenu={popped ? undefined : onTitleMenu}
+    >
+      {/* Its own guard: one panel that throws is a card in its place, not the end of the desk. */}
+      <PanelGuard name={spec.name} inline onClose={onClose}>
+        <PanelBody id={id} p={p} narrow={narrow} />
+      </PanelGuard>
+    </PanelFrame>
+  );
+}, (a, b) =>
+  a.id === b.id &&
+  a.narrow === b.narrow &&
+  a.collapsed === b.collapsed &&
+  a.floating === b.floating &&
+  a.poppedAway === b.poppedAway &&
+  a.popped === b.popped &&
+  a.dragging === b.dragging &&
+  a.className === b.className &&
+  a.style?.width === b.style?.width &&
+  a.style?.maxHeight === b.style?.maxHeight &&
+  a.actions === b.actions &&
+  (a.poppedAway || (
+    panelMeta(a.id, a.p) === panelMeta(b.id, b.p) &&
+    (a.collapsed || panelBodyEqual(a.id, a.p, b.p, a.narrow === b.narrow))
+  )),
+);
+
 function DeskColumn({ slot, ids, collapsed, dashed, renderFrame }: {
   slot: 'left' | 'right';
   ids: string[];
@@ -909,22 +1043,33 @@ function PanelMenu({ at, layout, popped, onPopOut, act, onReset, onClose }: {
  * display pass is at WebGPU's sixteen sampled textures, PLAN.md §16d), so the
  * button is a plus on one layer and a minus on two.
  */
-function Layers({ p, report }: { p: DeskProps; report: boolean }) {
+const Layers = memo(function Layers({
+  layers, layer, onLayer, onAddLayer, onRemoveLayer, layerHeld, layerReport, report,
+}: {
+  layers: number;
+  layer: number;
+  onLayer: (n: number) => void;
+  onAddLayer: () => void;
+  onRemoveLayer?: () => void;
+  layerHeld?: string | null;
+  layerReport?: { index: number; fill: number; colour: string }[];
+  report: boolean;
+}) {
   return (
     <span className="flex shrink-0 items-center gap-2">
       <div className="inline-flex rounded-md border border-border bg-elevated p-0.5" role="tablist" data-testid="layer-segmented">
-        {Array.from({ length: Math.max(1, p.layers) }, (_, i) => {
-          const rep = report ? p.layerReport?.[i] : undefined;
+        {Array.from({ length: Math.max(1, layers) }, (_, i) => {
+          const rep = report ? layerReport?.[i] : undefined;
           return (
             <button
               key={i}
               role="tab"
-              aria-selected={p.layer === i}
-              onClick={() => p.onLayer(i)}
+              aria-selected={layer === i}
+              onClick={() => onLayer(i)}
               style={{ height: 28 }}
               data-testid={`layer-segmented-${i}`}
               className={`inline-flex items-center gap-1.5 rounded-sm px-2 text-[13px] font-medium transition-colors duration-[120ms] 2xl:gap-2 2xl:px-3 ${
-                p.layer === i ? 'bg-lit text-on-lit' : 'text-muted hover:bg-hover hover:text-text-2'
+                layer === i ? 'bg-lit text-on-lit' : 'text-muted hover:bg-hover hover:text-text-2'
               }`}
               title={rep ? `Layer ${i + 1} — ${Math.round(rep.fill * 100)}% full` : `Layer ${i + 1}`}
             >
@@ -939,9 +1084,9 @@ function Layers({ p, report }: { p: DeskProps; report: boolean }) {
           );
         })}
       </div>
-      {p.layers < 2 ? (
+      {layers < 2 ? (
         <button
-          onClick={p.onAddLayer}
+          onClick={onAddLayer}
           className="h-8 w-8 rounded-md border border-border-strong text-[15px] text-muted transition-colors hover:bg-hover hover:text-text"
           title="Another layer of liquid behind this one"
           aria-label="Add a layer"
@@ -949,13 +1094,13 @@ function Layers({ p, report }: { p: DeskProps; report: boolean }) {
         >+</button>
       ) : (
         <button
-          onClick={p.onRemoveLayer}
-          disabled={!p.onRemoveLayer}
+          onClick={onRemoveLayer}
+          disabled={!onRemoveLayer}
           className="h-8 w-8 rounded-md border border-border-strong text-[15px] text-muted transition-colors hover:bg-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-muted"
-          title={p.onRemoveLayer
-            ? `Take layer ${p.layers} off this look`
-            : p.layerHeld
-              ? `The back plate is on ${p.layerHeld}, so it stays until it follows the front again`
+          title={onRemoveLayer
+            ? `Take layer ${layers} off this look`
+            : layerHeld
+              ? `The back plate is on ${layerHeld}, so it stays until it follows the front again`
               : 'The back plate is fading back to the front, and comes off once it lands'}
           aria-label="Remove a layer"
           data-testid="remove-layer"
@@ -963,7 +1108,7 @@ function Layers({ p, report }: { p: DeskProps; report: boolean }) {
       )}
     </span>
   );
-}
+});
 
 /**
  * The document menu, hung off the look's own name: New, Save, Save over, and
@@ -973,7 +1118,23 @@ function Layers({ p, report }: { p: DeskProps; report: boolean }) {
  * is painted over its hole from a layer above the desk, so a menu inside the
  * desk that hangs down over the preview went under the picture.
  */
-function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
+const DocMenu = memo(function DocMenu({
+  crumb, lookName, edited, liveLookId, openLookId, savedLooks,
+  onNew, onSave, onSaveOver, onOpenSaved, onDeleteSaved, onSendSaved,
+}: {
+  crumb: string;
+  lookName: string | null;
+  edited: boolean;
+  liveLookId: string | null;
+  openLookId: string | null;
+  savedLooks: { id: string; name: string; swatch: string; description?: string }[];
+  onNew: () => void;
+  onSave: () => void;
+  onSaveOver?: () => void;
+  onOpenSaved: (id: string) => void;
+  onDeleteSaved: (id: string) => void;
+  onSendSaved: (id: string) => void;
+}) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -1000,7 +1161,7 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
   }, [at]);
   return (
     <>
-      <LooksGrid label={crumb} activeLookId={p.liveLookId} onSelectLook={p.onSendSaved} />
+      <LooksGrid label={crumb} activeLookId={liveLookId} onSelectLook={onSendSaved} />
       <span className="text-faint">/</span>
       <div className="relative flex min-w-0 items-center gap-2">
         <button
@@ -1010,10 +1171,10 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
           title="New, Save, and your saved looks"
           data-testid="doc-menu-button"
         >
-          <span className="truncate">{p.lookName ?? 'Untitled'}</span>
+          <span className="truncate">{lookName ?? 'Untitled'}</span>
           <span className="shrink-0 text-faint">⌄</span>
         </button>
-        {p.edited && <Tag>edited</Tag>}
+        {edited && <Tag>edited</Tag>}
         {at && createPortal((
           <div
             ref={menuRef}
@@ -1022,9 +1183,9 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
             data-testid="doc-menu"
           >
               {([
-                ['New — an empty plate', '', p.onNew, 'doc-new'],
-                ['Save as a new look…', '⌘S', p.onSave, 'doc-save'],
-                ...(p.onSaveOver ? [[`Save over “${p.lookName ?? 'Untitled'}”`, '', p.onSaveOver, 'doc-save-over']] : []),
+                ['New — an empty plate', '', onNew, 'doc-new'],
+                ['Save as a new look…', '⌘S', onSave, 'doc-save'],
+                ...(onSaveOver ? [[`Save over “${lookName ?? 'Untitled'}”`, '', onSaveOver, 'doc-save-over']] : []),
               ] as [string, string, () => void, string][]).map(([label, kbd, run, id]) => (
                 <button
                   key={id}
@@ -1036,14 +1197,14 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
                   {kbd ? <span className="font-mono text-[12px] text-faint">{kbd}</span> : null}
                 </button>
               ))}
-              {p.savedLooks.length > 0 && (
+              {savedLooks.length > 0 && (
                 <div className="border-t border-border py-1" data-testid="doc-saved">
                   <div className="px-3 pb-1 pt-1.5 text-[12px] text-faint">Your saved looks</div>
                   <div className="max-h-[50vh] overflow-y-auto">
-                    {p.savedLooks.map(sl => (
-                      <div key={sl.id} className={`group flex items-center ${sl.id === p.openLookId ? 'bg-active' : 'hover:bg-hover'}`}>
+                    {savedLooks.map(sl => (
+                      <div key={sl.id} className={`group flex items-center ${sl.id === openLookId ? 'bg-active' : 'hover:bg-hover'}`}>
                         <button
-                          onClick={() => { setAt(null); p.onOpenSaved(sl.id); }}
+                          onClick={() => { setAt(null); onOpenSaved(sl.id); }}
                           className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-[13px] text-text-2 hover:text-text"
                           title={`Open ${sl.name}`}
                           data-testid={`doc-saved-${sl.id}`}
@@ -1052,7 +1213,7 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
                           <span className="truncate">{sl.name}</span>
                         </button>
                         <button
-                          onClick={() => p.onDeleteSaved(sl.id)}
+                          onClick={() => onDeleteSaved(sl.id)}
                           className="mr-1 rounded p-1.5 text-faint hover:bg-hover hover:text-text"
                           title={`Remove ${sl.name} from your saved looks`}
                           aria-label={`Remove ${sl.name}`}
@@ -1070,4 +1231,4 @@ function DocMenu({ p, crumb }: { p: DeskProps; crumb: string }) {
       </div>
     </>
   );
-}
+});

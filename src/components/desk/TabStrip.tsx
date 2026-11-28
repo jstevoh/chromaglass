@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Pencil, Plus, Copy, Trash2 } from 'lucide-react';
 import { Segmented } from '../ui';
@@ -22,7 +22,7 @@ import { useEscape } from '../../hooks/useEscape';
  * chip renamed by a double click is a chip that a double click mid-show
  * renames, and arrows are what a touch screen and a keyboard both have.
  */
-export function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, height = 32, touch = false }: {
+export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, height = 32, touch = false }: {
   tabs: { id: string; name: string }[];
   tab: string;
   onTab: (id: string) => void;
@@ -35,6 +35,7 @@ export function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, height = 32, to
 }) {
   const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
   const pencil = useRef<HTMLButtonElement | null>(null);
+  const options = useMemo(() => tabs.map(t => [t.id, t.name] as const), [tabs]);
   const toggle = () => {
     const r = pencil.current?.getBoundingClientRect();
     setOpen(o => (o ? null : { top: (r?.bottom ?? 48) + 6, left: Math.max(8, Math.min(window.innerWidth - 328, (r?.left ?? 8) - 140)) }));
@@ -45,7 +46,7 @@ export function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, height = 32, to
       <div className={`min-w-0 overflow-x-auto scrollbar-hide ${touch ? 'flex-1' : 'max-w-full md:max-w-[min(52vw,720px)]'}`}>
         <Segmented
           value={tab}
-          options={tabs.map(t => [t.id, t.name] as const)}
+          options={options}
           onChange={onTab}
           height={height}
           tight={!touch}
@@ -80,7 +81,7 @@ export function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, height = 32, to
       )}
     </div>
   );
-}
+});
 
 function TabEditor({ tabs, tab, onEdit, onAddPanel, onClose, at, pencilRef, touch }: {
   tabs: { id: string; name: string }[];

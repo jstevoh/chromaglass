@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, CirclePlus, LogIn, Shuffle, User } from 'lucide-react';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { TouchSlider } from '../ui/TouchSlider';
@@ -144,8 +144,42 @@ function Pill({ onPress, label, testId, children, pressed, live = false }: { onP
   );
 }
 
-export function PhonePlay(p: PhonePlayProps) {
+const PLAY_SETTING_KEYS: readonly (keyof PhonePlayProps['settings'])[] = [
+  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull',
+];
+
+function phonePlayEqual(a: PhonePlayProps, b: PhonePlayProps): boolean {
+  if (
+    a.lookName !== b.lookName || a.edited !== b.edited || a.looks !== b.looks ||
+    a.activeLookId !== b.activeLookId || a.lookSlot !== b.lookSlot ||
+    a.onLook !== b.onLook || a.onShuffle !== b.onShuffle || a.onSave !== b.onSave ||
+    a.saveSuggestion !== b.saveSuggestion || a.replaceName !== b.replaceName ||
+    a.onReplace !== b.onReplace || a.songName !== b.songName ||
+    a.existingLooks !== b.existingLooks || a.onReplaceExisting !== b.onReplaceExisting ||
+    a.dyes !== b.dyes || a.dye !== b.dye || a.onDye !== b.onDye || a.onTool !== b.onTool ||
+    a.onSetting !== b.onSetting || a.lookValueOf !== b.lookValueOf || a.onZoom !== b.onZoom ||
+    a.listening !== b.listening || a.deaf !== b.deaf || a.onListen !== b.onListen ||
+    a.wandering !== b.wandering || a.onWander !== b.onWander || a.onClear !== b.onClear ||
+    a.recording !== b.recording || a.onAllControls !== b.onAllControls ||
+    a.onOpenAccount !== b.onOpenAccount
+  ) return false;
+  if (a.settings === b.settings) return true;
+  for (let i = 0; i < PLAY_SETTING_KEYS.length; i++) {
+    const k = PLAY_SETTING_KEYS[i];
+    if (!Object.is(a.settings[k], b.settings[k])) return false;
+  }
+  return true;
+}
+
+export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   const [sheet, setSheet] = useState(false);
+  const onSettingRef = useRef(p.onSetting);
+  onSettingRef.current = p.onSetting;
+  const onSpeed = useCallback((v: number) => onSettingRef.current({ globalSpeed: v }), []);
+  const onTurbulence = useCallback((v: number) => onSettingRef.current({ turbulenceScale: v }), []);
+  const onSwirl = useCallback((v: number) => onSettingRef.current({ vorticityConfinement: v }), []);
+  const onSoap = useCallback((v: number) => onSettingRef.current({ surfactantFlow: v }), []);
+  const onEvolve = useCallback((v: number) => onSettingRef.current({ automateRate: v }), []);
   useEscape(() => { if (sheet) setSheet(false); });
   const signedIn = useSignedIn();
   const signedOut = ACCOUNTS_ON && !signedIn;
@@ -472,17 +506,17 @@ export function PhonePlay(p: PhonePlayProps) {
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 landscape:grid landscape:grid-cols-2 landscape:content-start landscape:gap-x-6">
               <div>
               <TouchSlider glass label="Speed" setting="globalSpeed" {...rangeOf('globalSpeed')} value={s.globalSpeed ?? 0}
-                display={readSetting('globalSpeed', s.globalSpeed ?? 0, rangeOf('globalSpeed').min, rangeOf('globalSpeed').max)} resetTo={p.lookValueOf?.('globalSpeed')} onChange={v => p.onSetting({ globalSpeed: v })} testId="play-slider-speed" />
+                display={readSetting('globalSpeed', s.globalSpeed ?? 0, rangeOf('globalSpeed').min, rangeOf('globalSpeed').max)} resetTo={p.lookValueOf?.('globalSpeed')} onChange={onSpeed} testId="play-slider-speed" />
               <TouchSlider glass label="Turbulence" setting="turbulenceScale" {...rangeOf('turbulenceScale')} value={s.turbulenceScale ?? 0}
-                display={readSetting('turbulenceScale', s.turbulenceScale ?? 0, rangeOf('turbulenceScale').min, rangeOf('turbulenceScale').max)} resetTo={p.lookValueOf?.('turbulenceScale')} onChange={v => p.onSetting({ turbulenceScale: v })} testId="play-slider-turbulence" />
+                display={readSetting('turbulenceScale', s.turbulenceScale ?? 0, rangeOf('turbulenceScale').min, rangeOf('turbulenceScale').max)} resetTo={p.lookValueOf?.('turbulenceScale')} onChange={onTurbulence} testId="play-slider-turbulence" />
               <TouchSlider glass label="Swirl" setting="vorticityConfinement" {...rangeOf('vorticityConfinement')} value={s.vorticityConfinement ?? 0}
-                display={readSetting('vorticityConfinement', s.vorticityConfinement ?? 0, rangeOf('vorticityConfinement').min, rangeOf('vorticityConfinement').max)} resetTo={p.lookValueOf?.('vorticityConfinement')} onChange={v => p.onSetting({ vorticityConfinement: v })} testId="play-slider-swirl" />
+                display={readSetting('vorticityConfinement', s.vorticityConfinement ?? 0, rangeOf('vorticityConfinement').min, rangeOf('vorticityConfinement').max)} resetTo={p.lookValueOf?.('vorticityConfinement')} onChange={onSwirl} testId="play-slider-swirl" />
               <TouchSlider glass label="Soap" setting="surfactantFlow" {...rangeOf('surfactantFlow')} value={s.surfactantFlow ?? 0}
-                display={readSetting('surfactantFlow', s.surfactantFlow ?? 0, rangeOf('surfactantFlow').min, rangeOf('surfactantFlow').max)} resetTo={p.lookValueOf?.('surfactantFlow')} onChange={v => p.onSetting({ surfactantFlow: v })} testId="play-slider-soap" />
+                display={readSetting('surfactantFlow', s.surfactantFlow ?? 0, rangeOf('surfactantFlow').min, rangeOf('surfactantFlow').max)} resetTo={p.lookValueOf?.('surfactantFlow')} onChange={onSoap} testId="play-slider-soap" />
               <TouchSlider glass label="Macro Zoom" setting="macroZoom" help="How close the camera looks into the plate. One is the whole plate." {...rangeOf('macroZoom')} value={zoom}
-                display={readSetting('macroZoom', zoom, rangeOf('macroZoom').min, rangeOf('macroZoom').max)} onChange={v => p.onZoom(v)} testId="play-slider-zoom" />
+                display={readSetting('macroZoom', zoom, rangeOf('macroZoom').min, rangeOf('macroZoom').max)} onChange={p.onZoom} testId="play-slider-zoom" />
               <TouchSlider glass label="Evolve Speed" setting="automateRate" {...rangeOf('automateRate')} value={s.automateRate ?? 0}
-                display={readSetting('automateRate', s.automateRate ?? 0, rangeOf('automateRate').min, rangeOf('automateRate').max)} resetTo={p.lookValueOf?.('automateRate')} onChange={v => p.onSetting({ automateRate: v })} testId="play-slider-evolve" />
+                display={readSetting('automateRate', s.automateRate ?? 0, rangeOf('automateRate').min, rangeOf('automateRate').max)} resetTo={p.lookValueOf?.('automateRate')} onChange={onEvolve} testId="play-slider-evolve" />
               </div>
               <div className="min-w-0">
 
@@ -560,4 +594,4 @@ export function PhonePlay(p: PhonePlayProps) {
       </div>
     </div>
   );
-}
+}, phonePlayEqual);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { groupedShippedLooks } from '../../lib/lookStills';
 import { isPackLocked } from '../../lib/tierGates';
@@ -16,7 +16,7 @@ import { LIT } from '../ui';
  * showing the same lazy-loaded WebP still (`public/looks/<id>.webp`) as the
  * narrow menu and the phone sheet without running a solver to draw a card.
  */
-export function LooksGrid({
+export const LooksGrid = memo(function LooksGrid({
   label = 'Looks',
   activeLookId,
   onSelectLook,
@@ -134,4 +134,4 @@ export function LooksGrid({
       )}
     </>
   );
-}
+});
