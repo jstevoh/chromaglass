@@ -24,9 +24,13 @@
  *     refused for the licence.
  *  5. A developer's `npm run show` with no key and nothing enforced is Pro,
  *     as for OSC: admitted, so the other assistant checks need no key.
- *  6. The Show menu's writer (`writeAssistantSwitch`): below Home only `off`
+ *  6. The switch writer the Show menu calls (`writeAssistantSwitch`; the menu's
+ *     own wiring in desktop/main.js is the Mac's to see): below Home only `off`
  *     is written, an unknown word never is, and Home writes the word the
  *     server reads.
+ *
+ * Not measured here: the OSC in put back and the glides stopped when the tier
+ * drops; that road is the switch's, measured by `npm run assistant` for the switch.
  *
  * Then the mutants: each rule taken out of a copy of `server/` in `scratch/`
  * (a find-and-replace that must find its text), the scenario run against the
@@ -187,6 +191,7 @@ const MUTANTS = [
   { name: 'Free counts as licensed', file: 'assistantLicence.js', find: "new Set(['home', 'pro'])", put: "new Set(['free', 'home', 'pro'])", line: '1. no key, switch on' },
   { name: 'a key removed leaves the mode on', file: 'remote-server.js', find: 'const mode = effectiveAssistantMode(word, showTier);', put: 'const mode = word;', line: '4. the key removed' },
   { name: 'the reason is not said', file: 'remote-server.js', find: "...(licence ? { reason: 'assistant-needs-licence' } : {})", put: '', line: '4. the key removed' },
+  { name: 'a key removed leaves the socket open', file: 'remote-server.js', find: "if (mode === 'off') for (const c of wss.clients) if (roles.get(c) === 'assistant') c.terminate();", put: '', line: '4. the key removed' },
   { name: 'the menu writes on below Home', file: 'assistantLicence.js', find: "  if (mode !== 'off' && !assistantLicensed(tier)) return { ok: false, why: ASSISTANT_DENIED.licence };\n", put: '', line: '6. below Home' },
   { name: 'the menu writes any word', file: 'assistantLicence.js', find: '  if (!ASSISTANT_MODES.includes(mode)) return { ok: false, why: `unknown mode: ${mode}` };\n', put: '', line: '6. an unknown word' },
 ];

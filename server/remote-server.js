@@ -195,6 +195,9 @@ const signInHandoff = createSignInHandoff();
   than a free launch that drives the rig before its tier is known.
 */
 let showTier = null;
+// The assistant's mode put right as soon as a new tier is read (PLAN 44l-1),
+// not at the switch's next second: set below, beside the switch's watch.
+let onTierRead = () => {};
 const refreshTier = async () => {
   try {
     const s = await licenseManager.currentStatus();
@@ -203,6 +206,7 @@ const refreshTier = async () => {
   // A key taken out, or a Pro key swapped for a Home one, closes Link as it
   // closes OSC and Art-Net: the session is left, not kept on (13.5-link-gate).
   if (link && !proLinks()) setLink(false);
+  onTierRead();
   return showTier;
 };
 const proLinks = () => showTier === 'pro';
@@ -552,7 +556,10 @@ let assistantNow = effectiveAssistantMode(assistantSwitch(), showTier);
 /** For the Mac app's Show menu: the switch's word, the mode the show acts on, and whether the key allows one. */
 export const assistantSwitchState = () => ({ mode: assistantSwitch(), live: assistantNow, licensed: assistantLicensed(showTier) });
 /** The Show menu's choice, written as the switch; refused below Home (assistantLicence.js). Read within a second. */
-export const setAssistantSwitch = (mode) => writeAssistantSwitch(ASSISTANT_FILE, mode, showTier);
+export const setAssistantSwitch = (mode) => (process.env.CHROMAGLASS_ASSISTANT !== undefined
+  // The environment's word wins over the file (assistant.js), so a menu choice written there would never be read.
+  ? { ok: false, why: 'CHROMAGLASS_ASSISTANT is set, and wins over the menu' }
+  : writeAssistantSwitch(ASSISTANT_FILE, mode, showTier));
 /** The Mac app's updater, when main.js hands it over (PLAN 44k-18); null in a show run from a terminal. */
 let appUpdates = null;
 export function setAppUpdates(hook) { appUpdates = hook && typeof hook.state === 'function' ? hook : null; }
@@ -572,7 +579,8 @@ const serverOutputs = {
   state: () => ({ oscIn: { mode: oscInMode(oscStatus), port: OSC_ON_PORT, socket: oscStatus, kept: false }, syphon: null }),
   setOscIn: (mode) => setOsc(mode === 'off' ? 0 : OSC_ON_PORT, OSC_IN_BINDS[mode]),
 };
-const assistantMode = () => assistantNow;
+// The tier asked on every call too, so nothing a linked assistant sends passes in the moment between a key removed and the watch below.
+const assistantMode = () => effectiveAssistantMode(assistantNow, showTier);
 /*
   OSC in opened to the whole network by the assistant closes again when the
   switch goes off (the owner's choice, 2026-11-13). The security review found
@@ -592,7 +600,7 @@ let assistantWantsPicture = -Infinity;
 const answerTo = new Map();
 let answerSeq = 0;
 let assistantWantsStill = -Infinity;
-const assistantWatch = setInterval(() => {
+const applyAssistantMode = () => {
   const word = assistantSwitch();
   const mode = effectiveAssistantMode(word, showTier);
   if (mode === assistantNow) return;
@@ -616,7 +624,9 @@ const assistantWatch = setInterval(() => {
       void Promise.resolve(outs.setOscIn(back)).catch(() => {});
     }
   }
-}, 1000);
+};
+onTierRead = applyAssistantMode;
+const assistantWatch = setInterval(applyAssistantMode, 1000);
 assistantWatch.unref?.();
 
 wss.on('connection', (socket, req) => {
