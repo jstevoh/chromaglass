@@ -472,6 +472,8 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   one move: a PR that changes a piece of it first moves that piece to its own module (a
   function taking the frame's state, no per-frame allocation) in its own commit, held
   against the checks that read the file as text (19ai-3a), then changes it.
+  Since 2026-11-27 a programme of its own (PLAN 50c): the seam and the order of moves are
+  `src/engine/README.md`; the first piece (the pointer) moved in 50c-1.
 - **19ai-3a. Found along the way.** The review said `lib/stir`, `squish`, `plateRock` and
   `turntable` import types from the component; they only name it in comments. The one
   importer was `hooks/useSongRender.ts`. And 26 checks read `LiquidVisualizer.tsx` as text:
@@ -640,9 +642,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   the entries out.- **19ak-24. Open, found on main's deploy 967 (f3414ffd, 2026-11-26), after the day's
   fifteen-PR merge sweep: 27 lines red, 21 of them green at deploy 931 (d8949fe).** Sorted
   by the PR that broke each and briefed to Antigravity in six PRs (labelled `fixes-main`):
-  - 19ak-24a, the opening and the step's counts: `openingtime` 74 pipelines against 52,
-    `startup` 3 built on a frame, `framereads --owed=h2c9`, and `encode`'s 46g and H2c-5
-    lines (one carry a step missing; bisected to 46a, #862, be69025).
+  - 19ak-24a (partial — `startup` 0 built on a frame across 33 looks, `framereads` 18/18 with H2c-9 shipped and `h2c9` out of `--owed`, `encode` grain carry restored to 19/19; `openingtime --bar` still 74 asked / ledger 72 against `OPENING_MOST = 52`, left for the owner because Classic became Lava Pop under 38w-1 / 27f-9m and executes all 72 in its opening steps): the opening and the step's counts after 46a (#862, be69025).
   - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913).
   - 19ak-24c, `tools` (Press on the old plate "and keeps it", 225 → 173), `drawwall --app`,
     `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955).
@@ -655,21 +655,12 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     `#889` `granulation = 0` under `splodascope` `saturationBoost = 1.3`), `airlens` 9–10
     (`23` vs `41` after `#889`, same as `19ak-24i`), and `spikes` 5 (`6/6` at `3271c994` with
     `16 vs 8`; `#859` moved `b1` `7 → 8`)).
-  - 19ak-24e, `live --codec aac`, `liveshow --stack`, `videolamp`, a show night: each run
-    alone three times first (load on deploy 967, or real).
-  - 19ak-24f, Lava Lamp: `lavacycle`'s control (no cool glass, the wax still falls) and
-    `lavaround` (after 27f-9q, #866, met 38w-31, #954) (**part shipped**: `lavacycle`
-    7/7 via `lava-lamp` `oilWeight` `0.6 → 0.5` in `src/presets.ts`, `no cool glass`
-    `0.87 → 0.79` → `0.86 → 0.84`; bisected `lavacycle` `4/7` at `d8949fec` after `#946`,
-    `7/7` at `#954` `60c2a325` and `1c70d51a^`, `6/7` at `#866` `1c70d51a` `SEALED_TENSION = 4`,
-    `5/7` at `f3414ffd`, `6/7` at `b07b8eda` after `#980`; `lavaround` check-side omission
-    owed to Claude Code: `#866` `1c70d51a` was written before `#946`/`#954` and omits
-    `oilThickness: look.oilThickness` in `scripts/lavaround.mjs`'s `window.__lamp`, so it
-    runs 50 mm²/s `OIL_THICKNESS` instead of `lava-lamp`'s 9.12 mm²/s `0.32` paraffin —
-    `2/5` without it (`lip 0.21%`, `guard 0.01%`, `roundness 0.587 vs 0.505` at `oilWeight`
-    `0.5`; `0.29% / 0.27% / 0.600 vs 0.325` at `0.6`), `5/5` with `oilThickness` passed
-    (`lip 12.13%`, `guard 27.19%`, `roundness 0.828 vs 0.561` at `0.5`; `32.57% / 18.23% /
-    0.769 vs 0.577` at `0.6`)).
+  - 19ak-24e, `live --codec aac`, `liveshow --stack`, `videolamp`, a show night:
+    - `live -- --codec aac` (3/3 green alone, 45/45) and `liveshow -- --stack` (3/3 green alone, 28/28): load/phase on deploy 967 (`liveshowstack.mjs:258` compares col 0/15 vs col 2/13, which hits the white bar on row 6 when the last decoded frame lands there).
+    - `qa` ("no section is more than three screens deep — deepest is 3.1 screens"): bisected to `#889` (`3bb0899b`, `38u-11` adding `glassSlide` cord to `Crowd Plate`, growing `Patches` from `2205/758 = 2.91` to `2327/758 = 3.07`); fixed in `PatchesSection.tsx` (2×2 LFOs and 2×1 Envelopes in the sheet). Full `npm run qa` remains blocked at `origin/main` on `49c-2` (`#963` unhooking `overlayUp` at `<1024px`).
+    - `videolamp` (0/3 alone, 9/11): bisected to `#755` (`6d11ce66`, `18e-2`, `19.57/3.57/3.91, flat 0.00` → `17.36/5.05/4.58, flat 8.68`); open for Claude Code (`scripts/videolamp.mjs` measures screen `(0.72, 0.5)` r=`0.12` where `uvToFluid` maps fluid `(0.72, 0.5)` r=`0.12` to screen `(0.83, 0.5)` r=`0.18` — `0.00` middle/far at true coords — and its `rim > 3 * flatRim` control predates `18e-2`'s real `|∇OPL|` pupil loss, which darkens the flat rim by `30.19` vs `58.27` on stripes).
+  - ~~19ak-24f, Lava Lamp: `lavacycle`'s control (no cool glass, the wax still falls) and
+    `lavaround` (after 27f-9q, #866, met 38w-31, #954)~~ **shipped in 19ak-25** (below).
   - ~~19ak-24g, `filmlook`'s two camera lines~~ **shipped**: 38h-6 (#750) rightly took the
     camera's rainbow away at every Film Physics, and the lines still measured Film Physics 1
     against it (0.3 against 0.3); re-read on the film's own footprint (9/9).
@@ -685,3 +676,28 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     ring (0.8 to 1.1 of the nominal radius) sits inside the drawn drop's 0.8, where the
     gain is larger, or the drop draws a few levels of light. Measure the drawn radius in
     `beadTex` against CAM_BEADS first. Never a looser bar.
+- **19ak-25. Main's three reds at deploy 1053 (58395d1, 2026-11-27), fixed in one PR.**
+  - ~~`lampzero`: Classical Vibe 0% different from itself at Lamp Ground 0~~ **shipped**: the
+    owner's look (34b-7, #1010) is a Photograph, and plateUniforms.ts sends the shader a Lamp
+    Ground of 0 for every Photograph, so its saved 1 never drew. Set to 0, what it drew.
+  - ~~`qa` (a show night) stopped at its sixth line~~ **shipped**: since 49b (#962) there is no
+    floating overlay at any width, and the suite's 900 px steps waited 60 s for the overlay's
+    Band button (5 checks run on every deploy since 11-26). They take the desk's ways now
+    (scripts/qaDesk.mjs: the Settings sheet's Sound section, the Looks grid, the File menu,
+    the cue list and Go; the palette for MIDI, Songs, the Guide; F to freeze for the drag),
+    and the Settings sheet is shut before the plate is measured. The whole suite runs again
+    (128/144 on software WebGPU, the 16 others frame reads only a GPU makes). Found once it
+    ran: the cue chips' remove and add buttons were 16 px (34b-6), now 24.
+  - ~~`lavaround`: two leak meters and roundness 0.552~~ **shipped**: it never handed the solver
+    the look's Oil Thickness (38w-31, #954, gave the other two lava checks theirs), so it ran a
+    wax 5.5 times thicker than the lamp's. Handed over: 5/5 on the Mac (lip 11.5%, guard 16.1%,
+    0.780 against 0.567), found by Antigravity's PR #984.
+  - ~~`lavacycle`'s control (no cool glass) fell 0.86 to 0.81~~ **shipped**: Lava Lamp's Oil Weight
+    0.6 to 0.5 (presets.ts says why; the cause and the value are #984's). 7/7 on the Mac.
+  - 19ak-25b, open: the lava control's window is narrow: Oil Weight 0.45 fails it (0.88 to
+    0.82), 0.5 passes by 0.02, 0.6 fails at the bar (0.86 to 0.81). Find why the control is not monotonic in the wax's weight with no
+    cool glass (the tight ball's heat given to the water above it, 27f-9q's Oil Tension 4)
+    before the next change to the wax's weight or tension. Never a looser bar.
+  - 19ak-25c, open (Claude Code): `lampzero` dies in a cloud session ("Execution context was
+    destroyed" in its first lab, three runs in a row on this branch, whose only change it reads is one look's Lamp Ground); it runs on the Linux runner and the
+    Mac. Find what navigates the lab page there.

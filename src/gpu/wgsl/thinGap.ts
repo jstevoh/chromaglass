@@ -90,6 +90,7 @@ import { HAND_GRIP } from '../../lib/handSolid';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { WATER_NU } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
+import { FACE_STAR } from './thinFlow';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -344,8 +345,24 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32) -> vec2f {
       Plate Rock keeps 100% and moves 0.18 downhill. With oil Rain Drip stays
       laid directly, its colour's whole weight over the app's mean (a
       standing plate's oil is PLAN 27f-6, and κ is the lift over the tilt's
-      weight, not Rain Drip's); the comet's pull is an explicit push and
-      stays one.
+      weight, not Rain Drip's).
+
+      **And the comet's pull is a tilt's** (PLAN 18a-25). Comet Flow is "a
+      steady pull on the heavy dye, as a tilt or a wind would give": the
+      colour's weight over the mean times a constant (S.cometX, S.cometY),
+      which is Plate Rock's law with its own direction. It was laid straight
+      into the open-rim solve, as Rain Drip was before 18a-17, and drained
+      the dish the same way: on Classical Vibe's pours (the owner's Mac) it
+      took the mean dye from 0.59 to 0.05 in 10 s, and in the lab (128², a
+      disc to r 0.44, 600 steps, with the draught on so that this pass runs)
+      Comet 1.5 kept 0.04% of the dish where the draught alone kept 100%.
+      Now it is added to the tilt's pull L, so ψ = L_y Ψ_x − L_x Ψ_y carries
+      it: the heavy colour runs down the pull in tongues and the clear liquid
+      comes back past it, the comets the dial is for, and none of either
+      leaves. fluid.ts counts the comet as a tilt (\`rockOn\`) for that, so the
+      circulation is built where the comet alone is on, and with oil the
+      oil's lift goes against it as it goes up a tipped plate. Until the
+      circulation is built (A.b.w 0) it is laid directly, as the tilt is.
 
       A.a = (Rain Drip's weight, Updraft's share of the old push (fluid.ts,
       AIR_SHEAR), the rest gap h0, the breath's pascals to the flow's speed);
@@ -388,7 +405,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var v = textureLoad(vel, q, 0);
   // Rain Drip's heavy colour down a standing plate, and Plate Rock's tilt (A.b.xy, fluid.ts ROCK_FALL):
   // both the dye's weight over the plate's mean, the second down whichever way the hand tips the glass.
-  // Comet flow adds an explicit, constant pull to the dye (S.cometX, S.cometY).
+  // The comet's pull (S.cometX, S.cometY) is a tilt's on the same colour, and joins the circulation with it (PLAN 18a-25).
   // With the oil (A.b.w), the water's colour and the oil's lift together as the closed circulation (above).
   if (A.a.x > 0.0 || any(A.b != vec4f(0.0)) || S.cometX != 0.0 || S.cometY != 0.0) {
     let dRim = uvOf(id) - vec2f(0.5);
@@ -400,7 +417,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     var rock = A.b.xy * w;
     // With no oil (A.b.w 2, PLAN 18a-17) Rain Drip's pull down the standing plate joins the tilt's in the circulation.
     let dripClosed = A.b.w > 1.5;
-    let pull = A.b.xy - select(vec2f(0.0), S.up * A.a.x, dripClosed);
+    let comet = vec2f(S.cometX, S.cometY);
+    let pull = A.b.xy + comet - select(vec2f(0.0), S.up * A.a.x, dripClosed);
     if (A.b.w > 0.0) {
       // u = ∇⊥ψ = (∂ψ/∂y, −∂ψ/∂x), ψ = L_y Ψ_x − L_x Ψ_y with L the colour's pull, by differences a cell of Ψ's grid apart:
       // on every cell, the rim's and past it too, so its divergence is zero on all of them (LIFT_GRID).
@@ -414,7 +432,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       let oilB = exp(clamp(clamp(textureLoad(mixT, min(q * md / i32(S.n), md - 1), 0).r, 0.0, 1.0) * A.b.z, -9.0, 9.0));
       rock = oilB * vec2f(pull.y * dy.x - pull.x * dy.y, -pull.y * dx.x + pull.x * dx.y);
     }
-    v = vec4f(v.xy - S.up * (select(A.a.x, 0.0, dripClosed) * w) + vec2f(S.cometX, S.cometY) * w + rock, v.z, v.w);
+    v = vec4f(v.xy - S.up * (select(A.a.x, 0.0, dripClosed) * w) + select(comet * w, vec2f(0.0), A.b.w > 0.0) + rock, v.z, v.w);
   }
   if (S.air > 0.1) {
     /*
@@ -877,11 +895,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       The press is the flux form of the old −(1/h)∂h/∂t: −∂h/∂t itself, since
       the h is in the mobility now, in the rest gap's units and in the flow's
       clock. And it is the gap's own change since the last step, kept here a
-      cell at a time in \`gapBefore\`, not the squeeze field's rate. That rate is a
+      cell at a time in \`gapBefore\`, not the squeeze field's rate. That rate was a
       press's push drawn out over a quarter of a second by \`gapMemory\`
-      while the dent itself lands at once, so the liquid it moved was not the
+      while the dent itself landed at once, so the liquid it moved was not the
       liquid the glass displaced: integrated, it moved what the memory said,
-      whatever the gap did. Read off the gap, what leaves is exactly what the
+      whatever the gap did. (A thin gap runs no memory now, PLAN 18a-5, and
+      the rate is the gap's change too; the gap is still the one read.) Read off the gap, what leaves is exactly what the
       glass pushed out, and what the spring lets back in comes back. No plate
       mean is taken off it, because the rim is open: that uniform sink is
       what made a press push nothing in particular.
@@ -912,37 +931,30 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(7) var<storage, read> mob: array<f32>;
 @group(0) @binding(8) var<storage, read_write> gapBefore: array<f32>;
 @group(0) @binding(9) var<storage, read_write> poured: array<f32>;
-const DRY_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
-fn flux(p: vec2i, n: i32) -> vec2f {
-  let c = clamp(p, vec2i(0), vec2i(n - 1));
-  var w = textureLoad(vel, c, 0).xy * abs(mob[c.x + c.y * n]);
-  if (p.x < 0 || p.x > n - 1) { w.x = -w.x; }
-  if (p.y < 0 || p.y > n - 1) { w.y = -w.y; }
-  return w;
-}
+@group(0) @binding(10) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(11) var<storage, read_write> flowStar: array<vec2f>;
+${FACE_STAR}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  var div = 0.5 * (flux(p + vec2i(1, 0), n).x - flux(p - vec2i(1, 0), n).x
-                 + flux(p + vec2i(0, 1), n).y - flux(p - vec2i(0, 1), n).y);
   /*
-    A face of a cell the air fills (no mobility, hsPrep) carries nothing:
-    not the pressure's flux, whose coefficient is zero there, and not u*'s
-    either, which the centred sum above takes as the mean of the two cells
-    and so half the liquid's beside it. Left in, that half pushed liquid
-    into the air with nothing to answer it, and the air's pressure rose
-    without bound. So each such face is taken back out, and the dry cell's
-    own equation is p = anything, b = 0. With no air every face stays and
-    the sum is the one it was.
+    What the step's u* would carry through each face, M·u* (FACE_STAR in
+    wgsl/thinFlow.ts, PLAN 18a-8): the face's own velocity from the last
+    step plus what this step's forces asked of its two cells. A face of a
+    cell the air fills (no mobility, hsPrep) carries nothing: not the
+    pressure's flux, whose coefficient is zero there, and not u*'s either.
+    Left in, half the liquid's beside it pushed into the air with nothing
+    to answer it, and the air's pressure rose without bound; so the dry
+    cell's own equation is p = anything, b = 0. The grid's wall carries
+    nothing either. This cell's east and north faces are kept for
+    hsGradient, which takes the solve's correction from them.
   */
+  let east = starFace(p, 0, n);
+  let north = starFace(p, 1, n);
+  flowStar[p.x + p.y * n] = vec2f(east, north);
+  let div = east - starFace(p - vec2i(1, 0), 0, n) + north - starFace(p - vec2i(0, 1), 1, n);
   let dry = mob[p.x + p.y * n] == 0.0;
-  for (var k = 0; k < 4; k++) {
-    let e = DRY_FACES[k];
-    let q = p + e;
-    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { continue; }
-    if (dry || mob[q.x + q.y * n] == 0.0) { div -= 0.5 * dot(flux(p, n) + flux(q, n), vec2f(e)); }
-  }
   let now = clamp(textureLoad(air, p, 0).r, 0.0, 1.0);
   let was = clamp(textureLoad(airPrev, p, 0).r, 0.0, 1.0);
   let g = textureLoad(sq, p, 0).r;
@@ -1225,15 +1237,26 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
     /*
-      The velocity the step ends with: u = c u* − M∇p / h.
+      The velocity the step ends with: u = c u* − M∇p / h, face by face.
 
-      Each face's correction is its own coefficient times the pressure step
-      across it, and the cell takes the mean of its two faces on each axis,
-      over its own gap. On a plate of one gap and one liquid that is exactly
-      c u* − c∇p by central differences, the old gradientSubtract with the
-      drag in it; where the gap changes, the face beside a tight cell carries
-      what a tight cell can. A face on the grid's wall carries nothing, and a
-      neighbour past the rim is at p = 0. A.a.x is h0.
+      Each face's flux is what u* would carry through it (hsDivergence's
+      flowStar) less its own coefficient times the pressure step across it,
+      M_f·ΔP, which is what the solve made conserve liquid; its velocity is
+      that over the face's gap (the mean of its two cells'), and it is kept
+      as the flow's state for the next step and for the carries (\`flow\`,
+      PLAN 18a-8). The cell's velocity is the mean of its two faces on each
+      axis, for everything that reads the flow at a cell. On a plate of one
+      gap and one liquid that is c u* − c∇p by central differences, the old
+      gradientSubtract with the drag in it; where the gap changes, the face
+      beside a tight cell carries what a tight cell can. A face on the
+      grid's wall carries nothing, and a neighbour past the rim is at p = 0.
+      A.a.x is h0.
+
+      Before 18a-8 the cell kept its own M·u* less the mean of its faces'
+      corrections, and the faces saw only the mean of two cells' u*: a
+      checkerboard in the cells' velocities was a mode the solve never saw,
+      which only the drag took out (a laid one kept 93% of itself through
+      a step of water, \`npm run gridnull\`; 4e-8 now).
     */
     hsGradient: `${HEAD}${COMMON}
 @group(0) @binding(2) var vel: texture_2d<f32>;
@@ -1242,16 +1265,26 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(5) var<storage, read> pr: array<f32>;
 @group(0) @binding(6) var<storage, read> mob: array<f32>;
 @group(0) @binding(7) var<storage, read_write> seen: array<f32>;
+@group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
+@group(0) @binding(9) var<storage, read_write> flow: array<vec4f>;
 fn pAt(x: i32, y: i32, n: i32) -> f32 {
   if (mob[x + y * n] < 0.0) { return 0.0; }
   return pr[hsPacked(x, y, n)];
 }
-// The flux correction through the face from this cell toward (dx, dy), as M_f (p_nb − p).
-fn face(x: i32, y: i32, dx: i32, dy: i32, n: i32, mi: f32, pi: f32) -> f32 {
-  let qx = x + dx;
-  let qy = y + dy;
-  if (!hsIn(qx, qy, n)) { return 0.0; }
-  return hsHarm(mi, abs(mob[qx + qy * n])) * (pAt(qx, qy, n) - pi);
+// The velocity through the east (ax 0) or north (ax 1) face of cell q, as the solve made it conserve liquid.
+// A face that is not a finite number carries nothing, decided by the face alone, so both cells beside it
+// read the same face (the cell's velocity is safeVel's, a cell blown past VEL_BOUND asks to come back next step).
+fn faceVel(q: vec2i, ax: i32, n: i32) -> f32 {
+  let e = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
+  let b = q + e;
+  if (!hsIn(q.x, q.y, n) || !hsIn(b.x, b.y, n)) { return 0.0; }
+  let ma = abs(mob[q.x + q.y * n]);
+  let mb = abs(mob[b.x + b.y * n]);
+  let star = flowStar[q.x + q.y * n];
+  let f = select(star.y, star.x, ax == 0) - S.n * hsHarm(ma, mb) * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n));
+  let h = 0.5 * (hsGap(textureLoad(sq, q, 0).r, A.a.x) + hsGap(textureLoad(sq, b, 0).r, A.a.x));
+  let v = f / h;
+  return select(0.0, v, abs(v) < 1e30);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -1260,12 +1293,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let v = textureLoad(vel, q, 0);
   let mi = abs(mob[q.x + q.y * n]);
   let pi = pAt(q.x, q.y, n);
-  // Toward +x the face gives M(p_R − p); toward −x, M(p_L − p), which is minus the gradient's face.
-  let gx = face(q.x, q.y, 1, 0, n, mi, pi) - face(q.x, q.y, -1, 0, n, mi, pi);
-  let gy = face(q.x, q.y, 0, 1, n, mi, pi) - face(q.x, q.y, 0, -1, n, mi, pi);
-  let h = hsGap(textureLoad(sq, q, 0).r, A.a.x);
-  let u = (mi * v.xy - 0.5 * S.n * vec2f(gx, gy)) / h;
+  let east = faceVel(q, 0, n);
+  let north = faceVel(q, 1, n);
+  let u = 0.5 * vec2f(east + faceVel(q - vec2i(1, 0), 0, n), north + faceVel(q - vec2i(0, 1), 1, n));
+  flow[q.x + q.y * n] = vec4f(east, north, pi, 0.0);
   textureStore(dst, q, safeVel(vec4f(u, v.z, v.w)));
+  let h = hsGap(textureLoad(sq, q, 0).r, A.a.x);
   /*
     The pressure the rest of the step sees. bodyAdvect, phaseAdvect and
     mixAdvect correct their face velocities with the last projection's
@@ -1281,8 +1314,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     On a thin gap the colour's and the oil's carries, carryCourant and the
     ferrofluid's volume carry no longer read it: they cross the solve's own
-    faces from P and the mobility (THIN_FACE in wgsl/fluid.ts, PLAN 15b),
-    which are exact where c is not flat, at a hand's rim above all. What
+    faces (THIN_FACE in wgsl/fluid.ts, PLAN 15b; since 18a-8 the faces this
+    writes to \`flow\`), which are exact where c is not flat, at a hand's
+    rim above all. What
     still reads c·P here is phaseAdvect's area form (Phase Volume off, or
     the step before it is primed) and the old plate's carries.
   */
