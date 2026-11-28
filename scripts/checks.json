@@ -2001,6 +2001,20 @@
       ]
     },
     {
+      "name": "Foam Light and the Meniscus",
+      "shard": "lab9",
+      "run": "npm run foamlight",
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-6, 47b-7, 47z-9 (gpu/wgsl/fluid/meniscus.ts, presetsFoam.ts), after the owner's",
+        "macro foam films: the wall's half-round law; Foam Cells and Foam Light lay no pour, pulse,",
+        "press or bloom on the music; Meniscus 0 is the plate to the byte against a control with",
+        "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
+        "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
+        "band); the look's kick keeps nine in ten of the cells over six seconds."
+      ]
+    },
+    {
       "name": "Polarised light",
       "shard": "lab9",
       "run": "npm run polar",

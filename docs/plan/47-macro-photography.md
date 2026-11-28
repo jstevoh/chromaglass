@@ -201,18 +201,43 @@ stays open:
   `dropCam` takes over. The owner's third film is the rig itself: a small lit dish under a
   macro lens, which is the closeup. *Measure:* the same lines as `npm run darkfield` at
   Macro Zoom 3.
-- **47b-6. A Foam Light look.** Clear soap water and air cells, laid packed like Foam Cells,
-  under Dark Field 1 and Ring Colour 0.7 (pink 330, blue 205), so the macro films' picture is
-  one tap. Needs its own lay (Foam Cells' cells are dyed oil) and the looks' checks.
-- **47b-7. Thick, glassy Plateau borders.** The films' borders are wet channels about a tenth
-  of a cell wide, curved across their whole width, so the whole border is a lens; ours are films
-  four grid cells thick with tanh edges, so they glow as two thin lines. Builds on 47z-8 and
-  28k-2 (a), a film carried as its own field, which also gives 20 to 30 cells across the frame
-  where Foam Cells has 7 to 9. *Measure:* the lit width of a border under Dark Field at least
-  a third of its bright-field width, and the cells per frame.
+- ~~**47b-6. A Foam Light look.**~~ *Shipped 2026-11-28* (`npm run foamlight`): Foam Light,
+  Foam Cells' pressed crowd laid by the same lay but clear (Pure White lays no dye at all),
+  under Dark Field 1, Meniscus 1 and Ring Colour 0.7, the gels the way round the owner's film
+  has them (inner azure 205 on the flanks, outer rose 330 where the walls are steep), its own
+  palette and the foam looks' quiet music (47z-9). `src/presetsFoam.ts`.
+- ~~**47b-7. Thick, glassy Plateau borders.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
+  the Meniscus dial (`meniscus`, desk Chemistry and phone beside Film Hold, MIDI). A drop the
+  glass does not wet has a half-round edge of radius half the gap, so the share of the column
+  it fills at a distance s inside its outline is sqrt(1 − (1 − s/R)²); a pass before packView
+  writes that share from the phase field's outline (`gpu/wgsl/fluid/meniscus.ts`, the distance
+  the least |k| + d_k over the wall's oil-side taps, d_k read from the tanh), so the path, and
+  the dark field it lights, curves across the whole wall and two cells pressed together are
+  two lenses back to back with the film's clear core. Lab, Foam Light at 384²: the plate lit
+  under Dark Field 27.8% at Meniscus 0, 33.5% at 1 (the borders lit across their width);
+  Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
+  the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
+  a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
+- **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
+  gap sets, so a four-cell film reads as about 6.5 cells of water in the column, and the
+  volume the solver holds is not moved. Needs the film carried as its own thin field (28k-2
+  (a)); then each border's half-round radius is set by the water it holds (r² (4 − π) = w H,
+  capped at H/2). *Measure:* the water the plate draws within 2% of the water the solver holds.
+- **47b-11. A defocused second foam behind.** The films' foam has depth: a second layer of
+  cells out of focus behind the sharp one. The rig has the parts (Two Projectors, the back
+  plate's own focus, 51a/51b), but today the back plate is laid only by a deck's own look
+  (`backDyesRef`, 51c-2), so a look cannot lay its own foam behind itself. Needs a look's
+  `back` lay (the same lay at another seed and a larger cell, the back head racked soft) and
+  Foam Light to use it. *Measure:* the reelreader structure read's focus layers 2, the back
+  one's blur at least three times the front's.
 - **47b-8. Satellite bubbles.** 20 to 40 specks a frame in the foam film, 0.5 to 2% of the
   width, most on the borders and at the corners; under Dark Field each a small ring. Needs air
-  specks smaller than the list's discs (47z-4's lenses, 28k-3's specks).
+  specks smaller than the list's discs (47z-4's lenses, 28k-3's specks). Tried 2026-11-28
+  (47b-6's thread) and failed: 150 oil drops 2.4 to 5.6 cells across laid in Foam Light's films
+  were gone in three seconds at 384² (the double well dissolves a drop under its critical
+  size and the films' hold does not keep them). The reelreader read of the owner's film: 396
+  satellites a frame; ours 0. Needs a carried population of its own (the particles' advect,
+  drawn as Meniscus lenses), not oil.
 - **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
   bubble's wall turns the light back into the water, so a thin black line stays at the
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
@@ -668,6 +693,15 @@ page, add one build and a note:
   the small cells losing to the big (von Neumann's law in 2D: a cell's area changes at a rate
   set by its number of sides less six). That is 47z-3's drainage time per film, then a check
   that cells under six sides shrink and over six grow.
+- ~~**47z-9. The foam holds through the music.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
+  Foam Cells on the Mac with a band merged from about 13 s and had no polygons by 20 s
+  (2026-11-13), the lab without sound kept every cell. The house cords a look gets from its
+  wiring (lib/musicCords.ts) pour a bloom of eight drops a kick, a pulse on the bass, a stream
+  on the mids and a swell on the energy (the last two whatever the routes say) and press the
+  glass on the bass; each drives cells into each other until the films give. Foam Cells and
+  Foam Light now hold every one of them silent (Sound Drive 0, Kick Bloom 0, no routes) and keep
+  one cord of their own, the kick pressing the whole glass by 0.2: lab, 19 of 19 cells after
+  six seconds of two kicks a second at 256². The Mac film with a band is the judge.
 - **47z-8. Smaller cells.** A cell must be about fifty grid cells across for its films (four
   cells each, the field's edge) to leave under a sixth of the dish water; under that the cells
   round up into a wet crowd (lab: twenty across, fill 0.69, 68 cells to 33 in twelve seconds).

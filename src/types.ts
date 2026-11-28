@@ -1096,6 +1096,7 @@ export interface VisualizerSettings {
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
   rheinbergInner: number;     // the ring's inner gel as a hue, degrees: the colour a gentle bend turns in (330 pink)
   rheinbergOuter: number;     // the ring's outer gel as a hue, degrees: the colour only a steep bend reaches (205 blue)
@@ -1430,6 +1431,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   sideLightHue: 30,
   sideLightAngle: 160,
   darkField: 0,
+  meniscus: 0,
   rheinberg: 0,
   rheinbergInner: 330,
   rheinbergOuter: 205,

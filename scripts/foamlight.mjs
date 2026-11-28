@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * Foam Light: the meniscus's wall and the foam that holds through the music.
+ *
+ *   npm run foamlight      (any adapter that computes: scripts/lab.mjs)
+ *
+ * PLAN 47b-6, 47b-7, 47z-9. The owner's macro films of soap foam
+ * (2026-11-28, "ours look like sad illustrated versions") draw every border
+ * as a thick glassy band; ours drew a hairline each side of a film. The
+ * Meniscus dial gives each drop's edge the half-round wall it is in the gap
+ * (wgsl/fluid/meniscus.ts says why and how), and Foam Light lays Foam Cells'
+ * crowd clear, under Dark Field. Separately, Foam Cells lost its foam to the
+ * music within seconds on the Mac (2026-11-13: merging from 13 s, no polygons
+ * by 20 s), while the lab without sound kept every cell. Asked:
+ *
+ *   A. The law (the CPU twin, meniscusShare; the shader's own copy averages
+ *      it over the cell and is read through D): the wall's share is 0 at the outline, 1 at half the gap,
+ *      sqrt(3)/2 halfway, never falling.
+ *   B. The foam looks pour nothing and press nowhere on the music: every
+ *      house cord (lib/musicCords.ts) that pours, presses or heats rides a
+ *      master the look holds at 0 (Sound Drive, Kick Bloom); and Foam Light is Foam Cells' plate (same lay) under Dark Field
+ *      and Meniscus 1.
+ *   C. Meniscus 0 is the plate to the byte as it was before the dial was
+ *      built (a control with packView reading the phase field and the derive
+ *      pass's tap test put back), on Foam Light's own plate.
+ *   C and D on the app's own grid, 384². D. Meniscus 1 lights the borders across their width: under Dark Field the
+ *      share of the plate lit at least LIT_GAIN of Meniscus 0's, and not by
+ *      the derive pass's tap switch (the dial up on a view the wall never
+ *      touched gains under 5%); the near-black share falls by 5 points or
+ *      more, into the reelreader read's band for the owner's film (20% to
+ *      60%).
+ *   E. The kick that is left keeps the foam: Foam Light (at NK², for time)
+ *      stepped SECONDS with
+ *      its kick (Plate Pressure up by the look's cord depth, two kicks a
+ *      second, a sixth of a second each) keeps at least KEPT of the cells it
+ *      kept without kicks. What this cannot show: the cords B quiets were
+ *      the Mac's merging (13 s in, with a band), and the lab drives no
+ *      cords; that is the Mac film's to judge (docs/judging.md).
+ */
+import { openLab } from './lab.mjs';
+import { build } from 'esbuild';
+import { pathToFileURL } from 'node:url';
+
+const LIT_GAIN = 1.1, KEPT = 0.9, SECONDS = 6, N = 384, NK = 256;
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+// ── A, B. The law and the looks ────────────────────────────────────
+const lawsOut = 'node_modules/.cache/foamlight-laws.mjs';
+await build({
+  stdin: { contents: "export * from './src/gpu/wgsl/fluid/meniscus.ts'; export { musicCordsFor } from './src/lib/musicCords.ts'; export { PRESET_AREAS } from './src/lib/plateAreas.ts'; export { FOAM_CELLS, FOAM_LIGHT } from './src/presetsFoam.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning',
+});
+const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
+{
+  const R = 5.76;
+  let mono = true;
+  for (let s = 0, last = -1; s <= R + 1; s += 0.01) { const v = L.meniscusShare(s, R); if (v < last - 1e-12) mono = false; last = v; }
+  check('the wall: 0 at the outline, 1 at half the gap, sqrt(3)/2 halfway, never falling',
+    L.meniscusShare(0, R) === 0 && L.meniscusShare(R, R) === 1 && Math.abs(L.meniscusShare(R / 2, R) - Math.sqrt(0.75)) < 1e-9 && mono);
+  /*
+    Every house cord that pours, presses or heats, laid as presets.ts lays
+    them (on the look's areas, if it has any), is live only while all its
+    masters are up: the stream on the mids and the swell on the energy are
+    laid whatever the routes say (lib/musicCords.ts), so routes alone could
+    never quiet them (the check-skeptic's).
+  */
+  for (const look of [L.FOAM_CELLS, L.FOAM_LIGHT]) {
+    const cords = L.musicCordsFor(look.settings, L.PRESET_AREAS[look.id] ?? null);
+    const acts = cords.filter((c) => c.setting === 'areaPour' || c.setting === 'areaPress' || c.setting === 'areaHeat');
+    const live = acts.filter((c) => (c.masters ?? []).every((m) => (look.settings[m] ?? 1) > 0));
+    check(`${look.name} pours nothing and presses nowhere on the music`, acts.length > 0 && live.length === 0,
+      `${acts.length} pour/press/heat cords laid, ${live.length} live (Sound Drive ${look.settings.audioImpact}, Kick Bloom ${look.settings.kickBloom})`);
+  }
+  const s = L.FOAM_LIGHT.settings, c = L.FOAM_CELLS.settings;
+  check('Foam Light is Foam Cells\' plate under Dark Field and Meniscus 1', s.darkField === 1 && s.meniscus === 1
+    && ['oilTension', 'filmHold', 'oilBodies', 'platePressure'].every((k) => s[k] === c[k]));
+}
+
+// ── C-F. The real solver and plate ─────────────────────────────────
+const BEFORE = {
+  name: 'before-meniscus',
+  setup(b) {
+    const swap = (filter, swaps) => b.onLoad({ filter }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      let src = readFileSync(a.path, 'utf8');
+      for (const [from, to] of swaps) {
+        if (src.split(from).length !== 2) throw new Error(`foamlight: the control found ${src.split(from).length - 1} of 1 "${from.trim()}"`);
+        src = src.replace(from, to);
+      }
+      return { contents: src, loader: 'ts' };
+    });
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/, [['poured || U.meniscus > 0.001;', 'poured;']]);
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]fields\.ts$/, [['  if (textureDimensions(oilSeen).x > 1u) { m.r = textureLoad(oilSeen, p, 0).r; }\n', '']]);
+  },
+};
+const scene = async ({ N, NK, SECONDS, full }) => {
+  const SIZE = 480;
+  const lay = async (n = N) => {
+    await lab.create(n, n);
+    const { settings: s, dyes } = lab.look('foam-light');
+    const seeds = lab.foamSeeds(7, dyes.length, n);
+    lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
+    lab.flush();
+    return s;
+  };
+  const over = (s, extra = {}) => ({ thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
+    platePressure: s.platePressure, oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate, filmHold: s.filmHold, meniscus: s.meniscus, ...extra });
+  const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
+  const lum = (p) => { const l = new Float32Array(SIZE * SIZE); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; return l; };
+  const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
+  const share = (l, f) => { let n = 0; for (const v of l) if (f(v)) n++; return n / l.length; };
+  // Cells: connected regions of oil past a half, at least 30 cells big.
+  const cells = async (N) => {
+    const m = (await lab.chemistry('mix')).data, seen = new Uint8Array(N * N);
+    let count = 0;
+    for (let q = 0; q < N * N; q++) {
+      if (seen[q] || m[q * 4] <= 0.5) continue;
+      let size = 0; const st = [q]; seen[q] = 1;
+      while (st.length) { const k = st.pop(); size++; const x = k % N, y = (k / N) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy, kk = xx + yy * N;
+          if (xx >= 0 && yy >= 0 && xx < N && yy < N && !seen[kk] && m[kk * 4] > 0.5) { seen[kk] = 1; st.push(kk); } } }
+      if (size >= 30) count++;
+    }
+    return count;
+  };
+  // C, D: one plate, two seconds on with the dial at 0, then rendered both ways.
+  const s = await lay();
+  await lab.step(1, over(s, { meniscus: 0 }), true); await lab.step(119, over(s, { meniscus: 0 }));
+  const off = new Uint8ClampedArray(await lab.render(SIZE, { ...s, meniscus: 0 }, plain));
+  if (!full) return { offHash: hash(off) };
+  // The derive pass's tap switch alone: the dial up on the view the wall never touched.
+  const tapsOnly = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
+  await lab.step(1, over(s));
+  const on = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
+  const offL = lum(off);
+  // E: kicks against none, each from the lay.
+  const run = async (kicks) => {
+    const t = await lay(NK);
+    await lab.step(1, over(t), true);
+    for (let f = 1; f < SECONDS * 60; f++) {
+      const kick = kicks && f % 30 < 10;
+      await lab.step(1, over(t, kick ? { platePressure: t.platePressure + 0.2 } : {}));
+    }
+    return cells(NK);
+  };
+  const still = await run(false), kicked = await run(true);
+  return { offHash: hash(off), offLit: share(offL, (v) => v > 40), offBlack: share(offL, (v) => v < 16), tapsLit: share(tapsOnly, (v) => v > 40), onLit: share(on, (v) => v > 40), onBlack: share(on, (v) => v < 16), still, kicked };
+};
+
+const { page, close } = await openLab();
+let out;
+try { out = await page.evaluate(scene, { N, NK, SECONDS, full: true }); } finally { await close(); }
+const ctl = await openLab({ plugins: [BEFORE], tag: 'before-meniscus' });
+let before;
+try { before = await ctl.page.evaluate(scene, { N, NK, SECONDS, full: false }); } finally { await ctl.close(); }
+
+check('Meniscus 0 is the plate to the byte as before the dial', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
+check(`Meniscus 1 lights the borders across their width: lit share at least ${LIT_GAIN}× Meniscus 0's`, out.onLit >= LIT_GAIN * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.onLit).toFixed(1)}%`);
+check('and not by the derive pass\'s tap switch: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
+check('the near-black share falls by at least 5 points, into the owner\'s film\'s band, 20% to 60%', out.onBlack <= out.offBlack - 0.05 && out.onBlack >= 0.2 && out.onBlack <= 0.6, `${(100 * out.offBlack).toFixed(1)}% → ${(100 * out.onBlack).toFixed(1)}%`);
+check(`the look's kick keeps the foam: at least ${KEPT} of the cells kept without kicks, ${SECONDS} s`, out.still > 10 && out.kicked >= KEPT * out.still, `${out.still} cells still, ${out.kicked} with two kicks a second`);
+
+const failed = results.filter((r) => !r.ok).length;
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);

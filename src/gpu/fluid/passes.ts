@@ -686,7 +686,7 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
-  protected packView(pass: GPUComputePassEncoder): void {
+  protected packView(pass: GPUComputePassEncoder, meniscus = 0): void {
     if (!this.viewTex) {
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
       this.viewTex = this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage }));
@@ -701,7 +701,24 @@ export class FluidPasses extends FluidFields {
       has[3] ? this.lies!.read : this.blankRGBA!,
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
+      this.oilMeniscus(pass, meniscus, has[1]) ?? this.blankR!,
     ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
+  }
+
+  /**
+   * The oil's column share at its wall, a half-round meniscus half the gap
+   * wide (PLAN 47b-7, wgsl/fluid/meniscus.ts says why), for packView to put in
+   * the view's oil. Only with the Meniscus dial up and oil on the plate: at 0
+   * packView reads the phase field's outline exactly as before.
+   */
+  protected oilMeniscus(pass: GPUComputePassEncoder, dial: number, oil: boolean): GPUTexture | null {
+    if (!(dial > 0.001) || !oil) return null;
+    if (!this.meniscusTex) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+      this.meniscusTex = this.disposer.track(this.device.createTexture({ label: 'oil meniscus', size: [this.N, this.N], format: R32, usage }));
+    }
+    this.run(pass, 'oilMeniscus', this.meniscusTex, [this.mix!.read, this.squeeze.read], this.arg('meniscus', [Math.min(1, dial), 0, 0, 0]));
+    return this.meniscusTex;
   }
 
   /**

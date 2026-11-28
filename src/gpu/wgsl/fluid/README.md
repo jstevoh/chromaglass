@@ -20,7 +20,8 @@ The solver's WGSL kernels, one file a pass (PLAN 19ai-6). Each file exports a ta
 - `seal.ts`: `SEAL_KERNELS`, a standing plate's weight as a sealed bottle's circulation (`sealSource`, `sealFlow`; PLAN 27f-9), relaxed on thinGap's `hsLiftRelax` and its `LIFT_GRID`.
 - `stir.ts`: `STIR_KERNELS`, Turbulence on the thin gap as the closed dish's stir (PLAN 18a-25): `stirSource`, the right-hand side −∇²ψ of `STIR_PSI`'s curl noise (the stream function `forcesB` takes the curl of on the old plate), relaxed on thinGap's `hsLiftRelax` to Φ = 0 at the rim, and `stirFlow`, ∇⊥Φ added to the flow; `npm run rimstir`.
 - `ouzo.ts`: `OUZO_KERNELS`, the ouzo effect (PLAN 48s): `ouzoCloud`, which moves a cell's anise oil between dissolved and droplets by the measured binodal (`OUZO_BINODAL`, `../../../lib/ouzo.ts`) and empties the solvent field past the rim, and `ouzoView`, the species with the droplets' scattering added for the plate. The solvent field's four numbers are in its header.
-- `fields.ts`: `packView` for the plate, a field boxed to the logical grid, a field cleared.
+- `fields.ts`: `packView` for the plate (its oil the Meniscus's share when that pass ran, binding 8), `oilMeniscus`, a field boxed to the logical grid, a field cleared.
+- `meniscus.ts`: `OIL_MENISCUS_WGSL(head, w)`, the oil's column share at its wall, a half-round meniscus half the gap wide, mixed with the phase field's outline by the Meniscus dial (PLAN 47b-7; `meniscusShare` is the CPU twin, `WALL_CELLS`, `MENISCUS_REACH`; `npm run foamlight`). Run by `passes.ts`'s `oilMeniscus` before `packView`, only with the dial up and oil on the plate.
 
 ## Contracts
 

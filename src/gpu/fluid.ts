@@ -1628,7 +1628,7 @@ export class WebGPUFluid extends FluidCover {
     });
 
     // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => this.packView(pass));
+    stage('view', (pass) => this.packView(pass, p.meniscus));
 
     shared?.end();
 

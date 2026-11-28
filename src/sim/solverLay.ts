@@ -186,7 +186,7 @@ export function scaleSince(arrays: Float32Array[], before: Float32Array[], k: nu
   `mixWait` (`src/sim/mixWait.ts`, PLAN 27f-9m); this holds the two looks that
   lay onto the solver's own grid (`layDye`, `layOil`).
 */
-export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'foam-cells']);
+export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'foam-cells', 'foam-light']);
 
 type Noise = (x: number, y: number) => number;
 
