@@ -55,6 +55,7 @@
  *   node mcp/youtube-mcp.js setup             which setup step is done, and the fix for the first that is not
  *   node mcp/youtube-mcp.js login             sign in once (opens the browser)
  *   node mcp/youtube-mcp.js login --add analytics   also ask for the read-only analytics scope (44i-2d)
+ *   node mcp/youtube-mcp.js login --add comments    also ask for the comments scope (44i-2e)
  *   node mcp/youtube-mcp.js whoami            which channel the saved sign-in is
  *   node mcp/youtube-mcp.js logout            revoke the sign-in and forget it
  *   node mcp/youtube-mcp.js drain             upload queued jobs whose wait has passed
@@ -73,6 +74,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { ANALYTICS_OFF, ANALYTICS_SCOPE, analyticsFix, channelReport, granted, OPT_IN, parseRange, scopesFor, videoReport } from './youtube/analytics.js';
+import { COMMENT_TOOLS, COMMENTS_OFF, COMMENTS_SCOPE, commentsFix, listComments, replyComment } from './youtube/comments.js';
 import { CAPTION, CAPTION_UNITS, captionRequest, readCaptionFile } from './youtube/captions.js';
 import { checkTitle, composeDescription, composeLocalizations, creditsLine, isoSeconds, parseChapters, validLanguage } from './youtube/describe.js';
 import { filmsIn, titleFromName } from './youtube/folder.js';
@@ -217,7 +219,7 @@ async function accessToken(force = false) {
   process holds), and `state` refuses an answer this window did not ask for.
   `access_type=offline` and `prompt=consent` are what make Google hand over a
   refresh key, every time, so a second login always ends with one.
-  `add` names opt-in scopes (44i-2d: `analytics`); the scopes asked for are the
+  `add` names opt-in scopes (44i-2d `analytics`, 44i-2e `comments`); the scopes asked for are the
   server's own, every opt-in the saved key already has, and those, so signing in
   again never drops one (youtube/analytics.js says why each is asked for apart).
 */
@@ -1098,28 +1100,63 @@ async function analytics(a) {
       throw fix ? new Setup(fix) : e;
     }
   };
-  let id = a.video_id === undefined ? null : String(a.video_id);
   const m = readManifest();
+  const video = await ownVideo(a, m);
+  if (video) return videoReport({ ask, range, detail: Boolean(a.detail), video });
+  return channelReport({ ask, lookup: namesOf(m), range, limit: a.limit });
+}
+
+/* The one video a call names, by video_id or the manifest's key, on this channel; null when it names none.
+   Shared by analytics and comments (44i-2e). */
+async function ownVideo(a, m) {
+  let id = a.video_id === undefined ? null : String(a.video_id);
   if (a.key !== undefined) {
     if (id) throw new Error('Pass video_id or key, not both.');
     const e = m.videos.find((v) => v.key === String(a.key) && v.status !== 'replaced' && v.status !== 'removed');
     if (!e) throw new Error(`No live video with key "${a.key}" in the manifest.`);
     id = e.videoId;
   }
-  if (id) {
-    const [v] = await videos([id]);
-    // videos.list answers for any public video; the reports cover this channel's alone, so a film of another's is refused here, in words (1 more unit).
-    if (!v || v.snippet?.channelId !== (await channel()).id) throw new Error(`No video ${id} on this channel.`);
-    const key = m.videos.find((e) => e.videoId === id)?.key;
-    return videoReport({ ask, range, detail: Boolean(a.detail), video: { id, key, title: v.snippet?.title ?? '', durationSec: isoSeconds(v.contentDetails?.duration) } });
-  }
-  const lookup = async (ids) => {
-    const names = new Map(m.videos.filter((e) => ids.includes(e.videoId)).map((e) => [e.videoId, { key: e.key, title: e.title }]));
-    const rest = ids.filter((x) => !names.get(x)?.title);
-    for (let i = 0; i < rest.length; i += 50) for (const v of await videos(rest.slice(i, i + 50))) names.set(v.id, { ...names.get(v.id), title: v.snippet?.title ?? '' });
-    return names;
+  if (!id) return null;
+  const [v] = await videos([id]);
+  // videos.list answers for any public video; the reports cover this channel's alone, so a film of another's is refused here, in words (1 more unit).
+  if (!v || v.snippet?.channelId !== (await channel()).id) throw new Error(`No video ${id} on this channel.`);
+  const key = m.videos.find((e) => e.videoId === id)?.key;
+  return { id, key, title: v.snippet?.title ?? '', durationSec: isoSeconds(v.contentDetails?.duration) };
+}
+
+/* Names for a list of video ids: the manifest's key and title, YouTube's title (50 at a time) for the rest. */
+const namesOf = (m) => async (ids) => {
+  const names = new Map(m.videos.filter((e) => ids.includes(e.videoId)).map((e) => [e.videoId, { key: e.key, title: e.title }]));
+  const rest = ids.filter((x) => !names.get(x)?.title);
+  for (let i = 0; i < rest.length; i += 50) for (const v of await videos(rest.slice(i, i + 50))) names.set(v.id, { ...names.get(v.id), title: v.snippet?.title ?? '' });
+  return names;
+};
+
+// ── Comments (44i-2e) ──────────────────────────────────────────────────
+
+/* Asked for only after `login --add comments`, refused before any request when the saved key lacks it
+   (youtube/comments.js says why, and what a reply is checked for before it is sent). */
+function commentsApi() {
+  const run = 'node mcp/youtube-mcp.js';
+  if (granted(loadToken(), COMMENTS_SCOPE) === false) throw new Setup(COMMENTS_OFF(run));
+  const words = (e) => { const fix = commentsFix(e, run); return fix ? new Setup(fix) : e; };
+  return {
+    ask: async (path, query) => { try { return (await api('GET', path, { query })).j; } catch (e) { throw words(e); } },
+    send: async (path, body) => { try { return (await api('POST', path, { query: { part: 'snippet' }, body })).j; } catch (e) { throw words(e); } },
   };
-  return channelReport({ ask, lookup, range, limit: a.limit });
+}
+
+async function comments(a) {
+  const { ask } = commentsApi();
+  const m = readManifest();
+  const video = await ownVideo(a, m);
+  const channelId = (await channel()).id;
+  return listComments({ ask, names: namesOf(m), channelId, video, held: Boolean(a.held), unanswered: Boolean(a.unanswered), order: a.order ?? 'time', limit: a.limit });
+}
+
+async function reply(a) {
+  const { ask, send } = commentsApi();
+  return replyComment({ ask, send, channelId: (await channel()).id, threadId: a.thread_id, text: a.text, again: Boolean(a.again) });
 }
 
 const GUIDE = `You manage the owner's YouTube channel. Nothing here needs the light show running.
@@ -1139,6 +1176,7 @@ const GUIDE = `You manage the owner's YouTube channel. Nothing here needs the li
 - Use manifest (with sync: true to pull all pages from the channel, 1 quota unit a page, including views and likes) and mark_video to track which videos are ok, need rerecord, are queued, replaced or removed.
 - YouTube processes a video for a few minutes after the upload; its upload_status in list_videos says when it is "processed".
 - analytics: watch time, average view, retention (who is still watching at each tenth of the film and the steepest drop) and traffic sources for one video (video_id or key, plus the search terms that found it), or the channel's videos by watch time. Dates are YouTube's, in Pacific time, the last 28 days by default; numbers arrive a day or three late. It needs the owner to have run login --add analytics once; if it says so, pass that on, do not retry.
+- comments: the comments on one video (video_id or key) or the whole channel, newest first; unanswered: true keeps the threads nobody on the channel has replied to, held: true the ones YouTube holds for review. reply_comment posts in public under the channel's name and cannot be taken back here: show the owner the comment and your words first, and reply only when the owner said so in this conversation (50 quota units each). Both need the owner to have run login --add comments once; if a tool says so, pass that on.
 - Deleting is not here on purpose: tell the owner to delete in YouTube Studio.
 - Quota: 100 uploads a day; an update, thumbnail or playlist change costs 50 of 10,000 a day (release_plan costs 50 per live video updated, 0 per queued job — state the cost first); reading (and each manifest sync page or playlist scan) costs 1.`;
 
@@ -1170,6 +1208,7 @@ const uploadProps = {
   captions: { type: 'array', description: 'Caption files to add once it is up (400 quota units each): a path, or { file, language, name, draft }. language defaults to the upload\'s.', items: { anyOf: [str, { type: 'object', required: ['file'], properties: { file: str, language: str, name: str, draft: { type: 'boolean' } } }] } },
 };
 const TOOLS = [
+  ...COMMENT_TOOLS,
   {
     name: 'analytics',
     description: "How videos are watched (YouTube Analytics, after login --add analytics): for one video (video_id or the manifest's key) its views, watch minutes, average view, share watched, retention at each tenth of the film with the steepest drop, traffic sources and the search terms that found it; with no video, the channel's totals, its videos by watch time and its traffic sources. Dates in Pacific time, as YouTube counts them: the last 28 days unless days or start/end say otherwise. Read-only; costs 1 Data API unit for a named video's title and length.",
@@ -1284,6 +1323,8 @@ const fail = (m) => ({ content: [{ type: 'text', text: m }], isError: true });
 async function call(name, a = {}, onProgress = null) {
   switch (name) {
     case 'analytics': return text(await analytics(a));
+    case 'comments': return text(await comments(a));
+    case 'reply_comment': return text(await reply(a));
     case 'channel': { const { uploads, ...c } = await channel(); return text(c); }
     case 'list_videos': return text(await listVideos(Number(a.limit ?? 10)));
     case 'upload_video': return text(await uploadVideo(a, onProgress));
@@ -1373,7 +1414,7 @@ if (command === 'setup') {
 } else if (command === 'login' || command === 'logout' || command === 'whoami' || command === 'drain' || command === 'install-agent' || command === 'uninstall-agent' || command === 'manifest') {
   try {
     if (command === 'login') {
-      // `login --add analytics` (44i-2d): an opt-in scope on top of what the saved sign-in has.
+      // `login --add analytics` (44i-2d), `--add comments` (44i-2e): opt-in scopes on top of what the saved sign-in has.
       const args = process.argv.slice(3);
       const add = [];
       for (let i = 0; i < args.length; i++) {
