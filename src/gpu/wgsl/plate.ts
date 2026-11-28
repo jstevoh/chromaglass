@@ -28,9 +28,10 @@ import { filmTableWgsl } from '../../lib/filmTable';
 import { FERRO_DROP_WGSL } from './ferroDrop';
 import { PH_WGSL } from '../../lib/phIndicator';
 import { LAMP_FIELD_WGSL, STAGE_METRES } from './lampField';
+import { RING_LIGHT_WGSL } from './ringLight';
 import { DROP_LENS_WGSL } from './dropLens';
 import { EDGE_LIGHT_WGSL, TRANSMIT_WGSL } from './plateTransmit';
-import { INTERFACE_WGSL } from './plateInterface';
+import { INTERFACE_WGSL, OIL_DECODE_WGSL } from './plateInterface';
 import { CLOSEUP_DEPTH_WGSL } from './closeupDepth';
 import { BUBBLE_FILM_WGSL } from './bubbleFilm';
 import { VIEW_OPTICS } from './platePolar';
@@ -470,6 +471,7 @@ fn thinFilmColour(t: f32) -> vec3f {
 // orange, magenta, and paler orders after, washing out to grey.
 ${filmTableWgsl()}
 ${LAMP_FIELD_WGSL}
+${RING_LIGHT_WGSL}
 ${EDGE_LIGHT_WGSL}
 ${CLOSEUP_DEPTH_WGSL}
 ${BUBBLE_FILM_WGSL}
@@ -1304,14 +1306,10 @@ fn deriveTexel(in: VsOut) -> vec4f {
  * the helpers, then the pass's own main.
  */
 export function plateWgsl(main: string, bindings = DISPLAY_BINDINGS): string {
-  // `PARTICLE_FOLD` only where the bindings carry the splat: a slice that
-  // binds its own shorter list has no `parts0` for it to read. It goes after
-  // MACRO because WGSL wants a function declared before it is called and
-  // `decodeFluidDof`, which it falls back to, is declared in there.
+  const oil = bindings === DISPLAY_BINDINGS ? OIL_DECODE_WGSL : '';
   const particles = bindings === DISPLAY_BINDINGS ? FINE_WINDOW_WGSL + PARTICLE_FOLD : '';
-  // The closeup's ferrofluid drop reads the packed flow and the dye, so it comes with the display's own bindings.
   const view = bindings === DISPLAY_BINDINGS ? VIEW + FERRO_DROP_WGSL : '';
-  return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${particles}${view}${FINISH_WGSL}${VERT}${main}`;
+  return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${oil}${particles}${view}${FINISH_WGSL}${VERT}${main}`;
 }
 
 /** The pieces, for the slices still being ported to build on. */
@@ -1454,13 +1452,8 @@ export const DISPLAY_BINDINGS = /* wgsl */ `
 /** The air field (H6): coverage in 0–1, where a bubble has pushed the dye out. */
 @group(0) @binding(15) var air0: texture_2d<f32>;
 @group(0) @binding(16) var air1: texture_2d<f32>;
-/**
- * The front plate's own physics and chemistry, packed (see packView in
- * wgsl/fluid.ts): the ferrofluid, oil, acidity, soap, the BZ reaction,
- * Liesegang's precipitate and the gap, in the one binding the ferrofluid
- * used to have, because this pass is at WebGPU's limit of sixteen.
- */
 @group(0) @binding(17) var view0: texture_2d<u32>;
+@group(0) @binding(21) var<storage, read> oilDyeBuf: array<u32>;
 `;
 
 /** Reading view0, between its texels. Only with the display's own bindings. */
@@ -1731,7 +1724,11 @@ fn foldRaw(raw: vec4f, pt: texture_2d<f32>, uv: vec2f) -> vec4f {
 */
 fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
   let fine = layer == 0 && U.fineWin.z > 0.0;
-  if (U.particles <= 0.001 && !fine) { return decodeFluidDof(t, fuv, blurFluid, useBlur, dof); }
+  let oilN = oilDyeBuf[u32(layer) * 2u + 1u];
+  if (U.particles <= 0.001 && !fine) {
+    if (oilN > 0u) { return decodeFluidBodies(t, fuv, dof, layer, vec4f(0.0)); }
+    return decodeFluidDof(t, fuv, blurFluid, useBlur, dof);
+  }
   var raw: vec4f;
   let r = select(dof * 0.022 / (1.5 * U.camZoom), 0.0, dof < 0.02);
   if (r == 0.0) {
@@ -1742,8 +1739,13 @@ fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFlu
          + tex2(t, fuv + vec2f(r, 0.0)) + tex2(t, fuv - vec2f(r, 0.0))
          + tex2(t, fuv + vec2f(0.0, r)) + tex2(t, fuv - vec2f(0.0, r))) * 0.2;
   }
-  if (fine) { return decodeFluidRaw(fineRaw(raw, pt, fuv, r)); }
-  return decodeFluidRaw(foldRaw(raw, pt, fuv));
+  var folded: vec4f;
+  if (fine) { folded = fineRaw(raw, pt, fuv, r); } else { folded = foldRaw(raw, pt, fuv); }
+  if (oilN > 0u) {
+    let extra = max(folded * folded * DENSITY_SCALE - raw * raw * DENSITY_SCALE, vec4f(0.0));
+    return decodeFluidBodies(t, fuv, dof, layer, extra);
+  }
+  return decodeFluidRaw(folded);
 }
 
 /*
@@ -2555,28 +2557,16 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
           pc += room * fres * body * amt * (0.25 + 0.95 * rays);
           pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
           /*
-            And the top itself, where the slope runs out on a tall dome: a
-            white dot, the brightest thing on each dome in the references.
-            Only on a curved top: the dot is the key's reflection in a cap,
-            a spot as wide as the cap is round, and on the flat top of a
-            mound the magnet gathers (or a pool deeper than full) the slope
-            runs out everywhere, and the whole top drew white. The curvature
-            is the layer's, in l_c: the Laplacian of the four samples the
-            slope was taken from, a plate unit being 1 / LC of l_c. A dome
-            1.5 l_c high and 2.5 across the base is about 0.5.
-
-            Lit from a half of full above the pool, fully by 1.2: the film's
-            domes stand 1.5 to 3.2 times full under the hand's Magnet (the
-            spikes check's pool), and drawn from 1 to 2.5 above it, as for
-            the lab's taller domes, the dot reached a third of its light on
-            the tallest and none on half of them. On the spikes check's
-            picture 8 of its 28 domes had a pixel past 200 within 0.006 of
-            the top.
+            And the top itself: the ring light round the lens reflected in
+            it, a point on a peak and a line along a crest (PLAN 9e-2; why
+            only on a curved top, and from which height: ringLight.ts). The
+            curvature is the layer's, in l_c: the Laplacian of the four
+            samples the slope was taken from.
           */
           let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
                        + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
           let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
-          pc += vec3f(1.0, 0.98, 0.95) * smoothstep(0.35, 0.1, length(lean)) * smoothstep(0.5, 1.2, rise) * smoothstep(0.05, 0.2, curv) * 0.9 * amt;
+          pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
         }
         /*
           In the closeup, the drop as a camera sees it (PLAN §29a,
