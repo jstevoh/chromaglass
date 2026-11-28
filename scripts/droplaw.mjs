@@ -52,19 +52,24 @@
  *      edit, as the other checks' controls are) fail 1, so 1 measures the
  *      cap and not the lab.
  *   3. In a steady shear (a Kolmogorov flow, u = A sin 4πy, laid as a
- *      push every step; γ̇ read off the flow itself beside the drops, at
- *      y = 0.5 where u is zero and the shear largest), three drops on that
- *      line. R 12 and R 16, under the confined critical size, hold a steady
- *      shape (the last reads within 15% of each other), the bigger the more
- *      stretched, within a factor of four of ε = γ̇R³/(6Mσ) (they read
- *      about three and two times it: 47z-2b). R 32, past it (the law's ε
- *      0.7, where the linear answer has no steady shape), keeps stretching:
+ *      body force every step, added to the flow and not topped up to, 3c;
+ *      γ̇ read off the flow itself beside the drops, at y = 0.5 where u is
+ *      zero and the shear largest), three drops on that line. R 12 and
+ *      R 16, under the confined critical size, hold a steady shape (the
+ *      last reads within 15% of each other), the bigger the more
+ *      stretched, between 0.7 and 1.8 times ε = γ̇R³/(6Mσ) (they read 1.49
+ *      and 1.32: 47z-2d says what is left). R 32, past it (the law's ε
+ *      0.85, where the linear answer has no steady shape), keeps stretching:
  *      its length over its breadth up a fifth or more over the run's second
  *      half, past two. The same run with the old cap must fail 3a: there
  *      every drop, R 8 too, kept stretching, since the clip had taken the
  *      1/R³ the shape is held by. Each drop's shape is its second moments
  *      weighted by its oil over a half, so a faint halo is not read as a
  *      stretch or a rounding.
+ *  3c. The push is a body force: under it a plate of oil goes at m of a
+ *      plate of water's speed (within 5%), as Darcy's law has it, and the
+ *      same push topped up to, as a stroke lays its speed, does not (it
+ *      reads the one step's drag-damped share, 0.66; PLAN 47z-2b).
  *   0. The cover glass sits at the rest gap the law's M is written for.
  *   4. The dish makes and loses no oil (its total within 0.1%), and any GPU
  *      validation error fails the run.
@@ -270,8 +275,22 @@ const rateOf = (eps) => {
   return -(n * sxy - sx * sy) / (n * sxx - sx * sx);
 };
 
-// The shear: its push, the steps, and the three drops on the line y = 0.5, x and radius in cells.
-const SHEAR = 0.5, SHEAR_STEPS = 100, SHEAR_EVERY = 10;
+/*
+  The shear: its push, the steps, and the three drops on the line y = 0.5, x
+  and radius in cells. The push is added to the flow (flush's add), a body
+  force, and not laid as a stroke is, topped up to its speed (deltaFold on
+  the thin gap): topped up, every cell was set to the same speed each step,
+  oil and water alike, so the drops went at the one step's drag-damped
+  share of it, 0.66 of the water's, where a force moves the oil at its
+  mobility's share, m = 0.51 (3c), and each step the top-up took back the
+  part of the capillary flow that ran against the push. That, not the
+  current, was most of 47z-2b: R 12 held at 2.08 times the law's ε and R 16
+  at 1.78. Added, the push lands at its terminal speed over the drag, about
+  1.9 times the topped-up one, so A is 0.33 where it was 0.5: γ̇ 3.5
+  against 2.9, the same three regimes, and R 32 past two by step 100 (at
+  A 0.25, γ̇ 2.5, it reached only 1.8).
+*/
+const SHEAR = 0.33, SHEAR_STEPS = 100, SHEAR_EVERY = 10;
 const SHEARED = [{ x: 0.25, R: 12 }, { x: 0.5, R: 32 }, { x: 0.75, R: 16 }];
 async function sheared(opts) {
   const { page, close } = await openLab(opts);
@@ -320,12 +339,58 @@ async function sheared(opts) {
       const reads = [await read()];
       for (let s = 1; s <= SHEAR_STEPS; s++) {
         lab.addVel(push);
-        lab.flush();
+        lab.flush(undefined, { add: true });
         await lab.step(1, T, true);
         if (s % SHEAR_EVERY === 0) reads.push(await read());
       }
       return { reads };
     }, { N, SHEARED, SHEAR, SHEAR_STEPS, SHEAR_EVERY, TENSION });
+    return { ...r, errors };
+  } finally {
+    await close();
+  }
+}
+
+/*
+  3c. The push itself: the same Kolmogorov push on a plate of water and then
+  on a plate of oil (tension off, twelve steps each; the drag keeps 0.47 of
+  water's velocity a step and 0.31 of oil's, so a phase forgets the one
+  before it to under a thousandth, and the last two reads must agree within
+  half a percent), its speed along the row y = 1/8 where it peaks, read in
+  the dish's middle; added, and topped up to as the control.
+*/
+async function pushed() {
+  const { page, close } = await openLab({ tag: 'droplaw-push' });
+  const errors = [];
+  page.on('console', (q) => { if (/gpu error|device lost|validation/i.test(q.text())) errors.push(q.text().slice(0, 200)); });
+  try {
+    const r = await page.evaluate(async ({ N, SHEAR }) => {
+      const T = { thinGap: 1, gapThickness: 0.45, gapSpring: 0, oilTension: 0, oilBodies: 0, diff: 0 };
+      await lab.create(N, N);
+      await lab.step(1, T);
+      const push = new Array(N * N * 4).fill(0);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) push[(i + j * N) * 4] = SHEAR * Math.sin(4 * Math.PI * (j + 0.5) / N);
+      const speed = async () => {
+        const v = await lab.field('vel'), n = Math.round(Math.sqrt(v.length / 4)), j = Math.round(n / 8 - 0.5);
+        let u = 0, k = 0;
+        for (let i = Math.round(0.35 * n); i < Math.round(0.65 * n); i++) { u += v[(i + j * n) * 4]; k++; }
+        return u / k;
+      };
+      const out = {};
+      for (const oil of [0, 1]) {
+        lab.solver().layOil(() => oil);
+        for (const add of [true, false]) {
+          // Twelve steps, read at the last two: settled is the two within half a percent.
+          let last = NaN, was = NaN;
+          for (let s = 0; s < 12; s++) {
+            lab.addVel(push); lab.flush(undefined, { add }); await lab.step(1, T, true);
+            if (s >= 10) { was = last; last = await speed(); }
+          }
+          out[`${oil ? 'oil' : 'water'}${add ? 'Added' : 'Topped'}`] = { speed: last, settled: Math.abs(last / was - 1) < 0.005 };
+        }
+      }
+      return out;
+    }, { N, SHEAR });
     return { ...r, errors };
   } finally {
     await close();
@@ -339,8 +404,9 @@ const shCtl = await sheared({ plugins: [capped], tag: 'droplaw-capped' });
 const st = await still({});
 const stCtl = await still({ plugins: [unspread], tag: 'droplaw-unspread' });
 const stLimp = await still({ tag: 'droplaw-limp' }, 0);
+const pu = await pushed();
 
-check('no GPU pass failed validation (a force that never ran would read as a drop that keeps its shape)', [now, ctl, sh, shCtl, st, stCtl, stLimp].every((r) => r.errors.length === 0), [now, ctl, sh, shCtl, st, stCtl, stLimp].flatMap((r) => r.errors).slice(0, 3).join(' | '));
+check('no GPU pass failed validation (a force that never ran would read as a drop that keeps its shape)', [now, ctl, sh, shCtl, st, stCtl, stLimp, pu].every((r) => r.errors.length === 0), [now, ctl, sh, shCtl, st, stCtl, stLimp, pu].flatMap((r) => r.errors).slice(0, 3).join(' | '));
 const restCells = REST_GAP_METRES / PLATE_METRES * N;
 check('0. the cover glass sits at the rest gap the law is written for (within 2%), so a gap drift cannot move both bars', Math.abs(now.gap / restCells - 1) < 0.02, `${now.gap.toFixed(2)} cells against ${restCells.toFixed(2)}`);
 console.log(`   the gap ${now.gap.toFixed(1)} cells; m = ${m.toFixed(2)}; σ ${sigmaCells.toFixed(1)} cells³ a step (Mσ in the flow's units ${K.toExponential(3)})`);
@@ -389,27 +455,53 @@ for (const d of SHEARED) {
 }
 /*
   Held: the last three reads within 15% of their mean, the bigger drop the
-  more stretched, and within a factor of four of the law's ε. Not within
-  30%: at 512² a sheared R 12 holds at about twice the law's ε and an R 16
-  at 1.7 times (PLAN 47z-2b says what is owed), where at rest the same
-  sizes round at the law's rate. What this holds is the change the cap
-  made, and the control asks it: with the old cap every drop, R 8 too, kept
-  stretching (a one-off run: R 12 0.42 and rising at step 120).
+  more stretched, and between 0.7 and 1.8 times the law's ε. With the push
+  topped up (before 47z-2b) R 12 read 2.08 and R 16 1.78; added, a body
+  force, R 12 reads 1.49 and R 16 1.32 (512², software WebGPU, γ̇ 3.5;
+  1.6 and 1.4 at γ̇ 2.5). Of
+  what is left, the push inside a drop is the law's within 5% (with the
+  tension off it stretches R 12 at 0.72 of the strain, the law 0.675, its
+  diffuse edge a softer drop than a sharp one), the shear at the drop is
+  about 4% over the line's median, and the rest is the pull's own static
+  stiffness (at γ̇ 2.5), 0.65 of the law at R 12 and about 0.75 at R 16, where at rest
+  the same drops round at 0.77 and 0.83: the spread along the edge
+  (capFace.ts) keeps 0.90 and 0.95 of their mode's pull, and a spread
+  filters the steady pull, where the implicit step it stands in for would
+  not (PLAN 47z-2d, with 27f-9s). So the bar is 1.8, under the top-up's
+  2.08, and not yet the 30% at rest. The old cap's control asks it too:
+  there every drop keeps stretching (under the added push, R 12 at 8.0
+  times the law and R 16 at 3.5, each still 16% and 17% over its last three
+  reads).
 */
 const heldOf = (reads, d) => {
   const e = reads.slice(-3).map((r) => r.shapes[d.i].eps), mean = e.reduce((a2, x) => a2 + x, 0) / 3;
   return { mean, spread: (Math.max(...e) - Math.min(...e)) / mean, ratio: mean / epsLaw(d.R) };
 };
-const holds = (reads) => held.length >= 2 && Number.isFinite(gamma) && held.every((d) => { const h = heldOf(reads, d); return h.spread < 0.15 && h.ratio > 0.25 && h.ratio < 4; })
+const holds = (reads) => held.length >= 2 && Number.isFinite(gamma) && held.every((d) => { const h = heldOf(reads, d); return h.spread < 0.15 && h.ratio > 0.7 && h.ratio < 1.8; })
   && held.slice().sort((p, q) => p.R - q.R).every((d, i, all) => i === 0 || heldOf(reads, d).mean > heldOf(reads, all[i - 1]).mean);
 const told = (reads) => held.map((d) => { const h = heldOf(reads, d); return `R ${d.R} ${h.mean.toFixed(3)} against ${epsLaw(d.R).toFixed(3)} (${h.ratio.toFixed(2)}), its last three within ${(100 * h.spread).toFixed(0)}%`; }).join('; ');
-check('3a. in a steady shear a drop under the confined critical size holds a steady shape, the bigger the more stretched, within a factor of four of ε = γ̇R³/(6Mσ)',
+check('3a. in a steady shear a drop under the confined critical size holds a steady shape, the bigger the more stretched, between 0.7 and 1.8 times ε = γ̇R³/(6Mσ)',
   holds(sh.reads), told(sh.reads));
 check('   and with the old cap it does not (so 3a sees the cap)', !holds(shCtl.reads), told(shCtl.reads));
 const mid = sh.reads[Math.round(sh.reads.length / 2)], end = sh.reads[sh.reads.length - 1];
 check('3b. and a drop past it keeps stretching: its length over its breadth up a fifth or more over the run\'s second half, and past two',
   past.length >= 1 && past.every((d) => end.shapes[d.i].aspect > 1.2 * mid.shapes[d.i].aspect && end.shapes[d.i].aspect > 2),
   past.map((d) => `R ${d.R} (the law's ε ${epsLaw(d.R).toFixed(2)}) ${mid.shapes[d.i].aspect.toFixed(2)} → ${end.shapes[d.i].aspect.toFixed(2)}`).join('; '));
+/*
+  3c. Within 5% of m: added, the plate of oil goes at 0.510 of the water's
+  (0.1501 against 0.2947 at the push's peak), the drag's ratio, where
+  topped up it went at 0.662 (0.1032 against 0.1558), the ratio of the
+  one step's damping 1/(1 + kΔt) in the two liquids, which is what the
+  shear's drops rode before 47z-2b.
+*/
+// Each phase settled, and the water moving at more than half the push (added it lands at about 0.9 of it): a fold that never ran reads as nothing, not as a ratio.
+const pushOk = ['waterAdded', 'oilAdded', 'waterTopped', 'oilTopped'].every((k) => pu[k].settled && pu[k].speed > 0) && pu.waterAdded.speed > 0.5 * SHEAR;
+const added = pu.oilAdded.speed / pu.waterAdded.speed, topped = pu.oilTopped.speed / pu.waterTopped.speed;
+const pushTold = (a, b, r) => `${r.toFixed(3)} against m = ${m.toFixed(3)} (water ${a.speed.toFixed(4)}, oil ${b.speed.toFixed(4)}${a.settled && b.settled ? '' : ', not settled'})`;
+check('3c. the shear\'s push is a body force: under it a plate of oil goes at m of a plate of water\'s speed, within 5%',
+  pushOk && Math.abs(added / m - 1) < 0.05, pushTold(pu.waterAdded, pu.oilAdded, added));
+check('   and topped up to, as a stroke lays its speed, it is not (so 3c sees the push\'s kind)', pushOk && Math.abs(topped / m - 1) >= 0.05,
+  pushTold(pu.waterTopped, pu.oilTopped, topped));
 const drift = Math.max(Math.abs(now.reads[now.reads.length - 1].total / now.reads[0].total - 1), Math.abs(end.total / sh.reads[0].total - 1));
 // (The old cap's runs are controls only; their oil is theirs.)
 check('4. the dish makes and loses no oil (its total within 0.1%)', drift < 0.001, `at rest ${now.reads[0].total.toFixed(1)} → ${now.reads[now.reads.length - 1].total.toFixed(1)}, sheared ${sh.reads[0].total.toFixed(1)} → ${end.total.toFixed(1)} cells' worth`);

@@ -4025,6 +4025,9 @@
         "PLAN 38e-2b: round drops left forty steps sit still (fastest flow under",
         "0.02 and not growing, halo under 800 cells) with the pull laid at the",
         "faces; with the spread along the edge taken out they read 1.3 and 3,813.",
+        "PLAN 47z-2b: the shear is laid as a body force (added, not topped up to as",
+        "a stroke is): a plate of oil under it goes at m = 0.51 of water's speed",
+        "(topped up it went at 0.66), and held drops read 0.7-1.8 times the law's ε.",
         "About forty minutes on software WebGPU, seconds on Metal."
       ]
     },
