@@ -620,7 +620,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 48 | Ideas: more compelling visuals from real phenomena (brainstormed 2026-11-21; second pass 2026-11-27, 48s–48z) | [`48-ideas-visuals.md`](docs/plan/48-ideas-visuals.md) |  | 23 |
 | 49 | Usability against Nielsen's ten heuristics: undo, fit, one name for one thing (asked 2026-11-26) | [`49-usability-review.md`](docs/plan/49-usability-review.md) | 49a–49l (~~49a~~ **shipped (#964)**, 49c **shipped (#963)**, 49g **shipped (#970)**, 49k **shipped (#982)**) | 24 |
 | 51 | Projectors that blend on the wall, and focus that moves (asked 2026-11-27) | [`51-layers-and-focus.md`](docs/plan/51-layers-and-focus.md) | 51a on two plates, 51b, 51c, 51c-2 and 51c-7 shipped; 51a-2 to 51a-6, 51b-2, 51b-3, 51c-3 to 51c-6, 51d–51h proposed; 51c-8 decided (the held lamp is the operator’s) | 15 |
-| | QA list: what the owner found playing it | [`qa.md`](docs/plan/qa.md) | QA-33b-2 **shipped (#1040)** | 3 |
+| | QA list: what the owner found playing it | [`qa.md`](docs/plan/qa.md) | ~~QA-33b-1~~ (Lens gating & Tank help) **shipped (this PR)**; QA-33b-2 **shipped (#1040)** | 3 |
 
 ## Not doing
 
