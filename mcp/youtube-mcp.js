@@ -57,6 +57,8 @@
  *   node mcp/youtube-mcp.js login --add analytics   also ask for the read-only analytics scope (44i-2d)
  *   node mcp/youtube-mcp.js login --add comments    also ask for the comments scope (44i-2e)
  *   node mcp/youtube-mcp.js whoami            which channel the saved sign-in is
+ *   pbpaste | node mcp/youtube-mcp.js vimeo-login   keep a Vimeo token read from standard input (44i-2g)
+ *   node mcp/youtube-mcp.js vimeo-logout      revoke the Vimeo token and forget it
  *   node mcp/youtube-mcp.js logout            revoke the sign-in and forget it
  *   node mcp/youtube-mcp.js drain             upload queued jobs whose wait has passed
  *   node mcp/youtube-mcp.js install-agent     install the hourly drain (LaunchAgent, systemd timer or Task Scheduler)
@@ -82,6 +84,7 @@ import { notifyCommand, schedulePlan } from './youtube/platform.js';
 import { bindManifest, formatManifestTable, jobPlaylists, MANIFEST_STATUS, markVideo, readManifest, readManifestStrict, recordPlaylistInManifest, recordUploadedManifest, syncManifest, writeManifest } from './youtube/manifest.js';
 import { bindRelease, releasePlan } from './youtube/release.js';
 import { configDir, env, readSettings } from './youtube/settings.js';
+import { makeVimeo } from './youtube/vimeo.js';
 import { formatSetup, runSetup } from './youtube/setup.js';
 import { probeVideo } from './youtube/probe.js';
 import { checkShort, shortsNote, tagShort } from './youtube/shorts.js';
@@ -590,6 +593,9 @@ function jobView(job) {
 }
 
 const MIME = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' };
+/* Vimeo (44i-2g, youtube/vimeo.js): its own token and folder beside this one, the same file guard. */
+let V;
+try { V = makeVimeo({ youtubeDir: DIR, run: 'node mcp/youtube-mcp.js', uploadable, kinds: MIME, log }); } catch (e) { log(e.message); process.exit(2); }
 
 /** Where Google has the upload: a byte count, or the finished video. */
 async function askOffset(job, retried = false) {
@@ -1206,7 +1212,7 @@ async function call(name, a = {}, onProgress = null) {
       return text(formatManifestTable(m.videos, a.status));
     }
     case 'mark_video': return text(markVideo(a));
-    default: return fail(`No such tool: ${name}`);
+    default: return name?.startsWith('vimeo_') ? text(await V.call(name, a, onProgress)) : fail(`No such tool: ${name}`);
   }
 }
 
@@ -1247,11 +1253,20 @@ const command = process.argv[2];
 if (command === 'setup') {
   const r = await runSetup({
     dir: DIR, secretFile: SECRET_FILE, tokenFile: TOKEN_FILE, script: realpathSync(fileURLToPath(import.meta.url)), platform: PLATFORM, settings: SETTINGS,
-    client, loadToken, accessToken, channel,
+    client, loadToken, accessToken, channel, vimeo: () => V.setupLine(),
     agentFiles: () => { try { return agentPlan().files.map((f) => f.path); } catch { return null; } },
   });
   process.stdout.write(`${formatSetup(r)}\n`);
   process.exit(r.ok ? 0 : 1);
+} else if (command === 'vimeo-login' || command === 'vimeo-logout') {
+  /* The token only from standard input (youtube/vimeo.js says why): typed at a prompt it would sit in the
+     terminal's scrollback, and as an argument in the shell's history and the process list. */
+  try {
+    if (command === 'vimeo-logout') log(await V.logout());
+    else if (process.stdin.isTTY) throw new Error('Pipe the token in: press Vimeo\'s copy button, then run: pbpaste | node mcp/youtube-mcp.js vimeo-login');
+    else { const b = []; for await (const c of process.stdin) b.push(c); log(await V.login(Buffer.concat(b).toString('utf8'))); }
+    process.exit(0);
+  } catch (e) { log(`failed: ${e?.message ?? e}`); process.exit(1); }
 } else if (command === 'login' || command === 'logout' || command === 'whoami' || command === 'drain' || command === 'install-agent' || command === 'uninstall-agent' || command === 'manifest') {
   try {
     if (command === 'login') {
@@ -1292,6 +1307,6 @@ if (command === 'setup') {
   });
   /* The client gone: an upload in flight finishes first (it is saved as it
      goes either way, so a kill loses nothing but the time to resume). */
-  lines.on('close', async () => { await Promise.allSettled([...running.values()]); process.exit(0); });
+  lines.on('close', async () => { await Promise.allSettled([...running.values(), ...V.running()]); process.exit(0); });
   log(`ready; keys in ${DIR}`);
 }

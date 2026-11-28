@@ -86,7 +86,12 @@ Mac app, and not named on any page a visitor or customer reads.
   and when the channel already said the same words unless `again`; 50 units), `manifest` (reads `~/.chromaglass/youtube/manifest.json` and optionally syncs all
   upload pages including `views` and `likes` from `videos.list` `statistics`, keeping
   local fields), `mark_video` (sets local manifest fields on one video or a list of
-  `video_ids`). No delete. Command-line modes: `login` (`--add analytics` for the analytics scope, `--add comments` for the comments scope), `whoami`, `logout`, `drain`
+  `video_ids`), and Vimeo (44i-2g, `youtube/vimeo.js`, after `vimeo-login`): `vimeo_account`, `vimeo_upload`
+  (tus, resumable, ONLY ME unless asked, `showcase_id`), `vimeo_status`, `vimeo_update`, `vimeo_showcases`,
+  `vimeo_create_showcase` (only-me unless asked) and `vimeo_add_to_showcase`. No delete. Command-line modes: `login` (`--add analytics` for the analytics scope, `--add comments` for the comments scope), `whoami`, `logout`, `vimeo-login`
+  (a Vimeo personal access token read from standard input alone, `pbpaste | node mcp/youtube-mcp.js vimeo-login`,
+  checked with Vimeo before it is kept in the `vimeo` folder beside the YouTube one, 0600, never printed),
+  `vimeo-logout` (revokes it), `drain`
   (uploads queued jobs whose `notBefore` has passed, one at a time, using
   `busyElsewhere` so two drains never push the same job, and shows a notification
   (osascript, notify-send or a PowerShell balloon) after each finished or failed job unless
@@ -151,7 +156,10 @@ Mac app, and not named on any page a visitor or customer reads.
   `listComments`, `replyComment`, `COMMENT_TOOLS`: given the server's `ask` and `send`), and,
   moved out unchanged by 44i-2g-0 (the server was 93.9 KB of 100), `tools.js` (`GUIDE`, the
   server's instructions; `TOOLS`, its tool list, `COMMENT_TOOLS` among them; `PRIVACY` and
-  `FOLDER_SHARED`, which the server imports back for its own checks). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
+  `FOLDER_SHARED`, which the server imports back for its own checks), and 44i-2g's `vimeo.js` (`VIMEO_PRIVACY`,
+  `SHOWCASE_PRIVACY`, `VIMEO_SCOPES`, `vimeoDir`, `vimeoBase`, `videoId`, `showcaseId`, `makeVimeo`, `VIMEO_TOOLS`:
+  the whole of Vimeo, given the server's file guard and file kinds, with its own token, jobs and folder;
+  `VIMEO_TOOLS` joins `TOOLS` in `tools.js`). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
   Google calls once at start (`bindManifest`, `bindRelease`), so their lines stay the
   server's own. They import only Node's modules and each other.
 - `youtube-mcp.js` imports nothing from the repo but `youtube/` (the two move to a

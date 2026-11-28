@@ -232,6 +232,24 @@ written first. Line numbers are as read on main at d07ac31.
   and the owner, seeing it (2026-11-13): "The reference images have much thinner and more
   complex fingers." Both looks ship at Labyrinth 1 (N 14, period 0.042, Ferro Paint over
   √3 by Maze Detail 0.5) with their magnets as before: no wider than on main.
+- ~~**38e-2b**~~ The force at the pressure solve's faces, and no cap on a wide body:
+  shipped 2026-11-28 (`npm run droplaw`, `wgsl/fluid/capFace.ts`). On the open thin gap a
+  wide body's σκ is laid at each face of the thin solve, ½(σκ_a+σκ_b)(c̃_b−c̃_a) − ΔΦ through
+  the face's harmonic mobility, as the pressure's gradient is (Francois 2006): with κ held
+  at one number a round drop's current read 2e-5. κ is carried to the edge's middle
+  (1/(R+d) back to 1/R) and averaged by |∇c̃|². What was left was not a current but the
+  explicit step overshooting the edge's short waves (λ = Mσk³ past 2/Δt for every wave
+  under about sixteen cells; halving the step changed nothing), so κ is spread along the
+  edge by the narrowest Gaussian that holds every wave's λΔt under 1.5 (`capSpreadFor`,
+  about 2.7 cells in the lab), the implicit step's answer drawn locally. OIL_WIDE_CELLS is
+  gone. Round drops R 8/16/32 after forty steps: the fastest flow 0.47 → 0.002 round R 32
+  and 0.01 at worst (R 8, three gaps across, whose band's tails partly read as a thread's),
+  the edge's cells 352 → 291, the halo 1,697 → 597 (541 with κ held at one number). Each edge is
+  told wide or thread from a gap in from its middle, not from the cell, so one band reads
+  one kind (from the cell, R 8 read 0.06). Ovals at rest: 0.77, 0.83 and 0.86 of the law at R 10, 20 and 40 (38e-2: 0.93, 0.79, 0.60), as R^−2.93;
+  `droplaw`'s bar tightens to 0.7–1.3 (0.6 at R 10) and gains check 5 (round drops sit
+  still, with the spread taken out and no tension as its controls). `pinch` 6/6, beads 4.41
+  widths (law 4.7).
 
 ## Smaller, each worth doing when its area is open
 
