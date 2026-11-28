@@ -2879,16 +2879,14 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
       }
       let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       /*
-        On a lamp ground with Two Projectors (PLAN 18b-10, 51a) the plates are
-        two projectors, each through its own plate from its own lamp, added in
-        linear light (projectors.ts). Outside the back plate's disc its filter
-        is 1 (PLAN 18e), so the second projector still lights the screen there.
-        For other looks, they are stacked dishes on one lamp: a second filter in the
-        light's path. A mixer row's own blend, above, still lays it as it did: PLAN 18b-5.
-        The grain is pigment, T^grain, as on the front plate (PLAN 38h-4): this
-        read grainedDepth's share of the opacity, 1 in a body near opaque, so the
-        back plate's pools lost their grain on the lamp. The raw grain is carried
-        in a var, so grainedDepth keeps its one use (Metal folded it otherwise).
+        On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
+        each through its own plate from its own lamp, added in linear light
+        (projectors.ts); outside the back plate's disc its filter is 1 (18e), so
+        B still lights the screen there. Otherwise stacked dishes on one lamp: a
+        second filter in the beam, and under the ring a deeper layer whose bent
+        light adds (backRingLight, 47b-11). A mixer row's blend, above: 18b-5.
+        The grain is pigment, T^grain, as on the front (38h-4); the raw grain
+        rides a var so grainedDepth keeps its one use (Metal folded it).
       */
       if (U.lampGround > 0.001) {
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
@@ -2896,6 +2894,9 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
           lit1 = wallAdd(outColor, wallB);
+        } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
+          wallB = backRingLight(near1, normal1) * filt1;
+          lit1 = wallAdd(lit1, wallB);
         }
         outColor = mix(painted1, lit1, U.lampGround);
       } else {

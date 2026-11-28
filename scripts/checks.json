@@ -2049,6 +2049,20 @@
       ]
     },
     {
+      "name": "The back foam a layer down",
+      "shard": "lab9",
+      "run": "npm run backfoam",
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
+        "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
+        "Field, its bent light added to the front's and blurred by the projector lens's own law at",
+        "its depth; nothing else moves to the byte against a control; the back glows through a",
+        "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
+        "Focus A racked Down by the depth swaps the sharp layer."
+      ]
+    },
+    {
       "name": "Polarised light",
       "shard": "lab9",
       "run": "npm run polar",

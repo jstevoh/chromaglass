@@ -3275,3 +3275,13 @@ picture is on the thread's page; only the Mac shows it moving.
    flicker or crawl as the domes breathe, or a dark dot in the middle of every peak
    (the lens's reflection is real but should be under a pixel at Macro Zoom 1).
 
+## 158. The back foam a layer down (PLAN 47b-11)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`, the
+project's shared files): through each black cell of the sharp foam, the next foam down as a
+softer net of glowing borders, its cells not the front's. Foam Light on the Mac with a band,
+before (main) and after: the after should read as two depths, the front's borders crisp and the
+back's soft but still a foam (Back Depth 0.6, 45 mm). Then Back Depth up and down on the desk,
+and Focus A racked Down to about 45 mm: the back comes sharp as the front goes soft. Bad: the
+back the front's cells again (the back lay missed), a back so soft it is a haze, a back
+brighter than the front, a seam where the back plate's disc ends.
