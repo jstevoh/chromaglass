@@ -43,7 +43,7 @@
  * in the flow's units, as the solver lays it.
  *
  *   1. At rest, three ovals (ε 0.15) of radius 10, 20 and 40 cells, far
- *      apart: each one's oval part decays at 0.6 (R 10) or 0.7 to 1.3 of the law's λ, and
+ *      apart: each one's oval part decays at 0.7 to 1.3 of the law's λ, and
  *      the rates fall as R⁻³ (their slope from R 10 to R 40 within 0.5 of
  *      3, not one size right by luck). With the old cap, R 10 at 0.01 of
  *      the law and a slope of about 0.8.
@@ -414,7 +414,7 @@ const ratios = (r) => RADII.map((R, i) => rateOf(r.reads.map((x) => x.shapes[i])
 const a = ratios(now), b = ratios(ctl);
 RADII.forEach((R, i) => console.log(`   R ${R} cells: the law ${lawRest(R).toFixed(4)} a step; now ${a[i].toFixed(2)} of it, with the old cap ${b[i].toFixed(2)}`));
 /*
-  The bar, 0.7 to 1.3 of the law, 0.6 at R 10. With the pull at the cells,
+  The bar, 0.7 to 1.3 of the law at every size. With the pull at the cells,
   clipped six times looser on wide bodies (PLAN 38e-2), it read 0.93, 0.79
   and 0.60 for R 10, 20 and 40 (512², the gap 5.1 cells): the biggest
   drop's rounding slowed as it went, under the diffuse edge's spurious
@@ -423,13 +423,15 @@ RADII.forEach((R, i) => console.log(`   R ${R} cells: the law ${lawRest(R).toFix
   30% 38e-2 promised, but for R 10: the spread along the edge that holds the
   explicit step (capFace.ts) keeps 0.87 of an R 10 oval's pull by design,
   so its shortfall is that and not noise (it read 0.71 while an R 10's
-  band's tails still read as a thread's), and Metal has not read it yet.
-  In a shear the small drops still hold at about twice the law's ε (3a,
-  47z-2b). The old cap read 0.01 at R 10 and 0.18 at R 40, so the bar is
+  band's tails still read as a thread's), and its bar was 0.6 until Metal
+  read it: 0.77, 0.83 and 0.85 there (PR #1098, the Mac under the film
+  lock), the same as software WebGPU, so R 10's bar is the others' 0.7. In
+  a shear the small drops hold at 1.5 and 1.3 times the law's ε since
+  47z-2b (3a). The old cap read 0.01 at R 10 and 0.18 at R 40, so the bar is
   far from the fault it guards at every size.
 */
-const LO = [0.6, 0.7, 0.7], HI = 1.3;
-check('1. at rest an oval drop rounds at the Hele-Shaw rate λ = (2m/(1+m))·3Mσ/R³, between 0.7 (R 10: 0.6) and 1.3 of it, at radius 10, 20 and 40 cells',
+const LO = [0.7, 0.7, 0.7], HI = 1.3;
+check('1. at rest an oval drop rounds at the Hele-Shaw rate λ = (2m/(1+m))·3Mσ/R³, between 0.7 and 1.3 of it, at radius 10, 20 and 40 cells',
   a.every((x, i) => x >= LO[i] && x <= HI), a.map((x, i) => `R ${RADII[i]} ${x.toFixed(2)}`).join(', '));
 /*
   And as R⁻³: the rates' slope against R on a log scale, from R 10 to R 40,

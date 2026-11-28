@@ -638,7 +638,10 @@ The physics, in the order to build (each its own thread and PR):
     and each step the top-up took back the capillary flow that ran against the push. Laid
     as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
     app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
-    drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Before, as written: (R 12: 2.1, R 16: 1.7 at
+    drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+    too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+    decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+    asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
     γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
     over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
     the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
