@@ -89,6 +89,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'clock-glass':        [10, 3, 17, 9, 21, 16], // purple water; red, amber, cobalt, coral and teal oil (the seed lays the first as the water; 28i-7: a second family)
   'splodascope':        [9, 0, 6, 3, 2],        // thinner cobalt water (47z-1e, SPLOD_WASH = 0.18); yellow, green, red and hot pink oil
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
+  'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
@@ -194,6 +195,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'clock-glass':        ['drop'],                 // drops that find the middle of the dome on their own
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
+  'foam-light':         ['drop'],
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
@@ -298,6 +300,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'splodascope':        ['oil', 'oil', 'water'],
   // More oil presses a new cell in among the others; the water wets the films.
   'foam-cells':         ['oil', 'water'],
+  'foam-light':         ['oil', 'water'],
   // Sea water: the glow's threshold is a shear rate at its viscosity (PLAN 48c-2).
   'night-sea':          ['water', 'water'],
   // A third of the drops are Ouzo, which bloom white in the water; a third Alcohol, which thins a

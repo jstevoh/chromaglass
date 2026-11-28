@@ -215,6 +215,16 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ filmHold: v })}
           settingKey="filmHold"
         />
+        {/* Each drop's edge the half-round wall it is in the gap (PLAN 47b-7): a foam's borders become two curved lenses with a clear core. */}
+        <Slider
+          label="Meniscus"
+          value={settings.meniscus ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ meniscus: v })}
+          settingKey="meniscus"
+        />
         {/* How heavy the oil is against the water (PLAN 27f-9c): it acts on a standing plate (Gravity), where a heavy oil is a lava lamp's wax. */}
         <Slider
           label="Oil Weight"

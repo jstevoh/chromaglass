@@ -181,6 +181,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'glitter', type: 'f32', note: 'how much of SPECK_MAX glitter is suspended in the liquid, 0 none' },
   { name: 'lensStop', type: 'f32', note: "the lens's f-number: the specks' defocus discs shrink and their diffraction spikes grow as it rises" },
   { name: 'darkField', type: 'f32', note: 'how much of the lamp is moved from the bulb to the ring outside the pupil: 0 bright field (every look until 47b), 1 dark field' },
+  { name: 'meniscus', type: 'f32', note: "a drop's edge drawn as the half-round wall it is in the gap (wgsl/fluid/meniscus.ts, PLAN 47b-7): above 0 the derive pass reads the view's oil between texels (plateView.ts)" },
   { name: 'sideLight', type: 'f32', note: "the side lamp's radiance against the lamp ground's white, 0 off" },
   /* Polarised light (lib/polar.ts, wgsl/platePolar.ts; PLAN 31p-1). At polariser 0 the display takes a branch and is as it was. */
   { name: 'polariser', type: 'f32', note: 'how far the polarising sheets are in the beam, 0 out, 1 in' },

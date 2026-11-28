@@ -3249,6 +3249,19 @@ about the setting, 0.75 + the music, and the period follows its 4 s mean). Then 
 Labyrinth down on Ferro Paint: past about 0.6 the stripes should widen fast, and under about
 0.47 the pools stay pools. The thin, branched fingers of the photos are still open (38d-1b).
 
+## 156. Foam Light, the Meniscus, and Foam Cells through a band (PLAN 47b-6, 47b-7, 47z-9)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`, the
+project's shared files). Foam Light: black cells, every border two curved glass walls lit
+across their width, azure on the flanks and rose where the walls steepen, a clear core
+between. Bad: hairlines, a staircase round the cells, a border lit in one flat colour. Then
+Foam Cells and Foam Light with a band for a minute: the cells should stay cells (the house
+pours and presses are silent on both; the kick and the mids only firm the glass and the
+films). Bad: two
+cells running into one on the beat, or polygons gone by 20 s as on 2026-11-13. Then the
+Meniscus dial on Lava Pop under Dark Field: each drop's rim a soft lens, never a jagged line.
+Still open: satellite specks (47b-8) and the defocused second foam (47b-11).
+
 ## 157. The ferrofluid's domes under a ring light (PLAN 9e-2)
 
 Each dome's white top light was an overhead light the size of the sky, and on the real

@@ -104,6 +104,8 @@ export interface GpuStepParams {
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
+  /** Meniscus: a drop's edge drawn as the half-round wall it is in the gap, half the gap wide, 0 the field's outline (PLAN 47b-7, wgsl/fluid/meniscus.ts). */
+  meniscus?: number;
   /** The ferrofluid's labyrinth under a strong field (Ohta–Kawasaki). */
   ferroLabyrinth?: number;
   /** How fine the maze is: 0 keeps MAZE_PERIOD, 1 is a third of it (the grid still sets a floor of twelve cells). */
@@ -115,6 +117,9 @@ export interface GpuStepParams {
    * film run not at all; up, a film that thick (a share of FILM_MAX of the gap)
    * laid over the plate, which tears into lace by its own physics. Moved while
    * a film is on, the film is raised or lowered everywhere by the difference.
+   * The front plate only (FluidSimulation passes 0 behind): the display reads
+   * the film from the front plate's packed view alone, so a film on the back
+   * plate would be computed and never seen (PLAN 20b-5).
    */
   clearFilm?: number;
   /** The dish's dust under the clear film: 1 in a show; 0 a clean dish, for a check. */

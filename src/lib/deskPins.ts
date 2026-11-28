@@ -210,6 +210,7 @@ const SECTION_OF: Record<string, string> = {
   phaseDisplace: 'ferro',
   oilBodies: 'oil',
   filmHold: 'oil',
+  meniscus: 'oil',
   oilWeight: 'oil',
   oilThickness: 'oil',
   soapBreakdown: 'oil',
