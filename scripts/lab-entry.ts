@@ -679,8 +679,9 @@ const api = {
   async chemistry(which: 'mix' | 'rxn' | 'lies') { const f = await lab!.solver.readChemistry(which); return f ? { n: f.n, data: Array.from(f.data) } : null; },
   /**
    * The lamp's light traced through a path you hand it (PLAN 31s-2, `npm run caustics`):
-   * `paths` is the derive pass's .w (OPL less 1.333, in rest gaps) on a size x size
-   * texture, `dz` the dial's throw times Boundary Contrast's gain (causticDz).
+   * `paths` is the derive pass's path (.w, OPL less 1.333, in rest gaps) on a size x size
+   * r32float texture as the derive pass writes it for the trace (PLAN 31s-2g; it was a
+   * half, truncated, which is how line 7 passed at 4.7% where a GPU's rounding reads 7.2%), `dz` the dial's throw times Boundary Contrast's gain (causticDz).
    * Returns the trace's m and layer 0's light, m x m, through the plate's own
    * PlateCaustics, so the check measures the code the display reads.
    */
@@ -689,22 +690,9 @@ const api = {
     const cache = new PipelineCache(device);
     const disposer = new Disposer();
     for (const p of PlateCaustics.prepare(cache, device)) await p.build();
-    const half = new Uint16Array(size * size * 4);
-    const f32 = new Float32Array(1);
-    const u32 = new Uint32Array(f32.buffer);
-    const toHalf = (v: number) => {
-      f32[0] = v;
-      const x = u32[0];
-      const sign = (x >>> 16) & 0x8000;
-      const e = ((x >>> 23) & 0xff) - 127 + 15;
-      if (e <= 0) return sign;
-      if (e >= 31) return sign | 0x7c00;
-      return sign | (e << 10) | ((x >>> 13) & 0x3ff);
-    };
     const texOf = (p: number[]) => {
-      for (let i = 0; i < size * size; i++) half[i * 4 + 3] = toHalf(p[i]);
-      const t = device.createTexture({ size: [size, size], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-      device.queue.writeTexture({ texture: t }, half, { bytesPerRow: size * 8 }, [size, size]);
+      const t = device.createTexture({ size: [size, size], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      device.queue.writeTexture({ texture: t }, new Float32Array(p), { bytesPerRow: size * 4 }, [size, size]);
       return t;
     };
     // `back`, when given, is the back plate's path (layer 1, wallLight1).
@@ -726,7 +714,7 @@ const api = {
   },
   /** Whether the last render traced the lamp's light to the wall (PLAN 31s-2). */
   traced() { return lastTraced; },
-  /** Layer 0's derived path (.w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
+  /** Layer 0's traced path (the derive pass's r32float copy of .w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
   path() { return lastPath; },
   /** Free-surface / oil-layer height h in metres (PLAN 31s-1). */
   async surfaceHeight() { const f = await lab!.solver.readSurfaceHeight(); return f ? { n: f.n, data: Array.from(f.data) } : null; },
@@ -976,7 +964,7 @@ const api = {
       leanBehind?: boolean;
       /** Draw with the lamp's light not traced (PLAN 31s-2): the wall falls back to the first-order shadowgraph, `npm run caustics`'s line that the display reads the trace. */
       noTrace?: boolean;
-      /** Read layer 0's derived path (.w, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
+      /** Read layer 0's traced path (the derive pass's r32float target, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
       readPath?: boolean;
     } = {}) {
     const l = lab!;
@@ -1055,10 +1043,11 @@ const api = {
     if (cam.noTrace) caustics.trace = () => null;
     plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
     if (cam.noTrace) Reflect.deleteProperty(caustics, 'trace');
-    const derivedTex = cam.readPath ? (plate as unknown as { layers: { derived: GPUTexture }[] }).layers[0]?.derived : undefined;
-    const pathRow = derivedTex ? Math.ceil(derivedTex.width * 8 / 256) * 256 : 0;
-    const pathBuf = derivedTex ? device.createBuffer({ size: pathRow * derivedTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
-    if (derivedTex && pathBuf) enc.copyTextureToBuffer({ texture: derivedTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [derivedTex.width, derivedTex.height]);
+    // The path the trace is handed: the derive pass's r32float target (PLAN 31s-2g), the same value as the derived layer's .w before its rounding to a half.
+    const pathTex = cam.readPath ? (plate as unknown as { layers: { path: GPUTexture }[] }).layers[0]?.path : undefined;
+    const pathRow = pathTex ? Math.ceil(pathTex.width * 4 / 256) * 256 : 0;
+    const pathBuf = pathTex ? device.createBuffer({ size: pathRow * pathTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+    if (pathTex && pathBuf) enc.copyTextureToBuffer({ texture: pathTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [pathTex.width, pathTex.height]);
     // Whether this frame's light was traced to the wall (PLAN 31s-2), for `npm run caustics`.
     lastTraced = (plate as unknown as { causticLight: GPUBuffer | null }).causticLight !== null;
     // As the app fills them: the frame's settings with the other rows at
@@ -1091,17 +1080,11 @@ const api = {
       buf.unmap(); buf.destroy(); tex.destroy();
       pictures[kind] = Array.from(out);
     }
-    if (derivedTex && pathBuf) {
+    if (pathTex && pathBuf) {
       await pathBuf.mapAsync(GPUMapMode.READ);
-      const src = new Uint16Array(pathBuf.getMappedRange());
-      const n = derivedTex.width, w = new Array<number>(n * derivedTex.height);
-      const fromHalf = (x: number) => {
-        const e = (x >> 10) & 0x1f, f = x & 0x3ff, sign = x & 0x8000 ? -1 : 1;
-        if (e === 0) return sign * f * 2 ** -24;
-        if (e === 31) return f ? NaN : sign * Infinity;
-        return sign * (1 + f / 1024) * 2 ** (e - 15);
-      };
-      for (let y = 0; y < derivedTex.height; y++) for (let x = 0; x < n; x++) w[y * n + x] = fromHalf(src[y * pathRow / 2 + x * 4 + 3]);
+      const src = new Float32Array(pathBuf.getMappedRange());
+      const n = pathTex.width, w = new Array<number>(n * pathTex.height);
+      for (let y = 0; y < pathTex.height; y++) for (let x = 0; x < n; x++) w[y * n + x] = src[y * pathRow / 4 + x];
       pathBuf.unmap(); pathBuf.destroy();
       lastPath = { n, w };
     }
