@@ -195,7 +195,7 @@ export const STEFAN_FILM = 0.30;
   share below |z| = 0.05, and took 0.19 ms. Past it (Press Lift near full),
   Math.exp.
 */
-function expNear0(z: number): number {
+export function expNear0(z: number): number {
   return z > -0.05 ? 1 + z * (1 + z * (0.5 + z * (1 / 6 + z * (1 / 24)))) : Math.exp(z);
 }
 
@@ -275,7 +275,7 @@ export class RhythmSheet {
   readonly gapMetres: number;
   /** The sheet's bending stiffness (N·m) and the film's rest depth (m). */
   readonly D: number;
-  readonly h0: number;
+  h0: number;
   /** The film's mobility h₀³/12μ (m³/Pa·s), from `setLiquid`. */
   private M = 0;
   /** The liquid's weight a metre of depth, ρg (Pa/m): what holds a floating sheet up where it is pushed down (Archimedes). */

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { unhandled } from '../lib/unhandled';
 import {
-  apcMiniMk2Map, apc40Mk2Map, launchpadMap, launchControlXlMap, eventSource, loadMidiMap, nanoKontrol2Map, padVelocityFor, parseMidi, parseMidiMap, relativeDelta,
+  apcMiniMk2Map, apc40Mk2Map, launchpadMap, launchControlXlMap, eventSource, liveBindings, loadMidiMap, nanoKontrol2Map, padVelocityFor, parseMidi, parseMidiMap, pressedBy, relativeDelta,
   parseMidiRealtime, saveMidiMap, serializeMidiMap, sourceKey, SoftTakeover, sameSoundBinding, withLoadedMap,
-  MIDI_BANKS, MIDI_FILE_EXT, MIDI_FORMAT, MIDI_MAP_KEY, settingLed, curveOf, valueAt, travelOf,
+  MIDI_BANKS, MIDI_FILE_EXT, MIDI_FORMAT, MIDI_MAP_KEY, settingLed, curveOf, valueAt, travelOf, CHANNEL_PRESSURE,
   type FactoryMapId,
   type MidiAction, type MidiBinding, type MidiEvent, type MidiMap, type MidiRealtime, type MidiSource, type MidiTarget,
   type SoundBinding,
@@ -15,11 +15,10 @@ import { PALETTE } from '../constants';
 import { touch, touchKey } from '../lib/midiTouch';
 import { downloadText } from '../lib/userPresets';
 import type { VisualizerSettings } from '../types';
-import { PRESETS, livePresetId } from '../presets';
-import {
-  dawSlotNames, dawSlotSettings, dawSlotSource, publishDawSlotNames,
-  setDawSlotController, setDawSlotListener,
-} from '../lib/dawBridge';
+import { livePresetId } from '../presets';
+import { dawSlotNames, dawSlotSettings, dawSlotSource } from '../lib/dawBridge';
+import { amountOfKnob, knobOfAmount, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
+import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../lib/padLayouts';
 
 /**
  * The MIDI controller on the desk.
@@ -38,6 +37,8 @@ export interface MidiHost {
   setSetting: (key: keyof VisualizerSettings, value: number) => void;
   action: (action: MidiAction) => void;
   applyPreset: (presetId: string) => void;
+  /** Play set-list item `index` (0-based) with the item's own fade, the way Go does. */
+  playSetItem?: (index: number) => void;
   selectDye: (paletteIndex: number) => void;
   /**
    * A note was struck, with its velocity.
@@ -48,7 +49,24 @@ export interface MidiHost {
    * preset pads therefore also plays the envelopes, which is the behaviour a
    * synth has and the reason the envelopes are worth having at all.
    */
-  noteStruck?: (velocity: number) => void;
+  noteStruck?: (velocity: number, source?: 'note' | 'pad') => void;
+  /** A note-on or note-off on a channel bound as Notes as voices (PLAN 24.3). */
+  noteVoice?: (e: MidiEvent, target: Extract<MidiTarget, { kind: 'voices' }>) => void;
+  /**
+   * The grid playing the liquid (PLAN 30c): a pad's note-on and note-off,
+   * its aftertouch (`note` null for channel pressure, every pad held on the
+   * channel), a button picking the tool or the liquid in hand, and a knob
+   * on one tool's Amount.
+   */
+  pad?: (e: MidiEvent, target: PadTarget) => void;
+  padPressure?: (channel: number, note: number | null, value01: number) => void;
+  /** Let go of the hold on this note, whatever the note is bound to now. */
+  padLift?: (channel: number, note: number) => void;
+  pickHand?: (target: HandTarget) => void;
+  toolAmount?: (tool: PadTool) => number;
+  setToolAmount?: (tool: PadTool, amount: number) => void;
+  /** Let go of every held pad: the grid's layout changed under them. */
+  releasePads?: () => void;
 }
 
 /** What the LEDs should show. Changes here are pushed to the controller. */
@@ -60,7 +78,13 @@ export interface MidiFeedback {
   presetColor: (presetId: string) => { r: number; g: number; b: number } | null;
   /** Palette colour (0..1 RGB) by index, for the dye pads. */
   paletteColor: (index: number) => { r: number; g: number; b: number } | null;
-  toggles: { play: boolean; automate: boolean; macro: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean };
+  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean };
+  /** A pad's colour (0..1 RGB) as it would lay now, with the hand's picks; null for one that lays none (PLAN 30c). */
+  padColor?: (t: PadTarget) => { r: number; g: number; b: number } | null;
+  /** Whether a Track Select button's tool or liquid is the one in hand. */
+  inHand?: (t: HandTarget) => boolean;
+  /** Changes whenever the hand's tool, liquid or a tool's Amount does, so the LEDs are sent again. */
+  handKey?: string;
 }
 
 export interface MidiDevice { id: string; name: string; }
@@ -107,10 +131,12 @@ export type MidiClockHandler = (kind: MidiRealtime, at: number) => void;
  */
 export type MidiTimecodeHandler = (message: { quarter: number } | { full: Uint8Array }, at: number) => void;
 
-export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: string[], onClock?: MidiClockHandler, onTimecode?: MidiTimecodeHandler) {
+export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: string[], onClock?: MidiClockHandler, onTimecode?: MidiTimecodeHandler, dawOn = false, presetName?: (id: string) => string | undefined) {
   const supported = useMemo(hasWebMidi, []);
   const [enabled, setEnabled] = useState<boolean>(() => { try { return localStorage.getItem(ENABLED_KEY) === '1'; } catch { return false; } });
   const [error, setError] = useState<string | null>(null);
+  // Web MIDI answered (PLAN 44k-14): what the assistant's switch waits for, since on is only asked until then.
+  const [open, setOpen] = useState(false);
   const [inputs, setInputs] = useState<MidiDevice[]>([]);
   const [outputs, setOutputs] = useState<MidiDevice[]>([]);
   const [ports, setPorts] = useState<{ input: string; output: string }>(() => {
@@ -192,12 +218,31 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   }, []);
 
   // ── Handling a message ─────────────────────────────────────────
+  /** Bank ◀ ▶'s layout step, set below once `setPadLayout` exists. */
+  const stepPadLayoutRef = useRef((step: 1 | -1) => { void step; });
   const handle = useCallback((e: MidiEvent) => {
+    // Aftertouch reaches no binding: it presses harder on a hold a note-on began (PLAN 30c).
+    if (e.kind === 'pressure') {
+      if (!watchRef.current) hostRef.current.padPressure?.(e.channel, e.number === CHANNEL_PRESSURE ? null : e.number, e.value / 127);
+      return;
+    }
+    /*
+      A note-off lets go of its pad's hold ahead of everything else. The
+      binding that started the hold may not be the one live now: Shift
+      pressed mid-hold changes bank, a learn or a clear changes the map,
+      auto-map swallows every message. A hold whose note-off went elsewhere
+      would pour at 30 Hz until the page closed.
+    */
+    if (e.kind === 'noteoff') hostRef.current.padLift?.(e.channel, e.number);
     const src = eventSource(e);
     const now = performance.now();
     heardRef.current.set(sourceKey(src), now);
     // Ahead of the bindings, and regardless of them: see `noteStruck`.
-    if (e.kind === 'noteon') hostRef.current.noteStruck?.(Math.max(0, Math.min(1, e.value / 127)));
+    if (e.kind === 'noteon') {
+      const k = sourceKey(src);
+      const isPad = e.channel === 9 || mapRef.current.bindings.some(b => sourceKey(b.source) === k && b.target.kind !== 'setting');
+      hostRef.current.noteStruck?.(Math.max(0, Math.min(1, e.value / 127)), isPad ? 'pad' : 'note');
+    }
     if (now - eventTick.current > 80) { eventTick.current = now; lastEvent.set({ source: src, value: e.value, at: now }); }
 
     /*
@@ -220,6 +265,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
 
     const learn = learningRef.current;
     if (learn && e.kind !== 'noteoff') {
+      if (learn.target.kind === 'voices' && src.kind !== 'note') return;
       const key = sourceKey(src);
       // Learn onto the layer that is live. Bank 1 is the base layer and its
       // bindings are always live (`bank: undefined`), so a map made by
@@ -232,7 +278,9 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         // whole point of a shift layer is that one fader means four things,
         // so learning on bank 3 must not wipe what it does on bank 1.
         bindings: [
-          ...prev.bindings.filter(b => sourceKey(b.source) !== key || b.bank !== onto),
+          ...prev.bindings.filter(b =>
+            (sourceKey(b.source) !== key || b.bank !== onto) &&
+            !(learn.target.kind === 'voices' && b.target.kind === 'voices' && b.source.channel === src.channel && b.bank === onto)),
           { id: newId(), source: src, target: learn.target, mode: learn.mode, bank: onto },
         ],
       }));
@@ -241,8 +289,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     }
 
     const h = hostRef.current;
-    const key = sourceKey(src);
-    // What this control does *on this layer*.
+    // What this control does *on this layer* (`liveBindings` in `midi.ts`).
     //
     // A binding that names a bank answers only on that one; a binding that
     // names none is always live. Where a control has both — which is exactly
@@ -251,16 +298,14 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     // always-live one stays out of the way. Firing both meant one fader
     // driving two settings at once, which on a stage reads as the app having
     // a mind of its own.
-    const matching = mapRef.current.bindings.filter(b => sourceKey(b.source) === key);
-    const onThisBank = matching.filter(b => b.bank === bankRef.current);
-    const live = onThisBank.length ? onThisBank : matching.filter(b => b.bank === undefined);
+    const live = liveBindings(mapRef.current, src, bankRef.current);
     for (const b of live) {
       // Annotated, and that is not decoration: without it `t` is `any` here,
       // so nothing in the switch below was checked at all — not the property
       // names it reads off each kind, not a misspelt case, not a missing one.
       const t: MidiTarget = b.target;
 
-      const pressed = e.kind === 'noteon' || (e.kind === 'cc' && e.value > 63);
+      const pressed = pressedBy(e);
       /**
        * Set when soft takeover held this fader back, so the report below does
        * not go on to claim it moved. `break` inside the switch leaves the
@@ -300,7 +345,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
             break;
           }
           let in01 = e.value / 127;
-          if (e.kind === 'noteon') in01 = 1;
+          if (e.kind === 'noteon' || e.kind === 'program') in01 = 1;
           // Onto the nearest detent before soft takeover sees it, so the
           // position it compares against the setting is one the setting can
           // actually hold. Snapped afterwards instead, a fader resting between
@@ -327,9 +372,22 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           h.setSetting(t.key, onStep(stepped, valueAt(in01, t.min, t.max, curve)));
           break;
         }
-        case 'action': if (pressed) h.action(t.action); break;
-        case 'preset': if (pressed) h.applyPreset(t.presetId); break;
-        case 'dye':    if (pressed) h.selectDye(t.paletteIndex); break;
+        case 'action':  if (pressed) h.action(t.action); break;
+        case 'preset':  if (pressed) h.applyPreset(t.presetId); break;
+        case 'setlist': if (pressed) h.playSetItem?.(t.index); break;
+        case 'dye':     if (pressed) h.selectDye(t.paletteIndex); break;
+        case 'voices':  if (e.kind === 'noteon' || e.kind === 'noteoff') h.noteVoice?.(e, t); break;
+        // A pad is a hold: its note-off is its hand let go, not nothing.
+        case 'pad':     if (e.kind === 'noteon' || e.kind === 'noteoff') h.pad?.(e, t); break;
+        case 'hand':    if (pressed) h.pickHand?.(t); break;
+        case 'toolAmount': {
+          if (e.kind !== 'cc') break;
+          const cur = h.toolAmount?.(t.tool) ?? 1;
+          const v01 = b.mode === 'relative' ? knobOfAmount(cur) + relativeDelta(e.value) / 100 : e.value / 127;
+          h.setToolAmount?.(t.tool, amountOfKnob(v01));
+          break;
+        }
+        case 'padLayout': if (pressed) stepPadLayoutRef.current(t.step); break;
         // A binding whose kind has no case here is a control that does
         // nothing when it is touched, and says nothing about why.
         default: unhandled('a MIDI binding', t);
@@ -343,7 +401,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         that is a fader moving, which is exactly when you want to see which
         one you have hold of.
       */
-      if (!held && (t.kind === 'setting' ? e.kind !== 'noteoff' : pressed)) {
+      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' ? e.kind !== 'noteoff' : pressed)) {
         // The value goes with it, so the activity view can say where a fader
         // landed without reading the setting back and racing the update.
         touch(touchKey(t), t.kind === 'setting' ? hostRef.current.getSetting(t.key) : undefined);
@@ -399,11 +457,14 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
 
   useEffect(() => {
     if (!enabled || !supported) {
+      // MIDI going away takes its note-offs with it: let go of every held pad.
+      hostRef.current.releasePads?.();
       if (accessRef.current) {
         for (const input of accessRef.current.inputs.values()) input.onmidimessage = null;
         accessRef.current.onstatechange = null;
         accessRef.current = null;
       }
+      setOpen(false);
       refreshPorts();
       return;
     }
@@ -414,7 +475,9 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         if (cancelled) return;
         accessRef.current = access;
         setError(null);
-        access.onstatechange = () => { refreshPorts(); wireInputs(); };
+        setOpen(true);
+        // A port coming or going (the APC40 unplugged mid-pour) can strand a hold's note-off.
+        access.onstatechange = () => { hostRef.current.releasePads?.(); refreshPorts(); wireInputs(); };
         refreshPorts();
         wireInputs();
       })
@@ -502,6 +565,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
       */
       const heard = heardRef.current.get(k);
       if (heard !== undefined && performance.now() - heard < HANDS_OFF_MS) { sent.delete(k); return; }
+      if (src.kind === 'program') return;
       if (sent.get(k) === level) return;
       sent.set(k, level);
       try {
@@ -541,6 +605,19 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         // A pad saved before its look was retired lights for the look it now plays (PLAN.md 28a).
         const live = livePresetId(t.presetId);
         level = c ? padVelocityFor(c.r, c.g, c.b, f.activePresetId !== live) : (f.activePresetId === live ? 3 : 1);
+      } else if (t.kind === 'setlist') {
+        level = b.source.kind === 'cc' ? 127 : 1;
+      } else if (t.kind === 'pad') {
+        // Lit in what it lays; a hand that lays nothing (Press, Blow, Stir) a dim white.
+        const c = f.padColor?.(t) ?? null;
+        level = c ? padVelocityFor(c.r, c.g, c.b, true) : padVelocityFor(0.5, 0.5, 0.5, true);
+      } else if (t.kind === 'hand') {
+        level = f.inHand?.(t) ? 1 : 0;
+      } else if (t.kind === 'toolAmount' && b.source.kind === 'cc' && b.mode !== 'relative') {
+        level = Math.round(knobOfAmount(hostRef.current.toolAmount?.(t.tool) ?? 1) * 127);
+      } else if (t.kind === 'dye' && b.source.kind === 'note' && b.source.number === 0x33) {
+        // Track Select's LEDs are one colour: lit for the dye in hand, dark for the rest (Liquids × Tools).
+        level = f.dyeIndex === t.paletteIndex ? 1 : 0;
       } else if (t.kind === 'dye') {
         const c = f.paletteColor(t.paletteIndex);
         level = c ? padVelocityFor(c.r, c.g, c.b, f.dyeIndex !== t.paletteIndex) : 0;
@@ -571,7 +648,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     }
   }, [outputFor]);
 
-  const fbKey = `${feedback.activePresetId}|${feedback.dyeIndex}|${Object.values(feedback.toggles).map(Number).join('')}|${bank}`;
+  const fbKey = `${feedback.activePresetId}|${feedback.dyeIndex}|${Object.values(feedback.toggles).map(Number).join('')}|${bank}|${feedback.handKey ?? ''}`;
   useEffect(() => {
     if (!enabled) return;
     const t = setTimeout(sendFeedback, 60);
@@ -609,6 +686,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   const learn = useCallback((target: MidiTarget, mode: 'absolute' | 'relative' = 'absolute') => setLearning({ target, mode }), []);
   const cancelLearn = useCallback(() => setLearning(null), []);
   const removeBinding = useCallback((id: string) => setMap(prev => ({ ...prev, bindings: prev.bindings.filter(b => b.id !== id) })), [setMap]);
+  const updateBinding = useCallback((id: string, target: MidiTarget) =>
+    setMap(prev => ({ ...prev, bindings: prev.bindings.map(b => b.id === id ? { ...b, target } : b) })), [setMap]);
   const setBindingMode = useCallback((id: string, mode: 'absolute' | 'relative') => setMap(prev => ({ ...prev, bindings: prev.bindings.map(b => b.id === id ? { ...b, mode } : b) })), [setMap]);
   /** Move a binding onto a shift layer, or (undefined) back to always-live. */
   const setBindingBank = useCallback((id: string, bankIndex: number | undefined) =>
@@ -625,13 +704,22 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   const loadFactory = useCallback((which: FactoryMapId) => {
     const next =
       which === 'apc-mini-mk2' ? apcMiniMk2Map(presetIds)
-      : which === 'apc40-mk2' ? apc40Mk2Map(presetIds)
+      // The APC40 comes up playing the liquid (PLAN 30c); Bank ◀ ▶ reach its Looks grid.
+      : which === 'apc40-mk2' ? withPadLayout(apc40Mk2Map(presetIds), 'tools-colours', presetIds)
       : which === 'launchpad' ? launchpadMap(presetIds)
       : which === 'launch-control-xl' ? launchControlXlMap()
       : nanoKontrol2Map();
     setMap(prev => withLoadedMap(prev, next));
     takeover.reset();
+    hostRef.current.releasePads?.();
   }, [presetIds, setMap, takeover]);
+  /** The grid laid as `layout` (lib/padLayouts.ts), everything off it kept: the faders, the knobs, what was learned. */
+  const setPadLayout = useCallback((layout: PadLayout) => {
+    setMap(prev => withPadLayout(prev, layout, presetIds));
+    hostRef.current.releasePads?.();
+  }, [presetIds, setMap]);
+  stepPadLayoutRef.current = (step) => setPadLayout(steppedLayout(padLayoutOf(mapRef.current), step));
+  const padLayout = useMemo(() => padLayoutOf(map), [map]);
   /*
     Auto-map: start listening, stop listening, keep what was heard.
 
@@ -641,6 +729,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     attention.
   */
   const startAutoMap = useCallback(() => {
+    hostRef.current.releasePads?.();
     watchRef.current = new SurfaceWatcher();
     setWatched({ continuous: 0, encoder: 0, button: 0 });
   }, []);
@@ -706,71 +795,64 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     }));
   }, [setMap]);
 
-  // Publish the 32 slot names to the DAW bridge whenever the map changes, and
-  // expose the slot controller for the phone's More sheet (PLAN 13.7a).
-  useEffect(() => {
-    const presetName = (id: string) => PRESETS.find(p => p.id === livePresetId(id))?.name;
-    publishDawSlotNames(dawSlotNames(map, presetName));
-    setDawSlotController({
-      bindings: map.bindings,
-      learning,
-      presetName,
-      learn: (target) => setLearning({ target, mode: 'absolute' }),
-      cancelLearn: () => setLearning(null),
-      removeBinding: (id) => setMap(prev => ({ ...prev, bindings: prev.bindings.filter(b => b.id !== id) })),
-      bindSlot,
-    });
-  }, [map, learning, setMap, bindSlot]);
+  const dawNames = useMemo(() => dawSlotNames(map, presetName, bank), [map, presetName, bank]);
 
-  // DAW bridge slot moves (PLAN 13.7a, docs/dawbridge.md): learned like knobs,
-  // and applied at full float resolution without soft takeover.
+  // DAW bridge slot moves (PLAN 13.7a, docs/dawbridge.md): learned like knobs
+  // once moved > 0.05 so quiet automation doesn't steal learn, and applied at
+  // full float resolution without soft takeover.
   const slotValueRef = useRef(new Map<number, number>());
+  const learnSlotStartRef = useRef(new Map<number, number>());
   useEffect(() => {
-    setDawSlotListener((slot, value) => {
-      const src = dawSlotSource(slot);
-      const now = performance.now();
-      const prevVal = slotValueRef.current.get(slot) ?? 0;
-      slotValueRef.current.set(slot, value);
-      if (now - eventTick.current > 80) {
-        eventTick.current = now;
-        lastEvent.set({ source: src, value: Math.round(value * 1000) / 1000, at: now });
+    if (!dawOn) slotValueRef.current.clear();
+  }, [dawOn]);
+  useEffect(() => {
+    learnSlotStartRef.current.clear();
+  }, [learning]);
+  const onDawSlot = useCallback((slot: number, value: number) => {
+    const src = dawSlotSource(slot);
+    const now = performance.now();
+    const prevVal = slotValueRef.current.get(slot);
+    slotValueRef.current.set(slot, value);
+    if (now - eventTick.current > 80) {
+      eventTick.current = now;
+      lastEvent.set({ source: src, value: Math.round(value * 1000) / 1000, at: now });
+    }
+    if (watchRef.current) return;
+    const learnTarget = learningRef.current;
+    if (learnTarget) {
+      let start = learnSlotStartRef.current.get(slot);
+      if (start === undefined) {
+        start = prevVal !== undefined ? prevVal : value;
+        learnSlotStartRef.current.set(slot, start);
       }
-      if (watchRef.current) return;
-      const learnTarget = learningRef.current;
-      if (learnTarget) {
-        const key = sourceKey(src);
-        const onto = bankRef.current === 0 ? undefined : bankRef.current;
-        setMap(prev => ({
-          ...prev,
-          bindings: [
-            ...prev.bindings.filter(b => sourceKey(b.source) !== key || b.bank !== onto),
-            { id: newId(), source: src, target: learnTarget.target, mode: 'absolute', bank: onto },
-          ],
-        }));
-        setLearning(null);
-        return;
-      }
-      const h = hostRef.current;
-      const patch = dawSlotSettings(mapRef.current, slot, value, bankRef.current);
-      for (const [k, v] of Object.entries(patch)) {
-        const sk = k as keyof VisualizerSettings;
-        h.setSetting(sk, v as number);
-        touch(`setting:${String(sk)}`, v as number);
-      }
+      if (Math.abs(value - start) <= 0.05) return;
       const key = sourceKey(src);
-      const matching = mapRef.current.bindings.filter(b => sourceKey(b.source) === key);
-      const onThisBank = matching.filter(b => b.bank === bankRef.current);
-      const live = onThisBank.length ? onThisBank : matching.filter(b => b.bank === undefined);
-      if (prevVal <= 0.5 && value > 0.5) {
-        for (const b of live) {
-          const t: MidiTarget = b.target;
-          if (t.kind === 'action') { h.action(t.action); touch(touchKey(t)); }
-          else if (t.kind === 'preset') { h.applyPreset(t.presetId); touch(touchKey(t)); }
-          else if (t.kind === 'dye') { h.selectDye(t.paletteIndex); touch(touchKey(t)); }
-        }
+      const onto = bankRef.current === 0 ? undefined : bankRef.current;
+      setMap(prev => ({
+        ...prev,
+        bindings: [
+          ...prev.bindings.filter(b => sourceKey(b.source) !== key || b.bank !== onto),
+          { id: newId(), source: src, target: learnTarget.target, mode: 'absolute', bank: onto },
+        ],
+      }));
+      setLearning(null);
+      return;
+    }
+    const h = hostRef.current;
+    const patch = dawSlotSettings(mapRef.current, slot, value, bankRef.current);
+    for (const [k, v] of Object.entries(patch)) {
+      const sk = k as keyof VisualizerSettings;
+      h.setSetting(sk, v as number);
+      touch(`setting:${String(sk)}`, v as number);
+    }
+    if (prevVal !== undefined && prevVal <= 0.5 && value > 0.5) {
+      for (const b of liveBindings(mapRef.current, src, bankRef.current)) {
+        const t: MidiTarget = b.target;
+        if (t.kind === 'action') { h.action(t.action); touch(touchKey(t)); }
+        else if (t.kind === 'preset') { h.applyPreset(t.presetId); touch(touchKey(t)); }
+        else if (t.kind === 'dye') { h.selectDye(t.paletteIndex); touch(touchKey(t)); }
       }
-    });
-    return () => { setDawSlotListener(null); };
+    }
   }, [setMap, lastEvent]);
 
   const activeInputName = useMemo(() => {
@@ -780,15 +862,17 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   }, [enabled, inputs, ports.input]);
 
   return {
-    supported, enabled, enable, disable, error,
+    supported, enabled, open, enable, disable, error,
     inputs, outputs, ports, choosePorts, activeInputName,
     map, setMap, rename, clearMap, loadFactory, exportMap, importFile,
-    learning, learn, cancelLearn, removeBinding, setBindingMode, setBindingBank, addBinding, bindSlot,
+    learning, learn, cancelLearn, removeBinding, updateBinding, setBindingMode, setBindingBank, addBinding, bindSlot,
+    dawNames, onDawSlot,
     learnSound, removeSound,
     softTakeover, setSoftTakeover: setSoftTakeoverOn,
     lastEvent,
     clocked,
     bank, setBank, stepBank, banks: MIDI_BANKS,
+    padLayout, setPadLayout,
     startAutoMap, cancelAutoMap, finishAutoMap, watched,
   };
 }
@@ -797,7 +881,6 @@ function toggleState(a: MidiAction, t: MidiFeedback['toggles']): boolean | null 
   switch (a) {
     case 'play-toggle': return t.play;
     case 'automate-toggle': return t.automate;
-    case 'macro-toggle': return t.macro;
     case 'overlays-toggle': return !t.overlays;
     case 'seq-play-pause': return t.sequencer;
     case 'blackout-toggle': return t.blackout;

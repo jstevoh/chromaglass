@@ -3,8 +3,10 @@
  * Watch a video: a file or a URL, turned into pictures and numbers Claude can read.
  *
  *   npm run watch -- <file or URL> [--out DIR] [--frames 24] [--from S] [--to S]
- *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12]
- *   npm run watch -- --selftest
+ *                                  [--at 3.5,12] [--rate 10] [--per-sheet 12] [--vs REF_OUT]
+ *                                  [--crop x,y,w,h] [--keep NAME [--note TEXT]] [--liquid | --general] [--no-report]
+ *   npm run watch -- --before A --after B [--out DIR]  |  --refs  |  --selftest
+ *   npm run watch -- --batch FOLDER|PLAYLIST|LIST.txt [--rank score|colour|motion|pace|beat]  |  --refit [ratings.json]  |  --notes [ratings.json]
  *
  * Asked for: "a skill or agent that is able to better watch video … it will make
  * the evaluation of both the app better and looking at examples online". Claude
@@ -30,6 +32,13 @@
  *                  forty rows and names the dominant hues.
  *   still-*.png    full-resolution frames at the times given with --at, for the
  *                  close look after the sheets say where to look.
+ *   report.html    one page a person reads, with best.mp4 and best.png, the
+ *   best.mp4/png   strongest 10-15 s and frame (`watchreport.mjs`, 47p-4).
+ *   design.json    the design read (`watchdesign.mjs`): palette, colourfulness,
+ *   palette.png    hue harmony, contrast, edge width, form scale, flow lines,
+ *                  forms, symmetry and composition, in the summary's "Design"
+ *                  section. `--vs <a reference's out folder>` adds the gaps
+ *                  between that reference and this clip, biggest first.
  *
  * Plus a number for "does it move with the music": the correlation of motion
  * with loudness, and the lag at which it peaks. It is a measurement, not a
@@ -64,10 +73,25 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { physicsAcc, physicsFrame, physicsSummary, physicsLines, physicsGaps, comparePhysics, techniqueLines } from './watchphysics.mjs';
+import { designFrame, designSummary, designLines, designGaps, compareDesign, paletteAcc, paletteStrip } from './watchdesign.mjs';
+import { readSelftest, dissolveClips } from './watchreadtest.mjs';
+import { clipAudio, ffmpegVersion } from './watchffmpeg.mjs';
+import { thumb, findDissolves } from './watchcuts.mjs';
+import { resolveRef, keepRef, listRefs } from './watchrefs.mjs';
+import { overall } from './watchoverall.mjs';
+import { describe } from './watchwords.mjs';
+import { detectAutocrop, analyseFootage, footageLines, footageOut } from './watchfootage.mjs';
+import { reportCard, loadRatings, formatSideBySideCards } from './watchcard.mjs';
+import { loadConfig, useConfig, settingsMapFor, macFetch, fetchElsewhere } from './watchconfig.mjs';
+import { readMode, cueNumbers, generalMotionLines } from './watchmode.mjs';
+import { bestMoment, exportBest, writeReport } from './watchreport.mjs';
+import { shotList, shotsOut, shotSection } from './watchshots.mjs';
 
 // ─── arguments ───────────────────────────────────────────────────────────────
 
-const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', selftest: false, quiet: false, crop: null };
+const DEFAULTS = { frames: 24, perSheet: 12, rate: 0, from: 0, to: 0, at: [], out: '', input: '', before: '', after: '', selftest: false, quiet: false, crop: null, noAutocrop: false, vs: '', keep: '', note: '', refs: false, settings: null, config: '', liquid: null, report: true, batch: '', rank: '', refit: false, notes: false };
 const opt = { ...DEFAULTS };
 
 /** A failure the caller can report: a harness catches it, the command line prints it and exits with `code`. */
@@ -84,6 +108,36 @@ function parseArgs(argv) {
     else if (a === '--from') opt.from = Number(v()) || 0;
     else if (a === '--to') opt.to = Number(v()) || 0;
     else if (a === '--at') opt.at = v().split(',').map(Number).filter(Number.isFinite);
+    else if (a === '--vs') opt.vs = v();
+    else if (a === '--before') opt.before = v();
+    else if (a === '--after') opt.after = v();
+    else if (a === '--quiet') opt.quiet = true;
+    // The reference library (scripts/watchrefs.mjs, 47v-2): keep this clip's
+    // reads under a name, so a later `--vs <name>` needs no fetch.
+    else if (a === '--keep') opt.keep = v();
+    else if (a === '--note') opt.note = v();
+    else if (a === '--refs') opt.refs = true;
+    // A footage of the whole room (the projector, the hands, the screen) reads
+    // the room; `--crop x,y,w,h` (fractions of the picture) reads only the
+    // projection or the plate. `--no-autocrop` turns off letterbox/pillarbox detection.
+    else if (a === '--crop') { const [x, y, w, h] = v().split(',').map(Number); if ([x, y, w, h].every(Number.isFinite) && w > 0 && h > 0) opt.crop = { x, y, w, h }; else fail('--crop wants x,y,w,h as fractions, e.g. 0.5,0,0.25,0.35', 2); }
+    else if (a === '--no-autocrop') opt.noAutocrop = true;
+    else if (a === '--settings') opt.settings = v();
+    // The liquid read (physics, report card, techniques, the wet show's words,
+    // Settings to try) or the general one, whatever the footage looks like
+    // (scripts/watchmode.mjs, PLAN 47p-3); by default the footage decides.
+    else if (a === '--liquid') opt.liquid = true;
+    else if (a === '--general') opt.liquid = false;
+    // Where the reference library, the fetch folder and the settings map are
+    // (scripts/watchconfig.mjs, PLAN 47p-1); by default reelreader.config.json.
+    else if (a === '--config') { opt.config = v(); try { useConfig(opt.config); } catch (e) { fail(e.message, 2); } }
+    // report.html, best.mp4 and best.png (scripts/watchreport.mjs, 47p-4).
+    else if (a === '--no-report') opt.report = false;
+    // A folder, a playlist or a list of links as one ranked table and a rating page; refit the card to the ratings; what the notes say (watchbatch.mjs, 47p-5).
+    else if (a === '--batch') opt.batch = v();
+    else if (a === '--rank') opt.rank = v();
+    else if (a === '--refit') opt.refit = true;
+    else if (a === '--notes') opt.notes = true;
     else if (a === '--selftest') opt.selftest = true;
     else if (a === '--help' || a === '-h') { printHelp(); process.exit(0); }
     else if (!opt.input) opt.input = a;
@@ -92,7 +146,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 7).map(l => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(2, 10).map(l => l.replace(/^ \* ?/, '')).join('\n'));
 }
 
 // ─── tools ───────────────────────────────────────────────────────────────────
@@ -106,10 +160,50 @@ function findFfmpeg() {
   return null;
 }
 
+/**
+ * The path to hand yt-dlp's `--ffmpeg-location`. It must be a path that
+ * exists: given a bare `ffmpeg` (what findFfmpeg returns when ffmpeg is on
+ * PATH, as it is on the owner's Mac), yt-dlp prints "ffmpeg-location ffmpeg
+ * does not exist! Continuing without ffmpeg", and then "requested merging of
+ * multiple formats but ffmpeg is not installed", and leaves the video and the
+ * sound as two files (PLAN.md 47w, reproduced 2026-11-12 on the owner's Mac:
+ * `source.f137.mp4` and `source.f251.webm`). So a bare name is looked up on
+ * PATH first, and when it cannot be, yt-dlp is left to find ffmpeg itself.
+ */
+function ffmpegLocation(bin = ff()) {
+  if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : null;
+  const r = spawnSync('sh', ['-c', 'command -v "$0"', bin], { encoding: 'utf8' });
+  const found = r.status === 0 ? r.stdout.trim() : '';
+  return found && path.isAbsolute(found) ? found : null;
+}
+
 function findYtDlp() {
   if (spawnSync('yt-dlp', ['--version'], { stdio: 'ignore' }).status === 0) return ['yt-dlp'];
   if (spawnSync('python3', ['-m', 'yt_dlp', '--version'], { stdio: 'ignore' }).status === 0) return ['python3', '-m', 'yt_dlp'];
   return null;
+}
+
+/**
+ * Add one pixel to the 4×4×4 colour histogram the cut test compares (47x-6),
+ * shared between the bins either side of it on each channel by how near it
+ * is to each bin's middle (32, 96, 160, 224), as a linear interpolation
+ * does. Counted whole into one bin, as it was, a picture whose colours move
+ * smoothly moves its pixels between bins in jumps: the self-test's clip D
+ * crossfades red to magenta over three seconds, and the sample in which its
+ * blue channel crossed 128 moved a third of the picture from one bin to the
+ * next at once, a change of 0.31 against 0.03 around it, and read as a hard
+ * cut on some builds; on others the crossing fell across two samples, 0.20
+ * and 0.22, under the bar, and it passed. Shared, a colour moving by a
+ * little moves its weight by a little (the crossfade's largest change is now
+ * 0.05, the bar 0.25), and a cut still moves it all.
+ */
+function softBin(hist, r, g, b) {
+  const at = v => { const p = Math.max(0, Math.min(3, (v - 32) / 64)), lo = Math.min(2, Math.floor(p)); return [lo, p - lo]; };
+  const [r0, rf] = at(r), [g0, gf] = at(g), [b0, bf] = at(b);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+    const w = (i ? rf : 1 - rf) * (j ? gf : 1 - gf) * (k ? bf : 1 - bf);
+    if (w) hist[(r0 + i) * 16 + (g0 + j) * 4 + b0 + k] += w;
+  }
 }
 
 const INSTALL = 'Install: `brew install ffmpeg yt-dlp` on a Mac; in a cloud session `python3 -m pip install yt-dlp imageio-ffmpeg`.';
@@ -128,19 +222,12 @@ function download(url, dir) {
   const y = findYtDlp();
   if (!y) fail(`a URL needs yt-dlp. ${INSTALL}`, 2);
   const help = spawnSync(y[0], [...y.slice(1), '--help'], { encoding: 'utf8' }).stdout ?? '';
-  const args = [
-    ...y.slice(1), '--no-playlist', '--write-info-json', '--no-progress',
-    // Up to 1080 on the short side: `res` sorts by the smaller dimension, so a
-    // vertical Short gets 1080×1920 and not the 608×1080 a height cap picks.
-    '-f', 'bv*+ba/b', '-S', 'res:1080', '--merge-output-format', 'mkv',
-    '--ffmpeg-location', ff(), '-o', path.join(dir, 'source.%(ext)s'),
-  ];
-  // Recent yt-dlp needs a JavaScript runtime for YouTube; node is always here.
-  if (help.includes('--js-runtimes')) args.push('--js-runtimes', 'node');
-  args.push(url);
+  const args = [...y.slice(1), ...fetchArgs(dir, help)];
+  // A fetch into a folder used before must not pick last time's file.
+  for (const f of fs.readdirSync(dir)) if (f.startsWith('source.')) fs.rmSync(path.join(dir, f), { force: true });
   console.log(`fetching ${url}`);
-  const r = spawnSync(y[0], args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15 * 60_000 });
-  const files = fs.readdirSync(dir).filter(f => f.startsWith('source.') && !/\.(json|part|ytdl)$/.test(f));
+  const r = spawnSync(y[0], [...args, url], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15 * 60_000 });
+  const files = fs.readdirSync(dir).filter(f => f.startsWith('source.') && !/\.(json|part|ytdl|jpg|png|webp)$/.test(f));
   if (r.status !== 0 || !files.length) {
     const err = (r.stderr || '').trim().split('\n').filter(l => /ERROR/.test(l)).join('\n') || (r.stderr || '').slice(-600);
     if (/not a bot|Sign in to confirm|HTTP Error 403/.test(err)) {
@@ -154,17 +241,74 @@ function download(url, dir) {
           ...thumbs.map(f => `  ${f}`),
           '',
         ] : []),
-        'watch: YouTube refused the video to this machine. It does that to cloud',
-        'addresses; it is not the environment\'s network setting. Ways round it:',
-        '  1. run this on the owner\'s Mac (Remote Control), where it works as is;',
-        '  2. ask for the file: a screen recording or a download dropped in the thread;',
+        'watch: YouTube refused the video to this machine. It does that to cloud and',
+        'datacenter addresses; it is not this machine\'s network setting. Ways round it:',
+        ...fetchElsewhere(url),
+        '  2. ask for the file: a screen recording or a download you have the right to;',
         '  3. look for a mirror (archive.org keeps many YouTube uploads).',
       ].join('\n'));
     }
     fail(err);
   }
-  const file = path.join(dir, files[0]);
-  return { file, info: readInfo(file) };
+  return { file: pickSource(dir, files), info: readInfo(path.join(dir, 'source.mkv')) ?? readInfo(path.join(dir, files[0])) };
+}
+
+/**
+ * yt-dlp's arguments for a fetch into `dir` (the URL goes after), given its
+ * `--help` text. A function of its own so the self-test can hold what it
+ * hands yt-dlp, the ffmpeg path above all (PLAN.md 47w), with no yt-dlp
+ * installed.
+ */
+function fetchArgs(dir, help = '') {
+  const args = [
+    '--no-playlist', '--write-info-json', '--no-progress',
+    // Up to 1080 on the short side: `res` sorts by the smaller dimension, so a
+    // vertical Short gets 1080×1920 and not the 608×1080 a height cap picks.
+    '-f', 'bv*+ba/b', '-S', 'res:1080', '--merge-output-format', 'mkv',
+    '-o', path.join(dir, 'source.%(ext)s'),
+  ];
+  const loc = ffmpegLocation();
+  if (loc) args.push('--ffmpeg-location', loc);
+  // Recent yt-dlp needs a JavaScript runtime for YouTube; node is always here.
+  if (help.includes('--js-runtimes')) args.push('--js-runtimes', 'node');
+  return args;
+}
+
+/**
+ * Which of the files a fetch left is the video. yt-dlp leaves one merged
+ * file when it can find ffmpeg, but when it cannot it leaves the picture and
+ * the sound as two (`source.f137.mp4`, `source.f251.webm`), and which of them
+ * `readdir` names first is not fixed: on the owner's Mac one fetch picked the
+ * sound and stopped, the next picked the silent picture (PLAN.md 47w). So
+ * each file is probed for its streams: a file with both wins; a picture and
+ * a separate sound are joined here (stream copy, into `source.mkv`, which
+ * takes any codec pair); a fetch that brought only sound is refused, saying
+ * so, rather than failing later as "no video stream".
+ */
+function pickSource(dir, files) {
+  const streams = files.map(f => {
+    const s = spawnSync(ff(), ['-hide_banner', '-i', path.join(dir, f)], { encoding: 'utf8' }).stderr ?? '';
+    // A cover picture in a sound file is a Video stream marked "attached pic".
+    const lines = s.split('\n');
+    return { f, video: lines.some(l => /Stream #.*Video:/.test(l) && !/attached pic/.test(l)), audio: lines.some(l => /Stream #.*Audio:/.test(l)) };
+  });
+  const both = streams.find(s => s.video && s.audio);
+  if (both) return path.join(dir, both.f);
+  const pic = streams.find(s => s.video), snd = streams.find(s => s.audio);
+  if (pic && snd) {
+    const out = path.join(dir, 'source.mkv');
+    const r = spawnSync(ff(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', path.join(dir, pic.f), '-i', path.join(dir, snd.f),
+      '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', out], { encoding: 'utf8' });
+    if (r.status === 0 && fs.existsSync(out)) {
+      console.log(`joined ${pic.f} (picture) and ${snd.f} (sound) into source.mkv`);
+      return out;
+    }
+    console.log(`could not join ${pic.f} and ${snd.f} (${(r.stderr || '').trim().slice(-200)}); watching the picture without sound`);
+    return path.join(dir, pic.f);
+  }
+  if (pic) return path.join(dir, pic.f);
+  fail(`the fetch brought sound and no picture (${files.join(', ')}): nothing to watch. `
+    + 'The site served this link as audio only, or yt-dlp could not get its video format.');
 }
 
 /**
@@ -193,8 +337,14 @@ function youtubeThumbs(url, dir) {
 function readInfo(file) {
   try {
     const j = JSON.parse(fs.readFileSync(file.replace(/\.[^.\/]+$/, '.info.json'), 'utf8'));
+    const full = j.description ?? '';
     return { title: j.title, uploader: j.uploader ?? j.channel, url: j.webpage_url, duration: j.duration,
-      description: (j.description ?? '').replace(/\s+/g, ' ').slice(0, 400) };
+      description: full.replace(/\s+/g, ' ').slice(0, 400),
+      // For the techniques section (watchphysics.mjs): the maker's own words,
+      // and the links they give, which are where gear lists and tutorials live.
+      descriptionFull: full.slice(0, 8000), tags: j.tags ?? [], categories: j.categories ?? [],
+      chapters: (j.chapters ?? []).map(c => ({ start: c.start_time, title: c.title })),
+      links: [...new Set(full.match(/https?:\/\/[^\s)>\]"']+/g) ?? [])] };
   } catch { return null; }
 }
 
@@ -229,10 +379,10 @@ function seekArgs() {
  * The frame size is read from ffmpeg's "Output #0 … rawvideo … WxH" line (see
  * the header for why), and stdout is held until that line has been seen.
  */
-function decode(vf, onFrame) {
+function decode(vf, onFrame, extraArgs = []) {
   return new Promise((resolve, reject) => {
     const p = spawn(ff(), ['-hide_banner', '-nostats', ...seekArgs(), '-an', '-vf', vf,
-      '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+      '-fps_mode', 'passthrough', ...extraArgs, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
     let err = '', w = 0, h = 0, pending = [], buf = Buffer.alloc(0), n = 0;
     const feed = chunk => {
       buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
@@ -251,17 +401,69 @@ function decode(vf, onFrame) {
   });
 }
 
-/** Mono 8 kHz samples, for loudness. */
+/**
+ * The clock every read counts on: zero at the picture's first frame, and
+ * sample k the frame on screen k / rate after it (47x-6).
+ *
+ * What was reported: the self-test's A and B (sound against motion) and D
+ * (one composition change in a crossfade) failed on the owner's Mac with
+ * ffmpeg-full 9.0.2, and with Homebrew's default ffmpeg, which has no
+ * libvorbis, the self-test could not make its clips. Reproduced 2026-11-28 on
+ * Ubuntu's ffmpeg 6.1 by making the same clips with libopus: the same three
+ * failed. The encoder did not change the clips; it changed where the
+ * container puts their first frame. With libvorbis the picture starts 32 ms
+ * into the file (the decoder drops Vorbis's first block, and the muxer moves
+ * the picture to match), with libopus 7 ms, and ffmpeg's fps filter, left to
+ * its default (round=near, from the file's zero), gave sample k the last
+ * frame within half a sample of k / rate: frame 3k on the Vorbis clips and
+ * 3k + 1, a thirtieth of a second later, on the Opus ones. The sound for
+ * sample k was read from the stream's first decoded sample, wherever that
+ * lay. So the picture and the sound were each a few milliseconds off on
+ * their own count, and which frame a sample took hung on those few
+ * milliseconds: one frame later moved the motion against the sound by a
+ * third of a sample, and the best lag to the next sample.
+ *
+ * setpts=PTS-STARTPTS makes the first frame zero, so a frame made for time
+ * t is at t whatever the muxer did, and round=up takes for sample k the last
+ * frame at or before k / rate, what a player shows then (a 30 fps film at
+ * ten samples a second: frame 3k exactly). The sound is put on the same
+ * clock in decodeAudio, from `pictureStart`.
+ */
+const sampleAt = rate => `setpts=PTS-STARTPTS,fps=${rate}:round=up`;
+
+/**
+ * Where the picture's first frame sits on the file's clock, in seconds
+ * (after the seek, as the reads decode it), for decodeAudio to start the
+ * sound there; below zero where an edit list puts it there. 0 when it
+ * cannot be read.
+ */
+function pictureStart() {
+  const r = spawnSync(ff(), ['-hide_banner', '-nostats', ...seekArgs(), '-an', '-vf', 'showinfo', '-frames:v', '1', '-f', 'null', '-'], { encoding: 'utf8' });
+  const m = /pts_time:\s*(-?[\d.]+)/.exec(r.stderr ?? '');
+  return m ? +m[1] : 0;
+}
+
+/**
+ * Mono 8 kHz samples, for loudness, on the picture's clock (sampleAt):
+ * aresample's first_pts=0 pads or trims the sound so its first sample is at
+ * the file's zero (the first decoded sample was taken as zero wherever it
+ * lay, and a sound starting 0.2 s into a file read 0.2 s early), then the
+ * part before the picture's first frame is dropped.
+ */
 function decodeAudio() {
   return new Promise((resolve, reject) => {
-    const p = spawn(ff(), ['-hide_banner', '-nostats', '-loglevel', 'error', ...seekArgs(), '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', 'pipe:1']);
+    const p = spawn(ff(), ['-hide_banner', '-nostats', '-loglevel', 'error', ...seekArgs(), '-vn', '-ac', '1', '-af', 'aresample=8000:first_pts=0', '-ar', '8000', '-f', 's16le', 'pipe:1']);
     const chunks = []; let err = '';
     p.stdout.on('data', d => chunks.push(d));
     p.stderr.on('data', d => (err += d));
     p.on('close', code => {
       if (code !== 0) return reject(new Error(err));
-      const b = Buffer.concat(chunks);
-      resolve(new Int16Array(b.buffer, b.byteOffset, b.length >> 1));
+      const b = Buffer.concat(chunks), all = new Int16Array(b.buffer, b.byteOffset, b.length >> 1);
+      // A first frame before the file's zero (an MP4 edit list can put it
+      // there) has silence ahead of the sound, not sound cut away.
+      const at = Math.round(pictureStart() * 8000);
+      if (at >= 0) return resolve(all.subarray(Math.min(all.length, at)));
+      const padded = new Int16Array(all.length - at); padded.set(all, -at); resolve(padded);
     });
   });
 }
@@ -317,10 +519,10 @@ const stamp = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 // ─── the watch ───────────────────────────────────────────────────────────────
 
 async function watch() {
-  const out = path.resolve(opt.out || path.join(os.tmpdir(), 'chromaglass-watch',
+  const out = path.resolve(opt.out || path.join(os.tmpdir(), loadConfig().scratch,
     (/^https?:/.test(opt.input) ? opt.input.replace(/^https?:\/\//, '') : path.basename(opt.input)).replace(/[^\w.-]+/g, '_').slice(0, 60)));
   fs.mkdirSync(out, { recursive: true });
-  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|timeline|still-.*)\.png$|^(stats\.tsv|summary\.md)$/.test(f)) fs.rmSync(path.join(out, f));
+  for (const f of fs.readdirSync(out)) if (/^(sheet-\d+|timeline|palette|still-.*|best)\.png$|^(stats\.tsv|summary\.md|design\.json|report\.html|best\.mp4)$/.test(f)) fs.rmSync(path.join(out, f));
 
   let info = null;
   if (/^https?:\/\//.test(opt.input)) ({ file: opt.file, info } = download(opt.input, out));
@@ -337,38 +539,64 @@ async function watch() {
   const rate = opt.rate > 0 ? opt.rate : Math.max(2, Math.min(pr.fps ?? 30, 10, known ? 1000 / known : 10));
   const aw = 320;
 
-  // Pass 1: every sample, small, for the numbers and the slit scan.
-  const rows = [], slit = [];
-  let prev = null;
-  // `crop` ({ x, y, w, h } as fractions of the picture) keeps only part of it:
-  // a harness filming the whole page wants the plate, not the desk's meters,
-  // which move with the music whether the plate does or not.
-  const c = opt.crop;
+  // Pass 1: every sample, small, for the footage checks and the reads.
+  const rows = [], slit = [], design = [], thumbs = [], pacc = paletteAcc(), phys = physicsAcc();
+  // The spectrum costs an FFT a sample: take it on about 400 of them.
+  phys.spectrumEvery = known ? Math.max(1, Math.ceil((known * rate) / 400)) : 1;
+  // Autocrop black letterbox/pillarbox bars unless `--crop` or `--no-autocrop` is given.
+  let autocrop = null;
+  if (!opt.crop && !opt.noAutocrop) {
+    const preRate = known && known > 15 ? Math.max(0.5, Math.min(rate, 30 / known)) : Math.min(rate, 4);
+    const preFrames = []; let pw = 0, ph = 0;
+    await decode(`fps=${preRate},scale=${aw}:-2:flags=area`, (px, _, W, H) => { pw = W; ph = H; preFrames.push(Buffer.from(px)); });
+    autocrop = detectAutocrop(preFrames, pw, ph);
+  }
+  const c = opt.crop ?? (autocrop ? { x: autocrop.x, y: autocrop.y, w: autocrop.w, h: autocrop.h } : null);
   const pre = c ? `crop=trunc(iw*${c.w}/2)*2:trunc(ih*${c.h}/2)*2:trunc(iw*${c.x}):trunc(ih*${c.y}),` : '';
-  const { n, w, h } = await decode(`${pre}fps=${rate},scale=${aw}:-2:flags=area`, (px, k, W, H) => {
-    let lum = 0, sat = 0, dark = 0, bright = 0, diff = 0, coloured = 0;
+  const sampled = [];
+  const { n, w, h } = await decode(`${pre}${sampleAt(rate)},scale=${aw}:-2:flags=area`, (px) => { sampled.push(Buffer.from(px)); });
+  if (!n) fail('decoded no frames');
+  const span = n / rate;
+
+  // Native-resolution sample frames for 8 px blockiness when stored width > 360.
+  const storedW = Number(String(pr.stored ?? '').split('x')[0]) || w;
+  let nativeFrames = null;
+  if (storedW > 360) {
+    const nf = [];
+    const nRate = Math.max(0.05, Math.min(2, 5 / Math.max(1, span)));
+    await decode(`${pre}fps=${nRate}`, (px, _, W, H) => nf.push({ px: Buffer.from(px), W, H }), ['-frames:v', '6']);
+    if (nf.length) nativeFrames = nf;
+  }
+
+  // Run footage checks (title cards, still sharp overlays, compression softness) before any reads.
+  const footage = analyseFootage({ frames: sampled, W: w, H: h, rate, from: opt.from, file: opt.file, pr, span, crop: c, autocrop, optCrop: opt.crop, ff: ff(), nativeFrames });
+  const mask = footage.overlayMask;
+  const isTitle = footage.isTitle;
+
+  let prev = null;
+  for (let k = 0; k < sampled.length; k++) {
+    const px = sampled[k], W = w, H = h;
+    let lum = 0, sat = 0, dark = 0, bright = 0, diff = 0, coloured = 0, mCount = 0;
     const hue = new Float64Array(8), hist = new Float32Array(64), hue12 = new Float32Array(12), hv = new Float32Array(39);
+    const N = W * H;
+    const cur = new Float32Array(N);
     for (let i = 0, p = 0; i < px.length; i += 3, p++) {
       const r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
       const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      cur[p] = Y;
+      if (mask?.[p]) continue;
+      mCount++;
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b), S = mx > 0 ? (mx - mn) / mx : 0;
       lum += Y; sat += S;
       if (Y < 0.1) dark++;
       if (Y > 0.92) bright++;
       if (prev) diff += Math.abs(Y - prev[p]);
-      hist[(px[i] >> 6) * 16 + (px[i + 1] >> 6) * 4 + (px[i + 2] >> 6)]++;
+      softBin(hist, px[i], px[i + 1], px[i + 2]);
       let H0 = -1;
       if (S > 0.25) {
         H0 = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
         H0 = (H0 * 60 + 360) % 360;
       }
-      // For the show's shape (below): twelve 30° hues, and the same with the
-      // grey pixels in a slot of their own, each in three values. The bins
-      // are centred on the hues (red is 345° to 15°), not started at them.
-      // Started at 0°, pure red sits on the edge between two bins and the
-      // codec's rounding splits it: the self-test's red-and-cyan grating read
-      // as four hues, and a red turning slowly towards magenta read as a
-      // composition change the moment it began, as its pixels crossed 0°.
       const hb = H0 < 0 ? 12 : Math.floor((H0 + 15) / 30) % 12;
       hv[hb * 3 + (mx < 0.15 ? 0 : mx < 0.5 ? 1 : 2)]++;
       if (H0 >= 0 && mx > 0.15) {
@@ -377,24 +605,32 @@ async function watch() {
         hue[H0 < 15 || H0 >= 330 ? 0 : H0 < 40 ? 1 : H0 < 70 ? 2 : H0 < 160 ? 3 : H0 < 200 ? 4 : H0 < 255 ? 5 : H0 < 290 ? 6 : 7]++;
       }
     }
-    const N = W * H;
-    const cur = new Float32Array(N);
-    for (let i = 0, p = 0; p < N; i += 3, p++) cur[p] = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
-    rows.push({ t: opt.from + k / rate, lum: lum / N, sat: sat / N, dark: dark / N, bright: bright / N,
-      motion: prev ? (diff / N) * 100 : 0, coloured, colour: coloured / N, hue, hue12, hist: hist.map(v => v / N), hv: hv.map(v => v / N) });
+    const den = Math.max(1, mCount);
+    const sameShot = prev && !isTitle[k] && !isTitle[k - 1];
+    rows.push({ t: opt.from + k / rate, lum: lum / den, sat: sat / den, dark: dark / den, bright: bright / den,
+      motion: sameShot ? (diff / den) * 100 : 0, coloured, colour: coloured / den, hue, hue12, hist: hist.map(v => v / den), hv: hv.map(v => v / den),
+      title: isTitle[k] });
     prev = cur;
+    if (mask) {
+      const mLum = lum / den;
+      const maskedCur = Float32Array.from(cur, (v, p) => (mask[p] ? mLum : v));
+      thumbs.push(thumb(maskedCur, W, H));
+    } else {
+      thumbs.push(thumb(cur, W, H));
+    }
+    if (!isTitle[k]) design.push(designFrame(px, W, H, pacc, mask));
+    physicsFrame(px, W, H, phys, k, { mask, skip: isTitle[k] });
     const col = Buffer.alloc(H * 3);
     for (let y = 0; y < H; y++) px.copy(col, y * 3, (y * W + (W >> 1)) * 3, (y * W + (W >> 1)) * 3 + 3);
     slit.push(col);
-  });
-  if (!n) fail('decoded no frames');
-  const span = n / rate;
+  }
+  sampled.length = 0;
 
   // Loudness over the same window each motion value covers: the motion at
   // sample k is the change from k-1 to k, so its sound is [t(k-1), t(k)).
-  let loud = null;
+  let loud = null, pcm = null;
   if (pr.audio) {
-    const a = await decodeAudio(), per = 8000 / rate;
+    const a = pcm = await decodeAudio(), per = 8000 / rate;
     loud = rows.map((_, k) => {
       const s0 = Math.max(0, Math.round((k - 1) * per)), s1 = Math.min(a.length, Math.round(Math.max(k, 1) * per));
       let e = 0; for (let i = s0; i < s1; i++) e += a[i] * a[i];
@@ -427,15 +663,31 @@ async function watch() {
   const median = a => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
   const change = rows.map((r, k) => (k ? r.hist.reduce((s, v, i) => s + Math.abs(v - rows[k - 1].hist[i]), 0) / 2 : 0));
   for (let k = 1; k < n; k++) {
+    if (rows[k].title || rows[k - 1].title) continue;
     const lo = Math.max(1, k - 6, (cuts.at(-1) ?? 0) + 1), hi = Math.min(n, k + 7);
     const cB = median(change.slice(lo, k)), cA = median(change.slice(k + 1, hi));
     const mB = median(rows.slice(lo, k).map(r => r.motion)), mA = median(rows.slice(k + 1, hi).map(r => r.motion));
     const colours = change[k] > 0.25 && change[k] > 3 * Math.max(cB, cA) + 0.05;
     const picture = rows[k].motion > 8 && rows[k].motion > 4 * Math.max(mB, mA) + 1;
     // A cut blended over two samples (a short dissolve) shows as two in a
-    // row; one within a third of a second of another is the same cut.
-    if ((colours || picture) && rows[k].motion > 2 && !(cuts.length && k - cuts.at(-1) < rate / 3)) { cuts.push(k); rows[k].cut = true; }
+    // row; one within a third of a second of another (or the next sample, at
+    // two samples a second, where a third of a second is under one) is the same cut.
+    if ((colours || picture) && rows[k].motion > 2 && !(cuts.length && k - cuts.at(-1) < Math.max(2, rate / 3))) { cuts.push(k); rows[k].cut = true; }
   }
+  // Dissolves (47w-2): a take boundary spread over a second, which no one
+  // sample shows; scripts/watchcuts.mjs says how they are told from the
+  // liquid's own change. Each counts as one cut, at its middle sample, and
+  // every sample inside it is a `fade`: left out of whatever reads motion or
+  // flow, as a cut sample is, since a mix of two takes moves like neither.
+  const turnedDown = [];
+  const dissolves = findDissolves({ thumbs, cuts, rate, rejected: turnedDown });
+  for (const v of dissolves) {
+    for (let j = v.from + 1; j <= v.to; j++) rows[j].fade = true;
+    rows[v.mid].cut = rows[v.mid].dissolve = true;
+    cuts.push(v.mid);
+  }
+  cuts.sort((x, y) => x - y);
+  thumbs.length = 0;
 
   // Pass 2: the chosen frames at tile size.
   const want = new Set();
@@ -454,7 +706,7 @@ async function watch() {
   const tw = best.tw - (best.tw % 2), th = Math.round(tw / aspect / 2) * 2;
   const tiles = [];
   const sel = picks.map(k => `eq(n,${k})`).join('+');
-  await decode(`${pre}fps=${rate},select='${sel}',scale=${tw}:${th}:flags=lanczos`, (px, i, W, H) => tiles.push({ k: picks[i], px: Buffer.from(px), W, H }));
+  await decode(`${pre}${sampleAt(rate)},select='${sel}',scale=${tw}:${th}:flags=lanczos`, (px, i, W, H) => tiles.push({ k: picks[i], px: Buffer.from(px), W, H }));
   const sheets = [];
   for (let s = 0; s * per < tiles.length; s++) {
     const group = tiles.slice(s * per, (s + 1) * per);
@@ -465,7 +717,7 @@ async function watch() {
     group.forEach((t, i) => {
       const x0 = (i % cols) * (TW + GAP), y0 = Math.floor(i / cols) * (TH + GAP);
       for (let y = 0; y < TH; y++) img.set(t.px.subarray(y * TW * 3, (y + 1) * TW * 3), ((y0 + y) * SW + x0) * 3);
-      label(img, SW, SH, x0 + 4, y0 + 4, stamp(rows[t.k].t) + (rows[t.k].cut ? ' CUT' : ''));
+      label(img, SW, SH, x0 + 4, y0 + 4, stamp(rows[t.k].t) + (rows[t.k].dissolve ? ' DISSOLVE' : rows[t.k].cut ? ' CUT' : ''));
     });
     const f = path.join(out, `sheet-${s + 1}.png`);
     writePng(f, SW, SH, img);
@@ -481,7 +733,7 @@ async function watch() {
   const tl = new Uint8Array(cols * TH2 * 3).fill(18);
   // Scaled to the 99th percentile of motion without the cuts: a cut is a
   // change of the whole frame and would flatten every other bar to nothing.
-  const still = rows.filter((r, k) => k > 0 && !r.cut).map(r => r.motion).sort((x, y) => x - y);
+  const still = rows.filter((r, k) => k > 0 && !r.cut && !r.fade).map(r => r.motion).sort((x, y) => x - y);
   const mMax = Math.max(1e-6, still[Math.floor(still.length * 0.99)] ?? 1);
   for (let x = 0; x < cols; x++) {
     const k = colOf(x), col = slit[k];
@@ -495,6 +747,9 @@ async function watch() {
       const lh = Math.round(Math.max(0, Math.min(1, (loud[k] + 60) / 60)) * (BAR - 6));
       for (let y = 0; y < lh; y++) tl.set([90, 200, 255], ((SLH + 2 * BAR - 2 - y) * cols + x) * 3);
     }
+    // A dissolve's samples are a dim red band under its line, so a take's
+    // edge reads as wide as it was.
+    if (rows[k].fade && !rows[k].cut) for (let y = SLH; y < SLH + 6; y++) tl.set([150, 30, 30], (y * cols + x) * 3);
     if (rows[k].cut && (x === 0 || colOf(x - 1) !== k)) for (let y = 0; y < TH2 - AX; y++) tl.set([255, 40, 40], (y * cols + x) * 3);
   }
   const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => span / s <= 12) ?? 1200;
@@ -522,43 +777,108 @@ async function watch() {
     ...rows.map(r => [r.t.toFixed(2), r.lum.toFixed(3), r.dark.toFixed(3), r.bright.toFixed(3), r.sat.toFixed(3),
       r.motion.toFixed(3), r.loud?.toFixed(1) ?? '', r.cut ? 1 : 0].join('\t'))].join('\n') + '\n');
 
-  const mean = f => rows.reduce((s, r) => s + f(r), 0) / n;
+  const activeRows = rows.filter(r => !r.title);
+  const useRows = activeRows.length >= 2 ? activeRows : rows;
+  const activeSpan = useRows.length / rate;
+  const activeIdx = new Map();
+  useRows.forEach((r, idx) => activeIdx.set(r, idx));
+  const activeCuts = cuts.map(k => activeIdx.get(rows[k])).filter(k => k != null);
+
+  const mean = f => useRows.reduce((s, r) => s + f(r), 0) / useRows.length;
   const q = (arr, p) => { const s = [...arr].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
   const hueTot = new Float64Array(8); let colTot = 0;
-  for (const r of rows) { r.hue.forEach((v, i) => (hueTot[i] += v)); colTot += r.coloured; }
+  for (const r of useRows) { r.hue.forEach((v, i) => (hueTot[i] += v)); colTot += r.coloured; }
   const HUES = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'magenta'];
   const hues = [...hueTot].map((v, i) => [HUES[i], v / Math.max(1, colTot)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.05).slice(0, 4);
   const pct = x => `${(x * 100).toFixed(0)}%`;
-  const motions = rows.slice(1).map(r => r.motion);
+  const motions = useRows.slice(1).map(r => r.motion);
 
   let sync = null;
   if (loud) {
-    const pear = (a, b) => {
-      const m = a.length, ma = a.reduce((s, x) => s + x, 0) / m, mb = b.reduce((s, x) => s + x, 0) / m;
-      let sab = 0, saa = 0, sbb = 0;
-      for (let i = 0; i < m; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
-      return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 0;
-    };
-    const ok = rows.map((r, k) => k > 0 && !r.cut);
-    let bestLag = { lag: 0, r: -2 };
-    const maxLag = Math.round(rate);
-    for (let lag = -maxLag; lag <= maxLag; lag++) {
+    const okLoud = rows.filter((r, k) => k > 0 && !r.cut && !r.fade && !r.title).map(r => r.loud);
+    const lMean = okLoud.reduce((s, x) => s + x, 0) / Math.max(1, okLoud.length);
+    const lStd = Math.sqrt(okLoud.reduce((s, x) => s + (x - lMean) ** 2, 0) / Math.max(1, okLoud.length));
+    if (okLoud.length > 8 && lStd > 1e-3) {
+      const pear = (a, b) => {
+        const m = a.length, ma = a.reduce((s, x) => s + x, 0) / m, mb = b.reduce((s, x) => s + x, 0) / m;
+        let sab = 0, saa = 0, sbb = 0;
+        for (let i = 0; i < m; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
+        return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 0;
+      };
+      const ok = rows.map((r, k) => k > 0 && !r.cut && !r.fade && !r.title);
+      let bestLag = { lag: 0, r: -2 };
+      const maxLag = Math.round(rate);
+      for (let lag = -maxLag; lag <= maxLag; lag++) {
+        const a = [], b = [];
+        for (let k = 1; k < n; k++) { const j = k - lag; if (j >= 1 && j < n && ok[k] && ok[j]) { a.push(rows[k].motion); b.push(loud[j]); } }
+        if (a.length > 8) { const r = pear(a, b); if (r > bestLag.r) bestLag = { lag, r }; }
+      }
       const a = [], b = [];
-      for (let k = 1; k < n; k++) { const j = k - lag; if (j >= 1 && j < n && ok[k] && ok[j]) { a.push(rows[k].motion); b.push(loud[j]); } }
-      if (a.length > 8) { const r = pear(a, b); if (r > bestLag.r) bestLag = { lag, r }; }
+      for (let k = 1; k < n; k++) if (ok[k]) { a.push(rows[k].motion); b.push(loud[k]); }
+      sync = { r0: pear(a, b), best: bestLag.r, lag: bestLag.lag / rate };
     }
-    const a = [], b = [];
-    for (let k = 1; k < n; k++) if (ok[k]) { a.push(rows[k].motion); b.push(loud[k]); }
-    sync = { r0: pear(a, b), best: bestLag.r, lag: bestLag.lag / rate };
   }
 
-  const sh = shape({ rows, rate, span, cuts });
+  const sh = shape({ rows: useRows, rate, span: activeSpan, cuts: activeCuts });
   const f1 = x => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(1));
   const shapeLines = [
     `- shape: ${sh.swells.perMin.toFixed(1)} swells a minute (median gap ${f1(sh.swells.gap)} s, rise ${f1(sh.swells.rise)} s, decay ${f1(sh.swells.decay)} s, peak ${f1(sh.swells.peakOverMedian)}× the median); calm ${pct(sh.calm)} of the time; motion half-life ${f1(sh.halfLife)} s`,
     `- near black ${pct(sh.black.p5)} to ${pct(sh.black.p95)} (5th to 95th percentile); ${sh.hues} hues a frame; ${sh.reorgPerMin.toFixed(1)} composition changes and ${sh.cutsPerMin.toFixed(1)} cuts a minute`,
     ...(sh.sections ? [`- motion vs loudness by window: ${[1, 5, 10, 20].map(w => `${w} s ${sh.sections[w].r == null ? '–' : sh.sections[w].r.toFixed(2)}`).join(', ')}`] : []),
   ];
+
+  // The design read: the summary's section, design.json for a later `--vs`,
+  // and the palette as a strip.
+  const ds = designSummary(design, pacc);
+  // The physics read needs the cuts (no flow is measured across one) and the
+  // form size from the design read (for the turnover time).
+  const ps = physicsSummary(phys, { rate, cut: rows.map(r => !!(r.cut || r.fade)), W: w, scale: ds.scaleX?.med ?? null, mask });
+  phys.frames.length = 0;
+  footage.cameraShare = ps.cameraShare;
+  if (footage.reliable?.detail === false) {
+    for (const k of ['edgeWidth', 'scaleX', 'scaleY', 'forms']) {
+      ds[k] = ds[k] ? { ...ds[k], reliable: false } : { med: null, p10: null, p90: null, reliable: false };
+    }
+    ps.spectrum = ps.spectrum ? { ...ps.spectrum, reliable: false } : { med: null, p10: null, p90: null, reliable: false };
+  }
+  ds.physics = ps;
+  // Liquid or general (scripts/watchmode.mjs, PLAN 47p-3): the physics read's
+  // words, the techniques, the report card, the wet show's words and Settings
+  // to try are a liquid light show's, so only liquid footage gets them.
+  const cfgMode = loadConfig().mode;
+  const [forced, how] = opt.liquid === true || opt.liquid === false ? [opt.liquid, opt.liquid ? '--liquid' : '--general']
+    : cfgMode !== 'auto' ? [cfgMode === 'liquid', `the config's mode, ${cfgMode}`] : [null, null];
+  const mode = readMode({ forced, how, info, m: cueNumbers({ rows: useRows, cuts: activeCuts, span: activeSpan, shape: sh, design: ds, physics: ps }) });
+  const liquid = mode.liquid;
+  const designOut = [...designLines(ds, { liquid }), '', ...(liquid ? [...physicsLines(ps), '', ...techniqueLines(info, ds, ps, activeCuts.length / Math.max(1 / 60, activeSpan / 60))] : generalMotionLines(ps))];
+  let refWords = null, refTitle = null, refDoc = null;
+  let takeSettings = null;
+  if (opt.settings) {
+    if (typeof opt.settings === 'string') {
+      try { takeSettings = JSON.parse(fs.readFileSync(path.resolve(opt.settings), 'utf8')); } catch { fail(`--settings: could not read JSON at ${opt.settings}`, 2); }
+    } else if (typeof opt.settings === 'object') {
+      takeSettings = opt.settings;
+    }
+  } else if (info?.settings && typeof info.settings === 'object') {
+    takeSettings = info.settings;
+  }
+  if (opt.vs) {
+    // A path to a design.json, a folder holding one, or a kept reference's name.
+    const vf = resolveRef(opt.vs);
+    let ref = null;
+    try { ref = JSON.parse(fs.readFileSync(vf, 'utf8')); } catch { fail(`--vs: no design.json at ${opt.vs}, and no reference of that name (npm run watch -- --refs lists them; watch the reference first, with this version of the tool)`, 2); }
+    refDoc = ref;
+    refTitle = ref.title ?? vf;
+    refWords = ref.words?.lines?.length && (ref.mode?.liquid ?? true) === liquid ? ref.words : describe({ design: ref }, { liquid });
+    designOut.push('', ...compareDesign(ref, ds, `the reference (${refTitle})`, 'this'));
+    if (liquid && ref.physics) designOut.push('', ...comparePhysics(ref.physics, ps, 'the reference', 'this'));
+    const allGaps = [...designGaps(ref, ds).rows, ...(ref.physics ? physicsGaps(ref.physics, ps).rows : [])];
+    // "Settings to try" only for an app the config names a settings map for
+    // (PLAN 47p-1): a gap in edge width is a dial only in an app that has one.
+    // And only for liquid footage: the map's dials are a liquid show's.
+    const gapSettings = liquid ? await settingsMapFor(loadConfig()).catch(e => fail(e.message, 2)) : null;
+    if (gapSettings) designOut.push('', ...gapSettings(allGaps, takeSettings));
+  }
 
   const buckets = Math.min(40, n);
   const table = ['| time | luma | dark | sat | motion | loud dB |', '|---|---|---|---|---|---|'];
@@ -569,39 +889,98 @@ async function watch() {
     table.push(`| ${stamp(g[0].t)} | ${m(r => r.lum).toFixed(2)} | ${pct(m(r => r.dark))} | ${m(r => r.sat).toFixed(2)} | ${m(r => r.motion).toFixed(2)}${g.some(r => r.cut) ? ' cut' : ''} | ${loud ? m(r => r.loud).toFixed(0) : '–'} |`);
   }
 
+  const ftOut = footageOut(footage);
+  const readForText = { out, rows: useRows, cuts: activeCuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, sheets, tiles, picks, timeline, span: activeSpan, pr, w, h, rate };
+  const words = describe(readForText, { liquid });
+  const ov = overall({ ...readForText, words });   // the whole film's arc and feel, before the words one measure at a time (47x-8)
+  // A card fitted to the user's own ratings (--refit, watchfit.mjs) grades any footage.
+  const rated = loadRatings();
+  const card = liquid || rated.cal ? reportCard({ ...readForText, overall: ov }, rated) : null;
+  if (card && refDoc) {
+    const refCard = refDoc.card?.canons?.length ? refDoc.card : reportCard(refDoc);
+    designOut.push('', ...formatSideBySideCards(card, refCard, refTitle));
+  }
+  const cardOut = card ? { canons: card.canons, verdict: card.verdict, agreement: card.agreement, lines: card.lines } : null;
+  // The strongest 10-15 s and frame, saved beside the report (47p-4).
+  const moment = opt.report ? bestMoment(rows, { rate }) : null;
+  const bestFiles = moment ? exportBest({ ff: ff(), file: opt.file, out, best: moment, crop: c, hasAudio: !!pr.audio }) : {};
+  // Cuts to the frame, each shot's length and palette, cuts on a beat (47p-5).
+  const shots = await shotList({ rows, cuts, dissolves, rate, pcm, ff: ff(), seek: seekArgs(), pre, from: opt.from, end: opt.from + span, out });
+  const result = { file: opt.file, shots, out, rows, cuts, dissolves, turnedDown, sync, shape: sh, design: ds, footage: ftOut, mode, words, overall: ov, card: cardOut, best: moment, bestFiles, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  const bestOut = moment && { from: moment.from, to: moment.to, at: moment.at, cuts: moment.cuts, why: moment.why };
+  fs.writeFileSync(path.join(out, 'design.json'), JSON.stringify({ title: info?.title ?? path.basename(opt.file), ...ds, shape: sh, overall: ov, card: cardOut, sync, footage: ftOut, mode, words, best: bestOut, shots: shotsOut(shots) }, null, 1) + '\n');
+  const palettePng = path.join(out, 'palette.png');
+  if (ds.palette.length) writePng(palettePng, 960, 96, paletteStrip(ds.palette));
+
+  const numbers = [
+    `- file: ${opt.file}`,
+    `- ${w}x${h} as decoded (stored ${pr.stored}), ${pr.fps ?? '?'} fps, ${pr.duration != null ? `${pr.duration.toFixed(1)} s` : 'no duration in the header'}; watched ${stamp(opt.from)} to ${stamp(opt.from + span)} at ${rate} samples/s (${n} samples)`,
+    `- brightness ${mean(r => r.lum).toFixed(2)}; near black ${pct(mean(r => r.dark))} of the frame; blown ${pct(mean(r => r.bright))}; saturation ${mean(r => r.sat).toFixed(2)}`,
+    `- colour: ${pct(mean(r => r.colour))} of pixels are coloured; of those ${hues.map(([nme, v]) => `${nme} ${pct(v)}`).join(', ') || 'none'}`,
+    `- motion (mean % change between samples): median ${q(motions, 0.5)?.toFixed(2) ?? 0}, 90th ${q(motions, 0.9)?.toFixed(2) ?? 0}, max ${q(motions, 1)?.toFixed(2) ?? 0}`,
+    `- cuts: ${cuts.length ? cuts.map(k => stamp(rows[k].t) + (rows[k].dissolve ? ' (dissolve)' : '')).join(', ') : 'none'}${dissolves.length ? `; ${dissolves.length} of them dissolves, ${dissolves.map(v => `${((v.to - v.from) / rate).toFixed(1)} s`).join(', ')}` : ''}`,
+    ...shots.lines,
+    ...shapeLines,
+    sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s` : '- sound: no audio track',
+    ...(moment ? [`- best moment: ${stamp(moment.from)} to ${stamp(moment.to)} (${moment.why}); its frame at ${stamp(moment.at)}`] : []),
+  ];
   const lines = [
     `# ${info?.title ?? path.basename(opt.file)}`,
     '',
     ...(info ? [`${info.uploader ?? ''} · ${info.url}`, info.description ? `> ${info.description}` : '', ''] : []),
-    `- file: ${opt.file}`,
-    `- ${w}x${h} as decoded (stored ${pr.stored}), ${pr.fps ?? '?'} fps, ${pr.duration != null ? `${pr.duration.toFixed(1)} s` : 'no duration in the header'}; watched ${stamp(opt.from)} to ${stamp(opt.from + span)} at ${rate} samples/s (${n} samples)`,
-    `- brightness ${mean(r => r.lum).toFixed(2)}; near black ${pct(mean(r => r.dark))} of the frame; blown ${pct(mean(r => r.bright))}; saturation ${mean(r => r.sat).toFixed(2)}`,
-    `- colour: ${pct(colTot / (n * w * h))} of pixels are coloured; of those ${hues.map(([nme, v]) => `${nme} ${pct(v)}`).join(', ') || 'none'}`,
-    `- motion (mean % change between samples): median ${q(motions, 0.5)?.toFixed(2) ?? 0}, 90th ${q(motions, 0.9)?.toFixed(2) ?? 0}, max ${q(motions, 1)?.toFixed(2) ?? 0}`,
-    `- cuts: ${cuts.length ? cuts.map(k => stamp(rows[k].t)).join(', ') : 'none'}`,
-    ...shapeLines,
-    sync ? `- sound: loudness median ${q(loud, 0.5).toFixed(0)} dB; motion vs loudness r = ${sync.r0.toFixed(2)} at no lag, best ${sync.best.toFixed(2)} with motion ${sync.lag >= 0 ? 'following' : 'leading'} the sound by ${Math.abs(sync.lag).toFixed(2)} s` : '- sound: no audio track',
+    ...numbers,
+    '',
+    ...footageLines(footage),
+    '',
+    '## Read as',
+    '',
+    mode.line,
+    '',
+    '## Overall',
+    '',
+    ...result.overall.lines,
+    '',
+    ...(card ? ['## Report card', '', ...card.lines, ''] : []),
+    '## In words',
+    '',
+    ...words.lines,
+    ...(refWords ? ['', `## Reference in words (${refTitle})`, '', ...refWords.lines] : []),
     '',
     'Read first: the timeline (how it moves over the whole clip), then the sheets.',
     `- ${timeline}`,
     ...sheets.map(s => `- ${s.f} (${s.count} frames, ${stamp(s.from)} to ${stamp(s.to)}, ${s.SW}x${s.SH})`),
     ...stills.map(f => `- ${f}`),
+    ...(ds.palette.length ? [`- ${palettePng} (the palette, each colour as wide as its share)`] : []),
+    ...(opt.report ? [`- ${path.join(out, 'report.html')} (all of it on one page, for a person)`] : []),
+    ...[bestFiles.clip, bestFiles.still].filter(Boolean).map(f => `- ${f} (the best moment)`),
     `- ${path.join(out, 'stats.tsv')} (every sample)`,
+    '',
+    ...designOut,
     '',
     ...table,
   ];
   fs.writeFileSync(path.join(out, 'summary.md'), lines.join('\n') + '\n');
+  if (opt.report) {
+    result.report = writeReport({ out, title: info?.title ?? path.basename(opt.file), meta: info ? [[info.uploader, info.url].filter(Boolean).join(' · '), info.description].filter(Boolean) : [],
+      numbers: numbers.map(l => l.replace(/^- file: .*/, `- file: ${path.basename(opt.file)}`)), footage: footageLines(footage), readAs: [mode.line], overall: ov.lines, card: card?.lines ?? [], words: words.lines,
+      refWords: refWords?.lines ?? null, refTitle, detail: designOut, table, timeline, sheets, stills, palette: ds.palette.length ? palettePng : null, best: moment, bestFiles, hasAudio: !!pr.audio }, { ff: ff(), extra: [shotSection(shots)] });
+  }
   if (!opt.quiet) console.log(lines.join('\n'));
-  return { out, rows, cuts, sync, shape: sh, sheets, tiles, picks, timeline, span, pr, w, h, rate };
+  if (opt.keep) {
+    const kept = keepRef(out, opt.keep, { title: info?.title ?? path.basename(opt.file), url: info?.url ?? (/^https?:/.test(opt.input) ? opt.input : null),
+      crop: opt.crop, from: opt.from, to: opt.from + span, rate, note: opt.note || null });
+    if (!opt.quiet) console.log(`\nkept as a reference: ${kept} (compare with --vs ${path.basename(kept)})`);
+  }
+  return result;
 }
 
 // ─── the show's shape ────────────────────────────────────────────────────────
 
 /**
  * The shape of a show over minutes, in the units the footage study measured
- * real liquid light shows in (/mnt/project-files/research/light-show/
- * footage.md, "The same clips measured further"), so a take from the app can
- * be put beside the Joshua Light Show and read in the same numbers.
+ * real liquid light shows in (research/light-show/footage.md in the project's
+ * shared folder, "The same clips measured further"), so a take from the app
+ * can be put beside the Joshua Light Show and read in the same numbers.
  *
  * Why these and not the summary's. The summary says how busy a clip is on
  * average; what separated the real shows from our plate was never the
@@ -660,7 +1039,7 @@ export function shape({ rows, rate, span, cuts = [] }) {
   const med = a => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   const q = (a, p) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
   const sec = x => Math.max(1, Math.round(x * rate));
-  const m = rows.map((r, k) => (k === 0 || r.cut ? NaN : r.motion));
+  const m = rows.map((r, k) => (k === 0 || r.cut || r.fade ? NaN : r.motion));
 
   const hw = Math.round(1.25 * rate) >> 1;   // a window 1.25 s wide: five samples at 4 a second
   const sm = m.map((_, i) => {
@@ -761,6 +1140,10 @@ export function shape({ rows, rate, span, cuts = [] }) {
 
 const SW_ = 320, SH_ = 180, SFPS = 30;
 
+/** The self-test's clips' sound encoder, found once (watchffmpeg.mjs). */
+let CLIP_AUDIO_ = null;
+const clipAudioArgs = () => (CLIP_AUDIO_ ??= clipAudio(ff()) ?? fail(`the self-test makes its clips with libvpx and libvorbis or libopus, and ${ffmpegVersion(ff())} has neither sound encoder. ${INSTALL}`, 2));
+
 /**
  * Encode a clip made here: `frame(f)` gives RGB for frame f, `sound(t)` a
  * sample in [-32768, 32767], `delay` shifts the sound later. It goes out as
@@ -776,7 +1159,7 @@ async function makeClip(dir, name, { sec, frame, sound, delay = 0 }) {
   const wavPath = path.join(dir, `${name}.wav`), clip = path.join(dir, `${name}.webm`);
   fs.writeFileSync(wavPath, wav);
   const p = spawn(ff(), ['-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${SW_}x${SH_}`, '-r', String(SFPS), '-i', 'pipe:0',
-    '-i', wavPath, '-c:v', 'libvpx', '-b:v', '2M', '-c:a', 'libvorbis', '-shortest', '-f', 'webm', 'pipe:1'], { stdio: ['pipe', 'pipe', 'inherit'] });
+    '-i', wavPath, '-c:v', 'libvpx', '-b:v', '2M', ...clipAudioArgs(), '-shortest', '-f', 'webm', 'pipe:1'], { stdio: ['pipe', 'pipe', 'inherit'] });
   const file = fs.createWriteStream(clip);
   p.stdout.pipe(file);
   const done = Promise.all([
@@ -886,6 +1269,12 @@ async function selftest() {
   const D = await run(await makeClip(dir, 'd', { sec: 60, frame: frameD, sound: t => 3000 * speed(t) * Math.sin(2 * Math.PI * 440 * t) }));
   const E = await run(await makeClip(dir, 'e', { sec: 60, frame: f => frameD(Math.min(f, SFPS * 20)), sound: () => 0 }));
 
+  // F and G, the dissolve clips (47w-2): scripts/watchreadtest.mjs says
+  // what is in each and why.
+  const { frameF, frameG } = dissolveClips(SW_, SH_, SFPS);
+  const DF = await run(await makeClip(dir, 'f', { sec: 14, frame: frameF, sound: () => 0 }));
+  const DG = await run(await makeClip(dir, 'g', { sec: 18, frame: frameG, sound: () => 0 }));
+
   const checks = [];
   const check = (name, ok, detail) => { checks.push(!!ok); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
   const ts = r => r.cuts.map(k => r.rows[k].t.toFixed(2)).join(', ') || 'none';
@@ -931,6 +1320,52 @@ async function selftest() {
   check('C: the stripes move more than a cut threshold every sample', fast.length >= 15 && Math.min(...fast) > 8, `motion ${Math.min(...fast).toFixed(1)} to ${Math.max(...fast).toFixed(1)}`);
   check('C: a cut into fast motion at 2.0 s, none inside it, and the dissolve at 4.0 s once',
     C.cuts.length === 2 && C.cuts[0] === 20 && (C.cuts[1] === 40 || C.cuts[1] === 41), `cuts at ${ts(C)}`);
+
+  const dv = r => r.dissolves.map(v => `${r.rows[v.from].t.toFixed(1)}–${r.rows[v.to].t.toFixed(1)} s (gap ${v.gap.toFixed(1)}, takes ${v.inside.toFixed(1)}, left ${v.left.toFixed(2)}, fall ${v.fall.toFixed(2)})`).join('; ') || 'none';
+  const tAt = (r, k) => r.rows[k].t;
+  check('F: two dissolves, 4.0–5.5 s and 10.0–11.0 s, each one cut at its middle, and the hard cut at 8.0 s',
+    DF.dissolves.length === 2 && DF.cuts.length === 3 && Math.abs(tAt(DF, DF.cuts[0]) - 4.75) <= 0.3 && Math.abs(tAt(DF, DF.cuts[1]) - 8) <= 0.1
+      && Math.abs(tAt(DF, DF.cuts[2]) - 10.5) <= 0.3 && DF.rows[DF.cuts[0]].dissolve && !DF.rows[DF.cuts[1]].dissolve && DF.rows[DF.cuts[2]].dissolve,
+    `cuts at ${ts(DF)}; dissolves ${dv(DF)}`);
+  // The first dissolve is in the takes' own colours, so the hard-cut test
+  // (colours, or one sample's change) sees nothing of it: what finds it is
+  // the mix. Every sample inside each dissolve is a fade, and none outside.
+  const fades = (t0, t1) => DF.rows.filter(r => r.t > t0 && r.t < t1);
+  const in1 = fades(4.15, 5.4), in2 = fades(10.15, 10.95), out = DF.rows.filter(r => [3.9, 5.6, 9.9, 11.1].some(t => Math.abs(r.t - t) < 0.01));
+  check('F: the samples inside both dissolves are fades, and the samples just outside them are not',
+    in1.length >= 10 && in1.every(r => r.fade) && in2.length >= 7 && in2.every(r => r.fade) && out.length === 4 && !out.some(r => r.fade),
+    `${in1.filter(r => r.fade).length} of ${in1.length}, ${in2.filter(r => r.fade).length} of ${in2.length} marked; outside ${out.filter(r => r.fade).length} of ${out.length}`);
+  // What a fade does: the physics read takes no pair across one. Its longest
+  // shot is then the first take, 0.0 to 4.0 s (41 samples, 4.1 s); with
+  // only the dissolve's middle sample a cut, it would run to 4.7 s.
+  check('F: the physics read measures across no fade: its longest shot is the first take, 4.1 s', Math.abs(DF.design.physics.longestShot - 4.1) < 0.06,
+    `longest shot ${DF.design.physics.longestShot?.toFixed(2)} s`);
+  // The palette strip fits its width whatever its shares round to: a real film's palette
+  // (the Classic closeup's after take) once put its fifth edge at 961 of 960 and threw.
+  const tail = [0.4413815789473684, 0.18112985944976076, 0.1725455293062201, 0.12059180622009569, 0.084265625, 0.00008560107655502393]
+    .map((share, i) => ({ share, rgb: [40 * i + 10, 200, 90] }));
+  let strip = null, stripErr = '';
+  try { strip = paletteStrip(tail); } catch (e) { stripErr = e.message; }
+  // The sixth colour's share is 0.08 of a column, so it gets none and the fifth (red 170)
+  // must run to the last column: a strip that stops short or throws fails.
+  check('H: the palette strip fits its width when the shares round up past it', strip && strip.length === 960 * 96 * 3 && strip[959 * 3] === 170,
+    strip ? `last column red ${strip[959 * 3]} (the fifth colour's 170)` : `threw: ${stripErr}`);
+  const why = (r, t0, t1) => r.turnedDown.filter(v => r.rows[v.to].t > t0 && r.rows[v.from].t < t1).map(v => v.why);
+  const downs = r => r.turnedDown.map(v => `${r.rows[v.from].t.toFixed(1)}–${r.rows[v.to].t.toFixed(1)} s ${v.why}${v.left != null ? ` (left ${v.left.toFixed(2)})` : ''}`).join(', ') || 'none';
+  check('G: a pour, a dye body spreading and the lamp dimming and coming back, in one take, are no cut and no dissolve',
+    !DG.cuts.length && !DG.dissolves.length, `cuts at ${ts(DG)}; dissolves ${dv(DG)}`);
+  // Each turned down by the step meant for it, so a step that stops working
+  // reads red here and not only on a film: the pour (its ends differ by a
+  // cut's worth against the calm take) and the dye body by the mix, the
+  // dye body only since the mix's bar was set from the Joshua Light Show
+  // film's dissolves (all under 0.03; the body reads about 0.14); the lamp,
+  // a perfect mix of its ends, by the revisit.
+  check('G: the pour and the dye body are turned down as no mix of their ends; the lamp, both ways, as a return to a picture already shown',
+    why(DG, 3.1, 4.4).includes('mix') && why(DG, 8.1, 8.9).includes('mix') && why(DG, 13.1, 13.9).includes('revisit') && why(DG, 15.1, 15.9).includes('revisit'),
+    `turned down: ${downs(DG)}`);
+  // C's stripes between its two hard cuts raise a run that touches both:
+  // it is the cuts', turned down as such, not judged again as a dissolve.
+  check('C: the raised run between its hard cuts is turned down as touching a cut', why(C, 2.1, 3.9).includes('cut'), `turned down: ${downs(C)}`);
 
   // C stands still twice: the grey square until the cut at 2.0 s (2.0 s
   // still), and the blue from 4.1 s to the end at 6.0 (1.9 s). At the default
@@ -1024,6 +1459,52 @@ async function selftest() {
   check('E, silent: no correlation with a sound that is not there', allNull,
     eh.sections ? [1, 5, 10, 20].map(w => `${w} s ${f2(eh.sections[w].r)}`).join(', ') : 'no audio track read');
 
+  // PLAN.md 47w: a fetch that leaves the picture and the sound as two files,
+  // or only the sound. F is A's picture alone and its sound alone, named as
+  // yt-dlp names an unmerged pair; G is the sound alone.
+  const F = path.join(dir, 'f'), G = path.join(dir, 'g');
+  fs.mkdirSync(F); fs.mkdirSync(G);
+  const split = (to, args) => spawnSync(ff(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', path.join(dir, 'a.webm'), ...args, to]).status === 0;
+  const madeF = split(path.join(F, 'source.f137.webm'), ['-an', '-c', 'copy']) && split(path.join(F, 'source.f251.webm'), ['-vn', '-c', 'copy']);
+  fs.copyFileSync(path.join(F, 'source.f251.webm'), path.join(G, 'source.f251.webm'));
+  const fFiles = fs.readdirSync(F).filter(f => f.startsWith('source.'));
+  // Both orders: readdir's is not fixed, and on the owner's Mac it differed
+  // between two fetches.
+  const picks = [fFiles, [...fFiles].reverse()].map(order => { try { return pickSource(F, order); } catch (e) { return e; } });
+  const joined = picks.every(p => typeof p === 'string' && /source\.mkv$/.test(p) && (() => { const q = probe(p); return q.audio && q.stored === A.pr.stored; })());
+  check('47w: a picture and a separate sound are joined into one file with both, in either order',
+    madeF && joined, picks.map(p => (typeof p === 'string' ? path.basename(p) : `refused: ${p.message}`)).join(' / '));
+  // G's sound carries a cover picture, as a music upload's often does: ffmpeg
+  // lists it as a Video stream marked "attached pic", and it is not a picture
+  // to watch, so the fetch is still refused.
+  const cover = path.join(G, 'cover.png');
+  const madeG = spawnSync(ff(), ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=64x64:d=1', '-frames:v', '1', cover]).status === 0
+    && spawnSync(ff(), ['-hide_banner', '-loglevel', 'error', '-y', '-i', path.join(F, 'source.f251.webm'), '-i', cover, '-map', '0:a', '-map', '1:v',
+      '-c:a', 'aac', '-c:v', 'png', '-disposition:v', 'attached_pic', path.join(G, 'source.f140.m4a')]).status === 0;
+  const gInfo = madeG ? spawnSync(ff(), ['-hide_banner', '-i', path.join(G, 'source.f140.m4a')], { encoding: 'utf8' }).stderr : '';
+  let refusal = null;
+  try { pickSource(G, ['source.f140.m4a']); } catch (e) { refusal = e; }
+  check('47w: a fetch that brought only sound, with a cover picture in it, is refused, saying so',
+    madeG && /attached pic/.test(gInfo) && refusal instanceof WatchError && /sound and no picture/.test(refusal.message),
+    refusal ? refusal.message.slice(0, 90) : `not refused: it picked the sound file (cover ${/attached pic/.test(gInfo) ? 'present' : 'missing'})`);
+  // A fetch that merged and left its pieces: the merged file wins, untouched.
+  const Hd = path.join(dir, 'h'); fs.mkdirSync(Hd);
+  fs.copyFileSync(path.join(dir, 'a.webm'), path.join(Hd, 'source.webm'));
+  for (const f of ['source.f137.webm', 'source.f251.webm']) fs.copyFileSync(path.join(F, f), path.join(Hd, f));
+  const hPick = pickSource(Hd, ['source.f137.webm', 'source.f251.webm', 'source.webm']);
+  check('47w: a merged file beside its leftover pieces is the one watched, and nothing is joined',
+    path.basename(hPick) === 'source.webm' && !fs.existsSync(path.join(Hd, 'source.mkv')), `${path.basename(hPick)}`);
+  const bare = path.basename(ff()), loc = ffmpegLocation(bare);
+  const fa = fetchArgs(dir, '--js-runtimes'), li = fa.indexOf('--ffmpeg-location');
+  check('47w: yt-dlp is handed ffmpeg as a full path that exists, not a bare name',
+    !!loc && path.isAbsolute(loc) && fs.existsSync(loc) && ffmpegLocation('no-such-ffmpeg-here') === null
+      && li >= 0 && path.isAbsolute(fa[li + 1]) && fs.existsSync(fa[li + 1]) && fa.includes('--merge-output-format'),
+    `${bare} → ${loc}; fetch args ${li >= 0 ? `--ffmpeg-location ${fa[li + 1]}` : 'have no --ffmpeg-location'}`);
+
+  // The design and physics reads, on frames and sequences whose answers are
+  // known by construction (scripts/watchreadtest.mjs).
+  readSelftest(check);
+
   const bad = checks.filter(v => !v).length;
   console.log(bad ? `\n${bad} FAIL` : '\nall ok');
   fs.rmSync(dir, { recursive: true, force: true });
@@ -1041,6 +1522,9 @@ async function selftest() {
  */
 export async function watchVideo(input, options = {}) {
   Object.assign(opt, DEFAULTS, options, { input });
+  // A call names its own config or gets the usual search (watchconfig.mjs),
+  // never the one an earlier call named.
+  useConfig(options.config || null);
   return watch();
 }
 
@@ -1107,22 +1591,33 @@ export function freezes(r, { below = FREEZE_FLOOR, minSeconds = 2, blipSeconds =
   return out;
 }
 
-export { WatchError, FREEZE_FLOOR, STILL, findFfmpeg };
+export { WatchError, FREEZE_FLOOR, STILL, findFfmpeg, pickSource, ffmpegLocation, fetchArgs, macFetch, fetchElsewhere, writePng, label };
 
 // Run as a command only when this file is the one node was given: a harness
 // that imports it, or bundles it (gig.mjs goes through esbuild, where
 // import.meta.url is the bundle's own path), must not start a watch.
+// The file's own path, decoded (a URL's pathname keeps a space as %20, so in a
+// folder with a space the two never matched and the command did nothing).
 const main = !!process.argv[1] && path.basename(process.argv[1]) === 'watch.mjs'
-  && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname;
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (main) {
-  try {
-    parseArgs(process.argv.slice(2));
-    if (opt.selftest) await selftest();
-    else if (!opt.input) { printHelp(); process.exit(2); }
-    else await watch();
-  } catch (e) {
-    if (!(e instanceof WatchError)) throw e;
-    console.error(`watch: ${e.message}`);
-    process.exit(e.code);
-  }
+  (async () => {
+    try {
+      parseArgs(process.argv.slice(2));
+      if (opt.selftest) await selftest();
+      else if (opt.refs) console.log(listRefs().join('\n'));
+      else if (opt.batch || opt.refit || opt.notes) await (await import('./watchbatch.mjs')).command({ ...opt }, watchVideo);
+      else if (opt.before || opt.after) {
+        if (!opt.before || !opt.after) fail('--before and --after are used together', 2);
+        const { watchPair } = await import('./watchpair.mjs');
+        const res = await watchPair(opt.before, opt.after, { ...opt });
+        if (!opt.quiet) console.log(res.diff.lines.join('\n'));
+      } else if (!opt.input) { printHelp(); process.exit(2); }
+      else await watch();
+    } catch (e) {
+      if (!(e instanceof WatchError)) throw e;
+      console.error(`watch: ${e.message}`);
+      process.exit(e.code);
+    }
+  })();
 }

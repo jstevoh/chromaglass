@@ -31,6 +31,7 @@
 import { DEFAULT_SETTINGS, type SceneMapping, type VisualizerSettings } from '../types';
 import { PIN_RANGE } from './deskPins';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
+import { keepWall } from './projectorBank';
 
 /**
  * What belongs to the room rather than to a look.
@@ -50,7 +51,19 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   // flatten the scenes the sequence is playing.
   'pacing', 'songFollow',
   'markMix', 'markX', 'markY', 'markScale',
+  // The song's title, as ink (PLAN 37x-10) or the corner caption (37x-10j): the show's, like the logo; no look sets it.
+  'inkTitle', 'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
+  // The logo melted at the start of a film (PLAN 37x-11): the show's too.
+  'logoMelt',
+  // Keep full (PLAN 18a-22): the operator's hand on the dropper, left running, not a look's.
+  'keepFull',
+  // The projector bank (PLAN 51a): the operator's hands on the lamps, shutters and crossfade.
+  'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   'filmMix', 'filmKey',
+  // How the video is framed for this wall (PLAN 14ag): the operator's, as the logo's place is.
+  'filmZoom', 'filmX', 'filmY',
+  // Whether the video is the LED ring (PLAN 14ag-9): where the operator put it, as the mixer's order is.
+  'filmRing',
   // The mixer (lib/mixer.ts) is the operator's desk, like the logo and the
   // film's own mix: the order of the stack and each source's grade stay put
   // when the look changes, or a look would reset a film graded for this room.
@@ -220,6 +233,8 @@ export class LaterWrites {
   mark(keys: Iterable<string>, now: number): void { for (const k of keys) this.at.set(k, now); }
   /** The settings written strictly after `since`: a write in the same instant as the press is the press's own. */
   since(since: number): string[] { return [...this.at].filter(([, t]) => t > since).map(([k]) => k); }
+  /** Whether `key` was written strictly after `since`, with nothing made (the deck dissolve's crossfade asks it thirty times a second). */
+  wroteSince(key: string, since: number): boolean { return (this.at.get(key) ?? -Infinity) > since; }
   /** A render runs on a clock of its own, from far ahead (lib/showClock.ts); its stamps are dropped on its way in and out. */
   clear(): void { this.at.clear(); }
 }
@@ -350,12 +365,15 @@ export const STRUCTURE: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vi
 
 /**
  * Where an unattended look change is aiming: the look, with this plate's own
- * structure kept over the top of it.
+ * structure kept over the top of it, and a two-projector wall's lamp ground
+ * with it (lib/projectorBank's `keepWall`, PLAN 51c-7): structure holds the
+ * switch and the plates, but a song's look with a lamp ground of 0 still faded
+ * the wall down to one lamp, and what a pressed Go leaves alone a song's must too.
  */
 export function evolvedLook(current: VisualizerSettings, look: Partial<VisualizerSettings>): VisualizerSettings {
   const held: Partial<VisualizerSettings> = {};
   for (const key of STRUCTURE) Object.assign(held, { [key]: current[key] });
-  return { ...targetLook(current, look), ...held };
+  return keepWall({ ...targetLook(current, look), ...held }, current);
 }
 
 /** Ease in and out: a fade that starts and stops gently reads as a hand, not a switch. */

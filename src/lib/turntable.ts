@@ -115,10 +115,11 @@ export function carrierViscosity(viscosity: string | undefined): number {
  * reads the same dial: 2% at 0, 15% at 1. So does the slump of a pool on a
  * level plate (PLAN 18m, wgsl/slump.ts). The dial runs on to 2 (PLAN 27h-2),
  * 28%: a dye as heavy against its liquid as glycerine (1.26) is against
- * water, still a real pair, just not one a light show pours. At 6 mm and
- * 1024² the slump then asks for 27 substeps against SLUMP_SUBSTEPS' 20, and
- * the face guard (SLUMP_FACE) holds each to its stable share: the front
- * still runs faster than at 1, a little under its Froude speed. The oil a look pours is lighter
+ * water, still a real pair, just not one a light show pours. The slump's
+ * step is backward Euler (PLAN 18m-1a), stable at any weight: at 1024² the
+ * dial's 2 plans four substeps, to keep its faster front under a cell each
+ * (fluid/slump.ts), where the explicit step it replaced ran out of substeps
+ * and slowed the front with a per-face guard. The oil a look pours is lighter
  * than the water, about 12% (mineral oil 0.85–0.88 against 1.0), and the
  * ferrofluid heavier, about 25% (a light-oil ferrofluid is 1.1–1.2 against a
  * 0.88 oil), both fixed properties of the liquids and so constants in the
@@ -143,6 +144,34 @@ export function thicknessViscosity(thickness: number): number {
 export function dragSeconds(nu: number, gap = DISH_REST_GAP): number {
   const h = gap * DISH_GAP_FIELD_METRES;
   return (h * h) / (12 * Math.max(1e-9, nu));
+}
+
+export interface SpinDrag { nu: number; gap: number; tau: number }
+
+/**
+ * The spin's drag on one plate layer (PLAN 38v-4): the kinematic viscosity `nu`
+ * (m²/s) the layer's solve drags with (`thicknessViscosity` on a thin gap,
+ * `carrierViscosity` with Thin Gap off), the layer's own cover gap `gap` (m,
+ * or the 2 mm rest gap when no solver is attached), and the plane-Poiseuille
+ * lag time `tau = gap² / (12 nu)` (s). Both `deriveStep` and the frame loop's
+ * `dishFrame` read this through `FluidSimulation.prototype.spinDrag` so the
+ * solver and the turntable share one liquid and one glass per layer.
+ *
+ * Why: before this, the spin took ν from `carrierViscosity` (1 or 20 cSt)
+ * while the thin gap solved with `thicknessViscosity` (22 cSt at the default
+ * Thickness), and every layer read Layer 0's cover. τ goes as 1/ν, so on a
+ * thin look the liquid caught up with the turning glass about 22 times too
+ * fast, and a back layer under a different glass took the front one's lag.
+ */
+export function layerSpinDrag(
+  settings: { thinGap?: number; gapThickness?: number; viscosity?: string },
+  coverMetres?: number,
+  defaultThickness = 0.45,
+): SpinDrag {
+  const t = Number.isFinite(settings.gapThickness) ? settings.gapThickness! : defaultThickness;
+  const nu = (settings.thinGap ?? 1) > 0.5 ? thicknessViscosity(t) : carrierViscosity(settings.viscosity);
+  const gap = Number.isFinite(coverMetres) ? coverMetres! : DISH_GAP_METRES;
+  return { nu, gap, tau: (gap * gap) / (12 * Math.max(1e-9, nu)) };
 }
 
 /**

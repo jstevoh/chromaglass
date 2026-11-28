@@ -32,7 +32,7 @@ struct Splat {
   // vx, vy, temperature, and the change in the plate gap.
   c: vec4f,
   // The dye multiplier at the centre (1 leaves it alone), the falloff
-  // (0 flat, 1 linear, 2 squared, 3 gaussian), and a line's far end.
+  // (0 flat, 1 linear, 2 squared, 3 gaussian, 4 plate), and a line's far end.
   d: vec4f,
 };
 
@@ -51,6 +51,10 @@ fn falloff(mode: f32, d: f32, r: f32) -> f32 {
   let t = 1.0 - d / max(r, 0.0001);
   if (mode < 1.5) { return t; }                        // linear
   if (mode < 2.5) { return t * t; }                    // squared
+  if (mode > 3.5) {                                    // plate: a clamped glass's deflection
+    let q = 1.0 - (d * d) / max(r * r, 0.0001);
+    return q * q;
+  }
   let s = max(r * 0.5, 0.0001);                        // gaussian, as splatBlob
   return exp(-(d * d) / (2.0 * s * s));
 }
@@ -65,6 +69,49 @@ fn splatDist(s: Splat, p: vec2f) -> f32 {
 `;
 
 const W = '@compute @workgroup_size(8, 8)';
+
+/**
+ * A lift's spokes at a point of the solver's grid (PLAN 18a-15): lib/squish.ts's
+ * `liftShare`, with `onSpoke` and `spokeProp`, in WGSL, the hashes in u32 (JS's
+ * `>>> 0` of an exact double is the same wrap; smoothstep over 0..1 is its
+ * `smooth`). What was owed: the lift laid its opening on the 192² grid and the
+ * bilinear carried it to the solver as facets, the press's fault 18a-14
+ * mended. Why every edge of a spoke is eased is liftShare's. `npm run gridlay`
+ * holds this against liftShare at every solver cell.
+ */
+const SPOKE_LIFT = /* wgsl */ `
+fn spokeLift(s: Splat, p: vec2f) -> f32 {
+  let o = p - s.a.xy;
+  let dist = length(o);
+  let reach = s.a.z;
+  let radius = s.d.z;
+  if (dist >= reach || dist < 0.0001) { return 0.0; }
+  let n = s.b.x;
+  let ph = s.b.y;
+  let seed = u32(s.b.z) | (u32(s.b.w) << 16u);
+  let tau = 6.283185307179586;
+  let theta = atan2(o.y, o.x);
+  let warped = theta + 0.35 * cos((floor(n * 0.5) + 1.0) * theta + ph * 1.7) / n * tau;
+  let k = floor((n * warped + ph) / tau + 0.5);
+  let spoke = u32(((k % n) + n) % n);
+  let h = (spoke + 1u) * 2654435761u + seed;
+  let w = 0.5 + f32(h & 255u) / 255.0 * 0.9;
+  let len = 0.45 + f32((h >> 8u) & 255u) / 255.0 * 0.6;
+  let strength = 0.25 + f32((h >> 16u) & 255u) / 255.0 * 0.75;
+  let ang = clamp((cos(n * warped + ph) - (1.0 - w * 0.85)) / (w * 0.85), -1.0, 1.0);
+  if (ang <= 0.0) { return 0.0; }
+  let inner = radius * (1.0 - len);
+  let along = clamp((dist - inner) / max(1.0, radius - inner), 0.0, 1.0);
+  let ends = smoothstep(0.0, 1.0, dist - inner) * smoothstep(0.0, 1.0, reach - dist);
+  return smoothstep(0.0, 1.0, ang) * strength * (0.35 + 0.65 * smoothstep(0.0, 1.0, along)) * ends;
+}
+
+/** What of a record lands at p: its falloff, or a lift's spokes. */
+fn splatWeight(s: Splat, p: vec2f) -> f32 {
+  if (s.d.y > 4.5) { return spokeLift(s, p); }
+  return falloff(s.d.y, splatDist(s, p), s.a.z);
+}
+`;
 
 export const SPLAT_KERNELS: Record<string, string> = {
   /**
@@ -135,8 +182,99 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dye, vec2i(id.xy), vec4f(absorb * amount, amount));
 }`,
 
+  /**
+   * A title poured as ink (PLAN 37x-10, `pourInk`): a coverage mask of any
+   * size, its rows counting up the plate as the grid's do, laid at the
+   * solver's own grid as dye. Each cell is the mean of a few bilinear taps
+   * over its footprint, up to four a side, as the video pour samples its
+   * frame: letters taken at one point a cell alias, and a reference pour
+   * laid by nearest cell read 0.789 against the 0.8 the check asks of a
+   * title just landed (`npm run inktitle`). A mask already at the grid's
+   * size takes one tap at each texel's centre, its own value.
+   *
+   * The record's b is the ink: its absorbances × density in rgb, the density
+   * in a. Written to the dye's delta, which the caller adds to the dye.
+   */
+  pourInk: `${SPLAT_STRUCT}
+@group(0) @binding(1) var<storage, read> splats: array<Splat>;
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var lin: sampler;
+@group(0) @binding(4) var dye: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
+  let taps = vec2u(clamp(ceil(vec2f(textureDimensions(src)) / A.n), vec2f(1.0), vec2f(4.0)));
+  var cover = 0.0;
+  for (var j = 0u; j < taps.y; j = j + 1u) {
+    for (var i = 0u; i < taps.x; i = i + 1u) {
+      let uv = (vec2f(id.xy) + (vec2f(f32(i), f32(j)) + 0.5) / vec2f(taps)) / A.n;
+      cover += textureSampleLevel(src, lin, uv, 0.0).r;
+    }
+  }
+  textureStore(dye, vec2i(id.xy), splats[0].b * (cover / f32(taps.x * taps.y)));
+}`,
+
   /** Bilinear from the CPU's 192² delta arrays onto the full grid. */
   upsampleDelta: upsample(false),
+
+  /**
+   * The rhythm sheet's change, from its 192² solve onto the full grid by
+   * Catmull–Rom, not the bilinear (PLAN 18a-15). The sheet is a plate's
+   * deflection solved as one (lib/sheet.ts), smooth to its fourth
+   * derivative, and the bilinear drew it as a surface of flat facets whose
+   * slope jumps at every CPU cell's edge: curvature there and none between,
+   * which the gap's closing (squeezeUpdate, h³) turned into creases in the
+   * flow, as it had the press's bowl (18a-14). A cubic through the same
+   * samples keeps the slope continuous across them and reproduces any cubic
+   * exactly, so a smooth field stays smooth; it is still the 192² solve's
+   * field (solving at N would cost the sheet's whole CPU budget again).
+   * `npm run gridlay` measures it.
+   */
+  upsampleCubic: `${SPLAT_STRUCT}
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<DST_FORMAT, write>;
+fn cr(t: f32) -> vec4f {
+  let t2 = t * t;
+  let t3 = t2 * t;
+  return vec4f(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
+  let p = (vec2f(id.xy) + 0.5) / A.n * A.l - 0.5;
+  let i = floor(p);
+  let wx = cr(p.x - i.x);
+  let wy = cr(p.y - i.y);
+  var sum = vec4f(0.0);
+  for (var b = 0; b < 4; b = b + 1) {
+    var row = vec4f(0.0);
+    let y = i32(clamp(i.y + f32(b - 1), 0.0, A.l - 1.0));
+    for (var a = 0; a < 4; a = a + 1) {
+      let x = i32(clamp(i.x + f32(a - 1), 0.0, A.l - 1.0));
+      row += wx[a] * textureLoad(src, vec2i(x, y), 0);
+    }
+    sum += wy[b] * row;
+  }
+  textureStore(dst, vec2i(id.xy), sum);
+}`,
+
+  /**
+   * The same, with a press's bowl added where it is laid, at the solver's
+   * own cells (PLAN 18a-14). A press on a thin gap is the glass bending under
+   * a palm, a clamped plate's deflection, −3·amount·(1 − d²/R²)², smooth to
+   * the rim (lib/squish.ts). Laid on the 192² grid, at a whole cell, and
+   * carried up by the bilinear above, that bowl reached a 384² or 768²
+   * solver as flat facets a grid cell wide with creases between them, and
+   * the creases are where the film's closing (Stefan's law, squeezeUpdate)
+   * changes rate: the liquid driven out of the gap left in a polygon, which
+   * the owner saw as a pixelated press. At a full Amount the middle reaches
+   * the floor and the creases sit under glass that is closed anyway; at a
+   * low Amount nothing reaches the floor and every crease shows. The bowl is
+   * one record with an unrounded centre and radius, evaluated here at every
+   * solver cell, so the glass is as smooth as the solver can draw it. Added
+   * in the same pass as the CPU's deltas, so the step still folds once: the
+   * gap's rate (dh/dt, the Reynolds source) is worked out per fold, and a
+   * second fold would also spring the glass twice.
+   */
+  upsampleDeltaPress: upsample(false, true),
 
   /**
    * The same, of the CPU's deltas and the video pour's added (PLAN 14ab-2):
@@ -145,6 +283,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
    * bilinear is linear, so the sum's is the sum of each one's.
    */
   upsampleDeltaSum: upsample(true),
+
+  /** Both: a press during a video pour (upsampleDeltaPress's bowl, on the sum). */
+  upsampleDeltaSumPress: upsample(true, true),
 
   /**
    * The video pour's frame, drawn at the logical grid (PLAN 14ab-2). The app
@@ -224,12 +365,20 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 };
 
-/** The upsample's source, of one delta grid or (`sum`) of two added. */
-function upsample(sum: boolean): string {
+/** The upsample's source, of one delta grid or (`sum`) of two added, and (`press`) the records' bowls on top. */
+function upsample(sum: boolean, press = false): string {
   const at = (q: string) => (sum ? `(textureLoad(src, ${q}, 0) + textureLoad(more, ${q}, 0))` : `textureLoad(src, ${q}, 0)`);
-  return `${SPLAT_STRUCT}
+  const bind = (sum ? 3 : 2) + (press ? 1 : 0);
+  // At the splat records' own place for this cell, uv·L, as splatDeltas measures it.
+  const bowls = press ? `
+  var add = vec4f(0.0);
+  for (var k = 0u; k < A.count; k = k + 1u) {
+    let s = splats[k];
+    add += s.c * splatWeight(s, uv * A.l);
+  }` : '';
+  return `${SPLAT_STRUCT}${press ? SPOKE_LIFT : ''}
 @group(0) @binding(1) var src: texture_2d<f32>;
-${sum ? '@group(0) @binding(2) var more: texture_2d<f32>;\n' : ''}@group(0) @binding(${sum ? 3 : 2}) var dst: texture_storage_2d<DST_FORMAT, write>;
+${sum ? '@group(0) @binding(2) var more: texture_2d<f32>;\n' : ''}${press ? `@group(0) @binding(${bind - 1}) var<storage, read> splats: array<Splat>;\n` : ''}@group(0) @binding(${bind}) var dst: texture_storage_2d<DST_FORMAT, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let uv = (vec2f(id.xy) + 0.5) / A.n;
@@ -242,7 +391,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let b = ${at('vec2i(hi.x, lo.y)')};
   let c = ${at('vec2i(lo.x, hi.y)')};
   let d = ${at('vec2i(hi.x, hi.y)')};
-  textureStore(dst, vec2i(id.xy), mix(mix(a, b, f.x), mix(c, d, f.x), f.y));
+  let up = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);${bowls}
+  textureStore(dst, vec2i(id.xy), up${press ? ' + add' : ''});
 }`;
 }
 

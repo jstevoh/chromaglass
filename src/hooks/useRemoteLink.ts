@@ -16,7 +16,8 @@ import {
 export type RemoteStatus = 'connecting' | 'connected' | 'offline' | 'denied' | 'locked';
 
 interface UseRemoteLinkOptions {
-  role: 'display' | 'controller' | 'mirror';
+  /** `tv` is a TV at home playing the plate as video (PLAN 12-tv, components/TvDisplay.tsx); it takes the show key, as a mirror does. */
+  role: 'display' | 'controller' | 'mirror' | 'tv';
   /** Called for every message addressed to this role. */
   onMessage?: (message: RemoteMessage) => void;
   /** Display only: called for binary frames (`CGPC` DAW bridge audio). */
@@ -31,6 +32,14 @@ interface UseRemoteLinkOptions {
    * (a Firebase-hosted page, say) so the app behaves exactly as it always has.
    */
   enabled?: boolean;
+  /**
+   * A TV only (PLAN 12-tv-2): the key it kept from pairing, used when the URL
+   * carries none; and, with no key at all, ask the relay to pair by four
+   * digits instead of being turned away. The key the relay then hands over
+   * is used from that moment, reconnects included.
+   */
+  keptKey?: string | null;
+  pair?: boolean;
 }
 
 /** Reconnect backoff, milliseconds. */
@@ -46,7 +55,7 @@ const PROBE_INTERVAL = 30000;
  * sleeping shouldn't need anyone to reload anything — and stays completely
  * silent when there's no relay to talk to.
  */
-export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true }: UseRemoteLinkOptions) {
+export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true, keptKey = null, pair = false }: UseRemoteLinkOptions) {
   const [status, setStatus] = useState<RemoteStatus>(enabled ? 'connecting' : 'offline');
   const socketRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(RETRY_MIN);
@@ -57,7 +66,9 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
   const seenRef = useRef(false);
   // The show key: from the URL a phone or display was given, or — on the
   // machine the server runs on — from the relay itself.
-  const keyRef = useRef<string | null>(showKeyFromUrl());
+  const keyRef = useRef<string | null>(showKeyFromUrl() ?? keptKey);
+  const pairRef = useRef(pair);
+  pairRef.current = pair;
 
   // Handlers and state are read through refs so a re-render never tears the
   // socket down and reconnects.
@@ -67,6 +78,8 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
   onBinaryRef.current = onBinary;
   const stateRef = useRef(state);
   stateRef.current = state;
+  const retryFnRef = useRef<() => void>(() => {});
+  const retry = useCallback(() => { retryFnRef.current(); }, []);
 
   const send = useCallback((message: RemoteMessage) => {
     const socket = socketRef.current;
@@ -154,7 +167,8 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
       socket.onopen = () => {
         retryRef.current = RETRY_MIN;
         setStatus('connected');
-        socket.send(JSON.stringify({ type: 'hello', role, key: keyRef.current ?? undefined } satisfies RemoteMessage));
+        const key = keyRef.current ?? undefined;
+        socket.send(JSON.stringify({ type: 'hello', role, key, pair: !key && pairRef.current ? true : undefined } satisfies RemoteMessage));
         if (role === 'display' && stateRef.current) {
           socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
         }
@@ -184,11 +198,14 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
             }, Math.max(RETRY_MAX, message.retryMs ?? 5 * 60_000));
             return;
           }
-          // Wrong key: no point retrying with the same one.
+          // Wrong key: no point retrying with the same one. A TV's page
+          // hears why too: pairing has more reasons than a wrong key.
           closedRef.current = true;
           setStatus('denied');
+          if (role === 'tv') onMessageRef.current?.(message);
           return;
         }
+        if (message.type === 'tv-key') keyRef.current = message.key;
         if (message.type === 'request-state' && role === 'display' && stateRef.current) {
           socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
           return;
@@ -199,7 +216,6 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
       socket.onclose = () => {
         socketRef.current = null;
         if (closedRef.current || lockedRef.current) return;   // refused, locked out, or torn down on purpose: keep that status
-        setStatus('connecting');
         scheduleRetry();
       };
 
@@ -209,15 +225,32 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
 
     const scheduleRetry = () => {
       if (closedRef.current) return;
-      setStatus('connecting');
+      setStatus(role === 'controller' ? 'offline' : 'connecting');
       timerRef.current = setTimeout(connect, retryRef.current);
       retryRef.current = Math.min(RETRY_MAX, retryRef.current * 2);
+    };
+
+    retryFnRef.current = () => {
+      if (!enabled) return;
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      closedRef.current = false;
+      lockedRef.current = false;
+      retryRef.current = RETRY_MIN;
+      const sock = socketRef.current;
+      if (sock) {
+        socketRef.current = null;
+        sock.onclose = null;
+        sock.close();
+      }
+      setStatus('connecting');
+      connect();
     };
 
     connect();
 
     return () => {
       closedRef.current = true;
+      retryFnRef.current = () => {};
       if (timerRef.current) clearTimeout(timerRef.current);
       const socket = socketRef.current;
       socketRef.current = null;
@@ -241,5 +274,5 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
     }, 80);
   }, [role, state, send]);
 
-  return { status, send };
+  return { status, send, retry };
 }

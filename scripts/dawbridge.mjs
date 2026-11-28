@@ -50,16 +50,27 @@ import WebSocket from 'ws';
 import { signLicenseKey } from '../server/license-key.js';
 import { TempoSource } from '../src/lib/tempo.ts';
 import { curveOf, valueAt } from '../src/lib/midi.ts';
+import { port } from './ports.mjs';
 
 const NODE_ONLY = process.argv.includes('--node');
 const PLUGIN = process.argv.includes('--plugin');
-const PORT = Number(process.env.DAWBRIDGE_PORT ?? 5311);
-// Not 9024: a real plugin and app on this machine keep theirs.
-const BRIDGE = PORT + 3713;
+const PORT = port(5311, 'DAWBRIDGE_PORT');
+// Not 9024: a real plugin and app on this machine keep theirs. It was PORT + 3713,
+// which is 9024 exactly: with a show server already running here, that server answered
+// the fake plugin and the check read its names (13.7b found it). 9124 is clear of both,
+// and a harness port shift only moves it further from 9024.
+const BRIDGE = PORT + 3813;
 const FREE_PORT = PORT + 1;
 const FREE_BRIDGE = BRIDGE + 1;
+const HOME_PORT = PORT + 2;
+const HOME_BRIDGE = BRIDGE + 2;
 // The contract's numbers (docs/dawbridge.md), written here, not read from either half.
-const SLOTS = 32, CONTRACT_PORT = 9024, PROTOCOL = 1;
+const SLOTS = 32, PROTOCOL = 1;
+// The port the contract names for a DAW's plugin to find the bridge on: a
+// number this harness compares with src/lib/dawBridge.ts and the plugin's
+// header, never one it serves (its bridge listens on BRIDGE, which moves
+// with the runner's block), so it is not asked of ports.mjs.
+const contractPort = 9024;
 const A = (s) => `/chromaglass/bridge/${s}`;
 const ADDRESSES = ['hello', 'slot', 'transport', 'pcm', 'bye', 'names'].map(A);
 
@@ -183,7 +194,9 @@ if (NODE_ONLY) {
 
 const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
 const publicJwk = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey));
-const proKey = await signLicenseKey({ tier: 'pro', email: 'dawbridge@example.com', id: 'lic-dawbridge-check' }, await crypto.subtle.exportKey('jwk', pair.privateKey));
+const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+const proKey = await signLicenseKey({ tier: 'pro', email: 'dawbridge@example.com', id: 'lic-dawbridge-check' }, privateJwk);
+const homeKey = await signLicenseKey({ tier: 'home', email: 'dawbridge-home@example.com', id: 'lic-dawbridge-home' }, privateJwk);
 
 const servers = [];
 function startServer(port, bridge, env, name) {
@@ -404,14 +417,14 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
   }
 }
 
-// ── 2. A show that is not Pro ────────────────────────────────────────
+// ── 2. A Free show is locked; a Home show opens ──────────────────────
 
 {
   // No key, and the tiers enforced: unenforced, a show with no key runs as Pro.
   const free = startServer(FREE_PORT, FREE_BRIDGE, { CHROMAGLASS_ENFORCE_TIERS: '1', CHROMAGLASS_LICENSE_KEY: '' }, 'free');
   const freeInfo = await infoOf(FREE_PORT, free.log);
   const freeTier = (await fetch(`http://127.0.0.1:${FREE_PORT}/license-info.json`).then((r) => r.json()).catch(() => null))?.tier;
-  check('the second show server runs as Free', freeTier && freeTier !== 'pro', `tier ${freeTier}`);
+  check('the second show server runs as Free', freeTier && freeTier !== 'pro' && freeTier !== 'home', `tier ${freeTier}`);
   const d = await join_(FREE_PORT, 'display', freeInfo.displayKey);
   await pa.hello('inst-free', FREE_BRIDGE);
   await pa.slot(3, 0.75, FREE_BRIDGE);
@@ -421,6 +434,21 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
   line('app', 'on a Free show the bridge takes nothing and tells the page it is locked',
     !!locked && !leaked, `locked ${!!locked}, slot or hello passed on ${leaked}`);
   d.ws.close();
+
+  const home = startServer(HOME_PORT, HOME_BRIDGE, { CHROMAGLASS_ENFORCE_TIERS: '1', CHROMAGLASS_LICENSE_KEY: homeKey }, 'home');
+  const homeInfo = await infoOf(HOME_PORT, home.log);
+  const homeTier = (await fetch(`http://127.0.0.1:${HOME_PORT}/license-info.json`).then((r) => r.json()).catch(() => null))?.tier;
+  check('a Home-key show server runs as Home', homeTier === 'home', `tier ${homeTier}`);
+  const hd = await join_(HOME_PORT, 'display', homeInfo.displayKey);
+  await pa.hello('inst-home', HOME_BRIDGE);
+  await pa.slot(3, 0.75, HOME_BRIDGE);
+  const hHello = await waitFor(hd.inbox, (x) => x.type === 'daw' && x.on === true, 500);
+  const hSlot = await waitFor(hd.inbox, (x) => x.type === 'daw-slot' && x.slot === 3 && Math.abs(x.value - 0.75) < 1e-4, 500);
+  const hLocked = hd.inbox.some((x) => x.type === 'daw' && x.locked === true);
+  line('app', 'on a Home show the bridge opens and passes hello + slots without locking',
+    !!hHello && !!hSlot && !hLocked, `hello ${!!hHello}, slot ${!!hSlot}, locked ${hLocked}`);
+  await pa.bye('inst-home', HOME_BRIDGE);
+  hd.ws.close();
 }
 
 // ── 3. The page's libs ───────────────────────────────────────────────
@@ -428,7 +456,7 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
 {
   const lib = await import('../src/lib/dawBridge.ts').catch((e) => ({ missing: e.message.split('\n')[0] }));
   const has = (k) => k in lib;
-  line('app', 'src/lib/dawBridge.ts says the contract\'s numbers', lib.DAW_SLOTS === SLOTS && lib.DAW_PORT === CONTRACT_PORT && lib.DAW_PROTOCOL === PROTOCOL,
+  line('app', 'src/lib/dawBridge.ts says the contract\'s numbers', lib.DAW_SLOTS === SLOTS && lib.DAW_PORT === contractPort && lib.DAW_PROTOCOL === PROTOCOL,
     lib.missing ?? `slots ${lib.DAW_SLOTS}, port ${lib.DAW_PORT}, protocol ${lib.DAW_PROTOCOL}`);
 
   let pcmOk = false, pcmDetail = 'no decodeDawPcm';
@@ -626,7 +654,7 @@ else {
   const num = (name) => Number(text.match(new RegExp(`\\b${name}\\s*(?:=\\s*|\\{\\s*)(\\d+)`))?.[1]);
   const missing = ADDRESSES.filter((a) => !text.includes(`"${a}"`));
   line('plugin', 'the plugin\'s protocol header says what the contract says',
-    text && num('kProtocol') === PROTOCOL && num('kSlots') === SLOTS && num('kPort') === CONTRACT_PORT && missing.length === 0,
+    text && num('kProtocol') === PROTOCOL && num('kSlots') === SLOTS && num('kPort') === contractPort && missing.length === 0,
     text ? `protocol ${num('kProtocol')}, slots ${num('kSlots')}, port ${num('kPort')}${missing.length ? `; missing ${missing.join(' ')}` : ''}` : `no ${header}`);
   const bin = ['plugin/dawbridge/build/DawBridgeSelfTest_artefacts/Release/DawBridgeSelfTest', 'plugin/dawbridge/build/DawBridgeSelfTest_artefacts/DawBridgeSelfTest'].find(existsSync);
   if (!bin) line('plugin', 'the plugin\'s self-test is built', false, 'no DawBridgeSelfTest under plugin/dawbridge/build');

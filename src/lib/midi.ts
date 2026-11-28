@@ -16,12 +16,14 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types.ts';
 import { BAND_EDGES_HZ, BAND_SOURCES, SOURCE_NAMES, type SourceName } from './audioFeatures.ts';
 import { SONG_EVENTS, type SongEventKind } from './songShape.ts';
 import { HIT_FEATURES, HIT_FEATURE_LABELS, isClassFeature, type HitFeature } from './hitSource.ts';
+import { VOICE_DEFAULTS, type VoiceTool } from './noteVoices.ts';
+import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from './padTarget.ts';
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 
-/** Where a message comes from: a controller, a note, or a DAW bridge slot (0–31). */
+/** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
-  kind: 'cc' | 'note' | 'slot';
+  kind: 'cc' | 'note' | 'program' | 'slot';
   channel: number;
   number: number;
 }
@@ -43,7 +45,7 @@ export type MidiAction =
    * drop where the whole wall turns back on itself, and a moment wants a pad.
    */
   | 'spin-reverse' | 'spin-auto'
-  | 'play-toggle' | 'automate-toggle' | 'overlays-toggle' | 'macro-toggle'
+  | 'play-toggle' | 'automate-toggle' | 'overlays-toggle'
   | 'seq-play-pause' | 'seq-next' | 'seq-prev' | 'seq-stop'
   | 'preset-next' | 'preset-prev'
   /** The house lights: fade the plate to black and back. */
@@ -110,8 +112,23 @@ export type MidiTarget =
   | { kind: 'setting'; key: keyof VisualizerSettings; min: number; max: number }
   | { kind: 'action'; action: MidiAction }
   | { kind: 'preset'; presetId: string }
+  /** A set-list item by 0-based index, played with its own fade. */
+  | { kind: 'setlist'; index: number }
   /** The dye colour the dropper paints with, by palette index. */
-  | { kind: 'dye'; paletteIndex: number };
+  | { kind: 'dye'; paletteIndex: number }
+  /**
+   * MIDI notes as voices (PLAN 24.3): learned from any note on a channel,
+   * every note on that channel places a drop on Melody Walk's line and pours
+   * while held.
+   */
+  | { kind: 'voices'; tool?: VoiceTool; liquid?: string; attack?: number; release?: number; cap?: number; area?: number }
+  /**
+   * The grid playing the liquid (PLAN 30c, lib/padTarget.ts): a pad held on
+   * the plate with a tool, a liquid and a colour; a button picking the tool
+   * or the liquid in hand; a knob on one tool's Amount; a button stepping
+   * the grid's layout.
+   */
+  | PadFamilyTarget;
 
 export interface MidiBinding {
   id: string;
@@ -253,7 +270,7 @@ export interface SoundBinding {
 const NOT_ON_A_BEAT: ReadonlySet<MidiAction> = new Set<MidiAction>([
   // Toggles: every one in the action list.
   'record-toggle', 'performance-toggle', 'scene-toggle', 'play-toggle', 'overlays-toggle',
-  'blackout-toggle', 'automate-toggle', 'macro-toggle', 'seq-play-pause',
+  'blackout-toggle', 'automate-toggle', 'seq-play-pause',
   // Not toggles, and still not a drum's to press.
   'tap-tempo', 'tempo-clear', 'bank-next', 'bank-prev',
   // The mixer's order: on a kick it would reshuffle the stack every beat.
@@ -296,13 +313,23 @@ export const isMapping = (b: SoundBinding): boolean => b.target.kind === 'settin
 // Nor Thin Gap, which switches the solver: see the same list there.
 // Nor Clear Film, which pours over the whole dish: the same list again.
 // Nor Two Projectors, which switches the rig between one lamp and two.
-const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeImpact', 'pacing', 'songFollow', 'thinGap', 'clearFilm', 'twoProjectors',
+// Nor Video on LED Ring, which moves the picture under the dish (PLAN 14ag-9).
+// Nor the projector bank's lamps, shutters and crossfade, the operator's hands (PLAN 51a).
+const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeImpact', 'pacing', 'songFollow', 'thinGap', 'clearFilm', 'twoProjectors', 'filmRing',
+  'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
+  'lfo1Bars', 'lfo1Shape', 'lfo1Restart', 'lfo2Bars', 'lfo2Shape', 'lfo2Restart',
+  'lfo3Bars', 'lfo3Shape', 'lfo3Restart', 'lfo4Bars', 'lfo4Shape', 'lfo4Restart',
+  'env1Attack', 'env1Decay', 'env1On', 'env2Attack', 'env2Decay', 'env2On',
   // Its dye (PLAN 20b-13), dissolved in the oil: a hand's, not the beat's (sceneMap NOT_A_TARGET).
   'clearFilmDye',
   // Frame Sway is a hand's alone (the owner, 2026-10-11): a kick routed to it would slide the whole frame on the beat (lib/plateRock.ts).
   'frameSway',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
+  // So are the Tilt knobs: a kick routed to them would be the sound tipping the plate (lib/handTilt.ts).
+  'plateTiltX', 'plateTiltY',
+  // Tank is whether the picture is a tank or the dish (PLAN 47n): the whole frame, never the beat's (sceneMap NOT_A_TARGET).
+  'tank',
   ...FADE_CONTROLS.map(c => String(c.key))]);
 export const soundMappable = (key: keyof VisualizerSettings): boolean =>
   LEARNABLE_SETTINGS.some(s => s.key === key) && !PATCH_MASTERS.has(key) && !String(key).startsWith('scene');
@@ -433,14 +460,30 @@ export const travelOf = (value: number, min: number, max: number, curve = 1): nu
   const at = clamp01((value - min) / (max - min || 1));
   return curve === 1 ? at : Math.pow(at, 1 / curve);
 };
-export const sourceLabel = (s: MidiSource): string => s.kind === 'slot' ? `Slot ${s.number + 1}` : `${s.kind === 'cc' ? 'CC' : 'Note'} ${s.number} ch ${s.channel + 1}`;
+export const sourceLabel = (s: MidiSource): string => s.kind === 'slot'
+  ? `Slot ${s.number + 1}`
+  : `${s.kind === 'cc' ? 'CC' : s.kind === 'program' ? 'Program' : 'Note'} ${s.number} ch ${s.channel + 1}`;
 
-export function targetLabel(t: MidiTarget, presetName?: (id: string) => string | undefined): string {
+export function targetLabel(
+  t: MidiTarget,
+  presetName?: (id: string) => string | undefined,
+  setItemName?: (index: number) => string | undefined,
+): string {
   switch (t.kind) {
     case 'setting': return SETTING_LABELS[t.key] ?? String(t.key);
     case 'action': return ACTION_LABELS[t.action];
-    case 'preset': return `Preset palette: ${presetName?.(t.presetId) ?? t.presetId}`;
+    case 'preset': return `Look: ${presetName?.(t.presetId) ?? t.presetId}`;
+    case 'setlist': {
+      const item = setItemName?.(t.index);
+      return item ? `Set list #${t.index + 1}: ${item}` : `Set list #${t.index + 1}`;
+    }
     case 'dye': return `Dye ${t.paletteIndex + 1}`;
+    case 'voices': {
+      const tool = t.tool ?? 'dropper';
+      const liq = t.liquid ? ` · ${t.liquid}` : '';
+      return `Notes as voices (${tool}${liq}, cap ${t.cap ?? VOICE_DEFAULTS.cap})`;
+    }
+    case 'pad': case 'hand': case 'toolAmount': case 'padLayout': return padTargetLabel(t);
   }
 }
 
@@ -448,9 +491,9 @@ export const ACTION_LABELS: Record<MidiAction, string> = {
   'seed': 'Seed', 'clear': 'Clear', 'drain': 'Drain', 'lucky': 'Randomise',
   'spin-front': 'Spin Front Plate', 'spin-back': 'Spin Back Plate',
   'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next',
-  'play-toggle': 'Play / Pause', 'automate-toggle': 'Random Evolve', 'overlays-toggle': 'Clean Screen', 'macro-toggle': 'Macro',
+  'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
-  'preset-next': 'Next Preset', 'preset-prev': 'Previous Preset',
+  'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
   'blackout-toggle': 'Blackout', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
   'scene-toggle': 'Watch the Room',
   'cue-next': 'Cue Next Look', 'cue-prev': 'Cue Previous Look', 'go': 'Go', 'revert': 'Back',
@@ -458,14 +501,14 @@ export const ACTION_LABELS: Record<MidiAction, string> = {
   'tap-tempo': 'Tap Tempo', 'tempo-clear': 'Tempo: Listen Again',
   'bank-next': 'Bank +', 'bank-prev': 'Bank \u2212',
   'mix-raise-led': 'Mixer: Raise LED Ring', 'mix-raise-back': 'Mixer: Raise Back Plate',
-  'mix-raise-film': 'Mixer: Raise Film', 'mix-raise-mark': 'Mixer: Raise Logo',
+  'mix-raise-film': 'Mixer: Raise Video', 'mix-raise-mark': 'Mixer: Raise Logo',
   'mix-raise-gel': 'Mixer: Raise Gel Wheel', 'mix-raise-lumia': 'Mixer: Raise Lumia',
   'mix-blend-led': 'Mixer: Next Blend, LED Ring', 'mix-blend-gel': 'Mixer: Next Blend, Gel Wheel',
   'mix-blend-lumia': 'Mixer: Next Blend, Lumia', 'mix-blend-back': 'Mixer: Next Blend, Back Plate',
-  'mix-blend-film': 'Mixer: Next Blend, Film', 'mix-blend-mark': 'Mixer: Next Blend, Logo',
+  'mix-blend-film': 'Mixer: Next Blend, Video', 'mix-blend-mark': 'Mixer: Next Blend, Logo',
   'mix-fade-led': 'Mixer: Fade In/Out, LED Ring', 'mix-fade-gel': 'Mixer: Fade In/Out, Gel Wheel',
   'mix-fade-lumia': 'Mixer: Fade In/Out, Lumia', 'mix-fade-front': 'Mixer: Fade In/Out, Front Plate',
-  'mix-fade-back': 'Mixer: Fade In/Out, Back Plate', 'mix-fade-film': 'Mixer: Fade In/Out, Film',
+  'mix-fade-back': 'Mixer: Fade In/Out, Back Plate', 'mix-fade-film': 'Mixer: Fade In/Out, Video',
   'mix-fade-mark': 'Mixer: Fade In/Out, Logo',
 };
 
@@ -504,11 +547,27 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'automateRate',    label: 'Evolve Speed',     min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'globalSpeed',     label: 'Speed',            min: 0,   max: 0.3, curve: 3 },
   { key: 'twoProjectors',   label: 'Two Projectors',   min: 0, max: 1, step: 1 },
+  // The projector bank (PLAN 51a): each lamp its variac to 160 V, each shutter its vane, the A/B crossfade linear in light.
+  { key: 'projLampA',       label: 'Lamp A',           min: 0, max: 4 / 3 },
+  { key: 'projLampB',       label: 'Lamp B',           min: 0, max: 4 / 3 },
+  { key: 'projShutterA',    label: 'Shutter A',        min: 0, max: 1 },
+  { key: 'projShutterB',    label: 'Shutter B',        min: 0, max: 1 },
+  { key: 'projCross',       label: 'A/B Crossfade',    min: 0, max: 1 },
+  // Each projector's focus (PLAN 51b): the head's rack, sharp at the middle.
+  { key: 'projFocusA',      label: 'Focus A',          min: -1, max: 1 },
+  { key: 'projFocusB',      label: 'Focus B',          min: -1, max: 1 },
+  // A look change racked out and back (PLAN 51c): 0 off, a half the head's full rack, 1 a glow.
+  { key: 'projRack',        label: 'Focus Dissolve',   min: 0, max: 1 },
+  // A Go to the dark projector, the crossfade carrying the light (PLAN 51c-2): a switch.
+  { key: 'projDeck',        label: 'Decks',            min: 0, max: 1, step: 1 },
   { key: 'dyeBudget',       label: 'Dye Budget',       min: 0.1, max: 1.2 },
   { key: 'turbulenceScale', label: 'Turbulence',       min: 0, max: 1 },
   { key: 'plateRock',       label: 'Plate Rock',       min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'frameSway',       label: 'Frame Sway',       min: 0, max: 1 },
   { key: 'slosh',           label: 'Slosh',            min: 0, max: 1 },
+  // A hand's tip of the flat plate, on two knobs (lib/handTilt.ts, PLAN 18a-13m): the middle is level.
+  { key: 'plateTiltX',      label: 'Tilt Left/Right',  min: -1, max: 1 },
+  { key: 'plateTiltY',      label: 'Tilt Up/Down',     min: -1, max: 1 },
   { key: 'kickBloom',       label: 'Kick Bloom',       min: 0, max: 4, curve: 1.5, wanderSpan: 1.5 },
   { key: 'melodyWalk',      label: 'Melody Walk',      min: 0, max: 2, wanderSpan: 1 },
   { key: 'beatSqueeze',     label: 'Beat Squeeze',     min: 0, max: 1 },
@@ -520,8 +579,10 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'dishSpread',      label: 'Dish Spread',      min: 0, max: 1 },
   { key: 'cells',           label: 'Plate Cells',      min: 0, max: 1 },
   { key: 'bubbles',         label: 'Bubbles',          min: 0, max: 1 },
+  { key: 'bubbleMelt',      label: 'Bubble Melt',      min: 0, max: 1 },
   { key: 'saturationBoost', label: 'Saturation',       min: 0, max: 3, wanderSpan: 1.5 },
   { key: 'edgeRelief',      label: 'Edge Relief',      min: 0, max: 1 },
+  { key: 'crispEdges',      label: 'Crisp Edges',      min: 0, max: 1 },
   { key: 'projectorFocus',  label: 'Projector Focus',  min: 0, max: 1 },
   { key: 'lacing',          label: 'Lacing',           min: 0, max: 1 },
   // The Roy look's own: the plate printed as a comic, a knob to print it by.
@@ -533,6 +594,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The ground the dye is seen on (PLAN 18b): a fader fades a look from dye
   // as light on black to the lamp shining through it.
   { key: 'lampGround',      label: 'Lamp Ground',      min: 0, max: 1 },
+  { key: 'heat',            label: 'Heat',             min: 0, max: 1 },
   { key: 'iridescence',     label: 'Iridescence',      min: 0, max: 1 },
   { key: 'camera',          label: 'Lens',             min: 0, max: 1 },
   { key: 'focus',           label: 'Focus',            min: 0, max: 1 },
@@ -542,6 +604,12 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'particles',       label: 'Dye Particles',    min: 0, max: 1 },
   { key: 'particleMix',     label: 'Particle Colour',  min: 0, max: 1 },
   { key: 'granulation',     label: 'Granulation',      min: 0, max: 1 },
+  // A cube on the travel: 1 to 4000 is three and a half decades, real (1)
+  // to the first stand-in's 300 to 600 in the bottom half, and 18e-2's
+  // retuned stand-in (about 1500 to 3400, by the dye's colours: dyeIndex.ts)
+  // in the top third.
+  { key: 'dyeIndexBoost',   label: 'Dye Index Boost',  min: 1, max: 4000, curve: 3 },
+  { key: 'glassSmear',      label: 'Glass Smear',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'macroZoom',       label: 'Macro Zoom',       min: 1, max: 16, curve: 2 },
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },
@@ -557,6 +625,11 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'turingInk',       label: 'Turing Print Ink', min: 0, max: 1 },
   { key: 'turingDrift',     label: 'Turing Print Drift', min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
+  // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
+  // and spin, the three a hand on the real stage plays.
+  { key: 'moireAmount',     label: 'Moiré Sheets',     min: 0, max: 1 },
+  { key: 'moireAngle',      label: 'Moiré Turn',       min: -180, max: 180 },
+  { key: 'moireSpin',       label: 'Moiré Spin (rpm)', min: -30, max: 30 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.
@@ -569,6 +642,13 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // ride between a verse and a chorus.
   { key: 'filmDrive',       label: 'Film Drive',       min: 0, max: 1 },
   { key: 'filmImpact',      label: 'Film Impact',      min: 0, max: 1 },
+  // The video framed by hand mid-show (PLAN 14ag): a knob to push in on a
+  // face, two to slide a 4:3 reel or a portrait phone clip where it reads.
+  { key: 'filmZoom',        label: 'Video Zoom',       min: 0.25, max: 4 },
+  { key: 'filmX',           label: 'Video Across',     min: -1, max: 1 },
+  { key: 'filmY',           label: 'Video Up',         min: -1, max: 1 },
+  // The video as the spinning LED platform (PLAN 14ag-9): a pad that throws it onto the ring and off.
+  { key: 'filmRing',        label: 'Video on LED Ring', min: 0, max: 1, step: 1 },
   { key: 'soundImpact',     label: 'Sound Impact',     min: 0, max: 1 },
   // The fourth master, over the LFOs and envelopes. It had a setting and a
   // reader and no control anywhere, so a shape patch could not be pulled down
@@ -590,6 +670,44 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The film's colours, the rainbow to a real soap film's. A fader because
   // the mix between them is a look of its own, not only the two ends.
   { key: 'filmPhysics',     label: 'Film Physics',     min: 0, max: 1 },
+  // The frame's soap film (PLAN 32d): how much of it, its clock, its angle.
+  // Faders: riding the angle sweeps every band through the orders at once.
+  { key: 'soapFilm',        label: 'Soap Film',        min: 0, max: 1 },
+  { key: 'soapFilmRate',    label: 'Drain Rate',       min: 0.25, max: 8 },
+  { key: 'soapFilmAngle',   label: 'Film Angle',       min: 0, max: 70 },
+  { key: 'soapFilmTilt',    label: 'Frame Tilt',       min: 0, max: 90 },
+  // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
+  { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
+  { key: 'glowShear',       label: 'Glow Shear',       min: 5, max: 200 },
+  { key: 'glowRecharge',    label: 'Glow Recharge',    min: 0.5, max: 60 },
+  // Glitter in the liquid and the lens photographing it (PLAN 47e, 47d): a
+  // fader for how much, and the f-number on a curve, so the knob's travel
+  // spends as long on the wide-open discs as on the stopped-down stars.
+  { key: 'glitter',         label: 'Glitter',          min: 0, max: 1 },
+  { key: 'lensStop',        label: 'Lens Stop',        min: 1.4, max: 22, curve: 2 },
+  // The side lamp (PLAN 47b-side): its power, its gel's hue and where it stands round the dish.
+  { key: 'sideLight',       label: 'Side Light',       min: 0, max: 1 },
+  { key: 'sideLightHue',    label: 'Side Colour',      min: 0, max: 360 },
+  { key: 'sideLightAngle',  label: 'Side Angle',       min: 0, max: 360 },
+  // Polarised light (PLAN 31p-1): the sheets in or out, the analyser's turn (a knob swept
+  // from crossed to parallel swings every colour to its complement), and how hard the
+  // liquid's stretch turns the light.
+  { key: 'polariser',       label: 'Polarisers',       min: 0, max: 1 },
+  { key: 'analyserAngle',   label: 'Analyser',         min: 0, max: 180 },
+  { key: 'quarterWave',     label: 'Quarter Wave',     min: 0, max: 1 },
+  { key: 'birefringence',   label: 'Birefringence',    min: 0, max: 1 },
+  { key: 'dishStress',      label: 'Dish Stress',      min: 0, max: 1 },
+  { key: 'tank',            label: 'Tank',             min: 0, max: 1 },
+  { key: 'tankFeed',        label: 'Feed',             min: 0, max: 6 },
+  { key: 'tankWeight',      label: 'Dye Weight %',     min: 0.05, max: 3 },
+  { key: 'tankNozzle',      label: 'Nozzle',           min: 0, max: 1 },
+  { key: 'tankDrain',       label: 'Drain',            min: 0, max: 1 },
+  { key: 'tankHue',         label: 'Glow Hue',         min: 0, max: 360 },
+  // The dish on a speaker (PLAN 48f): the drive's frequency, and its shake in g, which the music's cord rides.
+  { key: 'faradayHz',       label: 'Shaker',           min: 0, max: 150 },
+  { key: 'faraday',         label: 'Shake',            min: 0, max: 2 },
+  { key: 'faradayRock',     label: 'Rock',             min: 0, max: 2 },
+  { key: 'faradayGain',     label: 'Wave Strength',    min: 1, max: 8 },
   // How hard the ferrofluid shoves the colour aside. A fader because riding
   // it is a gesture: down, the black slides over still colour; up, it cuts
   // channels through it and the colour piles along its edges.
@@ -599,6 +717,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // edges and the bodies bleed into the water they sit in.
   { key: 'oilBodies',       label: 'Oil Bodies',       min: 0, max: 1 },
   { key: 'filmHold',        label: 'Film Hold',        min: 0, max: 1 },
+  // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
+  { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },
+  { key: 'oilThickness',    label: 'Oil Thickness',    min: 0, max: 1 },
   { key: 'soapBreakdown',   label: 'Soap Breakdown',   min: 0, max: 1 },
   // The clear film (PLAN §20b): a fader pours clear oil over the dish and
   // draws it off again, and its first lift lays the film that tears.
@@ -611,6 +732,15 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // to coast and the plate loosens.
   { key: 'thinGap',         label: 'Thin Gap',         min: 0, max: 1, step: 1 },
   { key: 'gapThickness',    label: 'Thickness',        min: 0, max: 1 },
+  // The liquid under the cover and the glass's weight (PLAN 38r-5). A fader
+  // up pours liquid in at the rim and the glass rises; down wicks it off.
+  // The weight on a squared curve, so the default 157 g sits two fifths up
+  // and the bottom of the travel is a whisper of a glass.
+  { key: 'liquidMl',        label: 'Liquid',           min: 1, max: 150 },
+  { key: 'coverWeight',     label: 'Cover Weight',     min: 0, max: 1000, curve: 2 },
+  // The song's title as ink (PLAN 37x-10) had its sweep, size and height on knobs here until the
+  // owner shelved the ink on 2026-11-12 (37x-10m): titles are the corner caption, which has no dial,
+  // and a knob learned to a setting nothing reads would move nothing on the plate.
   // How much a running sequence plays its stages as scenes (lib/scenePacing.ts).
   // A knob because a set breathes: flat for the opener, deeper as the night
   // goes on, back to 0 to hand the plate to the hands.
@@ -625,6 +755,26 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'spinRpm',         label: 'Spin Rate',        min: -45, max: 45 },
   { key: 'spinAuto',        label: 'Auto Spin',        min: 0, max: 2, step: 1 },
   { key: 'spinBeats',       label: 'Beats a Turn',     min: 1, max: 64, step: 1 },
+  // The modulators (PLAN 30b): each LFO's bars, shape and restart trigger, and
+  // each envelope's attack, decay and trigger source.
+  { key: 'lfo1Bars',        label: 'LFO 1 Rate',       min: 0.25, max: 16, step: 0.25 },
+  { key: 'lfo1Shape',       label: 'LFO 1 Shape',      min: 0, max: 4, step: 1 },
+  { key: 'lfo1Restart',     label: 'LFO 1 Restart',    min: 0, max: 4, step: 1 },
+  { key: 'lfo2Bars',        label: 'LFO 2 Rate',       min: 0.25, max: 16, step: 0.25 },
+  { key: 'lfo2Shape',       label: 'LFO 2 Shape',      min: 0, max: 4, step: 1 },
+  { key: 'lfo2Restart',     label: 'LFO 2 Restart',    min: 0, max: 4, step: 1 },
+  { key: 'lfo3Bars',        label: 'LFO 3 Rate',       min: 0.25, max: 16, step: 0.25 },
+  { key: 'lfo3Shape',       label: 'LFO 3 Shape',      min: 0, max: 4, step: 1 },
+  { key: 'lfo3Restart',     label: 'LFO 3 Restart',    min: 0, max: 4, step: 1 },
+  { key: 'lfo4Bars',        label: 'LFO 4 Rate',       min: 0.25, max: 16, step: 0.25 },
+  { key: 'lfo4Shape',       label: 'LFO 4 Shape',      min: 0, max: 4, step: 1 },
+  { key: 'lfo4Restart',     label: 'LFO 4 Restart',    min: 0, max: 4, step: 1 },
+  { key: 'env1Attack',      label: 'Envelope 1 Attack', min: 0.001, max: 1 },
+  { key: 'env1Decay',       label: 'Envelope 1 Decay',  min: 0.02, max: 4 },
+  { key: 'env1On',          label: 'Envelope 1 Trigger', min: 0, max: 4, step: 1 },
+  { key: 'env2Attack',      label: 'Envelope 2 Attack', min: 0.001, max: 1 },
+  { key: 'env2Decay',       label: 'Envelope 2 Decay',  min: 0.02, max: 4 },
+  { key: 'env2On',          label: 'Envelope 2 Trigger', min: 0, max: 4, step: 1 },
   /*
     The mixer (lib/mixer.ts): each source's level and its four grade controls.
     Learnable because they are what a video mixer's channel strip is, and a
@@ -662,7 +812,13 @@ export function onTodaysTravel(t: MidiTarget): MidiTarget {
 
 /** One incoming message, reduced to what a binding needs. */
 export interface MidiEvent {
-  kind: 'cc' | 'noteon' | 'noteoff';
+  /**
+   * `pressure` is aftertouch (PLAN 30c): a held pad pressed harder or
+   * softer. Poly aftertouch names its note in `number`; channel pressure
+   * presses every note held on the channel and carries `CHANNEL_PRESSURE`
+   * there. It reaches no binding: it changes a hold a note-on started.
+   */
+  kind: 'cc' | 'noteon' | 'noteoff' | 'program' | 'pressure';
   channel: number;
   number: number;
   /** 0..127 */
@@ -698,10 +854,40 @@ export function parseMidi(data: Uint8Array | number[]): MidiEvent | null {
   if (status === 0xb0) return { kind: 'cc', channel, number, value };
   if (status === 0x90) return value > 0 ? { kind: 'noteon', channel, number, value } : { kind: 'noteoff', channel, number, value: 0 };
   if (status === 0x80) return { kind: 'noteoff', channel, number, value: 0 };
+  if (status === 0xc0) return { kind: 'program', channel, number, value: 0 };
+  if (status === 0xa0) return { kind: 'pressure', channel, number, value };
+  if (status === 0xd0) return { kind: 'pressure', channel, number: CHANNEL_PRESSURE, value: number };
   return null;
 }
 
-export const eventSource = (e: MidiEvent): MidiSource => ({ kind: e.kind === 'cc' ? 'cc' : 'note', channel: e.channel, number: e.number });
+/** The `number` a channel-pressure event carries: no note has it, so no binding can be learned to it. */
+export const CHANNEL_PRESSURE = 128;
+
+export const eventSource = (e: MidiEvent): MidiSource => ({
+  kind: e.kind === 'cc' ? 'cc' : e.kind === 'program' ? 'program' : 'note',
+  channel: e.channel,
+  number: e.number,
+});
+
+/** Whether an incoming event presses a button/pad/trigger binding. */
+export const pressedBy = (e: MidiEvent): boolean =>
+  e.kind === 'program' || e.kind === 'noteon' || (e.kind === 'cc' && e.value > 63);
+
+/**
+ * The bindings a message reaches on the active bank.
+ *
+ * A bank's own binding for a source wins over an always-live one (`bank === undefined`),
+ * so a shift layer can borrow a pad or program without firing what sits underneath.
+ */
+export function liveBindings(map: MidiMap, source: MidiSource, bank: number): MidiBinding[] {
+  const key = sourceKey(source);
+  const forSource = map.bindings.filter(b =>
+    sourceKey(b.source) === key ||
+    (b.target.kind === 'voices' && b.source.kind === 'note' && source.kind === 'note' && b.source.channel === source.channel),
+  );
+  const inBank = forSource.filter(b => b.bank === bank);
+  return inBank.length > 0 ? inBank : forSource.filter(b => b.bank === undefined);
+}
 
 /**
  * Endless encoders send nudges, not positions. The common "relative 2"
@@ -801,7 +987,9 @@ export function parseMidiMap(text: string): MidiMap {
   if (!Array.isArray(o.bindings)) throw new Error('The MIDI map has no bindings.');
   const bindings = o.bindings.filter((b): b is MidiBinding =>
     !!b && typeof b === 'object' && !!b.source && !!b.target &&
-    (b.source.kind === 'cc' || b.source.kind === 'note' || b.source.kind === 'slot') && Number.isInteger(b.source.channel) && Number.isInteger(b.source.number))
+    (b.source.kind === 'cc' || b.source.kind === 'note' || b.source.kind === 'program' || b.source.kind === 'slot') &&
+    Number.isInteger(b.source.channel) && Number.isInteger(b.source.number) &&
+    (b.source.kind !== 'slot' || (b.source.channel === 0 && b.source.number >= 0 && b.source.number < 32)))
     .map(b => ({
       ...b,
       target: b.source.kind === 'slot' && b.target.kind === 'setting' && Number.isFinite(b.target.min) && Number.isFinite(b.target.max)
@@ -818,10 +1006,36 @@ export function parseMidiMap(text: string): MidiMap {
       if (b.target.kind === 'setting') {
         const spec = LEARNABLE_BY_KEY.get(b.target.key);
         if (!spec) return false;
-        if (b.source.kind !== 'slot' || !Number.isFinite(b.target.min) || !Number.isFinite(b.target.max)) {
+        if (b.source.kind === 'slot' && Number.isFinite(b.target.min) && Number.isFinite(b.target.max)) {
+          b.target.min = Math.max(spec.min, Math.min(spec.max, b.target.min));
+          b.target.max = Math.max(spec.min, Math.min(spec.max, b.target.max));
+        } else {
           b.target.min = spec.min;
           b.target.max = spec.max;
         }
+        return true;
+      }
+      if (b.target.kind === 'setlist') {
+        return Number.isInteger(b.target.index) && b.target.index >= 0;
+      }
+      if (b.target.kind === 'voices') {
+        if (b.source.kind !== 'note') return false;
+        const tool = b.target.tool;
+        b.target = {
+          kind: 'voices',
+          tool: tool === 'dropper' || tool === 'pour' || tool === 'spray' || tool === 'splatter' ? tool : 'dropper',
+          liquid: typeof b.target.liquid === 'string' && b.target.liquid.length > 0 ? b.target.liquid : undefined,
+          attack: typeof b.target.attack === 'number' && Number.isFinite(b.target.attack) && b.target.attack >= 0 ? b.target.attack : VOICE_DEFAULTS.attack,
+          release: typeof b.target.release === 'number' && Number.isFinite(b.target.release) && b.target.release >= 0 ? b.target.release : VOICE_DEFAULTS.release,
+          cap: typeof b.target.cap === 'number' && Number.isInteger(b.target.cap) && b.target.cap >= 1 ? b.target.cap : VOICE_DEFAULTS.cap,
+          area: typeof b.target.area === 'number' && Number.isInteger(b.target.area) && b.target.area >= 0 ? b.target.area : undefined,
+        };
+        return true;
+      }
+      if (b.target.kind === 'pad' || b.target.kind === 'hand' || b.target.kind === 'toolAmount' || b.target.kind === 'padLayout') {
+        const clean = cleanPadTarget(b.target as unknown as Record<string, unknown>);
+        if (!clean) return false;
+        b.target = clean;
         return true;
       }
       return true;
@@ -861,6 +1075,7 @@ function parseSoundBindings(raw: unknown[]): SoundBinding[] {
     else if (!moment) target = null;
     else if (t.kind === 'action' && t.action in ACTION_LABELS && triggerable(t.action)) target = { kind: 'action', action: t.action };
     else if (t.kind === 'preset' && typeof t.presetId === 'string') target = { kind: 'preset', presetId: t.presetId };
+    else if (t.kind === 'setlist' && Number.isInteger(t.index) && t.index >= 0) target = { kind: 'setlist', index: t.index };
     else if (t.kind === 'dye' && Number.isInteger(t.paletteIndex) && t.paletteIndex >= 0) target = { kind: 'dye', paletteIndex: t.paletteIndex };
     if (!target) continue;
     const binding: SoundBinding = {
@@ -935,7 +1150,9 @@ export function apcMiniMk2Map(presetIds: string[]): MidiMap {
   const scenes: MidiAction[] = ['seq-play-pause', 'seq-prev', 'seq-next', 'seq-stop', 'seed', 'drain', 'clear', 'lucky'];
   scenes.forEach((a, i) => b.push(bind(note(112 + i), { kind: 'action', action: a })));
   // Track buttons: toggles.
-  const tracks: MidiAction[] = ['play-toggle', 'automate-toggle', 'macro-toggle', 'overlays-toggle', 'preset-prev', 'preset-next'];
+  // The third was Macro, the closeup's on/off; the closeup is the Macro Zoom
+  // alone now (PLAN QA-32c), and a pad keeps its place with Tap Tempo on it.
+  const tracks: MidiAction[] = ['play-toggle', 'automate-toggle', 'tap-tempo', 'overlays-toggle', 'preset-prev', 'preset-next'];
   tracks.forEach((a, i) => b.push(bind(note(100 + i), { kind: 'action', action: a })));
   // Faders.
   const faders: (keyof VisualizerSettings)[] = ['audioImpact', 'automateRate', 'globalSpeed', 'dyeBudget', 'turbulenceScale', 'plateRock', 'bubbles', 'saturationBoost', 'camera'];
@@ -953,7 +1170,7 @@ export function nanoKontrol2Map(): MidiMap {
   // S buttons (CC 32–39): actions; M buttons (48–55): toggles.
   const s: MidiAction[] = ['seed', 'clear', 'drain', 'lucky', 'seq-play-pause', 'seq-prev', 'seq-next', 'seq-stop'];
   s.forEach((a, i) => b.push(bind(cc(32 + i), { kind: 'action', action: a })));
-  const m: MidiAction[] = ['play-toggle', 'automate-toggle', 'macro-toggle', 'overlays-toggle', 'preset-prev', 'preset-next'];
+  const m: MidiAction[] = ['play-toggle', 'automate-toggle', 'tap-tempo', 'overlays-toggle', 'preset-prev', 'preset-next'];
   m.forEach((a, i) => b.push(bind(cc(48 + i), { kind: 'action', action: a })));
   // Transport: play 41, stop 42, prev track 58, next track 59.
   b.push(bind(cc(41), { kind: 'action', action: 'seq-play-pause' }));
@@ -968,10 +1185,12 @@ export function nanoKontrol2Map(): MidiMap {
  *
  * Laid out for a hand in the dark. The 8×5 clip grid cues presets from the top
  * row down, and its bottom row — full-colour pads, so each one lights in the
- * dye it drops — is the palette. Track faders (CC 7 on channels 1–8) ride the
- * show under the master dimmer (CC 14); the device knobs (CC 16–23) are the
- * lamp and camera, the track knobs (CC 48–55) the plate, and the crossfader and
- * cue encoder take the two controls that decide how the liquid itself reads.
+ * dye it drops — is the palette; Bank ◀ ▶ swap the grid for one of the three
+ * that play the liquid instead (lib/padLayouts.ts, PLAN 30c). Each column's
+ * track knob (CC 48–55) and fader (CC 7 on channels 1–8) are one strip, one
+ * thing between them, under the master dimmer (CC 14); the device knobs
+ * (CC 16–23) size each tool's hits, with the lamp and lens a Shift away; the
+ * crossfader and cue encoder tip the plate.
  * The scene column runs the sequencer, the arrows step presets, and the two
  * destructive one-shots sit alone under the scene column, a hand's width from
  * Seed, where they cannot be hit by mistake.
@@ -979,22 +1198,56 @@ export function nanoKontrol2Map(): MidiMap {
 export function apc40Mk2Map(presetIds: string[]): MidiMap {
   const b: MidiBinding[] = [];
   // Rows 5–2 of the grid (notes 8–39) are presets; row 1 (notes 0–7) is dyes.
+  // The other layouts (lib/padLayouts.ts, PLAN 30c) swap the grid alone.
   presetIds.slice(0, 32).forEach((id, i) => {
     const row = 4 - Math.floor(i / 8), col = i % 8;
     b.push(bind(note(row * 8 + col), { kind: 'preset', presetId: id }));
   });
   for (let i = 0; i < 8; i++) b.push(bind(note(i), { kind: 'dye', paletteIndex: i }));
-  const faders: (keyof VisualizerSettings)[] = ['audioImpact', 'automateRate', 'globalSpeed', 'dyeBudget', 'turbulenceScale', 'plateRock', 'bubbles', 'saturationBoost'];
-  faders.forEach((k, ch) => b.push(bind(cc(7, ch), setting(k))));
+  /*
+    The strips (PLAN 30c). The owner, 2026-11-27: "sliders and dials should
+    make sense and be related to each other". Each column of this board is a
+    strip, a knob at its top and a fader at its foot, and each strip is now
+    one thing: the fader how much of it, the knob above it how it goes. The
+    faders were eight settings in the order they were thought of and the
+    knobs eight others, so the knob over Speed was Iridescence.
+  */
+  const strips: [keyof VisualizerSettings, keyof VisualizerSettings][] = [
+    ['dyeBudget', 'saturationBoost'],   // Colour: how full the plate is, how strong it reads
+    ['globalSpeed', 'turbulenceScale'], // Flow: how fast, how churned
+    ['audioImpact', 'beatSqueeze'],     // Music: how hard the sound drives, how the beat presses
+    ['plateRock', 'slosh'],             // The dish: how it rocks, how the liquid sloshes in it
+    ['bubbles', 'bubbleMelt'],          // Air: how many pockets, how soon they go
+    ['beads', 'beadDrops'],             // Oil: how much in beads, how many drops of it
+    ['iridescence', 'edgeRelief'],      // The film's light: its colours, its edges
+    ['automateRate', 'hueJourney'],     // Change: how fast the show evolves, how far its colours walk
+  ];
+  strips.forEach(([fader, knob], ch) => {
+    b.push(bind(cc(7, ch), setting(fader)));
+    b.push(bind(cc(48 + ch), setting(knob)));
+  });
   b.push(bind(cc(14), setting('dimmer')));
-  const device: (keyof VisualizerSettings)[] = ['lightPlay', 'lampMotion', 'lampHotspot', 'secondLamp', 'camera', 'focus', 'aperture', 'bloom'];
-  device.forEach((k, i) => b.push(bind(cc(16 + i), setting(k))));
-  const track: (keyof VisualizerSettings)[] = ['beatSqueeze', 'edgeRelief', 'iridescence', 'hueJourney', 'backgroundLoop', 'dishVignette', 'macroZoom', 'macroSync'];
-  track.forEach((k, i) => b.push(bind(cc(48 + i), setting(k))));
-  // The crossfader's long throw suits the one control that changes how the
-  // liquid itself reads; the cue encoder is endless, so it nudges the grain.
-  b.push(bind(cc(15), setting('sharpness')));
-  b.push(bind(cc(47), setting('granulation'), 'relative'));
+  /*
+    The device knobs, the 2×4 block beside the grid, size the grid's hits:
+    each tool's Amount, Drip to Stir in the order the Liquids × Tools layout
+    lays them left to right, top row then bottom. A pad on the APC40 has no
+    velocity, so this is the hand's only say in how big a hit is. Shift
+    (bank 2) puts the lamp and the lens on them, as they were, and bank 3
+    the rest the old knobs held.
+  */
+  PAD_TOOLS.forEach((tool, i) => b.push(bind(cc(16 + i), { kind: 'toolAmount', tool })));
+  const lampLens: (keyof VisualizerSettings)[] = ['lightPlay', 'lampMotion', 'lampHotspot', 'secondLamp', 'camera', 'focus', 'aperture', 'bloom'];
+  lampLens.forEach((k, i) => b.push({ ...bind(cc(16 + i), setting(k)), bank: 1 }));
+  const more: (keyof VisualizerSettings)[] = ['backgroundLoop', 'dishVignette', 'macroZoom', 'macroSync', 'sharpness', 'granulation', 'heat', 'chemistry'];
+  more.forEach((k, i) => b.push({ ...bind(cc(16 + i), setting(k)), bank: 2 }));
+  // The crossfader slides side to side, so it tips the plate side to side
+  // (Tilt Left/Right, PLAN 18a-13m), and the endless cue encoder turns the
+  // other way of tipping it, a click at a time.
+  b.push(bind(cc(15), setting('plateTiltX')));
+  b.push(bind(cc(47), setting('plateTiltY'), 'relative'));
+  // Bank ◀ ▶ over the device knobs step the grid's layout (lib/padLayouts.ts).
+  b.push(bind(note(0x3c), { kind: 'padLayout', step: -1 }));
+  b.push(bind(note(0x3d), { kind: 'padLayout', step: 1 }));
   // Random is the one a hand goes for mid-song, so it sits at the top of the
   // column rather than directly above Drain; the button above Drain is the
   // harmless one.
@@ -1005,7 +1258,9 @@ export function apc40Mk2Map(presetIds: string[]): MidiMap {
   b.push(bind(note(80), { kind: 'action', action: 'drain' }));
   b.push(bind(note(81), { kind: 'action', action: 'clear' }));
   // Clip stop buttons (note 52 on channels 1–8): Seed and the toggles.
-  const stops: MidiAction[] = ['seed', 'automate-toggle', 'macro-toggle', 'overlays-toggle', 'revert'];
+  // The third was Macro, the closeup's on/off; the closeup is the Macro Zoom
+  // alone now (PLAN QA-32c), so the pad watches the room instead.
+  const stops: MidiAction[] = ['seed', 'automate-toggle', 'scene-toggle', 'overlays-toggle', 'revert'];
   stops.forEach((a, ch) => b.push(bind(note(52, ch), { kind: 'action', action: a })));
   b.push(bind(note(91), { kind: 'action', action: 'play-toggle' }));     // play
   b.push(bind(note(92), { kind: 'action', action: 'blackout-toggle' })); // stop
@@ -1051,7 +1306,7 @@ export function launchpadMap(presetIds: string[]): MidiMap {
   for (let i = 0; i < 8; i++) b.push(bind(note(10 + 1 + i), { kind: 'dye', paletteIndex: 8 + i }));
   const top: MidiAction[] = ['seed', 'drain', 'clear', 'lucky', 'seq-play-pause', 'seq-prev', 'seq-next', 'seq-stop'];
   top.forEach((a, i) => b.push(bind(cc(91 + i), { kind: 'action', action: a })));
-  const side: MidiAction[] = ['play-toggle', 'automate-toggle', 'macro-toggle', 'overlays-toggle', 'blackout-toggle', 'record-toggle', 'preset-prev', 'preset-next'];
+  const side: MidiAction[] = ['play-toggle', 'automate-toggle', 'tap-tempo', 'overlays-toggle', 'blackout-toggle', 'record-toggle', 'preset-prev', 'preset-next'];
   side.forEach((a, i) => b.push(bind(cc(89 - 10 * i), { kind: 'action', action: a })));
   return { format: MIDI_FORMAT, version: 1, name: 'Launchpad', device: 'Launchpad Mini mk3 / X (programmer mode)', bindings: b };
 }
@@ -1073,7 +1328,7 @@ export function launchControlXlMap(): MidiMap {
   row3.forEach((k, i) => b.push(bind(cc(49 + i), setting(k))));
   const focus: MidiAction[] = ['seed', 'drain', 'clear', 'lucky', 'seq-play-pause', 'seq-prev', 'seq-next', 'seq-stop'];
   [41, 42, 43, 44, 57, 58, 59, 60].forEach((n, i) => b.push(bind(note(n), { kind: 'action', action: focus[i] })));
-  const control: MidiAction[] = ['play-toggle', 'automate-toggle', 'macro-toggle', 'overlays-toggle', 'blackout-toggle', 'record-toggle', 'preset-prev', 'preset-next'];
+  const control: MidiAction[] = ['play-toggle', 'automate-toggle', 'tap-tempo', 'overlays-toggle', 'blackout-toggle', 'record-toggle', 'preset-prev', 'preset-next'];
   [73, 74, 75, 76, 89, 90, 91, 92].forEach((n, i) => b.push(bind(note(n), { kind: 'action', action: control[i] })));
   return { format: MIDI_FORMAT, version: 1, name: 'Launch Control XL', device: 'Launch Control XL', bindings: b };
 }
@@ -1144,13 +1399,33 @@ const KNOB_CCS: Record<FactoryMapId, (s: MidiSource) => boolean> = {
  * The hardware comes from the map's own device first (a map made from a
  * factory map keeps its name, and a learn on top of it is on the same board),
  * then the port it is playing from. An endless encoder is a knob whatever the
- * board. On a board this does not know, an absolute CC stays a fader, which
- * is what every CC drew as before profiles named their knobs.
+ * board, and so is any CC on a board this does not know (PLAN 8d-1).
+ *
+ * That last rule was the other way round: an unknown board's absolute CCs
+ * drew as faders, because that is what every CC drew as before profiles named
+ * their knobs. The owner, 2026-11-14: Iridescence, learned to CC 16 on a board
+ * with no profile here, sat as a full-width slider above the Recipe's knob row
+ * while every control beside it was a knob, and read as the wrong kind of
+ * control. A binding cannot tell a pot from a fader, so on such a board the
+ * slider was a guess, and the guess that costs least is the panel's own
+ * control: a knob sits in the row with its neighbours, while a wrong slider
+ * takes a row of its own at the top of the panel. A fader is drawn as a slider
+ * only where a profile knows it is one. The Rides strip is unaffected: it
+ * draws every control as a fader whatever it is learned to.
+ *
+ * And then the desk stopped drawing by it (PLAN 8d-3, the owner, 2026-11-22):
+ * the APC mini mk2's factory map rides Bubbles and Saturation on faders, so
+ * the Recipe drew those two as sliders among its knobs, the same fault from
+ * another door. A panel's kind of control is now the panel's (`ControlGrid`
+ * in `desk/DeskPanels.tsx`, `npm run panelkinds`). This still says which of
+ * a profiled board's CCs are faders, for the controller's picture and learn
+ * (8d-2), and nothing on the desk asks it.
  */
 export function controlKindOf(map: MidiMap | null | undefined, key: keyof VisualizerSettings, inputName?: string | null): 'fader' | 'encoder' | null {
   const b = map?.bindings.find(x => x.target.kind === 'setting' && x.target.key === key);
   if (!b || b.source.kind !== 'cc') return null;
   if (b.mode === 'relative') return 'encoder';
   const board = factoryFor(map?.device) ?? factoryFor(inputName);
-  return board && KNOB_CCS[board.id](b.source) ? 'encoder' : 'fader';
+  if (!board) return 'encoder';
+  return KNOB_CCS[board.id](b.source) ? 'encoder' : 'fader';
 }

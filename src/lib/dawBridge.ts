@@ -18,12 +18,11 @@ import { ANALYSER_FFT_SIZE, ANALYSER_SMOOTHING, AnalyserEmulator } from './analy
 import {
   curveOf,
   LEARNABLE_SETTINGS,
+  liveBindings,
   targetLabel,
   valueAt,
-  type MidiBinding,
   type MidiMap,
   type MidiSource,
-  type MidiTarget,
 } from './midi.ts';
 import { bytesFromDb } from './soundLevels.ts';
 
@@ -98,9 +97,7 @@ export function dawSlotSettings(
     return out;
   }
   const v = Math.max(0, Math.min(1, value));
-  for (const b of map.bindings) {
-    if (!b?.source || b.source.kind !== 'slot' || b.source.channel !== 0 || b.source.number !== slot) continue;
-    if (b.bank !== undefined && b.bank !== bank) continue;
+  for (const b of liveBindings(map, dawSlotSource(slot), bank)) {
     if (b.target.kind !== 'setting') continue;
     const t = b.target;
     (out as Record<string, number>)[t.key as string] = onStep(
@@ -118,19 +115,16 @@ export function dawSlotSettings(
 export function dawSlotNames(
   map: MidiMap | null | undefined,
   presetName?: (id: string) => string | undefined,
+  bank = 0,
 ): string[] {
   const out = Array<string>(DAW_SLOTS).fill('');
   if (!map || !Array.isArray(map.bindings)) return out;
   for (let slot = 0; slot < DAW_SLOTS; slot++) {
-    const b = map.bindings.find(
-      (x) => x.source.kind === 'slot' && x.source.channel === 0 && x.source.number === slot,
-    );
+    const b = liveBindings(map, dawSlotSource(slot), bank)[0];
     if (b) out[slot] = targetLabel(b.target, presetName);
   }
   return out;
 }
-
-// ── Live bridge state & buses for the page ──────────────────────────────
 
 export interface DawBridgeStatus {
   on: boolean;
@@ -139,90 +133,7 @@ export interface DawBridgeStatus {
   host?: string;
   sampleRate?: number;
   latency?: number;
-}
-
-let statusNow: DawBridgeStatus = { on: false };
-const statusListeners = new Set<() => void>();
-
-export const getDawBridgeStatus = (): DawBridgeStatus => statusNow;
-
-export function setDawBridgeStatus(next: DawBridgeStatus): void {
-  if (
-    statusNow.on === next.on &&
-    statusNow.locked === next.locked &&
-    statusNow.instance === next.instance &&
-    statusNow.host === next.host &&
-    statusNow.sampleRate === next.sampleRate &&
-    statusNow.latency === next.latency
-  ) return;
-  statusNow = next;
-  for (const fn of statusListeners) fn();
-}
-
-export function subscribeDawBridge(fn: () => void): () => void {
-  statusListeners.add(fn);
-  return () => { statusListeners.delete(fn); };
-}
-
-/** The followed plugin's reported output buffer latency in seconds, for ear alignment. */
-export function dawLatencySeconds(): number {
-  if (!statusNow.on || !statusNow.sampleRate || !(statusNow.sampleRate > 0) || !statusNow.latency) return 0;
-  return statusNow.latency / statusNow.sampleRate;
-}
-
-let slotListener: ((slot: number, value: number) => void) | null = null;
-export function setDawSlotListener(fn: ((slot: number, value: number) => void) | null): void {
-  slotListener = fn;
-}
-export function emitDawSlot(slot: number, value: number): void {
-  slotListener?.(slot, value);
-}
-
-let latestNames: string[] = Array<string>(DAW_SLOTS).fill('');
-let namesSender: ((names: string[]) => void) | null = null;
-
-export const getDawSlotNames = (): string[] => latestNames;
-
-export function setDawNamesSender(fn: ((names: string[]) => void) | null): void {
-  namesSender = fn;
-  if (fn) fn(latestNames);
-}
-
-export function publishDawSlotNames(names: string[]): void {
-  const clean = Array.from({ length: DAW_SLOTS }, (_, i) => String(names[i] ?? ''));
-  const same = clean.every((v, i) => v === latestNames[i]);
-  latestNames = clean;
-  if (!same) namesSender?.(latestNames);
-}
-
-/**
- * Shared handle to the MIDI map's slot bindings for surfaces (such as the
- * phone's More sheet) that inspect, learn or clear DAW slot bindings without
- * threading props through App.tsx.
- */
-export interface DawSlotControllerSnapshot {
-  bindings: MidiBinding[];
-  learning: { target: MidiTarget; mode: 'absolute' | 'relative' } | null;
-  presetName: (id: string) => string | undefined;
-  learn: (target: MidiTarget) => void;
-  cancelLearn: () => void;
-  bindSlot: (slot: number, target: MidiTarget) => void;
-  removeBinding: (id: string) => void;
-}
-
-let slotController: DawSlotControllerSnapshot | null = null;
-const controllerListeners = new Set<() => void>();
-
-export const getDawSlotController = (): DawSlotControllerSnapshot | null => slotController;
-
-export function setDawSlotController(next: DawSlotControllerSnapshot | null): void {
-  slotController = next;
-  for (const fn of controllerListeners) fn();
-}
-
-export function subscribeDawSlotController(fn: () => void): () => void {
-  controllerListeners.add(fn);
-  return () => { controllerListeners.delete(fn); };
+  error?: string;
 }
 
 // ── The DAW audio tap (CGPC frames -> AudioWorklet -> ear's AnalyserNode) ─
@@ -245,17 +156,26 @@ class CgDawPcmProcessor extends AudioWorkletProcessor {
       const { samples, channels } = e.data || {};
       if (!samples || !samples.length) return;
       const frames = channels === 2 ? (samples.length >> 1) : samples.length;
-      for (let i = 0; i < frames; i++) {
-        const w = (this.writeAt + i) & (this.cap - 1);
+      const mask = this.cap - 1;
+      const maxStore = this.cap - 1;
+      const dropIn = frames > maxStore ? frames - maxStore : 0;
+      const keep = frames - dropIn;
+      const used = (this.writeAt - this.readAt) & mask;
+      if (used + keep > maxStore) {
+        this.readAt = (this.writeAt + keep - maxStore) & mask;
+      }
+      for (let i = 0; i < keep; i++) {
+        const s = dropIn + i;
+        const w = (this.writeAt + i) & mask;
         if (channels === 2) {
-          this.left[w] = samples[i * 2];
-          this.right[w] = samples[i * 2 + 1];
+          this.left[w] = samples[s * 2];
+          this.right[w] = samples[s * 2 + 1];
         } else {
-          this.left[w] = samples[i];
-          this.right[w] = samples[i];
+          this.left[w] = samples[s];
+          this.right[w] = samples[s];
         }
       }
-      this.writeAt = (this.writeAt + frames) & (this.cap - 1);
+      this.writeAt = (this.writeAt + keep) & mask;
     };
   }
   process(_inputs, outputs) {
@@ -288,13 +208,97 @@ interface ActiveDawTap {
 
 let activeTap: ActiveDawTap | null = null;
 
+let resampleSrcRate = 0;
+let resampleDstRate = 0;
+let resampleChannels = 0;
+let resampleExpectedSeq = -1;
+let resamplePhase = 0;
+let resamplePrevL = 0;
+let resamplePrevR = 0;
+
+function resampleToRate(
+  samples: Float32Array,
+  channels: 1 | 2,
+  srcRate: number,
+  dstRate: number,
+  seq: number,
+): Float32Array {
+  const frames = channels === 2 ? (samples.length >> 1) : samples.length;
+  if (frames === 0 || srcRate === dstRate) {
+    resampleSrcRate = srcRate;
+    resampleDstRate = dstRate;
+    resampleChannels = channels;
+    resampleExpectedSeq = (seq + frames) >>> 0;
+    resamplePhase = 0;
+    if (frames > 0) {
+      resamplePrevL = channels === 2 ? samples[(frames - 1) * 2] : samples[frames - 1];
+      resamplePrevR = channels === 2 ? samples[(frames - 1) * 2 + 1] : resamplePrevL;
+    }
+    return samples;
+  }
+  const reset =
+    resampleSrcRate !== srcRate ||
+    resampleDstRate !== dstRate ||
+    resampleChannels !== channels ||
+    (resampleExpectedSeq !== -1 && (seq >>> 0) !== resampleExpectedSeq);
+  if (reset) {
+    resampleSrcRate = srcRate;
+    resampleDstRate = dstRate;
+    resampleChannels = channels;
+    resamplePhase = 0;
+    resamplePrevL = samples[0];
+    resamplePrevR = channels === 2 ? samples[1] : samples[0];
+  }
+  const step = srcRate / dstRate;
+  const maxOut = Math.ceil((frames + 1) / step) + 2;
+  const out = new Float32Array(maxOut * channels);
+  let pos = resamplePhase;
+  let outFrames = 0;
+  while (pos < frames - 1) {
+    if (pos < 0) {
+      const frac = pos + 1;
+      const inv = 1 - frac;
+      const s0L = samples[0];
+      const s0R = channels === 2 ? samples[1] : s0L;
+      if (channels === 2) {
+        out[outFrames * 2] = resamplePrevL * inv + s0L * frac;
+        out[outFrames * 2 + 1] = resamplePrevR * inv + s0R * frac;
+      } else {
+        out[outFrames] = resamplePrevL * inv + s0L * frac;
+      }
+    } else {
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const inv = 1 - frac;
+      if (channels === 2) {
+        const i0 = idx * 2;
+        const i1 = i0 + 2;
+        out[outFrames * 2] = samples[i0] * inv + samples[i1] * frac;
+        out[outFrames * 2 + 1] = samples[i0 + 1] * inv + samples[i1 + 1] * frac;
+      } else {
+        out[outFrames] = samples[idx] * inv + samples[idx + 1] * frac;
+      }
+    }
+    outFrames++;
+    pos += step;
+  }
+  resamplePhase = pos - frames;
+  resampleExpectedSeq = (seq + frames) >>> 0;
+  resamplePrevL = channels === 2 ? samples[(frames - 1) * 2] : samples[frames - 1];
+  resamplePrevR = channels === 2 ? samples[(frames - 1) * 2 + 1] : resamplePrevL;
+  return out.subarray(0, outFrames * channels);
+}
+
 /**
  * Feed a binary `CGPC` WebSocket frame into the DAW audio tap and ring buffer.
  */
 export function feedDawPcm(raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
   const frame = decodeDawPcm(raw);
   if (!frame) return null;
-  const { channels, sampleRate, samples } = frame;
+  const tap = activeTap;
+  const targetRate = tap?.context.sampleRate ?? frame.sampleRate;
+  const { channels, sampleRate, seq, samples: rawSamples } = frame;
+  const samples = resampleToRate(rawSamples, channels, sampleRate, targetRate, seq);
   const frames = channels === 2 ? (samples.length >> 1) : samples.length;
   for (let i = 0; i < frames; i++) {
     const mono = channels === 2 ? 0.5 * (samples[2 * i] + samples[2 * i + 1]) : samples[i];
@@ -304,7 +308,6 @@ export function feedDawPcm(raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
   if (typeof performance !== 'undefined') {
     lastPcmAt = performance.now();
   }
-  const tap = activeTap;
   if (tap) {
     if (tap.context.state === 'suspended') {
       void tap.context.resume().catch(() => {});
@@ -312,7 +315,7 @@ export function feedDawPcm(raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
     if (tap.worklet) {
       tap.worklet.port.postMessage({ samples, channels });
     } else if (tap.context.state === 'running' && frames > 0) {
-      const buf = tap.context.createBuffer(channels, frames, sampleRate);
+      const buf = tap.context.createBuffer(channels, frames, targetRate);
       if (channels === 2) {
         const l = buf.getChannelData(0);
         const r = buf.getChannelData(1);
@@ -328,7 +331,7 @@ export function feedDawPcm(raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
       src.connect(tap.dest);
       const startAt = Math.max(tap.context.currentTime, tap.nextTime);
       src.start(startAt);
-      tap.nextTime = startAt + frames / sampleRate;
+      tap.nextTime = startAt + frames / targetRate;
     }
   }
   return frame;
@@ -351,7 +354,7 @@ export function startDawTap(): DawAudioTap {
   activeTap?.context.close().catch(() => {});
   const AudioCtor: typeof AudioContext =
     window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const context = new AudioCtor({ sampleRate: 48000 });
+  const context = new AudioCtor();
   const dest = context.createMediaStreamDestination();
   const silent = context.createGain();
   silent.gain.value = 0;

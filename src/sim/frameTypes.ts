@@ -131,6 +131,8 @@ export interface FrameView {
   /** The magnets the lead plate was last stepped with: what stands the ferrofluid up into spikes. */
   magnets: readonly { x: number; y: number; height: number; strength: number; radius: number }[];
   gelAngle: number;
+  /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts). */
+  moireTurn?: number;
   kaleidoPhase: number;
   /** The second plate's throw: how magnified, and how far it has drifted. */
   layer1: { zoom: number; dx: number; dy: number };
@@ -140,6 +142,10 @@ export interface FrameView {
   bubblePack: { packed: Float32Array; shape: Float32Array };
   /** The flash guard's gain, from the luminance the last frame read back, times a paced scene's light (lib/scenePacing.ts). */
   dimmerGain: number;
+  /** Where each projector's shutter vane is, 0 open to 1 shut, as the loop walks it (lib/projectorBank.ts, PLAN 51a). */
+  shutters?: ArrayLike<number>;
+  /** Each projector's share of a focus dissolve's rack, A's then B's (lib/focusDissolve.ts, PLAN 51c). */
+  rack?: ArrayLike<number>;
   /** The exposure the film histogram settled on. */
   filmLevel: number;
   filmGain: number;

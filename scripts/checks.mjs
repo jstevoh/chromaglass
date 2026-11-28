@@ -58,8 +58,10 @@
 
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stayedFree } from './macdeploy.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = process.env.CHECKS_MANIFEST || path.join(ROOT, 'scripts/checks.json');
@@ -69,7 +71,7 @@ const MANIFEST = process.env.CHECKS_MANIFEST || path.join(ROOT, 'scripts/checks.
 // list), and `checks.mjs` runs every shard.
 export const SHARED = [
   'scripts/chromium.mjs', 'scripts/frame.mjs', 'scripts/lab.mjs', 'scripts/lab-entry.ts',
-  'scripts/checks.mjs',
+  'scripts/checks.mjs', 'scripts/ports.mjs',
 ];
 
 /*
@@ -96,18 +98,33 @@ export const SHARED = [
   (it stopped early), one with as many FAIL lines as the runner keeps (the
   rest unread), a quarantined line whose numbers read unread, never, NaN or
   null (the flake is a reading on the wrong side of its bar, not a missing
-  one), and any FAIL line that is not on the list. And nothing at all off a
-  pull request: main's deploy holds every line to its bar, so a real
-  regression the quarantine let through a PR is red there before it is live.
-  An entry has to end within QUARANTINE_DAYS of its start: a quarantine is
-  the time the fix takes, not a place lines go to stay. Adding one, or moving
-  its end later, is a check change `checkguard.mjs` makes the PR name.
+  one), and any FAIL line that is not on the list. An entry has to end within
+  QUARANTINE_DAYS of its start: a quarantine is the time the fix takes, not a
+  place lines go to stay. Adding one, or moving its end later, is a check
+  change `checkguard.mjs` makes the PR name.
+
+  Main's deploys (PLAN.md 19ak-18). Until 2026-11-22 a quarantine held only on
+  a pull request, so that main's deploy, running every line to its bar, would
+  be red on a regression a quarantine let through a PR before it went live.
+  What it did instead, from 11-21 12:26 PM Pacific: deploys 871, 872, 879 and
+  881 were each red on a line already known to flake (startup's "moving for
+  good", intro's 9c, the ear behind the wall, the Live Show's film), none on
+  new code, and the site stayed where it was while every merge since waited.
+  The owner chose (a card, 2026-11-22 05:06Z) to let main's deploys honour the
+  same entries until 2026-12-06, by when the fixes are due. So off a pull
+  request an entry holds only before MAIN_QUARANTINE_UNTIL, whatever its own
+  end date says: the day after it, main holds every line again without a PR
+  having to remember to take this out. A run with no GITHUB_EVENT_NAME (a
+  session's own run) holds every line, so the red is in front of whoever is
+  working on it.
 */
 export const QUARANTINE_DAYS = 21;
+export const MAIN_QUARANTINE_UNTIL = '2026-12-06';
 export const MAX_FAILS = 20;
 const failText = (l) => l.replace(/^.*?\bFAIL\b[:\s]*/, '').trim();
-export function quarantined(c, r, { today = new Date().toISOString().slice(0, 10), event = process.env.GITHUB_EVENT_NAME } = {}) {
-  if (event !== 'pull_request') return null;
+export function quarantined(c, r, { today = new Date().toISOString().slice(0, 10), event = process.env.GITHUB_EVENT_NAME, mainUntil = MAIN_QUARANTINE_UNTIL } = {}) {
+  if (!event) return null;
+  if (event !== 'pull_request' && !(today < mainUntil)) return null;
   if (r.ok || r.code !== 1 || r.timedOut || r.signal || r.stack || !r.fails.length || r.fails.length >= MAX_FAILS) return null;
   // The harness reached its own end and counted exactly these lines red.
   if (!r.tally || r.tally.total - r.tally.pass !== r.fails.length) return null;
@@ -132,6 +149,11 @@ export function parseManifest(text, where = 'scripts/checks.json') {
   if (!Array.isArray(measure) || !Array.isArray(mac) || !measure.length || !mac.length) bad('needs shards.measure and shards.mac, each a list');
   const all = [...measure, ...mac];
   if (new Set(all).size !== all.length) bad('a shard is named twice');
+  // The Measure parts a pull request runs (PLAN.md 19ak-20): optional, and
+  // when given, a non-empty list of Measure parts. reach.mjs runs every part
+  // when it is missing, so a tree from before it reads as it did.
+  const pr = m.shards?.pr;
+  if (pr !== undefined && (!Array.isArray(pr) || !pr.length || pr.some((s) => !measure.includes(s)))) bad('shards.pr, when given, is a list of Measure parts');
   if (!Array.isArray(m.checks) || !m.checks.length) bad('has no checks');
   const seen = new Set();
   for (const [i, c] of m.checks.entries()) {
@@ -163,7 +185,7 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     seen.add(key);
   }
   for (const s of all) if (!m.checks.some((c) => c.shard === s)) bad(`shard ${s} has no checks`);
-  return { shards: { measure, mac }, checks: m.checks };
+  return { shards: { measure, mac, ...(pr ? { pr } : {}) }, checks: m.checks };
 }
 
 export const loadManifest = () => parseManifest(fs.readFileSync(MANIFEST, 'utf8'), path.relative(ROOT, MANIFEST));
@@ -504,6 +526,27 @@ export function buildFirst(all, list, scripts) {
   }
   return false;
 }
+/*
+  How long a shard's checks may run before the run's page says so (PLAN
+  19k-13). The jobs' bounds (`timeout-minutes` in checks.yml, 25 for both)
+  are room for a slow runner, not the line slowness is read at: a bound set
+  where the shards already ran would cancel a green shard on its next slow
+  runner, as 20 did to three Mac shards on 2026-11-07, and a bound set far
+  past them says nothing until it is hit. So the line is drawn apart from
+  the bound. On the Mac, 18 minutes of checks: with the 0:39 to 3:07 a
+  GitHub Mac spends before its first check, that is where the old 20-minute
+  bound began cancelling, and every shard ran under it but plate's slowest
+  (18:19) on those eleven attempts. In Measure, 21: 19k-11b's line for a
+  part on the slow runner tier. Past it, a warning names the shard and its
+  time; the shard stays green, and the next rebalance (or a sixth shard) is
+  read from these warnings, not from cancelled runs.
+*/
+export const ROOM = { mac: 18, measure: 21 };
+export function roomWarning(shard, secs, manifest) {
+  const kind = manifest.shards.mac.includes(shard) ? 'mac' : 'measure';
+  if (secs <= ROOM[kind] * 60) return null;
+  return `::warning title=${escProp(`${shard}: ${fmtSecs(secs)} of checks`)}::${escData(`Past the ${ROOM[kind]} minutes a ${kind === 'mac' ? 'Mac shard' : 'Measure part'}'s checks are held to (PLAN.md 19k-13); the job's bound is room for a slow runner, so move a check out before it is reached`)}`;
+}
 const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite/bin/vite.js build', timeout: 5 };
 
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
@@ -535,7 +578,18 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     }
   }
   const results = [];
+  /*
+    On the owner's Mac, a look for other work before each check and after
+    the last (PLAN.md 19ah-9a, scripts/macdeploy.mjs): work begun mid-shard
+    shares the GPU the timing lines read. Gone within two minutes, the shard
+    goes on; still there, or there at all after a red check, it stops here,
+    and its last step hands the deploy to GitHub's Macs. GitHub's own Macs
+    answer true at once.
+  */
+  const lookAgain = () => stayedFree(results.length > 0 && !results.at(-1).r.ok && !results.at(-1).q);
+  let stopped = false;
   for (const c of list) {
+    if (!lookAgain()) { stopped = true; break; }
     console.log(`::group::Run ${c.run}`);
     const r = await runOne(c);
     console.log('::endgroup::');
@@ -554,15 +608,22 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
       console.log(`::error title=${escProp(c.name)}::${escData([`${c.run}: ${how}`, ...r.fails].join('\n'))}`);
     }
   }
+  if (!stopped && results.length && !lookAgain()) stopped = true;
+  if (stopped) {
+    const left = list.filter((c) => !results.some((x) => x.c === c));
+    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the watchdog runs this deploy again on GitHub's Macs (PLAN.md 19ah-9a).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
+  }
   const red = results.filter(({ r, q }) => !r.ok && !q);
   const held = results.filter(({ r, q }) => !r.ok && q);
   const total = results.reduce((s, { r }) => s + r.secs, 0);
   console.log(`\n${results.length - red.length - held.length} of ${results.length} checks green on ${shard} in ${fmtSecs(total)}${held.length ? `; red on quarantined lines only: ${held.map(({ c }) => c.name).join('; ')}` : ''}${red.length ? `; red: ${red.map(({ c }) => c.name).join('; ')}` : ''}`);
+  const room = roomWarning(shard, total, manifest);
+  if (room) console.log(room);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const rows = results.map(({ c, r, q }) => `| ${r.ok ? '✓' : q ? '⚠' : '✗'} | ${c.name.replace(/\|/g, '\\|')} | \`${c.run.replace(/\|/g, '\\|').replace(/`/g, "'")}\` | ${Math.round(r.secs)} |`);
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${shard}: ${results.length - red.length - held.length} of ${results.length} green${held.length ? `, ${held.length} red on quarantined lines only` : ''}, ${fmtSecs(total)}`, '', '| | check | command | s |', '|---|---|---|---:|', ...rows, ''].join('\n') + '\n');
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${shard}: ${results.length - red.length - held.length} of ${results.length} green${held.length ? `, ${held.length} red on quarantined lines only` : ''}, ${fmtSecs(total)}${room ? ' ⚠ past its room line (PLAN.md 19k-13)' : ''}`, '', '| | check | command | s |', '|---|---|---|---:|', ...rows, ''].join('\n') + '\n');
   }
-  return red.length ? 1 : 0;
+  return red.length || stopped ? 1 : 0;
 }
 
 /*
@@ -591,11 +652,12 @@ async function selftest() {
   say(/^\s+part: \$\{\{ fromJSON\(needs\.reach\.outputs\.parts\) \}\}\s*$/m.test(wf), 'Measure\'s matrix is the parts reach selected (the manifest\'s measure shards unless the diff is only checks and documents)');
   say(/CHECKS_ONLY: \$\{\{ needs\.reach\.outputs\.only \}\}/.test(wf), 'and the names reach selected are passed to the part\'s runner');
   say(/^\s+shard: \$\{\{ fromJSON\(needs\.reach\.outputs\.shards\) \}\}\s*$/m.test(wf), 'the Mac matrix is the shards reach selected');
-  say(/CHECKS_ONLY: \$\{\{ needs\.reach\.outputs\.maconly \}\}/.test(wf) && /ESBUILD_MODULE: /.test(wf), 'and the Mac\'s names are passed to the shard\'s runner, read with the esbuild the reach job installs (19ak-2)');
+  say(!/outputs\.maconly/.test(wf), 'and the Mac runs every check of its shard: only main\'s deploy runs one (19ak-20)');
   say(/run: node scripts\/checks\.mjs --ci \$\{\{ matrix\.part \}\}/.test(wf) && /run: node scripts\/checks\.mjs --ci \$\{\{ matrix\.shard \}\}/.test(wf), 'Measure and the Mac run their shard from the manifest');
   // The workflow's own tools (which files reach, the runner, the guard on a
-  // PR's bars) are also checks with a selftest; their CI uses are not.
-  const TOOLS = ['scripts/reach.mjs', 'scripts/checks.mjs', 'scripts/checkguard.mjs'];
+  // PR's bars, whether the owner's Mac is free of other work before a shard,
+  // 19ah-9) are also checks with a selftest; their CI uses are not.
+  const TOOLS = ['scripts/reach.mjs', 'scripts/checks.mjs', 'scripts/checkguard.mjs', 'scripts/macbusy.sh'];
   const ran = new Set(man.checks.flatMap((c) => [...entryFiles(c.run, scripts)]).filter((f) => !TOOLS.includes(f)));
   const npmRan = new Set(man.checks.flatMap((c) => [...npmScriptsOf(c.run, {})]));
   const stray = [...wf.matchAll(/^\s+(?:- )?run: (.*)$/gm)].map((m) => m[1])
@@ -695,7 +757,7 @@ async function selftest() {
   const read = man.checks.find((c) => trace(entryFiles(c.run, scripts)).has('docs/handoff.md') && man.shards.measure.includes(c.shard));
   say(!read || mpick(['docs/handoff.md']).names.includes(read.name), `a document a check reads selects that check${read ? ` (docs/handoff.md: ${read.name})` : ''}`);
   say(mpick(['src/gpu/fluid.ts']).all, 'a source file runs Measure in full');
-  say(mpick(['public/video/cartoons/SOURCES.md']).all, 'and a Markdown file of the site\'s own does too');
+  say(mpick(['public/press/MEDIA.md']).all, 'and a Markdown file of the site\'s own does too');
   say(mpick(['scripts/tools.mjs', 'src/presets.ts']).all, 'a check script with a source file does');
   say(mpick(['scripts/frame.mjs']).all && mpick(['scripts/checks.mjs']).all, 'a shared helper, and this file, do');
   say(mpick(['scripts/nothing-reads-this.mjs']).all, 'a script no check traces does');
@@ -825,6 +887,61 @@ async function selftest() {
   say(!/other/.test(text), 'only the shard asked for runs');
   say(!/^\S*\s*(ok|FAIL)\s+(green|red|slow)/m.test(text), 'the runner\'s own lines never read as a harness\'s ok or FAIL line to flakes.mjs');
 
+  // The room line (19k-13): past it a shard warns and stays green; under it,
+  // nothing. And each job's bound leaves a slow runner's setup (three
+  // minutes, the most a GitHub Mac spent before its first check) past the
+  // line, so the warning comes on runs before a cancel would.
+  const roomMan = { shards: { measure: ['m'], mac: ['x'] } };
+  const macOver = roomWarning('x', ROOM.mac * 60 + 20, roomMan);
+  say(/^::warning title=x%3A 18 min 20 s of checks::.*Mac shard/.test(macOver ?? ''), `a Mac shard past ${ROOM.mac} minutes of checks is a warning naming it and its time (${macOver?.slice(0, 50)})`);
+  say(roomWarning('x', ROOM.mac * 60 - 20, roomMan) === null, 'and one under it is not');
+  say(roomWarning('m', ROOM.mac * 60 + 20, roomMan) === null && /Measure part/.test(roomWarning('m', ROOM.measure * 60 + 20, roomMan) ?? ''), `a Measure part is held to its own ${ROOM.measure} minutes, not the Mac's`);
+  /*
+    And the runner prints it, on the step's stdout where GitHub makes it an
+    annotation, and marks the summary's heading (the pre-push review: the
+    lines above call roomWarning alone, so a runShard that dropped it read
+    green). The fake 'm' run above took seconds, under its line; the fake Mac
+    shard 'x' is run again with the Mac's line at zero, so its one check is
+    past it.
+  */
+  say(!/::warning title=m%3A/.test(text), 'the runner prints no room warning for a shard under its line');
+  const macLine = ROOM.mac;
+  const sumFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'checks-room-')), 'summary.md');
+  const sumWas = process.env.GITHUB_STEP_SUMMARY;
+  const roomLog = [];
+  ROOM.mac = 0;
+  process.env.GITHUB_STEP_SUMMARY = sumFile;
+  process.stdout.write = (b) => { roomLog.push(String(b)); return true; };
+  let roomCode;
+  try { roomCode = await runShard('x', fake, null); } finally {
+    process.stdout.write = write;
+    ROOM.mac = macLine;
+    if (sumWas === undefined) delete process.env.GITHUB_STEP_SUMMARY; else process.env.GITHUB_STEP_SUMMARY = sumWas;
+  }
+  const sum = fs.existsSync(sumFile) ? fs.readFileSync(sumFile, 'utf8') : '';
+  say(roomCode === 0 && /^::warning title=x%3A \d+ s of checks::/m.test(roomLog.join('')), `and prints one for a shard past it, which stays green (exit ${roomCode})`);
+  say(/^### x: .*⚠ past its room line/m.test(sum), 'and marks the job summary\'s heading');
+
+  // Each job's bound, read from checks.yml, against its line.
+  const boundOf = (yml, jobName) => {
+    const at = yml.indexOf(`    name: ${jobName}`);
+    const m = at < 0 ? null : /^    timeout-minutes: (\d+)$/m.exec(yml.slice(at));
+    return m ? Number(m[1]) : null;
+  };
+  const MAC_JOB = 'WebGPU (macOS) · ${{ matrix.shard }}';
+  const roomy = (yml) => {
+    const b = { mac: boundOf(yml, MAC_JOB), measure: boundOf(yml, 'Measure · ${{ matrix.part }}') };
+    return { b, ok: b.mac >= ROOM.mac + SETUP_MIN && b.measure >= ROOM.measure + SETUP_MIN };
+  };
+  const SETUP_MIN = 3;
+  const roomNow = roomy(wf);
+  say(roomNow.ok, `each job's bound is at least ${SETUP_MIN} minutes past its room line (Mac ${roomNow.b.mac} for ${ROOM.mac}, Measure ${roomNow.b.measure} for ${ROOM.measure})`);
+  // Control: the same workflow with the Mac job's bound put back to 20.
+  const macAt = wf.indexOf(`    name: ${MAC_JOB}`);
+  const old = macAt < 0 ? wf : wf.slice(0, macAt) + wf.slice(macAt).replace(/^    timeout-minutes: \d+$/m, '    timeout-minutes: 20');
+  const was = roomy(old);
+  say(was.b.mac === 20 && was.b.measure === roomNow.b.measure && !was.ok, `control: with the Mac job's bound at 20 it reads ${was.b.mac} and is not (Measure still ${was.b.measure})`);
+
   // Quarantine (19ak-1): a check red only on a quarantined line is said and
   // does not block; every other way of being red still does.
   const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -874,14 +991,36 @@ async function selftest() {
   say(/✗ untallied/.test(qt), 'a check that never printed its closing count is red');
   say(/✗ miscounted/.test(qt), 'a check whose count has more red than its FAIL lines is red');
   say(/✗ unread/.test(qt), 'a quarantined line that could not read its numbers is red');
-  say(qc === 1 && /✗ onmain/.test(qt), 'off a pull request (main\'s deploy) a quarantined line blocks');
+  // Main's deploys (19ak-18): held before MAIN_QUARANTINE_UNTIL, blocked from
+  // that day on, and never on a run that is not CI's at all. The shard run
+  // above reads today's date, so it is held or blocked by which side of the
+  // cut-off today is; the direct calls pin both sides whatever the date.
+  const onMain = new Date().toISOString().slice(0, 10) < MAIN_QUARANTINE_UNTIL;
+  say(onMain ? qc === 0 && /⚠ onmain, red after/.test(qt) : qc === 1 && /✗ onmain/.test(qt),
+    `off a pull request (main's deploy) a quarantined line is ${onMain ? `held until ${MAIN_QUARANTINE_UNTIL}` : 'red again'} (exit ${qc})`);
+  const qr = { ok: false, code: 1, timedOut: false, signal: null, stack: false, fails: ['FAIL  the flaky line — 3 against 2'], tally: { pass: 0, total: 1 } };
+  const qc1 = { quarantine: [{ line: 'the flaky line', plan: '19ak-1', since: '2026-11-15', until: '2026-12-06' }] };
+  const held = (event, today) => quarantined(qc1, qr, { event, today, mainUntil: '2026-12-01' }) != null;
+  say(held('push', '2026-11-30') && held('workflow_dispatch', '2026-11-30'), 'on a push or a dispatched deploy, the day before the main cut-off, it holds');
+  say(!held('push', '2026-12-01') && held('pull_request', '2026-12-01'), 'from the cut-off main holds the line to its bar, while a pull request still honours the entry to its own end');
+  // null, not undefined: an undefined event takes quarantined()'s default,
+  // process.env.GITHUB_EVENT_NAME, which in CI is the run's own event (this
+  // line was red on the PR's first run for that reason).
+  say(!held(null, '2026-11-30') && !held('', '2026-11-30'), 'a run outside CI (no GITHUB_EVENT_NAME) holds every line');
+  // The real cut-off is compared as a string, so it has to be a whole date
+  // (a '2026-12-6' would hold all December), and no later than an entry may
+  // run from today: main's hold is the time the fixes take, like an entry's.
+  const mainDays = (Date.parse(MAIN_QUARANTINE_UNTIL) - Date.parse('2026-11-22')) / 86_400_000;
+  say(/^\d{4}-\d\d-\d\d$/.test(MAIN_QUARANTINE_UNTIL) && mainDays > 0 && mainDays <= QUARANTINE_DAYS,
+    `MAIN_QUARANTINE_UNTIL (${MAIN_QUARANTINE_UNTIL}) is a whole date within ${QUARANTINE_DAYS} days of the owner's choice on 2026-11-22`);
   const refuses = (q) => { try { parseManifest(JSON.stringify({ shards: { measure: ['m'], mac: ['x'] }, checks: [{ name: 'a', shard: 'm', run: 'true', quarantine: q }, { name: 'b', shard: 'x', run: 'true' }] })); return false; } catch { return true; } };
   say(refuses([{ line: 'the flaky line', since: day(0), until: day(5) }]), 'a quarantine with no plan id is refused');
   say(refuses(qd('the flaky line', day(0), day(QUARANTINE_DAYS + 1))), `a quarantine longer than ${QUARANTINE_DAYS} days is refused`);
   say(refuses(qd('flaky')), 'a quarantined line too short to name one FAIL line is refused');
   say(!refuses(qd('the flaky line')), 'and a whole entry is taken');
-  // The real ones: each names a check that has the line, and a plan id the plan has.
-  const planText = fs.readdirSync(path.join(ROOT, 'docs/plan')).map((f) => fs.readFileSync(path.join(ROOT, 'docs/plan', f), 'utf8')).join('\n');
+  // The real ones: each names a check that has the line, and a plan id the live plan has
+  // (docs/plan/*.md; a quarantine's debt is open work, so not docs/plan/archive/).
+  const planText = fs.readdirSync(path.join(ROOT, 'docs/plan')).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(ROOT, 'docs/plan', f), 'utf8')).join('\n');
   const qs = man.checks.flatMap((c) => (c.quarantine ?? []).map((q) => ({ c, q })));
   const noPlan = qs.filter(({ q }) => !new RegExp(`\\*\\*${q.plan.replace(/[-]/g, '\\-')}\\b`).test(planText));
   say(!noPlan.length, `every quarantined line's plan id is an item in docs/plan/ (${qs.length} lines${noPlan.length ? `; not found: ${noPlan.map(({ q }) => q.plan).join(', ')}` : ''})`);

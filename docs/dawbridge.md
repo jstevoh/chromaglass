@@ -76,7 +76,7 @@ Logic differ in whether a lane's title follows.
   ignored until the followed one says bye or is quiet (no datagram of any kind from
   its address) for 3 seconds, after which the
   next hello is followed.
-- **Pro only**, through the same gate as OSC and Link. On a Free or Home show the
+- **Home or Pro**, through `homeLinks()` (`showTier === 'home' || showTier === 'pro'`). On a Free show the
   server takes nothing from the bridge and tells the page `locked`.
 - **Localhost only**: the socket is bound to `127.0.0.1`.
 - Nothing is buffered: each datagram is turned into its message and sent on at once.
@@ -88,7 +88,7 @@ JSON, as every other message on the relay:
 ```js
 { type: 'daw', on: true, instance, host, sampleRate, latency }   // on the followed hello's first arrival, and to a display when it joins
 { type: 'daw', on: false }                                     // on bye, or 3 s quiet
-{ type: 'daw', on: false, locked: true }                       // a hello on a show that is not Pro
+{ type: 'daw', on: false, locked: true }                       // a hello on a Free show
 { type: 'daw-slot', slot, value }                              // value as the plugin sent it, a float32 widened
 { type: 'daw-transport', playing, bpm, beat, barBeat, num, den, ahead }   // playing a boolean; beat = whole + fraction, as a double
 ```
@@ -163,3 +163,6 @@ tempo change reaches the page's tempo within a beat; each beat where it fell to 
 
 What no fake can say: that Live and Logic load the plugin, automate a slot and play the
 plate on the bar. That is the owner's sitting on the Mac (`docs/judging.md`).
+Live did this on 2026-11-08 (`docs/plan-shipped.md` §13.7b-film). Live lists the
+plugin only with Audio Units or VST3 System Folders turned on in Settings > Plug-Ins and
+a Rescan after the install.

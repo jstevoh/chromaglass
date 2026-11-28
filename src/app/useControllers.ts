@@ -1,14 +1,16 @@
 import { useMidi } from '../hooks/useMidi';
 import { isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { PRESET_CONTRACTS } from '../presetPlate';
-import { livePresetId } from '../presets';
+import { PRESETS, livePresetId } from '../presets';
 import { PALETTE_RGB } from '../constants';
-import { useCallback, useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { SoundBinding, MidiAction, MidiMap } from '../lib/midi';
 import { runTrigger } from '../lib/soundLearn';
 import { useGamepad } from '../hooks/useGamepad';
 import { laidColour } from '../lib/liquidColour';
 import { useProjector } from '../hooks/useProjector';
+import { midiDoorOf, publishMidi, setMidiDoor } from './outputsNow';
+import { publishCast, setCastDoor } from './projectorNow';
 import type { SettingRide } from '../lib/ride';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
@@ -18,6 +20,8 @@ import type { TempoSource } from '../lib/tempo';
 import type { TimecodeReader } from '../lib/timecode';
 import type { ScreenLike } from '../hooks/useCastSession';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
+import type { useHand } from './useHand';
+import { usePadHits } from './usePadHits';
 
 /**
  * The controllers: MIDI (`hooks/useMidi.ts`), the gamepad and the projector
@@ -29,6 +33,7 @@ interface ControllersDeps {
   rideSetting: (key: keyof VisualizerSettings, value: number) => void;
   runAction: (a: MidiAction) => void;
   cuePreset: (presetId: string) => void;
+  playSetItem?: (index: number) => void;
   selectDye: (paletteIndex: number) => void;
   wallRef: RefObject<LiquidVisualizerHandle | null>;
   activePresetId: string | null;
@@ -53,24 +58,36 @@ interface ControllersDeps {
   setActiveLayer: Dispatch<SetStateAction<number>>;
   stageLayers: number;
   startCast: (mode?: "window" | "device", screen?: ScreenLike | null | undefined) => Promise<void>;
+  stopCast: () => void;
   isCasting: boolean;
+  /** The hand (useHand) and the bottle picker, for the grid's pads (PLAN 30c). */
+  hand: ReturnType<typeof useHand>;
+  setSelectedLiquidId: (id: string) => void;
+  dawOn?: boolean;
+  sendDawNames?: (names: string[]) => void;
 }
 
 export function useControllers({
-  ride, settingsRef, rideSetting, runAction, cuePreset, selectDye, wallRef, activePresetId,
+  ride, settingsRef, rideSetting, runAction, cuePreset, playSetItem, selectDye, wallRef, activePresetId,
   selectedDyeIndex, userPresetsRef, isActive, isAutomated, settings, overlaysVisible, sequencer,
   blackout, recorder, musicIntel, allPresetIds, tempoRef, timecodeRef, midiRef, colourDye,
-  visualizerRef, activeLayer, selectedLiquid, setActiveLayer, stageLayers, startCast, isCasting,
+  visualizerRef, activeLayer, selectedLiquid, setActiveLayer, stageLayers, startCast, stopCast, isCasting,
+  hand, setSelectedLiquidId, dawOn = false, sendDawNames,
 }: ControllersDeps) {
+  const pads = usePadHits({ visualizerRef, wallRef, activeLayer, selectedLiquid, hand, setSelectedLiquidId, selectDye });
   const midi = useMidi(
     {
       getSetting: (key) => ride.read(String(key), settingsRef.current as unknown as Record<string, unknown>),
       setSetting: rideSetting,
       action: runAction,
       applyPreset: cuePreset,
+      playSetItem,
       selectDye,
       // Every note plays the envelopes, whatever else that pad is for.
-      noteStruck: (velocity) => wallRef.current?.fireEnvelopes?.(velocity),
+      noteStruck: (velocity, source) => wallRef.current?.fireEnvelopes?.(velocity, source),
+      noteVoice: (e, target) => (visualizerRef.current ?? wallRef.current)?.noteVoice?.(e, target),
+      pad: pads.pad, padPressure: pads.padPressure, padLift: pads.padLift, releasePads: pads.releasePads, pickHand: pads.pickHand,
+      toolAmount: pads.toolAmount, setToolAmount: pads.setToolAmount,
     },
     {
       activePresetId,
@@ -81,7 +98,8 @@ export function useControllers({
         return idx === undefined ? null : PALETTE_RGB[idx] ?? null;
       },
       paletteColor: (i) => PALETTE_RGB[i] ?? null,
-      toggles: { play: isActive, automate: isAutomated, macro: !!settings.macroMode, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live },
+      padColor: pads.padColor, inHand: pads.inHand, handKey: pads.handKey,
+      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live },
     },
     allPresetIds,
     // The tempo, if the desk is sending it. Straight into the tempo source:
@@ -100,8 +118,23 @@ export function useControllers({
       if ('quarter' in message) r.quarter(message.quarter, at);
       else r.full(message.full, at);
     }, []),
+    dawOn,
+    useCallback((id: string) => PRESETS.find(p => p.id === livePresetId(id))?.name, []),
   );
   midiRef.current = midi as unknown as typeof midiRef.current;
+  useEffect(() => {
+    sendDawNames?.(midi.dawNames);
+  }, [midi.dawNames, sendDawNames]);
+  /*
+    MIDI for the owner's assistant (PLAN 44k-14, app/outputsNow.ts): read as
+    the MIDI panel shows it, and switched through the panel's own calls.
+  */
+  const midiNow = useRef(midi);
+  midiNow.current = midi;
+  useEffect(() => {
+    publishMidi({ supported: midi.supported, enabled: midi.enabled, open: midi.open, error: midi.error, inputs: midi.inputs, outputs: midi.outputs, ports: midi.ports, clocked: midi.clocked, map: midi.map });
+  }, [midi.supported, midi.enabled, midi.open, midi.error, midi.inputs, midi.outputs, midi.ports, midi.clocked, midi.map]);
+  useEffect(() => { setMidiDoor(midiDoorOf(() => midiNow.current)); return () => setMidiDoor(null); }, []);
   /*
     A trigger the music fired (sound learn, PLAN §5): the same action and
     preset doors a pad goes through, so a kick on Next Preset and a pad on
@@ -111,7 +144,7 @@ export function useControllers({
     action a beat must not press, the last door before the show.
   */
   const runSoundTrigger = (b: SoundBinding) => {
-    runTrigger(b, { action: runAction, preset: cuePreset, dye: colourDye });
+    runTrigger(b, { action: runAction, preset: cuePreset, setlist: playSetItem, dye: colourDye });
   };
   const gamepad = useGamepad({
     gesture: (tool, x, y, amount, dx, dy) => visualizerRef.current?.applyGesture({ tool, x, y, amount, dx, dy, layer: activeLayer, ...(tool === 'drop' ? laidColour(selectedLiquid) : {}) }),
@@ -132,6 +165,26 @@ export function useControllers({
     send: (screen) => { void startCast('window', screen); },
     casting: isCasting,
   });
+  /*
+    The owner's assistant opens and closes the show's window, and sets the
+    mode, through the calls the chip and Send to wall make (PLAN 44k-15,
+    app/projectorNow.ts). Opened on the screen the chip offers, so the show
+    lands where a click on it would put it; with no second screen found, a
+    window, as the menu's Send to wall opens.
+  */
+  useEffect(() => {
+    publishCast({ screen: projector.projector?.label ?? null, permission: projector.permission, mode: projector.mode, casting: isCasting });
+  }, [projector.projector, projector.permission, projector.mode, isCasting]);
+  const castRef = useRef({ startCast, stopCast, screen: projector.projector, setMode: projector.setMode });
+  castRef.current = { startCast, stopCast, screen: projector.projector, setMode: projector.setMode };
+  useEffect(() => {
+    setCastDoor({
+      open: () => { void castRef.current.startCast('window', castRef.current.screen); },
+      close: () => castRef.current.stopCast(),
+      setMode: (m) => castRef.current.setMode(m),
+    });
+    return () => setCastDoor(null);
+  }, []);
   // Where the controller's ring is drawn: the plate's rectangle, or the window before it has one.
   const gamepadRingRect = useCallback(() => {
     const r = visualizerRef.current?.drawnRect?.();

@@ -23,6 +23,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { bankDrawn } from './panelBank.mjs';
 import { PINNABLE, PIN_RANGE, DEFAULT_RECIPE, DEFAULT_RIDES, MAX_PINS, onStep } from '../src/lib/deskPins.ts';
 import { PER_LAYER, PATCH_TARGETS } from '../src/lib/sceneMap.ts';
 import { THEMES, moveTargets } from '../src/lib/drift.ts';
@@ -40,6 +41,7 @@ import { SurfaceWatcher, buildAutoMap, RIDE_ORDER, MASTER_RIDE } from '../src/li
 import { touch, touchKey, subscribeTouch, subscribeAllTouches, touchKeysWatched, resetTouch } from '../src/lib/midiTouch.ts';
 import { settingLed, SoftTakeover, parseMidiMap, LEARNABLE_SETTINGS } from '../src/lib/midi.ts';
 import { luckyLook } from '../src/lib/lucky.ts';
+import { randomLooks } from './panelRandomLooks.mjs';
 import { evolvedLook } from '../src/lib/lookFade.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -141,15 +143,13 @@ const chipped = [...panel.matchAll(/<PinChips settingKey="([A-Za-z0-9_]+)"/g)].m
 /*
   And the mixer's, which are drawn from a list.
 
-  The Mixer (lib/mixer.ts) is one component in three places, the Perform
-  desk, this sheet and the phone, so its twenty-three sliders are not typed
-  out here: \`MixerPanel\` draws one per source for the level and one per grade,
-  from \`MIX_CONTROLS\`, at the registry's range. A reader of this file's
-  markup would call all of them invisible. So they count as drawn only when
-  each link in that chain is there to read: the sheet renders the panel in the
-  Mixer section with its pin chips, and the panel draws the level and every
-  grade through one slider that takes its range from the registry and offers
-  the chips.
+  The Mixer (lib/mixer.ts) is one component on the Perform desk, this sheet
+  and the phone, so its sliders are not typed out here: \`MixerPanel\` draws
+  one per source's level and one per grade from \`MIX_CONTROLS\` (the bank:
+  panelBank.mjs), at the registry's range. They count as
+  drawn only when each link of that chain is there to read: the sheet renders
+  the panel in the Mixer section with its pin chips, and the panel draws each
+  through one slider that takes the registry's range and offers the chips.
 */
 const mixerSrc = readFileSync(join(root, 'src/components/MixerPanel.tsx'), 'utf8');
 const mixerSection = panel.match(/<section id="settings-mixer"[\s\S]*?<\/section>/)?.[0] ?? '';
@@ -171,7 +171,8 @@ const mixerOff = [...MIX_CONTROLS, ...FADE_CONTROLS].filter(c => {
 });
 check('and every one of them is in the registry at its own range, in the Mixer section', mixerOff.length === 0,
   mixerOff.map(c => String(c.key)).join(', '));
-const drawn = new Set([...sliders.map(s => s.key), ...chipped, ...(brokenLinks.length ? [] : [...MIX_CONTROLS, ...FADE_CONTROLS].map(c => String(c.key)))]);
+const drawn = new Set([...sliders.map(s => s.key), ...chipped, ...(brokenLinks.length ? [] : [...MIX_CONTROLS, ...FADE_CONTROLS].map(c => String(c.key))),
+  ...bankDrawn(root, mixerSrc, !brokenLinks.length, check)]);
 const ghosts = PINNABLE.filter(s => !drawn.has(String(s.key)));
 check('and nothing in the registry is invisible in the panel', ghosts.length === 0,
   ghosts.length ? ghosts.map(s => `${s.label} (${String(s.key)})`).join(', ') : 'all of them have a slider');
@@ -1026,12 +1027,7 @@ for (const [dot, handler] of [['sound', 'onSound'], ['video', 'onVideo'], ['midi
     || new RegExp(`onClick=\\{${handler}\\}[\\s\\S]{0,240}dot-${dot}`).test(header));
 }
 // And the place the mic dot opens has to be able to change the mic.
-check('and the Sound section names the source and leads to the sheet that chooses it, with the device beside',
-  panel.includes('data-testid="audio-source-state"') && panel.includes('data-testid="audio-source-open"')
-  && panel.includes('data-testid="audio-input"'));
-// One home each (PLAN 35c-3): the switch is drawn once, not in the section and the sheet both.
-check('and the source is chosen in the Sound sheet alone',
-  !panel.includes('testId="audio-source"') && readFileSync(join(root, 'src/components/SoundPanel.tsx'), 'utf8').includes('sound-source-${s.id}'));
+// The section it opens draws the sources and the device (PLAN 35c-7): asked in panelOneHome.mjs.
 check('and the sections the dots aim at exist',
   ['audio-input', 'projectors'].every(id => SECTION_BY_ID.has(id)));
 
@@ -1150,25 +1146,13 @@ check('and a new song does not repaint a look being built', /if \(designing\) re
 check('saving can write over the look in hand', /const saveOver = useCallback/.test(presetHook));
 check('and saving is no longer a download', !/upsert\(p\);\n    downloadText/.test(presetHook) && /const exportPreset/.test(presetHook));
 check('and there is a way to start from nothing',
-  /const newLook = \(\) => \{/.test(app) && /setSettings\(\{ \.\.\.DEFAULT_SETTINGS \}\)/.test(app));
+  /const newLook = \(\) => \{/.test(app) && /setSettings\(\{ \.\.\.NEW_LOOK \}\)/.test(app));
 check('and the document says when it is unsaved', /setDocDirty\(true\)/.test(app) && /edited=\{docDirty\}/.test(app));
 // One flag, not two: `lookEdited` was derived from the pinned preset and could
 // not be true of an empty plate somebody had since painted.
 check('and only one thing decides that', !/const lookEdited =/.test(app));
 
-/*
-  The opening look is drawn from the show's seeded stream now (lib/rng.ts,
-  `npm run seed`), not from Math.random, so a render opens on the look it
-  opened on before. What this held — that a visitor does not arrive on the
-  same look every time — is held the same way, with one more link: the pick
-  is from the pool, and the seed it is keyed on is drawn fresh each load
-  (crypto) unless ?seed= fixes it.
-*/
-const rngSource = readFileSync(join(root, 'src/lib/rng.ts'), 'utf8');
-check('the opening look is not always the same one',
-  /export const OPENING_LOOK/.test(app) && /stream\('show\.opening'\)\.pick\(pool\)/.test(app)
-    && /current = asked \?\? drawStartupSeed\(\)/.test(rngSource) && /getRandomValues\(new Uint32Array\(1\)\)/.test(rngSource));
-check('and can be pinned so a harness is not random', /get\('look'\)/.test(app));
+// The opening look's checks are in panelRandomLooks.mjs (PLAN 45a-13).
 
 // ── The mirror rig ──────────────────────────────────────────────────
 /*
@@ -1220,12 +1204,6 @@ check('and neither starts over the limit',
 // and `boilingPoint` were read by nothing, so they were deleted rather than
 // given a slider (docs/bubbles-plan.md says why).
 //
-// `surfaceTension` is the plate's own film tension,
-// read by the solver, carried by every preset between 0.01 and 0.3, and
-// reachable from nothing. `surge` shapes the automation into gusts with quiet
-// between — the thing that makes a plate look worked-on rather than busy —
-// same story.
-//
 // The exceptions are listed by name rather than by a rule, because each is a
 // decision and a rule would hide the next one.
 {
@@ -1242,6 +1220,9 @@ check('and neither starts over the limit',
     // Blend pad per row, not a slider or a select on this sheet. `npm run phone`
     // presses them.
     'ledBlend', 'gelBlend', 'lumiaBlend', 'backBlend', 'filmBlend', 'markBlend',
+    // The shelved ink title's dials (37x-10m): read only by the ink's run,
+    // their controls gone with the ink; removing them is 37x-10n.
+    'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
   ]);
   const panelSrc = settingsSource();
   const drawn = new Set([
@@ -1297,8 +1278,8 @@ check('and neither starts over the limit',
 // which it hands to the params object as `p.surfaceTension`. An audit looking
 // for `.surfaceTension` finds those and calls the setting live. It was not:
 // the presets' own comments for it describe what `blobSurfaceTension` does,
-// and each preset that set both said the same thing twice. The local is now
-// called `immiscibility` so the name cannot lie again, and this check is here
+// and each preset that set both said the same thing twice. The local went
+// with both dials (Hold Apart, PLAN 18d-6), and this check is here
 // so the next one does not need the name to be honest.
 //
 // Two things this had to learn the hard way, both of them the same rule —
@@ -1771,7 +1752,6 @@ check('and neither starts over the limit',
     ['parity', 'compared the two solvers; the CPU one went at P7'],
     ['post', 'compared the post chain against its GLSL twin; both went at P7'],
     ['uniforms', 'compared the two uniform packs field for field; the WebGL one went at P7'],
-    ['clip', 'docs/clip-plan.md plans it; scripts/clip* are local-only and run with node'],
   ]);
   const have = new Set(Object.keys(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts));
   const walk = (dir, out = []) => {
@@ -1803,21 +1783,7 @@ check('and neither starts over the limit',
     undead.length ? undead.join(', ') : `${RETIRED.size} retired`);
 }
 
-// ── Kick Bloom ──
-// The kick's outward dye burst has its own dial, and is not a ring. This reads
-// the frame loop's source (the burst is inline there, so the lab cannot reach
-// it; the picture itself is for a Mac read, docs/judging.md): the dial gates
-// the burst, scales the dye each droplet lays and the push it is given, and
-// the droplets no longer sit at (d / drops) of a turn on one circle.
-{
-  const vis = readFileSync(join(root, 'src/components/LiquidVisualizer.tsx'), 'utf8');
-  const burst = vis.slice(vis.indexOf('const bloomGain'), vis.indexOf('// The beat dose'));
-  check('Kick Bloom gates the kick\'s dye burst and scales its dye and push',
-    /kickBloom \?\? 1/.test(burst) && /bloomGain > 0/.test(burst) && /autoAmp \* pourDt \* bloomGain/.test(burst) && /bloomGain;/.test(burst.slice(burst.indexOf('const speed'))),
-    'src/components/LiquidVisualizer.tsx');
-  check('and the burst is clumps at random angles, not droplets evenly round one circle',
-    burst.includes('lobeAt') && !/\(d \/ drops\) \* Math\.PI \* 2/.test(burst));
-}
+// ── Kick Bloom: its own check now, `npm run kickbloom` (the droplets moved to lib/kickBloom.ts) ──
 
 // ── What each control says it is (PLAN.md 8j) ───────────────────────
 //
@@ -2074,17 +2040,15 @@ check('and neither starts over the limit',
 
 // ── Looks as slides in a tray (PLAN 35g) ───────────────────────────────
 //
-// A look is a 35 mm slide and the stage takes one at a time from a round tray
-// that clicks one slot. Held to the real mount (2 x 2 in, a 24 x 36 mm frame
-// shown through a 22.5 x 34 mm aperture), to the changer's one slot a push
-// whatever the distance, and to every place a look is shown.
+// A look is a 35 mm slide from a round tray that clicks one slot: held to the
+// real mount (24 x 36 mm frame, 22.5 x 34 mm aperture) and one slot a push.
 {
   const read = (f) => readFileSync(join(root, f), 'utf8');
   const ui = read('src/components/ui/Playful.tsx');
-  const uiIndex = read('src/components/ui/index.tsx');
   const css = read('src/index.css');
-  const cueSrc = read('src/components/CueBar.tsx');
-  const menuSrc = read('src/components/PresetMenu.tsx');
+  // The cue bar and the narrow window's preset menu wore the slide too; both
+  // went with the old overlay (49c-2), so the slide is checked where it is
+  // still drawn and the tray where it still clicks: the phone.
   const deskPanelsSrc = read('src/components/desk/DeskPanels.tsx');
   const playSrc = read('src/components/phone/PhonePlay.tsx');
   const stageSrc = read('src/components/phone/PhoneStage.tsx');
@@ -2106,13 +2070,13 @@ check('and neither starts over the limit',
   check('the drum is the sum of its pushes: out and back leaves it home, three forward leaves it three slots on',
     drum === 0 && trayDeg(drum) === 0 && drum2 === 3 && trayDeg(drum2) === 3 * SLOT_DEG, `net ${drum}, then ${drum2}`);
 
-  check('a look is a slide on the set list rows, the cue bar, the preset menu, the performer\'s saved list and both phone surfaces',
-    /<SlideMount swatch=\{swatch\}/.test(uiIndex) && /<SlideMount swatch=\{liveSwatch\}/.test(cueSrc) && /<SlideMount swatch=\{cuedSwatch\}/.test(cueSrc) &&
-    (menuSrc.match(/<SlideMount swatch=\{swatchOf\(p\.id\)\}/g) ?? []).length === 2 && /<SlideMount swatch=\{l\.swatch\}/.test(deskPanelsSrc) &&
-    /<SlideMount swatch=\{p\.lookSwatch\}/.test(stageSrc) && /<SlideMount swatch=\{l\.swatch\}/.test(stageSrc) && /<SlideMount swatch=\{l\.swatch\} size=\{60\}/.test(playSrc));
-  check('the tray is on the cue bar and the phone\'s look button and Looks strip, each given the look\'s place in its own list',
-    /<SlideTray at=\{liveAt\}/.test(cueSrc) && /<SlideTray at=\{p\.lookSlot \?\? null\}/.test(stageSrc) && /<SlideTray at=\{p\.lookSlot \?\? null\}/.test(playSrc) &&
-    /liveAt=\{deskLookSlot\}/.test(panel0app) && (panel0app.match(/lookSlot=\{phoneLookSlot\}/g) ?? []).length === 2);
+  const chip = (who) => new RegExp(`<LookChip\\s+key=\\{${who}\\.id\\}\\s+lookId=\\{${who}\\.(lookId|id)\\}[^>]*swatch=\\{${who}\\.swatch\\}`);
+  check('a look is a chip of its picture on the Cues panel and the phone (34b-6)',
+    chip('c').test(deskPanelsSrc) && chip('l').test(deskPanelsSrc) && chip('l').test(stageSrc) && /<LookPicture lookId=\{p\.activeLookId\} swatch=\{p\.lookSwatch\}/.test(stageSrc) &&
+    /<LookPicture lookId=\{l\.id\} swatch=\{l\.swatch\} size=\{60\}/.test(playSrc) && !/SlideMount/.test(deskPanelsSrc + stageSrc + playSrc));
+  check('the tray is on the phone\'s look button and Looks strip, given the look\'s place in the phone\'s list',
+    /<SlideTray at=\{p\.lookSlot \?\? null\}/.test(stageSrc) && /<SlideTray at=\{p\.lookSlot \?\? null\}/.test(playSrc) &&
+    (panel0app.match(/lookSlot=\{phoneLookSlot\}/g) ?? []).length === 2);
   check('the Looks strip flicks one slide at a time: it snaps, and every slide stops it',
     /snap-x snap-mandatory/.test(playSrc) && /snap-start snap-always/.test(playSrc));
   const mountFn = ui.slice(ui.indexOf('export function SlideMount'), ui.indexOf('export function SlideTray'));
@@ -2122,6 +2086,8 @@ check('and neither starts over the limit',
     !/setInterval|requestAnimationFrame/.test(ui.slice(ui.indexOf('export function SlideTray'))) &&
     /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.cg-tray \{ transform: none !important; transition: none; \}/.test(css) && /\.cg-tray \{ transition: transform 160ms/.test(css));
 }
+
+randomLooks({ check });
 
 // ── Result ──────────────────────────────────────────────────────────
 const failed = checks.filter(c => !c.ok);

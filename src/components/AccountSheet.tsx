@@ -3,6 +3,9 @@ import { User } from 'lucide-react';
 import { getCachedEmail } from '../lib/authFlag';
 import CloudSyncCard from './CloudSyncCard';
 import { MacAppCard } from './MacAppCard';
+import { MoirePackBuy } from './MoirePackBuy';
+import { TIER_LOCK_SPECS, TierLockBadge, clearTierLock, useTierLock } from './TierLock';
+import { isDesktopApp } from '../lib/platform';
 import { cloudSync } from '../lib/cloudSyncApp';
 import { ACCOUNTS_ON, useSignedIn } from '../lib/useSignedIn';
 import { allowAccountKeys, declineAccountKey, lastAccountLicense, syncAccountLicense, type AccountLicenseResult } from '../lib/accountLicense';
@@ -86,8 +89,13 @@ const TIER_NAME = { free: 'Free', home: 'Home', pro: 'Pro' } as const;
  * desk's tokens: violet is what you own, red only on delete.
  */
 export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const activeLock = useTierLock();
+  const handleClose = useCallback(() => {
+    clearTierLock();
+    onClose();
+  }, [onClose]);
+  const onCloseRef = useRef(handleClose);
+  onCloseRef.current = handleClose;
   const signedInFlag = useSignedIn();
   const signedIn = ACCOUNTS_ON && signedInFlag;
   // A stable callback: SignInForm's redirect check re-runs whenever it changes.
@@ -253,6 +261,9 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
   };
 
   const currentTier = licenseInfo.valid ? licenseInfo.tier : effectiveTier;
+  // "computer" said nothing on a phone and too little in the Mac app.
+  const here = isDesktopApp() ? 'Mac' : 'browser';
+  const onHere = isDesktopApp() ? 'on this Mac' : 'in this browser';
   const checkoutEmail = (signedIn && email) || licenseInfo.email;
   // An account key this app could not use: said once, plainly, with who to ask.
   const keyTrouble =
@@ -260,17 +271,19 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
       ? `Your account holds a ${TIER_NAME[accountKey.tier]} licence this app could not verify. Write to support and it will be reissued.`
       : null;
 
-  const label = 'text-[11px] font-medium uppercase tracking-wider text-dim';
+  const label = 'text-[12px] font-medium uppercase tracking-wider text-dim';
   const section = 'border-t border-border pt-4';
   const ghostBtn =
-    'flex min-h-10 pointer-coarse:min-h-12 items-center justify-center rounded-lg border border-border-strong px-3 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover disabled:opacity-50';
-  const textBtn = 'text-[12px] text-muted underline decoration-faint underline-offset-2 hover:text-text disabled:opacity-50';
+    'flex min-h-10 pointer-coarse:min-h-12 items-center justify-center rounded-lg border border-border-strong px-3 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover disabled:opacity-65';
+  const textBtn = 'text-[12px] text-muted underline decoration-faint underline-offset-2 hover:text-text disabled:opacity-65';
+
+  useEffect(() => () => clearTierLock(), []);
 
   return (
     <div
       className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div
@@ -284,7 +297,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
           <h2 className="text-[16px] font-medium text-text">Account</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close account"
             className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-text"
           >
@@ -293,42 +306,84 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
-          {/* ── 1. Who you are ─────────────────────────────────── */}
-          {ACCOUNTS_ON && !signedIn ? (
-            <div data-cg-signin="" data-cg-account-signedout="">
-              <p className="text-[14px] font-medium text-text">You're not signed in</p>
-              <p className="mb-3 mt-0.5 text-[12px] leading-snug text-muted">
-                Sign in to bring your licence and your saved shows to this browser. The show keeps playing while you do.
+          {activeLock && currentTier !== 'pro' && (() => {
+            const spec = TIER_LOCK_SPECS[activeLock.feature];
+            const unlockedByHome =
+              currentTier === 'home' &&
+              (activeLock.feature === 'full-record' ||
+                activeLock.feature === 'full-render' ||
+                activeLock.feature === 'custom-logo' ||
+                activeLock.feature === 'live-show' ||
+                activeLock.feature === 'song-id' ||
+                activeLock.feature === 'phone-remote' ||
+                (activeLock.feature === 'moire' && licenseInfo.valid && licenseInfo.packs.includes('moire')));
+            if (unlockedByHome) return null;
+            return (
+              <div
+                data-testid="tier-lock-sheet-banner"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-3 text-[12px] leading-relaxed text-amber-100"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-amber-200">
+                    {activeLock.itemName ? `“${activeLock.itemName}” · ${spec.title}` : spec.title}
+                  </span>
+                  <TierLockBadge label={spec.badge} />
+                </div>
+                <p className="mt-1 font-medium text-amber-100">{spec.unlocks}</p>
+                <p className="mt-0.5 text-amber-100/80">{spec.summary}</p>
+              </div>
+            );
+          })()}
+          {/* ── 1. Who you are, and what this machine has ──────── */}
+          {/* Always drawn, signed in or not. Before 2026-11-11 a signed-out
+              sheet showed only the sign-in, so a Mac with a Pro key read "You're
+              not signed in" with no word of the Pro it was running on, and the
+              key showed up only as grey placeholder text in an empty box with
+              Activate beside it (the owner's screenshot of 1.3.1276: "the screen
+              is really cluttered and disorganized"). The plan is a fact about
+              this machine's key as much as the account, so it leads. */}
+          <div data-cg-account-status={signedIn ? 'signed-in' : 'signed-out'} className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-elevated text-[15px] font-medium text-text-2">
+              {signedIn && checkoutEmail ? checkoutEmail.slice(0, 1).toUpperCase() : <User size={18} />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-medium text-text">
+                {signedIn ? checkoutEmail || 'Signed in' : ACCOUNTS_ON ? 'Not signed in' : `This ${here}`}
+              </div>
+              <div data-cg-account-plan="" className="text-[12px] text-muted">
+                {licenseInfo.valid
+                  ? `${TIER_NAME[licenseInfo.tier]} licence found ${onHere}.`
+                  : currentTier === 'pro'
+                    ? 'Everything is unlocked.'
+                    : currentTier === 'home'
+                      ? 'Home features are unlocked.'
+                      : 'The free plan.'}
+              </div>
+            </div>
+            <span
+              data-cg-license-tier={currentTier}
+              className={`shrink-0 rounded-md px-2 py-1 font-mono text-[12px] font-medium uppercase tracking-wider ${
+                currentTier === 'free'
+                  ? 'border border-border-strong text-muted'
+                  : 'border border-accent-border bg-accent-bg text-accent-text'
+              }`}
+            >
+              {TIER_NAME[currentTier]}
+            </span>
+          </div>
+
+          {ACCOUNTS_ON && !signedIn && (
+            <div data-cg-signin="" data-cg-account-signedout="" className={section}>
+              <p className="mb-3 text-[12px] leading-snug text-muted">
+                {licenseInfo.valid
+                  ? `Your licence works without an account. Sign in to sync your looks and join your running shows.`
+                  : `Sign in to bring your licence and your saved shows to this ${here}. The show keeps playing while you do.`}
               </p>
               {LazySignInForm && (
                 <Suspense fallback={<div className="h-[152px]" />}>
-                  <LazySignInForm onSignedIn={onSignedIn} />
+                  <LazySignInForm onSignedIn={onSignedIn} compact />
                 </Suspense>
               )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-elevated text-[15px] font-medium text-text-2">
-                {checkoutEmail ? checkoutEmail.slice(0, 1).toUpperCase() : <User size={18} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px] font-medium text-text">
-                  {checkoutEmail || (ACCOUNTS_ON ? 'Signed in' : 'This computer')}
-                </div>
-                <div className="text-[12px] text-muted">
-                  {currentTier === 'pro' ? 'Everything is unlocked.' : currentTier === 'home' ? 'Home features are unlocked.' : 'The free plan.'}
-                </div>
-              </div>
-              <span
-                data-cg-license-tier={currentTier}
-                className={`shrink-0 rounded-md px-2 py-1 font-mono text-[11px] font-medium uppercase tracking-wider ${
-                  currentTier === 'free'
-                    ? 'border border-border-strong text-muted'
-                    : 'border border-accent-border bg-accent-bg text-accent-text'
-                }`}
-              >
-                {TIER_NAME[currentTier]}
-              </span>
             </div>
           )}
 
@@ -378,7 +433,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                 >
                   <div className="flex items-center justify-between text-[13px] font-medium text-text">
                     <span>Home → Pro</span>
-                    <span className="text-[12px] text-muted"><span className="font-mono font-medium text-accent-text">$164</span> once</span>
+                    <span className="text-[12px] text-muted"><span className="font-mono font-medium text-accent-text">$170</span> once</span>
                   </div>
                   <p className="mt-1 text-[12px] leading-snug text-text-2">
                     Pay the difference for OSC, Art-Net, the 1024² grid and cloud sync.
@@ -394,8 +449,8 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                     className="flex flex-col rounded-lg border border-border-strong bg-elevated p-3 text-left transition-colors hover:bg-hover"
                   >
                     <span className="text-[13px] font-medium text-text">Home</span>
-                    <span className="text-[12px] text-muted"><span className="font-mono font-medium text-text-2">$35</span> once</span>
-                    <span className="mt-1.5 text-[12px] leading-snug text-muted">Full-length recording, 4K renders, system audio, phone remote.</span>
+                    <span className="text-[12px] text-muted"><span className="font-mono font-medium text-text-2">$29</span> once</span>
+                    <span className="mt-1.5 text-[12px] leading-snug text-muted">Full-length recording, 4K renders, system audio, phone remote, Live Show.</span>
                   </a>
                   <a
                     href={buildCheckoutUrl(CHECKOUT_PRO_URL, checkoutEmail)}
@@ -410,37 +465,54 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                   </a>
                 </div>
               )}
+              <MoirePackBuy tier={currentTier} email={checkoutEmail} />
             </div>
           )}
 
-          <div className={currentTier === 'pro' ? section : ''}>
+          {/* The key on this machine: a plain line when one is active, the box
+              only when there is something to paste (no key yet, or Home with
+              room for Pro or a pack key). A placeholder that said "Pro key
+              active" inside an empty box, with Activate lit beside it, read as
+              a key not yet entered. */}
+          <div className={currentTier === 'pro' || licenseInfo.valid ? section : ''} data-cg-account-key="">
             <div className="flex items-center justify-between">
               <span className={label}>Licence key</span>
               {licenseInfo.valid && (
                 <button type="button" data-cg-license-deactivate="" disabled={licenseBusy} onClick={handleDeactivateKey} className={textBtn}>
-                  Remove from this computer
+                  Remove from this {here}
                 </button>
               )}
             </div>
-            <form onSubmit={handleActivateKey} className="mt-2 flex gap-2">
-              <input
-                type="text"
-                data-cg-license-input=""
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
-                placeholder={licenseInfo.valid ? `${TIER_NAME[licenseInfo.tier]} key active` : 'Paste a key (cg1…)'}
-                aria-label="Licence key"
-                className="min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 rounded-lg border border-border-strong bg-bg px-3 font-mono text-[12px] text-text placeholder-dim focus:border-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                data-cg-license-activate=""
-                disabled={licenseBusy || !keyInput.trim()}
-                className={ghostBtn}
-              >
-                Activate
-              </button>
-            </form>
+            {licenseInfo.valid && (
+              <p data-cg-license-active={licenseInfo.tier} className="mt-1.5 flex items-center gap-2 text-[13px] text-text-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-ok" />
+                <span>
+                  {TIER_NAME[licenseInfo.tier]} key active {onHere}
+                  {licenseInfo.email ? <span className="text-muted"> · {licenseInfo.email}</span> : null}
+                </span>
+              </p>
+            )}
+            {licenseInfo.tier !== 'pro' || !licenseInfo.valid ? (
+              <form onSubmit={handleActivateKey} className="mt-2 flex gap-2">
+                <input
+                  type="text"
+                  data-cg-license-input=""
+                  value={keyInput}
+                  onChange={(e) => setKeyInput(e.target.value)}
+                  placeholder={licenseInfo.valid ? 'Paste a Pro or pack key (cg1…)' : 'Paste a key (cg1…)'}
+                  aria-label="Licence key"
+                  className="min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 rounded-lg border border-border-strong bg-bg px-3 font-mono text-[12px] text-text placeholder-dim focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  data-cg-license-activate=""
+                  disabled={licenseBusy || !keyInput.trim()}
+                  className={ghostBtn}
+                >
+                  Activate
+                </button>
+              </form>
+            ) : null}
             {licenseError && (
               <p data-cg-license-error="" className="mt-2 text-[12px] text-live">
                 {licenseError}
@@ -523,7 +595,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                       data-cg-account-signout-confirm=""
                       disabled={busy}
                       onClick={handleConfirmSignOut}
-                      className="min-h-10 pointer-coarse:min-h-12 flex-1 rounded-lg bg-primary px-3 text-[13px] font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
+                      className="min-h-10 pointer-coarse:min-h-12 flex-1 rounded-lg bg-primary px-3 text-[13px] font-medium text-on-primary hover:opacity-90 disabled:opacity-65"
                     >
                       Sign out
                     </button>
@@ -543,7 +615,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                       data-cg-account-delete-confirm=""
                       disabled={busy}
                       onClick={handleConfirmDelete}
-                      className="min-h-10 pointer-coarse:min-h-12 flex-1 rounded-lg bg-live px-3 text-[13px] font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
+                      className="min-h-10 pointer-coarse:min-h-12 flex-1 rounded-lg bg-live px-3 text-[13px] font-medium text-on-primary hover:opacity-90 disabled:opacity-65"
                     >
                       Delete account
                     </button>
@@ -574,7 +646,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                       setConfirmMode('delete');
                       setError(null);
                     }}
-                    className="min-h-10 pointer-coarse:min-h-12 px-2 text-[12px] text-dim underline decoration-faint underline-offset-2 hover:text-live disabled:opacity-50"
+                    className="min-h-10 pointer-coarse:min-h-12 px-2 text-[12px] text-dim underline decoration-faint underline-offset-2 hover:text-live disabled:opacity-65"
                   >
                     Delete account
                   </button>

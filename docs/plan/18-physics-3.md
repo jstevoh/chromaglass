@@ -27,6 +27,12 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   deeper than four; inside that range the colour is the stored absorbance exactly. A
   thinner floor reads as a milky halo on the black ground; on the lamp ground (18b) the
   depth is not clamped.
+- **18l-8. Colour through the gap's depth** (M; Medium). Only 2 of 34 looks turn on `gapScale`
+  (`plate.ts:2346`); transmission is under 1 on 9; and `saturationBoost` (`plate.ts:3475`)
+  lifts 31 looks by 1.3 to 1.6. Light through dye falls by Beer–Lambert, T = 10^(−εch), so a
+  thinner gap is paler and a deeper one richer with no boost. Draw every look through the
+  gap's depth and retune the boosts away. Check: halving the gap halves ln T within 5%. (38v,
+  from RS-51.)
 
 ## 18m. A drop slumps under its own weight (replaces a drop that sits or blurs)
 **Shipped** (#364): a pool of dye on a level plate runs out along the lower glass as a
@@ -35,22 +41,12 @@ viscous gravity current (`wgsl/slump.ts`, its own stage in the dye's step, apart
 measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number. Open:
 
 - ~~**18m-1. The slump's cap (a speed shortcut).**~~ **Partly shipped** (#371): a per-cell regime switch min(viscous rate, inertial rate) with the Huppert–Simpson front Froude number in `slumpRate`, in planned substeps (`npm run slump` 13/13). Story in `docs/plan-shipped.md` §18m-1 (moved 2026-10-29, 19m-2); what it keeps is 18m-1a.
-- **18m-1a. Implicit backward-Euler slump step and grid-independent inertial flux.**
-  #371's `min(viscous, inertial)` is a regime switch inside the explicit pass, not an
-  implicit step, and keeps two shortcuts: (1) the pass is still explicit forward Euler in
-  at most `SLUMP_SUBSTEPS = 20` substeps planned against `SLUMP_FACE = 0.24` at `DYE_CAP`,
-  with the per-face `min(a, SLUMP_FACE)` (`0.24`) stability guard in `slump`, rather than
-  an unconditional backward-Euler solve `(I − Δt ∇·K∇)A = A^n` with lagged K on the thin
-  gap's multigrid with an identity term — `SLUMP_SUBSTEPS = 20` covers up to 1024² at
-  `solutalBuoyancy = 1` at 60 Hz (`mostInert ≈ 4.57`, 20 substeps of `≤ 0.23`), so the
-  `min(a, SLUMP_FACE)` guard binds only when `ceil(most / SLUMP_FACE) > 20` (a slow frame
-  with `dt > 1/60 s` on a 1024² heavy-dye water plate, or a locally deeper squeezed gap
-  where `η(1 − η/gap)` exceeds its rest-gap value); and (2) writing the inertial front
-  speed `u_f = Fr √(g′η(1 − η/b))` into the diffusive rate as `K_inert Δt/Δx² = u_f Δt/Δx`
-  assumes the front drops across one cell Δx (`K_inert = u_f Δx`), rather than
-  propagating the front at `u_f` independent of Δx. Replace the explicit substeps and the
-  `min(a, SLUMP_FACE)` guard with the lagged-K backward-Euler multigrid solve and a
-  Δx-independent inertial front flux.
+- **18m-1b. The slump's cost on a light-oil look.** 18m-1a's step is a faces pass, at least four
+  red-black sweeps (eight dispatches) and an apply a substep, where the explicit step on the default
+  Thickness ran its rate pass and two substeps: measure the stage on the Mac (`stageTimings`) on
+  Classic and a 1024² water look, and if it shows, plan the sweeps from the plate's own largest face
+  rate (a readback, so seeded renders would differ: see `slumpPlan`) or skip the solve where the
+  largest rate is under ¼ (one explicit step is then exact enough).
 - **18m-2. Coloured water in oil is a puddle, not a current.** Dye Weight at 1 says the
   dye is water in an oil (15% heavier), and two immiscible liquids do not mix into a
   gravity current: surface tension holds the pool at its puddle height and it stops
@@ -60,14 +56,15 @@ measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same nu
   Weight's contrast. The species carries each poured liquid's real density (18d-4), and
   the ferrofluid's share of a cell is read as water. Take Δρ from the species, and the
   ferrofluid's share out of the current's room as the oil's is.
+  38v (2026-11-21): the thin solve's viscosity (`passes.ts:573-596`) still carries the old
+  scale, and the slump (`slump.ts:99-125`) shows it. Divide by exp(lnNu), so a slump spreads
+  as r ∝ (t/ν)^(1/8): 0.42 as far for a liquid 1000× thicker. Check: in `npm run slump`,
+  within 15%. (From RS-6.)
 - **18m-4. The lobes.** A real pool's front is lobed; this one is round. On a still
   plate a viscous current's front is stable (Huppert's own pools were round), so the
   lobes are the plate's: the drop landing off true, the glass not flat, the lamp's heat
   (18f) and the flow streaking it (18h). Look again once 18f and 18h are in; build
   nothing for them here.
-- ~~**18m-5. The grid filter makes dye at a drop's rim.**~~ **Shipped**: `dampGrid` takes its clamp's excess back across the 7×7 neighbourhood around the stencil (`dampGridCurv`, `dampGridLimit`, `dampGrid`); story and numbers in [`docs/plan-shipped.md`](docs/plan-shipped.md).
-- **18m-5a. Run `npm run slump` with the grid filter on.** Now that `dampGrid` holds the glycerine drop's dye (`+0.000%` at 2 s and 20 s, against `+0.93%` and `+3.20%` before; `+0.42 ppm/s` on `npm run grating` §4 against `+1.47 ppm/s` on `main`) and does not move the front (`3.94 mm` at 2 s and `4.50 mm` at 20 s, against `4.13 mm` and `4.66 mm` before), turn the grid filter on in `scripts/slump.mjs` and fold the glycerine drop conservation check from the 18m-5 PR into `npm run slump`.
-
 ## Kept, named as dials or looks
 
 These are not physics and do not pretend to be: vorticity confinement (declared "not
@@ -82,11 +79,15 @@ kaleidoscope. The noise stirring stays as a stir dial once 18a gives the plate i
 motion. The numerical patches of the collocated grid (`dampGrid`, the Rhie–Chow faces,
 `mixRelax`) are numerics, not faked physics, and are worth reconsidering with 18a.
 
+38v (2026-11-21): the room stir, the video flow and the splat push per step, not per second,
+so they change with the step rate: 38v-8.
+
 ## Already physical
 
 The multigrid projection. The gap field, with the press as a −ḣ/h source. The oil's
 Cahn–Hilliard phase with a curvature capillary force, moved in flux form and conserved
-exactly. Oil Bodies' partition of the colour. Marangoni flow as conservative surface
+exactly. Oil Bodies' split of the colour by the oil fraction (no dye has a partition
+coefficient yet; corrected 2026-11-21 by 38v, see 18d-13). Marangoni flow as conservative surface
 transport. Buoyancy in `mixForce` only when the plate stands up. The dye stored as
 per-channel absorbance. Acid and base as signed equivalents. BZ and Liesegang. The
 ferrofluid's pull as ∇|B|² with Langevin saturation, and the Ohta–Kawasaki labyrinth.

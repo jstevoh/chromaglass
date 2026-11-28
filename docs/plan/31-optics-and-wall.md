@@ -29,6 +29,9 @@ every sound reading is a fast one (the owner's rules).
 
 ## 31a. Both dishes are always in focus
 
+*2026-11-27: §51 builds this as **51b**, one focus per projector with the lamp's image as the
+pupil, and uses it for a focus dissolve (51c). Build it from there.*
+
 The plate's two layers are drawn sharp, as if they sat in one plane. The camera looks
 have a focus, but over the dye's painted height (`camera.ts`, the circle of confusion from
 `h − U.focus`), which 18e says is not a real height. On an overhead the two dishes sit at
@@ -181,3 +184,223 @@ machine-learning tools (DeNoise, UpRes, Retimer, Face, Matte Assist, Depth Map):
 repair or mask footage the plate does not have, and anything that reads as generated fails
 the rule that nothing looks like AI. Keying, retouching, titles and the VR tools: footage
 work. The audio visualizer's spectrum bars.
+
+## 31p. Polarised light: the owner's photograph of dishes between polarisers (2026-11-14)
+
+*The owner, 2026-11-14, sent a photograph of moulded petri dishes between polarising sheets
+("Check these bubbles out"; `references/still-polarized-dishes` in the project's shared
+files): rainbow bands in the Michel-Levy order, pinwheel fans about each dish's injection
+point, thin pale rims, a pale field (the sheets not fully crossed). The colours are
+birefringence, not a thin film. The owner asked for the polariser, a turnable analyser and a
+liquid that lights where its flow stretches it ("Let's do it!").*
+
+- **31p-2. The colour lingers after the stir.** A liquid that shows flow birefringence has a
+  relaxation time: its molecules stay lined up for a while after the flow that lined them up
+  slows, so a stirred micelle solution keeps glowing and fades. 31p-1 reads the strain rate
+  of this instant (a Newtonian liquid's stress). Carry a conformation tensor on the solver
+  (Oldroyd-B: advected, stretched by the velocity gradient, relaxing at a time the dial
+  sets), and take the retardation and axis from its anisotropy. A solver field, so it lives
+  in `src/gpu/fluid` and the plate reads it. *Measure:* a stir stopped dead keeps its colour
+  for about the relaxation time and then goes dark, in the lab; a check in `npm run polar`.
+- **31p-3a. The dish warms and its stress relaxes.** 31p-3's dish is the frozen stress of
+  moulding, fixed in the plastic. A real dish under a hot projector lamp also carries
+  thermal stress (the middle warmer than the rim, so the base pulls in hoop tension that
+  shifts the rings as it warms) and, near its glass transition, creeps. Carry the dish's
+  temperature from the lamp (the plate's lamp power and on-time), add the thermal hoop stress
+  (E alpha dT over 2, the plane-stress disc) to the moulded one, and let the rings drift as
+  it warms. *Measure:* with the lamp on, the rings move outward over minutes in the lab and
+  stop when the temperature does.
+- **31p-3b. Cellophane: a third retarder of fixed retardation.** The classic light-show
+  retarder, a sheet of cellophane laid on the plate (about 400 nm a layer, slow axis along
+  its roll), stacked to climb the orders, turned to swing the colours. A third rotation in
+  `polarSeries` (lib/polarDish.ts's series law takes any number: the Stokes vector through
+  each retarder in turn), its layers and angle as settings. *Measure:* two layers at the same
+  axis add to one of twice the retardation; crossed, they cancel to dark.
+- **31p-4. The second plate's liquid.** 31p-1 reads the lead plate's flow (`vel0`); a
+  two-plate look's back plate retards too. Two retarders in series at different axes are
+  not one retarder; for small retardations the doubled-angle vectors add, and exactly they
+  multiply as Jones matrices. *Measure:* the same stir on Layer 1 alone lights as on Layer 0.
+- **31p-5. The dye's own spectrum through the sheets.** The plate multiplies the picture by
+  the sheets' RGB colour, the product of the integrals, where the light on the wall is the
+  integral of the product (a narrow-band dye through a narrow band of the chart). Exact
+  would carry the dye's absorption spectrum into the table. *Measure:* against
+  `polarSpectral` with a dye's spectrum, the drawn colour within a few levels.
+- **31p-6. The scale in real units.** The Birefringence dial is nanometres per unit of the
+  solver's strain rate, measured in the lab, because the plate has no physical clock for
+  its velocity. When the solver has one (mm/s at a known Speed), the dial can become the
+  stress-optic coefficient times the viscosity, with the liquid's depth from the gap.
+- **31p-7. Glitter and the side lamp through the sheets.** The lens pass (`gpu/glint.ts`)
+  draws after the display, so its glints are not between the sheets. Polystyrene flakes
+  depolarise; the side lamp is not polarised by the stage's polariser and passes the
+  analyser at a half. *Measure:* with the sheets in and crossed, a still plate's glints are
+  dimmed by the analyser and not by the polariser.
+
+## 31s. The surface is drawn from the dye, not traced from the liquid (2026-11-22)
+
+*The owner, 2026-11-22, on the flower (eight grey discs round every moving drop, 15g-15):
+"why are we using stencils at all? ... and not simulating the actual physical effect of
+things?" The flower was a sampling fault: the plate's slope was read from taps three cells
+apart, so a drop narrower than that was seen once per tap and drawn eight times. The stopgap
+(15g-15) reads the slope with a dense smooth stencil instead, but the deeper fault stays:
+the light the plate draws is not the light a liquid would throw. The optical path comes from
+how much dye sits in a cell, not from the shape of the oil and water surface, and the light is
+only darkened where it is, never moved, so there are no caustics: no bright rims focused by a
+lens-shaped drop, no shadow beside it.*
+
+- **31s-2b. The pupil's loss from the same traced path** (M; changes every oil look in focus, so
+  films for the owner). In focus `oplPupilLoss` still reads the derive pass's `.z`, |grad OPL|
+  from the view's oil share, a phase-field edge a cell or two wide, where the trace reads the
+  height's meniscus. Move `.z` onto the same path (`surfacePath` per tap) and let the trace drop
+  rays bent past the lens's acceptance (the aperture loss as optics, not a stencil), then retire
+  `oplPupilLoss`. Measure: an oil drop's in-focus rim width against 2 l_c; light kept apart from
+  what the pupil takes.
+- **31s-2c. Each projector traces its own Focus** (S). The trace runs once a frame at the main
+  uniforms' Focus; a projector source drawn again with its own (`drawSource`) reads the header,
+  sees another dz, and falls back to the first-order shadowgraph. Trace per source when two
+  projectors' Focus differ. Measure: two sources at Focus 0.5 and 0.8, the second traced.
+- **31s-2d. The trace's cost on the Air** (S). Off focus it adds, per layer, a ray pass over
+  (m + 9)^2 vertices, 2 (m + 8)^2 triangles drawn and splatted (m = half the packed dye, at most
+  512, so about 0.54 M triangles at grid 768) and two blur passes. Measure the frame on the Air at
+  1600^2 at Focus 0.8 against 0.5 (`npm run encode` counts the passes); if it is past a
+  millisecond, trace at m/2 when the lamp's disc is wider than two texels. Measured on the
+  owner's Mac in the first films (Oil & Water, 1440x900, 10.8 s takes): Focus 0.8 recorded 485
+  frames against main's 566 (about 45 fps against 52); at 0.5 and 0.6 both 646 to 647 (60 fps).
+  So it is the far throw that costs, where more triangles gather into splats and folds overlap.
+- **31s-2e. The pupil's conversion still takes a rest gap as 6 mm** (S, found building 31s-2).
+  `oplPupilLoss` turns rest gaps per texel into plate widths by `DISH_REST_GAP * logicalGrid`,
+  which is a rest gap of 0.03 plate widths (6 mm); since 38r the gap is 2 mm
+  (`DISH_GAP_METRES`), as the trace uses. Fold into 31s-2b, or fix alone with the in-focus films.
+- **31s-2g. The ripple's last points are the path's half floats** (S, found building 31s-2f).
+  The derive pass holds `.w` in rgba16float, and the light is the path's second difference: a CPU
+  copy of the trace reads line 7 at -2.3% with the path in f64, -4.7% with it truncated to halves
+  as the lab writes it, and -7.2% rounded to nearest as a GPU writes a half. So the line passes on
+  the lab's truncation, and the app's real light carries a few percent of texel-scale grain where
+  rays gather. Fix: the derive pass writes the trace an r32float path beside `.w` (textureLoad
+  needs no float32-filterable), and the lab hands it f32.
+- **31s-2h. `npm run nolight` line 13 reads the pour 1.38 of the oil's predicted strength on the
+  Mac** (S, found building 31s-2f; bar 1.33). Red on the owner's Mac on main (1.38) and with
+  31s-2f (1.39); the cloud read 1.30 only because SwiftShader's sixteenth-texel grid snapped the
+  oil's barely moved corners back to rest, where every texel centre sits on its cell's diagonal and
+  one rule picked the same triangle each time. With 31s-2f the cloud reads as the Mac (1.37): the
+  oil's summed |ln T| at Focus 0.56 is 291 there, 289 on the Mac, against 304 snapped. At rest the
+  texel centre is on the diagonal of its two triangles, so the drawn light point-samples whichever
+  one a hair's displacement picks; look first at whether a texel should take its two triangles'
+  light by area (what the wall truly receives) rather than one centre's, and at whether the
+  prediction (each lens as strong as its index step) holds for a pancake of oil against a dome.
+- **31s-3. The other sparse stencils.** Still reading the plate at a stride: the camera's
+  camLap (an 8-tap max, plateTransmit.ts), lacing() (a 4-tap cross at 3 cells, 33c), the
+  lamp's lampBendAt and defocusShadow's reads of the derived layer, and blurAlpha (3x3). (The
+  bubble glow's airNear, a 9-tap max at 4.5 cells, went with 31s-8.) Each that reads the dye
+  itself at one texel a tap, where the dye has four texels a cell, can comb a thin rim the way
+  31s-8 found, and should take the cell's mean the way `cellDensity` does. Each can draw
+  ghost copies of anything narrower than its stride the way the slope did. Replace each with the
+  traced light of 31s-2 where it is optics, or a dense stencil where it is a field read. `npm run flower`
+  measures only the slope and its ∇², so none of these is covered by it yet (31s-10).
+- **31s-4. Retune the looks on the traced light.** Now 31s-2 draws the plate off focus (and
+  31s-2b will in focus), every preset's brightness, contrast and rim weight moves where Focus is
+  set off its middle. Retune on films from the Mac, judged by the owner
+  against the reference library (watch skill).
+- **31s-6. Open, found on main's deploy of 2026-11-22 (ebfa3324): `npm run holeline` was
+  calibrated on the stride-3 stencil 15g-15 replaced.** The dense slope (#933, `plateSlope.ts`,
+  sigma 1.5 cells) reads a hole's rim about 1.6 to 2 cells wider than the Sobel did, so
+  holeline's precondition throws before any line is judged: "the hole of 5.0 cells has its rim
+  at 6.7 cells" against `RIM_SLACK` 1.5 (bisected to ea277f3d; 61cab2c4 passes). Past it, on
+  the dense stencil, every feature line holds ("no line round a hole" at most 0 levels) and two
+  controls miss: "the control finds the glow" (3.7, wanting more than 6) and "the smallest hole
+  is partly flattened" (5.28 against 0.9 times 5.47). A narrower stencil (sigma 1.0) breaks the
+  controls further, so it is the check's yardstick that moved, not the picture. Fix: read the
+  rim the way the dense stencil spreads it (its reach, `SLOPE_REACH2`, rather than a fixed
+  slack), and set the glow control's size row from the dense slope's own response, or from
+  31s-2's traced light once it draws the plate. Never a looser bar without the owner's word;
+  until then holeline stays red on main's checks (the site deploys without them, 19ak-21).
+- **31s-7. Open: two films and the Mac app still draw the flower.** Four films are re-recorded on
+  main with the dense slope and replace the privated ones (shipped 2026-11-22: Effervescence,
+  The Distant Sun, Undertow, Machina, each with its card loop; a close look at Galaxy's bubbles
+  in the new film shows one ring each, no lobes). Hymn to the Dawn and Permafrost were filmed
+  before #933, so their channel films and card loops still carry it: re-record both with
+  `npm run sitefilms` and swap them the same way. The Mac app's last release (1.3.1652) was
+  built before #933 and draws the flower until the next release. A preview server left running
+  from an old checkout shows it too; judge only from main or the live site.
+- **31s-9. Open: ∇² ripples on a gentle tilt.** Found by `npm run flower`: dye on a linear tilt
+  (no rim, no air) should read zero Laplacian, but the derive pass reads a smooth ripple of
+  period three cells (about ±0.07 in its units) all across the tilt, far past the slope's
+  reach, under both builds alike (the point-read control as a square wave of the same period).
+  Suspects: how calcOpl turns dye into optical path, a channel of the dye the path does not
+  share, the half-float derived layer, or perTap/oplAt. Measure first: ∇² of a pure tilt with
+  no air, by channel and by derived format. The flower check uses a piled rim, not a tilt,
+  until this is found.
+- **31s-10. Open: the flower check sees one size and one layer.** `npm run flower` measures the
+  derived layer at gridSize 768 only; the app also runs 512 (2.7 texels a cell, where a one-cell
+  box is not a whole number of texels) and 1024. Nor does it measure the drawn picture, so a
+  stencil downstream of the slope (31s-3) could draw the flower with this check green. Measure
+  each size with a box of its own cell, and the drawn frame of a ring with the comb.
+  The gate itself (31s-8) covers every harness that records the plate for anyone to see:
+  `recorder.mjs` (every take, asking the open page for the fixed code), `film`, `showreel`,
+  `sitefilms` (and its `--films-from`), `tvloops` (and `--from-raw`) and `tvfilms --from`.
+  Left out on purpose: `render-app` and `clipApp` record only for their own checks, and
+  `landingfilms` and `render.mjs` record nothing.
+- **31s-11. Open, found 2026-11-23 filming PR #946: the gate calls a fixed dev server old.**
+  `pageHasFix` (`scripts/flowergate.mjs:75`) finds the plate's module through
+  `performance.getEntriesByType('resource')`, and the browser keeps only 250 resource entries by
+  default. Under vite's dev server the page loads every module as its own file, so the list stops
+  at about 244 scripts before `plateSlope.ts`, and the gate refuses a build that does carry the
+  fix (curl of both servers showed `fn cellDensity`). The built site bundles its modules, so it is
+  not affected. Fix: raise the buffer before the page loads (`performance.setResourceTimingBufferSize`
+  in an init script) or fetch the module by its path and look for the marker there. *Measure:* the
+  gate passes a vite server of main and still refuses one checked out before #933.
+- **31s-12. Open: the flower gate times out in a busy film queue.** Found 2026-11-23 in 48q:
+  `film.mjs` asks `untilFlowerFree` before it takes the film lock, and `npm run flower` then
+  queues on that lock itself, so with the queue over ten minutes long the gate's limit ran
+  out and refused the film ("the flower check ran past 10 minutes"). A run inside
+  `maclock.mjs run` does not hit it, since the check inherits the held lock. Take the lock
+  first, or let the gate's limit start when the check gets the GPU. The same run found the
+  gate checking the main checkout's source from a worktree whose node_modules links there
+  (refused for a missing `flower.mjs`); #944 fixed that by checking the working directory's
+  checkout first, the one whose `dist` is filmed.
+- **31s-13. Open: linked worktrees share one bundle cache.** Found 2026-11-22 (34a-6f): a
+  worktree whose `node_modules` links to another checkout writes every harness's bundle
+  (`sitefilms`, `film`, `showreel` …) to that checkout's `node_modules/.cache/<name>.mjs`, so two
+  sessions running the same harness from two trees overwrite each other's bundle between build
+  and start. Bundle into the tree's own `scratch/` (git-ignored), or name the bundle by the tree.
+- **31s-15. Open: at Dye Index Boost 1 the derive pass's .z is below a half float.** Found with 31s-14: a dye-only rim's |grad OPL| at the real index is about 1e-6, a half float's subnormal range, which the owner's Mac flushes to exactly 0 and the cloud lab keeps. Invisible either way (a real dilute dye's rim is), but any check that reads .z at Boost 1 measures the GPU's denormal mode, not the plate. Store .z scaled (as 38u-20 stored .w less 1.333) or read .z only at a lit boost.
+- **31s-5. A realism audit that starts from the rig, not from the code.** The four realism
+  passes (§18, §38) went through the code's effects one at a time and asked whether each was a law or
+  a stand-in. That way of asking can only find faults in effects someone already wrote. It cannot see
+  a phenomenon that nobody built, or a field that is read wrongly. That is how the flower got through
+  every pass. It came from a sparse stencil, which is a correct operator on anything wider than its
+  stride and draws ghost copies of anything narrower. It also got through because no pass followed
+  the light out of the dish, so none asked what a small drop's curved surface does to it. This audit
+  turns the question round. Walk the real rig in order (lamp, condenser, glass, liquid layers, glass,
+  projection lens, wall, eye). For each stage, list what physically happens there from optics and
+  fluid texts, never from our code. Then mark each item as built (with the file), faked (with what
+  stands in for it) or missing. Six areas, each with its own list:
+  1. **Depth.** The layers have thickness: film height, meniscus, a drop's cap, oil over water, and
+     what lies at the bottom against what lies at the top. Is any of it a field, or does the dye
+     stand in for it? (31s-1 builds the height.)
+  2. **Light all the way through.** Refraction at each interface, total internal reflection, focus
+     and caustics, Beer-Lambert absorption by depth, scattering in milky dyes, Fresnel loss and
+     dispersion. Does energy add up from the lamp to the wall? (31s-2 builds the trace.)
+  3. **Lens and wall.** Depth of field across a dish that is not flat, the lamp's size against how
+     sharp an edge can be, vignetting, keystone, the wall's texture and bounce, and how bright the
+     wall is against how the eye adapts.
+  4. **Sampling.** Every shader read of a solver field at a stride over one cell, every max or min
+     over sparse taps, every place a field is drawn at another resolution, with what each can ghost
+     or alias. (31s-3 holds the known ones.)
+  5. **Dish edges.** The meniscus against the rim, wetting and contact angle, the rim's shadow and
+     its refraction, and how drops behave next to the wall of the dish.
+  6. **Time.** How fast each thing happens in a real dish (diffusion, Marangoni spreading, settling,
+     evaporation, heat from the lamp) against the solver's steps, and what the frame rate smears.
+  Checks. (a) Lab: seed single small drops (one to three cells) and moving ones, render the wall,
+  and assert one peak per drop in the picture's autocorrelation, with no copies at the stencil's
+  offsets. It must fail on the old three-cell Sobel. (b) The optical numbers of our films against
+  the real-show references kept for `npm run watch` (jls-liquid-loops-1969, bar-the-dip-2016):
+  edge width, how sharp and how high the brightest caustic peaks are, and the dark rims round drops.
+  Any number outside the references' range becomes an item in its area. The two halves check each other
+  (the owner, 2026-11-22): a number of ours outside the references' range is a symptom, and every
+  symptom must point at a rig item that explains it. A symptom nothing explains means the rig walk
+  missed a phenomenon. An item marked built whose number is still out of range is really faked. The
+  watch tool gains a ghost measure (secondary autocorrelation peaks round small forms), which would
+  have caught the flower from the films alone. Each missing or faked item
+  the audit finds becomes a plan item in the section it belongs to. Antigravity runs it after 31s-1
+  lands. 38w-7 (small cells drawn as rounded squares) may be the same square stencil, so re-film it
+  after 15g-15.

@@ -2,7 +2,7 @@ import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lu
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
-import { Segmented, LIT } from '../ui';
+import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 
@@ -103,15 +103,6 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           settingKey="grainScale"
         />
         <Slider
-          label="Blob Surface Tension"
-          value={settings.blobSurfaceTension}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ blobSurfaceTension: v })}
-          settingKey="blobSurfaceTension"
-        />
-        <Slider
           label="Dye Budget"
           value={settings.dyeBudget ?? 0.85}
           min={0.1}
@@ -130,6 +121,15 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           settingKey="edgeRelief"
         />
         <Slider
+          label="Crisp Edges"
+          value={settings.crispEdges ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ crispEdges: v })}
+          settingKey="crispEdges"
+        />
+        <Slider
           label="Projector Focus"
           value={settings.projectorFocus ?? 0.5}
           min={0}
@@ -137,6 +137,15 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ projectorFocus: v })}
           settingKey="projectorFocus"
+        />
+        <Slider
+          label="Dye Index Boost"
+          value={settings.dyeIndexBoost ?? 1}
+          min={1}
+          max={4000}
+          step={1}
+          onChange={(v: number) => onUpdate({ dyeIndexBoost: v })}
+          settingKey="dyeIndexBoost"
         />
         <Slider
           label="Lacing"
@@ -155,6 +164,20 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ bubbles: v })}
           settingKey="bubbles"
+        />
+        {/*
+          How fast that air dissolves (PLAN 38b-2). Beside Bubbles because
+          with no clock a look's bubbles leave only by the rim, a merge or
+          this, so it is how fast the plate turns its air over.
+        */}
+        <Slider
+          label="Bubble Melt"
+          value={settings.bubbleMelt ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleMelt: v })}
+          settingKey="bubbleMelt"
         />
         <Slider
           label="Frame Sway"
@@ -252,7 +275,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           How the show moves over minutes, not seconds: the set walking its hues, the rhythm plate pressed on the kick, a slow loop behind the live plate, and the round dish and spread of the projected clock faces. The Show Sequencer scripts these over a song.
         </Info>
         <Slider
-          label="Hue Journey (min/step)"
+          label="Hue Journey"
           value={settings.hueJourney ?? 0}
           min={0}
           max={30}
@@ -279,7 +302,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="melodyWalk"
         />
         <Info>
-          Kick Bloom is the dye each kick throws outward from the bass spot. Melody Walk lets each note of a tune go as a drop, low notes on one side of the plate and high ones on the other, so a played line draws itself across it. Beat Squeeze presses a thin sheet on the liquid where the kick lands: a dent as wide as the sheet bends over this liquid, wide on thin oil, a fingertip on syrup. Plate Rock is the slow one: a hand tipping the dish on the one and three, the heavier colour running downhill each way.
+          Kick Bloom is the dye each kick throws outward from the bass spot. Melody Walk lets each note of a tune go as a drop, low notes on one side of the plate and high ones on the other, so a played line draws itself across it. Beat Squeeze presses a thin sheet on the liquid where the kick lands: a dent as wide as the sheet bends over this liquid, wide on thin oil, a fingertip on syrup. Press the Whole Glass makes the kick bear on the cover glass across the dish instead, as a projectionist's hand did: the liquid squeezes out across the picture and draws back on every kick. Plate Rock is the slow one: a hand tipping the dish on the one and three, the heavier colour running downhill each way.
         </Info>
         <Slider
           label="Beat Squeeze"
@@ -289,6 +312,13 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ beatSqueeze: v })}
           settingKey="beatSqueeze"
+        />
+        <Toggle
+          label="Press the Whole Glass"
+          on={!!settings.kickGlass}
+          onChange={(v) => onUpdate({ kickGlass: v })}
+          testId="kick-glass-toggle"
+          title="Each kick presses the whole clock glass down and lets it back up, so the picture breathes on the beat"
         />
         <Slider
           label="Accent the One"
@@ -467,6 +497,85 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Film Physics" value={settings.filmPhysics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ filmPhysics: v })}
           settingKey="filmPhysics"
         />
+        {/* The frame's own soap film over the plate (PLAN 32d): a film with a
+            thickness that drains under gravity, is blown about by the plate's
+            flow, goes black from the top and is drawn again. Its colour is its
+            thickness's, seen in reflection. Drain Rate runs its clock; Film
+            Angle is where it is seen from (every band moves thicker). */}
+        <Slider label="Soap Film" value={settings.soapFilm ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ soapFilm: v })}
+          settingKey="soapFilm"
+        />
+        {(settings.soapFilm ?? 0) > 0.001 && (
+          <>
+            <Slider label="Drain Rate" value={settings.soapFilmRate ?? 1} min={0.25} max={8} step={0.25} onChange={(v: number) => onUpdate({ soapFilmRate: v })}
+              settingKey="soapFilmRate"
+            />
+            <Slider label="Film Angle" value={settings.soapFilmAngle ?? 0} min={0} max={70} step={1} onChange={(v: number) => onUpdate({ soapFilmAngle: v })}
+              settingKey="soapFilmAngle"
+            />
+            <Slider label="Frame Tilt" value={settings.soapFilmTilt ?? 90} min={0} max={90} step={1} onChange={(v: number) => onUpdate({ soapFilmTilt: v })}
+              settingKey="soapFilmTilt"
+            />
+          </>
+        )}
+        {/* The water's glow (PLAN 48c): plankton in the plate's water flash
+            blue where a stroke shears it past Glow Shear, and spend their
+            light doing it, refilling over Glow Recharge seconds. It is
+            light the liquid makes, so it shows with the lamp low; the
+            music's hands (Patches) make the strokes. */}
+        <Slider label="Glow" value={settings.glow ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ glow: v })}
+          settingKey="glow"
+        />
+        {(settings.glow ?? 0) > 0.001 && (
+          <>
+            <Slider label="Glow Shear" value={settings.glowShear ?? 30} min={5} max={200} step={1} onChange={(v: number) => onUpdate({ glowShear: v })}
+              settingKey="glowShear"
+            />
+            <Slider label="Glow Recharge" value={settings.glowRecharge ?? 8} min={0.5} max={60} step={0.5} onChange={(v: number) => onUpdate({ glowRecharge: v })}
+              settingKey="glowRecharge"
+            />
+          </>
+        )}
+        {/* Glitter suspended in the liquid, and while there is any the lens's
+            stop (PLAN 47e, 47d): the specks ride the gap's flow at their own
+            depth, flip in its shear and glint in the side lamp; off the focal
+            plane (Projector Focus) they are discs of the aperture's shape,
+            and in focus a bright one is a six-pointed star. */}
+        <Slider label="Glitter" value={settings.glitter ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ glitter: v })}
+          settingKey="glitter"
+        />
+        {(settings.glitter ?? 0) > 0.001 && (
+          <Slider label="Lens Stop" value={settings.lensStop ?? 4} min={1.4} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensStop: v })}
+            settingKey="lensStop"
+          />
+        )}
+        {/* The tank seen through its side instead of the dish from above
+            (PLAN 47n): heavy dye falls from a nozzle at the surface, thins to
+            a thread as gravity speeds it and runs along the floor. Tank is
+            its glow; the rest are the nozzle's feed and place, the dye's
+            weight, the floor's drain and the dye's colour. */}
+        <Slider label="Tank" value={settings.tank ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ tank: v })}
+          settingKey="tank"
+        />
+        {(settings.tank ?? 0) > 0.001 && (
+          <>
+            <Slider label="Feed" value={settings.tankFeed ?? 1.5} min={0} max={6} step={0.1} onChange={(v: number) => onUpdate({ tankFeed: v })}
+              settingKey="tankFeed"
+            />
+            <Slider label="Dye Weight %" value={settings.tankWeight ?? 0.5} min={0.05} max={3} step={0.05} onChange={(v: number) => onUpdate({ tankWeight: v })}
+              settingKey="tankWeight"
+            />
+            <Slider label="Nozzle" value={settings.tankNozzle ?? 0.5} min={0} max={1} step={0.01} onChange={(v: number) => onUpdate({ tankNozzle: v })}
+              settingKey="tankNozzle"
+            />
+            <Slider label="Drain" value={settings.tankDrain ?? 1} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ tankDrain: v })}
+              settingKey="tankDrain"
+            />
+            <Slider label="Glow Hue" value={settings.tankHue ?? 205} min={0} max={360} step={1} onChange={(v: number) => onUpdate({ tankHue: v })}
+              settingKey="tankHue"
+            />
+          </>
+        )}
       </section>
       )}
     </>
@@ -497,14 +606,14 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
           settingKey="stock"
         />
         <div className="flex flex-col gap-2 mb-4">
-          <span className="text-[11px] uppercase tracking-widest font-bold text-white/55">Stock</span>
+          <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Stock</span>
           <div className="grid grid-cols-5 gap-1">
             {['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'].map((name, i) => (
               <button
                 aria-pressed={(settings.stockType ?? 0) === i}
                 key={name}
                 onClick={() => onUpdate({ stockType: i })}
-                className={`py-2 rounded-lg text-[9px] uppercase tracking-wider font-bold border transition-colors ${
+                className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors ${
                   (settings.stockType ?? 0) === i ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
                 }`}
                 title={[
@@ -614,6 +723,15 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
           settingKey="lampHotspot"
         />
         <Slider
+          label="Heat"
+          value={settings.heat ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ heat: v })}
+          settingKey="heat"
+        />
+        <Slider
           label="Second Lamp"
           value={settings.secondLamp ?? 0}
           min={0}
@@ -622,6 +740,46 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ secondLamp: v })}
           settingKey="secondLamp"
         />
+        {/* A coloured lamp low beside the dish (PLAN 47b-side): its colour on the
+            dye and on the walls facing it, falling off across the stage, and
+            the glints on the glitter. Its colour and its place while it is on. */}
+        <Slider label="Side Light" value={settings.sideLight ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ sideLight: v })}
+          settingKey="sideLight"
+        />
+        {(settings.sideLight ?? 0) > 0.001 && (
+          <>
+            <Slider label="Side Colour" value={settings.sideLightHue ?? 30} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightHue: v })}
+              settingKey="sideLightHue"
+            />
+            <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
+              settingKey="sideLightAngle"
+            />
+          </>
+        )}
+        {/* Polarised light (PLAN 31p-1): a polariser under the plate and an
+            analyser at the lens; the liquid shows Michel-Levy colours where its
+            flow stretches it. The analyser and the liquid's strength while the
+            sheets are in. */}
+        <Slider label="Polarisers" value={settings.polariser ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ polariser: v })}
+          settingKey="polariser"
+        />
+        {(settings.polariser ?? 0) > 0.001 && (
+          <>
+            <Slider label="Analyser" value={settings.analyserAngle ?? 90} min={0} max={180} step={5} onChange={(v: number) => onUpdate({ analyserAngle: v })}
+              settingKey="analyserAngle"
+            />
+            <Slider label="Quarter Wave" value={settings.quarterWave ?? 1} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ quarterWave: v })}
+              settingKey="quarterWave"
+            />
+            <Slider label="Birefringence" value={settings.birefringence ?? 0.3} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ birefringence: v })}
+              settingKey="birefringence"
+            />
+            {/* The dish's own frozen moulding stress (PLAN 31p-3): rings round the gate, a pale wall, the cross with plane sheets. */}
+            <Slider label="Dish Stress" value={settings.dishStress ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ dishStress: v })}
+              settingKey="dishStress"
+            />
+          </>
+        )}
         <Slider
           label="Iridescence"
           value={settings.iridescence ?? 0}
@@ -800,9 +958,9 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
           settingKey="macroAimY"
         />
                 <Info>
-                  Alt-drag (Option-drag) on the plate pans the camera; Alt-click fixes it on the spot under the pointer.
+                  Arrow keys pan the camera (Shift for a whole frame); Alt-drag (Option-drag) on the plate pans it too; Alt-click fixes it on the spot under the pointer.
                   {(settings.macroCamera ?? 'hold') === 'follow' ? ' Follow locks onto the liquid there and rides with it.' : ''}
-                  {' '}With Random Evolve on, the aim wanders slowly.
+                  {' '}With Evolve on, the aim wanders slowly.
                 </Info>
               </>
             )}
@@ -826,7 +984,10 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
           settingKey="macroHold"
         />
             )}
+            {/* Honest about what it does: with Frame Sway at 0 the music times Auto's cuts and
+                moves nothing else, so in Hold and Follow there is nothing for it to do until Frame Sway is up. */}
             <Slider
+              disabled={(settings.macroCamera ?? 'hold') !== 'auto' && (settings.frameSway ?? 0) <= 0.001 && 'needs Frame Sway'}
               label="Music Sync"
               value={settings.macroSync ?? 0.6}
               min={0}
@@ -872,15 +1033,6 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
           settingKey="macroDepth"
         />
             <Slider
-              label="Edge Detail"
-              value={settings.macroEdgeDetail}
-              min={0}
-              max={2.5}
-              step={0.05}
-              onChange={(v: number) => onUpdate({ macroEdgeDetail: v })}
-          settingKey="macroEdgeDetail"
-        />
-            <Slider
               label="Relief / 3D"
               value={settings.macroRelief}
               min={0}
@@ -888,6 +1040,15 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
               step={0.05}
               onChange={(v: number) => onUpdate({ macroRelief: v })}
           settingKey="macroRelief"
+        />
+            <Slider
+              label="Fine Detail"
+              value={settings.macroFine}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ macroFine: v })}
+          settingKey="macroFine"
         />
           </>
         )}

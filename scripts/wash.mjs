@@ -19,12 +19,12 @@
  * question and not a regression.
  */
 import { chromium } from 'playwright';
-import { launchChromium } from './chromium.mjs';
+import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import { installFrameReader, frameOf } from './frame.mjs';
 import { readFileSync } from 'node:fs';
 
-const PORT = 4346;
+const PORT = port(4346);
 const IMM = process.env.WASH_IMM;
 const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'],
   { detached: true, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -85,10 +85,10 @@ try {
   const look = JSON.parse(readFileSync(process.env.WASH_LOOK, 'utf8'));
   await page.evaluate(([l, imm]) => {
     Object.assign(window.chromaglassDebug().settings, l);
-    if (imm !== null) window.chromaglassDebug().settings.blobSurfaceTension = imm;
+    if (imm !== null) window.chromaglassDebug().settings.holdApart = imm;
   }, [look, IMM === undefined ? null : Number(IMM)]);
 
-  console.log(`  a plate poured on almost never${IMM === undefined ? '' : `, immiscibility ${IMM}`}\n`);
+  console.log(`  a plate poured on almost never${IMM === undefined ? '' : `, Hold Apart ${IMM}`}\n`);
   console.log('   at      flat%   buckets   colours');
   console.log('  ' + '-'.repeat(38));
   for (const t of [3, 15, 30, 45, 60, 75, 90]) {

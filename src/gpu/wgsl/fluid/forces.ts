@@ -8,14 +8,78 @@
  */
 
 import { BILERP_N, HEAD, NOISE_WGSL, W } from './shared';
+import { OPEN_RIM } from '../../../lib/turntable';
 import { DISH_GAP_RANGE, DISH_GAP_FIELD_METRES, DISH_REST_GAP } from '../../../lib/turntable';
+import { BOIL_PROPERTIES_WGSL } from '../lampBoil';
+import { STIR_PSI } from './stir';
+
+/*
+  What drives the lasting current, as one function the two plates share (PLAN
+  18a-4). The current is three body forces on the liquid, written as the speed
+  each holds it to: the lamp's heat lifting a standing plate's warm liquid
+  (Buoyancy), the dye's weight against the plate's mean down a rocked plate
+  (the old plate's rock; a thin gap's is hsBody's), and the same weight drawn
+  toward the dish's middle (Center Gravity), plus the boil's lift from water's
+  real density (Kell 1975, PLAN 36e-2), which is added past the cap.
+
+  On the old plate these are relaxed into the current's own field on the M
+  grid by Damping, projected there by ten Jacobi sweeps, and laid over the
+  flow (currentForces, then curDivergence, curPressure, curGradient). A thin
+  gap takes them straight into forcesB, at its own cells, as the speed they
+  drive at the rest gap: that is what the thin solve takes a push to be, and
+  its own solve makes it conserve liquid with everything else, at the gap's
+  drag. Between two glasses a body force is answered in the drag time 12ν/h²
+  (milliseconds for water, under a second for the thickest oil), so the
+  current's relaxation of seconds was a lag of its own on top of the real one,
+  and its half-resolution grid came up into the flow through the bilinear as
+  2×2 facets. Its steady state is what is kept: a relaxed c = c·d + f·(1 − d)
+  settles on f, capped, and with the boil's lift b (1 − d) added a step it
+  settles on f + b while under the cap and holds at the cap past it, which is
+  cap(f + b).
+*/
+const CURRENT_DRIVE_WGSL = /* wgsl */ `
+fn currentDrive(temp: f32, density: f32, uv: vec2f) -> vec2f {
+  var f = S.up * (S.curBuoy * temp);
+  let dd = tanh(clamp(density - S.meanD, -10.0, 10.0));
+  f += S.rock * dd;
+  let toC = vec2f(0.5) - uv;
+  let r = length(toC);
+  if (r > 1e-4) { f += (toC / r) * (S.curGrav * dd); }
+  return f;
+}
+fn boilLift(rawTemp: f32) -> vec2f {
+  if (S.curBuoy <= 0.0 || rawTemp <= 0.0) { return vec2f(0.0); }
+  let dRho = max(0.0, waterDensity(T_AMBIENT) - waterDensity(T_AMBIENT + rawTemp));
+  return S.up * (S.curBuoy * (dRho * BOIL_BUOY_PER_KG_M3));
+}
+`;
 
 export const FORCE_KERNELS: Record<string, string> = {
+  /*
+    A poured soap thins the dye it lies on, once a step (stepLiquids,
+    PLAN 15e-1). This is the multiply `deltaDye` carried, with the same
+    numbers, moved out of the fold of the hand's deltas so that it runs on
+    every step the soap is there and once on each. It erases where a soap
+    should push the dye out of its way; that is PLAN 15e-5's to replace.
+  */
+  soapThin: `${HEAD}
+@group(0) @binding(2) var dye: texture_2d<f32>;
+@group(0) @binding(3) var liquids0: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let soap = textureLoad(liquids0, p, 0).r;
+  let soapMul = 1.0 - min(0.5, soap * soap * 0.22 * S.dt * 60.0);
+  textureStore(dst, p, capDye(textureLoad(dye, p, 0) * soapMul));
+}`,
+
   liquidForces: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var liquids0: texture_2d<f32>;
 @group(0) @binding(4) var liquids1: texture_2d<f32>;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+fn polarAt(q: vec2i) -> f32 { let l = textureLoad(liquids1, q, 0); return l.r - l.b; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -26,8 +90,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let soap = l0.r;
   let body = l0.g;
   let repel = l0.b;
-  let heavy = l0.a;
-  let polar = l1.r;
+  let heavy = l0.a - l1.g;   // a heavy liquid's w, less a light one's lightness (addLiquidDrop)
+  let polar = l1.r - l1.b;   // a polar bottle's polarity, less a nonpolar one's (addLiquidDrop, PLAN 15e-13)
   
   if (soap == 0.0 && body == 0.0 && repel == 0.0 && heavy == 0.0 && polar == 0.0) {
     textureStore(dst, p, safeVel(v));
@@ -39,7 +103,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let dt = S.dt;
   let s = S.n;
   
-  if (soap > 0.0) {
+  /*
+    On a thin gap (A.a.y) only the drags stay here, acting on the flow the
+    liquid already had: the soap's pull and the polar keeping-apart have no
+    place between two glasses (no free surface for a Marangoni stress, and
+    the oil's own tension is the mix's), and the heavy liquid's weight is a
+    drive the thin solve reads after it keeps the flow (liquidDrive, PLAN
+    15e-10).
+  */
+  let open = A.a.y == 0.0;
+  if (soap > 0.0 && open) {
     let gx = (textureLoad(liquids0, p + vec2i(1, 0), 0).r - textureLoad(liquids0, p - vec2i(1, 0), 0).r) * 0.5;
     let gy = (textureLoad(liquids0, p + vec2i(0, 1), 0).r - textureLoad(liquids0, p - vec2i(0, 1), 0).r) * 0.5;
     fx -= gx * A.a.x * dt * s;
@@ -52,16 +125,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     fy -= v.y * k;
   }
   
-  if (heavy != 0.0 && (S.rock.x != 0.0 || S.rock.y != 0.0)) {
+  if (heavy != 0.0 && open && (S.rock.x != 0.0 || S.rock.y != 0.0)) {
     fx += S.rock.x * heavy * A.a.w * dt * s;
     fy += S.rock.y * heavy * A.a.w * dt * s;
   }
   
-  if (polar != 0.0) {
-    let dR = textureLoad(liquids1, p + vec2i(1, 0), 0).r - polar;
-    let dL = textureLoad(liquids1, p - vec2i(1, 0), 0).r - polar;
-    let dU = textureLoad(liquids1, p + vec2i(0, 1), 0).r - polar;
-    let dD = textureLoad(liquids1, p - vec2i(0, 1), 0).r - polar;
+  if (polar != 0.0 && open) {
+    let dR = polarAt(p + vec2i(1, 0)) - polar;
+    let dL = polarAt(p - vec2i(1, 0)) - polar;
+    let dU = polarAt(p + vec2i(0, 1)) - polar;
+    let dD = polarAt(p - vec2i(0, 1)) - polar;
     fx -= (dR * dR - dL * dL) * A.b.x * dt * s;
     fy -= (dU * dU - dD * dD) * A.b.x * dt * s;
   }
@@ -89,80 +162,264 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, safeVel(vec4f(v.x + fx, v.y + fy, v.z, v.w)));
 }`,
 
-  // Everything the CPU applies after the projection.
-  forcesB: `${HEAD}${NOISE_WGSL}${BILERP_N}
+  /*
+    A heavy liquid's weight down a rocked thin gap (PLAN 15e-10,
+    driveLiquids). The liquids' fields carry w, the column's density over
+    the water's less one (a heavy liquid's in liquids0.a, a light one's
+    lightness in liquids1.g: addLiquidDrop says why), and a plate tipped by θ puts w ρ g sinθ on that
+    column more than on the liquid round it. Laid after the thin gap keeps
+    its flow ('thin gap keep') and before it keeps the body forces, it is
+    read as every body force is there: the speed it drives the reference
+    liquid to at the rest gap, which the solve then turns into the flow
+    a weight between two glasses makes. The drop goes as its own viscosity
+    lets it (the species field, in hsPrep's drag), the water goes round it
+    (the pressure), and on balance nothing else moves.
+
+    Where the mix holds oil this step's lift already weighs it (hsBody,
+    OIL_LIFT): the same oil, laid by the same pour into both fields, would
+    otherwise rise twice. So the weight here is the column's less the oil's
+    share. `mixT` is the mix while the look has Oil Tension on, else 1×1
+    and empty.
+
+    A.a.xy is the drive per unit of w: LIQUID_FALL at the cover's gap,
+    times Plate Rock's tilt and gain, in the flow's per-step speeds.
+  */
+  liquidDrive: `${HEAD}
+@group(0) @binding(2) var vel: texture_2d<f32>;
+@group(0) @binding(3) var liquids0: texture_2d<f32>;
+@group(0) @binding(4) var liquids1: texture_2d<f32>;
+@group(0) @binding(5) var mixT: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba16float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let v = textureLoad(vel, p, 0);
+  let oil = clamp(textureLoad(mixT, min(p, vec2i(textureDimensions(mixT)) - 1), 0).r, 0.0, 1.0);
+  let w = (textureLoad(liquids0, p, 0).a - textureLoad(liquids1, p, 0).g) * (1.0 - oil);
+  textureStore(dst, p, safeVel(vec4f(v.xy + A.a.xy * w, v.z, v.w)));
+}`,
+
+  /*
+    Hold Apart's copy of the dye (PLAN 18d-6): the three bands blurred, for
+    holdStress, below; forcesB says why the stress is not read from the dye
+    itself. One pass of a five-tap binomial (1 4 6 4 1) along A.a.xy, which
+    is its step in cells of the field it writes: run along x and along y a
+    cell apart, then both again HOLD_APART_WIDER cells apart, which between
+    them are a blur √(1 + WIDER²) of those cells wide (HOLD_APART_BLUR). The
+    field is HOLD_APART_FINE cells to the logical cell, so its width on the
+    plate does not go with the solver's grid, and the first pass reads the
+    dye bilinearly, which at a cell's centre on a grid up to twice as fine
+    is the mean of the cells under it and not a point of them.
+
+    The textures are 32-bit (fields.ts ensureHoldApart), and that was
+    measured: kept in the 16-bit format the solver's other fields use, the
+    blurred dye came in steps of one in two thousand, the stress is the
+    small difference of squares of its differences, and a straight edge at
+    rest shook cell against cell at 5% of the speed of the flow that rounds
+    a pool, however wide the edge was laid.
+
+    On a thin gap only the taps inside the open rim count, and the weights
+    are made up among them: past the rim the plate has no dye, and blurred
+    in, that nothing reads as an edge all the way round the dish. Run only
+    while the dial is up.
+  */
+  holdSoft: `${HEAD}${BILERP_N}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<DYE_FORMAT, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let m = f32(textureDimensions(dst).x);
+  if (id.x >= u32(m) || id.y >= u32(m)) { return; }
+  let uv = (vec2f(id.xy) + 0.5) / m;
+  let n = f32(textureDimensions(src).x);
+  let most = ${OPEN_RIM.toFixed(2)} - 1.5 / S.n;
+  var binom = array<f32, 3>(6.0, 4.0, 1.0);
+  var sum = vec3f(0.0);
+  var weight = 0.0;
+  for (var i = -2; i <= 2; i++) {
+    let at = uv + A.a.xy * (f32(i) / m);
+    if (S.thinGap > 0.5 && length(at - vec2f(0.5)) > most) { continue; }
+    let w = binom[abs(i)];
+    sum += w * bilerpN(src, at, n).rgb;
+    weight += w;
+  }
+  textureStore(dst, vec2i(id.xy), vec4f(sum / max(weight, 1.0), 1.0));
+}`,
+
+  /*
+    Hold Apart's stress (PLAN 18d-6; forcesB has the law): ∇·T over K in
+    the cells of holdSoft's blurred dye, T = |∇ã|² I − ∇ã⊗∇ã summed over
+    its three bands, for forcesB to scale and add.
+
+    Both the gradient and the divergence are the nine-point differences
+    whose first error is the same in every direction, (h²/6)∇(∇²·): a
+    third of the weight on the row itself and a twelfth on each
+    neighbouring row, [1 4 1]/12. The plain central difference's error is
+    (h²/6)∂³/∂x³ along x and ∂³/∂y³ along y, which for a straight edge
+    leaning across the grid do not add up to a vector across the edge: the
+    gradient comes out turned a little, by an amount that changes sign
+    through the edge, the tension with it, and what should be nothing is a
+    shear along the edge, one way on one side and the other way on the
+    other (the lab's leaning edge, one and a half times a rounding pool's
+    flow even on the blurred dye). With the error isotropic the gradient
+    of a straight edge is across it at any angle to the next order, and
+    what is left falls fast with the blur's width in cells: 27% of the
+    pool's flow at one cell, 9.5% at one and a half, and under 1% at the
+    three or so the finer field and the second blur give it.
+
+    Near a thin gap's open rim there is no stress: none in any cell whose
+    stencil or whose blur (A.a.x cells of this field, and two of the
+    grid's) touches the rim. Past the rim the plate keeps no dye (decayDye
+    takes it off), so a cell that read out there read an edge that ends,
+    and an edge that ends has its tension pulling on the end with nothing
+    to hold it: a straight boundary across the whole dish drew a flow in
+    from both its ends, 6.7% of the flow about a rounding pool after five
+    seconds. Left out, the ring of cells at the rim holds an edge's end as
+    a wall would.
+  */
+  holdStress: `${HEAD}
+@group(0) @binding(2) var soft: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<DYE_FORMAT, write>;
+fn softAt(p: vec2i, m: f32) -> vec3f { return textureLoad(soft, clampP(p, m), 0).rgb; }
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let m = f32(textureDimensions(dst).x);
+  if (id.x >= u32(m) || id.y >= u32(m)) { return; }
+  let p = vec2i(id.xy);
+  let uv = (vec2f(id.xy) + 0.5) / m;
+  if (S.thinGap > 0.5 && length(uv - vec2f(0.5)) + A.a.x / m + 2.0 / S.n >= ${OPEN_RIM.toFixed(2)}) {
+    textureStore(dst, p, vec4f(0.0));
+    return;
+  }
+  // The blurred dye two cells round, then T at the nine cells in the middle of them.
+  var a: array<vec3f, 25>;
+  for (var j = 0; j < 5; j++) { for (var i = 0; i < 5; i++) { a[i + j * 5] = softAt(p + vec2i(i - 2, j - 2), m); } }
+  var txx: array<f32, 9>;
+  var txy: array<f32, 9>;
+  var tyy: array<f32, 9>;
+  for (var j = 0; j < 3; j++) { for (var i = 0; i < 3; i++) {
+    let c = (i + 1) + (j + 1) * 5;
+    let gx = (4.0 * (a[c + 1] - a[c - 1]) + (a[c + 6] - a[c + 4]) + (a[c - 4] - a[c - 6])) / 12.0;
+    let gy = (4.0 * (a[c + 5] - a[c - 5]) + (a[c + 6] - a[c - 4]) + (a[c + 4] - a[c - 6])) / 12.0;
+    txx[i + j * 3] = dot(gy, gy);
+    txy[i + j * 3] = -dot(gx, gy);
+    tyy[i + j * 3] = dot(gx, gx);
+  } }
+  // ∂x and ∂y of each, the same nine-point way: index 4 is this cell, ±1 along x, ±3 along y.
+  let dxXX = (4.0 * (txx[5] - txx[3]) + (txx[8] - txx[6]) + (txx[2] - txx[0])) / 12.0;
+  let dyXY = (4.0 * (txy[7] - txy[1]) + (txy[8] - txy[2]) + (txy[6] - txy[0])) / 12.0;
+  let dxXY = (4.0 * (txy[5] - txy[3]) + (txy[8] - txy[6]) + (txy[2] - txy[0])) / 12.0;
+  let dyYY = (4.0 * (tyy[7] - tyy[1]) + (tyy[8] - tyy[2]) + (tyy[6] - tyy[0])) / 12.0;
+  textureStore(dst, p, vec4f(dxXX + dyXY, dxXY + dyYY, 0.0, 1.0));
+}`,
+
+  // Everything the CPU applies after the projection, fused with addCurrent.
+  forcesB: `${HEAD}${NOISE_WGSL}${STIR_PSI}${BILERP_N}${BOIL_PROPERTIES_WGSL}${CURRENT_DRIVE_WGSL}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var dye: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var cur: texture_2d<f32>;
+@group(0) @binding(5) var sq: texture_2d<f32>;
+@group(0) @binding(6) var sw: texture_2d<f32>;
+@group(0) @binding(7) var holdT: texture_2d<f32>;
+@group(0) @binding(8) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(9) var dstForced: texture_storage_2d<rgba16float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let q = vec2i(id.xy);
   let uv = uvOf(id);
   var v = textureLoad(vel, q, 0);
   let dyeC = textureLoad(dye, q, 0);
+  let thinRim = S.thinGap > 0.5;
   let d = dyeC.a;
   let p = uv * S.l;
-  let eL = vec2f(1.0 / S.l, 0.0);
 
-  if (S.turbScale > 0.005) {
-    var cur = vec2f(0.0);
-    for (var o = 0; o < 4; o++) {
-      if (o >= S.turbDetail) { break; }
-      let freq = (0.012 / (S.l / 128.0)) * f32(1 << u32(o));
-      let tOff = S.time * (0.06 + f32(o) * 0.05) + f32(o) * 37.7;
-      let eps = 0.75;
-      let dn_dx = snoise(vec2f((p.x + eps) * freq, p.y * freq + tOff)) - snoise(vec2f((p.x - eps) * freq, p.y * freq + tOff));
-      let dn_dy = snoise(vec2f(p.x * freq, (p.y + eps) * freq + tOff)) - snoise(vec2f(p.x * freq, (p.y - eps) * freq + tOff));
-      cur += vec2f(dn_dy, -dn_dx) * (pow(0.55, f32(o)) / (2.0 * eps * freq));
-    }
+  // Turbulence: the curl of stir.ts's ψ. On the thin gap, whose rim is open, it is the closed dish's instead (stirFlow, PLAN 18a-25).
+  if (S.turbScale > 0.005 && A.a.x < 0.5) {
+    let eps = 0.75;
+    let cur = vec2f(stirPsi(p + vec2f(0.0, eps)) - stirPsi(p - vec2f(0.0, eps)),
+                    stirPsi(p - vec2f(eps, 0.0)) - stirPsi(p + vec2f(eps, 0.0))) / (2.0 * eps);
     v = vec4f(v.xy + cur * (S.turbScale * (0.5 / 3.0)), v.z, v.w);
   }
 
   /*
-    Spin's stir, where there is colour. Masked by the colour of the cell and
-    its four neighbours, [1 4 1] each way, not of the cell alone (PLAN 38r-6).
-    A force between two glasses does not stop at a cell's edge: the gap's
-    viscous shear spreads it over about the gap's own width (Brinkman's
-    ν∇²u, whose reach in a Hele-Shaw cell is h/√12), and at 2 mm that is a
-    cell or so of the app's plate. Masked by the cell alone the stir stepped
-    from nothing to whole at every pool's sharp edge, and glycerine, which
-    takes a step's force whole (kΔt 50), left that step's grid-scale
-    pressure in the flow: \`npm run thingap\` read its |∇·(hu)| at 0.0059 of
-    the flux against 0.005, and 0.00056 with Spin off.
+    The music's eddies were here: a second curl of noise laid wherever there
+    was colour, sized by mid and treble read straight off the analyser, with
+    no cord and no control (PLAN 38u-5; the physics audit, 2026-11-13).
+    Sound reaches the plate only through cords, so they are gone, and what
+    they added is in the depth of each look's cord from the sound's mids
+    onto Turbulence above (lib/stir.ts); npm run musicstir holds it.
   */
-  if (S.spin > 0.0) {
-    let n4 = textureLoad(dye, clampP(q + vec2i(1, 0), S.n), 0).a + textureLoad(dye, clampP(q - vec2i(1, 0), S.n), 0).a
-           + textureLoad(dye, clampP(q + vec2i(0, 1), S.n), 0).a + textureLoad(dye, clampP(q - vec2i(0, 1), S.n), 0).a;
-    let dm = (4.0 * d + n4) / 8.0;
-    if (dm > 0.05) {
-      let qn = p * 0.025 + vec2f(0.0, S.time * 0.08);
-      let n = snoise(qn);
-      let dn_dx = (snoise(qn + vec2f(0.01, 0.0)) - n) * 100.0;
-      let dn_dy = (snoise(qn + vec2f(0.0, 0.01)) - n) * 100.0;
-      v = vec4f(v.xy + vec2f(dn_dy, -dn_dx) * (S.spin / 0.03) * (0.4 / 3.0) * min(1.0, dm), v.z, v.w);
-    }
-  }
 
-  if (S.tension > 0.0 && d >= 0.01) {
-    let col = dyeC.rgb / d;
-    let cR = bilerpN(dye, uv + eL, S.n);
-    let cL = bilerpN(dye, uv - eL, S.n);
-    let cT = bilerpN(dye, uv + eL.yx, S.n);
-    let cB = bilerpN(dye, uv - eL.yx, S.n);
-    var cdx = 0.0;
-    var cdy = 0.0;
-    if (cR.a > 0.01 && cL.a > 0.01) {
-      let dr = length(cR.rgb / cR.a - col);
-      let dl = length(cL.rgb / cL.a - col);
-      cdx = dr * dr - dl * dl;
-    }
-    if (cT.a > 0.01 && cB.a > 0.01) {
-      let dt_ = length(cT.rgb / cT.a - col);
-      let db = length(cB.rgb / cB.a - col);
-      cdy = dt_ * dt_ - db * db;
-    }
-    let n = snoise(p * 0.03 + vec2f(0.0, S.time * 0.05));
-    v = vec4f(v.xy - vec2f(cdx, cdy) * (S.tension * 0.8) * d * (1.0 + n * 2.0), v.z, v.w);
+  /*
+    Hold Apart (PLAN 18d-6): the stress an edge of composition carries.
+
+    What was here: a push between unlike colours, −∇(|Δcolour|²) times the
+    dye there, sized by Polarity and Blob Surface Tension together and on in
+    every look. It stood for "two colours hold apart", and two dyes in the
+    same water do not: they are one liquid, with no interface, and they mix
+    (the dye's diffusion and the flow's folding, absorbance adding band by
+    band). Nor was the push a tension. A gradient of anything is taken up by
+    the pressure between two glasses, so along a straight boundary all it
+    did was lean on it, the same along every row (\`npm run forces\` 6 held it
+    to that), and what moved the plate was only where the amount of dye
+    varied across it. A real tension does nothing at all to a straight
+    boundary and rounds a curved one.
+
+    So at the dial's 0, the real number and every look's default, there is
+    no force here. Past it the dial scales the one stress a difference in
+    composition does carry inside a single liquid, Korteweg's:
+
+      T = K (|∇a|² I − ∇a⊗∇a),   f = ∇·T,
+
+    summed over the dye's three bands of absorbance, which are its
+    composition here. It is a tension along the edge and nothing across it:
+    T's only entry on a straight edge is along the edge and constant along
+    it, so f is zero there to the bit, with no pressure needed to make it
+    so; round a pool it is the Laplace jump K∫|∇a|²dn times the curvature,
+    toward the inside; and it falls as the edge blurs, which is how the
+    real one relaxes. Written as the divergence of the stress (Lafaurie et
+    al. 1994) and not as K∇²a∇a so that it sums to nothing over any patch:
+    a tension moves no liquid on the whole.
+
+    Worked out on a grid of its own (half a millimetre a cell, twice the
+    logical one) from a blurred copy of the dye, by holdSoft and
+    holdStress above, and only added here: holdT is ∇·T over K, in that
+    grid's cells. Four things were measured wrong on the way to that, each
+    by \`npm run forces\` 6. Taken from the dye's own cells, the tension
+    went with the grid: an edge carries one over its width, and the width
+    the grid holds is a few of its cells whatever their size, so the same
+    dial laid three times the tension on a 768 grid as on a 256. Taken at
+    a fixed reach but still from the dye, an edge a cell or two wide is
+    too sharp to difference, and a straight boundary leaning across the
+    grid, which a tension leaves alone, got a shear along it twice as fast
+    as the flow that rounds a pool (202%). Blurred first but differenced
+    the plain way, that shear was still one and a half times the pool's
+    flow: a central difference's error leans toward the grid's axes, so on
+    a leaning edge the gradient it gives is not quite across the edge, and
+    the tension not quite along it. And blurred into a 16-bit texture, the
+    blurred dye's own rounding shook every straight edge. holdSoft and
+    holdStress say what each uses instead; the leaning edge's flow is now
+    under 1% of the pool's.
+
+    S.tension is K for this step and S.holdCap the most it may add
+    (constants.ts, holdApartPull and HOLD_APART_CELLS).
+  */
+  if (S.tension > 0.0) {
+    /*
+      Between two glasses what is added is a speed: the gap's drag settles
+      the liquid to it within the step (hsPrep). The old plate has no gap
+      and no drag of that kind, and this pass comes after its projections,
+      so the same number laid whole went straight into the flow that
+      carries the dye: in the lab a pool of one colour in another lost 88%
+      of its dye in five seconds, at the solver's top speed. Laid as the
+      share Momentum takes off a step (1 − S.damping) it is tame there: the
+      same pool keeps 99.6% and rounds from an aspect of 2.50 to 2.42 in
+      those five seconds, against 1.99 between the glasses. Slower than
+      the gap's, and PLAN 18d-6b is to lay it before that plate's
+      projections with its other forces.
+    */
+    var hold = S.tension * bilerpN(holdT, uv, f32(textureDimensions(holdT).x)).xy * select(clamp(1.0 - S.damping, 0.0, 1.0), 1.0, thinRim);
+    let hl = length(hold);
+    if (hl > S.holdCap) { hold *= S.holdCap / hl; }
+    v = vec4f(v.xy + hold, v.z, v.w);
   }
 
   /*
@@ -244,11 +501,45 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     v = vec4f(v.x + gx, v.y + gy, v.z, v.w);
   }
 
-  textureStore(dst, q, safeVel(v));
+  let v0 = safeVel(v);
+  /*
+    The current: on the old plate its own field on the M grid; on a thin gap
+    what drives it, here at this cell (CURRENT_DRIVE_WGSL says why). A.a.x is
+    2 on a thin gap while the boil runs, whose lift is then water's own.
+  */
+  var c = vec2f(0.0);
+  if (thin) {
+    let rawTemp = textureLoad(vel, q, 0).z;
+    let boiling = A.a.x > 1.5;
+    c = currentDrive(select(clamp(rawTemp, 0.0, 50.0), 0.0, boiling), d, uv);
+    if (boiling) { c += boilLift(rawTemp); }
+    let s = length(c);
+    if (s > S.maxCur) { c *= S.maxCur / s; }
+    c = select(vec2f(0.0), c, finite2(c));
+  } else {
+    c = bilerpN(cur, uv, A.a.y).xy;     // the current is on the M grid
+  }
+  var flow = v0.xy + c;
+  if (A.a.z > 0.0) {
+    let h = max(textureLoad(sq, q, 0).r, 0.0005);
+    let nominal = ${DISH_REST_GAP};
+    let ratio = clamp((h * h) / (nominal * nominal), 0.04, 1.0);
+    flow = flow * pow(ratio, A.a.z);
+  }
+  if (A.a.w != 0.0) {
+    flow += bilerpN(sw, uv, A.a.y).xy * A.a.w;
+  }
+  let forced = safeVel(vec4f(flow, v0.z, v0.w));
+  if (thin) {
+    textureStore(dst, q, forced);
+  } else {
+    textureStore(dst, q, v0);
+    textureStore(dstForced, q, forced);
+  }
 }`,
 
   // The lasting current, at half resolution: A.a.x is 1/M for its own grid.
-  currentForces: `${HEAD}${BILERP_N}
+  currentForces: `${HEAD}${BILERP_N}${BOIL_PROPERTIES_WGSL}${CURRENT_DRIVE_WGSL}
 @group(0) @binding(2) var cur: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dye: texture_2d<f32>;
@@ -259,22 +550,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let q = vec2i(id.xy);
   let uv = (vec2f(id.xy) + 0.5) / m;
   var c = textureLoad(cur, q, 0).xy;
-  let temp = bilerpN(vel, uv, S.n).z;
-  /*
-    Buoyancy is linear with temperature (Boussinesq, PLAN §18f), with the tanh
-    removed so plumes have a strength proportional to their heat rather than
-    saturating at once. S.up is gated on upright, so a level plate has no in-plane
-    buoyancy.
-  */
-  let dd = tanh(clamp(bilerpN(dye, uv, S.n).a - S.meanD, -10.0, 10.0));
-  var f = S.up * (S.curBuoy * clamp(temp, 0.0, 50.0));
-  f += S.rock * dd;
-  let toC = vec2f(0.5) - uv;
-  let r = length(toC);
-  if (r > 1e-4) { f += (toC / r) * (S.curGrav * dd); }
+  let rawTemp = bilerpN(vel, uv, S.n).z;
+  let boiling = A.a.z > 0.0;
+  let temp = select(clamp(rawTemp, 0.0, 50.0), 0.0, boiling);
+  let f = currentDrive(temp, bilerpN(dye, uv, S.n).a, uv);
   c = c * S.curDamp + f * (1.0 - S.curDamp);
   let s = length(c);
   if (s > S.maxCur) { c *= S.maxCur / s; }
+  /*
+    While the boil model runs (A.a.z > 0), buoyancy comes from water's real
+    density deficit Δρ = ρ(T_ambient) − ρ(T) (Kell 1975, PLAN §18f and §36e-2),
+    converted from kg/m³ to the current's per-kelvin Darcy rise units via
+    BOIL_BUOY_PER_KG_M3 = 1 / |dρ/dT(T_ambient)| and added uncapped by maxCur
+    after the non-thermal current is capped. At Heat = 0, today's exact lines
+    above run byte for byte.
+  */
+  if (boiling) { c += boilLift(rawTemp) * (1.0 - S.curDamp); }
   textureStore(dst, q, select(vec4f(0.0), vec4f(c, 0.0, 0.0), finite2(c)));
 }`,
 
@@ -305,53 +596,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     downstream can take it back, because there is no downstream: this *is*
     what carries the liquid.
 
+    Fused into `forcesB` above (previously `addCurrent`).
     A.a.z is the exponent, so zero is exactly one — off, bit for bit, and the
     plate is the plate it was. One is the physical h^2. Above one exaggerates
     it, which is what a dial on a light-show desk is for.
   */
-  addCurrent: `${HEAD}${BILERP_N}
-@group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var cur: texture_2d<f32>;
-@group(0) @binding(4) var sq: texture_2d<f32>;
-@group(0) @binding(5) var sw: texture_2d<f32>;
-@group(0) @binding(6) var dst: texture_storage_2d<rgba16float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let v = textureLoad(vel, vec2i(id.xy), 0);
-  let c = bilerpN(cur, uvOf(id), A.a.y).xy;   // the current is on the M grid
-  var flow = v.xy + c;
-  if (A.a.z > 0.0) {
-    let h = max(textureLoad(sq, vec2i(id.xy), 0).r, 0.0005);
-    let nominal = ${DISH_REST_GAP};
-    /*
-      Capped at one, so this is a drag and never a pump.
-
-      Left free to rise above one it reached four at the dome's deep centre,
-      and the plate did not run four times faster there — it ran fifty-three
-      times faster and was plainly diverging, because the dye this carries
-      feeds the forces that make the velocity it is built from. A mobility
-      above one is physically fine and numerically a loop.
-
-      So a gap deeper than nominal is not accelerated, it is simply not
-      slowed, and the difference across the plate is the same difference. The
-      floor keeps the tightest gap the plate allows from stopping the liquid
-      dead.
-    */
-    let ratio = clamp((h * h) / (nominal * nominal), 0.04, 1.0);
-    flow = flow * pow(ratio, A.a.z);
-  }
-  /*
-    The spun dish's swirl (spinSwirl), after the depth: it is already the
-    gap's own flow, worked out from the drag the gap sets, so the mobility
-    above would count the gap twice. A.a.w turns plate widths a second into
-    this field's units (the step's seconds over its displacement), and is
-    zero whenever the swirl is not running, which adds nothing at all.
-  */
-  if (A.a.w != 0.0) {
-    flow += bilerpN(sw, uvOf(id), A.a.y).xy * A.a.w;
-  }
-  textureStore(dst, vec2i(id.xy), safeVel(vec4f(flow, v.z, v.w)));
-}`,
 
   /*
     The spun dish, in the frame that turns with its liquid (PLAN.md §22,
@@ -417,13 +666,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 // Oil: its share of a cell, from the mix where a look has one (1×1 blank otherwise).
 fn oilAt(uv: vec2f) -> f32 { return clamp(bilerpN(mixT, uv, f32(textureDimensions(mixT).x)).r, 0.0, 1.0); }
 /*
-  Δρ/ρ here. The dye as the current reads it (saturated about the plate's mean,
-  so a plate with more dye everywhere is not heavier everywhere), times the
-  dye's contrast (A.b.z); the oil lighter (A.b.w); the ferrofluid heavier, a
-  fixed property of the liquid (lib/turntable.ts).
+  Δρ/ρ here. Linear in the dye's density gap above the plate's mean (Boussinesq,
+  PLAN 22r / 18m-3: the mean is constant across the plate so its gradient is
+  zero, and taking it off keeps weightAt centred near zero), times the dye's
+  contrast (A.b.z); the oil lighter (A.b.w); the ferrofluid heavier, a fixed
+  property of the liquid (lib/turntable.ts).
 */
 fn weightAt(uv: vec2f) -> f32 {
-  let d = tanh(clamp(bilerpN(dye, uv, S.n).a - S.meanD, -10.0, 10.0));
+  let d = bilerpN(dye, uv, S.n).a - S.meanD;
   let f = clamp(bilerpN(ph, uv, f32(textureDimensions(ph).x)).r, 0.0, 1.0);
   return A.b.z * d - A.b.w * oilAt(uv) + 0.25 * f;
 }
