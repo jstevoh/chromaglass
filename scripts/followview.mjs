@@ -242,7 +242,14 @@ try {
     await page.waitForFunction(() => (window.__band?.()?.at ?? 0) >= 20, null, { timeout: 40_000 }).catch(() => {});
     const taggedAt = Date.now();
     await tag(page, BAND);
-    await page.click('[data-testid="track-panel-button"]');
+    /*
+      Opened the way the folded desk opens it: ⌘K, "The track", its row. The
+      overlay's music button this clicked was deleted with the overlay
+      (49c-2), and nothing opened the panel until the palette got the row.
+    */
+    await page.keyboard.press('Control+k');
+    await page.getByTestId('palette-input').fill('The track');
+    await page.click('[data-testid="palette-row-open-track"]');
     const line = page.getByTestId('track-follow');
     // The line is read for its percentage after the section is, so that
     // the seconds that takes do not push the section readings round to a

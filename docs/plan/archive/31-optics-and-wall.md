@@ -95,3 +95,16 @@ story in `docs/plan-shipped.md` §31p-3; `npm run polar`).
   to the left). Line 7: Mac 6.1% to 5.0%, cloud 4.8% to 4.7%; caustics 10/10 on both; the bar
   stays 6%. Still owed from it: the one black frame at Focus 0.8 (3.17 s into branch2-f08), with
   31s-2d.
+- ~~**31s-2g. The ripple's last points are the path's half floats**~~ shipped 2026-11-28. The
+  derive pass writes the path a second time into an r32float target of its own (DeriveOut,
+  src/gpu/wgsl/caustic.ts), which the trace reads; the display keeps the rgba16float layer. The
+  lab's hook hands the trace f32. `npm run caustics` line 7 in the cloud 4.7% -> 2.4% (the f64
+  replica's 2.3%), and line 9 now fails a path read back as halves (1160 of 1160 cap texels with
+  the target quantised to f16, 40 of 1160 without). `npm run nolight` line 13 1.37 before and
+  after: 31s-2h is not the precision. The found item (S, found building 31s-2f):
+  The derive pass holds `.w` in rgba16float, and the light is the path's second difference: a CPU
+  copy of the trace reads line 7 at -2.3% with the path in f64, -4.7% with it truncated to halves
+  as the lab writes it, and -7.2% rounded to nearest as a GPU writes a half. So the line passes on
+  the lab's truncation, and the app's real light carries a few percent of texel-scale grain where
+  rays gather. Fix: the derive pass writes the trace an r32float path beside `.w` (textureLoad
+  needs no float32-filterable), and the lab hands it f32.

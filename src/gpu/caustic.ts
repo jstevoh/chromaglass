@@ -143,27 +143,28 @@ export class PlateCaustics {
   }
 
   /**
-   * Trace each layer's light (`derived`, the derive pass's targets, written
-   * earlier in `encoder`) at `dz` (causticDz). Returns the light buffer, or
-   * null when there is nothing to trace or a pipeline is not built yet.
+   * Trace each layer's light (`paths`, the derive pass's r32float path
+   * targets, PLAN 31s-2g, written earlier in `encoder`) at `dz` (causticDz).
+   * Returns the light buffer, or null when there is nothing to trace or a
+   * pipeline is not built yet.
    */
-  trace(encoder: GPUCommandEncoder, derived: readonly GPUTexture[], dz: number): GPUBuffer | null {
-    if (dz === 0 || !derived.length) return null;
+  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number): GPUBuffer | null {
+    if (dz === 0 || !paths.length) return null;
     const pipe = (name: CausticKernel) => this.pipelines.computePipeline(name, CAUSTIC_KERNELS[name]);
     const rays = pipe('causticRays'), blurX = pipe('causticBlurX'), blurY = pipe('causticBlurY');
     const mesh = this.pipelines.renderPipeline('causticMesh', meshRecipe(this.device));
     const splats = this.pipelines.renderPipeline('causticSplats', meshRecipe(this.device, true));
     if (!rays || !blurX || !blurY || !mesh || !splats) return null;
-    const m = Math.max(32, Math.min(MESH_MOST, Math.round(derived[0].width / 2)));
+    const m = Math.max(32, Math.min(MESH_MOST, Math.round(paths[0].width / 2)));
     this.size(m);
     const side = m + 2 * CAUSTIC_BORDER + 1;
     const cells = m + 2 * CAUSTIC_BORDER;
     const groups = Math.ceil(m / 8);
-    for (let i = 0; i < Math.min(2, derived.length); i++) {
+    for (let i = 0; i < Math.min(2, paths.length); i++) {
       const u = this.paramsFor(i, m, dz);
       const c = encoder.beginComputePass({ label: `caustic rays ${i}` });
       c.setPipeline(rays);
-      c.setBindGroup(0, groupOf(this.device, rays, [u, derived[i], this.rays!]));
+      c.setBindGroup(0, groupOf(this.device, rays, [u, paths[i], this.rays!]));
       c.dispatchWorkgroups(Math.ceil(side / 8), Math.ceil(side / 8));
       c.end();
       const r = encoder.beginRenderPass({

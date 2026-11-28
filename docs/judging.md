@@ -3256,7 +3256,22 @@ project's shared files). Foam Light: black cells, every border two curved glass 
 across their width, azure on the flanks and rose where the walls steepen, a clear core
 between. Bad: hairlines, a staircase round the cells, a border lit in one flat colour. Then
 Foam Cells and Foam Light with a band for a minute: the cells should stay cells (the house
-pours and presses are silent on both), the kick a gentle press of the whole glass. Bad: two
+pours and presses are silent on both; the kick and the mids only firm the glass and the
+films). Bad: two
 cells running into one on the beat, or polygons gone by 20 s as on 2026-11-13. Then the
 Meniscus dial on Lava Pop under Dark Field: each drop's rim a soft lens, never a jagged line.
 Still open: satellite specks (47b-8) and the defocused second foam (47b-11).
+
+## 157. The ferrofluid's domes under a ring light (PLAN 9e-2)
+
+Each dome's white top light was an overhead light the size of the sky, and on the real
+onset it drew whole ridges silver. It is now the reflection of a macro ring light round the
+lens: the ridges black, a fine white line along each crest, a point on each peak. The lab
+picture is on the thread's page; only the Mac shows it moving.
+
+1. Magnet Garden and Ferro Paint: black glossy ridges with thin bright crest lines and
+   points, as Chemical Bouillon's photos, not grey or silver tops.
+2. Bad: domes with no light at all (they should still each carry a point), lines that
+   flicker or crawl as the domes breathe, or a dark dot in the middle of every peak
+   (the lens's reflection is real but should be under a pixel at Macro Zoom 1).
+

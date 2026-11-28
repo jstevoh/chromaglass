@@ -299,7 +299,10 @@ try {
   const freeDocked = await dock(free);
   const freeSays = await until(free, () => document.querySelector('[data-testid="live-show-pro"]')?.textContent ?? document.querySelector('[data-testid="live-show"]')?.getAttribute('data-phase'));
   const freeGo = await free.getByTestId('live-go').count();
-  check('on a free licence the panel says it needs a paid licence and has no Go live', freeDocked && /Home and Pro/.test(String(freeSays)) && freeGo === 0, `docked ${freeDocked}, says "${freeSays}", Go live ${freeGo}`);
+  // The lock's own words (TierLock's "Unlocked by ChromaGlass Home or Pro."). Until 49j (#973)
+  // the panel wrote its own note, "… with Home and Pro"; 49j gave every lock the one card, and
+  // this read, still asking for the old words, was red on every deploy since.
+  check('on a free licence the panel says it needs a paid licence and has no Go live', freeDocked && /Unlocked by ChromaGlass Home or Pro/.test(String(freeSays)) && freeGo === 0, `docked ${freeDocked}, says "${freeSays}", Go live ${freeGo}`);
   await free.context().close();
 
   // ── Home opens it (the owner, 2026-11-15, PLAN.md 23.21) ─────────
