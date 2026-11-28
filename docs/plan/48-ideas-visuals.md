@@ -237,7 +237,13 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   push. Check: `npm run pace -- --film` with it back in `PACE`, the same bars.
 
 - **48r. Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
-  "what music aspects can we send through cords? ... like melody, timbre?"). A cord today
+  "what music aspects can we send through cords? ... like melody, timbre?"). *Built 2026-11-28
+  (`antigravity/pq-cords`): `lib/harmony.ts` (`HarmonyEar`, `timbreFromHz`, `chordChromaFromDb`,
+  `majorMinorOf`), `HIT_FEATURES` (`timbre`, `harmony`, `majorMinor` in `lib/hitSource.ts`),
+  and Follow/Gate + Gain on level `hits` cords in `lib/sceneMap.ts` and `PatchesSection.tsx`.
+  Open: check owed (sine-to-sawtooth sweep at one pitch lifts `timbre` while `pitch` holds
+  steady; chord change moves `harmony` while a held chord stays near 0, and `majorMinor`
+  separates major from minor triads).* A cord today
   reads the level, the kick, bass, snare and hats, the pitched part (`note`) and the
   sustained part in three registers (`tonalLow`, `tonalMid`, `tonalHigh`), eight EQ bands,
   hits as events, the lead's pitch (`pitch`, the melody's height) and which of the twelve

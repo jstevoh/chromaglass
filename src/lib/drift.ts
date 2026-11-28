@@ -238,7 +238,7 @@ const NOT_THE_LOOK = new Set([
     never a wander of Evolve's; and how the strobe rocks it and how
     strongly its light reads are the performer's look of it (48f-6).
   */
-  'faradayHz', 'faraday', 'faradayRock', 'faradayGain',
+  'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
   /*
     Polarised light (PLAN 31p-1): the sheets are put into the beam and the
     analyser turned by a hand at the projector. Wandering in, the sheets

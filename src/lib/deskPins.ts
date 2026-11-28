@@ -96,6 +96,8 @@ const SECTION_OF: Record<string, string> = {
   plateTiltX: 'tilt',
   faradayHz: 'tilt',
   faraday: 'tilt',
+  faradayHz2: 'tilt',
+  faraday2: 'tilt',
   faradayRock: 'tilt',
   faradayGain: 'tilt',
   plateTiltY: 'tilt',

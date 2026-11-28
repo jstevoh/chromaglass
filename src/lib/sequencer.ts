@@ -154,6 +154,8 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['tankHue', 1],
   ['faradayHz', 1],
   ['faraday', 0.01],
+  ['faradayHz2', 1],
+  ['faraday2', 0.01],
   ['faradayRock', 0.01],
   ['faradayGain', 0.05],
   ['lumia', 0.05],
