@@ -2935,6 +2935,21 @@
       ]
     },
     {
+      "name": "The assistant link needs a Home or Pro key",
+      "shard": "browser2",
+      "run": "npm run assistantlicence",
+      "why": [
+        "PLAN 44l-1 (scripts/assistant-licence.mjs): the link is published as an open package",
+        "(chromaglass-mcp), so the show server alone decides who joins. A raw hello as the",
+        "assistant against the real server launched as the packed app launches it, with keys",
+        "signed by a stand-in pair: no key refused for the licence (and the real MCP server",
+        "says so), Home and Pro admitted, Home with the switch off refused as off, a key",
+        "removed under a linked assistant closes it with the licence as the reason, a",
+        "developer's keyless show admitted as Pro, and the Show menu's writer. Then six",
+        "mutants. No GPU, no build; about twenty seconds."
+      ]
+    },
+    {
       "name": "The owner's YouTube connector",
       "shard": "browser2",
       "run": "npm run youtube",

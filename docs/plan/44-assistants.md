@@ -16,6 +16,17 @@ for control over the internet (44h, the next piece). The public pieces of the fi
 design (44a's page and `llms.txt`, 44e's menu and guide section, the tier) are parked
 until the owner says otherwise.
 
+**The owner's second answer (2026-11-28): publish the link itself, keep the show for
+buyers.** "Can we package the ChromaGlass Claude control as a separate unit, that can be
+open source, and to plug it into ChromaGlass you need Home or Pro access", shared the way
+reelreader is (its own public repository, npm, a Claude extension and plugin, a card on
+omnibrains.org, never chromaglass.art). Named `chromaglass-mcp` (the owner's pick on a
+card). So the MCP server in `mcp/` becomes an open package (44l-2, 44l-3), and the show
+server decides who may join: a Home or Pro key (44l-1). The rest of the first answer
+stands: nothing on the site, the guide or the press page names it, and the internet relay
+(44h) stays the owner's. The plan: `/mnt/project-files/handoff/claude-control-open-plan-2026-11-28.md`
+in the project's files.
+
 ## What the app already has to build on
 
 - **The show server's remote role.** The phone remote is a `controller` on the show
@@ -216,11 +227,6 @@ through cords and preset patches, and the plate shader is untouched.
     films), so the Shorts check refuses it; reelreader's side is to cut a 9:16 copy of its
     best moment (with a `best.youtube.json` card carrying `short: true`), which is also what
     37c needs. Its own thread, in reelreader's files, after 47p-5.
-  - **44i-2c-2.** **Done 2026-11-28** (a pure move: the server 97,833 bytes before, 85,243
-    after; `mcp/youtube/manifest.js` 8,510 and `release.js` 7,081; `npm run youtube` unchanged).
-    `mcp/youtube-mcp.js` was about 96 KB of the 100 KB ceiling. 44i-2d's analytics
-    cannot land in it: first a pure move (the manifest, or the release plan, into
-    `youtube/`), then 2d beside it.
   - **44i-2c-3.** AVI and other kinds are not read, so a Short in one is refused ("export it
     as MP4"), and its chapters are not held to its length.
   - **44i-2d. Analytics.** **Built 2026-11-28** (`npm run youtube`,
@@ -498,6 +504,26 @@ through cords and preset patches, and the plate shader is untouched.
   finishes (at most `MAC_WAIT_MS`). An SSE answer would carry MCP progress and
   `notifications/cancelled` both ways. Pass: a `relay` line where a cancelled
   `look_at_plate` is not answered.
+- **44l. The assistant link as an open package, joined with Home or Pro.** *(M, asked
+  2026-11-28, above.)*
+- **44l-1a. The switch on the phone and the desk for buyers.** *(S, found building 44l-1;
+  the owner's call.)* 44d-2's line, now for every Home or Pro show and not only the
+  owner's. It would name the assistant on a page chromaglass.art serves, which the owner's
+  rule (2026-11-28, no AI on the site) and `npm run assistant`'s "nothing public names
+  it" both forbid today, so the Mac's Show menu is the only switch until the owner says
+  how it may be named there.
+- **44l-2. The package built from `mcp/`.** *(M, next.)* A pack script beside
+  `scripts/reelreaderpack.mjs` builds the public repository from `mcp/chromaglass-mcp.js`
+  and `mcp/editTools.js` (the room keys and `EDIT_TEXT_MAX` copied in, their only imports
+  from `server/`), MIT, with a protocol number in the hello, notes under the user's own
+  config folder, its own test against a stand-in show, a Claude Desktop extension
+  (`.mcpb`), a Claude Code plugin and `release.yml`. The source stays here, so a new tool
+  is still one PR.
+- **44l-3. The release.** *(S, after 44l-2.)* The public repository, npm 0.1.0, the
+  omnibrains.org card, a Mac app release carrying 44l-1.
+- **44l-4. Control over the internet for buyers.** *(Later; costs a cloud.)* 44h admits
+  the owner's account alone; a buyer's would need the relay to be many tenants.
+
 ## Order
 
 44k's gaps next, 44k-1 to 44k-8 first (the audit done 2026-11-11, the table under 44k); 44h built 2026-11-12, 44h-1 (the owner's setup) next for it; each in its own PR (44i shipped 2026-11-08 beside it, the owner's YouTube connector; 44i-1 waits on the owner's Google setup); then 44c-3; 44d-2 to 44d-4, 44c-2 and 44f-2 to 44f-4 as they

@@ -30,6 +30,7 @@
     "lights": "node scripts/lights.mjs",
     "oscout": "npm run build && node --experimental-strip-types scripts/oscout.mjs",
     "assistant": "node scripts/assistant.mjs",
+    "assistantlicence": "node scripts/assistant-licence.mjs",
     "youtube": "node scripts/youtube.mjs",
     "relay": "node scripts/relay.mjs",
     "rig": "npm run build && node scripts/rig.mjs",
