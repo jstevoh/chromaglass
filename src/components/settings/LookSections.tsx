@@ -2,7 +2,7 @@ import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lu
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
-import { Segmented, LIT } from '../ui';
+import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 
@@ -302,7 +302,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="melodyWalk"
         />
         <Info>
-          Kick Bloom is the dye each kick throws outward from the bass spot. Melody Walk lets each note of a tune go as a drop, low notes on one side of the plate and high ones on the other, so a played line draws itself across it. Beat Squeeze presses a thin sheet on the liquid where the kick lands: a dent as wide as the sheet bends over this liquid, wide on thin oil, a fingertip on syrup. Plate Rock is the slow one: a hand tipping the dish on the one and three, the heavier colour running downhill each way.
+          Kick Bloom is the dye each kick throws outward from the bass spot. Melody Walk lets each note of a tune go as a drop, low notes on one side of the plate and high ones on the other, so a played line draws itself across it. Beat Squeeze presses a thin sheet on the liquid where the kick lands: a dent as wide as the sheet bends over this liquid, wide on thin oil, a fingertip on syrup. Press the Whole Glass makes the kick bear on the cover glass across the dish instead, as a projectionist's hand did: the liquid squeezes out across the picture and draws back on every kick. Plate Rock is the slow one: a hand tipping the dish on the one and three, the heavier colour running downhill each way.
         </Info>
         <Slider
           label="Beat Squeeze"
@@ -312,6 +312,13 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ beatSqueeze: v })}
           settingKey="beatSqueeze"
+        />
+        <Toggle
+          label="Press the Whole Glass"
+          on={!!settings.kickGlass}
+          onChange={(v) => onUpdate({ kickGlass: v })}
+          testId="kick-glass-toggle"
+          title="Each kick presses the whole clock glass down and lets it back up, so the picture breathes on the beat"
         />
         <Slider
           label="Accent the One"
@@ -746,6 +753,26 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             />
             <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
               settingKey="sideLightAngle"
+            />
+          </>
+        )}
+        {/* Dark field and Rheinberg light (PLAN 47b): the lamp moved to a ring
+            outside the lens's pupil, so level liquid goes black and only light
+            the liquid bends reaches the wall; two gels in the ring, and the
+            bend picks which one. The gels while the ring is lit. */}
+        <Slider label="Dark Field" value={settings.darkField ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ darkField: v })}
+          settingKey="darkField"
+        />
+        {(settings.darkField ?? 0) > 0.001 && (
+          <>
+            <Slider label="Ring Colour" value={settings.rheinberg ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ rheinberg: v })}
+              settingKey="rheinberg"
+            />
+            <Slider label="Inner Hue" value={settings.rheinbergInner ?? 330} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergInner: v })}
+              settingKey="rheinbergInner"
+            />
+            <Slider label="Outer Hue" value={settings.rheinbergOuter ?? 205} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergOuter: v })}
+              settingKey="rheinbergOuter"
             />
           </>
         )}

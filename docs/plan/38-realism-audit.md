@@ -113,6 +113,22 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   standing film's FFT (`wgsl/standing.ts`) can apply the kernel. *Measure:* the period
   against N_B at three gaps and three fields, within 15% of the law; stripes, not dots, at
   the fill where the theory says stripes.
+  - **38d-1b. Thin, branched fingers** (M, open). The photos' long, wavy, branched black
+    fingers are the labyrinthine instability far above onset (high N) over a pool much
+    wider than the period; our pours are small drops or a ring, which give beads and worms.
+    Pour bigger pools, let their edges finger, less ferrofluid per area for thin black;
+    38d-3 if the screened kernel will not branch. Bar: `photism-morphogen`.
+  - **38d-2. One period at each point, from the field there** (M). 38d-1 reads one period
+    for the plate from the coil; the hand's magnet and a phone's fingers still draw finer
+    only through their stronger push, and the gap's dome (38r-5) does not reach it. The
+    Ohta–Kawasaki solve takes one m² and one α; a per-cell k* means α and m² as fields
+    (`labyrinth.ts`, screenJacobi and phaseMu read them from a texture).
+  - **38d-3. The dipoles' own kernel, not a screened stand-in** (M-L). The repulsion is still
+    α/(k² + m²), set so its fastest wavelength is 38d-1's period; the real one is
+    (μ0M²/2)·h·(1 − f(kh)) on the layer's Fourier modes, through the standing film's FFT.
+    With it the model's surface stiffness has to be σ in real units too, which is also what
+    the look's magnet against the coil needs (38d-1's first cut, at the wide period, saw the
+    grid-unit capillarity let an 18 mT magnet gather the maze into one blob in 40 s).
 
 - **38e. Oil's surface tension in newtons a metre, and no cap at the moment it matters**
   (S, nil; Medium-High: every oil look's rounding and break-up). Sharpens **18c-4** and
@@ -128,6 +144,19 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   h²σ/(12μR) for two oils.
   38v (2026-11-21): the ferrofluid's own rounding runs by steps, with no seconds and no grid
   size in its Cahn–Hilliard mobility (`fluid.ts:1393-1401`): 9ae.
+  - **38e-3** A lava lamp's wax at a measured σ of its own (paraffin against water, about
+    0.04–0.05 N/m, against the 0.0239 the lamp was tuned at), after 19ak-25b says why the
+    no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
+    meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
+    `oilSigma`).
+  - **38e-2b. The force at the pressure solve's faces (balanced-force CSF, Francois 2006),
+    then no cap at all.** σκ∇c̃ is laid at cells and the thin gap's solve takes its gradient
+    part back only up to the faces' interpolation, so a round drop's edge keeps a spurious
+    current that grows with σ: what makes OIL_WIDE_CELLS a shortcut, what widens an
+    uncapped edge, and likely 47z-2b. Laid at the faces with the same face weights as the
+    pressure's gradient, a round drop's force is exactly a gradient and moves nothing. Then
+    OIL_WIDE_CELLS goes (it binds again on finer grids than 512²: on 1024² under about twenty
+    cells), and `droplaw`'s bar can tighten to 30%.
 
 - **38f. The lamp's heat lifts the liquid as a force, and cools by the plate's own losses**
   (S for the force, M for the cooling; Medium: plumes on the upright looks and Lava).
@@ -148,6 +177,18 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   - ~~**The heat is not carried on a thin gap.**~~ **Shipped** (38f-1, 2026-11-11): the heat
     rides the liquid as the colour does, h·T beside h through the thin solve's faces
     (`carryHeat`, heatPack in `wgsl/fluid/dye.ts`). Story in `docs/plan-shipped.md` §38f-1.
+  - **38f-2. The cooling in watts and seconds, redone on today's plate** (M, lab; Medium).
+    The October build of 38f and 38t (#614) was read against main on 2026-11-27 and not
+    landed: its carry is 38f-1's by another road, its lift went through the open rim, which
+    18a-17 showed empties the dish (main lifts by the sealed bottle's closed circulation,
+    `sealWeight`, 27f-9), and its Updraft was the through-flow 18a-16 took out. What is still
+    wanted is the cooling: C dΔT/dt = I·a − 2h_air·ΔT − 2εσ(T⁴ − T₀⁴), C = ρc_w·h + 2ρc_g·t
+    (water 4.18e6 J/m³K, glass 2500 × 840 at 2 mm, lamp 1000 W/m², ε 0.9), so Heat Decay
+    reads h_air (7200·(−ln v) a face) and the lamp warms at I/C, about 0.06 K/s at the 2 mm
+    gap against today's `LAMP_HEATING` 0.24. It moves every heated look (14 presets at Heat
+    Decay 0.99) and Lava Lamp's wax needs its lamp (27f-9h), so it is measured first:
+    `heat`, `lavacycle`, `lavaround`, `dispersion`, `draught`, and a `plume` rewritten
+    against heatPack and sealWeight. The branch of #614 keeps the old code to read. none.
 - **38g-2. Facets and Plateau borders drawn** (M, GPU; Medium-High for the straw's rafts).
   The air field still draws every pocket as a disc (`gpu/wgsl/air.ts`), so two big ones
   pressed together overlap rather than meet in a wall, and a stretched one is drawn round
@@ -185,6 +226,15 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     tint is a level or two a channel and falls under the two levels that count a pixel. Count
     the middle by the bubble's footprint instead and hold the projector's tint to the same
     thickness swing. *Measure:* the projector's swing in filmlook's thickest-film renders.
+  - **38h-12. The bubbles' walls reflect display values, found doing 29a-13** (S, nil).
+    The closeup's ferrofluid now works its reflection in light and encodes it as a camera
+    records it (29a-13): multiplied straight into the display's values, 2% of a white came
+    out 5 of 255 rather than about 39. `closeupDepth.ts` multiplies the plate's colour by
+    Fresnel's reflectance the same way (the wall's bounce, `camBounce`, the second wall's
+    loss), with the softbox's gain (80 times the pad) tuned by eye on top of it. Take the
+    same step there, then set the softbox's gain again against the photos, since the eye's
+    tuning absorbed part of the curve. *Measure:* `npm run closeupdepth`'s wall lines before
+    and after, and a bubble's dark band against encode(R x the liquid behind it).
   - **38h-8. The rest of the closeup's depth, found doing 38h-7** (M, nil). The owner's
     photos (drops/references) have two more cues the bubbles now show and the rest of the
     closeup does not. *The beads:* an oil drop in water is traced the same way (Snell into
@@ -227,16 +277,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     = 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
     look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
     RS-27.)
-  - **38h-14. The projector's bubble film still reflects at Film Physics 0** (S, nil; a
-    look change on the looks that set Iridescence over 0.25). Found writing 38h-6's
-    check: the plate's own bubbles at Iridescence 1 against 0 read 51 levels brighter at
-    Film Physics 0 (`cp * (0.45 + 1.25 * filmC)` above Iridescence 0.25, plate.ts's bubble
-    block), 0 at Film Physics 1. A pocket between the glasses throws only the light
-    through its film, so at Film Physics 0 the rainbow wants a transmitted form too (the
-    pale complement, 1 − k·R, never over 1), or Film Physics 0 is kept as the deliberate
-    look it was written as and named so. Owner's call on the looks. *Measure:* `npm run
-    nolight` line 15 prints the projector's number beside the camera's; ask it under
-    line 15's bar when this ships.
   - **38h-16. The plate still reads the grid's hole round a bubble** (S–M, nil). Found doing
     38h-15. The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
@@ -308,23 +348,9 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 - **38k. The spikes' onset and the magnets' field, in tesla.** ~~Fields add, the onset
   worked out~~ **shipped** (#630): several magnets add as vectors, and the liquid's onset,
   Cowley and Rosensweig's field for EFH1 under water through the layer's inner field, is
-  4.0 mT (`SPIKE_ONSET_REAL`, a share of 0.033), held to an independent solution by
-  `npm run disc` 13/13. The plate still runs on the lab's 0.18 (22 mT): **38k-7**. Story
+  4.0 mT (`SPIKE_ONSET` since 38k-7, a share of 0.033), held to an independent solution by
+  `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped, #662). Story
   in `docs/plan-shipped.md` §38k.
-  - **38k-7. The plate on the real onset** (S once 9t-2 is in; High: Magnet Garden, Ferro
-    Paint, the set-down magnet). *Shortcut today:* `SPIKE_ONSET` is the lab's 0.18, 5.5×
-    the liquid's, so the looks' own magnets and the hand's set-down one gather a flat
-    pool where a real one raises domes (9u). *Blocked on* **9t-2**: past the onset the
-    standing film takes the pool and has no Kelvin pull, so #625's try at the real onset
-    left a dragged drop 7.4 R behind and turned `ferrodrag`, `ferrodye`, `ferropour` and
-    `startup` red on the Mac (story §38k). *Build, after 9t-2:* `SPIKE_ONSET =
-    SPIKE_ONSET_REAL`, `SPIKE_FULL` at the old 0.35 / 0.18 of it; the opening builds the
-    film's pipelines when a look's own magnet is past the onset (`Opening.film`, so
-    `startup` does not wait on them mid-show); `disc`'s "every look's own magnet raises
-    none" turned to "is past it"; `spikes`, `fingers` and `standing` re-aimed to shares of
-    the onset (38k-5). #625's branch (`claude/project-thread-2kj23l`, 4e8bbc9) has all of
-    it written. *Measure:* those checks on the Mac, and the owner's eyes on Magnet Garden,
-    Ferro Paint and a dragged-and-dropped Magnet, filmed before and after.
   - **38k-1. A Magnetite dial** (S–M; Medium, the owner's call). The ferrofluid's loading
     φ sets Ms and χ together (both in proportion to φ; EFH1 is about 8%), so one dial
     from very dilute (no field raises domes: Ms under Mc) to very loaded (past real, 20%
@@ -419,7 +445,9 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   nucleates where the film is thinnest, then opens at Culick's speed, which *is* right for
   a free film). Number them in §32 when its next thread opens.
 
-- **38p. Light summed where it is light** (M, re-baseline; Medium on two projectors, beams
+- ~~**38p. Light summed where it is light**~~ (shipped 2026-11-27 with **18k-linear** and
+  **16c-linear**, `npm run linearlight`; the leftovers are **38p-1** and **38p-2** below).
+  (M, re-baseline; Medium on two projectors, beams
   and the lumia). Names the sites for **18k-linear** and **16c-linear**: the canvas is
   `bgra8unorm`, not `-srgb` (`src/gpu/stage.ts:43`), so the six-band sums
   (`plate.ts:150-153`), the two projectors' add (`:3298`), screen-over (`:2141-2143`), the beams
@@ -429,6 +457,39 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   38v (2026-11-21): two sites where it shows: `plate.ts:2755` adds the linear studio light to
   the encoded `edgeLit`, and the drop's total-reflection switch (`ferroDrop.ts:363-374`):
   29a-6.
+  Shipped 2026-11-27: `wgsl/plateLight.ts` (lightOf, displayOf, mixLight exact at both ends,
+  addLight, and the six bands of Spectral Mix summed on light). Lamp Ground's fades
+  (onGround, groundOf, chemOnGround, the closeup's liquidPart), the mixer's faders
+  (mixLevelled), the LED ring and lumia as beams (screenOver) and the lumia in the lamp, the camera's depth of
+  field and bloom (its knee 0.55 of display values, 0.268 of light) take them. A mixer level
+  is a dimmer: its share of the light is the level to the 2.2 (`levelShare`), so half a
+  fader looks half and a fader at next to nothing lays next to nothing (`npm run mixer`). The two projectors' add had
+  shipped with 51a (#1012, `wallAdd`). `npm run linearlight` 6/6 (halfway 0.730 where
+  display values read 0.5; two half lights 0.685 where they read white); `npm run lamp`
+  line 6 asks for half of each light. Saved looks are at Lamp Ground 0 or 1 and every row
+  at level 1, so the fades move none of them; what moved is the PR's table.
+  - **38p-1. The projector pass's beams add as light** (S–M; Low: only the stage's beam
+    mode). `wgsl/output.ts` lays each surface and beam by the GPU's blend
+    (`gpu/output.ts`, one / one-minus-src-alpha) into the encoded canvas, so two beams on one
+    wall add display values. The fix is an `-srgb` view of the canvas texture for that pass
+    (configure `viewFormats`), the shader decoding what it samples with the piecewise curve,
+    so a lone surface round-trips to the bit. Check: two half-white beams overlapping read
+    0.685 of display, one beam unchanged.
+  - **38p-2. What is still summed in display values on purpose** (S each; Low). Highlights
+    drawn at a size in display values: the ferro glint and the domes' rays (the `pc +=`
+    lines in `plate.ts`'s phase branch), the photo style's speculars, the thin film's sheen
+    (`plateThinFilm.ts`, 0.08), a bead's glow (`glowC`), the bubbles' six-sample rim
+    average, the film projector's row (`plateFilm.ts`), and the closeup ferro drop's
+    reflection (Fresnel's F scaling display values, and the studio light added to `edgeLit`,
+    38v's site): taken to light it moved the drop's brightest 60 pixels off the key's side
+    (`npm run ferrodrop`, -0.07, -0.93 radii), so it goes with 29a-6's switch and that
+    look's pictures. Each is a highlight whose strength
+    was set by eye on display values, so moving it re-tunes every look that has it: do each
+    with that look's pictures. The second plate's blends on the black ground (screen,
+    lighter, multiply, exclusion) and a mixer row's Blend picker (Screen, Add, Multiply,
+    Key) stay display-value operations: they are a named operation, not two lights
+    (taken to light, `npm run mixer` could no longer tell Screen from Add on its plate), and on the lamp ground the second plate is
+    already a filter (a product).
 
 - **38q. The camera's lens, not a grade** (S–M; Medium on the camera looks). Sharpens
   **31a**, **31e**. ACES on an 8-bit scene, bloom thresholded at 0.55 in encoded values, a
@@ -622,6 +683,10 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   plus a uniform −8dt (`thinGap.ts:348-353`, `forces.ts:224-228`). A draught has no free
   surface to shear between two glasses; a fan acts on an open dish's surface or by cooling
   the glass (38f). Either an open-dish surface shear or a cooling, not a noise.
+  *Read again 2026-11-27 (#614):* the air's Blasius stress τ(x) ∝ x^-½ laid whole into the
+  open-rim solve is the through-flow 18a-16 removed (Air 0.35 left 0% of the dye). Only its
+  closed part may drive the liquid: most of the stress is met by the dish's own pressure
+  and an edge curl is left. That is a design to work out on the lab, with `draught`.
 
 Also found, left with their owners: the ferrofluid's dye is moved by two exchanges that
 tell it where the black went (`phaseDisplace`, `wgsl/fluid/phase.ts:330-370`) rather than

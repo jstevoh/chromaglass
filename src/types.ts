@@ -93,6 +93,14 @@ export interface LiquidBehaviour {
   density?: number;
   /** Surface tension against air, mN/m (water 72.8). */
   tension?: number;
+  /**
+   * For a liquid that will not mix with water, the tension of its interface
+   * with water, mN/m: what rounds an oil drop between the glasses, and the
+   * one of these the oil's capillary force reads (PLAN 38e; lib/liquidProps.ts
+   * interfacialTension, which falls back to Antonow's rule on `tension` for
+   * a bottle without it).
+   */
+  interfacial?: number;
   /** Refractive index (water 1.333). */
   index?: number;
   /**
@@ -1002,6 +1010,15 @@ export interface VisualizerSettings {
   hueJourney: number;         // minutes per step of a slow walk through the preset's dyes (0 = the old random rotation); a set drifts hue over minutes
   beatSqueeze: number;        // the rhythm sheet: each kick presses a dent as wide as the sheet bends over the liquid (lib/squish.ts kickPress)
   /**
+   * Press the Whole Glass (PLAN 38w-28): Beat Squeeze's kick bears on the
+   * clock glass across the dish, one rigid piece down and back up
+   * (lib/glassPress.ts), as a 1960s projectionist's hand did, rather than a
+   * fingertip on the rhythm sheet. The whole picture breathes on the kick.
+   * Off by default: every look keeps the sheet but Lava Pop (and Bass Drop,
+   * whose Frame Sway already presses the glass).
+   */
+  kickGlass?: boolean;
+  /**
    * Kick Bloom: how far each kick throws a ring of dye outward from the bass
    * spot, and the little push on each droplet. 1 is the ring every look has
    * always had; 0 is none. It is the kick's visible outward pulse, apart from
@@ -1078,6 +1095,10 @@ export interface VisualizerSettings {
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
+  darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
+  rheinbergInner: number;     // the ring's inner gel as a hue, degrees: the colour a gentle bend turns in (330 pink)
+  rheinbergOuter: number;     // the ring's outer gel as a hue, degrees: the colour only a steep bend reaches (205 blue)
   polariser: number;          // polarising sheets under the plate and at the projector's head, 0 (out) to 1 (in): the stretched liquid shows Michel-Levy colours (PLAN 31p-1)
   analyserAngle: number;      // the analyser's turn against the polariser, degrees: 90 crossed (dark field), 0 parallel (white field, complementary colours)
   quarterWave: number;        // quarter-wave plates with the sheets, 0 (plane: dark pinwheel arms where the stretch lines up with a sheet) to 1 (circular: colour bands only)
@@ -1370,6 +1391,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerScaleVariety: 0.5,
   hueJourney: 3,
   beatSqueeze: 0.0,
+  kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
   kickBloom: 1,               // the ring each kick has always thrown
   melodyWalk: 0,              // off: no note lays a drop, as every look had it
   beatAccent: 0,            // off: every kick pressed alike, as every look had it
@@ -1407,6 +1429,10 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   sideLight: 0,
   sideLightHue: 30,
   sideLightAngle: 160,
+  darkField: 0,
+  rheinberg: 0,
+  rheinbergInner: 330,
+  rheinbergOuter: 205,
   polariser: 0,             // no sheets in the beam: every look as it was, to the bit (the shader's branch)
   analyserAngle: 90,        // crossed, the classic: dark until the liquid moves
   quarterWave: 1,           // circular: the bands with no black lines through them (the owner dislikes thick black outlines)

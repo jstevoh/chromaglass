@@ -49,8 +49,9 @@ import type { GpuStepParams } from './solverTypes';
 import { stepDisplacement } from '../lib/detailFlow';
 import { SLOSH_N } from '../lib/slosh';
 import { WebGPUAir } from './air';
-import { FILM_FROM, StandingFilm, type FilmMagnet } from './standing';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, OIL_TENSION, OIL_TENSION_GAP, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { FILM_FROM, StandingFilm, filmBuilds, type FilmMagnet } from './standing';
+import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { FluidCover } from './fluid/cover';
 import { phaseCHPlan, phaseCapillaryPull } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
@@ -279,6 +280,7 @@ export class WebGPUFluid extends FluidCover {
       The mix's carry in substeps waits only where the look opens with the
       mix, as the mix's own carry does, and is built behind otherwise.
     */
+    if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
       for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, true);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
@@ -472,7 +474,7 @@ export class WebGPUFluid extends FluidCover {
       a hand is down.
     */
     const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(CARRY_SUBSTEPS, Math.ceil(handCells / CARRY_COURANT)));
-    // The ferrofluid maze: how strong the field is, and its constants on this grid (MAZE_PERIOD).
+    // The ferrofluid maze: how strong the coil's field is, and its constants on this grid.
     const maze = this.phaseLive ? Math.max(0, Math.min(1, p.ferroLabyrinth ?? 0)) : 0;
     /*
       Whether a magnet is close enough under the glass to stand the
@@ -490,10 +492,8 @@ export class WebGPUFluid extends FluidCover {
       phone's other fingers (at the hand's height and strength, as writeSim
       gives them), once the film's kernels are built. Once on, it stays on
       as the field is turned down until it is under FILM_FROM of the onset,
-      so the film lowers the domes it raised (standing.ts, FILM_FROM). Not
-      started below the onset: a
-      look's own magnet (Magnet Garden's is at 0.14, the onset 0.18) keeps
-      its maze, which the film does not model.
+      so the film lowers the domes it raised (standing.ts). Not
+      started below the onset: Ferro Maze's magnet keeps its maze.
     */
     const onAxis = this.phaseLive && p.magnetStrength > 0.0001 ? fieldOnAxis(p.magnetStrength, p.magnetHeight, p.magnetRadius) : 0;
     if (spikes) this.filmHeld = true;
@@ -508,13 +508,11 @@ export class WebGPUFluid extends FluidCover {
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
     const field = maze > 0.001 ? Math.max(maze, spikeAmt) : 0;
-    // Never under twelve cells a period: the edge is three or four wide, and
-    // on 192² (8.6 cells) the stripes washed out to grey. Maze Detail divides
-    // the period by up to three (MAZE_FINEST), and that floor is why it is
-    // a setting and not a new constant: see MAZE_FINEST. (Finer still under
-    // the hand was tried for thinner fingers: at 384² they came out at the
-    // floor, grey and too thin to draw.)
-    const period = MAZE_PERIOD / Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
+    // The period from the coil's field as the maze feels it, by the Bond number
+    // (mazeBond.ts); Maze Detail divides it by up to three. Never under
+    // twelve cells: on 192² (8.6 cells) the stripes washed out to grey.
+    this.mazeMean = maze > 0.001 ? mazeFelt(this.mazeMean, maze, p.magnetSeconds ?? 1 / 60) : 0;
+    const period = (maze > 0.001 ? mazePeriodOf(this.mazeMean) : MAZE_PERIOD) / Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
     const kk = (2 * Math.PI / Math.max(period * N, 12)) ** 2;
     const m2f = 0.16 + (HAND_SCREEN - 0.16) * spikeAmt;
     const mazeK = { m2: m2f * kk, alpha: ((1 + m2f) * kk) ** 2 };
@@ -741,8 +739,9 @@ export class WebGPUFluid extends FluidCover {
     const perSecond = (p.magnetSeconds ?? 1 / 60) / Math.max(disp, 1e-7);
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
-    const pull = oil * (thin ? OIL_TENSION_GAP * this.coverH2 * (sealed ? SEALED_TENSION : 1) : OIL_TENSION) * perSecond * N * N;
-    const cells = (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
+    const pull = oil * oilTensionOf(this.oilSigma, thin) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
+    // The cap, negative on the open thin gap, where a wide body's is OIL_WIDE_CELLS (it says why) and a thread's still this.
+    const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
     const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
     stage('phase capillary', (pass) => {
       const smooth = this.scratch();
@@ -786,7 +785,7 @@ export class WebGPUFluid extends FluidCover {
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0));
       if (hold > 0.001 && oil > 0.001) {
         this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth],
-          this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));
+          this.arg('mix film', [pull * FILM_PUSH * hold, cells, cells < 0 ? pull * hold : 0, 0]));
         this.vel.swap();
       }
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
@@ -799,7 +798,7 @@ export class WebGPUFluid extends FluidCover {
       before the forces, and their share is zero.
     */
     const mixOn = !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001);
-    const rockOn = thin && Math.hypot(p.rockX, p.rockY) > 1e-5;
+    const rockOn = thin && Math.hypot(p.rockX, p.rockY, p.cometX || 0, p.cometY || 0) > 1e-5;
     const rockGain = p.rockGain ?? 1;
     const thinBody = thin && (dripOf(p) > 0.01 || p.air > 0.1 || !!breath || rockOn);
     if (thinBody) {
@@ -825,13 +824,12 @@ export class WebGPUFluid extends FluidCover {
       */
       const lifting = rockOn && !!mix && this.mixLive && oil > 0.001;
       /*
-        With no oil the colour's own weight (Plate Rock's, and Rain Drip's on
-        a standing plate) goes through the same closed circulation (PLAN
-        18a-17; hsBody says why): laid straight into the gap's solve, whose
-        rim is open, the heavy colour left over the downhill rim, Rain Drip
-        0.5 keeping 1.8% of its dish (\`npm run draught\`). Rain Drip's pull is
-        down S.up, and hsBody adds it to the tilt's as one in-plane weight
-        (A.b.w 2). With oil, Rain Drip stays laid directly (27f-6).
+        With no oil the colour's own weight (Plate Rock's, the comet's,
+        Rain Drip's on a standing plate) goes through the same closed
+        circulation (18a-17, 18a-25; hsBody says why): laid into the
+        open-rim solve, the heavy colour left over the downhill rim
+        (\`npm run draught\`). hsBody adds Rain Drip's pull, down S.up, to
+        the tilt's as one weight (A.b.w 2). With oil it is laid directly.
       */
       const closing = thin && !(!!mix && this.mixLive && oil > 0.001) && (rockOn || (dripWeightOf(p) > 0 && upright > 0.001));
       const mixTex = lifting ? mix!.read : this.blank('rgba');
@@ -927,14 +925,16 @@ export class WebGPUFluid extends FluidCover {
     */
     if (thin) {
       /*
-        The lasting current before forcesB: on the old plate the current is laid
-        over the flow after both projections; here it goes into the same
-        velocity the solve makes conserve liquid with everything else.
+        No current of its own (PLAN 18a-4): forcesB takes what drives it at
+        this solver's cells, into the same velocity the solve makes conserve
+        liquid with everything else (CURRENT_DRIVE_WGSL, wgsl/fluid/forces.ts).
+        On the old plate the current is still laid over the flow after both
+        projections, from its own field on the M grid. A.a.x 2 is the boil.
       */
-      stage('current', (pass) => this.stepCurrent(pass));
       stage('forces', (pass) => {
-        this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)], this.arg('current grid thin', [1, this.M, 0, swirlScale]));
+        this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)], this.arg('current grid thin', [this.boilLive ? 2 : 1, this.M, 0, swirlScale]));
         this.vel.swap();
+        this.stirClosed(pass, p);
       });
       stage('thin gap', (pass) => {
         this.thinProject(pass, p, disp, hands);
@@ -1716,6 +1716,7 @@ export class WebGPUFluid extends FluidCover {
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));
         this.hsReady = true;
         for (const [key, code] of WebGPUFluid.driftBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
+        await this.buildStir();
       })();
     }
     return this.hsBuilding;
