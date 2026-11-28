@@ -259,12 +259,42 @@ through cords and preset patches, and the plate shader is untouched.
     the server imports them back): `youtube-mcp.js` 93,882 -> 76,150 bytes, `tools.js` 18,934.
     The tool list, not the upload jobs, because it is the one part that describes rather than
     does, so nothing had to be bound at start, and Vimeo's tools join a list that has room.
-  - **44i-2g.** Vimeo: upload (tus, resumable), edit, privacy, showcases, on a personal
-    access token (no app review).
+  - **44i-2g. Built 2026-11-28** (`npm run youtube`, its (q) lines in `scripts/youtubeVimeo.mjs`).
+    Seven tools in `mcp/youtube/vimeo.js`: `vimeo_account` (plan, space left in GB, the token's
+    missing scopes), `vimeo_upload` (tus 1.0.0 to the link `POST /me/videos` hands back, ONLY ME,
+    `privacy.view: nobody`, unless asked: a free account's default is public; resumes from
+    Vimeo's own count after a drop and after the server is killed, one video, the same bytes;
+    no token to the upload host; an upload link not on the API's scheme or origin refused;
+    a forgotten upload said in words; `showcase_id` puts it in a showcase), `vimeo_status`
+    (upload and transcode, `plays` once transcoded; or this computer's jobs), `vimeo_update`
+    (only the fields named), `vimeo_showcases`, `vimeo_create_showcase` (only-me,
+    `embed_only`, unless asked), `vimeo_add_to_showcase`. The token is a personal access token
+    read from standard input alone (`pbpaste | node mcp/youtube-mcp.js vimeo-login`, checked by
+    `GET /oauth/verify` and `GET /me` before it is kept, 0600, never printed); `vimeo-logout`
+    revokes it; `setup` has a Vimeo line. Every endpoint as Vimeo's OpenAPI file
+    (github.com/vimeo/openapi, API 3.4) and its Node SDK say, read 2026-11-28: the developer
+    pages are script-drawn and a fetch of them is empty. 30 lines, 25 mutants, each caught.
+  - **44i-2g-1.** The first real upload. Waits on Vimeo granting the `sendreel` app upload
+    access (requested 2026-11-28 11:23 AM PT, up to five business days, so about 2026-12-05).
+    Then, on the Mac: make the token on the app's page with public, private, upload, edit and
+    create ticked, press Vimeo's copy button, `pbpaste | node mcp/youtube-mcp.js vimeo-login`,
+    `pbcopy < /dev/null`; make the ChromaGlass showcase (`vimeo_create_showcase`) and upload one
+    short film only-me, then read it back with `vimeo_status`. Anything the real API answers
+    differently from the stand-in goes into `scripts/youtubeVimeo.mjs` first.
+  - **44i-2g-2.** Replacing a film on Vimeo keeps its link and plays: `POST /videos/{id}/versions`
+    with `upload.approach: tus` (the SDK's `replace`). Not built; YouTube's `replace_video` has
+    no Vimeo twin yet.
+  - **44i-2g-3.** Sidecar cards and queued uploads for Vimeo (`<file>.vimeo.json`, a Vimeo job
+    in the hourly drain): not built. Vimeo has no daily upload count to wait out, so only if the
+    owner wants Vimeo uploads timed.
   - **44i-2h.** TikTok drafts: the Content Posting API's upload mode, which lands a clip
     in the TikTok inbox to finish on the phone (public posting waits on TikTok's audit
     of an app; each user makes their own developer app once).
   - **44i-2f.** The release: `jstevoh/sendreel`, npm, the Desktop extension, the page.
+    The owner's direction (2026-11-28 11:19 AM PT): release it the way reelreader was released,
+    to GitHub, to Claude (a plugin and MCP server), Codex, Antigravity and the other ecosystems
+    where it is useful, and then move sendreel into a project of its own, as reelreader moved:
+    its repository becomes the source of truth and ChromaGlass consumes the published package.
 - **44i-3. The channel from claude.ai on the web and the phone.** A local server is
   reachable only from the Mac's own assistant apps. Once 44h's Worker exists, the
   same tools can ride it (the Mac's server doing the upload, since the films are on
