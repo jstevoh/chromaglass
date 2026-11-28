@@ -246,7 +246,8 @@ export class FluidCover extends FluidReads {
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const sigma = carrierTension(nu);
     const cosTheta = Math.cos(CONTACT_ANGLE);
-    const paToSol = seconds * seconds / (LIQUID_DENSITY * Math.max(disp, 1e-9) * PLATE_METRES * PLATE_METRES);
+    const invDisp = 1 / Math.max(disp, 1e-9);
+    const paToSol = seconds * seconds * invDisp / (LIQUID_DENSITY * PLATE_METRES * PLATE_METRES);
     const hM = Math.max(this.coverMetres, 0.004 * GAP_METRES);
     const roughPa = (2 * sigma * cosTheta) / hM;
     this.hsRun(pass, 'wetPrep', `wetPrep:${this.wet.read.label}:${this.wetSoft.label}:${this.squeeze.read.label}:${this.vel.read.label}:${this.vel.write.label}`,
@@ -262,7 +263,7 @@ export class FluidCover extends FluidReads {
     const rimAir = this.rimIsAir ? 1 : 0;
     this.hsRun(pass, 'wetCourant', `wetCourant:${this.velForced.label}:${this.squeeze.read.label}:${wJump.label}`,
       this.arg('wet courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
-      [this.velForced, this.hsP!, this.wetMost!, this.squeeze.read, this.hsMob!, wJump]);
+      [this.velForced, this.hsFlow!, this.wetMost!, this.squeeze.read, this.hsMob!, wJump]);
     this.hsRun(pass, 'wetPlan', 'wetPlan',
       this.arg('wet plan', [CARRY_COURANT, WET_SUBSTEPS, Math.ceil(this.N / 8), WET_PAIRS, this.rimBeadShare > 0 ? 15 : 1]),
       [this.wetMost!, this.wetInd!, this.wetSub!], 1);
@@ -273,7 +274,7 @@ export class FluidCover extends FluidReads {
         at = this.groupAt(this.groupAt(at, this.velForced), wJump);
         let g = at.group;
         if (!g) {
-          g = bindGroup(this.device, pipe, [this.sim, a, src, this.velForced, dst, this.hsP!, this.squeeze.read, this.wetGapSeen!, this.hsMob!, wJump, this.wetSub!]);
+          g = bindGroup(this.device, pipe, [this.sim, a, src, this.velForced, dst, this.hsFlow!, this.squeeze.read, this.wetGapSeen!, this.hsMob!, wJump, this.wetSub!]);
           at.group = g;
         }
         return g;

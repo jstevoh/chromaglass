@@ -104,10 +104,13 @@ fn wsAt(p: vec2i, n: i32) -> f32 {
   }
   return textureLoad(wetSoft, p, 0).r;
 }
-// Outward unit normal n̂ = -∇w / |∇w| pointing from liquid into air.
+// Isotropic 8-neighbour Sobel outward unit normal n̂ = -∇w / |∇w| pointing from liquid into air.
 fn outNrm(p: vec2i, n: i32) -> vec2f {
-  let g = 0.5 * vec2f(wsAt(p + vec2i(1, 0), n) - wsAt(p - vec2i(1, 0), n),
-                      wsAt(p + vec2i(0, 1), n) - wsAt(p - vec2i(0, 1), n));
+  let gx = (wsAt(p + vec2i(1, 1), n) + 2.0 * wsAt(p + vec2i(1, 0), n) + wsAt(p + vec2i(1, -1), n)
+          - wsAt(p + vec2i(-1, 1), n) - 2.0 * wsAt(p + vec2i(-1, 0), n) - wsAt(p + vec2i(-1, -1), n)) * 0.125;
+  let gy = (wsAt(p + vec2i(1, 1), n) + 2.0 * wsAt(p + vec2i(0, 1), n) + wsAt(p + vec2i(-1, 1), n)
+          - wsAt(p + vec2i(1, -1), n) - 2.0 * wsAt(p + vec2i(0, -1), n) - wsAt(p + vec2i(-1, -1), n)) * 0.125;
+  let g = vec2f(gx, gy);
   return -g / sqrt(dot(g, g) + 0.0004);
 }
 // Deterministic per-cell white noise in [-0.5, 0.5) with no spatial wavelength.
@@ -147,8 +150,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     return;
   }
   if (m0 != 0.0) { mob[idx] = abs(m0); }
-  let kappaCell = 0.5 * ((outNrm(q + vec2i(1, 0), n).x - outNrm(q - vec2i(1, 0), n).x)
-                       + (outNrm(q + vec2i(0, 1), n).y - outNrm(q - vec2i(0, 1), n).y));
+  let kappaCell = (
+    outNrm(q + vec2i(1, 1), n).x + 2.0 * outNrm(q + vec2i(1, 0), n).x + outNrm(q + vec2i(1, -1), n).x
+  - outNrm(q + vec2i(-1, 1), n).x - 2.0 * outNrm(q + vec2i(-1, 0), n).x - outNrm(q + vec2i(-1, -1), n).x
+  + outNrm(q + vec2i(1, 1), n).y + 2.0 * outNrm(q + vec2i(0, 1), n).y + outNrm(q + vec2i(-1, 1), n).y
+  - outNrm(q + vec2i(1, -1), n).y - 2.0 * outNrm(q + vec2i(0, -1), n).y - outNrm(q + vec2i(-1, -1), n).y
+  ) * 0.125;
   let kappaPhys = kappaCell * S.n / ${PLATE_METRES};
   let hM = max(textureLoad(sq, q, 0).r, 0.004) * ${DISH_GAP_FIELD_METRES};
   let pGammaPa = -2.0 * A.a.x * A.a.y / hM + A.a.x * kappaPhys;
@@ -163,63 +170,42 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /** Peak Courant number across interior & rim air-liquid faces for wet advection substeps. */
   wetCourant: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read> pr: array<f32>;
+@group(0) @binding(3) var<storage, read> flow: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> most: array<atomic<u32>>;
 @group(0) @binding(5) var sq: texture_2d<f32>;
 @group(0) @binding(6) var<storage, read> mob: array<f32>;
 @group(0) @binding(7) var<storage, read> wetJump: array<f32>;
 fn tfIn(q: vec2i, n: i32) -> bool { return q.x >= 0 && q.y >= 0 && q.x < n && q.y < n; }
-fn tfP(q: vec2i, n: i32) -> f32 {
-  if (mob[q.x + q.y * n] < 0.0) { return 0.0; }
-  let half = n / 2;
-  return pr[((q.x + q.y) & 1) * n * half + q.y * half + (q.x >> 1)];
+fn tfFlow(q: vec2i, ax: i32, n: i32) -> f32 {
+  if (!tfIn(q, n)) { return 0.0; }
+  let f = flow[q.x + q.y * n];
+  return select(f.y, f.x, ax == 0);
 }
-fn tfFace(q: vec2i, e: vec2i, n: i32) -> f32 {
-  let b = q + e;
-  let qIn = tfIn(q, n);
-  let bIn = tfIn(b, n);
-  if (!qIn && !bIn) { return 0.0; }
-  if (!qIn || !bIn) {
-    if (arrayLength(&wetJump) < u32(n * n)) { return 0.0; }
-    let inC = select(b, q, qIn);
-    let mIn = mob[inC.x + inC.y * n];
-    if (mIn < 0.0) { return 0.0; }
-    let f = 2.0 * mIn * (55.0 * mIn) / max(56.0 * mIn, 1e-20);
-    let signOut = select(-1.0, 1.0, qIn);
-    return f * signOut * (wetJump[inC.x + inC.y * n] - tfP(inC, n));
-  }
-  let ma = mob[q.x + q.y * n];
-  let mb = mob[b.x + b.y * n];
-  let m = 2.0 * abs(ma) * abs(mb) / max(abs(ma) + abs(mb), 1e-20);
-  var jump = 0.0;
-  if (arrayLength(&wetJump) >= u32(n * n) && (ma < 0.0) != (mb < 0.0)) {
-    jump = select(-1.0, 1.0, ma >= 0.0) * (wetJump[q.x + q.y * n] + wetJump[b.x + b.y * n]);
-  }
-  return m * (tfP(b, n) - tfP(q, n) + jump);
+fn tfCell(q: vec2i, ax: i32, n: i32) -> f32 {
+  let back = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
+  return quantizeToF16(0.5 * (tfFlow(q, ax, n) + tfFlow(q - back, ax, n)));
 }
 fn tfGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.b.w; }
 fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {
   let b = a + e;
-  let aIn = tfIn(a, n);
-  let bIn = tfIn(b, n);
-  if (!aIn && !bIn) { return 0.0; }
-  if (aIn && mob[a.x + a.y * n] == 0.0) { return 0.0; }
-  if (bIn && mob[b.x + b.y * n] == 0.0) { return 0.0; }
-  let ha = tfGap(clamp(a, vec2i(0), vec2i(n - 1)));
-  let hb = tfGap(clamp(b, vec2i(0), vec2i(n - 1)));
-  let ua = select(0.0, dot(textureLoad(vel, a, 0).xy, vec2f(e)) * ha, aIn);
-  let ub = select(0.0, dot(textureLoad(vel, b, 0).xy, vec2f(e)) * hb, bIn);
-  var face = 0.5 * (ua + ub)
-           + 0.25 * f32(n) * (tfFace(a - e, e, n) - 2.0 * tfFace(a, e, n) + tfFace(b, e, n));
-  if (!aIn || !bIn) { face -= 0.25 * f32(n) * tfFace(a, e, n); }
-  return face / (0.5 * (ha + hb));
+  let ma = mob[a.x + a.y * n];
+  let mb = mob[b.x + b.y * n];
+  if (ma == 0.0 || mb == 0.0 || (ma < 0.0 && mb < 0.0)) { return 0.0; }
+  let ax = select(1, 0, e.x != 0);
+  let solve = tfFlow(a, ax, n);
+  let ha = tfGap(a);
+  let hb = tfGap(b);
+  let da = dot(textureLoad(vel, a, 0).xy, vec2f(e)) - tfCell(a, ax, n);
+  let db = dot(textureLoad(vel, b, 0).xy, vec2f(e)) - tfCell(b, ax, n);
+  return solve + (ha * da + hb * db) / (ha + hb);
 }
 var<workgroup> wgMost: atomic<u32>;
 fn onRim(q: vec2i, n: i32) -> bool { return length((vec2f(q) + 0.5) / f32(n) - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)}; }
 fn faceCourant(a: vec2i, e: vec2i, n: i32) -> f32 {
   let b = a + e;
   if (onRim(a, n) && onRim(b, n)) { return 0.0; }
-  return abs(thinFaceVel(a, e, n) * A.b.y * f32(n));
+  let unused = arrayLength(&wetJump);
+  return select(0.0, abs(thinFaceVel(a, e, n) * A.b.y * f32(n)), unused >= 0u);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
   if (li == 0u) { atomicStore(&wgMost, 0u); }
@@ -268,7 +254,7 @@ fn main() {
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<r32float, write>;
-@group(0) @binding(5) var<storage, read> pr: array<f32>;
+@group(0) @binding(5) var<storage, read> flow: array<vec4f>;
 @group(0) @binding(6) var sq: texture_2d<f32>;
 @group(0) @binding(7) var<storage, read> gapSeen: array<f32>;
 @group(0) @binding(8) var<storage, read> mob: array<f32>;
@@ -294,37 +280,16 @@ fn gapAt(p: vec2i, n: i32, t: f32) -> f32 {
   let q = clamp(p, vec2i(0), vec2i(n - 1));
   return mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(sq, q, 0).r, 0.004), t) / A.a.z;
 }
-fn thinPAt(q: vec2i, n: i32) -> f32 {
-  if (mob[q.x + q.y * n] < 0.0) { return 0.0; }
-  let half = n / 2;
-  return pr[((q.x + q.y) & 1) * n * half + q.y * half + (q.x >> 1)];
+fn flowAt(q: vec2i, ax: i32, n: i32) -> f32 {
+  if (!inside(q, n)) { return 0.0; }
+  let f = flow[q.x + q.y * n];
+  return select(f.y, f.x, ax == 0);
 }
-fn thinFace(a: vec2i, e: vec2i, n: i32) -> f32 {
-  let b = a + e;
-  let aIn = inside(a, n);
-  let bIn = inside(b, n);
-  if (!aIn && !bIn) { return 0.0; }
-  if (!aIn || !bIn) {
-    let inC = select(b, a, aIn);
-    let mIn = mob[inC.x + inC.y * n];
-    if (mIn < 0.0) { return 0.0; }
-    let f = 2.0 * mIn * (55.0 * mIn) / max(56.0 * mIn, 1e-20);
-    let signOut = select(-1.0, 1.0, aIn);
-    return f * signOut * (wetJump[inC.x + inC.y * n] - thinPAt(inC, n));
-  }
-  let ma = mob[a.x + a.y * n];
-  let mb = mob[b.x + b.y * n];
-  let m = 2.0 * abs(ma) * abs(mb) / max(abs(ma) + abs(mb), 1e-20);
-  var jump = 0.0;
-  if (arrayLength(&wetJump) >= u32(n * n) && (ma < 0.0) != (mb < 0.0)) {
-    jump = select(-1.0, 1.0, ma >= 0.0) * (wetJump[a.x + a.y * n] + wetJump[b.x + b.y * n]);
-  }
-  return m * (thinPAt(b, n) - thinPAt(a, n) + jump);
+fn cellFromFlow(q: vec2i, ax: i32, n: i32) -> f32 {
+  let back = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
+  return quantizeToF16(0.5 * (flowAt(q, ax, n) + flowAt(q - back, ax, n)));
 }
-fn cellFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
-  if (!inside(a, n)) { return 0.0; }
-  return dot(textureLoad(vel, a, 0).xy, vec2f(e)) * max(textureLoad(sq, a, 0).r, 0.004) / A.a.z;
-}
+fn sqGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.a.z; }
 fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
   let b = a + e;
   let aIn = inside(a, n);
@@ -333,9 +298,25 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
   if ((!aIn || !bIn) && A.a.w <= 0.5) { return 0.0; }
   if (aIn && mob[a.x + a.y * n] == 0.0) { return 0.0; }
   if (bIn && mob[b.x + b.y * n] == 0.0) { return 0.0; }
-  var face = 0.5 * (cellFlux(a, e, n) + cellFlux(b, e, n))
-           + 0.25 * f32(n) * (thinFace(a - e, e, n) - 2.0 * thinFace(a, e, n) + thinFace(b, e, n));
-  if (!aIn || !bIn) { face -= 0.25 * f32(n) * thinFace(a, e, n); }
+  let ax = select(1, 0, e.x != 0);
+  var face = 0.0;
+  if (!aIn && bIn) {
+    let mIn = mob[b.x + b.y * n];
+    if (mIn < 0.0 || arrayLength(&wetJump) < u32(n * n)) { return 0.0; }
+    let gHarm = 2.0 * mIn * (55.0 * mIn) / max(56.0 * mIn, 1e-20);
+    face = -f32(n) * gHarm * (wetJump[b.x + b.y * n] - flow[b.x + b.y * n].z);
+  } else if (aIn && !bIn) {
+    let mIn = mob[a.x + a.y * n];
+    if (mIn < 0.0) { return 0.0; }
+    face = sqGap(a) * flowAt(a, ax, n);
+  } else {
+    let ha = sqGap(a);
+    let hb = sqGap(b);
+    let da = dot(textureLoad(vel, a, 0).xy, vec2f(e)) - cellFromFlow(a, ax, n);
+    let db = dot(textureLoad(vel, b, 0).xy, vec2f(e)) - cellFromFlow(b, ax, n);
+    let v = flowAt(a, ax, n) + (ha * da + hb * db) / (ha + hb);
+    face = 0.5 * (ha + hb) * v;
+  }
   let h = 0.5 * (gapAt(a, n, tH) + gapAt(b, n, tH));
   let c = clamp(face * A.a.y * share * f32(n) / h, -0.45, 0.45);
   var val = 0.0;
