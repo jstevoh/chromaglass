@@ -211,7 +211,7 @@ export const CONTROL_HELP: Record<string, string> = {
   oilThickness: 'How thick the oil is: left, a lamp\'s thin molten wax that sinks freely; right, a thick oil that lags the water.',
   oilWeight: 'How heavy the oil is against the water. Right, it sinks like a lava lamp\'s wax and the lamp lifts it. Needs Gravity.',
   meniscus: "Draws each drop's edge as the curved wall it is between the glasses: foam borders become two glass lenses with a clear core.",
-  satellites: 'Tiny air bubbles caught in the foam: they sit in the borders between cells, ride the flow and each shows as a small lens, a ring of light under Dark Field.',
+  satellites: 'Tiny air bubbles held in the borders between a foam\'s cells, riding the flow, each a small lens: a ring of light under Dark Field.',
   filmHold: 'The water film between two oil drops holds them apart, so they crowd without merging until pressed. Needs Oil Tension.',
   oilTension: 'Surface tension between oil and water, at 1 the poured oil\'s own: oil rounds into drops, threads break into beads, drops merge.',
   clearFilm: 'Lays a clear oil film that tears into lace. Shows bright on Lamp Ground; darkens on black ground unless dyed.',

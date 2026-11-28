@@ -27,7 +27,7 @@
  * Poiseuille's, shearing at 6 ū / H against the glass, and a sphere touching
  * a wall in shear rolls at about 0.48 of the shear times its radius
  * (Goldman, Cox and Brenner 1967, at a gap a hundredth of its radius), so it
- * moves at 2.9 a / H of the liquid's mean: about a third for the
+ * moves at 2.9 a / H of the liquid's mean: about a quarter for the
  * smallest, all of it for the largest (which fill most of the gap). The
  * small ones lag, as microbubbles stuck under a cover glass do.
  *
@@ -52,8 +52,8 @@
  * thick, the air crosses the film to the cell at the lower pressure, which
  * is Ostwald ripening, the way a foam coarsens: over the contact (a share f
  * of the speck's surface) the volume falls at D L (2σ/a p₀) f 4π a² / h, so
- * d(a²)/dt = −2 D L σ f / (p₀ h): the smallest go in a quarter of an hour
- * and the big ones take ten times longer. A speck the cell has swept over
+ * d(a²)/dt = −2 D L σ f / (p₀ h): the smallest go in about eleven minutes
+ * and the big ones twelve times longer. A speck the cell has swept over
  * (the oil past COALESCE at its centre: the film between them broke) is
  * the cell's now.
  *
@@ -72,29 +72,44 @@
  * sees left the lamp at π − 2φ from the axis. Each is judged by the plate's
  * pupil as everything else is: bright field keeps the share of the bulb's
  * disc the aperture still catches at that bend, dark field the share of the
- * ring (plateDarkField.ts's darkLight). Under Dark Field a speck is a dark
- * centre, a bright annulus near half its radius (the inner gel inside the
- * outer), a dark band, and a thin rim lit at full reflectance; in bright
- * field, a bright middle and a black ring, as a microscope shows a bubble.
+ * ring (plateDarkField.ts's darkLight). The ring's inner edge sits only a
+ * tenth of an aperture radius outside the pupil, so every ray bent more than
+ * 0.025 rad catches some of it: under Dark Field a speck is lit nearly to its
+ * middle (only the middle twenty-fifth of its radius stays dark, under a
+ * pixel at these sizes), brightest near half its radius where the bend lands
+ * on the ring's middle (the inner gel inside the outer), dark in a band at
+ * three quarters, where the bend has carried the ray past the ring and
+ * before the critical angle turns it back, and lit again in a thin rim at
+ * full reflectance; in bright field, a bright middle and a black ring, as a
+ * microscope shows a bubble.
  * The rim and the annulus are brighter than the borders' light, and a lens
  * exposed for the dark ground clips them toward white: the films' small
  * white highlights.
  */
 
-/** How many satellites the dial at 1 holds in the whole plate. */
-export const SATELLITE_MAX = 2048;
 /**
- * A speck's radius when it is born, metres: log-uniform between these, 0.5
- * to 1.8 mm across. The owner's film's satellites are two to eight
- * hundredths of a cell across, and Foam Light's cells are about 35 mm; the
- * largest is held to a sphere that still fits the 2 mm gap (a bigger bubble
- * is a pancake, the `bubbles` setting's).
+ * How many satellites the dial at 1 holds in the whole plate. The owner's
+ * film holds about fifteen to a cell (396 a frame over some 25 cells), and
+ * Foam Light lays a few hundred cells in the dish: 4096 at its 0.5. The
+ * first Mac take, at a quarter of that, read 38 a frame against the film's
+ * 396.
  */
-export const SAT_RADIUS = [250e-6, 900e-6] as const;
+export const SATELLITE_MAX = 8192;
+/**
+ * A speck's radius when it is born, metres: log-uniform between these, 0.4
+ * to 1.4 mm across. Most of the owner's film's satellites are 0.25% to 1% of
+ * the frame; the first take, at 0.5 to 1.8 mm, read a third of its specks at
+ * 1% to 2%, too big. The smallest is held where it still outlives a day free
+ * in the water (Epstein–Plesset goes as a³: 150 µm would last 13 hours). The largest is held to a sphere that still fits the
+ * 2 mm gap (a bigger bubble is a pancake, the `bubbles` setting's).
+ */
+export const SAT_RADIUS = [200e-6, 700e-6] as const;
 /** Under this radius, metres, a speck has dissolved. */
 export const SAT_GONE = 20e-6;
 /** Oil past this share at a speck's centre: the film between it and the cell broke, and the cell took it. */
 export const COALESCE = 0.85;
+/** The dish's rim, plate uv from its centre (the solver's OPEN_RIM): specks are born inside it and held at it. */
+export const DISH_RIM = 0.495;
 /** A reborn speck fades in over this, seconds (the named shortcut above). */
 export const SAT_FADE = 1.5;
 

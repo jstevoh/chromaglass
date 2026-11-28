@@ -26,10 +26,10 @@
  */
 
 import { PLATE_STRUCT } from './plateFields';
-import { LAMP_FIELD_WGSL, BULB_FILL } from './lampField';
+import { LAMP_FIELD_WGSL, BULB_FILL, STAGE_METRES } from './lampField';
 import { DARK_LIGHT_WGSL } from './plateDarkField';
 import {
-  AIR_DIFFUSIVITY, AIR_SOLUBILITY, COALESCE, CONTACT_FILM, CONTACT_SHARE, DROP_NA, GAP_METRES, N_WATER, PLATE_METRES,
+  AIR_DIFFUSIVITY, AIR_SOLUBILITY, COALESCE, CONTACT_FILM, CONTACT_SHARE, DISH_RIM, DROP_NA, GAP_METRES, N_WATER, PLATE_METRES,
   P_ROOM, SAT_FADE, SAT_GONE, SAT_RADIUS, SIGMA, WALL_ROLL, WATER_VISCOSITY,
 } from '../../lib/satellites';
 
@@ -77,21 +77,33 @@ fn oilAt(uv: vec2f) -> f32 {
   return mix(mix(o00, o10, t.x), mix(o01, o11, t.x), t.y);
 }
 
+/* Inside the dish: a speck the flow or a push carries past the rim is held at it (the dish's wall). */
+fn inDish(p: vec2f) -> vec2f {
+  let d = p - 0.5;
+  let r = length(d);
+  return select(p, vec2f(0.5) + d * (${f(DISH_RIM)} / r), r > ${f(DISH_RIM)});
+}
+
 /*
-  Born in the water: up to eight places tried, the first with no more than
-  a trace of oil taken. None found (a plate all oil), it waits for the next
-  frame. The first generation is met as it is (no fade), so the plate opens
-  full; a later one fades in (lib/satellites' named shortcut).
+  Born in the dish's water: up to eight places tried, the first with no more than
+  a trace of oil taken. None found (a pressed foam leaves a fifth of the dish
+  water, so one speck in six misses all eight), it keeps its generation,
+  counts the miss in its age's place (tries) so the next frame tries eight
+  other places, and goes again: the first generation still opens without a
+  fade, and a speck counts as born again only once it is. A later one fades
+  in (lib/satellites' named shortcut).
 */
-fn born(i: u32, gen: f32, first: bool) -> Sat {
+fn born(i: u32, gen: f32, first: bool, tries: f32) -> Sat {
   var s: Sat;
-  s.b = vec4f(gen + 1.0, 0.0, 0.0, select(1.0, 0.0, first));
+  s.a = vec4f(0.0, 0.0, 0.0, tries + 1.0);
+  s.b = vec4f(gen, 0.0, 0.0, select(1.0, 0.0, first));
   for (var t = 0u; t < 8u; t++) {
-    let k = i * 9781u + u32(gen) * 6271u + t * 131u + u32(S.seed);
+    let k = i * 9781u + u32(gen) * 6271u + u32(tries) * 1553u + t * 131u + u32(S.seed);
     let p = vec2f(mix(0.01, 0.99, rnd(k + 1u)), mix(0.01, 0.99, rnd(k + 2u)));
-    if (oilAt(p) < 0.15) {
+    if (length(p - 0.5) < ${f(DISH_RIM)} && oilAt(p) < 0.15) {
       let lnA = mix(log(${f(SAT_RADIUS[0])}), log(${f(SAT_RADIUS[1])}), rnd(k + 3u));
       s.a = vec4f(p, exp(lnA), 0.0);
+      s.b.x = gen + 1.0;
       s.b.y = 1.0;
       return s;
     }
@@ -104,7 +116,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
   if (f32(i) >= S.count) { return; }
   var s = sats[i];
-  if (s.b.y < 0.5) { sats[i] = born(i, s.b.x, s.b.x < 0.5); return; }
+  if (s.b.y < 0.5) { sats[i] = born(i, s.b.x, s.b.x < 0.5, s.a.w); return; }
   let a = s.a.z;
   let cell = 1.0 / f32(max(1u, textureDimensions(view).x));
 
@@ -113,7 +125,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let v0 = textureSampleLevel(vel, samp, s.a.xy, 0.0).xy;
   let mid = clamp(s.a.xy + v0 * (S.disp * k * 0.5), vec2f(0.0), vec2f(1.0));
   let v1 = textureSampleLevel(vel, samp, mid, 0.0).xy;
-  var p = clamp(s.a.xy + v1 * (S.disp * k), vec2f(0.005), vec2f(0.995));
+  var p = inDish(s.a.xy + v1 * (S.disp * k));
 
   /*
     Pushed out of the oil: v = σ a |∇φ| / (3 μ) down the oil's gradient,
@@ -131,7 +143,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     if (gl < 1e-3) { break; }
     let speed = ${f(SIGMA / (3 * WATER_VISCOSITY))} * a * gl / ${f(PLATE_METRES)} / ${f(PLATE_METRES)};
     let stepUv = min(min(speed * S.dt / 3.0, 0.5 * cell), o / gl);
-    p = clamp(p - g / gl * stepUv, vec2f(0.005), vec2f(0.995));
+    p = inDish(p - g / gl * stepUv);
   }
 
   // Pressed on a cell: the most oil just past its own outline.
@@ -143,7 +155,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let a2 = a * a + (free + pressed) * S.dt;
   let aNew = sqrt(max(0.0, a2));
 
-  if (aNew < ${f(SAT_GONE)} || oilAt(p) > ${f(COALESCE)}) { sats[i] = born(i, s.b.x, false); return; }
+  if (aNew < ${f(SAT_GONE)} || oilAt(p) > ${f(COALESCE)}) { sats[i] = born(i, s.b.x, false, 0.0); return; }
   s.a = vec4f(p, aNew, s.a.w + S.dt);
   s.b.z = contact;
   if (s.b.w > 0.5 && s.a.w > ${f(SAT_FADE)}) { s.b.w = 0.0; }
@@ -167,6 +179,7 @@ struct Out {
   @location(0) @interpolate(flat) centre: vec2f,
   @location(1) @interpolate(flat) size: vec2f,      // drawn radius px, weight (the true area over the drawn, times the fade)
   @location(2) @interpolate(flat) behind: vec3f,    // the plate's light at the speck, linear (bright field's light through the liquid)
+  @location(3) @interpolate(flat) lamp: vec3f,      // the ring's light reaching the speck: the lamp's colour times its field there (lampField)
 };
 
 fn culled() -> Out {
@@ -198,6 +211,16 @@ fn culled() -> Out {
   o.centre = centre;
   o.size = vec2f(drawn, fade * (aPx * aPx) / (drawn * drawn));
   o.behind = pow(max(textureSampleLevel(scene, samp, uv, 0.0).rgb, vec3f(0.0)), vec3f(2.2));
+  /*
+    The lamp's field where the speck is (the plate's own step, plate.ts's
+    hot-spot: on the stage, the lamp does not turn with the dish): a speck
+    past the lit disc gets no ring light, as the borders there get none.
+  */
+  o.lamp = vec3f(U.lampTintR, U.lampTintG, U.lampTintB);
+  if (U.lamp.w > 0.001) {
+    let stage = ((uv - 0.5) * U.resolution / (maxRes * 1.5 * U.camZoom) + U.camCenter - 0.5) * ${STAGE_METRES.toFixed(4)};
+    o.lamp *= lampField(stage, U.lamp.w, U.lamp2.w);
+  }
   let corner = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0))[v % 6u];
   let at = centre + corner * (drawn + 1.0);
   // Into a picture the lens pass samples (stored GL's way up, as the glitter's): clip y runs against uv.
@@ -232,7 +255,6 @@ fn speckRay(s: f32) -> vec4f {
 
 @fragment fn fs(o: Out) -> @location(0) vec4f {
   let r = o.size.x;
-  let tint = vec3f(U.lampTintR, U.lampTintG, U.lampTintB);
   var light = vec3f(0.0);
   var cover = 0.0;
   for (var j = 0; j < 16; j++) {
@@ -244,10 +266,10 @@ fn speckRay(s: f32) -> vec4f {
       The plate's light at a level point is the lamp through the liquid times
       (1 - Dark Field), which is o.behind; so bright field's share of it is
       ray.x times o.behind. Dark field's is the ring's light through clear
-      water, in the lamp's colour (a shortcut, named in PLAN 47b-8: the dye's
-      own filter on the ring's light is not taken, and Foam Light is clear).
+      water, in the lamp's colour and field (a shortcut, named in PLAN 47b-8c:
+      the dye's own filter on the ring's light is not taken; Foam Light is clear).
     */
-    light += ray.x * o.behind + U.darkField * ray.yzw * tint;
+    light += ray.x * o.behind + U.darkField * ray.yzw * o.lamp;
     cover += 1.0;
   }
   let w = o.size.y / 16.0;

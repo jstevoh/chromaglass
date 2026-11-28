@@ -230,14 +230,33 @@ stays open:
   `back` lay (the same lay at another seed and a larger cell, the back head racked soft) and
   Foam Light to use it. *Measure:* the reelreader structure read's focus layers 2, the back
   one's blur at least three times the front's.
-- **47b-8. Satellite bubbles.** 20 to 40 specks a frame in the foam film, 0.5 to 2% of the
-  width, most on the borders and at the corners; under Dark Field each a small ring. Needs air
-  specks smaller than the list's discs (47z-4's lenses, 28k-3's specks). Tried 2026-11-28
-  (47b-6's thread) and failed: 150 oil drops 2.4 to 5.6 cells across laid in Foam Light's films
-  were gone in three seconds at 384² (the double well dissolves a drop under its critical
-  size and the films' hold does not keep them). The reelreader read of the owner's film: 396
-  satellites a frame; ours 0. Needs a carried population of its own (the particles' advect,
-  drawn as Meniscus lenses), not oil.
+- ~~**47b-8. Satellite bubbles.**~~ *Shipped 2026-11-28* (`npm run satellites`): the
+  Satellites dial (Chemistry, under Meniscus; phone, MIDI), Foam Light at 0.5 (4096 in the
+  plate, about fifteen a cell as the owner's film holds). A population of its own, not oil (150 tiny oil drops laid in the films were gone in
+  three seconds at 384², the double well dissolving a drop under its critical size), run in the
+  glitter's lens pass (gpu/satellites.ts, wgsl/satellites.ts, laws in lib/satellites.ts):
+  spheres of air 0.4 to 1.4 mm across resting on the top glass, rolling with the flow at
+  6 · 0.48 · a/H of it (Goldman, Cox and Brenner), pushed out of the oil by surface energy
+  (σ a |∇φ| / 3μ, far faster than a cell moves, so they sit in the films and nodes and a moving
+  cell shoves them ahead), dissolving by Epstein–Plesset free and by Ostwald ripening through
+  the film where they press on a cell (the smallest in about eleven minutes), taken by a cell that
+  sweeps over them. Each drawn as the lens a sphere of air is: sixteen rays a pixel through it,
+  judged by the plate's own pupil (bright field's bulb, dark field's ring), so under Dark Field
+  lit nearly to the middle and brightest near half the radius, a dark band at three quarters,
+  and a rim lit by total internal reflection.
+- **47b-8b. Satellites a foam sheds.** Named shortcut in 47b-8: a speck that dissolved or was
+  taken is born again in the dish's water elsewhere, fading in over 1.5 s, standing in for the
+  satellites a foam sheds when its films break (Foam Light's films hold). Needs film rupture to
+  make them where a film broke, sized by the film's thickness. *Measure:* births only at a
+  broken film, within two cells of it.
+- **47b-8c. The dye's filter on a speck's ring light.** Named shortcut in 47b-8: under Dark
+  Field a speck's light is the ring's through clear water in the lamp's colour; in dyed water
+  the dye should take its share as it does the borders'. *Measure:* a speck in blue-dyed water
+  under a white ring reads blue, within 10% of the border light's hue beside it.
+- **47b-8d. Satellites in focus and out.** They rest at the top glass, so Projector Focus
+  set to the floor glass should soften them as the glitter's flakes soften (lib/glint
+  defocusRadiusPx). Today they are drawn sharp at any focus. *Measure:* the specks' edge
+  width grows with |1 − focus| as the flakes' discs do.
 - **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
   bubble's wall turns the light back into the water, so a thin black line stays at the
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
