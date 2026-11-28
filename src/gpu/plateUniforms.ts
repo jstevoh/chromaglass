@@ -292,6 +292,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     plane, a depth in the gap, for the specks as for the Becke lines.
   */
   pack.set('glitter', Number.isFinite(s.glitter) ? clamp01(s.glitter) : 0);
+  // The satellite bubbles (lib/satellites.ts, PLAN 47b-8), stepped and drawn in the same pass; at 0 it is not asked for.
+  pack.set('satellites', Number.isFinite(s.satellites) ? clamp01(s.satellites) : 0);
   pack.set('lensStop', clamp(Number.isFinite(s.lensStop) ? s.lensStop : 4, 1.4, 22));
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.set('sideLight', side * SIDE_RADIANCE);

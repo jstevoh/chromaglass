@@ -26,6 +26,8 @@ import { groupOf, viewOf } from './groupCache';
 import type { UniformPack } from './uniforms';
 import { LENS_WGSL, SPECK_STRIDE, SPLAT_VERTS, SPLAT_WGSL, STEP_WGSL } from './wgsl/glint';
 import { SIDE_RADIANCE, SPECK_MAX, glintWanted, speckCount } from '../lib/glint';
+import { satelliteCount } from '../lib/satellites';
+import { PlateSatellites } from './satellites';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from '../lib/detailFlow';
 
 const GROUP = 256;
@@ -88,18 +90,23 @@ export class PlateGlint {
     return [
       cache.computePrep('glint step', STEP_WGSL, true),
       cache.renderPrep('glint splat', splatRecipe(device), true),
+      ...PlateSatellites.prepare(cache, device, GLINT_FORMAT),
       ...[...new Set([format, picture])].flatMap((f) => [false, true].map((t) => cache.renderPrep(lensName(f, t), lensRecipe(device, f, t), true))),
     ];
   }
 
-  /** Whether the frame wants the pass: Glitter or Side Light above nothing (lib/glint glintWanted). */
+  /** Whether the frame wants the pass: Glitter, Side Light or Satellites above nothing (lib/glint glintWanted). */
   static wanted(pack: UniformPack): boolean {
     // The pack holds the side lamp's radiance (Side Light × SIDE_RADIANCE); the threshold is the dial's.
-    return glintWanted(pack.get('glitter')[0], pack.get('sideLight')[0] / SIDE_RADIANCE);
+    return glintWanted(pack.get('glitter')[0], pack.get('sideLight')[0] / SIDE_RADIANCE, pack.get('satellites')[0]);
   }
+
+  /** The satellite bubbles (PLAN 47b-8), stepped and splatted inside this pass: `gpu/satellites.ts`. */
+  readonly sats: PlateSatellites;
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer) {
     this.stepArgs = disposer.track(device.createBuffer({ label: 'glint step', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    this.sats = new PlateSatellites(device, pipelines, disposer, GLINT_FORMAT);
     this.blank = disposer.track(device.createTexture({
       label: 'glint blank', size: [1, 1], format: GLINT_FORMAT,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
@@ -107,8 +114,9 @@ export class PlateGlint {
   }
 
   /** The pipelines this pass needs, or false while any is missing: then the plate draws straight to its target, as without it. */
-  ready(format: GPUTextureFormat, toTexture: boolean, specks: boolean): boolean {
+  ready(format: GPUTextureFormat, toTexture: boolean, specks: boolean, sats = false): boolean {
     if (!this.pipelines.renderPipeline(lensName(format, toTexture), lensRecipe(this.device, format, toTexture))) return false;
+    if (sats && !this.sats.ready()) return false;
     if (!specks) return true;
     return !!this.pipelines.computePipeline('glint step', STEP_WGSL) && !!this.pipelines.renderPipeline('glint splat', splatRecipe(this.device));
   }
@@ -167,6 +175,7 @@ export class PlateGlint {
     if (this.scene) { this.disposer.release(this.scene); this.scene = null; }
     if (this.glints) { this.disposer.release(this.glints); this.glints = null; }
     if (this.specks) { this.disposer.release(this.specks); this.specks = null; }
+    this.sats.release();
     this.sceneFormat = null;
     this.size = [0, 0];
     this.lastClock = null;
@@ -174,13 +183,14 @@ export class PlateGlint {
   }
 
   /** Whether the pass holds anything to let go of. */
-  get holding(): boolean { return !!(this.scene || this.glints || this.specks); }
+  get holding(): boolean { return !!(this.scene || this.glints || this.specks || this.sats.specks); }
 
   /**
    * After the plate has drawn into `sceneView`: step and splat the specks,
    * then the lens pass into `target`. `aux` is the plate's second
    * attachment (its normals, the dye's height, the bubbles), `vel` the lead
-   * plate's packed flow, `mark` the logo the finish lays.
+   * plate's packed flow, `view` its packed view (the oil the satellites
+   * keep out of), `mark` the logo the finish lays.
    */
   run(
     encoder: GPUCommandEncoder,
@@ -193,15 +203,17 @@ export class PlateGlint {
     aux: GPUTexture,
     vel: GPUTexture,
     mark: GPUTexture,
+    view: GPUTexture,
   ): void {
     if (!this.scene) return;
     const [width, height] = this.size;
     const count = speckCount(pack.get('glitter')[0]);
+    const sats = satelliteCount(pack.get('satellites')[0]);
     const dt = this.frameSeconds(pack.get('time')[0]);
     const disp = this.frameDisp(pack.get('cellClock')[0]);
     let glints = this.blank;
-    if (count > 0) {
-      if (!this.specks) {
+    if (count > 0 || sats > 0) {
+      if (count > 0 && !this.specks) {
         // COPY_SRC: the lab reads the flakes back to see them ride the flow (`npm run glint`).
         this.specks = this.disposer.track(this.device.createBuffer({ label: 'glitter', size: SPECK_MAX * SPECK_STRIDE, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       }
@@ -211,29 +223,34 @@ export class PlateGlint {
           usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         }));
       }
-      this.stepData[0] = count;
-      this.stepData[1] = disp;
-      this.stepData[2] = dt;
-      this.stepData[3] = 0x2545;
-      this.device.queue.writeBuffer(this.stepArgs, 0, this.stepData);
-      const step = this.pipelines.computePipeline('glint step', STEP_WGSL);
-      const splat = this.pipelines.renderPipeline('glint splat', splatRecipe(this.device));
-      if (step && splat) {
+      const step = count > 0 ? this.pipelines.computePipeline('glint step', STEP_WGSL) : null;
+      const splat = count > 0 ? this.pipelines.renderPipeline('glint splat', splatRecipe(this.device)) : null;
+      if (step && splat && this.specks) {
+        this.stepData[0] = count;
+        this.stepData[1] = disp;
+        this.stepData[2] = dt;
+        this.stepData[3] = 0x2545;
+        this.device.queue.writeBuffer(this.stepArgs, 0, this.stepData);
         const cp = encoder.beginComputePass({ label: 'glint step' });
         cp.setPipeline(step);
         cp.setBindGroup(0, groupOf(this.device, step, [this.stepArgs, sampler, vel, this.specks]));
         cp.dispatchWorkgroups(Math.ceil(count / GROUP));
         cp.end();
-        const rp = encoder.beginRenderPass({
-          label: 'glint splat',
-          colorAttachments: [{ view: viewOf(this.glints), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
-        });
+      }
+      // The satellites (PLAN 47b-8) ride the same flow by the same displacement and clock.
+      if (sats > 0) this.sats.step(encoder, sats, disp, dt, sampler, vel, view);
+      const rp = encoder.beginRenderPass({
+        label: 'glint splat',
+        colorAttachments: [{ view: viewOf(this.glints), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+      });
+      if (step && splat && this.specks) {
         rp.setPipeline(splat);
         rp.setBindGroup(0, groupOf(this.device, splat, [uniforms, sampler, this.specks, this.scene, aux]));
         rp.draw(SPLAT_VERTS, count);
-        rp.end();
-        glints = this.glints;
       }
+      if (sats > 0) this.sats.splat(rp, sats, uniforms, sampler, this.scene);
+      rp.end();
+      glints = this.glints;
     } else {
       // Glitter off with the side lamp on: the flakes wait where they are (their buffer is small and kept), the
       // full-size glints picture goes, and the clocks start again when Glitter is back.
