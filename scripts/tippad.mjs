@@ -213,8 +213,18 @@ try {
     const { ctx, page } = await open(390, 844, true, 'classic');
     await page.getByTestId('phone-open-play').first().tap();
     await page.waitForTimeout(500);
+    /*
+      Brought into view as a thumb would scroll the sheet to it. The Play
+      sheet has grown above it, so the pad's middle sat at y 869 on an 844 px
+      phone, below the fold, and touches sent there landed on nothing: the
+      drag below read "held 0" on every deploy, which was the touch missing the
+      pad, not the pad failing to tip.
+    */
+    await page.getByTestId('phone-tip-pad').first().scrollIntoViewIfNeeded().catch(() => {});
+    await page.waitForTimeout(300);
     const b = await page.getByTestId('phone-tip-pad').first().boundingBox().catch(() => null);
-    check('the phone: the Motion sheet has the Tip pad, at a thumb\'s size', !!b && b.width >= 110, b ? `${Math.round(b.width)} px` : 'no pad');
+    const inView = !!b && b.y >= 0 && b.y + b.height <= 844;
+    check('the phone: the Motion sheet has the Tip pad, at a thumb\'s size, on screen once scrolled to', !!b && b.width >= 110 && inView, b ? `${Math.round(b.width)} px, top ${Math.round(b.y)}${inView ? '' : ' (not on screen)'}` : 'no pad');
     if (b) {
       /*
         A thumb, not a mouse: touch events through the DevTools protocol, so the
