@@ -247,8 +247,9 @@ written first. Line numbers are as read on main at d07ac31.
   the edge's cells 352 → 291, the halo 1,697 → 597 (541 with κ held at one number). Each edge is
   told wide or thread from a gap in from its middle, not from the cell, so one band reads
   one kind (from the cell, R 8 read 0.06). Ovals at rest: 0.77, 0.83 and 0.86 of the law at R 10, 20 and 40 (38e-2: 0.93, 0.79, 0.60), as R^−2.93;
-  `droplaw`'s bar tightens to 0.7–1.3 and gains check 5 (round drops sit still, with the
-  spread taken out as its control). `pinch` 6/6, beads 4.46 widths (law 4.7).
+  `droplaw`'s bar tightens to 0.7–1.3 (0.6 at R 10) and gains check 5 (round drops sit
+  still, with the spread taken out and no tension as its controls). `pinch` 6/6, beads 4.41
+  widths (law 4.7).
 
 ## Smaller, each worth doing when its area is open
 

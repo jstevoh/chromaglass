@@ -76,10 +76,17 @@ Mac app, and not named on any page a visitor or customer reads.
   clock times with the steepest drop, traffic sources and search terms; with none, the channel's
   totals, its videos by watch time named by manifest key, and its traffic sources; dates in
   Pacific time, YouTube's, the last 28 days unless `days` or `start`/`end`; the Analytics API's own
-  quota, 1 Data API unit for a named video), `manifest` (reads `~/.chromaglass/youtube/manifest.json` and optionally syncs all
+  quota, 1 Data API unit for a named video), `comments` (44i-2e, after `login --add comments`,
+  which asks for `youtube.force-ssl` the same way: the threads on one video or the whole channel,
+  newest first or by relevance, as plain text with a link to each, whether the channel has
+  answered each (a busy thread's replies read in full when the five shown do not say),
+  `unanswered` for the ones waiting on the channel across up to five pages of 100, `held` for the
+  ones held for review; 1 unit a page), `reply_comment` (a public reply under the channel's name,
+  after reading the thread: refused on another channel's video, on a thread closed to replies,
+  and when the channel already said the same words unless `again`; 50 units), `manifest` (reads `~/.chromaglass/youtube/manifest.json` and optionally syncs all
   upload pages including `views` and `likes` from `videos.list` `statistics`, keeping
   local fields), `mark_video` (sets local manifest fields on one video or a list of
-  `video_ids`). No delete. Command-line modes: `login` (`--add analytics` for the analytics scope), `whoami`, `logout`, `drain`
+  `video_ids`). No delete. Command-line modes: `login` (`--add analytics` for the analytics scope, `--add comments` for the comments scope), `whoami`, `logout`, `drain`
   (uploads queued jobs whose `notBefore` has passed, one at a time, using
   `busyElsewhere` so two drains never push the same job, and shows a notification
   (osascript, notify-send or a PowerShell balloon) after each finished or failed job unless
@@ -139,7 +146,12 @@ Mac app, and not named on any page a visitor or customer reads.
   `releasePlan`), and 44i-2d's `analytics.js` (`OPT_IN`, `ANALYTICS_SCOPE`, `TOP_MAX`,
   `TERMS_MAX`, `scopesFor`, `granted`, `ANALYTICS_OFF`, `analyticsFix`, `parseRange`, `rowsOf`,
   `SOURCE_NAMES`, `retentionSummary`, `videoReport`, `channelReport`: the reports asked for and
-  read, given the server's `ask` and `lookup`). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
+  read, given the server's `ask` and `lookup`), and 44i-2e's `comments.js` (`COMMENTS_SCOPE`,
+  `COMMENTS_MAX`, `PAGES_MAX`, `TEXT_MAX`, `REPLY_UNITS`, `COMMENTS_OFF`, `commentsFix`,
+  `listComments`, `replyComment`, `COMMENT_TOOLS`: given the server's `ask` and `send`), and,
+  moved out unchanged by 44i-2g-0 (the server was 93.9 KB of 100), `tools.js` (`GUIDE`, the
+  server's instructions; `TOOLS`, its tool list, `COMMENT_TOOLS` among them; `PRIVACY` and
+  `FOLDER_SHARED`, which the server imports back for its own checks). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
   Google calls once at start (`bindManifest`, `bindRelease`), so their lines stay the
   server's own. They import only Node's modules and each other.
 - `youtube-mcp.js` imports nothing from the repo but `youtube/` (the two move to a

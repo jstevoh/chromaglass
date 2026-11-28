@@ -156,26 +156,37 @@ export const CAUSTIC_KERNELS = {
     this trace (scratch/replica.mjs in the 31s-2f thread) moved npm run
     caustics line 7's ripple from -4.7% to +4.9% against its law by
     rounding that mean to a half, where the cloud's SwiftShader read -4.8%
-    and the owner's Mac 6.1%. Read here, every GPU mixes the same halves the
+    and the owner's Mac 6.1%. Read here, every GPU mixes the same values the
     same way.
+
+    And the values are no longer halves (PLAN 31s-2g). With the mean done in
+    f32, what was left was the path itself, written by the derive pass into
+    rgba16float's .w: eleven bits, a step of a thousandth of the path's size,
+    differenced twice. A CPU copy of the trace read line 7 at -2.3% against
+    its law with the path in f64 and -7.2% with it rounded to halves as a GPU
+    writes them, so the app's light carried a few percent of texel-scale
+    grain where rays gather. The derive pass now writes the path a second
+    time into an r32float target of its own (DeriveOut, wgsl/plate.ts), read
+    here; textureLoad needs no float32-filterable.
   */
   causticRays: /* wgsl */ `
 ${PARAMS}
-@group(0) @binding(1) var derived: texture_2d<f32>;
+// The derived path (.w) in r32float, the derive pass's second target (PLAN 31s-2g).
+@group(0) @binding(1) var path: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> rays: array<vec4f>;
 
-/* .w at plate uv, bilinear between the four nearest texels and clamped at the edge, as a linear clamping sampler reads it, in f32. */
+/* The path at plate uv, bilinear between the four nearest texels and clamped at the edge, as a linear clamping sampler reads it, in f32. */
 fn pathAt(uv: vec2f) -> f32 {
-  let dim = vec2i(textureDimensions(derived));
+  let dim = vec2i(textureDimensions(path));
   let p = uv * vec2f(dim) - 0.5;
   let f = floor(p);
   let t = p - f;
   let lo = clamp(vec2i(f), vec2i(0), dim - 1);
   let hi = clamp(vec2i(f) + 1, vec2i(0), dim - 1);
-  let a = textureLoad(derived, lo, 0).w;
-  let b = textureLoad(derived, vec2i(hi.x, lo.y), 0).w;
-  let c = textureLoad(derived, vec2i(lo.x, hi.y), 0).w;
-  let d = textureLoad(derived, hi, 0).w;
+  let a = textureLoad(path, lo, 0).r;
+  let b = textureLoad(path, vec2i(hi.x, lo.y), 0).r;
+  let c = textureLoad(path, vec2i(lo.x, hi.y), 0).r;
+  let d = textureLoad(path, hi, 0).r;
   return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
 }
 
@@ -548,5 +559,32 @@ fn surfacePath(o: f32, v: vec3f, uv: vec2f) -> f32 {
   let gapM = select(${DISH_GAP_METRES}, v.y * ${DISH_GAP_FIELD_METRES}, v.y > 0.001);
   let hg = select(1.0, clamp(v.y / 0.03, 0.3, 3.0), v.y > 0.001);
   return o - v.x * 0.137 * hg + 0.137 * clamp(h, 0.0, gapM) / ${DISH_GAP_METRES};
+}
+
+/*
+  The derive pass's entry point, with two targets (PLAN 31s-2g). The first
+  is the derived layer the display reads, rgba16float as before: the slope,
+  the optical path's gradient and the path, which the display interpolates
+  and at a half float is plenty. The second is the same path again, alone,
+  in r32float, for the trace (causticRays) and nothing else. The trace's
+  light is the path's second difference, so it hangs on the path's last
+  bits, and a half holds eleven: a CPU copy of the trace read npm run
+  caustics line 7's ripple -2.3% off its law with the path in f64 and -7.2%
+  with it rounded to halves as a GPU writes them, a few percent of
+  texel-scale grain wherever rays gather. A target of its own rather than
+  the derived layer at rgba32float: the display reads that layer through
+  the sampler, and a 32-bit float texture is not filterable without
+  float32-filterable (and would be twice the bytes for one channel's sake).
+  Here and not in wgsl/plate.ts, which is over its size budget: deriveTexel
+  there is the old entry point's body, unchanged.
+*/
+struct DeriveOut {
+  @location(0) derived: vec4f,
+  @location(1) path: f32,
+}
+
+@fragment fn fs(in: VsOut) -> DeriveOut {
+  let d = deriveTexel(in);
+  return DeriveOut(d, d.w);
 }
 `;

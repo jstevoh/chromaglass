@@ -1781,7 +1781,7 @@ export default function App() {
     setShowRecordPanel, triggerLucky: luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
     setShowHelp, openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity,
     setShowSongs, startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef,
-    setActiveTool, designing, cuesRef, cueAny,
+    setActiveTool, designing, cuesRef, cueAny, setShowTrackPanel,
   });
 
   /** The save sheet, opened from the bench and from ⌘S. */
@@ -2626,7 +2626,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* ── Track Panel ────────────────────────────────────────── */}
+      {/* The track panel: ⌘K's "The track" opens it (open-track) */}
       <AnimatePresence>
         {showTrackPanel && (
           <PanelGuard name="The track" onClose={() => setShowTrackPanel(false)}>
