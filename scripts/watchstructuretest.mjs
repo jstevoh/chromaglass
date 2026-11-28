@@ -40,7 +40,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { structureFrame, structureSummary, classifyProfile, illustrated, hueSplit } from './watchstructure.mjs';
+import { structureFrame, structureSummary, classifyProfile, illustrated, hueSplit, readFile } from './watchstructure.mjs';
 import { sharpnessLayers, motionLayers } from './watchdepth.mjs';
 import { toWork, blur } from './watchimage.mjs';
 
@@ -262,6 +262,21 @@ const texture = (seed, w = W, h = H) => { const r = rng(seed), L = new Float32Ar
       ok(png && png.readUInt32BE(16) === fw && png.readUInt32BE(20) === fh, `structure.png (the overlay) written beside the summary at ${png ? `${png.readUInt32BE(16)}×${png.readUInt32BE(20)}` : 'nothing'} (${fw}×${fh})`);
       // 1 px a frame at 10 a second on 480 px: 2.08% of the width a second.
       ok(st?.motion?.kind?.startsWith('glide') && Math.abs(st.motion.speed - 2.08) < 0.5, `the foam drifts one way at one speed: motion ${st?.motion?.kind} at ${f2(st?.motion?.speed)}% of the width a second (2.08)`);
+    }
+    // A long clip read from an early --from (47q-10). Each still was a seek
+    // and then a decode to the end of the clip into the pipe: 24 s at 1280
+    // by 720 and 30 a second is 720 frames of 2.8 MB, so a still at 7.5 s
+    // asked for 1.4 GB, past spawnSync's 1 GB buffer, and came back as
+    // nothing. Two stills from 2 s sit at 7.5 s (16.5 s to the end, 1.4 GB)
+    // and 18.5 s (5.5 s, 0.5 GB): before the fix one was read, now both.
+    {
+      const long = path.join(dir, 'long.mp4');
+      const mk = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=24', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', long]);
+      if (mk.status !== 0) ok(false, `long clip made: ${mk.stderr}`);
+      else {
+        const rd = readFile(long, { from: 2, stills: 2 });
+        ok(rd.stills === 2 && /Read on 2 stills/.test(rd.lines.join('\n')), `a 24 s 1280×720 clip read from 2 s: ${rd.stills} of 2 stills (one still decoded to the clip's end overflowed the pipe)`);
+      }
     }
     fs.rmSync(dir, { recursive: true, force: true });
   }
