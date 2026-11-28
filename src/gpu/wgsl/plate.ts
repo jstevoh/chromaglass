@@ -28,6 +28,7 @@ import { filmTableWgsl } from '../../lib/filmTable';
 import { FERRO_DROP_WGSL } from './ferroDrop';
 import { PH_WGSL } from '../../lib/phIndicator';
 import { LAMP_FIELD_WGSL, STAGE_METRES } from './lampField';
+import { RING_LIGHT_WGSL } from './ringLight';
 import { DROP_LENS_WGSL } from './dropLens';
 import { EDGE_LIGHT_WGSL, TRANSMIT_WGSL } from './plateTransmit';
 import { INTERFACE_WGSL } from './plateInterface';
@@ -470,6 +471,7 @@ fn thinFilmColour(t: f32) -> vec3f {
 // orange, magenta, and paler orders after, washing out to grey.
 ${filmTableWgsl()}
 ${LAMP_FIELD_WGSL}
+${RING_LIGHT_WGSL}
 ${EDGE_LIGHT_WGSL}
 ${CLOSEUP_DEPTH_WGSL}
 ${BUBBLE_FILM_WGSL}
@@ -2555,28 +2557,16 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
           pc += room * fres * body * amt * (0.25 + 0.95 * rays);
           pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
           /*
-            And the top itself, where the slope runs out on a tall dome: a
-            white dot, the brightest thing on each dome in the references.
-            Only on a curved top: the dot is the key's reflection in a cap,
-            a spot as wide as the cap is round, and on the flat top of a
-            mound the magnet gathers (or a pool deeper than full) the slope
-            runs out everywhere, and the whole top drew white. The curvature
-            is the layer's, in l_c: the Laplacian of the four samples the
-            slope was taken from, a plate unit being 1 / LC of l_c. A dome
-            1.5 l_c high and 2.5 across the base is about 0.5.
-
-            Lit from a half of full above the pool, fully by 1.2: the film's
-            domes stand 1.5 to 3.2 times full under the hand's Magnet (the
-            spikes check's pool), and drawn from 1 to 2.5 above it, as for
-            the lab's taller domes, the dot reached a third of its light on
-            the tallest and none on half of them. On the spikes check's
-            picture 8 of its 28 domes had a pixel past 200 within 0.006 of
-            the top.
+            And the top itself: the ring light round the lens reflected in
+            it, a point on a peak and a line along a crest (PLAN 9e-2; why
+            only on a curved top, and from which height: ringLight.ts). The
+            curvature is the layer's, in l_c: the Laplacian of the four
+            samples the slope was taken from.
           */
           let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
                        + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
           let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
-          pc += vec3f(1.0, 0.98, 0.95) * smoothstep(0.35, 0.1, length(lean)) * smoothstep(0.5, 1.2, rise) * smoothstep(0.05, 0.2, curv) * 0.9 * amt;
+          pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
         }
         /*
           In the closeup, the drop as a camera sees it (PLAN §29a,
