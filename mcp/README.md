@@ -148,7 +148,10 @@ Mac app, and not named on any page a visitor or customer reads.
   `SOURCE_NAMES`, `retentionSummary`, `videoReport`, `channelReport`: the reports asked for and
   read, given the server's `ask` and `lookup`), and 44i-2e's `comments.js` (`COMMENTS_SCOPE`,
   `COMMENTS_MAX`, `PAGES_MAX`, `TEXT_MAX`, `REPLY_UNITS`, `COMMENTS_OFF`, `commentsFix`,
-  `listComments`, `replyComment`, `COMMENT_TOOLS`: given the server's `ask` and `send`). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
+  `listComments`, `replyComment`, `COMMENT_TOOLS`: given the server's `ask` and `send`), and,
+  moved out unchanged by 44i-2g-0 (the server was 93.9 KB of 100), `tools.js` (`GUIDE`, the
+  server's instructions; `TOOLS`, its tool list, `COMMENT_TOOLS` among them; `PRIVACY` and
+  `FOLDER_SHARED`, which the server imports back for its own checks). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
   Google calls once at start (`bindManifest`, `bindRelease`), so their lines stay the
   server's own. They import only Node's modules and each other.
 - `youtube-mcp.js` imports nothing from the repo but `youtube/` (the two move to a

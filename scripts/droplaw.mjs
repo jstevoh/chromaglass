@@ -43,13 +43,14 @@
  * in the flow's units, as the solver lays it.
  *
  *   1. At rest, three ovals (ε 0.15) of radius 10, 20 and 40 cells, far
- *      apart: each one's oval part decays at 0.5 to 1.3 of the law's λ, and
+ *      apart: each one's oval part decays at 0.6 (R 10) or 0.7 to 1.3 of the law's λ, and
  *      the rates fall as R⁻³ (their slope from R 10 to R 40 within 0.5 of
  *      3, not one size right by luck). With the old cap, R 10 at 0.01 of
  *      the law and a slope of about 0.8.
- *   2. The control: the same five with the cap put back on the thin gap
- *      (OIL_WIDE_CELLS at OIL_CELLS', a build-time edit, as the other checks'
- *      controls are) fail 1, so 1 measures the cap and not the lab.
+ *   2. The control: the same five with the old cap put back on the thin gap
+ *      (its pull laid at the cells again, clipped at OIL_CELLS, a build-time
+ *      edit, as the other checks' controls are) fail 1, so 1 measures the
+ *      cap and not the lab.
  *   3. In a steady shear (a Kolmogorov flow, u = A sin 4πy, laid as a
  *      push every step; γ̇ read off the flow itself beside the drops, at
  *      y = 0.5 where u is zero and the shear largest), three drops on that
@@ -67,6 +68,17 @@
  *   0. The cover glass sits at the rest gap the law's M is written for.
  *   4. The dish makes and loses no oil (its total within 0.1%), and any GPU
  *      validation error fails the run.
+ *   5. Three round drops (R 8, 16 and 32) laid and left forty steps sit
+ *      still: the fastest flow round any is under 0.02 in the flow's units
+ *      and no faster at step 40 than at step 20, the faint halo past their
+ *      edges (oil 0.003 to 0.1) under 800 cells, each drop still there at
+ *      its size, and an oval R 10 beside them rounded to under half its
+ *      ε in the same run, so the pull ran. The pull laid at the faces
+ *      balances the pressure exactly only if κ is one number along the
+ *      edge and the explicit step does not overshoot its short waves (PLAN
+ *      38e-2b, wgsl/fluid/capFace.ts): the same with the spread along the
+ *      edge taken out (a build-time edit) must fail it by a fault's size,
+ *      and the same with no tension must fail it too.
  *
  * About forty minutes on software WebGPU (PW_WEBGPU=1), most of it the
  * shears' hundred steps each, laid from the page; seconds on Metal; no
@@ -114,13 +126,88 @@ const lawRest = (R) => (2 * m / (1 + m)) * 3 * sigmaCells / R ** 3;
 
 const capped = {
   name: 'capped', setup(b) {
-    b.onLoad({ filter: /fluid[\\/]constants\.ts$/ }, (a) => {
+    // The open thin gap's cap made positive: its pull laid at the cells again, clipped at OIL_CELLS, as before PLAN 38e-2.
+    b.onLoad({ filter: /gpu[\\/]fluid\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
-      if (!src.includes('export const OIL_WIDE_CELLS = 3;')) throw new Error('droplaw control: OIL_WIDE_CELLS is not where the control expects it');
-      return { contents: src.replace('export const OIL_WIDE_CELLS = 3;', 'export const OIL_WIDE_CELLS = 0.5;'), loader: 'ts' };
+      const at = '(thin && !sealed ? -1 : 1)';
+      if (src.split(at).length !== 2) throw new Error('droplaw control: the open thin gap\'s cap is not where the control expects it');
+      return { contents: src.replace(at, '1'), loader: 'ts' };
     });
   },
 };
+
+const unspread = {
+  name: 'unspread', setup(b) {
+    // The spread along the edge taken out (its width nought, capSpread's floor of a twentieth of a cell): κ read cell by cell at the faces.
+    b.onLoad({ filter: /gpu[\\/]fluid[\\/]passes\.ts$/ }, (a) => {
+      const src = readFileSync(a.path, 'utf8');
+      const at = 'capSpreadFor(';
+      if (src.split(at).length !== 2) throw new Error('droplaw control: the edge\'s spread is not where the control expects it');
+      return { contents: src.replace(at, '0 * capSpreadFor('), loader: 'ts' };
+    });
+  },
+};
+
+// 5. Round drops laid and left: the fastest flow round each (in a square 1.8 R either way) and the halo's cells, after STILL_STEPS.
+const STILL = [{ R: 8, x: 0.3, y: 0.72 }, { R: 16, x: 0.7, y: 0.72 }, { R: 32, x: 0.5, y: 0.3 }];
+// And an oval R 10 (ε 0.15) well clear of them, whose rounding says the pull ran in this same build and run.
+const STILL_OVAL = { R: 10, x: 0.15, y: 0.3, E: 0.15 };
+const STILL_STEPS = 40;
+async function still(opts, tension = TENSION) {
+  const { page, close } = await openLab(opts);
+  const errors = [];
+  page.on('console', (q) => { if (/gpu error|device lost|validation/i.test(q.text())) errors.push(q.text().slice(0, 200)); });
+  try {
+    const r = await page.evaluate(async ({ N, STILL, STILL_OVAL, STILL_STEPS, tension }) => {
+      const T = { thinGap: 1, gapThickness: 0.45, gapSpring: 0, oilTension: tension, oilBodies: 0, diff: 0 };
+      await lab.create(N, N);
+      await lab.step(1, T);
+      const O = STILL_OVAL;
+      lab.solver().layOil(() => 0);
+      lab.solver().layOil((x, y, n) => {
+        let c = 0;
+        for (const d of STILL) c = Math.max(c, Math.max(0, Math.min(1, 0.5 + (d.R - Math.hypot((x - d.x) * n, (y - d.y) * n)) / 2)));
+        const r = Math.hypot((x - O.x) * n / (1 + O.E), (y - O.y) * n / (1 - O.E));
+        return Math.max(c, Math.max(0, Math.min(1, 0.5 + (O.R - r) / 2)));
+      });
+      // The oval's ε from its second moments, as rest() reads it; each round drop's radius from its area over a half.
+      const read = async () => {
+        const mx = await lab.chemistry('mix'), n = mx.n, d = mx.data, v = await lab.field('vel');
+        // The halo round the three round drops only (their squares do not overlap), not the oval's.
+        let halo = 0;
+        const near = STILL.map((dr) => {
+          const half = Math.round(1.8 * dr.R), yc = Math.round(dr.y * n), xc = Math.round(dr.x * n);
+          let m = 0, area = 0;
+          for (let j = yc - half; j < yc + half; j++) for (let i = xc - half; i < xc + half; i++) {
+            const k = (i + j * n) * 4;
+            m = Math.max(m, Math.hypot(v[k], v[k + 1]));
+            if (d[k] > 0.5) area++;
+            if (d[k] > 0.003 && d[k] <= 0.1) halo++;
+          }
+          return { fastest: m, radius: Math.sqrt(area / Math.PI) };
+        });
+        const half = Math.round(1.6 * O.R), yc = Math.round(O.y * n), xc = Math.round(O.x * n);
+        let w = 0, cx = 0, cy = 0, xx = 0, yy = 0, xy = 0;
+        for (let j = yc - half; j < yc + half; j++) for (let i = xc - half; i < xc + half; i++) {
+          const c = Math.max(0, Math.min(0.5, d[(i + j * n) * 4] - 0.5));
+          w += c; cx += c * i; cy += c * j; xx += c * i * i; yy += c * j * j; xy += c * i * j;
+        }
+        cx /= w; cy /= w; xx = xx / w - cx * cx; yy = yy / w - cy * cy; xy = xy / w - cx * cy;
+        const s = Math.sqrt(Math.max(0, (xx - yy) ** 2 / 4 + xy * xy)), L = Math.sqrt((xx + yy) / 2 + s), B = Math.sqrt(Math.max(0, (xx + yy) / 2 - s));
+        return { halo, near, oval: (L - B) / (L + B) };
+      };
+      const start = await read();
+      await lab.step(STILL_STEPS / 2, T);
+      const mid = await read();
+      await lab.step(STILL_STEPS / 2, T);
+      const end = await read();
+      return { start, mid, end };
+    }, { N, STILL, STILL_OVAL, STILL_STEPS, tension });
+    return { ...r, errors };
+  } finally {
+    await close();
+  }
+}
 
 async function rest(opts) {
   const { page, close } = await openLab(opts);
@@ -249,8 +336,11 @@ const now = await rest({});
 const ctl = await rest({ plugins: [capped], tag: 'droplaw-capped' });
 const sh = await sheared({});
 const shCtl = await sheared({ plugins: [capped], tag: 'droplaw-capped' });
+const st = await still({});
+const stCtl = await still({ plugins: [unspread], tag: 'droplaw-unspread' });
+const stLimp = await still({ tag: 'droplaw-limp' }, 0);
 
-check('no GPU pass failed validation (a force that never ran would read as a drop that keeps its shape)', now.errors.length + ctl.errors.length + sh.errors.length + shCtl.errors.length === 0, [...now.errors, ...ctl.errors, ...sh.errors, ...shCtl.errors].slice(0, 3).join(' | '));
+check('no GPU pass failed validation (a force that never ran would read as a drop that keeps its shape)', [now, ctl, sh, shCtl, st, stCtl, stLimp].every((r) => r.errors.length === 0), [now, ctl, sh, shCtl, st, stCtl, stLimp].flatMap((r) => r.errors).slice(0, 3).join(' | '));
 const restCells = REST_GAP_METRES / PLATE_METRES * N;
 check('0. the cover glass sits at the rest gap the law is written for (within 2%), so a gap drift cannot move both bars', Math.abs(now.gap / restCells - 1) < 0.02, `${now.gap.toFixed(2)} cells against ${restCells.toFixed(2)}`);
 console.log(`   the gap ${now.gap.toFixed(1)} cells; m = ${m.toFixed(2)}; σ ${sigmaCells.toFixed(1)} cells³ a step (Mσ in the flow's units ${K.toExponential(3)})`);
@@ -258,19 +348,23 @@ const ratios = (r) => RADII.map((R, i) => rateOf(r.reads.map((x) => x.shapes[i])
 const a = ratios(now), b = ratios(ctl);
 RADII.forEach((R, i) => console.log(`   R ${R} cells: the law ${lawRest(R).toFixed(4)} a step; now ${a[i].toFixed(2)} of it, with the old cap ${b[i].toFixed(2)}`));
 /*
-  The bar, 0.5 to 1.3 of the law. Measured 0.93, 0.79 and 0.60 for R 10, 20
-  and 40 (512², the gap 5.1 cells): the biggest drop's rounding slows as it
-  goes (0.76 over its first fifteen steps, 0.67 fitted over forty, 0.60
-  over the hundred and fifty it now runs, so its fit is not on noise), and
-  in a shear the small drops hold at about twice the law's ε (3a), both
-  the diffuse edge's spurious current that OIL_WIDE_CELLS clips (PLAN
-  38e-2b, 47z-2b; when balanced force lands this tightens to 30%). The old
-  cap read 0.01 at R 10 and 0.18 at R 40, so the bar is far from the fault
-  it guards at every size.
+  The bar, 0.7 to 1.3 of the law, 0.6 at R 10. With the pull at the cells,
+  clipped six times looser on wide bodies (PLAN 38e-2), it read 0.93, 0.79
+  and 0.60 for R 10, 20 and 40 (512², the gap 5.1 cells): the biggest
+  drop's rounding slowed as it went, under the diffuse edge's spurious
+  current, and the bar was 0.5. With the pull laid at the faces (38e-2b) it
+  reads 0.77, 0.83 and 0.86, the sizes together, so the bar tightens to the
+  30% 38e-2 promised, but for R 10: the spread along the edge that holds the
+  explicit step (capFace.ts) keeps 0.87 of an R 10 oval's pull by design,
+  so its shortfall is that and not noise (it read 0.71 while an R 10's
+  band's tails still read as a thread's), and Metal has not read it yet.
+  In a shear the small drops still hold at about twice the law's ε (3a,
+  47z-2b). The old cap read 0.01 at R 10 and 0.18 at R 40, so the bar is
+  far from the fault it guards at every size.
 */
-const LO = 0.5, HI = 1.3;
-check('1. at rest an oval drop rounds at the Hele-Shaw rate λ = (2m/(1+m))·3Mσ/R³, between 0.5 and 1.3 of it, at radius 10, 20 and 40 cells',
-  a.every((x) => x >= LO && x <= HI), a.map((x, i) => `R ${RADII[i]} ${x.toFixed(2)}`).join(', '));
+const LO = [0.6, 0.7, 0.7], HI = 1.3;
+check('1. at rest an oval drop rounds at the Hele-Shaw rate λ = (2m/(1+m))·3Mσ/R³, between 0.7 (R 10: 0.6) and 1.3 of it, at radius 10, 20 and 40 cells',
+  a.every((x, i) => x >= LO[i] && x <= HI), a.map((x, i) => `R ${RADII[i]} ${x.toFixed(2)}`).join(', '));
 /*
   And as R⁻³: the rates' slope against R on a log scale, from R 10 to R 40,
   within half of three. The cap's sign-only force goes nearer R⁻¹ (it read
@@ -281,7 +375,7 @@ const slope = (r) => -Math.log((r[r.length - 1] * lawRest(RADII[RADII.length - 1
 check('   and as R⁻³: the rate\'s slope against the radius from 10 to 40 cells within 0.5 of 3', Math.abs(slope(a) - 3) < 0.5,
   `${slope(a).toFixed(2)} (with the old cap ${slope(b).toFixed(2)})`);
 check('2. the control: with the old cap on the thin gap the smallest drop rounds at under half the law and the slope is off (so 1 sees the cap)',
-  b[0] < 0.5 && !b.every((x) => x >= LO && x <= HI) && Math.abs(slope(b) - 3) >= 0.5, b.map((x, i) => `R ${RADII[i]} ${x.toFixed(2)}`).join(', '));
+  b[0] < 0.5 && !b.every((x, i) => x >= LO[i] && x <= HI) && Math.abs(slope(b) - 3) >= 0.5, b.map((x, i) => `R ${RADII[i]} ${x.toFixed(2)}`).join(', '));
 // 3. The shear: γ̇ as the mean of the reads from step 50 on (the flow is laid from rest and takes some steps to reach it).
 const late = sh.reads.slice(Math.round(sh.reads.length / 2));
 const gamma = Math.abs(late.reduce((a2, r) => a2 + r.shear, 0) / late.length);
@@ -319,7 +413,36 @@ check('3b. and a drop past it keeps stretching: its length over its breadth up a
 const drift = Math.max(Math.abs(now.reads[now.reads.length - 1].total / now.reads[0].total - 1), Math.abs(end.total / sh.reads[0].total - 1));
 // (The old cap's runs are controls only; their oil is theirs.)
 check('4. the dish makes and loses no oil (its total within 0.1%)', drift < 0.001, `at rest ${now.reads[0].total.toFixed(1)} → ${now.reads[now.reads.length - 1].total.toFixed(1)}, sheared ${sh.reads[0].total.toFixed(1)} → ${end.total.toFixed(1)} cells' worth`);
-
+/*
+  5. The bars, 0.02 and 800 cells. Measured (the same drops, forty steps):
+  with the pull at the cells clipped six times looser (PLAN 38e-2) the
+  fastest flow round them was 0.47 and the halo 1,697 cells; laid at the
+  faces with no spread, the flow grew 1.7 times a step to 1.3, the explicit
+  step's overshoot of the edge's short waves (capFace.ts says why), and the
+  halo 3,813; with the spread, R 32 0.002, R 16 0.004 and R 8 0.01, the halo
+  about 600 (κ held at one number, no current at all: 541; no tension, the
+  laid edge alone: 95), counted round the three only. R 8 reads the
+  most because it is three gaps across, near WIDE_ACROSS's line, so a few
+  cells in its band's tails read as a thread's and keep the clipped pull at
+  the cells beside the faces' (38e-2c takes threads to the faces too). A
+  slow growth would still be under 0.02 at step 40, so step 40 must be no
+  faster than step 20 (by a quarter, and a few thousandths of noise). And
+  quiet is what no pull at all is too, so the drops must be there at their
+  size (radius from the area over a half within a cell and a half of R)
+  and the oval beside them rounded to under half its ε in the same run;
+  the run with no tension must fail it on that.
+*/
+const stillOk = (r) => {
+  const { mid, end, start } = r;
+  return end.near.every((x, i) => Number.isFinite(x.fastest) && x.fastest < 0.02 && x.fastest <= 1.25 * mid.near[i].fastest + 0.003
+    && Math.abs(x.radius - STILL[i].R) < 1.5) && end.halo < 800 && end.oval < 0.5 * start.oval;
+};
+const stillTold = (r) => `the fastest flow ${r.end.near.map((x, i) => `R ${STILL[i].R} ${x.fastest.toExponential(1)} (step 20 ${r.mid.near[i].fastest.toExponential(1)}), radius ${x.radius.toFixed(1)}`).join('; ')}; the halo ${r.end.halo} cells; the oval ${r.start.oval.toFixed(3)} → ${r.end.oval.toFixed(3)}`;
+check('5. three round drops laid and left forty steps sit still: the fastest flow round each under 0.02 and not growing, the halo past their edges under 800 cells, the drops at their size and an oval beside them rounded', stillOk(st), stillTold(st));
+// The spread's control must fail by the fault's size (it read 1.3 and 3,813), not by a NaN.
+const blewUp = (r) => r.end.near.every((x) => Number.isFinite(x.fastest)) && (Math.max(...r.end.near.map((x) => x.fastest)) > 0.2 || r.end.halo > 1600);
+check('   and with the spread along the edge taken out they do not, by far (so 5 sees the spread)', blewUp(stCtl), stillTold(stCtl));
+check('   and with no tension at all they do not either (so 5 sees the pull, not only a quiet plate)', !stillOk(stLimp) && Number.isFinite(stLimp.end.oval), stillTold(stLimp));
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 process.exit(failed.length ? 1 : 0);

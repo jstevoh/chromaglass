@@ -558,6 +558,19 @@
       ]
     },
     {
+      "name": "The ring light on the ferrofluid's domes",
+      "shard": "logic",
+      "run": "npm run ringlight",
+      "why": [
+        "PLAN 9e-2 (gpu/wgsl/ringLight.ts): each dome's top light is a macro ring light's",
+        "reflection, not a light the size of the sky. The leans that send the ring's edges up",
+        "the lens's axis are traced (Snell at the water, the mirror law); a pixel facing up shows",
+        "the lens (black), one on the ring is full; a sharp top sends the ring's share of its",
+        "normals, in closed form; the shader carries the same constants. Node only, under a",
+        "second; the picture is npm run spikes, lines 3 and 3b."
+      ]
+    },
+    {
       "name": "The watch tool's places come from its config",
       "shard": "logic",
       "run": "npm run watchconfig",
@@ -3686,9 +3699,6 @@
       "name": "The ferrofluid's spikes",
       "shard": "plate",
       "run": "npm run spikes",
-      "quarantine": [
-        { "line": "the plate lights a point on the domes", "plan": "9e-1", "since": "2026-11-22", "until": "2026-12-06" }
-      ],
       "why": [
         "The magnet held close stands the ferrofluid up: the pool parts into",
         "lit domes and its outline stops being a blob's; a look's own far",
@@ -3882,9 +3892,12 @@
         "bound on every drop under about 45 cells' radius at 512², so a drop",
         "rounded at 2-21% of the law and a stirred one had no tension to hold",
         "its shape. At 512² on a thin gap, three ovals of radius 10 to 40 round",
-        "at 0.5-1.3 of (2m/(1+m))3Mσ/R³ and as R⁻³ (the old cap put back: 0.01",
-        "and R⁻⁰·⁸), and in a laid shear drops under the critical size hold a",
-        "steady shape while one past it stretches on; no oil made or lost.",
+        "at 0.7-1.3 (R 10: 0.6) of (2m/(1+m))3Mσ/R³ and as R⁻³ (the old cap put",
+        "back: 0.01 and R⁻⁰·⁸), and in a laid shear drops under the critical size",
+        "hold a steady shape while one past it stretches on; no oil made or lost.",
+        "PLAN 38e-2b: round drops left forty steps sit still (fastest flow under",
+        "0.02 and not growing, halo under 800 cells) with the pull laid at the",
+        "faces; with the spread along the edge taken out they read 1.3 and 3,813.",
         "About forty minutes on software WebGPU, seconds on Metal."
       ]
     },

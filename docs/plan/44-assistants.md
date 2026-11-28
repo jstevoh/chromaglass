@@ -253,7 +253,12 @@ through cords and preset patches, and the plate shader is untouched.
   - **44i-2e-1.** Moderation: approve or reject a held comment (`comments.setModerationStatus`,
     same scope) is not built; Studio does it. Pinning and hearting a comment are not in the API.
   - **44i-2e-2.** `mcp/youtube-mcp.js` is 93.9 KB of the 100 KB ceiling: 44i-2g (Vimeo) starts
-    with a pure move (the upload jobs or the tool list into `youtube/`).
+    with a pure move (the upload jobs or the tool list into `youtube/`). **Done by 44i-2g-0.**
+  - **44i-2g-0. Done 2026-11-28.** The guide and the tool list moved into
+    `mcp/youtube/tools.js` unchanged, with `PRIVACY` and `FOLDER_SHARED` (their first reader;
+    the server imports them back): `youtube-mcp.js` 93,882 -> 76,150 bytes, `tools.js` 18,934.
+    The tool list, not the upload jobs, because it is the one part that describes rather than
+    does, so nothing had to be bound at start, and Vimeo's tools join a list that has room.
   - **44i-2g.** Vimeo: upload (tus, resumable), edit, privacy, showcases, on a personal
     access token (no app review).
   - **44i-2h.** TikTok drafts: the Content Posting API's upload mode, which lands a clip
