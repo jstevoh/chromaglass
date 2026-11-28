@@ -39,7 +39,9 @@
  *      of the buffer, the lens as layer 1 lighting as it does alone.
  *   9. The derive pass writes an oil layer's height h (31s-1) as path in
  *      the units lines 1 to 8 hand the trace: dn h / DISH_GAP_METRES, within
- *      5% (with the h term gone from surfacePath it reads 0 and fails).
+ *      5% (with the h term gone from surfacePath it reads 0 and fails), and
+ *      at full precision, not a half (PLAN 31s-2g: the derive pass's r32float
+ *      target, which the trace reads; read as the rgba16float .w it fails).
  *   6. The display reads it: the lab plate with dyed water and oil drops
  *      at Focus 0.8, drawn with the trace and again with it taken out (the
  *      first-order fallback), differs by 8+ levels over 1% of the plate
@@ -457,12 +459,37 @@ try {
       const p = lab.path();
       if (!p) return null;
       const at = (u, v) => p.w[Math.min(p.n - 1, Math.floor(v * p.n)) * p.n + Math.min(p.n - 1, Math.floor(u * p.n))];
-      return { n: p.n, top: at(0.5, 0.5), corner: at(0.05, 0.05) };
+      // A half holds a value v exactly when v times 2^(10 - its exponent) is whole (2^24 below the normals).
+      const isHalf = (v) => {
+        if (v === 0) return true;
+        const e = Math.max(-14, Math.floor(Math.log2(Math.abs(v))));
+        return Number.isInteger(v * 2 ** (10 - e));
+      };
+      let cap = 0, halves = 0;
+      for (let j = 0; j < p.n; j++) for (let i = 0; i < p.n; i++) {
+        if (((i + 0.5) / p.n - 0.5) ** 2 + ((j + 0.5) / p.n - 0.5) ** 2 > 0.15 * 0.15) continue;
+        cap++; if (isHalf(p.w[j * p.n + i])) halves++;
+      }
+      return { n: p.n, top: at(0.5, 0.5), corner: at(0.05, 0.05), cap, halves };
     }, { H0, BASE, N });
     const want = DN * H0 / GAP;
     const dw = got ? got.top - got.corner : NaN;
-    check(`the derive pass writes an oil layer's height as path dn h / gap (a ${H0 * 1000} mm cap: ${want.toFixed(4)} rest gaps, within 5%)`,
-      got && Math.abs(dw / want - 1) <= 0.05, got ? `top over corner ${dw.toFixed(4)} (${got.top.toFixed(4)} against ${got.corner.toFixed(4)}) on a ${got.n}-texel path` : 'no path read');
+    /*
+      And the path the trace is handed is not a half (PLAN 31s-2g). The
+      light is the path's second difference, and a half's eleven bits put a
+      few percent of texel-scale grain into it where rays gather (line 7
+      read 4.7% against its law with the path handed as truncated halves,
+      2.4% in f32; a CPU copy of the trace, 7.2% rounded as a GPU writes a
+      half). So the derive pass writes the path a second time into an
+      r32float target of its own, and the plate traces that: over the cap,
+      where the path climbs smoothly, a value a half can hold exactly is
+      a few chances in ten thousand. Read back as main read it (the derived
+      layer's rgba16float .w) every texel is a half and the line fails.
+    */
+    const share = got && got.cap ? got.halves / got.cap : 1;
+    check(`the derive pass writes an oil layer's height as path dn h / gap (a ${H0 * 1000} mm cap: ${want.toFixed(4)} rest gaps, within 5%), at full precision (under a quarter of the cap's texels a value a half holds; read as a half, all are)`,
+      got && Math.abs(dw / want - 1) <= 0.05 && got.cap > 100 && share < 0.25,
+      got ? `top over corner ${dw.toFixed(4)} (${got.top.toFixed(4)} against ${got.corner.toFixed(4)}) on a ${got.n}-texel path; ${got.halves} of ${got.cap} cap texels halves` : 'no path read');
   }
 
   /*

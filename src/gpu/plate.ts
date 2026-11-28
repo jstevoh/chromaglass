@@ -44,6 +44,8 @@ interface LayerTargets {
   dye: GPUTexture;
   vel: GPUTexture;
   derived: GPUTexture;
+  /** The derived path (.w) again in r32float, for the caustic trace alone (PLAN 31s-2g). */
+  path: GPUTexture;
 }
 
 /** A picture the plate is given each frame: the mark, the film, the beads. */
@@ -106,7 +108,8 @@ function deriveRecipe(device: GPUDevice): RenderRecipe {
       at 0.72,0.76 for dye at 0.72,0.24.
     */
     vertex: { module: module(DERIVE_WGSL), entryPoint: 'vs', constants: { FLIP_Y: -1 } },
-    fragment: { module: module(DERIVE_WGSL), entryPoint: 'fs', targets: [{ format: 'rgba16float' as GPUTextureFormat }] },
+    // The derived layer, and the trace's path at full precision beside it (PLAN 31s-2g, DeriveOut in wgsl/caustic.ts).
+    fragment: { module: module(DERIVE_WGSL), entryPoint: 'fs', targets: [{ format: 'rgba16float' as GPUTextureFormat }, { format: 'r32float' as GPUTextureFormat }] },
     primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
   });
 }
@@ -342,13 +345,13 @@ export class WebGPUPlate {
   private ensureLayers(count: number, size: number): void {
     while (this.layers.length > count) {
       const l = this.layers.pop()!;
-      for (const t of [l.dye, l.vel, l.derived]) this.disposer.release(t);
+      for (const t of [l.dye, l.vel, l.derived, l.path]) this.disposer.release(t);
       this.packedState.pop();
     }
     for (let i = 0; i < count; i++) {
       const have = this.layers[i];
       if (have && have.size === size) continue;
-      if (have) for (const t of [have.dye, have.vel, have.derived]) this.disposer.release(t);
+      if (have) for (const t of [have.dye, have.vel, have.derived, have.path]) this.disposer.release(t);
       this.packedState[i] = null;
       const tex = (label: string, format: GPUTextureFormat, usage: number) => this.disposer.track(this.device.createTexture({
         label: `${label} ${i}`, size: [size, size], format, usage,
@@ -359,6 +362,8 @@ export class WebGPUPlate {
         vel: tex('packed velocity', PACKED_VEL_FORMAT, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
         // COPY_SRC so npm run derive can read where the slopes were found.
         derived: tex('derived', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
+        // COPY_SRC so npm run caustics can read the path the trace was handed.
+        path: tex('traced path', 'r32float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
       };
     }
   }
@@ -559,7 +564,10 @@ export class WebGPUPlate {
       for (let i = 0; i < fields.length; i++) {
         const pass = encoder.beginRenderPass({
           label: `derive ${i}`,
-          colorAttachments: [{ view: viewOf(this.layers[i].derived), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+          colorAttachments: [
+            { view: viewOf(this.layers[i].derived), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } },
+            { view: viewOf(this.layers[i].path), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } },
+          ],
         });
         pass.setPipeline(derive);
         const viewTex = fields[i]?.view ?? this.blankU;
@@ -576,7 +584,7 @@ export class WebGPUPlate {
       replaced 31s-1's whole-grid pack of the surface height into binding
       27, which nothing drew (31s-1a): a pack a frame for no picture.
     */
-    this.causticLight = derive ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.derived), causticDz({
+    this.causticLight = derive ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.path), causticDz({
       projectorFocus: this.pack.get('projectorFocus')[0],
       boundaryContrast: this.pack.get('boundaryContrast')[0],
       camera: this.pack.get('photo')[0] > 0.5 || this.pack.get('macroOn')[0] > 0.001,

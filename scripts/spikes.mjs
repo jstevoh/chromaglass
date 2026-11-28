@@ -66,7 +66,11 @@
  * distances below are in the plate's units, the cells they were on 256².
  * About twenty minutes in a cloud session; well under one on the Mac.
  */
+import { writeFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+
+const DUMP = process.env.SPIKES_DUMP;
+let shots = 0;
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -107,7 +111,7 @@ try {
    * (or none), then read: mass, peak, and at each place asked about the
    * domes, the pieces, the outline and the lit points within `near`.
    */
-  const run = (over, pools, places) => page.evaluate(async ({ over, pools, places, STEPS, N, PITCH }) => {
+  const run = (over, pools, places) => page.evaluate(async ({ over, pools, places, STEPS, N, PITCH, dump }) => {
     const pool = pools[0];
     await lab.create(N);
     const cols = [[0.02, 0.36, 2.0], [2.0, 0.4, 0.48], [0.02, 0.8, 1.05]];
@@ -336,8 +340,36 @@ try {
     };
     const onFerro = (a) => feet(a).filter(([u, v]) => overFerro(u, v)).length;
     const meanPhase = (pts) => pts.reduce((t, [u, v]) => t + phaseAt(u, v), 0) / Math.max(1, pts.length);
+    /*
+      How much of the heap the top light whitens (PLAN 9e-2): the share of
+      the pixels within `near` over ferrofluid past one and a half times
+      full (the domes and their ridges, not the pool round them) that are
+      past the same 182 line 3 counts a lit top by. The plate's top light
+      was a light the size of the sky, and at the real onset it whitened
+      the ridges' crests end to end: 17.1% of these pixels in the cloud lab
+      (4063 of them). A ring light round the lens lights a point on each
+      peak and a line along each crest (gpu/wgsl/ringLight.ts): 5.4%.
+    */
+    const silver = (px, mx, my, near) => {
+      let heap = 0, white = 0;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const fx = 0.5 + ((x + 0.5) / S - 0.5) / 1.5, fy = 0.5 - ((y + 0.5) / S - 0.5) / 1.5;
+        if (Math.hypot(fx - mx, fy - my) > near || phaseAt(fx, fy) < 1.5) continue;
+        const i = (x + y * S) * 4; heap++;
+        if ((px[i] + px[i + 1] + px[i + 2]) / 3 > 182) white++;
+      }
+      return { heap, share: heap ? white / heap : 0 };
+    };
+    // SPIKES_DUMP=<dir> writes each arm's picture there as a PNG, to look at.
+    let png = null;
+    if (dump) {
+      const c = new OffscreenCanvas(S, S);
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(drawn), S, S), 0, 0);
+      const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let t = ''; for (const x of buf) t += String.fromCharCode(x); png = btoa(t);
+    }
     return {
-      mass, mass0, peak,
+      mass, mass0, peak, png,
       /*
         The most past full any cell is outside every magnet's film, and how
         many cells there hold ferrofluid past half full, so a ring with no
@@ -358,10 +390,13 @@ try {
       })(),
       at: places.map((m) => {
         const a = around(m.x, m.y, m.near), pts = lit(drawn, m.x, m.y, m.near);
-        return { ...a, points: pts.length, lit: onTops(a), off: offTops(a), feet: 2 * a.tops.length, feetOn: onFerro(a), crest: crest(a), half: (a.spacing > 0 ? a.spacing : PITCH) / 2, footPhase: meanPhase(feet(a)), topPhase: meanPhase(a.tops) };
+        return { ...a, points: pts.length, lit: onTops(a), off: offTops(a), feet: 2 * a.tops.length, feetOn: onFerro(a), crest: crest(a), silver: silver(drawn, m.x, m.y, m.near), half: (a.spacing > 0 ? a.spacing : PITCH) / 2, footPhase: meanPhase(feet(a)), topPhase: meanPhase(a.tops) };
       }),
     };
-  }, { over, pools, places, STEPS, N, PITCH });
+  }, { over, pools, places, STEPS, N, PITCH, dump: !!DUMP }).then((r) => {
+    if (DUMP) writeFileSync(`${DUMP}/spikes-${shots++}.png`, Buffer.from(r.png, 'base64'));
+    return r;
+  });
 
   const near = 0.12;
   // A pool inside the spikes' reach (about 0.15 from a hand's magnet at the
@@ -406,7 +441,7 @@ try {
   const pools = [{ ...A, r: 0.15 }, { ...B, r: 0.15 }];
   const two = await run({ ...HAND, magnetX: A.x, magnetY: A.y, extraMagnets: [{ x: B.x, y: B.y }] }, pools, [A, B]);
   const one = await run({ ...HAND, magnetX: A.x, magnetY: A.y }, pools, [A, B]);
-  const say = (r) => { const a = r.at[0]; return `${a.domes} domes (${a.standing} past full, ${a.spacing.toFixed(3)} apart), ${a.pieces} pieces (${a.piecesFull} past full), outline ${a.outline.toFixed(2)} of a disc's, ${a.lit} of them lit, ${a.off.toFixed(1)} at their feet and ${a.crest.toFixed(1)} along their crests (${a.feetOn} of ${a.feet} feet reach ferrofluid; ${a.points} bright points in all)`; };
+  const say = (r) => { const a = r.at[0]; return `${a.domes} domes (${a.standing} past full, ${a.spacing.toFixed(3)} apart), ${a.pieces} pieces (${a.piecesFull} past full), outline ${a.outline.toFixed(2)} of a disc's, ${a.lit} of them lit, ${a.off.toFixed(1)} at their feet and ${a.crest.toFixed(1)} along their crests (${a.feetOn} of ${a.feet} feet reach ferrofluid; ${a.points} bright points in all; ${(100 * a.silver.share).toFixed(1)}% of ${a.silver.heap} heap pixels white)`; };
   const each = (r) => r.at.map((a) => `${a.domes} domes (${a.standing} past full, ${a.spacing.toFixed(3)} apart), ${a.pieces} pieces (${a.piecesFull} past full), ${a.lit} of them lit`).join(' | ');
   console.log(`  within ${near} of the magnet —\n  no magnet: ${say(none)}\n  the hand's: ${say(hand)}\n  under the onset (0.8 of it): ${say(far)}`);
   console.log(`  two fingers, at each: ${each(two)}; the first alone: ${each(one)}\n`);
@@ -442,6 +477,19 @@ try {
     `the edge ${h.outline.toFixed(2)} times a disc's of the same area, against ${z.outline.toFixed(2)} with none and ${f.outline.toFixed(2)} under the onset`);
   check('the plate lights a point on the domes', h.lit >= 8 && h.lit >= 0.5 * h.domes && h.lit >= 3 * h.off && h.feetOn >= 0.5 * h.feet,
     `${h.lit} of the ${h.domes} domes near it have a bright point on their top, against ${h.off.toFixed(1)} with one at their feet (${h.half.toFixed(4)} off the top across its crest, the phase ${h.footPhase.toFixed(2)} there against ${h.topPhase.toFixed(2)} on the tops; ${h.feetOn} of the ${h.feet} feet reach ferrofluid)`);
+  /*
+    3b (PLAN 9e-2): and the light on the domes is a point and a line, not
+    the heap drawn silver. The top light was a light the size of the sky;
+    at the real onset it whitened the ridges' crests end to end, 17.1% of
+    the heap's pixels in the cloud lab, while line 3 still passed (11 tops
+    lit, 2.5 at their feet). A ring light round the lens (ringLight.ts)
+    lights a point on each peak and a line along each crest: 5.4%, and line
+    3 reads 10 lit against 1.5. The bar is half the old
+    light's share, with line 3 holding the tops lit, so a plate that drew
+    the heap dark passes this and fails that.
+  */
+  check('the light on the domes is a point on each and a line along each crest, not the heap drawn silver', h.silver.heap >= 200 && h.silver.share <= 0.085,
+    `${(100 * h.silver.share).toFixed(1)}% of the ${h.silver.heap} pixels over ferrofluid past 1.5 full are past 182 (bar 8.5%, half the sky-sized light's 17.1%)`);
   check('a magnet under the onset leaves the pool whole and unlit', f.domes <= 1 && f.pieces <= 2 && f.lit === 0,
     `at 0.8 of the onset (strength ${FAR.magnetStrength.toFixed(3)} at Magnet Garden's depth): ${f.domes} domes in ${f.pieces} pieces, ${f.lit} lit`);
   const b2 = two.at[1], b1 = one.at[1];
