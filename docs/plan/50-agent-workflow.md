@@ -31,12 +31,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
   garbage. Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
-- **50b** *One smoothness number per look* (rank 2, S, Antigravity). Not a gate: an
-  instrument. On the owner's Mac, every look for 30 s with the band: the 99th-percentile frame
-  time, frames over one refresh, and long tasks over 8 ms, at 60 and 120 Hz (46c's
-  `npm run stutter`, 46e-2's real ProMotion stamps), written as one table into the owner's
-  files, best and worst first. It tells 50a and 50c where the jitter is and whether a PR
-  made it smaller.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
   the seam, Antigravity moves the pieces). 19ai-10 done as a programme, not when a PR happens
   to touch it: the loop becomes `src/engine/`, a plain module that owns the plate's per-frame
