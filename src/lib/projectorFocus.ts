@@ -53,7 +53,7 @@
  * the shadowgraph too.
  */
 
-import { glintWanted } from './glint';
+import { glintWanted } from './glint.ts';
 
 /** The overhead's lens above its stage, metres. */
 export const LENS_HEIGHT_M = 0.36;

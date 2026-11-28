@@ -121,11 +121,14 @@ function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false, 
 /*
   The display, whole or lean (`displayLean.ts`): a lean one is the display's
   text with the tests its look cannot reach written `false`, its own module.
-  Only into the canvas: the flipped displays (the camera's, the film stock's,
-  the lens pass's scene) are built behind the show, whole, as before.
+  Into the canvas, under the focus pass and under the lens pass; the other
+  flipped displays (the camera's, the film stock's) are built behind the
+  show, whole, as before.
 */
 /** The display under the focus pass: half floats, flipped, the aux, and B's share; lean or whole. */
 const focusName = (mask = WHOLE_DISPLAY) => displayName(FOCUS_SCENE_FORMAT, true, true, mask, true);
+/** The display under the lens pass (glitter, the side lamp): its half-float picture, flipped, the aux; lean or whole (PLAN 19ak-26b). */
+const lensSceneName = (mask = WHOLE_DISPLAY) => displayName(GLINT_SCENE_FORMAT, true, true, mask);
 
 function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false): RenderRecipe {
   return (module) => {
@@ -275,12 +278,18 @@ export class WebGPUPlate {
       ...PlateCaustics.prepare(cache, device),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
-      // The lens pass (glitter, the side lamp; PLAN 47e): behind the show, as no look opens with it.
+      // The lens pass (glitter, the side lamp; PLAN 47e): behind the show,
+      // even for the looks that open with it (Mushy Mushy, Soapy Mess): their
+      // glitter arrives a few seconds in rather than the opening waiting for it.
       ...PlateGlint.prepare(cache, device, format, picture),
       // And the display it draws under, flipped into its half-float picture (unless that is `format`, built below).
       // The lens pass reads the aux, so this one keeps its second target (H2c-6).
       ...(format === GLINT_SCENE_FORMAT ? []
-        : [cache.renderPrep(displayName(GLINT_SCENE_FORMAT, true, true), displayRecipe(device, GLINT_SCENE_FORMAT, true, true), true)]),
+        : [cache.renderPrep(lensSceneName(), displayRecipe(device, GLINT_SCENE_FORMAT, true, true), true)]),
+      // Lean too, for a look that opens with the lens up, first behind the
+      // show: a third of the whole one's compile, so its glitter comes sooner.
+      ...(direct && open.lens && open.display !== WHOLE_DISPLAY
+        ? [cache.renderPrep(lensSceneName(open.display), displayRecipe(device, GLINT_SCENE_FORMAT, true, true, open.display), true)] : []),
       // Each projector's focus (PLAN 51b) and its displays, whole and lean: behind the show.
       ...PlateFocus.prepare(cache, device, format, picture),
       ...prepareTankDraw(cache, device, format, picture),
@@ -480,16 +489,17 @@ export class WebGPUPlate {
       fillPlateUniforms to the display's). Otherwise no byte differs.
     */
     const wanted = PlateGlint.wanted(this.pack);
-    const lensOn = wanted
-      && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001)
-      && !!this.pipelines.renderPipeline(displayName(GLINT_SCENE_FORMAT, true, true), displayRecipe(this.device, GLINT_SCENE_FORMAT, true, true));
+    const lensPipe = wanted && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001)
+      ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false) : null;
+    const lensOn = !!lensPipe;
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
     if (!wanted && this.glint.holding) this.glint.release();
     // Each projector's focus (gpu/focus.ts, PLAN 51b), which lays the finish.
     // B's own light: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts).
     const two = this.pack.get('projA')[3] > 0.5 || this.pack.get('backRing')[0] > 0.5;
     const soft = PlateFocus.wanted(this.pack);
-    const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two) ? this.focusDisplayFor(this.pack.bytes) : null;
+    const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two)
+      ? this.sceneDisplayFor(this.pack.bytes, focusName, FOCUS_SCENE_FORMAT, true) : null;
     const focusOn = !!focusPipe;
     // Off: its pictures go (130 MB at 2560 by 1600 with two).
     if (!focusOn && this.focus.holding) this.focus.release();
@@ -647,7 +657,7 @@ export class WebGPUPlate {
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
     if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
     if (lensOn && aux && this.aux) {
-      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT);
+      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { pipe: lensPipe! });
       this.glint.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'));
       return;
     }
@@ -741,8 +751,8 @@ export class WebGPUPlate {
     timestamps: GPURenderPassTimestampWrites | undefined,
     toTexture: boolean,
     format: GPUTextureFormat,
-    /** B's share of the wall and the focus pass's display (`focusDisplayFor`). */
-    share?: { view: GPUTextureView; pipe: GPURenderPipeline },
+    /** The display a pass chose (`sceneDisplayFor`), and the focus pass's share of the wall for B. */
+    share?: { view?: GPUTextureView; pipe: GPURenderPipeline },
   ): void {
     const aux = auxView !== null;
     const shareView = share?.view;
@@ -805,12 +815,25 @@ export class WebGPUPlate {
     pass.end();
   }
 
-  /** The focus pass's display: lean where the canvas's covers the draw (whole 9.5 ms on the Air, lean 4.2); waits for its build. */
-  private focusDisplayFor(bytes: ArrayBuffer): GPURenderPipeline | null {
+  /**
+   * The display under a pass that finishes the picture (the focus pass,
+   * whole 9.5 ms a frame on the Air and lean 4.2; the lens pass): lean where
+   * the canvas's lean mask covers the draw, else whole; while the app builds
+   * them behind the show, whichever is built, or null (the plate then draws
+   * without the pass). Named in `lastDisplay` like the canvas's, so `npm run
+   * leandisplay` reads the display that drew: before 19ak-26b the lens pass's
+   * draw left the name of the draw before it there.
+   */
+  private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean): GPURenderPipeline | null {
     const lean = leans.get(this.device);
     const behind = lean?.mode === 'behind';
-    const get = (mask: number) => (behind && !this.pipelines.hasRender(focusName(mask), true) ? null
-      : this.pipelines.renderPipeline(focusName(mask), displayRecipe(this.device, FOCUS_SCENE_FORMAT, true, true, mask, true)));
+    const get = (mask: number) => {
+      const name = nameOf(mask);
+      const pipe = behind && !this.pipelines.hasRender(name, true) ? null
+        : this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, mask, share));
+      if (pipe) lastDisplay = name;
+      return pipe;
+    };
     const fits = !!lean && lean.mask !== WHOLE_DISPLAY && (lean.mode === 'forced' || leanCovers(lean.mask, displayNeeds(bytes)));
     return (fits ? get(lean!.mask) : null) ?? get(WHOLE_DISPLAY);
   }
