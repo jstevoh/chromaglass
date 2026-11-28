@@ -932,6 +932,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Ring Colour" field="rheinberg" step={0.05} value={value('rheinberg') as number | undefined} {...sliderProps} connected={connected} />
               <Slider label="Inner Hue" field="rheinbergInner" step={5} value={value('rheinbergInner') as number | undefined} {...sliderProps} connected={connected} />
               <Slider label="Outer Hue" field="rheinbergOuter" step={5} value={value('rheinbergOuter') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Back Depth" field="backDepth" step={0.05} value={value('backDepth') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
           <Slider label="Polarisers" field="polariser" step={0.05} value={value('polariser') as number | undefined} {...sliderProps} connected={connected} />

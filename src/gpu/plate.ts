@@ -486,7 +486,8 @@ export class WebGPUPlate {
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
     if (!wanted && this.glint.holding) this.glint.release();
     // Each projector's focus (gpu/focus.ts, PLAN 51b), which lays the finish.
-    const two = this.pack.get('projA')[3] > 0.5;
+    // B's own light: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts).
+    const two = this.pack.get('projA')[3] > 0.5 || this.pack.get('backRing')[0] > 0.5;
     const soft = PlateFocus.wanted(this.pack);
     const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two) ? this.focusDisplayFor(this.pack.bytes) : null;
     const focusOn = !!focusPipe;

@@ -127,6 +127,18 @@ fn pupilLight(near: vec4f, normal: vec3f, plateOn: bool, plateAmt: f32, cover: f
   return mix(fieldLight(keep, select(0.0, oplTheta(near.z, near.xy, normal) / DROP_NA, plateOn)), vec3f(1.0), cover);
 }
 /*
+  The back plate as a deeper layer of the front's beam (PLAN 47b-11,
+  lib/backDepth.ts, U.backRing): the ring's light its own borders bend into
+  the lens, from its own derive pass (near1) as the front's is from near0,
+  through its own liquid (filt1, the caller's). It reaches the wall by its
+  own path, so plate.ts adds it to the front's (wallAdd keeps it as B's
+  share) and the focus pass blurs it by the layer's depth. Its bright-field
+  half is the filter the caller already multiplies the front's light by.
+*/
+fn backRingLight(near1: vec4f, normal1: vec3f) -> vec3f {
+  return lampBg * darkLight(oplTheta(near1.z, near1.xy, normal1) / DROP_NA) * U.darkField;
+}
+/*
   A bubble's wall on the projector under Dark Field: the band lit where its
   bend lands in the ring, through the liquid round it (rimCol, which on the
   lamp ground is the lamp through that liquid; white lamp on the dye-as-light

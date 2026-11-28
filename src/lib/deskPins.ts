@@ -193,6 +193,7 @@ const SECTION_OF: Record<string, string> = {
   sideLightHue: 'lamp',
   sideLightAngle: 'lamp',
   darkField: 'lamp',
+  backDepth: 'lamp',
   rheinberg: 'lamp',
   rheinbergInner: 'lamp',
   rheinbergOuter: 'lamp',

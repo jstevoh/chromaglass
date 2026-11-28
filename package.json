@@ -281,6 +281,7 @@
     "foamlight": "node scripts/foamlight.mjs",
     "satellites": "node scripts/satellites.mjs",
     "ringlight": "node scripts/ringlight.mjs",
+    "backfoam": "node scripts/backfoam.mjs",
     "finite": "node scripts/finite.mjs",
     "derive": "node scripts/derive.mjs",
     "flower": "node scripts/flower.mjs",

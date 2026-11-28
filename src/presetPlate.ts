@@ -340,6 +340,16 @@ export const PRESET_PHASE_POUR: Record<string, PhasePourShape> = {
  */
 export const phasePourShape = (presetId: string): PhasePourShape => PRESET_PHASE_POUR[presetId] ?? 'ring';
 
+/**
+ * The looks that lay their own back plate (PLAN 47b-11, lib/backDepth.ts):
+ * on a two-plate look the back plate is the front's twin, poured with its
+ * dyes but laid with nothing, so a look whose picture is the next layer down
+ * (Foam Light's deeper foam) lays its own seed on the back plate too. Each
+ * plate draws from its own dice (`plate.fluid.<layer>`, FluidSimulation's
+ * rng), so the back foam's cells are not the front's.
+ */
+export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light']);
+
 /** Liquid id to its definition, for the dose the automation pours. */
 export const LIQUIDS_BY_ID = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l]));
 

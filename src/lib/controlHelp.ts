@@ -131,6 +131,7 @@ export const CONTROL_HELP: Record<string, string> = {
   sideLightHue: 'The side lamp\'s colour: 30 is amber, 0 red, 320 magenta.',
   sideLightAngle: 'Where round the dish the side lamp stands, in degrees from the right.',
   darkField: 'Moves the lamp outside the lens: flat liquid goes black and only bent light glows, at bubble rims, foam borders and ink fronts.',
+  backDepth: 'Lays the back plate deeper under Dark Field: its borders glow softly through the black cells, as a deeper foam does.',
   rheinberg: 'Coloured gels in the dark-field ring: 0 is white light, 1 deep colour. A gentle curve takes the inner colour, a steep one the outer.',
   rheinbergInner: 'The colour a gentle curve catches in dark field (330 is pink).',
   rheinbergOuter: 'The colour only a steep curve reaches in dark field (205 is blue).',

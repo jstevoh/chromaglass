@@ -65,7 +65,7 @@ fn wallAdd(a: vec3f, b: vec3f) -> vec3f {
 }
 
 fn onWall(c: vec3f) -> vec3f {
-  if (U.projA.w < 0.5) { return c; }
+  if (U.projA.w < 0.5 && U.backRing < 0.5) { return c; }
   return wallAdd(c, wallB);
 }
 `;

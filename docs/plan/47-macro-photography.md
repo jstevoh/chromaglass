@@ -206,13 +206,34 @@ stays open:
   volume the solver holds is not moved. Needs the film carried as its own thin field (28k-2
   (a)); then each border's half-round radius is set by the water it holds (r² (4 − π) = w H,
   capped at H/2). *Measure:* the water the plate draws within 2% of the water the solver holds.
-- **47b-11. A defocused second foam behind.** The films' foam has depth: a second layer of
-  cells out of focus behind the sharp one. The rig has the parts (Two Projectors, the back
-  plate's own focus, 51a/51b), but today the back plate is laid only by a deck's own look
-  (`backDyesRef`, 51c-2), so a look cannot lay its own foam behind itself. Needs a look's
-  `back` lay (the same lay at another seed and a larger cell, the back head racked soft) and
-  Foam Light to use it. *Measure:* the reelreader structure read's focus layers 2, the back
-  one's blur at least three times the front's.
+- ~~**47b-11. A defocused second foam behind.**~~ *Shipped 2026-11-28* (`npm run backfoam`): the
+  back plate as the next layer of liquid down under the same lamp (lib/backDepth.ts). Under the
+  ring each layer's bent light reaches the wall by its own path, so the back's (backRingLight,
+  wgsl/plateDarkField.ts, its own derive pass) is added to the front's as B's share and the focus
+  pass blurs it by the projector lens's own law at its depth (Back Depth, 0 to the rack's 75 mm;
+  backBoxPx). Focus A racked Down by the depth brings the back sharp and the front soft. Foam
+  Light: two plates, Back Depth 0.6 (45 mm), and it lays its own back plate (LAYS_BACK, each plate
+  on its own dice). Two projectors were the first idea and not used: their focus knobs and
+  crossfade are the operator's (RIG_KEYS), so a look cannot set them, and two lamps halve the
+  front's light. The measure as written (reelreader focus layers 2) does not separate the layers:
+  the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
+  wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
+  measures the law against the two shortcuts instead.
+- **47b-11b. The front's borders bend the back's light.** Named shortcut in 47b-11: where a front
+  border lies over a back one the back's light is bent again by the front's slope and mostly
+  lost; the sum keeps it (those pixels are the front border's own, the brightest). Needs the
+  back's light multiplied by the front's bright-field keep before the blur, which the focus
+  pass's split cannot do: a pass that blurs B's light first. *Measure:* the wall over front
+  borders within 5% of the sum less the lost share.
+- **47b-11c. The back's depth under the bulb.** Bright field stacks the two plates as filters,
+  which multiply, so the back's defocus has to be worked before the front's filter: the depth is
+  drawn only under the ring. Needs the back's filter blurred in its own pass and multiplied in.
+- **47b-11d. Two projectors under the ring.** With Two Projectors, B's plate is lamp-washed under
+  Dark Field (wallB is the lamp through its dye, no ring): it needs its own fieldLight from its
+  derive pass, as the stacked back now has.
+- **47b-11e. The deeper layer smaller on the wall.** A dish Δz lower is Δz further from the lens,
+  so it is drawn u/(u+Δz) the size (0.89 at 45 mm); the back plate is drawn at the front's size.
+  Needs a layer zoom under 1 (layerZoom1 only zooms in).
 - **47b-8b. Satellites a foam sheds.** Named shortcut in 47b-8: a speck that dissolved or was
   taken is born again in the dish's water elsewhere, fading in over 1.5 s, standing in for the
   satellites a foam sheds when its films break (Foam Light's films hold). Needs film rupture to
