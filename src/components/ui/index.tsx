@@ -487,8 +487,14 @@ export function Slider({ label, value, min, max, step, onChange, display, cc, wh
             aria-expanded={tip.open}
             aria-describedby={tip.open ? tip.id : undefined}
             data-info="name"
-            /* 44 px minimum touch target without inflating the row above. */
-            className="-mx-2 -my-2.5 inline-flex min-h-[44px] select-none items-center gap-1.5 px-2 py-2.5 text-left text-[13px] font-medium text-text [-webkit-touch-callout:none]"
+            /*
+              48 px each way, the touch rule (the remote's Mixer holds every
+              button to it, `npm run remotemix`), taken from the margins so the
+              row keeps its height; the slider below sits over the overlap.
+              49h (#971) set 44 px here with its info icon, and every name on
+              the remote's Mixer measured 44 px tall from then on.
+            */
+            className="-mx-3 -my-3.5 inline-flex min-h-12 select-none items-center gap-1.5 px-3 py-3.5 text-left text-[13px] font-medium text-text [-webkit-touch-callout:none]"
           >
             <span>{label}</span>
             <InfoIcon size={13} className="shrink-0 text-dim" aria-hidden />
