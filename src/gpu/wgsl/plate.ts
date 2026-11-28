@@ -1236,7 +1236,7 @@ fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   return calcOpl(dyeN, viewProps(uv), pouredDn(uv));
 }
 
-@fragment fn fs(in: VsOut) -> @location(0) vec4f {
+fn deriveTexel(in: VsOut) -> vec4f {
   let macroAmt = clamp(U.macroOn, 0.0, 1.0);
   let closeup = macroAmt > 0.001;
   let isCamera = U.photo > 0.5 || closeup;
