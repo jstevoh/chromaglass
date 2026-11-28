@@ -20,7 +20,7 @@ import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH 
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { findPreset } from '../presets';
-import { plateLook } from '../presetPlate';
+import { plateLook, plainSeed } from '../presetPlate';
 import { layCrowd, layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
@@ -39,7 +39,9 @@ import { DeltaRows, packRows, restRows } from '../lib/deltaRows';
 import { LiquidPhase } from '../lib/liquidPhase';
 import { pourShare, speciesOf } from '../lib/liquidProps';
 import { RhythmSheet } from '../lib/sheet';
-import { squishDisc, glassSpring, PressLifts, KickRelease, KICK_HOLD, KICK_RELEASE, BassPress, type Presser, type Stroke } from '../lib/squish';
+import { GlassPress } from '../lib/glassPress';
+import { layKick } from './kickLay';
+import { glassSpring, PressLifts, KickRelease, KICK_HOLD, KICK_RELEASE, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
 import { showNow } from '../lib/showClock';
@@ -49,7 +51,7 @@ import { macroAmountOf, GRID_SIZE, GRID_SCALE, TURB_SPEED, CUR_BUOY, CUR_GRAV, B
 import { SIM_STEP, stepCurrentCpu, pressSheetKick } from './stepping';
 import { SpeciesPoller } from './speciesPoll';
 import { layDrop, stepPlateDrops } from './dropSplash';
-import { layPress } from './pressLay';
+import { layLift, layPress, type SpokesLay } from './pressLay';
 import { SolverSeeds, takeBack, addShare, scaleSince, OwedLay, dishMean } from './solverLay';
 import { makeDropQueue, dropsLive } from '../lib/dropImpact';
 import { besideStep } from '../gpu/besidePlate';
@@ -188,7 +190,7 @@ export class FluidSimulation {
     plate units, how deep each of its three discs went, and how long ago.
   */
   private sloshClock = new SloshClock();
-  private dishKicks: { x: number; y: number; amount: number; radii: number[]; t: number }[] = [];
+  dishKicks: { x: number; y: number; amount: number; radii: number[]; t: number }[] = [];
   // Kept for scripts/plateboil.mjs --part=zero (unreachable from step()).
   private readonly CM = GRID_SIZE / 2;
   private cvx = new Float32Array((GRID_SIZE / 2) * (GRID_SIZE / 2));
@@ -260,6 +262,8 @@ export class FluidSimulation {
    * each step (`sheetGap`, through its own channel). Public for `npm run sheet`.
    */
   readonly sheet = new RhythmSheet();
+  /** The clock glass pressed whole on a kick, on a thin gap (lib/glassPress.ts, sim/kickLay.ts). */
+  readonly glassPress = new GlassPress();
   /** The sheet's change this step on the plate's grid, and whether anything is in it. */
   private sheetGap: Float32Array | null = null;
   private sheetLaid = false;
@@ -270,7 +274,7 @@ export class FluidSimulation {
   /** The last lift this plate laid: where, and how many cells it touched. */
   lastLift: { x: number; y: number; cells: number } | null = null;
   /** Forget the last press, as a fresh plate has none: a song render starts here, on its own clock. */
-  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
+  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.glassPress.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
   /**
    * Forget everything this plate carries from one frame to the next that is
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
@@ -556,24 +560,23 @@ export class FluidSimulation {
         Without it a dose is a thin film a few cells across, a quarter to
         four fifths full, which Cahn–Hilliard either dissolves back into the
         water or leaves as a speck: there was never a body on the plate for
-        a colour to keep to. The soap and the acid in the same bottle land
-        as they always did.
+        a colour to keep to. Soap and acid land as before.
       */
       if (oil > 0 && (s.oilBodies ?? 0) > 0.001) {
         const room = 1 - (g.oilCover ?? 0) / BODY_COVER;
         if (room > 0) {
           const r = Math.max(1.5, radius) * BODY_DROP * Math.sqrt(Math.min(1, oil) * Math.min(1, room + 0.25));
-          g.addMix(cx / L, cy / L, r / L, { oil: 1 });
+          g.addMix(cx / L, cy / L, r / L, { oil: 1, of: what });
         }
         oil = 0;
       }
-      
+
       if (g.addLiquidDrop) {
         g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, what, amount, seconds);
       }
       
       if (oil <= 0 && soap <= 0 && acid === 0) return;
-      g.addMix(cx / L, cy / L, Math.max(1.5, radius) / L, { oil, soap, acid });
+      g.addMix(cx / L, cy / L, Math.max(1.5, radius) / L, { oil, soap, acid, of: what });
     };
 
     this.density = new Float32Array(GRID_AREA);
@@ -606,7 +609,7 @@ export class FluidSimulation {
     this.mcB = new Float32Array(GRID_AREA);
   }
 
-  // ── GPU solver lifecycle ───────────────────────────────────────────
+  // ── GPU solver lifecycle ──
 
   /** Move the simulation onto the GPU. Whatever the CPU arrays hold becomes the opening state. */
   attachGpu(gpu: PlateSolver) {
@@ -1234,7 +1237,7 @@ export class FluidSimulation {
     if (this.breathLaid) { this.breath!.fill(0); this.breathLaid = false; }
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
-    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.bassPress.forget(); this.lastLift = null;
+    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.glassPress.forget(); this.bassPress.forget(); this.lastLift = null;
     if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
     this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
@@ -1972,9 +1975,10 @@ export class FluidSimulation {
       }
 
       default: {
-        for (let i = 0; i < 5; i++) {
+        const [n, rad, amt] = plainSeed(presetId);
+        for (let i = 0; i < n; i++) {
           const c = col(i);
-          this.splatBlob(10 + this.rng.float() * (S - 20), 10 + this.rng.float() * (S - 20), 15, 2.0, c.r, c.g, c.b);
+          this.splatBlob(10 + this.rng.float() * (S - 20), 10 + this.rng.float() * (S - 20), rad, amt, c.r, c.g, c.b);
         }
         break;
       }
@@ -2002,15 +2006,7 @@ export class FluidSimulation {
     const fine = this.thinGap && stroke === 'press' && !!this.gpu!.pressBowl;
     if (fine) { this.gpu!.pressBowl!(x + 0.5, y + 0.5, radius * GRID_SCALE, amount); this.foldDue = true; }
     radius = Math.round(radius * GRID_SCALE);
-    /*
-      A press lands on a whole cell. Beat Squeeze's centre was the middle of
-      the plate plus a fraction of thirty cells, never rounded, so every cell
-      index its disc reported was a fraction too, and a write to a typed
-      array at a fractional index is dropped without a word: the rhythm
-      plate never pressed, from the day it was written until #185 found it
-      (PLAN §10 step 4). Rounded here, for every caller, and in squishDisc
-      too, so the lab and the checks draw the same disc.
-    */
+    // A press lands on a whole cell, for every caller, as in squishDisc (Beat Squeeze's fractional centre: #185, PLAN §10 step 4).
     x = Math.round(x);
     y = Math.round(y);
     // The first moments of a press shove the dye out to its front, where it
@@ -2037,21 +2033,18 @@ export class FluidSimulation {
    * and nothing at all with Fingering at 0.
    */
   private liftStep(): void {
-    for (const lift of this.pressLift.step(showNow(), this.dtSeconds)) {
-      // Cells that land: an index that is not a whole number is a write a
-      // typed array drops without a word (the beat squeeze's fractional
-      // centre, PLAN §10 step 4), and counting those called a lift that
-      // laid nothing a lift.
-      let cells = 0;
-      squishDisc(this.size, lift.x, lift.y, lift.radius, lift.amount, lift.fingering, 'lift', 0, (idx, gap, vx, vy, m) => {
-        if (Number.isInteger(idx)) cells++;
-        this.squishCell(idx, gap, vx, vy, m);
-      }, this.thinGap);
-      this.lastLift = { x: lift.x, y: lift.y, cells };
-    }
+    // At the solver's own cells where it lays them (PLAN 18a-15: the 192² grid's bilinear drew facets).
+    const fine = this.thinGap && !!this.gpu!.liftSpokes;
+    for (const lift of this.pressLift.step(showNow(), this.dtSeconds))
+      this.lastLift = { x: lift.x, y: lift.y, cells: layLift(this.size, lift, this.thinGap, this.squishCell, fine ? this.spokesLay : undefined) };
     // The kicks' presses, held against the spring, let go (`pressKick`): only the gap
     // given back, never past rest.
     this.kickRelease.step(this.size, this.dtSeconds, this.squishCell, this.lastStep?.gapSpring);
+    // The clock glass (pressKick): its dent's change, through the sheet's channel (lib/glassPress.ts).
+    if (this.glassPress.live) {
+      if (!this.gpu || !this.thinGap) this.glassPress.forget();
+      else if (this.glassPress.step(this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) this.sheetLaid = this.dirty = true;
+    }
     // The rhythm sheet (pressKick): solved a step, laid as the gap's change, with the spring (lib/sheet.ts).
     if (this.sheet.live) {
       if (!this.gpu || !this.thinGap) { this.sheet.forget(); return; }
@@ -2067,41 +2060,9 @@ export class FluidSimulation {
     }
   }
 
-  /**
-   * Beat Squeeze's kick (lib/squish.ts `kickPress`): the rhythm sheet's one
-   * dent, as wide as the sheet bends over this liquid in the time the kick
-   * holds it, or on a look that may move the frame the glass over three
-   * nested discs across most of the dish. `radii` in cells of a 128 plate,
-   * `amount` each disc's press. Remembered for the lift like a hand's press,
-   * and let go a moment later (`kickRelease`).
-   */
+  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass pressed whole (sim/kickLay.ts). */
   pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0): void {
-    x = Math.round(x);
-    y = Math.round(y);
-    if (radii.length === 1 && this.gpu && this.thinGap) {
-      /*
-        The rhythm sheet, solved (lib/sheet.ts, PLAN 27f-4): a fingertip on
-        it here, held KICK_HOLD and lifted, pushing out from under it as much
-        liquid as the stamped bowl closed over the same reach (stampedVolume),
-        and from then on the sheet's own equation lays the gap, step by step
-        (liftStep). The lift's memory still hears the kick as a press, so
-        Fingering's fingers follow it as they followed the bowl.
-      */
-      const radius = Math.round(radii[0] * GRID_SCALE);
-      this.pressLift.press('kick', x, y, radius, amount, fingering, showNow());
-      pressSheetKick(this.sheet, this.size, x, y, amount, radii[0], nu, curve, this.gpu.coverMetres);
-    } else {
-      radii.forEach((r, i) => this.applySquish(x, y, r, amount, fingering, i === 0, 'press', 'kick'));
-      this.kickRelease.kick(x, y, radii.map((r) => Math.round(r * GRID_SCALE)), amount, this.thinGap);
-    }
-    // And the same glass on the slosh dish (stepSlosh), over the same radii the
-    // gap was pressed with: off the frame-moving looks that is the sheet's one
-    // dent (kickPress), so the dish is pushed down where the plate is and no
-    // wider, and the liquid it moves runs out as a ring and back off the rim.
-    if (this.thinGap && amount > 0) {
-      this.dishKicks.push({ x: (x + 0.5) / this.size, y: (y + 0.5) / this.size, amount, radii: [...radii], t: 0 });
-      if (this.dishKicks.length > 2) this.dishKicks.shift();
-    }
+    layKick(this, x, y, amount, fingering, radii, nu, curve);
   }
 
   /**
@@ -2112,8 +2073,12 @@ export class FluidSimulation {
    */
   pressBass(x: number, y: number, radius: number, depth: number): void {
     if (!this.thinGap) { if (this.bassPress.depth > 0) this.bassPress.letGo(this.size, false, this.squishCell); return; }
-    this.bassPress.follow(this.size, x, y, radius, depth, true, this.squishCell);
+    this.bassPress.follow(this.size, x, y, radius, depth, true, this.squishCell, this.gpu!.pressBowl ? this.bowlLay : undefined);
   }
+
+  /** A bowl and a lift's spokes laid by the solver, at its own cells, folded at the next flush (PLAN 18a-14, 18a-15). */
+  private readonly bowlLay: BowlLay = (x, y, r, a) => { this.gpu!.pressBowl!(x, y, r, a); this.foldDue = true; };
+  private readonly spokesLay: SpokesLay = (...a) => { this.gpu!.liftSpokes?.(...a); this.foldDue = true; };
 
   /** Whether the plate is stepping as a thin gap (PLAN §18a), where a hand lays only the glass. */
   get thinGap(): boolean { return !!this.gpu?.thinGapLive; }
@@ -2868,25 +2833,17 @@ export class FluidSimulation {
       }
     }
 
-    // blobSurfaceTension is how strongly two colours hold apart
-    // (immiscibility, below). It also set a fingering push, a noise pushing
-    // the dye along its own gradient, which grew a grating in every pool
-    // and is gone (forcesB in wgsl/fluid.ts, and why).
-    const tension = c01(settings.blobSurfaceTension ?? 0.5);
-    const polarity = settings.polarity || 0;
-/*
-      Named `immiscibility` and not `surfaceTension`, which is what it was
-      called until 2026-09-21.
-
-      There was also a *setting* called `surfaceTension`, written by all
-      thirty-two presets, and this local shadowed it well enough that an
-      audit for unread settings counted `p.surfaceTension` as its reads and
-      called it live. It was not: nothing ever read the setting, and the
-      presets' comments for it describe what `blobSurfaceTension` does. The
-      setting is gone; the name goes with it so the next audit cannot be
-      told the same lie.
+    /*
+      Hold Apart (PLAN 18d-6): how hard two waters that differ only in
+      their dye hold apart, 0 to 1. 0 is real and every look's default: two
+      dyes in one water are one liquid and mix as dyes do. The solver turns
+      the dial into the stress it scales (gpu/fluid/constants.ts,
+      holdApartPull). Polarity and Blob Surface Tension were the two dials
+      that sized the push it replaces (their product, about 0.02 in every
+      look); both settings are gone with it, and a saved look that still
+      carries them reads as 0 here.
     */
-    const immiscibility = polarity * 0.04 * (0.4 + tension * 1.2);
+    const holdApart = c01(settings.holdApart ?? 0);
 
     let smearX = 0, smearY = 0;
     if (settings.glassSmear > 0) {
@@ -3049,7 +3006,7 @@ export class FluidSimulation {
       sharpness: (s => s * (0.225 - 0.09 * s))(c01(settings.sharpness)),
       damping: settings.damping || 0.99,
       heatDecay: settings.heatDecay || 0.98,
-      turbScale, turbDetail, immiscibility,
+      turbScale, turbDetail, holdApart,
       /*
         The two glasses (2026-09-21).
 

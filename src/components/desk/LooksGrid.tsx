@@ -8,9 +8,10 @@ import { LIT } from '../ui';
 /**
  * The desk's Looks grid (PLAN 34b-1).
  *
- * A laptop window under 1024 px has `PresetMenu` off the title and the phone
- * has its Looks sheet, while the 1440 px desk had only the document menu (New,
- * Save, and user-saved presets) and no visual picker for the shipped looks.
+ * The phone has its Looks sheet, while the desk had only the document menu
+ * (New, Save, and user-saved presets) and no visual picker for the shipped
+ * looks. The folded desk of a narrow window draws this same grid: the old
+ * overlay's `PresetMenu` that it had instead was deleted in 49c-2.
  * `looks-grid-open` in the desk header opens `looks-grid`, drawing one card
  * `looks-grid-<id>` per shipped preset from `groupedShippedLooks()`, each
  * showing the same lazy-loaded WebP still (`public/looks/<id>.webp`) as the
@@ -45,7 +46,7 @@ export function LooksGrid({
         onClick={() => setOpen(v => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="Browse all preset palettes"
+        title="Browse all looks"
         data-testid="looks-grid-open"
         className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] font-medium transition-colors ${
           open ? LIT : 'text-text-2 hover:bg-hover hover:text-text'
@@ -61,17 +62,17 @@ export function LooksGrid({
         >
           <div
             role="dialog"
-            aria-label="Preset palettes"
+            aria-label="Looks"
             data-testid="looks-grid"
             onClick={e => e.stopPropagation()}
             className="flex max-h-[82vh] w-full max-w-[960px] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-2xl"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-              <span className="text-[14px] font-medium text-text">Preset palettes</span>
+              <span className="text-[14px] font-medium text-text">Looks</span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close preset palettes"
+                aria-label="Close looks"
                 data-testid="looks-grid-close"
                 className="flex h-7 w-7 items-center justify-center rounded-md text-[14px] text-text-2 hover:bg-hover hover:text-text"
               >

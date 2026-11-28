@@ -25,18 +25,12 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
 
 - **50a** *Clear the hitches already found* (rank 1, S to M each, Antigravity; §46's items,
   not new ones). In order of what the eye sees: **46m** Tank and the lamp's boil compile 13
-  pipelines on the frame that turns them on, a two to six second stop; **46o** Song ID
-  resamples and matches on the page's thread every six seconds; **46h** a MIDI fader or a Go
+  pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
+  2026-11-27); **46h** a MIDI fader or a Go
   fade renders every desk panel, ten to thirty times a second; **46p** the remote's whole
   snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
   garbage. Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
-- **50b** *One smoothness number per look* (rank 2, S, Antigravity). Not a gate: an
-  instrument. On the owner's Mac, every look for 30 s with the band: the 99th-percentile frame
-  time, frames over one refresh, and long tasks over 8 ms, at 60 and 120 Hz (46c's
-  `npm run stutter`, 46e-2's real ProMotion stamps), written as one table into the owner's
-  files, best and worst first. It tells 50a and 50c where the jitter is and whether a PR
-  made it smaller.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
   the seam, Antigravity moves the pieces). 19ai-10 done as a programme, not when a PR happens
   to touch it: the loop becomes `src/engine/`, a plain module that owns the plate's per-frame
@@ -44,23 +38,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   Each PR moves one piece (the input writers, the readbacks, the post chain, the governor's
   feed) as a pure move, held against the 26 checks that read the file as text (19ai-3a) and
   `samelook`. Done when `LiquidVisualizer.tsx` is under 40 KB.
-  - **50c-1 shipped** (2026-11-27): the seam written down (`src/engine/README.md`: the engine
-    owns the per-frame state, takes typed messages, sends events, imports no React) and the
-    first piece moved verbatim: the pointer and the fingers (mouse, touches, Spin hands, the
-    closeup's Alt-drag and two-finger camera) to `src/engine/pointer.ts`, `coverPinch.ts`
-    from `components/` beside it. `LiquidVisualizer.tsx` 390,411 to 373,454 bytes. No check
-    read the moved text. The order of the next moves (50c-2 debug report, 50c-3 the GPU's
-    guards, 50c-4 the governor, 50c-5 the clocks: Antigravity's, briefed 2026-11-27 in the
-    owner's files under `antigravity/engine-50c/`, strictly one after another; 50c-6 the
-    device's start, which writes the effect's own state, so Claude designs its home first;
-    50c-7 on: `renderFrame` by stage) is the README's table.
-  - **50c-2 shipped** (2026-11-27): the debug report (`chromaglassDebug()`), the three
-    hooks `?debug` puts on `window`, and the crash log's provider and report part moved
-    verbatim to `src/engine/debug.ts` (`attachDebug`). `LiquidVisualizer.tsx` 373,274 to
-    359,503 bytes. 254 of the block's 259 lines are main's text less two spaces of indent;
-    the five that differ are one getter (`getRenderer()`) and four setters, below. The
-    report's 66 top-level keys are the same names in the same order on main and after the
-    move, the renderer's own part spread after them as before. No check read the moved text. Next: 50c-3, the GPU's guards.
   - **50c-2a. Found along the way: the report writes the loop's state, it does not only
     read it.** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
     `errorStorm(n)`) set four of the effect's own `let`s that the guard and the frame read.
@@ -128,9 +105,68 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50i-4** *The report where the owner reads it* (S). `latest.md` lives on the Mac; copy
     it to the NAS's ChromaGlass folder, or let the foreman post its high and medium lines.
 
-Parked by the owner's turn (2026-11-27), not dropped: a weekly mutation run proving checks
-can fail, failures grouped by fingerprint before briefing,
-the foreman re-running `Measured:` receipts, the scorecard as a script, a README drift check.
-They came from the write-up of an agent-built service port (traffic mirrored to the old and
-new systems, mismatches grouped by shape, human corrections written down as tests) and suit a
-system that already works; take them up when the plate does.
+- **50j** *One fix job per failure, not per red PR* (the owner, 2026-11-27; S, foreman). The
+  foreman briefed one fix job per red Antigravity PR, up to twice. When main broke a check
+  every open PR went red on the same line and each got a job, so several runs chased one
+  cause in several clones; and a fix that did not work was briefed again from the same log,
+  which never once worked.
+  - **50j-1** *The foreman groups failures by fingerprint* (shipped 2026-11-27, the foreman on
+    the owner's Mac, not in this repo). A red PR's failing logs become fingerprints (each
+    failure line with its times, shas, temp paths and numbers taken out, hashed). A
+    fingerprint holds one job: another open PR with it waits, labelled with the PR whose job
+    has it, for a day at most; the same fingerprint after a pushed fix escalates to a Claude
+    thread instead of a second brief; a PR that inherits a failure an earlier PR had is told
+    to merge main first. The foreman's `node --test` suite covers it (46 tests). The first
+    live pass found GitHub's echo of a step's script (`fail-on-cache-miss: false`, an `echo
+    "... failed"`) fingerprinted as failures, which would have made every red Mac app job one
+    failure; the stub skips those lines now, and 50j-2 must too.
+  - **50j-2** *`scripts/fingerprints.mjs` on main* (S, Antigravity). The foreman runs a stub
+    until main has this file, then runs main's copy (read hourly) and falls back to the stub
+    if it is missing or prints the wrong shape. The interface it must keep:
+    `failureShape(line)` returns the line with everything that changes between runs taken
+    out, or `null` when the line is not a failure (step-script echo, inputs, comments and
+    the generic `Process completed with exit code` lines are not failures);
+    `fingerprint(shape)` returns 12 hex characters of its sha1; `groupFailures(log, { check })`
+    returns `[{ fp, shape, check, count, sample }]`; the CLI is
+    `node scripts/fingerprints.mjs [--json] [file ...]`, reading stdin when given no file,
+    `--json` printing the `groupFailures` array. Its check: a node harness that feeds it real
+    `gh run view --log-failed` text from two runs of one failure (different times, shas and
+    durations) and two different failures, and requires one and two fingerprints.
+- **50k** *The foreman checks `Measured:` receipts before it merges* (shipped 2026-11-27, the
+  foreman on the owner's Mac). A green Antigravity PR used to merge on CI alone, which checks
+  that the `Measured:` section is well formed (`scripts/measured.mjs`), not that the command
+  prints the quoted line on that head. The foreman now runs each quoted command itself, on
+  the PR's exact head in its own clone, and merges only when every quote matches (words and
+  verdicts exact, counts exact, other numbers within 10%). Only logic and sound shard checks
+  run; an env prefix, node flags, shell, the build and the whole suite are skipped, never run.
+  A mismatch escalates `RECEIPT #n head sha`; a push starts it over. Proved on #990: lint and
+  sizes matched, `npm run rig` skipped as not a check, about a minute. Off on its own with
+  `FOREMAN_RECEIPTS=0` in the foreman's launchd environment.
+
+The last three from the parked list, taken up the same day (the owner, 2026-11-27 14:45Z:
+"Let's get all of these going. You can leave the MacBook Pro one until I get that
+computer"). They came from the write-up of an agent-built service port (mismatches grouped
+by shape, human corrections written down as tests); here they serve the agents' speed, not
+more gates: a check that can no longer fail is worse than none, because it reads as safety.
+
+- **50l** *A weekly mutation run: proof the checks can still fail* (S, Claude; **shipped**,
+  `npm run mutate`). `scripts/mutants.json` holds faults this repository has really had,
+  each the one line a merged fix changed, written back the old way in today's code;
+  `scripts/mutate.mjs` puts each back alone in a worktree of its own, runs the checks that
+  read its file (as `npm run quick` selects them), re-runs a red one on the clean tree so a
+  check already red is no catch, and reports CAUGHT (by which), MISSED, NO CHECK, STALE (the
+  code moved: rewrite the fault) or BROKEN (it only broke the typecheck). Weekly on the
+  owner's Mac, Sundays 03:30, through the film queue (`scripts/mutate-weekly.sh`, installed
+  by `scripts/mutate-install.sh`; report `~/cg-scratch/mutate/latest.md`, off switch `rm ~/cg-scratch/mutate/LIVE`, skipped on battery); never a gate.
+  Its own test, `--self`, is a check in `logic`. Open: **50l-1** every MISSED or NO CHECK
+  line of the first run becomes a check (Claude), one PR per area; **50l-2** a fault per
+  area the list does not yet reach (the desks, the phone, the server) as their fixes land;
+  **50l-3** the app's checks (`--app`) in the weekly run once a run's length is known.
+- **50m** *The scorecard as a script* (S, Antigravity under brief `50k`; **shipped** 2026-11-27,
+  `npm run scorecard -- --since <date>`). `scripts/scorecard.mjs` reads git and the GitHub
+  API only, and prints per day (Pacific time, at most five lines a day, plus `--json`)
+  merged PRs by side (`antigravity/` or `claude/`), escapes (revert commits on `main`, or
+  merged PRs whose title or body says they fix something an earlier merged PR broke, naming
+  that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
+  printing no names, emails or account figures. Open: **50m-1** weekly run beside the
+  mutation report writing `scorecard.md` if still wanted.

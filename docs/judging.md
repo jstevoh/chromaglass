@@ -275,8 +275,14 @@ Red Cabbage at 2.8x drew a fine blue and white lattice over the violet: a
 checkerboard one grid cell across, seen along its diagonal, which the dye kept
 because a look with no diffusion had nothing to take it out and the closeup
 stretches thin dye's contrast about ten times. The dye now loses that one
-pattern (`dampGrid`, 5% of it left after a second) in every look whose
-diffusion does not already remove it. Measured only in the lab (`npm run
+pattern (`dampGrid`, 5% of it left after a second) on the old plate (Thin Gap
+off). On a thin gap, where every look opens, the pass is retired (PLAN 18a-8b,
+2026-11-27): since 18a-8 the thin flow's faces are its state, so the flow lays
+no checkerboard to ride into the colour, and on the lab's pressed plate the
+band reads the same with the pass forced on or off (`npm run grating`
+section 7). What to look at there is the same: no lattice at 2.8x, and the
+finest diagonal wisps a touch crisper than before (texture four cells across
+now keeps 99% over a second, not 82%). Measured only in the lab (`npm run
 grating`), which never drew the lattice itself: the app's frames cannot be
 read on software WebGPU. Two things to look at, on Red Cabbage and one other
 look with no diffusion (Diffusion Rate at 0), at 2.8x and above:
@@ -3121,3 +3127,124 @@ Asked 2026-11-27. Not filmed (the owner, 2026-11-26: "Don't film anything - just
    Drive/Beat Squeeze, Plate Rock/Slosh, Bubbles/Bubble Melt, Oil Beads/Bead Drops,
    Iridescence/Edge Relief, Evolve Speed/Hue Journey. The crossfader tips the plate side to side.
 7. On the phone: Motion → Pads. Good: the same grid, held pads keep going.
+
+## 149. Dyes mix as real dyes do, and Hold Apart (PLAN 18d-6)
+
+Asked 2026-11-27. Not filmed (the owner, 2026-11-26: "Don't film anything - just push things").
+1. Open **Macro Bead**, **Roy, 1963**, **Poster, 1969**, **Milk Marbling** and **Lens Pools**, the
+   five looks that had Polarity highest, and your own **Soapy Mess**, saved with it at 0.83. Good: each still reads as itself, and where two colours
+   meet they blend across the edge as two inks in water do. Bad: a look that has gone to one
+   muddy colour within a minute where it used to keep its colours for the whole song.
+2. On any look with a few colours, Settings → Chemistry → Oil & Soap → **Hold Apart** to 1.
+   Good: over ten or twenty seconds long streaks draw back, small pools round up and the
+   colours keep to bodies, like oil paint in water; a long straight edge between two colours
+   stays put. Bad: speckle, a comb along the edges, or colour pushed off into the clear water.
+3. Back to 0. Good: the colours go back to running into each other.
+4. The same slider on the phone, in Settings under Oil & Soap, where Polarity was.
+To put it back: a look that should keep its colours apart gets `holdApart` in `src/presets.ts`
+(0.3 to 1); the old push itself is not coming back, it was not a tension (`npm run forces` 6).
+
+## 150. The ouzo's cloud (PLAN 48s)
+
+The Ouzo bottle is anise oil in alcohol, clear in the bottle; where water mixes into it the
+oil comes out as a white cloud. Measured in the lab (the cloud sits only where the mix
+crosses the solubility curve, the oil is conserved); how it looks in a show is the owner's.
+
+1. Any look with colour on the plate, on a black ground. Pick **Ouzo** on the shelf and hold
+   the Dropper in one place. Good: the first second is milky (the drops are mostly water),
+   then the middle clears as the bottle's own liquid fills it and an opal white ring stands
+   where it meets the plate's water, soft-edged, moving out with the pour. Bad: a white disc
+   with no clear middle, a ring that flickers or is stepped along the grid, white where
+   nothing was poured.
+2. Pour **Water** into the middle of the clear pool. Good: a second white front where the
+   water meets the ouzo, moving out. Stir with the Finger: the white follows the folds.
+3. Pour **Alcohol** on part of the ring. Good: the white there fades to clear and stays
+   clear while the alcohol is there. Bad: no change, or the whole ring going at once.
+4. On a lamp ground the cloud is a warm grey shadow, as milk's is, not white.
+5. A plate that never sees the bottle looks exactly as before.
+6. The look **Louche** (the bottle's own, added because `npm run plate` holds that every
+   bottle with physics is poured by some look). Retuned so the cloud leads (PLAN 48s-6):
+   then the middle between that and the first version (48s-7): four drops of colour over
+   about a quarter of the dish, half the drops Ouzo and a third Alcohol, Evolve 0.24, the
+   bottle at 1% oil so the white is thin. Good: a dark dish with blue, teal and purple over
+   about a quarter of it; within the first ten seconds a bloom, then one every ten seconds
+   or so across the dish, with a quiet spell between them, a thin opal white the dye shows through where they overlap, drifting and folding
+   with the flow; some blooms thin or open a clear window where a later drop of Alcohol
+   lands. Bad: dye over a large part of the dish, a minute with no white, flat opaque discs
+   like paint, white gathering into thick opaque ribbons along an edge, the whole plate a
+   grey veil inside a few minutes. Judged from the Mac's film (the thread's page), not by
+   loading the app.
+7. Louche with music (PLAN 48s-8, Kick Bloom 0.3). Good: the plate breathes with the song,
+   a push and fold of the cloud through the passages where the kick hits hard, then a
+   quieter spell where little moves; each kick still drops a few small specks of colour.
+   Bad: a steady churn of bright specks on every beat with no rest between, or a dish that
+   has gone dark and empty. Judged from the before/after film on the thread's page.
+
+## 151. Oil threads pinch into beads (PLAN 38w-27)
+
+Asked 2026-11-27. On the Mac (the app's 512² or 768² grid; a 192² plate has no thread narrow
+enough to bead, by design).
+1. Open **Classic**, press with a hand (Beat Squeeze 0.6, Plate Rock 1.6) so the oil is pushed
+   into long thin strands, then let go. Good: within a second or two of letting go a strand
+   thinner than the glass gap (about a fifth of a millimetre on screen at 512², a few pixels)
+   breaks into a row of round beads, evenly spaced, like a string of pearls; a wide band of oil
+   stays a band. Bad: oil that crumbles into speckle while still pressed, every edge of a big
+   body going lumpy, or beads that shimmer or jitter cell to cell.
+2. Any oil look poured fine (**Oil & Water**, **Clock Glass**): good, small drops and the edges
+   of big bodies look as they did.
+To put it back: THREAD in `src/gpu/wgsl/fluid/capillary.ts` returns 0 from threadCurve
+(`npm run beads` then reads one body, as main did).
+
+## 152. The Magnet's domes in the closeup (PLAN 29a-13)
+
+The domes a magnet stands were black blobs in the macro view. Their sides now mirror the lit
+liquid round them as a camera records a dark gloss under water, with the light's glint on
+each top.
+
+1. Magnet Garden (or Ferro Paint) with the domes standing, zoom in to 4x-6x on them: each dome
+   should read as a raised, glossy black cone: a coloured sheen down its sides, brighter toward
+   its foot, and a bright point on its top.
+2. Relief / 3D at 0: the old flat drawing, black domes.
+3. Bad: domes that read as holes or bowls rather than raised, a sheen that looks painted on, or
+   any change to the plate at 1x.
+
+## 153. Caustics: each drop focuses the lamp's light (PLAN 31s-2)
+
+With Projector Focus off its middle, the light is traced through the liquid to the wall instead
+of being darkened and brightened in place. The judging films are on the thread's page.
+
+1. Any oil look (Classic, Clock Glass), Projector Focus 0.6: every drop should have a bright
+   rim just inside its edge and a dark band at the edge, one smooth line, not beads.
+2. Projector Focus 0.8 to 1: the drop's light gathers to a bright core or crosses into a wide
+   bright rim; softer the further off focus (the lamp's size). Below 0.5 the drops throw their
+   light outward instead.
+3. Projector Focus 0.5: nothing changed.
+4. Bad: a rim drawn as dots, a seam or square at a drop's edge, flicker as a drop moves, a
+   whole look much darker or brighter off focus than before.
+
+To put it back: `causticDz` in `src/gpu/caustic.ts` returns 0 (the display falls back to the
+first-order shadowgraph it drew before).
+
+## 154. The ferrofluid on its real onset (PLAN 9t-2, 38k-7)
+
+Filmed on the owner's Mac before and after (2026-11-01); the films are on one page in the
+project. `spikes`, `standing`, `ferrodrag`, `ferrohold` and `ferropour` check the physics
+in the lab; only the Mac shows whether it reads as ferrofluid.
+
+1. Magnet Garden: the look's own magnet stands the layer up into a field of separate black
+   domes, each lit on top, where it used to gather one flat pool.
+2. Ferro Paint: domes stand up and light under the walking magnet as it passes.
+3. Bad: domes that sit on a grid, flicker, or stand up under a look with no magnet.
+4. Not this change (9t-12): a wide pool dragged by the Magnet turns to worms and creeps,
+   the same before and after.
+
+## 155. The ferrofluid maze's period from the coil, the looks as thin as before (PLAN 38d-1)
+
+The labyrinth's period now follows Labyrinth (the coil's field) through the magnetic Bond
+number. Magnet Garden and Ferro Paint sit at the top of the dial, where the period is 0.042
+of the plate (was a fixed 0.045), so their fingers should be as thin as before or a touch
+thinner, never the wide blobs of this item's first cut. Judge on both looks, with music:
+the maze no wider than on the previous deploy, through quiet passages too (the coil swings
+about the setting, 0.75 + the music, and the period follows its 4 s mean). Then drag
+Labyrinth down on Ferro Paint: past about 0.6 the stripes should widen fast, and under about
+0.47 the pools stay pools. The thin, branched fingers of the photos are still open (38d-1b).

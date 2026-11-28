@@ -5,7 +5,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 ## Start here
 
 - `Desk.tsx` (44 KB, grep it): `Desk`, the layout, its slots and panels.
-- `deskProps.ts`: `DeskProps`, `Cue`, `SetAction`, `SetItemAction`: everything `App.tsx` passes in.
+- `deskProps.ts`: `DeskProps`, `Cue`, `SetAction`, `SetItemAction`: everything `App.tsx` passes in. `Cue.lookId` is the look an item's chip pictures (PLAN 34b-6); the Cues panel draws the set and the saved looks as `LookChip`s (`../ui/LookChip.tsx`), shared with the phone.
 - `DeskPanels.tsx` (54 KB, grep it): `PanelBody`, `panelMeta`: what each panel draws.
 - `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots.
 - `TabStrip.tsx`: `TabStrip`, the tabs and their editor.
@@ -30,7 +30,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `SaveLookSheet.tsx`: save a look, tied to a song.
 - `tools.ts`: `DESK_TOOLS`, tools and their letters.
 - `LiveFor.tsx`: `LiveFor`, the plate bar's "live for m:ss" clock on its own one-second tick (`DeskProps.liveSince`; PLAN 46f: it was a string from `App()`, which rendered once a second for it).
-- `Desk.tsx`, `deskProps.ts`, `DeskPanels.tsx`, `DeskHeader.tsx`, `TabStrip.tsx`: above. `DeskProps.status.audio` is a node, not a string: the level in it is `EarPercent`, which renders itself. `DeskProps` includes `onBack`/`canBack` (Cues panel Back button) and `onPanelClosed` (panel close Undo toast, PLAN 49a); `SaveLookSheet` warns on duplicate names (`existingLooks`, `onReplaceExisting`).
+- `Desk.tsx`, `deskProps.ts`, `DeskPanels.tsx`, `DeskHeader.tsx`, `TabStrip.tsx`: above. `DeskProps.status.audio` is a node, not a string: the level in it is `EarPercent`, which renders itself. `DeskProps` includes `onBack`/`canBack` (Cues panel Back button), `onPanelClosed` (panel close Undo toast, PLAN 49a), and optional `note` / `description` on `Cue` and `savedLooks` so Cues and Your saved looks show saved-look notes (PLAN 49d); `SaveLookSheet` warns on duplicate names (`existingLooks`, `onReplaceExisting`).
 
 ## Checks
 

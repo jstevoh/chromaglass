@@ -10,6 +10,7 @@ import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
 import { REST_GAP, RGBA32, type FieldStats } from './constants';
+import type { SurfaceProps } from '../surfaceHeight';
 import { FluidInputs } from './inputs';
 
 export class FluidReads extends FluidInputs {
@@ -36,7 +37,7 @@ export class FluidReads extends FluidInputs {
       pass.end();
     });
     if (clears !== this.speciesClears) { this.speciesSnap = null; return 0; }
-    if (share < 1e-6 && pours === this.speciesQuiet) { this.speciesLive = false; this.speciesSnap = null; return share; }
+    if (share < 1e-6 && pours === this.speciesQuiet) { this.speciesLive = this.solventLive = this.cloudFresh = false; this.speciesSnap = null; return share; }
     const data = this.shareRead.data;
     this.speciesSnap = data && this.speciesPoured ? { L: this.L, data, poured: this.speciesPoured } : null;
     return share;
@@ -84,6 +85,28 @@ export class FluidReads extends FluidInputs {
       }
     }
     pass.end();
+    await this.device.queue.onSubmittedWorkDone();
+    const t0 = performance.now();
+    this.submit(enc);
+    await this.device.queue.onSubmittedWorkDone();
+    return performance.now() - t0;
+  }
+
+  /**
+   * The dye's two shares carried `reps` times as the last step carried them
+   * (its plate, its substeps, its air), in one pass (`fused`) or apart, the
+   * ms the queue took. For `npm run splitcarry`, which reads the slope
+   * between two counts so the submit's own cost drops out.
+   */
+  async benchShares(reps: number, fused: boolean): Promise<number> {
+    if (!this.oilDye || !this.sharesArgs) return NaN;
+    const was = this.fuseSplit;
+    this.fuseSplit = fused;
+    const enc = this.device.createCommandEncoder({ label: 'bench shares' });
+    const pass = enc.beginComputePass({ label: 'bench shares' });
+    for (let k = 0; k < reps; k++) this.carryShares(pass, this.oilDye, this.sharesThin, this.sharesArgs, undefined, this.sharesAt);
+    pass.end();
+    this.fuseSplit = was;
     await this.device.queue.onSubmittedWorkDone();
     const t0 = performance.now();
     this.submit(enc);
@@ -490,12 +513,15 @@ export class FluidReads extends FluidInputs {
   }
 
   /** Read a field straight out, waiting for the GPU. For the parity harness, not the show. */
-  async readField(which: 'dye' | 'vel' | 'grain' | 'oilDye' | 'species' | 'mix' | 'liquids0' | 'liquids1'): Promise<Float32Array> {
+  async readField(which: 'dye' | 'vel' | 'grain' | 'oilDye' | 'species' | 'mix' | 'liquids0' | 'liquids1' | 'solvent' | 'cloud'): Promise<Float32Array> {
     const src = which === 'dye' ? this.dye.read : which === 'vel' ? this.velForced : which === 'oilDye' ? this.oilDye?.read
       : which === 'mix' ? (this.mixLive ? this.mix?.read : this.blank('rgba'))
       : which === 'liquids0' ? (this.liquidsLive ? this.liquids0.read : this.blank('rgba'))
       : which === 'liquids1' ? (this.liquidsLive ? this.liquids1.read : this.blank('rgba'))
-      : which === 'species' ? (this.speciesLive ? this.species?.read : this.blank('rgba')) : this.grain?.read;
+      : which === 'species' ? (this.speciesLive ? this.species?.read : this.blank('rgba'))
+      // The ouzo's solvent (ethanol, oil dissolved, oil as droplets: wgsl/fluid/ouzo.ts) and what the plate is handed for the species, PLAN 48s.
+      : which === 'solvent' ? (this.solventLive ? this.solvent?.read : this.blank('rgba'))
+      : which === 'cloud' ? (this.fields.species ?? this.blank('rgba')) : this.grain?.read;
     if (!src) throw new Error(`no ${which} field`);
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.device.queue.writeBuffer(this.sim, 0, this.simData);
@@ -515,5 +541,36 @@ export class FluidReads extends FluidInputs {
     const stride = row / 4;
     for (let y = 0; y < this.L; y++) out.set(padded.subarray(y * stride, y * stride + this.L * 4), y * this.L * 4);
     return out;
+  }
+
+  /** Free-surface / oil-layer height h in metres, read back whole (r32float), for checks. */
+  async readSurfaceHeight(): Promise<{ n: number; data: Float32Array } | null> {
+    if (!this.device) return null;
+    const sh = this.surfaceHeight;
+    if (!sh) return { n: this.N, data: new Float32Array(this.N * this.N) };
+    const n = sh.n;
+    const row = Math.ceil((n * 4) / 256) * 256;
+    const buf = this.device.createBuffer({ label: 'read surface height', size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label: 'read surface height' });
+    enc.copyTextureToBuffer({ texture: sh.field }, { buffer: buf, bytesPerRow: row }, [n, n]);
+    this.submitRead(enc);
+    await buf.mapAsync(GPUMapMode.READ);
+    const all = new Float32Array(buf.getMappedRange().slice(0));
+    const out = new Float32Array(n * n);
+    const stride = row / 4;
+    for (let y = 0; y < n; y++) out.set(all.subarray(y * stride, y * stride + n), y * n);
+    buf.unmap();
+    buf.destroy();
+    return { n, data: out };
+  }
+
+  /** Seed an explicit height profile h (in metres, N x N) and optional liquid properties. For checks. */
+  setSurfaceHeight(data: Float32Array, props?: SurfaceProps): void {
+    this.ensureSurfaceHeight().setFromHost(data, props);
+  }
+
+  /** Toggle lubrication levelling on/off (default true) for lab check controls. */
+  setSurfaceLevelling(on: boolean): void {
+    this.ensureSurfaceHeight().levellingEnabled = on;
   }
 }
