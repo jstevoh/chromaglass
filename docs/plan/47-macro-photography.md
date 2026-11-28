@@ -578,7 +578,12 @@ The physics, in the order to build (each its own thread and PR):
   - **47z-2b. Sheared small drops hold at about twice the law's ε** (R 12: 2.1, R 16: 1.7 at
     γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
     over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
-    the law's. Both look like the diffuse edge's spurious current, which 38e-2b takes out.
+    the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
+    (2026-11-28, the current round a still drop 0.47 → 0.01 at worst): R 40's rounding is the law's again (0.86,
+    and the three sizes together), but the sheared R 12 still holds at 2.08 times the law's
+    ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
+    edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
+    off the flow beside the drops rather than at them.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -692,16 +697,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
   gets four "still overlays" masked (one the left quarter of the frame) and three 0.4 s
   "title spans" dropped, with no overlay or title on the sheets.
 
-- ~~**47p-6**~~ the release build (shipped, this PR). reelreader's public repository is a build
-  of this one, never edited by hand: `scripts/reelreaderpack.mjs --out DIR [--demo] [--zip]
-  [--test]` copies every watch module but the settings map (and every file they import, so
-  watchreadtest.mjs goes too), the tests that need only node and ffmpeg, the skill as
-  `skills/reelreader/` with its helper again as `agents/`, and `reelreader/release/` (README,
-  package.json, MIT licence, `.claude-plugin/` plugin + marketplace, the `/reelreader` command, CI
-  and a tag-driven release workflow that puts the skill zip on the GitHub release and the
-  package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
-  every import resolves, npm packs no test, clip or demo, one version everywhere, no home
-  folder, address or model name, and the command runs through a bin link as npx runs it.
 - **47p-6b** publish: the public repository jstevoh/reelreader (the owner creates it empty and
   adds it to the project; a cloud session cannot create one), the `NPM_TOKEN` secret there (the
   owner's npm account), then push the build and the tag `v0.1.0`; deploy the omnibrains.org card

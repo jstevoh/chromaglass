@@ -113,15 +113,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   standing film's FFT (`wgsl/standing.ts`) can apply the kernel. *Measure:* the period
   against N_B at three gaps and three fields, within 15% of the law; stripes, not dots, at
   the fill where the theory says stripes.
-  - ~~**38d-1. The period from the Bond number, for the coil**~~ — **Shipped** (`npm run
-    bondmaze`; story in `docs/plan-shipped.md`). Labyrinth is the coil's field (7.5 mT at 1)
-    and the maze's period is λ/h = 1.906·e^{4π/N} − 0.5 from the stripe energy, read from the
-    field's mean square over 4 s; the frame loop swings the coil about the setting (0.75 +
-    music, was 0.55 +). The physics shipped; the first cut's look retune did not: it moved
-    Ferro Paint and Magnet Garden toward the onset (0.65 and 0.58, periods 0.15 and 0.27),
-    and the owner, seeing it (2026-11-13): "The reference images have much thinner and more
-    complex fingers." Both looks ship at Labyrinth 1 (N 14, period 0.042, Ferro Paint over
-    √3 by Maze Detail 0.5) with their magnets as before: no wider than on main.
   - **38d-1b. Thin, branched fingers** (M, open). The photos' long, wavy, branched black
     fingers are the labyrinthine instability far above onset (high N) over a pool much
     wider than the period; our pours are small drops or a ring, which give beads and worms.
@@ -158,14 +149,17 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
     meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
     `oilSigma`).
-  - **38e-2b. The force at the pressure solve's faces (balanced-force CSF, Francois 2006),
-    then no cap at all.** σκ∇c̃ is laid at cells and the thin gap's solve takes its gradient
-    part back only up to the faces' interpolation, so a round drop's edge keeps a spurious
-    current that grows with σ: what makes OIL_WIDE_CELLS a shortcut, what widens an
-    uncapped edge, and likely 47z-2b. Laid at the faces with the same face weights as the
-    pressure's gradient, a round drop's force is exactly a gradient and moves nothing. Then
-    OIL_WIDE_CELLS goes (it binds again on finer grids than 512²: on 1024² under about twenty
-    cells), and `droplaw`'s bar can tighten to 30%.
+  - **38e-2c, open. A thread and its beads at the faces too.** They keep their pull at the
+    cells, slowed by THREAD_PULL and clipped at OIL_CELLS (`capillaryAt`, `atFaces`): laid at
+    the faces, `pinch` read the right spacing (4.38 widths) but the fastest wave at kr 0.85
+    against the law's 0.70, and with the spread on them too the long waves came out slow. A
+    thread's pull is its own sum of two curvatures (THREAD), and the spread along one edge
+    does not see the other; this goes with the implicit capillary (27f-9s), which also takes
+    out the spread (an explicit step's stand-in for 1/(1+λΔt)). With them: the rim's Φ
+    (rimLaplace) still integrates the cells' raw pull, not the faces' carried and spread one,
+    so a body at the rim is answered by a slightly different force than the solve lays; and
+    Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
+    *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
 
 - **38f. The lamp's heat lifts the liquid as a force, and cools by the plate's own losses**
   (S for the force, M for the cooling; Medium: plumes on the upright looks and Lava).
@@ -360,9 +354,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   4.0 mT (`SPIKE_ONSET` since 38k-7, a share of 0.033), held to an independent solution by
   `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped, #662). Story
   in `docs/plan-shipped.md` §38k.
-  - **38k-7. The plate on the real onset (shipped, #662, with 9t-2).** `SPIKE_ONSET`
-    is the liquid's 4.0 mT; the owner's films of Magnet Garden, Ferro Paint and a dragged
-    Magnet are `docs/judging.md` §154. Story in `docs/plan-shipped.md` §9t-2 + 38k-7.
   - **38k-1. A Magnetite dial** (S–M; Medium, the owner's call). The ferrofluid's loading
     φ sets Ms and χ together (both in proportion to φ; EFH1 is about 8%), so one dial
     from very dilute (no field raises domes: Ms under Mc) to very loaded (past real, 20%
