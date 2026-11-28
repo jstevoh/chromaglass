@@ -20,6 +20,7 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { ANALYTICS_SCOPE, granted } from './analytics.js';
+import { COMMENTS_SCOPE } from './comments.js';
 
 const CONSOLE = {
   project: 'https://console.cloud.google.com/projectcreate',
@@ -80,6 +81,9 @@ export async function runSetup(deps) {
       /* An opt-in (44i-2d), so never a TODO: read from the saved key's own list, which costs nothing. */
       const on = granted(deps.loadToken(), ANALYTICS_SCOPE);
       lines.push({ ok: true, what: 'Analytics', detail: on ? 'on (watch time, retention, traffic sources)' : on === false ? `optional, off: "${run} login --add analytics" turns it on` : 'this sign-in keeps no scope list: ask for analytics to find out' });
+      // Comments (44i-2e), the second opt-in, read the same way.
+      const cm = granted(deps.loadToken(), COMMENTS_SCOPE);
+      lines.push({ ok: true, what: 'Comments', detail: cm === true ? 'on (read and reply)' : cm === false ? `optional, off: "${run} login --add comments" turns it on` : 'this sign-in keeps no scope list: ask for comments to find out' });
     } catch (e) {
       fail('YouTube channel', apiFix(e) ?? e.message);
     }
