@@ -38,6 +38,10 @@ Only what knows about ChromaGlass:
   (Settings to try goes with the liquid read), `npm run ratepage` (the rating page in Chromium).
   `npm run watch -- --selftest` runs the installed package's own self-test with this machine's
   ffmpeg.
+- `scripts/structuretargets.mjs` (`npm run structuretargets -- <reference read> <our read>`): the
+  gaps between a reference's structure and light read and one of our takes, each turned into the
+  phenomenon behind the reference's number and the control or plan item that gives the plate the
+  same (PLAN 47q). The read itself is reelreader's (`reelreader/scripts/watchstructure.mjs`).
 - The scripts that film the app and read the takes import the package by path, for example
   `import { watchVideo } from 'reelreader/scripts/watch.mjs'` (film, showreel, moving, gig, pacing,
   loopseam, codecblip, classichand).

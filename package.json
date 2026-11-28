@@ -428,6 +428,7 @@
     "linearlight": "node scripts/linearlight.mjs",
     "watchconfig": "node scripts/watchconfigtest.mjs",
     "watchmode": "node scripts/watchmodetest.mjs",
+    "structuretargets": "node scripts/structuretargets.mjs",
     "ratepage": "node scripts/ratepagetest.mjs"
   },
   "dependencies": {
