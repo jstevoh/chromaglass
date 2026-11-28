@@ -315,9 +315,9 @@ export interface AreaSink {
    * with its volume as every drop is on a thin gap (sim/dropSplash.ts); a
    * trickle under half a drop is held at the tip until a drop falls (Tate's
    * law). `slug` is a drop let go on a hit, laid as a drop whatever the
-   * look's pour style; otherwise the look's own style (its dropper, spray).
+   * liquid: the bottle's liquid, if any, with `dye` (0..1) scaling pigment while a clear drop still splashes on a full plate.
    */
-  drop?(x: number, y: number, amount: number, rgb: { r: number; g: number; b: number }, slug: boolean): void;
+  drop?(x: number, y: number, amount: number, rgb: { r: number; g: number; b: number }, slug: boolean, dye?: number): void;
   /** A dose of the bottle's own liquid at (x, y), `strength` of the automation's doses: an area's, or the look's bench with `area` null. */
   dose?(x: number, y: number, strength: number, area: PlateArea | null): void;
 }
@@ -375,7 +375,7 @@ interface CordState {
   held: number | null;
 }
 const keyOf = (m: SceneMapping): string =>
-  `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}`;
+  `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}|${m.liquid ?? ''}`;
 
 /**
  * Every area cord of a look, stepped and laid.
@@ -604,12 +604,14 @@ export class AreaHands {
         const k = AREA_HEAT_RATE * a.amount * dt;
         if (k === 0) continue;
         disc(cx, cy, R, size, (x, y, wt) => sink.heat(x, y, k * wt));
-      } else if (a.target === 'areaPour' && reagentArea(area)) {
-        if (!(a.drop > 0) || !sink.liquid) continue;
+      } else if (a.target === 'areaPour' && (a.cord.liquid || reagentArea(area))) {
+        if (!sink.liquid) continue;
+        const dose = gated(a.cord) ? AREA_DROP * a.drop : AREA_DROP * Math.max(0, a.amount) * dt;
+        if (!(dose > 0)) continue;
         const n = this.state.get(a.key)?.gate.fires ?? 1;
         const ang = n * 2.399963, d = R * 0.5 * Math.sqrt(((n - 1) % 6) / 6);
-        // Not under the dye's regulator: a reagent is not dye, and pourLiquid keeps its own headroom.
-        sink.liquid(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, area.liquid, AREA_DROP * a.drop);
+        // Not under the dye's regulator: a reagent/liquid pour keeps its own headroom.
+        sink.liquid(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, a.cord.liquid ?? area.liquid, dose);
       } else if (a.target === 'areaPour' && dropperOf(a.cord) > 0 && sink.drop) {
         /*
           A dropper (38v-1): liquid, brought in as drops are, not dye washed
@@ -635,11 +637,12 @@ export class AreaHands {
         if (gated(a.cord)) {
           const h = a.hit ?? a.drop;
           if (!(h > 0)) continue;
-          const total = DROP_AMOUNT * vol * h * pace * hit;
+          // Liquid drop volume still lands on a full plate (`dye = hit` stops excess pigment at HIT_OVER).
+          const total = DROP_AMOUNT * vol * h * pace;
           if (!(total > 0)) continue;
           const n = Math.max(1, Math.min(16, Math.round(Number.isFinite(a.cord.drops) ? a.cord.drops as number : 1)));
           const dice = opts.dice ?? walkDice(st);
-          scatterBloom((x, y, amt) => sink.drop!(clampCell(x, size), clampCell(y, size), amt, rgb, true), dice, cx, cy, R, total, n);
+          scatterBloom((x, y, amt) => sink.drop!(clampCell(x, size), clampCell(y, size), amt, rgb, true, hit), dice, cx, cy, R, total, n);
           sink.dose?.(cx, cy, Math.min(1, 2 * h), area === opts.plate ? null : area);
         } else {
           const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * pace * held;

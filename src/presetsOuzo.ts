@@ -129,7 +129,7 @@ export const LOUCHE: Preset = {
   name: 'Louche',
   description: 'A dark dish of water under a dropper of clear anise spirit: drop after drop blooms a thin opal white the moment the water reaches it, a drop of alcohol on a bloom thins it, and a second opens a clear window.',
   settings: {
-    globalSpeed: 0.0126,
+    globalSpeed: 0.01341,
     surge: 0.3,
     layerCount: 1,
     blendMode: 'screen',

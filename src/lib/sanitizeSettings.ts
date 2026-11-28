@@ -14,8 +14,11 @@ import {
 import { PIN_RANGE, onStep } from './deskPins.ts';
 import { SETTING_TRAVEL } from './sceneMap.ts';
 import { isAreaTarget, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
+import { DEFAULT_LIQUID_TYPES } from '../bottles.ts';
 import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
+
+const VALID_LIQUIDS = new Set<string>(DEFAULT_LIQUID_TYPES.map(l => l.id));
 
 const VALID_VISCOSITY = new Set<string>(VISCOSITY_MODES);
 const VALID_BLEND_MODE = new Set<string>(BLEND_MODES);
@@ -162,7 +165,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
           typeof m.band[0] === 'number' && typeof m.band[1] === 'number' &&
           Number.isFinite(m.band[0]) && Number.isFinite(m.band[1]) &&
           m.band[0] > 0 && m.band[1] > m.band[0])) &&
-        [m.gain, m.threshold, m.attack, m.release, m.size, m.volume, m.drops, m.wander, m.bottle].every(v => v === undefined || (typeof v === 'number' && Number.isFinite(v)))
+        [m.gain, m.threshold, m.attack, m.release, m.size, m.volume, m.drops, m.wander, m.bottle].every(v => v === undefined || (typeof v === 'number' && Number.isFinite(v))) &&
+        (m.liquid === undefined || (typeof m.liquid === 'string' && VALID_LIQUIDS.has(m.liquid)))
       ).map(m => {
         const out = { ...m, depth: Math.max(-100, Math.min(100, m.depth)) };
         if (m.gain !== undefined) out.gain = Math.max(0, Math.min(10, m.gain));

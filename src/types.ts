@@ -260,7 +260,7 @@ export type CordMaster = 'audioImpact' | 'kickBloom';
  * it. Absent on every other cord.
  */
 /** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle'] as const;
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose'] as const;
 export type MusicRole = typeof MUSIC_ROLES[number];
 
 /**
@@ -347,6 +347,8 @@ export interface SceneMapping {
   wander?: number;
   /** Which bottle along the hand reaches for, after the one picked or in turn (a whole number). */
   bottle?: number;
+  /** Which bench liquid an `areaPour` cord drops (e.g. `'soap'`, `'reagent'`, PLAN 38v-3), rather than dye. */
+  liquid?: string;
   /** The dials this cord rides as masters (`CordMaster`), each scaling its reading. */
   masters?: CordMaster[];
   /** Which of the music's hands this cord is (`MusicRole`), for the desk's wiring and the phone. */
@@ -1211,7 +1213,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     fast one does. Making slow cheap is its own piece of work (docs/roadmap.md,
     H2b), and it is the largest saving measured so far.
   */
-  globalSpeed: 0.015,       // a slow viscous crawl, visibly moving
+  globalSpeed: 0.0163,      // a slow viscous crawl, visibly moving (retuned for 38u-6 clock independence)
   particles: 0,             // off: every look predates them, and they cost a pass
   particleMix: 0.6,
   audioMappings: {

@@ -94,8 +94,10 @@ export class RoomStir {
       base[c * 2 + 1] += (r.flowY[c] - base[c * 2 + 1]) * creep;
     }
 
-    const gain = strength * ROOM_VELOCITY;
+    const scale = Math.max(0, dt) * 60;
+    const gain = strength * ROOM_VELOCITY * scale;
     if (gain <= 0) return;
+    const max = ROOM_MAX * scale;
 
     for (let j = 1; j < size - 1; j++) {
       // The lattice sits on cell centres, so the sample is half a cell in.
@@ -125,8 +127,8 @@ export class RoomStir {
 
         const ax = fx * gain, ay = fy * gain;
         const idx = i + j * size;
-        addVx[idx] += ax < -ROOM_MAX ? -ROOM_MAX : ax > ROOM_MAX ? ROOM_MAX : ax;
-        addVy[idx] += ay < -ROOM_MAX ? -ROOM_MAX : ay > ROOM_MAX ? ROOM_MAX : ay;
+        addVx[idx] += ax < -max ? -max : ax > max ? max : ax;
+        addVy[idx] += ay < -max ? -max : ay > max ? max : ay;
       }
     }
   }

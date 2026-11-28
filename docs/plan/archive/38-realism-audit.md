@@ -195,3 +195,41 @@ written first. Line numbers are as read on main at d07ac31.
   "a bubble dial for them to melt away"): a factor on air's diffusivity in the Henry's-law
   shrink, 1 at 0, then 10^(6 + 5v), very gentle to very extreme (`meltFactor`, `lib/bubbles.ts`); Settings → Look, desks,
   MIDI, patches, the phone. `npm run bubblephysics` 28/28. Story in `docs/plan-shipped.md` §38b-2.
+- ~~**38b-3. Music air reaches the rim**~~ — **Shipped** (2026-11-28): `src/lib/bubbles.ts` has no
+  age timer, so bubbles turn over solely by rim venting, merging, engulfment under drops, and
+  dissolving (`60 s`: `60` born, `59` merged, `0` timer pops; `npm run kickbubbles` `12/12`,
+  `34` of `103` kicks released air, `4` remaining on plate). What could still go flat is
+  38b-2's dissolution balance.
+
+- ~~**38e-1**~~ σ in N/m from each bottle: shipped 2026-11-27 (from PR #624, ported onto
+  38r's gap and the sealed bottle). The thin gap's pull is `oilMobility(σ)`, Darcy's
+  h₀²σ/12μ_ref, times the cover's (h/h₀)² as before; σ is each pour's own against water
+  (`interfacialTension`: the bottle's `interfacial`, sunflower 27 mN/m, silicone 37, or
+  Antonow's |γ_w − γ_o| for a Designer oil), averaged over the plate by what each covers
+  (`oilSigma`, carried and snapshotted with the oil). The dial keeps its 0–1 and is the share
+  of the oil's own. The old `OIL_TENSION_GAP` was σ = 0.0239 by the same law, so oil looks
+  round 13% faster with sunflower and 55% with silicone. `npm run gap` part 4 holds it.
+  Oil a look lays with no bottle (its bodies, a lava lamp's wax) stays at 0.0239, the
+  tension the looks were tuned at: with sunflower's 27 for it, `lavacycle`'s no-cool-glass
+  control fell 0.88 to 0.71 by 40 s on the Mac (main holds it), so only poured bottles change.
+- ~~**38h-14**~~ *shipped 2026-11-08.* The projector's bubble film at Film Physics 0 is
+  the light through it, cp·(1 − 0.55·k·filmC) (`projectorFilm`, bubbleFilm.ts), a
+  transmittance in 0.67..1 per channel, never over the lamp: 54 levels over to 0.
+  `npm run nolight` line 16. Story in `docs/plan-shipped.md` §38.
+
+## 38u. A third pass: what is still drawn, scripted or pushed by sound (asked 2026-11-13)
+
+- ~~**38u-6. The music speeds and slows the solver's clock**~~ — **Shipped** (2026-11-28):
+  removed `platePressure`, `airVelocity`, `automateRate`, `clockLean`, and `tempoMul` from
+  `dynamicSpeed` in `src/sim/fluidSimulation.ts:step` and `src/lib/tempoPace.ts:lookSpeed`,
+  and scaled `cordMastersRef.current.audioImpact` by `tempoMulRef.current` in
+  `LiquidVisualizer.tsx` so `tempoSync` paces music cords instead of `dt`; retuned
+  `globalSpeed` across `DEFAULT_SETTINGS` and all presets to preserve resting `dynamicSpeed`
+  (`fluid.dt = 0.00118098` quiet vs `0.00118098` loud; check owed on main).
+  Check: `npm run pace` 17/17, `npm run pacing` 56/56, `npm run panel` 274/274.
+- ~~**38u-13. Kicks make air from nowhere**~~ — **Shipped** (2026-11-28): removed `heldAir`
+  and the 6-point random search in `LiquidVisualizer.tsx`; bubble entrainment now occurs only
+  at drop landing sites recorded in `musicDropsRef` by `musicSink.drop` (`slug`), with
+  `areaCords` keeping clear drop volume splashing at `HIT_OVER` (`dye = hit`) so bloom drops
+  continue landing on full plates (`npm run kickbubbles` `12/12`: `0` of `49`/`46` at Impact 0,
+  `34` of `103` at Impact 0.55). Updates 38b-3.

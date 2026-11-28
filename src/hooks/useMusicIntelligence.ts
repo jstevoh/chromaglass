@@ -20,7 +20,7 @@ import {
   LyricTrigger, SongSection, LyricLine, GestureEvent, SavedPerformance,
 } from '../lib/musicTypes';
 import { songStartMs, finishTake, takeSong, replayPosition, dueGestures, type TakeSong } from '../lib/performanceTake';
-import { ListenRecorder, generateSongMap, sectionAt, energyAt } from '../lib/songMap';
+import { ListenRecorder, generateSongMap, sectionAt } from '../lib/songMap';
 import { songSecAt } from '../lib/songMapLead';
 import { SongPosition, nudgeFor, type NudgeKind } from '../lib/songScore';
 import { FollowedPlace, readSection } from '../lib/followedPlace';
@@ -434,7 +434,7 @@ export function useMusicIntelligence(
     return sectionSentiment(lyrics.lines, section.start, section.end);
   }, [lyrics, section]);
 
-  // ── Derived: visual parameter overlay ───────────────────────────────
+  // ── Derived: track harmony (never mutates look dials outside cords: 38v-5, 38w-5) ──
   const { overrides, harmonyIndex } = useMemo(() => {
     if (!music.enabled || !track) return { overrides: null, harmonyIndex: null };
 
@@ -449,27 +449,8 @@ export function useMusicIntelligence(
     }, snapshot);
     paramsRef.current = params;
 
-    // Structure-aware modulation on top of the per-track identity
-    let turb = params.turbulenceScale;
-    let sat = params.saturationBoost;
-    let impact = baseSettings.audioImpact;
-    if (section) {
-      if (section.label === 'chorus') { turb = Math.min(1, turb + 0.2); sat = Math.min(3, sat + 0.15); impact = Math.min(1, impact + 0.2); }
-      else if (section.label === 'intro' || section.label === 'outro') { turb *= 0.6; impact *= 0.7; }
-      else if (section.label === 'bridge') { turb = Math.min(1, turb + 0.1); }
-    }
-    const energy = energyAt(songMap, positionSec);
-    if (songMap) turb = Math.min(1, turb * (0.7 + energy * 0.6));
-
-    const o: Partial<VisualizerSettings> = {
-      turbulenceScale: turb,
-      turbulenceDetail: params.turbulenceDetail,
-      saturationBoost: sat,
-      boundaryContrast: params.boundaryContrast,
-      audioImpact: impact,
-    };
-    return { overrides: o, harmonyIndex: params.harmonyIndex };
-  }, [music.enabled, track, trackState, replayListenNumber, section, songMap, positionSec, baseSettings]);
+    return { overrides: null, harmonyIndex: params.harmonyIndex };
+  }, [music.enabled, track, trackState, replayListenNumber, baseSettings]);
 
   // ── Actions ─────────────────────────────────────────────────────────
   /*

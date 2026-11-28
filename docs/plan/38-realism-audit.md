@@ -53,16 +53,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   the two looks that set it, Crowd Plate with its `dirX` patch and Soap Film), or give it a real
   thing that moves, such as the gel wheel's hand.
 
-- **38b-3. Music air reaches the rim** (S; Medium). With no clock a look's bubbles hold at its
-  Bubbles count (`room` in `LiquidVisualizer.tsx`) and new ones come only as old ones leave,
-  so how fast they turn over is now how fast the flow takes them to the rim and how often they
-  merge. On the Mac: count the kick bubbles a minute on a music look, before and after; if the
-  plate goes still, 38b-2 is the answer, not a clock.
-  The deploy after #603 found it first: `npm run kickbubbles` counted 11 chances with room
-  on Classic in a minute where its floor is 15 (the room no longer empties itself); the
-  check now lets the look's bubbles go every eight seconds, since it measures the kick's
-  odds, not a bubble's life.
-
 - ~~**38c**~~ Soap is conserved: no decay, no grid-rate spreading. Shipped 2026-10-30
   (`npm run soap`); story in `docs/plan-shipped.md` §38c. What it left:
   - **38c-1. The Marangoni front at its real speed** (M; High on the soap and milk looks).
@@ -128,17 +118,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   h²σ/(12μR) for two oils.
   38v (2026-11-21): the ferrofluid's own rounding runs by steps, with no seconds and no grid
   size in its Cahn–Hilliard mobility (`fluid.ts:1393-1401`): 9ae.
-  - ~~**38e-1**~~ σ in N/m from each bottle: shipped 2026-11-27 (from PR #624, ported onto
-    38r's gap and the sealed bottle). The thin gap's pull is `oilMobility(σ)`, Darcy's
-    h₀²σ/12μ_ref, times the cover's (h/h₀)² as before; σ is each pour's own against water
-    (`interfacialTension`: the bottle's `interfacial`, sunflower 27 mN/m, silicone 37, or
-    Antonow's |γ_w − γ_o| for a Designer oil), averaged over the plate by what each covers
-    (`oilSigma`, carried and snapshotted with the oil). The dial keeps its 0–1 and is the share
-    of the oil's own. The old `OIL_TENSION_GAP` was σ = 0.0239 by the same law, so oil looks
-    round 13% faster with sunflower and 55% with silicone. `npm run gap` part 4 holds it.
-    Oil a look lays with no bottle (its bodies, a lava lamp's wax) stays at 0.0239, the
-    tension the looks were tuned at: with sunflower's 27 for it, `lavacycle`'s no-cool-glass
-    control fell 0.88 to 0.71 by 40 s on the Mac (main holds it), so only poured bottles change.
   - **38e-3** A lava lamp's wax at a measured σ of its own (paraffin against water, about
     0.04–0.05 N/m, against the 0.0239 the lamp was tuned at), after 19ak-25b says why the
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
@@ -273,10 +252,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     = 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
     look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
     RS-27.)
-  - ~~**38h-14**~~ *shipped 2026-11-08.* The projector's bubble film at Film Physics 0 is
-    the light through it, cp·(1 − 0.55·k·filmC) (`projectorFilm`, bubbleFilm.ts), a
-    transmittance in 0.67..1 per channel, never over the lamp: 54 levels over to 0.
-    `npm run nolight` line 16. Story in `docs/plan-shipped.md` §38.
   - **38h-16. The plate still reads the grid's hole round a bubble** (S–M, nil). Found doing
     38h-15. The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
@@ -739,17 +714,6 @@ Shipped with this pass (the closeup, `npm run stillcloseup`):
   (Shipped 2026-11-13 with 38u-5.)
   Then the stir is a tool: a stick moved through the liquid as a Brinkman solid on a path, as
   the Finger is, or the lamp's convection (38f). none.
-- **38u-6. The music speeds and slows the solver's clock** (M; High). `fluidSimulation.ts:
-  2794-2817` multiplies dt by `clockLean` (Surge), `tempoMul` (Tempo Sync) and `paceMul`. The
-  whole plate's physics runs faster on a loud bar, which is whole-frame motion from sound, and
-  dt stops being seconds, so every SI rate (`D_MOLECULAR`, the lamp's cooling, the drag) is
-  off by that factor. dt is real seconds times Speed; the music's pace reaches forces through
-  cords. none.
-  38v (2026-11-21): the terms, read: `fluidSimulation.ts:2671-2765` builds `dynamicSpeed` =
-  0.05 + platePressure·0.02 + airVelocity·0.01 + automateRate·0.01; eight house looks cord
-  `platePressure` (and Moiré Ripple), and Clock Glass's kick adds 8% to dt. Drop the terms and
-  retune Speed per look. Check: dt equal under kicks and in silence; `npm run quick` green.
-  (S; Medium; from RS-45.)
 - **38u-19. Every dye bends light as tartrazine does, at one wavelength** (S; Low, found doing
   38u-10). `DYE_DN_PER_ABSORBANCE` is tartrazine's dn/dc (0.41 mL/g, arXiv 2503.05105) over its
   peak absorptivity, applied to every dye's summed absorbance; and the index is one number, not
@@ -779,12 +743,6 @@ Shipped with this pass (the closeup, `npm run stillcloseup`):
 
 On in many looks:
 
-- **38u-13. Kicks make air from nowhere** (S–M; Medium). On an onset 2 to 4 bubbles appear at
-  random places (`LiquidVisualizer.tsx:4549-4562`). Air enters under a drop that lands
-  (Oguz–Prosperetti) or through the straw. Tie the births to the drops the music pours. 38b-3
-  holds the turnover only. none. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two
-  random draws a step, up to 1.2 cells a second) **shipped, this PR**: a 2 mm pocket between
-  glasses is not shaken by the room's sound (0.083 cells of wander in two seconds → 0).
 - **38u-15. The drain fades the dye** (S; Low). `wgsl/fluid/dye.ts:318-328`: the inward speed
   grows with distance, the swirl is constant, the dye is scaled to 0.62 over 50 frames. A sink
   flows at Q/2πrh and conserves angular momentum (both ∝ 1/r), and the dye leaves by the

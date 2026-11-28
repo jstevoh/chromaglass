@@ -30,7 +30,7 @@ cost, then Low.
 | 8 | 9ad | The domes rise on \|B\|, not on its normal part (RS-20) | `09-ferrofluid.md` | S–M | Medium–High | new |
 | 9 | ~~18i-2~~ | Beads slide, merge and appear on fixed numbers (RS-11) | `18-physics-2.md` | M | Medium–High | shipped |
 | 10 | 36e-6 | The lamp's buoyancy rides past the speed cap; heat diffused twice (RS-2) | `36-analog-operators.md` | S | Medium | `heatVisc` shipped; lift open behind 36e-7, 36e-8 |
-| 11 | 38v-2 | Comet's pull flickers with the beat, and is absent on the open plate (RS-3) | here | S | Medium | new |
+| 11 | ~~38v-2~~ | ~~Comet's pull flickers with the beat, and is absent on the open plate (RS-3)~~ | here | S | Medium | **shipped** (`npm run rimstir`; check owed on main) |
 | 12 | ~~29a-11~~ | The closeup drop is clipped to a fixed gap and loses volume (RS-21) | `29-ferro-drop.md` | S | Medium | shipped |
 | 13 | ~~9ae~~ | Ferrofluid rounds at the step rate, not in seconds (RS-23) | `09-ferrofluid.md` | S | Medium | shipped |
 | 14 | 9t-11 | The domes' film has no upper wall; two magnets start nothing (RS-24) | `09-ferrofluid.md` | S | Medium | new |
@@ -39,14 +39,14 @@ cost, then Low.
 | 17 | 38r-17 | The milk scatters through 6 mm, not the cover's gap (RS-30, RS-28) | `38-realism-audit.md` | S | Medium | updates |
 | 18 | 15g-18 | A press twists the liquid it squeezes (RS-36) | `15-tools-on-liquids.md` | S | Medium | new |
 | 19 | 15g-2 | A still breath carries the ferrofluid out (RS-40; plan text corrected) | `15-tools-on-liquids.md` | S | Medium | updates |
-| 20 | 9af | The magnet's strength and walk ride the music outside the cords (RS-44) | `09-ferrofluid.md` | S | Medium | new |
-| 21 | 38u-6 | The surge's speed terms, measured (RS-45) | `38-realism-audit.md` | S | Medium | updates |
-| 22 | 38v-3 | The kick pours soap and seeds the reaction (RS-46) | here | S | Medium | new |
+| 20 | ~~9af~~ | ~~The magnet's strength and walk ride the music outside the cords (RS-44)~~ | `09-ferrofluid.md` | S | Medium | **shipped** (with 9j; check owed on main) |
+| 21 | ~~38u-6~~ | ~~The surge's speed terms, measured (RS-45)~~ | `38-realism-audit.md` | S | Medium | **shipped** (check owed on main) |
+| 22 | ~~38v-3~~ | ~~The kick pours soap and seeds the reaction (RS-46)~~ | here | S | Medium | **shipped** (`areaPour` `liquid` cord; check owed on main) |
 | 23 | ~~38v-4~~ | ~~The spin and the cover read one viscosity and one gap for every layer (RS-50)~~ | here | S | Medium | **shipped** (`spinDrag`, `npm run turntable`) |
 | 24 | 32g-2b | A ruptured cell thins on below Newton black (RS-12) | `32-soap-film.md` | S–M | Medium | new |
 | 25 | 38h-6 | The ferro glint's nine-arm star lights projected looks (RS-27) | `38-realism-audit.md` | S–M | Medium | updates |
 | 26 | 38l-5 | Bass Press lets go in one step (RS-42) | `38-realism-audit.md` | S–M | Medium | updates |
-| 27 | 38v-5 | The chorus turns the look's dials outside the cords (RS-47) | here | S–M | Medium | new |
+| 27 | ~~38v-5~~ | ~~The chorus turns the look's dials outside the cords (RS-47)~~ | here | S–M | Medium | **shipped** (with 38w-5; check owed on main) |
 | 28 | 36e-4 | The boil carries heat at the steam's speed (RS-1) | `36-analog-operators.md` | M | Medium | updates |
 | 29 | 38v-6 | Cords that drive noise dials, not actuators (RS-49) | here | M | Medium | new |
 | 30 | 18l-8 | The gap and the dye's depth are not Beer–Lambert on most looks (RS-51) | `18-physics-3.md` | M | Medium | new |
@@ -63,7 +63,7 @@ cost, then Low.
 | 41 | 47n-8 | The tank's glow adds white at any exposure (RS-31) | `47-macro-photography.md` | S | Low | new |
 | 42 | 18e-2 | The moiré bends by the dye's slope, not the path (RS-34) | `18-physics-2.md` | S | Low | updates |
 | 43 | 29a-6, 38p | A hard switch at total reflection; encoded and linear light summed (RS-35) | `29-ferro-drop.md`, `38-realism-audit.md` | S | Low | updates |
-| 44 | 38v-8 | The room stir, the video flow and the splat step per frame (RS-41) | here | S | Low | new |
+| 44 | ~~38v-8~~ | ~~The room stir, the video flow and the splat step per frame (RS-41)~~ | here | S | Low | **shipped** (`npm run videoflow`; check owed on main) |
 | 45 | 27a-8-3 | Two plate uniforms nothing reads (RS-48) | `27-controls-you-see.md` | S | Low | new |
 | 46 | 36e-4b | The boil's bubbles are one size (RS-16) | `36-analog-operators.md` | S–M | Low | new |
 | 47 | 38r-1 | The slosh is added after the thin solve (RS-7) | `38-realism-audit.md` | M | Low | updates |
@@ -79,27 +79,6 @@ Notes that only point here: 38e (to 9ae), 38k-3 and 9t-5 (to 9t-11), 9j (to 9af)
 viscosity floor in `liquidProps.ts:84-99` engages: no bottle on the shelf is thinner than
 water, so it never does.
 
-- **38v-2. Comet's pull flickers with the beat, and is absent on the open plate** (S;
-  Medium). `thinGap.ts:330-357` adds the `cometX/Y` pull inside `hsBody`
-  (`fluidSimulation.ts:3205`), but `fluid.ts:814`'s `thinBody` leaves Comet out of the
-  test that opens `hsBody`, so the pull acts only while a drip, the air, the breath or the
-  rock happens to open it: on Comet River (`presets.ts:103-145`) it switches on and off
-  with the beat, and the open plate has none at all. A comet's streaming is a held tilt: a
-  dense pool on an inclined plate slides at the Darcy speed Δρ g sinθ h²/(12μ). Make Comet a
-  held tilt through `S.up`, so every body slides by its own weight and viscosity. Check: at
-  the dial's 0 a dense pool drifts under 0.1 cell in 5 s; at a set angle its speed is within
-  15% of the Darcy speed, beat or no beat. (38v, from RS-3.)
-
-- **38v-3. The kick pours soap and seeds the reaction** (S; Medium). On a kick
-  `LiquidVisualizer.tsx:2606-2623` lays `addMix({soap: 1})`, and `3025-3030` calls
-  `seedChemistry` when bass > 0.5 and a 12% roll lands, or on a 0.4% roll a frame
-  (Turing Print and Neon Coral Reef; `reactions.ts:142-162`). Soap on water is a Marangoni
-  stress τ = ∇σ with Δσ from 1e-3 to 3e-2 N/m, and only where someone puts it; a reaction
-  starts where its reagents meet. Make each a bottle on the bench poured through an
-  `areaPour` cord, so the look keeps its pulse and a person can see and change it. Check:
-  over 60 s the soap and seed totals are the same under loud music and silence with no
-  cord, and follow the cord's depth with one. (38v, from RS-46.)
-
 - **38v-4b. The cover glass and the bubbles still read Layer 0's gap (found with 38v-4)**
   (S; Medium). 38v-4 gave the spin each layer's own ν and gap (`spinDrag`), but the cover's
   drag (`coverDrag`, one shared cover), `LiquidVisualizer.tsx`'s cover read near the press,
@@ -108,15 +87,6 @@ water, so it never does.
   glass's pace (Stefan's squeeze goes as h³). Read each from that layer's `gpu.coverMetres`.
   Check: `npm run turntable` or `npm run stefan`, a two-layer plate with 1.5 mm and 3 mm
   covers giving each layer its own squeeze time.
-- **38v-5. The chorus turns the look's dials outside the cords** (S–M; Medium).
-  `useMusicIntelligence.ts:595-614`, on a chorus, adds 0.2 to turbulence, 0.15 to
-  saturation and 0.2 to Impact, and scales turbulence by 0.7 + 0.6·energy;
-  `LiquidVisualizer.tsx:4290` (`plateRock`) and `4319-4359` (`beatSqueeze`) ride it too. A
-  section change is the operator's cue, not a dial that moves itself. Make each a cord depth
-  on the look (default patches that keep today's lift), so it shows on the desk and
-  answers Impact 0. Check: a chorus at Impact 0 with no cords leaves every setting at the
-  look's value; with the default patch, the lift is today's within 5%. (38v, from RS-47.)
-
 - **38v-6. Cords that drive noise dials, not actuators** (M; Medium). The house looks'
   patches cord `vorticityConfinement` 16 times, `platePressure` 8, the beads 7,
   `oilTension` 6, `buoyancy` 5, `fingering` 5 and `lacing` 3, and Turing Print cords a dead
@@ -135,14 +105,6 @@ water, so it never does.
   which depends on the focus. Use `filmTableAt(t, true)` capped at 1, and drive the core
   from `defocusShadow`. Check: add thin film and beads to `scripts/nolight.mjs`, so no pixel
   passes the lamp's level. Updates 38m and 38u-9. (38v, from RS-33.)
-
-- **38v-8. The room stir, the video flow and the splat step per frame** (S; Low).
-  `roomStir.ts:97-131` pushes each step with no dt (capped at `ROOM_MAX` 0.25), as do
-  `videoFlow.ts:67-84` and `splat.ts:237-251`, so at the governor's 30 steps a second they
-  move the liquid half as far in a second as at 60. A stir is a force over time. Scale each
-  by the step's seconds over 1/60. `inkTitleWash` already does. Check: a tracer's
-  displacement over 5 s at 30 and 60 steps a second within 10%. The "Kept, named as dials or
-  looks" list in `18-physics-3.md` points here. (38v, from RS-41.)
 
 - **38v-9. Defaults that keep a fake, and a clean-glass start** (M; Low). `DEFAULT_SETTINGS`
   (`types.ts:1070-1333`) still turns on most of what §38 calls drawn or scripted, and
@@ -175,18 +137,6 @@ is in the project's files).
 - **38w-4. The old Classic's plate as a look of its own** (S; Low). The neon pools on black
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
-- **38w-5. The song's chorus stirs a dish that does not stir** (S; Medium). Classic and Lava
-  Lamp hold Turbulence and Sound Drive at 0 (no curl noise, no stir cord, no music hands), but
-  `useMusicIntelligence` still adds 0.2 to both in a chorus when the song has a map
-  (`src/hooks/useMusicIntelligence.ts`, the section switch), so a mapped song's chorus stirs and
-  pours into the dish again: the red flood and kick bubbles 38w-1 took out. A section should
-  change what the look's hand does (a harder rock, a press), not switch on a motor the look
-  turned off. Check: Classic with a song map through a chorus keeps classicdish's cells apart.
-- **38w-6. The snare's swirl is vorticity confinement** (S–M; Low). Classic's snare cord
-  raises Vorticity Confinement, a numerical device that puts back the small eddies the solver's
-  diffusion loses; nothing in a dish does that. The real snare in a show is a finger or a
-  straw flicking the water. Replace the cord with a flick (the hand tools' impulse, 27f) and
-  measure the cells still apart after a run of snares.
 - **38w-7. Small cells come out as rounded squares** (S–M; Med). Filmed 2026-11-21 at gpu=mid:
   the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
   squashed between two glasses is round, because surface tension minimises its rim. Two

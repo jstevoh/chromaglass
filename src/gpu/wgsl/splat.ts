@@ -40,7 +40,7 @@ struct SplatArgs {
   count: u32,
   n: f32,              // physical grid
   l: f32,              // logical grid the radii are in
-  pad: f32,
+  scale: f32,          // dt / (1/60) for frame-rate-independent videoFlow
 };
 @group(0) @binding(0) var<uniform> A: SplatArgs;
 
@@ -347,7 +347,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let c = pixel(cur, p);
     let l = dot(c, LUMA);
     if (l > ${f(VIDEO_KEY)}) {
-      let amount = l / 255.0 * ${f(VIDEO_DYE)};
+      let amount = l / 255.0 * ${f(VIDEO_DYE)} * A.scale;
       dye += vec4f(dyeAbsorbance(c / 255.0) * amount, amount);
     }
     if ((A.count & 1u) != 0u) {
@@ -356,7 +356,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
         let gx = dot(pixel(cur, p + vec2i(1, 0)), LUMA) - dot(pixel(cur, p - vec2i(1, 0)), LUMA);
         let gy = dot(pixel(cur, p + vec2i(0, 1)), LUMA) - dot(pixel(cur, p - vec2i(0, 1)), LUMA);
         let g2 = gx * gx + gy * gy;
-        if (g2 > ${f(VIDEO_GRAD2)}) { vel += vec4f(-diff * gx / g2 * ${f(VIDEO_FLOW)}, -diff * gy / g2 * ${f(VIDEO_FLOW)}, 0.0, 0.0); }
+        if (g2 > ${f(VIDEO_GRAD2)}) { vel += vec4f(-diff * gx / g2 * ${f(VIDEO_FLOW)} * A.scale, -diff * gy / g2 * ${f(VIDEO_FLOW)} * A.scale, 0.0, 0.0); }
       }
     }
   }

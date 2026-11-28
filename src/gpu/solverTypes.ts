@@ -433,7 +433,7 @@ export interface PlateSolver {
    * without it the app pours the frame through the CPU's arrays
    * (lib/videoFlow.ts). False when it poured nothing.
    */
-  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean): boolean;
+  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number): boolean;
   /**
    * A title poured as ink (PLAN 37x-10, lib/inkTitle.ts): `mask` n × n of
    * coverage 0..1, row 0 at the plate's bottom, sampled onto the solver's own

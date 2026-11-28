@@ -33,7 +33,6 @@ import { kitSelfTest, pressureSelfTest } from '../gpu/selftest';
 import { prepareShow } from '../gpu/prepare';
 import { openingOf } from '../gpu/opening';
 import type { TempoSource } from '../lib/tempo';
-import { lookSpeed, musicPace, tempoMultiplier } from '../lib/tempoPace';
 import { FlashGuard } from '../lib/flashGuard';
 import { grabPadPicture, padPictureWanted } from '../lib/padPicture';
 import { liveFrameSize } from '../lib/liveFrame';
@@ -58,6 +57,7 @@ import { SCENE_LATTICE, type SceneReading } from '../lib/sceneSense';
 import { PatchBay, cordReading, type PatchContext } from '../lib/sceneMap';
 import { AreaHands, musicDyeIn, plateArea, type AreaSink, type LayOptions, type MasterGains } from '../lib/areaCords';
 import { setMasters } from '../lib/musicCords';
+import { lookSpeed, musicPace, tempoMultiplier } from '../lib/tempoPace';
 import { clearDrops, dropsLive } from '../lib/dropImpact';
 import { BackLook } from '../lib/backLook';
 import { type SoundBinding } from '../lib/midi';
@@ -621,14 +621,15 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   */
   const musicSink = (af: FluidSimulation, base: AreaSink): AreaSink => ({
     ...base,
-    drop: (x, y, amount, c, slug) => {
+    drop: (x, y, amount, c, slug, dye = 1) => {
       const st = settingsRef.current;
       if (af.seedMean === 0 && (st.phaseAmount ?? 0) > 0.002) return;
       const layer = activeLayerRef.current;
       let style = slug ? 'drop' : (DICE.music.pick(stylesOf(layer)) ?? 'drop');
       if (!slug && (style === 'spray' || style === 'splatter')
         && isSparseDark(st.lampGround, dyeLookTarget(af.seedMean, st.dyeBudget ?? 0.85, af.seedBudget))) style = 'drop';
-      af.autoInject(style, Math.round(x), Math.round(y), amount, c.r, c.g, c.b, Math.min(1, amount / 5));
+      af.autoInject(style, Math.round(x), Math.round(y), amount, c.r, c.g, c.b, Math.min(1, amount / 5), false, dye);
+      if (slug) musicDropsRef.current.push({ x, y });
     },
     dose: (x, y, strength, area) => {
       const layer = activeLayerRef.current;
@@ -911,9 +912,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const tempoMulRef = useRef(1);
   /** When the reactions were last seeded (see the reactions' note in the loop). */
   const bzSeedAtRef = useRef(0);
-  /** When the last Soap Burst landed. */
-  const soapAtRef = useRef(0);
   const liesSeedAtRef = useRef(0);
+  /** Drop sites poured by music cords this step, for Oguz-Prosperetti air entrainment (38u-13). */
+  const musicDropsRef = useRef<{ x: number; y: number }[]>([]);
   const loudnessRef = useRef(0);
   /** The music's level over the last half minute, for Evolve's hands (lib/slowEvolve.ts). */
   const evolveLoudRef = useRef(0);
@@ -1351,8 +1352,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const magnetStepRef = useRef<Record<string, unknown>>({});
   /** What the lead plate's magnet was last given, for the harness: where, how strong, and whether a hand held it. */
   const lastMagnetRef = useRef<{ x: number; y: number; strength: number; height: number; radius: number; held: boolean; field: number } | null>(null);
-  /** The maze field's kick envelope: 1 on a kick, falling over about a second (see magnetFor). */
-  const mazeKickRef = useRef({ env: 0, at: 0 });
   /** The lead solver the phase was last laid on, so a rebuilt one gets it too. */
   const phaseSolverRef = useRef<unknown>(null);
   /** Last frame's ferrofluid amount, to catch it being turned up mid-show. */
@@ -2242,7 +2241,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           loudness, as the music's hands were scaled when they were a block
           of their own, and Kick Bloom, 0 to 4. One object, reused.
         */
-        masters: setMasters(cordMastersRef.current, settingsRef.current, currentAudioData),
+        masters: (() => {
+          const g = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
+          if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
+          return g;
+        })(),
         bassBoost: settingsRef.current.bassBoost,
       };
       const patchNow = showNow();
@@ -2259,8 +2262,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // which is why the panel will not let you aim one at a layer.
       const currentSettings = patch.global;
       // Again on the folded settings: an LFO or a sound cord on Sound Drive or
-      // Kick Bloom reaches the music's hands, as it reached the block they were.
-      setMasters(cordMastersRef.current, currentSettings, currentAudioData);
+      // Kick Bloom reaches the music's hands, as it reached the block they were;
+      // Tempo Sync scales cord pace instead of the solver's clock (PLAN 38u-6).
+      {
+        const g = setMasters(cordMastersRef.current, currentSettings, currentAudioData);
+        if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
+      }
       /*
         Where the magnet is this frame.
 
@@ -2316,24 +2323,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const walk = Math.max(look.magnetWalk ?? 0, isAutomatedRef.current ? 0.35 : 0);
         const walks = !held && !placed && walk > 0 && isActiveRef.current
           && strength > 0 && (look.phaseAmount ?? 0) > 0.002;
-        /*
-          The maze field plays the music: its strength breathes with how
-          loud it is and steps up on a kick, and a stronger field makes the
-          labyrinth finer and busier while a weaker one lets the fingers
-          fatten and round (Zakinyan et al.; the ferrofluid speakers that
-          drive a coil from the audio do the same). Slewed, so the maze
-          breathes rather than flickers.
-        */
-        const lab = look.ferroLabyrinth ?? 0;
-        let field = lab;
-        if (lab > 0.001 && isActiveRef.current && currentAudioData) {
-          const k = mazeKickRef.current;
-          const dtS = k.at ? Math.min(0.1, (now - k.at) / 1000) : 0;
-          k.at = now;
-          k.env = kickRef.current?.kick ? 1 : k.env * Math.exp(-dtS / 0.8);
-          const energy = Math.min(1, currentAudioData.energy);
-          field = Math.min(1, lab * (0.55 + 0.35 * energy + 0.45 * k.env));
-        }
+        // Labyrinth and magnet move only through cords or a hand, never sound outside cords (PLAN 9af).
+        const field = look.ferroLabyrinth ?? 0;
         /*
           A hand bringing a magnet to a look that has none: the look takes
           it, at the strength the Magnet tool has always given such a look,
@@ -2376,7 +2367,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           // Said as it is, so the harness does not read the last held magnet
           // as still held once the hand has gone stale.
           lastMagnetRef.current = { x: lookX, y: lookY, strength, height: look.magnetHeight ?? 0.25, radius: MAGNET_RADIUS, held: false, field };
-          return field === lab ? look : Object.assign(magnetStepRef.current, look, { ferroLabyrinth: field }) as T;
+          return look;
         }
         let mx: number, my: number, ms = strength, mh = look.magnetHeight ?? 0.25;
         if (held) {
@@ -2387,21 +2378,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         } else if (placed) {
           mx = hand?.x ?? lookX; my = hand?.y ?? lookY;
         } else {
-          const energy = currentAudioData ? Math.min(1, currentAudioData.energy) : 0;
           const last = magnetWalkAtRef.current || now;
           magnetWalkAtRef.current = now;
-          magnetWalkRef.current += Math.min(0.1, (now - last) / 1000) * (0.35 + 1.1 * energy) * (0.6 + 0.6 * walk);
+          magnetWalkRef.current += Math.min(0.1, (now - last) / 1000) * 0.35 * (0.6 + 0.6 * walk);
           const t = magnetWalkRef.current;
           mx = (look.magnetX ?? 0.5) + 0.34 * walk * Math.sin(t * 0.9);
           my = (look.magnetY ?? 0.5) + 0.28 * walk * Math.sin(t * 1.3 + 1.1);
-
-          // Audio-Reactive Ferrofluid (Rosensweig Instability spikes)
-          if (ms > 0 && isActiveRef.current && currentAudioData) {
-            const energy = Math.min(1, currentAudioData.energy);
-            const env = mazeKickRef.current.env ?? 0;
-            // The magnetic field pulses violently with the kick and energy, causing spikes to jump
-            ms = Math.min(1.0, ms * (0.4 + 0.4 * energy + 0.8 * env));
-          }
         }
         /*
           The magnet's size (Magnet Size, lib/magnetSize.ts): held or set
@@ -2545,67 +2527,24 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             }, learned, songEvents);
             for (const f of fired) onSoundTriggerRef.current?.(f.binding);
           }
-          /*
-            Soap Bursts: with Soap Flow up, a drop of soap lands on the beat
-            somewhere on the plate and the Marangoni flow blows the dye out
-            from it (docs/physics-plan.md). The dial is how often: at full,
-            most kicks; with no beat, every couple of seconds. A performer's
-            control that does something on any look, rather than waiting for
-            the look to have poured soap of its own.
-          */
-          const soapDial = currentSettings.surfactantFlow ?? 0;
-          const leadSolver = fluidsRef.current[0]?.gpu;
-          if (soapDial > 0.001 && leadSolver?.addMix && isActiveRef.current) {
-            const beat = kickRef.current.kick && DICE.music.float() < 0.25 + 0.7 * soapDial;
-            const idle = nowMs - soapAtRef.current > (2600 - 1800 * soapDial);
-            if ((beat || idle) && !(window as any).__bottleTest) {
-              soapAtRef.current = nowMs;
-              leadSolver.addMix(0.15 + DICE.music.float() * 0.7, 0.15 + DICE.music.float() * 0.7, 0.03 + 0.04 * DICE.music.float(), { soap: 1 });
-            }
-          }
         }
 
-        // Dynamic speed — settings only, never audio energy (prevents clock-driven jumps)
+        // Dynamic speed — Speed setting only, never audio energy or non-clock dials (PLAN 38u-6).
         let dynamicSpeed = 0.05;
-        dynamicSpeed += currentSettings.platePressure * 0.02;
-        dynamicSpeed += currentSettings.airVelocity * 0.01;
-        dynamicSpeed += currentSettings.automateRate * 0.01;
         let speedMultiplier = currentSettings.globalSpeed / 0.05;
         if (speedMultiplier < 1.0) speedMultiplier *= speedMultiplier;
         dynamicSpeed *= speedMultiplier;
-        /*
-          The music's pace (lib/tempoPace.ts): the look's speed pulled toward
-          what the track asks for, by Tempo Sync, and harder under Random
-          Evolve. The tempo comes from the beat clock once it has locked, or
-          from a clock, tap or typed tempo; the loudness is averaged over
-          about eight seconds. The result is slewed over three, so the plate
-          eases into a new song rather than jumping to it.
-        */
         {
-          const clock = beatClockRef.current;
-          const heard = clock.period > 0 && clock.confidence >= 0.5 ? 60000 / clock.period : 0;
-          // The desk's tempo (a clock, a tap, a typed number) is a live input
-          // and a render does not follow it: its pace is the song's own, heard.
-          const bpm = (clockIsFixed() ? 0 : tempoRef?.current?.bpm) || heard;
           const energy = currentAudioData ? Math.min(1, currentAudioData.energy) : 0;
-          /*
-            Under Evolve the pace hears the song over half a minute and eases
-            over twenty seconds, not eight and three: Evolve leans hardest on
-            the music's pace (tempoPace.ts), so it was the one place the plate's
-            speed still swung with a loud few bars. A song's pace is its
-            tempo and its sections, and those last minutes.
-          */
           const evolving = isAutomatedRef.current;
           loudnessRef.current += (energy - loudnessRef.current) * (1 - Math.exp(-realDt / (evolving ? 30 : 8)));
-          // Evolve's hands hear the same half minute (the automation below).
           evolveLoudRef.current += (energy - evolveLoudRef.current) * (1 - Math.exp(-realDt / 30));
           const playing = isActiveRef.current && !!currentAudioData && loudnessRef.current > 0.01;
+          const bpm = clockIsFixed() ? 0 : tempoRef?.current?.bpm ?? 0;
           const want = tempoMultiplier(lookSpeed(currentSettings), musicPace(bpm, loudnessRef.current, playing),
             currentSettings.tempoSync ?? 0.5, evolving);
           tempoMulRef.current += (want - tempoMulRef.current) * (1 - Math.exp(-realDt / (evolving ? 20 : 3)));
-          for (const f of fluidsRef.current) if (f) f.tempoMul = tempoMulRef.current;
         }
-        dynamicSpeed *= tempoMulRef.current;
         const timeMultiplier = dynamicSpeed * 20.0;
 
         /*
@@ -2914,10 +2853,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           // No reaction on the plate: nothing is printed, and the plate shows the dye itself.
           if (!(chemAmt > 0 || poured)) { leadGpu?.endPrint?.(); turingDriftRef.current = 0; }
           if ((chemAmt > 0 || poured) && lead && isActiveRef.current && drainFrameRef.current === 0) {
-            const bass01 = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
             const g = leadGpu;
             if (g && g.stepChemistry) {
-              if (chemAmt > 0 && (!g.chemLive || (bass01 > 0.5 && DICE.chem.float() < 0.12) || DICE.chem.float() < 0.004)) {
+              if (chemAmt > 0 && !g.chemLive) {
                 g.seedChemistry?.(0.15 + DICE.chem.float() * 0.7, 0.15 + DICE.chem.float() * 0.7, 0.01 + DICE.chem.float() * 0.016);
               }
               // The dividing regime grows at a pace a show can watch; coral is slower than a set.
@@ -3048,7 +2986,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         if (videoPourRef.current && !videoPourRef.current.paused && videoPourRef.current.readyState >= 2) {
           videoPourReadsRef.current++;
           const fluid = fluidsRef.current[0];
-          if (fluid) pourVideoFrame(fluid, videoPourRef.current, videoFlowRef.current, readVideoFrame);
+          if (fluid) pourVideoFrame(fluid, videoPourRef.current, videoFlowRef.current, readVideoFrame, realDt);
         }
 
         for (let simStep = 0; simStep < simSteps; simStep++) {
@@ -3809,6 +3747,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               at all (the room, a film, an LFO). The regulator on its pours
               is AreaHands.lay's, by how full the plate is (28d-A).
             */
+            musicDropsRef.current.length = 0;
             if (isActiveRef.current && drainFrameRef.current === 0) {
               const hands = areaHandsRef.current;
               /*
@@ -4013,46 +3952,22 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               // Fewer than it used to be, on purpose. A field of forty reads as
               // foam on a shower door; three or four reading as air trapped in
               // the oil is the thing the references actually show.
+              // Music air enters only where music pours drops (Oguz-Prosperetti, PLAN 38u-13).
               const room = bubbles.bubbles.length < 3 + Math.round(14 * bubbleAmt);
-              const onset = kickStep;
-              /*
-                And only as hard as Sound Drive lets the music reach the
-                plate. Every other reaction to the music (the centre pulse,
-                the bursts, the ring of dye on a kick, the liquids it doses)
-                sits behind Audio Impact; these did not, so at 0, with every
-                other reaction still, a fresh browser's first click started
-                the built-in band and its kicks went on dropping air near the
-                middle (found by the mirror check: 29 kicks over four drops,
-                four bubbles near the middle, and the middle of the preview
-                moving by itself from the second drop on). The odds follow
-                the dye ring's own scale, impact over 0.45, up to 0.45 and no
-                further: from 0.45 up (the defaults are 0.6, Classic's 0.55) a
-                kick is as likely to release air as it always was, and the
-                draws are the same draws in the same order, so a render there
-                is the same render; below it the air thins with the fader, and
-                at 0 the music releases none. The look's Bubbles setting still
-                says how many the plate may carry, and the straw still blows
-                its own.
-              */
+              const poured = musicDropsRef.current;
+              const hasDrops = poured.length > 0;
               const impactNow = currentSettings.audioImpact ?? 0.45;
               const drive = Math.min(1, Math.max(0, impactNow) / 0.45);
               const mb = musicBubblesRef.current;
               mb.impact = impactNow; mb.drive = drive; mb.amount = bubbleAmt;
-              if (currentAudioData && room && onset) mb.chances++;
-              const kickAir = !!currentAudioData && room && onset && DICE.music.float() < 0.45 * bubbleAmt * drive;
-              const heldAir = !kickAir && !!currentAudioData && room && bass01 > 0.5 && DICE.music.float() < 0.003 * bubbleAmt * drive;
-              if (kickAir || heldAir) {
-                if (kickAir) mb.kicks++; else mb.held++;
-                const dens = fluidsRef.current[0]?.readDensity;
-                let bx = GRID_SIZE / 2, by = GRID_SIZE / 2, best = -1;
-                for (let t = 0; t < 6; t++) {
-                  const a = DICE.music.angle(), rr = (6 + DICE.music.float() * 40) * GRID_SCALE;
-                  const px = Math.round(GRID_SIZE / 2 + Math.cos(a) * rr), py = Math.round(GRID_SIZE / 2 + Math.sin(a) * rr);
-                  const d = dens ? dens[Math.max(0, Math.min(GRID_SIZE - 1, px)) + Math.max(0, Math.min(GRID_SIZE - 1, py)) * GRID_SIZE] : 0;
-                  if (d > best) { best = d; bx = px; by = py; }
-                }
-                bubbles.spawn(bx, by, (0.9 + bass01 * 1.2) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
+              if (currentAudioData && room && (hasDrops || (drive === 0 && kickRef.current.kick && simStep === 0))) mb.chances++;
+              const kickAir = !!currentAudioData && room && hasDrops && DICE.music.float() < 0.45 * bubbleAmt * drive;
+              if (kickAir) {
+                mb.kicks++;
+                const drop = DICE.music.pick(poured);
+                bubbles.spawn(Math.round(drop.x), Math.round(drop.y), (0.9 + bass01 * 1.2) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
               }
+              poured.length = 0;
               stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
             }
             rock.lastBass = bass01;
@@ -4843,10 +4758,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       */
       lastThinRef.current = -1e9;
       lastFloodRef.current = -1e9;
-      soapAtRef.current = 0;
       bzSeedAtRef.current = 0;
       liesSeedAtRef.current = 0;
-      mazeKickRef.current = { env: 0, at: 0 };
+      musicDropsRef.current.length = 0;
       magnetWalkAtRef.current = 0;
       magnetHandRef.current = null;
       remoteHoldsRef.current.clear();

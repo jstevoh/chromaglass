@@ -11,3 +11,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   two-phase Hele-Shaw Darcy rounding on `thinGap` at `σ = (ρ_ff − ρ_w) g l_c²` on Paterson's
   `2(μ_in + μ_out)R³/(b²σ)` timescale (`1.62 s` at 256²/60, `1.74 s` at 256²/30, `1.58 s`
   at 384²/60 vs `1.93 s`). 38e points here. (38v, from RS-23.)
+- ~~**9j. Spikes that follow the music.**~~ **Shipped** (2026-11-28, with `9af`): `magnet-garden` (`kickHit -> magnetStrength` depth 0.35) and `ferro-paint` (`kickHit -> magnetStrength` depth 0.3) carry gated kick cords on `audioImpact`, lifting Magnet Garden's magnet from `0.900` at rest (`0.148 < 0.18` onset) to `1.483` (`1.979` in app) on kicks while holding flat `0.900` at `audioImpact: 0`.
+  38v (2026-11-21): the magnet's own strength and walk still ride the music outside any cord
+  (`magnetFor`): 9af.
+
+Open, from building 9i:
+
+- ~~**9af. The magnet's strength and walk ride the music outside the cords**~~ — **Shipped**
+  (2026-11-28): removed `mazeKickRef` and the hidden `currentAudioData` / `kickRef` terms from
+  `magnetFor` in `src/components/LiquidVisualizer.tsx`; moved the music drive onto preset cords
+  in `magnet-garden` (`kickHit -> magnetStrength`, `bass -> ferroLabyrinth`, `snareHit -> phaseSharp`)
+  and `ferro-paint` (`kickHit -> magnetStrength`, `level -> magnetWalk`, `tonalHigh -> phaseSharp`),
+  with `audioImpact` master on kick spikes (`strAt0 = 0.900..0.900`, `strAt05 = 1.029..1.979`;
+  `npm run spikes` 6/6, `npm run maze` 4/4, `npm run ferro` 7/7; check owed on main). Updates 9j.

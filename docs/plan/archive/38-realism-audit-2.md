@@ -154,3 +154,41 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and up over KICK_RELEASE along one cosine, laid through the sheet's channel with the spring
   tracked (lib/glassPress.ts, sim/kickLay.ts): 65.6 → 63.9%, the gap 0.03000 after every kick.
   On the old plate the discs and KickRelease still press (no film there).
+
+## 38v. A fourth pass (2026-11-21)
+
+- ~~**38v-2. Comet's pull flickers with the beat, and is absent on the open plate**~~ — **Shipped**
+  (2026-11-28): `src/gpu/fluid.ts` scales `f[25]`/`f[33]` by `this.coverH2` on `thinGap` (`18a-25`
+  already moved `cometX/Y` into `hsBody` unconditionally) and adds `cometX/Y` to `f[28]`/`f[29]`
+  (`S.rock`) off `thinGap` (`0` at `cometSpeed: 0` `dx = -0.0000012` / `-0.000056` cells in 5s;
+  steady `62.21` vs beat `62.41` cells on `thinGap`, `4.54` cells on open plate; `npm run rimstir`
+  8/8; check owed on main).
+
+- ~~**38v-3. The kick pours soap and seeds the reaction**~~ — **Shipped** (2026-11-28): removed the
+  unwired `soapDial` `beat`/`idle` random `addMix({ soap: 1 })` and `bass01`/random
+  `seedChemistry` calls in `LiquidVisualizer.tsx` (retaining initial chemistry seeding once when
+  `!g.chemLive`). Added optional `liquid?: string` (`role: 'dose'`) on `SceneMapping` (`areaPour`
+  in `areaCords.ts`, `turing-print` reagent kick cord, `soap-film` soap kick cord, `0.000` vs
+  `97.200` / `194.400` at 1x/2x depth; `npm run turing` 33/33, `npm run soap` 11/11, `npm run
+  musiccords` 9/9, `npm run soundpatch` 11/11; check owed on main).
+
+- ~~**38v-5. The chorus turns the look's dials outside the cords**~~ — **Shipped** (2026-11-28,
+  with `38w-5`): removed all chorus/section dial mutations (`turbulenceScale`, `saturationBoost`,
+  `boundaryContrast`, `turbulenceDetail`, `audioImpact`) from `src/hooks/useMusicIntelligence.ts`;
+  returns `overrides: null` (`classic` stays `turbulenceScale: 0`, `audioImpact: 0`; check owed on main).
+
+- ~~**38v-8. The room stir, the video flow and the splat step per frame**~~ — **Shipped** (2026-11-28):
+  scaled `RoomStir.apply` (`src/lib/roomStir.ts`), `pourVideoFrameCpu` / `pourVideoFrame`
+  (`src/lib/videoFlow.ts`), and GPU `pourVideo` (`SplatArgs.scale` in `wgsl/splat.ts`, `fields.ts`,
+  `inputs.ts`, `fluidSimulation.ts`) by `dt * 60` (`roomStir` 30/60 ratio `0.9993`, CPU `videoFlow`
+  dye ratio `1.0000`; `npm run videoflow` 24/24, `npm run wgsl` 246; check owed on main).
+
+## 38w. Classic Light Show as a real dish (2026-11-21)
+
+- ~~**38w-5. The song's chorus stirs a dish that does not stir**~~ — **Shipped** (2026-11-28,
+  with `38v-5`): `useMusicIntelligence.ts` returns `overrides: null` so mapped choruses never lift
+  `turbulenceScale` or `audioImpact` on Classic or Lava Lamp (`npm run classicdish` 12/12; check owed on main).
+- ~~**38w-6. The snare's swirl is vorticity confinement**~~ — **Shipped** (2026-11-28): replaced
+  Classic's `snareHit -> vorticityConfinement` patch in `src/presets.ts` with a gated local paddle
+  `snareHit -> areaStir` (`depth: 0.45`, `size: 0.25`, `wander: 0.6`, `masters: ['audioImpact']`;
+  `npm run classicdish` 12/12, `npm run soundpatch` 11/11).

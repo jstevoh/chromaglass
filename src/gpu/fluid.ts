@@ -419,11 +419,11 @@ export class WebGPUFluid extends FluidCover {
     const upright = Math.max(0, Math.min(1, fin(p.plateUpright, 0)));
     // A sealed bottle's heat lift goes round inside the wall (sealWeight), not in the current, whose solve has an open rim (PLAN 27f-9).
     const sealsHeat = thin && upright > 0.001 && !this.boilLive && this.sealReady();
-    f[22] = fin(p.currentDamp, 0.98); f[23] = sealsHeat ? 0 : upright * fin(p.currentBuoy, 0); f[24] = fin(p.currentGrav, 0); f[25] = fin(p.cometX, 0);
+    f[22] = fin(p.currentDamp, 0.98); f[23] = sealsHeat ? 0 : upright * fin(p.currentBuoy, 0); f[24] = fin(p.currentGrav, 0); f[25] = thin ? fin(p.cometX, 0) * this.coverH2 : 0;
     f[26] = fin(p.meanDensity, 0); f[27] = fin(p.maxCurrent, 0.002);
-    // On a thin gap the rock is the dye's weight down the tilted plate (hsBody, ROCK_FALL), not a stir in the current.
-    f[28] = thin ? 0 : fin(p.rockX, 0); f[29] = thin ? 0 : fin(p.rockY, 0);
-    f[30] = fin(p.plateCurve, 0); f[31] = fin(p.gapSpring, 0.05); f[32] = fin(p.gapMemory, 0.5); f[33] = fin(p.cometY, 0);
+    // On a thin gap the rock and comet pull in hsBody; off one they drive S.rock in the current.
+    f[28] = thin ? 0 : fin(p.rockX, 0) + fin(p.cometX, 0); f[29] = thin ? 0 : fin(p.rockY, 0) + fin(p.cometY, 0);
+    f[30] = fin(p.plateCurve, 0); f[31] = fin(p.gapSpring, 0.05); f[32] = fin(p.gapMemory, 0.5); f[33] = thin ? fin(p.cometY, 0) * this.coverH2 : 0;
     const gx = fin(p.gravityX, 0), gy = fin(p.gravityY, -1);
     const gl = Math.hypot(gx, gy) || 1;
     // S.up points upward along the plate (opposite to in-plane gravity). In-plane buoyancy is gated on upright.

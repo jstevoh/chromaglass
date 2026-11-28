@@ -35,7 +35,7 @@ export function HandControls({ m, i, settings, onUpdate }: Props) {
     rows.push(['size', 'Size', 0.02, 1, 0.01, reachOf(m), v => `${Math.round(v * 100)}%`]);
     rows.push(['wander', 'Roam', 0, 1, 0.05, m.wander ?? 0, v => `${Math.round(v * 100)}%`]);
   }
-  if (pour) {
+  if (pour && !m.liquid) {
     rows.push(['volume', 'Volume', 0, HAND_VOLUME_MAX, 0.1, m.volume ?? 0, v => (v > 0 ? `${v.toFixed(1)} dr` : 'wash')]);
     if (gatedPour && (m.volume ?? 0) > 0) rows.push(['drops', 'Drops', 1, 16, 1, m.drops ?? 1, v => `${Math.round(v)}`]);
   }
@@ -86,7 +86,7 @@ export function HandControls({ m, i, settings, onUpdate }: Props) {
 }
 
 const ROLE_NAMES: Record<string, string> = {
-  pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle',
+  pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle', dose: 'Dose',
 };
 
 /*

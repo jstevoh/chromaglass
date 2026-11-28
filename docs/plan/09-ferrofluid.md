@@ -53,14 +53,6 @@ Open, from building 9e (in the order to do them):
   came out about twice the asked period). Every ferrofluid check moves with it
   (`maze`, `fingers`, `domes`, `spikes`, `ferrodye`, `ferropour`), so it is its own PR
   in lane C after 9t. Probes in `/mnt/project-files/clock-ferro-looks/`.
-- **9j. Spikes that follow the music.** A real ferrofluid speaker's spikes jump on the
-  kick. The spikes now answer the magnet's field, so the maze's audio breathing
-  could drive their height too.
-  38v (2026-11-21): the magnet's own strength and walk still ride the music outside any cord
-  (`magnetFor`): 9af.
-
-Open, from building 9i:
-
 - **9k. More fingers, and a labyrinth in the middle.** The reference ("Magnetic
   pattern I") has sixty or more fingers round a pool and its middle turns to
   stripes; ours has about sixteen, and the middle stays a field of domes (9e's
@@ -240,15 +232,6 @@ Open, from building 9i:
   part raise the threshold; the Kelvin pull keeps ∇|B|². Check: over a disc magnet, domes
   stand inside the radius where |B_z| passes the onset and none in the ring past the rim where
   |B| is still high. (38v, from RS-20.)
-
-- **9af. The magnet's strength and walk ride the music outside the cords** (S; Medium).
-  `magnetFor` (`LiquidVisualizer.tsx:2374-2462`) sets the field to min(1, lab·(0.55 +
-  0.35·energy + 0.45·env)) and speeds its walk on the music whatever the patch says (no
-  built-in look takes the stale path). An electromagnet's field is B = μ0 n I with an L/R lag
-  on the current, and a permanent magnet moves only with a hand. Make the music's share a
-  default cord on `magnetStrength` and `magnetWalk`, so Impact and the patch govern it and the
-  desk shows it. Check: with `sceneMappings` empty, `lastMagnetRef` is the same under loud
-  music and silence. 9j points here. (38v, from RS-44.)
 
 - **9e-1. The magnet's domes come up short on some Mac runs** (S; Medium). `npm run spikes`
   on main's deploy of 2026-11-22 (f825ee6b, WebGPU plate shard): "held close under a pool,

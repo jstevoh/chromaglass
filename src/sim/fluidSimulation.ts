@@ -1149,8 +1149,8 @@ export class FluidSimulation {
   }
 
   /** A video pour's frame to the solver's own passes (PLAN 14ab-2), held there for the next flush; false when it has none (lib/videoFlow.ts). */
-  pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean): boolean {
-    if (!this.gpu?.pourVideo?.(src, fresh)) return false;
+  pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
+    if (!this.gpu?.pourVideo?.(src, fresh, dt)) return false;
     return (this.foldDue = true);
   }
 
@@ -2510,76 +2510,13 @@ export class FluidSimulation {
 
   step(settings: VisualizerSettings, time: number, noise2D: Noise2D) {
     this.lastSettings = settings;
-    // ── Dynamic speed — settings only, no audio energy to avoid clock jumps ──
+    // ── Dynamic speed — Speed setting and Pacing only, never sound or non-clock dials (PLAN 38u-6) ──
     let dynamicSpeed = 0.05;
-    dynamicSpeed += settings.platePressure * 0.02;
-    dynamicSpeed += settings.airVelocity * 0.01;
-    dynamicSpeed += settings.automateRate * 0.01;
-
-    /*
-      A setting that is not a number must not become a timestep.
-
-      `settings.globalSpeed` is typed as one, and at run time it comes from
-      whatever was in a saved look or off a wire, where a key can simply be
-      missing. Undefined divided by 0.05 is NaN, NaN multiplies through
-      `dynamicSpeed`, and the clamp below does not stop it: `Math.max(NaN, x)`
-      is NaN and so is `Math.min(NaN, y)`. This is the same NaN-transparent
-      clamp that let a non-finite bead reach `createRadialGradient` and freeze
-      the plate — the comment in `plate.mjs` is about that one.
-    */
     let speedMultiplier = (Number.isFinite(settings.globalSpeed) ? settings.globalSpeed : 0.05) / 0.05;
     if (speedMultiplier < 1.0) speedMultiplier *= speedMultiplier;
     dynamicSpeed *= speedMultiplier;
 
-    /*
-      And the clock leans forward and back.
-
-      The note above says audio energy is kept out of the timestep to stop it
-      jumping, and that is right: a clock that tracks a kick drum stutters,
-      because a solver asked for a big step and then a small one does not
-      advect smoothly, it lurches. What is safe is a *slow* lean, so this rides
-      the phrase's drift rather than its gust — seconds, not beats — and is
-      slewed on top of that so no single frame can move it far. Nothing else in
-      the plate reads the clock, so this is the only place speed can come from
-      without the picture tearing.
-    */
-    /*
-      Follow the whole phrase, and let the slew be what keeps it civil.
-
-      This followed the drift alone, on the reasoning that a clock which jumps
-      with a gust would lurch. True, but the drift hovers around the middle of
-      its range — measured on a running plate it sat between 0.45 and 0.58 —
-      so the lean never left a few percent of 1 and the timestep moved by three
-      percent over half a minute. Which is not a speed-up by any definition.
-
-      The slew below is the thing that stops a lurch, and it is a two and a
-      half second time constant: a gust that takes half a second to arrive is
-      already smoothed into a swell by the time the clock sees it. So take the
-      whole drive and let the filter do its job.
-    */
-    const want = 1 + (this.phrase.drive - 1) * 0.85;
-    /*
-      Slewed on seconds rather than on steps.
-      
-      This was a flat 0.02 per solver step, which is not a smoothing constant
-      at all — it is a different smoothing constant on every machine. At sixty
-      steps a second it arrives in under a second; on the box this was measured
-      on, running two steps a second, it needed half a minute and so never
-      arrived at all, which is most of why the first version of the phrasing
-      measured as doing nothing. A time constant is the same on both.
-    */
-    this.clockLean += (want - this.clockLean) * (1 - Math.exp(-this.dtSeconds / 2.5));
-    dynamicSpeed *= this.clockLean;
-    // And the music's own pace (lib/tempoPace.ts), already slewed by the frame.
-    dynamicSpeed *= Number.isFinite(this.tempoMul) ? this.tempoMul : 1;
-    /*
-      And the scene's (lib/scenePacing.ts), after the lean rather than through
-      it. The phrase's drive can jump with a gust, so the lean slews it on 2.5
-      seconds; a scene's swell is already a smooth curve, arriving over 1.5 to
-      3 seconds, and put through that slew as well it measured as barely a
-      swell at all (`npm run pacing`: the clock reached about half of each
-      one). The frame smooths it on a third of a second, which is enough.
-    */
+    this.clockLean = 1;
     dynamicSpeed *= Number.isFinite(this.paceMul) ? this.paceMul : 1;
 
     // Plates behind the lead are the background loop: the same show, slower
