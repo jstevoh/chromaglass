@@ -12,6 +12,7 @@ import { WebGPUSlosh } from '../slosh';
 import type { SoapFilmPlate } from '../soapFilmPlate';
 import type { TankPlate } from '../tankPlate';
 import type { FaradayPlate } from '../faraday';
+import { SurfaceHeight } from '../surfaceHeight';
 import type { GlowPlate } from '../glow';
 import { RimRead } from '../rimRead';
 import { ReadGate } from '../readGate';
@@ -19,7 +20,7 @@ import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { RowUploads } from '../../lib/deltaRows';
-import { REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
+import { OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
 
 export class FluidCore {
   readonly N: number;
@@ -111,6 +112,8 @@ export class FluidCore {
   protected tankPlate: TankPlate | null = null;
   /** The shaken dish's standing waves (PLAN 48f), made while Shaker is up. */
   protected faradayPlate: FaradayPlate | null = null;
+  /** Free-surface and oil-layer height field `h` in metres (PLAN 31s-1). */
+  protected surfaceHeight: SurfaceHeight | null = null;
   /** The water's glow (PLAN 48c, gpu/glow.ts), made while Glow is up. */
   protected glowPlate: GlowPlate | null = null;
   /** The plate's boiling vapour fraction (.r) and float32 temperature (.g, °C above T_AMBIENT) field (`rg32float`, PLAN §36e-2), per-cell nucleation superheat, and uniform buffer. */
@@ -237,8 +240,17 @@ export class FluidCore {
   /** The sealed bottle's (PLAN 27f-9): the weight's right-hand side and its Ψ, on the lift's grid. */
   protected hsSealSrc: GPUBuffer | null = null;
   protected hsSealPsi: GPUBuffer | null = null;
+  /** Turbulence's closed stir on the thin gap (PLAN 18a-25): its right-hand side and Φ, on the lift's grid. */
+  protected hsStirSrc: GPUBuffer | null = null;
+  protected hsStirPsi: GPUBuffer | null = null;
   protected liftN = 2;
   protected hsP: GPUBuffer | null = null;
+  /**
+   * The thin solve's faces as the flow's state (PLAN 18a-8, wgsl/thinFlow.ts): each cell's east and
+   * north face velocity as hsGradient left them, and what the step's u* would carry through each.
+   */
+  protected hsFlow: GPUBuffer | null = null;
+  protected hsFlowStar: GPUBuffer | null = null;
   /** The warm start's sums and fit, and the step before last's P (wgsl/thinWarm.ts, PLAN 38r-12). */
   protected hsWarm: GPUBuffer | null = null;
   protected hsP2: GPUBuffer | null = null;
@@ -322,8 +334,10 @@ export class FluidCore {
     the dye needs to know it exists.
   */
   protected oilDye: PingPong | null = null;
-  /** The slump's K Δt/Δx² a cell, once a step (PLAN 18m, wgsl/slump.ts); made on the first step that slumps. */
-  protected slumpK: GPUTexture | null = null;
+  /** The water's share of the dye between its carry's substeps (ensureWaterShare). */
+  protected waterShare: PingPong | null = null;
+  /** The slump's solve (PLAN 18m-1a, wgsl/slump.ts): the amount the sweeps reach and each cell's east and north face rates, rewritten every substep; made on the first step that slumps (fields.ts ensureSlump). */
+  protected slumpBufs: { x: GPUBuffer; faces: GPUBuffer } | null = null;
   /** The oil blurred wide, for colour astray from its liquid to find the way back (bodyPartition). */
   protected oilReach: PingPong | null = null;
   /** Whether the last step asked for Oil Bodies (the setting, and oil's tension to have oil at all). */
@@ -352,6 +366,20 @@ export class FluidCore {
   protected speciesPoured: { sigma: number; rho: number } | null = null;
   /** The last completed species snapshot (`speciesSnapshot`, PLAN 33f), or null when cleared or empty. */
   protected speciesSnap: { L: number; data: Float32Array; poured: { sigma: number; rho: number } } | null = null;
+  /*
+    The ouzo effect's solvent (PLAN 48s; src/lib/ouzo.ts for the physics,
+    wgsl/fluid/ouzo.ts for its four numbers): the ethanol and the anise oil
+    a column holds, laid by the species' pour and moved by the species'
+    carry. Made at the first pour of a bottle with anise oil in it, and live
+    for as long as the species is: every look that pours none carries
+    nothing new. `cloudView` is the species with the droplets' scattering
+    added, which the plate is handed in the species' place (fields.species)
+    once a step has written it (`cloudFresh`).
+  */
+  protected solvent: PingPong | null = null;
+  protected solventLive = false;
+  protected cloudView: GPUTexture | null = null;
+  protected cloudFresh = false;
   /** The thin solve's volume source (PLAN 18c): the share of each column poured since the last step, which hsDivergence takes and empties. */
   protected hsPour: GPUBuffer | null = null;
   /** The last thin step's displacement scale, which the species' carry was given (benchSpecies repeats it). */
@@ -368,6 +396,21 @@ export class FluidCore {
    * stage of its own, and ask that both ways give the same fields.
    */
   fuseSpecies = true;
+  /**
+   * Whether the dye's two liquids' shares go through the faces in one pass
+   * (PLAN 38w-33, wgsl/fluid/split.ts). Only `npm run splitcarry` turns it
+   * off, to carry the same plate the way 38w-29 did (split, two carries,
+   * join) and ask that both ways give the same fields, and time them.
+   */
+  fuseSplit = true;
+  /** How the last step carried the dye's two shares (carryShares): in one pass, apart, or whole (the split's kernels not built yet); null with no Oil Bodies. For `npm run splitcarry`. */
+  lastShareCarry: 'one pass' | 'apart' | 'whole' | null = null;
+  /** How many drifts of the glass moved both shares together (driftShiftSplit). For `npm run splitcarry`. */
+  sharesDrifted = 0;
+  /** The last share carry's plate and arguments, which benchShares repeats. */
+  protected sharesThin = false;
+  protected sharesArgs: GPUBuffer | null = null;
+  protected sharesAt: GPUBuffer[] | undefined = undefined;
   /** How the last step carried the species: with the colour ('pair'), in its own stage ('alone'), or not at all (null). For `npm run thick`. */
   lastSpeciesCarry: 'pair' | 'alone' | null = null;
   /*
@@ -378,6 +421,25 @@ export class FluidCore {
     when the plate is full of them.
   */
   protected oilPoured = 0;
+  /*
+    The oil's tension against the water, N/m (PLAN 38e): each pour's own
+    (lib/liquidProps.ts interfacialTension), averaged by the plate it
+    covers, so a dish of sunflower oil is at 27 mN/m and one with silicone
+    poured into it goes toward 37 as the silicone's share grows. One number
+    for the plate's oil, not one a cell: the oil is one field, and two oils
+    on one plate share it.
+
+    Oil a look lays with no bottle (its own bodies, a lava lamp's wax,
+    oilLay.ts) is at OIL_TENSION_SIGMA, the tension the looks were tuned
+    at, and not the shelf's sunflower 27 mN/m. Measured on the owner's Mac
+    with sunflower's number for it: lavacycle's no-cool-glass control fell
+    0.88 to 0.71 by 40 s (bar 0.05), where main's 0.0239 holds it; that
+    control's window in the wax's weight and tension is narrow and not yet
+    understood (PLAN 19ak-25b), and a lamp's paraffin is not sunflower oil
+    either, so 27 mN/m would be no more real. The wax gets a measured σ
+    of its own once 19ak-25b says why the window is narrow (PLAN 38e-3).
+  */
+  protected oilSigma = OIL_TENSION_SIGMA;
   protected rxnLive = false;
   /** What the plate draws from the liquids' own physics, packed (see packView). */
   protected viewTex: GPUTexture | null = null;
@@ -430,6 +492,10 @@ export class FluidCore {
   */
   protected layer: StandingFilm | null = null;
   protected stand: GPUTexture | null = null;
+  /** Hold Apart's blurred dye on its own grid (PLAN 18d-6, fields.ts ensureHoldApart), made the first time the dial is up. */
+  protected holdSoft: GPUTexture | null = null;
+  /** Hold Apart's stress's divergence on the same grid, which forcesB adds (holdStress writes it); the blur's passes go between the two. */
+  protected holdForce: GPUTexture | null = null;
   protected standOn = false;
   protected filmHeld = false;
   /**
@@ -448,6 +514,8 @@ export class FluidCore {
   protected phaseGap: GPUBuffer | null = null;
   protected phaseGapPrimed = false;
   protected mazeReady = false;
+  /** The coil's field as the maze feels it, its square averaged over MAZE_SETTLE (fluid/mazeBond.ts, mazeFelt). */
+  protected mazeMean = 0;
   protected airCover = 0;
   /*
     Last frame's coverage, so the rate term can be made zero-mean.
@@ -795,23 +863,27 @@ export class FluidCore {
     this.airQuietSeconds = 0;
     this.air?.setBoilAlpha(null);
     if (this.grain) {
-      // Identity coordinates: reseed both phases without sampling the previous frame.
-      const identity = this.arg('grain clear', [0, 0, 0, 0]);
-      this.run(pass, 'grainStep', this.grain.a, [this.grain.b, this.velForced, this.sampler], identity);
-      this.run(pass, 'grainStep', this.grain.b, [this.grain.a, this.velForced, this.sampler], identity);
+      // Identity coordinates: seedGrain with both phases reseeded. It reads the
+      // other texture of the pair — a dispatch may not sample what it writes.
+      const identity = this.arg('grain identity', [0, 0, 0, 0]);
+      this.run(pass, 'seedGrain', this.grain.a, [this.grain.b], identity);
+      this.run(pass, 'seedGrain', this.grain.b, [this.grain.a], identity);
     }
     // The mix and the reactions go with the plate they were poured on.
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.liquidsLive = false;
+    if (this.surfaceHeight) this.surfaceHeight.clear(pass);
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.speciesLive = false;
+    this.solventLive = this.cloudFresh = false;
     this.speciesClears++;
     this.speciesPoured = null;
     this.speciesSnap = null;
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.oilPoured = 0;
+    this.oilSigma = OIL_TENSION_SIGMA;
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     this.mixLive = false;
@@ -828,6 +900,10 @@ export class FluidCore {
     if (this.hsLiftPsi) enc.clearBuffer(this.hsLiftPsi);
     // And the sealed bottle's, the last wax's.
     if (this.hsSealPsi) enc.clearBuffer(this.hsSealPsi);
+    // And the stir's, the last noise's.
+    if (this.hsStirPsi) enc.clearBuffer(this.hsStirPsi);
+    // And the thin solve's faces, the flow's state (PLAN 18a-8): a wiped plate is still.
+    if (this.hsFlow) enc.clearBuffer(this.hsFlow);
     this.submit(enc);
     this.grainAge = 0;
   }
@@ -885,9 +961,6 @@ export class FluidCore {
   protected driftReady = false;
 
   protected readonly reads = new ReadGate();
-
-  /** Count of submits that may have changed a field (`ReadGate`), for `WebGPUPlate.draw` to skip unchanged layers (H2c-9). */
-  get fieldWrites(): number { return this.reads.writes; }
 
   /** A submit that may change a field: counted, so the next readback reads it. */
   protected submit(enc: GPUCommandEncoder): void {

@@ -65,7 +65,7 @@ its frame rate live. "Free" means no new passes or texture reads.
 | 18j | Milky liquids scatter | Moderate for milk, paint and latex | Free to +0.4 ms | **Shipped** (#353) |
 | 18k | Smaller ones | Small | Free to small | See each |
 | 18l | A dye has more than one colour | Large: every pool a ramp from pale tint to deep core, mixtures that walk between their dyes, five dyes on the plate | Free | **Shipped** (#281); real dye spectra (18l-1) after |
-| 18m | A drop slumps under its own weight | Large where the liquid is thin: a pool of ink sinks and runs out as a flat, sharp-edged pool, r ∝ t^⅛ | 2 passes on the default Thickness, 7 in water | None. **Shipped** (#364); ~~18m-1~~ (#371, 18m-1a implicit step open), ~~18m-5~~, ~~18m-5a~~ and ~~18m-5b~~ shipped, 18m-2 to 18m-4 and 18m-5c after |
+| 18m | A drop slumps under its own weight | Large where the liquid is thin: a pool of ink sinks and runs out as a flat, sharp-edged pool, r ∝ t^⅛ | 10 dispatches on the default Thickness (a faces pass, four red-black sweeps, an apply), up to 3 × 26 at 1024² with Dye Weight 1 (18m-1b) | None. **Shipped** (#364); ~~18m-1~~ (#371), ~~18m-1a~~ (implicit step, grid-free Froude front; 18m-1b its cost), ~~18m-5~~, ~~18m-5a~~ and ~~18m-5b~~ shipped, 18m-2 to 18m-4 and 18m-5c after |
 
 ## 18a. The plate is a Hele-Shaw cell (replaces the speed clamp)
 **Partly shipped**: Thin Gap is built and on in every look (#248), the Press draws the liquid back, and 18a-2 (forces that are forces) is done. What is open is below: the findings along the way, 18a-2's open findings, and the steps left for later PRs. How it was found, built and measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number.
@@ -179,16 +179,28 @@ its frame rate live. "Free" means no new passes or texture reads.
     `fingerCarry`, `pressDye`, `pressMix`, `blowDye`, `blowOil`, `blowCarry`) still run
     on top of the flow, so with Thin Gap on the colour is moved twice. Retire them one
     at a time against `finger`, `wind`, `pressoil`, `ferrohands`, `tools`.
-  - **18a-4, the current into the field.** The lasting current (`cur`) is fed into the
-    thin solve as a force, but it still has its own solver on the M grid; its forces
-    (rock, buoyancy, centre gravity) belong in the main field, and then the
-    current's solver and its 0.4 ms go.
-  - **18a-5, the press over its own time.** `squish` can lay a press's dent in one
-    step, so the displaced volume leaves in one step, faster than the dye's face
-    fluxes may carry it (0.45 of a cell a step). The app's Press lays its dent a step
-    at a time (`lib/squish.ts`), and `npm run thingap` presses over ten steps; the
-    glass should close over the press's own time wherever a dent is laid, and
-    `gapMemory` then has no job in a thin gap.
+  - **18a-4, the current into the field (shipped).** A thin gap takes the current's
+    drive (Buoyancy's heat lift, Center Gravity's pull, the boil's lift; the rock was
+    already hsBody's) at its own cells in `forcesB` (`currentDrive`, `boilLift` in
+    wgsl/fluid/forces.ts), as the speed it drives at the rest gap, capped as before,
+    and runs none of the current's four kernels (13 dispatches a step). It settles on
+    what the current settled on, without the current's Damping lag (a lag of seconds
+    on top of the drag's milliseconds) and without the M grid's 2×2 facets.
+    `npm run thincurrent`. The old plate keeps its current as it was.
+    - **18a-4b, open.** The `cur` textures and the four kernels now serve the old plate
+      only: they could build with `oldPlateBuilds` (as 18a-8c did for dampGrid), and the
+      M-grid textures be made only when the old plate runs. A plate that falls back from
+      thin to old picks up the current where it stood when the thin gap took over.
+    - **18f-visc, open (found 2026-11-28, Mac GPU).** `npm run heat` line 6 is red on main
+      (da4dde79) and here alike: "thin-gap mobility rises with heat" reads 1.888 against a
+      bar of 1.4–1.8 (cold 0.00829, warm 0.01566). Real water's μ(20 °C)/μ(50 °C) is
+      1.0016/0.5465 = 1.83, so the bar's "~2%/K" may be the thing that is off, or the
+      warm plate's speed carries more than the viscosity. Measure which before moving it.
+  - **18a-5b, the presses laid per event.** A pad's or a remote's 'press' gesture
+    (`performGesture`) and a Touch tool's move (`sim/tools.ts`) lay a dent per event, not
+    per step, so how fast they close follows the event rate (a MIDI pad's or a phone's
+    message rate). A held gesture could carry its seconds held. And the old plate's pile
+    (`applySquish`, 45 presses' steps) still counts steps. (S; not reported.)
   - **18a-6, inertia for water.** The velocity's self-advection is dropped. The reduced
     Reynolds number Re·h/L is under 0.1 for oils and near 2 for water in the plate's
     6 mm middle, so water in a deep gap has more inertia than this keeps. Measure it on
@@ -202,15 +214,19 @@ its frame rate live. "Free" means no new passes or texture reads.
     pressure that takes it out reaches the middle for two steps (`npm run thingap`
     prints that first step). The rim should sit a cell or two inside the square, or the
     cells outside it count as open too.
-  - **18a-8, a staggered grid.** Cell velocities are rebuilt from the face fluxes,
-    which leaves a small checkerboard at a floored dent's edge; the advections'
-    Rhie–Chow faces were given c·P, exact only where the drag is even (on a thin gap
-    the colour's and the oil's carries and carryCourant now cross the solve's own
-    faces, `THIN_FACE`, as the ferrofluid's did: a Finger's solid is where the drag is
-    least even, 15b; off a thin gap the carries keep their Rhie–Chow faces, exact on
-    the old plate's even projection); and the face fluxes' upwinding squares off a ring under a fast
-    radial flow (the pressed rings in the picture). A staggered grid takes all three,
-    and `dampGrid`'s job.
+  - **18a-8c, the grid filter's kernels still compile at every opening: shipped 2026-11-27.**
+    No opening had run `dampGridCurv`, `dampGridLimit` or `dampGrid` since 18a-8b (every
+    look opens on a thin gap), yet every opening waited for them. They are now built with
+    the old plate's own pipelines (`FluidFields.gridBuilds`, in `oldPlateBuilds`): waited for
+    by a look that opens with Thin Gap off, otherwise built off the frame when Thin Gap is
+    first turned off (`prepareOldPlate`, the plate staying thin until they are in). The stage
+    (`FluidFields.dampGrids`) asks for all three before running any, so a kernel that failed
+    to build cannot leave `dampGrid` adding a stale `scratchA` and the swap handing the plate
+    that. Measured with the opening's own list (`WebGPUFluid.prepare` for `openingOf`): a thin
+    opening waits for 46 fluid pipelines on main, 43 now; an old-plate opening 39, unchanged.
+    Found on the way: `run` does not skip a kernel that is still compiling, as the 18a-8b
+    note had it; `computePipeline` builds a missing one synchronously on the frame, and only
+    a failed build returns null. The stale-scratch risk was the failed build's.
   - **18a-10, the in-plane viscosity.** The viscosity stage (0.91 ms) still runs with
     Thin Gap on. In a gap it is the Brinkman correction to the drag, of order h²/L²
     against it; measure whether any look shows it, and drop it for the time if not.
@@ -291,11 +307,28 @@ its frame rate live. "Free" means no new passes or texture reads.
     share `applySquish`. `npm run pressfacets` (gpu=high, 512²): crease score of the
     bowl's curvature 0.70–0.73 on main, 0.01–0.05 now; at gpu=mid (an even 2×, where the
     relaxation rounds most of it) 0.04–0.10 against 0.01–0.05. Open: 18a-15.
-  - **18a-15, the rest of the thin gap's laying at solver cells.** The lift's spokes
-    (`liftStep`), the kick's release (`kickRelease`), the bass press and the rhythm sheet
-    still lay the gap on the 192² grid and reach the solver through the bilinear. None was
-    reported, but each has the same facets at a low enough amount. Move each to records
-    like 18a-14's, or lay the sheet at N, and measure the crease energy before and after.
+  - **18a-15, the rest of the thin gap's laying at solver cells: shipped** (2026-11-28). The
+    bass's hand (`BassPress`) and the lift's spokes (`layLift`) laid the gap on the 192²
+    grid, and the sheet's channel (the rhythm sheet's change, and since 38w-28 a kick's
+    clock glass pressed whole) came up by the bilinear. The bass's bowl is now the solver's
+    (`BowlLay`, pressBowl's records); the spokes are a record of their own (`liftSpokes`,
+    `spokeLift` in wgsl/splat.ts: squish.ts's `liftShare`, a function of a point, in WGSL,
+    every edge of a spoke eased so the glass has no crease); the sheet's channel comes up by
+    Catmull–Rom (`upsampleCubic`). Two seams in the lift's spokes went too (`onSpoke`: each
+    spoke's props changed at its crest, and an odd count's wobble jumped at the −x axis; a
+    drop's splash keeps its old spokes). A kick's hold and release on a thin gap were in
+    this PR too, until 38w-28 moved that kick to GlassPress, which the cubic now carries.
+    `npm run gridlay` (lab, 512² over 192²): the share of curvature between the CPU's
+    samples, 0 for facets and 1 for smooth glass, main → now: bass down 0.13 → 1.00,
+    deeper 0.37 → 1.00, let go 0.23 → 0.99, lift 0.00 → 1.14, sheet 0.00 → 0.73, clock
+    glass 0.00 → 0.99; each no more curvature than main's or, for the lift, its formula at
+    every solver cell (0.00% rms); the same volume (within 3%) and pattern (0.98 to 1.00 at
+    the 192² scale). `npm run lift`'s centre-against-rim line now reads the mean over 16
+    presses (one press's spokes are a small sample). Then 18a-15b.
+  - **18a-15b, the sheet solved at the solver's grid.** The rhythm sheet still solves at
+    192² and is only interpolated smoothly; its dent's edge is the 192² solve's. Solve it on
+    the GPU at N (it is a plate equation, the same stencil the thin gap's pressure uses) if
+    a dent's rim is ever seen to be coarse. (S–M; not reported.)
   - **18a-16, the draught slid the dish out over its rim: shipped** (2026-11-26; reported as
     Solar Flare, filmed to Hymn to the Dawn, fading to an empty dish by 2:40). On the owner's
     Mac with no music every build since 11-21 drained Solar Flare to 5–7% of its dye in 150 s;
@@ -353,7 +386,54 @@ its frame rate live. "Free" means no new passes or texture reads.
     look's first seconds, until hsLiftSource and hsLiftRelax are built, still lay the weight
     into the open rim; widen the wait if `npm run startup` has the slack. A Blow's breath is local
     and stays open: its liquid comes back.
-
+  - **18a-22, Keep full: a dish left running is topped up with the dropper: shipped** (the
+    owner, 2026-11-27: "We also need an automatically apply liquid option if I decide to leave
+    the player running. I left it going and the plate just emptied eventually"). Why it
+    emptied: the Mac app that evening was 1.3.1751 (9:18 AM PST 11-26), before 18a-16 (#968,
+    Lava Pop's Air 0.02 was the draught's uniform shear sliding the dish out over the open
+    rim) and 18a-17 (#979); and every look's Evaporation still takes dye a step, a night's
+    worth of it most of the dish (18g-3 is the real fix: solvent leaves, the dye stays).
+    Nothing poured any back with Evolve off. Keep Full (`keepFull`, a room switch beside
+    Random Evolve on both desk rows, the settings sheet, the phone and the phone remote) is
+    the hand on the dropper and nothing else: below 80% of the look's own amount it lets a
+    real drop of the look's own bottle, in the look's colours, fall where the dish is
+    palest (the hand's own Drop, with its volume on the thin gap), until 95%, at a pace set
+    by how empty the dish was when it began (a drop every 3.5 s just under the line to 0.4 s
+    on an emptied dish) and held until full: following the dish as it filled stalled an
+    emptied Lava Pop at 0.43 of 0.80 on the Mac, its small slow drops near the top only
+    matching what it loses on its own (18a-23). sim/keepFull.ts; the hue journey moved to
+    sim/hueJourney.ts beside it to keep the visualizer's size. `npm run keepfull` (node: the
+    sums, the wiring, every surface), `npm run keepfullapp` (the Mac: Lava Pop's leak, an
+    emptied dish refilled and the hand stopping).
+  - **18a-23, Lava Pop's dye leaks out with nothing driving it: shipped** (2026-11-27; the
+    owner: "I left it going and the plate just emptied eventually"). Measured on the owner's
+    Mac on main (a scratch run of the app, the dish's own measure inside the rim, every 15 s):
+    4–5% of the dish's dye every 120 s, about half in half an hour, the same with Evaporation,
+    Air and Plate Rock each at 0 and all three at 0 (0.823 → 0.778). In the lab (Lava Pop's own step from the app's deriveStep, the app's own
+    lay of its oil cells and water, 128²) the press, centre gravity, vibration and buoyancy
+    each changed nothing; the oil did (0.36% gone in 400 steps with Oil Tension on, 0.02%
+    off). Liquid crossing the rim was not it: a trial pool past the rim that counted and gave
+    back every colour the step's carry moved over it took in 0.11 while the dish lost 121 in
+    600 steps. It was Oil Bodies' bodyPartition (each liquid's colour evened out across the
+    oil's edge, and colour astray drifting back to its own liquid down the oil's blur), which
+    read the cells past the rim as neighbours: they hold no oil and no colour, decayDye clears
+    them every step, and the water's colour at the rim levelled and drifted into them. Its
+    faces now stop at the rim, as dyeDisperse's and the oil's relaxation (18g-7) already did.
+    `npm run rimdye`: kept 98.851% → 99.967% in 600 steps (lost 121.0 → 3.4), Oil Bodies off
+    3.0; over 2400 lab steps 89.78% → 99.62%. Open: 18a-24.
+  - **18a-24, the rest of a still dish's loss, and the rim's exchange.** (a) With Oil Bodies
+    off, Lava Pop's lay still loses 0.03% in 600 lab steps (3 of 10534), not yet traced. A
+    candidate: gridFilter's three `pastRim` and slump's rim test count the radius only, so the
+    grid's own edge cells at the four compass points (inside r 0.5, cleared by decayDye as
+    `pastOpenRim` counts them) are still dish to those passes. (b)
+    The oil's surface tension drives a slow back and forth of liquid over the open rim (0.50
+    out against 0.54 in round the ring, lab units), whose colour is cleared going out and comes
+    back clear; it carries little now (the trial pool above), but a free meniscus would resist
+    it (the gap closing outward raises its suction), and the liquid round the cover glass is
+    the dish's own, so what comes back should carry what went out. A pool past the rim that
+    keeps it (tried here: a mixed ring of the meniscus's volume, π h / 4R of the dish) is the
+    model if it ever matters; Oil Bodies' own share past the rim (oilDye, never cleared there)
+    would have to be cleared with it, or bodyUnspread raises the dye to it.
 ## 18b. The lamp shines through the dye (replaces paint over black)
 **Partly shipped**: Lamp Ground is built (#256) and the looks that go on the lamp are chosen by rule (18b-1, #262); its byte-for-byte line at 0 runs on the CPU rasteriser since 2026-10-11 (`npm run lampzero`, 19z). What is open is below, from 18b-8 on. How it was found, built and measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number.
 

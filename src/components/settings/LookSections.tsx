@@ -2,7 +2,7 @@ import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lu
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
-import { Segmented, LIT } from '../ui';
+import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 
@@ -103,15 +103,6 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           settingKey="grainScale"
         />
         <Slider
-          label="Blob Surface Tension"
-          value={settings.blobSurfaceTension}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ blobSurfaceTension: v })}
-          settingKey="blobSurfaceTension"
-        />
-        <Slider
           label="Dye Budget"
           value={settings.dyeBudget ?? 0.85}
           min={0.1}
@@ -146,6 +137,15 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ projectorFocus: v })}
           settingKey="projectorFocus"
+        />
+        <Slider
+          label="Dye Index Boost"
+          value={settings.dyeIndexBoost ?? 1}
+          min={1}
+          max={4000}
+          step={1}
+          onChange={(v: number) => onUpdate({ dyeIndexBoost: v })}
+          settingKey="dyeIndexBoost"
         />
         <Slider
           label="Lacing"
@@ -275,7 +275,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           How the show moves over minutes, not seconds: the set walking its hues, the rhythm plate pressed on the kick, a slow loop behind the live plate, and the round dish and spread of the projected clock faces. The Show Sequencer scripts these over a song.
         </Info>
         <Slider
-          label="Hue Journey (min/step)"
+          label="Hue Journey"
           value={settings.hueJourney ?? 0}
           min={0}
           max={30}
@@ -302,7 +302,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="melodyWalk"
         />
         <Info>
-          Kick Bloom is the dye each kick throws outward from the bass spot. Melody Walk lets each note of a tune go as a drop, low notes on one side of the plate and high ones on the other, so a played line draws itself across it. Beat Squeeze presses a thin sheet on the liquid where the kick lands: a dent as wide as the sheet bends over this liquid, wide on thin oil, a fingertip on syrup. Plate Rock is the slow one: a hand tipping the dish on the one and three, the heavier colour running downhill each way.
+          Kick Bloom is the dye each kick throws outward from the bass spot. Melody Walk lets each note of a tune go as a drop, low notes on one side of the plate and high ones on the other, so a played line draws itself across it. Beat Squeeze presses a thin sheet on the liquid where the kick lands: a dent as wide as the sheet bends over this liquid, wide on thin oil, a fingertip on syrup. Press the Whole Glass makes the kick bear on the cover glass across the dish instead, as a projectionist's hand did: the liquid squeezes out across the picture and draws back on every kick. Plate Rock is the slow one: a hand tipping the dish on the one and three, the heavier colour running downhill each way.
         </Info>
         <Slider
           label="Beat Squeeze"
@@ -312,6 +312,13 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ beatSqueeze: v })}
           settingKey="beatSqueeze"
+        />
+        <Toggle
+          label="Press the Whole Glass"
+          on={!!settings.kickGlass}
+          onChange={(v) => onUpdate({ kickGlass: v })}
+          testId="kick-glass-toggle"
+          title="Each kick presses the whole clock glass down and lets it back up, so the picture breathes on the beat"
         />
         <Slider
           label="Accent the One"
@@ -599,14 +606,14 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
           settingKey="stock"
         />
         <div className="flex flex-col gap-2 mb-4">
-          <span className="text-[11px] uppercase tracking-widest font-bold text-white/55">Stock</span>
+          <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Stock</span>
           <div className="grid grid-cols-5 gap-1">
             {['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'].map((name, i) => (
               <button
                 aria-pressed={(settings.stockType ?? 0) === i}
                 key={name}
                 onClick={() => onUpdate({ stockType: i })}
-                className={`py-2 rounded-lg text-[9px] uppercase tracking-wider font-bold border transition-colors ${
+                className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors ${
                   (settings.stockType ?? 0) === i ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
                 }`}
                 title={[
@@ -746,6 +753,26 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             />
             <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
               settingKey="sideLightAngle"
+            />
+          </>
+        )}
+        {/* Dark field and Rheinberg light (PLAN 47b): the lamp moved to a ring
+            outside the lens's pupil, so level liquid goes black and only light
+            the liquid bends reaches the wall; two gels in the ring, and the
+            bend picks which one. The gels while the ring is lit. */}
+        <Slider label="Dark Field" value={settings.darkField ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ darkField: v })}
+          settingKey="darkField"
+        />
+        {(settings.darkField ?? 0) > 0.001 && (
+          <>
+            <Slider label="Ring Colour" value={settings.rheinberg ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ rheinberg: v })}
+              settingKey="rheinberg"
+            />
+            <Slider label="Inner Hue" value={settings.rheinbergInner ?? 330} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergInner: v })}
+              settingKey="rheinbergInner"
+            />
+            <Slider label="Outer Hue" value={settings.rheinbergOuter ?? 205} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergOuter: v })}
+              settingKey="rheinbergOuter"
             />
           </>
         )}
@@ -953,7 +980,7 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
                 <Info>
                   Arrow keys pan the camera (Shift for a whole frame); Alt-drag (Option-drag) on the plate pans it too; Alt-click fixes it on the spot under the pointer.
                   {(settings.macroCamera ?? 'hold') === 'follow' ? ' Follow locks onto the liquid there and rides with it.' : ''}
-                  {' '}With Random Evolve on, the aim wanders slowly.
+                  {' '}With Evolve on, the aim wanders slowly.
                 </Info>
               </>
             )}

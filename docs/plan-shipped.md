@@ -7270,6 +7270,29 @@ spread inside the drop 1 of 255 flat, 177 at Relief / 3D 0.7, its brightest up a
 yellow over it takes the highlight's blue 183 → 2 and its red 209 → 165; the 1x plate 0
 bytes different at any relief.
 
+### 29a-13. The Magnet's domes in the closeup: a dark gloss, not one black
+
+Asked 2026-11-01 by the owner, after the films of Magnet Garden's domes on their real
+onset (#662): "Let's make sure we have 3d in the macro view". Rendered in the lab (a pool
+0.09 of the plate across on 256², held over the hand's Magnet for 160 steps, Magnet
+Garden's settings, 6x), each dome in the closeup was a black blob with a dim red dot on its
+top. The shapes were there: the domes stand 2.2 l_c, with slopes from 0 to 63 degrees, and
+90% of a dome's surface is past Snell's window (49 of 136 cells) or faces down (73). Such a
+surface can show only what it mirrors of the lamp-lit liquid round it, at Fresnel's 0.5 to
+4% under water, and the display multiplied its colours (display values, shown as they are
+on an sRGB canvas) by that reflectance as if they were light: 2% of a white came to 5 of
+255, where a camera records about 39. A 30 times brighter room only grew the dot on the
+top, since the sides do not see the room. Now the plate's colour is taken back to light
+(a 2.2 power), the reflection worked there and encoded as a camera's frame is; the studio's
+lights are radiances already. Measured (`npm run ferrodrop`, 13 checks, the three new on that
+pool, read over the pixels the plate says stand past 1.5 full, the screen-to-plate mapping
+held by 98.4% of the water's pixels drawn lit): the domes' brightest channel 2 of 255 in the
+middle and 1 to 6 across (both red on main), now 23 and 7 to 38; the ten older lines unchanged in verdict (the drop's light spread
+176 of 255, its brightest up and left, the dye line blue 197 to 0, red 209 to 187, the 1x
+plate 0 bytes different). No setting and no phone change: the phone draws the same plate
+shader. Found along the way: 29a-14 (the ridges), 29a-15 (the dye's amount over a dome),
+38h-12 (the bubbles' walls on display values too). Judging §152.
+
 ### 29c. The drop follows the hand and holds together (#373)
 
 Reported 2026-10-11 (the handoff's `drag-today.png`): a magnet at 0.35–0.5, height 0.2,
@@ -13035,6 +13058,24 @@ model cannot reach one, the PR says what it reached and asks.
     just inside the contact, was a black band (2 to 94 of 179). A pale fringe a cell past
     the rim on the lamp ground (119 against 105) is unchanged and stays 38h-9's. Found:
     38h-11.
+  - **38h-14 (shipped 2026-11-08).** The projector's bubble film still reflected at Film
+    Physics 0. Found writing 38h-6's check: the plate's own bubbles at Iridescence 1 read 51
+    to 54 levels brighter than at 0, because plate.ts's bubble block multiplied the lamp by
+    `0.45 + 1.25 × filmC` above Iridescence 0.25, a reflected rainbow added on top of the
+    light. A pocket between the glasses throws only what passes its film, T = 1 − R, the
+    pale complement, and a film splits light, never adds it. Film Physics 0 now treats the
+    stylised rainbow as R with a peak of FILM_R_RAINBOW = 0.55 and draws
+    cp·(1 − 0.55·clamp(0.6·irid)·filmC); Film Physics 1 still mixes in the measured table's
+    transmitted colour, unchanged. The code moved to `src/gpu/wgsl/bubbleFilm.ts`
+    (`projectorFilm`), plate.ts being at its size ceiling. Measured: `npm run nolight` line
+    16 (new), the plate's bubbles at Iridescence 1 against 0 at Film Physics 0 and 1, no
+    pixel brighter by over 1 and over 0.2% of the picture still moved: main 54 over (4.39%
+    moved), this 0 at both (4.34% and 3.12%; landed on 2026-11-27's main, after the
+    bubbles' rework, 0 at both again with 4.59% and 3.19% moved). The lab's stills: 30 → 0 at Iridescence 0.6,
+    53 → 0 at 1; the plate's mean at Iridescence 1 160.0 → 158.4. Only looks with
+    Iridescence over 0.25 change (Soap Film, and what Lucky, drift or MIDI push there): a
+    cream glow becomes a pale cool tint. The owner judged it from before/after clips filmed
+    on the Mac (Soap Film, Acid Trip at 0.6 and 1, Crowd Plate at 1) and kept it.
   - **38h-4 (shipped 2026-10-31).** The back plate's lamp read the grain as its share of
     the opacity (`grained1 / film1`, grainedDepth's factor), which is 1 in a body near
     opaque, so on a lamp look with two plates the back plate's pools lost their grain. It
@@ -13615,6 +13656,50 @@ Measured, Lava Lamp in the lab at 6 s (`lavasplit`, quartic against deep): 192²
 256², haze 2,795 cells, colour in the bodies 70%, dish 80% clear, centre 0.62. `npm run lavawax`
 4/4: clear 79%, colour in the bodies 67% (31% Oil Bodies off), centre 0.608 (0.129 no heat,
 0.468 no swelling).
+
+## 38d-1. The ferrofluid labyrinth's period from the magnetic Bond number (2026-11-13)
+
+*Asked:* the owner, 2026-11-13, "Go ahead" on the looks-against-references fixes: Ferro
+Paint's forms spanned 1.6% of the width against 5 to 11 in Colored I and II (64 forms a
+frame against 21), Magnet Garden's 2.8% against 6 in the thin-cell film and 15 in the
+labyrinth photo (31 forms against 3). The maze's period was one constant, 0.045 of the
+plate, at every field and gap, and Maze Detail could only make it finer.
+
+*Built:* `src/gpu/fluid/mazeBond.ts`. Straight stripes in a layer of thickness h cost
+2σh/λ for their interfaces and save the Fourier magnetisation's demagnetising energy
+(μ0/2)h Σ|Mₙ|²(1 − f(kₙh)); the minimum, worked numerically, is λ/h = 1.906·e^{4π/N} − 0.5
+with N = μ0M²h/σ (within 4% for N 2–20). M is EFH1's Langevin curve of the inner field
+B0/μ0 − M, σ the spikes' 3.3 mN/m, h the 2 mm gap. Labyrinth is the coil (7.5 mT at 1,
+where the period is the old 0.042, so `npm run maze` is unchanged); under about 0.47 the
+layer is below the critical Bond number and a pool stays a pool. The period is read from
+the field's mean square over 4 s (`mazeFelt`), because the frame loop plays the coil on
+every kick and α ∝ k⁴ would have jumped two-thousandfold a beat; the frame loop's swing is
+centred on the setting (0.75 + 0.35·energy + 0.45·kick, was 0.55), so music and silence ask
+for the same width. The first cut also moved the looks toward the onset (Magnet Garden's
+Labyrinth 0.8 → 0.58, period 0.27; Ferro Paint's 0.9 → 0.65 with Maze Detail 0.5 → 0,
+0.15; magnets eased to 0.35 and 0.25, since at the wide period the walking magnet
+gathered the maze into one blob in 40 s).
+
+*Measured* on the Mac (`npm run film`, seed 1, 60 s; `npm run watch -- <take> --vs <ref>`,
+form scale across / forms a frame): Ferro Paint 1.6% / 64 → 3.2% / 55 (Colored I 10.9 / 21,
+Colored II 5.3 / 30: from 6.8× and 3.3× finer to 3.4× and 1.6×); Magnet Garden 2.8% / 31 →
+5.3% / 3 (the labyrinth photo 15.2 / 40, the thin-cell film 3 forms). In the lab (256², the
+look's pour, Labyrinth and walking magnet, 20 s; the black's correlation length and its
+separate forms): Ferro Paint 1.83% / 55 → 2.4% / 14, Magnet Garden 2.36% / 27 → 5.8% / 4.
+`npm run bondmaze` 5/5. Left: luminance (Ferro Paint 0.14 against 0.51–0.56) is 9ag;
+Magnet Garden's black now stands in wide pools on a joined gold sheet rather than
+stripes, the near-onset look of the thin cell rather than the labyrinth photo, which is
+the owner's call (judging).
+
+*The owner's call* (2026-11-13, on those pictures): "The reference images have much thinner
+and more complex fingers." Near onset the instability gives a few fat blobs; the photos'
+thin, branched fingers are the same instability far above it, over pools much wider than
+the period. So the physics shipped and the wide retune did not: both looks at Labyrinth 1
+(N 14, period 0.042 against the old 0.045; Ferro Paint over √3 by Maze Detail 0.5, 0.024
+against 0.026), their magnets as before (0.9 and 0.6: the blob was the wide period's, and
+on main's period those magnets were fine). `npm run bondmaze` check 4 now asks the looks
+for periods no wider than the old ones. The thin, branched look (38d-1b, big pools, high N;
+38d-3) is open.
 
 ## 38r. The rest gap: a real 2 mm glass sandwich (#613, #641, 2026-10-31)
 
@@ -15698,6 +15783,47 @@ both ways): 27 gate, 11 owed.
 Found on the way: on a thin gap the push is read as momentum and the drag has it within the
 step (15e-10); the CPU's stand-aside copy still asks for a fold every step (15e-11).
 
+## 38u-10. The dye bends light at its real strength, and a dial says when it is more (2026-11-14)
+
+The third pass (38u) found the dye's index a stand-in: the derive pass added d·0.015·max(1,
+3·Boundary Contrast) to water's 1.333, so a pool of dye stepped the optical path by 0.015 to
+0.06, and its Becke lines out of focus were drawn at a strength the dial chose. The owner,
+2026-11-14: "real strength (measured dn/dc), plus a dial named as a boost", in every look.
+
+- `wgsl/dyeIndex.ts`: tartrazine, a yellow food dye, has a molar absorptivity of 25.0
+  L/(mmol·cm) at its peak and a dn/dc of 0.41 mL/g (arXiv 2503.05105). A dissolved absorber
+  raises the index in proportion to how much it absorbs (Kramers–Kronig), so the dye's index
+  rise is its summed absorbance across the three channels times 1.78e-5 per stored unit. A
+  dye that takes 96% of one channel's light across the gap raises the index by 2e-5; the old
+  stand-in was 300 to 600 times that.
+- **Dye Index Boost** (×1 real to ×4000; the plate drew its old stand-in at about ×1500 to ×3400, by how many of the three colours a dye takes; Settings → Look, MIDI, the desks, the phone's Looks
+  sheet) multiplies it, named as a boost past real. Default ×1 in every look. Boundary
+  Contrast no longer touches the dye's index (18e-6 updated).
+- **Dye Index Boost** is also on the phone remote (`?remote`), and Evolve's drift leaves it
+  alone (`lib/drift.ts`): a look that ships real stays real.
+- **38u-20 with it.** The derive pass stored the whole path (about 1.333) in a half float, whose
+  step there is 1e-3, ten times a real dye's rise: the review found the wall's shadowgraph out
+  of focus seeing the dye at ×1 as a stair of one whole step (0.44% of the light at Focus 1,
+  where the real index makes 0.04%). `.w` now holds the path less clear water's 1.333, where a
+  half float steps by under 1e-7; the shadowgraph's Laplacian ignores the offset and the
+  closeup's only other read of `.w` is on camera views, which write 0.
+- `npm run derive`: the path's rise over the dye reads 1.011e-4 against 1.009e-4 predicted
+  from the paper's numbers (0.2%) at ×1000, and 1.012e-4 (0.3%) read straight off `.w` at ×1
+  (38u-20's line; one rounding step, 9.77e-4, before); linear in the dial (0.1% off from ×1 to
+  ×1000); clear water 1.3330; and the plate's own shadowgraph stencil on the stored path at
+  Focus 1 and Boundary Contrast 1 changes the light by 0.087% at ×1 (under one byte's step) and
+  140% at ×1000. The Becke doublet line is asked at ×500.
+
+- **Landed on 18e-2's path.** Main had meanwhile retuned the stand-in to 0.06 a unit and read
+  the dye's rim in focus from the same path's gradient (`.z`, `oplPupilLoss`). The measured
+  index takes both: one `calcOpl`, `n = 1.333 + dyeDn + oil + film + poured`, `.z = |∇(n·h)|`,
+  `.w = n·h − 1.333`, the dye's taps cell means (`cellDye`, 31s-8). Boundary Contrast's index
+  gain on `.w` went with it; it stays `defocusShadow`'s gain. At ×1 the dye's rim in focus is
+  about 1500 to 3400 times fainter than 18e-2's stand-in drew it (0.06 a unit of density against 1.78e-5 a unit of each channel, and a dye's channels sum to 1 to 2.3 a unit of its density).
+
+What changes on the wall: at ×1 a dye-only look shows no Becke lines out of focus, as a real
+dye in water would not; they come back with the dial. Left open: one dn/dc for every dye and no
+dispersion (38u-19).
 `forces.ts`'s `nominal` stays the 2 mm on purpose (the old plate's depth drag). Left open:
 the 38v half (milk's scatter and transmission and the glint's `GAP_METRES`; check first:
 Claude). Verified with `npm run gap -- --owed=puddle,settle,lift,pinch`, `npm run lint`,
@@ -16264,3 +16390,53 @@ bubbles, macro camera, `liquidPhase`, and every pour/seed/GPU handoff path.
   `project`, `advect`, `advectMacCormack`, `setBoundary`, `applyCurlTurbulence`,
   `s`/`sR`/`sG`/`sB`/`vx0`/`vy0`/`mcA`/`mcB`, and `TURB_SPEED`) for
   `scripts/musicstir.mjs`.
+
+## 9t-2 + 38k-7. The pull under the domes, and the plate on the liquid's own onset (#662)
+
+Built over #625, #640, #645 and #657, landed as one PR (#662), brought onto main's 2 mm gap
+before it merged. Until it the plate ran on the lab's
+onset, 22 mT (0.18 of the hand's field), where the liquid's own, Cowley and Rosensweig for
+EFH1 under water, is 4.0 mT (38k, #630); and under the standing film's window nothing pulled
+the ferrofluid toward the magnet (`PULL_SHARE` 0), so #625's try at the real onset left a
+dragged drop 7.4 R behind.
+
+- **The pull under the window** (`phaseForce` in `wgsl/fluid/phaseForces.ts`): the plate's
+  Kelvin pull acts there as everywhere, on each cell's own share. A first cut on the
+  layer's mean over a dome's box spread a drop's force over its rim and left it 2.65 R
+  behind. The flux step's payback (`phaseCompress`) runs under the window too, and the
+  window carries each cell's share at the layer's mean speed (`boxVel`/`boxFlux` in
+  `wgsl/fluid/phase.ts`) where it carried a blurred mean that smeared a moving drop.
+  Mac: ferrodrag's lag 1.68 R (bar 2 R).
+- **The onset** (`spikes.ts`): `SPIKE_ONSET` is the liquid's, 0.0326 of the reference
+  field; `SPIKE_FULL` keeps the old ramp's 1.94 × it. `Opening.standing` builds the film's
+  pipelines at the opening when a look's own magnet is past it, so `startup` does not
+  wait on them mid-show. Magnet Garden's magnet is 4.6 × the onset and Ferro Paint's 3.0 ×.
+- **Checks re-aimed to what the field now does** (each at length in its comment): past
+  the real onset a drop under a magnet stands up as a cone and a pool gathers into a heap
+  with its domes on top, which is the physics. `ferrodrag` 2 holds a dragged drop's
+  footprint to the same drop held still under the same magnet; `ferrodrag` 5 reads the
+  stale-velocity control on either half of line 4; `standing` 4 counts tops past 1.05, not
+  cells (the field's own smooth heap); `spikes` 1 asks for domes standing past full at the
+  layer's own pitch instead of separate pieces (they stand on a common gathered base),
+  and 5 for domes a second finger stands up past full; `ferrohold` reads the ferrofluid in
+  the drop's half-full cells, not their count (a slumping cone covers as many cells as a
+  standing one), beside main's 2 mm two-drag scene and its cells over three quarters; `ferropour` 5 measures Ferro Paint's channels against the ring's drops as
+  poured, since the ring now stands into domes under the look's own field. `disc`'s
+  "every look's own magnet raises none" turned to "is past it".
+- Found along the way: `startup` 1b's red on GitHub's Macs is the intro's 1.5 s frame cap,
+  not this change (19aa-7, fixed on main by 19aa-7a).
+### 38e-1: oil's surface tension in newtons a metre, from each bottle (2026-11-27, from PR #624)
+
+The thin gap's capillary pull was a 0–1 dial times `OIL_TENSION_GAP`, the lab's 4e-4 at 6 mm
+carried to 2 mm by h². It is now `oilMobility(σ)`, Darcy's h₀²σ/12μ_ref over the plate's
+width cubed, times the cover's (h/h₀)² and the sealed bottle's `SEALED_TENSION` as before,
+with σ each pour's own tension against water: a bottle's `interfacial` (sunflower 27 mN/m,
+silicone 37) or, for a Designer oil with only its tension against air, Antonow's
+|γ_w − γ_o| (`interfacialTension` in `src/lib/liquidProps.ts`). The plate's oil has one σ,
+averaged by the area each pour covers (`oilSigma`, carried across a resize and kept in
+Undo's snapshot); a look's own laid oil is the shelf's Oil. The old plate keeps its 4e-4,
+scaled by σ over the σ it stood for. By the same law the old number was σ = 0.0239 N/m, so
+every oil look rounds 13% faster with sunflower oil and 55% with silicone. The dial keeps
+its 0–1 range and is the share of the oil's own tension. `npm run gap` part 4 holds the law
+in SI from the millimetres (its first run caught the 6 mm ratio written upside down, σ 1.93
+N/m). The cap is unchanged: 38e-2.

@@ -90,6 +90,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'splodascope':        [7, 0, 6, 3, 2],        // pale blue water; yellow, green, red and hot pink oil (the first is the water; 47z-1: cobalt filmed on the Mac 2026-11-13 read darker, colourfulness 62 against 131, the frame 0.40 near black: vivid colour wants a bright ground)
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
+  'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
@@ -113,7 +114,49 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // look stops reading as one: Waves goes to the sea, Ripple to a pond.
   'moire-waves':        [7, 16, 9, 19, 18, 23], // ice, teal, cobalt, jade, ultramarine, lavender
   'moire-ripple':       [16, 7, 2, 0],          // teal water; ice, hot pink and yellow oil
+  // The owner's saved looks (presetsOwner.ts, PLAN 34b-7). Their saved dyes
+  // could not be read off the Mac (the app's storage is closed to this, and a
+  // set's file carries only looks in the set), so each is the family the
+  // owner's own papers and LED already named: Classical Vibe's sienna and ice,
+  // Mushy Mushy's lavender, cobalt and jade, Soapy Mess's amber and blue,
+  // with the neighbours that keep a mix from going to mud.
+  'classical-vibe':     [17, 16, 12, 7, 21],    // amber, teal, sienna, ice, coral: warm and cool, the plate as it played
+  'mushy-mushy':        [23, 9, 19, 20, 18],    // lavender, cobalt, jade, magenta, ultramarine
+  'soapy-mess':         [17, 8, 20, 16, 7],     // amber, blue, magenta, teal, ice: a soap film's own orders of colour
 };
+
+/*
+  The dye a look with no seed of its own opens on (fluidSimulation.ts
+  layLook's last case): so many soft discs, of this radius in the plate's
+  cells and this much dye at the middle, at seeded places, one of the look's
+  dyes each. Every look but those named here keeps the five wide pools it
+  always opened on (the discs are drawn from the plate's dice in the same
+  order, so those looks' plates are what they were).
+
+  Louche (PLAN 48s-6): its look is the ouzo's white, and the Mac's first film
+  of it (2026-11-27) found the five pools spread over 40 to 60% of the dish
+  in cyan, blue and violet, with the cloud a tenth of the frame beside them.
+  Because the automation holds a look's dye at what its seed laid (lib/
+  dyeTarget.ts lookTarget: the target is the seed's own mean below the
+  look's budget), a smaller seed is also less dye poured for the rest of the
+  show. Three small deep drops, one of each of its dyes, give the white
+  something to lie over without being the picture.
+
+  Then the middle (PLAN 48s-7). Filmed on the Mac, the three small drops
+  (9% of the dish over 0.2) left it 72 to 80% near black with the purple
+  barely there, and with so little colour for a drop to move the film's
+  swells fell from 4.9 to 1.0 a minute. The owner asked for a version
+  between the two: four drops of radius 9 and 1.6 at the middle colour
+  24% of the dish at seed 1 (22 to 26% over seeds 1 to 3), against 9% and
+  the pools' 61%, with a quarter of the pools' dye.
+*/
+const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
+  'louche': [4, 9, 1.6],
+};
+const PLAIN_SEED_DEFAULT = [5, 15, 2.0] as const;
+
+/** How a look with no seed of its own lays its dye: [discs, radius in cells, dye at the middle]. */
+export const plainSeed = (id: string): readonly [number, number, number] => PLAIN_SEED[id] ?? PLAIN_SEED_DEFAULT;
 
 export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'classic':            ['drop'],
@@ -152,7 +195,11 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
+  'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
+  'classical-vibe':     ['pour', 'drop'],
+  'mushy-mushy':        ['drop', 'splatter'],
+  'soapy-mess':         ['pour', 'drop'],
 };
 
 /**
@@ -253,10 +300,21 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'foam-cells':         ['oil', 'water'],
   // Sea water: the glow's threshold is a shear rate at its viscosity (PLAN 48c-2).
   'night-sea':          ['water', 'water'],
+  // A third of the drops are Ouzo, which bloom white in the water; a third Alcohol, which thins a
+  // bloom it lands on and clears it at the second drop (presetsOuzo.ts has the sums; PLAN 48s).
+  // 48s-7: still half Ouzo, so the cloud leads, and a third Alcohol (a quarter before), which
+  // dissolves the droplets where it lands: the oil the dish gathers late is cleared more often
+  // and the white stays in thin ribbons, where 48s-6's film found it opaque by the half minute.
+  'louche':             ['ouzo', 'ouzo', 'water', 'alcohol', 'alcohol', 'ouzo'],
   // Oil poured onto a clear film joins it (it thickens where it lands, and tears again);
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
   'saffron-lace':       ['glycerine', 'soap', 'oil', 'alcohol'],
+  // The owner's looks: Classical Vibe a thin water, nothing but dye; Mushy Mushy
+  // thick, with the activator that sets its reaction going; Soapy Mess soap on water.
+  'classical-vibe':     ['water'],
+  'mushy-mushy':        ['syrup', 'water', 'activator'],
+  'soapy-mess':         ['soap', 'water', 'water'],
 };
 
 /**

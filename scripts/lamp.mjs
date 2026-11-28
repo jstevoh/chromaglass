@@ -252,7 +252,9 @@ const r0 = (c) => c.map(v => Math.round(v)).join(',');
     if (tH < 0.7 && tT > 0.95) front++; else if (tT < 0.7 && tH > 0.95) back++; else if (tH < 0.7 && tT < 0.7) both++;
     for (let c = 0; c < 3; c++) {
       err += Math.abs(got[c] - lampHere[c] * tHere[c] * tThere[c]);
-      let expected = (lampHere[c] * tHere[c] + lampHere[c] * tThere[c]) * 0.5;
+      // Added in linear light (PLAN 51a, wgsl/projectors.ts), each at half: the crossfade at its centre.
+      const lin = (v) => Math.pow(Math.max(0, v) / 255, 2.2);
+      const expected = 255 * Math.pow(0.5 * lin(lampHere[c] * tHere[c]) + 0.5 * lin(lampHere[c] * tThere[c]), 1 / 2.2);
       errAdd += Math.abs(gotAdd[c] - expected);
       n++;
     }
@@ -260,7 +262,7 @@ const r0 = (c) => c.map(v => Math.round(v)).join(',');
   check('the lamp through the back plate and the front is the product of what each lets through, each where its own dye is',
     n > 0 && err / n <= 2 && front > 50 && back > 50 && both > 50,
     `mean error ${f2(err / Math.max(1, n))} over ${n} readings; ${front} pixels under the front's dye alone, ${back} under the back's, ${both} under both`);
-  check('two projectors add their light: each filtered by its own plate, from a lamp dimmed to half',
+  check('two projectors add their light in linear light: each filtered by its own plate, each lamp at half (the crossfade at its centre)',
     n > 0 && errAdd / n <= 2,
     `mean error ${f2(errAdd / Math.max(1, n))} over ${n} readings`);
 
@@ -268,16 +270,26 @@ const r0 = (c) => c.map(v => Math.round(v)).join(',');
 
 // ── 6. Halfway ───────────────────────────────────────────────────────
 {
-  let err = 0, n = 0;
+  /*
+    Half of each picture's light (PLAN 38p): a fader between two pictures is
+    half of each light, and the plate is in display values, so the halfway
+    pixel is the encode of the mean of the two lights. Until 38p this asked
+    for the mean of the display values, which is the fade sagging dark in
+    its middle; the old mean is kept as a reading, and must be well off, so
+    the line cannot pass on a pair of pictures where the two laws agree.
+  */
+  const L = (v) => (v / 255) ** 2.2, E = (l) => 255 * l ** (1 / 2.2);
+  let err = 0, errOld = 0, n = 0;
   for (let k = 0; k < shots.poolHalf.length; k++) {
     if (k % 4 === 3) continue;
-    err += Math.abs(shots.poolHalf[k] - (shots.blackWhite[k] + shots.poolWhite[k]) / 2); n++;
+    err += Math.abs(shots.poolHalf[k] - E((L(shots.blackWhite[k]) + L(shots.poolWhite[k])) / 2));
+    errOld += Math.abs(shots.poolHalf[k] - (shots.blackWhite[k] + shots.poolWhite[k]) / 2); n++;
   }
   const pool = disc(0.2);
-  check('halfway, the picture is half the dye on black and half the lamp through it, pixel by pixel',
+  check('halfway, the picture is half the light of the dye on black and half the lamp through it, pixel by pixel',
     // The two pictures it is between must differ, or half of each is either.
-    err / n <= 1 && Math.abs(lum(mean(shots.poolWhite, pool)) - lum(mean(shots.blackWhite, pool))) > 20,
-    `mean error ${f2(err / n)} of a byte; the pool ${r0(mean(shots.blackWhite, pool))} on black, ${r0(mean(shots.poolHalf, pool))} halfway, ${r0(mean(shots.poolWhite, pool))} on the lamp`);
+    err / n <= 1 && errOld / n > 3 && Math.abs(lum(mean(shots.poolWhite, pool)) - lum(mean(shots.blackWhite, pool))) > 20,
+    `mean error ${f2(err / n)} of a byte (the mean of display values ${f2(errOld / n)} off); the pool ${r0(mean(shots.blackWhite, pool))} on black, ${r0(mean(shots.poolHalf, pool))} halfway, ${r0(mean(shots.poolWhite, pool))} on the lamp`);
 }
 
 // ── 7. The photograph ────────────────────────────────────────────────

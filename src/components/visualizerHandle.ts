@@ -2,17 +2,35 @@
 // (PLAN 19ai, the size ratchet) so the file need not be read to learn what the app may
 // ask of it. LiquidVisualizer.tsx re-exports it, so no importer changed.
 import type { QualityGovernor } from '../lib/governor';
-import type { VisualizerSettings } from '../types';
+import type { LiquidType, VisualizerSettings } from '../types';
 import type { PaceSample } from '../lib/scenePacing';
 import type { LogoArt } from '../lib/logoMelt';
 import type { SongEvent, SongShapeState } from '../lib/songShape';
 import type { BarNow } from '../lib/barGrid';
 import type { LookPhase, FrameDigest, VisualizerRender, SongShapeReport } from '../sim/frameTypes';
 import type { MidiEvent, MidiTarget } from '../lib/midi';
+import type { DissolvePlan } from '../lib/focusDissolve';
 
 export interface PlateSnapshot {
   /** Release GPU copies held for the Undo window. */
   destroy: () => void;
+}
+
+/**
+ * A gesture from any hand: `amount` (0..1, default 0.5) how hard this hand
+ * pressed; `dx`/`dy` a direction (a blow's, a finger's drag); `color` the
+ * colour laid and `clear` a clear liquid that laid none.
+ *
+ * `liquid` and `gain` are a MIDI pad's (PLAN 30c): a pad lays its own
+ * liquid, not the bottle in hand, so the grid can pour oil on one row and
+ * syrup on the next; and its own tool's size and physics (lib/padHits.ts:
+ * a Tate drop, a spout's flow, times that tool's Amount squared, the
+ * square the mouse's Amount is used at), not the mouse tool's Amount.
+ * Absent, both are the hand's, as they always were.
+ */
+export interface PlateGesture {
+  tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean; layer?: number; amount?: number; id?: number;
+  liquid?: LiquidType; gain?: number;
 }
 
 export interface LiquidVisualizerHandle {
@@ -80,6 +98,22 @@ export interface LiquidVisualizerHandle {
   /** A look fading in over `seconds`; `phase` as for applyPreset: what the incoming look asks of the ferrofluid, laid half way. */
   handoff: (seconds: number, phase?: LookPhase) => void;
   /**
+   * A focus dissolve over `seconds` (PLAN 51c, lib/focusDissolve.ts): the
+   * projectors the Go changes rack out and back (stageClocks' rackStage),
+   * for a Go to the back plate with `back`, `two` the wall's two projectors.
+   * Says when the look change should go in, inside the rack.
+   */
+  rack: (seconds: number, back?: boolean, two?: boolean) => DissolvePlan;
+  /** A deck dissolve's racks over `seconds` to projector `to`, 0 A or 1 B (PLAN 51c-2, stageClocks' rackDeck). */
+  deck: (seconds: number, to: 0 | 1) => void;
+  /**
+   * The back plate keeps what it shows now (the front's solver settings and
+   * dyes, while it follows the front) as a look of its own, `id` and `name`,
+   * so a Go to the dark front leaves the lit back as it is (PLAN 51c-2).
+   * False when it already has one, or a render holds the plates.
+   */
+  pinBack: (id: string, name: string) => boolean;
+  /**
    * Send a look to the back plate alone (PLAN.md §16a), or `null` to have it
    * follow the front again. Over `seconds`: its solver settings fade the way
    * a Go's do, its old dye thins and the look's own is laid in, and from then
@@ -115,7 +149,7 @@ export interface LiquidVisualizerHandle {
    * pen pressed harder drops more dye; `dx`/`dy` give a blow its direction
    * (a pen's tilt, a stick's push) instead of a radial puff.
    */
-  applyGesture: (g: { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean; layer?: number; amount?: number; id?: number }) => void;
+  applyGesture: (g: PlateGesture) => void;
   /**
    * A point on the wall (the drawn picture, normalised, y up) as the plate's
    * point under it, through the camera: the plate is wider than the wall,
