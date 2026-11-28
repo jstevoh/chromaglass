@@ -558,6 +558,19 @@
       ]
     },
     {
+      "name": "The ring light on the ferrofluid's domes",
+      "shard": "logic",
+      "run": "npm run ringlight",
+      "why": [
+        "PLAN 9e-2 (gpu/wgsl/ringLight.ts): each dome's top light is a macro ring light's",
+        "reflection, not a light the size of the sky. The leans that send the ring's edges up",
+        "the lens's axis are traced (Snell at the water, the mirror law); a pixel facing up shows",
+        "the lens (black), one on the ring is full; a sharp top sends the ring's share of its",
+        "normals, in closed form; the shader carries the same constants. Node only, under a",
+        "second; the picture is npm run spikes, lines 3 and 3b."
+      ]
+    },
+    {
       "name": "The watch tool's places come from its config",
       "shard": "logic",
       "run": "npm run watchconfig",

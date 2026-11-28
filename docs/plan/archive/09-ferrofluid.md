@@ -20,3 +20,25 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   compression differential reads the body, as its absolute bar does, since a cone's
   core is past three quarters with or without the pass; `ferropour`'s ring arm is a
   plate by its pour and its mass, not by how much stays black once its drops stand up.
+- **9e-2. A dome's top light is a light the size of the sky** (**shipped** 2026-11-28, `npm run ringlight`, `npm run spikes` line 3b; judging §157) (S; Medium). The white dot
+  `plate.ts` draws on each dome (the top light, beside the key's glint) is full where the
+  surface's lean is under 0.1 and fades out by 0.35: the reflection of an overhead light
+  about 75° across in the water, at a reflectance of 0.9, where a black gloss under water
+  reflects 0.45% (`ferroDrop.ts`, N_FERRO / N_WATER). At the real onset the domes are flat
+  crests on a heap and the dot covers 27% of the ferrofluid past 1.5 full: the ridges draw
+  silver, not black with a point (`/mnt/project-files/ferro-spikes-9e1/ring-light-before-after.png`).
+  A ring light round a macro lens (12 cm across at 30 cm, 4.2° of normal tilt in the water,
+  lean 0.074) drawn at the same brightness (full under 0.074, out by 0.11) covers 8%, and the
+  ridges go black with white lines along their crests and points on their peaks, as the
+  references. Cloud lab: spikes line 3 reads 11 lit against 2.0 at the feet with it. A look
+  change: film it on the Mac for the owner (Magnet Garden, Ferro Paint) before it ships, and
+  run `ferrodrop`, `domes`, `ferrolook` and `spikes` with it.
+  **Built 2026-11-28** (thread "Add the ring-light top light to ferrofluid",
+  `gpu/wgsl/ringLight.ts`): a ring of LEDs 12 cm across round a 6.5 cm lens barrel at 30 cm,
+  through the water, reflects up the axis at leans 0.0405 to 0.0740 (traced, `npm run ringlight`);
+  inside that the surface shows the lens, black. Each pixel takes the share of its own normals
+  (spread by the layer's curvature over the pixel's width) that land on the annulus, the
+  pupil's circle overlap again, clipped at 2.5x as a ring's catchlight clips. Cloud lab, the
+  spikes check's heap: 17.1% of the 4063 heap pixels past 182 with the sky-sized light, 5.4%
+  with the ring (bar 8.5%); line 3 reads 10 lit tops against 1.5 at their feet (was 11
+  against 2.5). The owner judges it on the Mac (judging §157).

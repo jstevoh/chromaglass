@@ -285,19 +285,21 @@ Open, from building 9i:
   lights along its length (9e-2); the new control reads 2.5 against 11 lit tops (bar 3x).
   Same bar, same detector. The line comes out of quarantine when the Mac agrees.
 
-- **9e-2. A dome's top light is a light the size of the sky** (S; Medium). The white dot
-  `plate.ts` draws on each dome (the top light, beside the key's glint) is full where the
-  surface's lean is under 0.1 and fades out by 0.35: the reflection of an overhead light
-  about 75° across in the water, at a reflectance of 0.9, where a black gloss under water
-  reflects 0.45% (`ferroDrop.ts`, N_FERRO / N_WATER). At the real onset the domes are flat
-  crests on a heap and the dot covers 27% of the ferrofluid past 1.5 full: the ridges draw
-  silver, not black with a point (`/mnt/project-files/ferro-spikes-9e1/ring-light-before-after.png`).
-  A ring light round a macro lens (12 cm across at 30 cm, 4.2° of normal tilt in the water,
-  lean 0.074) drawn at the same brightness (full under 0.074, out by 0.11) covers 8%, and the
-  ridges go black with white lines along their crests and points on their peaks, as the
-  references. Cloud lab: spikes line 3 reads 11 lit against 2.0 at the feet with it. A look
-  change: film it on the Mac for the owner (Magnet Garden, Ferro Paint) before it ships, and
-  run `ferrodrop`, `domes`, `ferrolook` and `spikes` with it.
+- **9e-3. A round dome's normals spread from the Laplacian, twice its curvature** (S). The
+  ring light (9e-2) spreads each pixel's normals by the height's Laplacian times the pixel,
+  which is the curvature across a ridge but twice a round dome's, so a lone round peak's
+  point is drawn a little dimmer than the optics gives (its spread taken wide). Take the
+  Hessian's larger eigenvalue from the four samples plus the diagonals instead, if the extra
+  reads pay for themselves on the phone's GPU; check with `npm run spikes` line 3 on a field
+  of separate domes (Magnet Garden under a magnet past the onset).
+
+- **9e-4. The closeup's drop reflects the old key, not the ring light** (S). `ferroDropSeen`
+  (`ferroDrop.ts`) lights the macro drop with the corner key and the room; the projected
+  plate's domes now carry the ring light's point and crest lines (9e-2). Under Macro Zoom the
+  same ring, an annulus of directions round the camera's axis, should draw its ring on the
+  drop's cap, so the plate and the closeup agree as the camera pushes in. Check: the
+  closeup's brightest pixels on a dome's cap sit at the ring's lean (`ringLean`), not at the
+  key's half vector.
 
 - **9ag. The ferrofluid looks lit from the front, in the photos' colours** (S-M). Held
   against the owner's photos (2026-11-12, the looks-against-references read), Ferro Paint

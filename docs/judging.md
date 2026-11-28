@@ -3248,3 +3248,17 @@ the maze no wider than on the previous deploy, through quiet passages too (the c
 about the setting, 0.75 + the music, and the period follows its 4 s mean). Then drag
 Labyrinth down on Ferro Paint: past about 0.6 the stripes should widen fast, and under about
 0.47 the pools stay pools. The thin, branched fingers of the photos are still open (38d-1b).
+
+## 157. The ferrofluid's domes under a ring light (PLAN 9e-2)
+
+Each dome's white top light was an overhead light the size of the sky, and on the real
+onset it drew whole ridges silver. It is now the reflection of a macro ring light round the
+lens: the ridges black, a fine white line along each crest, a point on each peak. The lab
+picture is on the thread's page; only the Mac shows it moving.
+
+1. Magnet Garden and Ferro Paint: black glossy ridges with thin bright crest lines and
+   points, as Chemical Bouillon's photos, not grey or silver tops.
+2. Bad: domes with no light at all (they should still each carry a point), lines that
+   flicker or crawl as the domes breathe, or a dark dot in the middle of every peak
+   (the lens's reflection is real but should be under a pixel at Macro Zoom 1).
+
