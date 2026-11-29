@@ -7,7 +7,7 @@ which has the first show (54r-0), the gig (54r) and the instrument's timing (54i
 
 | # | Step | Why (evidence) | Size | Needs |
 |---|---|---|---|---|
-| 1 | **Gate A written as a parity list plus the soak.** What a Pro buyer has in the Electron build must be in the Mac app before it takes the download: NDI (13.3-7), OSC, Art-Net, Link, record and stream (13-native-5), system audio, updates (13-native-4), and 14s. | NDI shipped only in Electron; a buyer must not lose a feature by updating. Native work also grows as it goes: four PRs wrote twelve new items. | S to write, by 2026-12-06; L to pass, by about 2027-01-03 (54r-0b: the launch show plays in the Mac app, so this is a line of "Now") | 54r-1 |
+| 1 | **Gate A written as a parity list plus the soak.** What a Pro buyer has in the Electron build must be in the Mac app before it takes the download: NDI (13.3-7), OSC, Art-Net, Link, record and stream (13-native-5), system audio, updates (13-native-4), and 14s. | NDI shipped only in Electron; a buyer must not lose a feature by updating. Native work also grows as it goes: four PRs wrote twelve new items. | ~~S to write, by 2026-12-06~~ **written 2026-11-29: 54n-A below, 36 rows, 22 owed**; L to pass, by about 2027-01-03, rechecked against the list and held (54r-0b: the launch show plays in the Mac app, so this is a line of "Now") | 54r-1 |
 | 1b | **13-native-6, the plate on the app's own Metal surface, named as the Mac app's next step after Gate A** (the owner, 2026-11-29), with 13-native-7 (each display's clock, EDR and P3 out) and 13-native-8 (Syphon and NDI from the surface) behind it, to Gate B. So that it is not blocked the day Gate A passes, 50c's remaining moves go first in "Next in", then 50d = 52-12. On the way: 13-native-1c (the GPU queue when the show is GPU-bound), 13-native-1e and 13.8d (the wall's clock). | Today the page reads each frame back and the app copies it to the Metal wall: 38.9 of 60 frames a second presented with headroom (13-native-1e), 11 to 14 a second and about 270 ms late when the show is GPU-bound at 512² (13-native-1b's measurements, the Air), and about 55 ms of fixed lead from the display link (13.8d). On the app's own surface the projector, NDI and Syphon take the same frame with no copy. | P; engine, so twice the calendar | Gate A; 50c, 50d = 52-12 |
 | 2 | **54n-1. A version gate on the hand-over.** The hand-over takes Electron's bundle id, so every install updates into it, and the Mac app needs macOS 26 (its Info.plist already says so; the Swift package still says 14). Left: gate the update feed on the system's version, and keep a way back. | A bad update would land on every installed Mac at once. | S | none |
 | 3 | **54n-2. Everything backed up to one file**: every preset, map, set and room setting. | Named in §13 with no id. It is the gig backup and the Electron-to-native migration at once. | S to M | none |
@@ -18,11 +18,135 @@ which has the first show (54r-0), the gig (54r) and the instrument's timing (54i
 | 8 | **54n-6. Game Mode eligibility declared** for the Mac app. | Vendor; it may not reach WebKit's GPU process. | S | none |
 | 9 | **12-ship: the free iPhone and iPad app to TestFlight**, when the owner says go. The phone is the controller and unlocks nothing (the Mac holds the key), which keeps it clear of in-app purchase rules. | The owner: a free iPhone and iPad app, yes. | as written | owner's go |
 | 10 | **54n-7. The site says plainly that Windows is the web for now.** | The Mac is leaving Electron while 13-win-app planned to ship it; nothing says so. | S | none |
+| 11 | **54n-8. The native app asks for the local network in its own words.** Its `Info.plist` gains `NSLocalNetworkUsageDescription` (Electron's wording), and `npm run macshell` holds that the native plist carries every usage string Electron's build declares. Then one line that the helper's sockets (the phone's page, OSC, Link's multicast, Art-Net) are reached from another machine with the app's grant. | Found writing 54n-A (row 18): the Electron build declares it (`desktop/electron-builder.config.cjs`), the native plist does not. What macOS does with a helper's sockets without it is unmeasured (guess: the phone link and Link fail quietly on a Mac that has never been asked). | S | none |
+| 12 | **54n-9. The rig's lines run on the native app**: `desktop`'s "OSC" line (UDP to the show, the plate changes) and `npm run rig`'s Art-Net and MIDI lines with the page in the native app, and Link's peer answered from inside it. | Found writing 54n-A (rows 15 to 17): the native check proves the OSC menu and `show.json`, never a message reaching the plate; Art-Net and Link have no native line at all. | S | 54n-8 |
+| 13 | **54n-10. The native show window joins the show server as the display**, and a phone's change reaches the plate: `desktop`'s second "show server" line, for this app. | Found writing 54n-A (row 22): the helper's server is proven to answer, the show window joining it is not. | S | none |
+| 14 | **54n-11. The parity list held by a check**: a line that reads `npm run desktop`'s proof names and fails on any that 54n-A does not name, plus native lines for the two things no check holds in either app (the Mac kept awake through a show; closing the show with a projector open quits and frees the port). | Found writing 54n-A (rows 4, 7, 36): the list is otherwise true only on the day it was written. | S | none |
 
 **Parked, kept in the plan.** Windows and Linux builds (13-win-smoke, 13-win-app,
 13-win-sign; the owner, 2026-11-28: sales first). An iPad as the paid instrument would
 meet the in-app purchase rules the controller app avoids, so that is decided before it is
 built (13.4-ipad, 13.7-ipad).
+
+### 54n-A. Gate A's parity list (written 2026-11-29; row 1's first half)
+
+What a Pro buyer has in the Electron download today, each with the line that proves it
+there and the line that proves it, or will, in the native app. It was read from the code
+and the checks, not from memory: Electron's bridge (`desktop/preload.cjs`), its main
+process's menus and handlers (`desktop/main.js`), its build's Info.plist strings
+(`desktop/electron-builder.config.cjs`), `npm run desktop`'s proofs (`scripts/desktop*.mjs`),
+against the native app's sources (`mac/Sources/ChromaGlassNative/`) and the three parts of
+`npm run macshell` (`scripts/macshell*.mjs`), with their `OWED` and `MENU_OWED` lists.
+
+Why a list and not "the desktop check passes": `npm run desktop` proves eighteen things
+about the Electron app, but a buyer also has things no line there proves (the Mac kept
+awake, Link, Art-Net, a second song from files), and the native app's own check already
+proves some of the eighteen another way. A row is the buyer's thing; its check is
+whichever line would go red if the native app lost it. **Gate** says whether the row must
+be done before the download changes: *yes* where a buyer who updates would lose
+something, *after* where neither app has it or it waits on something the buyer does not
+yet use. Size is the ledger's (S under a day, M a few days, L a week or more).
+
+**Running the show**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 1 | The show opens from the app's own server, on its licence, and the plate draws lit and moving | `desktop`: "opens", "lit plate" | done | `macshell`: "the app opens the show", "lit plate … in the native app", the helper's server lines | 13-native step 1 | shipped | yes |
+| 2 | A covered show keeps drawing | `desktop`: "not throttled" | done | `macshell` windows part: "not throttled" | 13-native-2b | shipped | yes |
+| 3 | A minimised show: the wall carries on | none | unproven (the page stops, as in a browser) | a real cast open, the show minimised, the wall's frame count rising | 13-native-2c | S | yes |
+| 4 | The Mac stays awake through a show | none (`powerSaveBlocker` in `main.js`) | done in code (`AppDelegate.swift`, `beginActivity`) | none in either app: a line in 54n-11 | 54n-11 | S | yes |
+| 5 | The licence: Free, Home and Pro gates, no key taken from the environment of a packed app | `desktop`: the "licence" lines | done | `macshell` host part: the licence door lines | 13-native-2a | shipped | yes |
+| 6 | The packed app: its own frozen site inside (a deploy cannot change it), plays with the network off, its version stamped on the page, its icon, no debugger door, hardened-runtime entitlements | `desktop`: "network off", "version", "icon", "no debugger", "entitlements" | owed (Node, server and site are not packed inside yet) | the same five lines run on the packed native app | 13-native-4a, 13-native-node | M | yes |
+| 7 | Closing the show, with a projector open, quits the app and frees its port | `desktop`: "quits" | partly: the helper follows the app when it is killed | the same sequence on the native app (54n-11) | 54n-11 | S | yes |
+| 8 | Updates found and offered, never during a show; a signed, notarized build | `desktop`: "updates"; `npm run updates` | owed (`updates` is on `macshell`'s `OWED`) | `npm run updates` on the new updater; `updates` off `OWED` | 13-native-4 | M | yes |
+| 9 | Installed copies move over by themselves, and a Mac below macOS 26 is never handed the native app | n/a | owed | the update feed gated on the system's version, tried on a throwaway copy | 54n-1, 13-native-handover | S | yes |
+
+**Sound and control**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 10 | System audio with no picker | `desktop`: System audio (`desktop-audio.mjs`) | done (CoreAudio tap) | `macshell` host part: "the tone this script is playing is in what the page heard" | 13-native-3 | shipped | yes |
+| 11 | The page says so when macOS refused the system's sound | none (Electron's picker asks) | owed: a refused tap delivers silence and says nothing | a refused tap read from `SystemSound.stats` and shown on the page | 13-native-3a | S | yes |
+| 12 | MIDI in and out, ports kept across unplugging | the engine's own Web MIDI | done (CoreMIDI shim) | `macshell` host part: the CoreMIDI lines | 13-native-3 | shipped | yes |
+| 13 | System exclusive, for a controller that needs it | Chromium asks | refused, as a browser refuses it unasked | a sysex round trip with the permission question | 13-native-3c | S | after (no controller in the guide needs it) |
+| 14 | A set played from files: the second song is heard | Chromium's `captureStream` | unproven, likely deaf at song two (`useSoundSource.ts`) | two files played in the native app, the ear's level after the second starts | 14s | S to confirm, M to fix | yes |
+| 15 | OSC in (Pro): the menu, the port kept in `show.json`, and a message changing the plate | `desktop`: "OSC", "OSC closed" | the menu and `show.json` done; a message changing the plate is unproven | `desktop`'s "OSC" line (UDP to `/chromaglass/setting/…`, the plate changes) on the native app | 54n-9 | S | yes |
+| 16 | Art-Net out and in (Pro) | `npm run rig` (in Chromium, not the app) | the same server code in the helper; unproven from the app | `npm run rig`'s Art-Net lines with the page in the native app | 54n-9 | S | yes |
+| 17 | Ableton Link (Pro): tempo and bar from the room | `npm run link` (the server's peer alone) | the menu ticks and the page owns the switch; the peer's multicast from inside the app is unproven | `npm run link`'s peer answered from the native app's helper on the Mac's network | 54n-8, 54n-9 | S | yes |
+| 18 | The local network at all: phones, TVs, OSC, Link and Art-Net, with macOS's Local Network question worded for ChromaGlass | the build's `NSLocalNetworkUsageDescription` | **missing**: the native `Info.plist` has the microphone, camera and system-audio strings and not this one; what macOS does with a helper's sockets without it is unmeasured | `macshell` holds that the native plist carries every usage string Electron's build declares | 54n-8 | S | yes |
+| 19 | Assistant Control (Home and Pro) in the Show menu, with its asks and notices | the menu item; `main.js`'s confirm, notify and dialog hooks | owed (on `MENU_OWED`) | `MENU_OWED` empty of it; the assistant's confirm answered in the native app | 44l-1c | S | yes |
+
+**Outputs**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 20 | A second screen gets the show with no click, filling it, no pointer on the wall | `desktop`: the "projector" lines | done on made-up displays | `macshell` windows part; a real wall unseen by any check | 13-native-2b; 13-native-2d | 2d S (the new Mac or a display plug) | yes |
+| 21 | One screen, "Make it full screen", read as filled on a laptop with a notch | Chromium | owed: the chip and the hint stay up over a filled window | the notch case in `macshell`'s windows part | 13-native-2f | S | yes |
+| 22 | The phone remote and TV link through the show server, the show window joined as the display | `desktop`: "show server" (both lines) | the server runs and Show Server Details prints the phone's link; the show window joining as the display is unproven | `desktop`'s "show window joined it as the display" on the native app, and a phone's change reaching the plate | 54n-10 | S | yes |
+| 23 | NDI Out (Pro), with its menu items, About and trademark line | `desktop`: NDI (`desktop-ndi.mjs`) | owed (`ndi` on `OWED`, three items on `MENU_OWED`) | `desktop-ndi.mjs`'s line on the native app; `OWED` and `MENU_OWED` without them | 13.3-7 (13.3-8's size fix, #1138, lands in Electron first) | M | yes |
+| 24 | The live stream over RTMPS, landscape and portrait, stream keys kept safe on the Mac | `desktop`: "live" (via the Keychain on the Mac runner) | owed (`live` on `OWED`) | `desktop`'s "live" line on the native app; `live` off `OWED`; ten minutes to `scripts/rtmpListener.mjs` with skew and drops printed | 13-native-5 | M to L | yes |
+| 25 | Every encoder outputs something (WebKit's realtime encoder is silent without a bitrate and frame rate) | n/a (Chromium) | owed | a `macshell` line per encoder | 54n-3 | S | yes, with 24 |
+| 26 | Record a take that plays, in stereo | `npm run record` (Chromium) | unproven in WebKit; the system tap reaches the recorder folded to one channel | a take made in the native app plays, two channels | 13-native-5, 13-native-3b | with 24 | yes |
+| 27 | Filming a window (`lib/filmCapture.ts`) | Electron's source picker (`pickSource.js`) | refused by the engine's own rule | a real click's request answered, then a film made | 13-native-3e | S | yes, with 24 |
+| 28 | Files handed over (takes, presets, reports) saved to Downloads | Chromium | done | `macshell` windows part: the saved-file lines | 13-native-2b | shipped | yes |
+
+**Moving over (13-native-handover)**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 29 | `show.json` and `license.json` carry over | n/a | owed | a throwaway copy of an Electron install updated into the native app, both files read | 13-native-handover | S | yes |
+| 30 | The page's storage carries over: user presets, MIDI and sound-learn maps, the set list, the room's settings | n/a | **the open question**: it lives in Chromium's profile, which the Mac's web engine cannot read | the route proposed here: 54n-2's one file, written by the last Electron release on its way out and opened by the native app on its first launch; a round trip on a throwaway copy, identical | 54n-2, 13-native-handover | M (after 54n-2) | yes |
+| 31 | The MIDI ports a performer chose are still chosen | n/a | owed: a port's id is CoreMIDI's here and Chromium's hash there | the saved port found by its name once | 13-native-3d | S | yes |
+| 32 | When it crashes or quits, the log says why | Electron's main-process log | owed (39e and 13-exit still read Electron's main process) | the restated lines (54n's row 6) | 39e, 13-exit | S | yes |
+
+**The gate's own run**
+
+| # | What | Proof | Item | Size | Gate |
+|---|---|---|---|---|---|
+| 33 | The soak on the native app, the stream on | 54r-1a's `npm run soak` against the native app, every mark printed | 54r-1 | S (Air 3 h) | yes |
+| 34 | The owner plays a set on it | the owner | 54r-0b | owner | yes |
+| 35 | As fast as Chromium on the same looks | `13-native-speed` (2026-11-29): even at 256², the performer's measures even at 512² | 13-native-speed; 13-native-speed-2 (rerun cool and on the new Mac) | S | after |
+| 36 | The list stays true | 54n-11: a line that fails when `desktop` gains a proof the list does not name | 54n-11 | S | yes |
+
+**Not on the list, and why.** Syphon (13.2) is owed in Electron too (`DESKTOP_OWED: syphon`
+in `desktop.yml`), so no buyer has it to lose; it comes with 13-native-8. The Metal
+projector is the native app's alone (13-native-1b, a choice off by default), so its open
+items, 13-native-1c, 13-native-1d and 13-native-1e, and 13.8d (the wall's clock) improve on
+Electron rather than match it. Electron's own Metal wall (13.8a) is a road under test that
+the page is told is not there. 13-popup is a bug in Electron. 54n-6 (Game Mode) and
+13-native-6 to 13-native-8 are beyond parity.
+
+**The items the native PRs found, placed** (54n's row 1 counted twelve; there are fifteen ids). On the gate: 13-native-2c, 2d, 2f, 3a, 3b,
+3d, 3e, 4a and 13-native-node. After it: 13-native-1c, 1d and 1e (the Metal projector) and
+3c (system exclusive). Not the native app's: 13-popup. 13-native-speed-2 is a rerun, after.
+
+**Found writing it** (new items, rows below the table): 54n-8 (row 18), 54n-9 (rows 15 to
+17), 54n-10 (row 22) and 54n-11 (rows 4, 7 and 36).
+
+**Tally.** 36 rows. Done: 6 (1, 2, 5, 10, 12, 28). Done with a line still owed: 6 (4, 7,
+15, 17, 20, 22). Owed: 22. After the gate: 2 (13, 35). Of the owed, six are M or more: the
+packed app (6), updates (8), NDI (23), the stream (24, with rows 25 to 27 riding on it),
+14s's fix if the confirming run finds it deaf (14), and the storage (30), the one whose
+design is not yet written.
+
+**The date, rechecked (2026-11-29).** The gate's estimate, about 2027-01-03, holds, with
+about a week of slack and two things that could take it. The three M to L builds are
+each a thread and an afternoon or two of the Air, and fit between 12-02 and 12-20 around
+the rehearsal show's Air days (12-01, 12-04's soak, 12-05, 12-10); the S rows go beside them
+in any order, two or three to a PR. What could move it:
+
+- **Row 30, the storage.** Its route needs a last Electron release that writes the file,
+  and no release goes out between the candidate (12-04) and the show (12-13). So that
+  release is 12-14 at the earliest, after 54n-2 (due before 12-04) and with the hand-over
+  tried on a throwaway copy before 12-24. If the file cannot be written by Electron on its
+  way out (an update that replaces the app before it runs once more), the fallback is the
+  native app reading Chromium's storage itself, which is L and would move the gate.
+- **Row 8, signing on macOS 26.** `desktop.yml` builds on `macos-15`; the native app needs
+  macOS 26's SDK to build and macOS 26 to run its check. Whether a hosted runner offers it
+  is not checked here; if not, the release is built on the Air's runner, which the
+  rehearsals also need.
+
+The owner's set (row 34) and the native soak (row 33) then fall between 12-24 and 01-02.
 
 ## 54p. Selling it
 
