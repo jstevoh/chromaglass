@@ -4041,6 +4041,21 @@
       ]
     },
     {
+      "name": "The shared optics hold to the laws",
+      "shard": "open",
+      "run": "npm run optics",
+      "why": [
+        "PLAN 52-1: src/lib/optics.ts and its WGSL twin are the laws every look",
+        "will draw through (Fresnel, Snell, Cauchy, the lamp's bands, Airy's thin",
+        "film, Beer-Lambert, lights as objects). Checks each against its law or a",
+        "number from outside the code (Brewster, the critical angle, water's index,",
+        "CIE 1931's table, Wien's peak, filmTable straight on, a quarter-wave coat off",
+        "the normal, a thick film's incoherent sum, 16 bands against a 1 nm sum), then",
+        "the GPU twin case for case to 1e-4 at 8 and 16 bands with aimed lights, and",
+        "two mutants. Under two minutes on SwiftShader."
+      ]
+    },
+    {
       "name": "The lamp through the dye",
       "shard": "open",
       "run": "npm run lamp",
