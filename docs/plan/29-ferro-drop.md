@@ -192,6 +192,23 @@ the code's entry points, the checks to add and the scenes to match, in
     from the momentum balance on every scene without a window or a labyrinth/spike gate. The
     leading toe's carry (`front = 0.72 · …` in `phaseVelocity`) is a tuned value, not a derived one;
     the two-fluid solve replaces it too.
+  - **29c-13. A whole-glass kick still pulls a pool off the middle in, where the ferrofluid is the
+    thinner liquid.** Found 2026-11-29 on `npm run ferrodrift` red since #1044 (Lava Pop's Kick Glass
+    presses the whole clock glass on the band's kicks). Half of the pull was `phaseVelocity`'s rim
+    carry, which read the body's mean velocity and so ratcheted under the press's radial flow:
+    *shipped* in this item's PR, the carry reads the body's fitted velocity field at the rim
+    (`npm run ferrokick`, one kick, 256²: the pool back 0.00079 in → 0.00037; unkicked 0.00009).
+    What is left (lab, one kick, the fit on): it comes only with the ferrofluid's viscosity unlike
+    the oil's (set to the oil's: 0.00012 in at 256², 0.00009 at 512²), it turns round when the
+    ferrofluid is the thicker (4.5 times the oil's: 0.00029 *out*), it does not shrink with a half
+    step (0.00044), and it grows with the grid (0.00017 at 128² whatever the viscosity, 0.00037 at
+    256², 0.00047 at 512²). Not Cahn–Hilliard, phaseCompress (0.00031), PHASE_RELAX or phaseMomentum
+    (0.00051 without). So not a step's lag: something in how the thin solve meets a diffuse front
+    of two viscosities (the rim's geometric-mean drag, the faces as state with the ferrofluid's
+    slower drag, or the Saffman–Taylor front `ferropress` check 4 asks for, seeded finer as the grid
+    grows) and the bar in `ferrokick` (0.0005 a kick) has that room until it is found. Then the
+    bar comes down to the unkicked plate's. Also seen: the dye in and beside the pool drifts *out*
+    0.0002–0.0007 a kick whatever the ferrofluid does.
 - **29d. The drop's wake: the dye folding behind it, and the drop's own ripples.** In the
   gap the flow round a moving drop is the potential flow round a cylinder, so the dye
   parts at the bow, wraps the sides and closes behind as folds; and a drop jerked by the
