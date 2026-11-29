@@ -135,6 +135,9 @@ function takePort(p: MessagePort): void {
   p.start();
   posted = 0;
   readMs = 0;
+  offered = 0;
+  firstMs = 0;
+  tapMs = 0;
 }
 
 function dropPort(): void {
@@ -147,7 +150,8 @@ if (typeof window !== 'undefined') {
   wire();
   if (bridge()) window.__cgNdi = (prefer) => {
     if (prefer) byPixels = prefer === 'pixels';
-    return { path: byPixels ? 'pixels' : 'frame', readMs: Math.round(readMs * 10) / 10, posted, skipped };
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    return { path: byPixels ? 'pixels' : 'frame', readMs: r1(readMs), firstMs: r1(firstMs), tapMs: r1(tapMs), offered, posted, skipped };
   };
 }
 
@@ -182,7 +186,20 @@ let stageByPixels = false;
 /** Frames posted since the port came, and the mean time from the tap to the post (an average over the last ~10). */
 let posted = 0;
 let readMs = 0;
-const timed = (t0: number) => { const ms = performance.now() - t0; readMs = readMs ? readMs * 0.9 + ms * 0.1 : ms; posted += 1; };
+/**
+ * What the check needs to tell a slow read from a slow plate (PLAN 13.3-9):
+ * the frames the frame task offered while the port was up (`offered`), the
+ * first read's own time (`firstMs`, which the running mean above starts
+ * from and so leans on for its first ten frames), and the mean time spent
+ * inside `tapNdiFrame` itself, in the frame task (`tapMs`): the stage's blit,
+ * the VideoFrame and the start of its copy. A read that is async in name but
+ * holds the frame task shows here and not in `readMs`.
+ */
+let offered = 0;
+let firstMs = 0;
+let tapMs = 0;
+const timed = (t0: number) => { const ms = performance.now() - t0; if (!posted) firstMs = ms; readMs = readMs ? readMs * 0.9 + ms * 0.1 : ms; posted += 1; };
+const held = (t0: number) => { const ms = performance.now() - t0; tapMs = tapMs ? tapMs * 0.9 + ms * 0.1 : ms; };
 
 function post(p: MessagePort, msg: { width: number; height: number; stride: number; format: Rgb8; fps: number; data: ArrayBuffer }): void {
   // Copied, never transferred. The port's other end is the helper, a Node
@@ -212,6 +229,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   const p = port;
   if (!p || typeof VideoFrame === 'undefined') return;
   const t = performance.now();
+  offered += 1;
   // Due on a 30-a-second clock, not "33 ms since the last one". With a minimum
   // gap, a plate drawing about 48 frames a second (20.8 ms a frame) sends
   // every second frame, 41.6 ms apart: 24 a second, which is what the owner's
@@ -236,7 +254,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
     if (!stageCtx) return;
     if (stage.width !== width || stage.height !== height) { stage.width = width; stage.height = height; }
     stageCtx.drawImage(canvas, 0, 0, width, height);
-    if (byPixels) { sendPixels(p, width, height, t); return; }
+    if (byPixels) { sendPixels(p, width, height, t); held(t); return; }
     const frame = new VideoFrame(stage, { timestamp: Math.round(t * 1000) });
     const native = frame.format && RGB8.has(frame.format) ? frame.format as Rgb8 : null;
     const format: Rgb8 = native ?? 'BGRA';
@@ -259,6 +277,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
       skipped += 1;
       byPixels = true;
     });
+    held(t);
   } catch {
     // The same refusal, said at once (no VideoFrame from a canvas, or no size
     // for an RGB layout): read by pixels from the next frame on.
