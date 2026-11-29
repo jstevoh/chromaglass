@@ -29,7 +29,8 @@ import { THIN_GAP_THICKNESS, thinGapViscosity, NU_REF } from '../gpu/fluid';
 import { SloshClock, sloshAccel, rockAccel, sloshDrag, sloshNu, glassHeld, SloshSpin, type SloshPress } from '../lib/slosh';
 import { OPEN_RIM, dyeDensityContrast, layerSpinDrag } from '../lib/turntable';
 import { DT_FLOOR, advanceCellClock, stepDisplacement } from '../lib/detailFlow';
-import { stirOf } from '../lib/stir';
+import { stirOf, stirStickPsi } from '../lib/stir';
+import { glassSmearVec } from '../lib/glassSlide';
 import { frameSway, rockStep } from '../lib/plateRock';
 import type { GpuStepParams, PlateSolver, SolverCarry } from '../gpu/solverTypes';
 import { pourPictureCpu } from '../lib/videoFlow';
@@ -2815,9 +2816,7 @@ export class FluidSimulation {
 
     let smearX = 0, smearY = 0;
     if (settings.glassSmear > 0) {
-      const t = time * 0.3;
-      smearX = noise2D(t, 100) * settings.glassSmear * 12.0 * dt;
-      smearY = noise2D(100, t) * settings.glassSmear * 12.0 * dt;
+      [smearX, smearY] = glassSmearVec(settings.glassSmear, settings.glassSmearAngle ?? 0, dt);
     }
 
     // Self-regulating dye budget: as the plate fills toward saturation,
@@ -3294,24 +3293,17 @@ export class FluidSimulation {
     }
   }
 
-  applyCurlTurbulence(scale: number, octaves: number, time: number, noise2D: Noise2D) {
+  applyCurlTurbulence(scale: number, octaves: number, time: number, _noise2D?: Noise2D) {
     if (scale <= 0.005) return;
-    const step = 2;
-    const eps = 0.75;
-    const k = scale * (TURB_SPEED / 3);
-    for (let o = 0; o < octaves; o++) {
-      const freq = (0.012 / GRID_SCALE) * (1 << o);
-      const amp = k * Math.pow(0.55, o) / (2 * eps * freq);
-      const tOff = time * (0.06 + o * 0.05) + o * 37.7;
-      for (let j = 1; j < this.size - 2; j += step) {
-        for (let i = 1; i < this.size - 2; i += step) {
-          const idx = i + j * this.size;
-          const dn_dx = noise2D((i + eps) * freq, j * freq + tOff) - noise2D((i - eps) * freq, j * freq + tOff);
-          const dn_dy = noise2D(i * freq, (j + eps) * freq + tOff) - noise2D(i * freq, (j - eps) * freq + tOff);
-          const ux = dn_dy * amp, uy = -dn_dx * amp;
-          this.vx[idx] += ux; this.vx[idx + 1] += ux; this.vx[idx + this.size] += ux; this.vx[idx + this.size + 1] += ux;
-          this.vy[idx] += uy; this.vy[idx + 1] += uy; this.vy[idx + this.size] += uy; this.vy[idx + this.size + 1] += uy;
-        }
+    const step = 2, inv = 1 / this.size, eps = 0.75 * inv, k = scale * (TURB_SPEED / 3) / (2 * eps);
+    for (let j = 1; j < this.size - 2; j += step) {
+      const uy = (j + 0.5) * inv - 0.5;
+      for (let i = 1; i < this.size - 2; i += step) {
+        const ux = (i + 0.5) * inv - 0.5, idx = i + j * this.size;
+        const uxV = (stirStickPsi(ux, uy + eps, time, octaves) - stirStickPsi(ux, uy - eps, time, octaves)) * k;
+        const uyV = (stirStickPsi(ux - eps, uy, time, octaves) - stirStickPsi(ux + eps, uy, time, octaves)) * k;
+        this.vx[idx] += uxV; this.vx[idx + 1] += uxV; this.vx[idx + this.size] += uxV; this.vx[idx + this.size + 1] += uxV;
+        this.vy[idx] += uyV; this.vy[idx + 1] += uyV; this.vy[idx + this.size] += uyV; this.vy[idx + this.size + 1] += uyV;
       }
     }
   }

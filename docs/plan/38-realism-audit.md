@@ -20,12 +20,6 @@ at the foot of this file):
 
 The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 
-- **38u-17. The glass's direction is a noise path** (S; Medium). Glass Smear is now a speed a
-  hand or a cord sets, but the way the glass goes is still `noise2D(0.3 t)` in `deriveStep`, a
-  wander nobody chose, and uniform over the plate, so the liquid leaves by the rim on one side
-  and comes back on the other (18a-2). A hand pushing the glass chooses the direction: give
-  the slide a direction the performer sets (a second dial, or the hand's drag on the phone),
-  and a cord that can carry it. Check: `glassstill` gains a direction held across a run.
 - **38u-18. A look saved before 38u-11 still slides its glass all the time** (S; Medium). The
   built-in looks are laid out where they are defined; a look the owner saved with Glass Smear
   above 0, or with none written (the old default of 0.3 filled in when it was made), reads
@@ -719,14 +713,6 @@ the readers found physical is added to the list at the foot of this file.
 
 Shipped with this pass (the closeup, `npm run stillcloseup`):
 
-- **38u-4. Turbulence is curl noise on a clock, and the music turns it up with no cord** (M;
-  High). `wgsl/fluid/forces.ts:108-120`, sized by `stirOf` (`lib/stir.ts`), which multiplies it
-  by the sound's energy up to 2×. Turbulence 0.5 by default, set in 18 of 19 looks. §18 keeps
-  the noise as a named dial ("a hand stir"); the energy multiplier is new and breaks the rule
-  that sound reaches the plate only through cords. ~~First the multiplier becomes a cord (S).~~
-  (Shipped 2026-11-13 with 38u-5.)
-  Then the stir is a tool: a stick moved through the liquid as a Brinkman solid on a path, as
-  the Finger is, or the lamp's convection (38f). none.
 - **38u-6. The music speeds and slows the solver's clock** (M; High). `fluidSimulation.ts:
   2794-2817` multiplies dt by `clockLean` (Surge), `tempoMul` (Tempo Sync) and `paceMul`. The
   whole plate's physics runs faster on a loud bar, which is whole-frame motion from sound, and
@@ -788,11 +774,14 @@ Behind a dial at 0, or in one look:
 - **38u-9. The drawn textures that are left** (M, one PR; Low-Medium). Each is noise or a hash
   on a clock, drawn over the liquid: ~~Macro Lacing and Lacing's thread on `U.time`~~ (**shipped**:
   read in the grain's carried coordinates, `stillcloseup` `lace-run` 0.000%; still drawn noise),
-  Paint Cells (`stillcloseup` prints 3.2% at 1) and the plate's Cells
-  (`cellField` on a clock; **20c-1** holds the closeup's), Satellite Droplets (a hashed
-  lattice that never moves with the flow; 38h fixed their optics, not their places), Thin
-  Film at Film Physics 0 (**38m**, **38n-2**), Colour Body (a chroma grade), the glitter's
-  rebirth timer (`SPECK_LIFE`), the straw's satellites born at a rate and a random angle, the
+  ~~Paint Cells~~ (**shipped 2026-11-28**: clumping carried on `grainTex`, `stillcloseup` `Paint
+  Cells at 1` 2.056% → 0.000%) and ~~the plate's Cells~~ (**shipped 2026-11-28**: carried on
+  `grain0` at 0.000% still; **20c-1** holds the closeup's), ~~Satellite Droplets~~ (**shipped
+  2026-11-28**: `microDropsFlow` carried on `grain0` at 0.000% still), Thin
+  Film at Film Physics 0 (**38m**, **38n-2**), Colour Body (a chroma grade), ~~the glitter's
+  rebirth timer (`SPECK_LIFE`)~~ (**shipped 2026-11-28**: retired for viscous Shields floor-shear
+  resuspension `FLAKE_SHIELDS` / `floorLiftRate`, `glint` 29/29), ~~the straw's satellites born
+  at a rate and a random angle~~ (**shipped in 15g-12**, `straw` 11/11), the
   round dish's shade and Lamp Warmth's vignette (**38a-2**), Gray–Scott's drift (**26d-6a**).
   Each either becomes its phenomenon (viscous fingers and dewetting for the lacing,
   Bénard–Marangoni cells from the heat field, droplets from the beads) or goes, as Edge

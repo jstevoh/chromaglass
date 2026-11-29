@@ -231,6 +231,7 @@ export const CONTROL_HELP: Record<string, string> = {
   platePressure: 'How hard the top glass presses the liquid when it is squeezed.',
   plateSpring: 'How quickly the glasses spring apart again after a press.',
   glassSmear: 'Slides the top glass, dragging the liquid with it. Still at 0; a look that drifts slides it on an LFO cord.',
+  glassSmearAngle: 'Which way the top glass slides when Glass Smear moves it, in degrees from the right.',
   rainDrip: 'Heavy drops run down the glass in streaks, as rain does on a window. Needs the plate tipped (Gravity): flat, nothing runs.',
   holdApart: 'How hard two colours hold apart. 0 is real: dyes in one water mix. Up, their edge pulls tight and pools round.',
   vorticityConfinement: 'Spins small eddies back up that a grid solver smooths away. Flair rather than physics.',

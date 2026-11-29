@@ -702,6 +702,8 @@ export interface VisualizerSettings {
   /** Dyes mixed across six bands of the spectrum rather than three: cleaner mixtures, and hue that shifts with depth. */
   spectralOptics: number;
   glassSmear: number;
+  /** Direction the cover glass slides when Glass Smear moves it, degrees from +x counter-clockwise (PLAN 38u-17). */
+  glassSmearAngle: number;
   rainDrip: number;
   viscosity: ViscosityMode;
   /*
@@ -1301,6 +1303,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // The cover glass is still until a hand or a cord slides it (PLAN 38u-11, 2026-11-14): the looks
   // that slid it carry the slide as a cord now (lib/glassSlide.ts), so 0 here is a still plate.
   glassSmear: 0,
+  glassSmearAngle: 0,
   rainDrip: 0.0,
   viscosity: 'thick',
   holdApart: 0,             // real: two dyes in one water mix (PLAN 18d-6)

@@ -1260,6 +1260,13 @@ export function PhoneStage(p: PhoneStageProps) {
                 display={`${Math.round(glassSlideOf(p.mixer.settings.sceneMappings) * 100)}%`} touch testId="phone-glass-slide" />
             </div>
           )}
+          {p.mixer && (glassSlideOf(p.mixer.settings.sceneMappings) > 0 || (p.mixer.settings.glassSmear ?? 0) > 0) && (
+            <div className="mt-3">
+              <Slider label="Glass Direction" value={p.mixer.settings.glassSmearAngle ?? 0}
+                {...pinSlider('glassSmearAngle', p.mixer.settings.glassSmearAngle ?? 0)} step={5}
+                onChange={(v) => p.mixer!.onSetting({ glassSmearAngle: v })} touch testId="phone-glass-direction" />
+            </div>
+          )}
           {/*
             The music's hands (PLAN 38v-1): the kick's pour, the bass's pulse
             and the press are cords on every look now (lib/musicCords.ts),

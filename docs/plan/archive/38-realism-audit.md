@@ -283,3 +283,18 @@ written first. Line numbers are as read on main at d07ac31.
   so a body at the rim is answered by a slightly different force than the solve lays; and
   Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
   *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
+- ~~**38u-17. The glass's direction is a noise path**~~ — **Shipped 2026-11-28.** Added **Glass
+  Direction** (`glassSmearAngle`, 0°..360°, default 0°, circular stage wrap, MIDI-learnable,
+  patchable, remote and phone Sound sheet), and replaced `noise2D(0.3 t)` in `deriveStep` with
+  `glassSmearVec` (`(cos θ, sin θ) · glassSmear · 12 · dt`). Direction holds steady to 0.00°
+  across 240 steps and sweeps with a cord; permanent `glassstill` line owed.
+
+## 38u. A third pass: what is still drawn, scripted or pushed by sound (asked 2026-11-13)
+
+- ~~**38u-4. Turbulence is curl noise on a clock, and the music turns it up with no cord**~~ —
+  **Shipped 2026-11-28** (multiplier cord 2026-11-13 with 38u-5; stirring wake 2026-11-28).
+  Replaced simplex curl noise in `wgsl/fluid/stir.ts` (`STIR_PSI`) and CPU `applyCurlTurbulence`
+  (`lib/stir.ts` `stirStickPsi`) with a circular stirring rod moving on a smooth closed rosette
+  path inside the dish plus up to three finer Kármán vortex-pair eddies shed along its trailing
+  wake (`Turbulence Detail` 1..4), closed at Φ = 0 on the circular wall (`rimstir` 8/8, `rides`
+  36/36, `forces` 1.00× across thickness, `musicstir` 27/27).
