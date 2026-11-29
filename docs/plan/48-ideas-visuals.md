@@ -346,7 +346,10 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   precipitate is carried as the gel it is, and the same pour then grows an eight-petalled
   flower whose walls finger inward (inner edge ±26% round the pour against a round ring's
   3%); a pour laid on top of the dish's silicate grew discs, so a drop lays its salt in
-  place of what the column held. *Check:* `npm run garden` (metal + precipitate and
+  place of what the column held; and four salts dropped at once grew rounded squares (a
+  thousandfold drag jump on a square grid favours its axes), so each cell needs its own
+  share of precipitate to seal, ±60% (`GARDEN_GRAIN`, a membrane's weak places, fixed per
+  cell), and the same drops grow ragged stars whose walls branch inward. *Check:* `npm run garden` (metal + precipitate and
   silicate + precipitate kept to 2e-8 through two seconds of reaction, none where the two
   did not meet, the plate's view cell for cell, sealed walls moving at 0.16 of the salt's
   speed, the fingered ring, the garden across a regrid; controls: 2% extra precipitate,

@@ -33,7 +33,9 @@
  *  3. The plate and the thin solve are handed the species with the seal's
  *     drag, scattering and index added, cell for cell (`gardenView`): a
  *     sealed column ln 1000 more drag, 1.0/mm more scattering, 0.04 more
- *     index, and nothing changed where no precipitate is.
+ *     index, nothing changed where no precipitate is, and each column's
+ *     seal at its own grain (lib/garden.ts gardenGrain, the same hash: a
+ *     kernel without the grain, or another hash, fails it).
  *  4. The walls hold: during the pour the liquid in sealed columns moves at
  *     under WALL_SLOW of the speed of the salt inside the garden.
  *  5. The garden grows walls, not a disc: most of the precipitate lies in
@@ -146,7 +148,8 @@ const P = (() => {
 })();
 if (P.thinGap !== 1) throw new Error(`garden: Chemical Garden's step is not a thin gap (thinGap ${P.thinGap})`);
 if (P.waterGlass !== 1) throw new Error(`garden: Chemical Garden's step carries Water Glass ${P.waterGlass}, not 1`);
-const consts = { seal: G.GARDEN_SEAL, drag: G.GARDEN_LN_DRAG, scatter: G.GARDEN_SCATTER, dn: G.GARDEN_DN };
+// The seal's grain cell by cell (lib/garden.ts gardenGrain, the hash gardenView makes on the GPU), for line 3's cell-for-cell view.
+const consts = { seal: G.GARDEN_SEAL, drag: G.GARDEN_LN_DRAG, scatter: G.GARDEN_SCATTER, dn: G.GARDEN_DN, grain: Array.from({ length: N * N }, (_, c) => G.gardenGrain(c % N, Math.floor(c / N))) };
 
 /** The held pour, the run on, and the view: parts 1, 3, 4 and 5, on whatever build the page holds. */
 const gardenRun = (page) => page.evaluate(async ({ P, N, POUR, AFTER, consts }) => {
@@ -186,7 +189,7 @@ const gardenRun = (page) => page.evaluate(async ({ P, N, POUR, AFTER, consts }) 
   const species = await sv.readField('species'), view = await sv.readField('cloud');
   let viewWorst = 0, sealed = 0;
   for (let c = 0; c < N * N; c++) {
-    const seal = Math.min(1, Math.max(0, ran[c * 4 + 3]) / consts.seal);
+    const seal = Math.min(1, Math.max(0, ran[c * 4 + 3]) / (consts.seal * consts.grain[c]));
     if (seal >= 1) sealed++;
     const want = [species[c * 4], species[c * 4 + 1] + seal * consts.drag, species[c * 4 + 2] + seal * consts.scatter, species[c * 4 + 3] + seal * consts.dn];
     for (let k = 0; k < 4; k++) viewWorst = Math.max(viewWorst, Math.abs(view[c * 4 + k] - want[k]) / Math.max(1, Math.abs(want[k])));
@@ -343,16 +346,18 @@ const OFF = drawn(0.5 + 2 / N, 0.5 - 1 / N, (r) => r > 0.09 && r < 0.128);
 const DISC = drawn(0.5, 0.5, (r) => r < 0.128);
 const fingered = (x) => x.I.n >= 28 && x.I.cv > LOBED && x.I.m > 0.4 * x.E.m;
 
+const grains = consts.grain.reduce((g, v) => ({ lo: Math.min(g.lo, v), hi: Math.max(g.hi, v), mean: g.mean + v / consts.grain.length }), { lo: Infinity, hi: 0, mean: 0 });
 const salt = app.DEFAULT_LIQUID_TYPES.find((l) => l.id === 'metalsalt'), glass = app.DEFAULT_LIQUID_TYPES.find((l) => l.id === 'waterglass');
 const dish = app.PRESET_LIQUIDS['chemical-garden'] ?? [];
 const others = app.PRESETS.filter((p) => p.id !== 'chemical-garden' && ((p.settings.waterGlass ?? 0) > 0 || (app.PRESET_LIQUIDS[p.id] ?? []).some((b) => b === 'metalsalt' || b === 'waterglass'))).map((p) => p.id);
 check('0. the constants are the argued ones, and the look and bottles carry them',
   G.SILICATE_MOLAR === 1.25 && G.METAL_MOLAR === 0.5 && G.GARDEN_RATE === 10 && G.GARDEN_SEAL === 0.05
   && Math.abs(G.GARDEN_LN_DRAG - Math.log(1000)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
+  && G.GARDEN_GRAIN === 0.6 && grains.lo >= 0.4 && grains.hi <= 1.6 && Math.abs(grains.mean - 1) < 0.01 && grains.hi - grains.lo > 1.1
   && Math.abs(G.gardenStep(0.3, 1, 1 / 60) - 0.3 * (1 - Math.exp(-10 / 60))) < 1e-12
   && salt?.behaviour?.metal === 1 && glass?.behaviour?.silicate === 1
   && dish.includes('metalsalt') && dish.includes('waterglass') && look.settings.waterGlass === 1 && others.length === 0,
-  `dish ${dish.join(', ')}; other looks with silicate: ${others.join(', ') || 'none'}`);
+  `dish ${dish.join(', ')}; other looks with silicate: ${others.join(', ') || 'none'}; grain ${grains.lo.toFixed(3)} to ${grains.hi.toFixed(3)}, mean ${grains.mean.toFixed(4)}`);
 check(`1. nothing is made or lost: metal + precipitate and silicate + precipitate kept through ${AFTER} steps with no pour`,
   K.metal < SUM_TOL && Math.abs(K.sil) < SUM_TOL && K.grew > 0.1 && main.ran.mRim < 1e-6,
   `metal ${K.metal.toExponential(2)}, silicate inside the rim ${K.sil.toExponential(2)}; precipitate grew ${K.grew.toFixed(2)} in them; metal past the rim ${main.ran.mRim.toExponential(1)}`);

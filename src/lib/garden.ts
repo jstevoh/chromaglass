@@ -63,7 +63,7 @@
  *    nothing beside the gap's own h²/12 (a few times 10⁻⁷ m² at 2 mm): to
  *    the flow a sealed cell is a wall. Darcy's law in the column, then,
  *    with the column's drag raised by GARDEN_LN_DRAG in ln once it holds
- *    GARDEN_SEAL of precipitate and in proportion below that, added to
+ *    GARDEN_SEAL of precipitate (± its grain, GARDEN_GRAIN) and in proportion below that, added to
  *    the poured liquids' ln viscosity, which is what the thin solve's
  *    drag and its mobility already read (hsPrep): so the pressure carries
  *    the flow round what grew, as it carries it round a pool of glycerine.
@@ -110,6 +110,30 @@ export const GARDEN_RATE = 10;
 /** The precipitate a column holds once it is sealed, mol/L times the share: a tenth of the salt's own strength. */
 export const GARDEN_SEAL = 0.05;
 
+/*
+  How much precipitate a column needs before it seals varies cell to cell,
+  ± this share of GARDEN_SEAL, fixed per cell for the life of the plate (a
+  hash of the cell, `gardenGrain`). A real membrane is a gel of grains and
+  pores, never even, and the walls grow out of its weak places. Without it
+  the lab's four gardens came out square: a thousandfold jump in drag across
+  a square grid's faces favours the grid's own axes, the lattice anisotropy
+  every grown pattern on a grid shows (DLA's diamonds), and four salts
+  dropped at once grew four rounded squares with four-lobed hearts. With
+  ±60% the same drops grow ragged stars whose walls branch inward, as Haudin's
+  do. Fixed in place, so it never flickers: the same cell is as weak on
+  every frame.
+*/
+export const GARDEN_GRAIN = 0.6;
+
+/** The seal's grain at a cell, 1 ± GARDEN_GRAIN: the GPU's `gardenView` hashes the cell the same way, to the bit. */
+export function gardenGrain(x: number, y: number): number {
+  let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return 1 + GARDEN_GRAIN * (((h & 0xffffff) / 16777216) * 2 - 1);
+}
+
 /** ln of a sealed column's drag over the liquid's: a thousand times. */
 export const GARDEN_LN_DRAG = Math.log(1000);
 
@@ -119,9 +143,9 @@ export const GARDEN_DN = 0.04;
 /** A sealed column's reduced scattering, 1/mm: a turbid gel, half of whole milk's. */
 export const GARDEN_SCATTER = 1.0;
 
-/** How sealed a column is, 0 to 1, from the precipitate it holds. */
-export function gardenSealed(precipitate: number): number {
-  return Math.min(1, Math.max(0, precipitate) / GARDEN_SEAL);
+/** How sealed a column is, 0 to 1, from the precipitate it holds and its grain (gardenGrain; 1, the mean, when not given). */
+export function gardenSealed(precipitate: number, grain = 1): number {
+  return Math.min(1, Math.max(0, precipitate) / (GARDEN_SEAL * grain));
 }
 
 /**

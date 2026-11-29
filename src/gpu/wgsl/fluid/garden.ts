@@ -19,7 +19,7 @@
  */
 
 import { HEAD, W } from './shared';
-import { GARDEN_DN, GARDEN_LN_DRAG, GARDEN_SCATTER, GARDEN_SEAL } from '../../../lib/garden';
+import { GARDEN_DN, GARDEN_GRAIN, GARDEN_LN_DRAG, GARDEN_SCATTER, GARDEN_SEAL } from '../../../lib/garden';
 
 export const GARDEN_KERNELS: Record<string, string> = {
   /*
@@ -77,7 +77,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     precipitate's drag written into the species' viscosity would be carried
     on and counted again the next step. \`species\` may be the 1×1 blank (no
     liquid poured that the species keeps), so it is read clamped, as hsPrep
-    reads it.
+    reads it. The seal's threshold is GARDEN_SEAL times the cell's grain
+    (lib/garden.ts GARDEN_GRAIN and gardenGrain, which is this hash in
+    TypeScript): a membrane's weak places, fixed per cell.
   */
   gardenView: `${HEAD}
 @group(0) @binding(2) var species: texture_2d<f32>;
@@ -87,7 +89,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
-  let seal = clamp(textureLoad(garden, p, 0).a / ${GARDEN_SEAL.toFixed(4)}, 0.0, 1.0);
+  var h = (u32(p.x) * 73856093u) ^ (u32(p.y) * 19349663u);
+  h = (h ^ (h >> 16u)) * 0x45d9f3bu;
+  h = (h ^ (h >> 16u)) * 0x45d9f3bu;
+  h = h ^ (h >> 16u);
+  let grain = 1.0 + ${GARDEN_GRAIN.toFixed(4)} * (f32(h & 0xffffffu) / 16777216.0 * 2.0 - 1.0);
+  let seal = clamp(textureLoad(garden, p, 0).a / (${GARDEN_SEAL.toFixed(4)} * grain), 0.0, 1.0);
   textureStore(dst, p, sp + seal * vec4f(0.0, ${GARDEN_LN_DRAG.toFixed(4)}, ${GARDEN_SCATTER.toFixed(4)}, ${GARDEN_DN.toFixed(4)}));
 }`,
 };
