@@ -16,26 +16,29 @@ import WebKit
 ///  - when the web engine's process for the page dies, the page is loaded again and
 ///    nothing is shown. In Electron that is a dialog; here it is a line in the log.
 ///
-/// Not here yet, by step of the plan (mac/README.md keeps the list): the Show menu and
-/// displays followed as macOS reports them (2), CoreMIDI and the system sound tap (3),
+/// The Show menu, the controller and the system's sound are `ShowHost`'s: this hands
+/// it every bridge message it does not answer itself. Not here yet, by step of the
+/// plan (mac/README.md keeps the list): displays followed as macOS reports them,
 /// saving files the page hands over, and keeping the plate drawing while the window is
-/// hidden (2), which the web engine throttles by itself and Electron was told not to.
+/// hidden, which the web engine throttles by itself and Electron was told not to
+/// (13-native-2b).
 final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
-    private let port: Int
+    let port: Int
     private let launch: Launch
     private let finish: (Int32) -> Void
-    private let window: NSWindow
-    private let web: WKWebView
+    let window: NSWindow
+    let web: WKWebView
+    private let host: ShowHost
     /// Windows the page opened, newest last. The newest is "the projector" to `fillProjector`.
-    private var opened: [(window: NSWindow, web: WKWebView)] = []
+    var opened: [(window: NSWindow, web: WKWebView)] = []
     private var loaded = false
     private var retries = 0
     private var checked = false
-    private var ambient = false
 
-    init(port: Int, license: [String: Any], launch: Launch, finish: @escaping (Int32) -> Void) throws {
+    init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
         self.port = port
         self.launch = launch
+        self.host = host
         self.finish = finish
 
         let config = WKWebViewConfiguration()
@@ -45,6 +48,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         config.preferences.isElementFullscreenEnabled = true
         let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn)
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Web MIDI, which this web engine lacks, over CoreMIDI (Resources/midi.js).
+        // Before the page's first line, as the bridge is: `useMidi.ts` asks whether
+        // the browser has MIDI once, when it mounts.
+        config.userContentController.addUserScript(WKUserScript(source: try Bridge.midiScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #if DEBUG
         if launch.checkFile != nil {
             // The check's own witness, placed after the bridge and run at the same
@@ -273,13 +280,40 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             guard let projector = opened.last?.window else { replyHandler(false, nil); return }
             if !projector.styleMask.contains(.fullScreen) { projector.toggleFullScreen(nil) }
             replyHandler(true, nil)
-        case "set-ambient":
-            // Kept for the Show menu's tick (step 2); nothing reads it yet.
-            ambient = (body as? Bool) ?? false
-            replyHandler(nil, nil)
         default:
-            replyHandler(nil, "unknown message \(name)")
+            // The Show menu, the controller and the system's sound are the host's.
+            if !host.handle(name, body, from: message.webView, reply: replyHandler) {
+                replyHandler(nil, "unknown message \(name)")
+            }
         }
+    }
+
+    // MARK: For the host (ShowHost)
+
+    /// Every page this app has open: the show's and each projector's.
+    var everyWeb: [WKWebView] { [web] + opened.map(\.web) }
+
+    /// The show's window to the front, as `bring-to-front` does for the page.
+    func comeForward() {
+        NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// A page is beginning again: what it listened to, it no longer does.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        host.pageBegan(webView)
+    }
+
+    /// The page asking to share the screen. In the Electron app that question is how
+    /// the page asks for the system's sound, and the app answers it without a picker.
+    /// Here the system's sound comes from CoreAudio's tap (SystemSound) and the page's
+    /// own code already carries on when this is refused (`src/lib/systemTap.ts`: "the
+    /// PCM tap carries on"), so the answer is no, at once, and the performer never
+    /// meets a screen picker for a show that shares no screen. Filming a window, the
+    /// one other thing that asks, is step 5 of the plan, which will answer for itself.
+    func webView(_ webView: WKWebView, requestDisplayCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, withSystemAudio: Bool, decisionHandler: @escaping (WKDisplayCapturePermissionDecision) -> Void) {
+        decisionHandler(.deny)
     }
 
     // MARK: The check's door (debug builds)

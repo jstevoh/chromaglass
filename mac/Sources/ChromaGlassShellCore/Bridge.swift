@@ -38,15 +38,23 @@ public enum Bridge {
         return source.replacingOccurrences(of: "const boot = __CG_BOOT__;", with: "const boot = \(json);")
     }
 
+    /// Web MIDI for the page (Resources/midi.js), injected after the bridge. It takes
+    /// nothing from the launch, so it goes in as it is written.
+    public static func midiScript() throws -> String {
+        try String(contentsOf: resource("midi", "js"), encoding: .utf8)
+    }
+
     /// The JavaScript that makes the page hear `payload` on `channel` (the app's side
     /// of Electron's `webContents.send`). The pair goes in as one JSON array, so a
     /// payload is never spliced into source by hand.
-    public static func emit(channel: String, payload: Any? = nil) -> String {
+    /// `door` is which of the two injected files hears it: the bridge's
+    /// `__cgNativeEmit`, or midi.js's `__cgNativeMidi`.
+    public static func emit(channel: String, payload: Any? = nil, door: String = "__cgNativeEmit") -> String {
         let pair: [Any] = [channel, payload ?? NSNull()]
         guard JSONSerialization.isValidJSONObject(pair),
               let data = try? JSONSerialization.data(withJSONObject: pair),
               let json = String(data: data, encoding: .utf8) else { return "void 0" }
-        return "window.__cgNativeEmit && window.__cgNativeEmit(...\(json))"
+        return "window.\(door) && window.\(door)(...\(json))"
     }
 
     /// Is this the app's own page? The one question asked of every message, every

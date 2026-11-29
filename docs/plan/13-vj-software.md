@@ -201,19 +201,29 @@ can run; the last Electron build stays for older systems. This is not step 8 abo
 renderer stays WGSL and the desks stay the web app, so nothing forks from the web and the
 phone. In this order, one PR each:
 
-- **13-native-2**: windows, menus, projector, licence. The Show menu (Ambient TV mode,
-  the server's details, OSC, Link, Pro) and the bridge's channels that speak for it;
-  displays followed as macOS reports them (`NSApplication.didChangeScreenParameters`), the
+- ~~**13-native-2a**~~ **shipped** (with 13-native-3, one PR): the Show menu and the licence
+  door. The menu is the Electron app's item for item (Ambient TV mode, the server's
+  details, OSC, Link, Learn More About Pro), drawn from the helper's own word on what the
+  key allows, which the helper now says each time it changes; the menu's one question to
+  the server (OSC) goes down the pipe the helper already watches. The door: a packed app
+  asks for a key always and hands the server no signing key, no sign-in emulator, and
+  (which Electron gets for nothing) no other server, site or Node from its environment.
+  `npm run macshell` signs a Pro key of its own and proves the real server takes it from
+  the repository and stays on Free as a packed app.
+- **13-native-2b**: windows and projector. Displays followed as macOS reports them (`NSApplication.didChangeScreenParameters`), the
   projector window placed and filled by the app, since the web engine has no
   `getScreenDetails` for `useProjector` to ask; the licence door asked for by a packed
   app always; files the page hands over saved (`WKDownloadDelegate`); and the plate kept
   drawing while its window is hidden or covered, which the web engine throttles by itself
   where Electron was told not to (`backgroundThrottling: false`). The check is
   `npm run desktop`'s "not throttled" line, on this app. First build the owner opens.
-- **13-native-3**: sound and MIDI. A CoreAudio tap on the system mix
-  (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback, speaking on the
-  bridge's `onSystemAudioPcm`; CoreMIDI behind a `navigator.requestMIDIAccess` the app
-  provides, so `useMidi.ts` does not change, with the driver's timestamps.
+- ~~**13-native-3**~~ **shipped** (with 13-native-2a): sound and MIDI. A CoreAudio tap on
+  the system mix (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback,
+  speaking on the bridge's `onSystemAudioPcm` and running only while a page listens;
+  CoreMIDI behind a `navigator.requestMIDIAccess` the app provides (`Resources/midi.js`),
+  so `useMidi.ts` does not change, every port by a stable id, with the driver's
+  timestamps moved onto the page's clock. The app's Info.plist is written into its binary
+  so macOS has the sentences to ask for the microphone, the camera and the system's sound.
 - **13-native-4**: updates and release. Sparkle, never during a show (`desktop/updates.js`'s
   rules and its check, `npm run updates`, on the new updater); signed and notarized in
   `desktop.yml` on a macOS 26 runner, with Node and the site packed inside; a second
@@ -251,6 +261,30 @@ Found on the way:
   visibility event then lands on nothing; the source picker's `destroy()`
   (`desktop/pickSource.js`) is the second. Leave full screen and `close()`, with the
   sequence added to `npm run desktop`.
+- **13-native-3a** *(S)*: the app cannot know whether macOS let it hear the system's
+  sound: a tap that was refused runs and delivers silence. The page should say so when the
+  System audio source has heard nothing at all for some seconds ("allow ChromaGlass under
+  System Audio Recording Only"), from the tap's own count (`SystemSound.stats`), which
+  needs a bridge member in both hosts.
+- **13-native-3b** *(S, with 13-native-5)*: the tap is folded to one channel on its way to
+  the page, which is all the ear needs; the recorder is given the same stream and wants
+  both channels.
+- **13-native-3c** *(S)*: system exclusive is refused by the app's Web MIDI, as a browser
+  refuses it unasked. The day a controller needs it (an APC's mode message), carry it both
+  ways with the permission question a browser asks.
+- **13-native-3d** *(S, with 13-native-handover)*: a port's id is CoreMIDI's unique id
+  here and Chromium's own hash in the Electron app, so the input and output a performer
+  chose in one app are not chosen in the other. At the hand-over, find the saved port by
+  its name once.
+- **13-native-3e** *(S, with 13-native-5)*: the page asking to share the screen is refused
+  by the native app at once (it was only ever how the page asked for the system's sound).
+  Filming a window (`lib/filmCapture.ts`) asks the same question and must be answered for
+  itself when record and stream move over.
+- **13-native-4a** *(with 13-native-4)*: what a packed app reads is already decided and
+  waits for the packing to fill it: the server, the site and Node inside the app's
+  Resources (`Launch.swift`), the build's own check key under `ChromaGlassCheckKey` in a
+  real Info.plist that replaces the one written into the binary today, and the app's
+  final bundle id in place of `art.chromaglass.native.dev`.
 - **13-native-node**: the helper needs a Node runtime inside the app. Measure what a
   stripped one adds to the download against the Electron app's size before 13-native-4
   picks how it is packed.
