@@ -305,16 +305,14 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         host.pageBegan(webView)
     }
 
-    /// The page asking to share the screen. In the Electron app that question is how
-    /// the page asks for the system's sound, and the app answers it without a picker.
-    /// Here the system's sound comes from CoreAudio's tap (SystemSound) and the page's
-    /// own code already carries on when this is refused (`src/lib/systemTap.ts`: "the
-    /// PCM tap carries on"), so the answer is no, at once, and the performer never
-    /// meets a screen picker for a show that shares no screen. Filming a window, the
-    /// one other thing that asks, is step 5 of the plan, which will answer for itself.
-    func webView(_ webView: WKWebView, requestDisplayCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, withSystemAudio: Bool, decisionHandler: @escaping (WKDisplayCapturePermissionDecision) -> Void) {
-        decisionHandler(.deny)
-    }
+    // The page asking to share the screen: in the Electron app that question is how
+    // the page asks for the system's sound. Here the system's sound comes from
+    // CoreAudio's tap (SystemSound), and the page's own code carries on when the
+    // question is refused (`src/lib/systemTap.ts`: "the PCM tap carries on"). The
+    // WKUIDelegate method that would answer it (requestDisplayCapturePermissionFor,
+    // WKDisplayCapturePermissionDecision) is not public in the macOS 27.2 SDK, so
+    // there is no answer here and WebKit's own default (no capture) stands.
+    // Filming a window, the one other thing that asks, is step 5 of the plan.
 
     // MARK: The check's door (debug builds)
 

@@ -189,7 +189,7 @@ final class MidiHost {
             var list = MIDIEventList()
             var one = word
             let packet = MIDIEventListInit(&list, ._1_0)
-            _ = MIDIEventListAdd(&list, ByteCount(MemoryLayout<MIDIEventList>.size), packet, stamp, 1, &one)
+            _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, stamp, 1, &one)
             if send(&list) != noErr { ok = false }
         }
         return ok
