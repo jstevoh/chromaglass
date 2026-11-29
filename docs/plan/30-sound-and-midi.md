@@ -135,13 +135,29 @@ story is in `docs/plan-shipped.md` under 48f. Open:
 - **48f-3. The dish's wall** (M). The grid is periodic over the plate's square; a real
   dish's rim pins the pattern and launches its own meniscus waves at the drive's own
   frequency. Lay the rim (lib/rimMask) as a wall in the step.
-- **48f-4. The drive follows the music's pitch** (S–M). Shaker is a dial; the music only
+- **48f-4. The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
+  sub-bin harmonic-peak fundamental pitch in `lib/audioFeatures.ts` from 40 Hz up, plus
+  `pitchShakeCord` / `withMusicPitch` in `lib/shakeCord.ts` and **Music Pitch** in
+  `components/phone/PhoneShaker.tsx` (Hits → Pitch onto Shaker on the desk). Open: check owed
+  (low bass note vs high note through `pitchShakeCord` onto `FaradayPlate` grows broad vs fine
+  cells matching `2π / faradayK(hz)`).* Shaker is a dial; the music only
   moves Shake. A cord from the bass line's pitch onto Shaker would put the big cells
   under low notes and the fine ones under high, which the patch bay has no source for
   yet (a pitch reading as a cord source).
-- **48f-5. Two frequencies** (M). A real speaker playing music shakes at many at once;
+- **48f-5. Two frequencies** (M). *Built 2026-11-28 (`antigravity/pq-cords`): **Second Tone**
+  (`faradayHz2`) and **Second Shake** (`faraday2`) across Settings, desks, Remote, MIDI Learn
+  and Phone (`PhoneShaker.tsx`), `faradayGrowth2` and `faradayQuasiHz` in `lib/faraday.ts`,
+  and two-ring Lifshitz–Petrich three-wave triad coupling in `gpu/faraday.ts` and
+  `gpu/wgsl/faraday.ts` (default 0 is a bit-exact no-op). Open: check owed (two-frequency
+  drive populates both dispersion rings and forms multi-triad quasi-crystals while staying flat
+  below threshold and finite at 2 g).* A real speaker playing music shakes at many at once;
   two drive frequencies make quasi-crystal patterns (Edwards and Fauve 1993). The step
   takes one.
+- **48f-5a. Derived two-frequency triad coefficients** (M). 48f-5's three-wave coupling `g2`
+  and de-pinned two-ring Lifshitz–Petrich profile set the dimensionless triad scale `α₀ = 1.05`
+  rather than deriving the quadratic coupling and phase-dependent detuning from the layer's
+  hydrodynamics (Zhang and Viñals 1997b, *J. Fluid Mech.* 341, 225), as 48f-2 tracks for the
+  single-frequency cubic.
 - **48f-6. The strobe's phase** (S). *Shipped 2026-11-21 as Rock; story in `docs/plan-shipped.md` under 48f-6.*
 - **48f-7. A look that opens shaken** (S). No look sits on the shaker yet, so every look
   opens as it did; a look built for it (Shaker on, Music Shake set) would show the
