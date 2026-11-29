@@ -529,8 +529,15 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     return { moves, now };
   };
 
-  check('every step rate divides a 60 Hz refresh evenly',
-    STEP_RATES.every((r) => 60 % r === 0), STEP_RATES.join(', ') +
+  /*
+    Sixty and below divide a 60 Hz refresh; 120 (46e-4) is two to a 60 Hz
+    refresh and one to a 120 Hz one, and is offered only on a plate drawing
+    every refresh of a 120 Hz screen. That it is never offered anywhere else,
+    60, 90, 144 or 165 Hz, is judged on the replay in rungs-120.mjs ("120
+    steps a second only on a 120 Hz screen"); here, the shape.
+  */
+  check('every step rate is a whole ratio of a 60 Hz refresh: sixty and below divide it, anything above is a whole multiple of it',
+    STEP_RATES.every((r) => (r <= 60 ? 60 % r : r % 60) === 0) && STEP_RATES.includes(60), STEP_RATES.join(', ') +
     ' — a rate that does not is uneven in a way the number hides: at 45 on a 60 Hz' +
     ' screen three frames in four advance the liquid and the fourth does not');
   check('and every step down the step ladder is a step down',
@@ -563,7 +570,7 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     const g = new QualityGovernor(rungs, 0, 0);
     const down = feed(g, 40, 35, 12, 0);
     check('it did in fact both slow down and shrink before being let go',
-      g.stepRate < STEP_RATES[0] && at(g.rung) > 0, `${seen(g.rung)} at ${g.stepRate} steps/s`);
+      g.stepRate < 60 && at(g.rung) > 0, `${seen(g.rung)} at ${g.stepRate} steps/s`);
 
     /*
       Five seconds of fast frames before anything is recorded.
@@ -588,8 +595,9 @@ for (const devicePx of [1, 1.5, 2, 3]) {
       first !== undefined && first.index < sank && first.stepRate === slowed,
       first === undefined ? 'it never climbed'
         : `first climb: ${seen(rungs[sank])} → ${seen(first.rung)}, still at ${first.stepRate} steps/s`);
+    // Sixty: a governor fed 60 Hz frames is never offered 120 (46e-4).
     check('but the step rate does come back, given long enough',
-      g.stepRate === STEP_RATES[0], `ended at ${g.stepRate} steps/s on ${seen(g.rung)}`);
+      g.stepRate === 60, `ended at ${g.stepRate} steps/s on ${seen(g.rung)}`);
   }
 
   {

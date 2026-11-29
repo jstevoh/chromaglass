@@ -799,7 +799,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
-      "run": "npm run rungs -- --owed=144hz",
+      "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
         "step down gives something up, and that a rung asking for fewer device",
@@ -810,7 +810,8 @@
         "scripts/rungs-120.mjs): the real draw gate, step clock and governor",
         "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
         "(2026-11-28, the miss judged in steps), the controls green throughout,",
-        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz owed (46e-5)."
+        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz skipping none",
+        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4)."
       ]
     },
     {
@@ -1157,6 +1158,19 @@
         "hits (PLAN 28f): every shipped patch moves its control (four named a",
         "drum on a source without one and read 0), and each drum's hit reaches",
         "a patch on its frame, at its strength, and is gone between hits."
+      ]
+    },
+    {
+      "name": "A step at 120 a second does half a step at sixty",
+      "shard": "logic",
+      "run": "npm run halfstep",
+      "why": [
+        "PLAN 46e-4: on a 120 Hz screen the governor may ask for 120 solver",
+        "steps a second. Every look's step params at 30, 60 and 120: the",
+        "damping, the current's damping, confinement, Vibration, Rain Drip, the",
+        "dt ceiling and the regulator's evaporation are per second at 120 (two",
+        "steps one step at sixty) and unchanged at 30 and 60; and a second of",
+        "the room's stir at 120 adds what one at sixty does. Main fails four of six."
       ]
     },
     {
