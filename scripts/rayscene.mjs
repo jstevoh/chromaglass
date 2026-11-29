@@ -14,10 +14,22 @@
  *   scene.json   the ray tracer's scene (cgray-probe's format), lengths in metres:
  *                the dish 0.2 m across (lib/turntable.ts's DISH_METRES), the liquid
  *                2 mm deep (DISH_GAP_METRES), a lamp under the dish and a ring over it
+ *   scene-dark.json   the same dish lit for dark field: the lamp under it is a ring
+ *                wholly outside the cone the lens sees, so level liquid is black and
+ *                only light a bubble bends reaches the camera. Nothing but the
+ *                lamp's place differs between the two scenes; the rays do the rest
+ *   before-foamlight.png   the same close-up under the plate's Foam Light look
+ *                (src/presetsFoam.ts), the best the plate shader draws foam today
+ *                and so the fairer thing to set the rays against
  *   dye.f32      the dye as absorbance a metre: the solver's dye is absorbance
  *                through the whole depth, so it is divided by that depth and
  *                Beer's law through 2 mm of it gives the plate's own colour back
  *   before.png   the plate shader's close-up of the same square of the dish
+ *
+ * The dark-field ring's size is the camera's: a ray from the edge of the lens
+ * (3 mm out) to the corner of the square (21 mm out) leans 5.5 degrees, and a
+ * level dish does not turn it, so 0.12 m below the dish it is 33 mm from the
+ * axis, 37 with the lamp's soft edge. The ring starts at 50 mm, clear of that.
  *
  * How a bubble sits is physics the solver's list does not carry (it is a list of
  * discs), so it is put here: a bubble much smaller than the capillary length
@@ -64,7 +76,7 @@ try {
     // view does not show the view's square. It is found, not assumed: each bubble draws a dark pupil at its
     // centre, so for each framing and each way up, the picture is read where the biggest bubbles would be
     // and the darkest reading wins. The picture is then taken again at the zoom that frames the square.
-    const shot = async (zoom) => new Uint8ClampedArray(await lab.render(SIZE, {}, { zoom, macroAmount: 1, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
+    const shot = async (zoom, over = {}) => new Uint8ClampedArray(await lab.render(SIZE, over, { zoom, macroAmount: 1, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
     const big = raft.slice(0, 14), zoom0 = DISH / VIEW, probe = await shot(zoom0);
     let best = { score: 1e9, s: 1, flip: 1 };
     for (let s = 0.4; s <= 2.5; s *= 1.03) for (const flip of [1, -1]) {
@@ -76,17 +88,20 @@ try {
       }
       if (n >= 5 && sum / n < best.score) best = { score: sum / n, s, flip, n };
     }
-    const px = await shot(zoom0 / best.s);
-    const c = new OffscreenCanvas(SIZE, SIZE); c.getContext('2d').putImageData(new ImageData(px, SIZE, SIZE), 0, 0);
-    const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
-    let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-    return { dye, side: Math.round(Math.sqrt(dye.length / 4)), png: btoa(s), framing: best };
+    const png = async (px) => {
+      const c = new OffscreenCanvas(SIZE, SIZE); c.getContext('2d').putImageData(new ImageData(px, SIZE, SIZE), 0, 0);
+      const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(s);
+    };
+    return { dye, side: Math.round(Math.sqrt(dye.length / 4)), png: await png(await shot(zoom0 / best.s)), pngFoam: await png(await shot(zoom0 / best.s, { ...lab.look('foam-light').settings })), framing: best };
   }, { N, raft, DISH, VIEW, SIZE });
 
   const sigma = new Float32Array(got.dye.length);
   for (let i = 0; i < got.dye.length; i++) sigma[i] = i % 4 === 3 ? 0 : Math.max(0, got.dye[i]) / DEPTH;
   writeFileSync(`${out}/dye.f32`, Buffer.from(sigma.buffer));
   writeFileSync(`${out}/before.png`, Buffer.from(got.png, 'base64'));
+  writeFileSync(`${out}/before-foamlight.png`, Buffer.from(got.pngFoam, 'base64'));
   const spheres = raft.map((b) => {
     const above = 0.1 + 0.4 * Math.min(1, b.r / CAPILLARY);          // the share of the diameter above the waterline
     const z = Math.max(DEPTH + b.r * (2 * above - 1), Math.min(b.r, DEPTH));   // and never under the glass by more than a dome's cut
@@ -100,5 +115,7 @@ try {
     eye: [0, 0, 0.25], target: [0, 0, DEPTH], up: [0, got.framing.flip, 0], fovY: 2 * Math.atan(VIEW / 2 / 0.25), aperture: 0.006, focus: 0.25 - DEPTH - 0.0005, lightBlur: 0.004,
   };
   writeFileSync(`${out}/scene.json`, JSON.stringify(scene));
-  console.log(`wrote ${out}/scene.json (${spheres.length} bubbles, dye ${got.side}²), dye.f32, before.png; the plate's close-up framed the square ${got.framing.s.toFixed(2)} times too tight (pupils read ${got.framing.score.toFixed(0)} of 765 at ${got.framing.n} centres, ${got.framing.flip > 0 ? 'y up' : 'y down'}), retaken to match`);
+  // Dark field: the same ring over the dish, and under it a ring where the disc was, from 50 mm out (see the head of this file).
+  writeFileSync(`${out}/scene-dark.json`, JSON.stringify({ ...scene, lights: [[0, 0, -0.12, 1, 0, 0, 1, 0.05, 6, 6, 6, 0.11], scene.lights[1]] }));
+  console.log(`wrote ${out}/scene.json and scene-dark.json (${spheres.length} bubbles, dye ${got.side}²), dye.f32, before.png, before-foamlight.png; the plate's close-up framed the square ${got.framing.s.toFixed(2)} times too tight (pupils read ${got.framing.score.toFixed(0)} of 765 at ${got.framing.n} centres, ${got.framing.flip > 0 ? 'y up' : 'y down'}), retaken to match`);
 } finally { await close(); }
