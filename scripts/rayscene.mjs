@@ -3,7 +3,7 @@
  * A solver's plate written out as a scene for the Mac's ray tracer, with the plate
  * shader's own picture of it beside it (PLAN 52-13c).
  *
- *   node scripts/rayscene.mjs <out folder> [--seed n] [--bubbles n]
+ *   node scripts/rayscene.mjs <out folder> [--seed n] [--bubbles n] [--dye x]
  *
  * The ray tracer in the native Mac app is judged on the solver's own state, not on
  * a scene built to flatter it. Until the live step (52-13d) hands the page's fields
@@ -26,6 +26,18 @@
  *                Beer's law through 2 mm of it gives the plate's own colour back
  *   before.png   the plate shader's close-up of the same square of the dish
  *
+ * `--dye x` makes the dye x times as strong in both scenes (the scene's liquid
+ * carries x of it). At 1 the rays pass exactly the solver's absorbance, which
+ * through 2 mm is a pale wash (0.48, 0.29, 0.43 on average over this square, so
+ * two thirds of the lamp comes through), and the plate shader's picture of the
+ * same numbers is far deeper. The reason is 52-2's: the plate's Classic light
+ * works in display values, so its exp(-absorbance) goes to the screen as it is,
+ * where the ray tracer's is linear light that the screen's curve then lifts. A
+ * display value T is linear light T to the power 2.2, which is Beer's law with
+ * 2.2 times the dye: so `--dye 2.2` is the plate's Classic depth of colour seen
+ * in linear light, and 1 is what the plate's Physical light (52-2) should
+ * agree with. Which the live step shows is 52-13d's to settle with that dial.
+ *
  * The dark-field ring's size is the camera's: a ray from the edge of the lens
  * (3 mm out) to the corner of the square (21 mm out) leans 5.5 degrees, and a
  * level dish does not turn it, so 0.12 m below the dish it is 33 mm from the
@@ -43,9 +55,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
 const out = process.argv[2];
-if (!out) { console.error('usage: node scripts/rayscene.mjs <out folder> [--seed n] [--bubbles n]'); process.exit(1); }
+if (!out) { console.error('usage: node scripts/rayscene.mjs <out folder> [--seed n] [--bubbles n] [--dye x]'); process.exit(1); }
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? Number(process.argv[i + 1]) : d; };
-const SEED = arg('--seed', 7), COUNT = arg('--bubbles', 70);
+const SEED = arg('--seed', 7), COUNT = arg('--bubbles', 70), DYE = arg('--dye', 1);
 const N = 256, DISH = 0.2, DEPTH = 0.002, CAPILLARY = 0.0027, VIEW = 0.03, SIZE = 800;
 mkdirSync(out, { recursive: true });
 
@@ -108,7 +120,7 @@ try {
     return [b.x, b.y, z, b.r, 120, 650, 1.33, 0];
   });
   const scene = {
-    plate: [DISH, DISH], media: [[1, 0, 0], [1.324, 3046, 1]],
+    plate: [DISH, DISH], media: [[1, 0, 0], [1.324, 3046, DYE]],
     layers: [{ flat: DEPTH, above: 0, below: 1 }], dye: { file: 'dye.f32', side: got.side }, spheres,
     // The lamp under the dish, a disc wide enough to fill the lens (bright field), and a ring over it for the domes to mirror.
     lights: [[0, 0, -0.12, 0, 0, 0, 1, 0, 1, 1, 1, 0.03], [0, 0, 0.12, 1, 0, 0, 1, 0.035, 5, 5, 5, 0.05]],
