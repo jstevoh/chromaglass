@@ -40,7 +40,7 @@ import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
 import { makeHandTilt } from '../lib/handTilt';
 import { restingHand, type RockHand, frameSway, lampRock, type CoverGlass } from '../lib/plateRock';
-import { canvasPixelsFor, detectTier, renderScale, type EngineStatus } from '../lib/platform';
+import { sizeCanvas, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
@@ -4039,12 +4039,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const size = () => {
       scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
-      const px = renderingRef.current ?? canvasPixelsFor(
-        dpr, stageRef.current, gpu.stage?.device.limits.maxTextureDimension2D ?? 8192,
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      canvas.width = px.width;
-      canvas.height = px.height;
+      sizeCanvas(canvas, dpr, stageRef.current, gpu.stage?.device.limits.maxTextureDimension2D ?? 8192, renderingRef.current);
       return dpr;
     };
     // The device's start, moved to the engine as it was (src/engine/start.ts, PLAN 50c-6):
@@ -4069,14 +4064,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       did nothing — and it returned before this listener was registered, so a
       window that changed size kept the pixels it started with.
     */
-    const resize = () => {
-      const px = renderingRef.current ?? canvasPixelsFor(
-        dprRef.current, stageRef.current, gpu.renderer?.maxTexture ?? 8192,
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      canvas.width = px.width;
-      canvas.height = px.height;
-    };
+    const resize = () => sizeCanvas(canvas, dprRef.current, stageRef.current, gpu.renderer?.maxTexture ?? 8192, renderingRef.current);
     resizeRef.current = resize;
     window.addEventListener('resize', resize);
     resize();

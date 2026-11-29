@@ -107,3 +107,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   so `useMidi.ts` does not change, every port by a stable id, with the driver's
   timestamps moved onto the page's clock. The app's Info.plist is written into its binary
   so macOS has the sentences to ask for the microphone, the camera and the system's sound.
+- **13.3-8.** **Shipped** 2026-11-29: NDI frames at the wall's size, not the rung's.
+  `tapNdiFrame` sized its stage from the canvas, which the governor shrinks, so on
+  GitHub's Mac VM a receiver got 768x576 from a 1024x768 window and would have seen the
+  source change resolution mid-show. It now takes `wallPixelsOf(canvas)` (lib/platform.ts:
+  the window at the screen's ratio, or the whole stage), and `npm run desktop`'s NDI line
+  reads the wall from the window, not from the largest canvas; `npm run rungs` holds the
+  wall's pixels still across every rung.

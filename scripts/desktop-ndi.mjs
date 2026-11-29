@@ -44,7 +44,7 @@
  *   - the source is the app's by its exact name, not any "(ChromaGlass)" on
  *     the network (the owner's own app may be running beside the check);
  *   - receivers are counted against the count before this receiver joined;
- *   - the size is the page's wall canvas fitted the way src/lib/ndiOut.ts
+ *   - the size is the wall (the window in its screen's pixels) fitted the way src/lib/ndiOut.ts
  *     fits it, worked out here, not the helper's echo of what the page said;
  *   - "lit" is a picture: of an 8 x 8 grid, the commonest colour under 90%
  *     of the points, and the first and last frames differing (the plate
@@ -120,10 +120,18 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
     const base = on?.receivers ?? 0;
     const rx = openNdiReceiver({ libPath: lib, extraIps: '127.0.0.1' });
     let frames = 0, last = null, src = null, counted = 0, mid = null, first = null, wall = null, wallBefore = null, pageSide = null;
+    // The wall: the show's window in its screen's own pixels, read here from
+    // the window and not from the plate's canvas, whose size is the
+    // governor's rung (PLAN 13.3-8: GitHub's Mac VM drew the plate at
+    // 768x576 in a 1024x768 window, and NDI sent the canvas's size). The
+    // largest canvas on the page was read before, which was some other
+    // canvas there. No projector is attached here, so the window is the wall
+    // (lib/platform.ts wallPixelsFor). The plate's own canvas is read beside
+    // it, to say in the line when a lower rung was being drawn up.
     const wallNow = () => page?.evaluate(() => {
-      let best = null;
-      for (const c of document.querySelectorAll('canvas')) if (!best || c.width * c.height > best.width * best.height) best = c;
-      return best ? { width: best.width, height: best.height } : null;
+      const c = document.getElementById('liquid-canvas');
+      const r = window.devicePixelRatio || 1;
+      return c ? { width: Math.round(window.innerWidth * r), height: Math.round(window.innerHeight * r), drawn: `${c.width}x${c.height}` } : null;
     }).catch(() => null) ?? null;
     if (rx.ok && on?.serving && on.source) {
       src = await rx.waitFor(on.source, 10000, { exact: true });
@@ -174,7 +182,7 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
       && !!want && last?.width === want.width && last?.height === want.height && lit && kept && counted >= base + 1 && off?.serving === false && gone;
     detail = `off at start ${startOff}; terms beside it ${terms}; on: serving ${on?.serving} from ${on?.from} (${on?.version ?? on?.error}); `
       + `${src ? `found ${masked(src.p_ndi_name)}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)`
-      + `${last ? ` at ${last.width}x${last.height}, the wall ${[wallBefore, wall].filter(Boolean).map((w) => `${w.width}x${w.height}`).join(' then ') || 'not read'} fits to ${wants.map((w) => `${w.width}x${w.height}`).join(' or ') || '-'}, ${mid?.format ?? '-'}, ${mid?.sendMs ?? '-'} ms a send` : ''}; `
+      + `${last ? ` at ${last.width}x${last.height}, the wall ${[wallBefore, wall].filter(Boolean).map((w) => `${w.width}x${w.height} (plate drawn ${w.drawn})`).join(' then ') || 'not read'} fits to ${wants.map((w) => `${w.width}x${w.height}`).join(' or ') || '-'}, ${mid?.format ?? '-'}, ${mid?.sendMs ?? '-'} ms a send` : ''}; `
       + `${lit ? 'lit' : 'not a picture'} (commonest colour ${Math.round(commonest * 100)}% of 64, ${moved} of 64 moved, ${bright ? 'bright' : 'black'}); `
       + `the page read by ${pageSide?.path ?? '-'} at ${pageSide?.readMs ?? '-'} ms a frame, posted ${pageSide?.posted ?? '-'}, skipped ${pageSide?.skipped ?? '-'}; `
       + `receivers ${base} before, ${counted} during; the helper took ${mid?.received ?? '-'} frames from the page, sent ${mid?.sent ?? '-'}, dropped ${mid?.dropped ?? '-'}`
