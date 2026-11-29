@@ -254,6 +254,9 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     wall.width === top.width && wall.height === top.height && sameShape && lowest.width < wall.width,
     `wall ${wall.width}x${wall.height}, top rung ${top.width}x${top.height}, rungs ${shapes.map((p) => `${p.width}x${p.height}`).join(', ')}`);
   const staged = [1, 2, 3].map((ratio) => wallPixelsFor(STAGE, CAP, WINDOW, ratio));
+  const wide = wallPixelsFor(null, 4096, { width: 2560, height: 1440 }, 2);
+  check('a wall past the texture cap keeps its shape (both sides scaled together)',
+    wide.width === 4096 && wide.height === 2304, `2560x1440 at 2x under a 4096 cap: ${wide.width}x${wide.height}`);
   check('with a stage, the wall is the stage whatever the laptop\'s ratio',
     staged.every((p) => p.width === STAGE.width && p.height === STAGE.height),
     staged.map((p) => `${p.width}x${p.height}`).join(', '));

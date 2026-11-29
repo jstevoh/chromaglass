@@ -130,7 +130,7 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
     // it, to say in the line when a lower rung was being drawn up.
     const wallNow = () => page?.evaluate(() => {
       const c = document.getElementById('liquid-canvas');
-      const r = window.devicePixelRatio || 1;
+      const r = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
       return c ? { width: Math.round(window.innerWidth * r), height: Math.round(window.innerHeight * r), drawn: `${c.width}x${c.height}` } : null;
     }).catch(() => null) ?? null;
     if (rx.ok && on?.serving && on.source) {

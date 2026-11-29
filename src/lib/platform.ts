@@ -423,7 +423,14 @@ export function wallPixelsFor(
   windowPx: { width: number; height: number },
   deviceRatio: number,
 ): { width: number; height: number } {
-  return canvasPixelsFor(stagePx ? 1 : deviceRatio, stagePx, cap, windowPx);
+  // Both sides scaled together under the texture cap: canvasPixelsFor holds
+  // each side to it on its own, so a wall wider than the cap would come out
+  // a different shape from the rungs drawn up into it, and NDI's picture
+  // would be squashed. The ratio is `devicePixels()`'s, held to 1..3, the
+  // same one the ladder's top rung is built from.
+  const want = stagePx ?? { width: windowPx.width * deviceRatio, height: windowPx.height * deviceRatio };
+  const k = Math.min(1, cap / want.width, cap / want.height);
+  return { width: Math.max(1, Math.round(want.width * k)), height: Math.max(1, Math.round(want.height * k)) };
 }
 
 /**
@@ -448,7 +455,7 @@ export function sizeCanvas(
   const px = fixed ?? canvasPixelsFor(dpr, stagePx, cap, win);
   canvas.width = px.width;
   canvas.height = px.height;
-  wallOf.set(canvas, fixed ? { width: fixed.width, height: fixed.height } : wallPixelsFor(stagePx, cap, win, window.devicePixelRatio || 1));
+  wallOf.set(canvas, fixed ? { width: fixed.width, height: fixed.height } : wallPixelsFor(stagePx, cap, win, devicePixels()));
 }
 
 /** The wall's pixels for a canvas `sizeCanvas` sized, or null for any other. */
