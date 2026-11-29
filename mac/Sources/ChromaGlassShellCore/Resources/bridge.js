@@ -126,6 +126,10 @@
       close: () => invoke('metal-projector', { op: 'close' }),
       choose: (onNow) => invoke('metal-projector', { op: 'choose', on: Boolean(onNow) }),
       stats: (reset) => invoke('metal-projector', { op: 'stats', reset: Boolean(reset) }),
+      // The ray tracer drawing that projector from the page's fields (PLAN 52-13d,
+      // RayShow.swift): its tier ('off' gives the projector back to the plate) and lamp.
+      // The fields themselves are POSTed to `cgframe://frame/fields`.
+      rays: (tier, lamp) => invoke('metal-projector', { op: 'rays', tier: String(tier), lamp: String(lamp) }),
       onChange: on('metal-projector', (fn, p) => fn(p)),
     }),
   };

@@ -126,6 +126,9 @@ public final class RayRenderer {
 
     let queue: MTLCommandQueue
     let meshPSO: MTLComputePipelineState, tracePSO: MTLComputePipelineState, avgPSO: MTLComputePipelineState, casesPSO: MTLComputePipelineState
+    let tonePSO: MTLComputePipelineState
+    /// The motion as the CPU writes it, in whole floats, copied into the denoiser's half-float guide (`setMotion`).
+    var motionIn: MTLTexture?
     let table: MTLIntersectionFunctionTable
     let pos: [MTLBuffer], nrm: MTLBuffer, idx: MTLBuffer, sph: MTLBuffer, boxes: MTLBuffer
     // Metal keeps triangles and boxes in separate structures (one holding both is an exception in the driver,
@@ -157,6 +160,7 @@ public final class RayRenderer {
         meshPSO = try device.makeComputePipelineState(function: lib.makeFunction(name: "rayMesh")!)
         avgPSO = try device.makeComputePipelineState(function: lib.makeFunction(name: "rayAverage")!)
         casesPSO = try device.makeComputePipelineState(function: lib.makeFunction(name: "rayOpticsCases")!)
+        tonePSO = try device.makeComputePipelineState(function: lib.makeFunction(name: "rayTone")!)
         let hitFn = lib.makeFunction(name: "raySphereHit")!
         let pd = MTLComputePipelineDescriptor(); pd.computeFunction = lib.makeFunction(name: "rayTrace")
         let linked = MTLLinkedFunctions(); linked.functions = [hitFn]; pd.linkedFunctions = linked
@@ -349,6 +353,40 @@ public final class RayRenderer {
         ms["finish"] = gpuMs(fb)
         frame += 1
         return to
+    }
+
+    /// The denoiser's motion for the next frame (PLAN 52-13d): two floats a traced pixel, row by row from the
+    /// top, where what the pixel shows was a frame ago, in traced pixels, previous minus now. Until this is
+    /// called the motion is zero, right for a still plate (the probe's scenes) and a smear on a moving one.
+    public func setMotion(_ px: [Float]) {
+        guard px.count >= tracedWidth * tracedHeight * 2 else { return }
+        if motionIn == nil {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg32Float, width: tracedWidth, height: tracedHeight, mipmapped: false)
+            d.usage = [.shaderRead]; d.storageMode = .shared
+            motionIn = device.makeTexture(descriptor: d)
+        }
+        guard let m = motionIn else { return }
+        px.withUnsafeBytes { m.replace(region: MTLRegionMake2D(0, 0, tracedWidth, tracedHeight), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: tracedWidth * 8) }
+        // rayAverage at no history is a copy, format to format: the same pixel grid, so the sample is the pixel.
+        var keep: Float = 0
+        let cb = queue.makeCommandBuffer()!, a = cb.makeComputeCommandEncoder()!
+        a.setComputePipelineState(avgPSO); a.setTexture(m, index: 0); a.setTexture(m, index: 1); a.setTexture(motion, index: 2); a.setBytes(&keep, length: 4, index: 0)
+        a.dispatchThreads(MTLSize(width: tracedWidth, height: tracedHeight, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+        a.endEncoding(); cb.commit()
+    }
+
+    /// A finished frame as 8-bit BGRA rows for a screen, into `buffer` (shared, `bytesPerRow` a row, the
+    /// texture's size): times `exposure`, straight up to 0.8 so a dye keeps its colour, a shoulder above it
+    /// that never clips, then the sRGB curve. The probe's PNG finish, on the GPU, so the app's projector
+    /// shows what the probe's pictures showed. Waits for the GPU; returns its milliseconds.
+    @discardableResult public func tone(_ t: MTLTexture, exposure: Float, into buffer: MTLBuffer, bytesPerRow: Int) -> Double {
+        var e = exposure, row = UInt32(bytesPerRow / 4)
+        let cb = queue.makeCommandBuffer()!, a = cb.makeComputeCommandEncoder()!
+        a.setComputePipelineState(tonePSO); a.setTexture(t, index: 0); a.setBuffer(buffer, offset: 0, index: 0)
+        a.setBytes(&e, length: 4, index: 1); a.setBytes(&row, length: 4, index: 2)
+        a.dispatchThreads(MTLSize(width: t.width, height: t.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+        a.endEncoding(); cb.commit()
+        return gpuMs(cb)
     }
 
     /// A texture's pixels as linear RGBA floats, row by row from the top: the probe's way to measure a picture.

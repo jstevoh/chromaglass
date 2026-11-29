@@ -3368,7 +3368,20 @@ a recording starts or stops (the wall finishes SDR while anything copies it), or
 recording that looks different from before. Then record a take there and say whether it looks
 like the Air's.
 
-## 165. The lamp's heat in watts and seconds (PLAN 38f-3)
+## 165. Azure walls: the ring's outer gel blue (PLAN 47b-18)
+
+The owner chose azure walls on 163's film. Foam Light's borders take their colour from the
+ring light's outer gel (the light a steep slope bends into the lens), and that gel is now a
+deeper blue (255) instead of rose (330); the cells keep the inner gel's azure. On the Mac with
+a band, Foam Light before and after, beside the owner's film.
+
+1. Good: the borders thin pale blue lines, a shade deeper than the cells, no pink tubes; the
+   layer below blue too; nothing else in the plate changed.
+2. Bad: the borders lost into the cells (one flat blue), or the plate gone violet or grey.
+3. Still missing, named: darker cells (GROUND_RADIANCE), the layer below as hairlines (47b-17),
+   the films' colour bands and the rose in the nodes they bring (47b-13), 47b-14, 47b-15.
+
+## 166. The lamp's heat in watts and seconds (PLAN 38f-3)
 
 Every look under the lamp now warms by the projector's real kilowatt a square metre and
 cools at its Heat Decay's real rate (0.99 is a fan and a minute and a half). Before it, the

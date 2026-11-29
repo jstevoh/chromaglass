@@ -881,6 +881,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           )}
           {/* Light (PLAN 52-2): Classic at 0; above it Physical, the dial giving highlights more of the screen. */}
           <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
+          {/* Rays (PLAN 52-13d): the Mac app's projector drawn by rays, Off to Max; its lamp only while it is on, as Maze Detail is only there with a maze. */}
+          <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
+          {(settings?.rays ?? 0) >= 0.5 && (
+            <Slider label="Rays Lamp" field="raysLamp" step={1} value={value('raysLamp') as number | undefined} {...sliderProps} connected={connected} />
+          )}
           {/*
             Only while there is a film to colour (Thin Film on the dye, or the
             bubbles' Iridescence), as Maze Detail is only there with a maze:
@@ -925,6 +930,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {(settings?.faradayHz ?? 0) > 0 && (
             <>
               <Slider label="Shake" field="faraday" step={0.01} value={value('faraday') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Second Tone" field="faradayHz2" step={1} value={value('faradayHz2') as number | undefined} {...sliderProps} connected={connected} />
+              {(settings?.faradayHz2 ?? 0) > 0 && (
+                <Slider label="Second Shake" field="faraday2" step={0.01} value={value('faraday2') as number | undefined} {...sliderProps} connected={connected} />
+              )}
               <Slider label="Rock" field="faradayRock" step={0.01} value={value('faradayRock') as number | undefined} {...sliderProps} connected={connected} />
               <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
             </>

@@ -1152,7 +1152,15 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   mc[i] = select(1.0, -1.0, nOpen >= 1);
 }`,
 
-    // Red-black on a row-major coarse level. A.a = (n, parity).
+    /*
+      Red-black on a row-major coarse level. A.a = (n, parity, first).
+      `first` on the red half of a level's first sweep (H2c-3, `mgSmooth`
+      in wgsl/fluid/pressure.ts on why): the black neighbours are the zero
+      guess, so their sum is 0.0 and `p` is not read. Unlike the open
+      plate's, this operator has no clamped read of the cell itself (a wall
+      is a face of zero, skipped), so the black half reads only red cells
+      the red half has written and needs no flag.
+    */
     hsSmooth: `${HEAD}${COMMON}
 @group(0) @binding(2) var<storage, read> b: array<f32>;
 @group(0) @binding(3) var<storage, read_write> p: array<f32>;
@@ -1170,7 +1178,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (x >= n) { return; }
   if (cell[x + y * n] < 0.0) { p[x + y * n] = 0.0; return; }
   let s = hsRowSums(x, y, n);
-  p[x + y * n] = select(0.0, (b[x + y * n] + s.y) / s.x, s.x > 0.0);
+  let num = select(s.y, 0.0, A.a.z > 0.5);
+  p[x + y * n] = select(0.0, (b[x + y * n] + num) / s.x, s.x > 0.0);
 }`,
 
     // A coarse level's residual, summed down to the next. A.a.x = n.

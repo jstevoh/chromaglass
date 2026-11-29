@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
+import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
+import { metalProjectorState, subscribeMetalProjector } from '../../lib/metalProjector';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -416,6 +419,9 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
 
 export const CameraSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  // What the Mac app says of the rays (drawing, or why not), as it changes: the line under Rays reads it.
+  const [rays, setRays] = useState(() => metalProjectorState().rays);
+  useEffect(() => subscribeMetalProjector((m) => setRays(m.rays)), []);
   return (
     <>
 
@@ -479,6 +485,25 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           {physicalLight(settings)
             ? 'Physical: light brighter than the lamp keeps its shape and colour. Further right the lamp\'s white sits lower, leaving more room above it.'
             : 'Classic: the picture every look was made with, cut flat at the lamp\'s white.'}
+        </p>
+        {/*
+          Rays (PLAN 52-13d): the projector drawn by the Mac app's ray tracer
+          from the solver's own state, bubbles as the spheres they are. Steps
+          and not a dial because each step is a different tier of the tracer
+          (src/lib/rays.ts), and Off is the plate shader, as everywhere but the
+          Mac app. The lamp is a choice of three for the same reason: in the
+          scene they are only where the lamps stand and what colour.
+        */}
+        <Slider label="Rays" value={settings.rays ?? 0} min={0} max={4} step={1} onChange={(v: number) => onUpdate({ rays: v })}
+          settingKey="rays"
+        />
+        <Slider disabled={raysTier(settings) === 'off' && 'needs Rays above Off'} label="Rays Lamp" value={settings.raysLamp ?? RAY_LAMP_DEFAULT} min={0} max={2} step={1} onChange={(v: number) => onUpdate({ raysLamp: v })}
+          settingKey="raysLamp"
+        />
+        <p className="-mt-2 mb-3 text-[12px] text-muted" data-rays={raysTier(settings)}>
+          {raysTier(settings) === 'off'
+            ? 'Off: the plate shader draws the projector. Above Off, the Mac app draws its Metal projector by rays (an M3 or later).'
+            : `${raysTier(settings)[0].toUpperCase()}${raysTier(settings).slice(1)} under ${({ bright: 'bright field', dark: 'dark field', gels: 'dark field with gels' })[raysLamp(settings)]}${rays?.reason ? `: not drawing, ${rays.reason}` : rays?.drawing ? ', drawing the projector.' : ', on the Mac app\'s projector drawn by Metal.'}`}
         </p>
         {/*
           "Lens", not "Camera": the section is called Camera, the room has a

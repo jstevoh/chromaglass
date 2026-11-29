@@ -279,6 +279,7 @@
     "plateboil": "node scripts/plateboil.mjs",
     "argnames": "node scripts/argnames.mjs",
     "onepass": "node scripts/onepass.mjs",
+    "foldzero": "node scripts/foldzero.mjs",
     "liquidpush": "node scripts/liquidpush.mjs",
     "liquidfall": "node scripts/liquidfall.mjs",
     "particles": "node scripts/particles.mjs",

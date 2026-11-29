@@ -41,22 +41,6 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - ~~Plates & LED holds the platform's spin, which is Motion's.~~ Moved to Plate Spin in 35c-2.
   - The pin picker (`PickList`) and the command palette still list by section, not by the seven
     groups; the same headings would find a setting faster there.
-- ~~**35c-6** The Recipe a strip of its own, and the Rides shown whole.~~ **Shipped** 2026-11-07:
-  the Recipe adds six controls no ride has (8 of its own on Perform, was 2), and the Rides are one
-  line each so all eight, Macro Zoom among them, show under the Bottles at 1440×900 and 1512×860
-  (was 3 and 2). Story in `docs/plan-shipped.md` §35c-6. Left from it:
-  - **35c-6a** At 1280×800 the Rides show 7 of 8 (Evolve Speed under the fold), and the right
-    column still scrolls with its scrollbar hidden, so a strip longer than the column says nothing
-    about what is below. A fade at the cut, or the Bottles folding to one row when the column is short.
-    Check written first (2026-11-08): `npm run deskreach` lines `rides1280` (every ride whole at
-    1280×800; main shows 7 of 8, Automate Rate under the fold) and `ridemark` (a `data-more-mark`
-    at the column's cut while more is below, gone at the end), owed in `scripts/checks.json`.
-  - **35c-6b** On Perform at 1440 the deck's Macro panel (and Squish, Lens) start off the right of
-    the screen, and the deck's sideways scroll has no mark either: the closeup's own dials (aim,
-    camera, depth) are as hard to find as its zoom was.
-    Check written first (2026-11-08): `npm run deskreach` lines `deckmark` (the deck's mark at its
-    right edge, 1280 px past it on main at 1440) and `macro` (the Macro panel wholly on the screen at
-    1440×900, unscrolled; main draws it at x 1874), owed.
 - ~~**35c-7** One page for sound.~~ **Shipped** 2026-11-10 (the owner: "I don't understand why
   there are two sound settings pages - can we put these all together and simplify things?"). The
   Sound sheet (the desk's Music & Drone panel) is the top of Settings → Sound: the sources, the Mic's
