@@ -93,6 +93,14 @@ export interface LiquidBehaviour {
   density?: number;
   /** Surface tension against air, mN/m (water 72.8). */
   tension?: number;
+  /**
+   * For a liquid that will not mix with water, the tension of its interface
+   * with water, mN/m: what rounds an oil drop between the glasses, and the
+   * one of these the oil's capillary force reads (PLAN 38e; lib/liquidProps.ts
+   * interfacialTension, which falls back to Antonow's rule on `tension` for
+   * a bottle without it).
+   */
+  interfacial?: number;
   /** Refractive index (water 1.333). */
   index?: number;
   /**
@@ -113,6 +121,14 @@ export interface LiquidBehaviour {
    */
   ethanol?: number;
   anise?: number;
+  /**
+   * A metal salt (cobalt, copper, iron, nickel) and sodium silicate, each a
+   * share of the shelf bottle's strength (PLAN 48t, lib/garden.ts). Where
+   * the two meet in the dish they precipitate at once as a solid wall that
+   * the flow then has to go round: a chemical garden.
+   */
+  metal?: number;
+  silicate?: number;
 }
 
 export interface LiquidType {
@@ -679,6 +695,8 @@ export interface VisualizerSettings {
   bzReaction: number;
   /** A reagent diffusing into a gel precipitates in rings spaced ever wider (the Jablczynski law). */
   liesegang: number;
+  /** Water Glass: the dish's water holds sodium silicate, and a metal salt poured in grows a chemical garden, a solid wall where the two meet that the flow then goes round (PLAN 48t). 0 is plain water. */
+  waterGlass: number;
   /** Colour depth follows the gap between the glasses (Beer–Lambert): a press pales the dye under the palm, a deep pool saturates. */
   thicknessOptics: number;
   /** Dyes mixed across six bands of the spectrum rather than three: cleaner mixtures, and hue that shifts with depth. */
@@ -730,7 +748,11 @@ export interface VisualizerSettings {
     light; it fades only with Two Projectors on a back plate. Defaults are
     today's picture. Each focus is its head's rack (PLAN 51b,
     lib/projectorFocus.ts), -1 to 1, 0 sharp: the first half either way the
-    rack's real travel, past it a ramp to a melt.
+    rack's real travel, past it a ramp to a melt. The focus dissolve (PLAN
+    51c, lib/focusDissolve.ts) is how far a Go racks them out and back, on the
+    same scale, 0 off. Decks (PLAN 51c-2, lib/deckDissolve.ts), a switch:
+    on, with two projectors, a Go goes to the dark one and the crossfade
+    carries the light over; 0 off, today's Go.
   */
   projLampA?: number;
   projLampB?: number;
@@ -739,6 +761,8 @@ export interface VisualizerSettings {
   projCross?: number;
   projFocusA?: number;
   projFocusB?: number;
+  projRack?: number;
+  projDeck?: number;
   gooeyEffect: number; // For metaball-like blending
   rotationSpeed: number;
   /*
@@ -859,6 +883,7 @@ export interface VisualizerSettings {
   // Light Show Look (rendering)
   turbulenceScale: number;    // amplitude of curl-noise octaves added to velocity field
   turbulenceDetail: number;   // number of curl-noise octaves (1-4)
+  dyeIndexBoost: number;      // how many times the dye's measured refractive index rise the optical path takes, 1 to 4000 (the stand-in index the plate drew before sits at about 1500 to 3400, by the dye's colours); 1 is real, so a dye's Becke lines are faint unless boosted (PLAN 38u-10)
   boundaryContrast: number;   // the optical path's contrast (the fringes out of focus) and the back plate's painted rim; it drew a line where two dyes met until 18e-5, and now only shades that step in the closeup (18e-7)
   saturationBoost: number;    // final color grade saturation multiplier
   /** How solid the colour reads: 0 the dye's own tint, 1 an opaque, saturated body of colour even where it is thin. */
@@ -995,6 +1020,15 @@ export interface VisualizerSettings {
   hueJourney: number;         // minutes per step of a slow walk through the preset's dyes (0 = the old random rotation); a set drifts hue over minutes
   beatSqueeze: number;        // the rhythm sheet: each kick presses a dent as wide as the sheet bends over the liquid (lib/squish.ts kickPress)
   /**
+   * Press the Whole Glass (PLAN 38w-28): Beat Squeeze's kick bears on the
+   * clock glass across the dish, one rigid piece down and back up
+   * (lib/glassPress.ts), as a 1960s projectionist's hand did, rather than a
+   * fingertip on the rhythm sheet. The whole picture breathes on the kick.
+   * Off by default: every look keeps the sheet but Lava Pop (and Bass Drop,
+   * whose Frame Sway already presses the glass).
+   */
+  kickGlass?: boolean;
+  /**
    * Kick Bloom: how far each kick throws a ring of dye outward from the bass
    * spot, and the little push on each droplet. 1 is the ring every look has
    * always had; 0 is none. It is the kick's visible outward pulse, apart from
@@ -1059,6 +1093,7 @@ export interface VisualizerSettings {
   microDroplets: number;      // satellite droplets on the glass, hundreds of tiny lenses
   thinFilm: number;           // interference colour where the dye runs thinnest
   filmPhysics: number;        // film colour, rainbow (0) to a soap film's own colours (1): Thin Film and bubble film
+  lightModel: number;         // Light, 0..1: 0 Classic, the picture in display values, clamped at the lamp's white; above it Physical, unclipped light to one filmic finish, with that much of the screen kept above the lamp's white (lib/lightModel.ts, PLAN 52-2)
   soapFilm: number;           // the frame's draining soap film over the plate, its reflection 0 (off) to 1 (PLAN 32d)
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
@@ -1067,10 +1102,19 @@ export interface VisualizerSettings {
   glowShear: number;          // the shear rate, per second, the organisms fire at: lower and a gentle stir lights, higher and only a hard stroke does (48c)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
   glitter: number;            // glitter suspended in the liquid, 0 (none) to 1: flakes that ride the gap's flow, flip in its shear and glint (PLAN 47e)
+  satellites: number;         // satellite bubbles, 0 (none) to 1: specks of air a foam holds in its borders, pushed out of the cells by surface energy, carried by the flow, slowly dissolving, each drawn as the small lens it is (PLAN 47b-8)
   lensStop: number;           // the lens's f-number, 1.4 to 22: wide open the glitter off the focal plane is big discs; stopped down, small discs and long star spikes (47d)
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
+  darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
+  foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
+  foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
+  backDepth: number;          // the back plate as the next layer down, 0 (level with the front) to 1 (75 mm below): under Dark Field its bent light adds to the front's, soft by the projector lens's own defocus at that depth; Focus A racked Down by it brings the back sharp (47b-11, lib/backDepth.ts)
+  rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
+  rheinbergInner: number;     // the ring's inner gel as a hue, degrees: the colour a gentle bend turns in (330 pink)
+  rheinbergOuter: number;     // the ring's outer gel as a hue, degrees: the colour only a steep bend reaches (205 blue)
   polariser: number;          // polarising sheets under the plate and at the projector's head, 0 (out) to 1 (in): the stretched liquid shows Michel-Levy colours (PLAN 31p-1)
   analyserAngle: number;      // the analyser's turn against the polariser, degrees: 90 crossed (dark field), 0 parallel (white field, complementary colours)
   quarterWave: number;        // quarter-wave plates with the sheets, 0 (plane: dark pinwheel arms where the stretch lines up with a sheet) to 1 (circular: colour bands only)
@@ -1249,6 +1293,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   phIndicator: 0,
   bzReaction: 0,
   liesegang: 0,
+  waterGlass: 0,            // the dish's water is water: no silicate, no garden (PLAN 48t)
   thicknessOptics: 0,
   spectralOptics: 0,
   // The cover glass is still until a hand or a cord slides it (PLAN 38u-11, 2026-11-14): the looks
@@ -1271,6 +1316,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   projCross: 0.5,
   projFocusA: 0,
   projFocusB: 0,
+  projRack: 0,
+  projDeck: 0,
   gooeyEffect: 0.45,        // organic blob merging
   rotationSpeed: 0.0,       // no rotation — flat plate simulation
   spinDrag: 0.25,           // a flicked plate halves its speed in about a second
@@ -1330,6 +1377,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments
   turbulenceDetail: 3,      // low octave for blob motion + two higher for detail
+  dyeIndexBoost: 1,         // the dye's real index: the owner's call for every look (38u-10)
   boundaryContrast: 0.45,   // the optical path's contrast; no line between two dyes (18e-5)
   saturationBoost: 1.45,    // counteracts muddy blending at boundaries
   colourBody: 0,            // the dye's own tint; up, a solid body of colour
@@ -1360,6 +1408,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerScaleVariety: 0.5,
   hueJourney: 3,
   beatSqueeze: 0.0,
+  kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
   kickBloom: 1,               // the ring each kick has always thrown
   melodyWalk: 0,              // off: no note lays a drop, as every look had it
   beatAccent: 0,            // off: every kick pressed alike, as every look had it
@@ -1385,6 +1434,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   microDroplets: 0,
   thinFilm: 0,
   filmPhysics: 0,           // the rainbow: the film every look was made with
+  lightModel: 0,            // Classic: the picture every look was made with
   soapFilm: 0,              // no film in the frame: every look but Soap Film
   soapFilmRate: 1,
   soapFilmAngle: 0,
@@ -1393,10 +1443,19 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   glowShear: 30,
   glowRecharge: 8,
   glitter: 0,               // no glitter, and with Side Light 0 the lens pass does not run: every look as it was
+  satellites: 0,            // none: with Glitter and Side Light 0 too the lens pass does not run
   lensStop: 4,
   sideLight: 0,
   sideLightHue: 30,
   sideLightAngle: 160,
+  darkField: 0,
+  meniscus: 0,
+  foamOptics: 0,
+  foamBorder: 0.5,
+  backDepth: 0,
+  rheinberg: 0,
+  rheinbergInner: 330,
+  rheinbergOuter: 205,
   polariser: 0,             // no sheets in the beam: every look as it was, to the bit (the shader's branch)
   analyserAngle: 90,        // crossed, the classic: dark until the liquid moves
   quarterWave: 1,           // circular: the bands with no black lines through them (the owner dislikes thick black outlines)

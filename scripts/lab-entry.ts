@@ -8,7 +8,8 @@ import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
 import { DISPLAY_MAIN, plateWgsl } from '../src/gpu/wgsl/plate';
 import { displayGateTests, displayMayMask, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import type { AirGeo } from '../src/gpu/air';
-import { SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_ONSET_REAL, SPIKE_FULL, SPIKE_B_REF, MAGNET_E, MAGNET_BS } from '../src/gpu/wgsl/spikes';
+import { SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_FULL, SPIKE_PITCH, SPIKE_B_REF, MAGNET_E, MAGNET_BS } from '../src/gpu/wgsl/spikes';
+import { LIFT_ONSET } from '../src/gpu/wgsl/standing';
 import { magnetReach, magnetDepth } from '../src/lib/magnetSize';
 import { MAGNET_RADIUS } from '../src/gpu/wgsl/magnetDisc';
 import { BeadField, rasterDrops } from '../src/lib/beads';
@@ -29,13 +30,21 @@ import { PRESETS } from '../src/presets';
 import { phasePourShape, PRESET_CONTRACTS, dyesOnPlate } from '../src/presetPlate';
 import { dyeAbsorbances } from '../src/lib/dye';
 import { PALETTE_RGB } from '../src/constants';
-import { squishDisc, glassSpring, PressLift, KICK_HOLD, kickPress, type Stroke } from '../src/lib/squish';
+import { squishDisc, glassSpring, PressLift, KICK_HOLD, KICK_RADII, BassPress, kickPress, type Stroke } from '../src/lib/squish';
+import { layLift } from '../src/sim/pressLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
+import { GlassPress, glassDepth } from '../src/lib/glassPress';
 import { PRESS_RING, pressDye, pressOil } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
 import { layBreath, BREATH_STRESS } from '../src/lib/breath';
+import { PlateCaustics } from '../src/gpu/caustic';
+import { WebGPUCamera, fillCameraUniforms } from '../src/gpu/camera';
+import { WebGPUPostChain, stockOf } from '../src/gpu/post';
+import { lightAmount, physicalLight, sceneFormat } from '../src/lib/lightModel';
+import { Disposer, PipelineCache } from '../src/gpu/kit';
 import { makeDropQueue, queueDrop, stepDrops, dropsLive, dropSchedule, dropImpact } from '../src/lib/dropImpact';
 import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../src/lib/handCarry';
+import { optionalFeatures, shaderCaps } from '../src/gpu/shaderCaps';
 
 export const BASE: GpuStepParams = {
   dt: 0.004, visc: 0.5, nu: 0.00005, diff: 0.0001, buoyancy: 0, gravity: 0, tiltX: 0, tiltY: 0,
@@ -59,6 +68,9 @@ function halves(data: number[]): ArrayBuffer {
   return out.buffer;
 }
 
+/** lab.holdSurface (PLAN 52-4): every plate the lab draws writes no surface under Physical. */
+let surfaceHeld = false;
+
 type Lab = {
   solver: WebGPUFluid; L: number; N: number; time: number; cellClock: number;
   /** The plate a render asked to keep (`keepPlate`), drawn again by the next that asks: the glitter's flakes live on it (PLAN 47e). */
@@ -74,6 +86,8 @@ type Lab = {
   /** Beat Squeeze's rhythm sheet (lib/sheet.ts), made at its first press, and its change laid this step, or null with none. */
   sheet: RhythmSheet | null;
   sheetGap: Float32Array | null;
+  /** The clock glass pressed whole on a kick (lib/glassPress.ts), made at its first press. */
+  glass?: GlassPress;
   /** The magnets the plate was last stepped with, as the app hands them to the picture. */
   magnets: { x: number; y: number; height: number; strength: number }[];
 };
@@ -82,13 +96,25 @@ let lab: Lab | null = null;
  *  CPU rasteriser, Apple's on a Mac's Metal), copied out at `create` because a
  *  GPUAdapterInfo does not cross page.evaluate. A check whose claim is the
  *  rasteriser's (`npm run lampzero`) reads this rather than trusting the flags. */
+let lastTraced = false;
+let lastPath: { n: number; w: number[] } | null = null;
+/** Foam Optics' surface as the last draw with `readFoam` left it: the header, then each cell's signed distance, bubble radius and cap height (gpu/foamSurface.ts). */
+let lastFoam: number[] | null = null;
 let adapterInfo: { vendor: string; architecture: string; device: string; description: string } | null = null;
 
 let lastDrop: { n: number; h: Float32Array; z: Float32Array } | null = null;
+/** gridLay's bass hand, one a plate (gridLayReset). */
+let bassHand: BassPress | null = null;
+let lastFocusScale = 1;
 /** The colour drops on their way in (PLAN 18c-2), drained a step at a time by `step` as the app's sim drains its own. */
 const drops = makeDropQueue();
 const api = {
-  async create(N = 256, L = 192) {
+  /**
+   * `features` false withholds half precision and subgroups (PLAN 52-11), as
+   * `?gpufeat=off` does in the app: `npm run gpufeat` draws the same plate
+   * both ways and holds them within a level.
+   */
+  async create(N = 256, L = 192, features = true) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('no adapter');
     adapterInfo = { vendor: adapter.info.vendor, architecture: adapter.info.architecture, device: adapter.info.device, description: adapter.info.description };
@@ -100,7 +126,10 @@ const api = {
       wantLimits.maxBufferSize = adapter.limits.maxBufferSize;
     }
     const device = await adapter.requestDevice({
-      requiredFeatures: adapter.features.has('float32-filterable') ? ['float32-filterable'] : [],
+      requiredFeatures: [
+        ...(adapter.features.has('float32-filterable') ? ['float32-filterable' as GPUFeatureName] : []),
+        ...optionalFeatures(adapter, features ? '' : '?gpufeat=off'),
+      ],
       requiredLimits: wantLimits,
     });
     device.lost.then((i) => console.log('device lost', i.message));
@@ -206,6 +235,40 @@ const api = {
       velAdd[idx * 4] += vx; velAdd[idx * 4 + 1] += vy; velAdd[idx * 4 + 3] += gap; mul[idx] *= m;
     }, thin);
   },
+  /**
+   * The app's own writers of the glass on a thin gap (PLAN 18a-15, `npm run
+   * gridlay`), through the classes the plate runs: laid on the lab's L × L
+   * deltas as the 192² grid lays them (`fine` false: what reaches the solver
+   * through the bilinear) or at the solver's own cells (`fine`, as the plate
+   * lays them once its solver has pressBowl and liftSpokes). At grid cell
+   * (x, y), `r` cells: 'press' a bowl of `amount` (always the solver's, the
+   * pressed glass a lift or a release opens); 'bass' the bass's hand followed
+   * to depth `amount` (one BassPress for the plate, so a deeper bass, a move
+   * and a let-go at 0 are each a step of the same hand); 'lift' one step of
+   * the lift's spokes, `amount` its strength (layLift). Returns the gap the
+   * 192² grid's cells were told, summed: the volume either lay must come to.
+   */
+  gridLay(what: 'press' | 'bass' | 'lift', x: number, y: number, r: number, amount: number, fine: boolean, fingering = 0.8) {
+    const { L, velAdd, solver } = lab!;
+    let told = 0;
+    const count = (_: number, g: number) => { told += g; };
+    const cell = (idx: number, gap: number) => { velAdd[idx * 4 + 3] += gap; };
+    const bowl = fine ? (bx: number, by: number, br: number, a: number) => solver.pressBowl(bx, by, br, a) : undefined;
+    if (what === 'press') { solver.pressBowl(x + 0.5, y + 0.5, r, amount); return 0; }
+    if (what === 'bass') {
+      const hand = (bassHand ??= new BassPress()), was = hand.depth;
+      hand.follow(L, x, y, r, amount, true, cell, bowl);
+      squishDisc(L, x, y, r, hand.depth - was, 0, 'press', 0, count, true);
+    }
+    if (what === 'lift') {
+      const spokes = (...a: Parameters<NonNullable<WebGPUFluid['liftSpokes']>>) => solver.liftSpokes(...a);
+      layLift(L, { x, y, radius: r, amount, fingering }, true, cell, fine ? spokes : undefined);
+      squishDisc(L, x, y, r, amount, fingering, 'lift', 0, count, true);
+    }
+    return told;
+  },
+  /** A fresh plate's writers for gridLay: no bass hand down yet, and the sheet by the cubic (`bilinear`: main's, the control). */
+  gridLayReset(bilinear = false) { bassHand = null; lab!.solver.sheetBilinear = bilinear; },
   /** The carries' substeps on the last thin step, and the Courant number that asked for them (carryPlan). */
   async carry() { return lab!.solver.readCarry(); },
   /**
@@ -226,9 +289,19 @@ const api = {
   glassSpring,
   /** The most substeps a thin gap's carry takes in a step (carryPlan). */
   carrySubsteps: CARRY_SUBSTEPS,
-  flush(dt = BASE.dt) {
+  /**
+   * Lay what was added since the last flush. On the thin gap a velocity
+   * delta tops the liquid up to its speed, as a stroke does; `add` adds it
+   * instead, a body force's push for the step (FluidInputs.deltasAdd).
+   */
+  flush(dt = BASE.dt, { add = false }: { add?: boolean } = {}) {
     const l = lab!;
-    l.solver.applyDeltas(l.dyeAdd, l.velAdd, l.mul, dt, l.hands, l.breath, l.sheetGap, null, l.oilAdd ?? null);
+    l.solver.deltasAdd = add;
+    try {
+      l.solver.applyDeltas(l.dyeAdd, l.velAdd, l.mul, dt, l.hands, l.breath, l.sheetGap, null, l.oilAdd ?? null);
+    } finally {
+      l.solver.deltasAdd = false;
+    }
     l.dyeAdd.fill(0); l.velAdd.fill(0); l.mul.fill(1); l.oilAdd = null;
     l.hands = null; l.breath = null; l.sheetGap = null;
   },
@@ -253,11 +326,38 @@ const api = {
   sheetStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
     const l = lab!;
     if (!l.sheet?.live) return 0;
-    const out = new Float32Array(l.L * l.L);
+    // Beside the glass's, if it laid this step (glassStep): both add.
+    const out = l.sheetGap ?? new Float32Array(l.L * l.L);
     const cells = l.sheet.step(l.L, dt, spring, out, curve);
     if (cells > 0) l.sheetGap = out;
     return cells;
   },
+  /**
+   * Beat Squeeze's kick on the clock glass, pressed whole, as the app presses
+   * it on a thin gap where the kick is the glass (FluidSimulation.pressKick,
+   * lib/glassPress.ts, PLAN 38w-28): at plate fraction (x, y), each disc of
+   * `radii` (cells of a 128 plate) pressed `amount` as the old stamp took it,
+   * so the middle goes as deep as that stamp closed it. Laid by `glassStep`.
+   * Returns the depth its middle reaches.
+   */
+  glassPress(x: number, y: number, amount: number, radii: number[] = [...KICK_RADII], down?: number) {
+    const l = lab!;
+    if (!l.glass) l.glass = new GlassPress();
+    const depth = glassDepth(amount, radii.length);
+    l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down);
+    return depth;
+  },
+  /** One step of the glass, its change laid for the next flush beside the sheet's, as the app's liftStep lays it. Returns the cells laid. */
+  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
+    const l = lab!;
+    if (!l.glass?.live) return 0;
+    const out = l.sheetGap ?? new Float32Array(l.L * l.L);
+    const cells = l.glass.step(l.L, dt, spring, out, curve);
+    if (cells > 0) l.sheetGap = out;
+    return cells;
+  },
+  /** What the glass has pressed and laid: for the checks. */
+  glassState() { const g = lab!.glass; return g ? { live: g.live, kicks: g.kicksPressed, steps: g.steps, laid: g.laid, closed: g.closed, opened: g.opened, deepest: g.deepest } : null; },
   /** The sheet's change laid this step moved to the press's channel (the gap column of the velocity deltas), for the check that the press's ceiling cuts its ring. */
   sheetAsPress() {
     const l = lab!;
@@ -546,18 +646,25 @@ const api = {
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
+  /** Whether a pipeline failed to build, which the cache records and does not print (`npm run substeps`). */
+  failed(name: string) { return PipelineCache.isFailed(name); },
+  /** What the lab's device's shaders may use (PLAN 52-11). */
+  caps() { return shaderCaps(lab!.solver['device']); },
   /**
    * The glitter's flakes on the kept plate, read back: per flake 12 numbers,
    * (x, y, z, ξ), (radius, aspect, lean, heading), (age, life, generation,
    * alive) (gpu/wgsl/glint.ts's Speck), x and y in the solver's uv and z in
    * gap widths. Empty before a kept render with Glitter up (PLAN 47e).
+   * `'sats'`: the satellite bubbles instead, 8 numbers each, (x, y, radius m,
+   * age), (generation, alive, contact, fading) (wgsl/satellites.ts, 47b-8).
    */
-  async glintSpecks(count: number) {
+  async glintSpecks(count: number, which: 'flakes' | 'sats' = 'flakes') {
     const l = lab!;
-    const buf = l.kept?.glint['specks'] as GPUBuffer | null | undefined;
-    if (!buf) return [];
+    const buf = (which === 'sats' ? l.kept?.glint.sats.specks : l.kept?.glint['specks']) as GPUBuffer | null | undefined;
+    // The satellites' check reads an empty answer as specks alive and in the oil, so a missing buffer is an error there.
+    if (!buf) { if (which === 'sats') throw new Error('glintSpecks: no satellite buffer (the lens pass never stepped them)'); return []; }
     const device = l.solver['device'] as GPUDevice;
-    const size = count * 48;
+    const size = count * (which === 'sats' ? 32 : 48);
     const read = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = device.createCommandEncoder();
     enc.copyBufferToBuffer(buf, 0, read, 0, size);
@@ -604,6 +711,54 @@ const api = {
   },
   /** The mix or the reactions (readChemistry), as plain arrays; null when the solver has none. */
   async chemistry(which: 'mix' | 'rxn' | 'lies') { const f = await lab!.solver.readChemistry(which); return f ? { n: f.n, data: Array.from(f.data) } : null; },
+  /**
+   * The lamp's light traced through a path you hand it (PLAN 31s-2, `npm run caustics`):
+   * `paths` is the derive pass's path (.w, OPL less 1.333, in rest gaps) on a size x size
+   * r32float texture as the derive pass writes it for the trace (PLAN 31s-2g; it was a
+   * half, truncated, which is how line 7 passed at 4.7% where a GPU's rounding reads 7.2%), `dz` the dial's throw times Boundary Contrast's gain (causticDz).
+   * Returns the trace's m and layer 0's light, m x m, through the plate's own
+   * PlateCaustics, so the check measures the code the display reads.
+   */
+  async caustics(paths: number[], size: number, dz: number, back?: number[]) {
+    const device = lab!.solver['device'] as GPUDevice;
+    const cache = new PipelineCache(device);
+    const disposer = new Disposer();
+    for (const p of PlateCaustics.prepare(cache, device)) await p.build();
+    const texOf = (p: number[]) => {
+      const t = device.createTexture({ size: [size, size], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      device.queue.writeTexture({ texture: t }, new Float32Array(p), { bytesPerRow: size * 4 }, [size, size]);
+      return t;
+    };
+    // `back`, when given, is the back plate's path (layer 1, wallLight1).
+    const texs = back ? [texOf(paths), texOf(back)] : [texOf(paths)];
+    const enc = device.createCommandEncoder();
+    const light = new PlateCaustics(device, cache, disposer).trace(enc, texs, dz);
+    if (!light) { for (const t of texs) t.destroy(); disposer.dispose(); return null; }
+    const read = device.createBuffer({ size: light.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    enc.copyBufferToBuffer(light, 0, read, 0, light.size);
+    device.queue.submit([enc.finish()]);
+    await read.mapAsync(GPUMapMode.READ);
+    const all = new Float32Array(read.getMappedRange().slice(0));
+    read.destroy(); for (const t of texs) t.destroy(); disposer.dispose();
+    const m = all[1];
+    return {
+      dz: all[0], m, words: all.length, light: Array.from(all.subarray(4, 4 + m * m)),
+      light1: back ? Array.from(all.subarray(4 + m * m, 4 + 2 * m * m)) : null,
+    };
+  },
+  /** Whether the last render traced the lamp's light to the wall (PLAN 31s-2). */
+  traced() { return lastTraced; },
+  /** Layer 0's traced path (the derive pass's r32float copy of .w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
+  path() { return lastPath; },
+  foam() { return lastFoam; },
+  /** Free-surface / oil-layer height h in metres (PLAN 31s-1). */
+  async surfaceHeight() { const f = await lab!.solver.readSurfaceHeight(); return f ? { n: f.n, data: Array.from(f.data) } : null; },
+  setSurfaceHeight(data: number[], props?: { oilMu?: number; oilSigma?: number; oilRho?: number; waterMu?: number; waterSigma?: number; waterRho?: number }) {
+    lab!.solver.setSurfaceHeight(new Float32Array(data), props);
+  },
+  surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** Hold the plate's surface pass off under Physical (PLAN 52-4), on the kept plate and every fresh one: a check of Light's tone path then sees Classic's geometry on both sides. */
+  holdSurface(on: boolean) { surfaceHeld = on; if (lab!.kept) (lab!.kept as unknown as { surfaceHeld: boolean }).surfaceHeld = on; },
   /** The oil's share of the dye, pour by pour (Oil Bodies' budget). */
   oilCover() { return lab!.solver.oilCover; },
   /** The oil's half of a press, through the app's own function (squeezeOut): mirror cells, N across. */
@@ -681,7 +836,9 @@ const api = {
    * ramps on, for `npm run disc` to run the shader's own text against the
    * physics.
    */
-  SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_ONSET_REAL, SPIKE_FULL, SPIKE_B_REF, MAGNET_RADIUS, magnetReach, magnetDepth,
+  SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_FULL, SPIKE_PITCH, SPIKE_B_REF, MAGNET_RADIUS, magnetReach, magnetDepth,
+  /** The film's lift scale (wgsl/standing.ts), for `npm run standing` to work out the wavelength that grows fastest. */
+  LIFT_ONSET,
   /**
    * The magnet's pull in the solver's own units, and the gap's, for `npm run
    * magnetgain` to derive what MAGNET_GAIN is in tesla, metres and seconds
@@ -796,6 +953,10 @@ const api = {
       gelAngle?: number;
       /** The plate drawn this many times into the frame before the one read back, for a timing that the readback does not swamp (the focus pass's cost, PLAN 51b). */
       repeat?: number;
+      /** Each projector's share of a focus dissolve's rack, A's then B's (PLAN 51c), as the stage clocks hand it to the frame. */
+      rack?: number[];
+      /** The most the focus pass may take a melt down by (1: at full size, the check's control; PLAN 51b-3). */
+      focusMax?: number;
       /** The upper moiré sheet's spin, turns (PLAN 45a). */
       moireTurn?: number;
       /*
@@ -838,10 +999,29 @@ const api = {
       leanDrop?: number;
       /** Registered as the app's opening registers it, the whole one building behind the show (`leandisplay`'s control of that path). */
       leanBehind?: boolean;
+      /** Draw with the lamp's light not traced (PLAN 31s-2): the wall falls back to the first-order shadowgraph, `npm run caustics`'s line that the display reads the trace. */
+      noTrace?: boolean;
+      /** Read layer 0's traced path (the derive pass's r32float target, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
+      readPath?: boolean;
+      /*
+        The passes after the plate, in the app's order and with its choice of
+        formats (the painter in src/engine/frame/draw.ts): the camera when
+        `settings.camera` is up, then the post chain's film stock and finish.
+        Without it the plate finishes the frame itself, as the app does with
+        no camera and no stock. For `npm run hdr` (PLAN 52-2), which asks what
+        a highlight is by the time it has been through all of them.
+        `sensor: false` takes the camera's own roll-off (ACES, Classic's
+        alone) out, a control the app never draws: with it the light a bloom
+        adds can be read off Classic's picture in the units Physical's is in.
+      */
+      chain?: boolean | { sensor: boolean };
+      /** Read Foam Optics' surface back after the draw (PLAN 47b-12, gpu/foamSurface.ts), for `foam()`. */
+      readFoam?: boolean;
     } = {}) {
     const l = lab!;
     const device = l.solver['device'] as GPUDevice;
     const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, 'rgba8unorm');
+    plate.surfaceHeld = surfaceHeld;
     if (cam.keepPlate && !l.kept) l.kept = plate;
     // The closeup's drop kernels, built behind the show in the app; here before the one frame drawn (PLAN §29a).
     if (plate !== l.kept || !l.keptReady) { await plate.drop.prepare(); if (plate === l.kept) l.keptReady = true; }
@@ -869,6 +1049,7 @@ const api = {
         // As the app has them: the cells slide on the lab plate's own travel.
         flowRate: CELL_TRAVEL, cellClock: l.cellClock,
         rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
+        rack: cam.rack,
         kaleidoPhase: 0, layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: cam.bubbles ?? 0 },
         bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) }, dimmerGain: 1,
         filmLevel: cam.filmLevel ?? 0.05, filmGain: cam.filmGain ?? 3,
@@ -876,7 +1057,8 @@ const api = {
         film: cam.film ? { kind: 'file', video: { readyState: 4, videoWidth: fw, videoHeight: fh } } : { kind: 'none', video: null },
     };
     const fluids = cam.backPlate ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }];
-    fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N });
+    const camOn = !!cam.chain && (view.settings.camera ?? 0) > 0.001;
+    fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N, cameraOn: camOn, postChain: !!cam.chain });
     {
       const mask = displayMayMask({ ...view.settings, ...cam.leanFrom });
       if (cam.wholeDisplay) setLeanDisplay(device, 'rgba8unorm', null);
@@ -894,7 +1076,7 @@ const api = {
     // and hold nothing, which a check of the flat dye beside a hole would take for the
     // mask not being there. Say so instead.
     if (cam.airField && !(l.solver as unknown as { air?: { field: GPUTexture } }).air?.field) throw new Error('lab.render: the air field asked for, but the solver has no air');
-    const layer = { dye: l.solver.fields.dye, velForced: l.solver['velForced'], grain: cam.grain ? l.solver.grainTexture : null, particles: l.solver.fineDetail, air: (cam.bubbles ?? 0) > 0 || cam.airField ? (l.solver as unknown as { air?: { field: GPUTexture } }).air?.field ?? null : null, airGeo: (l.solver as unknown as { air?: { geo: AirGeo } }).air?.geo ?? null, view: cam.view === false ? null : l.solver.fields.view, species: l.solver.fields.species, soapFilm: l.solver.fields.soapFilm, faraday: l.solver.fields.faraday, glow: l.solver.fields.glow, oilDye: l.solver.fields.oilDye, mix: l.solver.fields.mix };
+    const layer = { dye: l.solver.fields.dye, velForced: l.solver['velForced'], grain: cam.grain ? l.solver.grainTexture : null, particles: l.solver.fineDetail, air: (cam.bubbles ?? 0) > 0 || cam.airField ? (l.solver as unknown as { air?: { field: GPUTexture } }).air?.field ?? null : null, airGeo: (l.solver as unknown as { air?: { geo: AirGeo } }).air?.geo ?? null, view: cam.view === false ? null : l.solver.fields.view, species: l.solver.fields.species, soapFilm: l.solver.fields.soapFilm, faraday: l.solver.fields.faraday, glow: l.solver.fields.glow, surfaceHeight: l.solver.fields.surfaceHeight, oilDye: l.solver.fields.oilDye, mix: l.solver.fields.mix };
     const layers = cam.backPlate ? [layer, { ...layer, air: null }] : [layer];
     /*
       With sources, the wall goes to a texture as the app's does when a
@@ -907,8 +1089,45 @@ const api = {
       flipped too (`flip`).
     */
     const flipped = cam.flip || !!cam.sources?.length;
+    if (cam.focusMax) plate.focus.maxScale = cam.focusMax;
     for (let i = 1; i < (cam.repeat ?? 1); i++) plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
-    plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
+    // An own property shadows the class's trace for this draw only, and is deleted after it.
+    const caustics = (plate as unknown as { caustics: { trace?: () => null } }).caustics;
+    if (cam.noTrace) caustics.trace = () => null;
+    let chained: { dispose(): void }[] = [];
+    if (cam.chain) {
+      // As the painter has it: on Physical the camera's scene is the chain's half floats, on Classic the canvas's 8 bits.
+      const physical = physicalLight(view.settings);
+      const post = new WebGPUPostChain(device, 'rgba8unorm');
+      const light = physical ? lightAmount(view.settings) : 0;
+      post.light = light;
+      const camera = camOn ? new WebGPUCamera(device, 'rgba8unorm') : null;
+      chained = camera ? [post, camera] : [post];
+      const plateFormat = sceneFormat<GPUTextureFormat>(physical, !!camera, 'rgba8unorm', post.pictureFormat);
+      const picture = post.sceneView(size, size);
+      plate.draw(enc, camera ? camera.sceneView(size, size, plateFormat) : picture, { width: size, height: size }, layers, undefined, true, plateFormat);
+      if (camera && plate.auxTarget) {
+        const st = view.settings;
+        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light }, size, size);
+        if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
+        camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
+      }
+      post.stock(enc, 1, stockOf(view.settings, 0));
+      post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
+    } else {
+      plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
+    }
+    if (cam.noTrace) Reflect.deleteProperty(caustics, 'trace');
+    // The path the trace is handed: the derive pass's r32float target (PLAN 31s-2g), the same value as the derived layer's .w before its rounding to a half.
+    const pathTex = cam.readPath ? (plate as unknown as { layers: { path: GPUTexture }[] }).layers[0]?.path : undefined;
+    const pathRow = pathTex ? Math.ceil(pathTex.width * 4 / 256) * 256 : 0;
+    const pathBuf = pathTex ? device.createBuffer({ size: pathRow * pathTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+    if (pathTex && pathBuf) enc.copyTextureToBuffer({ texture: pathTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [pathTex.width, pathTex.height]);
+    const foamSrc = cam.readFoam ? (plate as unknown as { foam: { buf: GPUBuffer | null } }).foam.buf : null;
+    const foamBuf = foamSrc ? device.createBuffer({ size: foamSrc.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+    if (foamSrc && foamBuf) enc.copyBufferToBuffer(foamSrc, 0, foamBuf, 0, foamSrc.size);
+    // Whether this frame's light was traced to the wall (PLAN 31s-2), for `npm run caustics`.
+    lastTraced = (plate as unknown as { causticLight: GPUBuffer | null }).causticLight !== null;
     // As the app fills them: the frame's settings with the other rows at
     // nothing, no camera and no chain, so each display does its own finish.
     const owns = (cam.sources ?? []).map((kind) => {
@@ -939,15 +1158,49 @@ const api = {
       buf.unmap(); buf.destroy(); tex.destroy();
       pictures[kind] = Array.from(out);
     }
+    if (foamBuf) {
+      await foamBuf.mapAsync(GPUMapMode.READ);
+      lastFoam = Array.from(new Float32Array(foamBuf.getMappedRange()));
+      foamBuf.unmap(); foamBuf.destroy();
+    }
+    if (pathTex && pathBuf) {
+      await pathBuf.mapAsync(GPUMapMode.READ);
+      const src = new Float32Array(pathBuf.getMappedRange());
+      const n = pathTex.width, w = new Array<number>(n * pathTex.height);
+      for (let y = 0; y < pathTex.height; y++) for (let x = 0; x < n; x++) w[y * n + x] = src[y * pathRow / 4 + x];
+      pathBuf.unmap(); pathBuf.destroy();
+      lastPath = { n, w };
+    }
     // The closeup's drop surface this frame solved (PLAN §29a), for npm run ferrodrop.
     lastDrop = await plate.drop.read();
+    lastFocusScale = plate.focus.scale;
     // A kept plate lives on for the next render that asks for it (its flakes are on it); a fresh lab drops it.
     if (plate !== l.kept) plate.dispose();
+    for (const c of chained) c.dispose();
     return cam.sources ? pictures : pictures.wall;
   },
+  /** The scale the focus pass drew the last render at (1 full size, 2 or 4 a melt taken down; PLAN 51b-3). */
+  focusScale() { return lastFocusScale; },
   /** The ferrofluid drop's surface the last render solved, in l_c, or null if it solved none (PLAN §29a). */
   dropHeight() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h) } : null; },
   /** Both the solved drop height h and the packed height z = min(h + domes, gap) in l_c (PLAN 29a-11). */
+  /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
+  async plateSurface() {
+    const plate = lab!.kept as unknown as { surfaceBuf: GPUBuffer | null } | undefined;
+    // No kept plate is a check that cannot measure, never "no surface".
+    if (!plate) throw new Error('plateSurface: no kept plate (render with keepPlate: true first)');
+    const src = plate.surfaceBuf;
+    if (!src) return null;
+    const device = lab!.solver['device'] as GPUDevice;
+    const buf = device.createBuffer({ size: src.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    enc.copyBufferToBuffer(src, 0, buf, 0, src.size);
+    device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const words = Array.from(new Uint32Array(buf.getMappedRange().slice(0)));
+    buf.destroy();
+    return words;
+  },
   dropSurface() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h), z: Array.from(lastDrop.z) } : null; },
 };
 (window as unknown as { lab: typeof api }).lab = api;

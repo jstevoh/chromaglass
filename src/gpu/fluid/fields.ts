@@ -36,6 +36,52 @@ export class FluidFields extends FluidCore {
     return this.argWrite(name);
   }
 
+  /**
+   * The grid filter's three kernels in the dye's format (PLAN 18a-8c), with
+   * the old plate's builds (WebGPUFluid.oldPlateBuilds). Every opening waited
+   * for them until 18a-8c, though none had run them since 18a-8b took the
+   * filter off the thin gap, which every look opens on: three compiles of the
+   * show's wait for a stage that stayed dark. Built with the old plate's own
+   * pipelines instead, they are waited for by a look that opens with Thin Gap
+   * off and otherwise built off the frame when Thin Gap is first turned off
+   * (prepareOldPlate), the plate staying thin until they are in, so the first
+   * old step finds all three.
+   */
+  protected static gridBuilds(dye: GPUTextureFormat): [string, string][] {
+    return (['dampGridCurv', 'dampGridLimit', 'dampGrid'] as const).map((name): [string, string] => [`${name}:${dye}`, kernel(name, dye)]);
+  }
+
+  /**
+   * The grid's checkerboard out of the dye (dampGrid, and why), topped up to
+   * GRID_DAMP a step on the old plate: `top` is what is left of it after the
+   * Jacobi diffusion's 8a/(1+8a). None on a thin gap, whose faces lay no
+   * checkerboard (GRID_DAMP's note, 18a-8b).
+   *
+   * All three kernels are asked before any runs. Each reads the one before
+   * it, and `run` skips a kernel that failed to build and goes on to the
+   * next, so a dampGridCurv that never built would leave dampGrid adding the
+   * last field's scratchA into the dye, and the swap would hand the plate
+   * that. All three or none, as the slump asks. They are built wherever the
+   * old plate runs (gridBuilds); only a lab that forces `gridDamp` onto a
+   * thin gap (`npm run grating`, section 7) builds them here, on its frame.
+   * Three calls rather than a walk over a list: no closure made a step.
+   */
+  protected dampGrids(pass: GPUComputePassEncoder, top: number, bodiesOn: boolean): void {
+    const f = this.dye.write.format;
+    if (!this.pipeline('dampGridCurv', f) || !this.pipeline('dampGridLimit', f) || !this.pipeline('dampGrid', f)) return;
+    const k = this.arg4('dye grid', top);
+    this.dampGridOf(pass, this.dye, k);
+    // The oil's share has the same grid in it, from the same faces.
+    if (bodiesOn && this.oilDye) this.dampGridOf(pass, this.oilDye, k);
+  }
+
+  private dampGridOf(pass: GPUComputePassEncoder, field: PingPong, k: GPUBuffer): void {
+    this.run(pass, 'dampGridCurv', this.scratchA, [field.read, field.write], k);
+    this.run(pass, 'dampGridLimit', this.scratchB, [field.read, this.scratchA], k);
+    this.run(pass, 'dampGrid', field.write, [field.read, this.scratchA, this.scratchB], k);
+    field.swap();
+  }
+
   /** `pipeline`'s key for a kernel built under a suffix of its own (`hsRun`'s `:thin`), made once. */
   protected pipelineKey(name: string, suffix: string): string {
     let bySuffix = this.pipelineKeys.get(name);
@@ -72,6 +118,23 @@ export class FluidFields extends FluidCore {
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst, this.press]);
+      at.group = group;
+    }
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    const w = Math.ceil(this.N / 8);
+    pass.dispatchWorkgroups(w, w);
+  }
+
+  /** As runPressed, for a kernel that writes two textures (bodyAdvectSplit): the reads, both written, then the pressure. */
+  protected runPressed2(pass: GPUComputePassEncoder, name: string, dst0: GPUTexture, dst1: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void {
+    const pipe = this.pipeline(name, dst0.format);
+    if (!pipe) return;
+    let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'press'), pipe), dst0), dst1), args);
+    for (const r of reads) at = this.groupAt(at, r);
+    let group = at.group;
+    if (!group) {
+      group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst0, dst1, this.press]);
       at.group = group;
     }
     pass.setPipeline(pipe);
@@ -193,6 +256,21 @@ export class FluidFields extends FluidCore {
     return this.lies;
   }
 
+  /*
+    The Gray–Scott reaction's field in the dye's format, allocated on the first
+    pour of Turing Reagent or step of Chemistry rather than for every look at
+    startup (PLAN 46n, 50g). Full floats wherever the GPU can filter them
+    (every Mac, and SwiftShader): a half float's step just under 1 is 1/2048,
+    so feed × (1 − u) stalled short of 1 and shifted the labyrinth's stripe
+    wavelength across rungs (`npm run turing`, line 1; PLAN 26d-5).
+  */
+  protected ensureChem(): PingPong {
+    if (!this.chem) {
+      this.chem = new PingPong(this.device, this.disposer, [this.N, this.N], this.dyeFormat, 'chem');
+    }
+    return this.chem;
+  }
+
   /** The gel as it starts: B spread evenly, nothing else. */
   private fillLies(): void {
     const enc = this.device.createCommandEncoder({ label: 'liesegang fill' });
@@ -248,15 +326,17 @@ export class FluidFields extends FluidCore {
     return this.oilReach;
   }
 
-  /** The slump's per-cell rate, made once (PLAN 18m). */
-  protected ensureSlump(): GPUTexture {
-    if (!this.slumpK) {
-      this.slumpK = this.disposer.track(this.device.createTexture({
-        label: 'slump rate', size: [this.N, this.N], format: R32,
-        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
-      }));
+  /**
+   * The slump's solve (PLAN 18m-1a), made once: `x` the amount the sweeps
+   * reach, a float a cell, and `faces` each cell's east then north face rate,
+   * two floats a cell. Row-major, as the thin gap's buffers are.
+   */
+  protected ensureSlump(): { x: GPUBuffer; faces: GPUBuffer } {
+    if (!this.slumpBufs) {
+      const make = (label: string, floats: number) => this.disposer.track(this.device.createBuffer({ label, size: floats * 4, usage: GPUBufferUsage.STORAGE }));
+      this.slumpBufs = { x: make('slump amount', this.N * this.N), faces: make('slump faces', 2 * this.N * this.N) };
     }
-    return this.slumpK;
+    return this.slumpBufs;
   }
 
   protected ensureOilDye(): PingPong {
@@ -265,6 +345,12 @@ export class FluidFields extends FluidCore {
     // colour already in it.
     if (!this.oilDye) { this.oilDye = new PingPong(this.device, this.disposer, [this.N, this.N], this.dyeFormat, 'oil dye'); this.oilDyeStale = true; }
     return this.oilDye;
+  }
+
+  /** The water's share of the dye between the substeps of its carry with the oil's (PLAN 38w-33, carrySubsteps): made the first time Oil Bodies carries in one pass. */
+  protected ensureWaterShare(): PingPong {
+    if (!this.waterShare) this.waterShare = new PingPong(this.device, this.disposer, [this.N, this.N], this.dyeFormat, 'water share');
+    return this.waterShare;
   }
 
 
@@ -408,6 +494,9 @@ export class FluidFields extends FluidCore {
       // The sealed bottle's (PLAN 27f-9, wgsl/fluid/seal.ts): the same grid, a weight of its own.
       this.hsSealSrc = this.disposer.track(this.device.createBuffer({ label: 'seal source', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE }));
       this.hsSealPsi = this.disposer.track(this.device.createBuffer({ label: 'seal psi', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
+      // Turbulence's closed stir (PLAN 18a-25, wgsl/fluid/stir.ts): the same grid again.
+      this.hsStirSrc = this.disposer.track(this.device.createBuffer({ label: 'stir source', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE }));
+      this.hsStirPsi = this.disposer.track(this.device.createBuffer({ label: 'stir psi', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
       // The thin solve's own P, packed as the old solver's pressure is. The thin
       // carries read the faces since 18a-8 (hsFlow); hsGradient hands phaseAdvect's area form c·P
       // in that one (wgsl/thinGap.ts, hsGradient).
@@ -420,12 +509,18 @@ export class FluidFields extends FluidCore {
       this.hsP2 = buf('thin gap pressure before', this.N);
       this.hsGap = buf('thin gap before', this.N);
       this.hsPour = this.disposer.track(this.device.createBuffer({ label: 'thin pour', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
-      this.hsMobC = this.mg.map((lv) => buf(`thin gap rim ${lv.n}`, lv.n));
-      // Each coarse level's faces: every cell's east face, then every cell's north.
-      this.hsFaceC = this.mg.map((lv) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * lv.n * lv.n * 4), usage: GPUBufferUsage.STORAGE })));
+      /*
+        Each coarse level's rim, and its faces: every cell's east face, then
+        every cell's north. The one pass's top level holds the levels below
+        it too, as core.ts's `mg` does (wgsl/thinCoarse.ts, PLAN H2c-1).
+      */
+      const cellsOf = (l: number) => l !== this.tailLevel ? this.mg[l].n * this.mg[l].n : this.mg.slice(l).reduce((a, lv) => a + lv.n * lv.n, 0);
+      this.hsMobC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap rim ${lv.n}`, size: Math.max(16, cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST })));
+      this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * CARRY_PAIRS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
       this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * CARRY_SUBSTEPS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
@@ -481,9 +576,13 @@ export class FluidFields extends FluidCore {
   /** The print stops: the plate shows the solver's dye alone again (no reaction on the plate, or a look that does not print). */
   endPrint(): void { this.printLive = false; }
 
+  /** Submit count of writes to this solver's fields, so `WebGPUPlate.draw` packs only after a write (PLAN H2c-9). */
+  get fieldWrites(): number { return this.reads.count; }
+
   /** The fields, for the compositor (P3) to read directly. */
   get fields() {
     return {
+      writes: this.reads.count,
       dye: this.printLive && this.printDye ? this.printDye : this.dye.read,
       vel: this.vel.read,
       velForced: this.velForced,
@@ -502,7 +601,7 @@ export class FluidFields extends FluidCore {
       lies: this.liesLive && this.lies ? this.lies.read : null,
       /** All of it packed for the plate (see packView), once a step has run. */
       view: this.viewTex,
-      chem: this.chemLive ? this.chem.read : null,
+      chem: this.chemLive && this.chem ? this.chem.read : null,
       /*
         The oil's own share of the dye (Oil Bodies, bodyPartition), or null
         when the oil carries no colour of its own or the plate shows a print:
@@ -510,8 +609,9 @@ export class FluidFields extends FluidCore {
         side by side (packDyeBodies in wgsl/pack.ts, PLAN 47z-1).
       */
       oilDye: this.bodiesWanted && !this.oilDyeStale && this.oilDye && !(this.printLive && this.printDye) && this.mixLive && this.mix ? this.oilDye.read : null,
-      /** The poured species field (carries scatter in b channel); with ouzo on the plate, the same with its cloud's scatter added (PLAN 48s, `cloudView`). */
-      species: !this.speciesLive || !this.species ? null : this.solventLive && this.cloudFresh && this.cloudView ? this.cloudView : this.species.read,
+      /** The poured species field (carries scatter in b channel); with ouzo on the plate, the same with its cloud's scatter added (PLAN 48s, `cloudView`); with a chemical garden, the same with its precipitate's drag, index and scatter (PLAN 48t, `gardenView`). */
+      species: this.gardenLive && this.gardenFresh && this.gardenView ? this.gardenView
+        : !this.speciesLive || !this.species ? null : this.solventLive && this.cloudFresh && this.cloudView ? this.cloudView : this.species.read,
       /** The frame's soap film's thickness (PLAN 32d), or null when Soap Film is off. */
       soapFilm: this.soapPlate?.field ?? null,
       /** The tank's dye (PLAN 47n), or null when Tank is off: the plate draws it in its own place. */
@@ -520,6 +620,8 @@ export class FluidFields extends FluidCore {
       coverMetres: this.coverGap * GAP_METRES,
       /** The shaken dish's standing wave (PLAN 48f), or null with no shaker. */
       faraday: this.faradayPlate?.field ?? null,
+      /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */
+      surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
     };
@@ -540,6 +642,8 @@ export class FluidFields extends FluidCore {
     this.tankPlate = null;
     this.faradayPlate?.dispose();
     this.faradayPlate = null;
+    this.surfaceHeight?.dispose();
+    this.surfaceHeight = null;
     this.glowPlate?.dispose();
     this.glowPlate = null;
     this.slosh = null;

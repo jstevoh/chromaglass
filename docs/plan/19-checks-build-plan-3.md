@@ -390,8 +390,10 @@ ran. How it works and how to pause it: `docs/mac-runner.md`.
   `moving`, `render-app`), and `macports.sh` made a second shard wait. Closed unmerged as
   #570 and rebuilt on main 2026-11-07, with the nine harnesses written since converted too
   (`assistant`, `dawbridge`, `feedbackpane`, `liveshow`, `loopseam`, `openingtime`, `oscout`,
-  `rig`, `tippad`): 86 scripts on 60 ports. The open #595 (our own pull requests' Mac
-  shards on the Mac) wrote the same id; it takes 19ah-8 when it is carried onto main. Now every harness
+  `rig`, `tippad`): 86 scripts on 60 ports. ~~The open #595 (our own pull requests' Mac
+  shards on the Mac) wrote the same id; it takes 19ah-8 when it is carried onto main.~~
+  (#595 was closed 2026-11-29 as superseded by 19ak-20, #916: pull requests run no Mac
+  checks, so it will not be carried.) Now every harness
   asks `scripts/ports.mjs` for its port, which adds `HARNESS_PORT_SHIFT` (a block of
   10000; unset everywhere but a runner's `.env`, so GitHub's machines and sessions keep
   their ports); `macrunner-setup.sh --runners 2` adds `owner-mac-2` in
@@ -532,8 +534,17 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   one bundle imports (`scripts/lab-entry.ts` imports most of `src/gpu` and `src/lib`),
   the workflows, and scripts no check traces. (a) **Shipped:** a whole run re-run skips
   the shards an earlier attempt passed, and the steward skill re-runs failed jobs only
-  (docs/plan-shipped.md, 19ak). (b) **Open:** the lab bundles per check, so a change to
-  the magnet's library runs the magnet's lab checks and not the soap film's. (c)
+  (docs/plan-shipped.md, 19ak). (b) **Open, re-aimed 2026-11-29** (from PR #672, closed in
+  the sweep of unmerged PRs; start from branch `claude/project-thread-1hcyob`): first
+  written as the lab bundled per check, so a change to the magnet's library runs the
+  magnet's lab checks and not the soap film's, to save Mac time on pull requests. Since
+  19ak-20 a pull request runs no lab checks, so that saving is gone; the use that remains
+  is `npm run quick`. #672 makes each lab check read only the parts of the lab page it
+  calls (`scripts/labparts.mjs`'s `codeOf`, and `viewOf` in `checks.mjs`), so a change to
+  the plate's shader or to one hand's library runs only the lab checks that use it, not
+  all 68 on SwiftShader. Its trace also found what it called 19ak-5, an id main already
+  gives the shipped re-run fix: paths named in comments make every check reach
+  `chromium.mjs`'s neighbours. That is 19ak-4's over-read, and is written there. (c)
   **Shipped:** the Mac shards wait for `tsc --noEmit`. (d) **Measured and left:**
   building the app once on ubuntu for all five shards. `dist/` is 116 MB (the films in
   public/) against a 15 s build, so the upload and five downloads would cost more than
@@ -543,7 +554,10 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   scripts name `scripts/startup.mjs` in a comment), so all 96 read as serving the app and
   none of the 68 lab checks runs under `PW_WEBGPU=1` as its header says it should.
   `checkReads` now gives `site` from esbuild's import graph; quick should use it for
-  `here`, once a session has timed the lab checks on software WebGPU.
+  `here`, once a session has timed the lab checks on software WebGPU. #672's trace (19ak-3
+  (b)) found the same over-read from the other side: paths named in comments make every
+  check reach `chromium.mjs`'s neighbours, so one fix to how the trace reads comments
+  serves both.
 - **19ak-8. Open: the three quarantines renewed 2026-11-15, to 2026-12-06.** The first
   three quarantines (19aa-7, 19aj-1, 19aj-2) ended on 2026-11-15 with none of the three
   fixes shipped. That morning about half the open PRs (a count of PRs, not of runs) went
@@ -642,12 +656,20 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   the entries out.- **19ak-24. Open, found on main's deploy 967 (f3414ffd, 2026-11-26), after the day's
   fifteen-PR merge sweep: 27 lines red, 21 of them green at deploy 931 (d8949fe).** Sorted
   by the PR that broke each and briefed to Antigravity in six PRs (labelled `fixes-main`):
-  - 19ak-24a, the opening and the step's counts: `openingtime` 74 pipelines against 52,
-    `startup` 3 built on a frame, `framereads --owed=h2c9`, and `encode`'s 46g and H2c-5
-    lines (one carry a step missing; bisected to 46a, #862, be69025).
+  - 19ak-24a (partial — `startup` 0 built on a frame across 33 looks, `framereads` 18/18 with H2c-9 shipped and `h2c9` out of `--owed`, `encode` grain carry restored to 19/19; `openingtime --bar` still 74 asked / ledger 72 against `OPENING_MOST = 52`, left for the owner because Classic became Lava Pop under 38w-1 / 27f-9m and executes all 72 in its opening steps): the opening and the step's counts after 46a (#862, be69025).
   - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913).
   - 19ak-24c, `tools` (Press on the old plate "and keeps it", 225 → 173), `drawwall --app`,
-    `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955).
+    `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955). **Open, with a fix in
+    flight:** PR #1027 (closed 2026-11-29 in the sweep of unmerged PRs, work in progress;
+    start from branch `antigravity/19ak-24c-hands`) found two causes. MacCormack's
+    conserving clamp loses 30% of the dye on a squeeze-film release on the old plate; and
+    `div(velForced)` reads forcesB's `depthDrag` as compressibility, a 2.7x blowup. Its fix
+    passes `depthDrag` in `A.a.z` and the squeeze texture to `macCormack` (`carry.ts`).
+    Before carrying it, re-measure `tools`, `drawwall --app`, `wall` and `oillift` on
+    main, since #1097 and #1063 changed the tools and the Press after #1027 branched. Its
+    control change (`wall.mjs`'s comet control made a bass-drop, `drawwall`'s
+    `oilTension: 0`) goes to the check-skeptic review before it lands, since a changed
+    control may be a loosened check.
   - 19ak-24d, `rimhold`, `dropcolour`, `airlens`, `spikes`, `thick`, `airblow` (**part shipped**:
     `thick` `bodyAdvectPairSub` MC limiter matching `#948` `9/9`, and `rimhold` check 7
     unpoured trough capillary leak in `mixForce` past `OPEN_RIM` fixed `0.20 → 0.26`;
@@ -661,8 +683,8 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     - `live -- --codec aac` (3/3 green alone, 45/45) and `liveshow -- --stack` (3/3 green alone, 28/28): load/phase on deploy 967 (`liveshowstack.mjs:258` compares col 0/15 vs col 2/13, which hits the white bar on row 6 when the last decoded frame lands there).
     - `qa` ("no section is more than three screens deep — deepest is 3.1 screens"): bisected to `#889` (`3bb0899b`, `38u-11` adding `glassSlide` cord to `Crowd Plate`, growing `Patches` from `2205/758 = 2.91` to `2327/758 = 3.07`); fixed in `PatchesSection.tsx` (2×2 LFOs and 2×1 Envelopes in the sheet). Full `npm run qa` remains blocked at `origin/main` on `49c-2` (`#963` unhooking `overlayUp` at `<1024px`).
     - `videolamp` (0/3 alone, 9/11): bisected to `#755` (`6d11ce66`, `18e-2`, `19.57/3.57/3.91, flat 0.00` → `17.36/5.05/4.58, flat 8.68`); open for Claude Code (`scripts/videolamp.mjs` measures screen `(0.72, 0.5)` r=`0.12` where `uvToFluid` maps fluid `(0.72, 0.5)` r=`0.12` to screen `(0.83, 0.5)` r=`0.18` — `0.00` middle/far at true coords — and its `rim > 3 * flatRim` control predates `18e-2`'s real `|∇OPL|` pupil loss, which darkens the flat rim by `30.19` vs `58.27` on stripes).
-  - 19ak-24f, Lava Lamp: `lavacycle`'s control (no cool glass, the wax still falls) and
-    `lavaround` (after 27f-9q, #866, met 38w-31, #954).
+  - ~~19ak-24f, Lava Lamp: `lavacycle`'s control (no cool glass, the wax still falls) and
+    `lavaround` (after 27f-9q, #866, met 38w-31, #954)~~ **shipped in 19ak-25** (below).
   - ~~19ak-24g, `filmlook`'s two camera lines~~ **shipped**: 38h-6 (#750) rightly took the
     camera's rainbow away at every Film Physics, and the lines still measured Film Physics 1
     against it (0.3 against 0.3); re-read on the film's own footprint (9/9).
@@ -678,3 +700,80 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     ring (0.8 to 1.1 of the nominal radius) sits inside the drawn drop's 0.8, where the
     gain is larger, or the drop draws a few levels of light. Measure the drawn radius in
     `beadTex` against CAM_BEADS first. Never a looser bar.
+- **19ak-25. Main's three reds at deploy 1053 (58395d1, 2026-11-27), fixed in one PR.**
+  - ~~`lampzero`: Classical Vibe 0% different from itself at Lamp Ground 0~~ **shipped**: the
+    owner's look (34b-7, #1010) is a Photograph, and plateUniforms.ts sends the shader a Lamp
+    Ground of 0 for every Photograph, so its saved 1 never drew. Set to 0, what it drew.
+  - ~~`qa` (a show night) stopped at its sixth line~~ **shipped**: since 49b (#962) there is no
+    floating overlay at any width, and the suite's 900 px steps waited 60 s for the overlay's
+    Band button (5 checks run on every deploy since 11-26). They take the desk's ways now
+    (scripts/qaDesk.mjs: the Settings sheet's Sound section, the Looks grid, the File menu,
+    the cue list and Go; the palette for MIDI, Songs, the Guide; F to freeze for the drag),
+    and the Settings sheet is shut before the plate is measured. The whole suite runs again
+    (128/144 on software WebGPU, the 16 others frame reads only a GPU makes). Found once it
+    ran: the cue chips' remove and add buttons were 16 px (34b-6), now 24.
+  - ~~`lavaround`: two leak meters and roundness 0.552~~ **shipped**: it never handed the solver
+    the look's Oil Thickness (38w-31, #954, gave the other two lava checks theirs), so it ran a
+    wax 5.5 times thicker than the lamp's. Handed over: 5/5 on the Mac (lip 11.5%, guard 16.1%,
+    0.780 against 0.567), found by Antigravity's PR #984.
+  - ~~`lavacycle`'s control (no cool glass) fell 0.86 to 0.81~~ **shipped**: Lava Lamp's Oil Weight
+    0.6 to 0.5 (presets.ts says why; the cause and the value are #984's). 7/7 on the Mac.
+  - 19ak-25b, open: the lava control's window is narrow: Oil Weight 0.45 fails it (0.88 to
+    0.82), 0.5 passes by 0.02, 0.6 fails at the bar (0.86 to 0.81). Find why the control is not monotonic in the wax's weight with no
+    cool glass (the tight ball's heat given to the water above it, 27f-9q's Oil Tension 4)
+    before the next change to the wax's weight or tension. Never a looser bar.
+  - 19ak-25c, open (Claude Code): `lampzero` dies in a cloud session ("Execution context was
+    destroyed" in its first lab, three runs in a row on this branch, whose only change it reads is one look's Lamp Ground); it runs on the Linux runner and the
+    Mac. Find what navigates the lab page there.
+- **19ak-26. Main's slow checks red on every deploy of 2026-11-28 (runs 1080 to 1119).** None
+  came from that day's merges: the cloud shards' lines were red on every deploy from run 1080
+  (the first read), the Mac's since 1084. Fixed in one PR, each the check reading a name or a
+  place the app had moved, or the app losing a control:
+  - ~~`assistant`: the relay's room keys 75 against the page's 86~~ **shipped**: 51c's projector
+    keys (Lamp, Focus, Shutter A/B, Cross, Deck, Rack), `filmRing` and `keepFull` were in
+    RIG_KEYS but never in server/assistant-room-keys.json, so the assistant could move the
+    projectors outside Full mode. Rewritten from the page's lists.
+  - ~~`inktitle`: no phone file binds inkTitle beside the word Title~~ **shipped**: 49d (#1006)
+    named the switch "Song titles" on the desk and the phone; the read now takes the desk
+    Toggle's own name and asks the phone for it.
+  - ~~`tiers` 8: tiles=7~~ **shipped**: Song ID's tile went with Song ID (#999); the read names
+    the seven tiles in order instead of counting eight.
+  - ~~`liveshow`: the free note's words~~ **shipped**: 49j (#973) gave the panel the one lock card
+    ("Unlocked by ChromaGlass Home or Pro"); the read asked for the old "Home and Pro".
+  - ~~`remotemix`: Lamp, Focus, Focus Dissolve, Level 44 px tall~~ **shipped**: 49h (#971) set a
+    touch fader's name button to 44 px; back to 48 (the touch rule), icon kept.
+  - ~~`tippad`: a thumb drag on the phone tipped nothing~~ **shipped**: the pad sat below the
+    844 px phone's fold (middle at y 869) and the touches landed on nothing. Scrolled to, as a
+    thumb would, and the line now says the pad is on screen.
+  - ~~`followview`: page.click timed out~~ **shipped**: the track panel's only opener was the old
+    overlay's music button, deleted in 49c-2 (#1040), so nothing in the app opened the panel
+    (the tag by hand, the listens, the takes). ⌘K has "The track" now; the check opens it so.
+  - ~~19ak-26a `layout` at 1024: -14 px with a seventh dot~~ **shipped**: the crash report
+    button came back into the header's cluster (49c-5, #989: 32 px and a 6 px gap), which left
+    a cloud session's 1024 at level 1 with 0 px to spare and put CI's Linux runner (wider
+    words) at level 2 before the check added anything, 62 px clear. The check's span (the room
+    left plus 8) is not a dot: folded, a seventh dot goes into the Status button and the header
+    does not grow, so a span there ran 14 px under the switch measuring nothing the header
+    does. The span now goes in only from a level that can fold, and every 1024 header, folded
+    either way, then takes a real dot, a take's Rec dot (R), and must stay folded and clear.
+    The layout itself is right (folded at 1024 is the design: 8h). Shown in the cloud with a
+    45 px stand-in for the runner's wider words: the old check -23 px and red, the new 20 px
+    and green; unchanged without it (86/86).
+  - ~~19ak-26b lab9~~ **shipped**: `moiré sheets` died loading its modules: src/lib/stageClocks.ts
+    and three it reaches (projectorBank, focusDissolve, projectorFocus) imported without the
+    `.ts` node needs (51c-2/48s-7 era), so the run exited 1 before its first line (now 15/15).
+    `lean display`: Mushy Mushy and Soapy Mess, two of the owner's saved looks shipped in 34b-7
+    (#1010), carry Glitter 0.87, the first looks to open with the lens pass (gpu/glint.ts), and
+    the display under that pass was only ever built whole, so they drew whole. It is now chosen
+    as the focus pass's is (`sceneDisplayFor` in gpu/plate.ts: lean where the canvas's lean mask
+    covers the draw), built lean behind the show for a look that opens with the lens up
+    (`Opening.lens`), and named in `lastDisplay` (the lens draw used to leave the name of the
+    draw before it). The lens pass itself stays behind the show. 2 of 3 -> 3 of 3 on those looks.
+  - 19ak-26c, open: a harness that imports app source by path in node (`moire.mjs` imports
+    lib/stageClocks.ts) dies at load when one module on that path imports another without
+    `.ts`, and only on main's deploy when the harness is a lab or Mac one. A logic-shard sweep
+    that loads every `src/` module a harness imports by path, so a PR's CI names the import.
+  - Still open and owned elsewhere: `looksgrid --owed=preview` (19ak-24b's four stills flat at
+    32 px), `openingtime` 82 pipelines against 52 (19ak-24a), the Mac's `benday`, `wall`,
+    `canvasloop`, `lavaround` (19ak-25b), `songrender` same seed 232 of 240 frames differ,
+    the fifth shard's oil/rim/foam/kick lines (red since 1084), `nolight` 13 (31s-2h).

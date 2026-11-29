@@ -30,12 +30,16 @@ import { DISH_REST_GAP } from '../lib/turntable';
 import { BeadMask } from './beadMask';
 import type { BeadField } from '../lib/beads';
 import { BEAD_FLOATS } from '../lib/beadPack';
-import { soapFilmLut } from '../lib/soapFilm';
+import { SOAP_LUT_MAX_NM, SOAP_LUT_STEP_NM, soapFilmLut } from '../lib/soapFilm';
 import { GLINT_SCENE_FORMAT, PlateGlint } from './glint';
 import { FOCUS_SCENE_FORMAT, FOCUS_SHARE_FORMAT, PlateFocus } from './focus';
-import { drawTank } from './tankDraw';
+import { drawTank, prepareTankDraw } from './tankDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
+import { PlateCaustics, causticDz } from './caustic';
+import { PlateSurface } from './surface';
+import { type FoamHold, holdFoamSurface } from './foamSurface';
+import { FOAM_BORDER_MAX } from './wgsl/foamSurface';
 
 /** What a layer needs on the way from the solver to the screen. */
 interface LayerTargets {
@@ -43,6 +47,8 @@ interface LayerTargets {
   dye: GPUTexture;
   vel: GPUTexture;
   derived: GPUTexture;
+  /** The derived path (.w) again in r32float, for the caustic trace alone (PLAN 31s-2g). */
+  path: GPUTexture;
 }
 
 /** A picture the plate is given each frame: the mark, the film, the beads. */
@@ -80,11 +86,13 @@ export function pictureSize(image: CanvasImageSource): [number, number] {
   liquids' species (PLAN 18d-9). layoutFromWgsl takes every f32 texture a
   fragment shader names to be sampled, and the species is rgba32float, which
   is not filterable without a feature the plate does not ask for: the derive
-  pass reads it with textureLoad, and the layout has to say so.
+  pass reads it with textureLoad, and the layout has to say so. Binding 6,
+  the surface's height (r32float, PLAN 31s-1, read for the traced path's
+  oil, 31s-2), the same.
 */
 function deriveLayout(device: GPUDevice): GPUBindGroupLayout {
   const entries = layoutEntries(DERIVE_WGSL, GPUShaderStage.FRAGMENT)
-    .map((e) => (e.binding === 4 ? { ...e, texture: { sampleType: 'unfilterable-float' as GPUTextureSampleType } } : e));
+    .map((e) => (e.binding === 4 || e.binding === 6 ? { ...e, texture: { sampleType: 'unfilterable-float' as GPUTextureSampleType } } : e));
   return device.createBindGroupLayout({ label: 'derive', entries });
 }
 
@@ -103,7 +111,8 @@ function deriveRecipe(device: GPUDevice): RenderRecipe {
       at 0.72,0.76 for dye at 0.72,0.24.
     */
     vertex: { module: module(DERIVE_WGSL), entryPoint: 'vs', constants: { FLIP_Y: -1 } },
-    fragment: { module: module(DERIVE_WGSL), entryPoint: 'fs', targets: [{ format: 'rgba16float' as GPUTextureFormat }] },
+    // The derived layer, and the trace's path at full precision beside it (PLAN 31s-2g, DeriveOut in wgsl/caustic.ts).
+    fragment: { module: module(DERIVE_WGSL), entryPoint: 'fs', targets: [{ format: 'rgba16float' as GPUTextureFormat }, { format: 'r32float' as GPUTextureFormat }] },
     primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
   });
 }
@@ -115,11 +124,14 @@ function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false, 
 /*
   The display, whole or lean (`displayLean.ts`): a lean one is the display's
   text with the tests its look cannot reach written `false`, its own module.
-  Only into the canvas: the flipped displays (the camera's, the film stock's,
-  the lens pass's scene) are built behind the show, whole, as before.
+  Into the canvas, under the focus pass and under the lens pass; the other
+  flipped displays (the camera's, the film stock's) are built behind the
+  show, whole, as before.
 */
 /** The display under the focus pass: half floats, flipped, the aux, and B's share; lean or whole. */
 const focusName = (mask = WHOLE_DISPLAY) => displayName(FOCUS_SCENE_FORMAT, true, true, mask, true);
+/** The display under the lens pass (glitter, the side lamp): its half-float picture, flipped, the aux; lean or whole (PLAN 19ak-26b). */
+const lensSceneName = (mask = WHOLE_DISPLAY) => displayName(GLINT_SCENE_FORMAT, true, true, mask);
 
 function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false): RenderRecipe {
   return (module) => {
@@ -189,6 +201,8 @@ export class WebGPUPlate {
   readonly focus: PlateFocus;
 
   private layers: LayerTargets[] = [];
+  /** Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9). */
+  private packedState: ({ writes: number; bodies: boolean; drop: boolean } | null)[] = [];
   private sources = new Map<string, Source>();
   private aux: GPUTexture | null = null;
   private auxSize = [0, 0];
@@ -215,6 +229,7 @@ export class WebGPUPlate {
    * samples WebGPU's sixteen.
    */
   private readonly blankStore: GPUBuffer;
+  private readonly blankSoapLut: GPUBuffer;
   private soapLut: GPUBuffer | null = null;
   private readonly blankList: GPUBuffer;
   /** No bead list: args with S 0 (the plate reads the beads' picture), and one empty bead to bind. */
@@ -222,6 +237,19 @@ export class WebGPUPlate {
   private readonly blankBeads: GPUBuffer;
   /** The same, for the species field (rgba32float). */
   private readonly blankSpecies: GPUTexture;
+  private oilBuf: GPUBuffer | null = null;
+  private oilBufBytes = 0;
+  private oilKey = '';
+  private readonly oilPackArgs: [GPUBuffer, GPUBuffer];
+  /** The lamp's light traced through the liquid to the wall (PLAN 31s-2), or null when this frame traced none. */
+  private readonly caustics: PlateCaustics;
+  private causticLight: GPUBuffer | null = null;
+  // Each layer's surface under Light = Physical (PLAN 52-4, surface.ts), null under Classic.
+  private readonly surface: PlateSurface;
+  private surfaceBuf: GPUBuffer | null = null;
+  /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
+  surfaceHeld = false;
+  private readonly foam: FoamHold = { fs: null, buf: null };
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -254,17 +282,27 @@ export class WebGPUPlate {
           cache.renderPrep(displayName(format, false), displayRecipe(device, format, false), true),
         ]),
       cache.computePrep('packVel', PACK_KERNELS.packVel),
+      cache.computePrep('packOil', PACK_KERNELS.packOil, !open.oilBodies),
       cache.computePrep('packDyeBodies', PACK_KERNELS.packDyeBodies, true),
+      ...PlateCaustics.prepare(cache, device),
+      ...PlateSurface.prepare(cache),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
-      // The lens pass (glitter, the side lamp; PLAN 47e): behind the show, as no look opens with it.
+      // The lens pass (glitter, the side lamp; PLAN 47e): behind the show,
+      // even for the looks that open with it (Mushy Mushy, Soapy Mess): their
+      // glitter arrives a few seconds in rather than the opening waiting for it.
       ...PlateGlint.prepare(cache, device, format, picture),
       // And the display it draws under, flipped into its half-float picture (unless that is `format`, built below).
       // The lens pass reads the aux, so this one keeps its second target (H2c-6).
       ...(format === GLINT_SCENE_FORMAT ? []
-        : [cache.renderPrep(displayName(GLINT_SCENE_FORMAT, true, true), displayRecipe(device, GLINT_SCENE_FORMAT, true, true), true)]),
+        : [cache.renderPrep(lensSceneName(), displayRecipe(device, GLINT_SCENE_FORMAT, true, true), true)]),
+      // Lean too, for a look that opens with the lens up, first behind the
+      // show: a third of the whole one's compile, so its glitter comes sooner.
+      ...(direct && open.lens && open.display !== WHOLE_DISPLAY
+        ? [cache.renderPrep(lensSceneName(open.display), displayRecipe(device, GLINT_SCENE_FORMAT, true, true, open.display), true)] : []),
       // Each projector's focus (PLAN 51b) and its displays, whole and lean: behind the show.
       ...PlateFocus.prepare(cache, device, format, picture),
+      ...prepareTankDraw(cache, device, format, picture),
       cache.renderPrep(focusName(), displayRecipe(device, FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true), true),
       ...(direct && open.display !== WHOLE_DISPLAY
         ? [cache.renderPrep(focusName(open.display), displayRecipe(device, FOCUS_SCENE_FORMAT, true, true, open.display, true), true)] : []),
@@ -285,6 +323,7 @@ export class WebGPUPlate {
     this.beads = new BeadMask(device, this.pipelines, this.disposer);
     this.glint = new PlateGlint(device, this.pipelines, this.disposer);
     this.focus = new PlateFocus(device, this.pipelines, this.disposer);
+    this.caustics = new PlateCaustics(device, this.pipelines, this.disposer);
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge',
@@ -297,6 +336,11 @@ export class WebGPUPlate {
       label: 'pack args', size: PACK_ARGS,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     }));
+    const mkOilArgs = (i: number) => this.disposer.track(device.createBuffer({
+      label: `pack oil args ${i}`, size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    }));
+    this.oilPackArgs = [mkOilArgs(0), mkOilArgs(1)];
     this.blank = this.disposer.track(device.createTexture({
       label: 'blank', size: [1, 1], format: 'rgba8unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
@@ -312,11 +356,19 @@ export class WebGPUPlate {
     }));
     device.queue.writeTexture({ texture: this.blankU }, new Uint32Array(4), { bytesPerRow: 16 }, [1, 1]);
     this.blankStore = this.disposer.track(device.createBuffer({ label: 'plate blank store', size: 16, usage: GPUBufferUsage.STORAGE }));
+    this.blankSoapLut = this.disposer.track(device.createBuffer({
+      label: 'blank soap lut',
+      size: (Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1) * 16,
+      usage: GPUBufferUsage.UNIFORM,
+    }));
     this.blankSpecies = this.disposer.track(device.createTexture({
       label: 'blank species', size: [1, 1], format: 'rgba32float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     }));
     device.queue.writeTexture({ texture: this.blankSpecies }, new Float32Array(4), { bytesPerRow: 16 }, [1, 1]);
+    this.surface = new PlateSurface(device, this.pipelines, this.disposer, {
+      derived: this.blank, view: this.blankU, height: this.blankSpecies, air: this.blank, eta: this.blankStore, soap: this.blankStore,
+    });
   }
 
   // ── What the frame is drawn from ──────────────────────────────────
@@ -325,12 +377,14 @@ export class WebGPUPlate {
   private ensureLayers(count: number, size: number): void {
     while (this.layers.length > count) {
       const l = this.layers.pop()!;
-      for (const t of [l.dye, l.vel, l.derived]) this.disposer.release(t);
+      for (const t of [l.dye, l.vel, l.derived, l.path]) this.disposer.release(t);
+      this.packedState.pop();
     }
     for (let i = 0; i < count; i++) {
       const have = this.layers[i];
       if (have && have.size === size) continue;
-      if (have) for (const t of [have.dye, have.vel, have.derived]) this.disposer.release(t);
+      if (have) for (const t of [have.dye, have.vel, have.derived, have.path]) this.disposer.release(t);
+      this.packedState[i] = null;
       const tex = (label: string, format: GPUTextureFormat, usage: number) => this.disposer.track(this.device.createTexture({
         label: `${label} ${i}`, size: [size, size], format, usage,
       }));
@@ -340,6 +394,8 @@ export class WebGPUPlate {
         vel: tex('packed velocity', PACKED_VEL_FORMAT, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
         // COPY_SRC so npm run derive can read where the slopes were found.
         derived: tex('derived', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
+        // COPY_SRC so npm run caustics can read the path the trace was handed.
+        path: tex('traced path', 'r32float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
       };
     }
   }
@@ -423,7 +479,7 @@ export class WebGPUPlate {
     encoder: GPUCommandEncoder,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     /** True when this frame goes into a texture another pass will sample. */
     toTexture = false,
@@ -440,21 +496,31 @@ export class WebGPUPlate {
     this.ensureLayers(fields.length, grid);
     this.drawBeads(encoder);
     /*
-      The lens pass (gpu/glint.ts), when Glitter or Side Light is up and its
+      The lens pass (gpu/glint.ts), when Glitter, Side Light or Satellites is up and its
       pipelines and the flipped display's are there: the display draws into
       its picture unfinished, and it lays the finish (lensFinish, set by
       fillPlateUniforms to the display's). Otherwise no byte differs.
     */
     const wanted = PlateGlint.wanted(this.pack);
-    const lensOn = wanted
-      && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001)
-      && !!this.pipelines.renderPipeline(displayName(GLINT_SCENE_FORMAT, true, true), displayRecipe(this.device, GLINT_SCENE_FORMAT, true, true));
+    /*
+      The satellites alone under a soft projector (PLAN 47b-8 with 47b-11):
+      the focus pass draws the frame and lays them (glint satellitesInto), so
+      a look with a back foam keeps its blur; with Glitter or Side Light up
+      too, the lens pass takes the frame as it always has.
+    */
+    const satsOnly = wanted && PlateFocus.wanted(this.pack) && !PlateGlint.wanted(this.pack, false);
+    const lensPipe = wanted && !satsOnly
+      && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001, this.pack.get('satellites')[0] > 0.001)
+      ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false) : null;
+    const lensOn = !!lensPipe;
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
     if (!wanted && this.glint.holding) this.glint.release();
     // Each projector's focus (gpu/focus.ts, PLAN 51b), which lays the finish.
-    const two = this.pack.get('projA')[3] > 0.5;
+    // B's own light: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts).
+    const two = this.pack.get('projA')[3] > 0.5 || this.pack.get('backRing')[0] > 0.5;
     const soft = PlateFocus.wanted(this.pack);
-    const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two) ? this.focusDisplayFor(this.pack.bytes) : null;
+    const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two)
+      ? this.sceneDisplayFor(this.pack.bytes, focusName, FOCUS_SCENE_FORMAT, true) : null;
     const focusOn = !!focusPipe;
     // Off: its pictures go (130 MB at 2560 by 1600 with two).
     if (!focusOn && this.focus.holding) this.focus.release();
@@ -470,8 +536,6 @@ export class WebGPUPlate {
     }
 
     // ── Pack ────────────────────────────────────────────────────────
-    const packPass = encoder.beginComputePass({ label: 'pack' });
-    const groups = Math.ceil(grid / 8);
     /*
       The ferrofluid drop's surface (PLAN §29a), on the lead plate only (the
       display draws the ferrofluid from its view alone), and only while the
@@ -481,58 +545,144 @@ export class WebGPUPlate {
     const leadView = fields[0].view;
     const dropWanted = !!leadView && leadView.width === grid
       && FerroDrop.wanted(this.pack.get('macroOn')[0], this.pack.get('macroRelief')[0], this.pack.get('phaseAmount')[0]);
-    const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.get('macroRelief')[0], this.pack.get('magnets'), fields[0].coverMetres) : null;
     if (!dropWanted) this.drop.cool();
+    const bodiesOf = fields.map((f) => {
+      const { oilDye, mix } = f;
+      return !!oilDye && !!mix && oilDye.width === f.dye.width && mix.width === f.dye.width;
+    });
+    const oilOffs = [0, 0], oilNs = [0, 0];
+    let oilWords = 4;
     for (let i = 0; i < fields.length; i++) {
-      const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
-      if (pipeVel) {
-        packPass.setPipeline(pipeVel);
-        packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies]));
-        packPass.dispatchWorkgroups(groups, groups);
-      }
-      /*
-        Where the oil carries its own colour (Oil Bodies), a cell part oil
-        and part water lets through the two liquids' light side by side, not
-        one through the other (packDyeBodies, PLAN 47z-1). The oil's share
-        and the mix are on the dye's grid (bodyPartition reads all three).
-      */
-      const { oilDye, mix } = fields[i];
-      const bodies = !!oilDye && !!mix && oilDye.width === fields[i].dye.width && mix.width === fields[i].dye.width;
-      if (bodies) {
-        const pipeDye = this.pipelines.computePipeline('packDyeBodies', PACK_KERNELS.packDyeBodies);
-        if (pipeDye) {
-          packPass.setPipeline(pipeDye);
-          packPass.setBindGroup(0, groupOf(this.device, pipeDye, [this.packArgs, fields[i].dye, oilDye!, mix!, this.layers[i].dye]));
-          packPass.dispatchWorkgroups(groups, groups);
+      if (!bodiesOf[i]) continue;
+      oilOffs[i] = oilWords;
+      oilNs[i] = fields[i].dye.width;
+      oilWords += 2 * oilNs[i] * oilNs[i];
+    }
+    const oilKey = bodiesOf.some(Boolean) ? `${oilOffs[0]}:${oilNs[0]}:${oilOffs[1]}:${oilNs[1]}` : '';
+    const oilBytes = oilWords * 4;
+    if (oilKey && (!this.oilBuf || this.oilBufBytes < oilBytes)) {
+      if (this.oilBuf) this.disposer.release(this.oilBuf);
+      this.oilBuf = this.disposer.track(this.device.createBuffer({
+        label: 'oil dye pack', size: Math.max(16, oilBytes),
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      }));
+      this.oilBufBytes = Math.max(16, oilBytes);
+      this.oilKey = '';
+    }
+    const oilLayoutDirty = !!oilKey && oilKey !== this.oilKey;
+    if (oilLayoutDirty) {
+      this.device.queue.writeBuffer(this.oilBuf!, 0, new Uint32Array([oilOffs[0], oilNs[0], oilOffs[1], oilNs[1]]));
+      this.oilKey = oilKey;
+    }
+    const packLayer = fields.map((f, i) => {
+      const prev = this.packedState[i];
+      if (f.writes === undefined || !prev) return true;
+      if (prev.writes !== f.writes || (bodiesOf[i] && oilLayoutDirty)) return true;
+      return i === 0 && (dropWanted || prev.drop);
+    });
+    if (dropWanted || packLayer.some(Boolean)) {
+      for (let i = 0; i < fields.length; i++) {
+        if (packLayer[i] && bodiesOf[i]) {
+          this.device.queue.writeBuffer(this.oilPackArgs[i], 0, new Uint32Array([oilNs[i], oilOffs[i], 0, 0]));
         }
       }
-    }
-    if (height) {
-      const pipe = this.pipelines.computePipeline('packVelDrop', DROP_KERNELS.packVelDrop);
-      if (pipe) {
-        packPass.setPipeline(pipe);
-        packPass.setBindGroup(0, groupOf(this.device, pipe, [this.packArgs, fields[0].velForced, height, leadView!, this.layers[0].vel]));
-        packPass.dispatchWorkgroups(groups, groups);
-        this.drop.notePackedVel(this.layers[0].vel);
+      const packPass = encoder.beginComputePass({ label: 'pack' });
+      const groups = Math.ceil(grid / 8);
+      const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.get('macroRelief')[0], this.pack.get('magnets'), fields[0].coverMetres) : null;
+      for (let i = 0; i < fields.length; i++) {
+        if (!packLayer[i]) continue;
+        const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
+        if (pipeVel) {
+          packPass.setPipeline(pipeVel);
+          packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies]));
+          packPass.dispatchWorkgroups(groups, groups);
+        }
+        /*
+          Where Oil Bodies keeps oil and water separate, packOil stores each
+          cell's oil dye and oil share for display to decode side-by-side at
+          the pixel's own gap (PLAN 47z-1b). Whole dye remains in layers[i].dye.
+        */
+        const bodies = bodiesOf[i];
+        let pipeOil: GPUComputePipeline | null = null;
+        if (bodies && this.oilBuf) {
+          pipeOil = this.pipelines.computePipeline('packOil', PACK_KERNELS.packOil);
+          if (pipeOil) {
+            packPass.setPipeline(pipeOil);
+            packPass.setBindGroup(0, groupOf(this.device, pipeOil, [this.oilPackArgs[i], fields[i].dye, fields[i].oilDye!, fields[i].mix!, this.oilBuf]));
+            packPass.dispatchWorkgroups(groups, groups);
+          }
+        }
+        const writes = fields[i].writes;
+        this.packedState[i] = writes !== undefined && pipeVel && (!bodies || pipeOil)
+          ? { writes, bodies, drop: i === 0 && !!height }
+          : null;
       }
+      if (height) {
+        const pipe = this.pipelines.computePipeline('packVelDrop', DROP_KERNELS.packVelDrop);
+        if (pipe) {
+          packPass.setPipeline(pipe);
+          packPass.setBindGroup(0, groupOf(this.device, pipe, [this.packArgs, fields[0].velForced, height, leadView!, this.layers[0].vel]));
+          packPass.dispatchWorkgroups(groups, groups);
+          this.drop.notePackedVel(this.layers[0].vel);
+        }
+      }
+      packPass.end();
     }
-    packPass.end();
-
     // ── Derive ──────────────────────────────────────────────────────
     const derive = this.pipelines.renderPipeline('derive', deriveRecipe(this.device));
     if (derive) {
       for (let i = 0; i < fields.length; i++) {
         const pass = encoder.beginRenderPass({
           label: `derive ${i}`,
-          colorAttachments: [{ view: viewOf(this.layers[i].derived), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+          colorAttachments: [
+            { view: viewOf(this.layers[i].derived), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } },
+            { view: viewOf(this.layers[i].path), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } },
+          ],
         });
         pass.setPipeline(derive);
         const viewTex = fields[i]?.view ?? this.blankU;
-        pass.setBindGroup(0, groupOf(this.device, derive, [this.uniformBuffer, this.sampler, this.layers[i].dye, viewTex, fields[i]?.species ?? this.blankSpecies, fields[i]?.air ?? this.blank]));
+        // The surface's height (31s-1) gives the traced path its oil (caustic.ts SURFACE_PATH_WGSL); 1x1 with none.
+        pass.setBindGroup(0, groupOf(this.device, derive, [this.uniformBuffer, this.sampler, this.layers[i].dye, viewTex, fields[i]?.species ?? this.blankSpecies, fields[i]?.air ?? this.blank, fields[i]?.surfaceHeight ?? this.blankSpecies]));
         pass.draw(6);
         pass.end();
       }
     }
+    // ── Surface ─────────────────────────────────────────────────────
+    // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
+    // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
+    this.surfaceBuf = null;
+    const surfaced = derive && !this.surfaceHeld && this.pack.get('lightModel')[0] > 0.001 && this.pack.get('photo')[0] <= 0.5 && this.pack.get('macroOn')[0] <= 0.001;
+    if (!surfaced) this.surface.drop();
+    else {
+      const n = Math.min(2, fields.length);
+      for (let i = 0; i < n; i++) {
+        const s = this.surface.sources[i], f = fields[i];
+        s.derived = this.layers[i].derived;
+        s.view = f.view ?? this.blankU;
+        s.height = f.surfaceHeight ?? this.blankSpecies;
+        s.air = f.air ?? this.blank;
+        s.eta = (i === 0 && f.faraday?.eta) || this.blankStore;
+        s.soap = (i === 0 && f.soapFilm?.h) || this.blankStore;
+      }
+      this.surfaceBuf = this.surface.write(encoder, n);
+    }
+
+    /*
+      The light traced from the derived path to the wall (PLAN 31s-2,
+      caustic.ts), when Focus is off the liquid and no camera draws. It
+      replaced 31s-1's whole-grid pack of the surface height into binding
+      27, which nothing drew (31s-1a): a pack a frame for no picture.
+    */
+    this.causticLight = derive && !this.surfaceBuf ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.path), causticDz({
+      projectorFocus: this.pack.get('projectorFocus')[0],
+      boundaryContrast: this.pack.get('boundaryContrast')[0],
+      camera: this.pack.get('photo')[0] > 0.5 || this.pack.get('macroOn')[0] > 0.001,
+      derived: this.pack.get('derivedOn')[0] > 0.5,
+    })) : null;
+
+    // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
+    holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
+      this.pack.get('foamOptics')[0] > 0.001 ? fields[0].mix : null, this.pack.get('foamBorder')[0] * FOAM_BORDER_MAX);
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -551,14 +701,17 @@ export class WebGPUPlate {
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
     if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
     if (lensOn && aux && this.aux) {
-      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT);
-      this.glint.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'));
+      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { pipe: lensPipe! });
+      this.glint.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU);
       return;
     }
     if (focusOn && aux) {
       const into = this.focus.targets(size.width, size.height, two);
       this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
-      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two);
+      const glints = satsOnly && this.focus.scene
+        ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, this.focus.scene, size.width, size.height)
+        : null;
+      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus'), glints);
       return;
     }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
@@ -606,7 +759,7 @@ export class WebGPUPlate {
     kind: string,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     format = this.format,
   ): void {
@@ -641,12 +794,12 @@ export class WebGPUPlate {
     uniforms: GPUBuffer,
     /** What `uniforms` was written from: which of the display's effects this draw turns on. */
     bytes: ArrayBuffer,
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; writes?: number }[],
     timestamps: GPURenderPassTimestampWrites | undefined,
     toTexture: boolean,
     format: GPUTextureFormat,
-    /** B's share of the wall and the focus pass's display (`focusDisplayFor`). */
-    share?: { view: GPUTextureView; pipe: GPURenderPipeline },
+    /** The display a pass chose (`sceneDisplayFor`), and the focus pass's share of the wall for B. */
+    share?: { view?: GPUTextureView; pipe: GPURenderPipeline },
   ): void {
     const aux = auxView !== null;
     const shareView = share?.view;
@@ -664,10 +817,11 @@ export class WebGPUPlate {
     const air = (i: number) => fields[i]?.air ?? this.blank;
     // The front plate's physics, packed (packView), or zeros before a step has run.
     const view = (i: number) => fields[i]?.view ?? this.blankU;
-    const soap = fields[0]?.soapFilm?.h ?? null;
+    // The soap film's thickness, or in its slot the foam's surface (plateFoam.ts): never both.
+    const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
     if (soap && !this.soapLut) {
       const lut = soapFilmLut();
-      this.soapLut = this.disposer.track(this.device.createBuffer({ label: 'soap film colour', size: lut.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+      this.soapLut = this.disposer.track(this.device.createBuffer({ label: 'soap film colour', size: lut.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
       this.device.queue.writeBuffer(this.soapLut, 0, lut);
     }
     const colorAttachments: GPURenderPassColorAttachment[] = [
@@ -686,32 +840,49 @@ export class WebGPUPlate {
     });
     pass.setPipeline(display);
     const rings = this.beads.rings;
+    const hasOil = !!this.oilBuf && fields.some((f) => !!f.oilDye && !!f.mix && f.oilDye.width === f.dye.width && f.mix.width === f.dye.width);
     pass.setBindGroup(0, groupOf(this.device, display, [
       uniforms, this.sampler,
       one.dye, two.dye, one.derived, two.derived, one.vel, two.vel,
       grain(0), grain(1),
       this.source('film'), this.source('mark'), this.source('beads'),
       parts(0), parts(1), air(0), air(1), view(0),
-      soap ?? this.blankStore, (soap && this.soapLut) || this.blankStore,
-      // The lead plate's bubbles as its air was stamped (38h-15); the back plate carries none.
-      fields[0].airGeo?.discs ?? this.blankList, fields[0].airGeo?.rims ?? this.blankList,
+      soap ?? this.blankStore, (soap && this.soapLut) || this.blankSoapLut,
+      // The lead plate's bubbles as its air was stamped (38h-15); per-pixel oil dye (47z-1b) in slot 21.
+      fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
       // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
       // The shaken dish's standing waves (48f), the front plate's alone.
       fields[0].faraday?.eta ?? this.blankStore,
       // The water's glow (48c), the lead plate's alone; a 4-float stand-in while it is off.
       fields[0].glow?.light ?? this.blankStore,
+      // The lamp's light traced to the wall (PLAN 31s-2), a 4-float stand-in while none is.
+      // Or, under Physical light, each layer's surface in its place (PLAN 52-4, wgsl/plateSurface.ts says why).
+      this.surfaceBuf ?? this.causticLight ?? this.blankStore,
     ]));
     pass.draw(6);
     pass.end();
   }
 
-  /** The focus pass's display: lean where the canvas's covers the draw (whole 9.5 ms on the Air, lean 4.2); waits for its build. */
-  private focusDisplayFor(bytes: ArrayBuffer): GPURenderPipeline | null {
+  /**
+   * The display under a pass that finishes the picture (the focus pass,
+   * whole 9.5 ms a frame on the Air and lean 4.2; the lens pass): lean where
+   * the canvas's lean mask covers the draw, else whole; while the app builds
+   * them behind the show, whichever is built, or null (the plate then draws
+   * without the pass). Named in `lastDisplay` like the canvas's, so `npm run
+   * leandisplay` reads the display that drew: before 19ak-26b the lens pass's
+   * draw left the name of the draw before it there.
+   */
+  private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean): GPURenderPipeline | null {
     const lean = leans.get(this.device);
     const behind = lean?.mode === 'behind';
-    const get = (mask: number) => (behind && !this.pipelines.hasRender(focusName(mask), true) ? null
-      : this.pipelines.renderPipeline(focusName(mask), displayRecipe(this.device, FOCUS_SCENE_FORMAT, true, true, mask, true)));
+    const get = (mask: number) => {
+      const name = nameOf(mask);
+      const pipe = behind && !this.pipelines.hasRender(name, true) ? null
+        : this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, mask, share));
+      if (pipe) lastDisplay = name;
+      return pipe;
+    };
     const fits = !!lean && lean.mask !== WHOLE_DISPLAY && (lean.mode === 'forced' || leanCovers(lean.mask, displayNeeds(bytes)));
     return (fits ? get(lean!.mask) : null) ?? get(WHOLE_DISPLAY);
   }
@@ -739,5 +910,6 @@ export class WebGPUPlate {
     this.disposer.dispose();
     this.sources.clear();
     this.layers = [];
+    this.packedState = [];
   }
 }

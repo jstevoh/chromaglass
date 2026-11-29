@@ -20,9 +20,13 @@
  */
 
 import { CAMERA_STRUCT } from './cameraFields';
+import { LIGHT_WGSL } from './plateLight';
+import { PHYSICAL_WGSL } from './physicalLight';
 
 export const CAMERA_WGSL = /* wgsl */ `
 ${CAMERA_STRUCT}
+${LIGHT_WGSL}
+${PHYSICAL_WGSL}
 @group(0) @binding(0) var<uniform> U: Camera;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var scene: texture_2d<f32>;   // the plate, drawn
@@ -109,31 +113,52 @@ override FLIP_Y: f32 = 1.0;
   if (coc < 0.6) {
     col = vec3f(tex2(scene, uv + off + ca).r, tex2(scene, uv + off).g, tex2(scene, uv + off - ca).b);
   } else {
+    // A defocused pixel is the mean of the light round it (PLAN 38p, plateLight.ts). lightIn and
+    // lightOut are that decode and encode on Classic and nothing on Physical, where the scene is
+    // light already (physicalLight.ts, PLAN 52-2).
     col = vec3f(0.0);
     for (var i = 0; i < 12; i++) {
       let o = DISC[i] * r * ax;
-      col += vec3f(tex2(scene, uv + off + ca + o).r, tex2(scene, uv + off + o).g, tex2(scene, uv + off - ca + o).b);
+      col += lightIn(vec3f(tex2(scene, uv + off + ca + o).r, tex2(scene, uv + off + o).g, tex2(scene, uv + off - ca + o).b));
     }
-    col /= 12.0;
+    col = lightOut(col / 12.0);
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
+  // Light the lens spreads, added as light; its knee is 0.55 in display
+  // values, 0.268 of the light, so the same highlights bloom (38p).
   if (U.bloom > 0.001) {
     var glow = vec3f(0.0);
     for (var i = 0; i < 8; i++) {
       let ang = f32(i) * 0.7853981634;
       let d = vec2f(cos(ang), sin(ang)) * ax;
-      let s1 = tex2(scene, uv + d * 0.012).rgb;
-      let s2 = tex2(scene, uv + d * 0.032).rgb;
-      glow += max(s1 - 0.55, vec3f(0.0)) * 0.7 + max(s2 - 0.55, vec3f(0.0)) * 0.4;
+      let s1 = lightIn(tex2(scene, uv + d * 0.012).rgb);
+      let s2 = lightIn(tex2(scene, uv + d * 0.032).rgb);
+      glow += max(s1 - 0.268, vec3f(0.0)) * 0.7 + max(s2 - 0.268, vec3f(0.0)) * 0.4;
     }
-    col += glow * (U.bloom * 0.14);
+    col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
   }
 
   // ── The sensor ──────────────────────────────────────────────────
+  let vig = 1.0 - smoothstep(0.45, 1.15, length(rad) * 1.3) * 0.55 * U.vignette;
+  /*
+    On Physical the camera hands on light, uncut (PLAN 52-2). The roll-off is
+    not taken here: the finish has the one curve, on light, and a second one
+    on the way would be two shoulders. So a highlight many times the lamp
+    reaches the bloom above at its real size (it was 1 at most, read off an
+    8-bit scene, so the brightest glint spread as much as a pale one) and
+    leaves here still that bright. The vignette is the same fall-off said in
+    light (the display value's dip to the 2.2), and the grain is laid where
+    it always was, on the encoded value, since its size was set by eye there.
+  */
+  if (physicalOn()) {
+    var shown = physDisplay(col * pow(vig, 2.2));
+    let lumaP = dot(shown, vec3f(0.299, 0.587, 0.114));
+    shown += (hash(uv * U.resolution + fract(U.time * 47.3)) - 0.5) * 0.04 * U.grain * (0.15 + 0.85 * smoothstep(0.02, 0.5, lumaP));
+    return vec4f(mix(max(tex2(scene, uv).rgb, vec3f(0.0)), physLight(shown), U.amount), 1.0);
+  }
   let mapped = aces(col * 1.12);
   col = mix(clamp(col, vec3f(0.0), vec3f(1.0)), mapped, U.filmic);
-  let vig = 1.0 - smoothstep(0.45, 1.15, length(rad) * 1.3) * 0.55 * U.vignette;
   col *= vig;
   let luma = dot(col, vec3f(0.299, 0.587, 0.114));
   col += (hash(uv * U.resolution + fract(U.time * 47.3)) - 0.5) * 0.04 * U.grain * (0.15 + 0.85 * smoothstep(0.02, 0.5, luma));

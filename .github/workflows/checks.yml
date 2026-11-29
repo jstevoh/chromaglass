@@ -206,6 +206,11 @@ jobs:
         part: ${{ fromJSON(needs.reach.outputs.parts) }}
     steps:
       - uses: actions/checkout@v5
+        # Two deep, so a check that reads the PR's own diff (`npm run readmes`,
+        # PLAN 50n) has main as the merge commit's first parent; at one deep
+        # the commit has no parent and such a check has nothing to judge.
+        with:
+          fetch-depth: 2
       # 22, not 20: `music`, `scene`, `liquids` and `wall` all run their
       # TypeScript sources directly through `node --experimental-strip-types`,
       # which arrived in 22.6. On 20 every one of them fails to start, which
@@ -526,7 +531,7 @@ jobs:
         id: build
         run: npm run build
       # ffmpeg is not on the macOS image; imageio-ffmpeg is a static build that
-      # scripts/watch.mjs finds by itself. Homebrew's Python refuses a plain
+      # reelreader/scripts/watch.mjs finds by itself. Homebrew's Python refuses a plain
       # pip install (PEP 668), hence the second try.
       # Bounded with the other fetches (PLAN 19ab): two pip tries against PyPI on
       # the shard that costs the Mac queue most, and nothing above stops them

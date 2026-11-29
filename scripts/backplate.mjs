@@ -48,6 +48,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { appFiles } from './appSource.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = (p) => readFileSync(join(root, p), 'utf8');
@@ -232,8 +233,10 @@ const key = bDiff.includes('turbulenceScale') ? 'turbulenceScale' : bDiff[0];
 // ── The wiring ───────────────────────────────────────────────────────
 console.log('\n The wiring');
 // Comments out, so a sentence about the wiring cannot stand in for it.
-const code = (p) => src(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-const lv = code('src/components/LiquidVisualizer.tsx');
+const uncomment = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+const code = (p) => uncomment(src(p));
+// The frame loop wherever it lives (PLAN 50c-7b: the steps are src/engine/frame/step.ts).
+const lv = uncomment(frameLoopSource());
 const app = appFiles().map(code).join('\n');
 const desk = code('src/components/desk/DeskPanels.tsx');
 const phone = code('src/components/phone/PhoneStage.tsx');
@@ -301,13 +304,19 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
     /const keepBack = !!backDyesRef\.current && !layBack;\s*const laid = keepBack \? fluidsRef\.current\.slice\(0, 1\) : fluidsRef\.current;\s*for \(const fluid of laid\) fluid\.clearAll\(\);/.test(lay)
     && /rotationAnglesRef\.current\.map\(\(a, i\) => \(i < laid\.length/.test(lay) && /spinVelRef\.current\.map\(\(v, i\) => \(i < laid\.length/.test(lay)
     && /for \(const later of laid\.slice\(1\)\)/.test(lay) && !/for \(const fluid of fluidsRef\.current\) fluid\.clearAll\(\)/.test(lay)
-    && /if \(!kept\) layPlateRef\.current\(livePresetRef\.current, true\);/.test(lv),
+    // The device's start (where a new device lays the look again) is src/engine/start.ts since 50c-6.
+    && /if \(!kept\) layPlateRef\.current\(livePresetRef\.current, true\);/.test(frameLoopSource()),
     lay.length ? '' : 'layPlate not found');
 }
 {
   // A render lays its look on every plate from its seed, on its own clock:
   // the back look is let go of as it begins and ends, and App is told.
-  const reset = lv.slice(lv.indexOf('const resetStamps = () => {'), lv.indexOf('const resetStamps = () => {') + 2000);
+  // resetStamps moved to src/engine/clocks.ts (PLAN 50c-5): read from the loop's source
+  // wherever it lives (frameloop-source.mjs, comments out there too), the same window. Not
+  // found, the slice is empty and the check red.
+  const loop = frameLoopSource();
+  const at = loop.indexOf('const resetStamps = () => {');
+  const reset = at >= 0 ? loop.slice(at, at + 2000) : '';
   check('a render lets the back look go as it begins and ends, and tells App; a back Go during one is refused',
     /backLookRef\.current\.clear\(\);\s*backDyesRef\.current = null;\s*backHandoffRef\.current = null;\s*onBackLookClearedRef\.current\?\.\(\);/.test(reset)
     && /if \(stageRef\.current\) \{ onBackLookClearedRef\.current\?\.\(\); return; \}/.test(lv) && /onBackLookCleared=\{backLookCleared\}/.test(app));
@@ -325,7 +334,9 @@ check('Follow the front keeps the back plate on the stage while it fades back, t
   /setBackLook\(b => \(b && seconds > 0 \? \{ \.\.\.b, leaving: true \} : null\)\);/.test(app)
   && /setTimeout\(\(\) => \{ backLeavingTimer\.current = null; setBackLook\(null\); \}, seconds \* 1000\)/.test(app));
 check('App sends the look a Go would send (targetLook over the live settings) with a user look\'s dyes, and spends the cue',
-  /visualizerRef\.current\?\.sendBack\(next\.id, targetLook\(settingsRef\.current, next\.settings\), seconds, next\.name, up/.test(app)
+  /visualizerRef\.current\?\.sendBack\(next\.id, targetLook\(settingsRef\.current, next\.settings\), seconds, next\.name, backExtras\(next\.id\)\)/.test(app)
+  // The user look's dyes, read in one place since the deck Go (PLAN 51c-2) sends them too.
+  && /const backExtras = \(id: string\) => \{\s*const up = isUserPresetId\(id\) \? userPresetsRef\.current\.find\(p => p\.id === id\) : null;\s*return up \? \{ contract: up\.contract \?\? null, injectStyles: up\.injectStyles \?\? null, liquids: up\.liquids \?\? null \} : undefined;/.test(app)
   && /setBackLook\(\{ id: next\.id, name: next\.name \}\);\s*setCued\(null\);/.test(app));
 check('and keeps the back plate on the stage while it has a look, whatever the front look\'s plate count',
   /return \(s\.layerCount \?\? 1\) < stageLayers \? \{ \.\.\.s, layerCount: stageLayers \} : s;/.test(app) && /settings=\{effectiveSettings\}/.test(app));

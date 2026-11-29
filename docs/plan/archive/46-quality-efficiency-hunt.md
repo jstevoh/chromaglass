@@ -60,3 +60,43 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and no Oil Bodies skip the full-grid dispatch; Oil Bodies stays outside the gate because
   `bodyUnspread` clamps `dye` against `oilDye` after `slump` and `decayDye`; `samelook`,
   `physics`, `encode`; story in `docs/plan-shipped.md`).
+
+## Items
+
+- **46b · The frame budget's written items** (Antigravity): H2c-7, H2c-labels, ~~H2c-6~~ (shipped, 2026-11-13), ~~H2c-9~~ (shipped, 2026-11-26, 19ak-24a), ~~H2c-8 and H2c-5~~ (**shipped**: `encode` cleared `h2c5` and `h2c8`, `samelook` passed), then H2c-2 once H2c-3 and H2c-1 merge. Each
+  takes its id out of its owed line and carries `same-look`; H2c-5 (first-order velocity) is
+  a physics trade and ships only if `samelook` stays green.
+
+## The audit of 2026-11-13: where a frame's CPU and GPU go, measured and read
+
+- ~~**46o · Song ID listens and matches on the page's thread**~~ **retired with Song ID (2026-11-27)**: the owner retired automatic song identification, so nothing captures or matches any more and the hitch is gone with it; the brief was pulled from Antigravity's queue. The item stands for the day Song ID comes back from `archive/song-id/` (M): every six seconds with a
+  local library, a new AudioContext and a ScriptProcessor for four seconds, then the match
+  (a 192k-sample resample, about 86 FFTs) in one block. Into the ear's context by a worklet
+  and the index's worker. Check: long tasks over 8 ms in 30 s with the band and one track.
+
+## Items
+
+- **46e · 120 Hz frames** (**shipped** 2026-11-28 with 52-12: the governor's missed step is a
+  frame interval owing a step and a half (`MISS_STEPS` 1.45 in `src/lib/governor.ts`) or a frame
+  that drew two steps, not 25 ms; `120hz` out of `--owed`, `npm run rungs` 155/155 with 46e-5
+  owed, was 149 and two owed. The check-skeptic's first read found the first line, a step and a
+  quarter, gave sixty up on an on-time 144 Hz plate; the 46e-3 lines below hold it. Poster at 120 Hz, the 18
+  replays: steps skipped after the opening 1135, 31, 362, 20, 37 and 18 on six of them → 0 on
+  all; sixty given up at 4.0 s on every one, was 4.0 to 60.0 s or never. Every control the
+  same, so nothing is spent from the picture. Not yet seen on a real 120 Hz screen: the owner's
+  ProMotion laptop arrives in December, 46e-2 records its stamps): 14aa-5. The real step clock and
+  governor (and the draw gate, one clock) replayed on a 120 Hz screen with the 60 Hz
+  replay's machines, at two stamp scatters (none, ±0.05 ms). On main, Poster's costs at one
+  miss in eight give sixty up after 13.5 s, 60 s or never with regular stamps (1135 steps
+  drawn two to a frame in three minutes on one seed), 4.3 to 12.1 s at ±0.05 ms, where 60 Hz
+  gives it up at 4.0 s: a frame that holds the loop three refreshes is exactly 25.0 ms at
+  120 Hz, and `frameMs > MISSED_MS` does not count it. Owed: no step skipped and at most 1 %
+  of images held off a step's time after the opening, and sixty given up within 6 s.
+  Controls (green on main, so the fix cannot spend the picture): every machine even at
+  60 Hz; the light, Classic and feather plates even at 120 Hz and making the same moves as at
+  60 Hz; Poster never below its 60 Hz picture; the replay's catch-up cap read from the
+  visualizer. A governor with every line halved fails them. Two sketches pass (a miss past
+  1.25 steps, `antigravity/46e-proof-throwaway.diff` in the project's shared files; or
+  `frameMs >= MISSED_MS`); which is right is the build's to argue. The build takes `120hz`
+  out of `--owed` in `scripts/checks.json`. Brief row: queue once Antigravity's credits are
+  back (not queued).

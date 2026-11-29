@@ -275,8 +275,14 @@ Red Cabbage at 2.8x drew a fine blue and white lattice over the violet: a
 checkerboard one grid cell across, seen along its diagonal, which the dye kept
 because a look with no diffusion had nothing to take it out and the closeup
 stretches thin dye's contrast about ten times. The dye now loses that one
-pattern (`dampGrid`, 5% of it left after a second) in every look whose
-diffusion does not already remove it. Measured only in the lab (`npm run
+pattern (`dampGrid`, 5% of it left after a second) on the old plate (Thin Gap
+off). On a thin gap, where every look opens, the pass is retired (PLAN 18a-8b,
+2026-11-27): since 18a-8 the thin flow's faces are its state, so the flow lays
+no checkerboard to ride into the colour, and on the lab's pressed plate the
+band reads the same with the pass forced on or off (`npm run grating`
+section 7). What to look at there is the same: no lattice at 2.8x, and the
+finest diagonal wisps a touch crisper than before (texture four cells across
+now keeps 99% over a second, not 82%). Measured only in the lab (`npm run
 grating`), which never drew the lattice itself: the app's frames cannot be
 read on software WebGPU. Two things to look at, on Red Cabbage and one other
 look with no diffusion (Diffusion Rate at 0), at 2.8x and above:
@@ -3157,11 +3163,22 @@ crosses the solubility curve, the oil is conserved); how it looks in a show is t
 4. On a lamp ground the cloud is a warm grey shadow, as milk's is, not white.
 5. A plate that never sees the bottle looks exactly as before.
 6. The look **Louche** (the bottle's own, added because `npm run plate` holds that every
-   bottle with physics is poured by some look). Good: a dark dish; about one drop in three
-   blooms white as it lands and drifts with the flow, some blooms thin or open a clear
-   window where a later drop of Alcohol lands, the blues of the other drops stay deep. Bad:
-   the whole plate white inside a few minutes, blooms that are hard-edged discs for as long
-   as they last, a grey veil over the dark ground.
+   bottle with physics is poured by some look). Retuned so the cloud leads (PLAN 48s-6):
+   then the middle between that and the first version (48s-7): four drops of colour over
+   about a quarter of the dish, half the drops Ouzo and a third Alcohol, Evolve 0.24, the
+   bottle at 1% oil so the white is thin. Good: a dark dish with blue, teal and purple over
+   about a quarter of it; within the first ten seconds a bloom, then one every ten seconds
+   or so across the dish, with a quiet spell between them, a thin opal white the dye shows through where they overlap, drifting and folding
+   with the flow; some blooms thin or open a clear window where a later drop of Alcohol
+   lands. Bad: dye over a large part of the dish, a minute with no white, flat opaque discs
+   like paint, white gathering into thick opaque ribbons along an edge, the whole plate a
+   grey veil inside a few minutes. Judged from the Mac's film (the thread's page), not by
+   loading the app.
+7. Louche with music (PLAN 48s-8, Kick Bloom 0.3). Good: the plate breathes with the song,
+   a push and fold of the cloud through the passages where the kick hits hard, then a
+   quieter spell where little moves; each kick still drops a few small specks of colour.
+   Bad: a steady churn of bright specks on every beat with no rest between, or a dish that
+   has gone dark and empty. Judged from the before/after film on the thread's page.
 
 ## 151. Oil threads pinch into beads (PLAN 38w-27)
 
@@ -3177,3 +3194,176 @@ enough to bead, by design).
    of big bodies look as they did.
 To put it back: THREAD in `src/gpu/wgsl/fluid/capillary.ts` returns 0 from threadCurve
 (`npm run beads` then reads one body, as main did).
+
+## 152. The Magnet's domes in the closeup (PLAN 29a-13)
+
+The domes a magnet stands were black blobs in the macro view. Their sides now mirror the lit
+liquid round them as a camera records a dark gloss under water, with the light's glint on
+each top.
+
+1. Magnet Garden (or Ferro Paint) with the domes standing, zoom in to 4x-6x on them: each dome
+   should read as a raised, glossy black cone: a coloured sheen down its sides, brighter toward
+   its foot, and a bright point on its top.
+2. Relief / 3D at 0: the old flat drawing, black domes.
+3. Bad: domes that read as holes or bowls rather than raised, a sheen that looks painted on, or
+   any change to the plate at 1x.
+
+## 153. Caustics: each drop focuses the lamp's light (PLAN 31s-2)
+
+With Projector Focus off its middle, the light is traced through the liquid to the wall instead
+of being darkened and brightened in place. The judging films are on the thread's page.
+
+1. Any oil look (Classic, Clock Glass), Projector Focus 0.6: every drop should have a bright
+   rim just inside its edge and a dark band at the edge, one smooth line, not beads.
+2. Projector Focus 0.8 to 1: the drop's light gathers to a bright core or crosses into a wide
+   bright rim; softer the further off focus (the lamp's size). Below 0.5 the drops throw their
+   light outward instead.
+3. Projector Focus 0.5: nothing changed.
+4. Bad: a rim drawn as dots, a seam or square at a drop's edge, flicker as a drop moves, a
+   whole look much darker or brighter off focus than before.
+
+To put it back: `causticDz` in `src/gpu/caustic.ts` returns 0 (the display falls back to the
+first-order shadowgraph it drew before).
+
+## 154. The ferrofluid on its real onset (PLAN 9t-2, 38k-7)
+
+Filmed on the owner's Mac before and after (2026-11-01); the films are on one page in the
+project. `spikes`, `standing`, `ferrodrag`, `ferrohold` and `ferropour` check the physics
+in the lab; only the Mac shows whether it reads as ferrofluid.
+
+1. Magnet Garden: the look's own magnet stands the layer up into a field of separate black
+   domes, each lit on top, where it used to gather one flat pool.
+2. Ferro Paint: domes stand up and light under the walking magnet as it passes.
+3. Bad: domes that sit on a grid, flicker, or stand up under a look with no magnet.
+4. Not this change (9t-12): a wide pool dragged by the Magnet turns to worms and creeps,
+   the same before and after.
+
+## 155. The ferrofluid maze's period from the coil, the looks as thin as before (PLAN 38d-1)
+
+The labyrinth's period now follows Labyrinth (the coil's field) through the magnetic Bond
+number. Magnet Garden and Ferro Paint sit at the top of the dial, where the period is 0.042
+of the plate (was a fixed 0.045), so their fingers should be as thin as before or a touch
+thinner, never the wide blobs of this item's first cut. Judge on both looks, with music:
+the maze no wider than on the previous deploy, through quiet passages too (the coil swings
+about the setting, 0.75 + the music, and the period follows its 4 s mean). Then drag
+Labyrinth down on Ferro Paint: past about 0.6 the stripes should widen fast, and under about
+0.47 the pools stay pools. The thin, branched fingers of the photos are still open (38d-1b).
+
+## 156. Foam Light, the Meniscus, and Foam Cells through a band (PLAN 47b-6, 47b-7, 47z-9)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`, the
+project's shared files). Foam Light: black cells, every border two curved glass walls lit
+across their width, azure on the flanks and rose where the walls steepen, a clear core
+between. Bad: hairlines, a staircase round the cells, a border lit in one flat colour. Then
+Foam Cells and Foam Light with a band for a minute: the cells should stay cells (the house
+pours and presses are silent on both; the kick and the mids only firm the glass and the
+films). Bad: two
+cells running into one on the beat, or polygons gone by 20 s as on 2026-11-13. Then the
+Meniscus dial on Lava Pop under Dark Field: each drop's rim a soft lens, never a jagged line.
+Still open: satellite specks (47b-8) and the defocused second foam (47b-11).
+
+## 157. The ferrofluid's domes under a ring light (PLAN 9e-2)
+
+Each dome's white top light was an overhead light the size of the sky, and on the real
+onset it drew whole ridges silver. It is now the reflection of a macro ring light round the
+lens: the ridges black, a fine white line along each crest, a point on each peak. The lab
+picture is on the thread's page; only the Mac shows it moving.
+
+1. Magnet Garden and Ferro Paint: black glossy ridges with thin bright crest lines and
+   points, as Chemical Bouillon's photos, not grey or silver tops.
+2. Bad: domes with no light at all (they should still each carry a point), lines that
+   flicker or crawl as the domes breathe, or a dark dot in the middle of every peak
+   (the lens's reflection is real but should be under a pixel at Macro Zoom 1).
+
+## 158. The back foam a layer down (PLAN 47b-11)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`, the
+project's shared files): through each black cell of the sharp foam, the next foam down as a
+softer net of glowing borders, its cells not the front's. Foam Light on the Mac with a band,
+before (main) and after: the after should read as two depths, the front's borders crisp and the
+back's soft but still a foam (Back Depth 0.6, 45 mm). Then Back Depth up and down on the desk,
+and Focus A racked Down to about 45 mm: the back comes sharp as the front goes soft. Bad: the
+back the front's cells again (the back lay missed), a back so soft it is a haze, a back
+brighter than the front, a seam where the back plate's disc ends.
+
+## 159. Satellite bubbles in the foam (PLAN 47b-8)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`).
+Foam Light with Satellites at its 0.5: small round bubbles sitting in the borders and
+gathered at the junctions, ten or more a cell on the screen, each a small lens (a bright disc brightest in a
+ring, a dark band, a thin bright rim under Dark Field), riding with the foam as it moves
+and shoved ahead of a cell that slides. Bad: specks inside the black cells, specks on the
+black past the lit disc, a speck that blinks or jumps, a field of identical dots, or specks
+that drift on their own while the foam stands. Then Satellites on Lava Pop in bright field:
+a clear middle with a black ring, as a microscope shows a bubble.
+
+## 160. NDI® out in a VJ app (PLAN 13.3)
+
+NDI® is a registered trademark of Vizrt NDI AB (https://ndi.video/). In the Mac app with
+a Pro key: Show → NDI® Out (Pro), then in Resolume, OBS (with an NDI plugin) or NDI's
+free Video Monitor on the same network, pick "<this Mac> (ChromaGlass)". Good: the plate as
+the wall shows it, keystone and all, within a frame or two of the projector, its colours
+the projector's, the motion smooth at 30 frames a second; the Show menu's line and the
+phone remote's NDI row say one receiver. Then switch it off from the phone: the source goes
+from the VJ app's list. Bad: a black or frozen source, colours with red and blue swapped,
+a picture that stutters while the plate does not, the show itself dropping frames while
+NDI is on (`?debug`'s readout), or the app's own window slowing when a second receiver
+joins.
+
+## 161. Foam Optics: the foam lit from its own surface (PLAN 47b-12)
+
+Against the owner's macro soap-foam film again (the project's shared files,
+`bubbles-foam-2026-11-28/`), which they judged "a cartoon vs. a photograph" next to Foam Light
+as it was. Foam Light now draws by Foam Optics: clear domed bubbles over azure light, thin
+rose borders with a dark foot, and in each dome a small bright circle, the ring light round
+the lens mirrored. On the Mac with a band, then Foam Optics 0 and 1 on the desk, then Foam
+Border from 0 to 1.
+
+1. Good: reads as glass and light, not strokes; the borders thin and sharp; the ring
+   reflections sit near each dome's top and swim as the bubbles move; Foam Border 1 a wet
+   foam with wide glassy borders and round bubbles, 0 a dry one with hairlines.
+2. Bad: a broad soft band round each cell (the neon tube, which this removed), lines or
+   steps across the domes (the surface's grid showing), reflections that flicker frame to
+   frame, or the plate stuttering on the Mac when Foam Optics is up (it adds two jump floods
+   and a small multigrid each frame).
+3. Still missing, named: the films' moving colour bands (47b-13), the layer below seen
+   bent through the cells (47b-14), and the satellite specks drawn on the foam's surface (47b-15).
+
+## 162. Where Light rests (PLAN 52-2, 52-2a)
+
+Light (Settings → Look → Film Stock and Lens, above Lens) at 0 is today's picture. Turned up,
+light brighter than the lamp (Glitter, the side lamp on a wall of dye, the thin film's sheen)
+should keep its shape and its colour and roll off to white as in a photograph, where at 0 it is
+a flat patch with a hard edge; and the further up, the lower the lamp's own white sits (240 of
+255 at 0.5, 224 at 1). The same looks filmed at 0, 0.25, 0.5 and 1, with and without highlights:
+say where the dial should rest by default. Good: highlights with a centre and a falloff, the
+bloom round them wider than round bare lamp, the dyes the same colours as at 0. Bad: a look that
+is mostly bare lamp gone grey, dyes washed out or shifted in hue, a seam or a band where the
+curve starts, a film stock's whites dull.
+
+## 163. Thin lines, not tubes: one macro lens for both layers (PLAN 47b-16)
+
+After Foam Optics (161), judged "more better": better, and the walls still magenta tubes
+where the owner's film has thin azure lines. The striped rose tubes were the foam a layer down
+lit for the projector's wide lens; it is now seen by the macro lens, and that lens's cone is
+the one it has at 1:1 (half what 47b-12 took). Foam Light's borders are at 0.6. On the Mac
+with a band, Foam Light against the take from 161.
+
+1. Good: the front's borders thin pale lines with rose where they meet; the layer below soft
+   thin lines through the clear domes, not broad striped bands; nothing flickers frame to frame.
+2. Bad: borders gone dark or broken, the layer below vanished, or the domes darker.
+3. Still missing, named: the layer below as azure hairlines (47b-17), the films' colour bands
+   (47b-13), the layer below bent through the cells (47b-14), satellites as caps (47b-15).
+
+## 164. HDR and P3 on the M5 Max (PLAN 52-3)
+
+Only a screen with headroom can show this; the Air's panel cannot. On the M5 Max, with Light at 1
+on a look with highlights (Glitter, Milk Marble, Cyberpunk), `chromaglassDebug().webgpu.screen`
+should read `hdr: true, p3: true, now: true`. Good: the highlights glow brighter than the white
+of the desks around the plate and keep a centre and a falloff, the lamp's own white is the
+screen's white rather than a little under it, and the dyes are the colours they are on the Air.
+Bad: the plate dimmer than on the Air, a highlight cut flat at its top (the assumed two stops
+more than the screen has at that brightness: try the slider lower), a colour cast, a jump when
+a recording starts or stops (the wall finishes SDR while anything copies it), or a projector or
+recording that looks different from before. Then record a take there and say whether it looks
+like the Air's.

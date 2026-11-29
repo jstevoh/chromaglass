@@ -1,6 +1,6 @@
 import { VisualizerSettings } from './types';
 import { layLooks } from './presetsLay';
-import { FOAM_CELLS } from './presetsFoam';
+import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 export { NEW_LOOK } from './lib/musicCords';
 
 export interface Preset {
@@ -92,7 +92,19 @@ export const PRESETS: Preset[] = [
       plateCurve: 0,             // flat: at 0.2 a held Press never rests (heldpress, 38w-19)
       depthDrag: 1.2,
       plateSpring: 0.35,
-      plateRock: 0.8,            // the swells: 0.55 read as still (round four); 3.4x the motion (38w-24)
+      /*
+        The hand (PLAN 38w-28): the kick presses the whole clock glass, one
+        rigid piece down and back up (lib/glassPress.ts), and the rock is a
+        real hand's lean. The rock at 0.8, 4.5x past real, slid every cell
+        together, which was 77% of what moved (`npm run classichand`, the
+        owner's round-five read of the film said 80%); the press shears the
+        water against the oil, which is where liquids interact. Main's hand
+        read own motion 0.42 %/s, turnover 7.8 s; this one about 0.8 and
+        4.2, the slide 22% of it (real shows 2.0 to 8.0, 1.5 to 2.4 s, 15%).
+      */
+      plateRock: 0.3,
+      beatSqueeze: 1,
+      kickGlass: true,
       edgeRelief: 0,             // its rim reads the dye's slope, not the oil: dark lattice halos (38w-23)
       crispEdges: 1,             // the rims a real dish shows: one pixel, not the solver's band (38w-15)
       bubbles: 0.2,
@@ -1654,7 +1666,7 @@ export const PRESETS: Preset[] = [
     name: 'Magnet Garden',
     description: 'Black ferrofluid on a bright golden pool over a field coil, with a magnet under the glass: it fingers into a labyrinth that sharpens on the beat.',
     settings: {
-      ferroLabyrinth: 0.8,
+      ferroLabyrinth: 1,
       globalSpeed: 0.0105,
       surge: 0.35,
       layerCount: 1,
@@ -1919,6 +1931,7 @@ export const PRESETS: Preset[] = [
     }
   },
   FOAM_CELLS,
+  FOAM_LIGHT,
   /*
     Two looks were made after Chemical Bouillon's ferrofluid films, the references the
     owner gave for how ferrofluid should look (docs/bubbles-plan.md); Ferro Maze
@@ -1931,7 +1944,7 @@ export const PRESETS: Preset[] = [
     name: 'Ferro Paint',
     description: 'Ferrofluid worked through yellow, coral and pink dye under a wandering magnet: black channels and beads between bright cells of colour, wet and glossy, as in Colored I and II.',
     settings: {
-      ferroLabyrinth: 0.9,
+      ferroLabyrinth: 1,
       globalSpeed: 0.0105,
       surge: 0.5,
       layerCount: 1,
@@ -1974,9 +1987,9 @@ export const PRESETS: Preset[] = [
       // Colored I and II (npm run ferrodye): full, because it is the look.
       phaseDisplace: 1,
       // Poured over the whole plate (PRESET_PHASE_POUR, npm run ferropour),
-      // the maze fills it, and this is how fine it fills it: Ferro Maze's
-      // value, for the same reasons (npm run maze measures it; on the
-      // hosted 512² it is still above the twelve-cell floor).
+      // the maze fills it, this fine: the coil at full is N 14 (38d-1), a
+      // 0.042 period, over √3: thin channels (npm run maze; above the
+      // twelve-cell floor on the hosted 512²).
       mazeDetail: 0.5,
       beatSqueeze: 0.0,
       lampHotspot: 0.3,
@@ -2115,7 +2128,22 @@ export const PRESETS: Preset[] = [
       */
       oilTension: 1,             // 27f-9h: all the tension the dial has, for the rounder blobs
       oilBodies: 1,
-      oilWeight: 0.6,
+      /*
+        0.5, from 0.6 (PLAN 19ak-25, measured on the owner's Mac at 8992faf). At
+        0.6 the wax rose, met the top of the lamp as one tight ball (Oil Tension
+        4 sealed, 27f-9q), gave its heat to the water it had risen into and, at
+        a weight that needs it 0.9 hotter than that water to float, fell back
+        with no cool glass to send it: `npm run lavacycle`'s control, the lamp
+        with its cool top taken out, came down 0.86 to 0.81 by 40 s, where the
+        claim is that only the cool glass brings the wax down. At 0.5 the wax
+        floats from 0.17 less over the water (1.52 against 1.69), nearer a real
+        lamp's few per cent; the lit lamp still goes round (0.69 at 20 s, 0.20
+        by 40 s, and back up), the control holds (0.87, 0.84), `lavaround`
+        rounds it better (0.832 against 0.780), and `lavawax` still keeps 30%
+        of the cold wax on the floor. 0.45 failed the same control (0.88 to
+        0.82; PR #984), so the window is narrow: PLAN 19ak-25b.
+      */
+      oilWeight: 0.5,
       oilThickness: 0.32, // paraffin
       plateUpright: 1,
       /*

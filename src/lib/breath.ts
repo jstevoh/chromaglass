@@ -1,3 +1,5 @@
+import { DISH_GAP_METRES } from './turntable';
+
 /**
  * A Blow's breath on the liquid as air, not a carry (PLAN.md §15g): what the
  * wind lays for the thin gap's body forces to take (hsBody, in
@@ -236,6 +238,18 @@ export const breathSpeed = (share: number): number => BREATH_SPEED * Math.sqrt(M
 
 /** A breath's dynamic pressure where it lands, in pascals, at `share` of a default breath's stress: ½ρ_air U². */
 export const breathPressure = (share: number): number => 0.5 * AIR_DENSITY * breathSpeed(share) ** 2;
+
+const FILM_WEIGHT_PA = 1000 * 9.81 * DISH_GAP_METRES;
+
+/**
+ * The jet's stagnation dimple (PLAN §15g-2) for one step of `dtSeconds` at
+ * `share` of a full breath: ½ρ_air U² against the 2 mm film's weight
+ * drives a pressBowl depth without painting or carving dye.
+ */
+export function breathDimple(share: number, dtSeconds: number): number {
+  const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
+  return 0.004 * (breathPressure(share) / (6 * FILM_WEIGHT_PA)) * (dt * 60);
+}
 
 /**
  * Seconds a remote hand's breath goes on after its last message (PLAN.md

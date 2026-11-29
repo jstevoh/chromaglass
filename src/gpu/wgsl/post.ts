@@ -22,6 +22,8 @@
 
 import { POST_STRUCT } from './postFields';
 import { FINISH_WGSL } from './plate';
+import { LIGHT_WGSL } from './plateLight';
+import { PHYSICAL_EXPOSURE, PHYSICAL_WGSL } from './physicalLight';
 
 /** The bindings and helpers both passes share. */
 const HEAD = /* wgsl */ `
@@ -82,12 +84,13 @@ fn fxRand(pixel: vec2u, frame: u32, seed: u32) -> f32 {
 `;
 
 /** The finish: the dimmer, the mark, the dither, onto whatever comes next. */
-export const FINISH_PASS_WGSL = `${HEAD}${FINISH_WGSL}
+export const FINISH_PASS_WGSL = `${HEAD}${LIGHT_WGSL}${PHYSICAL_WGSL}${FINISH_WGSL}
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   // GL counts fragment rows up from the bottom and the dither hashes that
   // coordinate, so a frame drawn either way dithers the same pixels.
   let fragGl = vec2f(in.pos.x, U.resolution.y - in.pos.y);
-  return finishFrame(tex2(picture, in.uv).rgb, in.uv, fragGl, markTex);
+  // On Physical the picture is light, and this is where it becomes one: the exposure, the curve, the encode (physicalLight.ts).
+  return pictureOut(tex2(picture, in.uv).rgb, 1, in.uv, fragGl, markTex);
 }
 `;
 
@@ -178,7 +181,7 @@ struct BlitOut {
  * (No backticks in this comment: one inside a WGSL comment ends the
  * TypeScript template literal holding it.)
  */
-export const STOCK_PASS_WGSL = `${HEAD}${FX_RANDOM_WGSL}
+export const STOCK_PASS_WGSL = `${HEAD}${FX_RANDOM_WGSL}${PHYSICAL_WGSL}
 
 /** The stock's own character: lift, gain, gamma, and a per-channel crossover. */
 struct Stock {
@@ -256,7 +259,16 @@ fn curve(x: f32, toe: f32, shoulder: f32) -> f32 {
     fxRand(vec2u(13u, 17u), U.stockFrame, U.seed) - 0.5);
   let uv = in.uv + wob * U.stockWeave / max(U.resolution, vec2f(1.0));
 
+  /*
+    The stock's numbers (lift, the curve's toe and shoulder, its gamma) were
+    set on display values, so on Physical the light is encoded for them
+    without a clamp and decoded after (PLAN 52-2). What that changes is what
+    the curve is given: a highlight at four lamps arrives at 1.88 and rides
+    the shoulder, which is what the shoulder was written for and never saw
+    (the display cut everything at 1 before it).
+  */
   var c = tex2(picture, uv).rgb;
+  if (physicalOn()) { c = physDisplay(c * ${PHYSICAL_EXPOSURE.toFixed(4)}); }
 
   // The dyes: a per-channel crossover is what a stock's cast actually is.
   c = (c + s.lift) * s.gain;
@@ -295,6 +307,16 @@ fn curve(x: f32, toe: f32, shoulder: f32) -> f32 {
     c = c * mix(1.0, smoothstep(1.0, 1.0 - 0.06 - 0.05 * U.stockGate, edge), U.stockGate);
   }
 
-  return vec4f(mix(tex2(picture, in.uv).rgb, max(c, vec3f(0.0)), amt), 1.0);
+  // A fade between the picture and the photograph of it, in whatever the picture holds (light on Physical).
+  /*
+    On Physical the photograph is a print, already through the stock's own
+    curve, and the share of the picture left unphotographed takes the
+    finish's curve here, so that what leaves this pass is all of one kind
+    (light the screen can show) and the finish only encodes it
+    (a negative lightModel: shownOf, physicalLight.ts).
+  */
+  let plain = tex2(picture, in.uv).rgb;
+  if (physicalOn()) { return vec4f(mix(tonedOf(plain), physLight(c), amt), 1.0); }
+  return vec4f(mix(plain, max(c, vec3f(0.0)), amt), 1.0);
 }
 `;

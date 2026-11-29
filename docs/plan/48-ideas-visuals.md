@@ -55,7 +55,7 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   a wave out (the front's speed inside the disc under a tenth of outside), and with the
   coupling on the front's shape bends where the flow does.
 
-- **48b. Every oil drop a lens: caustic rims and focused light on the wall** (M; builds on
+- ~~**48b. Every oil drop a lens: caustic rims and focused light on the wall**~~ **Shipped** as 31s-2 (2026-11-28, `npm run caustics`: a lens focuses at Rc/dn, a flat layer throws nothing) (M; builds on
   **47j** caustics, **47z-4** each drop a lens, **18e**'s optical path, **18c-4** lens or
   film by the spreading coefficient). In a real overhead-projector show the brightest thing
   on the wall is light the oil *focused*: every drop's meniscus is a lens, so a drop throws a
@@ -265,8 +265,8 @@ sub-cell droplets. Ranked by what a person watching the wall would see against w
 
 | Rank | Item | On the wall | GPU cost | Build |
 |---|---|---|---|---|
-| 1 | 48s ouzo clouding (shipped #1007: the Ouzo bottle and the look Louche; its check is 48s-1) | a clear pour blooms into opal clouds where it mixes | low: one carry and two per-cell passes, only with Ouzo on the plate | built; Claude's check owed |
-| 2 | 48t chemical gardens | a pour grows its own coloured walls, spirals and coral | medium: one reaction pass, a solid mask | Claude |
+| 1 | 48s ouzo clouding (shipped #1007: the Ouzo bottle and the look Louche; check 48s-1, the retune 48s-6, the middle 48s-7 and its swells back 48s-8 shipped) | a clear pour blooms into opal clouds where it mixes | low: one carry and two per-cell passes, only with Ouzo on the plate | built and checked (`npm run ouzo`) |
+| 2 | 48t chemical gardens (built: Water Glass and Metal Salt, the Water Glass setting, the look Chemical Garden) | a pour grows its own coloured walls, spirals and coral | medium: one carry and one reaction pass, only with a garden on the plate | built and checked (`npm run garden`); 48t-2..48t-4 owed |
 | 3 | 48u shear-thinning gum | fingers turn from tulips into sharp cracks and lightning | low–medium: a viscosity per cell | Claude |
 | 4 | 48v electric field on the oil | a voltage pulls drops into needles that spray fine jets | medium: one potential solve, reuses the magnet's stress | Claude |
 | 5 | 48w Marangoni bursting | an alcohol drop explodes into a firework of droplets | medium, short bursts | Claude |
@@ -282,35 +282,6 @@ shadowgraph); the Cheerios effect (needs a free surface the sandwiched gap does 
 bubbles' crowding is 38g); the coffee ring (in §18 with evaporation as solvent loss); Bénard
 cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
 
-- **48s. Ouzo clouding: a clear pour turns milky where it mixes** (shipped #1007, 2026-11-27;
-  builds on **18j** milk's scattering). A fifteenth bottle, **Ouzo**: anise oil in alcohol at a
-  kitchen extract's strength (3% oil in 75% alcohol; the drink's 0.2% is only a haze in a
-  2 mm dish). The solver carries its ethanol and its oil in a field of their own (`solvent`,
-  made at the first pour of the bottle, laid by the species' pour and moved by the species'
-  carry), and once a step each cell is put on the measured binodal of water / ethanol /
-  trans-anethole (53 cloud points, arXiv:2404.18524, fitted as ln s = −9.38 + 6.23 f + 4.93 f²
-  in the solvent's ethanol volume fraction f): the oil over what the cell's solvent holds is
-  droplets, the rest dissolved, the two always summing to the oil carried there
-  (`ouzoCloud`, `src/lib/ouzo.ts`). The droplets' scattering (μs′ = 209 per mm for each unit
-  of their volume fraction: one-micron droplets, Mie) is added to the channel milk's rides in
-  and the plate draws it as it draws milk, unchanged. No seed, noise or timer. The Alcohol
-  bottle is now ethanol to the solver, so poured on a cloud it dissolves it. Off for every
-  look that was there: none of them pours the bottle, and without it no field is made and no
-  pass runs. The bottle's own look, Louche, pours it (48s-5 has why it came with the bottle).
-  Measured in the lab with a scratch script (in the PR): the cloud agrees with `ouzoDrops`
-  cell for cell, none appears in an unmixed cell or on the clear side of the curve, and the
-  oil is the same to seven figures through a water pour and an alcohol pour.
-- **48s-1. The ouzo's check** (S; owed by 48s, which shipped measured by a scratch script).
-  A lab check, `npm run ouzo`: a water pour into a laid ouzo layer gives droplets only in
-  cells on the two-phase side of `OUZO_BINODAL` at their own gap, to float precision against
-  `ouzoDrops`; none in a cell with no oil or at the bottle's own strength; Σ(dissolved +
-  droplets) unchanged while nothing has reached the rim; Alcohol poured on the cloud lowers
-  the droplets there and leaves the oil; the plate handed for the species is the species
-  plus 209 times the droplets in b; a plate with milk or glycerine and no Ouzo makes no
-  `solvent` field and renders byte for byte as before; and the oil and the cloud come
-  across a governor's move (`lab.regrid`) as the species does since 18d-10 (the field is
-  handed over beside it: a scratch run at 192 → 128 read the oil 25.01537 before and
-  25.01725 after, the droplets 14.867 and 14.861, where without the hand-over both were 0).
 - **48s-2. Alcohol poured before any Ouzo is not remembered** (S; a shortcut 48s took for
   cost). The `solvent` field starts at the first pour that brings anise oil, so a plate that
   only ever sees Alcohol carries nothing new; ethanol poured before that first Ouzo is
@@ -342,6 +313,19 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   was. Its dish is water, Ouzo and Alcohol by thirds; in the lab on its own settings a bloom
   reads 228 of 255 on a ground of 0, 208 after one drop of Alcohol and 0 after two. How it
   looks over a show is the owner's (docs/judging.md 150, step 6).
+- **48s-9. Kick Bloom on the other dark looks** (S). The same bloom (eight dye drops a kick,
+  two a second) on any look whose dish is mostly dark lifts the plate's median motion over the
+  Press's passages, so its swells read under the 1.8 bar (48s-8 measured it on Louche only).
+  Film the dark looks (Night Sea, Foam Cells and any other under 30% dye) at their Kick Bloom
+  and at 0.3 and read swells, calm and near black before changing any. *Check:* the film's
+  swells a minute and calm, per look, before and after.
+- **48s-10. The kick's platePressure cord moves nothing a film can see** (S). Louche's
+  `kickHit → platePressure` (depth 0.3) pulled out changed neither swells (1 → 1 a minute) nor
+  the beat flicker (0.61 → 0.60): the press a film sees is the bass Press cord. Find what
+  platePressure still does on the GPU plate (it scales a squeeze that is only there under a
+  finger, passes.ts squeezeGain, and the CPU plate's clock) and either make the kick's press a
+  real squeeze of the gap or take the cord off the looks that carry it. *Check:* a lab or film
+  number that moves with the cord in and not with it out.
 - **48t. Chemical gardens in the gap** (M–L; builds on the Liesegang precipitate,
   `LIES_GRID`, and the pours). A metal salt pushed into silicate between two glasses grows a
   membrane of precipitate at the front, and the front's speed against its reaction sets the
@@ -351,6 +335,40 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   works around. Slow and continuous, so no jitter. *Check:* the same pour at two injection
   rates gives the paper's two regimes (spirals at low, filaments at high), no liquid crosses a
   grown wall, and the reactants are conserved.
+  **Built (2026-11-29).** Two bottles, Water Glass (sodium silicate) and Metal Salt, and a
+  Water Glass setting (Reactions) that fills the dish's own water with the silicate; the
+  look Chemical Garden (water glass's 15 cSt, drops of four salts, one in six Water Glass).
+  The solver carries metal, silicate and precipitate in one field (`garden`), reacts them
+  one for one once a step (`gardenReact`), and hands the thin solve and the plate the
+  sealed column's drag (×1000), index (+0.04) and scattering (1/mm) on the species'
+  channels (`gardenView`), so no read was added to either. What the lab measured on the
+  way: a precipitate kept still grew a round filled disc under a held pour, so the
+  precipitate is carried as the gel it is, and the same pour then grows an eight-petalled
+  flower whose walls finger inward (inner edge ±26% round the pour against a round ring's
+  3%); a pour laid on top of the dish's silicate grew discs, so a drop lays its salt in
+  place of what the column held; and four salts dropped at once grew rounded squares (a
+  thousandfold drag jump on a square grid favours its axes), so each cell needs its own
+  share of precipitate to seal, ±60% (`GARDEN_GRAIN`, a membrane's weak places, fixed per
+  cell), and the same drops grow ragged stars whose walls branch inward. *Check:* `npm run garden` (metal + precipitate and
+  silicate + precipitate kept to 2e-8 through two seconds of reaction, none where the two
+  did not meet, the plate's view cell for cell, sealed walls moving at 0.16 of the salt's
+  speed, the fingered ring, the garden across a regrid; controls: 2% extra precipitate,
+  twice the silicate, no drag, no hand-over, and a round ring, an offset ring and a disc).
+  The garden comes across the governor's moves and Undo as the ouzo's solvent does. The paper's two
+  regimes by injection rate wait on 48t-2.
+- **48t-2. The membrane breaks and heals: spirals and flowers** (M). A real membrane
+  ruptures where the pressure behind it passes its strength, and fresh precipitate heals
+  the break at once; that stick-slip is what curls Haudin's fronts into spirals. Here a
+  wall only thickens and is pushed. A strength per column (the pressure jump across a
+  sealed cell against a threshold) that drops the seal for a step would give it. *Check:*
+  the paper's two regimes by injection rate.
+- **48t-3. The precipitate's own colour** (S). Cobalt chloride is pink and its silicate
+  blue; copper's is a paler teal. The precipitate could carry a tint of its own on the
+  plate instead of only the dye the salt was poured with.
+- **48t-4. Water Glass live on a growing garden** (S). The setting fills the dish's water
+  when the garden starts (the first salt on a fresh or cleared plate); moved afterwards it
+  does nothing until a Clear. A live dial would top the silicate up toward its share
+  where no wall stands.
 - **48u. A shear-thinning gum: fingers that crack** (M; sharpens **37x-10h**, which names the
   gum, and **48d**, the glass lifted). A polymer or clay in the liquid thins where it is
   sheared, so the viscous fingers of a pour or a lift narrow from round tulips into sharp,

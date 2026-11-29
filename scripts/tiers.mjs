@@ -514,6 +514,7 @@ try {
     // A liquid on the shelf from before (13): written once, so the shelf the
     // app saves back after that is what the later halves read.
     const LIQUID_NAME = 'Tiers Check Silk';
+    const FREE_TILES = 'phone-remote full-record full-render custom-logo live-show multi-projector pro-io';
     await ctx.addInitScript((name) => {
       if (localStorage.getItem('chromaglass-custom-liquids')) return;
       localStorage.setItem('chromaglass-custom-liquids', JSON.stringify([
@@ -546,8 +547,11 @@ try {
     const freeMoireNote = await moireNote();
     check(
       '8. free tier shows "In the ChromaGlass app" tiles (23.2) and locks the logo layer to the ChromaGlass mark (23.6)',
-      freeTiles.length === 8 && freeLogoLocked === 1 && freeMarkFileCount === 0,
-      `tiles=${freeTiles.length}, freeLogoLocked=${freeLogoLocked}, markFile=${freeMarkFileCount}`,
+      // The tiles by name, not by count (it asked for 8 until Song ID was
+      // retired with its tile in #999, and was red on every deploy since):
+      // the seven features the app holds back from the free site, in order.
+      freeTiles.join(' ') === FREE_TILES && freeLogoLocked === 1 && freeMarkFileCount === 0,
+      `tiles=${freeTiles.join(' ') || 'none'} (want ${FREE_TILES}), freeLogoLocked=${freeLogoLocked}, markFile=${freeMarkFileCount}`,
     );
 
     // 13, free half. Making your own liquids is Pro (PLAN.md 23.19). The

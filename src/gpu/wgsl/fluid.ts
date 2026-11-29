@@ -10,14 +10,18 @@ import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { OIL_KERNELS } from './fluid/oil';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
+import { CAP_FACE_KERNELS } from './fluid/capFace';
 import { DYE_KERNELS } from './fluid/dye';
 import { GRID_FILTER_KERNELS } from './fluid/gridFilter';
 import { REACTION_KERNELS } from './fluid/reactions';
 import { FIELD_KERNELS } from './fluid/fields';
 import { SEAL_KERNELS } from './fluid/seal';
 import { AIR_EDGE_WGSL_KERNELS } from './fluid/airEdge';
+import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
-import { HEAD, NOISE_WGSL, PACKED, THIN_FACE, W } from './fluid/shared';
+import { GARDEN_KERNELS } from './fluid/garden';
+import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
+import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
@@ -39,6 +43,7 @@ export const KERNELS: Record<string, string> = {
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
   ...CAPILLARY_KERNELS,
+  ...CAP_FACE_KERNELS,
   ...DYE_KERNELS,
   ...GRID_FILTER_KERNELS,
   ...REACTION_KERNELS,
@@ -47,8 +52,14 @@ export const KERNELS: Record<string, string> = {
   ...SEAL_KERNELS,
   // The air edge in the thin-gap solve (PLAN 38r-16): see wgsl/fluid/airEdge.ts.
   ...AIR_EDGE_WGSL_KERNELS,
+  // Turbulence on the thin gap as the closed dish's stir (PLAN 18a-25): see wgsl/fluid/stir.ts.
+  ...STIR_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.
   ...OUZO_KERNELS,
+  // A metal salt in water glass grows a solid the flow goes round (PLAN 48t): see wgsl/fluid/garden.ts.
+  ...GARDEN_KERNELS,
+  // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
+  ...SPLIT_KERNELS,
   // The plate as a Hele-Shaw cell (PLAN §18a): see wgsl/thinGap.ts.
   ...thinGapKernels(HEAD, W, NOISE_WGSL),
   // A clear film that tears (PLAN §20b): see wgsl/film.ts.
@@ -224,7 +235,8 @@ function airLiquid(src: string, name: string, frac: string): string {
   }
   // The pair carry reads either of its two textures through one mx(t, …).
   const t = src.match(outA)![2];
-  const tParam = t ? 't: texture_2d<f32>, ' : '';
+  // A texture for the pair; the split carry's share index (wgsl/fluid/split.ts), whatever type its mx takes.
+  const tParam = t ? `t: ${src.match(/fn mx\(t: ([^,]+),/)?.[1] ?? 'texture_2d<f32>'}, ` : '';
   const liquid = `@group(0) @binding(${last + 1}) var airWas: texture_2d<f32>;
 @group(0) @binding(${last + 2}) var airNow: texture_2d<f32>;
 @group(0) @binding(${last + 3}) var airGive: texture_2d<f32>;
@@ -292,7 +304,7 @@ ${sub}@group(0) @binding(${b}) var sq: texture_2d<f32>;
 @group(0) @binding(${b + 2}) var airWas: texture_2d<f32>;
 @group(0) @binding(${b + 3}) var airNow: texture_2d<f32>;
 @group(0) @binding(${b + 4}) var inflow: texture_storage_2d<rgba32float, write>;
-${THIN_FACE}
+${planned ? PREBUILT_FACE : THIN_FACE}
 ${airLiquidAt(planned ? 'A.a.x * sub[0]' : 'A.a.x')}
 ${airFaceShares(planned ? 'sub[0]' : '1.0')}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -382,9 +394,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   textureStore(dst, p, v);
 }`;
+// And for both of the dye's shares at once (PLAN 38w-33, wgsl/fluid/split.ts): airShed floors what a dry cell keeps, so each share sheds its own.
+KERNELS.airShedSplit = perShare(KERNELS.airShed, 'airShedSplit');
 KERNELS.airGiveSub = airGiveKernel(true);
 KERNELS.airGiveThin = airGiveKernel(false);
-KERNELS.bodyAdvectSub = cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub');
+KERNELS.bodyAdvectSub = prebuiltFaces(cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub');
 /*
   Each carry of amounts twice: as it was, which every step with no air on
   the plate runs, and taking the air (the Air kernels, airCarry in
@@ -422,7 +436,7 @@ KERNELS.bodyAdvectPairSub = `${HEAD}
 @group(0) @binding(8) var<storage, read> mob: array<f32>;
 @group(0) @binding(9) var src2: texture_2d<f32>;
 @group(0) @binding(10) var dst2: texture_storage_2d<rgba32float, write>;
-${THIN_FACE}
+${PREBUILT_FACE}
 fn mm(a: vec4f, b: vec4f) -> vec4f {
   let l = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
   return select(vec4f(0.0), sign(a) * l, a * b > vec4f(0.0));
@@ -468,7 +482,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst2, p, max(textureLoad(src2, p, 0) - d2, vec4f(0.0)));
 }`;
 KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectPairSubAir', 'A.a.x * sub[0]');
-KERNELS.mixAdvectSub = thinFaced(substepped('mixAdvect'), 'mixAdvectSub');
+KERNELS.mixAdvectSub = prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub');
 /*
   The oil's colour carried as the oil is (PLAN 38w-29): bodyAdvect with the
   oil's own limiter, superbee (mixAdvect's for the oil, and why), and none of
@@ -510,7 +524,7 @@ KERNELS.bodyAdvectSharp = KERNELS.bodyAdvect.replace(MC_SLOPE, `fn sb1(a: f32, b
   return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
 }
 fn mm(a: vec4f, b: vec4f) -> vec4f { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }`);
-KERNELS.bodyAdvectSharpSub = thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub');
+KERNELS.bodyAdvectSharpSub = prebuiltFaces(thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub');
 /*
   And taking the air (PLAN 38w-32): the oil's colour with a bubble on the
   plate, the same room the water's colour is carried in (airLiquid), so the
@@ -519,6 +533,11 @@ KERNELS.bodyAdvectSharpSub = thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvec
   differs away from the bubble, which is where the oil's edge is.
 */
 KERNELS.bodyAdvectSharpSubAir = airLiquid(KERNELS.bodyAdvectSharpSub, 'bodyAdvectSharpSubAir', 'A.a.x * sub[0]');
+// Both shares in one pass (PLAN 38w-33, wgsl/fluid/split.ts), in the same room.
+for (const name of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub']) {
+  KERNELS[`${name}Air`] = monomorph(airLiquid(KERNELS[name], `${name}Air`, 'A.a.x * sub[0]'), `${name}Air`);
+  KERNELS[name] = monomorph(KERNELS[name], name);
+}
 
 KERNELS.bodyAdvectThin = cornered(thinFaced(KERNELS.bodyAdvect, 'bodyAdvectThin'), 'bodyAdvectThin');
 KERNELS.bodyAdvectThinAir = airLiquid(KERNELS.bodyAdvectThin, 'bodyAdvectThinAir', 'A.a.x');

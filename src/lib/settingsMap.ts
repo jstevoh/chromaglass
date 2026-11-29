@@ -187,7 +187,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'ferro', name: 'Ferrofluid', category: 'chemistry',
     terms: 'ferrofluid magnet magnetic domain size phase edge pushes dye labyrinth maze detail spikes walk strength height lattice' },
   { id: 'reactions', name: 'Reactions', category: 'chemistry',
-    terms: 'reaction reactions chemistry ph indicator acid bz belousov zhabotinsky liesegang rings turing pattern spots labyrinth print ink starch drift' },
+    terms: 'reaction reactions chemistry ph indicator acid bz belousov zhabotinsky liesegang rings water glass silicate chemical garden metal salt precipitate turing pattern spots labyrinth print ink starch drift' },
   /*
     The plate tipped. Gravity and Tilt Direction were in Squish Plate, Slosh
     beside them, and Plate Rock in Light Show Look between Bubbles and Frame

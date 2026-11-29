@@ -123,3 +123,34 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   38w-33. Found on the way: on a thin gap the hand carries about a quarter of the dye over
   the open rim in these five seconds (31,222 → 23,889, the same with air and before the
   split), the water's colour laid to the corners; the old plate's walls keep all of it.
+- ~~**38w-33. The split carry's two passes fused into the carry**~~ (S; Low, after 38w-32).
+  bodyWater and bodyJoin are two pointwise passes a step round the dye's carry (one or two
+  loads a cell each). Fold the split into the dye's first substep (read dye less the oil's
+  share there) and the join into its last, in the plain, pair and Air kernels alike, and
+  the old plate's single bodyAdvect; `npm run oilride` on all three plates and `npm run
+  thick`'s timing say it is the same carry and cheaper.
+  *Shipped 2026-11-27 (`npm run splitcarry`, wgsl/fluid/split.ts):* both shares through
+  each face once, in one pass. The first substep splits (the dye less the oil's share at
+  each cell it reads) and writes the water's share to a texture of its own; the rest carry
+  that; every substep writes the joined dye beside it, so the last one carryPlan runs
+  leaves the join there and no pass is needed after. The glass's drift and the air's shed,
+  which are nonlinear in the field (a limited flux; a floor), run per share in one pass
+  each (driftShiftSplit, airShedSplit, `perShare`). Measured at 128² on SwiftShader, the
+  last step carried both ways from the same plate: the same fields to the bit on the old
+  plate and without the drift, 3e-7 of the largest cell with it (rounding), and a step's
+  share carry 76.1 ms against 92.1 apart (0.83). *Failed:* splitting in every substep
+  (the water's share read as the dye less the oil's at every neighbour, two loads each):
+  the same fields but 104–110 ms against 86–90, slower than the four passes; and airShed
+  run once on the joined dye: 0.27% of the largest cell apart under a bubble, its floor is
+  per share. The species no longer rides the dye's carry with Oil Bodies on (the one pass
+  has no third field): it takes its own stage, as many face passes as before; 38w-34.
+- ~~**38w-35. The glass kick pumped the oil to the rim**~~ (S; High, found by 38w-28's probe).
+  *Shipped 2026-11-28.* A kick that pressed the glass across the dish (Bass Drop's, Frame Sway)
+  stamped three discs, each cell closed by Stefan's film on its own, and KickRelease opened them
+  linearly: the gap went down through one sequence of shapes and up another, and a Stokes flow
+  driven round a loop of shapes moves the liquid by the loop's area (the scallop theorem read the
+  other way). Lava Pop under it at full: the oil in the middle third 61.5 → 38.5% in five
+  seconds, the gap at rest between kicks. Now one rigid shape, depth eased down over KICK_HOLD
+  and up over KICK_RELEASE along one cosine, laid through the sheet's channel with the spring
+  tracked (lib/glassPress.ts, sim/kickLay.ts): 65.6 → 63.9%, the gap 0.03000 after every kick.
+  On the old plate the discs and KickRelease still press (no film there).

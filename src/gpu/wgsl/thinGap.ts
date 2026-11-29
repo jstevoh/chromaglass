@@ -90,7 +90,9 @@ import { HAND_GRIP } from '../../lib/handSolid';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { WATER_NU } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
+import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
+import { CAP_FACE_FLUX } from './fluid/capFace';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -223,6 +225,8 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32, openWall: bool) -> vec2f {
   return {
     // The warm start fitted to this step (PLAN 38r-12): see wgsl/thinWarm.ts.
     ...thinWarmKernels(HEAD, COMMON, ROWS0),
+    // The coarse levels of 48² or less in one dispatch (PLAN H2c-1): see wgsl/thinCoarse.ts.
+    ...thinCoarseKernels(HEAD, COMMON),
     /*
       Two of the look's own forces as the forces they are, on a thin gap
       only (PLAN 18a-2). The old plate keeps forcesB's versions, and every
@@ -348,8 +352,24 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32, openWall: bool) -> vec2f {
       Plate Rock keeps 100% and moves 0.18 downhill. With oil Rain Drip stays
       laid directly, its colour's whole weight over the app's mean (a
       standing plate's oil is PLAN 27f-6, and κ is the lift over the tilt's
-      weight, not Rain Drip's); the comet's pull is an explicit push and
-      stays one.
+      weight, not Rain Drip's).
+
+      **And the comet's pull is a tilt's** (PLAN 18a-25). Comet Flow is "a
+      steady pull on the heavy dye, as a tilt or a wind would give": the
+      colour's weight over the mean times a constant (S.cometX, S.cometY),
+      which is Plate Rock's law with its own direction. It was laid straight
+      into the open-rim solve, as Rain Drip was before 18a-17, and drained
+      the dish the same way: on Classical Vibe's pours (the owner's Mac) it
+      took the mean dye from 0.59 to 0.05 in 10 s, and in the lab (128², a
+      disc to r 0.44, 600 steps, with the draught on so that this pass runs)
+      Comet 1.5 kept 0.04% of the dish where the draught alone kept 100%.
+      Now it is added to the tilt's pull L, so ψ = L_y Ψ_x − L_x Ψ_y carries
+      it: the heavy colour runs down the pull in tongues and the clear liquid
+      comes back past it, the comets the dial is for, and none of either
+      leaves. fluid.ts counts the comet as a tilt (\`rockOn\`) for that, so the
+      circulation is built where the comet alone is on, and with oil the
+      oil's lift goes against it as it goes up a tipped plate. Until the
+      circulation is built (A.b.w 0) it is laid directly, as the tilt is.
 
       A.a = (Rain Drip's weight, Updraft's share of the old push (fluid.ts,
       AIR_SHEAR), the rest gap h0, the breath's pascals to the flow's speed);
@@ -392,7 +412,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var v = textureLoad(vel, q, 0);
   // Rain Drip's heavy colour down a standing plate, and Plate Rock's tilt (A.b.xy, fluid.ts ROCK_FALL):
   // both the dye's weight over the plate's mean, the second down whichever way the hand tips the glass.
-  // Comet flow adds an explicit, constant pull to the dye (S.cometX, S.cometY).
+  // The comet's pull (S.cometX, S.cometY) is a tilt's on the same colour, and joins the circulation with it (PLAN 18a-25).
   // With the oil (A.b.w), the water's colour and the oil's lift together as the closed circulation (above).
   if (A.a.x > 0.0 || any(A.b != vec4f(0.0)) || S.cometX != 0.0 || S.cometY != 0.0) {
     let dRim = uvOf(id) - vec2f(0.5);
@@ -404,7 +424,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     var rock = A.b.xy * w;
     // With no oil (A.b.w 2, PLAN 18a-17) Rain Drip's pull down the standing plate joins the tilt's in the circulation.
     let dripClosed = A.b.w > 1.5;
-    let pull = A.b.xy - select(vec2f(0.0), S.up * A.a.x, dripClosed);
+    let comet = vec2f(S.cometX, S.cometY);
+    let pull = A.b.xy + comet - select(vec2f(0.0), S.up * A.a.x, dripClosed);
     if (A.b.w > 0.0) {
       // u = ∇⊥ψ = (∂ψ/∂y, −∂ψ/∂x), ψ = L_y Ψ_x − L_x Ψ_y with L the colour's pull, by differences a cell of Ψ's grid apart:
       // on every cell, the rim's and past it too, so its divergence is zero on all of them (LIFT_GRID).
@@ -418,7 +439,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       let oilB = exp(clamp(clamp(textureLoad(mixT, min(q * md / i32(S.n), md - 1), 0).r, 0.0, 1.0) * A.b.z, -9.0, 9.0));
       rock = oilB * vec2f(pull.y * dy.x - pull.x * dy.y, -pull.y * dx.x + pull.x * dx.y);
     }
-    v = vec4f(v.xy - S.up * (select(A.a.x, 0.0, dripClosed) * w) + vec2f(S.cometX, S.cometY) * w + rock, v.z, v.w);
+    v = vec4f(v.xy - S.up * (select(A.a.x, 0.0, dripClosed) * w) + select(comet * w, vec2f(0.0), A.b.w > 0.0) + rock, v.z, v.w);
   }
   if (S.air > 0.1) {
     /*
@@ -881,11 +902,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       The press is the flux form of the old −(1/h)∂h/∂t: −∂h/∂t itself, since
       the h is in the mobility now, in the rest gap's units and in the flow's
       clock. And it is the gap's own change since the last step, kept here a
-      cell at a time in \`gapBefore\`, not the squeeze field's rate. That rate is a
+      cell at a time in \`gapBefore\`, not the squeeze field's rate. That rate was a
       press's push drawn out over a quarter of a second by \`gapMemory\`
-      while the dent itself lands at once, so the liquid it moved was not the
+      while the dent itself landed at once, so the liquid it moved was not the
       liquid the glass displaced: integrated, it moved what the memory said,
-      whatever the gap did. Read off the gap, what leaves is exactly what the
+      whatever the gap did. (A thin gap runs no memory now, PLAN 18a-5, and
+      the rate is the gap's change too; the gap is still the one read.) Read off the gap, what leaves is exactly what the
       glass pushed out, and what the spring lets back in comes back. No plate
       mean is taken off it, because the rim is open: that uniform sink is
       what made a press push nothing in particular.
@@ -918,9 +940,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(9) var<storage, read_write> poured: array<f32>;
 @group(0) @binding(10) var<storage, read> flow: array<vec4f>;
 @group(0) @binding(11) var<storage, read_write> flowStar: array<vec2f>;
-@group(0) @binding(12) var<storage, read> wetJump: array<f32>;
+@group(0) @binding(12) var capF: texture_2d<f32>;
+@group(0) @binding(13) var<storage, read> wetJump: array<f32>;
 const DRY_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
 ${FACE_STAR}
+${CAP_FACE_FLUX}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -935,12 +959,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     to answer it, and the air's pressure rose without bound; so the dry
     cell's own equation is p = anything, b = 0. The grid's wall carries
     nothing either. This cell's east and north faces are kept for
-    hsGradient, which takes the solve's correction from them.
+    hsGradient, which takes the solve's correction from them. And the oil's
+    capillary flux, laid at the faces with the pressure's own weights so a
+    round drop's force is exactly a gradient (capFace, PLAN 38e-2b).
   */
-  let east = starFace(p, 0, n);
-  let north = starFace(p, 1, n);
+  let east = starFace(p, 0, n) + capFlux(p, 0, n);
+  let north = starFace(p, 1, n) + capFlux(p, 1, n);
   flowStar[p.x + p.y * n] = vec2f(east, north);
-  let div = east - starFace(p - vec2i(1, 0), 0, n) + north - starFace(p - vec2i(0, 1), 1, n);
+  let west = vec2i(1, 0);
+  let south = vec2i(0, 1);
+  let div = east - starFace(p - west, 0, n) - capFlux(p - west, 0, n) + north - starFace(p - south, 1, n) - capFlux(p - south, 1, n);
   let dry = mob[p.x + p.y * n] == 0.0;
   let now = clamp(textureLoad(air, p, 0).r, 0.0, 1.0);
   let was = clamp(textureLoad(airPrev, p, 0).r, 0.0, 1.0);

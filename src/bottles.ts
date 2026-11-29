@@ -44,8 +44,10 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
   // over water and will not mix with it.
   { id: 'oil',     name: 'Oil',     color: '#faf6cc', own: '#faf6cc', description: 'Lighter than water and will not mix with it — rides up and beads',  injectRadius: 2, injectAmount: 1.4, heatAmount: 0.0,
     // Sunflower oil: 49 mPa·s, 0.92 g/cm³, 33 mN/m, n 1.47 (an immiscible
-    // bottle: its own phase, the oil, and not the species field).
-    behaviour: { weight: -0.12, polarity: -0.9, repel: 0.3, viscosity: 49, density: 0.92, tension: 33, index: 1.47 } },
+    // bottle: its own phase, the oil, and not the species field). Against
+    // water about 27 mN/m: reported from 23 for a kitchen oil to 31 refined,
+    // its own polar traces lowering it (PLAN 38e).
+    behaviour: { weight: -0.12, polarity: -0.9, repel: 0.3, viscosity: 49, density: 0.92, tension: 33, interfacial: 27, index: 1.47 } },
   // Lighter still, and polar enough to go into water rather than sit on it.
   { id: 'alcohol', name: 'Alcohol', color: '#ffffff', own: '#ffffff', description: 'Light and thin: it rises through water and disperses with heat, and opens holes in a clear film',  injectRadius: 4, injectAmount: 0.3, heatAmount: 0.5,
     // Ethanol: 1.2 mPa·s at 0.79 g/cm³, so a little thinner than water by
@@ -62,18 +64,29 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     clouds in a ring where it meets the plate's water, and clears again
     under a pour of Alcohol.
 
-    Its strength is a kitchen's anise extract, 3% oil of anise by volume in
-    about 75% alcohol, not the drink's: an ouzo or a pastis holds about 2 g
-    of the oil a litre, 0.2%, and its louche is opaque in a glass 5 cm deep
-    and only a haze in a dish's 2 mm (μs′ about 0.15 per mm at its whitest).
-    The extract clouds once a fifth of the column is water and is whitest,
-    about 3 per mm and so a little past whole milk's 2, near three parts of
-    it to two of water. 75% alcohol by volume: 2.4 mPa·s, 0.87 g/cm³,
-    26 mN/m, n 1.364, so nearly three times water by the measure the gap's
-    drag takes, as watered alcohol is (it is thickest near half and half).
+    Its strength: 1% oil of anise by volume in about 75% alcohol, five times
+    the drink's and a third of a kitchen extract's. An ouzo or a pastis holds
+    about 2 g of the oil a litre, 0.2%, and its louche is opaque in a glass
+    5 cm deep and only a haze in a dish's 2 mm (μs′ about 0.15 per mm at its
+    whitest). The bottle first shipped at the extract's 3% (PLAN 48s), and
+    filmed on the owner's Mac its cloud read as flat white paint: in the lab
+    on Louche's plate a drop of the automation's size (a tenth of the
+    column) read 198 of 255 at 3% and every larger one 210 to 240, so the
+    whole cloud was one white with no depth in it. At 1% the same drop reads
+    131, a laid dose 205, and the dish under a thin cloud shows through it,
+    which is how a louche looks in a shallow glass (PLAN 48s-6, `npm run ouzo`).
+    It clouds once a third of the column is water; poured nearly neat it
+    keeps a clear middle inside a white ring, as the real one does. 75%
+    alcohol by volume: 2.4 mPa·s, 0.87 g/cm³, 26 mN/m, n 1.364, so nearly
+    three times water by the measure the gap's drag takes, as watered
+    alcohol is (it is thickest near half and half).
+
+    Its drop is half as wide again as the other bottles' (injectRadius 6,
+    not 4): a weaker spirit in a bigger drop, so the cloud reaches more of
+    the dish from each drop while staying thin enough to see through.
   */
-  { id: 'ouzo',    name: 'Ouzo',    color: '#ffffff', own: '#ffffff', description: 'Anise oil in alcohol: clear in the bottle, opal white wherever it meets water, and clear again under Alcohol',  injectRadius: 4, injectAmount: 0.3, heatAmount: 0.0,
-    behaviour: { weight: -0.13, polarity: -0.15, solvent: 0.75, viscosity: 2.4, density: 0.87, tension: 26, index: 1.364, ethanol: 0.75, anise: 0.03 } },
+  { id: 'ouzo',    name: 'Ouzo',    color: '#ffffff', own: '#ffffff', description: 'Anise oil in alcohol: clear in the bottle, opal white wherever it meets water, and clear again under Alcohol',  injectRadius: 6, injectAmount: 0.3, heatAmount: 0.0,
+    behaviour: { weight: -0.13, polarity: -0.15, solvent: 0.75, viscosity: 2.4, density: 0.87, tension: 26, index: 1.364, ethanol: 0.75, anise: 0.01 } },
   { id: 'ink',     name: 'Ink',     color: '#cc44ff', description: 'Spreads wide and diffuses slowly',     injectRadius: 5, injectAmount: 0.3, heatAmount: 0.0,
     behaviour: { weight: 0.02, polarity: 0.2 } },
   // The heavy one, and it is sugar in water, so it is polar: it sinks through
@@ -118,8 +131,9 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     // The least polar thing on the shelf, which is why it shoulders colour
     // aside instead of tinting it.
     // A 50 cSt silicone oil (PDMS): 48 mPa·s, 0.96 g/cm³, 21 mN/m, n 1.402;
-    // immiscible, so the oil's phase, not the species field.
-    behaviour: { soap: 0.8, repel: 0.45, weight: -0.04, polarity: -0.95, viscosity: 48, density: 0.96, tension: 21, index: 1.402 } },
+    // immiscible, so the oil's phase, not the species field. Against water
+    // about 37 mN/m (measured on 50 mPa·s oil; 37 to 41 reported).
+    behaviour: { soap: 0.8, repel: 0.45, weight: -0.04, polarity: -0.95, viscosity: 48, density: 0.96, tension: 21, interfacial: 37, index: 1.402 } },
   /*
     Acid and base, for a pH indicator in the dye (docs/physics-plan.md): they
     do nothing to the flow, and with pH Indicator up the dye they land in
@@ -144,6 +158,27 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     description: 'A drop of bromous acid: in a BZ gel it fires the gel where it lands and starts a wave there',
     injectRadius: 3, injectAmount: 0.3, heatAmount: 0.0,
     behaviour: { bz: 1 } },
+  /*
+    The chemical garden's two (PLAN 48t, lib/garden.ts). Water glass is
+    sodium silicate in water, diluted as a garden is grown in (1.25 M,
+    Haudin 2014 used 0.5 to 6.25): clear, about fifteen times water's
+    viscosity, 1.18 g/cm³, n 1.37. A metal salt's solution (0.5 M; cobalt
+    chloride, copper sulphate, iron chloride, nickel sulphate, whichever the
+    dye picked says) is thin and only a little heavier than water. Where
+    the two meet they precipitate at once into a solid wall the flow has to
+    go round, so a salt poured into water glass, or water glass into a
+    salt, grows a garden. The salt's colour is the dye it pours (cobalt
+    silicate's blue until another is picked): its precipitate keeps it where
+    it grew.
+  */
+  { id: 'waterglass', name: 'Water Glass', color: '#ffffff', own: '#ffffff',
+    description: 'Sodium silicate: clear and syrupy, and wherever a metal salt meets it a solid wall grows that the flow must go round',
+    injectRadius: 5, injectAmount: 0.5, heatAmount: 0.0,
+    behaviour: { silicate: 1, weight: 0.18, polarity: 0.6, viscosity: 18, density: 1.18, tension: 70, index: 1.37 } },
+  { id: 'metalsalt', name: 'Metal Salt', color: '#3a5fe0', own: '#3a5fe0',
+    description: 'A metal salt in water: poured into Water Glass it precipitates a chemical garden, walls and tubes in its own colour',
+    injectRadius: 3, injectAmount: 0.6, heatAmount: 0.0,
+    behaviour: { metal: 1, weight: 0.06, polarity: 0.5, viscosity: 1.1, density: 1.06, tension: 72, index: 1.345 } },
   { id: 'glycerine', name: 'Glycerine', color: '#ffffff', own: '#ffffff',
     description: 'Thick and slow: it crawls where it lands while the plate moves past it',
     injectRadius: 2, injectAmount: 1.6,  heatAmount: 0.0,

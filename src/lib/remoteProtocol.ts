@@ -16,6 +16,7 @@
 import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
+import type { NdiNow } from './ndiOut';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
 /** WebSocket path the relay listens on. */
@@ -73,7 +74,14 @@ export type RemoteAction =
    * panel names every destination before it goes; a phone in a pocket can
    * end a stream, never start one.
    */
-  | 'live-stop';
+  | 'live-stop'
+  /**
+   * NDI® Out on or off in the Mac app (PLAN 13.3). Both ways, unlike the live
+   * stream: NDI goes to the venue's own network, not to the public, and a
+   * VJ across the room asking for the feed is the usual reason to press it.
+   * Pro only; the display refuses below Pro, as its Show menu does.
+   */
+  | 'ndi-on' | 'ndi-off';
 
 /** The sequencer as the phone sees it. */
 export interface RemoteSequencer {
@@ -154,7 +162,7 @@ export interface RemoteState {
    */
   liveSetup?: LiveSetup | null;
   /** What the show hears (PLAN 44j): the sound source, and the file's name when it is one; the microphone's inputs by the picker's names, and the one chosen, null for the default (44k-12). */
-  sound?: { source: 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone'; file: string | null; input?: string | null; inputs?: string[] };
+  sound?: { source: 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone' | 'daw'; file: string | null; input?: string | null; inputs?: string[] };
   /**
    * The bottles on the bench, by id, name and the colour each pours, and the
    * one in hand (PLAN 44k-6), so the owner's assistant picks a bottle that is
@@ -281,7 +289,12 @@ export interface MidiNow {
   /** MIDI clock arriving, and the map in use, by its name and its bindings' count. */
   clocked: boolean; map: { name: string; bindings: number };
 }
-export interface OutputsNow { oscOut: OscOutNow | null; midi: MidiNow | null }
+export interface OutputsNow {
+  oscOut: OscOutNow | null;
+  midi: MidiNow | null;
+  /** NDI® Out in the Mac app (PLAN 13.3, lib/ndiOut.ts); null or absent where there is none (the website, an older display). */
+  ndi?: NdiNow | null;
+}
 
 export interface MediaNow {
   /** The film: its source, the file's name, the camera's name, and whether that camera was unplugged mid-show. */
@@ -342,6 +355,14 @@ export type RemoteMessage =
   | { type: 'link'; on: boolean; peers: number; bpm: number; beat: number | null; playing: boolean; locked?: boolean }
   /** Display → relay: switch Link on or off. The relay takes it from the laptop's own page only. */
   | { type: 'link-enable'; on: boolean }
+  /** Relay → display: the DAW bridge plugin's status (`server/dawBridge.js`, `docs/dawbridge.md`). */
+  | { type: 'daw'; on: boolean; instance?: string; host?: string; sampleRate?: number; latency?: number; locked?: boolean; error?: string }
+  /** Relay → display: a DAW bridge automation slot (0..31) at full float32 resolution (0..1). */
+  | { type: 'daw-slot'; slot: number; value: number }
+  /** Relay → display: the DAW's transport, with beat position rebuilt in double precision. */
+  | { type: 'daw-transport'; playing: boolean; bpm: number; beat: number; barBeat: number; num: number; den: number; ahead: number }
+  /** Display → relay: what each of the 32 DAW bridge slots is bound to (`""` when unbound). */
+  | { type: 'daw-names'; names: string[] }
   /** Display → network displays: the show itself, the same messages a cast receiver gets. */
   | { type: 'cast'; message: CastMessage }
   /**

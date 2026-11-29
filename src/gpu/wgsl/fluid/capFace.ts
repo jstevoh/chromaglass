@@ -1,0 +1,403 @@
+/**
+ * The oil's capillary force at the thin solve's faces (balanced-force CSF,
+ * PLAN 38e-2b; `npm run droplaw`).
+ *
+ * What was there. On the open thin gap mixForce laid σκ∇c̃ at the cells:
+ * the oil's blur's gradient by central differences, times its curvature,
+ * added to the cell's velocity as a body force. The solve's faces then took
+ * the mean of two cells' M·u* (FACE_STAR in ../thinFlow.ts), so a face
+ * carried σ times the mean of two cells' κ·(c̃₊₁ − c̃₋₁)/2, a stencil four
+ * cells wide, weighted by the arithmetic mean of the two cells' mobilities;
+ * and the pressure that answers it pushed through the same face as
+ * M_harm·(p_b − p_a), two cells wide, weighted by their harmonic mean. A
+ * round drop's force is a gradient, σκ∇c̃ with κ the same all round, which
+ * between two glasses moves nothing (u = M(f − ∇p), the pressure takes all
+ * of it), but only if the discrete force is the discrete gradient the
+ * pressure is made of. It was not, and what was left over is the spurious
+ * current every continuum-surface-force solver has (Brackbill, Kothe and
+ * Zemach 1992), largest where M jumps across the edge (the oil is twice as
+ * mobile as the clear liquid in the lab, 44 times less against water). It
+ * grows with σ, so a per-cell clip held it down: half a cell a step
+ * (OIL_CELLS) until PLAN 38e-2, which found that clip rounding small drops
+ * at 1–2% of the Hele-Shaw rate and loosened it six times on wide bodies
+ * (OIL_WIDE_CELLS) as a named shortcut, because with no clip at all the
+ * edge read half again as wide and a faint halo grew three times as fast.
+ *
+ * What is here. The force is laid where the pressure is: at each face, the
+ * jump in the blur across it times the mean of its two cells' σκ, and
+ * through the face's own harmonic mobility, exactly as the pressure's
+ * gradient is (Francois, Cummins, Dendy, Kothe, Sicilian and Williams, J.
+ * Comput. Phys. 213, 2006):
+ *
+ *   flux_f = M_harm · K · ( ½(σκ_a + σκ_b)(c̃_b − c̃_a) − (Φ_b − Φ_a) )
+ *
+ * K the step's Darcy drive for a body force (hsPrep's, A.a.y here, over the
+ * cover's gap squared), Φ the rim's held pressure (CAPILLARY in
+ * ./capillary.ts), whose gradient was already taken off the cell's force
+ * and is now taken off at the face, where it is exactly a gradient. Where κ
+ * is the same all round, as on a round drop, the force through every face
+ * is σκ times the face difference of c̃, and p = σκc̃ answers it to the
+ * bit: the drop sits still (in the lab with κ held at one number, a round
+ * drop's current read 2e-5 in the flow's units). What is left is κ's own
+ * error from cell to cell, the curvature read off a diffuse edge, which is
+ * the part balanced force cannot take out, and the explicit step's own
+ * limit on the fastest waves: the step below (the step's comment, above CAP_REACH, with
+ * capSpreadFor's spread) takes both.
+ *
+ * So no clip: the force goes through as the law has it at every size, on
+ * every grid (the clip was in cells a step, and bound on bigger drops the
+ * finer the grid). Since PLAN 38e-2c that is every pull on the open thin
+ * gap, a thread's and its beads' too, slowed by THREAD_PULL (capPull in
+ * ./capillary.ts: the grid's time resolution, measured below, no longer the
+ * explicit step's limit) and spread only among their own cells. The old
+ * plate and the sealed bottle still take the force at their cells, clipped
+ * (OIL_CELLS, SEALED_CELLS): neither has these faces, and the bottle's
+ * haze is tuned to its clip (27f-9q).
+ *
+ * capCurve, capSpread and capFace write, a cell at a time, (σκ, c̃, Φ, 1
+ * inside the rim) into an rgba32float field; hsDivergence reads it beside
+ * u* (CAP_FACE_FLUX), adds
+ * each face's flux to what u* carries, and keeps it in flowStar with the
+ * rest, so hsGradient's faces, and the cell velocity built from them, carry
+ * the capillary flow as they carry every other. A cell past the rim writes
+ * no force (inside 0): a body straddling the open rim must not feed an
+ * unopposed capillary force into the solve (PLAN 19ak-24d), and no face
+ * with a rim cell on either side carries one.
+ */
+
+import { HEAD, W } from './shared';
+import { RIM_SIDE } from './oil';
+import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
+
+/** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
+export const CAP_FACE_FLUX = /* wgsl */ `
+fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
+  if (A.a.y == 0.0) { return 0.0; }
+  let b = q + select(vec2i(0, 1), vec2i(1, 0), ax == 0);
+  if (q.x < 0 || q.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
+  let ma = mob[q.x + q.y * n];
+  let mb = mob[b.x + b.y * n];
+  if (ma == 0.0 || mb == 0.0) { return 0.0; }
+  let ca = textureLoad(capF, q, 0);
+  let cb = textureLoad(capF, b, 0);
+  if (ca.w < 0.5 || cb.w < 0.5) { return 0.0; }
+  let f = A.a.y / (S.cover * S.cover) * hsHarm(abs(ma), abs(mb)) * (0.5 * (ca.x + cb.x) * (cb.y - ca.y) - (cb.z - ca.z));
+  return select(0.0, f, abs(f) < 1e30);
+}
+`;
+
+/*
+  κ, spread along the edge (capCurve, capSpread, capFace). Balanced force
+  takes out the stencil's error and leaves κ's own, and a diffuse edge's κ
+  is not one number. Read off the blur's normals it is each level set's
+  curvature, 1/(R + d) at a distance d out from the edge's middle, which
+  across a five-cell blur is ±30% on an R 8 drop, and in the band's tails,
+  where the normals fade (nrm), the fade's own slope reads as a curvature of
+  either sign several times 1/R. The force through a face is the jump in c̃
+  times the mean σκ of its two cells, so a σκ that changes across the band
+  is a force that is not a gradient. So each cell's κ was first carried to
+  the edge's middle, κ₀ = κ/(1 − κd) with d = (½ − c̃)/|∇c̃| (a circle's
+  1/(R + d) back to 1/R), and then averaged by |∇c̃|², which is the edge's
+  middle's and hardly the tails': one σκ across the band, the edge's own, as
+  a sharp interface has one curvature. Worked offline on a tanh edge blurred
+  as mixSmooth blurs (R 16): what the pressure cannot take back fell from
+  5% of the force with κ read cell by cell to 1%. Since PLAN 47z-2d the
+  carry is a read: κ at the edge's middle itself, between the four cells
+  round the point d along the normal (curvMid), the same number at every
+  cell across one band (the step's comment, above CAP_REACH says why the carry was not
+  enough once the step kept what it is given).
+
+  That 1% is not the end of it, and why the average is a Gaussian of the
+  step's capillary length and not a few cells' box. Measured in the lab
+  (512², Oil Tension 0.9, three round drops of R 8, 16 and 32 laid and left):
+  with the force at the faces and no clip, the current round them was 0.009
+  in the flow's units after one step, the 1%, and then grew 1.7 times a
+  step to 1.3 by step ten and stayed there, the edge four times as wide
+  and the halo more than twice main's by step forty. Halving the step and
+  quartering it changed neither: it is not a current but an instability.
+  Between two glasses an edge's wave of wavenumber k relaxes at
+  λ = Mσk³, M the two liquids' reduced mobility (the drop law's own, its
+  m/(1+m) of the reference liquid's: droplaw's header), and on this grid
+  that Mσ is about thirty cells³ a step, so every wave shorter than about
+  sixteen cells relaxes faster than one step, past λΔt = 2, where an
+  explicit step overshoots it: each step sends it back larger the other
+  way. A real edge's short waves are gone within the frame; the explicit
+  step amplifies them. The clip had been what stopped that, by flattening
+  everything above half a cell a step, small drops' rounding with it.
+  Spreading κ along the edge by a Gaussian of width s cuts a wave's pull by
+  exp(−k²s²/2), so capSpreadFor finds the narrowest s that holds the most
+  of λΔt over every k, with mixSmooth's own blur of the oil in it, at
+  1.5 (under the overshoot at 2, with room; CAP_LIMIT is now the step's own
+  bound, below), M the pair's
+  reduced mobility (capFaces in ../../fluid/passes.ts works it out): about
+  2.7 cells on the lab's plate, near 0.86 of the step's capillary length
+  (MσΔt)^(1/3). A drop's own rounding, its mode 2 at k = 2/R, keeps 0.87 of
+  its pull at R 10 and all but 1% of it at R 40. It is the
+  answer the implicit step would give (a wave's pull times 1/(1 + λΔt),
+  Hysing's semi-implicit tension), drawn with a Gaussian because that is
+  local and has no negative lobes: a box filter's reverse the pull of the
+  waves it should calm. The width is set by the step and the tension, not
+  the grid, so on 1024² it is the same millimetre at twice the cells, and a
+  lower Oil Tension spreads it less. With it (the same drops): the current
+  0.002 round R 32 and 0.01 at most (R 8, three gaps across, whose band's
+  tails are partly a thread's: 38e-2c), against main's 0.47, the edge 291 cells against
+  main's 352 and the halo 597 against 1,697 (541 with no current at all).
+*/
+/*
+  The step (PLAN 47z-2d, 38e-2c; the shortcut 27f-9s named). What the spread
+  above lays is G·σκ, a wave's pull times its g, and that is the implicit
+  step's answer only while the wave is moving: it scales the steady pull as
+  well. In droplaw's shear a small drop holds where its pull meets the push,
+  and its pull was its mode's g short (0.90 at R 12, 0.95 at R 16), so it
+  held stretched past the law: R 12 at 1.49 times the law's ε and R 16 at
+  1.32, the pull's steady stiffness read apart at 0.65 and 0.75 of the law.
+  Hysing's semi-implicit tension (2006) calms a wave's motion and leaves its
+  steady shape exact: a^{n+1} = (a^n + ΔtD)/(1 + λΔt) under a drive D,
+  which written in the pull is P = G·K*, G = 1/(1 + λΔt), K* the edge's σκ
+  moved on by the step's drive alone. That drive is read off the last step:
+  K* = K + (K − K') + λΔt·P' (primes last step's, at the same cell), and
+  λΔt·G = 1 − G, so
+  
+    P = P' + G·(2K − K' − P')
+  
+  which is what capFace lays: the spread acts on what the pull lacks, not
+  on the pull. At rest K = K' and P comes to K whatever G is; where the drive
+  held still over the step it is the implicit step to the bit. G is still
+  the Gaussian (for the reasons above), so it is not quite 1/(1 + λΔt), and
+  a wave's two roots, μ = λΔt and g the spread's, are then those of
+  z² − (2 − g − 2gμ)z + (1 − g − gμ): inside the unit circle while
+  g(3μ + 2) < 4 (Jury's test). capSpreadFor holds g(3μ + 2) at CAP_LIMIT,
+  3, on every wave, which on the lab's plate is a spread of 3.4 cells where
+  the old bound's was 2.7. A wave it nearly zeroes keeps its pull and gains
+  what it lacks at g a step, so nothing overshoots; a slow wave's root is
+  1 − μ/(1 + 2μ) to first order, g nowhere in it, so a drop's rounding no
+  longer pays the spread's 0.87 (R 10) either.
+
+  Exact at rest is exact to what it is given, and two things it was given
+  were the diffuse edge's, not the law's. κ carried to the middle still
+  read, across an R 40 drop's band, σκ 10 inside its edge and −6 outside
+  (1.7 at the middle, in the pull's units), which the old spread had
+  averaged by |∇c̃|² and the step walked toward: R 20 and R 40 rounded at
+  0.67 and 0.69 of the law. Read at the middle (curvMid) the band reads 1.5
+  to 2.1. Not on a thread: there the middle of one edge is within a cell or
+  two of the other's, the read mixes both edges' curvature, and pinch's
+  long waves grew 36 to 40% over the law and kr 1.5 grew; a thread's κ is
+  carried to its middle as before, which reads the law within 7 to 11%. And along the edge κ still wanders from cell to cell by a percent
+  or so, which the step also walks toward, a wave the spread nearly zeroes
+  at g a step: the current round three still drops crept up from step 20 to
+  40 (R 16 0.009 → 0.015). So the pull leans by CAP_LEAK a step toward the
+  spread's own G·K, which is a wave's g/(g + ε(1 − g)) of its law at rest:
+  0.98 for R 12's mode 2, a twentieth for the cell-to-cell waves. With both
+  (512², software WebGPU, droplaw's runs): at rest R 10, 20, 40 round at
+  0.85, 0.90, 0.91 of the law (they were 0.77, 0.83, 0.86); sheared, R 12
+  holds at 1.28 times the law's ε and R 16 at 1.19 (1.49, 1.32), of which
+  the push's own 7% and the shear's 4% at the drop (47z-2b) are most; the
+  still drops' current 0.011, 0.005 and 0.004 at step 40 and steady.
+
+  A thread at the faces too (PLAN 38e-2c), on the same step, unclipped. Its
+  pull is still slowed by THREAD_PULL, and that is measured now, not the
+  step's limit: at the solver's own σ (89.5 cells³ a step at Oil Tension
+  0.9) a 3.5-cell thread's fastest wave grows by 0.93 a step, and the
+  diffuse edge cannot follow it. `npm run pinch` at the factor's σ (4, Oil
+  Tension 0.04, every pull one law) passes 6/6, the long waves within 7 to
+  11% of the law; at σ 20 they read 6 to 36% slow and the beads 11% wide;
+  at 45, 17 to 76% and 33%: past about a tenth a step the field's own
+  edge, a few cells of part-oil, is what pinches, not the law. And each law
+  is spread only among its own cells (joins), each at its own width (the
+  slowed σ's, A.b.y): one spread over both, a thread's slowed pull with a
+  body's whole one, broke two of pinch's four noisy threads into 5 and 8
+  beads. With both, at Oil Tension 0.9: pinch 6/6, 4.34 widths a bead.
+
+  The history (last step's σκ, a field of its own, and last step's faces)
+  is none on the first step and after a step without the faces: there K' is
+  this step's and P' nothing, so that step is the spread's G·K, the step
+  before this one. A cell with no edge last step (NO_EDGE) takes K' as this
+  step's, and P' as what the spread laid there from the edges near it, so a
+  drop moving into new cells meets its own pull there.
+*/
+/** The furthest the spread reads, in cells, either way (a lifted cover's tension on 1024² still within 2.5 widths). */
+export const CAP_REACH = 16;
+/** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
+export const CAP_LIMIT = 3;
+// The last two answers, for S rounded to 1% (S has the frame's own seconds in it, which wander): a
+// steady show works nothing out again, and a spread 0.3% off moves nothing.
+const spreadAsked = [-1, -1];
+const spreadIs = [0, 0];
+let spreadNext = 0;
+// The most of g·(3λΔt + 2) over every wave along the edge, for S and a spread w (capSpreadFor, the step's own bound).
+function mostWave(S: number, w: number): number {
+  let m = 0;
+  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  return m;
+}
+/**
+ * The narrowest Gaussian spread, in cells, that holds every wave along an
+ * edge under CAP_LIMIT: g·(3λΔt + 2) with g = exp(−k²s²/2) and
+ * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ (the pair's reduced
+ * mobility), cos⁴(k/2) mixSmooth's own blur of the oil along the edge. Zero
+ * where the blur alone holds them (a weak tension, or a slow pair).
+ * Bisected, and the last two kept (S to 1%), so a step with the same tension works nothing out.
+ */
+export function capSpreadFor(S0: number): number {
+  const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
+  if (S === spreadAsked[0]) return spreadIs[0];
+  if (S === spreadAsked[1]) return spreadIs[1];
+  let lo = 0, hi = CAP_REACH / 2.5;
+  if (!(S > 0) || mostWave(S, 0) <= CAP_LIMIT) hi = 0;
+  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w) > CAP_LIMIT) lo = w; else hi = w; }
+  spreadAsked[spreadNext] = S;
+  spreadIs[spreadNext] = hi;
+  spreadNext = 1 - spreadNext;
+  return hi;
+}
+
+/** The least |∇c̃| capCurve reads an edge at (a cell's blur changing by under 0.4% a cell has no edge to pull). */
+const EDGE_LEAST = '0.004';
+// capCurve's σκ where there was no edge, kept for the next step to see (anything past NO_EDGE_BELOW).
+const NO_EDGE = '1e30';
+const NO_EDGE_BELOW = '1e29';
+// How far the pull leans each step toward the spread's own G·σκ (the step above): what keeps the edge's cell-to-cell κ out.
+export const CAP_LEAK = 0.1;
+// capCurve's kinds of cell on the faces: a wide body's, a thread's or its beads' (slowed), no edge at all.
+const KIND_WIDE = '1.0';
+const KIND_SLOW = '0.75';
+const KIND_NONE = '0.875';
+// A cell whose pull the faces lay (capCurve's kinds over 0.7).
+const ON_FACES = /* wgsl */ `
+fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
+// Whether c's pull is spread into here's: the same law's (a wide body's, KIND_WIDE, or a thread's and its
+// beads', slowed, KIND_SLOW), or anything into a cell with no edge of its own (KIND_NONE).
+fn joins(here: f32, c: f32) -> bool { return onFaces(c) && (abs(c - here) < 0.01 || abs(here - ${KIND_NONE}) < 0.01); }
+`;
+
+// κ between the four cells round q (q in cells, as vec2f(p) is a cell).
+const MID_WGSL = /* wgsl */ `
+fn curvMid(q: vec2f, n: f32) -> f32 {
+  let c0 = vec2i(floor(q));
+  let f = q - floor(q);
+  // (Not mix(): capCurve's oil texture has that name.)
+  let k00 = curvature(c0, n);
+  let k01 = curvature(c0 + vec2i(0, 1), n);
+  let a = k00 + (curvature(c0 + vec2i(1, 0), n) - k00) * f.x;
+  let b = k01 + (curvature(c0 + vec2i(1, 1), n) - k01) * f.x;
+  return a + (b - a) * f.y;
+}
+`;
+
+export const CAP_FACE_KERNELS: Record<string, string> = {
+  /*
+    Each cell's σκ (capPull of the edge's curvature at its middle, a thread's
+    and its beads' slowed) and its weight w = |∇c̃|², as (w·X, w·σκ, w, kind)
+    with X = 2σκ − σκ' − P' (the step above), and σκ into its own field for
+    the next step. The kind: KIND_WIDE, KIND_SLOW or KIND_NONE; ½ for a pull
+    the cells lay (none on the open gap), −1 past the rim.
+    A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
+    A.b = (1 with last step's history, the slowed pull's spread).
+
+    The waist's pull taken back (PLAN 38e-2), here since the pull is: the
+    blur reads two drops a film apart as one body with a waist, whose
+    curvature is up to about one over a cell, and Film Hold's push (mixFilm)
+    is 0.55 at the two or three cells a film is drawn as. That pull is the
+    blur's artefact, not a force a real film feels: a held film's faces are
+    each its own drop's surface, flat or bowed into the bigger drop by the
+    smaller's 1/R, never a neck as tight as the blur's. So in a film
+    (FILM_WGSL's filmSqueeze: oil past 0.55 on both sides of the cell along
+    one of four lines within FILM_REACH, the very cells whose water the hold
+    charges for in mixMu) the concave part of κ is taken back by Film
+    Hold's share, and the push answers the drops' own Laplace pressure, as
+    a real disjoining pressure does. A lone round drop is convex everywhere
+    and reads no film, so it is untouched to the bit (\`npm run filmhold\`).
+  */
+  capCurve: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${FILM_WGSL}${MID_WGSL}
+@group(0) @binding(2) var soft: texture_2d<f32>;
+@group(0) @binding(3) var sq: texture_2d<f32>;
+@group(0) @binding(4) var mix: texture_2d<f32>;
+@group(0) @binding(5) var prevK: texture_2d<f32>;
+@group(0) @binding(6) var prevF: texture_2d<f32>;
+@group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(8) var dstK: texture_storage_2d<r32float, write>;
+fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = S.n;
+  if (rimSide(p, n)) { textureStore(dst, p, vec4f(0.0, 0.0, 0.0, -1.0)); textureStore(dstK, p, vec4f(${NO_EDGE})); return; }
+  let g = grad(p, n);
+  let gl = length(g);
+  let tw = threadCurve(p, g, n);
+  // A pull the cells lay (atFaces: the sealed bottle's, never the open gap's since 38e-2c): kind ½, nothing here but the rim's Φ.
+  if (!atFaces(tw)) { textureStore(dst, p, vec4f(0.0, 0.0, 0.0, 0.5)); textureStore(dstK, p, vec4f(${NO_EDGE})); return; }
+  // No edge here: nothing to say this step, and no last step's σκ for the next (NO_EDGE).
+  if (gl < ${EDGE_LEAST}) { textureStore(dst, p, vec4f(0.0, 0.0, 0.0, ${KIND_NONE})); textureStore(dstK, p, vec4f(${NO_EDGE})); return; }
+  let kappa = curvature(p, n);
+  // A wide body's curvature read at its edge's middle (c̃ ½) along the normal from here (curvMid; the step,
+  // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
+  let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
+  let wide = tw.x == 0.0 && tw.y > 0.5;
+  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
+  // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
+  var k = capPull(tw, k0);
+  if (A.a.z > 0.0 && filmSqueeze(p, n) > 0.01) { k -= A.a.z * min(kappa, 0.0); }
+  k = select(0.0, k, abs(k) < 1e30);
+  // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
+  // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
+  // σκ' is this step's and P' what the spread laid here from the edges near it.
+  let was = textureLoad(prevK, p, 0).r;
+  let kPrev = select(k, was, A.b.x > 0.5 && was < ${NO_EDGE_BELOW});
+  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
+  let x = 2.0 * k - kPrev - pPrev;
+  let w = gl * gl;
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
+  textureStore(dstK, p, vec4f(k));
+}`,
+  /*
+    The spread along x, then along y (capFace): a Gaussian of A.a.w cells
+    (capSpreadFor; A.b.y for a thread's slowed pull), out to CAP_REACH, of
+    w·X, w·σκ and w, among cells on the same law only (joins).
+  */
+  capSpread: `${HEAD}${ON_FACES}
+@group(0) @binding(2) var curve: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let here = textureLoad(curve, p, 0);
+  let s = max(select(A.a.w, A.b.y, abs(here.w - ${KIND_SLOW}) < 0.01), 0.05);
+  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  var t = vec3f(0.0);
+  for (var i = -reach; i <= reach; i++) {
+    let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
+    if (joins(here.w, c.w)) { t += exp(-0.5 * f32(i * i) / (s * s)) * c.xyz; }
+  }
+  textureStore(dst, p, vec4f(t, here.w));
+}`,
+  capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
+@group(0) @binding(2) var curve: texture_2d<f32>;
+@group(0) @binding(3) var soft: texture_2d<f32>;
+@group(0) @binding(4) var rimPhi: texture_2d<f32>;
+@group(0) @binding(5) var prevF: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = S.n;
+  let here = textureLoad(curve, p, 0);
+  if (here.w <= 0.0) { textureStore(dst, p, vec4f(0.0)); return; }
+  let held = rimHeld(p, n);
+  let soft0 = textureLoad(soft, clampP(p, n), 0).r;
+  if (!onFaces(here.w)) { textureStore(dst, p, vec4f(0.0, soft0, held, 1.0)); return; }
+  let s = max(select(A.a.w, A.b.y, abs(here.w - ${KIND_SLOW}) < 0.01), 0.05);
+  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  var t = vec3f(0.0);
+  for (var j = -reach; j <= reach; j++) {
+    let c = textureLoad(curve, clampP(p + vec2i(0, j), n), 0);
+    if (joins(here.w, c.w)) { t += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz; }
+  }
+  // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
+  // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
+  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
+  var k = select(0.0, (1.0 - ${CAP_LEAK}) * (pPrev + t.x / t.z) + ${CAP_LEAK} * t.y / t.z, t.z > 1e-12);
+  k = select(0.0, k, abs(k) < 1e30);
+  textureStore(dst, p, vec4f(k, soft0, held, 1.0));
+}`,
+};

@@ -1,0 +1,161 @@
+# Archive: 50. Better code, a cleaner engine and a smoother plate, built by the agents (asked 2026-11-27)
+
+The closed items of [`docs/plan/50-agent-workflow.md`](../50-agent-workflow.md), moved here whole by `node scripts/planarchive.mjs`
+and kept for reference. Ids are unchanged: `grep -rn '<id>' docs/plan/` finds an item here or
+in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`, under the same numbers.
+- **50c-1 shipped** (2026-11-27): the seam written down (`src/engine/README.md`: the engine
+  owns the per-frame state, takes typed messages, sends events, imports no React) and the
+  first piece moved verbatim: the pointer and the fingers (mouse, touches, Spin hands, the
+  closeup's Alt-drag and two-finger camera) to `src/engine/pointer.ts`, `coverPinch.ts`
+  from `components/` beside it. `LiquidVisualizer.tsx` 390,411 to 373,454 bytes. No check
+  read the moved text. The order of the next moves (50c-2 debug report, 50c-3 the GPU's
+  guards, 50c-4 the governor, 50c-5 the clocks: Antigravity's, briefed 2026-11-27 in the
+  owner's files under `antigravity/engine-50c/`, strictly one after another; 50c-6 the
+  device's start, which writes the effect's own state, so Claude designs its home first;
+  50c-7 on: `renderFrame` by stage) is the README's table.
+- **50c-2 shipped** (2026-11-27): the debug report (`chromaglassDebug()`), the three
+  hooks `?debug` puts on `window`, and the crash log's provider and report part moved
+  verbatim to `src/engine/debug.ts` (`attachDebug`). `LiquidVisualizer.tsx` 373,274 to
+  359,503 bytes. 254 of the block's 259 lines are main's text less two spaces of indent;
+  the five that differ are one getter (`getRenderer()`) and four setters, below. The
+  report's 66 top-level keys are the same names in the same order on main and after the
+  move, the renderer's own part spread after them as before. No check read the moved text. Next: 50c-3, the GPU's guards.
+- **50n** *Every folder's README names what its code exports* (S, Claude; **shipped**,
+  `npm run readmes`, an always-run check in `logic`). CLAUDE.md's rule, held: a name a PR
+  newly exports under `src/` or `server/` is named in that folder's README, one it removes
+  is not still named there as live, and no README names a code name no code has. Its first
+  run found two: `src/gpu/README.md` described `gateDisplayWgsl` and `leanConstants`, names
+  #870's lean display never shipped; fixed in the same PR.
+- **50o** *The owner's corrections become checks* (rule, Claude; **shipped** in
+  `docs/handoff.md`). A correction's fix PR adds a check red on what the owner saw and the
+  fault itself to `scripts/mutants.json` with that check as `expect`, so the weekly run
+  proves it every week; one no check can see goes to `docs/judging.md` and still into the
+  list, where it shows as a hole until a check exists.
+- **50c-1 shipped** (2026-11-27): the seam written down (`src/engine/README.md`: the engine
+  owns the per-frame state, takes typed messages, sends events, imports no React) and the
+  first piece moved verbatim: the pointer and the fingers (mouse, touches, Spin hands, the
+  closeup's Alt-drag and two-finger camera) to `src/engine/pointer.ts`, `coverPinch.ts`
+  from `components/` beside it. `LiquidVisualizer.tsx` 390,411 to 373,454 bytes. No check
+  read the moved text. The order of the next moves (50c-2 debug report, 50c-3 the GPU's
+  guards, 50c-4 the governor, 50c-5 the clocks: Antigravity's, briefed 2026-11-27 in the
+  owner's files under `antigravity/engine-50c/`, strictly one after another; 50c-6 the
+  device's start, which writes the effect's own state, so Claude designs its home first;
+  50c-7 on: `renderFrame` by stage) is the README's table.
+- **50c-2 shipped** (2026-11-27): the debug report (`chromaglassDebug()`), the three
+  hooks `?debug` puts on `window`, and the crash log's provider and report part moved
+  verbatim to `src/engine/debug.ts` (`attachDebug`). `LiquidVisualizer.tsx` 373,274 to
+  359,503 bytes. 254 of the block's 259 lines are main's text less two spaces of indent;
+  the five that differ are one getter (`getRenderer()`) and four setters, below. The
+  report's 66 top-level keys are the same names in the same order on main and after the
+  move, the renderer's own part spread after them as before. No check read the moved text. Next: 50c-3, the GPU's guards.
+- **50n** *Every folder's README names what its code exports* (S, Claude; **shipped**,
+  `npm run readmes`, an always-run check in `logic`). CLAUDE.md's rule, held: a name a PR
+  newly exports under `src/` or `server/` is named in that folder's README, one it removes
+  is not still named there as live, and no README names a code name no code has. Its first
+  run found two: `src/gpu/README.md` described `gateDisplayWgsl` and `leanConstants`, names
+  #870's lean display never shipped; fixed in the same PR.
+- **50o** *The owner's corrections become checks* (rule, Claude; **shipped** in
+  `docs/handoff.md`). A correction's fix PR adds a check red on what the owner saw and the
+  fault itself to `scripts/mutants.json` with that check as `expect`, so the weekly run
+  proves it every week; one no check can see goes to `docs/judging.md` and still into the
+  list, where it shows as a hole until a check exists.
+- ~~**50b**~~ *One smoothness number per look* (rank 2, S, Antigravity; **50b shipped**): `npm run smooth`
+  (`scripts/smooth.mjs`, reusing `stutter.mjs` and `rungs-120.mjs`), not a gate. On the owner's
+  Mac, every look for 30 s with the band: the 99th-percentile frame time, frames over one
+  refresh, and long tasks over 8 ms, at 60 and 120 Hz (46c's `npm run stutter`, 46e-2's
+  replay stamps), written as one worst-first table into `~/chromaglass-films/smooth/<date>-<sha>.md`.
+  Measured on main (`53f5aee7`, 46 looks, 60 Hz Air): worst by frame p99 and dropped refreshes
+  are `mushy-mushy` (83.3 ms p99, 208/1289 >1, 143 tasks >8 ms, dropped to `256²@1 30/s`),
+  `soapy-mess` (66.7 ms, 262/1404, 113 tasks >8 ms), `acid-trip` (66.6 ms, 186/1492),
+  `lace-run` (66.7 ms, 171/1479), `oil-and-water` (66.7 ms, 158/1505, 101 tasks >8 ms),
+  `bass-drop` (66.6 ms, 71/1672), `stardust-collapse` (50.0 ms, 223/1524), `neon-coral-reef`
+  (50.0 ms, 222/1526), `solar-flare` (50.0 ms, 190/1567) and `moire-groove` (50.0 ms,
+  186/1590); worst main-thread >8 ms tasks also include `moire-press` (354, max 47 ms),
+  `velvet-underground` (140, max 39 ms), `home-movie` (103), `crowd-plate` (98) and
+  `red-cabbage` (90). Only six looks held `512²@1 60/s` with 0–1 missed refreshes (`cell-bloom`,
+  `turing-print`, `night-sea`, `classic`, `soap-film`, `chemical-clock`).
+- **50c-3. The GPU's guards moved to `src/engine/guards.ts`, verbatim (shipped).**
+  `healStage`, `outOfMemory`, `scopedFrame` and `upload` with their own counters
+  (`lastOutOfMemory`, `scopeCount`, `scopeSoon`, `uploadFailed`): `makeGuards(refs, lets)`,
+  bound under the same names at the block's old place. `LiquidVisualizer.tsx` 358,730 to
+  354,784 bytes. Of the block's 101 lines, 98 are main's text unchanged; three read
+  `camera`, `chain`, `projector` and `cancelled` through getters, and two added lines read
+  `stage`, `renderer` and `cancelled` into consts of the same names.
+- **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+  `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+  no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+  assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+  `reladderRef` line beside it stayed with it.
+- **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+  `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+  no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+  assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+  `reladderRef` line beside it stayed with it.
+- **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
+  `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
+  174 lines main's text, no getter: everything they reset is a ref or the stage's
+  `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
+  in the component and would have gone red on the move: `musiccords` (a slice ending at
+  `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
+  `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
+  `clocks.ts`.
+- **50d-0. The platform measured first** (**shipped** 2026-11-28 with 52-12, `npm run
+  offthread`, `scripts/offthread.mjs`, on the Mac's show shard). WebGPU in a dedicated
+  worker on a transferred `OffscreenCanvas`, with the worker's own
+  `requestAnimationFrame`, and the same frame (7.75 ms of script and a full-plate draw)
+  timed on the page's thread and in the worker while the page carries the audit's load
+  (a 14.3 ms desk render ten times a second, 636 KB of garbage a frame). Chromium, software
+  WebGPU, 60 Hz: the page's frames start 6.8 to 10.1 ms late at the 95th percentile over
+  four runs, the worker's 1.2 ms. At 120 Hz a frame has 8.3 ms, so every one of those late
+  starts on the page is a held image. Safari's worker WebGPU is still to be run (the probe
+  runs in any browser with the flag; the Mac app is Electron, Chromium's, so the app's path
+  is the measured one).
+- **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+  `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+  no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+  assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+  `reladderRef` line beside it stayed with it.
+- **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
+  `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
+  174 lines main's text, no getter: everything they reset is a ref or the stage's
+  `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
+  in the component and would have gone red on the move: `musiccords` (a slice ending at
+  `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
+  `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
+  `clocks.ts`.
+- **50c-6. The device's start moved, once its state had a home (shipped).** The start
+  assigns the stage, builds the camera, output, probe, pad grab and post chain on it as
+  the settings ask, drops them on a loss and hands the renderer to `startWith`: all the
+  effect's own `let`s, which a getter cannot assign and a setter per pass would put in the
+  frame. Decided (Claude's design call, steered by 50d-1): those fourteen `let`s are one
+  plain object the engine owns, `gpu` (`src/engine/gpuState.ts`, `makeGpuState()`, once
+  per effect run), because in a worker they are the worker's and nothing on the page can
+  hold them. 50c-6a renamed every use in the effect to `gpu.<name>` by symbol with the
+  TypeScript checker (167 sites); then `startWith` and the block went to
+  `src/engine/start.ts` verbatim (`startDevice(canvas, gpu, refs)`, 747 of 747 lines the
+  renamed text, no getter or setter). `LiquidVisualizer.tsx` 344,826 -> 303,020 bytes.
+  `backplate`, `beadmask` and `mixer` read moved lines in the component and now read
+  `frameLoopSource()`, same patterns; each goes red with its line changed in `start.ts`.
+- **50c-6c. Found along the way: `start.ts` is 45 KB (shipped with 50c-7).** Most of it
+  was the renderer's draw (`gpuRenderer.drawFrame`), which runs every frame. 46,574 ->
+  28,702 bytes.
+- **50c-7. The frame by stage; the first, the renderer's draw (shipped).** The draw went
+  first because it was already out of React: `gpuRenderer.drawFrame` moved from
+  `start.ts` to `src/engine/frame/draw.ts` verbatim (315 of 315 body lines, four spaces
+  left), as `makeDraw(canvas, s, plate, gpu, refs)`, called once in `startDevice` where
+  the arrow was written. It builds and drops the camera, chain and projector on `gpu`
+  itself. The component is untouched. `beadmask` and `mixer` read it through
+  `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
+  `draw.ts`.
+- **50c-7b. The step loop (shipped).** The `for (let simStep …)` loop in `renderFrame`
+  (1,045 lines: the ink title, the room's and film's stirs, a look's handover, the tools
+  in the hand, the remote and extra hands, the music's hands, Evolve's floods, the rock
+  and cover, beads, bubbles, Keep Full, then each layer's `step`) moved verbatim, four
+  spaces left, to `src/engine/frame/step.ts` as `makeStep(refs)`, made once per effect
+  run beside the governor and called where the loop was with the frame's fifteen values
+  as arguments (no per-frame object). It wrote none of `renderFrame`'s `let`s and has no
+  jump out of it. 90 refs and helpers come in `refs`; a look's handover and the sound are
+  typed by the part used. 42 imports left the component, 303,020 -> 238,324 bytes. The
+  sixteen text checks that read the loop in the component read `frameLoopSource()` now,
+  and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
+  slice closes at ten spaces, not fourteen, the one pattern the indent changed.

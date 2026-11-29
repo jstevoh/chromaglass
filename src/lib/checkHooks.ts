@@ -55,6 +55,10 @@ declare global {
     chromaglassRotation?: (angles: number[]) => void;
     /** The video pour and the film's video, for `npm run myvideo`. */
     __cgVideo?: () => unknown;
+    /** NDI® Out's page side in the Mac app (lib/ndiOut.ts): which read it uses, its mean time a frame (tap to post), frames posted and skipped; `prefer` picks the read, for `npm run desktop` to measure both. */
+    __cgNdi?: (prefer?: 'frame' | 'pixels') => { path: 'frame' | 'pixels'; readMs: number; posted: number; skipped: number };
+    /** The projector drawn by Metal, this side's counts (lib/metalProjector.ts, PLAN 13-native-1b). */
+    __cgMetalProjector?: () => import('./metalProjector').MetalTapStats;
     /** The film sense (hooks/useFilmSense.ts): whether it runs, the video it reads, and its reading, for `npm run myvideo`. */
     __cgFilmSense?: () => { enabled: boolean; src: string | null; ready: boolean; energy: number };
 

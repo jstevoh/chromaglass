@@ -25,18 +25,12 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
 
 - **50a** *Clear the hitches already found* (rank 1, S to M each, Antigravity; §46's items,
   not new ones). In order of what the eye sees: **46m** Tank and the lamp's boil compile 13
-  pipelines on the frame that turns them on, a two to six second stop; ~~**46o**~~ (gone with Song ID, retired
+  pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
   2026-11-27); **46h** a MIDI fader or a Go
   fade renders every desk panel, ten to thirty times a second; **46p** the remote's whole
   snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
   garbage. Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
-- **50b** *One smoothness number per look* (rank 2, S, Antigravity). Not a gate: an
-  instrument. On the owner's Mac, every look for 30 s with the band: the 99th-percentile frame
-  time, frames over one refresh, and long tasks over 8 ms, at 60 and 120 Hz (46c's
-  `npm run stutter`, 46e-2's real ProMotion stamps), written as one table into the owner's
-  files, best and worst first. It tells 50a and 50c where the jitter is and whether a PR
-  made it smaller.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
   the seam, Antigravity moves the pieces). 19ai-10 done as a programme, not when a PR happens
   to touch it: the loop becomes `src/engine/`, a plain module that owns the plate's per-frame
@@ -44,23 +38,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   Each PR moves one piece (the input writers, the readbacks, the post chain, the governor's
   feed) as a pure move, held against the 26 checks that read the file as text (19ai-3a) and
   `samelook`. Done when `LiquidVisualizer.tsx` is under 40 KB.
-  - **50c-1 shipped** (2026-11-27): the seam written down (`src/engine/README.md`: the engine
-    owns the per-frame state, takes typed messages, sends events, imports no React) and the
-    first piece moved verbatim: the pointer and the fingers (mouse, touches, Spin hands, the
-    closeup's Alt-drag and two-finger camera) to `src/engine/pointer.ts`, `coverPinch.ts`
-    from `components/` beside it. `LiquidVisualizer.tsx` 390,411 to 373,454 bytes. No check
-    read the moved text. The order of the next moves (50c-2 debug report, 50c-3 the GPU's
-    guards, 50c-4 the governor, 50c-5 the clocks: Antigravity's, briefed 2026-11-27 in the
-    owner's files under `antigravity/engine-50c/`, strictly one after another; 50c-6 the
-    device's start, which writes the effect's own state, so Claude designs its home first;
-    50c-7 on: `renderFrame` by stage) is the README's table.
-  - **50c-2 shipped** (2026-11-27): the debug report (`chromaglassDebug()`), the three
-    hooks `?debug` puts on `window`, and the crash log's provider and report part moved
-    verbatim to `src/engine/debug.ts` (`attachDebug`). `LiquidVisualizer.tsx` 373,274 to
-    359,503 bytes. 254 of the block's 259 lines are main's text less two spaces of indent;
-    the five that differ are one getter (`getRenderer()`) and four setters, below. The
-    report's 66 top-level keys are the same names in the same order on main and after the
-    move, the renderer's own part spread after them as before. No check read the moved text. Next: 50c-3, the GPU's guards.
   - **50c-2a. Found along the way: the report writes the loop's state, it does not only
     read it.** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
     `errorStorm(n)`) set four of the effect's own `let`s that the guard and the frame read.
@@ -68,8 +45,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     the `let`s stay in the effect and each write goes through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
     path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (`scopedFrame` and the frame count them down), so 50c-3 or the frame's own
-    move gives them their home and the setters go.
+    guards' state (the frame's guard and the frame count them down). 50c-3 moved the guards'
+    functions and left these four where they were: the block 50c-3 moved never reads them
+    (the frame does, around `renderFrame`'s catch and the storm count), so their home is
+    the frame's own move (50c-7), and the setters go then.
+  - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
+    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
+    (the resize, the camera, the post chain, the projector pass, a new picture source), and
+    `scopedFrame` counts it down every frame. A getter and setter every frame would be
+    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
+    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
+    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
+    state as the effect saw it when it ran; a failure set later does not rerun the effect
+    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
+    was; read it from a box when the debug report's answers go by message (50c-2b).
+  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
+    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
+    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
+    and their setters go with the stage that counts them.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
@@ -85,6 +81,22 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   garbage can no longer take a frame. Chrome and Electron run WebGPU in workers; Safari's
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
+  - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
+    taken under the owner's standing rule of 2026-11-28 that design and permission calls are
+    ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
+    transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
+    most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
+    shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,
+    `ask` (a debug report's key, answered by id: 50c-2b). The ear's reading goes from the ear's
+    worker to the engine's by a `MessageChannel`, never through the page. Engine to page:
+    `shot` each frame (the drawn rect, the plate point, the macro camera), `status` and the
+    look's phase, the governor's rung and step rate ten times a second, `digest` for the
+    checks, `answer`, `crash`. No `SharedArrayBuffer` at first: it needs cross-origin
+    isolation headers the hosting, the Mac app and the phone's relay would all have to carry.
+    Where a worker has no WebGPU the same engine runs on the page and the messages are calls.
+  - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
+    in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
+    guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
   includes; then each look builds only the variants it draws, behind the show like glint's.
@@ -93,10 +105,20 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
   plate, one look at a time.
-- **50g** *A weekly tidy, one small PR* (rank 7, S, Antigravity). An unused-code report
-  (exports, files and state nobody reads: `activeMat` and `chem` allocated with chemistry off
-  in 46n, the state nobody reads in 46i) and one pure-move or delete PR from it a week, so
-  the code gets smaller as it grows.
+- **50g** *A weekly tidy, one small PR* (rank 7, S, Antigravity; **shipped**, `npm run unused`).
+  `scripts/unused.mjs` and `scripts/unused-fields.mjs` report files nothing imports, exports
+  nobody imports (`dead` vs `internal`), and fields or React states set and never read across
+  `src/` in ~20–33 s, counting `src/lib/checkHooks.ts` window hooks and `scripts/` imports as
+  used and exiting 0 so it never gates CI (`--selftest` holds the rules). First tidy shipped:
+  deleted 46n's `FluidCore.activeMat` (`2 × N² × 4` B, never read or written by any pass) and
+  allocated `FluidCore.chem` (`2 × N² × 16` B) lazily on first chemistry/reagent use (saving
+  10 MB per solver layer at 512² and 40 MB at 1024² with chemistry off, carried across regrids
+  and undo snapshots); removed 46i's unread `useFilmSense` 150 ms React state (`FilmSenseState`)
+  and `ControllerSurface`'s unconditional 120 ms `force` interval (replaced by a `[lit]` expiry
+  timeout that idles when nothing is lit); and deleted unread `useMusicIntelligence.presetPick`
+  and `FluidSimulation.visc` (829 B trimmed across `src/`, fields set and never read 42 → 33).
+  Open: **50g-2** weekly follow-up tidies on the remaining 37 dead exports and 33 unread fields
+  once their in-flight callers settle (`hearAheadWorker.ts` waits on 17g).
 - **50h** *The new MacBook Pro as the agents' box* (rank 8, S, Claude over Remote Control once
   it arrives, 2026-12-04 to 12-11). Two Antigravity lanes in separate worktrees, 50b's table
   nightly on the machine that is not deploying; the Air keeps the deploy runner. No cloud cost.
@@ -166,10 +188,47 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   sizes matched, `npm run rig` skipped as not a check, about a minute. Off on its own with
   `FOREMAN_RECEIPTS=0` in the foreman's launchd environment.
 
+The last three from the parked list, taken up the same day (the owner, 2026-11-27 14:45Z:
+"Let's get all of these going. You can leave the MacBook Pro one until I get that
+computer"). They came from the write-up of an agent-built service port (mismatches grouped
+by shape, human corrections written down as tests); here they serve the agents' speed, not
+more gates: a check that can no longer fail is worse than none, because it reads as safety.
 
-Parked by the owner's turn (2026-11-27), not dropped: a weekly mutation run proving checks
-can fail, the scorecard as a script, a README drift check (the parity run, failures grouped
-by fingerprint and the foreman's receipts were taken up as 50i, 50j and 50k).
-They came from the write-up of an agent-built service port (traffic mirrored to the old and
-new systems, mismatches grouped by shape, human corrections written down as tests) and suit a
-system that already works; take them up when the plate does.
+- **50l** *A weekly mutation run: proof the checks can still fail* (S, Claude; **shipped**,
+  `npm run mutate`). `scripts/mutants.json` holds faults this repository has really had,
+  each the one line a merged fix changed, written back the old way in today's code;
+  `scripts/mutate.mjs` puts each back alone in a worktree of its own, runs the checks that
+  read its file (as `npm run quick` selects them), re-runs a red one on the clean tree so a
+  check already red is no catch, and reports CAUGHT (by which), MISSED, NO CHECK, STALE (the
+  code moved: rewrite the fault) or BROKEN (it only broke the typecheck). Weekly on the
+  owner's Mac, Sundays 03:30, through the film queue (`scripts/mutate-weekly.sh`, installed
+  by `scripts/mutate-install.sh`; report `~/cg-scratch/mutate/latest.md`, off switch `rm ~/cg-scratch/mutate/LIVE`, skipped on battery); never a gate.
+  Its own test, `--self`, is a check in `logic`. Open: **50l-1** every MISSED or NO CHECK
+  line of the first run becomes a check (Claude), one PR per area; **50l-2** a fault per
+  area the list does not yet reach (the desks, the phone, the server) as their fixes land;
+  **50l-3** the app's checks (`--app`) in the weekly run once a run's length is known.
+- **50m** *The scorecard as a script* (S, Antigravity under brief `50k`; **shipped** 2026-11-27,
+  `npm run scorecard -- --since <date>`). `scripts/scorecard.mjs` reads git and the GitHub
+  API only, and prints per day (Pacific time, at most five lines a day, plus `--json`)
+  merged PRs by side (`antigravity/` or `claude/`), escapes (revert commits on `main`, or
+  merged PRs whose title or body says they fix something an earlier merged PR broke, naming
+  that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
+  printing no names, emails or account figures. Open: **50m-1** weekly run beside the
+  mutation report writing `scorecard.md` if still wanted.
+- **50p** *No PR rots* (rule, the foreman and a weekly task, Claude; open). The owner does
+  not want finished work left unused. A sweep of every unmerged PR on 2026-11-29 found 34
+  open, 19 of them worth landing, some three weeks old. Why they stood: the foreman (on the
+  owner's Mac, `~/cg-scratch/foreman`) stopped on a PR idle 3 days, red and opened over 7
+  days ago, failed twice, or blocked by a receipt mismatch (50k), and only listed it;
+  Antigravity's credits ran out on 2026-11-28 with its PRs part-way; Claude threads end at
+  their context budget, or on a bar card, with the PR still a draft; and every merge
+  re-conflicts the others on `PLAN.md`. In place the same day: the foreman labels each such
+  PR, and any other PR idle 5 days, `owed-claude`, and lists it in
+  `~/cg-scratch/foreman/OWED.md`; a weekly salvage task sorts every labelled PR the way
+  `docs/handoff.md` ("When a PR stops moving") says: land it, close it citing what replaced
+  it, or write its plan item naming the branch and then close it. The sweep itself was
+  sorted that way, and the PRs too big to land now became plan items (13.2-1, 19ak-24c,
+  19ak-3 (b), 36a-2, 33i). **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
+  `PLAN.md` make every other open PR conflict there on the next merge; how to take those
+  edits out of the one shared file is not yet chosen, and whatever is chosen is measured
+  as the conflicts one merge leaves on the open PRs, before and after.

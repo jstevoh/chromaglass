@@ -36,7 +36,7 @@ const gauss = (l: number, mu: number, s1: number, s2: number) => {
 };
 
 /** CIE 1931 2-degree matching functions, Wyman, Sloan and Shirley's multi-lobe fit. */
-function cie(l: number): [number, number, number] {
+export function cie(l: number): [number, number, number] {
   const x = 1.056 * gauss(l, 599.8, 37.9, 31.0) + 0.362 * gauss(l, 442.0, 16.0, 26.7) - 0.065 * gauss(l, 501.1, 20.4, 26.2);
   const y = 0.821 * gauss(l, 568.8, 46.9, 40.5) + 0.286 * gauss(l, 530.9, 16.3, 31.1);
   const z = 1.217 * gauss(l, 437.0, 11.8, 36.0) + 0.681 * gauss(l, 459.0, 26.0, 13.8);
@@ -44,7 +44,7 @@ function cie(l: number): [number, number, number] {
 }
 
 /** A black body's relative spectral power at `l` nm and T kelvin. */
-function planck(l: number, T: number): number {
+export function planck(l: number, T: number): number {
   const m = l * 1e-9;
   return 1 / (m ** 5 * (Math.exp(1.4388e-2 / (m * T)) - 1));
 }
