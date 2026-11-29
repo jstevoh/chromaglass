@@ -5,6 +5,7 @@ import { Button, PanelFrame, Segmented, Tag } from '../ui';
 import { useScrollEdges } from '../ui/ScrollCue';
 import { LensCap } from '../ui/Playful';
 import { PanelGuard } from '../PanelGuard';
+import { LaptopRemoteButton } from './LaptopRemote';
 import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
 import { LooksGrid } from './LooksGrid';
@@ -635,7 +636,20 @@ export function Desk(p: DeskProps) {
               </button>
             </div>
             {deckScroll.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-bg/85 to-transparent" aria-hidden />}
-            {deckScroll.end && <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-bg/90 to-transparent" aria-hidden />}
+            {/*
+              `data-more-mark` is the contract `npm run deskreach` (deckmark,
+              PLAN 35c-6b) holds every scroller with more past its edge to:
+              a mark drawn inside the edge, seen in its pixels, gone at the
+              end. The deck's scrollbar is hidden, and on the Mac overlay
+              scrollbars show only while something moves, so this fade and
+              the › beside it are the only signs that panels lie off the
+              screen.
+            */}
+            {deckScroll.end && (
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-gradient-to-l from-bg to-transparent pr-1" data-more-mark="right" aria-hidden>
+                <span className="rounded-full border border-border-strong bg-elevated px-1 py-2 font-mono text-[10px] leading-none text-text-2 [writing-mode:vertical-rl]">more →</span>
+              </div>
+            )}
           </div>
           {deckScroll.end && (
             <button
@@ -706,6 +720,7 @@ export function Desk(p: DeskProps) {
           >
             All settings…
           </button>
+          <LaptopRemoteButton />
           {p.onOpenShortcuts && (
             <button
               type="button"
@@ -836,6 +851,13 @@ function DeskColumn({ slot, ids, collapsed, dashed, renderFrame }: {
       >
         {ids.map((id, i) => renderFrame(id, { className: i === flexIdx ? (one ? 'min-h-0 flex-1' : 'min-h-[180px] flex-1') : 'shrink-0' }))}
       </aside>
+      {/*
+        The fade over the column's last 32 px says it has more below
+        (`data-more-mark`, PLAN 35c-6a, `npm run deskreach`'s ridemark): the
+        "More panels ↓" button under it sits outside the scroller, so on its
+        own it marks the column's edge but not what the edge cuts through.
+      */}
+      {scroll.end && <div className="pointer-events-none absolute inset-x-0 bottom-6 h-8 bg-gradient-to-t from-bg to-transparent" data-more-mark="below" aria-hidden />}
       {scroll.end && (
         <button
           type="button"
