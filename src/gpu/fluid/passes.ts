@@ -882,15 +882,16 @@ export class FluidPasses extends FluidFields {
     }
   }
 
-  /** Red-black sweeps on level 0, the packed buffer. */
-  private smooth0(pass: GPUComputePassEncoder, sweeps: number): void {
+  /** Red-black sweeps on level 0, the packed buffer; `first` reads a zero guess on sweep 0 (H2c-3, `mgSmooth`). */
+  private smooth0(pass: GPUComputePassEncoder, sweeps: number, first = false): void {
     const pipe = this.pipelines.computePipeline('pressureRedBlack', kernel('pressureRedBlack', 'r32float'));
     if (!pipe) return;
     const half = Math.ceil((this.N * (this.N / 2)) / 64);
     for (let k = 0; k < sweeps; k++) {
+      const z = first && k === 0 ? 1 : 0;
       for (let parity = 0; parity < 2; parity++) {
-        const args = this.arg4(this.nameOf('pressure ', parity), parity);
-        const key = `pressureRedBlack:${parity}`;
+        const args = this.arg4(this.nameOf(z ? 'pressure zero ' : 'pressure ', parity), parity, z);
+        const key = this.nameOf(z ? 'pressureRedBlack0:' : 'pressureRedBlack:', parity);
         let group = this.groups.get(key);
         if (!group) {
           group = bindGroup(this.device, pipe, [this.sim, args, this.div, this.press]);
@@ -909,19 +910,22 @@ export class FluidPasses extends FluidFields {
    * solve there, bring the correction back, smooth again; the coarsest level
    * is small enough for sweeps alone to finish it.
    */
-  private vcycle(pass: GPUComputePassEncoder, l: number): void {
-    const smooth = (level: number, sweeps: number) => {
-      if (level === 0) { this.smooth0(pass, sweeps); return; }
+  private vcycle(pass: GPUComputePassEncoder, l: number, cold = false): void {
+    const smooth = (level: number, sweeps: number, first: boolean) => {
+      if (level === 0) { this.smooth0(pass, sweeps, first); return; }
       const lv = this.mg[level - 1];
       for (let k = 0; k < sweeps; k++) {
+        const z = first && k === 0 ? 1 : 0;
         for (let parity = 0; parity < 2; parity++) {
-          this.dispatchBuf(pass, 'mgSmooth', this.nameOf('mgSmooth:', level, ':', parity), this.arg4(this.nameOf('mg smooth ', level, ' ', parity), lv.n, parity),
+          this.dispatchBuf(pass, 'mgSmooth', this.nameOf(z ? 'mgSmooth0:' : 'mgSmooth:', level, ':', parity), this.arg4(this.nameOf(z ? 'mg smooth0 ' : 'mg smooth ', level, ' ', parity), lv.n, parity, z),
             [lv.b, lv.p], lv.n * Math.ceil(lv.n / 2));
         }
       }
     };
-    if (l === this.mg.length) { smooth(l, MG_COARSE_SWEEPS); return; }
-    smooth(l, MG_SWEEPS);
+    // A coarse level's guess is zero on entry, and level 0's on a cold projection's first cycle (`cold`): read so, not zeroed first (H2c-3).
+    const fold = this.foldZero && (l > 0 || cold);
+    if (l === this.mg.length) { smooth(l, MG_COARSE_SWEEPS, fold); return; }
+    smooth(l, MG_SWEEPS, fold);
     const below = this.mg[l];
     if (l === 0) {
       this.dispatchBuf(pass, 'mgRestrict0', 'mgRestrict0', this.arg('none', [0, 0, 0, 0]), [this.div, this.press, below.b], below.n * below.n);
@@ -929,7 +933,7 @@ export class FluidPasses extends FluidFields {
       const here = this.mg[l - 1];
       this.dispatchBuf(pass, 'mgRestrict', this.nameOf('mgRestrict:', l), this.arg4(this.nameOf('mg level ', l), here.n), [here.p, here.b, below.b], below.n * below.n);
     }
-    this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), [below.p], below.n * below.n);
+    if (!this.foldZero) this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), [below.p], below.n * below.n);
     this.vcycle(pass, l + 1);
     if (l === 0) {
       // Into level 0's packed buffer (A.a.y = 1): `mgProlong` in wgsl/fluid.ts.
@@ -938,7 +942,7 @@ export class FluidPasses extends FluidFields {
       const here = this.mg[l - 1];
       this.dispatchBuf(pass, 'mgProlong', this.nameOf('mgProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), [below.p, here.p], here.n * here.n);
     }
-    smooth(l, MG_SWEEPS);
+    smooth(l, MG_SWEEPS, false);
   }
 
   /**
@@ -974,12 +978,12 @@ export class FluidPasses extends FluidFields {
     this.dispatchBuf(pass, 'divTiles', 'divTiles', this.arg('none', [0, 0, 0, 0]), [this.divRaw, this.divPartials], DIV_GROUPS * 64);
     this.dispatchBuf(pass, 'divFold', 'divFold', this.arg('div fold', [DIV_GROUPS, 0, 0, 0]), [this.divPartials, this.divMean], 64);
     this.dispatchBuf2(pass, 'divCentre', 'divCentre', [this.divRaw, this.divMean, this.div]);
-    this.clearBuffer(pass, this.press, 'clear pressure');
+    if (!this.foldZero) this.clearBuffer(pass, this.press, 'clear pressure');
 
     if (this.pressureSolver === 'multigrid' && this.mg.length > 0) {
-      for (let c = 0; c < MG_CYCLES; c++) this.vcycle(pass, 0);
+      for (let c = 0; c < MG_CYCLES; c++) this.vcycle(pass, 0, c === 0);
     } else {
-      this.smooth0(pass, PRESSURE_SWEEPS);
+      this.smooth0(pass, PRESSURE_SWEEPS, this.foldZero);
     }
 
     const grad = this.pipelines.computePipeline('gradientSubtractBuf', kernel('gradientSubtractBuf', 'rgba16float'));
@@ -1586,7 +1590,7 @@ export class FluidPasses extends FluidFields {
   }
 
   /** `sweeps` red-black sweeps of the thin multigrid's level `level` (0 the fine grid, l the level of `mg[l - 1]`). */
-  private hsSmoothLevel(pass: GPUComputePassEncoder, level: number, sweeps: number): void {
+  private hsSmoothLevel(pass: GPUComputePassEncoder, level: number, sweeps: number, first = false): void {
     const res = this.hsLevelsOf()[level].smooth;
     for (let k = 0; k < sweeps; k++) {
       for (let parity = 0; parity < 2; parity++) {
@@ -1594,7 +1598,9 @@ export class FluidPasses extends FluidFields {
           this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0:', parity), this.arg4(this.nameOf('pressure ', parity), parity), res, this.N * (this.N / 2));
         } else {
           const lv = this.mg[level - 1];
-          this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth:', level, ':', parity), this.arg4(this.nameOf('mg smooth ', level, ' ', parity), lv.n, parity), res, lv.n * Math.ceil(lv.n / 2));
+          // A coarse level's first red half reads its black neighbours as the zero guess (H2c-3, wgsl/thinGap.ts hsSmooth).
+          const z = first && k === 0 && parity === 0 ? 1 : 0;
+          this.hsRun(pass, 'hsSmooth', this.nameOf(z ? 'hsSmooth0:' : 'hsSmooth:', level, ':', parity), this.arg4(this.nameOf(z ? 'mg smooth0 ' : 'mg smooth ', level, ' ', parity), lv.n, parity, z), res, lv.n * Math.ceil(lv.n / 2));
         }
       }
     }
@@ -1602,8 +1608,9 @@ export class FluidPasses extends FluidFields {
 
   /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
   private hsCycle(pass: GPUComputePassEncoder, l: number): void {
-    if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS); return; }
-    this.hsSmoothLevel(pass, l, MG_SWEEPS);
+    const fold = this.foldZero && l > 0;
+    if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS, fold); return; }
+    this.hsSmoothLevel(pass, l, MG_SWEEPS, fold);
     const at = this.hsLevelsOf()[l];
     const below = this.mg[l];
     const tail = this.onePass && l === this.tailLevel;
@@ -1615,7 +1622,7 @@ export class FluidPasses extends FluidFields {
     if (tail) {
       this.hsTail(pass, 0);
     } else {
-      this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), at.zero, below.n * below.n);
+      if (!this.foldZero) this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), at.zero, below.n * below.n);
       this.hsCycle(pass, l + 1);
     }
     if (l === 0) {
