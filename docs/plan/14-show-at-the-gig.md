@@ -473,6 +473,11 @@ Beside the three, under the same ids, what the tile entry must leave alone (2.5 
 wall and on a quarter, one hard hit, letting go, a red under the saturation line) and how far
 it dims (0.208 for the quarter), after the check's review found a guard that dimmed to its
 floor at any movement passed the three alone.
+- *14r-2. High-contrast patterns.* (Open.) The guard counts flashes, not spatial
+  patterns: a black labyrinth on a white table (Ferro Maze, 9d) or stripes moving across
+  the wall are the other half of the photosensitivity guidance, and nothing reads them.
+- *14r-3. The Art-Net master's gain.* (Open, held while Art-Net is held.) The guard's gain
+  should reach the room's lights' master too (14q).
 - *14r-4. The probe's half of the rung line has no check.* (Open.) The `rung` trace hands the
   guard readings that carry their own frame's count, as the contract says the probe will, so
   it passes whatever `src/gpu/probe.ts` does with the readback ring. A GPU line (the probe
