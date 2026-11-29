@@ -163,12 +163,15 @@ export function masterGain(m: SceneMapping, gains: MasterGains | undefined): num
 /*
   The hand's numbers, at a cord at full depth and full reading.
 
-  Heat: 1.5 K/s. The lamp heats dark dye at 0.24 K/s (18f's LAMP_HEATING, from
-  a kilowatt a square metre into a millimetre of water); a hot-air gun a hand
-  holds under a dish puts several times that into a spot. With Newton cooling
-  at about 12 s a held full cord settles some 18 K up, 36% runnier water in
-  18f's mobility, and a kick's envelope of a few tenths of a second adds a
-  few tenths of a kelvin that a run of kicks builds on.
+  Heat: 1.5 K/s. The lamp heats dark dye at 0.06 K/s (PLAN 38f-3, heatSlots:
+  a kilowatt a square metre into the 2 mm sandwich of water and two glasses);
+  a hot-air gun a hand holds under a dish puts many times that into a spot.
+  The plate loses it to the air at Heat Decay's time constant (38f-3: about
+  a minute and a half at 0.99, under a minute at 0.98), so a held full cord
+  climbs toward 1.5 K/s times that, past the 50 K the heat's readers clamp at
+  (18f's mobility is 36% runnier water at 18 K), and a kick's envelope of a
+  few tenths of a second adds a few tenths of a kelvin that a run of kicks
+  builds on.
 
   Stir: one turn of the paddle in 1.2 s, round a circle 0.45 of the area's
   radius, the paddle 0.3 of it: a hand folding a pool, not whisking it. On

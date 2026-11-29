@@ -3328,3 +3328,20 @@ Border from 0 to 1.
    and a small multigrid each frame).
 3. Still missing, named: the films' moving colour bands (47b-13), the layer below seen
    bent through the cells (47b-14), and the satellite specks drawn on the foam's surface (47b-15).
+
+## 162. The lamp's heat in watts and seconds (PLAN 38f-3)
+
+Every look under the lamp now warms by the projector's real kilowatt a square metre and
+cools at its Heat Decay's real rate (0.99 is a fan and a minute and a half). Before it, the
+heat stopped near a kelvin where the half float rounded it, and never cooled. On the Mac, a
+heated thin-gap look with dark dye (Galaxy or Classic) and an upright one, two minutes each
+from a fresh lay, before and after.
+
+1. Good: the dark pools grow a little runnier as they warm over the first two minutes and
+   then hold; on the upright look warm dye lifts in slow plumes; a look at Heat Decay 0.9
+   barely warms at all.
+2. Bad: dark dye racing or smearing after a few minutes where it used to sit (the heat
+   piling up past what its Heat Decay should hold), speckle or grain in the flow that
+   follows the dye (the random rounding showing), or a look that no longer resembles itself.
+3. Still missing, named: the heat at the local gap under a press (38f-3b) and the hand's
+   Heat cord rounding to the nearest (38f-3c).

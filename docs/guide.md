@@ -478,6 +478,17 @@ turbulence and a self-regulating dye budget. Two things are worth knowing:
 - **Advection.** MacCormack advection (a forward and a backward semi-Lagrangian
   pass, corrected and clamped), which is what lets a thin filament of dye
   survive more than a few steps instead of blurring away.
+- **The lamp's heat, in watts and seconds.** The projector's light warms the
+  plate where the dye takes it (a kilowatt a square metre into the water and
+  its two glasses, so a dark pool warms by about 0.06 K a second), and the
+  plate loses it to the air and by radiation in real seconds, whatever Speed
+  the look runs at. **Heat Decay** is the air over the glass: 0.98 is a
+  projector's fan blowing hard (the plate cools in under a minute), 0.99 a
+  steady fan (a minute and a half), 0.995 a gentle draught (three minutes),
+  0.998 a room's drift and 1 still air (a quarter of an hour). Lower than
+  0.98 is more air than any fan, and the dial goes there on purpose. The heat
+  thins the water and lifts it on a standing plate, so a look's Heat Decay
+  decides how long a warm patch keeps moving (PLAN 38f-3).
 
 ### One build, three tiers
 
