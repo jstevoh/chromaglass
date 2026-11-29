@@ -485,13 +485,18 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
   second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
   one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
-  show drawing in the window beside it, and an offscreen page is painted with what the show
-  leaves of the GPU, so the number was the plate's appetite on a paravirtual GPU and not
-  the road's speed (the owner's Mac: 60 a second alone, 26 to 34 beside the show, bar 25).
-  The bar is not lowered. The line opens the app on the one page of its own that mounts no
-  engine (`?tvlink`, a form), reads that this is the page the window held with no canvas on
-  it, and is red otherwise. (`?cast` was tried first and was wrong: with no show window
-  behind it the projector page runs a plate of its own.) What the wall and the show cost
-  each other is `metalbench`'s question, with 13.8f. `scripts/desktop-metal.mjs` also joins the
-  paths that start the Mac app's job on a pull request, which it was missing from.
+  show drawing in the window beside it. Taking the show away (the app on `?tvlink`, its one
+  page with no engine; `?cast` runs a plate of its own when nothing opened it) showed the
+  cause: the wall's page then painted 85 frames in three seconds and the wall presented
+  none, because the wall presents once per refresh of its screen and GitHub's Mac has no
+  screen, only a virtual display that is refreshed when something on it changes. The show
+  had been the thing that changed, two to four times a second. The bar is not lowered and
+  the library gets no fallback timer for a machine nobody projects from: the line keeps the
+  show away (on a real Mac the show's share of the GPU is what moved the number: 60 a
+  second alone, 26 to 34 beside it, bar 25) and changes a small patch of the app's window
+  every frame, counted and printed, so the virtual display refreshes as a real one does.
+  `scripts/desktop-metal.mjs` also joins the paths that start the Mac app's job on a pull
+  request, which it was missing from. Open from it: **13.8i-2**, a wall on a screen that
+  stops refreshing (asleep, unplugged, mirrored away) holds its newest frame for ever and
+  says nothing: count a stall in `stateAndReset:` and decide with 13.8d what the app does.
 
