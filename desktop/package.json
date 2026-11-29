@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.10",
+    "koffi": "3.3.8",
     "ws": "^8.18.0"
   },
   "devDependencies": {

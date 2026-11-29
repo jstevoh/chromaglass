@@ -255,7 +255,7 @@ const NOT_THE_LOOK = new Set([
     by a hand at the projector, and wandering in it would black every level
     part of the plate out under nobody's hand.
   */
-  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth',
+  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
   /*
     Water Glass (PLAN 48t) is what the dish was filled with: it is read when
     the first salt lands, so a wander would change nothing on the plate it
