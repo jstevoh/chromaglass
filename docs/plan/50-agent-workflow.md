@@ -45,8 +45,50 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     the `let`s stay in the effect and each write goes through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
     path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (`scopedFrame` and the frame count them down), so 50c-3 or the frame's own
-    move gives them their home and the setters go.
+    guards' state (the frame's guard and the frame count them down). 50c-3 moved the guards'
+    functions and left these four where they were: the block 50c-3 moved never reads them
+    (the frame does, around `renderFrame`'s catch and the storm count), so their home is
+    the frame's own move (50c-7), and the setters go then.
+  - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
+    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
+    (the resize, the camera, the post chain, the projector pass, a new picture source), and
+    `scopedFrame` counts it down every frame. A getter and setter every frame would be
+    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
+    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
+    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
+    state as the effect saw it when it ran; a failure set later does not rerun the effect
+    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
+    was; read it from a box when the debug report's answers go by message (50c-2b).
+  - **50c-6c. Found along the way: `start.ts` is 45 KB (shipped with 50c-7).** Most of it
+    was the renderer's draw (`gpuRenderer.drawFrame`), which runs every frame. 46,574 ->
+    28,702 bytes.
+  - **50c-7. The frame by stage; the first, the renderer's draw (shipped).** The draw went
+    first because it was already out of React: `gpuRenderer.drawFrame` moved from
+    `start.ts` to `src/engine/frame/draw.ts` verbatim (315 of 315 body lines, four spaces
+    left), as `makeDraw(canvas, s, plate, gpu, refs)`, called once in `startDevice` where
+    the arrow was written. It builds and drops the camera, chain and projector on `gpu`
+    itself. The component is untouched. `beadmask` and `mixer` read it through
+    `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
+    `draw.ts`.
+  - **50c-7b. The step loop (shipped).** The `for (let simStep …)` loop in `renderFrame`
+    (1,045 lines: the ink title, the room's and film's stirs, a look's handover, the tools
+    in the hand, the remote and extra hands, the music's hands, Evolve's floods, the rock
+    and cover, beads, bubbles, Keep Full, then each layer's `step`) moved verbatim, four
+    spaces left, to `src/engine/frame/step.ts` as `makeStep(refs)`, made once per effect
+    run beside the governor and called where the loop was with the frame's fifteen values
+    as arguments (no per-frame object). It wrote none of `renderFrame`'s `let`s and has no
+    jump out of it. 90 refs and helpers come in `refs`; a look's handover and the sound are
+    typed by the part used. 42 imports left the component, 303,020 -> 238,324 bytes. The
+    sixteen text checks that read the loop in the component read `frameLoopSource()` now,
+    and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
+    slice closes at ten spaces, not fourteen, the one pattern the indent changed.
+  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
+    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
+    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
+    and their setters go with the stage that counts them.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
@@ -62,6 +104,22 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   garbage can no longer take a frame. Chrome and Electron run WebGPU in workers; Safari's
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
+  - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
+    taken under the owner's standing rule of 2026-11-28 that design and permission calls are
+    ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
+    transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
+    most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
+    shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,
+    `ask` (a debug report's key, answered by id: 50c-2b). The ear's reading goes from the ear's
+    worker to the engine's by a `MessageChannel`, never through the page. Engine to page:
+    `shot` each frame (the drawn rect, the plate point, the macro camera), `status` and the
+    look's phase, the governor's rung and step rate ten times a second, `digest` for the
+    checks, `answer`, `crash`. No `SharedArrayBuffer` at first: it needs cross-origin
+    isolation headers the hosting, the Mac app and the phone's relay would all have to carry.
+    Where a worker has no WebGPU the same engine runs on the page and the messages are calls.
+  - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
+    in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
+    guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
   includes; then each look builds only the variants it draws, behind the show like glint's.
@@ -70,10 +128,20 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
   plate, one look at a time.
-- **50g** *A weekly tidy, one small PR* (rank 7, S, Antigravity). An unused-code report
-  (exports, files and state nobody reads: `activeMat` and `chem` allocated with chemistry off
-  in 46n, the state nobody reads in 46i) and one pure-move or delete PR from it a week, so
-  the code gets smaller as it grows.
+- **50g** *A weekly tidy, one small PR* (rank 7, S, Antigravity; **shipped**, `npm run unused`).
+  `scripts/unused.mjs` and `scripts/unused-fields.mjs` report files nothing imports, exports
+  nobody imports (`dead` vs `internal`), and fields or React states set and never read across
+  `src/` in ~20–33 s, counting `src/lib/checkHooks.ts` window hooks and `scripts/` imports as
+  used and exiting 0 so it never gates CI (`--selftest` holds the rules). First tidy shipped:
+  deleted 46n's `FluidCore.activeMat` (`2 × N² × 4` B, never read or written by any pass) and
+  allocated `FluidCore.chem` (`2 × N² × 16` B) lazily on first chemistry/reagent use (saving
+  10 MB per solver layer at 512² and 40 MB at 1024² with chemistry off, carried across regrids
+  and undo snapshots); removed 46i's unread `useFilmSense` 150 ms React state (`FilmSenseState`)
+  and `ControllerSurface`'s unconditional 120 ms `force` interval (replaced by a `[lit]` expiry
+  timeout that idles when nothing is lit); and deleted unread `useMusicIntelligence.presetPick`
+  and `FluidSimulation.visc` (829 B trimmed across `src/`, fields set and never read 42 → 33).
+  Open: **50g-2** weekly follow-up tidies on the remaining 37 dead exports and 33 unread fields
+  once their in-flight callers settle (`hearAheadWorker.ts` waits on 17g).
 - **50h** *The new MacBook Pro as the agents' box* (rank 8, S, Claude over Remote Control once
   it arrives, 2026-12-04 to 12-11). Two Antigravity lanes in separate worktrees, 50b's table
   nightly on the machine that is not deploying; the Air keeps the deploy runner. No cloud cost.

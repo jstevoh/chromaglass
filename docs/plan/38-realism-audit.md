@@ -149,14 +149,17 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
     meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
     `oilSigma`).
-  - **38e-2b. The force at the pressure solve's faces (balanced-force CSF, Francois 2006),
-    then no cap at all.** σκ∇c̃ is laid at cells and the thin gap's solve takes its gradient
-    part back only up to the faces' interpolation, so a round drop's edge keeps a spurious
-    current that grows with σ: what makes OIL_WIDE_CELLS a shortcut, what widens an
-    uncapped edge, and likely 47z-2b. Laid at the faces with the same face weights as the
-    pressure's gradient, a round drop's force is exactly a gradient and moves nothing. Then
-    OIL_WIDE_CELLS goes (it binds again on finer grids than 512²: on 1024² under about twenty
-    cells), and `droplaw`'s bar can tighten to 30%.
+  - **38e-2c, open. A thread and its beads at the faces too.** They keep their pull at the
+    cells, slowed by THREAD_PULL and clipped at OIL_CELLS (`capillaryAt`, `atFaces`): laid at
+    the faces, `pinch` read the right spacing (4.38 widths) but the fastest wave at kr 0.85
+    against the law's 0.70, and with the spread on them too the long waves came out slow. A
+    thread's pull is its own sum of two curvatures (THREAD), and the spread along one edge
+    does not see the other; this goes with the implicit capillary (27f-9s), which also takes
+    out the spread (an explicit step's stand-in for 1/(1+λΔt)). With them: the rim's Φ
+    (rimLaplace) still integrates the cells' raw pull, not the faces' carried and spread one,
+    so a body at the rim is answered by a slightly different force than the solve lays; and
+    Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
+    *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
 
 - **38f. The lamp's heat lifts the liquid as a force, and cools by the plate's own losses**
   (S for the force, M for the cooling; Medium: plumes on the upright looks and Lava).
@@ -661,10 +664,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     projection), so each step the rim hands the next one a divergence its own flow did not make. Make the rim's faces in the divergence the projection's own faces (the
     Rhie–Chow face flux the carries already take, `THIN_FACE`), so a dying flow reads b ≈ 0 there.
     Re-read `rimhold`, `oillift` and `encode`'s residual (its bar is a ratio to b, which then falls).
-  - **38r-14. `encode`'s H2c-1 "still main's" test is the whole step's dispatch count** (S; check
-    change, for the check's author). At 2 mm the slump runs 1 substep, not 4, and the warm start's
-    fit adds 3, so the total matches main's 365 by chance; any physics that moves an adaptive
-    substep count reads as "H2c-1 built and misses". Count the multigrid's own kernels instead.
 - **38s. One number per liquid** (S each; Low). The oil is 0.15 lighter than water for
   buoyancy (`capillary.ts:354`) and 0.12 for the spin (`SPIN_OIL_LIGHT`, `constants.ts:371`);
   the clear film's oil is 50× water whatever was poured (`OIL_REL_NU`, `thinGap.ts:577`); the

@@ -64,6 +64,7 @@ const LINK_ONLY = {
   'github.com': 'links to the source, and the name LRCLIB asks clients to send',
   'www.w3.org': 'the SVG namespace string; nothing is fetched from it',
   'www.youtube.com': "the landing page links to the channel (PLAN 34a-8), opened in a new tab by the visitor's click; nothing is fetched or embedded from it",
+  'ndi.video': "NDI's SDK terms ask for a link to its page beside NDI Out (PLAN 13.3, src/lib/ndiOut.ts), opened by a click; nothing is fetched from it",
 };
 /** Hosts the page names by the service's name rather than its address. */
 const NAMED_AS = { 'api.audd.io': 'AudD', 'audd.io': 'AudD', 'api.resend.com': 'Resend' };

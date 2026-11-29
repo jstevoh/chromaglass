@@ -123,6 +123,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
 const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle']);
 const NOT_THE_LOOK = new Set([
   'markMix', 'markScale', 'markX', 'markY',
+  // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.
+  'lightModel',
   // The projector bank (PLAN 51a): the operator's lamps, shutters and crossfade; a wandered lamp is the wall amber or overdriven.
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   // Where the video sits on the plate (PLAN 14ag): a hand frames it, nothing wanders it.
@@ -146,6 +148,10 @@ const NOT_THE_LOOK = new Set([
   // tear a look's crowd of drops into a few blobs for good, and up adds
   // nothing to a look without one. The look's own number, held.
   'filmHold',
+  // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
+  'meniscus',
+  // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
+  'satellites',
   // Oil Weight (PLAN 27f-9c): a lava lamp's wax runs its cycle only while it
   // is heavier than the liquid cold and lighter warm; a wander would float it
   // to the top of the bottle or sink it for good with nobody touching it. The
@@ -251,7 +257,7 @@ const NOT_THE_LOOK = new Set([
     by a hand at the projector, and wandering in it would black every level
     part of the plate out under nobody's hand.
   */
-  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter',
+  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
   // The mixer is the operator's desk: a grade that wandered on its own would
   // be a film going grey under nobody's hand.
   ...MIX_KEYS.map(String),

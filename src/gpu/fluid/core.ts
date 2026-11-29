@@ -7,6 +7,7 @@
 import { Disposer, GpuProfiler, PingPong, PipelineCache, ReadbackRing, bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import { STATS_GROUPS } from '../wgsl/stats';
+import { ONE_PASS_N } from '../wgsl/thinCoarse';
 import type { SloshDrive } from '../../lib/slosh';
 import { WebGPUSlosh } from '../slosh';
 import type { SoapFilmPlate } from '../soapFilmPlate';
@@ -32,8 +33,7 @@ export class FluidCore {
   protected readonly dyeFormat: GPUTextureFormat;
 
   protected readonly dye: PingPong;
-  public readonly chem: PingPong;
-  public readonly activeMat: PingPong;
+  public chem: PingPong | null = null;
   public chemLive = false;
   /**
    * The plate's dye while a print is drawn: the dye in the solver with the
@@ -67,6 +67,10 @@ export class FluidCore {
   protected readonly press: GPUBuffer;
   /** The multigrid's coarse levels (level 0 is `press` itself): each half the size of the one above. */
   protected readonly mg: { n: number; p: GPUBuffer; b: GPUBuffer }[] = [];
+  /** The index in `mg` of the first level the thin solve runs in one pass (wgsl/thinCoarse.ts, PLAN H2c-1), or -1. */
+  protected tailLevel = -1;
+  /** The thin solve's coarse levels in one pass; false runs them level by level, for `npm run onepass` only. */
+  onePass = true;
   /** How the projection solves: multigrid V-cycles (the show), or the sweeps alone (kept for A/B checks). */
   pressureSolver: 'multigrid' | 'sweeps' = 'multigrid';
   /** The squeeze film's pressure, packed as two colour planes like `press`. */
@@ -160,7 +164,7 @@ export class FluidCore {
   protected readonly simF = new Float32Array(this.simData);
   protected readonly simI = new Int32Array(this.simData);
   /** One small uniform for each call site that needs its own numbers within a step. */
-  private readonly args = new Map<string, { buf: GPUBuffer; last: Float32Array; written: boolean }>();
+  private readonly args = new Map<string, { buf: GPUBuffer; last: Float32Array; bits: Uint32Array; written: boolean }>();
   protected readonly sampler: GPUSampler;
 
   protected readonly rbRow: number;
@@ -268,6 +272,8 @@ export class FluidCore {
   protected carryMost: GPUBuffer | null = null;
   protected carryInd: GPUBuffer | null = null;
   protected carrySub: GPUBuffer | null = null;
+  /** Each cell's east and north face as the carries cross them, and the solve's P, kept by carryCourant for the step's planned carries (PREBUILT_FACE, PLAN 52-13a-1). */
+  protected carryFaces: GPUBuffer | null = null;
   /*
     The glass's drift (PLAN 27a-1, 27a-4). A glass sliding over the film
     (Plate Rock's cover, Glass Smear) drags the whole of it toward half its
@@ -443,6 +449,8 @@ export class FluidCore {
   protected rxnLive = false;
   /** What the plate draws from the liquids' own physics, packed (see packView). */
   protected viewTex: GPUTexture | null = null;
+  /** The oil's column share at its wall (oilMeniscus, PLAN 47b-7), made the first time the Meniscus dial is up. */
+  protected meniscusTex: GPUTexture | null = null;
   protected blankR: GPUTexture | null = null;
   protected blankPhaseTex: GPUTexture | null = null;
   /** Uploads by rows (lib/deltaRows.ts). */
@@ -553,25 +561,6 @@ export class FluidCore {
     }));
 
     this.dye = pp(this.N, this.dyeFormat, 'dye');
-    /*
-      The reaction's field in the dye's format: full floats wherever the GPU
-      can filter them (every Mac, and SwiftShader). It was half floats, and a
-      half float's step just under 1 is 1/2048: the substrate's refill, feed ×
-      (1 − u) a step, falls under that step before the dish is full, so the
-      stored u stopped rising there. How far short depends on how the GPU
-      rounds a stored half float: SwiftShader rounds to nearest and stopped
-      0.003 to 0.005 short (measured); the Mac's, by the widths it drew,
-      rounds toward zero and drops every step under 1/2048, so it stops about
-      twice as far short. The pattern's wavelength follows the substrate, so CI's
-      Mac drew the labyrinth's stripe 3.08%, 3.35% and 3.51% of the plate at
-      256², 384² and 512², 14% apart, where SwiftShader drew 3.06%, 3.12% and
-      3.19%; the lab, rounding toward zero by hand, drew the Mac's widths to
-      the hundredth. In full floats the dish fills to within 5e-6 of its
-      reservoir, as the arithmetic says it should (`npm run turing`, line 1).
-      A GPU that cannot filter full floats keeps half floats (PLAN 26d-5).
-    */
-    this.chem = pp(this.N, this.dyeFormat, 'chem');
-    this.activeMat = pp(this.N, 'r32float', 'activeMat');
     this.liquids0 = pp(this.N, 'rgba16float', 'liquids 0');
     this.liquids1 = pp(this.N, 'rgba16float', 'liquids 1');
     this.vel = pp(this.N, VEL, 'vel');
@@ -619,11 +608,24 @@ export class FluidCore {
       40 against 4.5), so the stale pressure was nearer the right one. With
       every grid halved to the bottom, 130² reads as 128² does.
     */
-    for (let n = this.N; Math.ceil(n / 2) >= 4;) {
-      n = Math.ceil(n / 2);
-      const make = (label: string) => this.disposer.track(device.createBuffer({ label, size: Math.max(16, n * n * 4), usage: GPUBufferUsage.STORAGE }));
+    /*
+      The first level of ONE_PASS_N or fewer cells a side holds every level
+      below it too, each after the one above (PLAN H2c-1): the thin solve
+      runs those levels in one dispatch (wgsl/thinCoarse.ts), which can bind
+      four buffers and not four a level. Everything else binds the buffer
+      whole and reads its first n² as before. The levels below keep their
+      own buffers for the old projection's vcycle and for the thin solve
+      run level by level (`onePass` off, `npm run onepass`).
+    */
+    const sizes: number[] = [];
+    for (let n = this.N; Math.ceil(n / 2) >= 4;) sizes.push(n = Math.ceil(n / 2));
+    this.tailLevel = sizes.findIndex((n) => n <= ONE_PASS_N);
+    const tailCells = this.tailLevel < 0 ? 0 : sizes.slice(this.tailLevel).reduce((a, n) => a + n * n, 0);
+    sizes.forEach((n, l) => {
+      const cells = l === this.tailLevel ? tailCells : n * n;
+      const make = (label: string) => this.disposer.track(device.createBuffer({ label, size: Math.max(16, cells * 4), usage: GPUBufferUsage.STORAGE }));
       this.mg.push({ n, p: make(`mg p ${n}`), b: make(`mg b ${n}`) });
-    }
+    });
     this.spress = this.disposer.track(device.createBuffer({
       label: 'squeeze pressure',
       size: this.N * this.N * 4,
@@ -697,12 +699,24 @@ export class FluidCore {
     let a = this.args.get(name);
     if (!a) {
       const buf = this.disposer.track(this.device.createBuffer({ label: `args ${name}`, size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
-      a = { buf, last: new Float32Array(8), written: false };
+      const last = new Float32Array(8);
+      a = { buf, last, bits: new Uint32Array(last.buffer), written: false };
       this.args.set(name, a);
     }
+    /*
+      Compared as bits, not as numbers. Object.is(v[i], a.last[i]) read each
+      float out of its array as a number, and a number that is not a small
+      integer is a heap object in V8 until the function is optimised: the
+      check's own heap sampler (`npm run encode`) put 2.4 KB a step of
+      them on this line (PLAN H2c-1, 2026-11-29). The bits say what
+      Object.is said (-0 and 0 apart, a NaN the same as itself), and two
+      NaNs of different payloads read as a change, one write more, never
+      one fewer.
+    */
     const v = this.argScratch;
+    const vb = this.argScratchBits;
     let same = a.written;
-    for (let i = 0; same && i < 8; i++) same = Object.is(v[i], a.last[i]);
+    for (let i = 0; same && i < 8; i++) same = vb[i] === a.bits[i];
     if (!same) {
       a.last.set(v);
       a.written = true;
@@ -712,6 +726,7 @@ export class FluidCore {
   }
 
   protected readonly argScratch = new Float32Array(8);
+  private readonly argScratchBits = new Uint32Array(this.argScratch.buffer);
 
   /**
    * The pipeline for a kernel and the format it writes, asked on every

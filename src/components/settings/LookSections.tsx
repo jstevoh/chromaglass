@@ -1,6 +1,8 @@
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
+import { settingDisabledReason } from '../../lib/settingGate';
+import { physicalLight } from '../../lib/lightModel';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -461,6 +463,24 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           </div>
         )}
         {/*
+          Light (PLAN 52-2): which path the picture takes to the screen, and
+          on the Physical one how far under the screen's white the lamp's own
+          white is shown, which is the room left for anything brighter. A
+          dial and not a switch because the first look drawn both ways showed
+          what a switch costs: a plate that is mostly bare lamp went 31 levels
+          grey to make room for highlights it did not have. At 0 it is
+          Classic, the picture every look was made with, and that stays the
+          default until the owner has judged films of both.
+        */}
+        <Slider label="Light" value={settings.lightModel ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ lightModel: v })}
+          settingKey="lightModel"
+        />
+        <p className="-mt-2 mb-3 text-[12px] text-muted" data-light-model={physicalLight(settings) ? 'physical' : 'classic'}>
+          {physicalLight(settings)
+            ? 'Physical: light brighter than the lamp keeps its shape and colour. Further right the lamp\'s white sits lower, leaving more room above it.'
+            : 'Classic: the picture every look was made with, cut flat at the lamp\'s white.'}
+        </p>
+        {/*
           "Lens", not "Camera": the section is called Camera, the room has a
           camera and the film has one too, and this is none of them — it is
           how much of the photograph's lens is over the picture.
@@ -494,7 +514,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
             gold, washing out as it thickens), and on the plate the pale
             tint a projector throws through one. Thin Film and the bubbles'
             Iridescence both draw through it. */}
-        <Slider label="Film Physics" value={settings.filmPhysics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ filmPhysics: v })}
+        <Slider label="Film Physics" disabled={settingDisabledReason('filmPhysics', settings)} value={settings.filmPhysics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ filmPhysics: v })}
           settingKey="filmPhysics"
         />
         {/* The frame's own soap film over the plate (PLAN 32d): a film with a
@@ -557,6 +577,9 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Tank" value={settings.tank ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ tank: v })}
           settingKey="tank"
         />
+        <Info>
+          Switches the view to a dark-water tank seen from the side: starts black until the falling dye plume spreads from the top nozzle over several seconds.
+        </Info>
         {(settings.tank ?? 0) > 0.001 && (
           <>
             <Slider label="Feed" value={settings.tankFeed ?? 1.5} min={0} max={6} step={0.1} onChange={(v: number) => onUpdate({ tankFeed: v })}
@@ -774,7 +797,22 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Outer Hue" value={settings.rheinbergOuter ?? 205} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergOuter: v })}
               settingKey="rheinbergOuter"
             />
+            {/* The back plate as the next layer down (PLAN 47b-11): its borders glow through the black cells, soft by the lens's defocus at that depth. */}
+            <Slider label="Back Depth" value={settings.backDepth ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ backDepth: v })}
+              settingKey="backDepth"
+            />
           </>
+        )}
+        {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
+            mirroring the ring light and borders bending the dark-field ring;
+            its Plateau radius while it is on. */}
+        <Slider label="Foam Optics" value={settings.foamOptics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ foamOptics: v })}
+          settingKey="foamOptics"
+        />
+        {(settings.foamOptics ?? 0) > 0.001 && (
+          <Slider label="Foam Border" value={settings.foamBorder ?? 0.5} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ foamBorder: v })}
+            settingKey="foamBorder"
+          />
         )}
         {/* Polarised light (PLAN 31p-1): a polariser under the plate and an
             analyser at the lens; the liquid shows Michel-Levy colours where its

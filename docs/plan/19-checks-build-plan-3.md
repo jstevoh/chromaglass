@@ -701,3 +701,55 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-25c, open (Claude Code): `lampzero` dies in a cloud session ("Execution context was
     destroyed" in its first lab, three runs in a row on this branch, whose only change it reads is one look's Lamp Ground); it runs on the Linux runner and the
     Mac. Find what navigates the lab page there.
+- **19ak-26. Main's slow checks red on every deploy of 2026-11-28 (runs 1080 to 1119).** None
+  came from that day's merges: the cloud shards' lines were red on every deploy from run 1080
+  (the first read), the Mac's since 1084. Fixed in one PR, each the check reading a name or a
+  place the app had moved, or the app losing a control:
+  - ~~`assistant`: the relay's room keys 75 against the page's 86~~ **shipped**: 51c's projector
+    keys (Lamp, Focus, Shutter A/B, Cross, Deck, Rack), `filmRing` and `keepFull` were in
+    RIG_KEYS but never in server/assistant-room-keys.json, so the assistant could move the
+    projectors outside Full mode. Rewritten from the page's lists.
+  - ~~`inktitle`: no phone file binds inkTitle beside the word Title~~ **shipped**: 49d (#1006)
+    named the switch "Song titles" on the desk and the phone; the read now takes the desk
+    Toggle's own name and asks the phone for it.
+  - ~~`tiers` 8: tiles=7~~ **shipped**: Song ID's tile went with Song ID (#999); the read names
+    the seven tiles in order instead of counting eight.
+  - ~~`liveshow`: the free note's words~~ **shipped**: 49j (#973) gave the panel the one lock card
+    ("Unlocked by ChromaGlass Home or Pro"); the read asked for the old "Home and Pro".
+  - ~~`remotemix`: Lamp, Focus, Focus Dissolve, Level 44 px tall~~ **shipped**: 49h (#971) set a
+    touch fader's name button to 44 px; back to 48 (the touch rule), icon kept.
+  - ~~`tippad`: a thumb drag on the phone tipped nothing~~ **shipped**: the pad sat below the
+    844 px phone's fold (middle at y 869) and the touches landed on nothing. Scrolled to, as a
+    thumb would, and the line now says the pad is on screen.
+  - ~~`followview`: page.click timed out~~ **shipped**: the track panel's only opener was the old
+    overlay's music button, deleted in 49c-2 (#1040), so nothing in the app opened the panel
+    (the tag by hand, the listens, the takes). ⌘K has "The track" now; the check opens it so.
+  - ~~19ak-26a `layout` at 1024: -14 px with a seventh dot~~ **shipped**: the crash report
+    button came back into the header's cluster (49c-5, #989: 32 px and a 6 px gap), which left
+    a cloud session's 1024 at level 1 with 0 px to spare and put CI's Linux runner (wider
+    words) at level 2 before the check added anything, 62 px clear. The check's span (the room
+    left plus 8) is not a dot: folded, a seventh dot goes into the Status button and the header
+    does not grow, so a span there ran 14 px under the switch measuring nothing the header
+    does. The span now goes in only from a level that can fold, and every 1024 header, folded
+    either way, then takes a real dot, a take's Rec dot (R), and must stay folded and clear.
+    The layout itself is right (folded at 1024 is the design: 8h). Shown in the cloud with a
+    45 px stand-in for the runner's wider words: the old check -23 px and red, the new 20 px
+    and green; unchanged without it (86/86).
+  - ~~19ak-26b lab9~~ **shipped**: `moiré sheets` died loading its modules: src/lib/stageClocks.ts
+    and three it reaches (projectorBank, focusDissolve, projectorFocus) imported without the
+    `.ts` node needs (51c-2/48s-7 era), so the run exited 1 before its first line (now 15/15).
+    `lean display`: Mushy Mushy and Soapy Mess, two of the owner's saved looks shipped in 34b-7
+    (#1010), carry Glitter 0.87, the first looks to open with the lens pass (gpu/glint.ts), and
+    the display under that pass was only ever built whole, so they drew whole. It is now chosen
+    as the focus pass's is (`sceneDisplayFor` in gpu/plate.ts: lean where the canvas's lean mask
+    covers the draw), built lean behind the show for a look that opens with the lens up
+    (`Opening.lens`), and named in `lastDisplay` (the lens draw used to leave the name of the
+    draw before it). The lens pass itself stays behind the show. 2 of 3 -> 3 of 3 on those looks.
+  - 19ak-26c, open: a harness that imports app source by path in node (`moire.mjs` imports
+    lib/stageClocks.ts) dies at load when one module on that path imports another without
+    `.ts`, and only on main's deploy when the harness is a lab or Mac one. A logic-shard sweep
+    that loads every `src/` module a harness imports by path, so a PR's CI names the import.
+  - Still open and owned elsewhere: `looksgrid --owed=preview` (19ak-24b's four stills flat at
+    32 px), `openingtime` 82 pipelines against 52 (19ak-24a), the Mac's `benday`, `wall`,
+    `canvasloop`, `lavaround` (19ak-25b), `songrender` same seed 232 of 240 frames differ,
+    the fifth shard's oil/rim/foam/kick lines (red since 1084), `nolight` 13 (31s-2h).

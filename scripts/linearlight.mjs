@@ -145,8 +145,13 @@ const base = 2 * n;
   if (!/mixLight\(under, over, levelShare\(level\)\)/.test(fn(plate, 'mixLevelled'))) miss.push('mixLevelled');
   if (!/lightOf\(c\) \+ lightOf\(light\)/.test(plate)) miss.push('screenOver');
   if (/c \+= lumiaLight/.test(lamp)) miss.push('the lumia in the lamp');
-  if (!/col \+= lightOf\(/.test(camera) || !/displayOf\(col \/ 12\.0\)/.test(camera)) miss.push("the camera's depth of field");
-  if (!/let s1 = lightOf\(/.test(camera) || !/displayOf\(lightOf\(col\) \+ glow/.test(camera)) miss.push("the camera's bloom");
+  // lightIn and lightOut since PLAN 52-2: the same decode and encode on Classic (read off physicalLight.ts just below), and nothing on Physical, where the scene is light already.
+  if (!/col \+= lightIn\(/.test(camera) || !/lightOut\(col \/ 12\.0\)/.test(camera)) miss.push("the camera's depth of field");
+  if (!/let s1 = lightIn\(/.test(camera) || !/lightOut\(lightIn\(col\) \+ glow/.test(camera)) miss.push("the camera's bloom");
+  const phys = readFileSync('src/gpu/wgsl/physicalLight.ts', 'utf8');
+  if (!/fn lightIn\(c: vec3f\) -> vec3f \{\s*if \(physicalOn\(\)\) \{ return max\(c, vec3f\(0\.0\)\); \}\s*return physLight\(c\);/.test(phys)
+    || !/fn physLight\(c: vec3f\) -> vec3f \{ return pow\(max\(c, vec3f\(0\.0\)\), vec3f\(2\.2\)\); \}/.test(phys)
+    || !/fn physDisplay\(l: vec3f\) -> vec3f \{ return pow\(max\(l, vec3f\(0\.0\)\), vec3f\(1\.0 \/ 2\.2\)\); \}/.test(phys)) miss.push('lightIn and lightOut are not the 2.2 decode and encode on Classic');
   check('the shaders that add or fade light do it through plateLight (a read of the source)', miss.length === 0, miss.join(' · ') || 'ten sites');
 }
 

@@ -256,6 +256,21 @@ export class FluidFields extends FluidCore {
     return this.lies;
   }
 
+  /*
+    The Gray–Scott reaction's field in the dye's format, allocated on the first
+    pour of Turing Reagent or step of Chemistry rather than for every look at
+    startup (PLAN 46n, 50g). Full floats wherever the GPU can filter them
+    (every Mac, and SwiftShader): a half float's step just under 1 is 1/2048,
+    so feed × (1 − u) stalled short of 1 and shifted the labyrinth's stripe
+    wavelength across rungs (`npm run turing`, line 1; PLAN 26d-5).
+  */
+  protected ensureChem(): PingPong {
+    if (!this.chem) {
+      this.chem = new PingPong(this.device, this.disposer, [this.N, this.N], this.dyeFormat, 'chem');
+    }
+    return this.chem;
+  }
+
   /** The gel as it starts: B spread evenly, nothing else. */
   private fillLies(): void {
     const enc = this.device.createCommandEncoder({ label: 'liesegang fill' });
@@ -494,12 +509,18 @@ export class FluidFields extends FluidCore {
       this.hsP2 = buf('thin gap pressure before', this.N);
       this.hsGap = buf('thin gap before', this.N);
       this.hsPour = this.disposer.track(this.device.createBuffer({ label: 'thin pour', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
-      this.hsMobC = this.mg.map((lv) => buf(`thin gap rim ${lv.n}`, lv.n));
-      // Each coarse level's faces: every cell's east face, then every cell's north.
-      this.hsFaceC = this.mg.map((lv) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * lv.n * lv.n * 4), usage: GPUBufferUsage.STORAGE })));
+      /*
+        Each coarse level's rim, and its faces: every cell's east face, then
+        every cell's north. The one pass's top level holds the levels below
+        it too, as core.ts's `mg` does (wgsl/thinCoarse.ts, PLAN H2c-1).
+      */
+      const cellsOf = (l: number) => l !== this.tailLevel ? this.mg[l].n * this.mg[l].n : this.mg.slice(l).reduce((a, lv) => a + lv.n * lv.n, 0);
+      this.hsMobC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap rim ${lv.n}`, size: Math.max(16, cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST })));
+      this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * CARRY_PAIRS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
       this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * CARRY_SUBSTEPS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
@@ -575,7 +596,7 @@ export class FluidFields extends FluidCore {
       lies: this.liesLive && this.lies ? this.lies.read : null,
       /** All of it packed for the plate (see packView), once a step has run. */
       view: this.viewTex,
-      chem: this.chemLive ? this.chem.read : null,
+      chem: this.chemLive && this.chem ? this.chem.read : null,
       /*
         The oil's own share of the dye (Oil Bodies, bodyPartition), or null
         when the oil carries no colour of its own or the plate shows a print:

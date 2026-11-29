@@ -294,15 +294,22 @@ export function ControllerSurface({ midi, presets, surface, onClose }: Props) {
     setLit(prev => ({ ...prev, [key]: performance.now() }));
   }, [lastEvent, surface.controls]);
 
-  // Fade the touch highlight out.
-  const [, force] = useState(0);
+  // Clear each touch highlight once its 600 ms window ends; idle while nothing is lit (PLAN 46i, 50g).
   useEffect(() => {
-    const id = setInterval(() => force(n => n + 1), 120);
-    return () => clearInterval(id);
-  }, []);
+    const times = Object.values(lit);
+    if (times.length === 0) return;
+    const wait = Math.max(0, 600 - (performance.now() - Math.min(...times))) + 8;
+    const id = setTimeout(() => {
+      const now = performance.now();
+      setLit(prev => {
+        const next: Record<string, number> = {};
+        for (const [k, at] of Object.entries(prev)) if (now - at < 600) next[k] = at;
+        return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+      });
+    }, wait);
+    return () => clearTimeout(id);
+  }, [lit]);
 
-  // Listened for once: this surface re-renders every 120 ms (above), and an
-  // effect keyed on onClose could drop the key (useEscape).
   useEscape(onClose);
 
   const assign = (target: MidiTarget) => {
@@ -524,7 +531,12 @@ export function ControllerSurface({ midi, presets, surface, onClose }: Props) {
                 <div className="text-[9px] uppercase tracking-[0.25em] opacity-40">Selected</div>
                 <div className="text-sm font-bold">{selected.label}</div>
                 <div className="text-[10px] font-mono opacity-50">
-                  {selected.kind === 'cc' ? 'CC' : 'Note'} {selected.number} · ch {selected.channel + 1}
+                  {(() => {
+                    const kind = selected.kind as string;
+                    // A DAW slot counts from 1 and has no channel, as sourceLabel names it.
+                    if (kind === 'slot') return `Slot ${selected.number + 1}`;
+                    return `${kind === 'cc' ? 'CC' : kind === 'program' ? 'Program' : 'Note'} ${selected.number} · ch ${selected.channel + 1}`;
+                  })()}
                   {selected.relative ? ' · endless' : ''}
                 </div>
                 <button onClick={clearSelected} className={`mt-2 ${chip}`} data-testid="surface-clear">

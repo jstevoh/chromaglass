@@ -182,6 +182,21 @@ export class FluidInputs extends FluidPasses {
   /** The sheet by the bilinear, as before PLAN 18a-15: `npm run gridlay`'s control, never the app's. */
   sheetBilinear = false;
 
+  /*
+    A velocity delta on the thin gap tops the liquid up to the delta's speed
+    (deltaFold): that is a stroke, a hand dragging what it touches along at
+    its own speed, and added instead it would pile up step after step on a
+    plate that keeps its velocity. A check that lays a body force (`npm run
+    droplaw`'s shear, PLAN 47z-2b) needs it added: topped up, the push set
+    every cell to the same speed each step, oil and water alike, so the oil
+    went at the one step's drag-damped share of it, 0.66 of the water's,
+    where a force moves it at its mobility's share, m = 0.51; and every step
+    the top-up took back the part of the capillary flow that ran against
+    the push, so a sheared drop held at twice the law's stretch. Never the
+    app's: the lab's `flush(dt, { add: true })`.
+  */
+  deltasAdd = false;
+
   /** The presses' bowls waiting for the next flush (pressBowl). */
   private readonly bowls = new SplatList(16);
 
@@ -569,7 +584,7 @@ export class FluidInputs extends FluidPasses {
     }
     this.oilLayPending = false;
     const args = writeVel
-      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive ? 1 : 0, fullRes ? 0 : 1, 0, 0])
+      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive && !this.deltasAdd ? 1 : 0, fullRes ? 0 : 1, 0, 0])
       : this.arg('delta fold dye', [0, -1, 0, 0]);
     this.run2(
       pass,
@@ -604,13 +619,14 @@ export class FluidInputs extends FluidPasses {
    * autocatalyst to start from (addReagent's kernel, and why).
    */
   addReagent(x: number, y: number, radius: number, amount: number, pattern_val: number): void {
+    const chem = this.ensureChem();
     const enc = this.device.createCommandEncoder({ label: 'add reagent' });
     const pass = enc.beginComputePass({ label: 'add reagent' });
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.device.queue.writeBuffer(this.sim, 0, this.simData);
-    this.run(pass, 'addReagent', this.chem.write, [this.chem.read],
+    this.run(pass, 'addReagent', chem.write, [chem.read],
       this.arg('reagent splat', [x, y, radius, amount, pattern_val, 0, 0, 0]), this.N);
-    this.chem.swap();
+    chem.swap();
     pass.end();
     this.submit(enc);
     this.chemLive = true;
@@ -618,13 +634,14 @@ export class FluidInputs extends FluidPasses {
   }
 
   seedChemistry(x: number, y: number, radius: number): void {
+    const chem = this.ensureChem();
     const enc = this.device.createCommandEncoder({ label: 'seed chemistry' });
     const pass = enc.beginComputePass({ label: 'seed chemistry' });
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.device.queue.writeBuffer(this.sim, 0, this.simData);
-    this.run(pass, 'seedChem', this.chem.write, [this.chem.read],
+    this.run(pass, 'seedChem', chem.write, [chem.read],
       this.arg('seedChem splat', [x, y, radius, 0, 0, 0, 0, 0]), this.N);
-    this.chem.swap();
+    chem.swap();
     pass.end();
     this.submit(enc);
     this.chemLive = true;
@@ -658,6 +675,7 @@ export class FluidInputs extends FluidPasses {
    */
   stepChemistry(iters: number, feed = 0.037, kill = 0.06, Du = 1.0, Dv = 0.5, bath = 0, drift = 0, clock = 0): void {
     if (!this.chemLive) return;
+    const chem = this.ensureChem();
     const s = (this.N / CHEM_REF) ** 2;
     const du = Du * s, dv = Dv * s;
     const sub = Math.max(1, Math.ceil(Math.max(du, dv) / CHEM_STABLE));
@@ -670,8 +688,8 @@ export class FluidInputs extends FluidPasses {
     // drift: how far the feed/kill map wanders (grayScott), at `clock` seconds on the reaction's slow clock.
     const args = this.arg('chem rates', [du, dv, feed, kill, bath, 1 / sub, drift, clock]);
     for (let i = 0; i < n; i++) {
-      this.run(pass, 'grayScott', this.chem.write, [this.chem.read], args, this.N);
-      this.chem.swap();
+      this.run(pass, 'grayScott', chem.write, [chem.read], args, this.N);
+      chem.swap();
     }
     pass.end();
     this.submit(enc);
@@ -1023,6 +1041,23 @@ export class FluidInputs extends FluidPasses {
     this.runMixCarry(radius, take, [x, y, radius, take, share, 0, outer, 1]);
   }
 
+  /** Press ring move on live dye (PLAN §15d), matching pressMix without reading stale CPU mirrors. */
+  pressDye(x: number, y: number, radius: number, outer: number, take: number): boolean {
+    if (!(outer > radius) || !(radius > 0) || !(take > 0)) return false;
+    if (!this.pipeline('dyePress', this.dye.write.format)) return false;
+    const n = this.N;
+    const share = pressShare(n, x * n - 0.5, y * n - 0.5, radius * n, outer / radius);
+    const enc = this.device.createCommandEncoder({ label: 'press dye' });
+    const pass = enc.beginComputePass({ label: 'press dye' });
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.run(pass, 'dyePress', this.dye.write, [this.dye.read], this.arg('dye press', [x, y, radius, take, share, 0, outer, 1]));
+    this.dye.swap();
+    pass.end();
+    this.submit(enc);
+    return true;
+  }
+
   private runMixCarry(radius: number, take: number, args: number[]): void {
     if (!this.mix || !this.mixLive || !(radius > 0) || !(take > 0)) return;
     const m = this.mix;
@@ -1097,7 +1132,7 @@ export class FluidInputs extends FluidPasses {
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     // Gray–Scott too: it was left out, so a look's coral kept growing, and
     // depositing, under the next look, in that look's colours.
-    for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     pass.end();
     this.submit(enc);
     this.mixLive = false;
@@ -1162,8 +1197,11 @@ export class FluidInputs extends FluidPasses {
     const carry: FieldCarry = {
       n: this.N,
       device: this.device,
+      dye: copy(this.dye, true),
+      vel: copy(this.vel, true),
       phase: copy(this.phase, this.phaseLive),
       mix: copy(this.mix, this.mixLive),
+      oilDye: copy(this.oilDye, !!this.oilDye && !this.oilDyeStale && (this.bodiesWanted || this.mixLive)),
       rxn: copy(this.rxn, this.rxnLive),
       lies: copy(this.lies, this.liesLive),
       surfaceHeight: copyTex(this.surfaceHeight?.live ? this.surfaceHeight.field : null),
@@ -1174,6 +1212,8 @@ export class FluidInputs extends FluidPasses {
       liquids1: copy(this.liquids1, this.liquidsLive),
       speciesPoured: this.speciesPoured ? { ...this.speciesPoured } : null,
       solvent: copy(this.solvent, this.speciesLive && this.solventLive),
+      chem: copy(this.chem, this.chemLive),
+      reagentLive: this.reagentLive,
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
     this.submit(enc);
@@ -1199,8 +1239,19 @@ export class FluidInputs extends FluidPasses {
   takeOver(c: SolverCarry): boolean {
     const carry = c as FieldCarry;
     if (carry.device !== this.device || this.disposed) return false;
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.device.queue.writeBuffer(this.sim, 0, this.simData);
     const enc = this.device.createCommandEncoder({ label: 'take over' });
     const pass = enc.beginComputePass({ label: 'take over' });
+    if (carry.dye) {
+      this.run(pass, 'carryArea', this.dye.write, [carry.dye], this.arg('carry dye', [carry.n, this.N, 0, 0]));
+      this.dye.swap();
+    }
+    if (carry.vel) {
+      this.run(pass, 'carryArea', this.vel.write, [carry.vel], this.arg('carry vel', [carry.n, this.N, 0, 0]));
+      this.vel.swap();
+      this.project(pass);
+    }
     if (carry.phase) {
       this.run(pass, 'carryArea', this.phase.write, [carry.phase], this.arg('carry phase', [carry.n, this.N, 0, 0]));
       this.phase.swap();
@@ -1214,7 +1265,21 @@ export class FluidInputs extends FluidPasses {
       this.mixLive = true;
       this.oilPoured = carry.oilPoured;
       this.oilSigma = carry.oilSigma;
-      this.oilDyeStale = true;
+      if (carry.oilDye) {
+        const od = this.ensureOilDye();
+        this.run(pass, 'carryArea', od.write, [carry.oilDye], this.arg('carry oil dye', [carry.n, this.N, 0, 0]));
+        od.swap();
+        this.oilDyeStale = false;
+        this.bodiesWanted = true;
+      } else {
+        this.oilDyeStale = true;
+      }
+    } else if (carry.oilDye) {
+      const od = this.ensureOilDye();
+      this.run(pass, 'carryArea', od.write, [carry.oilDye], this.arg('carry oil dye', [carry.n, this.N, 0, 0]));
+      od.swap();
+      this.oilDyeStale = false;
+      this.bodiesWanted = true;
     }
     let carriedSurf: GPUTexture | null = null;
     if (carry.surfaceHeight) {
@@ -1272,6 +1337,13 @@ export class FluidInputs extends FluidPasses {
       this.liquids1.swap();
       this.liquidsLive = true;
     }
+    if (carry.chem) {
+      const chem = this.ensureChem();
+      this.run(pass, 'carryArea', chem.write, [carry.chem], this.arg('carry chem', [carry.n, this.N, 0, 0]));
+      chem.swap();
+      this.chemLive = true;
+      this.reagentLive = carry.reagentLive;
+    }
     pass.end();
     const same = (from: GPUTexture | null, to: PingPong) => {
       if (!from || from.width !== to.size[0] || from.format !== to.format) return false;
@@ -1280,6 +1352,7 @@ export class FluidInputs extends FluidPasses {
     };
     if (carry.rxn && same(carry.rxn, this.ensureRxn())) this.rxnLive = true;
     if (carry.lies && same(carry.lies, this.ensureLies())) this.liesLive = true;
+    if (carry.vel) enc.copyTextureToTexture({ texture: this.vel.read }, { texture: this.velForced }, [this.N, this.N]);
     this.submit(enc);
     carriedSurf?.destroy();
     return true;
@@ -1312,7 +1385,7 @@ export class FluidInputs extends FluidPasses {
       solvent: this.solvent,
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
       chem: this.chem,
-      activeMat: this.activeMat,
+      ensureChem: () => this.ensureChem(),
       rxn: this.rxn,
       ensureRxn: () => this.ensureRxn(),
       lies: this.lies,
@@ -1398,6 +1471,7 @@ export class FluidInputs extends FluidPasses {
     this.lastSpeciesCarry = s.lastSpeciesCarry;
     this.chemLive = s.chemLive;
     this.reagentLive = s.reagentLive;
+    if (this.chemLive || this.reagentLive) this.ensureChem();
     this.rxnLive = s.rxnLive;
     this.liesLive = s.liesLive;
     this.swirlLive = s.swirlLive;

@@ -10,6 +10,7 @@ import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { OIL_KERNELS } from './fluid/oil';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
+import { CAP_FACE_KERNELS } from './fluid/capFace';
 import { DYE_KERNELS } from './fluid/dye';
 import { GRID_FILTER_KERNELS } from './fluid/gridFilter';
 import { REACTION_KERNELS } from './fluid/reactions';
@@ -18,7 +19,7 @@ import { SEAL_KERNELS } from './fluid/seal';
 import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
-import { HEAD, NOISE_WGSL, PACKED, THIN_FACE, W } from './fluid/shared';
+import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
@@ -40,6 +41,7 @@ export const KERNELS: Record<string, string> = {
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
   ...CAPILLARY_KERNELS,
+  ...CAP_FACE_KERNELS,
   ...DYE_KERNELS,
   ...GRID_FILTER_KERNELS,
   ...REACTION_KERNELS,
@@ -296,7 +298,7 @@ ${sub}@group(0) @binding(${b}) var sq: texture_2d<f32>;
 @group(0) @binding(${b + 2}) var airWas: texture_2d<f32>;
 @group(0) @binding(${b + 3}) var airNow: texture_2d<f32>;
 @group(0) @binding(${b + 4}) var inflow: texture_storage_2d<rgba32float, write>;
-${THIN_FACE}
+${planned ? PREBUILT_FACE : THIN_FACE}
 ${airLiquidAt(planned ? 'A.a.x * sub[0]' : 'A.a.x')}
 ${airFaceShares(planned ? 'sub[0]' : '1.0')}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -390,7 +392,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 KERNELS.airShedSplit = perShare(KERNELS.airShed, 'airShedSplit');
 KERNELS.airGiveSub = airGiveKernel(true);
 KERNELS.airGiveThin = airGiveKernel(false);
-KERNELS.bodyAdvectSub = cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub');
+KERNELS.bodyAdvectSub = prebuiltFaces(cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub');
 /*
   Each carry of amounts twice: as it was, which every step with no air on
   the plate runs, and taking the air (the Air kernels, airCarry in
@@ -428,7 +430,7 @@ KERNELS.bodyAdvectPairSub = `${HEAD}
 @group(0) @binding(8) var<storage, read> mob: array<f32>;
 @group(0) @binding(9) var src2: texture_2d<f32>;
 @group(0) @binding(10) var dst2: texture_storage_2d<rgba32float, write>;
-${THIN_FACE}
+${PREBUILT_FACE}
 fn mm(a: vec4f, b: vec4f) -> vec4f {
   let l = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
   return select(vec4f(0.0), sign(a) * l, a * b > vec4f(0.0));
@@ -474,7 +476,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst2, p, max(textureLoad(src2, p, 0) - d2, vec4f(0.0)));
 }`;
 KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectPairSubAir', 'A.a.x * sub[0]');
-KERNELS.mixAdvectSub = thinFaced(substepped('mixAdvect'), 'mixAdvectSub');
+KERNELS.mixAdvectSub = prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub');
 /*
   The oil's colour carried as the oil is (PLAN 38w-29): bodyAdvect with the
   oil's own limiter, superbee (mixAdvect's for the oil, and why), and none of
@@ -516,7 +518,7 @@ KERNELS.bodyAdvectSharp = KERNELS.bodyAdvect.replace(MC_SLOPE, `fn sb1(a: f32, b
   return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
 }
 fn mm(a: vec4f, b: vec4f) -> vec4f { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }`);
-KERNELS.bodyAdvectSharpSub = thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub');
+KERNELS.bodyAdvectSharpSub = prebuiltFaces(thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub');
 /*
   And taking the air (PLAN 38w-32): the oil's colour with a bubble on the
   plate, the same room the water's colour is carried in (airLiquid), so the

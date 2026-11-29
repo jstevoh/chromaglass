@@ -94,7 +94,14 @@ export class RoomStir {
       base[c * 2 + 1] += (r.flowY[c] - base[c * 2 + 1]) * creep;
     }
 
-    const gain = strength * ROOM_VELOCITY;
+    /*
+      A step's worth: a push a step was tuned at sixty a second, so above
+      sixty each step takes its share of a sixtieth, gain and cap alike, and
+      the room stirs as hard a second at 120 (PLAN 46e-4). Never above one, so
+      sixty and thirty are as they were (thirty's is 46e-7).
+    */
+    const share = Math.min(1, dt * 60);
+    const gain = strength * ROOM_VELOCITY * share, cap = ROOM_MAX * share;
     if (gain <= 0) return;
 
     for (let j = 1; j < size - 1; j++) {
@@ -125,8 +132,8 @@ export class RoomStir {
 
         const ax = fx * gain, ay = fy * gain;
         const idx = i + j * size;
-        addVx[idx] += ax < -ROOM_MAX ? -ROOM_MAX : ax > ROOM_MAX ? ROOM_MAX : ax;
-        addVy[idx] += ay < -ROOM_MAX ? -ROOM_MAX : ay > ROOM_MAX ? ROOM_MAX : ay;
+        addVx[idx] += ax < -cap ? -cap : ax > cap ? cap : ax;
+        addVy[idx] += ay < -cap ? -cap : ay > cap ? cap : ay;
       }
     }
   }

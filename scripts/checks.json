@@ -543,18 +543,31 @@
       "shard": "sound",
       "run": "npm run watch -- --selftest",
       "why": [
-        "The watch tool (scripts/watch.mjs, the watch skill) on clips and frames",
+        "The watch tool (reelreader/scripts/watch.mjs, the watch skill) on clips and frames",
         "whose answers are known by construction: cuts, motion against sound, the",
         "show's shape; the fetch's picture and sound joined, an audio-only fetch",
         "refused and ffmpeg handed to yt-dlp as a full path (PLAN.md 47w); the",
         "design read (palette, colourfulness, edge width, scale, flow lines,",
-        "forms, symmetry, composition, scripts/watchdesign.mjs) and the physics",
+        "forms, symmetry, composition, reelreader/scripts/watchdesign.mjs) and the physics",
         "read (a slid, a turned, a banded and a pulsing texture, the spectrum's",
-        "slope, the page scan, scripts/watchphysics.mjs), with the real shows'",
+        "slope, the page scan, reelreader/scripts/watchphysics.mjs), with the real shows'",
         "ranges beside its bands (47v-3); dissolves found as mixes of their ends,",
         "and a pour, a spreading dye body and a dimming lamp each turned down by",
-        "its own step (47w-2, scripts/watchcuts.mjs). In the sound shard for its",
+        "its own step (47w-2, reelreader/scripts/watchcuts.mjs). In the sound shard for its",
         "ffmpeg. About two minutes."
+      ]
+    },
+    {
+      "name": "The ring light on the ferrofluid's domes",
+      "shard": "logic",
+      "run": "npm run ringlight",
+      "why": [
+        "PLAN 9e-2 (gpu/wgsl/ringLight.ts): each dome's top light is a macro ring light's",
+        "reflection, not a light the size of the sky. The leans that send the ring's edges up",
+        "the lens's axis are traced (Snell at the water, the mirror law); a pixel facing up shows",
+        "the lens (black), one on the ring is full; a sharp top sends the ring's share of its",
+        "normals, in closed form; the shader carries the same constants. Node only, under a",
+        "second; the picture is npm run spikes, lines 3 and 3b."
       ]
     },
     {
@@ -565,7 +578,7 @@
         "The watch tool is being packaged for anyone (PLAN 47p). Its modules named",
         "this project's shared folder, a folder on the owner's Mac, Homebrew's bin",
         "folder and the app's settings map in their code; 47p-1 moved them into",
-        "scripts/reelreader.config.json (scripts/watchconfig.mjs). This holds that no",
+        "scripts/reelreader.config.json (reelreader/scripts/watchconfig.mjs). This holds that no",
         "watch module names one again (the scan shown to catch the old lines), that",
         "an empty config gives the general places and no settings map, that this",
         "repo's config gives the project's, and that a missing config or a map that",
@@ -581,7 +594,7 @@
         "The watch tool is packaged for anyone (reelreader, PLAN 47p), and its physics",
         "read, report card, technique guesses, wet-show words and Settings to try are",
         "a liquid light show's: before 47p-3 an edited cartoon graded Arc 9.0/10",
-        "against the real shows. scripts/watchmode.mjs reads liquid only on three",
+        "against the real shows. reelreader/scripts/watchmode.mjs reads liquid only on three",
         "cues (one take, its own motion, coloured light on a dark ground) or when",
         "asked. This holds the cues to the films they were measured on, a synthetic",
         "street film (bright, panning, cut) to a general read with none of the liquid",
@@ -591,145 +604,18 @@
       ]
     },
     {
-      "name": "The watch tool's page for a person, and its best moment",
-      "shard": "sound",
-      "run": "npm run watchreport",
-      "why": [
-        "Packaged for anyone (reelreader, PLAN 47p-4), a run must give a person one",
-        "page to read and send, and the clip's strongest moment to show. Every run",
-        "writes report.html (self-contained), best.mp4 (10-15 s) and best.png",
-        "(scripts/watchreport.mjs). This holds the choice on rows made to have one",
-        "answer (a burst of colour and motion wins and moves with it, a loud passage",
-        "breaks a tie, a title card never wins, a cut inside costs, 10-15 s), and end",
-        "to end on a film made here: the window lands on its bright 12 s, the clip",
-        "begins on the source's frame at that time and has its sound, the still is",
-        "the source's frame, and the page holds every picture inside it, reads on a",
-        "phone, names no folder of the machine and escapes the video page's words.",
-        "In the sound shard for its ffmpeg. About half a minute."
-      ]
-    },
-    {
-      "name": "The watch tool's shot list: cuts to the frame, and cuts on a beat",
-      "shard": "sound",
-      "run": "npm run watchshots",
-      "why": [
-        "Packaged for anyone (reelreader, PLAN 47p-5), a run lists its shots: each cut",
-        "to the frame, each shot's length and palette, and how many cuts land on a beat",
-        "of the music, beside what chance would give (scripts/watchshots.mjs). This",
-        "holds the beat tracker to click tracks (128 bpm for a minute without drifting,",
-        "90 bpm not doubled, a steady tone and noise with no beat), and end to end a",
-        "24 s film made here at 30 fps with seven cuts, five on a 120 bpm click and",
-        "two off it: each cut within a frame, 5 of 7 on a beat, eight shots of the",
-        "made lengths, a red shot's palette red and a blue one's blue, no beat without",
-        "sound, and a dissolve kept out of the count. In the sound shard for its",
-        "ffmpeg. About half a minute."
-      ]
-    },
-    {
-      "name": "The watch tool's structure and light read: cells, edges, light, layers, specks",
-      "shard": "sound",
-      "run": "npm run watchstructure",
-      "why": [
-        "The owner, 2026-11-28: the watch tool read macro foam films as whole-frame",
-        "statistics and missed what made them look real, and read our takes as",
-        "nothing worse when they looked like illustrations of them. The structure",
-        "read (scripts/watchstructure.mjs, watchdepth.mjs) segments cells and",
-        "borders, classes edge profiles, says where the light and colour sit, counts",
-        "specks by size and finds focus and motion layers. This holds each to a",
-        "picture drawn with its answer: a honeycomb against a random tiling (same six",
-        "sides, μ2 0 against 1.6, junctions at 120° or not), dark against bright",
-        "field, pink cores and blue flanks, planted highlights and a planted lateral",
-        "fringe, profiles of known kind and width, specks of three sizes, dots on a",
-        "ring against dots at random, two focus layers against one, a glide with a",
-        "near layer 2.5x the far, a glide over a tilted scene not read as a turn, a",
-        "turn of known period and centre, and end to end through watchVideo. In the",
-        "sound shard for its ffmpeg. About a minute and a half."
-      ]
-    },
-    {
-      "name": "The watch tool's batch runs, rating page, refit and notes",
-      "shard": "sound",
-      "run": "npm run watchbatch",
-      "why": [
-        "reelreader watches a folder or a playlist as one ranked table and writes a",
-        "page a person rates the clips on, so anyone can build an eval set of their",
-        "own (the owner, 2026-11-27; PLAN 47p-5). This holds a batch of clips made",
-        "here (one broken: its row says why and the batch goes on), the ranking by",
-        "the measure its heading names, the rating page driven in Chromium at a",
-        "phone's width (a mark, a note, a moment pinned on the timeline, keep aside,",
-        "all kept across a reload and saved as ratings.json with each clip's read;",
-        "Load merges), the refit (bands from the clips rated highest, used only when",
-        "clips left out of it agree; shuffled marks are not used; kept-aside clips",
-        "never fitted on), and the notes' themes (froze, stuck, frozen as one",
-        "candidate fault check). In the sound shard for its ffmpeg and Chromium.",
-        "About half a minute."
-      ]
-    },
-    {
       "name": "The watch tool's rating page works in a browser, on a phone's width",
       "shard": "browser",
       "run": "npm run ratepage",
       "why": [
         "The page a batch run writes is how a person builds an eval set of their own",
-        "(the owner, 2026-11-27; PLAN 47p-5, scripts/watchrate.mjs), opened from the",
+        "(the owner, 2026-11-27; PLAN 47p-5, reelreader/scripts/watchrate.mjs), opened from the",
         "disk with nothing behind it, so its script is held where it runs: Chromium at",
         "390 px with no sideways scroll; a mark, a note typed just before a tap",
         "elsewhere, a moment pinned on the timeline, a canon mark and keep aside kept",
         "across a reload; Save writes ratings.json with exactly them, the moment on the",
         "source's clock and each clip's read; a mark tapped twice clears; Load merges",
         "a file in and keeps clips the page does not show. A few seconds."
-      ]
-    },
-    {
-      "name": "The public judging skill is whole and its test set's answers hold",
-      "shard": "sound",
-      "run": "npm run reelset",
-      "why": [
-        "reelreader ships with a judging skill anyone can install (PLAN 47p-5b):",
-        "reelreader/skill/, copied into the release as it stands. This holds that",
-        "every link in it reaches a file in the folder, that no page names this",
-        "project, its owner, its places, its plan, its run scripts or a model (the",
-        "scan shown to catch them in the project's own layer on top), and that the",
-        "test set's four clips still measure what the answer key leans on: the",
-        "cartoon reads general with its seven cuts, the good liquid take liquid with",
-        "no freeze and no turn, the frozen take one 5.6 s freeze, the turned take a",
-        "steady curl. The bad takes run with --liquid. In the sound shard for its",
-        "ffmpeg. About two minutes."
-      ]
-    },
-    {
-      "name": "reelreader's public copy is whole and runs as npx runs it",
-      "shard": "sound",
-      "run": "npm run reelpack",
-      "always": true,
-      "why": [
-        "reelreader's public repository and npm package are builds of this one",
-        "(scripts/reelreaderpack.mjs, PLAN 47p-6). This builds a copy into a temp",
-        "folder and holds that every relative import of every shipped module",
-        "resolves, npm packs no test, test clip or demo, the package, plugin and",
-        "marketplace carry one version, the plugin finds its skill, agent and",
-        "command, no file holds a home folder, an address or a model name, the",
-        "command run through a bin link watches the test set's cartoon (seven cuts,",
-        "general), and the skill zip runs from its own folder. Each check is shown",
-        "failing on a copy made wrong on purpose. In the sound shard for its ffmpeg",
-        "and unzip. About 25 seconds."
-      ]
-    },
-    {
-      "name": "Watching in words",
-      "shard": "sound",
-      "run": "npm run watchwords",
-      "why": [
-        "The watch tool says what it sees in words (reelreader/skill/watch-words.md: Laban,",
-        "Itten, Ching, Greenberg, Arnheim, the wet show) and tells a before film",
-        "from an after one (PLAN.md 47x). Held to clips made to sit at known poles:",
-        "a steady drift reads sustained, analogous and all-over; a picture that",
-        "sits and jumps reads sudden and strong; a centred disc on black reads",
-        "centred and dark-ground, hard-edged at one pixel and soft at fourteen.",
-        "The before/after read must rank the edge first when only the edge",
-        "changed, and find nothing steady changed between two takes of the same",
-        "look. Written before the words were built, so it holds them to pictures",
-        "and not to the code's own thresholds. In the sound shard for its ffmpeg."
       ]
     },
     {
@@ -913,7 +799,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
-      "run": "npm run rungs -- --owed=120hz",
+      "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
         "step down gives something up, and that a rung asking for fewer device",
@@ -922,8 +808,10 @@
         "(scripts/rungs-owed.mjs): 14c-4k, 14c-governor, 14b-120, 14c-readout and",
         "H2c-10, all shipped. And the plate on a 120 Hz screen (46e / 14aa-5,",
         "scripts/rungs-120.mjs): the real draw gate, step clock and governor",
-        "replayed at 120 Hz; Poster's two lines owed until the build, which",
-        "takes 120hz out of --owed, and the controls green throughout."
+        "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
+        "(2026-11-28, the miss judged in steps), the controls green throughout,",
+        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz skipping none",
+        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4)."
       ]
     },
     {
@@ -1273,6 +1161,19 @@
       ]
     },
     {
+      "name": "A step at 120 a second does half a step at sixty",
+      "shard": "logic",
+      "run": "npm run halfstep",
+      "why": [
+        "PLAN 46e-4: on a 120 Hz screen the governor may ask for 120 solver",
+        "steps a second. Every look's step params at 30, 60 and 120: the",
+        "damping, the current's damping, confinement, Vibration, Rain Drip, the",
+        "dt ceiling and the regulator's evaporation are per second at 120 (two",
+        "steps one step at sixty) and unchanged at 30 and 60; and a second of",
+        "the room's stir at 120 adds what one at sixty does. Main fails four of six."
+      ]
+    },
+    {
       "name": "The music stirs only through a cord",
       "shard": "logic",
       "run": "npm run musicstir",
@@ -1523,6 +1424,53 @@
       ]
     },
     {
+      "name": "The native Mac app's bridge and its show server helper",
+      "shard": "logic",
+      "run": "npm run macshell -- --core",
+      "timeout": 12,
+      "why": [
+        "The native Mac app's core (mac/, PLAN.md 13-native-1), built with Swift.",
+        "First the bridge: desktop/preload.cjs and the native app's bridge.js (as",
+        "the app injects it) are both run and compared member by member, so the",
+        "page never has to ask which Mac app it is in; a member only one has is",
+        "red unless the check's OWED list names the step that brings it. Then the",
+        "show server as the app's helper, the real server/remote-server.js: it",
+        "answers with the kept key, is killed and waits for its own port (held from",
+        "it for a second) to come back on, leaves by its pipe when the app stops,",
+        "follows the app when the app is killed,",
+        "moves up when its port is taken, and gives up once with no Node. The",
+        "script judges each from outside (its own request, its own kill, its own",
+        "bind), never by the probe's word. Then (scripts/macshell-host.mjs,",
+        "13-native-2a and 13-native-3) the licence door, proven with a Pro key the",
+        "script signs itself: taken by the real server from the repository, left",
+        "on Free as a packed app; the Show menu's gating and its titles against",
+        "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
+        "Web MIDI shim in a stand-in page; the system sound's fold and packing",
+        "through the bridge, sample for sample. `--core` because the app itself",
+        "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
+        "`npm run macshell` by hand there until 13-native-4 packs the app."
+      ]
+    },
+    {
+      "name": "The Mac ray tracer's optics are the shared optics",
+      "shard": "logic",
+      "run": "npm run raytrace -- --core",
+      "timeout": 3,
+      "why": [
+        "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
+        "draws with Metal's shading language, and its laws of light are",
+        "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
+        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "file in the repository is what the rewrite gives today, so a law changed",
+        "in the shared module and not carried across is red. The lines that draw",
+        "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
+        "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
+        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
+        "takes it (52-13e)."
+      ]
+    },
+    {
       "name": "The Mac app's updates",
       "shard": "logic",
       "run": "npm run updates",
@@ -1709,6 +1657,24 @@
       ]
     },
     {
+      "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
+      "shard": "logic",
+      "run": "npm run ndiout",
+      "why": [
+        "The Mac app's NDI® Out (PLAN.md 13.3), in node: the NDI helper",
+        "(desktop/ndiHelper.js) and libndi's binding (desktop/libndi.js) against a",
+        "stand-in libndi compiled here (scripts/ndistub/), which remembers what it was",
+        "handed: 60 frames arrive with their size, FourCC, stride, rate and every byte",
+        "as sent; a slow NDI drops to the newest frame, never a queue; a short buffer",
+        "never reaches C; the receivers counted; stop destroys the sender. Then the main",
+        "process's switch: no helper below Pro, one port's two ends at Pro, stopped when",
+        "the licence lapses, a helper that dies said. NDI's own library is not in the",
+        "repository (its licence), so the real send-and-receive part runs only where",
+        "CHROMAGLASS_LIBNDI names it, and on the Mac through `npm run desktop`'s NDI",
+        "line. About ten seconds."
+      ]
+    },
+    {
       "name": "A song's credit in the corner, on the screen and in the stream",
       "shard": "browser",
       "run": "npm run caption",
@@ -1744,7 +1710,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c1,h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c3,h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -1839,6 +1805,19 @@
         "constant time a pass, the camera on at frame 100 and off at 110. The control (every label its own",
         "time while the passes are unchanged) holds on main; the line that each time",
         "lands on its own pass when they change is owed until the build."
+      ]
+    },
+    {
+      "name": "Half precision and subgroups: asked for, compiled in, the picture unchanged",
+      "shard": "lab",
+      "run": "npm run gpufeat",
+      "why": [
+        "PLAN 52-11 (scripts/gpufeat.mjs): the compile-time cut (src/gpu/shaderCaps.ts) keeps the",
+        "right side of each mark; a device with the features withheld is granted nothing and",
+        "compiles the old trees; one asked is granted what the adapter offers, and where that",
+        "is subgroups the probe and stats are compiled folding by subgroup (read from what the",
+        "device was handed). The probe and a flat plate's stats read known answers both ways,",
+        "a seeded plate's stats agree to 1e-5, and it draws within a level both ways."
       ]
     },
     {
@@ -2019,6 +1998,62 @@
         "plate to the byte with the ring's dials moved; Foam Cells' middles go black and its lit",
         "pixels sit on the bright-field picture's edges; a bubble's middle is black and its wall",
         "a ring with the inner gel nearer the middle, the order swapping with the hues."
+      ]
+    },
+    {
+      "name": "Foam Light and the Meniscus",
+      "shard": "lab9",
+      "run": "npm run foamlight",
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-6, 47b-7, 47z-9 (gpu/wgsl/fluid/meniscus.ts, presetsFoam.ts), after the owner's",
+        "macro foam films: the wall's half-round law; Foam Cells and Foam Light lay no pour, pulse,",
+        "press or bloom on the music; Meniscus 0 is the plate to the byte against a control with",
+        "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
+        "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
+        "band); the look's kick keeps nine in ten of the cells over six seconds."
+      ]
+    },
+    {
+      "name": "Foam Optics",
+      "shard": "lab9",
+      "run": "npm run foamoptics",
+      "timeout": 15,
+      "why": [
+        "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
+        "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
+        "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
+        "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
+      ]
+    },
+    {
+      "name": "Satellite bubbles",
+      "shard": "lab9",
+      "run": "npm run satellites",
+      "timeout": 25,
+      "why": [
+        "PLAN 47b-8 (lib/satellites.ts, gpu/satellites.ts, gpu/wgsl/satellites.ts), after the owner's",
+        "macro foam films: the laws (rise, roll on the glass, surface energy's push, Epstein-Plesset and",
+        "Ostwald dissolving, the ray through a sphere of air); Satellites under its threshold is the plate",
+        "to the byte, with Glitter up too; on Foam Light at 384 every speck lives, keeps out of the cells",
+        "(against a control with the push out) and presses on them; a cell laid over them takes them;",
+        "they ride the flow at their roll share; each is a lens on the screen, under Dark Field a lit",
+        "annulus, a dark band and a rim lit by total internal reflection (against a control without it)."
+      ]
+    },
+    {
+      "name": "The back foam a layer down",
+      "shard": "lab9",
+      "run": "npm run backfoam",
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
+        "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
+        "Field, its bent light added to the front's and blurred by the projector lens's own law at",
+        "its depth; nothing else moves to the byte against a control; the back glows through a",
+        "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
+        "Focus A racked Down by the depth swaps the sharp layer."
       ]
     },
     {
@@ -2542,6 +2577,23 @@
       ]
     },
     {
+      "name": "The coarse levels in one pass solve what the levels one by one did (H2c-1)",
+      "shard": "lab8",
+      "run": "npm run onepass",
+      "timeout": 8,
+      "why": [
+        "The thin solve's multigrid and the surface height's levelling run every level",
+        "of 48 cells a side or fewer in one single-workgroup dispatch a V-cycle",
+        "(src/gpu/wgsl/thinCoarse.ts, surfaceTail.ts), with the per-level kernels'",
+        "arithmetic in the same order, so the same bits (scripts/onepass.mjs). The same",
+        "plate stepped on the thin gap with oil on it, once each way (the solvers'",
+        "onePass switch), at 128, 256 and 130 (odd levels): the pressure and the",
+        "levelled height equal word for word. Controls: each way counted by its",
+        "dispatches, a pressure and a moving height to compare, the same tree twice",
+        "equal, and a sweep fewer on the tail's levels seen. About 3 minutes here."
+      ]
+    },
+    {
       "name": "A poured liquid acts on every step (15e-1)",
       "shard": "lab2",
       "run": "npm run liquidpush",
@@ -2989,32 +3041,16 @@
       "shard": "browser2",
       "run": "npm run youtube",
       "why": [
-        "The YouTube MCP server (PLAN 44i; scripts/youtube.mjs): mcp/youtube-mcp.js over stdio",
-        "against a stand-in Google on loopback. The sign-in (state refused, PKCE S256, the key",
-        "file 600 in a 700 folder), a refused access key refreshed, an upload killed mid-file",
-        "and resumed by a second server in the same session, a dropped chunk and a 503 resumed",
-        "from Google's count, the bytes exact, private when no privacy is named (Google's default",
-        "is public since 2026-11-02), the same file twice refused, an update keeping what it did",
-        "not name, no secret in any reply or log; since 44i-2a each system's scheduler and",
-        "notifier (macOS, Linux, Windows plans read on one machine), settings.json (the zone a",
-        "release is read in, unknown keys refused) and setup; since 44i-2b (scripts/youtubeText.mjs)",
-        "the credits line once at the foot with its piece named, chapters only as YouTube makes them,",
-        "caption files sent byte for byte as multipart and bad ones refused at the call, other",
-        "languages riding their part and kept on update, YouTube's limits refused at the call; since",
-        "44i-2c (scripts/youtubeShorts.mjs, on MP4 and WebM files built byte by byte) a Short held",
-        "to 3:00 and a square or tall picture as shown (a phone's turn counted), #Shorts once, a",
-        "film with no length refused, chapters held to the film's length at upload, and a folder",
-        "queued whole or not at all, in name order, cards winning, only its own films, again",
-        "queuing only what is new; since 44i-2d (scripts/youtubeAnalytics.mjs, a stand-in reports endpoint",
-        "that refuses what the API refuses) analytics asked for only after login --add analytics, kept by",
-        "a later login, an unticked scope a failed login, four reports per video with Pacific dates, the",
-        "retention's clock times and steepest drop, the channel's videos named by manifest key; since",
-        "44i-2e (scripts/youtubeComments.mjs, stand-in comment endpoints that refuse what the API refuses)",
-        "comments asked for only after login --add comments, plain text, answered read from the channel's",
-        "own words (a busy thread's replies in full), unanswered across pages and capped at five, and a",
-        "reply checked before it is sent (another channel, closed, said already, too long). Then an",
-        "unchanged copy that must fail no line and a hundred and seventy-one",
-        "mutants, eight at a time, each of which must fail its own line. No GPU, no build, no network; about five minutes."
+        "The seam to the sendreel package (PLAN 44i-2i; scripts/youtube.mjs). The uploader is the",
+        "published sendreel package, pinned exactly, and its own harness (a stand-in Google, every",
+        "rule with a mutant) runs in sendreel's CI. This holds what only ChromaGlass can break: the",
+        "pin is exact and at least 0.1.1 and is what node_modules holds; mcp/youtube-mcp.js, the path",
+        "the owner's Mac names (the assistant's entry, the drain's LaunchAgent), answers as the",
+        "server at that version with every tool the assistant uses; a call and a command go through",
+        "to the package; and ~/.chromaglass/youtube/ is still the folder of keys and its settings.json",
+        "is read (an unknown key stops it); with no package installed the shim says to run npm",
+        "install. An empty shim fails nine of the ten lines, a hung one fails them without",
+        "hanging the check. No network; a second."
       ]
     },
     {
@@ -3157,11 +3193,11 @@
     {
       "name": "The DAW bridge",
       "shard": "browser2",
-      "run": "npm run dawbridge -- --owed=app",
+      "run": "npm run dawbridge",
       "why": [
         "The DAW bridge plugin's contract (PLAN 13.7, docs/dawbridge.md), written ahead",
         "of both halves: a node stand-in for the plugin against the real show server",
-        "with a Pro key (hello, slots within a frame at full float, transport, CGPC audio",
+        "with a Pro or Home key (hello, slots within a frame at full float, transport, CGPC audio",
         "bit for bit within 5 ms, names back, one plugin at a time, bye and quiet, phones",
         "kept out, localhost only, locked on Free), the page's libs (the frame decoded, a",
         "slot through MIDI learn's map, transport as a tempo source under Link), then the",
@@ -3828,9 +3864,6 @@
       "name": "The ferrofluid's spikes",
       "shard": "plate",
       "run": "npm run spikes",
-      "quarantine": [
-        { "line": "the plate lights a point on the domes", "plan": "9e-1", "since": "2026-11-22", "until": "2026-12-06" }
-      ],
       "why": [
         "The magnet held close stands the ferrofluid up: the pool parts into",
         "lit domes and its outline stops being a blob's; a look's own far",
@@ -4024,9 +4057,15 @@
         "bound on every drop under about 45 cells' radius at 512², so a drop",
         "rounded at 2-21% of the law and a stirred one had no tension to hold",
         "its shape. At 512² on a thin gap, three ovals of radius 10 to 40 round",
-        "at 0.5-1.3 of (2m/(1+m))3Mσ/R³ and as R⁻³ (the old cap put back: 0.01",
-        "and R⁻⁰·⁸), and in a laid shear drops under the critical size hold a",
-        "steady shape while one past it stretches on; no oil made or lost.",
+        "at 0.7-1.3 of (2m/(1+m))3Mσ/R³ (Metal: 0.77/0.83/0.85) and as R⁻³ (the old cap put",
+        "back: 0.01 and R⁻⁰·⁸), and in a laid shear drops under the critical size",
+        "hold a steady shape while one past it stretches on; no oil made or lost.",
+        "PLAN 38e-2b: round drops left forty steps sit still (fastest flow under",
+        "0.02 and not growing, halo under 800 cells) with the pull laid at the",
+        "faces; with the spread along the edge taken out they read 1.3 and 3,813.",
+        "PLAN 47z-2b: the shear is laid as a body force (added, not topped up to as",
+        "a stroke is): a plate of oil under it goes at m = 0.51 of water's speed",
+        "(topped up it went at 0.66), and held drops read 0.7-1.8 times the law's ε.",
         "About forty minutes on software WebGPU, seconds on Metal."
       ]
     },
@@ -4080,13 +4119,28 @@
       ]
     },
     {
+      "name": "The carries read each face once a step, and a step asks no more carrying",
+      "shard": "lab7",
+      "run": "npm run substeps",
+      "timeout": 15,
+      "why": [
+        "PLAN 52-13a-1, 52-13a-4: every carry in the step's planned substeps reads",
+        "the faces carryCourant keeps (four loads a cell, not the rebuild's about",
+        "thirty-six), read from the kernels' text; and on the lab's Classic plate",
+        "at 256² the substeps carryPlan chooses and the carries that run in them",
+        "stay under today's bars, so a jump in what a step carries fails here",
+        "instead of showing up weeks later as a slower step on the Air."
+      ]
+    },
+    {
       "name": "The oil's colour rides the oil in one pass",
       "shard": "plate",
       "run": "npm run splitcarry",
       "timeout": 15,
       "why": [
-        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split and",
-        "joined in every substep, where 38w-29 took four. On the thin plate, with",
+        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split in",
+        "the first substep and joined after the last (52-13a-3), where 38w-29",
+        "took four. On the thin plate, with",
         "a bubble and on the old plate, the same start carried both ways for the",
         "last step: the same oil's share and dye to the float's rounding,",
         "every amount kept, and on the thin plate cheaper on the GPU's queue."
@@ -4136,6 +4190,38 @@
         "ends, halfway from black to white 0.730, two half lights 0.685, Spectral",
         "Mix's six bands summed as light; then a read of the source that each",
         "site is wired. Under a minute; lamp line 6 reads the fade off the plate."
+      ]
+    },
+    {
+      "name": "Unclipped light to one finish",
+      "shard": "open",
+      "run": "npm run hdr",
+      "why": [
+        "PLAN 52-2: with Light above 0 the passes hand on unclipped light in",
+        "half floats and the finish alone turns it into a picture",
+        "(wgsl/physicalLight.ts). The curve runs in a compute shader on the",
+        "adapter against its CPU twin: Classic bit for bit, the light itself",
+        "under the knee, a dye's hue and saturation kept, white at eight lamps,",
+        "and the dial placing the knee (the lamp's white from 254 down to 224).",
+        "Then the real plate and the passes after it in the lab: the body of a",
+        "look within a level of Classic, a cut highlight given a shape, the",
+        "camera's bloom and the film stock's shoulder fed light past the lamp.",
+        "About a minute on a software adapter."
+      ]
+    },
+    {
+      "name": "The shared optics hold to the laws",
+      "shard": "open",
+      "run": "npm run optics",
+      "why": [
+        "PLAN 52-1: src/lib/optics.ts and its WGSL twin are the laws every look",
+        "will draw through (Fresnel, Snell, Cauchy, the lamp's bands, Airy's thin",
+        "film, Beer-Lambert, lights as objects). Checks each against its law or a",
+        "number from outside the code (Brewster, the critical angle, water's index,",
+        "CIE 1931's table, Wien's peak, filmTable straight on, a quarter-wave coat off",
+        "the normal, a thick film's incoherent sum, 16 bands against a 1 nm sum), then",
+        "the GPU twin case for case to 1e-4 at 8 and 16 bands with aimed lights, and",
+        "two mutants. Under two minutes on SwiftShader."
       ]
     },
     {
@@ -4783,6 +4869,22 @@
         "8-draw-a): the laptop's own frames reach the pad, the plate's colour,",
         "and a drop near the wall's corner lands under the finger, where the",
         "plate's point (the old pad) does not. About a minute."
+      ]
+    },
+    {
+      "name": "The plate's frame on its own thread",
+      "shard": "show",
+      "run": "npm run offthread",
+      "timeout": 3,
+      "why": [
+        "Whether the plate can be drawn off the page's thread (PLAN.md 50d-0,",
+        "52-12, scripts/offthread.mjs): WebGPU in a worker on a transferred",
+        "OffscreenCanvas with its own animation clock, and the same frame's",
+        "start lateness on the page's thread and in the worker while the page",
+        "is loaded as the 2026-11-13 audit measured it (a 14.3 ms desk render",
+        "ten times a second, 636 KB of garbage a frame). About 20 s, on Metal;",
+        "a cloud session runs it with PW_WEBGPU=1. Linux CI has no display",
+        "for a worker's canvas to present into, so it is the Mac's."
       ]
     },
     {

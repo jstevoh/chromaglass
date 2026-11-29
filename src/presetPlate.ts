@@ -87,8 +87,9 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'roy':                [3, 0, 9],            // red, yellow, cobalt: the three a comic was printed in (the print snaps to them anyway)
   'home-movie':         [1, 21, 17, 0, 16, 19], // the colours a Super 8 cartridge loved
   'clock-glass':        [10, 3, 17, 9, 21, 16], // purple water; red, amber, cobalt, coral and teal oil (the seed lays the first as the water; 28i-7: a second family)
-  'splodascope':        [7, 0, 6, 3, 2],        // pale blue water; yellow, green, red and hot pink oil (the first is the water; 47z-1: cobalt filmed on the Mac 2026-11-13 read darker, colourfulness 62 against 131, the frame 0.40 near black: vivid colour wants a bright ground)
+  'splodascope':        [9, 0, 6, 3, 2],        // thinner cobalt water (47z-1e, SPLOD_WASH = 0.18); yellow, green, red and hot pink oil
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
+  'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
@@ -194,6 +195,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'clock-glass':        ['drop'],                 // drops that find the middle of the dome on their own
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
+  'foam-light':         ['drop'],
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
@@ -298,6 +300,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'splodascope':        ['oil', 'oil', 'water'],
   // More oil presses a new cell in among the others; the water wets the films.
   'foam-cells':         ['oil', 'water'],
+  'foam-light':         ['oil', 'water'],
   // Sea water: the glow's threshold is a shear rate at its viscosity (PLAN 48c-2).
   'night-sea':          ['water', 'water'],
   // A third of the drops are Ouzo, which bloom white in the water; a third Alcohol, which thins a
@@ -336,6 +339,16 @@ export const PRESET_PHASE_POUR: Record<string, PhasePourShape> = {
  * under a new name pours the ring, as it lays the default dye.
  */
 export const phasePourShape = (presetId: string): PhasePourShape => PRESET_PHASE_POUR[presetId] ?? 'ring';
+
+/**
+ * The looks that lay their own back plate (PLAN 47b-11, lib/backDepth.ts):
+ * on a two-plate look the back plate is the front's twin, poured with its
+ * dyes but laid with nothing, so a look whose picture is the next layer down
+ * (Foam Light's deeper foam) lays its own seed on the back plate too. Each
+ * plate draws from its own dice (`plate.fluid.<layer>`, FluidSimulation's
+ * rng), so the back foam's cells are not the front's.
+ */
+export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light']);
 
 /** Liquid id to its definition, for the dose the automation pours. */
 export const LIQUIDS_BY_ID = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l]));

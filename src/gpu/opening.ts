@@ -33,6 +33,7 @@ import { COVER_FULL_ML, coverNew } from '../lib/cover';
 import { DISH_GAP_FIELD_METRES, carrierViscosity, dishFollow, dragSeconds, liquidFollow, lookMotorRate } from '../lib/turntable';
 import { magnetDepth, magnetRadiusAt } from '../lib/magnetSize';
 import { SPIKE_ONSET, fieldOnAxis } from './wgsl/spikes';
+import { glintWanted } from '../lib/glint';
 
 /**
  * `?lean=0` opens on the whole display, as before `displayLean.ts`: the
@@ -173,6 +174,18 @@ export interface Opening {
   /** The water's glow (PLAN 48c, gpu/glow.ts): its one pipeline ahead when the look opens glowing, behind the show otherwise. */
   glow: boolean;
   /**
+   * Glitter or the side lamp up (the lens pass, PLAN 47e, gpu/glint.ts): the
+   * lens pass's display is built lean too, behind the show. Added with PLAN
+   * 19ak-26b: the owner's saved looks Mushy Mushy and Soapy Mess shipped with
+   * Glitter at 0.87 (34b-7, #1010), the first looks to open with the lens
+   * pass, and its scene's display was only ever the whole one, so `npm run
+   * leandisplay` found them drawn whole. The lens pass stays behind the show
+   * (a look's glitter arrives a few seconds in, never a held frame); the lean
+   * display under it is a third of the whole one's compile on a CPU-bound
+   * compiler, so the glitter arrives that much sooner.
+   */
+  lens: boolean;
+  /**
    * The display's effects this look can reach (`displayLean.ts`): the
    * opening compiles a display with only these, and the whole one behind it.
    */
@@ -196,6 +209,12 @@ export interface Opening {
   oil: boolean;
   /** That oil's surface tension: smoothed shape, rim pressure and force (Oil Tension on, over oil that is there). */
   oilPull: boolean;
+  /**
+   * That pull laid at the faces of the open thin gap (PLAN 38e-2b: capCurve,
+   * capSpread, capFace), where the old plate and the sealed bottle keep the
+   * clipped force in mixForce and never run the three.
+   */
+  capFaces: boolean;
   /** Oil Bodies: each body's colour kept to it (partition, unspread, land, lay), which runs only over oil that pulls. */
   oilBodies: boolean;
   /** Film Hold's push between two drops, on over oil that pulls or under a standing plate's weight. */
@@ -270,9 +289,11 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
     faraday: (s.faradayHz ?? 0) > 0,
     glow: (s.glow ?? 0) > 0.001,
+    lens: glintWanted(s.glitter ?? 0, s.sideLight ?? 0),
     display: LEAN_OFF ? WHOLE_DISPLAY : displayMayMask(s),
     oil: oilWaiting,
     oilPull,
+    capFaces: oilPull && thin && !on(s.plateUpright),
     oilBodies: oilPull && on(s.oilBodies),
     filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),

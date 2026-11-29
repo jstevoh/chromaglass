@@ -43,6 +43,7 @@
  * beads against the plate with them.
  */
 import { build } from 'esbuild';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const nodeOnly = process.argv.includes('--node');
 const checks = [];
@@ -131,7 +132,8 @@ for (const F of FIELDS) {
   */
   {
     const { readFileSync } = await import('node:fs');
-    const lv = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8'), ft = readFileSync('src/sim/frameTypes.ts', 'utf8');
+    // The frame loop wherever it lives: the draw that hands `setBeads` its field moved to src/engine/start.ts (50c-6), then src/engine/frame/draw.ts (50c-7).
+    const lv = frameLoopSource(), ft = readFileSync('src/sim/frameTypes.ts', 'utf8');
     const made = /const beadMask = \(currentSettings\.beads \?\? 0\) > 0 \? beadsRef\.current\.moved\(\) : null;/.test(lv);
     const handed = /\n\s+beadMask,\n/.test(lv);
     const drawn = /if \(view\.beadMask\) upload\('beads', \(\) => plate\.setBeads\(view\.beadMask!\)\);/.test(lv);

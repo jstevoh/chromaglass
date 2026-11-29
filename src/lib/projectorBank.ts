@@ -60,8 +60,8 @@
  * 1, 1, 1 multiplies nothing.
  */
 
-import { HALOGEN_KELVIN, blackbodyLinear } from './lampKelvin';
-import { mixBlendIndex } from './mixer';
+import { HALOGEN_KELVIN, blackbodyLinear } from './lampKelvin.ts';
+import { mixBlendIndex } from './mixer.ts';
 
 /** The variac's top: 160 V on a 120 V lamp. The fader runs 0 to this; 1 is the lamp's rated voltage. */
 export const VARIAC_MAX = 4 / 3;
