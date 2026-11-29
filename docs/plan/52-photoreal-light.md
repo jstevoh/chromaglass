@@ -63,11 +63,25 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the films of six looks at 0, 0.5 and 1, `docs/judging.md` 162): the default stays 0, so
   Classic is untouched, and a look whose highlights clip in the app rests at 1, beginning with
   Milk Marble and Cyberpunk (34.8% and 4.05% of the app's pixels clipped at 0, none at 1; 0.2%
-  and 0.15% at 0.5). Open, its own PR: those two looks' `lightModel`, with before and after
-  pictures (above 0 a look also takes 52-4's surface once that is on main), and any further
-  look only after its clipping is measured in the app (52-2d). Asked with it: Light is a
-  look's setting today (a Go to a saved look sets it back to that look's own); if it should
-  be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
+  and 0.15% at 0.5). Then every look measured in the app the same way (`scripts/looks.mjs`
+  now reads the clipped share of the app's frame at both ends of a setting: `LOOKS_AB=lightModel
+  npm run looks`, the Mac, 2026-11-29): at Light 1 every look clipped 0.00% but Foam Light
+  (0.04%). A look rests at 1 when more than 4% of its frame clips at 0 (Cyberpunk's 4.05% in the
+  films, the least yet called burning out) and the white cut is a highlight, not a ground meant
+  white: Milk Marbling (63.9%), Cyberpunk, Soapy Mess (4.34%) and Crowd Plate (4.27%)
+  (`src/presetsLight.ts`, laid last, after the owner's looks; `npm run plate` holds the list:
+  each name still a look, at 1, and no other look above 0). Left at 0: Roy (37.6%, its white is
+  the comic panel's paper), Foam Light (52-2f), and the looks under the line (Ferro Paint 2.14%,
+  Magnet Garden 1.11%, Galaxy 0.99%, the rest under 0.8%). **Shipped** (this PR). Still open:
+  52-4's surface reaches a look above 0 once it is on main, so these four then want their own
+  before and after pictures again. Asked with it: Light is a look's setting today (a Go to a
+  saved look sets it back to that look's own); if it should be the room's, it joins `RIG_KEYS`
+  (lib/lookFade.ts).
+- **52-2f. Foam Light's Light.** Found by 52-2a's sweep: Foam Light clips 17.4% of the app's
+  frame at Light 0 (the ring light's reflections in its bubbles) and 0.04% at 1, its colourful
+  share up from 81% to 87%. Its own checks (`npm run foamlight`, `npm run foamoptics`, `npm
+  run satellites`, `npm run backfoam`) draw its settings against the owner's macro foam film, so
+  it moves to Light 1 with the foam work, those checks run at both, not in 52-2a.
 - **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
   camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
   and a bright one are both exposed for.
