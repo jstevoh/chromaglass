@@ -221,6 +221,22 @@ the code's entry points, the checks to add and the scenes to match, in
     grows) and the bar in `ferrokick` (0.0005 a kick) has that room until it is found. Then the
     bar comes down to the unkicked plate's. Also seen: the dye in and beside the pool drifts *out*
     0.0002–0.0007 a kick whatever the ferrofluid does.
+    *Found* (2026-11-29, lab `onekick`, 256², one Lava Pop kick, the pool's centroid moved in
+    plate widths, negative inward): the viscosity half is the ferrofluid's own momentum. With
+    hsPrep's memory u0 zeroed (the drag quasi-steady), the pull no longer depends on the
+    ferrofluid's viscosity: −0.00001, −0.00006, −0.00012, −0.00014, −0.00012 for ν 2.5e-6, 5e-6
+    (the default), 1e-5, the oil's 2.24e-5 and 1e-4; with it, +0.00029, −0.00033, −0.00050,
+    −0.00012, +0.00031. Its drag time in the rest gap is 67 ms against the oil's 15 ms and the
+    kick's 150 ms down, 330 ms up: the drop's velocity lags the flow differently down and up, and
+    the lag's own time goes as h², which the press changes, so a cycle that brings the gap back
+    does not bring the drop back. Carrying the oil's momentum along too (phaseMomentum with every
+    cell's share 1, the depth-averaged ∂u/∂t + u·∇u) made it larger, −0.00055, and both viscosities
+    ten times thicker (the same ratio, a tenth the drag time) took it to +0.00011. So the plate's
+    physics drifts a thin pool in under whole-glass kicks, about 24 × 0.0003–0.0005 over
+    `ferrodrift`'s twelve seconds, which is the Mac's +0.008 to +0.010; the check's line asks for
+    none. Whether the check is rewritten to the physics or the drift stays red is the owner's call
+    (asked 2026-11-29). Not tried: a closed-form known answer (the small-lag estimate
+    r(ν_f − ν_c)/6(ν_c + ν_f)²·∫ḣ² dt gets the sign at the default but not the trend).
   - **29c-14. `npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
     2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
     outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
