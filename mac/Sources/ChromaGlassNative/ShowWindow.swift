@@ -250,7 +250,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     func webViewDidClose(_ webView: WKWebView) {
         if let at = opened.firstIndex(where: { $0.web === webView }) {
             let gone = opened.remove(at: at)
-            gone.window.close()
+            projectors.close(gone.window)
         }
     }
 
@@ -268,7 +268,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // quits (and the helper with it) rather than leave a server nobody can see.
             let others = opened
             opened.removeAll()
-            others.forEach { $0.window.close() }
+            others.forEach { projectors.close($0.window) }
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }

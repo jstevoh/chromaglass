@@ -272,8 +272,14 @@ export function judgeWindows(answer, { check, note }) {
   check('a projector the page opens on the show\'s own screen is a plain window of the size it asked, inside the free area',
     w.opened?.projectors?.length === 1 && opened.screen === showId && !opened.borderless && opened.frame.width === 800 && opened.frame.height === 450 && inside(opened.frame, vis),
     JSON.stringify(opened ?? null));
+  // In macOS's full screen, read from the window's own style. Not "its frame is the screen's": on a panel with a notch
+  // the full-screen window stops below the camera housing (measured on the owner's Air, 2026-11-29: 1470×923 on a
+  // 1470×956 panel), so the frame is held to the screen's width and to its height less the notch's, no more.
+  const panel = raw.find((s) => s.id === showId)?.frame;
   check('"Make it full screen" with one screen: the show\'s screen filled by macOS\'s own full screen (a swipe leaves it), not a window over the desks',
-    w.fill === true && filled?.system === true && filled?.on === showId && filled?.covers === true, `answered ${w.fill}; ${JSON.stringify(filled ?? null)}`);
+    w.fill === true && filled?.system === true && filled?.on === showId && filled?.fullScreen === true && !filled?.borderless && filled?.level === 0
+    && !!panel && filled.frame.width === panel.width && filled.frame.height >= panel.height - 40 && filled.frame.height <= panel.height,
+    `answered ${w.fill}; ${JSON.stringify(filled ?? null)}`);
   check('a wall plugged in reaches the page as one screenschange, the page\'s rule sees it, and the app\'s rule sends the projector there; the truth told again after',
     w.pushed?.changes === 1 && w.pushed.n === raw.length + 1 && w.pushed.wall === 'Check Wall' && same(w.plan, ['fill 4242']) && w.back?.changes === 2 && w.back.n === raw.length,
     `${JSON.stringify(w.pushed)}; the app: ${JSON.stringify(w.plan)}; after ${JSON.stringify(w.back)}`);
@@ -281,7 +287,9 @@ export function judgeWindows(answer, { check, note }) {
 
   const file = (w.saved ?? [])[0];
   check('a file the page hands over is saved, whole, under its own name made safe, in the launch\'s folder',
-    w.saved?.length === 1 && !file.error && /\/cg-macshell-app-[^/]+\/Downloads\/macshell check\.txt$/.test(file.path) && file.bytes === w.savedBytes,
+    // The page asked for "../macshell check.txt"; the engine hands the name over with its slash already
+    // made "_" and the core drops leading dots, so on the owner's Air (2026-11-29) it arrived as "_macshell check.txt".
+    w.saved?.length === 1 && !file.error && /\/cg-macshell-app-[^/]+\/Downloads\/[^/.][^/]*macshell check\.txt$/.test(file.path) && file.bytes === w.savedBytes,
     JSON.stringify(w.saved ?? null));
 
   const awake = w.before?.awake ?? {};

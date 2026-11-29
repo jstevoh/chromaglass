@@ -248,6 +248,14 @@ phone. In this order, one PR each:
   and `Screens.placement` (another wall, parked on the show's screen, or left), with
   `Screens.wall` choosing its screen, so a pulled cable does the same to both kinds of
   projector.
+- **13-native-2f** *(S)*: on a panel with a notch, macOS's full screen stops below the
+  camera housing (measured on the owner's Air, 2026-11-29: a 1470×923 window on a
+  1470×956 panel). The show's screen filled that way (one screen, "Make it full screen")
+  is then read as not filled by the page's rule (`readWindowFullscreen`, CastDisplay's
+  hint: the window against `screen.height`), so the laptop's chip and the wall's hint
+  stay up over a filled window. Either the page's rule allows the notch
+  (`screen.availHeight` is the panel below it) or the app puts the page itself in full
+  screen there.
 - **13-native-2d** *(S, needs a second display)*: the cover and park paths on real
   windows. The check proves the rules on made-up displays (the core) and the page hearing a
   made-up wall through the app's own door, but a borderless window covering a real wall,

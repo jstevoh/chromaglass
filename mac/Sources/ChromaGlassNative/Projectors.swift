@@ -122,6 +122,23 @@ final class Projectors {
         return made
     }
 
+    /// The page closed its projector (or the show is closing). Measured on the owner's
+    /// Mac (2026-11-29, `npm run macshell`): a window in macOS's full screen told to
+    /// close left full screen and stayed open, a plain window on the laptop's screen with
+    /// nothing in it. So a full-screen one leaves full screen first and closes once it
+    /// has, and it is off the list at once, whichever way it goes.
+    func close(_ window: NSWindow) {
+        all.removeAll { $0.window === window }
+        if window.styleMask.contains(.fullScreen) {
+            afterLeaving[ObjectIdentifier(window)] = { [weak window] in window?.close() }
+            window.toggleFullScreen(nil)
+        } else {
+            afterLeaving.removeValue(forKey: ObjectIdentifier(window))
+            window.close()
+        }
+    }
+
+    /// A window has closed, by whatever hand: off the list.
     func closed(_ window: NSWindow) {
         all.removeAll { $0.window === window }
         afterLeaving.removeValue(forKey: ObjectIdentifier(window))
@@ -209,6 +226,7 @@ final class Projectors {
             let f = p.window.frame
             return ["frame": Self.rect(f).json, "on": p.on.map { Int($0) } ?? NSNull(), "system": p.system,
                     "covers": p.window.screen.map { $0.frame == f } ?? false, "borderless": p.window.styleMask == [.borderless],
+                    "fullScreen": p.window.styleMask.contains(.fullScreen),
                     "level": p.window.level.rawValue, "screen": Self.id(of: p.window.screen).map { Int($0) } ?? NSNull()]
         }
     }
