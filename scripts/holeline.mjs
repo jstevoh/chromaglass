@@ -91,6 +91,17 @@
  * each hole is cut where it was put, its rim within RIM_SLACK cells of its
  * radius along a ray, so a plate whose air missed the dye, or cut it wider
  * and left the ring in clear water (where nothing is ever drawn), throws.
+ * That rim is read off plate A at Edge Relief 0 (PLAN 31s-13). Plate A hands
+ * the plate no air, so to the derive pass a hole there is an ordinary edge of
+ * the dye, and since #933 its slope is a Gaussian derivative (SLOPE_SIGMA 1.5
+ * cells) whose pupil loss darkens the dye about two cells past the cut, 45
+ * levels at most: read with the relief on, the 5-cell hole's rim came out at
+ * 6.7 cells and the 14-cell one at 15.2, where the cut is at 5.0 and 13.5.
+ * The rim asks where the air cut the dye, not what the relief draws beside
+ * it, and Edge Relief 0 draws no slope's loss (PLAN 18e-4). In the app a
+ * bubble always brings its air, and the air hold flattens that slope (the
+ * glow lines below ask it). If 18e-4 moves the loss off Edge Relief, read the
+ * cut from the dye field instead.
  *
  * A fourth line (33b, 2026-10-20), on the same plate A: no light on the dye's
  * relief round a hole. The report: "bubbles still look pixelated around
@@ -211,16 +222,17 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, SIZES, MOVED, HALO_OUT
   const list = holes.flatMap((h) => [h.x, h.y, h.r, 1]);
   lab.solver().setBubbles(new Float32Array(list), holes.length, 0.25, new Float32Array(holes.length * 4));
   await lab.step(2, { bubbleClear: 1 });
-  const halo = [], plateA = await dials();
+  const halo = [], plateA = await dials(), flat = await shot(0, { edgeRelief: 0 });
   for (const h of holes) {
     const lo = 0.5 * h.r, hi = h.r + HALO_OUT / N, area = Math.PI * (hi * hi - lo * lo);
     const s = dialled(plateA, (x, y) => { const d = Math.hypot(x - h.x, y - h.y); return d >= lo && d <= hi; }, area);
     // Where the hole's rim is: out from the centre along a ray, the first
     // point within MOVED levels of the dye ten cells past the rim.
-    const beside = at(s.off, h.x, h.y + h.r + 10 / N);
+    const beside = at(flat, h.x, h.y + h.r + 10 / N);
     let rim = NaN;
-    for (let d = 0; d <= h.r + 10 / N; d += 0.1 / N) if (far(at(s.off, h.x, h.y + d), beside) <= MOVED) { rim = d * N; break; }
-    halo.push({ cells: h.r * N, max: s.max, n: s.n, cut: far(at(s.off, h.x, h.y), beside), rim });
+    for (let d = 0; d <= h.r + 10 / N; d += 0.1 / N) if (far(at(flat, h.x, h.y + d), beside) <= MOVED) { rim = d * N; break; }
+    const prof = []; for (let d = 0; d <= h.r + 10 / N; d += 0.5 / N) prof.push(`${(d*N).toFixed(1)}:${far(at(flat, h.x, h.y + d), beside)}`);
+    halo.push({ prof: `[${beside}] ` + prof.join(' '), cells: h.r * N, max: s.max, n: s.n, cut: far(at(flat, h.x, h.y), beside), rim });
   }
   const rimRing = (x, y) => Math.abs(Math.hypot(x - C, y - C) - R) < HALO_OUT / N && Math.abs(y - 0.5) > 0.1;
   const rim = dialled(plateA, rimRing, 0);
@@ -383,9 +395,10 @@ const glow = (page) => page.evaluate(async ({ N, SIZE, SIZES, HOLE_FROM, HOLE_TO
 }, { N, SIZE, SIZES, HOLE_FROM, HOLE_TO, HOLE_REF, ARC_REACH });
 
 const t0 = Date.now(), lap = (what) => console.log(`   (${what}: ${((Date.now() - t0) / 1000).toFixed(0)} s in)`);
-const plain = await openLab();
+const PATCH = { name: 'dbg', setup(b) { b.onLoad({ filter: new RegExp('src[\\\\/]gpu[\\\\/]wgsl[\\\\/]' + (process.env.HOLE_FILE || 'plate') + '\\.ts$') }, async (a) => { const { readFileSync } = await import('node:fs'); let s = readFileSync(a.path, 'utf8'); const [cut, put] = process.env.HOLE_PATCH.split('=>'); if (!s.includes(cut)) throw new Error('patch miss ' + cut); return { contents: s.replace(cut, put), loader: 'ts' }; }); } };
+const plain = await openLab(process.env.HOLE_PATCH ? { plugins: [PATCH], tag: 'dbg' + Date.now() } : undefined);
 let now, glowNow, glowThen;
-try { now = await measure(plain.page); lap('the plain lab measured'); glowNow = await glow(plain.page); lap('and its glow'); } finally { await plain.close(); }
+try { now = await measure(plain.page); for (const h of now.halo) console.log('PROFILE', h.cells.toFixed(1), h.prof); lap('the plain lab measured'); glowNow = await glow(plain.page); lap('and its glow'); } finally { await plain.close(); }
 
 const airOff = await openLab({ plugins: [CONTROL_AIR], tag: 'no-air-mask' });
 try {
@@ -401,6 +414,7 @@ for (const [name, k] of [['one depth', 'even'], ['depths five times apart', 'une
   console.log(`     two dyes meeting, ${name}: at most ${r.max} (${r.n} pixels); the seam ${r.dark} darker than the darker dye beside it and ${r.bright} brighter than the brighter, the two sides ${r.sides} apart${r.close ? `; in the closeup the dial moves at most ${r.close.max} and the relief ${r.close.relief}, the seam ${r.close.dark} and ${r.close.bright}, sides ${r.close.sides} apart` : ''}`);
 }
 
+for (const h of now.halo) console.log('PROFILE', h.cells.toFixed(1), h.prof);
 // The plates are what they say, before anything is judged on them.
 for (const h of now.halo) {
   if (!(h.cut > MOVED)) throw new Error(`holeline: the hole of ${h.cells.toFixed(1)} cells is not cut in the dye (centre ${h.cut} levels from it)`);
