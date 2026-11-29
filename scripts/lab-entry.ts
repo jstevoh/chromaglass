@@ -634,13 +634,16 @@ const api = {
    * (x, y, z, ξ), (radius, aspect, lean, heading), (age, life, generation,
    * alive) (gpu/wgsl/glint.ts's Speck), x and y in the solver's uv and z in
    * gap widths. Empty before a kept render with Glitter up (PLAN 47e).
+   * `'sats'`: the satellite bubbles instead, 8 numbers each, (x, y, radius m,
+   * age), (generation, alive, contact, fading) (wgsl/satellites.ts, 47b-8).
    */
-  async glintSpecks(count: number) {
+  async glintSpecks(count: number, which: 'flakes' | 'sats' = 'flakes') {
     const l = lab!;
-    const buf = l.kept?.glint['specks'] as GPUBuffer | null | undefined;
-    if (!buf) return [];
+    const buf = (which === 'sats' ? l.kept?.glint.sats.specks : l.kept?.glint['specks']) as GPUBuffer | null | undefined;
+    // The satellites' check reads an empty answer as specks alive and in the oil, so a missing buffer is an error there.
+    if (!buf) { if (which === 'sats') throw new Error('glintSpecks: no satellite buffer (the lens pass never stepped them)'); return []; }
     const device = l.solver['device'] as GPUDevice;
-    const size = count * 48;
+    const size = count * (which === 'sats' ? 32 : 48);
     const read = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = device.createCommandEncoder();
     enc.copyBufferToBuffer(buf, 0, read, 0, size);

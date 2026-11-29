@@ -1,6 +1,8 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeGuards } from '../engine/guards';
+import { makeGovernor } from '../engine/governor';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
@@ -49,7 +51,7 @@ import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
 import { levelHandTilt, makeHandTilt, stepHandTilt, tipPlate } from '../lib/handTilt';
 import { kickRock, stepRock, rockSwing, swayAt, restingHand, type RockHand, stepCover, coverDrag, coverRoom, frameSway, lampRock, plateSin, rockPast, HOLD_TILT, type CoverGlass } from '../lib/plateRock';
-import { canvasPixelsFor, detectTier, effectiveLadderTier, qualityLadder, renderScale, type EngineStatus } from '../lib/platform';
+import { canvasPixelsFor, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
@@ -87,7 +89,7 @@ import { dropBottle, layStream } from '../sim/dropSplash';
 import { keepFullState, stepKeepFull } from '../sim/keepFull';
 import { hueJourneyTurns } from '../sim/hueJourney';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
-import { STAGE_TIMINGS, PREPARE_OFF, PINNED_RUNG, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { STAGE_TIMINGS, PREPARE_OFF, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { stepPlateBubbles, syncBubblesGpu } from '../sim/speciesPoll';
 import { handleNoteVoiceEvent, queueMelodyDrops, stepMelodyAndVoices } from '../sim/noteVoicesStep';
@@ -5206,145 +5208,25 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       setStormFrames: (n) => { stormFrames = n; },
     });
 
-    /**
-     * Rebuild the stage from nothing: destroy the device, and the loss
-     * handler does the rest — a new device, every pass built again, the look
-     * laid again. The one cure for GPU objects that have gone invalid, which
-     * nothing else can repair. Three in a minute and it stops, because
-     * whatever it is is not something a rebuild fixes.
-     */
-    const healStage = (why: string): boolean => {
-      const now = performance.now();
-      const heals = selfHealsRef.current.filter((t) => now - t < 60_000);
-      selfHealsRef.current = heals;
-      if (heals.length >= 3) {
-        crashLog.record('fatal', 'heal', `${why} — and ${heals.length} rebuilds in the last minute did not cure it`);
-        return false;
-      }
-      if (!stage || glLostRef.current) return false;
-      heals.push(now);
-      console.error(`ChromaGlass: ${why}; rebuilding the stage.`);
-      stage.device.destroy();
-      return true;
-    };
+    // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
+    // they were (src/engine/guards.ts, PLAN 50c). They read the effect's own lets through getters;
+    // `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
+    const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
+      selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
+      // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
+      govern: (r, fresh) => govern(r, fresh),
+    }, {
+      getStage: () => stage,
+      getRenderer: () => renderer,
+      getCancelled: () => cancelled,
+      getCamera: () => camera,
+      getChain: () => chain,
+      getProjector: () => projector,
+    });
 
-    /**
-     * The GPU ran out of memory at this grid. Remember it across rebuilds,
-     * and step down: in place when the governor has a rung to spare, by a
-     * rebuild when it does not.
-     */
-    let lastOutOfMemory = -Infinity;
-    const outOfMemory = (grid: number, detail: string) => {
-      // One shortage reports once per object that failed — a dozen textures
-      // in a solver — and it is one step down, not a dozen.
-      const at = performance.now();
-      if (at - lastOutOfMemory < 2000) return;
-      lastOutOfMemory = at;
-      gridCapRef.current = Math.min(gridCapRef.current, grid - 1);
-      const governor = governorRef.current;
-      console.warn(`ChromaGlass: out of GPU memory at ${grid}² (${detail}); capping the grid below it.`);
-      /*
-        On a projector the ladder is rebuilt under the cap instead: its rungs
-        below the opening grid are all at half the stage, so stepping down
-        from a grid that ran out of memory would give up the wall's pixels
-        for good along with the grid (`stageLadder`). The new ladder opens
-        at the largest grid that fits, on the whole stage.
-      */
-      if (governor && stageRef.current && renderer && !cancelled) {
-        govern(renderer, true);
-        return;
-      }
-      if (governor && governor.failRung(performance.now() * 0.001)) return;
-      if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-        setGpuFailure({ failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
-      }
-    };
-
-    /*
-      Error scopes on the frame (docs/stability-plan.md, S2).
-
-      The uncaptured-error listener can count GPU errors but cannot say which
-      frame, or which of the things built that frame, produced them. So one
-      frame in sixty is drawn inside a validation scope and an out-of-memory
-      scope, and so are the two frames after anything that allocates at the
-      canvas's size — a resize, the camera, the post chain, the projector pass
-      — which is where running out of memory happens that is not the solver's.
-      A caught error is logged with the frame it came from and what had just
-      been built, and out of memory steps the grid down like any other.
-    */
-    const SCOPE_EVERY = 60;
-    let scopeCount = 0;
-    let scopeSoon = 0;
-    const scopedFrame = <T,>(device: GPUDevice, draw: () => T): T => {
-      const soon = scopeSoon > 0;
-      if (soon) scopeSoon--;
-      const scoped = soon || ++scopeCount % SCOPE_EVERY === 0;
-      if (!scoped) return draw();
-      const built = [camera && 'camera', chain && 'post chain', projector && 'projector'].filter(Boolean).join(', ') || 'plate only';
-      device.pushErrorScope('out-of-memory');
-      device.pushErrorScope('validation');
-      try {
-        return draw();
-      } finally {
-        const where = `${soon ? 'the frame after a resize or a new pass' : 'a sampled frame'} (${built})`;
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) console.error(`WebGPU validation error in ${where}: ${err.message.slice(0, 300)}`);
-        }, () => { /* the device went; the loss handler has it */ });
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
-        }, () => { /* as above */ });
-      }
-    };
-
-    /** A picture upload that may throw, logged once per kind rather than every frame. */
-    const uploadFailed = new Set<string>();
-    const upload = (what: string, fn: () => void) => {
-      try {
-        fn();
-        uploadFailed.delete(what);
-      } catch (err) {
-        if (!uploadFailed.has(what)) console.warn(`ChromaGlass: the ${what} picture would not upload; leaving it out.`, err);
-        uploadFailed.add(what);
-      }
-    };
-
-    /*
-      The governor, on the ladder for what the canvas is drawn for: the
-      laptop's screen, or a projector's own pixels when one is attached
-      (PLAN.md §14c, `stageLadder` in lib/platform.ts).
-
-      A stage comes and goes during a show, so this runs again when it does
-      (`setStage`), and not only when the renderer starts. It used to run
-      only here, which was harmless while a stage's rungs were the laptop's
-      rungs anyway. Now they are not: a governor left holding the laptop's
-      ladder under a stage would read its rungs as shares of the projector.
-      The wall window announces its size on every resize and fullscreen
-      change, and most of those change nothing the ladder depends on, so a
-      new governor is built only when the rungs differ: a new one starts its
-      settling period again and forgets a step rate it had given up.
-
-      And when the rungs do differ but the one it is on is still among them,
-      it stays on it. A wall window dragged across 1920×1200, or opened on a
-      Retina screen and then fullscreened on the projector, gains or loses
-      the 1024² rung and nothing else; opening the new ladder at its start
-      would drop a plate that had climbed to 768² back to 512² and rebuild
-      the solver mid-show (the pre-push review). Attaching or detaching a
-      wall changes every rung, so those still open at the start.
-    */
-    let ladderKey = '';
-    const govern = (r: PlateRenderer, fresh: boolean) => {
-      const ladderTier = effectiveLadderTier(tier);
-      const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
-      const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
-      if (!fresh && key === ladderKey && governorRef.current) return;
-      ladderKey = key;
-      const was = fresh ? null : governorRef.current?.rung;
-      const keep = was ? ladder.rungs.findIndex((x) => x.grid === was.grid && x.dpr === was.dpr) : -1;
-      governorRef.current = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
-      // Below whatever ran out of memory before.
-      const g = governorRef.current;
-      while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
-    };
+    // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
+    // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
+    const { govern } = makeGovernor({ governorRef, stageRef, gridCapRef, tier });
     reladderRef.current = () => { if (renderer && !cancelled) govern(renderer, false); };
 
     /** The renderer is up: size it, give the governor its ladder, and go. */
@@ -5376,7 +5258,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // one: a CI runner's display rate says nothing about the stage.
     let cpuMs = 0;
     const size = () => {
-      scopeSoon = 2;   // the canvas's own targets are about to be reallocated
+      scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
       const px = renderingRef.current ?? canvasPixelsFor(
         dpr, stageRef.current, stage?.device.limits.maxTextureDimension2D ?? 8192,
@@ -5720,7 +5602,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // frame it would do anything and dropped when it would not, so
             // a show without a camera never pays for the second target.
             const camAmt = c01(view.settings.camera ?? 0);
-            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeSoon = 2; }
+            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
             else if (camAmt <= 0.001 && camera) { camera.dispose(); camera = null; }
             const cam = camera;
 
@@ -5735,7 +5617,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
             if (wantPost && !chain) {
               chain = new WebGPUPostChain(s.device, s.format);
-              scopeSoon = 2;
+              scopeNext(2);
               // A mark that arrived before the chain did: it is uploaded on
               // the frame it arrives and never again, so a chain built
               // later would finish every frame without it.
@@ -5750,7 +5632,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // the Mixer stack stream's square pass while one is on air).
             const stackSize = isDraftRef.current ? null : liveFrameSize('stack');
             const wantOut = !outputIsIdentity(view.outputCfg) || !!stackSize;
-            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeSoon = 2; }
+            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
             else if (!wantOut && projector) { projector.dispose(); projector = null; }
             const out = projector;
             const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
@@ -5782,7 +5664,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // memory there steps the governor down rather than blacking every
             // projector with a bind group that fails each frame.
             const sourcesKey = sourcesNow.join(' ');
-            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeSoon = 2; sourcesBefore = sourcesKey; }
+            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeNext(2); sourcesBefore = sourcesKey; }
             plate.keepSources(sourcesNow);
             out?.keepSources(sourcesNow);
             for (const kind of sourcesNow) {

@@ -74,3 +74,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `velvet-underground` (140, max 39 ms), `home-movie` (103), `crowd-plate` (98) and
   `red-cabbage` (90). Only six looks held `512²@1 60/s` with 0–1 missed refreshes (`cell-bloom`,
   `turing-print`, `night-sea`, `classic`, `soap-film`, `chemical-clock`).
+- **50c-3. The GPU's guards moved to `src/engine/guards.ts`, verbatim (shipped).**
+  `healStage`, `outOfMemory`, `scopedFrame` and `upload` with their own counters
+  (`lastOutOfMemory`, `scopeCount`, `scopeSoon`, `uploadFailed`): `makeGuards(refs, lets)`,
+  bound under the same names at the block's old place. `LiquidVisualizer.tsx` 358,730 to
+  354,784 bytes. Of the block's 101 lines, 98 are main's text unchanged; three read
+  `camera`, `chain`, `projector` and `cancelled` through getters, and two added lines read
+  `stage`, `renderer` and `cancelled` into consts of the same names.

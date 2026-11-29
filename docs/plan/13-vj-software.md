@@ -72,7 +72,7 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    helper process, which sends with libndi bound through koffi (desktop/ndi.js has the
    road). Checks: `npm run ndiout` (a stand-in libndi in CI; NDI's own where
    `CHROMAGLASS_LIBNDI` names it) and `npm run desktop`'s NDI line (the packed app's own
-   libndi, a receiver in the check). **Owed:** the owner's sitting, `docs/judging.md` §159.
+   libndi, a receiver in the check). **Owed:** the owner's sitting, `docs/judging.md` §160.
    Spout not started.
    - **13.3-1.** Sixty frames a second, and the colour turned into NDI's own UYVY on the
      GPU before the readback (half the bytes between the processes, and NDI's own
