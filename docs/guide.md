@@ -168,6 +168,14 @@ ChromaGlass draws the plate with WebGPU. It runs in Chrome or Edge on a desktop,
 - **Firefox:** Update to the current Windows release with hardware acceleration enabled.
 - **Phone / tablet without WebGPU:** Choose **Be the laptop's remote** on the Needs WebGPU screen to control a show running on your Mac or laptop over Wi-Fi.
 
+## DAW bridge (Home and Pro)
+
+The **ChromaGlass Bridge** AU and VST3 plugin (`plugin/dawbridge/`, Logic Pro and Ableton Live) sits on a track in your DAW and links straight to the running Mac app (or `npm run remote`) over UDP on `127.0.0.1:9024` (protocol details: [dawbridge.md](dawbridge.md)). It carries three things MIDI carries badly or not at all:
+
+- **32 automation slots at full resolution.** Assign any slot to a setting, preset, dye or action from the MIDI panel (click **Learn**, then move the slot in your DAW) or from the phone's **More → DAW bridge** section. Settings ride at full 32-bit float resolution with no 128-step CC stepping, and each slot shows what it is bound to in the plugin.
+- **Exact transport and bar phase.** While the DAW plays, the show locks to its tempo, beat and bar line (ranked under Ableton Link and over MIDI clock or tap), and hands back when the DAW stops.
+- **Direct PCM audio.** Choose **DAW** as the sound source in **Settings → Feed → Sound** (or **More → DAW bridge** on the phone) to feed the track's 32-bit float audio straight into ChromaGlass with no loopback driver and without doubling sound to the speakers.
+
 ## OSC
 
 The show server listens for OSC on UDP port 9000 (`OSC_PORT` to change, `OSC_PORT=0` to turn it off), from the local network only, so Resolume, TouchDesigner, Max, Ableton (Connection Kit) and phone OSC apps can drive the show. OSC has no show key, so anyone on the same Wi-Fi who sends a packet drives the show: `OSC_BIND=127.0.0.1` keeps `npm run show` to this computer. **The Mac app starts with OSC off**; *Show → OSC input* turns it on for *This Mac only* (Resolume or Ableton on the same laptop) or *From the network* (a lighting desk or a second computer), applies at once, and is kept between launches. It is a menu on the laptop and has no phone version on purpose: a phone that could open the show to the network would hand that to anyone holding its key. OSC is **Pro**: with a Home licence, or none in the Mac app, the port opens and the server ignores what arrives, and Show Server Details says so (PLAN.md 34a-7a). A `npm run show` on a developer's machine with no licence and no `CHROMAGLASS_ENFORCE_TIERS` stays open, as every local build does.
