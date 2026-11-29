@@ -65,7 +65,7 @@ Put music on and the plate listens. Through the microphone, the kick, the bass a
 - Plays offline: the whole show is inside the app
 - Doubles as the remote for ChromaGlass on a laptop, over your own Wi-Fi
 
-The show can flash with the music. A flash guard, on by default, keeps it under three flashes a second.
+The show can flash with the music. A stream opens on a short photosensitivity warning, on by default, and a Flash Limit that keeps it under three flashes a second is one switch away.
 
 Free, with nothing to buy and no ads.
 ```
@@ -131,7 +131,7 @@ Put music on and the plate listens. Through the microphone, the kick, the bass a
 - Reacts to the music around you through the microphone
 - USB MIDI controllers work on phones and tablets that support them
 
-The show can flash with the music. A flash guard, on by default, keeps it under three flashes a second.
+The show can flash with the music. A stream opens on a short photosensitivity warning, on by default, and a Flash Limit that keeps it under three flashes a second is one switch away.
 
 Free, with nothing to buy and no ads. Needs a phone with WebGPU in Chrome (Android 12 or later on most recent phones).
 ```
@@ -192,7 +192,7 @@ The show runs in the ChromaGlass app on your Mac. Start it, open ChromaGlass TV 
 - Up to three TVs at once, from one Mac
 - Watch a sample film any time, with or without a Mac
 
-The show can flash with the music. A flash guard, on by default in the Mac app, keeps it under three flashes a second.
+The show can flash with the music. A stream opens on a short photosensitivity warning, on by default, and a Flash Limit that keeps it under three flashes a second is one switch away in the Mac app.
 
 Needs the ChromaGlass app on a Mac on the same Wi-Fi, with a plan that includes TV at home. The TV draws nothing itself, so it works on every Android TV and Google TV, old or new.
 ```
@@ -255,7 +255,7 @@ The show runs in the ChromaGlass app on your Mac. ChromaGlass TV receives it ove
 - The picture comes straight from your Mac over your own network
 - Nothing to buy in the app
 
-The show can flash with the music. A flash guard, on by default in the Mac app, keeps it under three flashes a second.
+The show can flash with the music. A stream opens on a short photosensitivity warning, on by default, and a Flash Limit that keeps it under three flashes a second is one switch away in the Mac app.
 
 Needs the ChromaGlass app on a Mac on the same Wi-Fi, and a ChromaGlass account with a Home or Pro licence.
 ```

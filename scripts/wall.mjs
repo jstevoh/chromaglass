@@ -1391,7 +1391,7 @@ try {
   // gate below wrongly.
   await page.waitForTimeout(9000);
   // Read before anything below touches the output: the gain and gamma checks
-  // switch the guard off for themselves and on after.
+  // switch it off for themselves, then on: the first time it is on.
   const guardAtLoad = await page.evaluate(() => window.chromaglassDebug?.().outputConfig?.flashGuard);
 
   /**
