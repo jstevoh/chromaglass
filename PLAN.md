@@ -171,9 +171,10 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    unlisted rehearsals, the candidate, the new Mac's bring-up, the dress rehearsals and the
    go or no-go.
 2. **54r-0b: Gate A, so that the launch show plays in the native Mac app, about
-   2027-01-10** (L; a guess until the list is written; the owner, 2026-11-29). First the
-   parity list, written by 2026-12-06 (54n's row 1, S): every thing a Pro buyer has in the
-   Electron download, each with its check. Then 13-native-5 (record and stream, the one
+   2027-01-10** (L; the owner, 2026-11-29). The parity list is written (54n-A, 2026-11-29):
+   36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed,
+   and the gate's date of about 01-03 rechecked against it and held, with two risks named
+   there (the page's storage at the hand-over, and signing on macOS 26). Then 13-native-5 (record and stream, the one
    thing the native app cannot do for a show today), 13-native-4 (updates, never during a
    show), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
    rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
