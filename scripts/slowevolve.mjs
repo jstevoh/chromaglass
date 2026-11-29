@@ -428,7 +428,8 @@ console.log('\nThe pieces are connected');
     return at > 0 && app.slice(at, at + 1500).includes('evolveLetsGo();');
   });
   check('a new look stops the move in flight', lets.length === 4, `${lets.length} of 4 ways to change the look let go`);
-  const viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  // The automation block moved whole to src/engine/frame/step.ts (PLAN 50c-7b); read with its comments, which its two markers are.
+  const viz = readFileSync('src/engine/frame/step.ts', 'utf8');
   const start = viz.indexOf('// ── Automation logic');
   const end = viz.indexOf('The hue journey: a set drifts', start);
   const hands = (start > 0 && end > start ? viz.slice(start, end) : '')

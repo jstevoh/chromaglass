@@ -48,6 +48,7 @@
  */
 import { build } from 'esbuild';
 import { readFileSync, readdirSync } from 'node:fs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -240,7 +241,7 @@ check('and the plate\'s own tilt still swings with the kicks at Frame Sway 0 (Pl
 check('a Frame Sway that is not a number is off', L.frameSway(NaN) === 0 && L.coverRoom(undefined) === 0 && L.frameSway(2) === 1 && L.frameSway(-1) === 0);
 
 // ── 3. The frame loop uses these ────────────────────────────────────────
-const lv = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+const lv = frameLoopSource();   // the cover's step is in src/engine/frame/step.ts since PLAN 50c-7b
 const plate = readFileSync('src/gpu/wgsl/plate.ts', 'utf8');
 check('the frame loop steps the cover in coverRoom(Frame Sway), moves the lamp by lampRock and hands the plate beatSway',
   /stepCover\([^;]*coverRoom\(currentSettings\.frameSway\)\)/s.test(lv) && /lampRock\(rock, currentSettings\.plateRock, currentSettings\.frameSway\)/.test(lv)
