@@ -121,6 +121,8 @@ await build({
       "export * as G from './src/lib/garden.ts';",
       "export { PRESET_LIQUIDS } from './src/presetPlate.ts';",
       "export { DEFAULT_LIQUID_TYPES } from './src/bottles.ts';",
+      "export * as Pump from './src/sim/pump.ts';",
+      "export { HELD_POUR, pourShare } from './src/lib/liquidProps.ts';",
     ].join('\n'),
     resolveDir: root, loader: 'ts',
   },
@@ -158,11 +160,12 @@ const gardenRun = (page) => page.evaluate(async ({ P, N, POUR, AFTER, consts }) 
   const sv = lab.solver();
   const at = (c) => [(c % N + 0.5) / N, (Math.floor(c / N) + 0.5) / N];
   const sums = (g) => {
+    // a counts the torn membrane with the precipitate (r, PLAN 48t-2): a rupture moves the one into the other, and the sums keep both.
     let m = 0, s = 0, a = 0, sIn = 0, aIn = 0, mRim = 0;
     for (let c = 0; c < N * N; c++) {
       const [x, y] = at(c), r = Math.hypot(x - 0.5, y - 0.5);
-      m += g[c * 4 + 1]; s += g[c * 4 + 2]; a += g[c * 4 + 3];
-      if (r < 0.44) { sIn += g[c * 4 + 2]; aIn += g[c * 4 + 3]; } else mRim += g[c * 4 + 1];
+      m += g[c * 4 + 1]; s += g[c * 4 + 2]; a += g[c * 4 + 3] + g[c * 4];
+      if (r < 0.44) { sIn += g[c * 4 + 2]; aIn += g[c * 4 + 3] + g[c * 4]; } else mRim += g[c * 4 + 1];
     }
     return { m, s, a, sIn, aIn, mRim };
   };
@@ -264,7 +267,7 @@ let main, met, plain, moved, unmoved;
       await lab.create(192, 128);
       await lab.step(1, { ...P, dt: 1e-6 });
       for (let k = 0; k < 120; k++) { if (k % 2 === 0) lab.addSpecies(0.5, 0.5, 0.02, 0.25, 'metalsalt', true); await lab.step(1, P); }
-      const sums = async () => { const g = await lab.solver().readField('garden'); let m = 0, a = 0, sealed = 0; for (let c = 0; c < g.length / 4; c++) { m += g[c * 4 + 1]; a += g[c * 4 + 3]; if (g[c * 4 + 3] >= seal) sealed++; } return { m, a, sealed }; };
+      const sums = async () => { const g = await lab.solver().readField('garden'); let m = 0, a = 0, sealed = 0; for (let c = 0; c < g.length / 4; c++) { m += g[c * 4 + 1]; a += g[c * 4 + 3] + g[c * 4]; if (g[c * 4 + 3] >= seal) sealed++; } return { m, a, sealed }; };
       const before = await sums();
       const { taken } = await lab.regrid(128, carry);
       const after = await sums();
@@ -276,20 +279,20 @@ let main, met, plain, moved, unmoved;
 }
 
 /** A control build: `at` in wgsl/fluid/garden.ts made `to`, found exactly once. */
-const swap = (name, at, to) => ({
+const swap = (name, at, to, file = /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]garden\.ts$/) => ({
   name,
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]garden\.ts$/ }, (a) => {
+    b.onLoad({ filter: file }, (a) => {
       const s = readFileSync(a.path, 'utf8');
       const found = s.split(at).length - 1;
-      if (found !== 1) throw new Error(`garden: the ${name} control found ${found} of 1 lines in wgsl/fluid/garden.ts`);
+      if (found !== 1) throw new Error(`garden: the ${name} control found ${found} of 1 lines in ${a.path.replace(/^.*src/, 'src')}`);
       return { contents: s.replace(at, to), loader: 'ts' };
     });
   },
 });
 let more, loose, thirsty;
 {
-  const { page, close } = await openLab({ plugins: [swap('more-precipitate', 'was.a + r)', 'was.a + 1.02 * r)')], tag: 'garden-more' });
+  const { page, close } = await openLab({ plugins: [swap('more-precipitate', 'was.a - tear + r)', 'was.a - tear + 1.02 * r)')], tag: 'garden-more' });
   try { more = await gardenRun(page); } finally { await close(); }
 }
 {
@@ -390,6 +393,94 @@ check('9. across a governor\'s move (192 → 128) the garden comes along: metal 
   `metal + precipitate ${kept9.toExponential(2)} off; precipitate ${moved.before.a.toFixed(2)} → ${moved.after.a.toFixed(2)}; sealed columns ${moved.before.sealed} → ${moved.after.sealed}`);
 check('10. control: without the hand-over the new solver holds no garden', unmoved.before.a > 0.5 && unmoved.after.a === 0 && !unmoved.live,
   `precipitate ${unmoved.before.a.toFixed(2)} → ${unmoved.after.a}`);
+
+/*
+  11. A slow pour lands all its salt (PLAN 48t-5). A held pour's dome of a
+  whole column is √(2QΔt/πh) across, under a cell for any slow pour, and
+  the first build laid it on the grid as it was: a steady 0.1 mL/s laid no
+  salt at all (a dome of 0.47 cells, at a cell's corner, reaches no cell's
+  middle). Now layGarden lays a dome at least a cell wide with a share of
+  the column, so the salt in the dish after two seconds of it is the salt
+  poured, within SLOW_LANDS (the carry and the in-place lay round it off),
+  and the old lay (11b, its control) lands under a tenth of it.
+
+  12. The membrane tears (PLAN 48t-2): a pump at Chemical Garden's flow
+  into the middle of the dish for BREAK_S seconds breaks its walls where
+  the pressure behind them passes GARDEN_TEAR_PA, so torn membrane is made
+  and the garden runs out from its round flower: its farthest sealed cell
+  from the needle is over BROKE_OUT times the radius of a disc of its
+  sealed area. 12b, its control, the same pump with the membrane's strength
+  handed as 0 (nothing tears), grows the round flower and fails it.
+
+  13. The look's pump on node (sim/pump.ts): Chemical Garden's alone, the
+  salt through the needle at 0.25 mL/s, pushing from the look's first
+  second, at the dish's middle first, resting between runs, every fourth
+  run Water Glass into the last salt's needle, every needle well inside
+  the open rim, and each salt the next colour.
+*/
+const SLOW_LANDS = 0.5, BREAK_S = 10, BROKE_OUT = 1.35;
+const slowTake = app.pourShare(1.5 / N, 0.1e-6 / app.HELD_POUR, 1 / 60);
+const breakTake = app.pourShare(1.5 / N, app.Pump.LOOK_PUMPS['chemical-garden'].flow / app.HELD_POUR, 1 / 60);
+const slowRun = (page) => page.evaluate(async ({ P, N, take }) => {
+  await lab.create(N, N);
+  await lab.step(1, { ...P, dt: 1e-6 });
+  for (let k = 0; k < 120; k++) { lab.addSpecies(0.5, 0.5, 1.5 / N, take, 'metalsalt', true); await lab.step(1, P); }
+  const g = await lab.solver().readField('garden');
+  let laid = 0;
+  for (let c = 0; c < N * N; c++) laid += g[c * 4 + 1] + g[c * 4 + 3] + g[c * 4];
+  return laid;
+}, { P, N, take: slowTake });
+const slowWant = 120 * slowTake * Math.PI * 1.5 * 1.5 / 2 * G.METAL_MOLAR;
+const breakRun = (page) => page.evaluate(async ({ P, N, take, steps, seal }) => {
+  await lab.create(N, N);
+  await lab.step(1, { ...P, dt: 1e-6 });
+  for (let k = 0; k < steps; k++) { lab.addSpecies(0.5, 0.5, 1.5 / N, take, 'metalsalt', true); await lab.step(1, P); }
+  const g = await lab.solver().readField('garden');
+  let n = 0, far = 0, torn = 0;
+  for (let c = 0; c < N * N; c++) {
+    torn += g[c * 4];
+    if (g[c * 4 + 3] < seal) continue;
+    n++;
+    far = Math.max(far, Math.hypot((c % N) + 0.5 - N / 2, Math.floor(c / N) + 0.5 - N / 2));
+  }
+  return { n, torn, out: n > 0 ? far / Math.sqrt(n / Math.PI) : 0 };
+}, { P, N, take: breakTake, steps: BREAK_S * 60, seal: consts.seal });
+let slow, slowOld, broke, held;
+{
+  const { page, close } = await openLab({ tag: 'garden-pump' });
+  try { slow = await slowRun(page); broke = await breakRun(page); } finally { await close(); }
+}
+{
+  const { page, close } = await openLab({ plugins: [swap('old-lay', 'const wide = Math.max(dome, least), share = dome >= least ? 1 : (dome / least) ** 2;', 'const wide = dome, share = 1;', /src[\\/]gpu[\\/]fluid[\\/]inputs\.ts$/)], tag: 'garden-oldlay' });
+  try { slowOld = await slowRun(page); } finally { await close(); }
+}
+{
+  const { page, close } = await openLab({ plugins: [swap('no-tear', 'pa, GARDEN_TEAR_PA, (', 'pa, 0, (', /src[\\/]gpu[\\/]fluid[\\/]passes\.ts$/)], tag: 'garden-notear' });
+  try { held = await breakRun(page); } finally { await close(); }
+}
+check(`11. a slow pour (0.1 mL/s, a dome of ${(Math.sqrt(slowTake) * 1.5).toFixed(2)} cells) lands its salt: within ${SLOW_LANDS} of what it poured`,
+  Math.abs(slow / slowWant - 1) < SLOW_LANDS, `${slow.toFixed(2)} of ${slowWant.toFixed(2)} mol·cells`);
+check('11b. control: the old lay lands under a tenth of it', slowOld < 0.1 * slowWant, `${slowOld.toFixed(2)} of ${slowWant.toFixed(2)}`);
+check(`12. the membrane tears: a ${BREAK_S} s pump breaks out past ${BROKE_OUT}× its sealed disc's radius`,
+  broke.torn > 0.5 && broke.out > BROKE_OUT && broke.n > 100, `torn ${broke.torn.toFixed(2)}, farthest wall ${broke.out.toFixed(2)}× over ${broke.n} sealed columns`);
+check('12b. control: with nothing torn, the same pump grows a round flower and fails it', held.torn === 0 && held.out <= BROKE_OUT && held.n > 100,
+  `torn ${held.torn}, farthest wall ${held.out.toFixed(2)}× over ${held.n} sealed columns`);
+{
+  const Pm = app.Pump, p = Pm.LOOK_PUMPS['chemical-garden'];
+  const at = { x: 0, y: 0, reverse: false, salt: 0 };
+  const spots = [];
+  for (let run = 0; run < 3 * Pm.PUMP_SPOTS; run++) { Pm.pumpSpot(p, run, at); spots.push({ ...at }); }
+  const inside = spots.every((q) => Math.hypot(q.x - 0.5, q.y - 0.5) < 0.34);
+  const reverseOk = spots.every((q, run) => (q.reverse === (run % Pm.PUMP_REVERSE === Pm.PUMP_REVERSE - 1)) && (!q.reverse || (q.x === spots[run - 1].x && q.y === spots[run - 1].y)));
+  const salts = spots.filter((q) => !q.reverse);
+  const walks = salts.every((q, i) => q.salt === i);
+  const r0 = Pm.pumpRun(p, 0), rOff = Pm.pumpRun(p, p.on + 0.01), r1 = Pm.pumpRun(p, p.on + p.rest + 0.01);
+  const alone = Object.keys(Pm.LOOK_PUMPS).join(',') === 'chemical-garden';
+  check('13. the look\'s pump: Chemical Garden\'s alone, salt at 0.25 mL/s from the first second at the middle, resting between runs, every fourth Water Glass into the last needle, inside the rim, each salt the next colour',
+    alone && p.liquid === 'metalsalt' && p.reverse === 'waterglass' && Math.abs(p.flow - 0.25e-6) < 1e-12 && r0.on && r0.run === 0 && !rOff.on && r1.on && r1.run === 1
+      && spots[0].x === 0.5 && spots[0].y === 0.5 && inside && reverseOk && walks,
+    `runs ${JSON.stringify([r0, rOff, r1])}; ${spots.length} needles, inside ${inside}, reverse ${reverseOk}, colours ${walks}`);
+}
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

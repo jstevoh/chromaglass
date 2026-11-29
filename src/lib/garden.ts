@@ -26,8 +26,8 @@
  * liquid, so its numbers are amounts a column holds (moles a litre times the
  * share of the column):
  *
- *   r  the share of the column poured from a bottle that carries either
- *      (the pour writes it; nothing reads it)
+ *   r  the torn membrane: precipitate a rupture broke (GARDEN_TEAR_PA),
+ *      carried on with the salt and no longer a wall
  *   g  the metal ion
  *   b  the silicate
  *   a  the precipitate
@@ -88,12 +88,15 @@
  * rust, nickel green). The precipitate's own colour against its solution's
  * (cobalt chloride is pink, its silicate blue) is owed (PLAN 48t-3).
  *
- * What is left out, and owed. The membrane's rupture: a real one breaks
- * where the pressure behind it passes its strength, and the break, healed
- * at once by fresh precipitate, is what curls a front into Haudin's spirals
- * and flowers (PLAN 48t-2). Here a wall thickens and is pushed as a gel,
- * never breaks, so the patterns are the drag's own (fingers, lobes and
- * branches, Nagatsu's). And a single
+ * The membrane's rupture (PLAN 48t-2, GARDEN_TEAR_PA below): a real one
+ * breaks where the pressure behind it passes its strength, and the break,
+ * healed at once by fresh precipitate, is what runs a front out into
+ * Haudin's fingers, worms and spirals. The first build's walls only
+ * thickened and were pushed, so its patterns were the drag's alone (lobes
+ * and short fingers, Nagatsu's) and a garden stopped as a round flower.
+ *
+ * What is left out, and owed. The torn branches still run along the grid's
+ * axes (PLAN 48t-6). And a single
  * stoichiometry for every metal (one silicate for one metal ion: CoSiO₃),
  * and no buoyancy of its own.
  */
@@ -133,6 +136,52 @@ export function gardenGrain(x: number, y: number): number {
   h = (h ^ (h >>> 16)) >>> 0;
   return 1 + GARDEN_GRAIN * (((h & 0xffffff) / 16777216) * 2 - 1);
 }
+
+/** The narrowest dome a pour's salt is laid over, cells: narrower, it is laid this wide with a share of the column (gpu/fluid/inputs.ts layGarden, PLAN 48t-5). */
+export const GARDEN_DOME_CELLS = 1;
+
+/*
+  The membrane's strength, Pa: the pressure across a sealed column that
+  tears it (PLAN 48t-2; gardenReact in src/gpu/wgsl/fluid/garden.ts).
+
+  What a membrane does. The precipitate where the salt meets the silicate is
+  a skin of gel, and the salt still coming in presses on it from inside.
+  Where the skin holds, the salt has to go round; where the push passes
+  what the skin can bear, it splits, the salt spurts through the split,
+  and the moment that spurt touches silicate it grows a skin of its own.
+  Break, spurt, heal, again and again at the place pushed hardest: that is
+  how a real garden grows its long fingers, its worms and, where the break
+  keeps moving round the front, its spirals (Haudin, Cartwright, Brau and
+  De Wit, PNAS 2014). A wall that only thickens, as the first build's did,
+  grows lobes and short fingers and then stops.
+
+  The push is the one the flow itself measures. Between two glasses a
+  liquid moves by Darcy's law, u = −(h²/12μ)∇p, so the pressure across a
+  column of width Δx is 12μ·drag·|u|·Δx/h², the column's own drag times
+  the speed the solve let through it: no new field, and the solve's own
+  pressure, not a picture of where the wall should break.
+
+  Where. Only on the front: a sealed column with silicate beside it, the
+  skin between the salt and what it has not reached. A wall between two
+  pockets of salt holds the same liquid on both sides and has nothing to
+  burst into.
+
+  The number. Nobody has measured a silicate membrane's bursting pressure
+  in a gap; it was set by the pattern it grows, against what the pump
+  pushes. In the lab (128², Chemical Garden's step, the look's pump at
+  0.25 mL/s, nothing torn) the walls round a growing garden carry about
+  40 Pa at their middle and up to 160 Pa where they are pushed hardest,
+  falling as the garden widens (the same flow spread round a longer wall).
+  At 100 Pa the hardest-pushed parts of the front break, the salt runs out
+  through them, and the round flower becomes ragged branching arms.
+
+  The flaw. A membrane is not equally strong everywhere, and the front's
+  is new each time it forms, so its weak places are not where the last
+  one's were: the strength a step compares against is GARDEN_TEAR_PA times
+  a flaw drawn fresh for each column each step, 1 ± GARDEN_GRAIN (the
+  seal's grain hash at a cell moved by the step's count).
+*/
+export const GARDEN_TEAR_PA = 100;
 
 /** ln of a sealed column's drag over the liquid's: a thousand times. */
 export const GARDEN_LN_DRAG = Math.log(1000);

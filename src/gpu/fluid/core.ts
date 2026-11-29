@@ -404,6 +404,8 @@ export class FluidCore {
   protected gardenFresh = false;
   protected gardenWater = 0;
   protected gardenSeconds = 1 / 60;
+  /** The step's clear liquid's ν, m²/s, for the membrane's rupture (stepGarden). */
+  protected gardenNu = 1e-6;
   /** The thin solve's volume source (PLAN 18c): the share of each column poured since the last step, which hsDivergence takes and empties. */
   protected hsPour: GPUBuffer | null = null;
   /** The last thin step's displacement scale, which the species' carry was given (benchSpecies repeats it). */

@@ -79,6 +79,7 @@ import type { LookPhase } from '../../sim/frameTypes';
 import { hueJourneyTurns } from '../../sim/hueJourney';
 import { stepKeepFull, type KeepFullState } from '../../sim/keepFull';
 import { stepMelodyAndVoices } from '../../sim/noteVoicesStep';
+import { stepPump } from '../../sim/pump';
 import { handPress } from '../../sim/pressLay';
 import { stepPlateBubbles, syncBubblesGpu } from '../../sim/speciesPoll';
 import { EVOLVE_FLOODS, HANDOFF_KEEP, HANDOFF_POURS } from '../../sim/stepping';
@@ -547,6 +548,8 @@ export function makeStep(refs: StepRefs) {
       // ── Automation logic ───────────────────────────────────
       if (isAutomatedRef.current && isActiveRef.current && drainFrameRef.current === 0) {
         const rate = Math.max(0, Math.min(3, currentSettings.automateRate ?? 0.12));
+        // A look that grows by a syringe pump pumps on its lead plate (sim/pump.ts, PLAN 48t-5).
+        if (fluidsRef.current[0]) stepPump(fluidsRef.current[0], livePresetRef.current, harmonyOf(0), simStepS);
         /*
           What the hands hear: the song over the last half minute, and its
           section. Not the frame's energy, treble and spectral centroid,

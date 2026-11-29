@@ -362,6 +362,39 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   wall only thickens and is pushed. A strength per column (the pressure jump across a
   sealed cell against a threshold) that drops the seal for a step would give it. *Check:*
   the paper's two regimes by injection rate.
+  **Built (2026-11-29, with 48t-5).** A sealed column tears where the pressure across it
+  passes GARDEN_TEAR_PA (100 Pa): the pressure is the thin solve's own, its Darcy flow
+  through the column times the column's drag (12μ·drag·|u|·Δx/h²), so no field was added;
+  a torn membrane's precipitate moves to the garden's r channel (carried on, no wall), the
+  salt breaks through, and a new membrane forms on the silicate beyond that same step.
+  Only on the front (a column with silicate beside it), against a strength with a flaw
+  drawn fresh each step (the front's membrane is new each time it forms). In the lab
+  (128², the look's pump, 20 s) the round eight-lobed flower breaks out into ragged
+  branching arms, over a third of its precipitate torn on the way (62 of 168). *Check:*
+  `npm run garden` 12 and 12b (the pump breaks out past 1.35 of its sealed disc's radius;
+  nothing torn, it does not). Still owed: the paper's two regimes by injection rate, and
+  48t-6. The strength is set by the pattern, not measured.
+- **48t-6. The torn branches follow the grid's axes** (M). A torn column opens a canal one
+  cell wide, and on the thin solve's five-point Darcy stencil the jet through it runs
+  straight along the axis it entered by, so the salt's canals inside a broken-out garden
+  are straight lines and right angles (fixed flaws, flaws fresh each step and tearing
+  only on the front each left them). Tearing by each face's own pressure drop, or a
+  jet that spreads over its neighbours as a real one does, would take the lattice out.
+- **48t-7. A long show fills the dish** (S). The pump's sunflower has 13 needles (about six
+  minutes) before it comes round to the middle again, and nothing but the open rim takes a
+  garden away. Film an hour on the Mac; if the dish is full, grow the next round only
+  where silicate is left, or let the reverse runs clear an old garden.
+- **48t-5. The look grows by itself** (S). **Shipped (2026-11-29).** Filmed on the Mac,
+  Chemical Garden left alone stayed 96% black for 92 s: Evolve's drops were its only hand,
+  and the salt of a small pour never landed (a dome of a whole column √(2QΔt/πh) across,
+  under a cell, reached no cell's middle: 0.1 mL/s laid nothing in the lab). `layGarden`
+  now lays a dome at least GARDEN_DOME_CELLS wide with a share of the column (0 → 335
+  sealed cells at 0.1 mL/s, 51 → 88 of precipitate at 0.25), and the look has a syringe
+  pump (`sim/pump.ts`, LOOK_PUMPS): the salt at 0.25 mL/s for 20 s, 8 s rest, needle to
+  needle on a sunflower from the middle out, each salt the next working colour, every
+  fourth run Water Glass into the last garden's heart (the reverse garden of Haudin,
+  Cartwright and De Wit 2015). Evolve at 0.12 (was 0.3). *Check:* `npm run garden` 11,
+  11b, 13.
 - **48t-3. The precipitate's own colour** (S). Cobalt chloride is pink and its silicate
   blue; copper's is a paler teal. The precipitate could carry a tint of its own on the
   plate instead of only the dye the salt was poured with.
