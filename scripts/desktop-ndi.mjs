@@ -119,13 +119,22 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
     for (let t = 0; t < 50 && !(on?.serving && on?.source) && !on?.error; t++) { await sleep(100); on = await state(); }
     const base = on?.receivers ?? 0;
     const rx = openNdiReceiver({ libPath: lib, extraIps: '127.0.0.1' });
-    let frames = 0, last = null, src = null, counted = 0, mid = null, first = null, wall = null, pageSide = null;
+    let frames = 0, last = null, src = null, counted = 0, mid = null, first = null, wall = null, wallBefore = null, pageSide = null;
+    const wallNow = () => page?.evaluate(() => {
+      let best = null;
+      for (const c of document.querySelectorAll('canvas')) if (!best || c.width * c.height > best.width * best.height) best = c;
+      return best ? { width: best.width, height: best.height } : null;
+    }).catch(() => null) ?? null;
     if (rx.ok && on?.serving && on.source) {
       src = await rx.waitFor(on.source, 10000, { exact: true });
       if (src) {
         // The helper counts connections once a second, and a receiver counts
         // only while it is connected: sample the app's count during the take,
         // not after it, when the receiver has already let go.
+        // The wall's size before and after the take: the window can still be
+        // settling (the owner's Air read 2880x1602 in one run and 2940x1846 in
+        // the next), and the frame is right if it fits either.
+        wallBefore = await wallNow();
         let sampling = true;
         const sampler = (async () => {
           while (sampling) {
@@ -140,11 +149,7 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
         sampling = false;
         await sampler;
         pageSide = await page?.evaluate(() => window.__cgNdi?.() ?? null).catch(() => null);
-        wall = await page?.evaluate(() => {
-          let best = null;
-          for (const c of document.querySelectorAll('canvas')) if (!best || c.width * c.height > best.width * best.height) best = c;
-          return best ? { width: best.width, height: best.height } : null;
-        }).catch(() => null);
+        wall = await wallNow();
       }
     }
     const lastGrid = last ? grid(last) : null;
@@ -154,7 +159,8 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
     const moved = first && lastGrid ? lastGrid.filter((p, i) => p.some((v, c) => Math.abs(v - first[i][c]) > 4)).length : 0;
     const bright = (lastGrid ?? []).some((p) => p.some((v) => v > 8));
     const lit = bright && commonest < 0.9 && moved >= 1;
-    const want = wall ? stageFor(wall.width, wall.height) : null;
+    const wants = [wallBefore, wall].filter(Boolean).map((w) => stageFor(w.width, w.height));
+    const want = wants.find((w) => w.width === last?.width && w.height === last?.height) ?? wants[wants.length - 1] ?? null;
     await click();
     let off = await state();
     for (let t = 0; t < 20 && off?.serving; t++) { await sleep(100); off = await state(); }
@@ -168,7 +174,7 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
       && !!want && last?.width === want.width && last?.height === want.height && lit && kept && counted >= base + 1 && off?.serving === false && gone;
     detail = `off at start ${startOff}; terms beside it ${terms}; on: serving ${on?.serving} from ${on?.from} (${on?.version ?? on?.error}); `
       + `${src ? `found ${masked(src.p_ndi_name)}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)`
-      + `${last ? ` at ${last.width}x${last.height}, the wall ${wall ? `${wall.width}x${wall.height} fits to ${want.width}x${want.height}` : 'not read'}, ${mid?.format ?? '-'}, ${mid?.sendMs ?? '-'} ms a send` : ''}; `
+      + `${last ? ` at ${last.width}x${last.height}, the wall ${[wallBefore, wall].filter(Boolean).map((w) => `${w.width}x${w.height}`).join(' then ') || 'not read'} fits to ${wants.map((w) => `${w.width}x${w.height}`).join(' or ') || '-'}, ${mid?.format ?? '-'}, ${mid?.sendMs ?? '-'} ms a send` : ''}; `
       + `${lit ? 'lit' : 'not a picture'} (commonest colour ${Math.round(commonest * 100)}% of 64, ${moved} of 64 moved, ${bright ? 'bright' : 'black'}); `
       + `the page read by ${pageSide?.path ?? '-'} at ${pageSide?.readMs ?? '-'} ms a frame, posted ${pageSide?.posted ?? '-'}, skipped ${pageSide?.skipped ?? '-'}; `
       + `receivers ${base} before, ${counted} during; the helper took ${mid?.received ?? '-'} frames from the page, sent ${mid?.sent ?? '-'}, dropped ${mid?.dropped ?? '-'}`

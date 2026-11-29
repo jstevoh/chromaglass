@@ -92,7 +92,8 @@ let native: NdiNativeState | null = null;
 let port: MessagePort | null = null;
 let inFlight = 0;
 let skipped = 0;
-let lastTap = -Infinity;
+/** When the next frame is due, on NDI's own 30-a-second clock (see tapNdiFrame). */
+let nextDue = -Infinity;
 let stage: HTMLCanvasElement | null = null;
 let stageCtx: CanvasRenderingContext2D | null = null;
 let now: NdiNow | null = null;
@@ -209,10 +210,18 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   const p = port;
   if (!p || typeof VideoFrame === 'undefined') return;
   const t = performance.now();
-  // A little early is on time: a 60 Hz frame lands 16.7 ms apart, and 33.3 ms exactly would skip every other 30.
-  if (t - lastTap < 1000 / NDI_FPS - 4) return;
-  if (inFlight >= NDI_IN_FLIGHT) { skipped += 1; lastTap = t; return; }
-  lastTap = t;
+  // Due on a 30-a-second clock, not "33 ms since the last one". With a minimum
+  // gap, a plate drawing about 48 frames a second (20.8 ms a frame) sends
+  // every second frame, 41.6 ms apart: 24 a second, which is what the owner's
+  // Air measured at 2940 x 1846 (its plate's rate there inferred from that). On a clock, a frame is sent when the next one falls due, so the
+  // gaps alternate one and two of the plate's frames and average 30. Half a
+  // plate frame early is on time (a 60 Hz plate lands 16.7 ms apart), and a
+  // clock that fell more than two frames behind (a stall, a hidden window)
+  // starts again from now rather than sending a burst to catch up.
+  const period = 1000 / NDI_FPS;
+  if (t < nextDue - 8) return;
+  nextDue = t - nextDue > 2 * period ? t + period : nextDue + period;
+  if (inFlight >= NDI_IN_FLIGHT) { skipped += 1; return; }
   try {
     const { width, height } = ndiStageSize(canvas.width, canvas.height);
     // A stage read by pixels is made for it (willReadFrequently: kept in memory,
