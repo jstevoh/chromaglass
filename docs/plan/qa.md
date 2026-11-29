@@ -50,9 +50,20 @@ area, each fix striking its own line here.
   - **QA-33b-3** Ferrofluid: Phase Edge, Magnet Strength, Height, Across, Up, Walk and
     Labyrinth flatten Magnet Garden from 37% to 85–93% one colour. A ferrofluid under a
     stronger field spikes and gathers; it does not spread into a sheet.
-  - **QA-33b-4** Light Show Look (Sharpness, Glossiness, Post Blur, Boundary Glow, Particle
+  - ~~**QA-33b-4**~~ **Shipped** 2026-11-29 (re-carried #1017, rebuilt): the children of a parent
+    that is off on Classic are greyed with the parent's name (`settingDisabledReason`): Particle
+    Colour, Grain Fineness (also off at Film Stock 1), Layer Scale Variety, Background Loop, Boundary
+    Glow (off in Photograph and Macro), Post Blur, and Film Stock's Grain, Grain Size, Gate Weave,
+    Gate Edge and stock buttons. Every parent counts a patch-bay cord as live, the Lens gates
+    included (`npm run settinggate`, 49 lines). Not gated: Sharpness and Blob Surface Tension act over
+    seconds (help says so); Turbulence Detail, because the music's stir cord drives Turbulence on
+    most looks; Glossiness, because Dark Field and a loaded film read its slope with no Edge Relief.
+    Was: Light Show Look (Sharpness, Glossiness, Post Blur, Boundary Glow, Particle
     Colour, Turbulence Detail, Grain Fineness, Blob Surface Tension, Layer Scale Variety)
     and Film Stock (Grain, Gate Weave) move their settings and nothing shows on Classic.
+  - **QA-33b-4a** Glossiness still moves nothing on Classic, and a gate on settings alone cannot say
+    when it does (Dark Field, a loaded film, Edge Relief, the camera). A gate fed the film's state
+    from `App()`, or a help line naming the four, is open (found re-carrying #1017).
   - **QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
     phone's More "Drop" does nothing; pick-one rows carry `aria-pressed` (a switch's
     role) where a radio's `aria-checked` is meant.

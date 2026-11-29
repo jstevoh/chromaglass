@@ -263,6 +263,27 @@ written first. Line numbers are as read on main at d07ac31.
 
 ## The top picks
 
+- ~~**38f-3. The cooling in watts and seconds, redone on today's plate**~~ *shipped
+  2026-11-29* (was listed as 38f-2, which the deep-quench oil had already taken). The
+  October build (#614) was not landed (its carry was 38f-1's by another road, its lift went
+  through the open rim, its Updraft was 18a-16's through-flow); its cooling is what this
+  ships, on main's decay pass. The sandwich C = ρc_w·h + 2ρc_g·t (16.8 kJ/m²K at the 2 mm
+  cover gap, two 2 mm glasses) takes the lamp's 1000 W/m² times the dye's Beer–Lambert share
+  (0.060 K/s dark) and loses 2·h_air·ΔT + 2εσ((T₀+ΔT)⁴ − T₀⁴), with h_air = 5 + 7200·(−ln
+  Heat Decay) a face (still air plus a fan; 0.98 a 54 s plate, 0.99 102 s, 0.995 3 min, 1
+  still air at 14 min, 0.8 past any fan at 5 s), all in the step's real seconds
+  (`heatSlots`, `fluid/constants.ts`). Found on the way and fixed with it: at the app's dt
+  of 0.002 main never cooled at all, since Heat Decay's per-step loss was under half the
+  half float's last bit and every store rounded it back (`npm run heat` line 11: main 0.000
+  K dropped in 10 s at 0.98 and at 0.995, the law 1.558 and 0.495, now 1.574 and 0.509),
+  and the lamp's step was lost the same way once a pool was warm (line 12: main +0.000 K in
+  10 s at 5 K, the law 0.101, now 0.098); the temperature is now rounded to a half at random
+  (`heatRound`, `wgsl/fluid/dye.ts`). Line 10: one second of lamp is the law's 0.0358 K
+  at the lab's dt and the app's (0.0352 and 0.0352; main 0.1417 and 0.0170). Cost: the
+  decay pass on SwiftShader at 512² 11.7 → 14.6 ms (+25%, median of nine; CPU emulation,
+  where the extra exp, frexp and hash are not hidden behind memory as on a GPU); Metal's
+  number in the PR. Every heated look moves: a dark pool now settles at about 6 K at
+  0.99 in two minutes, where main's stopped near 1 K at its rounding.
 - ~~**38e-2c. A thread and its beads at the faces too.**~~ (**shipped**, this PR, 2026-11-29,
   with 47z-2d.) Every pull on the open thin gap is at the faces on the semi-implicit step
   (`capFace.ts`), unclipped: `npm run pinch` 6/6 at Oil Tension 0.9 (beads 4.34 widths, the

@@ -1,46 +1,124 @@
 import type { VisualizerSettings } from '../types';
 
+export interface SettingGateOpts {
+  /** The back plate holds a look of its own, which draws as a second layer. */
+  backLook?: boolean;
+}
+
 /**
- * Why a control in the Lens panel does nothing in the current mode, or
- * `false` when it is live.
+ * A parent control is live: its dial past `above`, or a patch-bay cord aimed
+ * at it. The plate draws the settings after the cords are added
+ * (`sceneMap.ts`'s `ride`, current + value·depth·impact·travel), so a dial at
+ * zero with a cord on it still moves: the music's stir cord sits on every look
+ * whose Sound Drive is above zero (`lib/stir.ts`), Turbulence at zero or not.
+ * A gate that read only the dial would grey a control that is working, which
+ * is worse than leaving a dead one lit (found 2026-11-29 re-carrying #1017).
+ */
+function corded(settings: Partial<VisualizerSettings>, key: keyof VisualizerSettings): boolean {
+  return (settings.sceneMappings ?? []).some(m => m.setting === key && m.area == null && m.depth !== 0);
+}
+function live(settings: Partial<VisualizerSettings>, key: keyof VisualizerSettings, above: number, rest = 0): boolean {
+  const v = settings[key];
+  return (typeof v === 'number' ? v : rest) > above || corded(settings, key);
+}
+
+/**
+ * Why a control does nothing in the current settings, or `false` when it is
+ * live.
  *
- * Shared by the desk panels (which keep all controls mounted as knobs and grey
- * inactive ones out) and the settings / phone sheets so both surfaces agree on
- * which dials are gated off and tell the performer what turns each one on.
+ * Shared by the desk panels (which keep every control mounted as a knob and
+ * grey the inactive ones) and the settings and phone sheets, so every surface
+ * agrees on which dials are gated off and tells the performer what turns each
+ * one on. A gate is written only where the plate's own code skips the
+ * setting's effect on the same condition, with the place named, because a
+ * greyed control that in fact works is a control the performer stops
+ * touching. Two were proposed and left out for that reason (QA-33b-4):
+ * Turbulence Detail (the music's stir cord drives Turbulence on most looks)
+ * and Glossiness (Dark Field and a loaded film read its slope with no Edge
+ * Relief, `plateDarkField.ts`, `filmOver` in `wgsl/plate.ts`; the film is not
+ * a setting this function can see).
  */
 export function settingDisabledReason(
   key: keyof VisualizerSettings | string,
   settings: Partial<VisualizerSettings>,
+  opts?: SettingGateOpts,
 ): string | false {
+  const twoLayers = (settings.layerCount ?? 1) >= 2 || !!opts?.backLook || live(settings, 'layerCount', 1, 1);
+  const camera = settings.renderStyle === 'photo' || (settings.macroZoom ?? 1) > 1.05;
   switch (key) {
     case 'focus':
     case 'aperture':
     case 'bloom':
     case 'chromaticAberration':
     case 'refraction':
-      return (settings.camera ?? 0) <= 0.001 && 'needs Lens above 0';
+      return !live(settings, 'camera', 0.001) && 'needs Lens above 0';
     case 'filmPhysics': {
-      const thin = (settings.thinFilm ?? 0) > 0.001;
+      const thin = live(settings, 'thinFilm', 0.001);
       const zoom = (settings.macroZoom ?? 1) > 1.05;
       // On the wide plate (`wgsl/plate.ts`), bubble iridescence begins past 0.25.
-      const irid = (settings.iridescence ?? 0) > (zoom ? 0.001 : 0.25);
+      const irid = live(settings, 'iridescence', zoom ? 0.001 : 0.25);
       return !thin && !irid && 'needs Thin Film or Iridescence';
     }
     case 'soapFilmRate':
     case 'soapFilmAngle':
     case 'soapFilmTilt':
-      return (settings.soapFilm ?? 0) <= 0.001 && 'needs Soap Film above 0';
+      return !live(settings, 'soapFilm', 0.001) && 'needs Soap Film above 0';
     case 'glowShear':
     case 'glowRecharge':
-      return (settings.glow ?? 0) <= 0.001 && 'needs Glow above 0';
+      return !live(settings, 'glow', 0.001) && 'needs Glow above 0';
     case 'lensStop':
-      return (settings.glitter ?? 0) <= 0.001 && 'needs Glitter above 0';
+      return !live(settings, 'glitter', 0.001) && 'needs Glitter above 0';
     case 'tankFeed':
     case 'tankWeight':
     case 'tankNozzle':
     case 'tankDrain':
     case 'tankHue':
-      return (settings.tank ?? 0) <= 0.001 && 'needs Tank above 0';
+      return !live(settings, 'tank', 0.001) && 'needs Tank above 0';
+    // The particle fold runs only under `U.particles > 0.001` (wgsl/plate.ts, foldRaw).
+    case 'particleMix':
+      return !live(settings, 'particles', 0.001) && 'needs Dye Particles above 0';
+    /*
+      pigmentGrain runs under `U.granulation > 0.002`, and that uniform is
+      granulation × (1 − Film Stock) (`plateUniforms.ts`): a full Film Stock
+      lays its own grain in place of the pigment's.
+    */
+    case 'grainScale': {
+      if (!live(settings, 'granulation', 0.002)) return 'needs Granulation above 0';
+      return (settings.stock ?? 0) >= 0.9999 && !corded(settings, 'stock') && 'off at Film Stock 1';
+    }
+    // The second layer's zoom and its loop act only on `layerCount > 1` (wgsl/plate.ts, fluidSimulation.ts's layerIndex > 0).
+    case 'layerScaleVariety':
+    case 'backgroundLoop':
+      return !twoLayers && 'needs 2 Layers';
+    /*
+      Both uses return at |dz| ≤ 0.001 (plateTransmit.ts, caustic.ts), which
+      is Projector Focus within about 0.00067 of the middle; 0.0006 so the
+      gate never greys a focus the plate still draws. The camera paths skip
+      it (caustic.ts, wgsl/plate.ts), and the back plate's rim needs two
+      layers.
+    */
+    case 'boundaryContrast':
+      if (camera) return 'off in Photograph and Macro';
+      return (
+        Math.abs((settings.projectorFocus ?? 0.5) - 0.5) <= 0.0006 &&
+        !corded(settings, 'projectorFocus') &&
+        !twoLayers &&
+        'needs Projector Focus off 50% or 2 Layers'
+      );
+    /*
+      wgsl/plate.ts blurs only when gooey × postBlur > 0.01, and Post Blur
+      tops out at 1.5, so Gooey Blending at or under 0.0066 never blurs.
+    */
+    case 'postBlurRadius':
+      return !live(settings, 'gooeyEffect', 0.0066) && 'needs Gooey Blending above 0';
+    // The stock pass returns at `stock ≤ 0.001` (post.ts); grain size is read only under stockGrain > 0.001 (wgsl/post.ts).
+    case 'stockGrain':
+    case 'stockWeave':
+    case 'stockGate':
+      return !live(settings, 'stock', 0.001) && 'needs Film Stock above 0';
+    case 'stockGrainSize':
+      if (!live(settings, 'stock', 0.001)) return 'needs Film Stock above 0';
+      return !live(settings, 'stockGrain', 0.001) && 'needs Grain above 0';
     default:
       return false;
   }
