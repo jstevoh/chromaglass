@@ -1,10 +1,63 @@
-import { type SetList, writeSetListFile, readSetListFile } from './setList';
-import { type UserPreset } from './userPresets';
-import { type ShowSequence } from './sequencer';
-import { type MidiMap, loadMidiMap, saveMidiMap } from './midi';
-import { type OutputConfig, loadOutput, saveOutput } from './outputConfig';
-import { loadCustomLiquids, saveCustomLiquids } from './liquidFile';
-import { type LiquidType } from '../types';
+/**
+ * The whole show in one file (PLAN 54n-2): every saved look, the set and the
+ * saved sets, the sequences, the song shows, the MIDI map, the room (the
+ * projector's layout, the wall, the palette lock), the desk's tabs and pins, the
+ * stream's destinations and the song memory, written out from one machine and
+ * read back on another so the show opens there as it was left.
+ *
+ * ## Why it copies the stores' own strings, not their meaning
+ *
+ * The first show kit (13-native-1, #1114) asked each module for its value and
+ * handed it back through each module's own save: the set list file, the MIDI
+ * map, the output config, the liquids. It was missing every store nobody had
+ * thought of on the day (the saved sets, the song shows, the action sets, the
+ * desk's tabs and pins, the tool amounts, the music settings, the palette lock,
+ * the stream's destinations), and a round trip through parse and save is not a
+ * copy: a look saved under PRESET_VERSION 3 came back upgraded, a set item the
+ * set-list reader did not know came back dropped with a warning. The owner's
+ * ask for the 12-06 cut is narrower and stricter than "a file with the show in
+ * it": export on the old Mac, import on the new one, and the app is the same.
+ *
+ * So this file copies localStorage's own strings for a fixed list of keys,
+ * byte for byte, and restores them the same way: the key holds after the
+ * import exactly what it held before the export. Each module goes on reading
+ * its own key with its own loader after the reload that follows, which is the
+ * one place every upgrade and every guard already lives. Nothing here parses a
+ * look or a set, so nothing here can drift from the modules that do.
+ *
+ * ## Why a list, and why it is checked
+ *
+ * A key the list does not name is a store a new Mac silently does not get, and
+ * the restore would look whole until the night it is needed. `npm run showkit`
+ * reads every `chromaglass-…`, `chromaglass.…` and `chromaglass:…` string in `src/` and fails on
+ * any that is neither in BACKUP_KEYS, in LEFT_OUT with its reason, nor one of
+ * the file formats and channel names it knows are not stores; and it fails on a
+ * key here that no other file uses, so a rename cannot leave the list stale.
+ *
+ * ## What it leaves out, and why (LEFT_OUT)
+ *
+ * What belongs to the machine or the person, not the show: the licence and the
+ * sign-in (a key travels by signing in, never in a file someone might post),
+ * the TV pairing secret, a camera's or a microphone's device id (a random id per
+ * browser profile, meaningless on another Mac), the crash log, the hints. The
+ * stream keys themselves are never in localStorage at all: they are in that
+ * Mac's Keychain (desktop/keys.js), so a restored destination arrives with its
+ * name and server and asks for its key again. The show key and the OSC choice
+ * are the Mac app's own file (userData/show.json), not the page's, so the
+ * phone pairs again on a new Mac; the bring-up card says so.
+ *
+ * ## The song memory
+ *
+ * IndexedDB's `chromaglass-music` (song maps, the tracks' evolution, recorded
+ * performances, fingerprints) goes in whole and is merged back by its own keys:
+ * a song the new Mac has already learnt and the file also has is the file's,
+ * and one only the new Mac knows is kept. It is learnt per song over many
+ * plays, so a restore from an older file must not erase what was learnt since.
+ */
+import { readSetListFile } from './setList';
+import { downloadText } from './userPresets';
+import { isCustomLiquid, liquidToSpec } from './liquidFile';
+import type { LiquidType } from '../types';
 import {
   type SongMap, type TrackEvolutionState, type SavedPerformance, type TrackFingerprint
 } from './musicTypes';
@@ -16,83 +69,295 @@ import {
 } from './musicDb';
 
 export const SHOW_KIT_FORMAT = 'chromaglass-show';
-export const SHOW_KIT_VERSION = 1;
+/** 2: the stores' own strings (54n-2). 1 (#1114) is still read, and merged. */
+export const SHOW_KIT_VERSION = 2;
+export const SHOW_KIT_EXT = '.chromaglass-show.json';
 
-export interface ShowKitData {
-  format: 'chromaglass-show';
+/** Each store the backup carries, with what it is in a sentence the summary can say. */
+export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
+  { key: 'chromaglass-user-presets', what: 'saved looks' },
+  { key: 'chromaglass-look-thumbs', what: 'the saved looks\' pictures' },
+  { key: 'chromaglass-setlist', what: 'the set' },
+  { key: 'chromaglass-sets', what: 'saved sets' },
+  { key: 'chromaglass-sequences', what: 'sequences' },
+  { key: 'chromaglass-song-shows', what: 'song shows' },
+  { key: 'chromaglass-action-sets', what: 'action sets' },
+  { key: 'chromaglass-follow-songs', what: 'Follow songs' },
+  { key: 'chromaglass-custom-liquids', what: 'your liquids' },
+  { key: 'chromaglass-tool-amounts', what: 'each tool\'s amount' },
+  { key: 'chromaglass-music-settings', what: 'the music settings' },
+  { key: 'chromaglass-midi-map', what: 'the MIDI map' },
+  { key: 'chromaglass-midi-enabled', what: 'MIDI on' },
+  // Port names, not ids: the same controller on another Mac has the same name.
+  { key: 'chromaglass-midi-ports', what: 'the MIDI ports' },
+  { key: 'chromaglass-midi-activity', what: 'the MIDI overlay' },
+  { key: 'chromaglass-output', what: 'the projector\'s layout' },
+  { key: 'chromaglass-projector-mode', what: 'the projector mode' },
+  { key: 'chromaglass-palette-lock', what: 'the palette lock' },
+  { key: 'chromaglass-picture-palette', what: 'the picture palette' },
+  { key: 'chromaglass-desk-tabs', what: 'the desk\'s tabs' },
+  { key: 'chromaglass-desk-mode', what: 'the tab that was up' },
+  { key: 'chromaglass-ride-keys', what: 'Perform\'s pinned faders' },
+  { key: 'chromaglass-recipe-keys', what: 'Design\'s pinned dials' },
+  { key: 'chromaglass-audio-source', what: 'the sound source' },
+  { key: 'chromaglass-mac-system-audio', what: 'the Mac\'s sound' },
+  { key: 'chromaglass.link', what: 'Link' },
+  { key: 'chromaglass.linkTransport', what: 'Link\'s start and stop' },
+  { key: 'chromaglass.oscOut', what: 'OSC out' },
+  { key: 'chromaglass.live.destinations', what: 'the stream\'s destinations (their keys stay in the Keychain)' },
+  { key: 'chromaglass.live.format', what: 'the stream\'s format' },
+  { key: 'chromaglass-recorder-options', what: 'the recorder\'s options' },
+  { key: 'chromaglass-record-choice', what: 'what Record makes' },
+];
+
+/** Every other store in `src/`, and why it stays on its machine. `npm run showkit` holds the two lists to the source. */
+export const LEFT_OUT: Readonly<Record<string, string>> = {
+  'chromaglass:license-key': 'the licence travels by signing in, never in a file someone might post',
+  'chromaglass-signed-in': 'the sign-in is the person, not the show',
+  'chromaglass-auth-email': 'the sign-in is the person, not the show',
+  'chromaglass-pending-email': 'the sign-in is the person, not the show',
+  'chromaglass-marketing-optin': 'the person\'s choice, on their account',
+  'chromaglass-marketing-optin-at': 'the person\'s choice, on their account',
+  'chromaglass-account-show-id': 'the account\'s running show, per machine',
+  'chromaglass-account-keys-declined': 'the account\'s prompts, per machine',
+  'chromaglass-cloud-sync': 'cloud sync\'s own stamps; a restore is an edit it sends',
+  'chromaglass-cloud-sync-off': 'cloud sync is set per machine',
+  'chromaglass.tvKey': 'the TV pairing secret: never in a file',
+  'chromaglass-laptop': 'the phone\'s link to its laptop, per phone',
+  'chromaglass-audio-input': 'a microphone\'s device id, random per browser profile',
+  'chromaglass-scene-device': 'a camera\'s device id, random per browser profile',
+  'chromaglass-film-camera': 'a camera\'s device id, random per browser profile',
+  'chromaglass-scene-on': 'the room camera asks for its grant again on a new machine',
+  'chromaglass.live.upload': 'the last stream\'s numbers on this network',
+  'chromaglass-phone-screen': 'the phone\'s own screen',
+  'chromaglass-phone-off': 'the phone\'s own screen',
+  'chromaglass-remote-view': 'the phone remote\'s own view',
+  'chromaglass-play-hints': 'how many hints this machine has shown',
+  'chromaglass-run-locally-dismissed': 'a card this machine dismissed',
+  'chromaglass-redirect-pending': 'a sign-in in flight',
+  'chromaglass-crashlog': 'this machine\'s crashes',
+  'chromaglass-crash-seen': 'this machine\'s crashes',
+};
+
+export interface KeyStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface MusicDump {
+  songMaps: SongMap[];
+  tracks: TrackEvolutionState[];
+  performances: SavedPerformance[];
+  fingerprints: TrackFingerprint[];
+}
+
+export interface ShowBackup {
+  format: typeof SHOW_KIT_FORMAT;
   version: number;
-  setList?: unknown;
-  midiMap?: MidiMap | null;
-  outputConfig?: OutputConfig;
-  liquids?: LiquidType[];
-  musicDb?: {
-    songMaps: SongMap[];
-    tracks: TrackEvolutionState[];
-    performances: SavedPerformance[];
-    fingerprints: TrackFingerprint[];
+  /** When and from which build: what the bring-up card checks before trusting it. */
+  made?: string;
+  app?: string;
+  /** Each carried key's own string. A key absent here was empty on the machine it came from. */
+  keys: Record<string, string>;
+  musicDb?: MusicDump;
+}
+
+/** The file's contents, from a store and the song memory. Pure, so the check runs it in Node. */
+export function backupOf(store: KeyStore, music: MusicDump | null, made: Date, app: string): ShowBackup {
+  const keys: Record<string, string> = {};
+  for (const { key } of BACKUP_KEYS) {
+    const v = store.getItem(key);
+    if (v !== null) keys[key] = v;
+  }
+  return { format: SHOW_KIT_FORMAT, version: SHOW_KIT_VERSION, made: made.toISOString(), app, keys, ...(music ? { musicDb: music } : {}) };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const CARRIED = new Set(BACKUP_KEYS.map(k => k.key));
+
+/**
+ * The file, read and checked, before anything is written: a file that is not
+ * a show, or a key the list does not carry (a hand-edited file, or one from a
+ * build whose list has since lost it), is refused or dropped here rather than
+ * half-restored.
+ */
+export function readBackup(text: string): ShowBackup {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('This is not a ChromaGlass backup: it is not JSON.'); }
+  if (!isObj(raw) || raw.format !== SHOW_KIT_FORMAT) throw new Error('This is not a ChromaGlass backup.');
+  const version = typeof raw.version === 'number' ? raw.version : 1;
+  if (version > SHOW_KIT_VERSION) throw new Error('This backup is from a newer ChromaGlass. Update the app, then import it.');
+  const music = isObj(raw.musicDb) ? musicOf(raw.musicDb) : undefined;
+  if (version < 2) return { format: SHOW_KIT_FORMAT, version, keys: keysOfV1(raw), ...(music ? { musicDb: music } : {}) };
+  const keys: Record<string, string> = {};
+  if (isObj(raw.keys)) for (const [k, v] of Object.entries(raw.keys)) if (CARRIED.has(k) && typeof v === 'string') keys[k] = v;
+  return {
+    format: SHOW_KIT_FORMAT, version,
+    made: typeof raw.made === 'string' ? raw.made : undefined,
+    app: typeof raw.app === 'string' ? raw.app : undefined,
+    keys, ...(music ? { musicDb: music } : {}),
   };
 }
 
-export async function exportShowKit(
-  setList: SetList,
-  userPresets: UserPreset[],
-  sequences: ShowSequence[]
-): Promise<string> {
-  const setListJson = JSON.parse(writeSetListFile(setList, userPresets, sequences));
-  const midiMap = loadMidiMap();
-  const outputConfig = loadOutput();
-  const liquids = loadCustomLiquids();
-  
-  const songMaps = await getAllSongMaps();
-  const tracks = await getAllTrackStates();
-  const performances = await getAllPerformances();
-  const fingerprints = await getAllFingerprints();
-
-  const data: ShowKitData = {
-    format: SHOW_KIT_FORMAT,
-    version: SHOW_KIT_VERSION,
-    setList: setListJson,
-    midiMap,
-    outputConfig,
-    liquids,
-    musicDb: { songMaps, tracks, performances, fingerprints }
-  };
-
-  return JSON.stringify(data, null, 2);
+const listOf = <T>(v: unknown): T[] => Array.isArray(v) ? v.filter(isObj) as T[] : [];
+function musicOf(m: Record<string, unknown>): MusicDump {
+  return { songMaps: listOf(m.songMaps), tracks: listOf(m.tracks), performances: listOf(m.performances), fingerprints: listOf(m.fingerprints) };
 }
 
-export async function importShowKit(
-  text: string,
-  onImportSetList: (result: ReturnType<typeof readSetListFile>) => void
-): Promise<void> {
-  const parsed = JSON.parse(text) as ShowKitData;
-  if (parsed.format !== SHOW_KIT_FORMAT) throw new Error('Not a ChromaGlass show kit');
+/**
+ * A first show kit (#1114) as keys. It held values, not strings, so they are
+ * written back in each store's own form; and it was always a merge, so
+ * restoreInto merges it rather than replacing the set (MERGE_BY_ID).
+ */
+function keysOfV1(raw: Record<string, unknown>): Record<string, string> {
+  const keys: Record<string, string> = {};
+  if (raw.setList) {
+    const read = readSetListFile(JSON.stringify(raw.setList), () => true);
+    keys['chromaglass-setlist'] = JSON.stringify(read.list);
+    if (read.presets.length) keys['chromaglass-user-presets'] = JSON.stringify(read.presets);
+    if (read.sequences.length) keys['chromaglass-sequences'] = JSON.stringify(read.sequences);
+  }
+  if (isObj(raw.midiMap)) keys['chromaglass-midi-map'] = JSON.stringify(raw.midiMap, null, 2) + '\n';
+  if (isObj(raw.outputConfig)) keys['chromaglass-output'] = JSON.stringify(raw.outputConfig);
+  // v1 wrote LiquidType objects; the store keeps each one's file spec (liquidFile.ts saveCustomLiquids).
+  const liquids = listOf<LiquidType>(raw.liquids).filter(l => typeof l.id === 'string' && isCustomLiquid(l));
+  if (liquids.length) keys['chromaglass-custom-liquids'] = JSON.stringify(liquids.map(liquidToSpec));
+  return keys;
+}
 
-  if (parsed.setList) {
-    const result = readSetListFile(JSON.stringify(parsed.setList), () => true);
-    onImportSetList(result);
-  }
-  if (parsed.midiMap) {
-    saveMidiMap(parsed.midiMap);
-  }
-  if (parsed.outputConfig) {
-    saveOutput(parsed.outputConfig);
-  }
-  if (parsed.liquids && Array.isArray(parsed.liquids)) {
-    saveCustomLiquids(parsed.liquids);
-  }
-  if (parsed.musicDb) {
-    if (Array.isArray(parsed.musicDb.songMaps)) {
-      for (const sm of parsed.musicDb.songMaps) await putSongMap(sm);
+/** The two stores a first kit added to rather than replaced, joined by id with the file's copy winning. */
+const MERGE_BY_ID = ['chromaglass-user-presets', 'chromaglass-sequences'];
+function mergedById(now: string | null, incoming: string): string {
+  let had: unknown[] = [];
+  try { const p = JSON.parse(now ?? '[]'); if (Array.isArray(p)) had = p; } catch { /* unreadable: the file's alone */ }
+  const add = JSON.parse(incoming) as { id?: unknown }[];
+  const ids = new Set(add.map(x => x.id));
+  return JSON.stringify([...had.filter(x => !(isObj(x) && ids.has(x.id))), ...add]);
+}
+
+export interface RestoreResult {
+  /** Keys written, and keys the file had empty and so were cleared here. */
+  written: string[];
+  cleared: string[];
+}
+
+/**
+ * The file into a store. A version 2 file is the show as it was: every
+ * carried key is set to the file's string, and one the file did not have is
+ * removed, so a store the old Mac had empty is empty here too rather than
+ * keeping this Mac's. A first kit only adds.
+ */
+export function restoreInto(b: ShowBackup, store: KeyStore): RestoreResult {
+  const written: string[] = [];
+  const cleared: string[] = [];
+  for (const { key } of BACKUP_KEYS) {
+    const v = b.keys[key];
+    if (v !== undefined) {
+      store.setItem(key, b.version < 2 && MERGE_BY_ID.includes(key) ? mergedById(store.getItem(key), v) : v);
+      written.push(key);
+    } else if (b.version >= 2 && store.getItem(key) !== null) {
+      store.removeItem(key);
+      cleared.push(key);
     }
-    if (Array.isArray(parsed.musicDb.tracks)) {
-      for (const t of parsed.musicDb.tracks) await putTrackState(t);
-    }
-    if (Array.isArray(parsed.musicDb.performances)) {
-      for (const p of parsed.musicDb.performances) await putPerformance(p);
-    }
-    if (Array.isArray(parsed.musicDb.fingerprints)) {
-      for (const fp of parsed.musicDb.fingerprints) await putFingerprint(fp);
-    }
   }
+  return { written, cleared };
+}
+
+const count = (raw: string | undefined): number => {
+  try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.length : 0; } catch { return 0; }
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What a file holds, in the words the desk and the phone show before and after an import. */
+export function backupSummary(b: ShowBackup): string {
+  const k = b.keys;
+  const parts = [
+    plural(count(k['chromaglass-user-presets']), 'saved look'),
+    plural(count(k['chromaglass-sets']), 'saved set'),
+    plural(count(k['chromaglass-sequences']), 'sequence'),
+    plural(count(k['chromaglass-song-shows']), 'song show'),
+  ];
+  if (k['chromaglass-midi-map']) parts.push('the MIDI map');
+  if (k['chromaglass-output']) parts.push('the projector\'s layout');
+  const songs = b.musicDb ? new Set([...b.musicDb.songMaps, ...b.musicDb.fingerprints].map(s => (s as { isrc?: string }).isrc)).size : 0;
+  if (songs) parts.push(plural(songs, 'song', 'songs') + ' remembered');
+  return parts.join(', ');
+}
+
+export const backupFileName = (made: Date): string => `chromaglass-backup-${made.toISOString().slice(0, 10)}${SHOW_KIT_EXT}`;
+
+// ── In the app: localStorage and IndexedDB ─────────────────────────
+
+async function readMusic(): Promise<MusicDump | null> {
+  try {
+    const [songMaps, tracks, performances, fingerprints] = await Promise.all([
+      getAllSongMaps(), getAllTrackStates(), getAllPerformances(), getAllFingerprints(),
+    ]);
+    return { songMaps, tracks, performances, fingerprints };
+  } catch { return null; /* a private window or a refused database: the rest still goes */ }
+}
+
+/** The show as one file's text, from this machine. */
+export async function exportShowKit(app: string): Promise<{ text: string; name: string; summary: string }> {
+  const made = new Date();
+  const b = backupOf(localStorage, await readMusic(), made, app);
+  return { text: JSON.stringify(b, null, 1), name: backupFileName(made), summary: backupSummary(b) };
+}
+
+/**
+ * A file into this machine. The caller reloads the page after: every module
+ * holds its store in React state from the first render, and only a fresh
+ * start reads them all again from what was just written.
+ */
+export async function importShowKit(text: string): Promise<{ summary: string; result: RestoreResult }> {
+  const b = readBackup(text);
+  const result = restoreInto(b, localStorage);
+  if (b.musicDb) {
+    for (const sm of b.musicDb.songMaps) await putSongMap(sm);
+    for (const t of b.musicDb.tracks) await putTrackState(t);
+    for (const p of b.musicDb.performances) await putPerformance(p);
+    for (const fp of b.musicDb.fingerprints) await putFingerprint(fp);
+  }
+  return { summary: backupSummary(b), result };
+}
+
+/** Back Up Everything: the file handed to the browser (the Mac apps put it in Downloads). */
+export async function backUpShow(app: string): Promise<string> {
+  const { text, name, summary } = await exportShowKit(app);
+  downloadText(name, text);
+  return `${name}: ${summary}.`;
+}
+
+/**
+ * Restore From Backup: pick a file, say what it holds and that it replaces
+ * this machine's show, then write it and start the page again. One function
+ * for the desk's Set menu and the phone's More sheet, so the two cannot
+ * restore differently. `ask` is window.confirm on both (the Mac app's WebKit
+ * answers it, ShowWindow.swift); `report` hears the outcome in words.
+ */
+export function pickBackup(
+  report: (message: string, ok: boolean) => void,
+  ask: (question: string) => boolean = (q) => window.confirm(q),
+  reload: () => void = () => window.location.reload(),
+): void {
+  const el = document.createElement('input');
+  el.type = 'file';
+  el.accept = `.json,${SHOW_KIT_EXT}`;
+  el.onchange = async () => {
+    const file = el.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const b = readBackup(text);
+      const from = b.made ? ` made ${b.made.slice(0, 16).replace('T', ' ')} UTC${b.app ? ` by ${b.app}` : ''}` : '';
+      if (!ask(`Replace this machine's show with ${file.name}${from}?\n\n${backupSummary(b)}.`)) return;
+      const { summary } = await importShowKit(text);
+      report(`Restored ${summary}. Starting again…`, true);
+      setTimeout(reload, 700);
+    } catch (err) {
+      report(`That file did not restore: ${err instanceof Error ? err.message : String(err)}`, false);
+    }
+  };
+  el.click();
 }
