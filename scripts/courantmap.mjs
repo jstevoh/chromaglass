@@ -35,6 +35,8 @@ const STEPS = Number(argOf('steps', 60)) || 60;
 const SECONDS = Number(argOf('seconds', 20)) || 20;
 const READS = Number(argOf('reads', 5)) || 5;
 const LOOK = argOf('look', 'classic');
+/** `--set beatSqueeze=0;kickGlass=false` — the same plate with a setting changed. */
+const SET = argOf('set', null);
 
 {
   const held = await new Promise((resolve) => {
@@ -57,6 +59,14 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await page.addInitScript(() => { try { sessionStorage['chromaglass-audio-source'] = 'simulated'; } catch { /* first run */ } });
 await page.goto(`http://localhost:${PORT}/?debug&look=${LOOK}&tier=local&sim=${GRID}&steps=${STEPS}`, { waitUntil: 'load' });
 await page.waitForFunction((g) => window.chromaglassDebug?.().status?.grid === g, GRID, { timeout: 60_000 });
+if (SET) {
+  const patch = Object.fromEntries(SET.split(';').map((kv) => {
+    const [k, v] = kv.split('=');
+    return [k, v === 'true' ? true : v === 'false' ? false : Number(v)];
+  }));
+  await page.evaluate((x) => window.chromaglassSettings(x), patch);
+  console.log(`set ${JSON.stringify(patch)}`);
+}
 await page.waitForTimeout(SECONDS * 1000);
 
 // The face sum is carryCourant's, with its parts kept: x the face Courant
@@ -141,7 +151,12 @@ for (let r = 0; r < READS; r++) {
     const carry = await g.readCarry();
 
     const cs = [];
-    for (let i = 0; i < n * n; i++) if (a[4 * i] > 0) cs.push(a[4 * i]);
+    let gSum = 0, gMin = Infinity, gMax = 0;
+    for (let i = 0; i < n * n; i++) if (a[4 * i] > 0) {
+      cs.push(a[4 * i]);
+      const gp = a[4 * i + 3];
+      gSum += gp; gMin = Math.min(gMin, gp); gMax = Math.max(gMax, gp);
+    }
     cs.sort((x, y) => x - y);
     const q = (p) => cs.length ? cs[Math.min(cs.length - 1, Math.floor(p * cs.length))] : 0;
     // The fastest cells, one per 8×8 block so one hot patch does not fill the list.
@@ -169,7 +184,7 @@ for (let r = 0; r < READS; r++) {
       map.push(row);
     }
     return {
-      n, dt: last.dt, disp, carry, cells: cs.length,
+      n, dt: last.dt, disp, carry, cells: cs.length, gap: [gMin, gSum / Math.max(1, cs.length), gMax],
       p50: q(0.5), p90: q(0.9), p99: q(0.99), p999: q(0.999), p9999: q(0.9999), max: cs[cs.length - 1] ?? 0,
       over04: over(0.4), over1: over(1), over4: over(4), over10: over(10), top, map,
     };
@@ -181,6 +196,7 @@ for (const [i, r] of reads.entries()) {
   if (r.error) { console.log(r.error); continue; }
   console.log(`\nread ${i + 1}: ${r.n}², dt ${r.dt.toExponential(3)}, carries ${r.carry?.n} substeps at Courant ${r.carry?.courant?.toFixed(2)}`);
   console.log(`  face Courant over ${r.cells} dish cells: p50 ${r.p50.toFixed(3)}  p90 ${r.p90.toFixed(3)}  p99 ${r.p99.toFixed(3)}  p99.9 ${r.p999.toFixed(3)}  p99.99 ${r.p9999.toFixed(3)}  max ${r.max.toFixed(2)}`);
+  console.log(`  gap/rest over the dish: min ${r.gap[0].toFixed(3)}  mean ${r.gap[1].toFixed(3)}  max ${r.gap[2].toFixed(3)}`);
   console.log(`  cells over 0.4: ${r.over04}  over 1: ${r.over1}  over 4: ${r.over4}  over 10: ${r.over10}`);
   console.log('  fastest (one per 8×8 block):  x    y   Courant   solve    cell  gap/rest');
   for (const t of r.top) console.log(`                              ${String(t.x).padStart(4)} ${String(t.y).padStart(4)} ${t.c.toFixed(2).padStart(8)} ${t.solve.toFixed(2).padStart(7)} ${t.dev.toFixed(2).padStart(7)} ${t.gap.toFixed(3).padStart(8)}`);
