@@ -19,9 +19,9 @@
  * spread a millimetre), and the plan is null: the pass is skipped.
  */
 import { dyeDensityContrast } from '../../lib/turntable';
-import { DYE_CAP, DYE_LAYER, FROUDE_FRONT, GAP_METRES, PLATE_METRES, SLUMP_COURANT, SLUMP_SUBSTEPS, SLUMP_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { DYE_CAP, DYE_LAYER, FROUDE_FRONT, GAP_METRES, LIQUID_DENSITY, PLATE_METRES, SLUMP_COURANT, SLUMP_SUBSTEPS, SLUMP_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 
-export interface SlumpPlan { visc: number; courant: number; substeps: number; sweeps: number }
+export interface SlumpPlan { visc: number; courant: number; substeps: number; sweeps: number; puddle: number }
 
 export interface SlumpAsk {
   /** The step's seconds (`magnetSeconds`), a 60th when left out, held to 0.1. */
@@ -32,6 +32,8 @@ export interface SlumpAsk {
   dyeWeight?: number;
   /** Gravity, 0 flat to 1 upright (`plateUpright`): only cos θ of g is through the glass. */
   upright?: number;
+  /** Interfacial tension against oil, N/m (18m-2: holds water puddle at capillary height). */
+  oilSigma?: number;
 }
 
 export function slumpPlan(ask: SlumpAsk, N: number, coverGap: number): SlumpPlan | null {
@@ -53,5 +55,8 @@ export function slumpPlan(ask: SlumpAsk, N: number, coverGap: number): SlumpPlan
   // A face carries no more than the slower of its two regimes allows, so that is the front the substeps keep under a cell.
   const substeps = Math.max(1, Math.min(SLUMP_SUBSTEPS, Math.ceil(Math.min(mostFront, mostVisc) / SLUMP_COURANT)));
   const sweeps = Math.max(4, Math.min(SLUMP_SWEEPS, Math.ceil(2 * mostVisc / substeps) + 2));
-  return { visc: perStep / substeps, courant: FROUDE_FRONT * (seconds / substeps / dx) * Math.sqrt(gPrime), substeps, sweeps };
+  const sigma = ask.oilSigma && ask.oilSigma > 0 ? ask.oilSigma : 0;
+  // Capillary puddle height √(σ / (ρ g′)) for immiscible water-in-oil (18m-2).
+  const puddle = sigma > 0 ? Math.sqrt(sigma / (LIQUID_DENSITY * gPrime)) : 0;
+  return { visc: perStep / substeps, courant: FROUDE_FRONT * (seconds / substeps / dx) * Math.sqrt(gPrime), substeps, sweeps, puddle };
 }

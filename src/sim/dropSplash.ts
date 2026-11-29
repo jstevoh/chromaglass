@@ -42,7 +42,10 @@
 
 import type { FluidSimulation } from './fluidSimulation';
 import { GRID_SCALE } from './constants';
-import { dropImpact, dropSlotFree, dropTrickle, queueDrop, stepDrops, DROP_TRICKLE, DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
+import {
+  consumeTrickleDye, craterProfile, dropImpact, dropSlotFree, dropTrickle,
+  queueDrop, stepDrops, tateDropAmount, DROP_TRICKLE, DROP_AMOUNT, DROP_DISC,
+} from '../lib/dropImpact';
 import { DISH_GAP_METRES } from '../lib/turntable';
 import { pourShare, speciesOf, type Species } from '../lib/liquidProps';
 import type { LiquidDeposit } from '../lib/liquidPhase';
@@ -104,14 +107,22 @@ export function layDrop(sim: FluidSimulation, x: number, y: number, amount: numb
   // Until the pour's kernel is built (behind the show), a drop is the stamp:
   // asking for it sooner compiles it on that frame, in the opening (pourReady).
   const pours = volume && amount > 0 && pouring(sim);
+  const gap = Number.isFinite(sim.gpu?.coverMetres) && sim.gpu!.coverMetres! > 0
+    ? sim.gpu!.coverMetres!
+    : DISH_GAP_METRES;
+  const stepMass = stampMass(Math.round(3 * k), amount * dye);
   if (pours && amount < DROP_TRICKLE && !what) {
-    // The music's trickle: its dye as it always laid, its volume held at the
-    // dropper's tip until a drop's worth falls (Tate's law, dropTrickle).
-    stamp(sim, x, y, dropR, amount * dye / (spread * spread), r, g, b);
-    const fall = dropTrickle(sim.drops, amount);
-    if (fall > 0) queueDrop(sim.drops, sim.size, x, y, fall, 0, r, g, b);
-    if (e > 0.02) sim.applySquish(x, y, (dropR / k) * (1.6 + 1.8 * h), 0.0012 * e, sim.dropFingering, !sim.thinGap, sim.thinGap ? 'press' : 'splash');
-    return false;
+    // Wait until any queue slot is free before accumulating/falling.
+    if (!dropSlotFree(sim.drops)) return false;
+    // The music's trickle holds both volume and dye at the tip until a Tate
+    // drop of this liquid falls (`tateDropAmount`, 18c-13b), rather than stamping early.
+    const fall = dropTrickle(sim.drops, amount, tateDropAmount(what), stepMass, r, g, b);
+    if (!(fall > 0)) return false;
+    const td = consumeTrickleDye(sim.drops);
+    const queued = queueDrop(sim.drops, sim.size, x, y, fall, td.dye, td.r, td.g, td.b, sim.dtSeconds, null, null);
+    const crater = craterProfile(fall, h, gap, null);
+    if (crater.depth > 0) sim.applySquish(x, y, crater.radius, crater.depth, sim.dropFingering, !sim.thinGap, sim.thinGap ? 'press' : 'splash');
+    return queued;
   }
   /*
     With every slot busy the drop is let go, not stamped. The slots fill
@@ -127,9 +138,6 @@ export function layDrop(sim: FluidSimulation, x: number, y: number, amount: numb
 
   const S = sim.size;
   const inside = (px: number, py: number) => px >= 2 && px < S - 2 && py >= 2 && py < S - 2;
-  const gap = Number.isFinite(sim.gpu?.coverMetres) && sim.gpu!.coverMetres! > 0
-    ? sim.gpu!.coverMetres!
-    : DISH_GAP_METRES;
   const imp = e > 0.02 ? dropImpact(amount, h, gap, what) : null;
 
   // When Cossali's K exceeds threshold, some of the drop's rim pinches off into
@@ -169,7 +177,7 @@ export function layDrop(sim: FluidSimulation, x: number, y: number, amount: numb
     // The same dye the stamp laid, brought in with the drop's volume.
     queued = queueDrop(sim.drops, S, x, y, amount * coreShare, mass * coreShare, r, g, b, sim.dtSeconds, sp, what ?? null);
   }
-  if (e > 0.02) splash(sim, x, y, dropR, h, e, amount, mass, r, g, b, pours, sats, satShare, sp, what, inside);
+  if (e > 0.02) splash(sim, x, y, dropR, h, gap, amount, mass, r, g, b, pours, sats, satShare, sp, what, inside);
   return queued;
 }
 
@@ -211,6 +219,7 @@ export function layStream(sim: FluidSimulation, x: number, y: number, R: number,
       if (a > 0) { laid += a; sim.addDensity(nx, ny, a, cr, cg, cb); }
       if (heat > 0 && w > 0) sim.addTemp(nx, ny, heat * w * share);
     }
+  if (pours && laid === 0 && x >= 1 && x < N - 1 && y >= 1 && y < N - 1) sim.addDensity(x, y, 0, cr, cg, cb);
   if (what) sim.liquid.deposit(x, y, R, what, k, sim.dtSeconds, !pours);
   return laid;
 }
@@ -227,17 +236,16 @@ interface Satellite { px: number; py: number; sr: number; a: number; weight: num
 */
 function splash(
   sim: FluidSimulation,
-  x: number, y: number, dropR: number, h: number, e: number,
+  x: number, y: number, _dropR: number, h: number, gap: number,
   amount: number, mass: number, r: number, g: number, b: number,
   pours: boolean, sats: Satellite[], satShare: number, sp: Species | null, what: LiquidDeposit | undefined,
   inside: (px: number, py: number) => boolean,
 ): void {
   const S = sim.size;
-  const k = GRID_SCALE;
-  sim.applySquish(x, y, (dropR / k) * (1.6 + 1.8 * h), 0.0012 * e, sim.dropFingering, !sim.thinGap, sim.thinGap ? 'press' : 'splash');
+  const crater = craterProfile(amount, h, gap, what);
+  if (crater.depth > 0) sim.applySquish(x, y, crater.radius, crater.depth, sim.dropFingering, !sim.thinGap, sim.thinGap ? 'press' : 'splash');
 
   if (sats.length === 0 || !(satShare > 0)) return;
-  const kick = (0.25 + 0.5 * h) * Math.min(1, e);
   for (const s of sats) {
     const frac = satShare * s.weight;
     const satDye = mass * frac;
@@ -266,7 +274,6 @@ function splash(
       const satTake = satW / (satR * satR);
       sim.gpu!.pour!((s.px + 0.5) / S, (s.py + 0.5) / S, satR, satTake, sp, true, what);
     }
-    sim.addVelocity(s.px, s.py, Math.cos(s.a) * kick, Math.sin(s.a) * kick);
   }
 }
 

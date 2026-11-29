@@ -47,11 +47,6 @@ measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same nu
   Classic and a 1024² water look, and if it shows, plan the sweeps from the plate's own largest face
   rate (a readback, so seeded renders would differ: see `slumpPlan`) or skip the solve where the
   largest rate is under ¼ (one explicit step is then exact enough).
-- **18m-2. Coloured water in oil is a puddle, not a current.** Dye Weight at 1 says the
-  dye is water in an oil (15% heavier), and two immiscible liquids do not mix into a
-  gravity current: surface tension holds the pool at its puddle height and it stops
-  spreading. Today it slumps on as if miscible (×1.27 further at 20 s). With 18d's
-  liquids (an interfacial tension per pair), stop the current at the capillary height.
 - **18m-3. Weight from what the liquid is.** Δρ is the dye's strength times Dye
   Weight's contrast. The species carries each poured liquid's real density (18d-4), and
   the ferrofluid's share of a cell is read as water. Take Δρ from the species, and the

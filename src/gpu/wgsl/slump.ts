@@ -142,7 +142,7 @@ fn inside(q: vec2i) -> bool {
   return q.x >= 0 && q.y >= 0 && q.x < n && q.y < n
     && length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) < ${OPEN_RIM.toFixed(2)};
 }
-struct Cell { k: f32, c: f32, a: f32, eta: f32, gap: f32, sw: f32 }
+struct Cell { k: f32, c: f32, a: f32, eta: f32, gap: f32, sw: f32, oil: f32 }
 // The viscous rate and the front's Courant number of a layer η deep in a gap b, its weight's share sw.
 fn kOf(sw: f32, eta: f32, gap: f32) -> f32 {
   let open = 1.0 - min(eta / gap, 1.0);
@@ -161,9 +161,10 @@ fn rates(q: vec2i) -> Cell {
   let strength = clamp(max(max(d.r, d.g), d.b) / max(d.a, 1e-6) * A.a.w, 0.0, 1.0);
   let md = vec2i(textureDimensions(mixT));
   let mq = clamp(vec2i((vec2f(q) + 0.5) / S.n * vec2f(md)), vec2i(0), md - 1);
-  let water = 1.0 - clamp(textureLoad(mixT, mq, 0).r, 0.0, 1.0);
+  let oil = clamp(textureLoad(mixT, mq, 0).r, 0.0, 1.0);
+  let water = 1.0 - oil;
   let sw = strength * water;
-  return Cell(kOf(sw, eta, gap), cOf(sw, eta, gap), d.a, eta, gap, sw);
+  return Cell(kOf(sw, eta, gap), cOf(sw, eta, gap), d.a, eta, gap, sw, oil);
 }
 /*
   The face between p and q. Its viscous rate is the larger of its two cells'
@@ -180,16 +181,40 @@ fn rates(q: vec2i) -> Cell {
   gap is the current's own head (Benjamin 1968). Where the layer is smooth
   the face's own depth is its cells' and changes nothing: the drop of
   \`npm run slump\` 2 to 6 is the same to the last digit printed in the model.
+  At an immiscible water-oil interface (A.b.y > 0, PLAN 18m-2), interfacial
+  tension stops gravity spreading once depth drops to puddle height A.b.y.
 */
 fn face(rp: Cell, q: vec2i) -> f32 {
   if (!inside(q)) { return 0.0; }
   let rq = rates(q);
-  let eta = 0.5 * (rp.eta + rq.eta);
+  let imm = clamp(max(rp.oil, rq.oil) * 2.0, 0.0, 1.0);
+  var etaP = rp.eta;
+  var etaQ = rq.eta;
+  var aP = rp.a;
+  var aQ = rq.a;
+  var kP = rp.k;
+  var kQ = rq.k;
+  var cP = rp.c;
+  var cQ = rq.c;
+  if (A.b.y > 0.0 && imm > 0.0) {
+    let cap = A.b.y * imm;
+    if (max(etaP, etaQ) <= cap) { return 0.0; }
+    etaP = max(0.0, etaP - cap);
+    etaQ = max(0.0, etaQ - cap);
+    let capA = cap / A.a.y;
+    aP = max(0.0, aP - capA);
+    aQ = max(0.0, aQ - capA);
+    kP = kOf(rp.sw, etaP, rp.gap);
+    kQ = kOf(rq.sw, etaQ, rq.gap);
+    cP = cOf(rp.sw, etaP, rp.gap);
+    cQ = cOf(rq.sw, etaQ, rq.gap);
+  }
+  let eta = 0.5 * (etaP + etaQ);
   let gap = 0.5 * (rp.gap + rq.gap);
   let sw = max(rp.sw, rq.sw);
-  let visc = max(0.5 * (rp.k + rq.k), kOf(sw, eta, gap));
-  let jump = abs(rq.a - rp.a);
-  let froude = max(max(rp.c, rq.c), cOf(sw, eta, gap)) * max(rp.a, rq.a);
+  let visc = max(0.5 * (kP + kQ), kOf(sw, eta, gap));
+  let jump = abs(aQ - aP);
+  let froude = max(max(cP, cQ), cOf(sw, eta, gap)) * max(aP, aQ);
   return select(visc, min(visc, froude / jump), jump > 1e-6);
 }`;
   return {

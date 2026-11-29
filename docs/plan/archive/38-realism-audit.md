@@ -283,3 +283,10 @@ written first. Line numbers are as read on main at d07ac31.
   so a body at the rim is answered by a slightly different force than the solve lays; and
   Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
   *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
+
+## 38x. After the music's hands became cords (38v-1, 2026-11-21)
+
+- ~~**38x-5. A dropper's pace is a regulator**~~ (shipped 2026-11-28): removed `pace` flow scaling from
+  `AreaHands.lay` (`src/lib/areaCords.ts`) and the area hands in `src/engine/frame/step.ts` (deprecated optional `LayOptions.pace`
+  retained for caller compatibility). Droppers pour by real volume rate across gels and let the gap viscosity
+  control spread.

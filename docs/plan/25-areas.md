@@ -134,10 +134,10 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
     real dish is one dye, violet anthocyanin, with its zones laid as acid and base in the mix
     (`addMix`), so every colour on it is the chemistry's. fluidSimulation.ts is at its size
     ceiling: the seed goes in a module beside it. Measure the 28i-2 hue count before and after.
-  - **25i-8. A hit's pour turns the dish over through the regulator.** `hitRoomOf`
-    (lib/dyeTarget.ts) lets a gated area pour land on a plate at its fill target, up to 15% over,
-    and the regulator's evaporation takes the excess: the same named shortcut as 28d-A, replaced
-    with it by the volume model (PLAN 18c-2), where a pour adds volume and the dish overflows.
+  - **25i-8. A hit's pour turns the dish over through the regulator.** **check owed**: area pours add
+    real volume (`18c-3b`/`38x-5`); retiring `hitRoomOf` (`lib/dyeTarget.ts`) still waits on updating
+    `scripts/areacords.mjs` (which imports `hitRoomOf` and asserts `over === 0` at `fill=1.2` and
+    `heldAt1 === 0` at `fill=1`).
   - **25i-9. The juice's buffer is an estimate.** lib/phIndicator.ts takes red cabbage juice as
     2 mM of a buffer at pKa 7, which sets how much acid tips a well from violet. A titration of a
     home-made juice (drops of vinegar to the first pink) would measure it.
