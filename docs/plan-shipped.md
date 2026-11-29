@@ -12540,6 +12540,42 @@ Magnet Garden's black now stands in wide pools on a joined gold sheet rather tha
 stripes, the near-onset look of the thin cell rather than the labyrinth photo, which is
 the owner's call (judging).
 
+## 38d-4. The reference's thin, branching maze (2026-11-15)
+
+*Asked:* the owner on 38d-1's wide looks, 2026-11-13: the reference images "have much
+thinner and more complex fingers". photism-morphogen's edges are about 0.7% of the width
+and its stripes about 1.2% apart; 38d-1 had moved both looks to 5–15%. Keep the Bond
+number, redo the looks.
+
+*Built:* four changes, each for a reason measured in the lab (768², 2400 steps, a pour
+of drops, the probe's skeleton: stripe width, branch points, endpoints).
+- `COIL_TESLA` 0.0075 → 0.02 (`mazeBond.ts`). At 7.5 mT the dial's top gave 4.5%, four
+  times the reference; thin-layer labyrinth photos run to about 20 mT (Dickstein et al.
+  1993). Onset now about 0.18, 0.3 gives 7%, 1 gives 1.7%.
+- A well floor (`labyrinth.ts`, `SEGREGATION` 8). At fine periods W = 1 sits just past
+  Ohta–Kawasaki's order–disorder line and the maze formed as a weak half-grey ripple. The
+  well stands 8 × 2√(αχ) of the coil's uniform share, under the explicit limit. Asked of
+  the full χ, with the hand's saturation, it deepened the well under the magnet and pulled
+  its fingers in (`npm run fingers` 11/3/1/0 against main's 23/19/13/9; on the coil alone
+  23/16/8/3). Halving it broke the maze into dots (no branch points against 49).
+- Nine-point isotropic Laplacians in screenJacobi, phaseMu and the deep plate's
+  Cahn–Hilliard step (phaseCH), and a constant mobility under a field in the thin layer's
+  step (phaseCHVolume; 4c(1 − c) only without one): the five-point stencils and the
+  degenerate mobility drew stripes on the grid's axes.
+- Magnet Garden and Ferro Paint at Labyrinth 0.95 (period 1.8%); help and guide rewritten.
+
+*Checks re-anchored:* `bondmaze` 3 and 4 (a pool at 0.15, both looks and the top within
+twice the reference's 1.2%); `maze` at 0.375 (7.5 mT, the 4.2% it was written against);
+`fingers` at 0.36 (the 4.5% MAZE_PERIOD it was written against); `spikes` at 4.35 mT, the
+coil a look held, so the look's own maze is not counted as domes. `ferrodye` 4 sums the dye on
+the solver's own grid (`lab.dyeWhole`): the finer maze moved more dye, and the 192² readback,
+which samples rather than averages, showed 1.04% "lost" where the pass conserves exactly
+(3024 units moved, 64322.4 → 64322.4).
+
+*Measured:* the probe, thin layer, Labyrinth 1: width 0.72%, 52 branch points, 582 ends
+(the floor at 4: 0.58%, none, 556, dots). Left open: the looks' magnets (38d-5), a check
+of form against the reference (38d-6), the floor as a material constant (38d-7).
+
 ## 38r. The rest gap: a real 2 mm glass sandwich (#613, #641, 2026-10-31)
 
 *Asked:* the owner, 2026-10-30: "Put the glass sandwich like it's supposed to be." The rest gap had

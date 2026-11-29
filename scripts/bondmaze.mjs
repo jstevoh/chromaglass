@@ -23,14 +23,19 @@
  *      in a thousand
  *   3. the period falls as the field rises (a stronger coil, a finer maze, as
  *      the frame loop's kick already promises) at every step of Labyrinth
- *      from 0.45 to 1, and under the critical field the pool is left a pool:
- *      the period is the plate (MAZE_WIDEST) at Labyrinth 0.3
+ *      from 0.2 to 1, and under the critical field the pool is left a pool:
+ *      the period is the plate (MAZE_WIDEST) at Labyrinth 0.15. With the
+ *      coil's top at 20 mT (COIL_TESLA, PLAN 38d-4) the onset is near 0.18
  *   4. the looks: Magnet Garden and Ferro Paint at their own Labyrinth (the
  *      frame loop plays the coil about the setting, and the period is read
- *      from its mean square, mazeFelt) ask for periods at least three times
- *      the old constant, where the owner's photos are; and the top of the
- *      dial is the old constant's maze within a tenth, so `npm run maze`
- *      still measures the maze it was written for
+ *      from its mean square, mazeFelt) ask for the reference's fine stripes,
+ *      a period within twice the 1.2% of the frame measured on the owner's
+ *      reference (photism-morphogen), and so does the top of the dial.
+ *
+ *      This first asked the opposite, periods three times the old 0.045, read
+ *      from photos of one big drop near onset; the owner's answer to looks
+ *      tuned that way (2026-11-13) was that the reference's fingers are much
+ *      thinner and more complex, and measured, its stripes are 1.2% apart
  *   5. the felt field: steady in, steady out; a kick held for a beat moves
  *      it by under a tenth of the way; held for MAZE_SETTLE, by 1 − 1/e of
  *      the squares
@@ -107,25 +112,37 @@ const minimum = (N) => {
 // 3. Finer with field; a pool under the critical field.
 {
   let falls = true, last = Infinity; const row = [];
-  for (let f = 0.45; f <= 1.0001; f += 0.05) {
+  for (let f = 0.2; f <= 1.0001; f += 0.05) {
     const p = M.mazePeriodOf(f);
     if (!(p <= last) || (p === last && p < M.MAZE_WIDEST)) falls = false;
     last = p; row.push(`${f.toFixed(2)}:${p.toFixed(3)}`);
   }
   console.log(`    Labyrinth:period ${row.join(' ')}`);
-  check('3. a stronger coil draws a finer maze, and under the onset a pool', falls && M.mazePeriodOf(0.3) === M.MAZE_WIDEST,
-    `period at 0.3 ${M.mazePeriodOf(0.3)}, N there ${M.mazeBond(0.3).toFixed(2)}`);
+  // Falling and a pool at 0.15 alone pass a coil too weak to make any maze at all (every
+  // step the plate's width is "not rising"; the review tried 7.5 mT and 0.1 mT): the
+  // maze has to have started by a quarter of the dial.
+  const quarter = M.mazePeriodOf(0.25);
+  check('3. a stronger coil draws a finer maze, and under the onset a pool', falls && M.mazePeriodOf(0.15) === M.MAZE_WIDEST && quarter < M.MAZE_WIDEST,
+    `period at 0.15 ${M.mazePeriodOf(0.15)}, N there ${M.mazeBond(0.15).toFixed(2)}; at 0.25 ${quarter.toFixed(3)}`);
 }
 
 // 4. The looks.
 {
-  const OLD = 0.045;
+  // The owner's reference, photism-morphogen: stripes 1.2% of the frame apart.
+  const REF = 0.012;
   const look = (id) => M.PRESETS.find((p) => p.id === id).settings;
   const at = (id) => { const s = look(id); return M.mazePeriodOf(s.ferroLabyrinth) / Math.pow(3, s.mazeDetail ?? 0); };
   const mg = at('magnet-garden'), fp = at('ferro-paint'), top = M.mazePeriodOf(1);
-  check('4. the looks ask for the photos\' wide cells, and the top of the dial is the old maze',
-    mg >= 3 * OLD && fp >= 3 * OLD && Math.abs(top / OLD - 1) < 0.1,
-    `Magnet Garden ${mg.toFixed(3)}, Ferro Paint ${fp.toFixed(3)} of the plate (were ${OLD} and ${(OLD / Math.sqrt(3)).toFixed(3)}); Labyrinth 1 ${top.toFixed(3)}`);
+  // Within twice the reference either way: a bound with no lower side passed a 0.3 T coil
+  // whose maze is finer than any grid can draw. This is what the looks ASK for. What the
+  // plate draws is held to twelve cells at least (fluid.ts, the maze's kk), which on 512²
+  // is 0.023 and on 256² 0.047 of the width, so on every grid the app runs the floor, not
+  // the Bond number, sets the drawn stripe: printed below, and PLAN 38d-8 to bring it down.
+  const ok = (p) => p <= 2 * REF && p >= REF / 2;
+  const drawn = [512, 384, 256].map((n) => `${n}² ${(Math.max(mg * n, 12) / n).toFixed(4)}`).join(', ');
+  check('4. the looks ask for the reference\'s fine stripes, and so does the top of the dial',
+    ok(mg) && ok(fp) && ok(top),
+    `Magnet Garden ${mg.toFixed(4)}, Ferro Paint ${fp.toFixed(4)} of the plate, Labyrinth 1 ${top.toFixed(4)}; the reference ${REF}; Magnet Garden drawn ${drawn}`);
 }
 
 // 5. The felt field.

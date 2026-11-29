@@ -93,7 +93,14 @@ const POUR = 0.25;
 // The phase settings the app runs each look on (LiquidVisualizer: Phase
 // Edge as set, else 0.35; the tension 0.45 of Ferrofluid Scale, else of
 // 0.4).
-const GARDEN = { ferroLabyrinth: 0.8, phaseSharp: 0.75, phaseTension: 0.3 * 0.45 };
+// The coil: Labyrinth 0.36, the 4.5% period this was written against (the
+// maze's one constant period then, MAZE_PERIOD, before 38d-1 read it from the
+// Bond number). Magnet Garden itself now holds the coil near its top (PLAN
+// 38d-4), where the maze stripes the whole pool with no magnet at all, and
+// that maze's fingers would be counted here as the magnet's: this asks what
+// the hand's magnet does to a pool. At the 7% period of 38d-1's first
+// Labyrinth 0.8 (#838) the hand drew stubs on the first circle only, 14/0/0/0.
+const GARDEN = { ferroLabyrinth: 0.36, phaseSharp: 0.75, phaseTension: 0.3 * 0.45 };
 const S = 420;
 const CIRCLES = [0.06, 0.09, 0.12, 0.15];
 

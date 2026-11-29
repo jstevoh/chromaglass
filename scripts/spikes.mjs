@@ -75,6 +75,13 @@ const check = (name, ok, detail = '') => {
 // Garden's, 0.3 × (0.5 + 0.3), as deriveStep holds it.
 const HAND = { magnetStrength: 0.9, magnetHeight: 0.15 * 0.9 };
 const FAR = { magnetStrength: 0.9, magnetHeight: 0.3 * 0.8 };
+// The coil under the pool: the 4.35 mT a look held when this was written
+// (Labyrinth 0.58 of a 7.5 mT coil), the same field in tesla on today's 20 mT
+// coil (COIL_TESLA). The looks now hold the coil near its top, where the maze
+// parts every pool into stripes on its own (PLAN 38d-4); under that, the
+// look's own maze would be counted here as the magnet's domes, and this asks
+// what the hand's magnet does to a pool, not what the coil does.
+const SPIKES_COIL = 0.58 * 0.0075 / 0.02;
 const STEPS = 240;
 const N = 384;
 // Off the middle in both axes (see 3), far enough that the patch a mirrored
@@ -89,7 +96,7 @@ try {
    * (or none), then read: mass, peak, and at each place asked about the
    * domes, the pieces, the outline and the lit points within `near`.
    */
-  const run = (over, pools, places) => page.evaluate(async ({ over, pools, places, STEPS, N }) => {
+  const run = (over, pools, places) => page.evaluate(async ({ over, pools, places, STEPS, N, SPIKES_COIL }) => {
     const pool = pools[0];
     await lab.create(N);
     const cols = [[0.02, 0.36, 2.0], [2.0, 0.4, 0.48], [0.02, 0.8, 1.05]];
@@ -97,7 +104,7 @@ try {
     lab.flush(); await lab.step(2);
     for (const q of pools) lab.addPhase(q.x, q.y, q.r, 0.9);
     const before = await lab.phase();
-    for (let k = 0; k < STEPS; k += 4) await lab.step(4, { ferroLabyrinth: 0.58, phaseSharp: 0.6, phaseDisplace: 1, ...over });
+    for (let k = 0; k < STEPS; k += 4) await lab.step(4, { ferroLabyrinth: SPIKES_COIL, phaseSharp: 0.6, phaseDisplace: 1, ...over });
     const f = await lab.phase(); const n = f.n, d = f.data;
     let mass = 0, mass0 = 0, peak = 0;
     for (let i = 0; i < n * n; i++) { mass += d[i]; mass0 += before.data[i]; peak = Math.max(peak, d[i]); }
@@ -255,7 +262,7 @@ try {
         return { ...a, points: pts.length, lit: onTops(a), off: offTops(a) };
       }),
     };
-  }, { over, pools, places, STEPS, N });
+  }, { over, pools, places, STEPS, N, SPIKES_COIL });
 
   const near = 0.12;
   // A pool the size Magnet Garden's pour gathers into, inside the spikes'

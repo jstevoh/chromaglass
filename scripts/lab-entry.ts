@@ -411,6 +411,35 @@ const api = {
   },
   async field(which: 'dye' | 'vel' | 'oilDye' | 'species') { return Array.from(await lab!.solver.readField(which)); },
   /**
+   * The dye's density channel on the solver's own grid, copied straight out of
+   * the texture: for a check that sums it. `field('dye')` goes through the
+   * readback's downsample to the 192² logical grid, which at 256² takes a 2×2
+   * of texels 0.67 apart per cell, so some texels count twice and some never;
+   * `npm run ferrodye` asked a conserving exchange to keep that sum and read a
+   * finer maze's dye moving off uncounted texels as 14 units lost, where the
+   * exchange itself (replayed on the CPU) loses nothing.
+   */
+  async dyeWhole() {
+    const s = lab!.solver as unknown as { device: GPUDevice; N: number; dye: { read: GPUTexture } };
+    const n = s.N, tex = s.dye.read, half = tex.format === 'rgba16float', bpt = half ? 8 : 16;
+    const row = Math.ceil((n * bpt) / 256) * 256;
+    const buf = s.device.createBuffer({ size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = s.device.createCommandEncoder({ label: 'lab dye whole' });
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [n, n]);
+    s.device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const bytes = new DataView(buf.getMappedRange().slice(0));
+    buf.unmap(); buf.destroy();
+    // IEEE half to float: sign, five exponent bits, ten of mantissa.
+    const h2f = (h: number) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
+    const out = new Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const at = y * row + x * bpt + 3 * (bpt / 4);
+      out[x + y * n] = half ? h2f(bytes.getUint16(at, true)) : bytes.getFloat32(at, true);
+    }
+    return { n, dye: out };
+  },
+  /**
    * The clear film (PLAN §20b), read back: its grid, and its thickness and
    * solvent cell by cell (n × n each), or null with no film on the plate.
    */

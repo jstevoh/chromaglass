@@ -190,13 +190,16 @@ try {
     about a thousand units of dye between cells out of some 36000, so a
     tolerance on the total could hide a pass that destroyed a tenth of what
     it moved (the check-skeptic's finding). A freshly laid plate, settled,
-    then twenty passes at the engine's own strengths.
+    then twenty passes at the engine's own strengths. Summed on the solver's
+    own grid (lab.dyeWhole), not the 192² readback: its downsample counts some
+    texels twice and some never, and a finer maze's dye moving between them
+    read as 1.04% lost where a CPU replay of the same pass lost nothing.
   */
   await lay(256);
   await play(40, { phaseDisplace: 0 });
-  const b4 = await read();
+  const b4 = await page.evaluate(() => lab.dyeWhole());
   await page.evaluate(async () => { await lab.displacePasses(20, lab.displace.push, lab.displace.inside); });
-  const a4 = await read();
+  const a4 = await page.evaluate(() => lab.dyeWhole());
   let moved = 0, before4 = 0, after4 = 0;
   for (let i = 0; i < a4.dye.length; i++) { moved += Math.abs(a4.dye[i] - b4.dye[i]); before4 += b4.dye[i]; after4 += a4.dye[i]; }
   check('and makes and loses no dye',

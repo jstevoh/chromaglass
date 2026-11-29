@@ -44,14 +44,14 @@
  * with the music, LiquidVisualizer's mazeKick, and the comment there says a
  * stronger field draws a finer maze, after Zakinyan); now the period follows
  * it (as the maze feels it, mazeFelt). COIL_TESLA is its field at Labyrinth
- * 1: 7.5 mT, where the period is 0.042 of the plate, the old constant's
- * maze, so the top of the dial is today's fine labyrinth and `npm run maze`
- * measures the same maze it did. Down the dial it widens: Ferro Paint's 0.65
- * (4.9 mT) is N 5.9, 0.15 of the plate; Magnet Garden's 0.58 (4.35 mT) N
- * 4.7, 0.27; under about 0.47 (3.5 mT) the layer is past the critical Bond
- * number and the pool stays a pool. Applied fields of a few millitesla are
- * what thin-cell labyrinth experiments use, and a real layer under this σ
- * stands into spikes near 4 mT (SPIKE_ONSET_REAL), the same neighbourhood.
+ * 1: 20 mT since PLAN 38d-4 (7.5 mT before, where the top gave 0.042 of the
+ * plate, four times the owner's reference). Now the onset is near 0.18, 0.3
+ * draws about 0.07 of the plate and the top about 0.017, the reference's thin
+ * branching maze; the looks sit at 0.95. Thin-layer labyrinth photographs run
+ * to about 20 mT (Dickstein et al. 1993), and a real layer under this σ stands
+ * into spikes near 4 mT (SPIKE_ONSET_REAL), the same neighbourhood. The older
+ * checks (`npm run maze`, `npm run fingers`, `npm run spikes`) hold the dial
+ * where the field gives the maze they were written against, as dial × 7.5/20.
  *
  * The shortcut kept, named: the solver's maze is still Ohta–Kawasaki, a
  * screened repulsion α/(k² + m²) set so its fastest-growing wavelength is
@@ -65,8 +65,17 @@ import { FERRO_MS_TESLA, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY, SPIKE_PITCH } 
 import { DISH_METRES, DISH_GAP_METRES } from '../../lib/turntable';
 
 const MU0 = 4e-7 * Math.PI;
-/** The coil's field at Labyrinth 1, in tesla. */
-export const COIL_TESLA = 0.0075;
+/**
+ * The coil's field at Labyrinth 1, in tesla. 20 mT, the field the labyrinth
+ * photographs of thin ferrofluid layers are taken under (the Hele-Shaw
+ * cells of Dickstein et al. 1993 run to about 20 mT), so the top is the fine,
+ * branched labyrinth those show. It was 7.5 mT, where the top of the dial
+ * gave 4.5% stripes, four times the owner's reference (photism-morphogen,
+ * 1.2% apart): the dial could not reach the thing it is for, and turning
+ * Labyrinth past 1 only clamps (fluid.ts). At 20 mT the onset moves to about
+ * 0.18 and 1 gives 1.7% (npm run bondmaze prints the table).
+ */
+export const COIL_TESLA = 0.02;
 /** The widest period, in plate widths: past it the plate holds under one stripe, a pool. */
 export const MAZE_WIDEST = 1;
 /** σ of the ferrofluid against the water, N/m: the spikes' capillary length, l_c = SPIKE_PITCH / 2π of the dish. */

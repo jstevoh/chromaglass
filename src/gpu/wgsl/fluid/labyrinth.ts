@@ -44,9 +44,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
-  let s = ps(p + vec2i(1, 0), n) + ps(p - vec2i(1, 0), n) + ps(p + vec2i(0, 1), n) + ps(p - vec2i(0, 1), n);
+  // The isotropic nine-point Laplacian (4 on the faces, 1 on the corners, over 6),
+  // here and in phaseMu, phaseCH and phaseCHVolume: the five-point one is a
+  // Laplacian only to second order, and its error goes as the fourth power of
+  // the angle's harmonics, so at a period near the twelve-cell floor it costs a
+  // stripe less to run along an axis or a diagonal than between. On 768² at a
+  // 12-cell period the five-point maze set every finger on the axes and the
+  // 45° lines, a printed circuit; the nine-point one branches at every angle
+  // (npm run maze, PLAN 38d-4). Its largest eigenvalue is 16/3 against 8, so
+  // the explicit limit below (1.9 / M dt) is further from biting than before.
+  let s = 4.0 * (ps(p + vec2i(1, 0), n) + ps(p - vec2i(1, 0), n) + ps(p + vec2i(0, 1), n) + ps(p - vec2i(0, 1), n))
+    + ps(p + vec2i(1, 1), n) + ps(p - vec2i(1, 1), n) + ps(p + vec2i(1, -1), n) + ps(p - vec2i(1, -1), n);
   let c = clamp(textureLoad(phase, p, 0).r, 0.0, 1.0);
-  let outVal = (s + c) / (4.0 + A.a.x);
+  let outVal = (s + 6.0 * c) / (20.0 + 6.0 * A.a.x);
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
 
@@ -63,7 +73,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     magnet's symmetry into rings. A.a = the magnet, A.b = (M dt, α, uniform
     share, time).
   */
-  phaseMu: `${HEAD}${MAGNET_WGSL}${NOISE_WGSL}
+  phaseMu: `${HEAD}const SEGREGATION: f32 = 8.0;
+${MAGNET_WGSL}${NOISE_WGSL}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var psi: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rg32float, write>;
@@ -73,7 +84,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let n = S.n;
   let c = cc(p, n);
-  let lap = cc(p + vec2i(1, 0), n) + cc(p - vec2i(1, 0), n) + cc(p + vec2i(0, 1), n) + cc(p - vec2i(0, 1), n) - 4.0 * c;
+  let lap = (4.0 * (cc(p + vec2i(1, 0), n) + cc(p - vec2i(1, 0), n) + cc(p + vec2i(0, 1), n) + cc(p - vec2i(0, 1), n))
+    + cc(p + vec2i(1, 1), n) + cc(p - vec2i(1, 1), n) + cc(p + vec2i(1, -1), n) + cc(p - vec2i(1, -1), n) - 20.0 * c) / 6.0;
   let uv = uvOf(id);
   let e = magnetsEnergy(uv, A.a);
   let sat = e / (e + 800.0);
@@ -108,8 +120,32 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     finger's tip and left the rest grey: the surface tension goes as √W,
     and pulled the fingers back in.
   */
+  /*
+    And under any maze field, a well deep enough that the two liquids stay two.
+    Cahn–Hilliard with the screened repulsion has a uniform grey state that is
+    stable until W > (2 + m²/k²) k² (the order–disorder line of Ohta–Kawasaki):
+    at the twelve-cell period k² is 0.27, so the plain W = 1 sits just past the
+    line, and what forms is a weak ripple of half-grey, which the plate draws
+    as a wash that fades (the owner: the reference's fingers are "much thinner
+    and more complex", 2026-11-13). A ferrofluid and the water round it do not
+    mix at all: their edge is a molecule thick, and the stripes are pure
+    ferrofluid between pure water. So the well is asked to stand SEGREGATION
+    times the repulsion's least cost, 2 √(α χ), which sets the edge at about a
+    sixth of the period, as sharp as the grid draws without stair-steps, and
+    held under the same explicit limit (3.9 at Phase Edge 0.75). It is asked of
+    the coil's uniform share (A.b.z), not of χ with the hand's saturation on
+    top: asked of the full χ, the floor deepened the well under the hand magnet,
+    and since the surface tension goes as √W it pulled the hand's fingers back
+    in, the failure the paragraph above describes (npm run fingers drew 11, 3,
+    1 and 0 fingers across its four rings, against 23, 16, 8 and 3 with the
+    floor on the coil alone, and main's 23, 19, 13 and 9). Halving SEGREGATION
+    instead let the fingers back but broke the fine maze into dots (768², Labyrinth
+    1: no forks at 4 against 49 at 8). With no field (α = 0) it asks nothing
+    and the drops are as they were.
+  */
   let close = spikesClose(A.a);
-  let wellNeed = mix(1.0, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
+  let segNeed = 2.0 * sqrt(max(A.b.y * A.b.z, 0.0)) * SEGREGATION;
+  let wellNeed = max(segNeed, mix(1.0, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close));
   let well = min(max(1.0, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
   let repel = A.b.y * chi * w;
@@ -177,7 +213,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
-  var lap = uu(p + vec2i(1, 0), n) + uu(p - vec2i(1, 0), n) + uu(p + vec2i(0, 1), n) + uu(p - vec2i(0, 1), n) - 4.0 * uu(p, n);
+  var lap = (4.0 * (uu(p + vec2i(1, 0), n) + uu(p - vec2i(1, 0), n) + uu(p + vec2i(0, 1), n) + uu(p - vec2i(0, 1), n))
+    + uu(p + vec2i(1, 1), n) + uu(p - vec2i(1, 1), n) + uu(p + vec2i(1, -1), n) + uu(p - vec2i(1, -1), n) - 20.0 * uu(p, n)) / 6.0;
   // Face by face only near a film, so everywhere else sums as it always did.
   let st = max(max(textureLoad(stand, clampP(p + vec2i(1, 0), n), 0).r, textureLoad(stand, clampP(p - vec2i(1, 0), n), 0).r),
                max(max(textureLoad(stand, clampP(p + vec2i(0, 1), n), 0).r, textureLoad(stand, clampP(p - vec2i(0, 1), n), 0).r), textureLoad(stand, p, 0).r));
@@ -238,7 +275,21 @@ fn hh(p: vec2i, n: f32) -> f32 { return max(textureLoad(sq, clampP(p, n), 0).r, 
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
 // A face's mobility, 0..1 of A.b.x: 4c(1 - c) at the two cells' mean share, 1 at
 // an edge and nothing between two cells of one liquid (the comment above).
-fn mob(cp: f32, cq: f32) -> f32 { let m = 0.5 * (cp + cq); return 4.0 * m * (1.0 - m); }
+//
+// Except under a maze field (α > 0), where it is 1 everywhere, as on the deep
+// plate (phaseCH). The field acts on the whole body of a pool, not its edge:
+// the dipole repulsion is a pressure through the ferrofluid, and between the
+// plates the ferrofluid moves down its gradient as a layer (Darcy, with the
+// water it displaces moving the other way), interior and all. The edge-only
+// mobility let only the one or two cells at each edge move, and an edge that
+// sharp (the well above) sits on the grid: on the thin plate every finger
+// broke into short pieces along the axes with white cracks between, at any
+// stencil; with the layer's mobility the same plate fingers out of each pool
+// in branched, curving lines (768², Labyrinth 1: 86 branch points against
+// 52, PLAN 38d-4). Sensing the edge band isotropically (4c(1 - c) of the
+// share blurred over the nine-point stencil) did not help: it is the
+// interior's motion the maze needs. With no field nothing changes.
+fn mob(cp: f32, cq: f32, bulk: f32) -> f32 { let m = 0.5 * (cp + cq); return mix(4.0 * m * (1.0 - m), 1.0, bulk); }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -246,10 +297,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let hp = hh(p, n);
   let up = uu(p, n);
   let cp = cc(p, n);
+  let bulk = step(1e-6, A.b.y);
   var flow = 0.0;
-  for (var k = 0; k < 4; k++) {
-    let q = p + select(vec2i(0, 1 - 2 * (k & 1)), vec2i(1 - 2 * (k & 1), 0), k < 2);
-    flow += aside(p, q, n) * mob(cp, cc(q, n)) * (uu(q, n) - up) * min(hp, hh(q, n));
+  for (var k = 0; k < 8; k++) {
+    let ax = select(vec2i(1 - 2 * (k & 1), 1 - 2 * ((k >> 1) & 1)), select(vec2i(0, 1 - 2 * (k & 1)), vec2i(1 - 2 * (k & 1), 0), k < 2), k < 4);
+    let q = p + ax;
+    let wt = select(1.0 / 6.0, 4.0 / 6.0, k < 4);
+    flow += wt * aside(p, q, n) * mob(cp, cc(q, n), bulk) * (uu(q, n) - up) * min(hp, hh(q, n));
   }
   let outVal = textureLoad(src, p, 0).r + A.b.x * flow / hp;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));

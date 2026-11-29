@@ -1656,7 +1656,7 @@ export const PRESETS: Preset[] = [
     name: 'Magnet Garden',
     description: 'Black ferrofluid on a bright golden pool over a field coil, with a magnet under the glass: it fingers into a labyrinth that sharpens on the beat.',
     settings: {
-      ferroLabyrinth: 0.58,
+      ferroLabyrinth: 0.95,
       globalSpeed: 0.0105,
       surge: 0.35,
       layerCount: 1,
@@ -1938,7 +1938,7 @@ export const PRESETS: Preset[] = [
     name: 'Ferro Paint',
     description: 'Ferrofluid worked through yellow, coral and pink dye under a wandering magnet: black channels and beads between bright cells of colour, wet and glossy, as in Colored I and II.',
     settings: {
-      ferroLabyrinth: 0.65,
+      ferroLabyrinth: 0.95,
       globalSpeed: 0.0105,
       surge: 0.5,
       layerCount: 1,
@@ -1984,7 +1984,7 @@ export const PRESETS: Preset[] = [
       phaseDisplace: 1,
       // Poured over the whole plate (PRESET_PHASE_POUR, npm run ferropour),
       // the maze fills it at the coil's own period (Labyrinth, by the Bond
-      // number, PLAN 38d-1): Colored I and II's wide cells.
+      // number, PLAN 38d-4): photism-morphogen's thin maze.
       mazeDetail: 0,
       beatSqueeze: 0.0,
       lampHotspot: 0.3,

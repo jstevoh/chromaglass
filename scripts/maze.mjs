@@ -93,6 +93,10 @@ try {
   });
   // The eighteen drops of `npm run physics`'s maze, at golden-angle places,
   // so every run starts from the same plate; read at each checkpoint.
+  // Labyrinth 0.375: the 7.5 mT this was written at (Labyrinth 1 of the old
+  // coil), a 4.2% period. Today's coil tops out at 20 mT (COIL_TESLA, PLAN
+  // 38d-4), where Labyrinth 1 is already at the twelve-cell floor on 512² and
+  // Detail would have nothing left to divide: this asks what Detail does.
   const grow = async (n, detail, checkpoints) => {
     await page.evaluate((n) => lab.create(n), n);
     await page.evaluate(() => { for (let k = 0; k < 18; k++) { const a = k * 2.399963229728653, rad = 0.16 + 0.3 * ((k * 0.6180339887) % 1);
@@ -100,7 +104,7 @@ try {
     const out = { poured: await read() };
     let done = 0;
     for (const s of checkpoints) {
-      await page.evaluate(([k, detail]) => lab.step(k, { magnetStrength: 0, ferroLabyrinth: 1, phaseSharp: 0.75, mazeDetail: detail }), [s - done, detail]);
+      await page.evaluate(([k, detail]) => lab.step(k, { magnetStrength: 0, ferroLabyrinth: 0.375, phaseSharp: 0.75, mazeDetail: detail }), [s - done, detail]);
       done = s;
       out[s] = await read();
     }

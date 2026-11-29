@@ -117,9 +117,32 @@ written first. Line numbers are as read on main at d07ac31.
   against N_B at three gaps and three fields, within 15% of the law; stripes, not dots, at
   the fill where the theory says stripes.
   - ~~**38d-1. The period from the Bond number, for the coil**~~ — **Shipped** (`npm run
-    bondmaze`; story in `docs/plan-shipped.md`). Labyrinth is the coil's field (7.5 mT at 1)
-    and the maze's period is λ/h = 1.906·e^{4π/N} − 0.5 from the stripe energy, read from the
-    field's mean square over 4 s; Ferro Paint and Magnet Garden moved to the photos' widths.
+    bondmaze`; story in `docs/plan-shipped.md`). Labyrinth is the coil's field (20 mT at 1
+    since 38d-4) and the maze's period is λ/h = 1.906·e^{4π/N} − 0.5 from the stripe energy,
+    read from the field's mean square over 4 s.
+  - ~~**38d-4. The reference's thin, branching maze**~~ — **Shipped** (`npm run bondmaze`,
+    `npm run fingers`; story in `docs/plan-shipped.md`). The owner on 38d-1's wide looks:
+    the reference's fingers are "much thinner and more complex". The coil reaches 20 mT, a
+    well floor keeps the stripes pure ferrofluid at fine periods, isotropic nine-point
+    stencils and a constant mobility under a field let the fingers branch off the grid's
+    axes, and both looks sit at Labyrinth 0.95 (period 1.8%, the reference 1.2%).
+  - **38d-5. The looks' magnets against the 20 mT coil** (S). 38d-1 eased Magnet Garden's
+    and Ferro Paint's magnets to about a 7.5 mT coil (0.35 and 0.25) and their comment in
+    `presets.ts` still says 5 mT; with the coil at 19 mT they are a third of it, so the hand
+    barely shows over the maze. Raise them until the magnet's own finer patch shows in a
+    filmed take without gathering the maze into a blob (38d-3's warning), and fix the comment.
+  - **38d-6. A check of the maze's form against the reference** (S). `npm run bondmaze`
+    asks the period of the law; nothing asks what the owner judged: stripe width and
+    branch points plus endpoints per area against photism-morphogen (about 0.7% edges,
+    1.2% apart). The lab can measure both on a skeleton (the probe used for 38d-4:
+    width, forks, ends); make it a check at 512² with bars from the reference.
+  - **38d-7. The segregation floor as the liquids' real immiscibility** (S-M). 38d-4's
+    floor deepens the double well with the coil's push (SEGREGATION times 2√(αχ)) so the
+    stripes stay pure at fine periods; a real ferrofluid and water never mix whatever the
+    field, so the well is a material constant. A deep fixed well needs the edge resolved
+    finer than the grid draws it at the coil's top; replace the field-scaled floor with a
+    fixed well once the solve runs implicitly (the explicit limit, 1.9 over M dt, is what
+    caps it now).
   - **38d-2. One period at each point, from the field there** (M). 38d-1 reads one period
     for the plate from the coil; the hand's magnet and a phone's fingers still draw finer
     only through their stronger push, and the gap's dome (38r-5) does not reach it. The
