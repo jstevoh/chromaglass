@@ -318,9 +318,12 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   once per refresh of that screen; `desktop/metalWall.js` feeds it from a page the app
   renders offscreen. *Measure:* `npm run desktop`'s Metal wall line (a page with a known
   picture, the share asked for kept, the picture upright and in its colours, at the
-  wall's rate). On the owner's Mac a 1280x720 page left as 1920x1080 at 60 presents a
-  second, none repeated and none dropped, in 2.4 ms of GPU a frame, 59 ms from the
-  page's paint to its refresh (13.8d is where that comes down). **What it does not do is carry the projector**, and why is the finding of this
+  wall's rate). On the owner's Mac a 1280x720 page left as 1920x1080 through MetalFX in
+  1.1 to 2.4 ms of GPU a frame, every present through the scaler and none refused: 60
+  presents a second in the one run where the show beside it had not yet started drawing,
+  26 to 34 in three runs where it had (the page is given what the show leaves of the
+  GPU), and 59 ms from the page's paint to its refresh in all four (13.8d is where that
+  comes down). **What it does not do is carry the projector**, and why is the finding of this
   step: the projector's page must be the window the show opens (it draws from its
   opener's canvas), and Electron gives such a window, made offscreen, a view with no
   size and the opener's settings, so it never paints (read in Electron's source at
@@ -340,8 +343,8 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   240 frames, all 240 as textures. To build it: the app's start (the wall's window first,
   only when the wall is wanted), the projector's name (the show numbers its windows,
   `chromaglass-cast-N`), which display is chosen (a named open carries no features to the
-  main process) and how the projector closes. Whether to build it in a shell that is
-  being replaced is the owner's call; the native shell (13.8f) is the other way round.
+  main process) and how the projector closes. **Not to be built** (the owner, 2026-11-28,
+  with this result in hand: the native app only, 13.8f).
   `metalbench` (the show's frame time and the wall's repeats and drops, the browser's
   window against Metal at two thirds and at a half) was written with 13.8a's first cut
   and is set aside until there is a projector to time.

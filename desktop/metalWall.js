@@ -44,7 +44,8 @@
  * the show opened *from* it, so the two share a process; the show's
  * `window.open` by name then lands in the wall's window, gives it an opener,
  * and its paints carried 240 textures in 4 s while it mirrored the show's
- * canvas. It is not built here: it changes how the app starts.
+ * canvas. It is not built: it changes how the app starts, and the owner chose
+ * the native Mac app as the projector's road to Metal (PLAN 13.8f).
  *
  * Releasing textures. Chromium reuses a surface as soon as `texture.release()`
  * is called, and the GPU reads it a moment after `present` returns. So each
