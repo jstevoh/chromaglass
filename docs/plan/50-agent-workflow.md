@@ -60,29 +60,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     state as the effect saw it when it ran; a failure set later does not rerun the effect
     (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
     was; read it from a box when the debug report's answers go by message (50c-2b).
-  - **50c-6c. Found along the way: `start.ts` is 45 KB (shipped with 50c-7).** Most of it
-    was the renderer's draw (`gpuRenderer.drawFrame`), which runs every frame. 46,574 ->
-    28,702 bytes.
-  - **50c-7. The frame by stage; the first, the renderer's draw (shipped).** The draw went
-    first because it was already out of React: `gpuRenderer.drawFrame` moved from
-    `start.ts` to `src/engine/frame/draw.ts` verbatim (315 of 315 body lines, four spaces
-    left), as `makeDraw(canvas, s, plate, gpu, refs)`, called once in `startDevice` where
-    the arrow was written. It builds and drops the camera, chain and projector on `gpu`
-    itself. The component is untouched. `beadmask` and `mixer` read it through
-    `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
-    `draw.ts`.
-  - **50c-7b. The step loop (shipped).** The `for (let simStep …)` loop in `renderFrame`
-    (1,045 lines: the ink title, the room's and film's stirs, a look's handover, the tools
-    in the hand, the remote and extra hands, the music's hands, Evolve's floods, the rock
-    and cover, beads, bubbles, Keep Full, then each layer's `step`) moved verbatim, four
-    spaces left, to `src/engine/frame/step.ts` as `makeStep(refs)`, made once per effect
-    run beside the governor and called where the loop was with the frame's fifteen values
-    as arguments (no per-frame object). It wrote none of `renderFrame`'s `let`s and has no
-    jump out of it. 90 refs and helpers come in `refs`; a look's handover and the sound are
-    typed by the part used. 42 imports left the component, 303,020 -> 238,324 bytes. The
-    sixteen text checks that read the loop in the component read `frameLoopSource()` now,
-    and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
-    slice closes at ten spaces, not fourteen, the one pattern the indent changed.
   - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
     100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
     floods, the layers' step), each a pure move, before 46e-7 grows it.
@@ -238,3 +215,20 @@ more gates: a check that can no longer fail is worse than none, because it reads
   that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
   printing no names, emails or account figures. Open: **50m-1** weekly run beside the
   mutation report writing `scorecard.md` if still wanted.
+- **50p** *No PR rots* (rule, the foreman and a weekly task, Claude; open). The owner does
+  not want finished work left unused. A sweep of every unmerged PR on 2026-11-29 found 34
+  open, 19 of them worth landing, some three weeks old. Why they stood: the foreman (on the
+  owner's Mac, `~/cg-scratch/foreman`) stopped on a PR idle 3 days, red and opened over 7
+  days ago, failed twice, or blocked by a receipt mismatch (50k), and only listed it;
+  Antigravity's credits ran out on 2026-11-28 with its PRs part-way; Claude threads end at
+  their context budget, or on a bar card, with the PR still a draft; and every merge
+  re-conflicts the others on `PLAN.md`. In place the same day: the foreman labels each such
+  PR, and any other PR idle 5 days, `owed-claude`, and lists it in
+  `~/cg-scratch/foreman/OWED.md`; a weekly salvage task sorts every labelled PR the way
+  `docs/handoff.md` ("When a PR stops moving") says: land it, close it citing what replaced
+  it, or write its plan item naming the branch and then close it. The sweep itself was
+  sorted that way, and the PRs too big to land now became plan items (13.2-1, 19ak-24c,
+  19ak-3 (b), 36a-2, 33i). **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
+  `PLAN.md` make every other open PR conflict there on the next merge; how to take those
+  edits out of the one shared file is not yet chosen, and whatever is chosen is measured
+  as the conflicts one merge leaves on the open PRs, before and after.

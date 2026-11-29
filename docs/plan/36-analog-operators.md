@@ -48,6 +48,14 @@ button, making it look good. Every item here is held to those.
   from a brief written with the check.
   - **36a-1.** ~~Measure's `lab` part is at its time limit~~ *shipped* by 19k-6 (#517), which
     split it into `lab` and `lab2` the same hour. The lit-stage controls stay in `browser`.
+  - **36a-2. The build, open: moiré before it ships** (from PR #854, closed 2026-11-29 in
+    the sweep of unmerged PRs; start from branch `antigravity/36a-lit-stage`). The grade is
+    built on that branch in modules of its own (`src/gpu/wgsl/litStage.ts`, `plateBlur.ts`)
+    and passes `npm run litstage` 15 of 15 on the 34 looks without moiré, but 12 of 15 on
+    all 41: the seven moiré looks (`MOIRE_INK`, `MOIRE_FILM²`) miss the bars. So the grade
+    has to handle moiré before it ships, and the bars stay as the check wrote them, with no
+    looser bar for the moiré looks. `src/gpu/wgsl/plate.ts` is over 100 KB on main and
+    must not grow (`npm run sizes`): the new code stays in its own modules.
 - **36b. Span the wall** (*proposed*, L, the Mac app). *The pain:* "The light show, as
   originally performed had no effect on large audiences" (Joshua White); "there wasn't any
   money to rent the extra projectors I knew I'd need to make a difference in that big

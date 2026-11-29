@@ -154,6 +154,24 @@ window and milk a bright middle.
   SwiftShader's. `edgeK` (the thinner boundary line at the closeup) has no measuring
   line, so it stands unmeasured; a `look` render at zoom 4 and 6 is still optional.
 
+## 33i. The camera dials that draw with Lens off (M) — **parked by the owner's choice** (2026-11-29: keep the dials greyed with Lens off, as QA-33b-1 ships)
+Two pull requests built this and were closed 2026-11-29 in the sweep of unmerged PRs, kept
+here so the work is not lost: #435 (start from branch `claude/project-thread-vgu15b`), the
+fuller take, and #592 (branch `claude/project-thread-w6gtfn`), whose one extra commit
+f5eaffb5 adds `npm run lens` lines. What they do: with Lens at 0, Refraction, Aperture,
+Bloom and Chromatic Aberration really draw, each from the optics it names, in
+`src/gpu/wgsl/camera.ts`: thin-prism refraction, a thin lens's blur circle, a power-law
+glow and Abbe dispersion. Saved looks with Lens up are rescaled so they look as they did
+before. `npm run lens` measures each dial: a 0.0 change on the old pass, and 11.7, 8.1,
+21.9 and 4.8 levels with it.
+
+The owner chose the other way for now: QA-33b-1 greys those dials on the desk, in settings
+and on the phone while Lens is off, so a dial that moves nothing is not offered. Carrying
+#435 back would mean undoing QA-33b-1's greying for those four dials, a new preset version
+for the rescale (main's is 4), moving its visualizer parts into `src/engine/*` (where 50c
+has taken the frame since the branch was cut), and fitting main's newer lens work (51b's
+per-projector focus, 52-4's surface per layer). Not started again until the owner asks.
+
 ## 33q. Fewer beads, and the oil in the dye's place (asked 2026-11-26)
 The owner: "too many bubbles in looks", and "the bubbles still aren't very good". The crowd
 was the oil beads, not the air: a look's air field holds 0 to 8 bubbles (a probe of 33

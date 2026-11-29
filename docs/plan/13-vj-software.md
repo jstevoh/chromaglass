@@ -54,12 +54,29 @@ picks it up in its next build. `detectTier()` already reads Electron as the
 2. **Syphon out** (one PR): a native add-on that publishes the plate as a Syphon
    server from Electron's offscreen shared texture, with no readback. Then *(owner)*:
    the plate as a layer in Resolume or VDMX on the owner's Mac, with the delay measured
-   against the plate's own frame. *Not started.* **Check written** (2026-11-01,
+   against the plate's own frame. *Built once on that road and closed unmerged (#723,
+   2026-11-29): the road does not work, see 13.2-1.* **Check written** (2026-11-01,
    `scripts/desktop-syphon.mjs`, run by desktop.yml with `DESKTOP_OWED: syphon`):
    the add-on loads, a Show-menu checkbox `syphon-out` (off at start) serves "ChromaGlass"
    with at least 30 frames a second published and each released, through
    `globalThis.__chromaglassSyphon` in the main process; skipped off a Mac. The build
    takes `syphon` out of `DESKTOP_OWED`.
+   - **13.2-1. The re-road: Syphon out on NDI's road** (open; from PR #723, closed
+     2026-11-29 in the sweep of unmerged PRs, start from branch `antigravity/13-2-syphon`).
+     #723 built the step above and found its road shut: an offscreen window paints only 4
+     to 13 frames a second beside the show, and never at all when it is opened from the
+     show in Electron 44, so the offscreen-shared-texture design is dropped rather than
+     mended. The road that works is the one 13.3 took for NDI: the page copies the plate
+     in its frame task, reads it back with a VideoFrame's `copyTo`, and posts it on a port
+     straight to a helper process, and there #723's native add-on publishes each frame as
+     a Syphon Metal server named "ChromaGlass". The add-on is finished work on that branch
+     and is carried, not rewritten: `desktop/native/syphon/syphon_addon.mm`, its `index.js`
+     and `build.mjs`, and the vendored Syphon.framework sources. What changes is only where
+     its frames come from; `scripts/desktop-syphon.mjs`'s contract stays as it is (the
+     add-on loads, `syphon-out` off at start, at least 30 frames a second published and
+     each released, through `globalThis.__chromaglassSyphon`), with no bar loosened to fit
+     the readback. If 13-native-8 (Syphon from the native Metal surface) comes first, the
+     same add-on is reused there, fed from the native app's own texture with no readback.
 3. **NDI out, then Spout on Windows** (one PR each). ~~**13.3 NDI out**~~ **Shipped**
    (2026-11-29, the owner: "lets get the NDI output built and put into Pro"): Show →
    NDI® Out (Pro) in the Mac app and an NDI out row on the phone remote send the plate as
@@ -305,7 +322,7 @@ phone. In this order, one PR each:
   message shape.
 - **13-native-7**: projectors on each display's clock (`CAMetalDisplayLink`), EDR and P3 out.
 - **13-native-8**: Syphon and NDI published from the surface, replacing the frame copies
-  in the two Electron PRs (13.2, 13.3).
+  in the two Electron PRs (13.2, 13.3). Syphon's half reuses #723's add-on (13.2-1).
 - **Gate B**: `npm run sameapp` passes between the native plate and the website's.
 
 Found on the way:
@@ -547,26 +564,6 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   opens, because a window cannot change how it renders once it exists. Reopen the
   projector window from the app's side when the tick changes, with the wall held black
   for the swap.
-- ~~**13.8i The Metal wall line went red and green on GitHub's Mac.**~~ **Shipped** 2026-11-28. *(S, a check.)* Found
-  2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
-  second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
-  one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
-  show drawing in the window beside it. Taking the show away (the app on `?tvlink`, its one
-  page with no engine; `?cast` runs a plate of its own when nothing opened it) showed the
-  cause: the wall's page then painted 85 frames in three seconds and the wall presented
-  none, because the wall presents once per refresh of its screen and GitHub's Mac has no
-  screen, only a virtual display that is refreshed when something on it changes. The show
-  had been the thing that changed, two to four times a second. The bar is not lowered and
-  the library gets no fallback timer for a machine nobody projects from: the line keeps the
-  show away (on a real Mac the show's share of the GPU is what moved the number: 60 a
-  second alone, 26 to 34 beside it, bar 25) and changes a small patch of the app's window
-  every frame, counted and printed, so the virtual display refreshes as a real one does.
-  `scripts/desktop-metal.mjs` also joins the paths that start the Mac app's job on a pull
-  request, which it was missing from. *Measured* on GitHub's Mac, the line's own print:
-  before, `0 presents in 3.00 s (each stretch read: 0.0` ten times `) of 85 frames … 85
-  replaced unseen`; after, `120 presents in 3.01 s (39.9/s; each stretch read: 39.9) of 174
-  frames, 120 of them through MetalFX … 172 refreshes of its screen … its patch changing
-  58.5 times a second`, 29 of 29 lines passed.
 - **13.8i-2 A wall whose screen stops refreshing says nothing.** *(S.)* Found with 13.8i: the
   wall presents only on its display link, so on a screen that is not being refreshed (a
   virtual display with nothing moving; perhaps a display asleep, unplugged or mirrored

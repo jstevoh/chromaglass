@@ -129,3 +129,23 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
   Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
   to judge (docs/judging.md).
+- ~~**13.8i The Metal wall line went red and green on GitHub's Mac.**~~ **Shipped** 2026-11-28. *(S, a check.)* Found
+  2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
+  second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
+  one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
+  show drawing in the window beside it. Taking the show away (the app on `?tvlink`, its one
+  page with no engine; `?cast` runs a plate of its own when nothing opened it) showed the
+  cause: the wall's page then painted 85 frames in three seconds and the wall presented
+  none, because the wall presents once per refresh of its screen and GitHub's Mac has no
+  screen, only a virtual display that is refreshed when something on it changes. The show
+  had been the thing that changed, two to four times a second. The bar is not lowered and
+  the library gets no fallback timer for a machine nobody projects from: the line keeps the
+  show away (on a real Mac the show's share of the GPU is what moved the number: 60 a
+  second alone, 26 to 34 beside it, bar 25) and changes a small patch of the app's window
+  every frame, counted and printed, so the virtual display refreshes as a real one does.
+  `scripts/desktop-metal.mjs` also joins the paths that start the Mac app's job on a pull
+  request, which it was missing from. *Measured* on GitHub's Mac, the line's own print:
+  before, `0 presents in 3.00 s (each stretch read: 0.0` ten times `) of 85 frames … 85
+  replaced unseen`; after, `120 presents in 3.01 s (39.9/s; each stretch read: 39.9) of 174
+  frames, 120 of them through MetalFX … 172 refreshes of its screen … its patch changing
+  58.5 times a second`, 29 of 29 lines passed.
