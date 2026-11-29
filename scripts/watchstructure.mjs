@@ -725,8 +725,16 @@ function probe(ff, file) {
   return { W: m ? +m[1] : null, H: m ? +m[2] : null, dur: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null };
 }
 
-function grab(ff, file, vf, args = []) {
-  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', ...args, '-i', file, '-vf', vf, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 30 });
+// `args` go before the input (a seek), `out` after it (how many frames). A
+// still is asked for with `-frames:v 1`: without it ffmpeg seeks to the still
+// and then decodes every frame from there to the end of the clip into the
+// pipe. On a 60 s Metal take at 1280 wide that is about 3 MB a frame, past
+// spawnSync's 1 GB buffer for any still in the first 40 s, so the early stills
+// came back as nothing and a read with --from 2 found "no still at a size the
+// read needs" (47q-10, found filming Foam Light with a band, 2026-11-28). The
+// same fix is in reelreader's copy, which this one is retired for (47p-7).
+function grab(ff, file, vf, args = [], out = []) {
+  const r = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', ...args, '-i', file, '-vf', vf, ...out, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 30 });
   return r.status === 0 ? r.stdout : null;
 }
 
@@ -746,7 +754,7 @@ export function readFile(file, { ff = process.env.FFMPEG || 'ffmpeg', crop = nul
   const end = Math.min(pr.dur ?? 0, to ?? Infinity);
   const times = isImage ? [null] : Array.from({ length: stills }, (_, i) => from + ((i + 0.5) / stills) * (end - from));
   for (const t of times) {
-    const buf = grab(ff, file, `${cf}scale=${sw}:${sh}:flags=area`, t == null ? [] : ['-ss', String(t)]);
+    const buf = grab(ff, file, `${cf}scale=${sw}:${sh}:flags=area`, t == null ? [] : ['-ss', String(t)], ['-frames:v', '1']);
     if (buf && buf.length >= sw * sh * 3) frames.push({ px: buf.subarray(0, sw * sh * 3), W: sw, H: sh });
   }
   let lum = null, cut = null;

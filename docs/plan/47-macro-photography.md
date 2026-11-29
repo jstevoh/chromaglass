@@ -201,18 +201,47 @@ stays open:
   `dropCam` takes over. The owner's third film is the rig itself: a small lit dish under a
   macro lens, which is the closeup. *Measure:* the same lines as `npm run darkfield` at
   Macro Zoom 3.
-- **47b-6. A Foam Light look.** Clear soap water and air cells, laid packed like Foam Cells,
-  under Dark Field 1 and Ring Colour 0.7 (pink 330, blue 205), so the macro films' picture is
-  one tap. Needs its own lay (Foam Cells' cells are dyed oil) and the looks' checks.
-- **47b-7. Thick, glassy Plateau borders.** The films' borders are wet channels about a tenth
-  of a cell wide, curved across their whole width, so the whole border is a lens; ours are films
-  four grid cells thick with tanh edges, so they glow as two thin lines. Builds on 47z-8 and
-  28k-2 (a), a film carried as its own field, which also gives 20 to 30 cells across the frame
-  where Foam Cells has 7 to 9. *Measure:* the lit width of a border under Dark Field at least
-  a third of its bright-field width, and the cells per frame.
+- **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
+  gap sets, so a four-cell film reads as about 6.5 cells of water in the column, and the
+  volume the solver holds is not moved. Needs the film carried as its own thin field (28k-2
+  (a)); then each border's half-round radius is set by the water it holds (r² (4 − π) = w H,
+  capped at H/2). *Measure:* the water the plate draws within 2% of the water the solver holds.
+- ~~**47b-11. A defocused second foam behind.**~~ *Shipped 2026-11-28* (`npm run backfoam`): the
+  back plate as the next layer of liquid down under the same lamp (lib/backDepth.ts). Under the
+  ring each layer's bent light reaches the wall by its own path, so the back's (backRingLight,
+  wgsl/plateDarkField.ts, its own derive pass) is added to the front's as B's share and the focus
+  pass blurs it by the projector lens's own law at its depth (Back Depth, 0 to the rack's 75 mm;
+  backBoxPx). Focus A racked Down by the depth brings the back sharp and the front soft. Foam
+  Light: two plates, Back Depth 0.6 (45 mm), and it lays its own back plate (LAYS_BACK, each plate
+  on its own dice). Two projectors were the first idea and not used: their focus knobs and
+  crossfade are the operator's (RIG_KEYS), so a look cannot set them, and two lamps halve the
+  front's light. The measure as written (reelreader focus layers 2) does not separate the layers:
+  the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
+  wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
+  measures the law against the two shortcuts instead.
+- **47b-11b. The front's borders bend the back's light.** Named shortcut in 47b-11: where a front
+  border lies over a back one the back's light is bent again by the front's slope and mostly
+  lost; the sum keeps it (those pixels are the front border's own, the brightest). Needs the
+  back's light multiplied by the front's bright-field keep before the blur, which the focus
+  pass's split cannot do: a pass that blurs B's light first. *Measure:* the wall over front
+  borders within 5% of the sum less the lost share.
+- **47b-11c. The back's depth under the bulb.** Bright field stacks the two plates as filters,
+  which multiply, so the back's defocus has to be worked before the front's filter: the depth is
+  drawn only under the ring. Needs the back's filter blurred in its own pass and multiplied in.
+- **47b-11d. Two projectors under the ring.** With Two Projectors, B's plate is lamp-washed under
+  Dark Field (wallB is the lamp through its dye, no ring): it needs its own fieldLight from its
+  derive pass, as the stacked back now has.
+- **47b-11e. The deeper layer smaller on the wall.** A dish Δz lower is Δz further from the lens,
+  so it is drawn u/(u+Δz) the size (0.89 at 45 mm); the back plate is drawn at the front's size.
+  Needs a layer zoom under 1 (layerZoom1 only zooms in).
 - **47b-8. Satellite bubbles.** 20 to 40 specks a frame in the foam film, 0.5 to 2% of the
   width, most on the borders and at the corners; under Dark Field each a small ring. Needs air
-  specks smaller than the list's discs (47z-4's lenses, 28k-3's specks).
+  specks smaller than the list's discs (47z-4's lenses, 28k-3's specks). Tried 2026-11-28
+  (47b-6's thread) and failed: 150 oil drops 2.4 to 5.6 cells across laid in Foam Light's films
+  were gone in three seconds at 384² (the double well dissolves a drop under its critical
+  size and the films' hold does not keep them). The reelreader read of the owner's film: 396
+  satellites a frame; ours 0. Needs a carried population of its own (the particles' advect,
+  drawn as Meniscus lenses), not oil.
 - **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
   bubble's wall turns the light back into the water, so a thin black line stays at the
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
@@ -591,21 +620,6 @@ The physics, in the order to build (each its own thread and PR):
     cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
     `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
     Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
-  - ~~**47z-1a. Lava Lamp and the other lays.**~~ (**done** 2026-11-28) `lava-lamp` (`layLavaLamp`)
-    and `foam-cells` (`layFoamCells` oil bodies `k > 0`) now lay each oil body's dye via
-    `addOilDensity`, leaving `foam-cells` water borders (`k === 0`) on `addDensity`; `npm run
-    lavawax` `3/3`, `npm run foam` water dye per cell `0.563` borders / `0.001` middles, `npm run oillaid -- --node` `11/11`.
-  - ~~**47z-1b. The averaging's path and the cells between.**~~ (**done** 2026-11-28) Merged
-    `airDiscs` + `airRims` into interleaved `airGeo` at `@binding(20)` (`src/gpu/air.ts`,
-    `src/gpu/wgsl/bubbleShape.ts`; `npm run bubbleround` `4/4`), freeing slot 21 for
-    `oilDyeBuf`; `packOil` (`src/gpu/wgsl/pack.ts`) packs each cell's `oilDye` and `oilFrac`,
-    and `decodeFluidBodies` (`OIL_DECODE_WGSL` in `src/gpu/wgsl/plateInterface.ts`) splits
-    whole dye per pixel at each pixel's own `gapScale` and mixes `dyeThrough` via `mixLight`:
-    `npm run dropcolour` off-line error halved (`0.102 → 0.055`, `4/4`).
-  - ~~**47z-1c. A rebuilt solver forgets whose colour is whose.**~~ (**done** 2026-11-28)
-    `handOver`/`takeOver` carry `oilDye` across grid moves via `carryArea` (`src/gpu/fluid/inputs.ts`;
-    `384² → 256² → 384²` `oilSum` `17798 → 17798`), and `keepSeed`/`restoreSeed` preserve
-    `seedOil` across `dropGpu(true)` (`36864 → 36864`).
   - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
     drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
     at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
@@ -630,7 +644,18 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
-  - **47z-2b. Sheared small drops hold at about twice the law's ε** (R 12: 2.1, R 16: 1.7 at
+  - ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+    2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+    47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+    on the thin gap), so oil and water were set to one speed and the oil went at the one
+    step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+    and each step the top-up took back the capillary flow that ran against the push. Laid
+    as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+    app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+    drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+    too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+    decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+    asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
     γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
     over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
     the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
@@ -639,6 +664,18 @@ The physics, in the order to build (each its own thread and PR):
     ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
     edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
     off the flow beside the drops rather than at them.
+  - **47z-2d. The pull's static stiffness under a shear** (found doing 47z-2b). With the push a
+    body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+    apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+    0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+    one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+    its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+    same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+    0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+    implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+    exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+    38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+    across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -800,7 +837,6 @@ versions". Our takes beside them were "sad illustrated versions".
   an uncompressed still from the plate before trusting the app side of the fringe.
 - **47q-9** a lens-character fringe on the plate (lateral chromatic aberration), which the
   owner's films show at about 1.1 px outward.
-
 ## Order
 
 47a-1 first (the cheapest fix for the photograph's serrated, soft closeup), then 47b (one

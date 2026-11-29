@@ -2035,6 +2035,34 @@
       ]
     },
     {
+      "name": "Foam Light and the Meniscus",
+      "shard": "lab9",
+      "run": "npm run foamlight",
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-6, 47b-7, 47z-9 (gpu/wgsl/fluid/meniscus.ts, presetsFoam.ts), after the owner's",
+        "macro foam films: the wall's half-round law; Foam Cells and Foam Light lay no pour, pulse,",
+        "press or bloom on the music; Meniscus 0 is the plate to the byte against a control with",
+        "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
+        "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
+        "band); the look's kick keeps nine in ten of the cells over six seconds."
+      ]
+    },
+    {
+      "name": "The back foam a layer down",
+      "shard": "lab9",
+      "run": "npm run backfoam",
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
+        "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
+        "Field, its bent light added to the front's and blurred by the projector lens's own law at",
+        "its depth; nothing else moves to the byte against a control; the back glows through a",
+        "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
+        "Focus A racked Down by the depth swaps the sharp layer."
+      ]
+    },
+    {
       "name": "Polarised light",
       "shard": "lab9",
       "run": "npm run polar",
@@ -4019,12 +4047,15 @@
         "bound on every drop under about 45 cells' radius at 512², so a drop",
         "rounded at 2-21% of the law and a stirred one had no tension to hold",
         "its shape. At 512² on a thin gap, three ovals of radius 10 to 40 round",
-        "at 0.7-1.3 (R 10: 0.6) of (2m/(1+m))3Mσ/R³ and as R⁻³ (the old cap put",
+        "at 0.7-1.3 of (2m/(1+m))3Mσ/R³ (Metal: 0.77/0.83/0.85) and as R⁻³ (the old cap put",
         "back: 0.01 and R⁻⁰·⁸), and in a laid shear drops under the critical size",
         "hold a steady shape while one past it stretches on; no oil made or lost.",
         "PLAN 38e-2b: round drops left forty steps sit still (fastest flow under",
         "0.02 and not growing, halo under 800 cells) with the pull laid at the",
         "faces; with the spread along the edge taken out they read 1.3 and 3,813.",
+        "PLAN 47z-2b: the shear is laid as a body force (added, not topped up to as",
+        "a stroke is): a plate of oil under it goes at m = 0.51 of water's speed",
+        "(topped up it went at 0.66), and held drops read 0.7-1.8 times the law's ε.",
         "About forty minutes on software WebGPU, seconds on Metal."
       ]
     },

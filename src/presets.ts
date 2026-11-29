@@ -1,6 +1,6 @@
 import { VisualizerSettings } from './types';
 import { layLooks } from './presetsLay';
-import { FOAM_CELLS } from './presetsFoam';
+import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 export { NEW_LOOK } from './lib/musicCords';
 
 export interface Preset {
@@ -1931,6 +1931,7 @@ export const PRESETS: Preset[] = [
     }
   },
   FOAM_CELLS,
+  FOAM_LIGHT,
   /*
     Two looks were made after Chemical Bouillon's ferrofluid films, the references the
     owner gave for how ferrofluid should look (docs/bubbles-plan.md); Ferro Maze

@@ -20,6 +20,7 @@ import type { VisualizerSettings } from '../types';
 import { kelvinLabel } from './lampKelvin';
 import { lampLabel } from './projectorBank';
 import { focusLabel } from './projectorFocus';
+import { backDz } from './backDepth';
 import { rackLabel } from './focusDissolve';
 import { deckLabel } from './deckDissolve';
 import { curveOf, travelOf } from './midi';
@@ -109,6 +110,7 @@ const UNITS: Record<string, (v: number) => string> = {
   sideLightAngle: v => `${Math.round(v)}°`,
   rheinbergInner: v => `${Math.round(v)}°`,
   rheinbergOuter: v => `${Math.round(v)}°`,
+  backDepth:  v => (v > 0.005 ? `${Math.round(backDz(v) * 1000)} mm below` : 'Level'),
   analyserAngle: v => `${Math.round(v)}°`,
   tankFeed:   v => `${v.toFixed(1)} cm/s`,
   tankWeight: v => `${v.toFixed(2)}%`,

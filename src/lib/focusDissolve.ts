@@ -37,7 +37,7 @@
  * frame: a rack is started on a Go and walked each frame on the show clock.
  */
 
-import { dissolveDz, LENS_HEIGHT_M, PUPIL_LONG_M, STAGE_M } from './projectorFocus';
+import { dissolveDz, LENS_HEIGHT_M, PUPIL_LONG_M, STAGE_M } from './projectorFocus.ts';
 
 /** Where in the rack the look change begins and ends: the middle half, the rack past half its depth throughout. */
 export const LOOK_FROM = 0.25;

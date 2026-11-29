@@ -139,6 +139,8 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['sideLightAngle', 5],
   ['glassSmearAngle', 5],
   ['darkField', 0.05],
+  ['backDepth', 0.05],
+  ['meniscus', 0.05],
   ['rheinberg', 0.05],
   ['rheinbergInner', 5],
   ['rheinbergOuter', 5],

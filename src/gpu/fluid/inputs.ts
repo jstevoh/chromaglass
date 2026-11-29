@@ -182,6 +182,21 @@ export class FluidInputs extends FluidPasses {
   /** The sheet by the bilinear, as before PLAN 18a-15: `npm run gridlay`'s control, never the app's. */
   sheetBilinear = false;
 
+  /*
+    A velocity delta on the thin gap tops the liquid up to the delta's speed
+    (deltaFold): that is a stroke, a hand dragging what it touches along at
+    its own speed, and added instead it would pile up step after step on a
+    plate that keeps its velocity. A check that lays a body force (`npm run
+    droplaw`'s shear, PLAN 47z-2b) needs it added: topped up, the push set
+    every cell to the same speed each step, oil and water alike, so the oil
+    went at the one step's drag-damped share of it, 0.66 of the water's,
+    where a force moves it at its mobility's share, m = 0.51; and every step
+    the top-up took back the part of the capillary flow that ran against
+    the push, so a sheared drop held at twice the law's stretch. Never the
+    app's: the lab's `flush(dt, { add: true })`.
+  */
+  deltasAdd = false;
+
   /** The presses' bowls waiting for the next flush (pressBowl). */
   private readonly bowls = new SplatList(16);
 
@@ -569,7 +584,7 @@ export class FluidInputs extends FluidPasses {
     }
     this.oilLayPending = false;
     const args = writeVel
-      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive ? 1 : 0, fullRes ? 0 : 1, 0, 0])
+      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive && !this.deltasAdd ? 1 : 0, fullRes ? 0 : 1, 0, 0])
       : this.arg('delta fold dye', [0, -1, 0, 0]);
     this.run2(
       pass,
@@ -1024,6 +1039,23 @@ export class FluidInputs extends FluidPasses {
     const n = this.N;
     const share = pressShare(n, x * n - 0.5, y * n - 0.5, radius * n, outer / radius);
     this.runMixCarry(radius, take, [x, y, radius, take, share, 0, outer, 1]);
+  }
+
+  /** Press ring move on live dye (PLAN §15d), matching pressMix without reading stale CPU mirrors. */
+  pressDye(x: number, y: number, radius: number, outer: number, take: number): boolean {
+    if (!(outer > radius) || !(radius > 0) || !(take > 0)) return false;
+    if (!this.pipeline('dyePress', this.dye.write.format)) return false;
+    const n = this.N;
+    const share = pressShare(n, x * n - 0.5, y * n - 0.5, radius * n, outer / radius);
+    const enc = this.device.createCommandEncoder({ label: 'press dye' });
+    const pass = enc.beginComputePass({ label: 'press dye' });
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.run(pass, 'dyePress', this.dye.write, [this.dye.read], this.arg('dye press', [x, y, radius, take, share, 0, outer, 1]));
+    this.dye.swap();
+    pass.end();
+    this.submit(enc);
+    return true;
   }
 
   private runMixCarry(radius: number, take: number, args: number[]): void {

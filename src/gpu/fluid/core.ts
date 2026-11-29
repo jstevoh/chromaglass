@@ -442,6 +442,8 @@ export class FluidCore {
   protected rxnLive = false;
   /** What the plate draws from the liquids' own physics, packed (see packView). */
   protected viewTex: GPUTexture | null = null;
+  /** The oil's column share at its wall (oilMeniscus, PLAN 47b-7), made the first time the Meniscus dial is up. */
+  protected meniscusTex: GPUTexture | null = null;
   protected blankR: GPUTexture | null = null;
   protected blankPhaseTex: GPUTexture | null = null;
   /** Uploads by rows (lib/deltaRows.ts). */
