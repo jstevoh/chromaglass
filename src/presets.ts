@@ -1657,7 +1657,7 @@ export const PRESETS: Preset[] = [
     name: 'Magnet Garden',
     description: 'Black ferrofluid on a bright golden pool over a field coil, with a magnet under the glass: it fingers into a labyrinth that sharpens on the beat.',
     settings: {
-      ferroLabyrinth: 0.8,
+      ferroLabyrinth: 1,
       globalSpeed: 0.01123,
       surge: 0.35,
       layerCount: 1,
@@ -1711,7 +1711,7 @@ export const PRESETS: Preset[] = [
       // Ferro cords (9af, 9j): kick spikes magnet, bass drives labyrinth, snare sharpens seams.
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.35, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.45, masters: ['audioImpact'] },
-        { source: 'bands', feature: 'bass', setting: 'ferroLabyrinth', depth: 0.2 },
+        { source: 'bands', feature: 'bass', setting: 'ferroLabyrinth', depth: -0.2 },
         { source: 'hits', feature: 'snareHit', setting: 'phaseSharp', depth: 0.2 },
       ],
       audioMappings: { velocity: 'bass', density: 'mid', color: 'none', rotation: 'none' },
@@ -1930,7 +1930,7 @@ export const PRESETS: Preset[] = [
     name: 'Ferro Paint',
     description: 'Ferrofluid worked through yellow, coral and pink dye under a wandering magnet: black channels and beads between bright cells of colour, wet and glossy, as in Colored I and II.',
     settings: {
-      ferroLabyrinth: 0.9,
+      ferroLabyrinth: 1,
       globalSpeed: 0.01125,
       surge: 0.5,
       layerCount: 1,
@@ -1973,9 +1973,9 @@ export const PRESETS: Preset[] = [
       // Colored I and II (npm run ferrodye): full, because it is the look.
       phaseDisplace: 1,
       // Poured over the whole plate (PRESET_PHASE_POUR, npm run ferropour),
-      // the maze fills it, and this is how fine it fills it: Ferro Maze's
-      // value, for the same reasons (npm run maze measures it; on the
-      // hosted 512² it is still above the twelve-cell floor).
+      // the maze fills it, this fine: the coil at full is N 14 (38d-1), a
+      // 0.042 period, over √3: thin channels (npm run maze; above the
+      // twelve-cell floor on the hosted 512²).
       mazeDetail: 0.5,
       beatSqueeze: 0.0,
       lampHotspot: 0.3,
