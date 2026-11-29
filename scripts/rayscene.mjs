@@ -18,6 +18,10 @@
  *                wholly outside the cone the lens sees, so level liquid is black and
  *                only light a bubble bends reaches the camera. Nothing but the
  *                lamp's place differs between the two scenes; the rays do the rest
+ *   scene-dark-gels.json   dark field with gels on the lamps, azure under the dish
+ *                and rose over it: the two colours of the owner's foam film, whose
+ *                borders glow blue where light is bent up through them and pink
+ *                where a film mirrors the lamp above
  *   before-foamlight.png   the same close-up under the plate's Foam Light look
  *                (src/presetsFoam.ts), the best the plate shader draws foam today
  *                and so the fairer thing to set the rays against
@@ -129,5 +133,6 @@ try {
   writeFileSync(`${out}/scene.json`, JSON.stringify(scene));
   // Dark field: the same ring over the dish, and under it a ring where the disc was, from 50 mm out (see the head of this file).
   writeFileSync(`${out}/scene-dark.json`, JSON.stringify({ ...scene, lights: [[0, 0, -0.12, 1, 0, 0, 1, 0.05, 6, 6, 6, 0.11], scene.lights[1]] }));
-  console.log(`wrote ${out}/scene.json and scene-dark.json (${spheres.length} bubbles, dye ${got.side}²), dye.f32, before.png, before-foamlight.png; the plate's close-up framed the square ${got.framing.s.toFixed(2)} times too tight (pupils read ${got.framing.score.toFixed(0)} of 765 at ${got.framing.n} centres, ${got.framing.flip > 0 ? 'y up' : 'y down'}), retaken to match`);
+  writeFileSync(`${out}/scene-dark-gels.json`, JSON.stringify({ ...scene, lights: [[0, 0, -0.12, 1, 0, 0, 1, 0.05, 1.5, 3.6, 6, 0.11], [0, 0, 0.12, 1, 0, 0, 1, 0.035, 6, 2.1, 3.3, 0.05]] }));
+  console.log(`wrote ${out}/scene.json, scene-dark.json and scene-dark-gels.json (${spheres.length} bubbles, dye ${got.side}²), dye.f32, before.png, before-foamlight.png; the plate's close-up framed the square ${got.framing.s.toFixed(2)} times too tight (pupils read ${got.framing.score.toFixed(0)} of 765 at ${got.framing.n} centres, ${got.framing.flip > 0 ? 'y up' : 'y down'}), retaken to match`);
 } finally { await close(); }
