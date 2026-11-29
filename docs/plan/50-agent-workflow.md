@@ -61,15 +61,32 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     the five that differ are one getter (`getRenderer()`) and four setters, below. The
     report's 66 top-level keys are the same names in the same order on main and after the
     move, the renderer's own part spread after them as before. No check read the moved text. Next: 50c-3, the GPU's guards.
+  - **50c-3 shipped** (2026-11-27): the stage self-heal (`healStage`), the out-of-memory
+    step-down (`lastOutOfMemory` and `outOfMemory`), and the picture-upload fence
+    (`uploadFailed` and `upload`) moved verbatim to `src/engine/guards.ts` (`makeGuards`).
+    `LiquidVisualizer.tsx` 359,333 to 357,048 bytes (2,285 fewer). 61 of the 65 moved lines
+    are main's text less two spaces of indent; the four that differ read `stage`, `renderer`
+    and `cancelled` through getters. `scopedFrame` stayed in the effect under the stop rule
+    (50c-3a, below). No check read the moved text. Next: 50c-4, the governor's feed.
+  - **50c-3a. Found along the way: `scopedFrame` shares `scopeSoon` with the stage's resize
+    and `drawFrame`.** `scopedFrame` declares `let scopeSoon = 0` and counts it down on the
+    frame's path (`if (soon) scopeSoon--` around `drawFrame`), while five lines outside the
+    guards block set `scopeSoon = 2` directly (`size` at line 5349 and `drawFrame` at lines
+    5693, 5708, 5723 and 5755 when `camera`, `chain`, `projector` or a new projector source
+    allocates canvas-sized targets), and `scopedFrame` also reads `camera`, `chain` and
+    `projector` and has `drawFrame` as its sole caller. Left in place per the pure-move stop
+    rule so `size` and `drawFrame` stay untouched; move it with `start.ts` (50c-6), which
+    owns all five writers and its one caller, or give `scopeSoon` an engine home first.
   - **50c-2a. Found along the way: the report writes the loop's state, it does not only
     read it.** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
     `errorStorm(n)`) set four of the effect's own `let`s that the guard and the frame read.
     The brief allowed getters only and said a piece that writes waits. Decided 2026-11-27:
     the `let`s stay in the effect and each write goes through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
-    path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (`scopedFrame` and the frame count them down), so 50c-3 or the frame's own
-    move gives them their home and the setters go.
+    path (the README's "How a piece moves" says where that stops). Open: `guards.ts` touches
+    none of those four (`renderFrame` counts `throwFrames`, `stepDownFrames` and
+    `stormFrames` down at lines 2173–2176 and reads `forcedStepDown` at lines 2879–2880), so
+    the frame's own move gives them their home and the setters go.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

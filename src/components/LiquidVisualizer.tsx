@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeGuards } from '../engine/guards';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
 import { BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
@@ -5229,59 +5230,18 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       setStormFrames: (n) => { stormFrames = n; },
     });
 
-    /**
-     * Rebuild the stage from nothing: destroy the device, and the loss
-     * handler does the rest — a new device, every pass built again, the look
-     * laid again. The one cure for GPU objects that have gone invalid, which
-     * nothing else can repair. Three in a minute and it stops, because
-     * whatever it is is not something a rebuild fixes.
-     */
-    const healStage = (why: string): boolean => {
-      const now = performance.now();
-      const heals = selfHealsRef.current.filter((t) => now - t < 60_000);
-      selfHealsRef.current = heals;
-      if (heals.length >= 3) {
-        crashLog.record('fatal', 'heal', `${why} — and ${heals.length} rebuilds in the last minute did not cure it`);
-        return false;
-      }
-      if (!stage || glLostRef.current) return false;
-      heals.push(now);
-      console.error(`ChromaGlass: ${why}; rebuilding the stage.`);
-      stage.device.destroy();
-      return true;
-    };
-
-    /**
-     * The GPU ran out of memory at this grid. Remember it across rebuilds,
-     * and step down: in place when the governor has a rung to spare, by a
-     * rebuild when it does not.
-     */
-    let lastOutOfMemory = -Infinity;
-    const outOfMemory = (grid: number, detail: string) => {
-      // One shortage reports once per object that failed — a dozen textures
-      // in a solver — and it is one step down, not a dozen.
-      const at = performance.now();
-      if (at - lastOutOfMemory < 2000) return;
-      lastOutOfMemory = at;
-      gridCapRef.current = Math.min(gridCapRef.current, grid - 1);
-      const governor = governorRef.current;
-      console.warn(`ChromaGlass: out of GPU memory at ${grid}² (${detail}); capping the grid below it.`);
-      /*
-        On a projector the ladder is rebuilt under the cap instead: its rungs
-        below the opening grid are all at half the stage, so stepping down
-        from a grid that ran out of memory would give up the wall's pixels
-        for good along with the grid (`stageLadder`). The new ladder opens
-        at the largest grid that fits, on the whole stage.
-      */
-      if (governor && stageRef.current && renderer && !cancelled) {
-        govern(renderer, true);
-        return;
-      }
-      if (governor && governor.failRung(performance.now() * 0.001)) return;
-      if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-        setGpuFailure({ failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
-      }
-    };
+    // The GPU's self-heal, out-of-memory and upload guards, moved to the engine as they
+    // were (src/engine/guards.ts, PLAN 50c-3). `scopedFrame` stays below while `size` and
+    // `drawFrame` still set `scopeSoon = 2` directly and `scopedFrame` counts it down per
+    // frame (PLAN 50c-3a).
+    const { healStage, outOfMemory, upload } = makeGuards({
+      selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, setGpuFailure,
+      govern: (r, fresh) => govern(r, fresh),
+    }, {
+      getStage: () => stage,
+      getRenderer: () => renderer,
+      getCancelled: () => cancelled,
+    });
 
     /*
       Error scopes on the frame (docs/stability-plan.md, S2).
@@ -5316,18 +5276,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         void device.popErrorScope().then((err) => {
           if (err && !cancelled) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
         }, () => { /* as above */ });
-      }
-    };
-
-    /** A picture upload that may throw, logged once per kind rather than every frame. */
-    const uploadFailed = new Set<string>();
-    const upload = (what: string, fn: () => void) => {
-      try {
-        fn();
-        uploadFailed.delete(what);
-      } catch (err) {
-        if (!uploadFailed.has(what)) console.warn(`ChromaGlass: the ${what} picture would not upload; leaving it out.`, err);
-        uploadFailed.add(what);
       }
     };
 

@@ -54,9 +54,9 @@ Changing a piece is a later PR, never the same one.
 | Piece | From the effect | To | State |
 |---|---|---|---|
 | The pointer and the fingers (mouse, touches, Spin hands, closeup camera, cover pinch) | "Mouse / touch handlers" and its cleanup lines | `pointer.ts`, `coverPinch.ts` | moved (50c-1) |
-| The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until the guards move |
-| The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | next (50c-3) |
-| The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | 50c-4 |
+| The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until `renderFrame` moves (50c-2a) |
+| The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | moved (50c-3); `scopedFrame` stays in the effect until `scopeSoon` has a home (50c-3a) |
+| The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | next (50c-4) |
 | The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | 50c-5 |
 | The device's start and the stage's build | from `preparing` to the first `startWith` | `start.ts` | 50c-6: writes the effect's own `let`s (`stage`, `chain`, `renderer`), so Claude first decides how they become engine state |
 | The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the post chain, the readbacks | `frame/*.ts` | 50c-7 onward, one stage a PR, after 50c-6 |
@@ -78,6 +78,12 @@ Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
   effect's own state it touches: `getRenderer`, and a setter for each of the four fault
   hooks' counters. Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
   writes `window` and makes a canvas from `document`.
+- `guards.ts`: `makeGuards(refs, getters)`: the stage self-heal (`healStage`), the
+  out-of-memory grid cap and rung step-down (`outOfMemory`, keeping `lastOutOfMemory`), and
+  the external-picture upload fence (`upload`, keeping `uploadFailed`). Reads `stage`,
+  `renderer` and `cancelled` through getters; returns `{ healStage, outOfMemory, upload }`.
+  `scopedFrame` (`SCOPE_EVERY`, `scopeCount`, `scopeSoon`) stays in the effect until
+  `scopeSoon` moves with `size` and `drawFrame` (50c-3a).
 
 ## Contracts
 
@@ -85,5 +91,6 @@ Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
   `components/`, `hooks/`, `app/` or `react`.
 - `components/LiquidVisualizer.tsx` is its one importer until the engine mounts whole.
 - Checks that drive it: `npm run phone` (the fingers), `tools`, `magnet`, `camerahand`,
-  `closeupland` (the Mac's, through the app); and every check that calls
-  `chromaglassDebug()` reads `debug.ts`'s report (`npm run crash`, the black box, its crash log part).
+  `closeupland` (the Mac's, through the app); every check that calls `chromaglassDebug()`
+  reads `debug.ts`'s report; and `npm run crash`, `npm run tiers` and `npm run render-app`
+  drive `guards.ts` (self-heal, out-of-memory step-down, and live frames).
