@@ -60,7 +60,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `src/lib/lightModel.ts`, `npm run hdr`; `npm run lightlooks` draws every look along the
   dial. **Shipped** (this PR).
 - **52-2a. Where Light rests.** The default is still 0. The owner judges films of the same
-  looks at 0, 0.25, 0.5 and 1 and says where it should rest (`docs/judging.md` 159); then
+  looks at 0, 0.25, 0.5 and 1 and says where it should rest (`docs/judging.md` 160); then
   `DEFAULT_SETTINGS.lightModel` moves, with `npm run samelook`'s report of what each look
   did. Asked with it: Light is a look's setting today (a Go to a saved look sets it back to
   that look's own); if it should be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
@@ -115,6 +115,44 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-13. A native Metal renderer, scoped** (thread "Scope a native Metal renderer"): can
   the WGSL run natively through Dawn in the Mac app with MetalFX upscaling and Metal ray
   tracing as extra passes; a proof on the owner's always-on Mac and a report, no merge.
+  **Done 2026-11-28** (report in the owner's shared files; benches and every round's numbers
+  in `~/cg-scratch/metal-spike/` on that Mac, `all.sh` reruns them under the Mac lock).
+  Measured on the M4 (10 GPU cores), medians of three alternating rounds:
+  - **Going native buys no speed.** The app already draws through Metal (Electron 44 is
+    Chrome 152, whose WebGPU is Dawn on Metal). The same Jacobi chain costs 14.5 µs a
+    dependent dispatch at 256² in Chromium, 15.1 in dawn.node, 14.1 to 14.3 with validation
+    and robustness off; at 768² all hosts cost 36 to 44 µs, bandwidth-bound. Only Metal's
+    concurrent encoder with explicit barriers, which WebGPU cannot ask for, is cheaper:
+    4.6 µs, about 3.7 ms off a 370-dispatch step.
+  - **Four kernels are the step.** `npm run stages` at 768²: surfaceHeight 49 ms, advect dye
+    42, mix 37, carry heat 25, 78% of the stages; the whole step 88 to 140 ms, and the
+    ladder holds 60 fps only at 256². Pixels are the small part (halving them at 512² saves
+    7.8 ms), so upscaling helps this Mac little today.
+  - **MetalFX on the M4:** spatial 2.8 ms and temporal 4.6 ms from 1280×800 to 2560×1600
+    (4.2 and 9.4 from 1080p to 4K); the frame interpolator 16.2 ms and the denoised
+    upscaler 18.7, too dear at 60 fps here. Our velocity field is the true motion field
+    the temporal scaler asks for.
+  - **Hardware ray tracing on one heightfield** (512², 522k triangles, 2560×1600, in and
+    out through the surface): 6.2 ms against a 64+6-step march's 7.8 at one ray a pixel,
+    22.9 against 33.0 at four, plus a 1.9 ms refit each frame (a rebuild is 12 ms). It pays
+    for what a march cannot do: bubbles and drops as geometry, layered glass, bounces.
+  - **What the app offers a side-car:** `getNativeWindowHandle()` is an NSView* for a
+    CAMetalLayer; offscreen `useSharedTexture` hands the page's frame as an IOSurface
+    (rgbaf16 among its formats). The app has no native addon today.
+  - HDR needs no native code: the canvas's `toneMapping: { mode: "extended" }` with
+    `rgba16float` (52-2).
+- **52-13a. Why a 768² step costs 88 to 140 ms on the M4** (found by 52-13): the table in
+  `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
+  dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
+  dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
+- **52-13b. The Metal side-car, decided on the M5 Max** (found by 52-13): rerun `all.sh`
+  there first. Only if the numbers earn it: an N-API addon drawing the plate into its own
+  CAMetalLayer from the page's fields over an IOSurface, in steps: (a) the addon, the layer
+  and the handoff with spatial upscaling as the proof; (b) temporal upscaling fed the
+  velocity field; (c) hardware-traced bubbles and drops with the denoiser for traced
+  caustics, behind Light → Physical. Never a port of the solver. Risks: a frame of latency
+  in the handoff, several fields packed into one page frame, a Mac look the web lacks, a
+  native build to sign.
 
 **Quality tiers** (on the page): Max, High, Phone, Low, chosen by a short GPU test at opening
 and moved by the governor; every tier draws the same physics with fewer samples, never a

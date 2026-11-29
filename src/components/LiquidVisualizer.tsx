@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallba
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
 import { makeGuards } from '../engine/guards';
+import { makeGovernor } from '../engine/governor';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
@@ -51,7 +52,7 @@ import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
 import { levelHandTilt, makeHandTilt, stepHandTilt, tipPlate } from '../lib/handTilt';
 import { kickRock, stepRock, rockSwing, swayAt, restingHand, type RockHand, stepCover, coverDrag, coverRoom, frameSway, lampRock, plateSin, rockPast, HOLD_TILT, type CoverGlass } from '../lib/plateRock';
-import { canvasPixelsFor, detectTier, effectiveLadderTier, qualityLadder, renderScale, type EngineStatus } from '../lib/platform';
+import { canvasPixelsFor, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
@@ -89,7 +90,7 @@ import { dropBottle, layStream } from '../sim/dropSplash';
 import { keepFullState, stepKeepFull } from '../sim/keepFull';
 import { hueJourneyTurns } from '../sim/hueJourney';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
-import { STAGE_TIMINGS, PREPARE_OFF, PINNED_RUNG, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { STAGE_TIMINGS, PREPARE_OFF, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { stepPlateBubbles, syncBubblesGpu } from '../sim/speciesPoll';
 import { handleNoteVoiceEvent, queueMelodyDrops, stepMelodyAndVoices } from '../sim/noteVoicesStep';
@@ -5224,43 +5225,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       getProjector: () => projector,
     });
 
-    /*
-      The governor, on the ladder for what the canvas is drawn for: the
-      laptop's screen, or a projector's own pixels when one is attached
-      (PLAN.md §14c, `stageLadder` in lib/platform.ts).
-
-      A stage comes and goes during a show, so this runs again when it does
-      (`setStage`), and not only when the renderer starts. It used to run
-      only here, which was harmless while a stage's rungs were the laptop's
-      rungs anyway. Now they are not: a governor left holding the laptop's
-      ladder under a stage would read its rungs as shares of the projector.
-      The wall window announces its size on every resize and fullscreen
-      change, and most of those change nothing the ladder depends on, so a
-      new governor is built only when the rungs differ: a new one starts its
-      settling period again and forgets a step rate it had given up.
-
-      And when the rungs do differ but the one it is on is still among them,
-      it stays on it. A wall window dragged across 1920×1200, or opened on a
-      Retina screen and then fullscreened on the projector, gains or loses
-      the 1024² rung and nothing else; opening the new ladder at its start
-      would drop a plate that had climbed to 768² back to 512² and rebuild
-      the solver mid-show (the pre-push review). Attaching or detaching a
-      wall changes every rung, so those still open at the start.
-    */
-    let ladderKey = '';
-    const govern = (r: PlateRenderer, fresh: boolean) => {
-      const ladderTier = effectiveLadderTier(tier);
-      const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
-      const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
-      if (!fresh && key === ladderKey && governorRef.current) return;
-      ladderKey = key;
-      const was = fresh ? null : governorRef.current?.rung;
-      const keep = was ? ladder.rungs.findIndex((x) => x.grid === was.grid && x.dpr === was.dpr) : -1;
-      governorRef.current = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
-      // Below whatever ran out of memory before.
-      const g = governorRef.current;
-      while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
-    };
+    // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
+    // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
+    const { govern } = makeGovernor({ governorRef, stageRef, gridCapRef, tier });
     reladderRef.current = () => { if (renderer && !cancelled) govern(renderer, false); };
 
     /** The renderer is up: size it, give the governor its ladder, and go. */

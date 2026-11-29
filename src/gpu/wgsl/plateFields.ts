@@ -179,6 +179,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'dyeIndexBoost', type: 'f32', note: "how many times the dye's measured refractive index rise the optical path takes: 1 is real (PLAN 38u-10)" },
   /* The lens pass after the display (gpu/glint.ts, lib/glint.ts; PLAN 47e, 47d, 47b-side). Read only there; the display ignores them. */
   { name: 'glitter', type: 'f32', note: 'how much of SPECK_MAX glitter is suspended in the liquid, 0 none' },
+  { name: 'satellites', type: 'f32', note: 'how much of SATELLITE_MAX satellite bubbles the foam holds in its borders (lib/satellites.ts, PLAN 47b-8), 0 none' },
   { name: 'lensStop', type: 'f32', note: "the lens's f-number: the specks' defocus discs shrink and their diffraction spikes grow as it rises" },
   { name: 'darkField', type: 'f32', note: 'how much of the lamp is moved from the bulb to the ring outside the pupil: 0 bright field (every look until 47b), 1 dark field' },
   { name: 'meniscus', type: 'f32', note: "a drop's edge drawn as the half-round wall it is in the gap (wgsl/fluid/meniscus.ts, PLAN 47b-7): above 0 the derive pass reads the view's oil between texels (plateView.ts)" },
