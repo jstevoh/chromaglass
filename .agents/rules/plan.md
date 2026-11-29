@@ -8,7 +8,7 @@ Generated from .claude/rules/plan.md by npm run rules; edit that file, not this 
 # reading and updating the plan
 
 Before starting anything that is not a bug fix, read `PLAN.md`: it is the plan's index
-(about 145 KB, so read its first 265 lines and grep the rest): the **Summary** and the
+(about 145 KB, so read its first 280 lines and grep the rest): the **Summary** and the
 **Principles**, then **Now** (the ranked list, 2026-11-29: what is worked on, in order) and
 **The order from here** (the stages, each naming its section file). Below them is the
 ledger: the sprint list of 2026-11-21, the **Order of work**'s waves (every item and where

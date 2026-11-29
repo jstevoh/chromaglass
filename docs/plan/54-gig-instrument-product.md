@@ -25,7 +25,10 @@ the instrument's timing, then the Mac app's hand-over and the store, then the id
 
 ### 54r-0. The online live show, about 2026-12-13 (the owner, 2026-11-29)
 
-The first show on the owner's new Mac, streamed, with no room. Everything here is from a
+The first show on the owner's new Mac, streamed, with no room. Since the owner's choice of
+2026-11-29 it is played unlisted, at full length, as the rehearsal for the launch show
+(54r-0b); nothing below is relaxed for that, since a rehearsal that is easier than the
+show teaches nothing. Everything here is from a
 pre-mortem of 2026-11-29 that assumed the show had failed and worked backward through the
 code. The calls it settles:
 
@@ -33,7 +36,7 @@ code. The calls it settles:
   `desktop/live.js`, and the native app still owes `live` (13-native-5). It takes system
   audio without a picker, holds updates while live (`desktop/updates.js`), keeps drawing
   when covered, and serves its own frozen copy of the site, so a deploy cannot change it.
-  The native app's hand-over (Gate A) waits until after the show.
+  The native app is not on this show's rig; its Gate A is worked beside it (54r-0b).
 - **One destination, one encode,** from the Live Show panel over RTMPS, first to the
   unlisted test destination. 1080p60 at 14 Mb/s only if rehearsal 1 holds it (never seen
   on the service, 37x-4h-3), else 1080p30. Music played from files in the app where the
@@ -56,7 +59,7 @@ code. The calls it settles:
 | 12-10 | Dress rehearsal on the Air, whatever has arrived | owner | It is the fallback rig |
 | 12-11 to 12-12 | Dress rehearsal on the new Mac; full dress at show hour on the show's own link, unlisted. Config fixes only | owner | A sagging uplink stalls for up to 7.5 s, then sends keyframes only (37x-4c) |
 | 12-13 | Go or no-go by 54r-6's check, then the show. Mains, lid open, Ethernet, auto-update off | owner | |
-| 12-14 | A 60 to 90 second cut of the show (37f's video); the crash-free count read (54r-2) | threads | |
+| 12-14 | What the rehearsal taught, written as items; a short cut of it for the owner's eyes (37f's video is cut from the launch show, 54r-0b); the crash-free count read (54r-2) | threads | |
 
 **If the new Mac arrives on 12-11:** the card and an overnight soak that day, the dress
 rehearsal on 12-12. Any reload, any grid move after settling, any skew or drop there means
@@ -68,6 +71,38 @@ candidate; no runner, agent lanes or rays work on the new Mac; no system or Elec
 upgrade after bring-up; no second destination on the night; no change to the live store or
 the licence Worker that week; Record is not used beside the stream until 13-recmem lands
 (the service's archive is the recording).
+
+### 54r-0b. The launch show, about 2027-01-10: the first show in the native Mac app (the owner, 2026-11-29)
+
+Asked whether the public launch should wait for a better app, the owner chose: the launch
+show plays in the native Mac app, with Electron gone, and the show of 2026-12-13 becomes
+its rehearsal. The two other choices were a public show in Electron on 2026-12-13, and
+waiting for the plate on the app's own Metal surface (13-native-6 to Gate B: late February
+at the earliest, more likely March, since it waits on about ten engine moves and a design
+nobody has written). So the date follows Gate A, and Gate A enters "Now".
+
+What a viewer of a stream gains from it is small: the solver is the same WGSL in either
+app, and the service's compression hides most of the rest. What it buys is one app to
+launch, sell and support: the download a buyer gets after the show is the app the show
+was played in.
+
+| When | What | Who | Evidence |
+|---|---|---|---|
+| by 12-06 | Gate A's parity list written (54n's row 1): every thing a Pro buyer has in the Electron download, each with the check that proves it in the native app | threads | NDI, OSC, Art-Net, Link, record and stream, system audio, updates and 14s are known rows; four native PRs wrote twelve new items, so the list will grow |
+| 12-01 to 12-24 | 13-native-5 first (record and stream: `desktop/live*.js` run in the helper, the keys in the Keychain), then 13-native-4 (updates, never during a show), 13.3-7 (NDI), 14s (the second song in WebKit), 54n-1 (a version gate on the hand-over). On main, in the Mac app's own code, outside the rehearsal's candidate | threads; the Air after the rehearsals' calls | `mac/README.md`: the native app owes `live` and `updates`; 13-native-speed: its engine against Chromium on the same looks |
+| 12-14 to 12-20 | What the rehearsal show taught, fixed where both apps share it; the same soak script (54r-1a) run on the native app with the stream on | threads | Nothing has streamed from the native app yet (guess: its first long run finds something) |
+| by 01-03 | Gate A: `npm run desktop`'s proofs pass on the native app and the owner has played a set on it; the hand-over proven on a throwaway copy (13-native-handover: `show.json`, `license.json` and the page's storage carry over), then the download changes | threads, owner | The page's storage belongs to Chromium's profile today: the open question of the hand-over |
+| 01-03 to 01-08 | Two full-length unlisted rehearsals in the native app on the new Mac; one candidate cut, soaked and frozen, as 54r-0 did | owner | |
+| about 01-10 | Go or no-go by 54r-6's check, then the launch show. The cut for 37f comes from this show | owner | |
+
+**If the gate is not passed by 01-03,** the date moves a week at a time, to 01-17 and on,
+and the owner is told the day it is known. The gate does not move: the choice was the
+app, not the day. The rehearsal show's Electron candidate stays installed on both Macs
+until the launch show is played, as a way back for a rehearsal, never for the launch.
+
+**Not before the launch show:** 13-native-6 (it follows Gate A and the show); the runner
+and agent lanes on the new Mac until its rehearsals are done; a change to how the solver
+runs in the Mac app.
 
 Rows are in order. An existing id keeps its text in its own section; new work is 54r-N.
 

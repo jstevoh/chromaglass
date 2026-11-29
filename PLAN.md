@@ -41,7 +41,10 @@ a buyer's seat, and "Now" was rebuilt around the date. What it says:
   new Mac, which arrives between nine and two days before it. It plays in the Electron app,
   the only one of the three that can stream today, from one release candidate cut on
   2026-12-04, soaked and then frozen; the Air is the rehearsed fallback. The pages that
-  take the money are made true and buyable before it. 54r-0 is the dated list.
+  take the money are made true and buyable before it. 54r-0 is the dated list. It is
+  played unlisted, as the full-length rehearsal: **the public launch show is the first one
+  in the native Mac app, with Electron gone, about 2027-01-10** (the owner, 2026-11-29;
+  54r-0b), so Gate A is worked from now, beside the rehearsal.
 
 - **The show cannot stop comes first again.** In the week of 2026-11-23, 111 of 219 merges
   were for the picture and 2 for the gig. Every item still open in Wave 1 (nothing at a
@@ -152,7 +155,7 @@ Mac app replaces the Electron one as the download.
 
 **Standing, ahead of the list:** a red on main that blocks a merge is fixed first, and
 work already built is landed before new work starts (50p's list of open PRs, one thread
-at a time). **Until the show (about 2026-12-13):** the Air's first call is the show's
+at a time). **Until the rehearsal show (about 2026-12-13):** the Air's first call is the show's
 rehearsals and soaks; main keeps merging, but no Mac app release is cut after the show's
 candidate (2026-12-04) except to fix the show, since the Electron app serves its own
 frozen copy of the site and so plays exactly what was rehearsed.
@@ -161,30 +164,38 @@ The list holds **seven lines and no more**. Each line is one thread and one PR a
 Lines that need the Air take it in this order. When a line closes, the first line of "Next
 in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 
-1. **54r-0: the online live show, about 2026-12-13.** The dated list in §54r: three calls
+1. **54r-0: the online live show, about 2026-12-13, unlisted: the full-length rehearsal
+   for the launch show (54r-0b).** The dated list in §54r: three calls
    that are the owner's by 2026-11-30 (the streaming service, the music and its licence
    under 37x-1, live switched on for the channel, which takes a day), two full-length
    unlisted rehearsals, the candidate, the new Mac's bring-up, the dress rehearsals and the
    go or no-go.
-2. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
+2. **54r-0b: Gate A, so that the launch show plays in the native Mac app, about
+   2027-01-10** (L; a guess until the list is written; the owner, 2026-11-29). First the
+   parity list, written by 2026-12-06 (54n's row 1, S): every thing a Pro buyer has in the
+   Electron download, each with its check. Then 13-native-5 (record and stream, the one
+   thing the native app cannot do for a show today), 13-native-4 (updates, never during a
+   show), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
+   rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
+3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
    run), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
    longest stream seen on the service is 42 minutes. 37x-4g-1 (sound drifting from picture)
-   is fixed only if a rehearsal shows it.
-3. **53-2 with 53-3, in the candidate by 2026-12-03** (S each): never clamp a carry; the
+   is fixed only if a rehearsal shows it. Then, in the same thread: **54r-3 with a stream
+   on, the crash drill timed, and 54r-6 as the go or no-go check** (S each); S8-on with
+   54r-2 the day the owner flips the switch, so the show fortnight gives the first
+   crash-free number; 54r-5 before the candidate (PR #1151 has merged).
+4. **53-2 with 53-3, in the candidate by 2026-12-03** (S each): never clamp a carry; the
    oil's mix paced in real time. Today the oil's pace is set by the machine, so the looks
    would change on the new Mac. **53-1** runs as a measurement only; **53-1b**, its fix,
    waits until after the show.
-4. **The pages that take the money, true and buyable, by 2026-12-06** (S): `/pro` gets a
+5. **The pages that take the money, true and buyable, by 2026-12-06** (S): `/pro` gets a
    way to buy and says what ships today (34a-7); the Terms' Pro line promises only what
-   ships (34a-7b); the share card and its price (34a-5); a line for the show and its
-   replay; a tagged link so the show's sales can be counted (37l).
-5. **54n-2, everything backed up to one file, and the new Mac's show bring-up** (S to M):
+   ships (34a-7b); the share card and its price (34a-5); a line for the launch
+   show (54r-0b) and its replay; a tagged link so that show's sales can be counted (37l).
+6. **54n-2, everything backed up to one file, and the new Mac's show bring-up** (S to M):
    the set, the maps and the room reach the new Mac from a file, and a one-page card covers
    the licence key, the stream keys, the screen-recording grant, the phone's link and MIDI.
    This is 50h's first half; its runner and agent lanes wait until after the show.
-6. **54r-3 with a stream on, the crash drill timed, and 54r-6 as the go or no-go check**
-   (S each); S8-on with 54r-2 the day the owner flips the switch, so the show fortnight
-   gives the first crash-free number; 54r-5 with PR #1151 before the candidate.
 7. **54p-1: the move to Stripe's Managed Payments.** Now the preparation (the provider's
    migration guide read, the events and signatures mapped); the build (L) starts the day
    the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
@@ -193,20 +204,24 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
 stays out of the show's candidate): 50c's next moves (the frame loop out of React; about
 ten left; first, so that 13-native-6 can start the day Gate A passes; on main only until
-the show) · 14s (the second song in WebKit: confirm, then fix) · the show tag (0.8: 19o
-with 14p) · 13-recmem (Record streams to disk) · the Mac app's Gate A list, then
-13-native-5 (record and stream), then 13-native-6 after Gate A · 53-1b · 54i-10 (the first
+the show) · what the rehearsal show taught, fixed in the native app, and its two
+full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-recmem
+(Record streams to disk) · 13-native-6 after Gate A and the launch show · 53-1b · 54i-10 (the first
 five minutes of a new visitor) · 53-5 (probes P1, P2, P4) with 53-5b (the governor's real
 budget) · 14h (the site works offline) · 53-6 (today's baseline per look; Gate 1 closes
 here) · 54i-3 (the ear in an AudioWorklet) · 14t with 54i-4 (the bar from what already
 knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-5c (a
 step-time gate) · 54i-2 (every input stamped where it starts) · 53-4 (the smear, measured)
-· 37a and 37b, with the show's 60 to 90 second cut as 37f's video. After these, each
+· 37a and 37b, with the launch show's 60 to 90 second cut as 37f's video. After these, each
 stage's next step in "The order from here".
 
 **Decided on 2026-11-29.** *By the owner:* an online live show about 2026-12-13, played on
 the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
-R's deadline (54r-0), and 54h-8 is answered. The store's move starts the day its migration tools arrive (the
+R's deadline (54r-0), and 54h-8 is answered. The public launch show is the first one in
+the native Mac app, with Electron gone, about 2027-01-10 (between 01-03 and 01-17, a guess
+until Gate A's list is written); the show of 2026-12-13 is played unlisted as its
+full-length rehearsal, and Gate A enters "Now" (54r-0b; chosen over waiting for the plate
+on the app's own Metal surface, about March, and over a public show in Electron). The store's move starts the day its migration tools arrive (the
 provider's date is 2026-12-02), with the preparation done before. The plate on the app's
 own Metal surface (13-native-6) follows Gate A. The judging that was waiting is skipped
 ("Skip the judging for everything that's sitting around. Just get everything merged and
@@ -239,8 +254,8 @@ are in the file named.
 
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
-| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing | now; the first show is about 2026-12-13 (54r-0) |
-| **M** | The Mac app to Gate A (after the show), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship | now; Gate A has no date until its list is written |
+| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
+| **M** | The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
 | **A** | Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
 | **I** | The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36) | as "Next in" reaches it |
 | **B** | The step cheap and right | §53 steps 8 to 11 | Wave 4's H2c-1b and H2c-2; §46's 46s and 46e-7; 52-13a-2, -6 | after Gate 1 |
@@ -250,7 +265,7 @@ are in the file named.
 | **F** | Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | as threads free; filmed on the M5 Max |
 | **G** | Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
 | **H** | The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 50h (the M5 Max's bring-up), 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival |
-| **L** | Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7 | the owner's go; proposed after Gate A and a passing soak |
+| **L** | Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7 | the owner's go; proposed after Gate A and a passing soak, with the launch show about 2027-01-10 (54r-0b) |
 
 Running beside the stages, as before: the owner's physics queue of 2026-11-27 in its own
 order (its built PRs land first; §53 has the table of which batches a step also carries),
@@ -904,7 +919,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | | QA list: what the owner found playing it | [`qa.md`](docs/plan/qa.md) | ~~QA-33b-1~~ (Lens gating & Tank help) **shipped (this PR)**; QA-33b-2 **shipped (#1040)** | 3 |
 | 53 | Speed, then visuals: one order for the solver and the picture (asked 2026-11-29) | [`53-speed-then-visuals.md`](docs/plan/53-speed-then-visuals.md) | The sizes, the three budgets, stages A to C (steps 53-1 to 53-13b: fix the flow and measure, the step cheap and right, every machine's grid); none started | 20 |
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
-| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the first show, about 2026-12-13, dated), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
+| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
 
 ## Not doing
