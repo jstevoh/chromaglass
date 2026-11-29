@@ -196,8 +196,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    the set, the maps and the room reach the new Mac from a file, and a one-page card covers
    the licence key, the stream keys, the screen-recording grant, the phone's link and MIDI.
    This is 50h's first half; its runner and agent lanes wait until after the show.
-7. **54p-1: the move to Stripe's Managed Payments.** Now the preparation (the provider's
-   migration guide read, the events and signatures mapped); the build (L) starts the day
+7. **54p-1: the move to Stripe's Managed Payments.** Prepared 2026-11-29 (the events and
+   signatures mapped, the build cut into 54p-1a to 54p-1h in §54p); the build (L) starts the day
    the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
    store and the licence Worker until the show is played.
 
