@@ -25,6 +25,7 @@
 // by environment, as everything else the server reads does.
 
 import { createServer } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -48,6 +49,25 @@ process.stdin.on('end', leave);
 process.stdin.on('close', leave);
 process.stdin.on('error', leave);
 process.stdin.resume();
+
+// The same pipe carries what the app asks of the server (PLAN.md 13-native-2): one
+// line of JSON a question, answered below once the server is up. In the Electron app
+// the menu calls the server's exports directly, being in its process; here the menu
+// is in another one, and this is the whole of what crosses.
+const asked = [];
+let answer = null;
+let unread = '';
+process.stdin.on('data', (chunk) => {
+  unread += String(chunk);
+  for (let at = unread.indexOf('\n'); at >= 0; at = unread.indexOf('\n')) {
+    const line = unread.slice(0, at);
+    unread = unread.slice(at + 1);
+    let said = null;
+    try { said = JSON.parse(line); } catch { /* not ours */ }
+    if (!said || typeof said !== 'object') continue;
+    if (answer) void answer(said); else asked.push(said);
+  }
+});
 
 const portFree = (port) => new Promise((done) => {
   const probe = createServer();
@@ -114,3 +134,58 @@ say({
   pid: process.pid,
   license,
 });
+
+// What the Show menu is drawn from, said whenever it changes (the core's ShowMenu).
+// `pro` is desktop/main.js `isProTier`, word for word: the server's own reading of the
+// key it holds when it has one, the key read at launch when it has not, and with
+// neither, open only where no sign-in was asked for. Looked at every second because a
+// key can be put in or taken out from the page at any time, and the addresses change
+// when the laptop joins the venue's Wi-Fi.
+const asksSignIn = Boolean(process.env.CHROMAGLASS_REQUIRE_SIGNIN);
+const lan = () => Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => n.address);
+const stateNow = () => {
+  let lt = null;
+  try { lt = server.linkTier?.() ?? null; } catch { /* the server's own trouble */ }
+  const known = lt && lt.tier !== null && lt.tier !== undefined;
+  return {
+    event: 'state',
+    pro: known ? Boolean(lt.pro) : license.valid ? license.tier === 'pro' : !asksSignIn,
+    tier: known ? String(lt.tier) : license.valid ? String(license.tier) : 'free',
+    link: Boolean(server.linkOn?.()),
+    osc: String(server.oscState?.() ?? 'off'),
+    hosts: lan(),
+  };
+};
+let told = '';
+const tell = () => {
+  const now = stateNow();
+  const text = JSON.stringify(now);
+  if (text === told) return;
+  told = text;
+  say(now);
+};
+server.onLinkChange?.(() => tell());
+setInterval(tell, 1000);
+tell();
+
+// Questions: `{ id, do: 'osc', port, bind }` opens, moves or closes the OSC socket
+// (the server's own `setOsc`, which answers with the socket's state: "udp …" when it
+// is listening, or why not). Nothing else is askable; an unknown word is answered so,
+// never run.
+answer = async (said) => {
+  const id = said.id ?? null;
+  try {
+    if (said.do === 'osc') {
+      const port = Number(said.port) > 0 ? Number(said.port) : 0;
+      const bind = said.bind === '0.0.0.0' ? '0.0.0.0' : '127.0.0.1';
+      const state = await server.setOsc?.(port, bind);
+      say({ event: 'answer', id, osc: String(state ?? 'off') });
+      tell();
+    } else {
+      say({ event: 'answer', id, error: `unknown: ${String(said.do)}` });
+    }
+  } catch (err) {
+    say({ event: 'answer', id, error: String(err?.message ?? err) });
+  }
+};
+for (const said of asked.splice(0)) void answer(said);

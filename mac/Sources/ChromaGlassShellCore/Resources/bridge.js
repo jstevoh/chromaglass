@@ -68,14 +68,45 @@
     boot && boot.license && typeof boot.license === 'object' ? boot.license : null,
   );
 
+  // The system's sound (PLAN.md 13-native-3): CoreAudio's tap on what the Mac plays,
+  // folded to one channel by the app and sent as base64 of 32-bit floats (the core's
+  // Pcm.swift says why). The page is handed a Float32Array, which is what it copies
+  // into an audio buffer anyway. Every Mac is little-endian, as the bytes are, so
+  // the array is laid straight over them. A payload with `samples` already in it is
+  // passed on as it is: the check speaks that way, as Electron's own tap does.
+  const floats = (text) => {
+    const raw = window.atob(text);
+    const bytes = new Uint8Array(raw.length - (raw.length % 4));
+    for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
+    return new Float32Array(bytes.buffer);
+  };
+  const onPcm = on('system-audio-pcm', (fn, p) => fn(p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples), p && p.sampleRate));
+  // Electron's app is told the page wants the system's sound by the page asking to
+  // share the screen. This app has no such question to answer, and a tap that ran
+  // from launch would light the Mac's "recording the system's sound" mark all night
+  // for a show on the microphone. So listening is the ask: the tap runs while
+  // anything listens here, and stops with the last listener.
+  let pcmListening = 0;
+  const onSystemAudioPcm = (fn) => {
+    if (typeof fn !== 'function') return () => {};
+    const off = onPcm(fn);
+    if (pcmListening++ === 0) send('system-audio', true);
+    let gone = false;
+    return () => {
+      if (gone) return;
+      gone = true;
+      off();
+      if (--pcmListening === 0) send('system-audio', false);
+    };
+  };
+
   const api = {
     shell: 'desktop',
     platform: 'darwin',
     requireSignIn: Boolean(boot && boot.requireSignIn === true),
     license: Object.freeze(license),
-    // CoreAudio's tap on the system mix arrives in step 3; until then nothing speaks here.
-    onSystemAudioPcm: on('system-audio-pcm', (fn, p) => fn(p && p.samples, p && p.sampleRate)),
-    // The Show menu arrives in step 2 and speaks on these three.
+    onSystemAudioPcm,
+    // The Show menu (AppDelegate's Menus, the core's ShowMenu) speaks on these three.
     onAmbientChange: on('ambient', (fn, p) => fn(Boolean(p))),
     onLinkMenu: on('link', (fn, p) => fn(Boolean(p))),
     onOpenAccount: on('open-account', (fn) => fn()),
