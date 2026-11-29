@@ -14,11 +14,14 @@
  *   - the app made its wall object and says the wall can be had here (a Mac
  *     build without the add-on is red: the build is what should have carried
  *     it);
+ *   - the app's own window is on a page that draws nothing while the wall is
+ *     timed (the app's projector page with no show to mirror, `?cast`), and
+ *     the line says so and is red if the show is there instead: the next
+ *     paragraph says why;
  *   - asked for a wall of that page at two thirds of the pixels each way,
  *     there is one, and it presents at least `MIN_FPS` frames a second for
- *     three seconds (a stretch read again, up to ten times, while the show
- *     beside it is still starting: the comment at the loop says what was
- *     measured);
+ *     three seconds (a stretch read again, up to ten times: the comment at
+ *     the loop says what was measured);
  *   - from fewer pixels than it shows, and the very share that was asked for
  *     (the page was given a smaller device scale, which is the whole of how
  *     the saving is made), through MetalFX where the Mac has it. Where it has
@@ -44,6 +47,26 @@
  * What it does not test is the projector's own page on this road: that page
  * cannot take it in Electron (desktop/metalWall.js's head); the native Mac shell
  * is where it will (PLAN 13.8f).
+ *
+ * Why the show is not drawing beside the wall (PLAN 13.8i). This line first
+ * opened the app on the show, as every other line of `npm run desktop` does,
+ * and timed the wall while the plate drew in the window beside it. The wall
+ * can present no faster than its page is painted, and an offscreen page is
+ * painted with what the show leaves of the GPU. So the number was the show's
+ * appetite, not the road's speed: on the owner's Mac the wall presented 60 a
+ * second alone and 26 to 34 beside the show, against a bar of 25; on GitHub's
+ * Mac, whose GPU is paravirtual and slower than the plate wants, the best of
+ * ten stretches read 3.0 and 2.7 on one pull request, 1.7 and 4.0 on others,
+ * and 0.0 in single stretches, against a bar of 3. It went red and green on
+ * pull requests that touched nothing here. Lowering the bar would have let a
+ * road that had really slowed pass; so the bar stays where it was and the
+ * thing beside the wall that it was never a claim about is taken away. The
+ * app is opened on its own projector page, which with no show to mirror is a
+ * dark page that draws nothing, and the line reads that this is the page the
+ * window holds (a query the app ignored would put the show back, and the
+ * line is red for it rather than quietly timing the old thing). What the
+ * wall costs the show, and the show the wall, is a different question with
+ * its own tool (`metalbench`, PLAN 13.8f), asked where there is a projector.
  *
  * MIN_FPS, as the NDI line has it: the owner's Mac is held to 25 presents a
  * second; GitHub's Mac is a VM with a paravirtual GPU, where the road only
@@ -96,14 +119,15 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
   const name = `Metal wall: a page the app renders offscreen is drawn by a native Metal window, enlarged from two thirds of its pixels each way, at least ${MIN_FPS} frames a second, the right way up and in its own colours`;
   if (process.platform !== 'darwin') { skip(name, `the Metal wall is the Mac app's; this is ${process.platform}`); return; }
   const dir = mkdtempSync(join(tmpdir(), 'chromaglass-desktop-metal-'));
-  const e = { ...env, PORT: String(await freePort('tcp')), OSC_PORT: '0', CHROMAGLASS_USER_DATA: dir };
+  // The app's projector page, with no show to mirror: its own page, and nothing drawing (the head says why).
+  const e = { ...env, PORT: String(await freePort('tcp')), OSC_PORT: '0', CHROMAGLASS_USER_DATA: dir, CHROMAGLASS_QUERY: '?cast' };
   delete e.CHROMAGLASS_UPDATE_FEED;
   let electronApp = null;
   let ok = false, detail = '';
   try {
     electronApp = await electron.launch({ executablePath: app.executablePath, args: app.args, env: e, timeout: 60_000 });
     const page = await electronApp.firstWindow({ timeout: 60_000 });
-    await page.waitForSelector('#liquid-canvas', { state: 'attached', timeout: 60_000 }).catch(() => null);
+    await page.waitForSelector('[data-testid="cast-display"]', { state: 'attached', timeout: 60_000 }).catch(() => null);
     const start = await wallState(electronApp);
     if (!start) {
       detail = 'the app made no wall object (globalThis.__chromaglassMetalWall)';
@@ -117,15 +141,16 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       await sleep(500);
       /*
         Three seconds at the rate, within the app's first half minute. The
-        wall can present no faster than its page paints, and while the show
-        beside it is still starting (its pipelines compiling, its first pours)
-        the offscreen page is given what is left of the GPU: the second of two
-        runs on the owner's Mac painted 45 frames in its first three seconds
-        where the first painted 180, and the wall presented every one of them
-        both times; GitHub's Mac, a VM, read 2.0, 1.3 and 0.0 a second before
-        6.7. So the stretch is read again until one holds the rate, at most
-        ten times, every stretch is printed, and every bar below is held by
-        that same stretch.
+        wall can present no faster than its page paints. With the show
+        drawing beside it (how this line first ran) the offscreen page was
+        given what was left of the GPU: the second of two runs on the owner's
+        Mac painted 45 frames in its first three seconds where the first
+        painted 180, and the wall presented every one of them both times;
+        GitHub's Mac, a VM, read 2.0, 1.3 and 0.0 a second before 6.7. The
+        show is no longer there (the head, PLAN 13.8i), and the reading again
+        is kept for what is left of that: an app still starting. The stretch
+        is read until one holds the rate, at most ten times, every stretch is
+        printed, and every bar below is held by that same stretch.
       */
       const stretches = [];
       let after = null, seconds = 0, wall = null, fps = 0;
@@ -141,6 +166,9 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
         stretches.push(fps.toFixed(1));
       }
       const hidden = await sources(electronApp);
+      // What the app's own window held while the wall was timed: the projector page, and no plate.
+      const beside = await page.evaluate(() => ({ cast: !!document.querySelector('[data-testid="cast-display"]'), plate: !!document.querySelector('#liquid-canvas'), search: location.search })).catch(() => null);
+      const quiet = !!beside && beside.cast && !beside.plate;
       const picture = await wallPicture(electronApp, sleep);
       const at = (fx, fy) => { const x = Math.min(picture.width - 1, Math.floor(fx * picture.width)), y = Math.min(picture.height - 1, Math.floor(fy * picture.height)), i = (y * picture.width + x) * 4; return [picture.data[i + 2], picture.data[i + 1], picture.data[i]]; };
       const red = (p) => p[0] > 200 && p[1] < 60 && p[2] < 60;
@@ -161,6 +189,7 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       const nativeAfter = await electronApp.evaluate((_electron, n) => globalThis.__chromaglassMetalWall.native(n), id).catch(() => null);
       ok = id > 0 && after?.walls?.length === 1
         && hidden?.length === 1 && hidden[0].offscreen && !hidden[0].visible
+        && quiet
         && fps >= MIN_FPS && enlarged && shared && through
         && upright
         && returned
@@ -169,6 +198,7 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
           + `${wall.inWidth}x${wall.inHeight} (${wall.pixels}) to ${wall.outWidth}x${wall.outHeight} by ${wall.scaler} (this Mac ${start.supported?.metalfx ? 'has' : 'has no'} MetalFX${wall.refused ? ', and refused this size' : ''}), the share asked ${shared ? 'kept' : 'not kept'}, ${wall.gpuMsMean?.toFixed(2)} ms of GPU a frame, ${wall.latencyMsMean?.toFixed(1)} ms from paint to its refresh; `
           + `${wall.paints} textures painted, ${wall.released} released, ${wall.forcedReleases} of them while still in use, ${wall.held} held, ${wall.refusedFrames} refused; ` : `no wall (open answered ${id}); `)
         + `its page's window: ${hidden?.length === 1 ? `offscreen ${hidden[0].offscreen}, shown ${hidden[0].visible}` : `${hidden?.length ?? '?'} found`}; `
+        + `the app's own window beside it: ${beside ? `on ${beside.search || 'no query'}, the projector page ${beside.cast}, a plate ${beside.plate}` : 'not read'}; `
         + (corners ? `picture ${picture.width}x${picture.height}: top left ${corners.topLeft}, top right ${corners.topRight}, bottom left ${corners.bottomLeft}, bottom right ${corners.bottomRight} (red, ground ${GROUND}, ground, blue wanted: ${upright}); ` : 'no picture from the wall; ')
         + `the add-on had the wall before the close ${nativeBefore} and after it ${nativeAfter}; after the close ${gone?.walls?.length ?? '?'} wall(s) and ${left?.length ?? '?'} of its windows`;
     }

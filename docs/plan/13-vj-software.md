@@ -481,4 +481,16 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   opens, because a window cannot change how it renders once it exists. Reopen the
   projector window from the app's side when the tick changes, with the wall held black
   for the swap.
+- **13.8i The Metal wall line went red and green on GitHub's Mac.** *(S, a check.)* Found
+  2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
+  second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
+  one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
+  show drawing in the window beside it, and an offscreen page is painted with what the show
+  leaves of the GPU, so the number was the plate's appetite on a paravirtual GPU and not
+  the road's speed (the owner's Mac: 60 a second alone, 26 to 34 beside the show, bar 25).
+  The bar is not lowered. The line opens the app on its own projector page with no show to
+  mirror (`?cast`, a dark page that draws nothing), reads that this is the page the window
+  held, and is red if the show is there instead. What the wall and the show cost each
+  other is `metalbench`'s question, with 13.8f. `scripts/desktop-metal.mjs` also joins the
+  paths that start the Mac app's job on a pull request, which it was missing from.
 
