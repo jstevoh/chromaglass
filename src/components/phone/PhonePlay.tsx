@@ -321,7 +321,7 @@ export function PhonePlay(p: PhonePlayProps) {
         >
           <span className={`flex h-9 min-w-0 items-center gap-2 rounded-[18px] pl-3.5 pr-2.5 ${GLASS_PILL}`}>
             <span className="truncate text-[14px] font-medium text-text">{p.lookName}</span>
-            {p.edited && <span className="shrink-0 rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-text-2" data-testid="play-edited">edited</span>}
+            {p.edited && <span className="shrink-0 rounded-md bg-white/10 px-1.5 py-0.5 text-[12px] font-medium text-text-2" data-testid="play-edited">edited</span>}
             {!sheet && <ChevronDown size={14} className="shrink-0 text-text-2" />}
           </span>
         </button>
@@ -362,7 +362,7 @@ export function PhonePlay(p: PhonePlayProps) {
                   <span className="relative flex h-7 w-7 flex-col items-center justify-center gap-px" data-testid="play-record-box">
                     <TapeReels seconds={p.recording.seconds} running={p.recording.on} height={p.recording.on ? 11 : 13} />
                     {p.recording.on && (
-                      <span data-testid="play-record-timer" className="whitespace-nowrap font-mono text-[9px] leading-none tabular-nums">
+                      <span data-testid="play-record-timer" className="whitespace-nowrap font-mono text-[12px] leading-none tabular-nums">
                         {clock(p.recording.seconds)}
                       </span>
                     )}
@@ -436,7 +436,7 @@ export function PhonePlay(p: PhonePlayProps) {
               <button onClick={p.onAllControls} aria-label="All controls" data-testid="play-all-controls"
                 className={`flex flex-col ${tablet ? 'h-[72px] w-[72px] rounded-[16px]' : 'h-[52px] w-[52px] rounded-[14px]'} shrink-0 items-center justify-center gap-0.5 border border-white/10 bg-white/[0.04] text-text active:bg-white/10`}>
                 <CirclePlus size={18} />
-                <span className="text-[11px] font-medium leading-none">All</span>
+                <span className="text-[12px] font-medium leading-none">All</span>
               </button>
             </div>
           </div>

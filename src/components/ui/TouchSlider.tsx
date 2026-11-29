@@ -95,7 +95,7 @@ export function TouchSlider({ label, value, min, max, setting, onChange, display
           className="flex h-11 w-[92px] shrink-0 select-none items-center gap-1 text-left text-[14px] font-medium text-text-2 [-webkit-touch-callout:none]"
         >
           <span className="truncate">{label}</span>
-          <Info size={12} className="shrink-0 text-white/45" aria-hidden />
+          <Info size={12} className="shrink-0 text-dim" aria-hidden />
         </button>
       ) : (
         <span className="w-[92px] shrink-0 truncate text-[14px] font-medium text-text-2">{label}</span>

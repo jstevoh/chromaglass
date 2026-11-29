@@ -70,7 +70,7 @@ export function PhoneSaveForm({
   };
 
   const inputCls = glass
-    ? 'min-w-0 flex-1 rounded-[14px] border border-white/10 bg-white/[0.06] px-3 text-[16px] text-text outline-none placeholder:text-white/40 focus:border-accent'
+    ? 'min-w-0 flex-1 rounded-[14px] border border-white/10 bg-white/[0.06] px-3 text-[16px] text-text outline-none placeholder:text-faint focus:border-accent'
     : 'min-w-0 flex-1 rounded-lg border border-border-strong bg-elevated px-3 text-[16px] text-text outline-none placeholder:text-faint focus:border-accent';
   const overwriteCls = glass
     ? 'border-white/15 bg-white/[0.08] text-text active:bg-white/15'
@@ -109,7 +109,7 @@ export function PhoneSaveForm({
         <button
           type="submit"
           disabled={!value.trim()}
-          className={`h-12 shrink-0 px-4 text-[14px] font-medium disabled:opacity-40 ${confirmCls}`}
+          className={`h-12 shrink-0 px-4 text-[14px] font-medium disabled:opacity-65 ${confirmCls}`}
           data-testid={`${prefix}-save-confirm`}
         >
           Save
