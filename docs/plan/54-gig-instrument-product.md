@@ -51,7 +51,7 @@ code. The calls it settles:
 |---|---|---|---|
 | by 11-30 | The streaming service chosen; the music and its licence (37x-1); live switched on for the channel (a day's wait) | owner | 37x-1, 37x-6: a claimed track mutes or cuts the stream |
 | 12-01 | Rehearsal 1 on the Air: full length, unlisted, real music, reading `avSkewSeconds` and `audioQueue` | threads, the Air | The longest run seen is 42 min at 1080p30 (37x-4h); 37x-4g-1, 37x-4h-2, 37x-4c-3 open |
-| 12-02 to 12-03 | What rehearsal 1 found, fixed (37x-4g-1 only if skew showed); 53-2, 53-3 and 54r-5 (with #1151) merged; 54n-2 started | threads | 53-3: the oil's pace is set by the machine, so the look would change on the new Mac |
+| 12-02 to 12-03 | What rehearsal 1 found, fixed (37x-4g-1 only if skew showed); 53-2, 53-3 and 54r-5 merged (its guard, PR #1151, already has); 54n-2 started | threads | 53-3: the oil's pace is set by the machine, so the look would change on the new Mac |
 | 12-04 | The candidate cut. 54r-1a's soak on it: three hours, the stream on, to the local listener (`scripts/rtmpListener.mjs`) | threads, the Air | 54r-1: nothing today runs longer than 14 s a rung |
 | 12-05 | Rehearsal 2 on the candidate to the service; the owner judges it on a phone and a TV. Freeze | owner, the Air | The service's second compression flattens swirls and dark gradients (37x-4h) |
 | 12-06 | The bring-up card written, the set exported (54n-2), OBS tried, 54r-3 measured with a stream on, the crash drill timed ("quit, reopen, Go live"). The selling pages live ("Now" line 4) | threads | A GPU loss mid-stream has never been watched (guess); `desktop/keys.js`: stream keys open only with that Mac's Keychain |
