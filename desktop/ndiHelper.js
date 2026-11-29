@@ -62,8 +62,9 @@ export function runNdiHelper(parent, { load = loadNdi, exit = (code) => process.
     // Bytes as Electron hands them across: an ArrayBuffer from a page that
     // transferred one, or a view (a Buffer) where the bridge copied it. Anything
     // else is dropped, and still acknowledged, so the page's count stays true.
-    // Not `instanceof`: Electron builds the message in its own V8 context, and an
-    // ArrayBuffer made in another context fails `instanceof ArrayBuffer` here.
+    // Tested by its tag, not `instanceof`, so a buffer from another context
+    // still counts. A message the page sent with its buffer in the transfer
+    // list arrives here as null (Electron 44): src/lib/ndiOut.ts copies for that.
     const ok = f && (ArrayBuffer.isView(f.data) || Object.prototype.toString.call(f.data) === '[object ArrayBuffer]');
     if (!ok) { state.dropped += 1; ack(); return; }
     // The newest frame wins: one that waited behind a slow compress is dropped,

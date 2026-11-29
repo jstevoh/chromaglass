@@ -171,9 +171,16 @@ const RGB8 = new Set<string>(['BGRA', 'BGRX', 'RGBA', 'RGBX']);
 let byPixels = false;
 
 function post(p: MessagePort, msg: { width: number; height: number; stride: number; format: Rgb8; fps: number; data: ArrayBuffer }): void {
-  // Transferred where the port takes it; copied where it refuses a transfer (a port whose
-  // other end is in a Node process may), never lost with the frame still counted in the post.
-  try { p.postMessage(msg, [msg.data]); } catch { p.postMessage(msg); }
+  // Copied, never transferred. The port's other end is the helper, a Node
+  // utility process, and Electron (44) delivers a message whose transfer list
+  // holds an ArrayBuffer there as null: no throw here, no error there, just
+  // every frame dropped (measured: the packed app on GitHub's Mac, "the helper
+  // took 42 frames from the page, sent 0, dropped 42"; and a bare Electron
+  // page -> MessageChannelMain -> utilityProcess, where the transferred
+  // buffer's message arrived null and a copied one as a 16-byte ArrayBuffer).
+  // The bytes cross processes either way, so a copy costs one memcpy of the
+  // stage in this process and nothing the transfer would have saved.
+  p.postMessage(msg);
 }
 
 function sendPixels(p: MessagePort, width: number, height: number): void {
