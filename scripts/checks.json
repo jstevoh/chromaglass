@@ -1714,6 +1714,22 @@
       ]
     },
     {
+      "name": "Flash Limit off by default, a photosensitivity warning at the show's start",
+      "shard": "browser",
+      "run": "npm run showwarning",
+      "why": [
+        "PLAN 14r-7: the owner turned the flash guard off by default on 2026-11-29 and",
+        "asked for a warning at the start of shows instead. In node: the guard off in a",
+        "fresh config and in one that does not say; a stored config from before (no version",
+        "or version 1, all of which say true because it was the default) read with it off",
+        "once, a version-2 one keeping its switch, storage and show kits through the same",
+        "doors; showWarning on by default and the show's key; its cue on the stream going",
+        "live or a take starting. In Chromium: the card drawn centred in the top third, 4.5:1",
+        "or better over cream and white, nothing at alpha 0. And the wiring (the app hook, the",
+        "screen's layer, the stream's stage, the desk's and the phone's switch). Seconds."
+      ]
+    },
+    {
       "name": "The live stream",
       "shard": "lab",
       "run": "npm run live",

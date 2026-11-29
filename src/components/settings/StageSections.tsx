@@ -211,6 +211,9 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
           {/* The logo melted at the start of a film (PLAN 37x-11, lib/logoMelt.ts): the same ink and rinse as a title. */}
           <Toggle label="Logo melt" on={!!settings.logoMelt} onChange={(v) => onUpdate({ logoMelt: v })} testId="logo-melt-switch"
             title="When the Live Show goes on air or a recording starts, the ChromaGlass logo is poured big across the plate as ink, then melts into the show" />
+          {/* The photosensitivity warning at a show's start (PLAN 14r-7, lib/showWarning.ts): on the same two edges as the logo. */}
+          <Toggle label="Show warning" on={settings.showWarning !== false} onChange={(v) => onUpdate({ showWarning: v })} testId="show-warning-switch"
+            title="When the Live Show goes on air or a recording starts, a photosensitivity warning goes up across the top of the picture for nine seconds, on the screen and in the stream" />
         </div>
       </section>
       )}
