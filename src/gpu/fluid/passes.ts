@@ -453,7 +453,7 @@ export class FluidPasses extends FluidFields {
 
   /**
    * What a bottle's liquid does to the plate, once a step, every step it is
-   * on the plate (PLAN 15e-1; 14ab-16 is the same fault met again).
+   * on the plate (PLAN 15e-1; 14ab-17 is the same fault met again).
    *
    * The soap thins the dye it lies on (`soapThin`) and the liquids push the
    * flow (`liquidForces`: the soap's pull down its own gradient, a thick
