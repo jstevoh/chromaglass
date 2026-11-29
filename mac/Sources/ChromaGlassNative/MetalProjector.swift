@@ -67,9 +67,13 @@ final class MetalProjector: NSObject {
     private let projectors: Projectors
     private var stats = Stats() // on `queue`
     private var shut = false
+    /// On `queue`: the ray tracer draws this wall, so the page's frames are not put on it.
+    private var raysOwn = false
 
     private struct Stats {
         var received = 0, refused = 0, bad = 0, gaps = 0
+        /// Page frames let go because the rays draw this wall (RayShow.swift, PLAN 52-13d).
+        var yielded = 0
         var lastFrame: UInt32 = 0
         var copyMs = 0.0, latencyMs = 0.0, latencyMax = 0.0
         var size = ""
@@ -153,7 +157,7 @@ final class MetalProjector: NSObject {
             let s = stats
             if reset { stats = Stats(); stats.lastFrame = s.lastFrame }
             let n = Double(max(1, s.received))
-            return ["received": s.received, "refused": s.refused, "bad": s.bad, "gaps": s.gaps, "size": s.size,
+            return ["received": s.received, "refused": s.refused, "bad": s.bad, "gaps": s.gaps, "size": s.size, "yielded": s.yielded,
                     "copyMsMean": s.copyMs / n, "latencyMsMean": s.latencyMs / n, "latencyMsMax": s.latencyMax]
         }
         return ["receiver": mine, "wall": wall.stateAndReset(reset)]
@@ -183,8 +187,21 @@ final class MetalProjector: NSObject {
 
     // MARK: A frame, onto the wall (on `queue`, from FrameDoor)
 
+    /// The wall given to the rays (PLAN 52-13d) or given back to the page's frames.
+    func raysDraw(_ on: Bool) { queue.async { self.raysOwn = on } }
+
+    /// A frame the rays drew, BGRA rows, onto the wall: on this queue, so it never meets `close`.
+    /// Zero when the wall is shut or all four of its surfaces are still on the screen's way.
+    func push(_ base: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int) -> UInt32 {
+        queue.sync {
+            guard !shut else { return 0 }
+            return wall.pushPixels(base.assumingMemoryBound(to: UInt8.self), width: Int32(width), height: Int32(height), bytesPerRow: Int32(bytesPerRow))
+        }
+    }
+
     func take(_ data: Data) {
         let arrived = Date().timeIntervalSince1970 * 1000
+        if raysOwn { stats.yielded += 1; return }
         guard !shut, data.count >= Self.headerBytes else { stats.bad += 1; return }
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             let u32 = { (at: Int) in raw.loadUnaligned(fromByteOffset: at, as: UInt32.self).littleEndian }

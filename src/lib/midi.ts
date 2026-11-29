@@ -601,6 +601,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'aperture',        label: 'Aperture',         min: 0, max: 1 },
   { key: 'bloom',           label: 'Bloom',            min: 0, max: 1 },
   { key: 'lightModel',      label: 'Light',            min: 0, max: 1 },
+  { key: 'rays',            label: 'Rays',             min: 0, max: 4 },
+  { key: 'raysLamp',        label: 'Rays Lamp',        min: 0, max: 2 },
   { key: 'sharpness',       label: 'Sharpness',        min: 0, max: 1 },
   { key: 'particles',       label: 'Dye Particles',    min: 0, max: 1 },
   { key: 'particleMix',     label: 'Particle Colour',  min: 0, max: 1 },

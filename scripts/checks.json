@@ -1722,7 +1722,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -2606,6 +2606,22 @@
       ]
     },
     {
+      "name": "A level's first sweep reads its zero guess, the same bits as zeroing it (H2c-3)",
+      "shard": "lab8",
+      "run": "npm run foldzero",
+      "timeout": 8,
+      "why": [
+        "Each multigrid level's first red-black sweep reads its guess as zero instead of",
+        "an mgZero dispatch writing zeros over it first, and the open plate's cold",
+        "projection the same for level 0 (scripts/foldzero.mjs). Four zeros summed are",
+        "+0.0 read or written, so the claim is equality: the same plate stepped folded",
+        "and with the zeroings (the solver's foldZero switch), thin gap at 128 level by",
+        "level, 256 and 130 (odd levels), open plate at 128 and 130: the pressure and",
+        "the velocity equal word for word. Controls: each way counted by its zeroings,",
+        "a pressure to compare, the folded run twice equal, the zeroings dropped seen."
+      ]
+    },
+    {
       "name": "A poured liquid acts on every step (15e-1)",
       "shard": "lab2",
       "run": "npm run liquidpush",
@@ -2653,15 +2669,15 @@
     {
       "name": "What the desk has that nobody can see, owed",
       "shard": "browser",
-      "run": "npm run deskreach -- --owed=rides1280,ridemark,deckmark,macro,remote",
+      "run": "npm run deskreach",
       "why": [
         "Written before their builds (scripts/deskreach.mjs, 2026-11-08): every ride",
         "whole at 1280x800 and a mark when the right column or the deck has more than",
         "it shows (35c-6a, 35c-6b, the deck's Macro panel on the screen at 1440), and",
-        "Laptop remote on the iPad app's full layout (12 step 4a). --owed: each line is",
-        "excused only in main's state and printed as owed; the PR that builds it takes",
-        "its id out and never edits a line. The lines with no id hold on main: no mark",
-        "when nothing is below, no Laptop remote on the website. About a minute."
+        "Laptop remote on the iPad app's full layout (12 step 4a). Written with --owed;",
+        "all five built 2026-11-29 (re-carried #762), so every line holds now. The",
+        "lines with no id hold too: no mark when nothing is below, no Laptop remote on",
+        "the website. About a minute."
       ]
     },
     {

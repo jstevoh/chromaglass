@@ -71,6 +71,8 @@ export class FluidCore {
   protected tailLevel = -1;
   /** The thin solve's coarse levels in one pass; false runs them level by level, for `npm run onepass` only. */
   onePass = true;
+  /** Each level's first sweep reads a zero guess in place of an `mgZero` dispatch (H2c-3); false zeroes first, for `npm run foldzero` only. */
+  foldZero = true;
   /** How the projection solves: multigrid V-cycles (the show), or the sweeps alone (kept for A/B checks). */
   pressureSolver: 'multigrid' | 'sweeps' = 'multigrid';
   /** The squeeze film's pressure, packed as two colour planes like `press`. */
