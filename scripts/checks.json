@@ -1452,6 +1452,25 @@
       ]
     },
     {
+      "name": "The Mac ray tracer's optics are the shared optics",
+      "shard": "logic",
+      "run": "npm run raytrace -- --core",
+      "timeout": 3,
+      "why": [
+        "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
+        "draws with Metal's shading language, and its laws of light are",
+        "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
+        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "file in the repository is what the rewrite gives today, so a law changed",
+        "in the shared module and not carried across is red. The lines that draw",
+        "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
+        "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
+        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
+        "takes it (52-13e)."
+      ]
+    },
+    {
       "name": "The Mac app's updates",
       "shard": "logic",
       "run": "npm run updates",
@@ -1691,7 +1710,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c1,h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c3,h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -2555,6 +2574,23 @@
         "from the page on eleven plates, with a planted pair as the control; the",
         "current after one step the same at Depth Drag 0 and 1.5, bit for bit; and",
         "the boil's rise read on the open plate at Heat 1. About 50 s here."
+      ]
+    },
+    {
+      "name": "The coarse levels in one pass solve what the levels one by one did (H2c-1)",
+      "shard": "lab8",
+      "run": "npm run onepass",
+      "timeout": 8,
+      "why": [
+        "The thin solve's multigrid and the surface height's levelling run every level",
+        "of 48 cells a side or fewer in one single-workgroup dispatch a V-cycle",
+        "(src/gpu/wgsl/thinCoarse.ts, surfaceTail.ts), with the per-level kernels'",
+        "arithmetic in the same order, so the same bits (scripts/onepass.mjs). The same",
+        "plate stepped on the thin gap with oil on it, once each way (the solvers'",
+        "onePass switch), at 128, 256 and 130 (odd levels): the pressure and the",
+        "levelled height equal word for word. Controls: each way counted by its",
+        "dispatches, a pressure and a moving height to compare, the same tree twice",
+        "equal, and a sweep fewer on the tail's levels seen. About 3 minutes here."
       ]
     },
     {

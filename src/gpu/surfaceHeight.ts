@@ -17,6 +17,8 @@ import { Disposer, PipelineCache, type Prep } from './kit';
 import { groupOf } from './groupCache';
 import type { Opening } from './opening';
 import { SURFACE_KERNELS, type SurfaceKernel } from './wgsl/surfaceHeight';
+import { ONE_PASS_N } from './wgsl/thinCoarse';
+import { SURFACE_TAIL_LEVELS } from './wgsl/surfaceTail';
 
 const WG = 8;
 const V_CYCLES = 2;
@@ -56,6 +58,11 @@ export class SurfaceHeight {
   /** Each cell's east and north Courant number, kept by the step's first advect substep for the rest (surfaceAdvectOn, PLAN 52-13a-1). */
   private readonly faces: GPUBuffer;
   private readonly levels: Level[] = [];
+  /** The index of the first level the levelling runs in one pass (wgsl/surfaceTail.ts, PLAN H2c-1), or -1; and its two uniforms, coarsen and cycle. */
+  private readonly tailLevel: number = -1;
+  private tailU: [GPUBuffer, GPUBuffer] | null = null;
+  /** The levelling's coarse levels in one pass; false runs them level by level, for `npm run onepass` only. */
+  onePass = true;
   private readonly stepUni: GPUBuffer[] = [];
   private uniIdx = 0;
   private readonly dummyF32: GPUBuffer;
@@ -99,13 +106,41 @@ export class SurfaceHeight {
     }));
     this.scratchState = store('surface scratch state', n * n * 16);
     this.faces = store('surface faces', n * n * 8);
+    /*
+      The first level of ONE_PASS_N or fewer cells a side holds every level
+      below it as well, each after the one above, for the levelling's coarse
+      levels in one dispatch (wgsl/surfaceTail.ts, PLAN H2c-1); every other
+      kernel binds it whole and reads its first n² as before. The levels
+      below keep their own buffers for the levelling run level by level
+      (`onePass` off, `npm run onepass`).
+    */
+    const sizes: number[] = [];
     for (let m = n; m >= 4; m = Math.floor(m / 2)) {
-      this.levels.push({
-        n: m,
-        state: store(`surface state ${m}`, m * m * 16),
-        prop: store(`surface prop ${m}`, m * m * 16),
-      });
+      sizes.push(m);
       if (m % 2 !== 0) break;
+    }
+    const tail = sizes.findIndex((m) => m <= ONE_PASS_N);
+    this.tailLevel = tail >= 0 && sizes.length - tail <= SURFACE_TAIL_LEVELS ? tail : -1;
+    const tailCells = this.tailLevel < 0 ? 0 : sizes.slice(this.tailLevel).reduce((a, m) => a + m * m, 0);
+    sizes.forEach((m, l) => {
+      const cells = l === this.tailLevel ? tailCells : m * m;
+      this.levels.push({ n: m, state: store(`surface state ${m}`, cells * 16), prop: store(`surface prop ${m}`, cells * 16) });
+    });
+    /*
+      The tail's two uniforms, written once: how many levels, which job
+      (coarsen the props, or a V-cycle), the sweeps, and each level's dx as
+      the f32 `uni` writes for it.
+    */
+    if (this.tailLevel >= 0) {
+      const count = sizes.length - this.tailLevel;
+      this.tailU = [1, 0].map((job) => {
+        const data = new Float32Array(4 + SURFACE_TAIL_LEVELS);
+        data.set([count, job, SWEEPS, COARSE_SWEEPS]);
+        sizes.slice(this.tailLevel).forEach((m, k) => { data[4 + k] = PLATE_METRES / m; });
+        const buf = this.disposer.track(device.createBuffer({ label: `surface tail ${job ? 'coarsen' : 'cycle'}`, size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+        device.queue.writeBuffer(buf, 0, data);
+        return buf;
+      }) as [GPUBuffer, GPUBuffer];
     }
     this.dummyF32 = store('surface dummy', 16);
     this.defaultSub = store('surface sub default', 16);
@@ -290,9 +325,12 @@ export class SurfaceHeight {
       });
       this.dispatch2D(pass, 'surfacePrepLevel', this.n, [levelUnis[0][0], opts.mix, this.scratchState, fine.state, fine.prop]);
       if (this.levellingEnabled && dtSub > 0) {
-        for (let l = 0; l < this.levels.length - 1; l++) {
+        const tail = this.onePass && this.tailU ? this.tailLevel : -1;
+        for (let l = 0; l < (tail < 0 ? this.levels.length - 1 : tail); l++) {
           this.dispatch2D(pass, 'surfaceCoarsenProp', this.levels[l + 1].n, [levelUnis[l][0], this.levels[l].prop, this.levels[l + 1].prop]);
         }
+        const top = this.levels[tail];
+        if (tail >= 0 && tail < this.levels.length - 1) this.dispatch1D(pass, 'surfaceTail', 1, [levelUnis[tail][0], top.state, top.prop, this.tailU![0]]);
         const smooth = (l: number, count: number) => {
           const lv = this.levels[l];
           const elems = lv.n * Math.floor(lv.n / 2);
@@ -302,6 +340,7 @@ export class SurfaceHeight {
           }
         };
         const vcycle = (l: number) => {
+          if (l === tail) { this.dispatch1D(pass, 'surfaceTail', 1, [levelUnis[tail][0], top.state, top.prop, this.tailU![1]]); return; }
           if (l === this.levels.length - 1) { smooth(l, COARSE_SWEEPS); return; }
           smooth(l, SWEEPS);
           const next = this.levels[l + 1];

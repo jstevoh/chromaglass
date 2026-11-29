@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — the plate drawn by rays on the Mac, as a library (PLAN 52-13c)
+
+- `mac/Sources/ChromaGlassRay`: Metal hardware ray tracing with the MetalFX denoiser.
+  Bubbles are real spheres of soap film and liquid, the liquid's surfaces are meshes, and
+  light reflects, refracts and splits by the app's one shared copy of the optics, rewritten
+  for Metal by `scripts/opticsmsl.mjs` and not retyped. Not shown by the app yet: nothing
+  on screen changes on the Mac, the web or the phone. `npm run raytrace` holds its
+  pictures to the physics on a Mac (11 lines), and `-- --core` holds the generated optics
+  anywhere.
+
 ### Added — Foam Optics: the foam lit from its own surface (PLAN 47b-12)
 
 - **Foam Optics** (`foamOptics`, Settings → Look → Lamp after Dark Field, MIDI, the desks,

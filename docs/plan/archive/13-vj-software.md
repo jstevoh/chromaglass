@@ -107,3 +107,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   so `useMidi.ts` does not change, every port by a stable id, with the driver's
   timestamps moved onto the page's clock. The app's Info.plist is written into its binary
   so macOS has the sentences to ask for the microphone, the camera and the system's sound.
+- ~~**13-native-2e**~~ **shipped** (with 13-native-1b): the Metal projector's window is
+  the projector list's (`Projectors.makeOnWall`): it opens covering the wall
+  `Screens.wall` picks, or as a rehearsal window with none, and `Projectors.screensChanged`
+  parks it and puts it back up as it does the web-view projector's; its layer's drawable
+  follows the window (`WallView`). Not yet seen on a real second display (13-native-2d).
+- ~~**13.8f**~~ **shipped as 13-native-1b** (above, the native Mac app): the frame leaves
+  the page as bytes, one copy, until 13-native-6 takes the plate out of the page. What was
+  written here before it was built: **The projector through Metal in the native Mac shell** (the owner,
+  2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
+  screen, and `pushSurface:` takes each frame with no copy. The open question is the same
+  one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView
+  hands none over, so the road there is the plate drawn outside the page (the shell's
+  step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
+  Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
+  to judge (docs/judging.md).
