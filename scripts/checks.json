@@ -1306,6 +1306,18 @@
       "run": "npm run timecode"
     },
     {
+      "name": "Which screens get HDR",
+      "shard": "logic",
+      "run": "npm run screenrange",
+      "why": [
+        "PLAN 52-3 (src/lib/screenRange.ts): a P3 screen without HDR, a phone, a",
+        "projector's window and ?screen=sdr stay SDR, an HDR screen is HDR; reported",
+        "headroom capped, too little is SDR; a frame is direct only with nothing after",
+        "the finish and nothing copying it; and a read that the painter, the finish,",
+        "the frame taps, the recorder, the cast window and the stage are wired to it."
+      ]
+    },
+    {
       "name": "Ableton Link",
       "shard": "logic",
       "run": "npm run link",
@@ -4156,6 +4168,21 @@
         "look within a level of Classic, a cut highlight given a shape, the",
         "camera's bloom and the film stock's shoulder fed light past the lamp.",
         "About a minute on a software adapter."
+      ]
+    },
+    {
+      "name": "The finish for an HDR, P3 screen",
+      "shard": "lab8",
+      "run": "npm run hdrscreen",
+      "why": [
+        "PLAN 52-3: an HDR screen gets a half-float, extended, Display P3 canvas,",
+        "chosen by the screen's report and never by whether the browser accepts",
+        "it. The finish's own text in a compute shader: SDR is the old finish bit",
+        "for bit, the curve toward a top above white is its twin's, sRGB into P3",
+        "from the primaries, highlights above white and Classic cut at white. Then",
+        "the stage on a canvas in the lab's page: this standard-range screen gets",
+        "SDR though the browser keeps an extended canvas; asked for HDR, extended",
+        "while direct, standard while copied. Under a minute on a software adapter."
       ]
     },
     {

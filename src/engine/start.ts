@@ -424,6 +424,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         webgpu: gpu.stage && {
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
           timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
+          // What the screen can show (52-3) and whether this frame was shown in it: on the owner's M5 Max this should read hdr true.
+          screen: { ...gpu.stage.screen, now: gpu.stage.hdrNow, top: gpu.stage.screenTop },
           cpuMs: +gpu.cpuMs.toFixed(3),
           timings: Object.fromEntries(gpu.stage.profiler.ms),
           /**

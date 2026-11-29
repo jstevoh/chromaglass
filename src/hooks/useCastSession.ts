@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
 import { isDesktopApp } from '../lib/platform';
+import { holdSdr } from '../lib/screenRange';
 
 /**
  * The sender side of casting.
@@ -20,6 +21,8 @@ export function useCastSender(
   onTrouble?: (message: string) => void,
 ) {
   const [isCasting, setIsCasting] = useState(false);
+  // A projector's window shows a copy of this canvas, on another screen and in standard range (52-3): this one is finished SDR while it is open.
+  useEffect(() => { holdSdr('cast', isCasting); return () => holdSdr('cast', false); }, [isCasting]);
   /** For a window we opened: whether it fills its screen (the browser's own fullscreen, no title bar); null when unknown or not a window. */
   const [windowFullscreen, setWindowFullscreen] = useState<boolean | null>(null);
   /**

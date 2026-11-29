@@ -439,6 +439,8 @@
     "glow": "PW_WEBGPU=1 node scripts/glow.mjs",
     "linearlight": "node scripts/linearlight.mjs",
     "hdr": "node scripts/hdr.mjs",
+    "hdrscreen": "node scripts/hdrscreen.mjs",
+    "screenrange": "node scripts/screenrange.mjs",
     "lightlooks": "node scripts/lightlooks.mjs",
     "optics": "node scripts/optics.mjs",
     "watchconfig": "node scripts/watchconfigtest.mjs",

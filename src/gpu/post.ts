@@ -87,6 +87,9 @@ export interface FinishView {
   markGrade: readonly [number, number, number, number];
   /** The mixer's blend on the mark (lib/mixer.ts, as the shader counts them). */
   markBlend: number;
+  /** The screen the finish is for (PLAN 52-3, WebGPUStage.screenFor): its top as a multiple of its white, and 1 for Display P3. Left out, SDR. */
+  screenTop?: number;
+  screenGamut?: number;
 }
 
 /*
@@ -366,6 +369,8 @@ export class WebGPUPostChain {
     this.pack.set('markRect', ...view.markRect);
     this.pack.set('markGrade', ...view.markGrade);
     this.pack.set('markBlend', view.markBlend);
+    this.pack.set('screenTop', view.screenTop ?? 1);
+    this.pack.set('screenGamut', view.screenGamut ?? 0);
     this.pack.set('resolution', this.size[0], this.size[1]);
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
 

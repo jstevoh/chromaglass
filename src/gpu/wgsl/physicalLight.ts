@@ -88,6 +88,8 @@
  * and the Physical display against Classic on the real plate.
  */
 
+import { SCREEN_TOP_MAX } from '../../lib/screenRange';
+
 /** Where the shoulder starts with Light at 1, as a share of the lamp's white (light); at Light 0+ it starts at the lamp. */
 export const TONE_KNEE = 0.5;
 
@@ -127,6 +129,46 @@ export function toneCurve(l: readonly [number, number, number], knee = TONE_KNEE
   const top = toneShoulder(m, knee);
   const t = toneWhiten(m);
   return c.map((v) => { const d = v * (top / m); return d + (top - d) * t; }) as [number, number, number];
+}
+
+/*
+  On a screen with headroom (PLAN 52-3, lib/screenRange.ts) the screen's top
+  is `top` times its white instead of its white, and the curve is the same
+  rule about that top: the knee at the dial's share of it, the shoulder
+  meeting it at TONE_WHITE lamps, and a colour going to white past it. The
+  lamp's white is then under the knee wherever the screen has room for it
+  (at Light 1 and two stops of headroom the knee is at the lamp), so the
+  lamp is shown at the screen's white, where an SDR screen has to put it
+  under, and the light above it is shown as light above white. Under the
+  knee the light shown is the light, as on SDR: the body of a look is the
+  same picture on either screen.
+
+  At top 1 these are not used at all (`toneCurveTo` hands over to
+  toneCurve, and the finish takes its old path): the same arithmetic in
+  another arrangement is not the same bits on a compiler that fuses, and an
+  SDR screen is promised today's picture to the bit.
+*/
+
+/** The shoulder on one number toward a screen whose top is `top` times its white (`knee` the dial's share), the CPU's twin of toneShoulderTo below. */
+export function toneShoulderTo(x: number, knee: number, top: number): number {
+  if (top <= 1) return toneShoulder(x, knee);
+  const k = knee * top;
+  if (x <= k) return Math.max(0, x);
+  const span = Math.max(top - k, TONE_SPAN_MIN * top);
+  const s = (x - k) / span;
+  const q = (TONE_WHITE - k) / span;
+  return Math.min(top, k + span * (s * (1 + s / (q * q))) / (1 + s));
+}
+
+/** The whole curve toward a screen whose top is `top` times its white, the CPU's twin of toneCurveTo below. */
+export function toneCurveTo(l: readonly [number, number, number], knee: number, top: number): [number, number, number] {
+  if (top <= 1) return toneCurve(l, knee);
+  const c = l.map((v) => Math.max(0, v)) as [number, number, number];
+  const m = Math.max(c[0], c[1], c[2]);
+  if (m <= knee * top) return c;
+  const shown = toneShoulderTo(m, knee, top);
+  const w = m <= top ? 0 : Math.min(1, Math.log(m / top) / Math.log(TONE_WHITE / top)) ** 2;
+  return c.map((v) => { const d = v * (shown / m); return d + (shown - d) * w; }) as [number, number, number];
 }
 
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -198,6 +240,54 @@ fn shownOf(c: vec3f) -> vec3f {
   if (U.lightModel > 0.0) { return physDisplay(tonedOf(c)); }
   return c;
 }
+
+/* The curve toward a screen whose top is top times its white (PLAN 52-3): the knee at the dial's share of the top, white at TONE_WHITE lamps, whitening past the top. Never asked at top 1. */
+fn toneShoulderTo(x: f32, top: f32) -> f32 {
+  let knee = toneKnee() * top;
+  if (x <= knee) { return max(x, 0.0); }
+  let span = max(top - knee, ${TONE_SPAN_MIN} * top);
+  let s = (x - knee) / span;
+  let q = (${f(TONE_WHITE)} - knee) / span;
+  return min(top, knee + span * (s * (1.0 + s / (q * q))) / (1.0 + s));
+}
+fn toneCurveTo(l: vec3f, top: f32) -> vec3f {
+  if (top <= 1.0) { return toneCurve(l); }
+  let c = max(l, vec3f(0.0));
+  let m = max(c.r, max(c.g, c.b));
+  if (m <= toneKnee() * top) { return c; }
+  let shown = toneShoulderTo(m, top);
+  let d = c * (shown / m);
+  if (m <= top) { return d; }
+  let t = min(1.0, log(m / top) / log(${f(TONE_WHITE)} / top));
+  return mix(d, vec3f(shown), t * t);
+}
+/*
+  shownOf for a screen whose top is top times its white. Classic stays cut
+  at the lamp's white, which is the screen's white here as it always was
+  (the 8-bit canvas cut it; a half-float one would not). After a film
+  stock the stock's own curve has met white already, and is only encoded.
+*/
+fn shownOn(c: vec3f, top: f32) -> vec3f {
+  if (top <= 1.0) { return shownOf(c); }
+  if (U.lightModel < 0.0) { return physDisplay(c); }
+  if (U.lightModel > 0.0) { return physDisplay(toneCurveTo(c * ${f(PHYSICAL_EXPOSURE)}, top)); }
+  return min(c, vec3f(1.0));
+}
+/*
+  Display values in sRGB's primaries, as the same display values in Display
+  P3's: decoded with the path's own gamma (physLight), the 3x3 from Rec. 709
+  to P3 primaries at D65 (each row sums to 1, so a grey stays the grey it
+  was), and encoded again. A colour inside sRGB is the same colour on the
+  P3 canvas; nothing in the scene is wider than sRGB yet (52-3b).
+*/
+fn p3Display(c: vec3f) -> vec3f {
+  let l = physLight(c);
+  let p = vec3f(
+    dot(l, vec3f(0.8224621, 0.1775380, 0.0)),
+    dot(l, vec3f(0.0331941, 0.9668058, 0.0)),
+    dot(l, vec3f(0.0170827, 0.0723974, 0.9105199)));
+  return physDisplay(p);
+}
 `;
 
 /**
@@ -206,10 +296,25 @@ fn shownOf(c: vec3f) -> vec3f {
  * mark, the dither), 2 only dithers (into the camera's 8-bit scene, which is
  * Classic's alone: on Physical the camera's scene is half float and nothing
  * is dithered into it), 0 hands the picture on as it is.
+ *
+ * Mode 1 finishes for the screen it is drawn on (PLAN 52-3): with the
+ * uniforms' `screenTop` above 1 the curve meets that top instead of the
+ * screen's white (shownOn), and with `screenGamut` at 1 the finished
+ * display values are given in Display P3's primaries. A pass whose uniforms
+ * never set them reads 0 for both, and takes the finish it always took,
+ * the same text: that is every SDR screen, the projector's sources, the
+ * lab and the phone.
  */
 export const PICTURE_OUT_WGSL = /* wgsl */ `
+fn screenTop() -> f32 { return clamp(U.screenTop, 1.0, ${f(SCREEN_TOP_MAX)}); }
 fn pictureOut(c: vec3f, mode: i32, uv: vec2f, fragGl: vec2f, markTex: texture_2d<f32>) -> vec4f {
-  if (mode == 1) { return finishFrame(shownOf(c), uv, fragGl, markTex); }
+  if (mode == 1) {
+    let top = screenTop();
+    if (top <= 1.0 && U.screenGamut < 0.5) { return finishFrame(shownOf(c), uv, fragGl, markTex); }
+    var shown = finishLight(shownOn(c, top), uv, markTex);
+    if (U.screenGamut > 0.5) { shown = p3Display(shown); }
+    return ditherOut(shown, fragGl);
+  }
   if (mode == 2 && !physicalOn()) { return ditherOut(c, fragGl); }
   return vec4f(c, 1.0);
 }

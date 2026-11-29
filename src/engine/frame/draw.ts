@@ -54,6 +54,8 @@ import { WebGPUPadGrab } from '../../gpu/padGrab';
 import { WebGPUPostChain, stockOf } from '../../gpu/post';
 import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
 import { liveFrameSize } from '../../lib/liveFrame';
+import { frameCopiesWanted } from '../../lib/frameTaps';
+import { screenDirect } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
 import { outputIsIdentity, sourcesAskedFor } from '../../lib/outputConfig';
 import { sourceSettings } from '../../lib/plateSources';
@@ -172,6 +174,10 @@ export function makeDraw(
       else if (!wantOut && gpu.projector) { gpu.projector.dispose(); gpu.projector = null; }
       const out = gpu.projector;
       const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
+      // The screen this frame is finished for (PLAN 52-3): an HDR screen's
+      // range only when the finish goes straight into its canvas and nothing
+      // is copying the picture; the stage reconfigures on the frame that changes.
+      s.screenFor(screenDirect({ projector: !!out, camera: !!cam, chain: !!post, draft: isDraftRef.current, copied: frameCopiesWanted() }));
       fillPlateUniforms(plate.pack, {
         view, fluids,
         width: canvas.width, height: canvas.height,
@@ -184,6 +190,7 @@ export function makeDraw(
         // With a chain, the finish happens at the end of it instead.
         postChain: !!post,
       });
+      plate.pack.set('screenTop', s.screenTop).set('screenGamut', s.screenGamut);
       /*
         A projector's own source (PLAN.md §16b): the front plate alone,
         the back plate alone or the film alone, for each one an enabled
@@ -332,6 +339,8 @@ export function makeDraw(
             markRect: markRectNow,
             markGrade: markGradeNow,
             markBlend: markBlendNow,
+            screenTop: s.screenTop,
+            screenGamut: s.screenGamut,
           }, gpu.stage?.profiler.renderPass('finish'), !!out);
         }
         // Each projector source, from the plates this frame just packed

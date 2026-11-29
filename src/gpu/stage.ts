@@ -10,6 +10,7 @@
 
 import { requestGpu, type Gpu, type GpuFailure, isGpuFailure } from './device';
 import { Disposer, GpuProfiler, PipelineCache } from './kit';
+import { chooseScreenRange, probeScreen, SDR_SCREEN, sdrHeld, type ScreenRange } from '../lib/screenRange';
 
 export class WebGPUStage {
   readonly context: GPUCanvasContext;
@@ -37,13 +38,73 @@ export class WebGPUStage {
   /** Whether the last frame's painter actually put a picture in the target. */
   painted = false;
   private disposed = false;
+  /**
+   * What the screen can show (PLAN 52-3, lib/screenRange.ts), decided once,
+   * at the start, from the screen's own report and never from whether the
+   * browser accepts the canvas. On an HDR screen the canvas is half float
+   * for the whole session, and every pass that draws into it or into a
+   * texture of the stage's format is built for that: the format cannot
+   * change without building them all again. What changes frame by frame is
+   * only how the canvas is shown (`screenFor`).
+   */
+  readonly screen: ScreenRange;
+  /** Whether this frame's canvas is shown in its extended range: the screen is HDR and nothing copies the picture. */
+  hdrNow = false;
+  /** What the finish is told this frame (the uniforms' screenTop and screenGamut): 1 and 0 unless `hdrNow`. */
+  screenTop = 1;
+  screenGamut = 0;
 
   private constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, context: GPUCanvasContext) {
     this.context = context;
-    this.format = navigator.gpu.getPreferredCanvasFormat();
     this.pipelines = PipelineCache.for(gpu.device, 'stage');
     this.profiler = new GpuProfiler(gpu.device, this.disposer, gpu.timestamps);
+    let screen = chooseScreenRange(probeScreen());
+    if (screen.hdr && !this.extendedHolds(screen)) {
+      screen = { ...SDR_SCREEN, why: `${screen.why}, but this browser shows its canvas in standard range` };
+    }
+    this.screen = screen;
+    this.format = screen.hdr ? 'rgba16float' : navigator.gpu.getPreferredCanvasFormat();
     this.configure();
+  }
+
+  /**
+   * Whether this browser keeps an extended-range canvas extended. Asked
+   * only after the screen has said it has headroom: a browser that does
+   * not know `toneMapping` ignores it, configures the canvas anyway and
+   * clamps it at white, and only `getConfiguration()` tells the two apart.
+   * One that has no `getConfiguration` is taken at its word that it does
+   * not (Chromium has had both since 131).
+   */
+  private extendedHolds(screen: ScreenRange): boolean {
+    try {
+      this.context.configure({
+        device: this.gpu.device, format: 'rgba16float', alphaMode: 'opaque',
+        colorSpace: screen.p3 ? 'display-p3' : 'srgb', toneMapping: { mode: 'extended' },
+      });
+      const got = (this.context as GPUCanvasContext & { getConfiguration?: () => { toneMapping?: { mode?: string } } | null }).getConfiguration?.();
+      return got?.toneMapping?.mode === 'extended';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * How this frame is shown: in the screen's extended range and primaries
+   * when it goes straight to the canvas (`direct`, lib/screenRange.ts
+   * screenDirect) and nothing holds it SDR, otherwise as every screen has
+   * always shown it. Called before the frame's uniforms are packed, which
+   * read `screenTop` and `screenGamut`; reconfigures the canvas only on the
+   * frame the answer changes (a recording starting, a projector plugged
+   * in), and keeps the format, so no pipeline is built again.
+   */
+  screenFor(direct: boolean): void {
+    const hdr = this.screen.hdr && direct && !sdrHeld();
+    if (hdr !== this.hdrNow) {
+      this.hdrNow = hdr;
+      this.configure();
+    }
+    this.screenTop = hdr ? this.screen.headroom : 1;
+    this.screenGamut = hdr && this.screen.p3 ? 1 : 0;
   }
 
   /**
@@ -75,6 +136,14 @@ export class WebGPUStage {
       // the frame the wall just got, which is the only luminance worth
       // guarding against.
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
+      // On an HDR screen (52-3) the half-float canvas is shown extended and
+      // in P3 only while hdrNow; otherwise in sRGB's standard range, which
+      // clamps at white exactly as the 8-bit canvas does. Not said at all on
+      // any other screen, so its canvas is configured as it always was.
+      ...(this.screen.hdr ? {
+        colorSpace: this.hdrNow && this.screen.p3 ? 'display-p3' : 'srgb',
+        toneMapping: { mode: this.hdrNow ? 'extended' : 'standard' },
+      } satisfies Partial<GPUCanvasConfiguration> : {}),
     });
   }
 
@@ -119,7 +188,9 @@ export class WebGPUStage {
     const tex = this.frame();
     const painted = this.painted;
     const { width, height } = tex;
-    const row = Math.ceil((width * 4) / 256) * 256;
+    // A half-float canvas (an HDR screen, 52-3) is eight bytes a pixel, read back as 8-bit levels clamped at white.
+    const half = this.format === 'rgba16float';
+    const row = Math.ceil((width * (half ? 8 : 4)) / 256) * 256;
     const buf = device.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const encoder = device.createCommandEncoder({ label: 'grab' });
     encoder.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [width, height]);
@@ -128,6 +199,12 @@ export class WebGPUStage {
     const padded = new Uint8Array(buf.getMappedRange());
     const pixels = new Uint8Array(width * height * 4);
     const bgra = this.format.startsWith('bgra');
+    if (half) {
+      pixels.set(halfPixels(padded, row, width, height));
+      buf.unmap();
+      buf.destroy();
+      return { width, height, pixels, painted };
+    }
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const s = y * row + x * 4, d = (y * width + x) * 4;
@@ -149,4 +226,29 @@ export class WebGPUStage {
     try { this.context.unconfigure(); } catch { /* already gone */ }
     this.gpu.device.destroy();
   }
+}
+
+/**
+ * Rows of rgba16float read back (`row` bytes apart) as 8-bit RGBA, clamped at
+ * white, opaque: what grabFrame hands a harness from an HDR screen's canvas,
+ * the SDR picture's levels (above white is cut, as any 8-bit copy cuts it).
+ */
+export function halfPixels(padded: Uint8Array, row: number, width: number, height: number): Uint8Array {
+  const h = new Uint16Array(padded.buffer, padded.byteOffset, padded.byteLength >> 1);
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width * 4; x++) {
+      const v = halfToFloat(h[(y * row) / 2 + x]);
+      pixels[y * width * 4 + x] = x % 4 === 3 ? 255 : Math.round(Math.max(0, Math.min(1, v)) * 255);
+    }
+  }
+  return pixels;
+}
+
+/** One IEEE half float, as a number. */
+function halfToFloat(h: number): number {
+  const e = (h >> 10) & 0x1f, m = h & 0x3ff, sign = h & 0x8000 ? -1 : 1;
+  if (e === 0) return sign * m * 2 ** -24;
+  if (e === 31) return m ? NaN : sign * Infinity;
+  return sign * (1 + m / 1024) * 2 ** (e - 15);
 }
