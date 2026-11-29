@@ -1,0 +1,123 @@
+# 52. Light and lens as a photograph sees them (asked 2026-11-28)
+
+*Asked 2026-11-28 by the owner, after the foam takes still read "like a cartoon vs. a
+photograph": "I want things to push the absolute limits of what GPUs can render real time.
+We will have a really capable GPU very soon." Then, the same evening: "lump as much of this
+together as possible and push things through asap." The page for the owner, with the
+architecture drawn and the tiers: https://claude.ai/artifact/HGTMW1spKbn1pB4N5xog4v*
+
+**What the audit found** (main 0e3cee5; the code audit with file and line for every claim is
+in the project's shared files, `photoreal-2026-11-28/audit-code.md`). The physics underneath
+is mostly real (the dye is Beer–Lambert absorbance, the soap film has a CIE spectrum, the
+foam film a thickness), and the last steps of the drawing undo it:
+
+- every pass works in 8-bit display values, and the saturation grade clips every pixel to
+  0–1 (`saturate3`, `wgsl/plate.ts`, called once per display output), so no highlight is
+  ever brighter than a white wall, and the camera's bloom, depth of field and grain work
+  from that clipped 8-bit picture;
+- gamma 2.2 by hand, no tone curve but the camera's ACES fit on display values, an sRGB
+  `bgra8unorm` canvas with no colour space and no tone mapping (`gpu/stage.ts`), even on a
+  screen with HDR and P3;
+- five unrelated height sources and no one surface per layer; refraction everywhere a
+  sideways nudge of texture coordinates (`dropLens.ts`, `wgsl/camera.ts`); no environment,
+  so speculars come from a fixed corner, a two-colour room or a box;
+- the thin film's default is an RGB cosine rainbow; the real spectral table is off in every
+  look; caustics are traced but no shipped look turns them on; the camera pass is on in no
+  shipped look;
+- quality tiers pick only grid size and pixel ratio; no tier turns any shading on or off;
+- the GPU is asked for two optional features (timestamps, filtered 32-bit textures), not
+  `shader-f16`, `subgroups` or an HDR canvas.
+
+Reference reads with reelreader's structure read (0.2.3): 24 references and the owner's foam
+film give a median illustrated index of 0.26 (0 photographic, 1 drawn), the foam film 0.18
+with 64 speculars a frame; our Foam Light read 0.45, 0.36 with the back foam
+(`photoreal-2026-11-28/refs-structure-reads.md`). What the read could not measure (dynamic
+range, container facts, noise against grain, bokeh, refraction, specular consistency,
+thin-film order) went to reelreader's own plan as R-50 to R-61 (jstevoh/reelreader#26).
+
+**The architecture.** One light-and-lens layer every look draws through: the solver's
+fields → one surface per layer → lights as objects → the wall view (lamp, plate, objective
+pupil, wall) or the macro view (a camera ray reflected and refracted) → the scene in linear
+HDR light → a physical lens → a sensor → a finish to the screen (HDR and P3 where it has
+them) or the projectors (SDR). Every change to how looks draw goes behind a **Light**
+setting, Classic (today's picture) or Physical, until the owner judges the films.
+
+**The work, folded into as few PRs as the owner asked** (each its own thread):
+
+- **52-1. The shared optics.** `src/lib/optics.ts` and its WGSL twin `src/gpu/wgsl/optics.ts`
+  (`opticsWgsl(bands)`): exact Fresnel, Snell in 3D, Cauchy's dispersion for water, oil and
+  glass, spectral bands to linear sRGB under the lamp, Airy's thin film over its own 16 bands
+  with each band's fringes washed out by a Nyquist window, Beer–Lambert, and the
+  `OpticsSurface` and `OpticsLight` types with a disc or ring light seen along a ray and a
+  surface's mirror image of it. `npm run optics`. **Shipped** (this PR).
+- **52-2. The scene in linear HDR.** The setting Light (`lightModel`, a dial 0 to 1, default
+  0, on the desk, the phone, the pins and MIDI): at 0 Classic, every pass's old arithmetic;
+  above 0 Physical, the display writing unclipped linear light into the chain's half floats,
+  the lens pass, the focus passes, the camera and the film stock working on that light, and
+  one finish (exposure, a filmic curve that keeps a dye's hue and saturation and meets white
+  at eight lamps, the encode, the dither). The dial places the curve's knee, so the lamp's
+  white is shown from 254 down to 224 of 255. `src/gpu/wgsl/physicalLight.ts`,
+  `src/lib/lightModel.ts`, `npm run hdr`; `npm run lightlooks` draws every look along the
+  dial. **Shipped** (this PR).
+- **52-2a. Where Light rests.** The default is still 0. The owner judges films of the same
+  looks at 0, 0.25, 0.5 and 1 and says where it should rest (`docs/judging.md` 159); then
+  `DEFAULT_SETTINGS.lightModel` moves, with `npm run samelook`'s report of what each look
+  did. Asked with it: Light is a look's setting today (a Go to a saved look sets it back to
+  that look's own); if it should be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
+- **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
+  camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
+  and a bright one are both exposed for.
+- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
+  half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
+  at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
+  added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
+  and one at the lamp almost none.
+- **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
+  Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
+  ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
+  film's sheen, a caustic's focus), which 52-4, 52-5 and 52-8 bring to the rest. The whole
+  survey (`npm run lightlooks` on the Mac) is to be written in here with its numbers.
+- **52-3. HDR and P3 out** (its own thread, after 52-2a): an extended-range `rgba16float`
+  canvas in display-p3 where `(dynamic-range: high)` holds and the screen reports real
+  headroom, the projectors, the stream and the phones staying SDR through 52-2's shoulder.
+  Chosen by the headroom, not by whether `configure()` succeeds: the dev machine accepts
+  both configurations and its screen is P3 but not HDR. Changes the canvas format every
+  reader of the picture depends on (recording, the stream, the taps), and needs an HDR
+  screen to judge.
+- **52-4 with 52-6. One surface per layer, and refraction by rays** (thread "Give every
+  layer one real surface"): height, normal, liquid and film thickness and index per layer
+  from each look's own physics, replacing dye-as-height; two interfaces by Snell's law
+  through it, sampling the layer behind, the back plate or the lamp, with dispersion.
+- **52-5. Lights as objects, reflection everywhere**: the projector's lamp and condenser; for
+  macro a ring light, a softbox and a small HDR room; Fresnel reflection on every surface,
+  retiring the fixed-corner glint, the two-colour room and the box highlight. After 52-2.
+- **52-7. Spectral colour**: the dye through 8 or 16 bands with the lamp's spectrum; the Airy
+  film by default; Lamp Ground's paint retired. After 52-2.
+- **52-8. Caustics wherever they would be seen**, at the lamp's real throw, a finer mesh on
+  the strongest tier. After 52-2.
+- **52-9. A physical lens**: thin-lens depth of field from real depth with iris-shaped bokeh
+  in HDR (47d), lateral and axial colour fringe from the glass, glare from the aperture's
+  point spread, cos⁴ vignette, motion blur from the flow and a shutter angle. After 52-2, 52-4.
+- **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
+  stock as a response curve, temporal accumulation, supersampling on the strongest tier.
+- **52-11. Half-precision and subgroups** (thread "Turn on half-precision and subgroups"):
+  `shader-f16` in the hot plate and blur passes, `subgroups` in the reductions, each where
+  the adapter offers it.
+- **52-12. The frame off the main thread at the screen's rate** (thread "Draw off the main
+  thread at 120 Hz"): the GPU frame in a worker with an OffscreenCanvas, beside 50c's engine
+  move, paced to 120 Hz where the screen runs it. **Pacing and probe shipped, the move waits
+  on 50c** (#1103): the governor judges a missed frame in steps, not 60 Hz milliseconds
+  (46e; Poster's 1135 skipped steps on a 120 Hz screen go to 0 in the replay), and
+  `npm run offthread` measured the worker before it is built (50d-0: a frame starts 6.8 to
+  10.1 ms late at the 95th on the page, 1.2 ms in a worker). The worker itself waits on the
+  engine moves 50c-3 to 50c-7. Found: 46e-4, sixty steps on 120 Hz is each image drawn
+  twice, so real 120 Hz motion needs a 120 step rate.
+- **52-13. A native Metal renderer, scoped** (thread "Scope a native Metal renderer"): can
+  the WGSL run natively through Dawn in the Mac app with MetalFX upscaling and Metal ray
+  tracing as extra passes; a proof on the owner's always-on Mac and a report, no merge.
+
+**Quality tiers** (on the page): Max, High, Phone, Low, chosen by a short GPU test at opening
+and moved by the governor; every tier draws the same physics with fewer samples, never a
+different look. The film keeps its 16 bands on every tier: `npm run optics` measured 8 bands
+under the anti-aliasing window 0.022 of the lamp off soap's colours, past its 0.016 bar, and
+4 bands 0.046.

@@ -237,8 +237,9 @@ try {
       turns the lens pass on, under which the display draws lean, built for
       this plate's settings. Into the chain's picture with no lens pass the
       plate draws its whole display, and compiling that one kills a software
-      adapter outright (device lost, on main too: PLAN 52-2d), which would
-      leave this line to the Mac alone.
+      adapter outright (device lost, on main too when this was written; PLAN
+      47z-1f has since made it build there again, and the lean draw is still
+      the quick one), which would leave this line to the Mac alone.
     */
     const LENS_ON = 0.002;
     const R = async (over, cam = {}) => Array.from(await lab.render(S, { ...base, ...over }, cam));

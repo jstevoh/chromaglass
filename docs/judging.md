@@ -3285,3 +3285,15 @@ back's soft but still a foam (Back Depth 0.6, 45 mm). Then Back Depth up and dow
 and Focus A racked Down to about 45 mm: the back comes sharp as the front goes soft. Bad: the
 back the front's cells again (the back lay missed), a back so soft it is a haze, a back
 brighter than the front, a seam where the back plate's disc ends.
+
+## 159. Where Light rests (PLAN 52-2, 52-2a)
+
+Light (Settings → Look → Film Stock and Lens, above Lens) at 0 is today's picture. Turned up,
+light brighter than the lamp (Glitter, the side lamp on a wall of dye, the thin film's sheen)
+should keep its shape and its colour and roll off to white as in a photograph, where at 0 it is
+a flat patch with a hard edge; and the further up, the lower the lamp's own white sits (240 of
+255 at 0.5, 224 at 1). The same looks filmed at 0, 0.25, 0.5 and 1, with and without highlights:
+say where the dial should rest by default. Good: highlights with a centre and a falloff, the
+bloom round them wider than round bare lamp, the dyes the same colours as at 0. Bad: a look that
+is mostly bare lamp gone grey, dyes washed out or shifted in hue, a seam or a band where the
+curve starts, a film stock's whites dull.

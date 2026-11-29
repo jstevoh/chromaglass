@@ -17,7 +17,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 
 - Solver kernels write the fields; `pack.ts` turns them into the plate the composite reads. The composite never writes a solver field.
 - Kernel sets are composed from shared parts passed as strings (`thinGapKernels(HEAD, W, NOISE)`, `slumpKernels`, `filmKernels`).
-- Imports only `../uniforms` and number-only modules in `src/lib` (turntable, dye, liquidProps, handSolid, filmTable, outputConfig, videoFlow); never `components/`, `hooks/` or a device.
+- Imports only `../uniforms` and number-only modules in `src/lib` (turntable, dye, liquidProps, handSolid, filmTable, optics, outputConfig, videoFlow); never `components/`, `hooks/` or a device.
 - `lib/magnetSize.ts` and `sim/fluidSimulation.ts` read `magnetDisc`; the rest is read by `src/gpu/*.ts`.
 
 ## Files
@@ -26,6 +26,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `camera.ts`, `cameraFields.ts`: camera pass.
 - `ferroDrop.ts`: closeup drop (`gapLc(gapMetres)`). `standing.ts`: domes (`filmTop(gapMetres)`).
 - `plateFilm.ts`: `FILM_FRAME_WGSL`, the film projector's frame on the plate (`filmFrame`, `filmOver`): Video Zoom, Across and Up, the frame's edge, its key and blend (PLAN 14ag).
+- `optics.ts`: `opticsWgsl(bands)` (8 or 16), the shared optics on the GPU (PLAN 52-1), the twin of `src/lib/optics.ts`: `optFresnel`, `optRefract`, `optCauchy` with `CAUCHY_WATER`/`OIL`/`GLASS`, `optFilmReflect`, `optFilmRgb` (always 16 bands), `optBandRgb`, `optBeer`, `optLightAlong`, `optSpecular`, the `OpticsSurface` and `OpticsLight` structs; band weights computed on the CPU and written in as constants; `npm run optics`.
 - `focus.ts`: `ROWS_WGSL`, `COLS_WGSL`, `FOCUS_TAPS`: each projector's defocus box, rows then columns, in linear light, and the finish (PLAN 51b, gpu/focus.ts); and a melt at a smaller picture, `DOWN_WGSL`, `LOW_ROWS_WGSL`, `LOW_COLS_WGSL`, `COMPOSE_WGSL` (PLAN 51b-3).
 - `projectors.ts`: `PROJECTOR_WGSL`, the projector bank on the wall (PLAN 51a): `projectorLamps()` gives each projector's lamp its gain (`U.projA`, `U.projB`, from lib/projectorBank.ts), where the old fixed halving of Two Projectors was, and `wallAdd(a, b)` adds two projectors' pictures in linear light; `wallAdd` also keeps B's share of the light in `wallShare`, the display's third output, which the focus pass splits the picture by, and `onWall(c)` adds B's light under the front plate's (PLAN 51b); built into the plate shader after `LAMP_MIX_WGSL`; `npm run projectors` and `npm run lamp` (line 5) check it.
 - `plateLight.ts`: `LIGHT_WGSL`, light summed where it is light (PLAN 38p, 18k-linear): `lightOf`/`displayOf` (the 2.2 power), `mixLight` (a fade of light, exact at both ends), `addLight`, and `spectralThrough` (Spectral Mix's six bands summed on light, moved from `plate.ts`). Built into the plate's SAMPLING, the camera pass, the lens pass (glint.ts) and the post chain's finish; every site that adds or fades light calls it (its header lists them); `npm run linearlight` checks it.
