@@ -150,8 +150,11 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   rebuilding each from the ride, the solve's faces, the gap and the mobility in every substep:
   four loads a cell where there were about thirty-six. The same numbers bit for bit (lab,
   128², 40 steps of Classic pressed and rocked, plain and with a bubble: every field's bytes
-  equal to main's). No dispatch added. **Shipped** (this PR). `npm run substeps`.
-- **52-13a-2. The surface's height as one float, and its carry through the same faces**
+  equal to main's). The surface's height (surfaceHeight.ts), which carries through faces of its
+  own, the same way: its first substep keeps each face's Courant number and the rest read
+  them (`surfaceAdvectOn`), also equal to the bit. No dispatch added. **Shipped** (this PR).
+  `npm run substeps`.
+- **52-13a-2. The surface's height as one float, and its carry through the dye's faces**
   (found by 52-13a-1): surfaceHeight's state is a vec4f for one scalar h, 64 B a cell a
   substep where 16 would do, lossless; and its advect rebuilds each face from hsP and the
   cells (`tfFace` in `src/gpu/wgsl/surfaceHeight.ts`, the recipe from before 18a-8, about 14

@@ -86,10 +86,10 @@ const check = (name, ok, detail = '') => {
 mkdirSync('node_modules/.cache', { recursive: true });
 const out = 'node_modules/.cache/substeps-kernels.mjs';
 await build({
-  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'warning',
 });
-const { KERNELS, THIN_FACE, PREBUILT_FACE } = await import(pathToFileURL(out).href);
+const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS } = await import(pathToFileURL(out).href);
 const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
   'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub'];
 // What only the rebuild has: the cell's velocity from the solve's faces, and the ride read for the face.
@@ -114,6 +114,11 @@ check(`no other kernel builds the thin faces again (${REBUILD_OK.length} may, ea
 const cc = KERNELS.carryCourant ?? '';
 check('carryCourant keeps every face it builds, with the solve\'s P', cc.includes(THIN_FACE) && /var<storage, read_write> faces: array<vec4f>/.test(cc) && /faces\[p\.x \+ p\.y \* n\] = vec4f\(east, north, flow\[p\.x \+ p\.y \* n\]\.z, 0\.0\);/.test(cc),
   'the carries read the buffer it writes; without the write they would read the step before\'s faces');
+// The surface's height carries through its own faces (surfaceHeight.ts): the first substep keeps them, the rest read them.
+const sa = SURFACE_KERNELS.surfaceAdvect ?? '', so = SURFACE_KERNELS.surfaceAdvectOn ?? '';
+check('the surface\'s carry builds its faces in the first substep only', /faces\[idx\] = vec2f\(ce, cn\);/.test(sa) && /return faceCourant\(a, e, n\);/.test(sa)
+  && /return select\(faces\[a\.y \* n \+ a\.x\]\.y, faces\[a\.y \* n \+ a\.x\]\.x, e\.x != 0\);/.test(so) && !/return faceCourant\(/.test(so) && !/faces\[idx\] =/.test(so),
+  'surfaceAdvect keeps each cell\'s east and north Courant number; surfaceAdvectOn reads them and builds none');
 
 // 2. The lab's plate.
 const { page, close } = await openLab();
