@@ -23,6 +23,7 @@ export const CAMERA_FIELDS: Field[] = [
   { name: 'filmic', type: 'f32', note: 'the sensor’s roll-off (ACES) against a straight clamp' },
   { name: 'focus', type: 'f32', note: 'the focal plane, as a height: 0 the glass, 1 the thickest domes' },
   { name: 'grain', type: 'f32' },
+  { name: 'lightModel', type: 'f32', note: 'Light: the dial, above 0 when the scene is unclipped light and so is what the camera hands on (Physical, PLAN 52-2)' },
   { name: 'refraction', type: 'f32', note: 'how much the dye and the bubbles bend what is under them' },
   { name: 'time', type: 'f32' },
   { name: 'vignette', type: 'f32' },

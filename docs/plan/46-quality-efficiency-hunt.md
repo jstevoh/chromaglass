@@ -258,3 +258,21 @@ again ten times a second for three meters and a percentage.
   folding moves it (take out one kept gate at a time), then either keep that expression's
   order in both shaders or let the check allow one 8-bit step where a gate was folded, with
   a control that a real dropped effect (hundreds of bytes) still fails.
+
+- **46v · The step's own garbage, against `encode`'s 192 bytes a dispatch** (S to M; found
+  2026-11-29 by H2c-1). H2c-1 halved a thin step's dispatches (265 → 133 at 512²) and cut what
+  it allocates 41 → 28 KB (its own arrays made once, `argWrite` comparing bits not boxed
+  numbers, the slump's arrays a step not a dispatch), but the bar is per dispatch, so the
+  step's fixed allocations now weigh twice: 212 to 218 B a dispatch against 192 (three runs),
+  red on that line where H2c-1's was red before. What is left, by `ENCODE_LINES=1 node
+  scripts/encode.mjs`: about 6 KB outside JS (IDLE_EXTERNAL), `step` in `fluid.ts` 2.1 KB
+  (at its 100 KB ceiling: move first), `thinProject`'s bind-group keys built from ten labels
+  every step 2.1 KB, iterators (`next`, `values`) 2.3 KB, and about 2.8 KB from the check's own
+  wrappers of `dispatchWorkgroups` (their `...a`), which the check counts as the solver's.
+  Either cut 3 KB more (the keys, the iterators, the wrappers' rest arguments) or let the
+  owner decide whether the bar should be a step's bytes against the dispatches main made;
+  not changed without the owner's word.
+- **46w · `encode`'s H2c-5 line is red on main** (S; seen 2026-11-29, main c594a3f): "503
+  dispatches with a liquid poured (at most 500)", with the velocity's corrections and carries
+  as asked, so the open plate's poured step grew by 3 since the bar was set. Find which pass
+  (the liquids' or the slump's) and re-base or fix.

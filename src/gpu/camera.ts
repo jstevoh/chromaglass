@@ -31,6 +31,8 @@ export interface CameraView {
   /** 0 when the post chain will finish the frame: it dithers once, at the end. */
   dither: number;
   bloom: number;
+  /** The Light dial when it is past 0 (Physical, PLAN 52-2): the scene is unclipped light in the chain's half floats, and so is what the camera hands on. */
+  light?: number;
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -54,6 +56,7 @@ export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: n
   pack.set('vignette', 0.6);
   pack.set('grain', 0.6);
   pack.set('dither', view.dither);
+  pack.set('lightModel', view.light ?? 0);
 }
 
 /*
@@ -115,13 +118,15 @@ export class WebGPUCamera {
 
   /**
    * Where the plate goes instead of the canvas. The texture carries the
-   * canvas's own format, so the plate's pipeline is the same one either way.
+   * canvas's own format, so the plate's pipeline is the same one either way;
+   * on Physical it is given the chain's half floats instead (`format`), so a
+   * highlight reaches the bloom at its real size (PLAN 52-2).
    */
-  sceneView(width: number, height: number): GPUTextureView {
-    if (!this.scene || this.sceneSize[0] !== width || this.sceneSize[1] !== height) {
+  sceneView(width: number, height: number, format = this.format): GPUTextureView {
+    if (!this.scene || this.sceneSize[0] !== width || this.sceneSize[1] !== height || this.scene.format !== format) {
       if (this.scene) this.disposer.release(this.scene);
       this.scene = this.disposer.track(this.device.createTexture({
-        label: 'camera scene', size: [width, height], format: this.format,
+        label: 'camera scene', size: [width, height], format,
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
       }));
       this.sceneSize = [width, height];

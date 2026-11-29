@@ -509,9 +509,14 @@ export class FluidFields extends FluidCore {
       this.hsP2 = buf('thin gap pressure before', this.N);
       this.hsGap = buf('thin gap before', this.N);
       this.hsPour = this.disposer.track(this.device.createBuffer({ label: 'thin pour', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
-      this.hsMobC = this.mg.map((lv) => buf(`thin gap rim ${lv.n}`, lv.n));
-      // Each coarse level's faces: every cell's east face, then every cell's north.
-      this.hsFaceC = this.mg.map((lv) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * lv.n * lv.n * 4), usage: GPUBufferUsage.STORAGE })));
+      /*
+        Each coarse level's rim, and its faces: every cell's east face, then
+        every cell's north. The one pass's top level holds the levels below
+        it too, as core.ts's `mg` does (wgsl/thinCoarse.ts, PLAN H2c-1).
+      */
+      const cellsOf = (l: number) => l !== this.tailLevel ? this.mg[l].n * this.mg[l].n : this.mg.slice(l).reduce((a, lv) => a + lv.n * lv.n, 0);
+      this.hsMobC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap rim ${lv.n}`, size: Math.max(16, cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST })));
+      this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * CARRY_PAIRS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
