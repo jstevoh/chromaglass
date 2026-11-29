@@ -118,11 +118,15 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
  *     azure 205; only the steep middle of a border reaches the outer, rose
  *     330. The reelreader structure read of the owner's film: border flanks
  *     azure 65%, border cores rose.
+ *   - A second foam a layer down (47b-11, lib/backDepth.ts): the back plate
+ *     laid with its own cells (LAYS_BACK), its borders' bent light added to
+ *     the front's through the black cells and soft by the projector lens's
+ *     defocus at its depth, so the foam has the films' depth, not one sheet.
  */
 export const FOAM_LIGHT: typeof FOAM_CELLS = {
   id: 'foam-light',
   name: 'Foam Light',
-  description: 'Clear cells pressed into a foam and lit from a ring outside the lens: the cells go black and every border glows as two curved glass walls, azure on the flanks and rose where they meet, as a macro lens sees soap foam.',
+  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin pale borders where the liquid between them bends the light, rose where they meet, tiny bubbles caught in the borders, and a softer foam a layer down seen through the clear films.',
   settings: {
     ...FOAM_CELLS.settings,
     darkField: 1,
@@ -130,7 +134,22 @@ export const FOAM_LIGHT: typeof FOAM_CELLS = {
     rheinbergInner: 205,
     rheinbergOuter: 330,
     meniscus: 1,
+    layerCount: 2,
+    backDepth: 0.6,
+    // Satellite bubbles in the borders (PLAN 47b-8): about ten a cell on the screen, as the owner's film holds.
+    satellites: 0.5,
     saturationBoost: 1,
+    // The foam drawn from its own surface by the optics (PLAN 47b-12), not shaded by distance.
+    foamOptics: 1,
+    // Borders a little over half the wettest: the owner judged Foam Optics' Mac film at Foam
+    // Border 1 still "magenta tubes" (2026-11-29), and with the macro lens's cone at 1:1 (PLAN
+    // 47b-16) the borders at 0.6 draw as thin pale lines with the rose kept in the nodes where
+    // they meet, as the film's structure read finds it (border cores azure 50% + rose 13%, nodes
+    // rose 24%). At 1 the Mac's zoom drew each border a broad lit band round every cell. (On the
+    // 47b-12 lens, 0.12, the structure read's drawn-look index was 0.42 at 0.5 and 0.27 at 1.)
+    foamBorder: 0.6,
+    bloom: 0.8,
+    chromaticAberration: 0.5,
     // Its own list: presets.ts lays each look's music cords into it.
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },

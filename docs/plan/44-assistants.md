@@ -16,6 +16,17 @@ for control over the internet (44h, the next piece). The public pieces of the fi
 design (44a's page and `llms.txt`, 44e's menu and guide section, the tier) are parked
 until the owner says otherwise.
 
+**The owner's second answer (2026-11-28): publish the link itself, keep the show for
+buyers.** "Can we package the ChromaGlass Claude control as a separate unit, that can be
+open source, and to plug it into ChromaGlass you need Home or Pro access", shared the way
+reelreader is (its own public repository, npm, a Claude extension and plugin, a card on
+omnibrains.org, never chromaglass.art). Named `chromaglass-mcp` (the owner's pick on a
+card). So the MCP server in `mcp/` becomes an open package (44l-2, 44l-3), and the show
+server decides who may join: a Home or Pro key (44l-1). The rest of the first answer
+stands: nothing on the site, the guide or the press page names it, and the internet relay
+(44h) stays the owner's. The plan: `/mnt/project-files/handoff/claude-control-open-plan-2026-11-28.md`
+in the project's files.
+
 ## What the app already has to build on
 
 - **The show server's remote role.** The phone remote is a `controller` on the show
@@ -295,6 +306,19 @@ through cords and preset patches, and the plate shader is untouched.
     to GitHub, to Claude (a plugin and MCP server), Codex, Antigravity and the other ecosystems
     where it is useful, and then move sendreel into a project of its own, as reelreader moved:
     its repository becomes the source of truth and ChromaGlass consumes the published package.
+    **Shipped 2026-11-28**: `jstevoh/sendreel`, `sendreel` 0.1.0 on npm by hand (5:33 PM PST),
+    0.1.1 by its own release workflow with provenance (6:18 PM PST), the Desktop extension on
+    its GitHub release, the card on omnibrains.org.
+  - **44i-2i-1.** The package names its drain job `org.omnibrains.sendreel-drain`; the Mac's
+    agent, if installed, is still `art.chromaglass.youtube-drain` and runs `mcp/youtube-mcp.js
+    drain`, which keeps working. Running `install-agent` again would add a second agent, and the
+    package's `uninstall-agent` does not know the old label. For sendreel's plan: install and
+    uninstall also remove a job under the old label (44i-2a-1's "the release renames it and
+    removes the old one", not yet done). Until then, take the old one off by hand first.
+  - **44i-2i-2.** The Mac's checkout needs `npm install` after it pulls this change, or
+    `mcp/youtube-mcp.js` has no package to import (it says so and exits 1, and the hourly drain
+    writes that to `drain.log`). Pass: on the Mac, `npm run youtube` all ok and
+    `node mcp/youtube-mcp.js whoami` names the channel.
 - **44i-3. The channel from claude.ai on the web and the phone.** A local server is
   reachable only from the Mac's own assistant apps. Once 44h's Worker exists, the
   same tools can ride it (the Mac's server doing the upload, since the films are on
@@ -544,6 +568,31 @@ through cords and preset patches, and the plate shader is untouched.
   finishes (at most `MAC_WAIT_MS`). An SSE answer would carry MCP progress and
   `notifications/cancelled` both ways. Pass: a `relay` line where a cancelled
   `look_at_plate` is not answered.
+- **44l. The assistant link as an open package, joined with Home or Pro.** *(M, asked
+  2026-11-28, above.)*
+- **44l-1a. The switch on the phone and the desk for buyers.** *(S, found building 44l-1;
+  the owner's call.)* 44d-2's line, now for every Home or Pro show and not only the
+  owner's. It would name the assistant on a page chromaglass.art serves, which the owner's
+  rule (2026-11-28, no AI on the site) and `npm run assistant`'s "nothing public names
+  it" both forbid today, so the Mac's Show menu is the only switch until the owner says
+  how it may be named there.
+- **44l-1c. Assistant Control in the native Mac app's Show menu.** *(S, found building
+  44l-1.)* The native app (13-native, `mac/Sources/ChromaGlassShellCore/ShowMenu.swift`) keeps
+  the Electron app's Show menu item for item (`npm run macshell -- --core`); Assistant Control
+  is owed there by name. It needs the bridge to call the show server's `setAssistantSwitch`
+  and read `assistantSwitchState`, greyed below Home as the Electron item is.
+- **44l-2. The package built from `mcp/`.** *(M, next.)* A pack script beside
+  `scripts/reelreaderpack.mjs` builds the public repository from `mcp/chromaglass-mcp.js`
+  and `mcp/editTools.js` (the room keys and `EDIT_TEXT_MAX` copied in, their only imports
+  from `server/`), MIT, with a protocol number in the hello, notes under the user's own
+  config folder, its own test against a stand-in show, a Claude Desktop extension
+  (`.mcpb`), a Claude Code plugin and `release.yml`. The source stays here, so a new tool
+  is still one PR.
+- **44l-3. The release.** *(S, after 44l-2.)* The public repository, npm 0.1.0, the
+  omnibrains.org card, a Mac app release carrying 44l-1.
+- **44l-4. Control over the internet for buyers.** *(Later; costs a cloud.)* 44h admits
+  the owner's account alone; a buyer's would need the relay to be many tenants.
+
 ## Order
 
 44k's gaps next, 44k-1 to 44k-8 first (the audit done 2026-11-11, the table under 44k); 44h built 2026-11-12, 44h-1 (the owner's setup) next for it; each in its own PR (44i shipped 2026-11-08 beside it, the owner's YouTube connector; 44i-1 waits on the owner's Google setup); then 44c-3; 44d-2 to 44d-4, 44c-2 and 44f-2 to 44f-4 as they

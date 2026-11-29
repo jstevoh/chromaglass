@@ -1,0 +1,268 @@
+#!/usr/bin/env node
+/**
+ * The ray tracer holds to the laws (PLAN 52-13c).
+ *
+ *   npm run raytrace              everything (a Mac with ray tracing; under the Mac lock on the owner's)
+ *   npm run raytrace -- --core    line 0 only, what a machine with no Metal can hold
+ *   npm run raytrace -- --bench   also print each tier's milliseconds on this Mac (a report, not a bar)
+ *
+ * The native Mac app's ray tracer (mac/Sources/ChromaGlassRay) draws bubbles and
+ * drops as real shapes and follows light through them. A ray tracer is easy to get
+ * plausibly wrong: a normal flipped, a medium not handed on at a surface, a share of
+ * the light counted twice, and the picture is still a pretty bubble. So each line
+ * asks the finished picture for a number the physics fixes, worked out here on the
+ * CPU from src/lib/optics.ts by code that shares nothing with the tracer but the
+ * laws themselves:
+ *
+ *   0. Resources/optics.msl is the shared optics' own text (scripts/opticsmsl.mjs),
+ *      not a copy that has drifted.
+ *   1. Metal returns the CPU's answer for every shared law, case for case, to 1e-4:
+ *      the bar `npm run optics` holds the WGSL twin to.
+ *   2. Still water over the lamp passes what Fresnel leaves after three faces (air
+ *      to water, water to glass, glass to air), band by band: the tracer's
+ *      bookkeeping of light, with nothing bent to hide behind.
+ *   3. An air bubble under water is a diverging lens, so over a small lamp it is
+ *      dark but for a bright core where the bend is still inside the lamp's cone.
+ *      The core's radius is geometry: found here by walking one ray through a sphere
+ *      with the CPU's Snell, found in the picture as where the brightness falls to
+ *      half. And the wall outside the core is dark, and the water beside the bubble
+ *      is as bright as line 2's.
+ *   4. Colours part: blue bends more, so the core is smaller in blue than in red, by
+ *      what Cauchy's index says. A tracer with one index for all light draws the
+ *      same bubble and fails here.
+ *   5. A bubble's dome mirrors a lamp in the colour Airy's sum gives its film: the
+ *      inside of the picture's brightest patch against the CPU's filmRgb at the
+ *      angle the CPU's own mirror finds, at two thicknesses of different colours,
+ *      and the patch as many pixels as that mirror says. This is the line that
+ *      found a path's end wiping the first surface's reflection: every dome was
+ *      drawn without its lamp, and the picture was still a pretty bubble.
+ *   6. The denoiser earns its milliseconds: 32 frames of one path a pixel through
+ *      MetalFX are nearer the long-averaged reference than one raw frame, by half,
+ *      and its very first frame, with no history to lean on, is already nearer
+ *      than the raw frame it was given. A Mac with no denoiser fails this line
+ *      unless it is told so (`-- --no-denoiser`): a line that quietly does not
+ *      run reads as green.
+ *
+ * What a first review found this check would have let through (2026-11-28), each
+ * now closed: a NaN among Metal's answers was forgotten by the next finite one;
+ * a run with no Mac under it printed "all 1 ok"; a Mac with no denoiser skipped
+ * line 6 and still summed to green; line 6 set 32 denoised frames against one
+ * raw frame and so could not tell a denoiser from a running mean (the first
+ * frame is asked now, and the plain mean of the same 32 frames is printed
+ * beside it for scale); a law's name the kernel did not know came back as 0;
+ * and line 5 never said its two films ask for two colours.
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { build } from 'esbuild';
+import { cases, mslSource, MSL_PATH } from './opticsmsl.mjs';
+
+const checks = [];
+const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const done = () => { const bad = checks.filter((c) => !c.ok).length; console.log(bad ? `\n${bad} of ${checks.length} FAILED` : `\nall ${checks.length} ok`); process.exit(bad ? 1 : 0); };
+const p3 = (v) => v.toPrecision(3);
+
+check('0. optics.msl is the shared optics, rewritten and not retyped', readFileSync(MSL_PATH, 'utf8') === await mslSource(), MSL_PATH);
+if (process.argv.includes('--core')) {
+  console.log(' note lines 1 to 6 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  done();
+}
+// Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
+if (process.platform !== 'darwin') { check('lines 1 to 6 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
+
+const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
+await build({ stdin: { contents: "export * from './src/lib/optics.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
+const O = await import(`../${cpu}`);
+const B = O.bands(16);
+const nOf = (c, nm) => O.cauchy(c.a, c.b, nm);
+
+const tmp = 'node_modules/.cache/raytrace'; mkdirSync(tmp, { recursive: true });
+execFileSync('swift', ['build', '--product', 'cgray-probe'], { cwd: 'mac', stdio: ['ignore', 'ignore', 'inherit'] });
+const probe = (...a) => {
+  const r = spawnSync('mac/.build/debug/cgray-probe', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (r.status !== 0) { check(`the probe ran (${a[0]})`, false, (r.stderr || '').slice(0, 600)); done(); }
+  return JSON.parse(r.stdout);
+};
+/** Draw a scene on the reference tier, many frames averaged, and hand back its linear pixels. */
+const picture = (name, scene, { tier = 'reference', frames = 48, size = [640, 400], mean = true } = {}) => {
+  writeFileSync(`${tmp}/${name}.json`, JSON.stringify(scene));
+  const info = probe('render', `${tmp}/${name}.json`, '--tier', tier, '--frames', String(frames), '--size', size.join('x'), '--f32', `${tmp}/${name}.f32`, '--png', `${tmp}/${name}.png`, ...(mean ? ['--mean'] : []));
+  const b = readFileSync(`${tmp}/${name}.f32`);
+  return { ...info, w: info.width, h: info.height, px: new Float32Array(b.buffer, b.byteOffset, b.length / 4) };
+};
+const WATER = [O.CAUCHY_WATER.a, O.CAUCHY_WATER.b, 1];
+const base = { plate: [0.02, 0.02], media: [[1, 0, 0], WATER], up: [0, 1, 0], aperture: 0, lightBlur: 1e-5 };
+const lampBelow = (r, x = 0) => [x, 0, -0.1, 0, 0, 0, 1, 0, 1, 1, 1, r];
+
+// 1. the laws, on Metal
+{
+  // The kernel (rayOpticsCases in trace.msl) switches on a law's place in this list, and answers a place it
+  // does not know with -1e30, so a law added here and not there fails and does not read as a quiet zero.
+  // optAiryBand and optFilmBandRgb are asked through filmReflect and filmRgb, which are sums of them;
+  // optSpecular is lightAlong times filmRgb or fresnel, each asked here, and the tracer never calls it.
+  const FN = ['fresnel', 'refract', 'cauchy', 'filmReflect', 'filmRgb', 'bandRgb', 'bandNm', 'lightAlong', 'beer'];
+  const cs = await cases();
+  const flat = new Float32Array(cs.length * 24);
+  cs.forEach((c, i) => {
+    const k = FN.indexOf(c.fn);
+    if (k < 0 || c.args.length > 23) throw new Error(`raytrace: the case ${c.fn} has no place in the kernel's list, or more arguments than a case holds`);
+    flat[i * 24] = k; c.args.forEach((a, j) => { flat[i * 24 + 1 + j] = a; });
+  });
+  writeFileSync(`${tmp}/cases.f32`, Buffer.from(flat.buffer));
+  const got = probe('optics', `${tmp}/cases.f32`);
+  // An answer that is not a number is counted, not compared: a comparison with NaN is false either way round,
+  // which is how the first form of this line let one through.
+  let worst = 0, at = '', notNumbers = 0;
+  const name = (c) => `${c.fn}(${c.args.map(p3).join(', ')})`;
+  cs.forEach((c, i) => c.want.forEach((w, j) => {
+    const g = got.out[i * 4 + j];
+    if (!Number.isFinite(g) || !Number.isFinite(w)) { if (!notNumbers++) at = name(c); return; }
+    const e = Math.abs(g - w) / Math.max(1, Math.abs(w)); if (e > worst && !notNumbers) { worst = e; at = name(c); } else if (e > worst) worst = e;
+  }));
+  const asked = new Set(cs.map((c) => c.fn));
+  check(`1. Metal's answers are the CPU's for all ${cs.length} cases of the shared laws`,
+    cs.length > 0 && FN.every((f) => asked.has(f)) && got.out.length === cs.length * 4 && notNumbers === 0 && worst < 1e-4,
+    `worst ${worst.toExponential(1)} at ${at}, ${notNumbers} answers not numbers, ${asked.size} of ${FN.length} laws asked, ${got.out.length} answers for ${cs.length} cases, on ${got.device}`);
+}
+
+// 2. still water over the lamp
+const through = B.nm.map((nm) => {
+  const nw = nOf(O.CAUCHY_WATER, nm), ng = nOf(O.CAUCHY_GLASS, nm);
+  const floor = (1 - O.fresnel(1, nw, ng)) * (1 - O.fresnel(1, ng, 1));
+  // and what the floor sends back up, the surface sends down again (a fiftieth of it), and so on: a geometric sum
+  return (1 - O.fresnel(1, 1, nw)) * floor / (1 - (1 - floor) * O.fresnel(1, nw, 1));
+});
+const flatWant = O.bandsToRgb(B, through);
+const meanOf = (im, x0, x1, y0, y1) => { const s = [0, 0, 0]; let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { for (let c = 0; c < 3; c++) s[c] += im.px[(y * im.w + x) * 4 + c]; n++; } return s.map((v) => v / n); };
+{
+  const im = picture('flat', { ...base, layers: [{ flat: 0.003, above: 0, below: 1 }], lights: [lampBelow(0.05)], eye: [0, 0, 1], target: [0, 0, 0], fovY: 0.004 });
+  const got = meanOf(im, im.w / 4, im.w * 3 / 4, im.h / 4, im.h * 3 / 4);
+  const err = Math.max(...got.map((v, c) => Math.abs(v - flatWant[c])));
+  check('2. still water passes what Fresnel leaves after its three faces', err < 0.004, `picture ${got.map(p3)} against ${flatWant.map(p3)} (worst ${err.toExponential(1)}, bar 4e-3)`);
+}
+
+// 3 and 4. the bubble's bright core
+const R = 0.001, CZ = 0.0015, DEPTH = 0.003, LAMP_R = 0.01, LAMP_Z = -0.1;
+/** Where a ray straight down at distance b from the bubble's axis lands on the lamp's plane, by the CPU's Snell. Null if it never arrives. */
+function landing(b, nm) {
+  const nw = nOf(O.CAUCHY_WATER, nm);
+  let o = [b, 0, CZ + Math.sqrt(R * R - b * b)], d = [0, 0, -1];
+  const nrm = (p) => [p[0] / R, 0, (p[2] - CZ) / R];
+  d = O.refract(d, nrm(o), nw, 1); if (!d) return null;
+  const oc = [o[0], 0, o[2] - CZ], t = -2 * (oc[0] * d[0] + oc[2] * d[2]);
+  o = [o[0] + t * d[0], 0, o[2] + t * d[2]];
+  d = O.refract(d, nrm(o), 1, nw); if (!d || d[2] >= 0) return null;
+  const tf = -o[2] / d[2]; o = [o[0] + tf * d[0], 0, 0];
+  d = O.refract(d, [0, 0, 1], nw, 1); if (!d) return null;
+  return o[0] + (LAMP_Z / d[2]) * d[0];
+}
+const coreAt = (nm) => { let lo = 0, hi = R * 0.74; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2, x = landing(m, nm); if (x !== null && Math.abs(x) < LAMP_R) lo = m; else hi = m; } return lo; };
+{
+  const eyeZ = 1, wide = 0.004, close = 2 * Math.atan(0.25 * R / (eyeZ - CZ));
+  const sceneAt = (fovY) => ({ ...base, layers: [{ flat: DEPTH, above: 0, below: 1 }], spheres: [[0, 0, CZ, R, 100, 100, 1.33, 0]], lights: [lampBelow(LAMP_R)], eye: [0, 0, eyeZ], target: [0, 0, 0], fovY });
+  // Brightness against distance from the bubble's axis, in units of R (the camera is a metre up and its view
+  // milliradians wide, so its rays are parallel to one part in 500). Rings with no pixel centre in them are left out.
+  const profile = (im, fovY, maxR, bins) => {
+    const mPerPx = 2 * Math.tan(fovY / 2) * (eyeZ - CZ) / im.h, sum = Array.from({ length: bins }, () => [0, 0, 0, 0]);
+    for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+      const k = Math.floor(Math.hypot(x + 0.5 - im.w / 2, y + 0.5 - im.h / 2) * mPerPx / R / maxR * bins);
+      if (k < bins) { for (let c = 0; c < 3; c++) sum[k][c] += im.px[(y * im.w + x) * 4 + c]; sum[k][3]++; }
+    }
+    return sum.map((s, k) => ({ r: (k + 0.5) * maxR / bins, v: s.slice(0, 3).map((x) => x / Math.max(1, s[3])), n: s[3] })).filter((b) => b.n > 0);
+  };
+  // The picture's channel is a sum over bands; its half-height is where the bands that still pass carry half the channel's weight.
+  const cores = B.nm.map(coreAt);
+  const wantHalf = (c) => { const total = B.rgb.reduce((a, w) => a + w[c], 0); let lo = 0, hi = R; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2, pass = B.rgb.reduce((a, w, j) => a + (cores[j] > m ? w[c] : 0), 0); if (pass > total / 2) lo = m; else hi = m; } return lo / R; };
+  const want = [0, 1, 2].map(wantHalf);
+  const near = profile(picture('bubble-core', sceneAt(close), { frames: 96 }), close, 0.25, 160);
+  const half = (c) => {
+    const inner = near.filter((b) => b.r < want[c] * 0.4), top = inner.reduce((a, b) => a + b.v[c] * b.n, 0) / inner.reduce((a, b) => a + b.n, 0);
+    for (let k = 1; k < near.length; k++) if (near[k].r > want[c] * 0.4 && near[k].v[c] < top / 2) { const a = near[k - 1], b = near[k]; return a.r + (b.r - a.r) * (a.v[c] - top / 2) / Math.max(1e-9, a.v[c] - b.v[c]); }
+    return NaN;
+  };
+  const got = [0, 1, 2].map(half);
+  const off = Math.abs(got[1] - want[1]);
+  check("3. a bubble's bright core ends where Snell says the bend leaves the lamp", off < 0.015, `green core ${p3(got[1])} R in the picture, ${p3(want[1])} R by one ray on the CPU (apart ${p3(off)} R, bar 0.015)`);
+  const far = profile(picture('bubble', sceneAt(wide), { frames: 48 }), wide, 1.5, 150);
+  const ring = (a, b) => { const in_ = far.filter((x) => x.r >= a && x.r < b); return in_.reduce((s, x) => s + x.v[1] * x.n, 0) / in_.reduce((s, x) => s + x.n, 0); };
+  const wall = ring(want[1] + 0.08, 0.92), beside = ring(1.15, 1.45);
+  check("3. the bubble's wall is dark and the water beside it is line 2's", wall < 0.03 && Math.abs(beside - flatWant[1]) < 0.004, `wall ${p3(wall)} (bar 0.03), beside ${p3(beside)} against ${p3(flatWant[1])} (bar 4e-3)`);
+  const split = got[0] - got[2], wantSplit = want[0] - want[2];
+  check('4. blue bends more: the core is smaller in blue than in red, by Cauchy', wantSplit > 0.002 && split > wantSplit * 0.5 && split < wantSplit * 1.5, `red less blue ${p3(split)} R in the picture, ${p3(wantSplit)} R on the CPU (bar: within half of it)`);
+}
+
+// 5. the dome's mirror image of a lamp, in its film's colour
+{
+  // The two thicknesses are worth asking only if they ask for two colours: apart by ten times the bar
+  // each is held to, so no one colour can pass for both.
+  const a = O.filmRgb(150, Math.cos(20 * Math.PI / 180), 1, 1.33, 1), b = O.filmRgb(320, Math.cos(20 * Math.PI / 180), 1, 1.33, 1);
+  const apart = Math.max(...a.map((v, c) => Math.abs(v - b[c]))) / Math.max(...a, ...b);
+  check('5. the two films ask for two colours', apart > 0.1, `${a.map(p3)} against ${b.map(p3)} (apart ${p3(apart)} of the brightest, bar 0.1: ten times the 0.01 each is held to)`);
+}
+for (const nm of [150, 320]) {
+  const tilt = 20 * Math.PI / 180, DOME = 0.005, H = 0.2, EYE = 0.3, FOV = 0.04;
+  const lamp = { pos: [H * Math.tan(2 * tilt), 0, H], kind: 0, axis: [0, 0, 1], rIn: 0, radiance: [1, 1, 1], rOut: 0.02 };
+  const im = picture(`film${nm}`, { ...base, layers: [], spheres: [[0, 0, 0, DOME, nm, nm, 1.33, 0]], lights: [[...lamp.pos, 0, 0, 0, 1, 0, 1, 1, 1, lamp.rOut]], eye: [0, 0, EYE], target: [0, 0, 0], fovY: FOV }, { frames: 32 });
+  // Which pixels mirror the lamp, by the CPU: a ray through each pixel's middle to the sphere, turned about
+  // the sphere's normal, and asked of the shared lightAlong. This is the patch's size and the angle the film
+  // is met at, with nothing of the tracer's in it. The first form of this line guessed the size (over 200
+  // pixels) and guessed wrong: the lamp's image in a 5 mm dome is about a hundred of these pixels.
+  let cpuN = 0, cpuCos = 0;
+  const hh = Math.tan(FOV / 2), hw = hh * im.w / im.h;
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+    const d = [((x + 0.5) / im.w * 2 - 1) * hw, (1 - (y + 0.5) / im.h * 2) * hh, -1], l = Math.hypot(...d); for (let c = 0; c < 3; c++) d[c] /= l;
+    const tc = EYE * -d[2], miss2 = EYE * EYE - tc * tc; if (miss2 >= DOME * DOME) continue;
+    const t = tc - Math.sqrt(DOME * DOME - miss2), p = [t * d[0], t * d[1], EYE + t * d[2]], n = p.map((v) => v / DOME);
+    const cosI = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]), m = d.map((v, c) => v + 2 * cosI * n[c]);
+    if (m[2] > 0 && O.lightAlong(lamp, p, m, 0)[0] > 0.5) { cpuN++; cpuCos += cosI; }
+  }
+  // The patch in the picture is every pixel over half the brightest (the twentieth brightest: one stray
+  // pixel is not the patch). Its colour is read from its inside only, the pixels whose eight neighbours are
+  // in it too: a pixel on the lamp's edge is part lamp and part dark, and the mean with those in it read
+  // 6 to 9 percent low on a patch whose inside was right to a percent (the M4, 2026-11-28).
+  const lum = (i) => im.px[i * 4] + im.px[i * 4 + 1] + im.px[i * 4 + 2], all = Array.from({ length: im.w * im.h }, (_, i) => lum(i)).sort((a, b) => b - a);
+  const inPatch = (x, y) => x >= 0 && y >= 0 && x < im.w && y < im.h && lum(y * im.w + x) > all[20] * 0.5;
+  const s = [0, 0, 0]; let n = 0, inside = 0;
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+    if (!inPatch(x, y)) continue;
+    n++;
+    let whole = true; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) whole = whole && inPatch(x + dx, y + dy);
+    if (whole) { inside++; for (let c = 0; c < 3; c++) s[c] += im.px[(y * im.w + x) * 4 + c]; }
+  }
+  const got = s.map((v) => v / inside), want = O.filmRgb(nm, cpuCos / cpuN, 1, 1.33, 1);
+  const err = Math.max(...got.map((v, c) => Math.abs(v - want[c]))) / Math.max(...want);
+  check(`5. a ${nm} nm dome mirrors the lamp in Airy's colour`, cpuN > 50 && inside > 20 && Math.abs(n - cpuN) < 0.15 * cpuN && err < 0.01,
+    `picture ${got.map(p3)} against ${want.map(p3)} inside the patch (${inside} pixels; apart ${p3(err)} of the brightest, bar 0.01); the patch is ${n} pixels, ${cpuN} by the CPU's mirror (bar: within 15%)`);
+}
+
+// 6. the denoiser against one path a pixel alone
+{
+  const scene = { ...base, layers: [{ flat: 0.002, above: 0, below: 1 }], lightBlur: 0.002, aperture: 0.004,
+    spheres: [[0, 0, 0.0011, 0.001, 150, 700, 1.33, 0], [0.004, 0.001, 0.0018, 0.0015, 150, 700, 1.33, 0], [-0.004, -0.002, 0.0006, 0.0005, 150, 700, 1.33, 0], [0.001, -0.004, 0.0013, 0.0012, 150, 700, 1.33, 0]],
+    lights: [lampBelow(0.008), [0, 0, 0.1, 1, 0, 0, 1, 0.02, 6, 6, 6, 0.03]], eye: [0, 0, 0.3], target: [0, 0, 0.002], fovY: 0.05, focus: 0.298 };
+  const ref = picture('den-ref', scene, { frames: 256 });
+  const one = picture('den-one', scene, { tier: 'still', frames: 1, mean: false });
+  const den = picture('den-low', scene, { tier: 'low', frames: 32, mean: false });
+  // Two more pictures say what the first line cannot. 32 frames against one would be passed by anything that
+  // only averages, so the denoiser's first frame is asked too: it has no history, and what it gains over the
+  // raw frame is its own work. And the plain running mean of the same 32 frames (the `still` tier) is printed
+  // for scale and not held to: on a plate that does not move nothing beats averaging, which is why that tier
+  // exists; the denoiser is for the plate that moves, where there is nothing to average (its check, with
+  // motion vectors, is 52-13d's).
+  const first = picture('den-first', scene, { tier: 'low', frames: 1, mean: false });
+  const plain = picture('den-mean', scene, { tier: 'still', frames: 32, mean: false });
+  const rmse = (a) => { let s = 0; for (let i = 0; i < a.px.length; i++) if (i % 4 < 3) s += (Math.min(a.px[i], 4) - Math.min(ref.px[i], 4)) ** 2; return Math.sqrt(s / (a.px.length * 0.75)); };
+  if (!den.denoiser) {
+    if (process.argv.includes('--no-denoiser')) console.log(` note 6. not run, as asked: ${den.device} has no MetalFX denoiser`);
+    else check('6. the denoiser ran', false, `${den.device} has no MetalFX denoiser (macOS 26 and Apple silicon): say so with -- --no-denoiser to run the rest without it`);
+  } else {
+    check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, a plain running mean of the same 32 frames ${p3(rmse(plain))})`);
+    check('6. the denoiser\'s first frame, with no history, is nearer the reference than the raw frame', first.denoiser && rmse(first) < rmse(one), `first denoised frame ${p3(rmse(first))}, raw ${p3(rmse(one))}`);
+  }
+  if (process.argv.includes('--bench')) {
+    const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');
+    console.log(`\n each tier on ${b.device}, shown at ${b.shown} (GPU ms, medians of 60 frames):`);
+    for (const t of b.tiers) console.log(`   ${t.tier.padEnd(10)} traced ${t.traced.padEnd(10)} mesh ${t.meshMs.toFixed(1).padStart(5)}  trace ${t.traceMs.toFixed(1).padStart(6)}  ${t.denoiser ? 'denoise' : 'average'} ${t.finishMs.toFixed(1).padStart(5)}  frame ${t.frameMs.toFixed(1).padStart(6)}`);
+  }
+}
+done();

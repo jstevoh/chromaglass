@@ -13,12 +13,21 @@
  * which an Apple silicon Mac needs to run it at all, and macOS asks once, in
  * Privacy & Security, before opening an app from an unidentified developer.
  */
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const root = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
 const signed = !!process.env.CSC_LINK || !!process.env.CSC_NAME;
 const notarize = signed && !!process.env.APPLE_TEAM_ID;
+/*
+  NDI®'s library (PLAN.md 13.3; NDI® is a registered trademark of Vizrt NDI AB,
+  https://ndi.video/), when desktop/fetch-ndi.mjs has put it in vendor/ndi/:
+  into Contents/Resources/ndi/, where desktop/libndi.js looks first, signed
+  with the app like every other Mach-O in the bundle. A build without it (a
+  fork, a machine that did not fetch it) is an app whose NDI Out says NDI is
+  not on this Mac, never a failed build.
+*/
+const ndi = existsSync(join(__dirname, 'vendor', 'ndi', 'libndi.dylib'));
 
 module.exports = {
   appId: 'app.chromaglass.desktop',
@@ -48,15 +57,28 @@ module.exports = {
     'rtmp.js',
     'keys.js',
     'pickSource.js',
+    'windowGuard.js',
+    'ndi.js',
+    'ndiHelper.js',
+    'ndiSender.js',
+    'libndi.js',
+    'metalWall.js',
+    'native/metal/build/metalwall.node',
     'preload.cjs',
     'package.json',
     { from: '../dist', to: 'dist', filter: ['**/*'] },
-    { from: '../server', to: 'server', filter: ['remote-server.js', 'artnet.js', 'osc.js', 'abletonLink.js', 'account-shows.js', 'firebase-token.js', 'server-license.js', 'signin-handoff.js', 'laptop.js', 'license-key.js', 'assistant.js', 'assistantMusic.js', 'assistantEar.js', 'assistantRecord.js', 'assistantUpdates.js', 'assistantSound.js', 'assistantMedia.js', 'assistantOutputs.js', 'assistantProjector.js', 'assistantDesk.js', 'assistantEdit.js', 'assistant-room-keys.json', 'tv-pairing.js', 'tv-remote.js', 'bonjour.js'] },
+    { from: '../server', to: 'server', filter: ['remote-server.js', 'artnet.js', 'osc.js', 'dawBridge.js', 'abletonLink.js', 'account-shows.js', 'firebase-token.js', 'server-license.js', 'signin-handoff.js', 'laptop.js', 'license-key.js', 'assistant.js', 'assistantLicence.js', 'assistantMusic.js', 'assistantEar.js', 'assistantRecord.js', 'assistantUpdates.js', 'assistantSound.js', 'assistantMedia.js', 'assistantOutputs.js', 'assistantProjector.js', 'assistantDesk.js', 'assistantEdit.js', 'assistant-room-keys.json', 'tv-pairing.js', 'tv-remote.js', 'bonjour.js'] },
   ],
   // All of it in one archive: Electron reads the site (the server's fs calls)
   // and imports the server (an ES module) from inside it. `npm run desktop --
   // --packaged` is what says so.
   asar: true,
+  // But not the native halves, which macOS loads as libraries from real files,
+  // so they sit unpacked beside the archive and electron-builder signs them
+  // with the app: the Metal wall's add-on (PLAN 13.8a, desktop/metalWall.js
+  // looks for it there) and koffi's, which the NDI helper loads (desktop/libndi.js).
+  asarUnpack: ['native/metal/build/*.node', 'node_modules/koffi/**', 'node_modules/@koromix/**'],
+  extraResources: ndi ? [{ from: 'vendor/ndi', to: 'ndi', filter: ['libndi.dylib', 'libndi_licenses.txt', 'Version.txt'] }] : [],
   // Where the app looks for its next version (desktop/updates.js): this repo's
   // GitHub Releases, which desktop.yml publishes to when the owner asks for a
   // release. electron-builder writes this into the app as app-update.yml and

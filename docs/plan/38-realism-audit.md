@@ -149,17 +149,20 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
     meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
     `oilSigma`).
-  - **38e-2c, open. A thread and its beads at the faces too.** They keep their pull at the
-    cells, slowed by THREAD_PULL and clipped at OIL_CELLS (`capillaryAt`, `atFaces`): laid at
-    the faces, `pinch` read the right spacing (4.38 widths) but the fastest wave at kr 0.85
-    against the law's 0.70, and with the spread on them too the long waves came out slow. A
-    thread's pull is its own sum of two curvatures (THREAD), and the spread along one edge
-    does not see the other; this goes with the implicit capillary (27f-9s), which also takes
-    out the spread (an explicit step's stand-in for 1/(1+λΔt)). With them: the rim's Φ
-    (rimLaplace) still integrates the cells' raw pull, not the faces' carried and spread one,
-    so a body at the rim is answered by a slightly different force than the solve lays; and
-    Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
-    *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
+  - **38e-2d, open. The rim's Φ from the faces' own pull, and Film Hold's push on the step**
+    (from 38e-2c). rimLaplace still integrates the cells' raw pull (`capillaryAt`), not the
+    faces' P (κ at the middle, on the step), so a body at the rim is answered by a slightly
+    different force than the solve lays; read last step's P there (one step's lag, which the
+    step's own history already carries). And mixFilm's push is a cell force with no clip on
+    the open gap since 38e-2b, explicit and stiff at a two-cell film: lay it at the faces on
+    the same step. *Measure:* `rimhold` and `filmhold` held, `droplaw` 5 unchanged.
+  - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
+    slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
+    wide body's is not, so where a thread meets a pool the two sides are on two laws, now
+    kept apart in the spread but still meeting at the faces between them. Real: one σ, the
+    pinch's time compressed some other way (a pinch's own substeps on the thread's cells, or
+    the edge kept sharp enough to follow it). *Measure:* `pinch` at σ 20 and 45 reading the
+    law, so the factor can go.
 
 - **38f. The lamp's heat lifts the liquid as a force, and cools by the plate's own losses**
   (S for the force, M for the cooling; Medium: plumes on the upright looks and Lava).
@@ -664,10 +667,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     projection), so each step the rim hands the next one a divergence its own flow did not make. Make the rim's faces in the divergence the projection's own faces (the
     Rhie–Chow face flux the carries already take, `THIN_FACE`), so a dying flow reads b ≈ 0 there.
     Re-read `rimhold`, `oillift` and `encode`'s residual (its bar is a ratio to b, which then falls).
-  - **38r-14. `encode`'s H2c-1 "still main's" test is the whole step's dispatch count** (S; check
-    change, for the check's author). At 2 mm the slump runs 1 substep, not 4, and the warm start's
-    fit adds 3, so the total matches main's 365 by chance; any physics that moves an adaptive
-    substep count reads as "H2c-1 built and misses". Count the multigrid's own kernels instead.
 - **38s. One number per liquid** (S each; Low). The oil is 0.15 lighter than water for
   buoyancy (`capillary.ts:354`) and 0.12 for the spin (`SPIN_OIL_LIGHT`, `constants.ts:371`);
   the clear film's oil is 50× water whatever was poured (`OIL_REL_NU`, `thinGap.ts:577`); the

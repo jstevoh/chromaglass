@@ -129,4 +129,4 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   rise absorbs `2.5 mL` so ~97% stays in the dish.
 - ~~**18a-20, a jug's stream lands with its own momentum.**~~ (shipped 2026-11-28): `streamMomentum`
   (`src/sim/spraySplatter.ts`) aims horizontal impact momentum from height and drag angle in `layPour`
-  (`LiquidVisualizer.tsx`, `fluidSimulation.ts`).
+  (`src/engine/frame/step.ts`, `fluidSimulation.ts`).

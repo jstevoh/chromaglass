@@ -128,9 +128,10 @@ its frame rate live. "Free" means no new passes or texture reads.
   - **The bowl's width is the tool's.** A bent glass's dent is as wide as its
     bending length under the load (the glass's stiffness against the film); the
     bowl takes the Press's radius as it was.
-  - **The splash, Blow's puff and every other carry still run on a thin gap.** A
-    drop's splash still lays flat discs with pushes and dye multiplies, and Blow
-    held still still moves the colour with `pressDye`'s ring (18a-3).
+  - **The splash still lays flat discs on a thin gap** (Blow's puff now lays `breathDimple`
+    without `blowDye`/`blowPhase` on thin gap, §15g-2 / §15b-blow, and old-plate `pressDye`
+    moved onto GPU `dyePress`, §15d). A drop's splash still lays flat discs with pushes and
+    dye multiplies (`18a-3`).
   - **The old solver's glass still springs on the look's clock**, about 14 s
     to half way on Classic. Since #248 a look runs it only with Thin Gap turned off;
     on a thin gap the glass lifts in the show's seconds (1.55 s to half way at the

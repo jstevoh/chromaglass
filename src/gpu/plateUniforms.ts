@@ -25,12 +25,14 @@ import { mixBlendIndex, mixGrade, mixPositions } from '../lib/mixer';
 import { moireSheetIndex } from '../lib/moire';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
-import { focusBoxPx } from '../lib/projectorFocus';
+import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
+import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
 import { BIREF_NM_PER_STRAIN } from '../lib/polar';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
+import { lightAmount, physicalLight } from '../lib/lightModel';
 
 /** The grid the look was tuned on: `GRID_SIZE` in sim/constants.ts. */
 export const LOGICAL_GRID = 192;
@@ -292,6 +294,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     plane, a depth in the gap, for the specks as for the Becke lines.
   */
   pack.set('glitter', Number.isFinite(s.glitter) ? clamp01(s.glitter) : 0);
+  // The satellite bubbles (lib/satellites.ts, PLAN 47b-8), stepped and drawn in the same pass; at 0 it is not asked for.
+  pack.set('satellites', Number.isFinite(s.satellites) ? clamp01(s.satellites) : 0);
   pack.set('lensStop', clamp(Number.isFinite(s.lensStop) ? s.lensStop : 4, 1.4, 22));
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.set('sideLight', side * SIDE_RADIANCE);
@@ -303,6 +307,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   */
   pack.set('darkField', Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
   pack.set('meniscus', Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
+  pack.set('foamOptics', Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
+  pack.set('foamBorder', Number.isFinite(s.foamBorder) ? clamp01(s.foamBorder) : 0.5);
   const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
   pack.set('ringInner', ...ringGel(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel));
   pack.set('ringOuter', ...ringGel(Number.isFinite(s.rheinbergOuter) ? s.rheinbergOuter : RING_OUTER_HUE, gel));
@@ -423,6 +429,20 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     pack.set('projB', bankGains[4], bankGains[5], bankGains[6], bankGains[7]);
     // Each projector's focus (PLAN 51b), racked by a dissolve (51c): the box its defocus spreads a point into, in this frame's pixels (gpu/focus.ts).
     focusBoxPx(focusBox, s, two, Math.max(width, height), view.shot.zoom, view.rack);
+    /*
+      The back plate a deeper layer of A's beam under the ring (PLAN 47b-11,
+      lib/backDepth.ts): its bent light adds to the front's, so the display
+      keeps it as B's share and the pass blurs it by its own distance from
+      the plane A's head is focused on, the same lens law as a knob's.
+    */
+    // Under Light = Physical the rays refracted by the front surface land on the back plate backDz below (PLAN 52-6, wgsl/plateSurface.ts).
+    pack.set('backDz', backDz(s.backDepth));
+    const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
+    pack.set('backRing', backRing ? 1 : 0);
+    if (backRing) {
+      const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
+      backBoxPx(focusBox, s.projFocusA, s.backDepth, Math.max(width, height), view.shot.zoom, racking);
+    }
     // B with no light on the wall has no picture to blur (its share of every
     // pixel is 0): a deck dissolve (51c-2) holds it melted while dark, and the
     // pass sits out for it. Not A: where neither has light the Mixer's rows
@@ -591,8 +611,12 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('grainScale', clamp(s.grainScale ?? 320, 20, 1200));
   pack.set('cameraOn', ctx.cameraOn ? 1 : 0);
 
+  // Light (PLAN 52-2): on Physical the display hands on light, and whichever pass finishes the frame takes the curve.
+  pack.set('lightModel', physicalLight(s) ? lightAmount(s) : 0);
   // Into the chain's half floats nothing; into the camera's 8-bit texture
-  // still a dither, or a dark ramp bands before the camera sees it.
+  // still a dither, or a dark ramp bands before the camera sees it (Classic:
+  // on Physical the camera's scene is half floats too, and pictureOut lays
+  // no dither into it).
   const finishInMain = !ctx.postChain ? 1 : ctx.cameraOn ? 2 : 0;
   pack.set('finishInMain', finishInMain);
   // The lens pass lays this finish instead when it runs (gpu/glint.ts; WebGPUPlate.draw sets finishInMain to 0 for the display then).

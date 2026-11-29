@@ -225,6 +225,16 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ meniscus: v })}
           settingKey="meniscus"
         />
+        {/* Satellite bubbles (PLAN 47b-8): specks of air held in the foam's borders, each drawn as the small lens it is. */}
+        <Slider
+          label="Satellites"
+          value={settings.satellites ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ satellites: v })}
+          settingKey="satellites"
+        />
         {/* How heavy the oil is against the water (PLAN 27f-9c): it acts on a standing plate (Gravity), where a heavy oil is a lava lamp's wax. */}
         <Slider
           label="Oil Weight"
@@ -517,6 +527,20 @@ export const ReactionsSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ liesegang: v })}
           settingKey="liesegang"
+        />
+        {/*
+          The chemical garden (PLAN 48t): the dish's water holds sodium
+          silicate, and a Metal Salt poured in precipitates a solid wall
+          where the two meet, which the flow then has to go round.
+        */}
+        <Slider
+          label="Water Glass"
+          value={settings.waterGlass ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ waterGlass: v })}
+          settingKey="waterGlass"
         />
         <Slider
           label="Chemistry"

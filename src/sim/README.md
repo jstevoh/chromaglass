@@ -50,8 +50,10 @@ the component.
 - `solverLay.ts`: `layClassicOnSolver` (Classic's dye and oil cells laid at the solver's own grid through `FluidInputs.layDye`, not on the CPU's 192² and carried up bilinearly, which blurred every rim; PLAN 38w-8), `SolverSeeds` (`captureWithOil`, `shareWithOil`, `scaledWithOil`, `addOilShare`, `takeBackOil`, `scaleOilSince`: captures and adds `oilAdd` alongside dye on fades so oil colours arrive with the fade, PLAN 4a-clock-fade), `SolverSeeds.plain()`, `clearCarriedArrays` (zeros CPU dye and flow arrays when a carried GPU solver takes them at its own grid, PLAN 9z), `OwedLay` (a look that lays directly on the solver grid without `mixWait`, `SOLVER_OIL_LOOKS`: `'classic'` and `'foam-cells'`, whose CPU dye is taken back and the look laid again at the first attach that carries no plate; PLAN 38w-21) and `dishMean` (seedPreset's measure of what a look laid).
 - `spraySplatter.ts`: real-volume pouring helpers `layVolumeDisc`, `laySpray`, `laySplatter`, `layStreak`, `layPour`, and `streamMomentum` (jug/stream horizontal impact momentum aimed by hand drag, PLAN 18a-20), replacing curl-free radial velocity kicks with volume sources and log-normal `dropRadius` droplets (PLAN 18c-3b, 18k).
 - `stepping.ts`: the step's pinned grid, timings, `?prepare=0` and recovery switches,
-  `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap).
-- `tools.ts`: the hands' settle and hold, the bottles' laying and reach, the pointer's press and stir along a move (`stirAlongMove`), `kickCenter`.
+  `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap),
+  `fineShare` and `perSecond` (a step's share of a sixtieth, and the step's per-step damping and
+  pushes held per second above sixty steps a second, PLAN 46e-4; `npm run halfstep`).
+- `tools.ts`: the hands' settle and hold, the bottles' laying and reach (`layBottle`, `areaSink`), remote held-pad tracking (`recordRemoteHold`, `syncBoilHolds`), `kickCenter` (`stirAlongMove` retired in PLAN 15g-9).
 
 ## Checks
 

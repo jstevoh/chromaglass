@@ -1,5 +1,6 @@
 import { isGlobalAmbientMode } from './ambient.ts';
 import type { QualityRung } from './platform';
+import { Cadence } from './stepClock';
 
 /**
  * Frame-time governor: picks the quality rung the machine can actually hold.
@@ -29,11 +30,45 @@ const FAST_MS = 18.5;
 const HOLD_MS = 20;
 const WORK_BUDGET_MS = 9;
 /**
- * A frame interval past one and a half 60 Hz refreshes is a refresh the plate
- * missed, and with sixty steps a second the next frame takes two steps to
- * catch up: the liquid stops and then jumps (PLAN.md 14aa-3).
+ * A missed step: a frame interval that owes a step and a half or more, or a
+ * frame that drew two steps (one the audience never saw). Either way the
+ * liquid stops and then jumps (PLAN.md 14aa-3).
+ *
+ * This was `MISSED_MS = 25`, one and a half 60 Hz refreshes, and on a 60 Hz
+ * screen all three are one line: its intervals are 16.7 or 33.3 ms, and the
+ * 33 ms frame is the one that takes two steps. On other screens no line in
+ * milliseconds is right, because one screen's on-time frame is another's
+ * miss (`npm run rungs`, 46e, 46e-3, the replays of Poster, 1969 and
+ * Classic's measured costs):
+ *
+ * - 120 Hz: sixty steps land every other refresh, and a frame that runs long
+ *   comes back after three, exactly 25.0 ms, a step and a half owed. Vsync is
+ *   regular to microseconds and Chrome's stamps read 25.0 every time, so
+ *   `> 25` never counted it: Poster at one miss in eight gave sixty up after
+ *   13.5 s, 60 s or never, 1135 steps drawn two to a frame in three minutes,
+ *   where 60 Hz gives it up at 4.0 s. Hence a step and a half, drawn at 1.45
+ *   so that a stamp rounded to exactly 25.0 is over it.
+ * - 144 Hz: sixty steps land every 2.4 refreshes, so a plate on time has
+ *   frames of two and three refreshes, 13.9 and 20.8 ms, and three is only a
+ *   step and a quarter. The first version of this fix drew the line there,
+ *   at 1.25 steps, exactly 20.83 ms: Chrome's rounding read 20.9 a third of
+ *   the time and an on-time plate gave sixty up at 4.0 s (the check-skeptic's
+ *   replay). But Poster's misses at 144 Hz are those same 20.8 ms frames (its
+ *   on-time frame is two refreshes), so a duration cannot tell them apart;
+ *   what tells them apart is the step clock, which falls behind and draws two
+ *   steps in a frame. Hence the second half of the test, read from the count
+ *   the loop passes (`stepsThisFrame`), and since 46e-5 the clock's `late`:
+ *   a frame owing two steps now draws one and carries the other to the next
+ *   frame (lib/stepClock.ts), so the count alone no longer says it was late.
+ *   At 144 Hz such frames are rare (Poster: about 44 in three minutes), too
+ *   rare to move the share, and the carry, not the governor, is what keeps
+ *   them from drawing two steps in one image.
+ * - 165 Hz: frames of three and four refreshes, 18.2 and 24.2 ms. Four is
+ *   1.45 steps, over the line, and so Classic gives sixty up there, as it
+ *   should: with main's 25 ms line it kept sixty and drew 1275 steps two to a
+ *   frame in three minutes, Poster 535.
  */
-const MISSED_MS = 25;
+const MISS_STEPS = 1.45;
 /**
  * How much of the last second's frames may miss a refresh before a GPU over
  * budget gives up the step rate, and how fast that share follows: about forty
@@ -109,7 +144,39 @@ const FORGIVE_AFTER_S = 600;
  *
  * Thirty was watched on this M4 before it was wired to anything.
  */
-export const STEP_RATES = [60, 30];
+export const STEP_RATES = [120, 60, 30];
+/**
+ * Where sixty sits in `STEP_RATES`, where every show starts and the most a
+ * screen that is not 120 Hz is ever offered.
+ *
+ * 120 is above it for one kind of screen only (46e-4). Sixty steps on a
+ * 120 Hz screen is sixty images, each drawn twice: the pointer and the timing
+ * get smoother, the liquid does not. 120 steps is 120 images, and each step
+ * half as long, which is the solver's time step halved, the more accurate
+ * physics (the solver's `dt` is the step's `dtSeconds` times Speed,
+ * fluidSimulation.ts, so the liquid travels the same distance in a second;
+ * the per-step constants that counted steps where they meant seconds were
+ * found with thirty, H2b, and 46e-4 read the rest). It doubles the solver's
+ * work, so it is offered last, only while the plate is drawing every refresh
+ * of a screen whose refresh is 120 (or 240) a second, only once no rung is
+ * left to climb, and only if one step and the drawing fit in the same share
+ * of a refresh as `WORK_BUDGET_MS` is of a 60 Hz one. Anywhere else it would
+ * be uneven (120 on 144 Hz is five steps in six refreshes) or not seen at all
+ * (two steps an image on 60 Hz).
+ */
+const SIXTY = 1;
+/**
+ * How near a whole ratio of 120 the plate's judged refresh must be, in
+ * seconds. Chrome's stamps are rounded to 0.1 ms, so a 120 Hz refresh reads
+ * 8.3 or 8.4 and a 240 Hz one 4.1 or 4.2. The first version held it to 1 %
+ * of the ratio, which passed 8.3 and 8.4 but turned 240 Hz away whenever its
+ * median read 4.1 (2.4 % short; the check-skeptic's light plate, `npm run
+ * rungs`). The rounding is a fixed 0.05 ms either way whatever the screen,
+ * so the slack is a fixed time too: 0.15 ms, three roundings' worth, and
+ * 144 Hz (6.94 ms, 1.39 ms from 120's 8.33) and 165 Hz (6.06 ms, 2.1 ms from
+ * 240's 4.17) are nowhere near it.
+ */
+const FAST_SLACK_S = 0.00015;
 
 /**
  * The post chain's own level, spent before any rung while a heavy effect is
@@ -130,7 +197,7 @@ const MOVE_LOG = 64;
 export interface GovernorMove {
   /** Seconds, on the clock the governor is fed. */
   at: number;
-  why: 'slow' | 'dropping' | 'fast' | 'memory';
+  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen';
   rung: number;
   stepRate: number;
   post: PostLevel;
@@ -163,7 +230,7 @@ export class QualityGovernor {
   private emaDraw = 0;
   /** The rung those two were measured on: a move scales them to the new one before it measures again. */
   private costRung: QualityRung;
-  /** The share of recent frames that missed a refresh (`MISSED_MS`). */
+  /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   private slowSince: number | null = null;
   private droppingSince: number | null = null;
@@ -177,7 +244,9 @@ export class QualityGovernor {
   /** Post level → when it last failed (seconds). */
   private readonly postFailed = new Map<number, number>();
   /** Index into `STEP_RATES`. */
-  private steps = 0;
+  private steps = SIXTY;
+  /** The plate's own refresh, judged from the intervals it is fed, as the step clock judges it (46e-4). */
+  private readonly cadence = new Cadence();
   /** Step-rate index → when it last failed (seconds). */
   private readonly stepsFailed = new Map<number, number>();
   /** This governor's own ambient switch; the page-wide one (`lib/ambient.ts`) counts too. */
@@ -323,7 +392,7 @@ export class QualityGovernor {
       if (on) {
         if (this.index < this.start) this.index = this.start;
       } else {
-        this.steps = 0;
+        this.steps = SIXTY;
         this.stepsFailed.clear();
       }
     }
@@ -449,9 +518,13 @@ export class QualityGovernor {
    * `steps` how many this frame took (`gpuMs` includes them). Where the engine
    * gives them, a climb is judged on what the state it climbs to would cost
    * (`workAt`), and not on what this one does (PLAN.md 14aa-3).
+   *
+   * `late` is the step clock's word that this frame owed two steps or more
+   * (`StepClock.late`), whether it drew them or carried one to the next frame
+   * (46e-5): with the carry, `steps` alone no longer says so.
    */
-  sample(frameS: number, workMs: number, now: number, held = false, gpuMs = 0, stepMs = 0, steps = 0): boolean {
-    if (!this.ambient) return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps);
+  sample(frameS: number, workMs: number, now: number, held = false, gpuMs = 0, stepMs = 0, steps = 0, late = false): boolean {
+    if (!this.ambient) return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
     // Ambient: judged as if already at the floor step rate, so it neither
     // gives up a step rate nor climbs one, and the step rate it had is put
     // back untouched. The ladder may not end above the opening rung.
@@ -460,18 +533,19 @@ export class QualityGovernor {
     const rate = this.stepRate;
     const stepsHeld = this.steps;
     this.steps = STEP_RATES.length - 1;
-    this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps);
+    this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
     this.steps = stepsHeld;
     if (this.index < this.start) this.index = this.start;
     return this.rungIndex !== rung || this.postLevel !== post || this.stepRate !== rate;
   }
 
-  private judge(frameS: number, workMs: number, now: number, held: boolean, gpuMs: number, stepMs: number, steps: number): boolean {
+  private judge(frameS: number, workMs: number, now: number, held: boolean, gpuMs: number, stepMs: number, steps: number, late: boolean): boolean {
     let frameMs = frameS * 1000;
     if (frameMs <= 0) return false;
     this.fedCount++;
     this.fedLog.push(frameMs);
     if (this.fedLog.length > FED_LOG) this.fedLog.splice(0, this.fedLog.length - FED_LOG);
+    this.cadence.hear(frameS);
     // Pinned: still average the frame, so the readout and the debug surface
     // report what this rung actually costs, but never move off it.
     if (this.pinned) {
@@ -493,8 +567,23 @@ export class QualityGovernor {
     this.emaFrame += (frameMs - this.emaFrame) * k;
     this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
     this.costs(gpuMs, stepMs, steps);
-    this.missShare += ((frameMs > MISSED_MS ? 1 : 0) - this.missShare) * MISS_K;
+    this.missShare += ((steps >= 2 || late || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;
 
+    /*
+      120 steps a second only while the plate draws every refresh of a 120 Hz
+      screen (46e-4, `SIXTY`). Judged before the settling period, so a climb
+      the plate cannot hold is let go within the quarter second the cadence
+      takes to see it, not after two and a half seconds of every frame drawing
+      two steps; and counted as a failure of the rate, so its retry clock and
+      doubling hold it off as they do any rate, whether the GPU fell behind or
+      the window went to a 60 Hz screen (where it is never offered anyway).
+    */
+    if (this.steps < SIXTY && !this.fastScreen()) {
+      this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
+      this.counted('steps', this.steps, held);
+      this.steps = SIXTY;
+      return this.moved(now, 'screen');
+    }
     if (now < this.settleUntil) return false;
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();
 
@@ -524,12 +613,22 @@ export class QualityGovernor {
       three the average goes over its line and back, and two clocks each
       started over by the other never reach a second and a half.
     */
+    /*
+      Above sixty the GPU's budget does not come into it, and neither does
+      the second and a half: 120 steps a second is spent only on a plate
+      drawing every refresh, a missed refresh there is a held image and two
+      steps every time (no frame is empty to carry one into), and sixty has
+      the same picture at half the work, so the share over its line is
+      enough (46e-4). The check-skeptic's load of one miss in eight at 4.9 ms
+      a frame let go at 1.7 s with 23 steps drawn two to a frame while the
+      verdict waited; the share crosses its line in about a fifth of that.
+    */
     const missing = this.droppingSince === null ? this.missShare > MISS_SHARE : this.missShare > MISS_SHARE / 2;
-    if (missing && this.emaWork > WORK_BUDGET_MS && this.steps < STEP_RATES.length - 1) {
+    if (missing && (this.emaWork > WORK_BUDGET_MS || this.steps < SIXTY) && this.steps < STEP_RATES.length - 1) {
       this.fastSince = null;
       this.slowSince ??= now;
       this.droppingSince ??= now;
-      if (now - this.droppingSince >= DOWN_AFTER_S) {
+      if (now - this.droppingSince >= DOWN_AFTER_S || this.steps < SIXTY) {
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
         this.steps += 1;
@@ -584,7 +683,8 @@ export class QualityGovernor {
     this.slowSince = null;
 
 
-    if (this.emaFrame < FAST_MS && this.emaWork < WORK_BUDGET_MS) {
+    const budget = this.budgetAt(this.stepRate);
+    if (this.emaFrame < FAST_MS && this.emaWork < budget) {
       this.fastSince ??= now;
       if (now - this.fastSince >= UP_AFTER_S) {
         // Up in the reverse order of down: the rungs the solver lost below
@@ -598,7 +698,7 @@ export class QualityGovernor {
         const above = this.index - 1;
         const failedAt = this.failed.get(above);
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
-          && this.workAt(this.rungs[above], this.stepRate) < WORK_BUDGET_MS;
+          && this.workAt(this.rungs[above], this.stepRate) < budget;
         if (rungFree && this.index > this.start) {
           this.index = above;
           return this.moved(now, 'fast', this.workAt(this.rungs[above], this.stepRate));
@@ -629,8 +729,8 @@ export class QualityGovernor {
         const stepsFailedAt = this.stepsFailed.get(faster);
         const rungWaiting = failedAt !== undefined && Number.isFinite(failedAt) && now - failedAt < this.retryAfter('rung', above);
         const pictureWhole = this.index <= this.start && !rungWaiting && this.post === 0;
-        const fasterWork = faster >= 0 ? this.workAt(this.rung, STEP_RATES[faster]) : 0;
-        if (faster >= 0 && pictureWhole && (stepsFailedAt === undefined || now - stepsFailedAt >= this.retryAfter('steps', faster))
+        const fasterWork = faster >= SIXTY ? this.workAt(this.rung, STEP_RATES[faster]) : 0;
+        if (faster >= SIXTY && pictureWhole && (stepsFailedAt === undefined || now - stepsFailedAt >= this.retryAfter('steps', faster))
           && fasterWork < WORK_BUDGET_MS) {
           this.steps = faster;
           return this.moved(now, 'fast', fasterWork);
@@ -639,12 +739,51 @@ export class QualityGovernor {
           this.index = above;
           return this.moved(now, 'fast', this.workAt(this.rungs[above], this.stepRate));
         }
+        /*
+          And above sixty, after everything else (46e-4): only a whole picture,
+          with no rung left that fits, on a plate drawing every refresh of a
+          120 Hz screen, and only if a frame of one step and the drawing fits
+          that refresh's budget. A grid is a picture; 120 steps is the same
+          picture moving more often, so it never takes the room a rung could
+          have had.
+        */
+        const fastWork = this.steps === SIXTY ? this.workAt(this.rung, STEP_RATES[0]) : 0;
+        const fastFailedAt = this.stepsFailed.get(0);
+        if (this.steps === SIXTY && pictureWhole && this.fastScreen()
+          && (fastFailedAt === undefined || now - fastFailedAt >= this.retryAfter('steps', 0))
+          && fastWork < this.budgetAt(STEP_RATES[0])) {
+          this.steps = 0;
+          return this.moved(now, 'fast', fastWork);
+        }
         this.fastSince = now;   // nothing to climb to; keep the clock fresh
       }
       return false;
     }
-    if (this.emaFrame > HOLD_MS || this.emaWork >= WORK_BUDGET_MS) this.fastSince = null;
+    if (this.emaFrame > HOLD_MS || this.emaWork >= budget) this.fastSince = null;
     return false;
+  }
+
+  /**
+   * Whether the plate is drawing every refresh of a screen that refreshes 120
+   * (or 240) times a second, from the intervals it has been fed: the only
+   * place 120 steps a second is one step an image (46e-4).
+   */
+  private fastScreen(): boolean {
+    const r = this.cadence.refreshS;
+    if (!(r > 0)) return false;
+    const n = Math.round(1 / (r * STEP_RATES[0]));
+    return n >= 1 && Math.abs(r - 1 / (n * STEP_RATES[0])) <= FAST_SLACK_S;
+  }
+
+  /**
+   * The GPU's budget for a frame at `rate`: `WORK_BUDGET_MS` at sixty and
+   * below, as it always was, and above sixty the same share of the plate's
+   * refresh, 4.5 ms of a 120 Hz one's 8.3 (46e-4). The 60 Hz budget leaves the
+   * compositor and the timestamps' under-count their share of a frame; a
+   * 120 Hz frame needs the same share, not the same milliseconds.
+   */
+  private budgetAt(rate: number): number {
+    return rate > STEP_RATES[SIXTY] ? WORK_BUDGET_MS * this.cadence.refreshS * STEP_RATES[SIXTY] : WORK_BUDGET_MS;
   }
 
   /**

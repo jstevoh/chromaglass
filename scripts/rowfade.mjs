@@ -85,6 +85,7 @@ import { MIN_BEAT_CONFIDENCE } from '../src/lib/barGrid.ts';
 import { build } from 'esbuild';
 import { appSource } from './appSource.mjs';
 import { settingsSource } from './settingsSource.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = (p) => readFileSync(join(root, p), 'utf8');
@@ -562,7 +563,7 @@ check('every look that comes in stops a take on the gel and the lumia (a preset,
 */
 const fadeCalls = [...app.matchAll(/fadeSettingsTo\((?:[^;]|\n)*?\);/g)].map(m => m[0]);
 const ringCalls = fadeCalls.filter(c => /,\s*true\);$/.test(c));
-const lvSrc = code(src('src/components/LiquidVisualizer.tsx'));
+const lvSrc = code(frameLoopSource());   // the handover is in src/engine/frame/step.ts since PLAN 50c-7b
 check('a Go, a Back and Send to wall dip the ring for the handoff, and the unattended changes do not; the handoff swaps at the middle the dip is centred on',
   // Three: a Go's, a Back's, and a deck Go's dish on the front (PLAN 51c-2), which runs the handoff too.
   ringCalls.length === 3 && ringCalls.some(c => /fadeSettingsTo\(target, fade, false, \[\], true\)/.test(c))
