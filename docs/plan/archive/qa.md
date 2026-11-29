@@ -91,3 +91,14 @@ holds a deploy until someone re-runs it, so they rank by how often they cost one
 own deploy, which went red on five Mac checks #338 does not touch and green on the next
 run. The Stage sheet's Esc and the Magnet's drag are another thread's (#349).
 - ~~**QA-33b-1**~~ **Shipped (this PR):** Lens: Tank is a side-view dark-water tank (`PLAN 47n`) that starts black until falling dye fills it (~9–12 s); help copy on the desk and settings/phone sheets now states this. On the desk's Lens panel and settings/phone, mode-gated dials (`Focus`, `Aperture`, `Bloom`, `Chromatic Aberration`, `Refraction`, `Film Physics`, `Soap Film` dials, `Glow Shear`/`Glow Recharge`, `Lens Stop`, `Tank` dials) now grey out as `off` with what turns them on (`settingDisabledReason`), matching the conditional hiding already on settings/phone; `Glow` and `Glitter` are documented as shear-thresholded (`glowShear`) / side-light-driven on Classic.
+- ~~**QA-33b-4**~~ **Shipped** 2026-11-29 (re-carried #1017, rebuilt): the children of a parent
+  that is off on Classic are greyed with the parent's name (`settingDisabledReason`): Particle
+  Colour, Grain Fineness (also off at Film Stock 1), Layer Scale Variety, Background Loop, Boundary
+  Glow (off in Photograph and Macro), Post Blur, and Film Stock's Grain, Grain Size, Gate Weave,
+  Gate Edge and stock buttons. Every parent counts a patch-bay cord as live, the Lens gates
+  included (`npm run settinggate`, 49 lines). Not gated: Sharpness and Blob Surface Tension act over
+  seconds (help says so); Turbulence Detail, because the music's stir cord drives Turbulence on
+  most looks; Glossiness, because Dark Field and a loaded film read its slope with no Edge Relief.
+  Was: Light Show Look (Sharpness, Glossiness, Post Blur, Boundary Glow, Particle
+  Colour, Turbulence Detail, Grain Fineness, Blob Surface Tension, Layer Scale Variety)
+  and Film Stock (Grain, Gate Weave) move their settings and nothing shows on Classic.

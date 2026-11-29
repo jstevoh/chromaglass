@@ -149,13 +149,20 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
     meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
     `oilSigma`).
-  - **38e-2d, open. The rim's Φ from the faces' own pull, and Film Hold's push on the step**
-    (from 38e-2c). rimLaplace still integrates the cells' raw pull (`capillaryAt`), not the
-    faces' P (κ at the middle, on the step), so a body at the rim is answered by a slightly
-    different force than the solve lays; read last step's P there (one step's lag, which the
-    step's own history already carries). And mixFilm's push is a cell force with no clip on
+  - **38e-2d, the rim's Φ shipped (2026-11-29); Film Hold's push open** (from 38e-2c).
+    ~~rimLaplace integrated the cells' raw pull (`capillaryAt`), not the faces' P~~: a lens
+    against the rim drained by its own tension again (Metal, deploy run 1196: 75.9% kept at
+    the grid's edge, 82.5% on the diagonal, bar 92%). Now the ring takes the faces' own line
+    integral, last step's P times the change in c̃ along it (`capPrevious`, capillary.ts's
+    rimLaplace), `npm run rimhold`. Open: mixFilm's push is a cell force with no clip on
     the open gap since 38e-2b, explicit and stiff at a two-cell film: lay it at the faces on
-    the same step. *Measure:* `rimhold` and `filmhold` held, `droplaw` 5 unchanged.
+    the same step. *Measure:* `filmhold` held, `droplaw` 5 unchanged.
+  - **27f-7's checks, shipped (2026-11-29, the owner's choice on the card).** The oil's own
+    viscosity (#946) made two lines written for a water-thin oil read its real physics as red
+    since 2026-11-23: `airblow` 5 (the drop +4.6% against the colour's +13.05%) and
+    `rimhold`'s meter (0.59 against 0.6). Both now carry an oil as thin as the clear liquid,
+    and each gains a line holding the looks' oil to the Hele-Shaw drop law, 2/(1 + λ) of the
+    thin oil within a fifth (software: 0.604 against 0.674 under a held breath).
   - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
     slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
     wide body's is not, so where a thread meets a pool the two sides are on two laws, now
