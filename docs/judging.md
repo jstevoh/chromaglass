@@ -3073,6 +3073,15 @@ Whether it looks like a wake at sixty frames is only seen here.
    passage are the brightest. Bad: a glow with the bass quiet, a flat blue wash with no
    lattice in it, a lattice that never goes dark between notes, or the whole plate pulsing
    with the level as a shader would.
+7. **Night Sea's plankton and its water** (PLAN 48c-1, 48c-2, 48c-3, 48c-8). Night Sea now
+   starts at seawater's viscosity (Thickness 0, it was 0.45, a light mineral oil), so a push
+   dies in a few hundredths of a second, not a tenth: judge whether the sea still moves the
+   way the look should. The glow should come in patches (five or six blooms), not one even
+   sheet; a Water drop beside a patch thins it; a stroke through a drop of Syrup lights
+   brighter than the same stroke through the water; a coloured dye over a lit wake dims and
+   tints it; a long bass note on Music Shake gathers the bloom into the lattice's nodes over
+   some seconds. Bad: the whole plate lit evenly, glow under thick dye as bright as in clear
+   water, or Night Sea's flow gone flat and twitchy at the new viscosity.
 
 ## 146. Dish Stress: the moulded dish between the sheets (PLAN 31p-3)
 

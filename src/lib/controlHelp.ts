@@ -128,7 +128,7 @@ export const CONTROL_HELP: Record<string, string> = {
   soapFilmAngle: 'The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film.',
   soapFilmTilt: 'How the soap film\'s frame is held: 90 hangs it, so gravity drains it into level bands; toward 0 it lies flat, and it keeps its swirls.',
   glow: 'Water plankton glow blue past Glow Shear and tire; subtle on a bright lamp, vivid with Lamp Ground low.',
-  glowShear: 'How hard the water must be sheared before it glows, per second. Lower lights a gentle stir; higher only a hard stroke.',
+  glowShear: 'Shear stress the plankton need to fire, in mPa (30 is a stir in water; syrup fires sooner).',
   glowRecharge: 'Seconds the glow takes to refill once it has flashed. Short and every stroke lights fully; long and a busy plate goes dark.',
   glitter: 'Flakes that ride and flash in Side Light or Macro Closeup\'s Light Play; tiny dark specks on a plain lamp.',
   lensStop: 'The lens\'s f-number. Wide open, glitter out of focus is big soft discs; stopped down, small discs and long six-pointed stars.',
