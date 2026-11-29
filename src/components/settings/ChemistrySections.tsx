@@ -140,6 +140,15 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
           settingKey="glassSmear"
         />
         <Slider
+          label="Glass Direction"
+          value={settings.glassSmearAngle ?? 0}
+          min={0}
+          max={360}
+          step={5}
+          onChange={(v: number) => onUpdate({ glassSmearAngle: v })}
+          settingKey="glassSmearAngle"
+        />
+        <Slider
           label="Rain Drip"
           value={settings.rainDrip}
           min={0}

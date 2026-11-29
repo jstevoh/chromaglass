@@ -75,7 +75,7 @@ import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
-import { engineLabel, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender, type SongShapeReport } from '../sim/frameTypes';
@@ -2846,14 +2846,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             layers: fluidsRef.current.length,
             stepsPerSec: stepsPerSecRef.current,
             stepRate,
-            // The solver's share of a frame is one step's cost times the steps
-            // that frame owed; what is left is everything that is not the
-            // solver, and does not fall when the grid does.
+            // What is not the solver (platform.ts says how).
             otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
           };
           const prev = engineStatusRef.current;
           // The label changes rarely; the frame time ticks over once a second.
           if (!prev || prev.label !== status.label || prev.steppedDown !== status.steppedDown || now - engineStatusAtRef.current > 1) {
+            if (DEBUG_PAGE) status.gpuPasses = gpu.renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs);
             engineStatusRef.current = status;
             engineStatusAtRef.current = now;
             onEngineStatusRef.current?.(status);

@@ -230,6 +230,7 @@ const SECTION_OF: Record<string, string> = {
   gapThickness: 'squish',
   liquidMl: 'squish', coverWeight: 'squish',
   glassSmear: 'squish',
+  glassSmearAngle: 'squish',
   pacing: 'automation',
   songFollow: 'automation',
   spinRpm: 'spin',
