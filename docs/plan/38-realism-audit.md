@@ -242,6 +242,17 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     tint is a level or two a channel and falls under the two levels that count a pixel. Count
     the middle by the bubble's footprint instead and hold the projector's tint to the same
     thickness swing. *Measure:* the projector's swing in filmlook's thickest-film renders.
+  - **38h-13. The closeup's bubbles drawn from their circles, not the grid** (M, nil;
+    built once, never landed). The closeup traces a bubble (38h-7) from the air the grid
+    holds, so at a zoom past the grid a bubble's edge is the grid's staircase blurred; the
+    bubble list already knows each one's centre and radius. #712 (branch
+    `claude/project-thread-5onpxe`, closed unmerged 2026-11-14; found by the closed-PR sweep
+    of 2026-11-29) drew them from the circles in `plateTransmit.ts` and the air splat
+    (`src/gpu/air.ts`, `wgsl/air.ts`), with its check `npm run bubbleedge` (sharp at every
+    zoom, the same ball's middle) and `airlens` reworked; the zoom control and the recipe
+    box it first carried went to #707 and #699. *Re-carry:* `bubbleedge` first, red on
+    main, then the shader hunks onto today's plate shader, with a `look` render of a held
+    bubble at three zooms. Updates 38h-8.
   - **38h-12. The bubbles' walls reflect display values, found doing 29a-13** (S, nil).
     The closeup's ferrofluid now works its reflection in light and encodes it as a camera
     records it (29a-13): multiplied straight into the display's values, 2% of a white came
@@ -365,7 +376,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   worked out~~ **shipped** (#630): several magnets add as vectors, and the liquid's onset,
   Cowley and Rosensweig's field for EFH1 under water through the layer's inner field, is
   4.0 mT (`SPIKE_ONSET` since 38k-7, a share of 0.033), held to an independent solution by
-  `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped, #662). Story
+  `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped as #1055, the re-carry of #662). Story
   in `docs/plan-shipped.md` §38k.
   - **38k-1. A Magnetite dial** (S–M; Medium, the owner's call). The ferrofluid's loading
     φ sets Ms and χ together (both in proportion to φ; EFH1 is about 8%), so one dial
