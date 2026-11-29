@@ -26,6 +26,7 @@ folder, and modules small enough to read whole, turn a 50 KB hunt into a 2 KB re
 | Accounts and licence | sign-in, keys, tiers, the Workers | `lib/firebaseAuth`, `lib/accountLicense`, `lib/licenseKey`, `lib/tierGates`, `server/` |
 | Mac app | the Electron shell, projector, updates | `desktop/`, `lib/macApp`, `hooks/useProjector`, `hooks/useCastSession` |
 | Native Mac app | the Swift shell replacing Electron (PLAN.md 13-native): the show server as a helper, the bridge, the window | `mac/`; shares `window.__CHROMAGLASS_NATIVE__` with the Mac app above, held equal by `npm run macshell` |
+| Mac ray tracer | the plate drawn by Metal hardware ray tracing and the MetalFX denoiser (PLAN 52-13c): a library the native app will link, its laws the shared optics rewritten for Metal | `mac/Sources/ChromaGlassRay/`; reads `src/gpu/wgsl/optics.ts` through `scripts/opticsmsl.mjs`, held by `npm run raytrace` |
 | iPhone app and remote | the Capacitor app, the laptop link | `ios/`, `lib/appLink`, `lib/remoteProtocol`, `components/RemoteControl.tsx`, `server/remote-server.js` |
 | Checks | one script per check | `scripts/checks.json`, `scripts/<name>.mjs`, the app's `window.chromaglass*` and `__cg*` hooks, declared in `src/lib/checkHooks.ts` |
 

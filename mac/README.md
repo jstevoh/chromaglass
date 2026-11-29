@@ -27,6 +27,31 @@ the display's own clock at 120 Hz, and HDR out.
 | The probe | `Sources/cgshell-probe/` | The core driven from a terminal, for the check |
 | The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the standard menus, the Mac kept awake |
 
+## The plate drawn by rays (52-13c)
+
+`Sources/ChromaGlassRay/` is a library with no window in it: bubbles, drops and the
+liquid's surfaces as real shapes in Metal's hardware ray tracing (Apple silicon from the
+M3), finished by the MetalFX denoiser. `RayRenderer.swift` opens with what a frame is and
+why. The app does not link it yet: the live step (52-13d) hands it the page's fields each
+frame and shows its picture through the Metal projector (13-native-1b). Today
+`cgray-probe` drives it from a terminal, and `npm run raytrace` holds its pictures to the
+physics.
+
+| Export | What it is |
+|---|---|
+| `RayScene` | A frame's scene, in metres: up to two liquid surfaces as grids of heights (the solver's SurfaceHeight), the dye as absorbance a metre, spheres, lights, a camera with a real pupil |
+| `RaySphere` | A bubble (soap film above the waterline, liquid against air below it) or a drop of another liquid, exact |
+| `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
+| `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
+| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part |
+
+Its laws of light are not written here. `Resources/optics.msl` is
+`src/gpu/wgsl/optics.ts` rewritten for Metal by `node scripts/opticsmsl.mjs`, never
+edited by hand; change a law in `src/lib/optics.ts` and its WGSL twin, run the script,
+and `npm run raytrace` is red until you do. `Resources/trace.msl` is the frame's work.
+`node scripts/rayscene.mjs <folder>` writes a solver's plate out of the lab as a scene
+file, with the plate shader's own picture of it, for judging one against the other.
+
 ## The bridge is one contract with two hosts
 
 `src/` talks to a Mac app only through `window.__CHROMAGLASS_NATIVE__` and must never
@@ -48,6 +73,7 @@ Present but with nothing behind them yet: `onSystemAudioPcm` (13-native-3),
 npm run build                      # the site the app opens
 cd mac && swift run ChromaGlassNative
 npm run macshell                   # the check; -- --core leaves the app out
+npm run raytrace                   # the ray tracer's check (Metal ray tracing; -- --bench prints each tier's cost)
 ```
 
 Environment, named as the Electron app names them: `CHROMAGLASS_USER_DATA` (the app's
