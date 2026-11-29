@@ -1,4 +1,5 @@
 import { PhonePads } from './PhonePads';
+import { PhoneDawBridge } from './PhoneDawBridge';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { linkLine, tempoSourceName, type TempoLabel, type TempoReading } from '../../lib/tempo';
 import type { MixTakes } from '../../lib/mixFade';
@@ -115,7 +116,7 @@ export interface PhoneLook {
 
 type SheetName = PhoneSheetKey;
 export type { PhoneTabs };
-type AudioSource = 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone';
+type AudioSource = 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone' | 'daw';
 
 export interface PhoneStageProps {
   // The look
@@ -1665,6 +1666,13 @@ export function PhoneStage(p: PhoneStageProps) {
                 laptop's plain ws:// relay (lib/appLink.ts). */}
             {isPhoneApp() && <Tile icon={Laptop} label="Laptop remote" onPress={() => { close(); goRemote(); }} testId="phone-laptop-remote" />}
           </div>
+          <PhoneDawBridge
+            audioSource={p.audioSource}
+            onAudioSource={p.onAudioSource}
+            dawStatus={p.midiProps?.dawStatus}
+            midi={p.midiProps?.midi}
+            presets={p.midiProps?.presets ?? []}
+          />
           {/* The website's free visuals, in the apps only (SiteLink.tsx renders nothing on the site). */}
           <div className="mt-3"><SiteLink look="sheet" /></div>
           {accountShows.length > 0 && (

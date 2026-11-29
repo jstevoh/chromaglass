@@ -15,6 +15,7 @@ import { SOAP_FRAME_LO, SOAP_FRAME_SPAN } from '../soapFrame';
 import { FARADAY_PLATE_WGSL } from './plateFaraday';
 import { CAUSTIC_PLATE_WGSL } from './caustic';
 import { GLOW_PLATE_WGSL } from './plateGlow';
+import { FOAM_OPTICS_WGSL } from './plateFoam';
 
 export const THIN_FILM_WGSL = /* wgsl */ `
 /*
@@ -212,6 +213,8 @@ fn soapEncode(c: vec3f) -> vec3f {
 
 fn soapFilmOver(c: vec3f, fuv: vec2f) -> vec3f {
   // A 1×1 stand-in is bound while the frame holds no film: nothing to draw.
+  // The foam's surface shares this slot (plateFoam.ts) and is never a film.
+  if (soapH[0] == FOAM_MAGIC) { return c; }
   let n = i32(round(sqrt(f32(arrayLength(&soapH)))));
   let count = ${Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1}u;
   // The frame on the plate (gpu/soapFrame.ts), its row 0 at the top: the plate's uv runs up the picture.
@@ -238,8 +241,13 @@ fn soapFilmOver(c: vec3f, fuv: vec2f) -> vec3f {
 ${CAUSTIC_PLATE_WGSL}
 ${FARADAY_PLATE_WGSL}
 ${GLOW_PLATE_WGSL}
+${FOAM_OPTICS_WGSL}
 fn coversOver(c: vec3f, fuv: vec2f) -> vec3f {
+  // The pixel's size on the plate, taken before any branch (a derivative needs every pixel of its quad).
+  let pxUv = length(fwidth(fuv));
   var o = c;
+  // A foam's own light replaces the liquid's (PLAN 47b-12), and what lies over the liquid lies over it.
+  if (U.foamOptics > 0.001) { o = foamOver(o, fuv, pxUv); }
   if (U.faraday > 0.5) { o = faradayOver(o, fuv); }
   if (U.glow > 0.001) { o = glowOver(o, fuv); }
   if (U.soapFilm > 0.001) { o = soapFilmOver(o, fuv); }

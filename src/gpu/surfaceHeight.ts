@@ -55,6 +55,8 @@ export class SurfaceHeight {
   /** The height field texture (`r32float`), in metres, exposed read-only to the plate. */
   readonly field: GPUTexture;
   private readonly scratchState: GPUBuffer;
+  /** Each cell's east and north Courant number, kept by the step's first advect substep for the rest (surfaceAdvectOn, PLAN 52-13a-1). */
+  private readonly faces: GPUBuffer;
   private readonly levels: Level[] = [];
   /** The index of the first level the levelling runs in one pass (wgsl/surfaceTail.ts, PLAN H2c-1), or -1; and its two uniforms, coarsen and cycle. */
   private readonly tailLevel: number = -1;
@@ -103,6 +105,7 @@ export class SurfaceHeight {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     }));
     this.scratchState = store('surface scratch state', n * n * 16);
+    this.faces = store('surface faces', n * n * 8);
     /*
       The first level of ONE_PASS_N or fewer cells a side holds every level
       below it as well, each after the one above, for the levelling's coarse
@@ -284,11 +287,12 @@ export class SurfaceHeight {
     const advMob = thin?.mob ?? this.dummyF32;
     if (thin) {
       const u = this.uni(this.n, 0, 1, 0, opts.disp, opts.gapThickness);
-      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, thin.sub]);
-      const advPipe = this.pipelines.computePipeline('surfaceAdvect', SURFACE_KERNELS.surfaceAdvect);
+      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+      // The rest read the faces the first kept (surfaceAdvectOn).
+      const advPipe = this.pipelines.computePipeline('surfaceAdvectOn', SURFACE_KERNELS.surfaceAdvectOn);
       if (advPipe) {
-        const toFine = groupOf(this.device, advPipe, [u, this.scratchState, fine.state, opts.vel, advPr, advSq, advMob, thin.sub]);
-        const toScratch = groupOf(this.device, advPipe, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, thin.sub]);
+        const toFine = groupOf(this.device, advPipe, [u, this.scratchState, fine.state, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+        const toScratch = groupOf(this.device, advPipe, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
         pass.setPipeline(advPipe);
         for (let k = 0; k < Math.floor(CARRY_SUBSTEPS / 2); k++) {
           pass.setBindGroup(0, toFine);
@@ -300,10 +304,10 @@ export class SurfaceHeight {
     } else {
       const subs = Math.max(1, Math.min(7, (opts.advectSubsteps ?? 1) | 1));
       const u = this.uni(this.n, 0, 0, 0, opts.disp / subs, opts.gapThickness);
-      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, this.defaultSub]);
+      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
       for (let k = 1; k < subs; k += 2) {
-        this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.scratchState, fine.state, opts.vel, advPr, advSq, advMob, this.defaultSub]);
-        this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, this.defaultSub]);
+        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.scratchState, fine.state, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
+        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
       }
     }
 

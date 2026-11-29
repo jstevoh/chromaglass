@@ -18,8 +18,11 @@ public enum Bridge {
 
     /// The helper's wrapper (Resources/serve.mjs), where Node can read it.
     public static var helperScript: URL {
-        // Missing only if the package was built without its resources, which no run survives.
-        (try? resource("serve", "mjs")) ?? URL(fileURLWithPath: "serve.mjs")
+        // Missing only if the package was built without its resources, which no run
+        // survives. The stand-in is a path nothing can be put at, never a name in the
+        // folder the app happened to be started from, which would be a stranger's
+        // script run as the show server.
+        (try? resource("serve", "mjs")) ?? URL(fileURLWithPath: "/dev/null/serve.mjs")
     }
 
     /// bridge.js with what the app knows at launch in place of `__CG_BOOT__`: the
@@ -38,15 +41,30 @@ public enum Bridge {
         return source.replacingOccurrences(of: "const boot = __CG_BOOT__;", with: "const boot = \(json);")
     }
 
+    /// Web MIDI for the page (Resources/midi.js), injected after the bridge. It takes
+    /// nothing from the launch, so it goes in as it is written.
+    public static func midiScript() throws -> String {
+        try String(contentsOf: resource("midi", "js"), encoding: .utf8)
+    }
+
+    /// The Window Management API for the page (Resources/screens.js), injected after
+    /// the bridge into every window the app opens. Like midi.js it takes nothing from
+    /// the launch; what screens there are it asks for, and is told again on a change.
+    public static func screensScript() throws -> String {
+        try String(contentsOf: resource("screens", "js"), encoding: .utf8)
+    }
+
     /// The JavaScript that makes the page hear `payload` on `channel` (the app's side
     /// of Electron's `webContents.send`). The pair goes in as one JSON array, so a
     /// payload is never spliced into source by hand.
-    public static func emit(channel: String, payload: Any? = nil) -> String {
+    /// `door` is which of the injected files hears it: the bridge's `__cgNativeEmit`,
+    /// midi.js's `__cgNativeMidi` or screens.js's `__cgNativeScreens`.
+    public static func emit(channel: String, payload: Any? = nil, door: String = "__cgNativeEmit") -> String {
         let pair: [Any] = [channel, payload ?? NSNull()]
         guard JSONSerialization.isValidJSONObject(pair),
               let data = try? JSONSerialization.data(withJSONObject: pair),
               let json = String(data: data, encoding: .utf8) else { return "void 0" }
-        return "window.__cgNativeEmit && window.__cgNativeEmit(...\(json))"
+        return "window.\(door) && window.\(door)(...\(json))"
     }
 
     /// Is this the app's own page? The one question asked of every message, every

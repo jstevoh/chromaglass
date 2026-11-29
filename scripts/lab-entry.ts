@@ -92,6 +92,8 @@ let lab: Lab | null = null;
  *  rasteriser's (`npm run lampzero`) reads this rather than trusting the flags. */
 let lastTraced = false;
 let lastPath: { n: number; w: number[] } | null = null;
+/** Foam Optics' surface as the last draw with `readFoam` left it: the header, then each cell's signed distance, bubble radius and cap height (gpu/foamSurface.ts). */
+let lastFoam: number[] | null = null;
 let adapterInfo: { vendor: string; architecture: string; device: string; description: string } | null = null;
 
 let lastDrop: { n: number; h: Float32Array; z: Float32Array } | null = null;
@@ -638,6 +640,8 @@ const api = {
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
+  /** Whether a pipeline failed to build, which the cache records and does not print (`npm run substeps`). */
+  failed(name: string) { return PipelineCache.isFailed(name); },
   /** What the lab's device's shaders may use (PLAN 52-11). */
   caps() { return shaderCaps(lab!.solver['device']); },
   /**
@@ -740,6 +744,7 @@ const api = {
   traced() { return lastTraced; },
   /** Layer 0's traced path (the derive pass's r32float copy of .w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
   path() { return lastPath; },
+  foam() { return lastFoam; },
   /** Free-surface / oil-layer height h in metres (PLAN 31s-1). */
   async surfaceHeight() { const f = await lab!.solver.readSurfaceHeight(); return f ? { n: f.n, data: Array.from(f.data) } : null; },
   setSurfaceHeight(data: number[], props?: { oilMu?: number; oilSigma?: number; oilRho?: number; waterMu?: number; waterSigma?: number; waterRho?: number }) {
@@ -990,6 +995,8 @@ const api = {
       noTrace?: boolean;
       /** Read layer 0's traced path (the derive pass's r32float target, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
       readPath?: boolean;
+      /** Read Foam Optics' surface back after the draw (PLAN 47b-12, gpu/foamSurface.ts), for `foam()`. */
+      readFoam?: boolean;
     } = {}) {
     const l = lab!;
     const device = l.solver['device'] as GPUDevice;
@@ -1072,6 +1079,9 @@ const api = {
     const pathRow = pathTex ? Math.ceil(pathTex.width * 4 / 256) * 256 : 0;
     const pathBuf = pathTex ? device.createBuffer({ size: pathRow * pathTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
     if (pathTex && pathBuf) enc.copyTextureToBuffer({ texture: pathTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [pathTex.width, pathTex.height]);
+    const foamSrc = cam.readFoam ? (plate as unknown as { foam: { buf: GPUBuffer | null } }).foam.buf : null;
+    const foamBuf = foamSrc ? device.createBuffer({ size: foamSrc.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+    if (foamSrc && foamBuf) enc.copyBufferToBuffer(foamSrc, 0, foamBuf, 0, foamSrc.size);
     // Whether this frame's light was traced to the wall (PLAN 31s-2), for `npm run caustics`.
     lastTraced = (plate as unknown as { causticLight: GPUBuffer | null }).causticLight !== null;
     // As the app fills them: the frame's settings with the other rows at
@@ -1103,6 +1113,11 @@ const api = {
       }
       buf.unmap(); buf.destroy(); tex.destroy();
       pictures[kind] = Array.from(out);
+    }
+    if (foamBuf) {
+      await foamBuf.mapAsync(GPUMapMode.READ);
+      lastFoam = Array.from(new Float32Array(foamBuf.getMappedRange()));
+      foamBuf.unmap(); foamBuf.destroy();
     }
     if (pathTex && pathBuf) {
       await pathBuf.mapAsync(GPUMapMode.READ);

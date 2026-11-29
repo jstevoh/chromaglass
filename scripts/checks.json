@@ -799,7 +799,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
-      "run": "npm run rungs -- --owed=144hz",
+      "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
         "step down gives something up, and that a rung asking for fewer device",
@@ -810,7 +810,8 @@
         "scripts/rungs-120.mjs): the real draw gate, step clock and governor",
         "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
         "(2026-11-28, the miss judged in steps), the controls green throughout,",
-        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz owed (46e-5)."
+        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz skipping none",
+        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4)."
       ]
     },
     {
@@ -1160,6 +1161,19 @@
       ]
     },
     {
+      "name": "A step at 120 a second does half a step at sixty",
+      "shard": "logic",
+      "run": "npm run halfstep",
+      "why": [
+        "PLAN 46e-4: on a 120 Hz screen the governor may ask for 120 solver",
+        "steps a second. Every look's step params at 30, 60 and 120: the",
+        "damping, the current's damping, confinement, Vibration, Rain Drip, the",
+        "dt ceiling and the regulator's evaporation are per second at 120 (two",
+        "steps one step at sixty) and unchanged at 30 and 60; and a second of",
+        "the room's stir at 120 adds what one at sixty does. Main fails four of six."
+      ]
+    },
+    {
       "name": "The music stirs only through a cord",
       "shard": "logic",
       "run": "npm run musicstir",
@@ -1426,7 +1440,13 @@
         "follows the app when the app is killed,",
         "moves up when its port is taken, and gives up once with no Node. The",
         "script judges each from outside (its own request, its own kill, its own",
-        "bind), never by the probe's word. `--core` because the app itself",
+        "bind), never by the probe's word. Then (scripts/macshell-host.mjs,",
+        "13-native-2a and 13-native-3) the licence door, proven with a Pro key the",
+        "script signs itself: taken by the real server from the repository, left",
+        "on Free as a packed app; the Show menu's gating and its titles against",
+        "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
+        "Web MIDI shim in a stand-in page; the system sound's fold and packing",
+        "through the bridge, sample for sample. `--core` because the app itself",
         "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
@@ -1973,6 +1993,19 @@
         "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
         "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
         "band); the look's kick keeps nine in ten of the cells over six seconds."
+      ]
+    },
+    {
+      "name": "Foam Optics",
+      "shard": "lab9",
+      "run": "npm run foamoptics",
+      "timeout": 15,
+      "why": [
+        "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
+        "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
+        "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
+        "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
       ]
     },
     {
@@ -3126,11 +3159,11 @@
     {
       "name": "The DAW bridge",
       "shard": "browser2",
-      "run": "npm run dawbridge -- --owed=app",
+      "run": "npm run dawbridge",
       "why": [
         "The DAW bridge plugin's contract (PLAN 13.7, docs/dawbridge.md), written ahead",
         "of both halves: a node stand-in for the plugin against the real show server",
-        "with a Pro key (hello, slots within a frame at full float, transport, CGPC audio",
+        "with a Pro or Home key (hello, slots within a frame at full float, transport, CGPC audio",
         "bit for bit within 5 ms, names back, one plugin at a time, bye and quiet, phones",
         "kept out, localhost only, locked on Free), the page's libs (the frame decoded, a",
         "slot through MIDI learn's map, transport as a tempo source under Link), then the",
@@ -4052,13 +4085,28 @@
       ]
     },
     {
+      "name": "The carries read each face once a step, and a step asks no more carrying",
+      "shard": "lab7",
+      "run": "npm run substeps",
+      "timeout": 15,
+      "why": [
+        "PLAN 52-13a-1, 52-13a-4: every carry in the step's planned substeps reads",
+        "the faces carryCourant keeps (four loads a cell, not the rebuild's about",
+        "thirty-six), read from the kernels' text; and on the lab's Classic plate",
+        "at 256² the substeps carryPlan chooses and the carries that run in them",
+        "stay under today's bars, so a jump in what a step carries fails here",
+        "instead of showing up weeks later as a slower step on the Air."
+      ]
+    },
+    {
       "name": "The oil's colour rides the oil in one pass",
       "shard": "plate",
       "run": "npm run splitcarry",
       "timeout": 15,
       "why": [
-        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split and",
-        "joined in every substep, where 38w-29 took four. On the thin plate, with",
+        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split in",
+        "the first substep and joined after the last (52-13a-3), where 38w-29",
+        "took four. On the thin plate, with",
         "a bubble and on the old plate, the same start carried both ways for the",
         "last step: the same oil's share and dye to the float's rounding,",
         "every amount kept, and on the thin plate cheaper on the GPU's queue."

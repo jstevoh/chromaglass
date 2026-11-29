@@ -53,6 +53,7 @@ import { cordReading } from '../src/lib/sceneMap.ts';
 import { PRESETS } from '../src/presets.ts';
 import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
 import { makeRng } from '../src/lib/rng.ts';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -60,7 +61,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const vis = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+const vis = frameLoopSource();   // the area pours are in src/engine/frame/step.ts since PLAN 50c-7b
 const bloomSrc = readFileSync('src/lib/kickBloom.ts', 'utf8');
 
 /** One kick's scatter on a recording sink: the dye laid and each drop's cell (lib/kickBloom.ts scatterBloom). */

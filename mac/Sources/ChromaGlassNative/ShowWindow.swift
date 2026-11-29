@@ -12,39 +12,62 @@ import WebKit
 ///  - only the app's own page is ever in the window: any other address goes to the
 ///    real browser, and the mic, camera and the bridge answer to our origin alone;
 ///  - a window the page opens (the projector) becomes a native window on the screen
-///    the page asked for;
+///    the page asked for, covering it when that is a wall (`Projectors`);
+///  - the page is told what screens there are, and again when they change
+///    (Resources/screens.js, `Projectors`), since this web engine has no
+///    `getScreenDetails` of its own;
+///  - a file the page hands over is saved (`Saver`);
+///  - the plate keeps drawing while its window is covered (`KeepDrawing`);
 ///  - when the web engine's process for the page dies, the page is loaded again and
 ///    nothing is shown. In Electron that is a dialog; here it is a line in the log.
 ///
-/// Not here yet, by step of the plan (mac/README.md keeps the list): the Show menu and
-/// displays followed as macOS reports them (2), CoreMIDI and the system sound tap (3),
-/// saving files the page hands over, and keeping the plate drawing while the window is
-/// hidden (2), which the web engine throttles by itself and Electron was told not to.
+/// The Show menu, the controller and the system's sound are `ShowHost`'s: this hands
+/// it every bridge message it does not answer itself.
 final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
-    private let port: Int
+    let port: Int
     private let launch: Launch
     private let finish: (Int32) -> Void
-    private let window: NSWindow
-    private let web: WKWebView
+    let window: NSWindow
+    let web: WKWebView
+    private let host: ShowHost
     /// Windows the page opened, newest last. The newest is "the projector" to `fillProjector`.
-    private var opened: [(window: NSWindow, web: WKWebView)] = []
+    var opened: [(window: NSWindow, web: WKWebView)] = []
+    /// Where those windows go on the Mac's displays, and what the pages are told of them.
+    private(set) var projectors: Projectors!
+    let saver: Saver
     private var loaded = false
     private var retries = 0
     private var checked = false
-    private var ambient = false
 
-    init(port: Int, license: [String: Any], launch: Launch, finish: @escaping (Int32) -> Void) throws {
+    init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
         self.port = port
         self.launch = launch
+        self.host = host
         self.finish = finish
+        saver = Saver(folder: SavedFiles.folder(checking: launch.checkFile != nil, dataDir: launch.dataDir))
 
         let config = WKWebViewConfiguration()
+        // Timers and the process kept at full speed with the window covered; the
+        // windows the page opens inherit these preferences (KeepDrawing says why).
+        KeepDrawing.preferences(config.preferences)
+        // A check's launch starts from a page that has never run: what the page keeps
+        // (Link wanted, its settings) would otherwise carry from one check's run into
+        // the next, as WebKit's default store keeps it on disk for the bundle id. The
+        // performer's app keeps its store; windows the page opens inherit this one.
+        if launch.checkFile != nil { config.websiteDataStore = .nonPersistent() }
         // Sound follows the music, not a click: the page starts its audio graph by itself.
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.preferences.isElementFullscreenEnabled = true
         let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn)
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Web MIDI, which this web engine lacks, over CoreMIDI (Resources/midi.js).
+        // Before the page's first line, as the bridge is: `useMidi.ts` asks whether
+        // the browser has MIDI once, when it mounts.
+        config.userContentController.addUserScript(WKUserScript(source: try Bridge.midiScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // The screens (Resources/screens.js): `useProjector` asks for them once, when it
+        // mounts, so this too goes in before the page's first line.
+        config.userContentController.addUserScript(WKUserScript(source: try Bridge.screensScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #if DEBUG
         if launch.checkFile != nil {
             // The check's own witness, placed after the bridge and run at the same
@@ -57,11 +80,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
 
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), configuration: config)
         web.underPageBackgroundColor = .black
+        KeepDrawing.view(web)
         #if DEBUG
         web.isInspectable = true
         #endif
         window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
+        projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
         web.navigationDelegate = self
@@ -114,6 +139,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
+        // A link with `download` on it (a take, a preset, a report): saved, when it is
+        // the page's own file. Anything else asked for as a download is not this
+        // app's to fetch, and goes to the browser as any other address would below.
+        if navigationAction.shouldPerformDownload, Bridge.isOurs(url, port: port) || url?.scheme == "blob" || url?.scheme == "data" {
+            decisionHandler(.download)
+            return
+        }
         // A frame inside the page is the page's business, as it is in Electron,
         // whose `will-navigate` speaks for the top of the window only.
         let top = navigationAction.targetFrame?.isMainFrame ?? true
@@ -124,6 +156,16 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         if let url, url.scheme == "https" || url.scheme == "http" || url.scheme == "mailto" { NSWorkspace.shared.open(url) }
         decisionHandler(.cancel)
     }
+
+    /// A response the engine would not show (or one sent as an attachment), from the
+    /// page's own server: saved, as Chromium saves it.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let attachment = ((navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased().hasPrefix("attachment")
+        decisionHandler(navigationResponse.isForMainFrame && (attachment || !navigationResponse.canShowMIMEType) ? .download : .allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { saver.take(download) }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { saver.take(download) }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === web else { return }
@@ -189,45 +231,40 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             if let url, url.scheme == "https" || url.scheme == "http" { NSWorkspace.shared.open(url) }
             return nil
         }
-        // The page names a place in its own coordinates: down from the top left of
-        // the main screen. AppKit counts up from its bottom left. The window takes
-        // the whole of the screen that place is on (Electron's `getDisplayMatching`),
-        // and `fillProjector` makes it full screen.
-        let screens = NSScreen.screens
-        let mainHeight = screens.first?.frame.height ?? 0
-        var screen = window.screen ?? screens.first
-        if let x = windowFeatures.x?.doubleValue, let y = windowFeatures.y?.doubleValue {
-            let w = windowFeatures.width?.doubleValue ?? 1, h = windowFeatures.height?.doubleValue ?? 1
-            let middle = NSPoint(x: x + w / 2, y: mainHeight - (y + h / 2))
-            screen = screens.first { $0.frame.contains(middle) } ?? screen
-        }
-        let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 720)
         // The engine insists a window it is asked for is made with the configuration
         // it hands over; that configuration carries the bridge and the handler too.
-        let child = WKWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: configuration)
+        let child = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 720), configuration: configuration)
         child.underPageBackgroundColor = .black
         child.navigationDelegate = self
         child.uiDelegate = self
-        let made = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        made.title = "ChromaGlass Projector"
-        made.backgroundColor = .black
-        made.isReleasedWhenClosed = false
-        made.tabbingMode = .disallowed
-        made.collectionBehavior = [.fullScreenPrimary]
-        made.contentView = child
+        KeepDrawing.view(child)
+        // Where the page asked, in its own coordinates (the screens it was told of):
+        // covering that screen if it is a wall, a plain window on the show's if not.
+        let made = projectors.make(content: child, page: windowFeatures.x?.doubleValue, windowFeatures.y?.doubleValue,
+                                   windowFeatures.width?.doubleValue, windowFeatures.height?.doubleValue)
         made.delegate = self
-        made.setFrame(frame, display: true)
-        made.orderFront(nil)
         opened.append((made, child))
         return child
     }
 
     func webViewDidClose(_ webView: WKWebView) {
+        projectors.note(webView === web ? "the show's page asked to close" : "a page closed its window", webView.window)
         if let at = opened.firstIndex(where: { $0.web === webView }) {
             let gone = opened.remove(at: at)
-            gone.window.close()
+            projectors.close(gone.window)
         }
     }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, w !== window { projectors.note("entering full screen", w) }
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, w !== window { projectors.leftFullScreen(w) }
+    }
+
+    /// A window that moved to another screen has a new `currentScreen`.
+    func windowDidChangeScreen(_ notification: Notification) { projectors.tellPages() }
 
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow else { return }
@@ -236,10 +273,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // quits (and the helper with it) rather than leave a server nobody can see.
             let others = opened
             opened.removeAll()
-            others.forEach { $0.window.close() }
+            others.forEach { projectors.close($0.window) }
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }
+            projectors.closed(closing)
         }
     }
 
@@ -270,17 +308,46 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             window.makeKeyAndOrderFront(nil)
             replyHandler(true, nil)
         case "fill-projector":
-            guard let projector = opened.last?.window else { replyHandler(false, nil); return }
-            if !projector.styleMask.contains(.fullScreen) { projector.toggleFullScreen(nil) }
-            replyHandler(true, nil)
-        case "set-ambient":
-            // Kept for the Show menu's tick (step 2); nothing reads it yet.
-            ambient = (body as? Bool) ?? false
-            replyHandler(nil, nil)
+            replyHandler(projectors.fillNewest(), nil)
+        case "screens":
+            // screens.js, at the page's first `getScreenDetails()`.
+            replyHandler(projectors.details(for: message.webView), nil)
         default:
-            replyHandler(nil, "unknown message \(name)")
+            #if DEBUG
+            if launch.checkFile != nil, checkWindows(name, body, from: message.webView, reply: replyHandler) { return }
+            #endif
+            // The Show menu, the controller and the system's sound are the host's.
+            if !host.handle(name, body, from: message.webView, reply: replyHandler) {
+                replyHandler(nil, "unknown message \(name)")
+            }
         }
     }
+
+    // MARK: For the host (ShowHost)
+
+    /// Every page this app has open: the show's and each projector's.
+    var everyWeb: [WKWebView] { [web] + opened.map(\.web) }
+
+    /// The show's window to the front, as `bring-to-front` does for the page.
+    func comeForward() {
+        NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// A page is beginning again: what it listened to, it no longer does.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        host.pageBegan(webView)
+    }
+
+    // The page asking to share the screen: in the Electron app that question is how
+    // the page asks for the system's sound. Here the system's sound comes from
+    // CoreAudio's tap (SystemSound), and the page's own code carries on when the
+    // question is refused (`src/lib/systemTap.ts`: "the PCM tap carries on"). The
+    // WKUIDelegate method that would answer it (requestDisplayCapturePermissionFor,
+    // WKDisplayCapturePermissionDecision) is not public in the macOS 27.2 SDK, so
+    // there is no answer here and WebKit's own default (no capture) stands.
+    // Filming a window, the one other thing that asks, is step 5 of the plan.
 
     // MARK: The check's door (debug builds)
 

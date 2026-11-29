@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launch: Launch?
     private var server: ShowServer?
     private var show: ShowWindow?
+    private var host: ShowHost?
     private var awake: NSObjectProtocol?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
@@ -32,6 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         self.launch = launch
+        // The Show menu, and the controller and system sound the page asks for
+        // (ShowHost). In the bar before the server is up: its items are there, grey
+        // where they need a licence the server has not yet spoken for.
+        let host = ShowHost(launch: launch)
+        self.host = host
+        Menus.add(host.menu, before: "Window")
 
         // A screen that sleeps in the middle of a set is the one thing the room
         // notices. `userInitiated` also keeps App Nap off the app when its window is
@@ -43,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Not shown to anyone: the helper is already being started again, and a
         // dialog over the plate is the thing this app exists to be rid of.
         server.onDown = { why in NSLog("ChromaGlass: %@. Starting it again.", why) }
+        server.onState = { [weak host] said in DispatchQueue.main.async { host?.serverSaid(said) } }
+        host.server = server
         server.onGaveUp = { [weak self] why in
             DispatchQueue.main.async { self?.fail("ChromaGlass could not start its show server.", why) }
         }
@@ -51,7 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func serverReady(_ ready: ShowServer.Ready) {
-        guard let launch else { return }
+        guard let launch, let host else { return }
+        host.ready(ready, key: server?.key ?? "")
         if let show {
             // The helper came back. The page's own socket finds it again; only a page
             // that never loaded needs telling.
@@ -59,7 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         do {
-            show = try ShowWindow(port: ready.port, license: ready.license, launch: launch) { [weak self] code in self?.finish(code) }
+            show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
+            host.show = show
         } catch {
             fail("ChromaGlass could not open its window.", "\(error)")
         }
@@ -93,10 +104,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The menu bar every Mac app has, and no more yet. The Show menu (Ambient TV mode,
-/// the server's details, OSC, Link) is step 2 of the plan, with the bridge's channels
-/// that speak for it.
+/// The menu bar every Mac app has. The Show menu (Ambient TV mode, the server's
+/// details, OSC, Link) is `ShowHost`'s, drawn from the core's `ShowMenu`, and is put
+/// in beside these with `add`.
 enum Menus {
+    /// Put `menu` in the bar just before the menu titled `before` (the Window menu
+    /// stays last, where a Mac keeps it).
+    static func add(_ menu: NSMenu, before: String) {
+        guard let main = NSApp.mainMenu else { return }
+        let holder = NSMenuItem()
+        holder.submenu = menu
+        let at = main.items.firstIndex { $0.submenu?.title == before } ?? main.items.count
+        main.insertItem(holder, at: at)
+    }
+
     static func install() {
         let main = NSMenu()
         func menu(_ title: String, _ items: [NSMenuItem]) {
@@ -119,6 +140,9 @@ enum Menus {
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
             .separator(),
             item("Quit ChromaGlass", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        menu("File", [
+            item("Close Window", #selector(NSWindow.performClose(_:)), "w"),
         ])
         menu("Edit", [
             item("Undo", Selector(("undo:")), "z"),
