@@ -54,6 +54,25 @@ export interface StockSettings {
   filmFrame: number;
 }
 
+/**
+ * The stock's settings for a frame, from the look's (moved here from the
+ * painter with PLAN 52-2, which had no room to grow in the visualizer).
+ */
+export function stockOf(s: { stock?: number; stockType?: number; stockGrain?: number; stockGrainSize?: number; stockWeave?: number; stockGate?: number }, fxFrame: number): StockSettings {
+  return {
+    stock: s.stock ?? 0,
+    stockType: s.stockType ?? 0,
+    grain: s.stockGrain ?? 0,
+    grainSize: s.stockGrainSize ?? 2,
+    weave: s.stockWeave ?? 0,
+    gate: s.stockGate ?? 0,
+    // The film's own rate, not the display's: at 60 fps a
+    // 24 fps film holds each frame for two or three, which is
+    // what makes grain crawl rather than fizz.
+    filmFrame: Math.floor(fxFrame * (24 / 60)),
+  };
+}
+
 /** As the GLSL's ring keeps: about half a second at sixty frames a second. */
 const RING_FRAMES = 32;
 /** The picture's own format. Storage and filterable on every WebGPU device. */
@@ -108,6 +127,10 @@ export class WebGPUPostChain {
   private ringSize = [0, 0];
   private ringNext = 0;
   private ringFilled = 0;
+  /** The Light dial when it is past 0 (Physical, PLAN 52-2), else 0: the picture is unclipped light, the stock reads it as light and the finish takes the curve. Set each frame by the painter. */
+  light = 0;
+  /** Whether this frame's picture has been through the stock's curve, which on Physical leaves the finish only the encode. */
+  private toned = false;
   /** The mark, when the show has one; the finish composites it over the frame. */
   private markTexture: GPUTexture | null = null;
   private readonly blankMark: GPUTexture;
@@ -151,7 +174,7 @@ export class WebGPUPostChain {
     }));
     device.queue.writeTexture({ texture: this.blankMark }, new Uint8Array(4), { bytesPerRow: 4 }, [1, 1]);
     // The effects' own fields, so the struct is whole from the first frame.
-    this.pack.set('mode', 0).set('layer', 0).set('frame', 0).set('seed', 0);
+    this.pack.set('mode', 0).set('layer', 0).set('frame', 0).set('seed', 0).set('lightModel', 0);
   }
 
   /** Half floats here as in WebGL, so an effect has room above 1 to work in. */
@@ -252,6 +275,10 @@ export class WebGPUPostChain {
     const pipe = this.pipeline('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true);
     if (!pipe) return;
     const out = 1 - this.cur;
+    // Negative, as the finish will write it: the two passes share one uniform buffer and every write lands
+    // before either runs, so they must be told the same thing (the stock reads the dial's size, not its sign).
+    this.pack.set('lightModel', -this.light);
+    this.toned = true;
     this.pack.set('stock', st.stock);
     this.pack.set('stockType', Math.max(0, Math.min(4, Math.round(st.stockType))));
     this.pack.set('stockGrain', st.grain);
@@ -332,6 +359,8 @@ export class WebGPUPostChain {
     toTexture = false,
   ): void {
     if (this.targets.length !== 2) return;
+    this.pack.set('lightModel', this.toned ? -this.light : this.light);
+    this.toned = false;
     this.pack.set('dimmer', view.dimmer);
     this.pack.set('markOn', view.markOn);
     this.pack.set('markRect', ...view.markRect);

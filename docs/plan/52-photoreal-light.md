@@ -50,12 +50,61 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   with each band's fringes washed out by a Nyquist window, Beer–Lambert, and the
   `OpticsSurface` and `OpticsLight` types with a disc or ring light seen along a ray and a
   surface's mirror image of it. `npm run optics`. **Shipped** (this PR).
-- **52-2 with 52-3. The scene in linear HDR, and HDR and P3 out** (thread "Draw the scene in
-  linear HDR"): unclipped linear light in half-float (or `rg11b10ufloat`) between passes,
-  camera, stock, focus, glint, mixer and projector in linear, one Finish pass (exposure, a
-  filmic tone curve, encode, dither); an extended-range P3 canvas on HDR screens with the
-  projectors, stream and phones SDR through the same shoulder; the `lightModel` setting
-  (Classic or Physical) with its desk and phone controls.
+- **52-2. The scene in linear HDR.** The setting Light (`lightModel`, a dial 0 to 1, default
+  0, on the desk, the phone, the pins and MIDI): at 0 Classic, every pass's old arithmetic;
+  above 0 Physical, the display writing unclipped linear light into the chain's half floats,
+  the lens pass, the focus passes, the camera and the film stock working on that light, and
+  one finish (exposure, a filmic curve that keeps a dye's hue and saturation and meets white
+  at eight lamps, the encode, the dither). The dial places the curve's knee, so the lamp's
+  white is shown from 254 down to 224 of 255. `src/gpu/wgsl/physicalLight.ts`,
+  `src/lib/lightModel.ts`, `npm run hdr`; `npm run lightlooks` draws every look along the
+  dial. **Shipped** (this PR).
+- **52-2a. Where Light rests.** Decided (the owner left it to the project, 2026-11-28, after
+  the films of six looks at 0, 0.5 and 1, `docs/judging.md` 162): the default stays 0, so
+  Classic is untouched, and a look whose highlights clip in the app rests at 1, beginning with
+  Milk Marble and Cyberpunk (34.8% and 4.05% of the app's pixels clipped at 0, none at 1; 0.2%
+  and 0.15% at 0.5). Open, its own PR: those two looks' `lightModel`, with before and after
+  pictures (above 0 a look also takes 52-4's surface once that is on main), and any further
+  look only after its clipping is measured in the app (52-2d). Asked with it: Light is a
+  look's setting today (a Go to a saved look sets it back to that look's own); if it should
+  be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
+- **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
+  camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
+  and a bright one are both exposed for.
+- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
+  half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
+  at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
+  added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
+  and one at the lamp almost none.
+- **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
+  Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
+  ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
+  film's sheen, a caustic's focus), which 52-4, 52-5 and 52-8 bring to the rest. The whole
+  survey (`npm run lightlooks` on the Mac, 47 looks at 0.25, 0.5 and 1, 2026-11-28): 28 looks
+  have more than 0.5% of the plate past the lamp at Light 1 (most: Home Movie, Chemical Clock,
+  Mushy Mushy, Cyberpunk, Poster 1969, Soapy Mess, Acid Trip, Velvet Underground, Comet,
+  Stardust Collapse), 7 are mostly bare lamp (Home Movie 85.5%, Roy 68.5, Classic 58.4, Milk
+  Marble 50.4, Saffron Lace 42.4, Clock Glass 36.4, Crowd Plate 34.9), the mean falls 0.5, 2.0
+  and 6.1 levels along the dial and the body of every look is 99.98% the same or more. Open:
+  the lab's order did not carry to the app, where of six looks filmed only Milk Marble and
+  Cyberpunk clipped; why, and the same measure taken in the app for every look.
+- **52-2e. The dither's hash in integers.** Found by 52-2's check on the Mac: one picture
+  finished by two shader programs (the lens pass's and the post chain's) was dithered
+  differently at 24% of its channels, two of 76,800 by two levels, because the float hash
+  (`fract(p * …)`) is chaotic in the last bit of a product a compiler may or may not fuse into
+  the fract. With the dither's amplitude at nothing for one run, 2.5% of channels differed and
+  none by two. `hashFinish` is now an integer hash (`src/gpu/wgsl/ditherHash.ts`, with a CPU
+  twin), the same number in every program on every adapter; `npm run hdr` holds a third
+  program to the twin bit for bit. Every look's dither is another pattern of the same noise.
+  **Shipped** (this PR). Still to read: whether `npm run leandisplay`'s one byte on the Mac
+  (red-cabbage's plate, classical-vibe's closeup, red on main 2026-11-28) was the same thing.
+- **52-3. HDR and P3 out** (its own thread, after 52-2a): an extended-range `rgba16float`
+  canvas in display-p3 where `(dynamic-range: high)` holds and the screen reports real
+  headroom, the projectors, the stream and the phones staying SDR through 52-2's shoulder.
+  Chosen by the headroom, not by whether `configure()` succeeds: the dev machine accepts
+  both configurations and its screen is P3 but not HDR. Changes the canvas format every
+  reader of the picture depends on (recording, the stream, the taps), and needs an HDR
+  screen to judge.
 - **52-4 with 52-6. One surface per layer, and refraction by rays** (thread "Give every
   layer one real surface"): height, normal, liquid and film thickness and index per layer
   from each look's own physics, replacing dye-as-height; two interfaces by Snell's law
