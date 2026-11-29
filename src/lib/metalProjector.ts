@@ -65,6 +65,12 @@ export interface MetalProjectorState {
   height?: number;
   /** Whether it covers a projector screen (true) or is a window on this one. */
   fills?: boolean;
+  /**
+   * The ray tracer drawing this projector in the plate's place (PLAN 52-13d,
+   * src/engine/frame/rays.ts): the tier and lamp the app holds, whether it is
+   * drawing, and in words why not when it was asked and is not.
+   */
+  rays?: { tier: string; lamp: string; drawing: boolean; reason?: string };
 }
 
 interface MetalBridge {
@@ -73,6 +79,8 @@ interface MetalBridge {
   close: () => Promise<MetalProjectorState>;
   choose: (on: boolean) => Promise<MetalProjectorState>;
   stats: (reset?: boolean) => Promise<unknown>;
+  /** The rays' tier ('off' lets the plate's frames through again) and lamp; an app from before 52-13d has no such member. */
+  rays?: (tier: string, lamp: string) => Promise<MetalProjectorState>;
   onChange: (fn: (s: MetalProjectorState) => void) => () => void;
 }
 
@@ -99,7 +107,7 @@ const listeners = new Set<(s: MetalProjectorState) => void>();
 function take(s: MetalProjectorState | null | undefined): void {
   if (!s) return;
   state = s;
-  if (!s.open && open) { open = false; unhook(); }
+  if (!s.open && open) { open = false; raysAsked = ''; unhook(); }
   for (const l of listeners) l(s);
 }
 
@@ -115,6 +123,23 @@ function wire(): void {
 /** True when Send to wall should open the projector drawn by Metal. */
 export function metalProjectorChosen(): boolean { return state.available && state.chosen; }
 export function metalProjectorState(): MetalProjectorState { return state; }
+/** True while the app draws the open projector by rays, so the plate's own frames are not sent to it. */
+export function metalRaysDrawing(): boolean { return open && !!state.rays?.drawing; }
+
+let raysAsked = '';
+/**
+ * Tell the app the rays' tier and lamp, on the frames they change (and again
+ * when the projector opens anew): one bridge call, whose answer is the state.
+ * A no-op where there is no Metal projector open, or an app with no rays.
+ */
+export function askMetalRays(tier: string, lamp: string): void {
+  const key = open ? `${tier}/${lamp}` : '';
+  if (key === raysAsked) return;
+  raysAsked = key;
+  const b = bridge();
+  if (!open || !b?.rays) return;
+  void b.rays(tier, lamp).then(take).catch(() => { /* the app is going */ });
+}
 export function subscribeMetalProjector(fn: (s: MetalProjectorState) => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
@@ -227,7 +252,8 @@ function judge(now: number): void {
 
 /** The projector's `__chromaglassMirror`: called by the frame task with the canvas it just drew. Never throws into the frame. */
 function tap(canvas: HTMLCanvasElement): void {
-  if (!open) return;
+  // The rays draw this projector from the fields (src/engine/frame/rays.ts): the plate's picture is not wanted, nor its read.
+  if (!open || state.rays?.drawing) return;
   const now = performance.now();
   tapStats.drawn += 1;
   windowDrawn += 1;
@@ -278,6 +304,8 @@ function tap(canvas: HTMLCanvasElement): void {
 type MirrorHost = Window & { __chromaglassMirror?: (canvas: HTMLCanvasElement) => void };
 
 function unhook(): void {
+  // A wall opened again asks for the rays again, whoever closed the last one.
+  raysAsked = '';
   const w = window as MirrorHost;
   if (w.__chromaglassMirror === tap) delete w.__chromaglassMirror;
   waiting = null;

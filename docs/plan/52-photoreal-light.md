@@ -361,22 +361,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   double lines for its 65%) and most of its glints (64 for 82). The rays draw exactly the
   scene they are given, and that scene is perfect spheres on level liquid: 52-13j, 52-13f
   and 52-13g are what the numbers ask for, in that order.
-- **52-13d. The ray tracer live in the app.** The page's fields to the app each frame (the
-  solver's SurfaceHeight, the dye, the bubble list, the satellites, the velocity as the
-  denoiser's motion), the picture out through the Metal projector's surface
-  (13-native-1b), a **Rays** setting beside Light with its tier and its lamp (bright field,
-  dark field, gels: in the scene these are only where the lamps are and what colour), on
-  the desk, the phone and MIDI. The way in is built: the Metal projector's frame door
-  (`mac/Sources/ChromaGlassNative/FrameDoor.swift`, a WKURLSchemeHandler for
-  `cgframe://frame/<route>`) routes by path, so the fields are a sibling route
-  (`frames.route("fields", …)`), the page POSTs an ArrayBuffer to it with fetch, and the
-  204 that comes back only when the closure returns is the page's backpressure; measured
-  by that thread at 2 to 3 ms for 3.7 MB, and the fields are a tenth of that. Needs:
-  the dye's depth settled (the plate's Classic light shows exp(-absorbance) as a display
-  value, which in linear light is Beer's law with 2.2 times the dye; `rayscene.mjs --dye`
-  says why, and 1 is what 52-2's Physical light should agree with); motion vectors, without
-  which the denoiser cannot be judged on a moving plate (it has only been run on a still
-  one).
 - **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
   under the Mac lock; CI holds only that the generated optics are current.
 - **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
@@ -408,3 +392,72 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
   holds 16384 spheres and a speck is only a small one: read the buffer back in
   `rayscene.mjs` and hand it over, then in 52-13d's fields.
+- **52-13k. The rays' fields read from a pool, not a buffer each** (found by 52-13d):
+  `src/engine/frame/rays.ts` reads the dye, the velocity and the heights through the
+  solver's `readField`/`readSurfaceHeight`, which make a MAP_READ buffer each and write the
+  solver's `sim` uniform for the downsample. Fine for one read in flight on a Mac, not how
+  the show's readbacks are done: a pooled read like the Metal projector's
+  (`src/lib/metalProjector.ts`), the three fields copied in one encoder, and the velocity
+  sent as two channels on the GPU side rather than four cut to two on the CPU.
+- **52-13l. The rays follow the plate's framing** (found by 52-13d): the rays show the
+  whole dish from straight above (`RayFields.swift`, a camera a metre up), whatever the
+  plate is showing: its zoom, the macro close-up, the turntable's spin, a second plate's
+  throw. The header has three floats kept for it (the view's centre and span); fill them
+  from the frame's view and frame the camera on them, with the lamps resized from the same
+  geometry. Until then the close-up looks (Foam Light) show their foam smaller on the rays'
+  wall than on the plate's.
+- **52-13m. The rays' picture onto the wall as a texture** (found by 52-13d): each frame
+  is finished to BGRA bytes in shared memory and pushed through `pushPixels:` (one copy,
+  about a millisecond at 1280 × 720), because that is the wall's tested way in. An
+  IOSurface the tone kernel writes straight into (`pushSurface:` exists) saves the copy
+  and keeps the picture in half floats for an HDR projector (52-3).
+- **52-13n. Oil on water as two surfaces in the rays** (found by 52-13d): when SurfaceHeight
+  is live its h is sent as the one liquid surface over air. The tracer holds two layers
+  (upper first, each with its media); the oil's layer over the water's, each with its own
+  Cauchy index, is what the physics is and what the plate's Physical surface (52-4) draws.
+- **52-13o. Specks and foam walls in the rays** (asked by the owner with 52-13d, "add all
+  the follow up items"): beyond 52-13j's satellites as small spheres, the foam's thin walls
+  (Foam Optics' 47b-16, the azure walls the owner chose 2026-11-29) are planes of soap film
+  between cells with Plateau borders where three meet; that is 52-13g's clipped spheres,
+  and it is the half of the owner's foam film the rays cannot draw yet. Take 52-13j first
+  (the specks, cheapest win for reelreader's numbers), then 52-13g with the walls as films.
+- **52-13p. The denoiser judged on a moving plate** (found by 52-13d): line 6 of `npm run
+  raytrace` judges the denoiser on a still plate only, and 52-13i found its history making
+  a still plate worse. With motion now handed over, a line that moves a scene by a known
+  shift per frame and holds the denoised picture to the reference drawn at the shifted
+  place says whether the motion's sign and units (previous minus now, traced pixels) are
+  right; until it passes, the `low`, `high` and `max` tiers are on trust and `still` is the
+  one to show.
+- **52-13q. The rays' exposure against the plate's light** (found by 52-13d): the finish
+  takes a fixed exposure (0.9 in bright field, 0.2 in dark, the probe's numbers), not the
+  plate's Brightness, Light dial or flash guard. The first film read bright field washed
+  out at it (mean luminance 0.91, reelreader "a washed-out light"): the lamp's white is
+  most of the picture, so the dye's colour is squeezed into the finish's shoulder. The wall drawn by rays should answer the
+  same dials: the flash guard above all, since a lamp's ring mirrored in a dome is the
+  brightest thing either path draws.
+- **52-13r. Rays without the Metal projector, and on the show's own screen** (found by
+  52-13d): the rays draw only on the projector drawn by Metal. A rehearsal with no wall
+  plugged in opens that window on the laptop's screen, which works; the show's own plate
+  on the laptop stays the plate shader. Whether the performer wants the rays there too
+  (a preview of the wall) is the owner's to say once the wall is judged.
+- **52-13s. The owner's three questions, still open** (from 52-13c's page): bright or
+  dark field for the live default (52-13d took bright field, after its film lost the dye
+  under dark field), is the fast tier (`still`) showable, and does it beat Foam Light.
+  Judged now on films of the live rays (`node scripts/rayfilm.mjs`).
+- **52-13t. A dark field that keeps the dye** (found by 52-13d's film): under the rays'
+  dark field the dye's wash is gone (colourfulness 3 to the plate's 62), because level
+  liquid turns no ray into the lens; the plate shader's Dark Field keeps the dye by a
+  fill under it. The real microscope's answer is the same: a dim bright-field fill beside
+  the ring (or a diffuser's halo spilling inside the cone), so the dye reads as a dim
+  colour and the rims ride over it. The same film's dark field also drew a wide grey ring
+  of grain at the dish's edge (most of its 3680 specks a frame): the dish's wall bending
+  the ring's light into the lens, traced at one path a pixel with the denoiser off on
+  `still`. Line 7 of `npm run raytrace` reads dark field only for "lit, but little":
+  a line for the dye under it, and one for the edge, come with this.
+- **52-13u. A film of the rays that moves** (found by 52-13d's film): `scripts/rayfilm.mjs`
+  stirs the lab's dye with a ring of twelve pushes and twenty steps, and reelreader read
+  the plate film as frozen after 0.4 s and the ray films at a flow speed of 0.2 against
+  real shows' 2 to 8. Its motion and the denoiser's (52-13p) cannot be judged on it: the
+  scene wants a steady stir each frame (the lab's `vel` every step, as a pour holds one)
+  and the 6 s at a show's pace. The same film read no glints in either ray film (121 a
+  frame on the plate): the specks are 52-13o.

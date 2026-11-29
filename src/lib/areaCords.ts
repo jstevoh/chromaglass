@@ -574,7 +574,6 @@ export class AreaHands {
    */
   lay(sink: AreaSink, size: number, dt: number, colour: (area: PlateArea, k: number) => { r: number; g: number; b: number }, fill = 0, opts: LayOptions = {}): void {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
-    const pace = Number.isFinite(opts.pace) ? Math.max(0, opts.pace as number) : 1;
     let press: PressAt | null = null;
     const pressOut = this.press;
     for (const a of this.acts) {
@@ -635,14 +634,14 @@ export class AreaHands {
         if (gated(a.cord)) {
           const h = a.hit ?? a.drop;
           if (!(h > 0)) continue;
-          const total = DROP_AMOUNT * vol * h * pace * hit;
+          const total = DROP_AMOUNT * vol * h * hit;
           if (!(total > 0)) continue;
           const n = Math.max(1, Math.min(16, Math.round(Number.isFinite(a.cord.drops) ? a.cord.drops as number : 1)));
           const dice = opts.dice ?? walkDice(st);
           scatterBloom((x, y, amt) => sink.drop!(clampCell(x, size), clampCell(y, size), amt, rgb, true), dice, cx, cy, R, total, n);
           sink.dose?.(cx, cy, Math.min(1, 2 * h), area === opts.plate ? null : area);
         } else {
-          const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * pace * held;
+          const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * held;
           if (!(k > 0)) continue;
           sink.drop(cx, cy, k, rgb, false);
         }

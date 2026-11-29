@@ -298,3 +298,10 @@ written first. Line numbers are as read on main at d07ac31.
   path inside the dish plus up to three finer Kármán vortex-pair eddies shed along its trailing
   wake (`Turbulence Detail` 1..4), closed at Φ = 0 on the circular wall (`rimstir` 8/8, `rides`
   36/36, `forces` 1.00× across thickness, `musicstir` 27/27).
+
+## 38x. After the music's hands became cords (38v-1, 2026-11-21)
+
+- ~~**38x-5. A dropper's pace is a regulator**~~ (shipped 2026-11-28): removed `pace` flow scaling from
+  `AreaHands.lay` (`src/lib/areaCords.ts`) and the area hands in `src/engine/frame/step.ts` (deprecated optional `LayOptions.pace`
+  retained for caller compatibility). Droppers pour by real volume rate across gels and let the gap viscosity
+  control spread.

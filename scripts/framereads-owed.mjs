@@ -213,16 +213,35 @@ export async function owedLines(page, check) {
       const still = await compare();
       // A pour into the live layer alone with no step after it, twice running, the frozen layer's count unmoved.
       const poured = [];
-      let firstPour = null;
+      let firstPour = null, lastPour = null;
       for (let k = 0; k < 2; k++) {
         lab.dye(0.62 - 0.2 * k, 0.4, 0.14, [0.3, 0.6, 1.4], 3);
         lab.flush();
         const x = await compare();
         firstPour ??= x;
+        lastPour = x;
         poured.push(x.off);
       }
+      /*
+        A source handed over with no write to count (H2c-9b): the live layer's
+        dye swapped to its other texture, as the solver hands over another
+        texture when a print ends between steps (`endPrint`, `fields`'s
+        printDye) or the species' view drains to null. The count does not move,
+        so a pack kept by its count alone draws the texture it packed last.
+        Only the dye is handed over here; the velocity, species, oil and mix
+        textures go through the same identity comparison in plate.ts's
+        `fromOf`, untested on their own (PLAN H2c-9b). Drawn twice, once on
+        each parity of the kept plate's draws, and the count must be a number:
+        a solver with no count repacks every frame and would pass for nothing.
+      */
+      const writesBefore = s.fieldWrites;
+      s.dye.swap();
+      const swapped = await compare();
+      const swappedAgain = await compare();
+      s.dye.swap();
+      const swap = { off: swapped.off + swappedAgain.off, moved: same(swapped.fresh, lastPour.fresh), counted: typeof writesBefore !== 'number' || s.fieldWrites !== writesBefore };
       f.dispose();
-      const pack = { packing, packs, steps, stepped, stillOff: still.off, poured, pourMoved: same(still.kept, firstPour.fresh), pixels: still.kept.length / 4, writes: typeof s.fieldWrites };
+      const pack = { packing, packs, steps, stepped, stillOff: still.off, poured, pourMoved: same(still.kept, firstPour.fresh), swap, pixels: still.kept.length / 4, writes: typeof s.fieldWrites };
       return { ring, aux, pack };
     } finally {
       for (const undo of hooks.reverse()) undo();
@@ -258,6 +277,9 @@ export async function owedLines(page, check) {
     pack.stepped.every((n) => n === 0) && pack.stillOff === 0, `${pack.stepped.join(' and ')} pixels differ after the steps, ${pack.stillOff} with no step, of ${pack.pixels}`);
   check('control: a pour into the second layer alone, with no step after it, is drawn as a fresh plate draws it, twice running', pack.poured.every((n) => n === 0) && pack.pourMoved > 0,
     `${pack.poured.join(' and ')} pixels differ from the fresh plate's; the pour moved ${pack.pourMoved}`);
+  check('a source handed over with no write (the dye on its other texture, the count unmoved) is drawn as a fresh plate draws it (H2c-9b)',
+    pack.swap.off === 0 && pack.swap.moved > 0 && !pack.swap.counted,
+    `${pack.swap.off} pixels differ from the fresh plate's; the swap moved the fresh plate's picture by ${pack.swap.moved}; the count ${pack.swap.counted ? 'moved' : 'held'}`);
   const most = pack.steps + 1;
   line('h2c9', `H2c-9: at 120 Hz against sixty steps the plate packs only after a write (at most ${most} of ${FRAMES} frames, ${pack.steps} steps)`,
     pack.packing <= most && pack.packs <= 2 * most + 2,
