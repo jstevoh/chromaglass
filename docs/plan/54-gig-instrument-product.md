@@ -94,8 +94,8 @@ built (13.4-ipad, 13.7-ipad).
 
 | # | Step | Why (evidence) | Size | Needs |
 |---|---|---|---|---|
-| 1 | **54p-1. Lemon Squeezy to Stripe.** Settle who is merchant of record (Stripe's managed payments, or plain Stripe with the taxes ours); a `Stripe-Signature` verifier; the completed-checkout and refund events mapped; both stores run for a month; keys sold before stay valid offline; a security review. | Lemon Squeezy stops processing on 2027-03-31 and no plan item named Stripe (verified). Checkout links and the licence Worker are built around Lemon Squeezy's signatures and events (code). | L. The estimate red team's count is 6 to 10 PRs and 3 to 4 weeks with Stripe's own onboarding (23.17, licences, took 9 PRs over 24 days); the scale says 4 to 9 weeks; then a month with both stores open. **Mid-December is the latest start that ends before 2027-03-31.** | owner, this week: the Stripe account, the merchant-of-record call, and whether launch (37f) goes straight to Stripe |
-| 2 | **54p-2. A bar for calling a build gig-ready:** crash-free show sessions at 99.5%, reported per build. Proposed. | Without 54r-2 there is no number at all; it is the one reliability figure a buyer would feel. The app is already sold, so the bar labels a build; it does not stop sales. | S | owner's call; 54r-2 |
+| 1 | **54p-1. Lemon Squeezy to Stripe's Managed Payments** (decided 2026-11-29: Managed Payments, which stays merchant of record as the store is today, and launch, 37f, goes straight onto it). The provider's migration tools are dated 2026-12-02; the build starts the day they arrive, and before it the migration guide is read and the events and signatures mapped. Then: a `Stripe-Signature` verifier; the completed-checkout and refund events mapped; both stores run for a month; keys sold before stay valid offline; a security review. | Lemon Squeezy stops processing on 2027-03-31 and no plan item named Stripe (verified). Checkout links and the licence Worker are built around Lemon Squeezy's signatures and events (code). | L. The estimate red team's count is 6 to 10 PRs and 3 to 4 weeks with Stripe's own onboarding (23.17, licences, took 9 PRs over 24 days); the scale says 4 to 9 weeks; then a month with both stores open. **Mid-December is the latest start that ends before 2027-03-31.** | the owner's sign-in to Stripe when the tools arrive; a security review |
+| 2 | **54p-2. A bar for calling a build gig-ready:** crash-free show sessions at 99.5%, reported per build. Adopted 2026-11-29 (the plan's call at the owner's word; the bar is a label and can move). | Without 54r-2 there is no number at all; it is the one reliability figure a buyer would feel. The app is already sold, so the bar labels a build; it does not stop sales. | S | owner's call; 54r-2 |
 | 3 | **54p-3. NDI's attribution checklist**: the trademark line in About, the SDK's licence file beside the binaries, the EULA's terms. | Vendor terms; NDI Out is live for Pro. | S | none |
 | 4 | **54p-4. Why WebGPU failed, counted privately**, and the six TV loops played behind the "needs WebGPU" notice. | The only reach figure is an undated survey; a visitor who cannot run the plate sees a refusal. | S each | owner's word on the count |
 | 5 | **Features named by what they do.** "The show hears the bar", "reads your DJ cues", "a look from a picture". The public site never says AI. | The owner's standing rule for chromaglass.art. | none | none |
@@ -104,10 +104,14 @@ built (13.4-ipad, 13.7-ipad).
 
 - **54h-1. A ranked "Now" in place of "This week"**: done with this section (`PLAN.md`). The
   sprint of 2026-11-21 ended on 11-28 and nothing replaced it, which is how Wave 1 slipped.
-- **54h-2. A cap on judging owed** (proposed, the owner's call): `docs/judging.md` runs to
+- **54h-2. Judging owed, counted and batched; no hard cap** (2026-11-29, the plan's call at
+  the owner's word; it can change): `docs/judging.md` runs to
   §165 and 63 plan items are "not yet judged". The owner's eyes are the narrowest queue in
-  the project, so work past what can be judged is inventory. For example: no new owed item
-  while more than 40 wait.
+  the project, so work past what can be judged is inventory. A cap of 40 was proposed
+  and not adopted: 63 already wait, so it would stop the picture's work the day it began.
+  Instead: the count is printed with every week's review, an item overtaken by later work
+  is retired with its reason, and what is left reaches the owner as one page a week, filmed,
+  the most consequential first.
 - **54h-3. Stale items closed with their reasons**, in the sections they live in: Wave
   1.1's "Left: … 14o-count" (archived as parked) and 14h's song-ID timeout (Song ID is
   retired); 39b "switch Feedback on" (the live build already carries the address);
@@ -182,8 +186,8 @@ default (hundreds of megabytes and a fight with the solver for the GPU), or the 
 built-in one as a dependency (desktop only, 22 GB of free disk); paid model-hosting compute
 (a cloud cost); TV stores beyond
 Google Play and Apple TV before there are buyers (12-tv-web-0, 12-tv-web, 12-tv-lg,
-12-tv-samsung and the Roku, Fire and XR listings stay written, parked: proposed, the
-owner's call); more 120 Hz work before the M5 Max (projectors and the Air are 60 Hz).
+12-tv-samsung and the Roku, Fire and XR listings stay written, parked: adopted 2026-11-29,
+the plan's call at the owner's word); more 120 Hz work before the M5 Max (projectors and the Air are 60 Hz).
 
 ## Sources
 

@@ -39,7 +39,7 @@ Between two glasses none of this can happen; these are looks with the cover off.
 | 26 | **Waves and rings.** The slosh dish already solves two shallow-water layers, but on a 64² grid with two-glass drag and no surface tension. For an open dish (the slosh already solves the 6 mm depth): one-wall drag, capillary waves so a landing drop throws rings, at 256² (guess 2 ms); 512² is 10 to 20 ms (guess), so tier 3 up. | ripples and rings | M to L | 3 | 2, 9; owner (38r-1 is the owner's call) | 38r-1, 42d, 18a-13g; new |
 | 27 | **Drops that land from above, as particles** (MLS-MPM): a pipette drop that falls, crowns and throws satellites. From straight above a fall shows little, so it needs a tilted or side view. H1's scatter and velocity read carry over. | a drop you watch land | L (a new particle solver) | 3 | 26 | new; H1 |
 
-## Stage H. The studio, on the M5 Max (from its arrival, Dec 4 to 11)
+## Stage H. The studio, on the M5 Max (from its arrival, early December)
 
 The first day is the M5 Max's bring-up (50h: the lock, a runner, the baselines re-shot),
 then the day-one protocol (about 7.5 hours of runs) and step 13b's two probes.
@@ -66,7 +66,8 @@ and 1), 18 and 21 (darker cells). The rest are dials, tiers, later ships or the 
 
 **The owner's physics queue of 2026-11-27 keeps its order.** Its built PRs land first. This
 file adds steps beside it and re-orders none of it. Where a batch and a step are the same
-work it is done once, at whichever comes first: that is a proposal, the owner's to accept.
+work it is done once, at whichever comes first (adopted 2026-11-29, the plan's call at the
+owner's word; undone by striking this sentence).
 
 | The queue's batch (in its order) | Also carried by |
 |---|---|

@@ -64,8 +64,9 @@ estimates, its coverage of the sources) and rebuilt from what they found. What i
   the one Mac that films and measures, to the owner's eyes, and to work that never enters
   the ranked list. So "Now" holds seven lines and no more.
 - **Money has a date.** The store's payment provider stops on 2027-03-31; the move to
-  Stripe is at least 3 to 4 weeks of building, then a month with both stores open, so it
-  starts by mid-December.
+  Stripe's Managed Payments is at least 3 to 4 weeks of building, then a month with both
+  stores open; it starts the day the migration tools arrive (2026-12-02 by the provider's
+  date), and no later than mid-December.
 
 Every item the plan held is still here under its own id with its status unchanged. The
 waves, the running order and the sections below are the ledger; "Now" and "The order from
@@ -75,7 +76,7 @@ here" say what is worked on, in what order.
 fraction of a grid cell; a step of the solver runs 1 to 33 of them. The *governor* is the
 controller that picks each machine's grid and step rate from its measured frame times. The
 *Air* is the always-on dev Mac that films and measures, one job at a time; the *M5 Max* is
-the studio Mac arriving 2026-12-04 to 12-11. The *show tag* is a version of the site the
+the owner's new Mac, due in early December, the show rig and the studio from its arrival. The *show tag* is a version of the site the
 owner has judged, pinned so a deploy cannot change a show in progress. The *soak* is a
 three-hour unattended show with pass marks. *Gate A* is the hand-over at which the native
 Mac app replaces the Electron one as the download.
@@ -162,8 +163,9 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    if there is one (M, engine). Everything in §53 waits on its answer.
 6. **53-2 with 53-3: never clamp a carry; the oil's mix paced in real time.** Two live
    bugs (S each, 3 Mac-h in all).
-7. **54p-1: the move to Stripe.** This week only the owner's account and the
-   merchant-of-record call; the build (L) starts by mid-December.
+7. **54p-1: the move to Stripe's Managed Payments.** Now the preparation (the provider's
+   migration guide read, the events and signatures mapped); the build (L) starts the day
+   the migration tools arrive, 2026-12-02 by the provider's date.
 
 **Next in, in this order:** 50c's next moves (the frame loop out of React; about ten left;
 first, so that 13-native-6 can start the day Gate A passes) · 54r-5 (Flash Limit off by
@@ -176,17 +178,26 @@ governor's cost model) · 53-5c (a step-time gate) · 54i-2 (every input stamped
 starts) · 54r-3 (seconds of dark after a GPU loss, measured) · 53-4 (the smear, measured).
 After these, each stage's next step in "The order from here".
 
-**Waiting on the owner.** *Five minutes each:* this plan's review; the S8-on switch; the
-bar on PR #1138 (NDI frame size); the picks on the rays review sheet (52-13s). *A decision
-each:* the Stripe account and who is merchant of record, and whether launch (37f) goes
-straight to Stripe; whether a drawn in-between image is allowed at all (53-9b); whether
-the Marangoni drop is built (47g); which Mac plays gigs once the M5 Max is here; the date
-of the next gig, which would set stage R's deadline. *A session each, booked when it
-suits:* a projector for the soak's pass, the latency film and probe P3; the judging tools
-(53-7). *Four proposals to say yes or no to:* where §53's steps and the 2026-11-27 physics
-queue are the same work, do it once at whichever comes first (§53's table); a cap on
-judging owed (54h-2); a crash-free bar a build must meet to be called gig-ready (54p-2);
-TV stores beyond Google Play and Apple TV parked until there are buyers (§54).
+**Decided on 2026-11-29.** *By the owner:* an online live show about 2026-12-13, played on
+the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
+R's deadline (54r-0). The store's move starts the day its migration tools arrive (the
+provider's date is 2026-12-02), with the preparation done before. The plate on the app's
+own Metal surface (13-native-6) follows Gate A. *By the plan, at the owner's word ("you
+decide"; none is a one-way door, and each is undone by changing its line):* the store moves
+to Stripe's Managed Payments, which stays merchant of record as the store is today, and
+launch (37f) goes straight onto it; no drawn in-between image (53-9b is parked: it stands
+outside "physics writes, rendering reads", and comes back only if stages B and C leave a
+tier that cannot hold 60 real steps); the Marangoni drop (47g) is built, in stage D's
+order; where a step of §53 and a batch of the 2026-11-27 physics queue are the same work
+it is done once, at whichever comes first (§53's table); judging owed gets no hard cap
+(63 items already wait, so a cap would stop the picture's work), and instead is counted
+weekly, pruned, and sent to the owner as one page a week (54h-2); a build is called gig-ready at 99.5% crash-free show sessions (54p-2); TV
+stores beyond Google Play and Apple TV are parked until there are buyers.
+
+**Waiting on the owner.** *Five minutes each:* the S8-on switch; the bar on PR #1138 (NDI
+frame size); the picks on the rays review sheet (52-13s). *A session each, booked when it
+suits:* the show's dress rehearsal (54r-0); a projector for the soak's pass, the latency
+film and probe P3; the judging tools (53-7).
 
 ## The order from here
 
