@@ -22,6 +22,12 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
 - The user has said to merge (in this conversation, or a standing instruction).
 - The PR body describes what is in it, in plain words, including anything added
   since it was opened.
+- **A re-carry has one PR, not two** (PLAN.md 50p). If this PR carries another PR's
+  work onto main ("lands #N", "re-carry of #N"), that older PR was closed when this one
+  opened, citing it; if it is still open, close it now, before merging, with a comment
+  naming this PR. Better still, push the re-carry onto the old PR's own branch and merge
+  that PR. Two open PRs for one piece of work is how work was lost before: the new one
+  stalled, the old one was closed as stale, and neither landed.
 
 ## Merge and deploy
 
@@ -44,4 +50,8 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
   `git push --force-with-lease -u origin <branch>`. Never stack new work on a merged PR's history.
 - Unsubscribe from the merged PR; open a new draft PR for the next batch when
   there is one.
+- A PR this thread cannot finish (context budget, a bar the owner must set, Antigravity
+  out of credits) is never left as an idle draft: hand it whole to one named thread, or
+  write what is left into its plan item with the branch and close it citing the item
+  (`docs/handoff.md`, "When a PR stops moving").
 - If `docs/roadmap.md` or `PLAN.md` tracks what shipped, update its state line.

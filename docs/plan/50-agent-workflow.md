@@ -222,6 +222,15 @@ more gates: a check that can no longer fail is worse than none, because it reads
   that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
   printing no names, emails or account figures. Open: **50m-1** weekly run beside the
   mutation report writing `scorecard.md` if still wanted.
+- **50q** *A second reviewer from another model* (S, Claude; parked, built once). #202
+  (branch `claude/project-thread-wij041`, closed unmerged 2026-09-27; found by the
+  closed-PR sweep of 2026-11-29) added `.claude/agents/gemini-reviewer.md` and
+  `npm run gemini-review`: the diff, its commit messages and `CLAUDE.md` sent to Gemini's
+  API, and every finding checked against the code before it is reported. Parked because it
+  is a paid API and the owner's rule is no cloud costs; Antigravity already runs a Gemini
+  model on the owner's Mac, so the same agent through Antigravity's queue would cost
+  nothing. *Measure:* on the last ten PRs that a red check or the owner sent back, what it
+  finds that `prepush-reviewer` did not.
 - **50p** *No PR rots* (rule, the foreman and a weekly task, Claude; open). The owner does
   not want finished work left unused. A sweep of every unmerged PR on 2026-11-29 found 34
   open, 19 of them worth landing, some three weeks old. Why they stood: the foreman (on the
@@ -235,7 +244,22 @@ more gates: a check that can no longer fail is worse than none, because it reads
   `docs/handoff.md` ("When a PR stops moving") says: land it, close it citing what replaced
   it, or write its plan item naming the branch and then close it. The sweep itself was
   sorted that way, and the PRs too big to land now became plan items (13.2-1, 19ak-24c,
-  19ak-3 (b), 36a-2, 33i). **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
+  19ak-3 (b), 36a-2, 33i). A second sweep the same day read the last thousand *closed*
+  PRs: 107 closed unmerged, about 70 landed under another number, and the rest were closed
+  with nothing in their place. Each of those now lands or is a plan item naming its branch
+  (30a-3, 38h-13, 18a-13f, 23.17k, 19m-3, 50q; #888 stays closed for the reason in 46s; #898
+  and #874 were answered on main another way, in `src/gpu/prepare.ts`'s comments). Why
+  they were lost: a re-carry opened a new PR and left the old one open, to be closed later
+  by hand, and when the new one stalled the old one was closed as stale with the work in
+  neither; Antigravity's PRs passed between it, the foreman and several Claude threads
+  with no one holding them; and a draft left idle had nowhere to go but closed. Three rules
+  since (the ship skill, `docs/handoff.md` "When a PR stops moving", the foreman, and the
+  Monday salvage task): **a re-carry** pushes onto the old PR's branch when it can, and
+  otherwise closes the old PR in the same step that opens the new one, naming it, so there
+  is one PR for the work at any time; **Antigravity's PRs** are landed by Antigravity, or
+  handed whole to one Claude thread named in the PR, never shared; **a draft idle a week**
+  goes back to its plan item, the item naming the branch and what is left, and the PR is
+  closed citing that item, so closing never loses the work. **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
   `PLAN.md` make every other open PR conflict there on the next merge; how to take those
   edits out of the one shared file is not yet chosen, and whatever is chosen is measured
   as the conflicts one merge leaves on the open PRs, before and after.
