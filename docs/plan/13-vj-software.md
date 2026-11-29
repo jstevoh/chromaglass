@@ -488,9 +488,10 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   show drawing in the window beside it, and an offscreen page is painted with what the show
   leaves of the GPU, so the number was the plate's appetite on a paravirtual GPU and not
   the road's speed (the owner's Mac: 60 a second alone, 26 to 34 beside the show, bar 25).
-  The bar is not lowered. The line opens the app on its own projector page with no show to
-  mirror (`?cast`, a dark page that draws nothing), reads that this is the page the window
-  held, and is red if the show is there instead. What the wall and the show cost each
-  other is `metalbench`'s question, with 13.8f. `scripts/desktop-metal.mjs` also joins the
+  The bar is not lowered. The line opens the app on the one page of its own that mounts no
+  engine (`?tvlink`, a form), reads that this is the page the window held with no canvas on
+  it, and is red otherwise. (`?cast` was tried first and was wrong: with no show window
+  behind it the projector page runs a plate of its own.) What the wall and the show cost
+  each other is `metalbench`'s question, with 13.8f. `scripts/desktop-metal.mjs` also joins the
   paths that start the Mac app's job on a pull request, which it was missing from.
 

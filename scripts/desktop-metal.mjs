@@ -14,10 +14,10 @@
  *   - the app made its wall object and says the wall can be had here (a Mac
  *     build without the add-on is red: the build is what should have carried
  *     it);
- *   - the app's own window is on a page that draws nothing while the wall is
- *     timed (the app's projector page with no show to mirror, `?cast`), and
- *     the line says so and is red if the show is there instead: the next
- *     paragraph says why;
+ *   - the app's own window is on a page with no plate while the wall is
+ *     timed (the page a TV sends a player to for a code, `?tvlink`: a form,
+ *     no engine and no canvas), and the line says so and is red if any canvas
+ *     is there: the paragraph below says why;
  *   - asked for a wall of that page at two thirds of the pixels each way,
  *     there is one, and it presents at least `MIN_FPS` frames a second for
  *     three seconds (a stretch read again, up to ten times: the comment at
@@ -61,12 +61,16 @@
  * pull requests that touched nothing here. Lowering the bar would have let a
  * road that had really slowed pass; so the bar stays where it was and the
  * thing beside the wall that it was never a claim about is taken away. The
- * app is opened on its own projector page, which with no show to mirror is a
- * dark page that draws nothing, and the line reads that this is the page the
- * window holds (a query the app ignored would put the show back, and the
- * line is red for it rather than quietly timing the old thing). What the
- * wall costs the show, and the show the wall, is a different question with
- * its own tool (`metalbench`, PLAN 13.8f), asked where there is a projector.
+ * app is opened on the one page of its own that mounts no engine, `?tvlink`
+ * (src/main.tsx: "its own sign-in, no engine"), and the line reads that this
+ * is the page the window holds and that there is no canvas on it at all (a
+ * query the app ignored would put the show back, and the line is red for it
+ * rather than quietly timing the old thing). The projector page, `?cast`,
+ * was the first choice and the wrong one: opened with no show window behind
+ * it, it runs a whole plate of its own (CastDisplay's `CastReceiver`), which
+ * the review of this change caught before it ran. What the wall costs the
+ * show, and the show the wall, is a different question with its own tool
+ * (`metalbench`, PLAN 13.8f), asked where there is a projector.
  *
  * MIN_FPS, as the NDI line has it: the owner's Mac is held to 25 presents a
  * second; GitHub's Mac is a VM with a paravirtual GPU, where the road only
@@ -119,15 +123,15 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
   const name = `Metal wall: a page the app renders offscreen is drawn by a native Metal window, enlarged from two thirds of its pixels each way, at least ${MIN_FPS} frames a second, the right way up and in its own colours`;
   if (process.platform !== 'darwin') { skip(name, `the Metal wall is the Mac app's; this is ${process.platform}`); return; }
   const dir = mkdtempSync(join(tmpdir(), 'chromaglass-desktop-metal-'));
-  // The app's projector page, with no show to mirror: its own page, and nothing drawing (the head says why).
-  const e = { ...env, PORT: String(await freePort('tcp')), OSC_PORT: '0', CHROMAGLASS_USER_DATA: dir, CHROMAGLASS_QUERY: '?cast' };
+  // The app's own page that mounts no engine, so nothing draws beside the wall (the head says why).
+  const e = { ...env, PORT: String(await freePort('tcp')), OSC_PORT: '0', CHROMAGLASS_USER_DATA: dir, CHROMAGLASS_QUERY: '?tvlink' };
   delete e.CHROMAGLASS_UPDATE_FEED;
   let electronApp = null;
   let ok = false, detail = '';
   try {
     electronApp = await electron.launch({ executablePath: app.executablePath, args: app.args, env: e, timeout: 60_000 });
     const page = await electronApp.firstWindow({ timeout: 60_000 });
-    await page.waitForSelector('[data-testid="cast-display"]', { state: 'attached', timeout: 60_000 }).catch(() => null);
+    await page.waitForSelector('[data-cg-tvlink]', { state: 'attached', timeout: 60_000 }).catch(() => null);
     const start = await wallState(electronApp);
     if (!start) {
       detail = 'the app made no wall object (globalThis.__chromaglassMetalWall)';
@@ -166,9 +170,9 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
         stretches.push(fps.toFixed(1));
       }
       const hidden = await sources(electronApp);
-      // What the app's own window held while the wall was timed: the projector page, and no plate.
-      const beside = await page.evaluate(() => ({ cast: !!document.querySelector('[data-testid="cast-display"]'), plate: !!document.querySelector('#liquid-canvas'), search: location.search })).catch(() => null);
-      const quiet = !!beside && beside.cast && !beside.plate;
+      // What the app's own window held while the wall was timed, read after the timing: the code page, and no canvas of any kind.
+      const beside = await page.evaluate(() => ({ form: !!document.querySelector('[data-cg-tvlink]'), canvases: document.querySelectorAll('canvas').length, search: location.search })).catch(() => null);
+      const quiet = !!beside && beside.form && beside.canvases === 0;
       const picture = await wallPicture(electronApp, sleep);
       const at = (fx, fy) => { const x = Math.min(picture.width - 1, Math.floor(fx * picture.width)), y = Math.min(picture.height - 1, Math.floor(fy * picture.height)), i = (y * picture.width + x) * 4; return [picture.data[i + 2], picture.data[i + 1], picture.data[i]]; };
       const red = (p) => p[0] > 200 && p[1] < 60 && p[2] < 60;
@@ -198,7 +202,7 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
           + `${wall.inWidth}x${wall.inHeight} (${wall.pixels}) to ${wall.outWidth}x${wall.outHeight} by ${wall.scaler} (this Mac ${start.supported?.metalfx ? 'has' : 'has no'} MetalFX${wall.refused ? ', and refused this size' : ''}), the share asked ${shared ? 'kept' : 'not kept'}, ${wall.gpuMsMean?.toFixed(2)} ms of GPU a frame, ${wall.latencyMsMean?.toFixed(1)} ms from paint to its refresh; `
           + `${wall.paints} textures painted, ${wall.released} released, ${wall.forcedReleases} of them while still in use, ${wall.held} held, ${wall.refusedFrames} refused; ` : `no wall (open answered ${id}); `)
         + `its page's window: ${hidden?.length === 1 ? `offscreen ${hidden[0].offscreen}, shown ${hidden[0].visible}` : `${hidden?.length ?? '?'} found`}; `
-        + `the app's own window beside it: ${beside ? `on ${beside.search || 'no query'}, the projector page ${beside.cast}, a plate ${beside.plate}` : 'not read'}; `
+        + `the app's own window beside it: ${beside ? `on ${beside.search || 'no query'}, the code page ${beside.form}, ${beside.canvases} canvas(es)` : 'not read'}; `
         + (corners ? `picture ${picture.width}x${picture.height}: top left ${corners.topLeft}, top right ${corners.topRight}, bottom left ${corners.bottomLeft}, bottom right ${corners.bottomRight} (red, ground ${GROUND}, ground, blue wanted: ${upright}); ` : 'no picture from the wall; ')
         + `the add-on had the wall before the close ${nativeBefore} and after it ${nativeAfter}; after the close ${gone?.walls?.length ?? '?'} wall(s) and ${left?.length ?? '?'} of its windows`;
     }
