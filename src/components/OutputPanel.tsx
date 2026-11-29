@@ -684,10 +684,11 @@ export function MappingPanel({ output, onChange }: {
       )}
 
       {surfaces.length > 0 && (
-        <div className="mb-4 flex flex-col gap-1" data-testid="surface-list">
+        <div className="mb-4 flex flex-col gap-1" role="radiogroup" aria-label="Surfaces" data-testid="surface-list">
           {surfaces.map((s, i) => (
             <button
-              aria-pressed={s.id === selected}
+              role="radio"
+              aria-checked={s.id === selected}
               key={s.id}
               onClick={() => setSelected(s.id)}
               className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[12px] ${

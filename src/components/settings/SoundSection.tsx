@@ -315,10 +315,11 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
         {/* A new song, a new look */}
         <div className="flex flex-col gap-2 mb-4 mt-2">
           <div className="text-[13px] font-medium text-text">On a New Song</div>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="On a New Song">
             {([['off', 'Keep'], ['preset', 'New preset'], ['random', 'Random']] as const).map(([mode, label]) => (
               <button
-                aria-pressed={(settings.onNewSong ?? 'off') === mode}
+                role="radio"
+                aria-checked={(settings.onNewSong ?? 'off') === mode}
                 key={mode}
                 onClick={() => onUpdate({ onNewSong: mode })}
                 className={`py-1.5 rounded-lg text-[13px] font-medium border transition-all ${

@@ -32,7 +32,7 @@ export async function dyeSheetLines(page, tap, check) {
   await page.getByTestId('phone-picture-palette-input').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(cover, 'base64') });
   const pictureChip = page.locator('[data-testid="phone-sheet-dye"] button', { hasText: 'From picture' });
   await pictureChip.waitFor({ timeout: 8000 }).catch(() => {});
-  const chipPressed = await pictureChip.getAttribute('aria-pressed').catch(() => null);
+  const chipPressed = await pictureChip.getAttribute('aria-checked').catch(() => null);
   const chipColours = await pictureChip.locator('span > span').evaluateAll(els => els.map(e => getComputedStyle(e).backgroundColor)).catch(() => []);
   const want = [[236, 30, 140], [0, 160, 150], [250, 210, 30], [100, 50, 200]];
   const got = chipColours.map(c => (c.match(/\d+/g) ?? []).slice(0, 3).map(Number));

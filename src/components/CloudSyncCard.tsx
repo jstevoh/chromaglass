@@ -102,12 +102,13 @@ export const CloudSyncCard: React.FC<{ tier: 'free' | 'home' | 'pro'; email: str
     <div className={section} data-cg-cloud-sync={status?.state ?? 'idle'}>
       <div className="flex items-center justify-between gap-2">
         <div className={label}>Cloud sync</div>
-        <div className="flex gap-1" role="group" aria-label="Cloud sync on this computer">
+        <div className="flex gap-1" role="radiogroup" aria-label="Cloud sync on this computer">
           {([true, false] as const).map((v) => (
             <button
               key={String(v)}
               type="button"
-              aria-pressed={on === v}
+              role="radio"
+              aria-checked={on === v}
               data-testid={v ? 'cloud-sync-on' : 'cloud-sync-off'}
               onClick={() => toggle(v)}
               className={`min-h-10 pointer-coarse:min-h-12 min-w-[52px] rounded-lg border px-3 text-[13px] font-medium transition-colors ${

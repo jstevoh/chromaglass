@@ -1676,7 +1676,7 @@ try {
         return {
           at: at?.textContent?.trim() ?? null,
           // One tile lit: what is listening, said by the control that chooses it (PLAN 35c-7).
-          source: pane.querySelectorAll('[data-testid^="sound-source-"][aria-pressed="true"]').length === 1,
+          source: pane.querySelectorAll('[data-testid^="sound-source-"][aria-checked="true"]').length === 1,
           choose: !!pane.querySelector('[data-testid="sound-source-microphone"]'),
         };
       });

@@ -608,12 +608,13 @@ export function PhoneStage(p: PhoneStageProps) {
       )}
       {zoomed && (
         <div className="pointer-events-auto mx-auto mt-2 flex flex-col items-center gap-2" data-testid="phone-camera">
-          <div className="flex rounded-full border border-border-strong bg-black/55 p-0.5 backdrop-blur-xl">
+          <div className="flex rounded-full border border-border-strong bg-black/55 p-0.5 backdrop-blur-xl" role="radiogroup" aria-label="Camera">
             {(['hold', 'follow', 'auto'] as const).map(c => (
               <button
                 key={c}
                 onClick={() => p.onCamera(c)}
-                aria-pressed={p.camera === c}
+                role="radio"
+                aria-checked={p.camera === c}
                 data-testid={`phone-camera-${c}`}
                 className={`flex h-10 min-w-[64px] items-center justify-center gap-1.5 rounded-full px-3 text-[13px] capitalize ${p.camera === c ? LIT : 'text-text-2'}`}
               >
@@ -745,6 +746,7 @@ export function PhoneStage(p: PhoneStageProps) {
         data-testid="phone-dock"
       >
         <div className="grid min-w-0 flex-1 grid-cols-6 gap-1 landscape:grid-cols-11" data-testid="phone-tools">
+          <div className="contents" role="radiogroup" aria-label="Tools">
           {TOOLS.map(({ id, label }) => {
             const on = p.tool === id;
             return (
@@ -757,7 +759,8 @@ export function PhoneStage(p: PhoneStageProps) {
                   p.onTool(id);
                   setAmountOpen(false);
                 }}
-                aria-pressed={on}
+                role="radio"
+                aria-checked={on}
                 aria-label={on ? `${label}, in hand. Tap again for its amount` : label}
                 data-testid={`phone-tool-${id}`}
                 className={`relative flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${
@@ -772,6 +775,7 @@ export function PhoneStage(p: PhoneStageProps) {
               </button>
             );
           })}
+          </div>
           <button
             onClick={() => open('dye')}
             aria-pressed={sheet === 'dye'}
@@ -819,14 +823,15 @@ export function PhoneStage(p: PhoneStageProps) {
           ] as const).map(([label, group]) => group.length === 0 ? null : (
             <div key={label}>
               <SectionLabel>{label}</SectionLabel>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={label}>
                 {group.map(l => {
                   const on = l.id === p.selectedLiquidId;
                   return (
                     <button
                       key={l.id}
                       onClick={() => { p.onLiquid(l.id); p.onTool('dropper'); }}
-                      aria-pressed={on}
+                      role="radio"
+                      aria-checked={on}
                       data-testid={`phone-liquid-${l.id}`}
                       className={`flex h-12 items-center gap-2.5 rounded-lg border px-3 text-left text-[14px] ${on ? LIT : 'border-border bg-elevated text-text-2'}`}
                     >
@@ -877,7 +882,8 @@ export function PhoneStage(p: PhoneStageProps) {
           {liquid?.own && (
             <button
               onClick={() => p.onDyeColor(liquid.own!)}
-              aria-pressed={isNatural(liquid)}
+              role="radio"
+              aria-checked={isNatural(liquid)}
               data-testid="phone-dye-natural"
               className={`mb-2 flex h-12 w-full items-center gap-2.5 rounded-lg border px-3 text-left text-[14px] ${isNatural(liquid) ? 'border-white text-text' : 'border-border bg-elevated text-text-2'}`}
             >
@@ -888,7 +894,7 @@ export function PhoneStage(p: PhoneStageProps) {
               Natural · {isClearLiquid(liquid) ? 'clear, no dye' : 'its own colour, no dye'}
             </button>
           )}
-          <div className="grid grid-cols-6 gap-2">
+          <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Dye colour">
             {p.dyeColors.map(hex => {
               const on = !isNatural(liquid) && liquid?.color.toLowerCase() === hex.toLowerCase();
               return (
@@ -896,7 +902,8 @@ export function PhoneStage(p: PhoneStageProps) {
                   key={hex}
                   onClick={() => p.onDyeColor(hex)}
                   aria-label={`Colour ${hex}`}
-                  aria-pressed={on}
+                  role="radio"
+                  aria-checked={on}
                   className={`aspect-square min-h-[44px] rounded-full border-2 ${on ? 'border-white' : 'border-white/15'}`}
                   style={{ backgroundColor: hex }}
                 />
@@ -905,10 +912,11 @@ export function PhoneStage(p: PhoneStageProps) {
           </div>
 
           <SectionLabel>Palette</SectionLabel>
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto cg-scroll px-4 pb-1">
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto cg-scroll px-4 pb-1" role="radiogroup" aria-label="Palette">
             <button
               onClick={() => p.onPalette(null)}
-              aria-pressed={p.paletteLock == null}
+              role="radio"
+              aria-checked={p.paletteLock == null}
               className={`h-12 shrink-0 rounded-lg border px-4 text-[13px] ${p.paletteLock == null ? LIT : 'border-border bg-elevated text-text-2'}`}
             >
               Auto
@@ -917,7 +925,8 @@ export function PhoneStage(p: PhoneStageProps) {
               <button
                 key={pal.name}
                 onClick={() => p.onPalette(i)}
-                aria-pressed={p.paletteLock === i}
+                role="radio"
+                aria-checked={p.paletteLock === i}
                 className={`flex h-12 shrink-0 items-center gap-2 rounded-lg border px-3 text-[13px] ${p.paletteLock === i ? LIT : 'border-border bg-elevated text-text-2'}`}
               >
                 <span className="flex">
@@ -1056,7 +1065,7 @@ export function PhoneStage(p: PhoneStageProps) {
                 44 px a finger needs, five to a row on a 390 px phone where the
                 rows of name and description were one look to 56 px.
               */}
-              <div className="flex flex-wrap gap-3 px-1 py-1">
+              <div className="flex flex-wrap gap-3 px-1 py-1" role="radiogroup" aria-label={g}>
                 {p.looks.filter(l => l.group === g).map(l => {
                   const on = l.id === p.activeLookId;
                   const locked = isPackLocked(findPreset(l.id)?.pack);
@@ -1068,7 +1077,7 @@ export function PhoneStage(p: PhoneStageProps) {
                       swatch={l.swatch}
                       size={56}
                       state={on ? 'live' : 'idle'}
-                      pressed={on}
+                      checked={on}
                       title={l.description ? `${l.name}: ${l.description}` : l.name}
                       onClick={() => {
                         // The switch is for one look: it goes back to Whole plate
@@ -1116,12 +1125,13 @@ export function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
           {shelfOpen && (
-            <div className="mt-2 flex flex-col gap-1" data-testid="phone-shelf">
+            <div className="mt-2 flex flex-col gap-1" role="radiogroup" aria-label="The shelf" data-testid="phone-shelf">
               {p.tracks.map(t => (
                 <button
                   key={t.src}
                   onClick={() => p.onTrack(t)}
-                  aria-pressed={p.nowPlaying?.src === t.src}
+                  role="radio"
+                  aria-checked={p.nowPlaying?.src === t.src}
                   className={`flex min-h-[52px] flex-col justify-center rounded-lg px-3 text-left ${p.nowPlaying?.src === t.src ? LIT : 'active:bg-active'}`}
                 >
                   <span className={`text-[14px] ${p.nowPlaying?.src === t.src ? 'text-accent-text' : 'text-text'}`}>{t.title}</span>
@@ -1398,12 +1408,16 @@ export function PhoneStage(p: PhoneStageProps) {
           */}
           <SectionLabel>{p.layers > 1 ? 'The plate your fingers work' : 'Plates'}</SectionLabel>
           <div className="grid gap-1.5" style={{ gridTemplateColumns: p.layers > 1 ? `repeat(${p.layers}, minmax(0, 1fr)) auto` : '1fr' }}>
-            {p.layers > 1 && Array.from({ length: p.layers }).map((_, i) => (
-              <button key={i} onClick={() => p.onLayer(i)} aria-pressed={p.activeLayer === i} data-testid={`phone-layer-${i}`}
-                className={`h-12 rounded-lg border text-[14px] ${p.activeLayer === i ? LIT : 'border-border bg-elevated text-text-2'}`}>
-                {i === 0 ? 'Front' : i === 1 ? 'Back' : `Layer ${i + 1}`}
-              </button>
-            ))}
+            {p.layers > 1 && (
+              <div className="contents" role="radiogroup" aria-label="The plate your fingers work">
+                {Array.from({ length: p.layers }).map((_, i) => (
+                  <button key={i} onClick={() => p.onLayer(i)} role="radio" aria-checked={p.activeLayer === i} data-testid={`phone-layer-${i}`}
+                    className={`h-12 rounded-lg border text-[14px] ${p.activeLayer === i ? LIT : 'border-border bg-elevated text-text-2'}`}>
+                    {i === 0 ? 'Front' : i === 1 ? 'Back' : `Layer ${i + 1}`}
+                  </button>
+                ))}
+              </div>
+            )}
             {p.layers > 1 ? (
               <button onClick={p.onRemoveLayer} disabled={!p.onRemoveLayer} data-testid="phone-remove-layer"
                 className="h-12 rounded-lg border border-border bg-elevated px-4 text-[14px] text-text-2 disabled:opacity-60">
@@ -1426,9 +1440,9 @@ export function PhoneStage(p: PhoneStageProps) {
                 : `Turning at ${Math.abs(p.spin.rpm).toFixed(1)} rpm${Math.round(p.spin.auto) === 2 ? ' until a tempo is heard' : ''}.`}
             </p>
           </div>
-          <div className="grid grid-cols-3 gap-1.5" data-testid="phone-spin-auto">
+          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Turn the dish by itself" data-testid="phone-spin-auto">
             {(['Off', 'Rate', 'Tempo'] as const).map((name, mode) => (
-              <button key={name} onClick={() => p.spin.onChange({ spinAuto: mode })} aria-pressed={Math.round(p.spin.auto) === mode}
+              <button key={name} onClick={() => p.spin.onChange({ spinAuto: mode })} role="radio" aria-checked={Math.round(p.spin.auto) === mode}
                 data-testid={`phone-spin-auto-${name.toLowerCase()}`}
                 className={`h-12 rounded-lg border text-[14px] ${Math.round(p.spin.auto) === mode ? LIT : 'border-border bg-elevated text-text-2'}`}>
                 {name}

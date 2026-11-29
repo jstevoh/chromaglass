@@ -48,10 +48,11 @@ export const KaleidoscopeSection = ({ c }: { c: SectionCtx }) => {
             <div className="text-[13px] font-medium text-text">Folds</div>
             {pins && <PinChips settingKey="kaleidoscope" />}
           </div>
-          <div className="grid grid-cols-5 gap-1" data-testid="kaleido-folds">
+          <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Folds" data-testid="kaleido-folds">
             {[0, 2, 4, 6, 8].map((k) => (
               <button
-                aria-pressed={Math.round(settings.kaleidoscope ?? 0) === k}
+                role="radio"
+                aria-checked={Math.round(settings.kaleidoscope ?? 0) === k}
                 key={k}
                 onClick={() => onUpdate({ kaleidoscope: k })}
                 className={`py-1.5 rounded-lg text-[13px] font-medium border transition-all ${

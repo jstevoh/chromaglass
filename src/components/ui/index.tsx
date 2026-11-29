@@ -260,7 +260,8 @@ export function Swatch({ hex, selected, onClick, midiKey, className = '', gap = 
       onClick={onClick}
       title={title}
       aria-label={title ?? hex}
-      aria-pressed={selected}
+      role="radio"
+      aria-checked={selected}
       data-testid={testId}
       data-midi-hit={hit ? 'true' : undefined}
       className={`rounded-md transition-transform active:scale-95 ${className} ${hit ? MIDI_HIT : ''}`}

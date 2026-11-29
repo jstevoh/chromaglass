@@ -196,12 +196,16 @@ export function LiveShowPanel() {
 
       <div className="flex items-center gap-1.5" data-testid="live-format">
         <span className="text-text-2">Stream</span>
-        {([1080, 720] as const).map(h => (
-          <button key={h} aria-pressed={format.height === h} className={chip(format.height === h)} disabled={streaming} onClick={() => changeFormat({ ...format, height: h })} data-testid={`live-format-${h}`}>{h}p</button>
-        ))}
-        {([30, 60] as const).map(f => (
-          <button key={f} aria-pressed={format.fps === f} className={chip(format.fps === f)} disabled={streaming} onClick={() => changeFormat({ ...format, fps: f })} data-testid={`live-format-fps-${f}`}>{f} fps</button>
-        ))}
+        <div className="contents" role="radiogroup" aria-label="Stream height">
+          {([1080, 720] as const).map(h => (
+            <button key={h} role="radio" aria-checked={format.height === h} className={chip(format.height === h)} disabled={streaming} onClick={() => changeFormat({ ...format, height: h })} data-testid={`live-format-${h}`}>{h}p</button>
+          ))}
+        </div>
+        <div className="contents" role="radiogroup" aria-label="Stream frame rate">
+          {([30, 60] as const).map(f => (
+            <button key={f} role="radio" aria-checked={format.fps === f} className={chip(format.fps === f)} disabled={streaming} onClick={() => changeFormat({ ...format, fps: f })} data-testid={`live-format-fps-${f}`}>{f} fps</button>
+          ))}
+        </div>
       </div>
       {rateLine && <p className="text-[12px] text-text-2" data-testid="live-rate" data-kbps={rates.landscape?.kbps ?? rates.portrait?.kbps ?? 0}>{rateLine}</p>}
       <button className="self-start text-[12px] text-text-2 underline-offset-2 hover:underline disabled:opacity-65" onClick={() => { void runProbe(); }} disabled={streaming} data-testid="live-probe">Check the encoder at this size</button>

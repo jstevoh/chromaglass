@@ -193,7 +193,7 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
           <div className="mb-3">
             <Toggle label="Follow songs" on={follow} onChange={onFollow} testId="songs-follow" />
           </div>
-          <div className="max-h-[220px] min-h-0 flex-1 overflow-y-auto scrollbar-hide @[640px]:max-h-none" data-testid="songs-list">
+          <div className="max-h-[220px] min-h-0 flex-1 overflow-y-auto scrollbar-hide @[640px]:max-h-none" role="radiogroup" aria-label="Songs" data-testid="songs-list">
             {shows.length === 0 && (
               <p className="text-[12px] leading-relaxed text-dim" data-testid="songs-list-empty">
                 No songs yet. Press Listen while a track plays, or enter Title and Artist below.
@@ -203,7 +203,8 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
               const live = status.showId === s.id;
               return (
                 <button
-                  aria-pressed={selectedId === s.id}
+                  role="radio"
+                  aria-checked={selectedId === s.id}
                   key={s.id}
                   onClick={() => setSelectedId(s.id)}
                   className={`mb-1.5 w-full rounded-lg border px-3 py-2 text-left transition-colors ${

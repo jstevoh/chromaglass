@@ -2322,26 +2322,23 @@ export default function App() {
           <button onClick={() => zoomMacro(-1)} className="rounded-full px-2 py-0.5 hover:bg-white/15" title="Zoom out (− or the wheel over the plate)" aria-label="Zoom out" data-testid="macro-zoom-out">−</button>
           <span className="font-mono tabular-nums" data-testid="macro-zoom-value">{(settings.macroZoom ?? 1).toFixed(1)}×</span>
           <button onClick={() => zoomMacro(1)} className="rounded-full px-2 py-0.5 hover:bg-white/15" title="Zoom in (+ or the wheel over the plate)" aria-label="Zoom in" data-testid="macro-zoom-in">+</button>
-          {/* Who moves the camera. Alt-drag on the plate pans it; Alt-click fixes it on a spot.
-              Follow and Auto read differently at a glance (QA-11): the owner found them the
-              same thing, because between Auto's cuts both ride one bead and the difference
-              lived only in the hover titles. Follow wears a crosshair, for the one subject it
-              is locked on and never leaves; Auto names its cut, every Shot Length seconds
-              (`macroHold`, the same `max(0.5, … ?? 5)` LiquidVisualizer gives MacroCamera). */}
+          {/* Who moves the camera. Alt-drag pans; Alt-click fixes on a spot. Follow wears a crosshair; Auto names its cut (`macroHold`). */}
           <span className="mx-1 h-3 w-px bg-white/20" />
+          <div className="contents" role="radiogroup" aria-label="Camera">
           {([
             ['hold', 'Hold', 'Hold still where it is aimed. Alt-drag on the plate to pan, Alt-click to fix on a spot; Random Evolve wanders it slowly.'],
             ['follow', 'Follow', 'Locked on: rides the liquid where it is aimed and never cuts away. Alt-click on something to follow it.'],
             ['auto', 'Auto', `Picks its own subjects: rides one for Shot Length (${shotLabel(settings.macroHold)}), then cuts to another.`],
           ] as const).map(([mode, label, title]) => (
             <button key={mode} onClick={() => updateSettings({ macroCamera: mode })} title={title}
-              aria-pressed={(settings.macroCamera ?? 'hold') === mode} data-testid={`macro-camera-${mode}`}
+              role="radio" aria-checked={(settings.macroCamera ?? 'hold') === mode} data-testid={`macro-camera-${mode}`}
               className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${(settings.macroCamera ?? 'hold') === mode ? LIT : 'hover:bg-white/15 text-white/60'}`}>
               {mode === 'follow' && <Crosshair size={11} aria-hidden />}
               {label}
               {mode === 'auto' && <span className="font-normal normal-case tracking-normal opacity-70">cuts {shotLabel(settings.macroHold)}</span>}
             </button>
           ))}
+          </div>
         </div>
       )}
       {blackout && overlaysVisible && (

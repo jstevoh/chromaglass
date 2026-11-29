@@ -68,12 +68,13 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
 
   return (
     <div className="flex flex-col gap-1.5" data-testid={testId}>
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Pad layout">
         {LAYOUTS.map(l => (
           <button
             key={l}
             onClick={() => { liftAll(); setLayout(l); setPicked(null); }}
-            aria-pressed={layout === l}
+            role="radio"
+            aria-checked={layout === l}
             className={`min-h-[44px] rounded-lg border px-1 text-[12px] ${layout === l ? LIT : 'border-white/10 text-text-2'}`}
             data-testid={`${testId}-layout-${l}`}
           >
@@ -100,7 +101,7 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-8 gap-1">
+      <div className="grid grid-cols-8 gap-1" role="radiogroup" aria-label="Track select">
         {pickers.map((b, i) => (
           <button
             key={`${layout}-pick-${i}`}
@@ -108,7 +109,8 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
               const t = b.target;
               if (t.kind === 'hand' || t.kind === 'dye') { padDoor()?.pick(t); setPicked(i); }
             }}
-            aria-pressed={picked === i}
+            role="radio"
+            aria-checked={picked === i}
             aria-label={caption(b.target, layout)}
             className={`min-h-[44px] overflow-hidden rounded-md border text-[12px] leading-tight ${picked === i ? 'border-white text-white' : 'border-white/10 text-text-2'}`}
             style={b.target.kind === 'dye' ? { boxShadow: `inset 0 -6px 0 ${swatch(b.target)}` } : undefined}
