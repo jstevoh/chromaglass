@@ -46,6 +46,13 @@ landed on a red main.
   was to be added to ruleset 24848041's required checks, so that the status refused a
   merge by itself. The owner chose to keep it a status the ship skill and
   docs/handoff.md's merge step read, and not a rule on main. Nothing to build.
+  **Wording fixed 2026-11-29:** the ship skill and docs/handoff.md still told a session
+  that a red hold stopped every merge but the fix, so threads that followed the skill
+  stalled on green PRs, against the owner's standing yes to merging past the hold
+  (2026-11-22) and 19ak-21's ship-fast deploy. Both now call the status advisory: a PR
+  green on its own checks merges, the report names the check that holds main, and
+  `fixes-main` still marks the fix. docs/ci.md and the header of `scripts/mainhold.mjs`
+  say the same.
 - **19am-3. Open: the same check line, not the same shard.** A shard holds dozens of
   lines, so two different flakes in `fifth` on two deploys hold main as if one check
   were red. The failing lines are in each red job's log (`FAIL` lines from checks.mjs);
