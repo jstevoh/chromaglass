@@ -2289,6 +2289,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const now = showNow();
         const lead = fluidsRef.current[0];
         if (lead) { lead.extraMagnets = []; lead.magnetRadius = MAGNET_RADIUS; }
+        const mp = mousePosRef.current;
+        if (isMouseDownRef.current && activeToolRef.current === 'magnet' && mp.x > 0 && mp.x < GRID_SIZE - 1 && mp.y > 0 && mp.y < GRID_SIZE - 1) {
+          magnetHandRef.current = { x: mp.x / GRID_SIZE, y: mp.y / GRID_SIZE, at: now };
+        }
         const hand = magnetHandRef.current;
         const held = hand !== null && now - hand.at < 250;
         const lookX = look.magnetX ?? 0.5, lookY = look.magnetY ?? 0.5;
@@ -2331,31 +2335,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           so that let go it is set down under the glass where the hand left
           it (placed, below) rather than taken away with the hand.
 
-          Read from the settings as the app holds them, not the folded look:
-          the app answers from its own Magnet Strength, and a sound-learn
-          patch riding the folded one must not decide whether the look has
-          a magnet. And asked again a few times a second for as long as the
-          hand holds it, rather than once a hold: a look fade that lands
-          during the hold sets the strength back to the target look's, and
-          a hold told only once would then set down a magnet with none. The
-          app ignores a call when the look already has its magnet.
+          Read from the app's own settings, not the folded look, so a patch
+          cannot decide whether the look has a magnet; asked every 250 ms
+          during a hold so a mid-hold look fade keeps its magnet when let go.
         */
         /*
-          And no ferrofluid of its own. From 9x the first touch on a plate
-          with none laid a pool under the hand, as big as Magnet Size, so a
-          magnet over a bare plate did something; the owner, 2026-10-04: "Why
-          does the magnet add ferrofluid? It should only work on ferrofluid
-          that is already there." A magnet is a field. It moves the
-          ferrofluid that was poured, and over a dish with none it moves
-          nothing, which is what a real one does. The ferrofluid comes from
-          the bottle (the Ferrofluid liquid with a laying tool) or the look.
-
-          What the hold still tells the app is whether there is any in the
-          solver to draw (phaseIsLive: something laid it and nothing has
-          cleared it since), so Ferrofluid is turned up only over ferrofluid
-          that is there. Turned up over none, the frame loop's "turned up on
-          a bare plate" pour would lay the look's ring, which is the magnet
-          adding ferrofluid again by the back door.
+          And no ferrofluid of its own (9x): a magnet is a field that moves
+          ferrofluid already poured from the bottle or the look, and over an
+          empty dish moves nothing. The hold tells the app whether any is live
+          in the solver (phaseIsLive), so Ferrofluid is turned up only over
+          ferrofluid that is there and never triggers the bare-plate ring pour.
         */
         const ferroThere = !!(lead?.gpu as { phaseIsLive?: boolean } | undefined)?.phaseIsLive;
         const told = settingsRef.current;
@@ -2412,7 +2401,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           const extras: { x: number; y: number }[] = [];
           if (held) {
             for (const h of extraHandsRef.current.values()) {
-              if (extras.length < 3 && h.magnetAt !== undefined && now - h.magnetAt < 250) {
+              const on = activeToolRef.current === 'magnet' && h.x > 0 && h.x < GRID_SIZE - 1 && h.y > 0 && h.y < GRID_SIZE - 1;
+              if (extras.length < 3 && (on || (h.magnetAt !== undefined && now - h.magnetAt < 250))) {
                 extras.push({ x: Math.max(0.05, Math.min(0.95, h.x / GRID_SIZE)), y: Math.max(0.05, Math.min(0.95, h.y / GRID_SIZE)) });
               }
             }

@@ -485,8 +485,13 @@ ${SPIKES_WGSL}
   liquid only by flow.
 */
 fn spikesClose(m: vec4f) -> f32 {
-  var a = spikeAmp(m.xy, m);
-  for (var k = 0; k < 3; k++) { a = max(a, spikeAmp(S.mags[k].xy, S.mags[k])); }
-  return a;
+  var bz = abs(magnetsVec(m.xy, m, S.mags).z);
+  for (var k = 0; k < 3; k++) {
+    if (S.mags[k].w > 0.0) {
+      bz = max(bz, abs(magnetsVec(S.mags[k].xy, m, S.mags).z));
+      bz = max(bz, abs(magnetsVec(0.5 * (m.xy + S.mags[k].xy), m, S.mags).z));
+    }
+  }
+  return smoothstep(SPIKE_ONSET, SPIKE_FULL, bz);
 }
 `;

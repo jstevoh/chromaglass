@@ -75,7 +75,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = cc(p, n);
   let lap = cc(p + vec2i(1, 0), n) + cc(p - vec2i(1, 0), n) + cc(p + vec2i(0, 1), n) + cc(p - vec2i(0, 1), n) - 4.0 * c;
   let uv = uvOf(id);
-  let e = magnetsEnergy(uv, A.a);
+  let e = magnetFieldEnergy(abs(magnetsVec(uv, A.a, S.mags).z));
   let sat = e / (e + 800.0);
   let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * spikesClose(A.a))) * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
   let w = textureLoad(psi, p, 0).r;
