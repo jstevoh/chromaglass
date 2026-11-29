@@ -28,11 +28,40 @@ built (13.4-ipad, 13.7-ipad).
 
 | # | Step | Why (evidence) | Size | Needs |
 |---|---|---|---|---|
-| 1 | **54p-1. Lemon Squeezy to Stripe's Managed Payments** (decided 2026-11-29: Managed Payments, which stays merchant of record as the store is today, and launch, 37f, goes straight onto it). The provider's migration tools are dated 2026-12-02; the build starts the day they arrive, and before it the migration guide is read and the events and signatures mapped. Then: a `Stripe-Signature` verifier; the completed-checkout and refund events mapped; both stores run for a month; keys sold before stay valid offline; a security review. | Lemon Squeezy stops processing on 2027-03-31 and no plan item named Stripe (verified). Checkout links and the licence Worker are built around Lemon Squeezy's signatures and events (code). | L. The estimate red team's count is 6 to 10 PRs and 3 to 4 weeks with Stripe's own onboarding (23.17, licences, took 9 PRs over 24 days); the scale says 4 to 9 weeks; then a month with both stores open. **Mid-December is the latest start that ends before 2027-03-31.** | the owner's sign-in to Stripe when the tools arrive; a security review |
+| 1 | **54p-1. Lemon Squeezy to Stripe's Managed Payments** (decided 2026-11-29: Managed Payments, which stays merchant of record as the store is today, and launch, 37f, goes straight onto it). The provider's migration tools are dated 2026-12-02; the build starts the day they arrive. **Prepared 2026-11-29:** the events and signatures mapped and the build cut into 8 PRs, 54p-1a to 54p-1h below. Then: a `Stripe-Signature` verifier; the completed-checkout and refund events mapped; both stores run for a month; keys sold before stay valid offline; a security review. | Lemon Squeezy stops processing on 2027-03-31 and no plan item named Stripe (verified). Checkout links and the licence Worker are built around Lemon Squeezy's signatures and events (code). | L. The estimate red team's count is 6 to 10 PRs and 3 to 4 weeks with Stripe's own onboarding (23.17, licences, took 9 PRs over 24 days); the scale says 4 to 9 weeks; then a month with both stores open. **Mid-December is the latest start that ends before 2027-03-31.** | the owner's sign-in to Stripe when the tools arrive; a security review |
 | 2 | **54p-2. A bar for calling a build gig-ready:** crash-free show sessions at 99.5%, reported per build. Adopted 2026-11-29 (the plan's call at the owner's word; the bar is a label and can move). | Without 54r-2 there is no number at all; it is the one reliability figure a buyer would feel. The app is already sold, so the bar labels a build; it does not stop sales. | S | owner's call; 54r-2 |
 | 3 | **54p-3. NDI's attribution checklist**: the trademark line in About, the SDK's licence file beside the binaries, the EULA's terms. | Vendor terms; NDI Out is live for Pro. | S | none |
 | 4 | **54p-4. Why WebGPU failed, counted privately**, and the six TV loops played behind the "needs WebGPU" notice. | The only reach figure is an undated survey; a visitor who cannot run the plate sees a refusal. | S each | owner's word on the count |
 | 5 | **Features named by what they do.** "The show hears the bar", "reads your DJ cues", "a look from a picture". The public site never says AI. | The owner's standing rule for chromaglass.art. | none | none |
+| 6 | **54p-6. The Lemon Squeezy webhook carries no timestamp**, so a captured signed `order_created` could be sent again later. The `refunded:<order>` marker and the revoked-key check limit what a replay can file; Stripe's 5-minute window (54p-1b) closes it for new orders. Fix for the old door: remember each delivered order id and refuse a second filing that differs. | `verifyWebhookHmac` in `server/license-worker.js` checks only the HMAC of the body (code, 2026-11-29). The `ts=` it reads for Paddle's format has no age check either. | S | a security review (payments) |
+
+### 54p-1's build (prepared 2026-11-29)
+
+The Worker is deployed by hand from the Mac, never by a merge, so 54p-1b to 54p-1d can merge before the show without changing what is live. Every one is `review-owed`. New Stripe code goes in modules beside the Worker (`server/stripe-*.js`), since `license-worker.js` is 40 KB. Keys sold before need nothing: a key is an Ed25519 token our Worker signs and the app checks offline, and no part of it names the store. The signing key is not rotated during the move, and Lemon Squeezy's `/webhook` stays open until it stops on 2027-03-31, for refunds of its orders and for Mac builds that still carry its links.
+
+| Lemon Squeezy today | Stripe Managed Payments |
+|---|---|
+| `X-Signature`: hex HMAC-SHA256 of the body, `WEBHOOK_SECRET` | `/stripe/webhook`, `Stripe-Signature: t=,v1=`: HMAC-SHA256 of `t.body` with `STRIPE_WEBHOOK_SECRET`; 5-minute window; any `v1` (two while a secret rolls); event ids remembered 30 days (retries run 3 days, unordered) |
+| `order_created`, `status: paid`; `pending`/`failed` held | `checkout.session.completed` with `payment_status: paid`; `unpaid` held until `checkout.session.async_payment_succeeded`; `async_payment_failed` files nothing |
+| `first_order_item.product_id` against `LS_*_PRODUCT_IDS` | the session's `payment_link` against built-in ids and `STRIPE_*_LINKS` (no API key); unknown link held |
+| `user_email`; key id `key_<order>` | `customer_details.email`; key id `key_<payment_intent>`, with `stripe-order:<pi>` so a refund finds the email |
+| `checkout[email]` prefill | `prefilled_email`; `locked_prefilled_email` for Upgrade and the pack, which must match the Home key's email |
+| `meta.test_mode` filed only for `TEST_MODE_EMAILS` | `livemode: false`, the same rule and list |
+| `order_refunded`, `refunded` vs `partial_refund` | `charge.refunded`, `refunded: true` vs false; found by `payment_intent` |
+| no chargebacks | `charge.dispute.closed`, `status: lost`, as a full refund |
+
+| # | Step | Check | Merges |
+|---|---|---|---|
+| 54p-1a | `chromaglass.art/buy/<tier>` addresses for every Buy button, `pro.html` and the phone's TV link, forwarding to today's checkouts with the email kept, so a store change needs no Mac app release | `tiers`, `signin`, `presskit` match the new addresses as strictly as today's | after the show |
+| 54p-1b | The Stripe door: signature, window, rolled secrets, dedupe, test-mode rule, 64 KB cap; every event answered 200, nothing filed | new `npm run stripe-webhook` (good, bad, stale, rolled, replayed, oversize) | by 12-12 |
+| 54p-1c | Paid checkout files Home, Pro, Upgrade, Pack, the filing code shared by both stores; held orders | `license-worker` cases repeated with sandbox events, plus a Lemon Squeezy Home upgraded on Stripe | by 12-12 |
+| 54p-1d | Refunds (full, partial, before the paid event, upgrade puts the Home back, pack) and lost disputes | `license-worker` Stripe refund cases, across both stores | by 12-12 |
+| 54p-1e | The security review's fixes; a sandbox Worker with its own KV first, then the live Worker deployed with the door idle | each product bought with the sandbox card and refunded, in the PR | 12-15 |
+| 54p-1f | Terms and privacy name Stripe and Link; the sheet's Orders link goes to Link, Lemon Squeezy's kept to 03-31; phone sheet the same | `tiers`, `signin`, `npm run phone` | 12-19 |
+| 54p-1g | The switch: buy addresses to Stripe's live links, live link ids built in, one real purchase and refund | `tiers`, `signin`, `presskit`; the live round in the PR | 2027-01-12, before the launch show |
+| 54p-1h | The old door retired after Lemon Squeezy stops; the owner's direct revoke stays | `license-worker` | April 2027 |
+
+To confirm on the sandbox when the tools arrive: that a Payment Link's completed event carries `payment_link` and `payment_intent` under Managed Payments (if not, 54p-1c reads the session's line items with a restricted read-only key), and whether the tool copies the Upgrade and the Moiré Pack as their own products. The owner's part: the Stripe sign-in and the tool, the prices (the live Home checkout charges $35 against the site's $29; Upgrade $170), the tax code Downloadable Software (`txcd_10202000`), the business verification, a typed OK and the typed secret for each Worker deploy, and Lemon Squeezy's order history exported before 03-31.
 
 ## 54h. The plan itself
 
