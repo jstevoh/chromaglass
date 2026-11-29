@@ -698,6 +698,11 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     0.82), 0.5 passes by 0.02, 0.6 fails at the bar (0.86 to 0.81). Find why the control is not monotonic in the wax's weight with no
     cool glass (the tight ball's heat given to the water above it, 27f-9q's Oil Tension 4)
     before the next change to the wax's weight or tension. Never a looser bar.
+    2026-11-29 (38f-3, the owner's choice): the bar this window was read on, "within 0.05 of its
+    highest at 40 s", held only on the lab's 1/60 step, where main's lamp warmed the dye 13 times
+    what Lava Lamp's own step gave; on that step main's control fell 0.87 to 0.13. The control now
+    asks for the cool glass's gap (0.3 over the lit lamp's lowest, and never under 0.55); the
+    weight sweep above is owed again on the new bars.
   - 19ak-25c, open (Claude Code): `lampzero` dies in a cloud session ("Execution context was
     destroyed" in its first lab, three runs in a row on this branch, whose only change it reads is one look's Lamp Ground); it runs on the Linux runner and the
     Mac. Find what navigates the lab page there.
