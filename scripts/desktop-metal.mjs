@@ -5,7 +5,7 @@
  * What is under test is a road, end to end, in the app as it ships: Show →
  * Projector Through Metal ticked; the projector's page, the very page the
  * browser's projector window shows, rendered offscreen and never shown; each
- * of its frames handed to the add-on as an IOSurface; MetalFX enlarging it;
+ * of its frames handed to the add-on; MetalFX enlarging it;
  * a native window presenting it on its screen's vsync
  * (desktop/metalWall.js, native/metal/CGMetalWall.mm). The line:
  *
@@ -14,17 +14,18 @@
  *     projector opened the way a plugged-in projector opens it, there is one
  *     projector window, hidden, offscreen and not in full screen, and one wall;
  *   - the wall presents at least `MIN_FPS` frames a second for three seconds,
- *     from fewer pixels than it shows (the page was given a smaller
- *     devicePixelRatio and asked the show for fewer, by its own message),
- *     through MetalFX where the Mac has it. Where it has not, the wall's
+ *     from fewer pixels than it shows, and the very share that was asked
+ *     for (the page was given a smaller window, found it filled its screen,
+ *     and asked the show for that many by its own message), through MetalFX
+ *     where the Mac has it. Where it has not, the wall's
  *     bilinear fallback is what ran, and the line says which;
  *   - the picture on the wall is the page's, the right way up: a red mark
  *     this check lays over the page's top left corner is red in the wall's
  *     top left and nowhere in its bottom right, and the rest is lit (of 64
  *     points, one brighter than 8: a frame read after it was presented reads
  *     black, the trap lib/frameTaps.ts exists for);
- *   - textures go back to Chromium: no more than 8 held, some released, none
- *     refused by the add-on;
+ *   - every frame the page painted was taken: none refused by the add-on,
+ *     and none turned away because the wall's four surfaces were all busy;
  *   - the show still says the wall fills its screen (no title-bar chip on the
  *     laptop), and the wall's page has no click hint;
  *   - the projector window closed, the wall is gone.
@@ -156,6 +157,9 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       if (picture) for (let i = 0; i < 64 && !lit; i++) { const p = at(((i % 8) + 0.5) / 8, (Math.floor(i / 8) + 0.5) / 8); if (i !== 0 && (p[0] > 8 || p[1] > 8 || p[2] > 8)) lit = true; }
       const wants = start.supported?.metalfx ? 'metalfx' : 'bilinear';
       const enlarged = !!wall && wall.inWidth > 0 && wall.inWidth < wall.outWidth && wall.inHeight < wall.outHeight;
+      // The share asked for is the share rendered: a window clamped to its screen, or a scale the page did not get, shows here.
+      const share = start.share ?? 0;
+      const shared = !!wall && Math.abs(wall.inWidth - wall.outWidth * share) <= 2 && Math.abs(wall.inHeight - wall.outHeight * share) <= 2;
       const chip = await page.locator('[data-testid=projector-fill]').count().catch(() => -1);
       const hint = cast ? await electronApp.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.webContents.executeJavaScript("!!document.querySelector('[data-testid=cast-hint]')"), cast.id).catch(() => null) : null;
       // Closed as the show closes it, the wall goes with it.
@@ -164,16 +168,16 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       for (let i = 0; i < 30 && (gone?.walls?.length ?? 0) > 0; i++) { await sleep(100); gone = await wallState(electronApp); }
       ok = before.checked === false && ticked?.checked === true
         && !!cast && cast.offscreen && !cast.visible && !cast.full && after?.walls?.length === 1
-        && fps >= MIN_FPS && enlarged && wall.scaler === wants
+        && fps >= MIN_FPS && enlarged && shared && wall.scaler === wants
         && marked && elsewhere && lit
-        && wall.held <= 8 && wall.released > 0 && wall.refusedFrames === 0
+        && wall.paints > 0 && wall.refusedFrames === 0 && wall.poolFull === 0
         && chip === 0 && hint === false
         && gone?.walls?.length === 0;
       detail = `unticked at start ${before.checked === false}, ticked by the click ${ticked?.checked}; `
         + (cast ? `the projector window offscreen ${cast.offscreen}, shown ${cast.visible}, full screen ${cast.full}; ` : 'no projector window opened; ')
         + (wall ? `${after.walls.length} wall: ${wall.presented} presents in 3 s (${fps.toFixed(1)}/s) of ${wall.received} frames, ${wall.repeats} refreshes with no new frame, ${wall.dropped} replaced unseen; `
           + `${wall.inWidth}x${wall.inHeight} (${wall.pixels}) to ${wall.outWidth}x${wall.outHeight} by ${wall.scaler} (this Mac ${start.supported?.metalfx ? 'has' : 'has no'} MetalFX${wall.refused ? ', and refused this size' : ''}), ${wall.gpuMsMean?.toFixed(2)} ms of GPU a frame, ${wall.latencyMsMean?.toFixed(1)} ms from paint to its refresh; `
-          + `held ${wall.held}, released ${wall.released}, refused ${wall.refusedFrames}; ` : 'no wall; ')
+          + `${(share * 100).toFixed(0)}% asked each way, ${shared ? 'kept' : 'not kept'}; ${wall.paints} paints, ${wall.refusedFrames} refused, ${wall.poolFull} with no surface free; ` : 'no wall; ')
         + (picture ? `picture ${picture.width}x${picture.height}: the mark in its top left ${marked}, in no other corner ${elsewhere}, ${lit ? 'lit' : 'black'}; ` : 'no picture from the wall; ')
         + `title-bar chip on the laptop ${chip > 0}, click hint on the wall ${hint}; after the projector closed ${gone?.walls?.length ?? '?'} wall(s)`;
     }

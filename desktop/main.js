@@ -471,9 +471,9 @@ function projectorWindowOptions(features) {
   /*
     Through Metal (PLAN 13.8a, desktop/metalWall.js): the same window and the
     same page, but never shown. It renders offscreen at a share of the screen's
-    pixels into a texture the native wall on that screen upscales and presents.
-    `begin` answers null whenever that is switched off or cannot be had, and
-    the window is the browser's own, as above.
+    pixels, and the native wall on that screen enlarges and presents each
+    frame. `begin` answers null whenever that is switched off or cannot be
+    had, and the window is the browser's own, as above.
   */
   const metal = metalWall?.begin(display) ?? null;
   if (!metal) return options;

@@ -15,14 +15,28 @@
  * the show opens with `window.open` (`useCastSession`), a page that mirrors
  * the show's canvas and tells the show how many pixels its screen has
  * (`CastDisplay`: `innerWidth × devicePixelRatio`). With the Metal wall on,
- * main.js gives that same window two different options: it renders offscreen
- * into a shared texture, and its device scale factor is the screen's times
- * `share`. The page lays out exactly as before, sees a smaller
- * `devicePixelRatio`, and so asks the show for fewer pixels by the very
- * message it always sent. Nothing in src/ knows. Each `paint` then hands this
- * file an IOSurface, the add-on wraps it in a Metal texture with no copy, and
- * a native window on the projector's screen presents it, scaled, on that
- * screen's vsync. The window Electron made is never shown.
+ * main.js gives that same window different options: it is never shown, it
+ * renders offscreen, and it is `share` of the screen's pixels across and down.
+ * An offscreen page's `screen` is its own view and its `devicePixelRatio` is
+ * 1, so the page finds itself filling a smaller screen and asks the show for
+ * fewer pixels by the very message it always sent. Nothing in src/ knows. Each
+ * `paint` then hands this file the frame, the add-on copies it into a surface
+ * Metal can read, and a native window on the projector's screen presents it,
+ * scaled, on that screen's vsync.
+ *
+ * Why the frame comes as bytes and not as a texture. Electron can hand an
+ * offscreen window's frames over as shared textures with no copy, and that is
+ * what this was first written for. It cannot be had for this window. A window
+ * a page opens gets its offscreen view from its *opener's* settings
+ * (`MaybeOverrideCreateParamsForNewWindow`), so `useSharedTexture` and
+ * `deviceScaleFactor` asked for the child are dropped: its paints carry a
+ * bitmap at scale 1 and never a texture. On GitHub's Mac the first cut
+ * presented 0 frames of 0 for that reason. And the projector's page has to be
+ * that window, because it draws from its opener's canvas, in the opener's
+ * process. So today the frame is read back by Chromium and copied once more
+ * into the wall's surface; `npm run metalbench` prints what that costs beside
+ * what the smaller frame saves. The library keeps the no-copy door
+ * (`pushSurface:`) for a host that has a surface to give.
  *
  * What the page's window still does, hidden: it is still the projector window
  * to everything that counts windows (the updater's "the show is on the
@@ -40,10 +54,6 @@
  * main.js carries on without it. Switching it takes effect the next time the
  * projector window opens, because a window cannot change how it renders once
  * it exists.
- *
- * Releasing textures. Chromium reuses a surface as soon as `texture.release()`
- * is called, and the GPU reads it a moment after `present` returns. So each
- * texture is held until the add-on's `busy()` no longer lists its frame.
  */
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -63,9 +73,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 */
 export const METAL_SHARE = 2 / 3;
 const MIN_SHARE = 0.5;
-
-/** More textures than this held at once means the add-on stopped answering: let them go rather than starve Chromium's pool. */
-const MAX_HELD = 8;
 
 function loadAddon() {
   if (process.platform !== 'darwin') return null;
@@ -101,7 +108,7 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
   /** `reset` starts the add-on's counts again after this read, so a check or a bench reads one stretch of time. */
   const refresh = (reset = false) => {
     report.wanted = wanted;
-    report.walls = [...live.values()].map((w) => ({ id: w.id, display: w.displayId, held: w.held.size, released: w.released, paints: w.paints, refusedFrames: w.refused, pixels: w.pixels, ...(addon.state(w.id, reset === true) ?? {}) }));
+    report.walls = [...live.values()].map((w) => ({ id: w.id, display: w.displayId, paints: w.paints, refusedFrames: w.refused, pixels: w.pixels, ...(addon.state(w.id, reset === true) ?? {}) }));
     return report;
   };
   // For scripts/desktop-metal.mjs, as the other outputs leave their state on globalThis for theirs.
@@ -110,8 +117,6 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
   globalThis.__chromaglassMetalWallMode = (mode) => { const wall = [...live.values()][0]; return wall ? addon.mode(wall.id, mode) : false; };
 
   function close(wall) {
-    for (const t of wall.held.values()) { try { t.release(); } catch { /* gone with its window */ } }
-    wall.held.clear();
     try { addon.close(wall.id); } catch { /* already closed */ }
   }
 
@@ -137,14 +142,22 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
       const windowed = windowedAsked();
       const id = addon.open({ displayId: display.id, mode: process.env.CHROMAGLASS_METAL_MODE === 'bilinear' ? 'bilinear' : 'metalfx', ...(windowed ? { windowed: { x: 40, y: 60, ...windowed } } : {}) });
       if (!id) return null;
-      const wall = { id, displayId: display.id, held: new Map(), released: 0, paints: 0, refused: 0, pixels: null, hz: Math.min(240, Math.max(1, Math.round(display.displayFrequency || 60))) };
+      const wall = { id, displayId: display.id, paints: 0, refused: 0, pixels: null, hz: Math.min(240, Math.max(1, Math.round(display.displayFrequency || 60))) };
       begun.push(wall);
       // A window.open that never made its window would leave a black wall up for good.
       setTimeout(() => { const i = begun.indexOf(wall); if (i >= 0) { begun.splice(i, 1); close(wall); } }, 10_000).unref?.();
-      const size = windowed ?? { width: display.bounds.width, height: display.bounds.height };
+      /*
+        The source window's size is the wall's pixels times the share, in the
+        offscreen view's own units, which are pixels (its scale is 1 whatever
+        is asked, see the head). On a laptop's own screen that is wider than
+        the screen in points, hence `enableLargerThanScreen`; a frame would
+        take its title bar out of the picture, hence none.
+      */
+      const points = windowed ?? { width: display.bounds.width, height: display.bounds.height };
+      const size = { width: Math.max(2, Math.round(points.width * display.scaleFactor * share)), height: Math.max(2, Math.round(points.height * display.scaleFactor * share)) };
       return {
-        window: { ...size, show: false, useContentSize: true },
-        offscreen: { useSharedTexture: true, deviceScaleFactor: display.scaleFactor * share },
+        window: { ...size, show: false, frame: false, useContentSize: true, enableLargerThanScreen: true },
+        offscreen: true,
       };
     },
     /** Called with the window `begin`'s options made: its paints become the wall's frames. */
@@ -155,26 +168,14 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
       if (!contents.isOffscreen()) { close(wall); return false; }
       live.set(contents.id, wall);
       contents.setFrameRate(wall.hz);
-      contents.on('paint', (event) => {
-        const texture = event.texture;
-        if (!texture) return;
+      contents.on('paint', (_event, _dirty, image) => {
+        const { width, height } = image.getSize();
+        if (!width || !height) return;
         wall.paints++;
-        const info = texture.textureInfo;
-        const seq = addon.present(wall.id, info.handle?.ioSurface, info.visibleRect?.width ?? 0, info.visibleRect?.height ?? 0);
-        if (seq) {
-          wall.held.set(seq, texture);
-          wall.pixels = `${info.codedSize?.width}x${info.codedSize?.height} ${info.pixelFormat}`;
-        } else {
-          wall.refused++;
-          texture.release();
-        }
-        const busy = new Set(addon.busy(wall.id));
-        for (const [n, t] of wall.held) {
-          if (busy.has(n) && wall.held.size <= MAX_HELD) continue;
-          t.release();
-          wall.held.delete(n);
-          wall.released++;
-        }
+        // One copy here (`toBitmap`), one in the add-on into the wall's surface: see the head for why not none.
+        const seq = addon.present(wall.id, image.toBitmap(), width, height);
+        if (seq) wall.pixels = `${width}x${height}`;
+        else wall.refused++;
       });
       child.on('closed', () => { live.delete(contents.id); close(wall); refresh(); });
       refresh();
