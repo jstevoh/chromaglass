@@ -127,6 +127,7 @@ export const LOUCHE: Preset = {
     damping: 0.99,
     heatDecay: 0.995,
     automateRate: 0.24,
+    kickBloom: 0.3,
     platePressure: 0.2,
     glassSmear: 0,
     rainDrip: 0,
