@@ -34,120 +34,26 @@ Mac app, and not named on any page a visitor or customer reads.
   with it. The relay's address: `~/.chromaglass/tunnel/relay` or `CHROMAGLASS_RELAY`,
   https only (http on 127.0.0.1 for the check). Uses the repo's `ws`, for the header.
 
-- `youtube-mcp.js`: the channel, with no show running. The YouTube Data API v3 signed in
-  as a desktop app (`login` once: loopback, PKCE, the refresh key at 600 in
-  its folder: `~/.config/sendreel/youtube/` or `%APPDATA%\sendreel\youtube\`, the owner's existing
-  `~/.chromaglass/youtube/` while it exists, or `SENDREEL_DIR` / `CHROMAGLASS_YOUTUBE_DIR`;
-  beside the Google client file the user saves there). `settings.json` in that folder:
-  `timeZone` (release times; the computer's own by default), `categoryId` (new
-  uploads; 22 by default, 10 in the owner's old folder) and `credits` (44i-2b: a line, or a
-  list of lines, put at the foot of every new upload's description and each other
-  language's; `{music}` in it is filled from the upload's `music`, and an upload under such a
-  line with no music is refused); an unknown key stops the server at start. Tools: `channel`, `list_videos`, `upload_video` (resumable
-  8 MiB chunks; 44i-2b's words: `chapters` (lines like `0:00 Intro` or `{ at, title }`,
-  refused unless YouTube would make chapters of them: from 0:00, three or more, ten
-  seconds each), `music` and `credits` (the settings line, a line of its own, or `false`),
-  `captions` (`.srt`/`.vtt` files sent once the video is up, each looked at before the job is
-  made), `localizations` (`{"es": {title, description}}`, needs `language`), `short` (44i-2c:
-  refused unless the file itself reads 3:00 or less and square or vertical, `#Shorts` added
-  to the description once; a short tall film not marked says YouTube will make it a Short
-  anyway; an upload's chapters are now held to the film's length too); resumes a dropped connection, an expired key, and a closed app from
-  `uploads.json`; emits MCP `notifications/progress` when `progressToken` is sent;
-  queues the job with `notBefore` on `uploadLimitExceeded` or `quotaExceeded` instead of
-  failing), `queue_upload` (saves a job in state `queued` with optional `key` and
-  `replaces` without uploading yet), `queue_folder` (44i-2c: every film directly in a folder,
-  in name order, each card winning over the shared fields; one refused film queues nothing
-  unless `skip_refused`; `dry_run`; `title_from_name`; films already queued or up left
-  alone; at most 100), `replace_video` (reads an old video's snippet,
-  status and playlists via manifest playlist memory or paged `playlists`/`playlistItems`
-  search, then queues a private replacement upload via `queue_upload` carrying the old
-  metadata, playlists/positions, `replaces` and manifest `key`; never deletes or edits
-  the old video), `upload_status` (lists queued jobs with `not_before` in the settings time zone),
-  `update_video` (only the fields named change; new `chapters` replace the old list, checked
-  against the video's length; `localizations` keeps languages it does not name, `null`
-  takes one off), `add_captions` (an `.srt` or `.vtt` to a video already up, 400 units),
-  `list_captions`, `release_plan` (schedules live private
-  videos via `publishAt` — 50 quota units each — and queued jobs at a clock time in the settings time zone,
-  with `dry_run` and DST-safe slot spacing; only run when the owner asked for that
-  release), `set_thumbnail`, `list_playlists`, `create_playlist`, `add_to_playlist`,
-  `analytics` (44i-2d, after `login --add analytics`, which asks for the read-only
-  `yt-analytics.readonly` scope on top of the saved sign-in's, a later `login` keeping it: for
-  one video, by `video_id` or manifest `key`, its totals, retention at each tenth of the film as
-  clock times with the steepest drop, traffic sources and search terms; with none, the channel's
-  totals, its videos by watch time named by manifest key, and its traffic sources; dates in
-  Pacific time, YouTube's, the last 28 days unless `days` or `start`/`end`; the Analytics API's own
-  quota, 1 Data API unit for a named video), `manifest` (reads `~/.chromaglass/youtube/manifest.json` and optionally syncs all
-  upload pages including `views` and `likes` from `videos.list` `statistics`, keeping
-  local fields), `mark_video` (sets local manifest fields on one video or a list of
-  `video_ids`). No delete. Command-line modes: `login` (`--add analytics` for the analytics scope), `whoami`, `logout`, `drain`
-  (uploads queued jobs whose `notBefore` has passed, one at a time, using
-  `busyElsewhere` so two drains never push the same job, and shows a notification
-  (osascript, notify-send or a PowerShell balloon) after each finished or failed job unless
-  `NO_SCHEDULER`, `NO_LAUNCHCTL` or `NO_NOTIFY` is `1`),
-  `install-agent` / `uninstall-agent` (the hourly `drain` in the system's own scheduler:
-  a LaunchAgent, a systemd user timer, or a Task Scheduler task; with `NO_SCHEDULER=1`
-  the files are written and the commands printed, not run), `setup` (walks the Google
-  setup in order and prints the fix for the first step not done; exit 1 until all are), `manifest [--sync] [--md <file>]` (prints or writes the manifest as Markdown).
-
-  ### Upload sidecar card (`<file without extension>.youtube.json`)
-
-  `upload_video`, `queue_upload` and `replace_video` check for a JSON sidecar strictly
-  beside the video file (`<file without extension>.youtube.json`, never elsewhere). Any
-  field omitted by the tool call is read from the card; the call wins. Unknown fields are
-  refused, naming them. Allowed fields:
-
-  ```json
-  {
-    "title": "Slow Dawn",
-    "description": "Recorded 2026-11-20. Music by Scott Buckley (CC BY 4.0).",
-    "tags": ["liquid light", "ambient"],
-    "playlist": "PL1234567890",
-    "thumbnail": "slow-dawn.jpg",
-    "key": "slow-dawn",
-    "replaces": "oldVideoId123",
-    "publish_at": "2026-12-01T18:00:00Z",
-    "privacy": "private",
-    "language": "en",
-    "music": "Unraveling",
-    "chapters": ["0:00 The dish fills", "1:30 Oil", "3:10 Beads"],
-    "captions": ["slow-dawn.en.srt", { "file": "slow-dawn.es.vtt", "language": "es" }],
-    "localizations": { "es": { "title": "Amanecer lento" } }
-  }
-  ```
-
-  A caption file or thumbnail named in the card is found beside the card.
+- `youtube-mcp.js`: the owner's YouTube channel, with no show running: one line that runs
+  the published `sendreel` package (MIT, `jstevoh/sendreel`, pinned exactly in package.json,
+  PLAN 44i-2i). Until 2026-11-29 the whole server and its `youtube/` modules lived here; they
+  were released as sendreel and that repository is now the source of truth, so every change
+  to the uploader (its tools, the sign-in, the queue and hourly drain, captions, chapters,
+  credits, Shorts, folders, analytics, comments, Vimeo) lands there, is tested there, and
+  reaches this repository as a new pin. Its README is the reference for the tools, commands
+  and upload cards. The file stays because the owner's Mac names this path: the assistant's
+  server entry, the drain's LaunchAgent (`art.chromaglass.youtube-drain`, which runs it with
+  `drain`), and the setup notes (`node mcp/youtube-mcp.js login`, `whoami`, `vimeo-login`).
+  The command is `process.argv[2]` either way, and the folder of keys, queue and settings is
+  found as before (`~/.chromaglass/youtube/` while it exists, else `~/.config/sendreel/youtube/`,
+  or `SENDREEL_DIR` / `CHROMAGLASS_YOUTUBE_DIR`). The package names its own drain job
+  `org.omnibrains.sendreel-drain`: do not run `install-agent` again while the old agent is
+  loaded, or the Mac has two (44i-2i-1).
 
 ## Contracts
 
-- `youtube/`: the YouTube server's own modules (44i-2a). `zone.js` (clock times in a
-  named zone; the quota reset stays Pacific, YouTube's), `platform.js` (`schedulePlan`,
-  `notifyCommand`: per-system scheduler and notifier, pure), `settings.js` (`configDir`,
-  `env`, `readSettings`, whose result now carries `credits`), `setup.js` (`runSetup`,
-  `formatSetup`), and 44i-2b's `describe.js` (`parseChapters`, `stripChapters`,
-  `composeDescription`, `creditsLine`, `composeLocalizations`, `checkTitle`, `validLanguage`,
-  `isoSeconds`, `parseTime`, `formatTime`, `chapterBlock`: the description's parts and
-  YouTube's limits, pure) and `captions.js` (`CAPTION`, `CAPTION_UNITS`, `readCaptionFile`,
-  `captionRequest`: which caption files count and the multipart body), and 44i-2c's
-  `probe.js` (`probeVideo`: length and shown size from an MP4/MOV/M4V's boxes or a
-  WebM/MKV's EBML, `null` when not known; `clock`), `shorts.js` (`SHORT_MAX_SEC`,
-  `SHORTS_TAG`, `wouldBeShort`, `checkShort`, `tagShort`, `shortsNote`) and `folder.js`
-  (`FOLDER_MAX`, `filmsIn`, `titleFromName`), and, moved out of the server unchanged by
-  44i-2c-2 (it was 96 KB of the 100 KB ceiling), `manifest.js` (`bindManifest`,
-  `MANIFEST_STATUS`, `readManifestStrict`, `readManifest`, `writeManifest`,
-  `recordPlaylistInManifest`, `jobPlaylists`, `recordUploadedManifest`, `syncManifest`,
-  `formatManifestTable`, `markVideo`) and `release.js` (`bindRelease`, `parseReleasePlanArgs`,
-  `releasePlan`), and 44i-2d's `analytics.js` (`OPT_IN`, `ANALYTICS_SCOPE`, `TOP_MAX`,
-  `TERMS_MAX`, `scopesFor`, `granted`, `ANALYTICS_OFF`, `analyticsFix`, `parseRange`, `rowsOf`,
-  `SOURCE_NAMES`, `retentionSummary`, `videoReport`, `channelReport`: the reports asked for and
-  read, given the server's `ask` and `lookup`). `manifest.js` and `release.js` are not pure: the server hands each its file, clock, queue and
-  Google calls once at start (`bindManifest`, `bindRelease`), so their lines stay the
-  server's own. They import only Node's modules and each other.
-- `youtube-mcp.js` imports nothing from the repo but `youtube/` (the two move to a
-  repository of their own, 44i-2), uploads private unless told otherwise (Google's own default is public
-  since 2026-11-02), and never puts a key, the client secret or an upload session's
-  address in a reply or the log. Every variable is read as `SENDREEL_<KEY>` first, then
-  `CHROMAGLASS_YOUTUBE_<KEY>`. `GOOGLE` points it at a stand-in
-  for the check, and only on `http://127.0.0.1`.
+- `youtube-mcp.js` imports only the `sendreel` package. To change the uploader, change
+  sendreel, release it, and raise the exact pin here; never copy its files back.
 
 - Decides nothing: every rule is the show server's guard (`server/assistant.js`), and a
   refusal is passed on in the guard's words.
@@ -163,9 +69,10 @@ Mac app, and not named on any page a visitor or customer reads.
 
 ## Checks
 
-`npm run youtube` (scripts/youtube.mjs): the YouTube server over stdio against a stand-in
-Google on loopback, every rule with a mutant that must fail (the words around a video,
-44i-2b, in `scripts/youtubeText.mjs` beside it).
+`npm run youtube` (scripts/youtube.mjs): the seam to sendreel. The pin is exact and at least
+0.1.1, `youtube-mcp.js` answers as the server at that version with every tool the assistant
+uses, a call and a command go through, and the owner's old folder and its settings are read.
+The uploader's own harness (a stand-in Google, every rule with a mutant) runs in sendreel's CI.
 
 `npm run assistant` (scripts/assistant.mjs): this server over stdio against the real show
 server, every rule with a mutant that must fail.

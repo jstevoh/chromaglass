@@ -41,6 +41,7 @@ import { PlateCaustics } from '../src/gpu/caustic';
 import { Disposer, PipelineCache } from '../src/gpu/kit';
 import { makeDropQueue, queueDrop, stepDrops, dropsLive, dropSchedule, dropImpact } from '../src/lib/dropImpact';
 import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../src/lib/handCarry';
+import { optionalFeatures, shaderCaps } from '../src/gpu/shaderCaps';
 
 export const BASE: GpuStepParams = {
   dt: 0.004, visc: 0.5, nu: 0.00005, diff: 0.0001, buoyancy: 0, gravity: 0, tiltX: 0, tiltY: 0,
@@ -100,7 +101,12 @@ let lastFocusScale = 1;
 /** The colour drops on their way in (PLAN 18c-2), drained a step at a time by `step` as the app's sim drains its own. */
 const drops = makeDropQueue();
 const api = {
-  async create(N = 256, L = 192) {
+  /**
+   * `features` false withholds half precision and subgroups (PLAN 52-11), as
+   * `?gpufeat=off` does in the app: `npm run gpufeat` draws the same plate
+   * both ways and holds them within a level.
+   */
+  async create(N = 256, L = 192, features = true) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('no adapter');
     adapterInfo = { vendor: adapter.info.vendor, architecture: adapter.info.architecture, device: adapter.info.device, description: adapter.info.description };
@@ -112,7 +118,10 @@ const api = {
       wantLimits.maxBufferSize = adapter.limits.maxBufferSize;
     }
     const device = await adapter.requestDevice({
-      requiredFeatures: adapter.features.has('float32-filterable') ? ['float32-filterable'] : [],
+      requiredFeatures: [
+        ...(adapter.features.has('float32-filterable') ? ['float32-filterable' as GPUFeatureName] : []),
+        ...optionalFeatures(adapter, features ? '' : '?gpufeat=off'),
+      ],
       requiredLimits: wantLimits,
     });
     device.lost.then((i) => console.log('device lost', i.message));
@@ -272,9 +281,19 @@ const api = {
   glassSpring,
   /** The most substeps a thin gap's carry takes in a step (carryPlan). */
   carrySubsteps: CARRY_SUBSTEPS,
-  flush(dt = BASE.dt) {
+  /**
+   * Lay what was added since the last flush. On the thin gap a velocity
+   * delta tops the liquid up to its speed, as a stroke does; `add` adds it
+   * instead, a body force's push for the step (FluidInputs.deltasAdd).
+   */
+  flush(dt = BASE.dt, { add = false }: { add?: boolean } = {}) {
     const l = lab!;
-    l.solver.applyDeltas(l.dyeAdd, l.velAdd, l.mul, dt, l.hands, l.breath, l.sheetGap, null, l.oilAdd ?? null);
+    l.solver.deltasAdd = add;
+    try {
+      l.solver.applyDeltas(l.dyeAdd, l.velAdd, l.mul, dt, l.hands, l.breath, l.sheetGap, null, l.oilAdd ?? null);
+    } finally {
+      l.solver.deltasAdd = false;
+    }
     l.dyeAdd.fill(0); l.velAdd.fill(0); l.mul.fill(1); l.oilAdd = null;
     l.hands = null; l.breath = null; l.sheetGap = null;
   },
@@ -619,18 +638,23 @@ const api = {
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
+  /** What the lab's device's shaders may use (PLAN 52-11). */
+  caps() { return shaderCaps(lab!.solver['device']); },
   /**
    * The glitter's flakes on the kept plate, read back: per flake 12 numbers,
    * (x, y, z, ξ), (radius, aspect, lean, heading), (age, life, generation,
    * alive) (gpu/wgsl/glint.ts's Speck), x and y in the solver's uv and z in
    * gap widths. Empty before a kept render with Glitter up (PLAN 47e).
+   * `'sats'`: the satellite bubbles instead, 8 numbers each, (x, y, radius m,
+   * age), (generation, alive, contact, fading) (wgsl/satellites.ts, 47b-8).
    */
-  async glintSpecks(count: number) {
+  async glintSpecks(count: number, which: 'flakes' | 'sats' = 'flakes') {
     const l = lab!;
-    const buf = l.kept?.glint['specks'] as GPUBuffer | null | undefined;
-    if (!buf) return [];
+    const buf = (which === 'sats' ? l.kept?.glint.sats.specks : l.kept?.glint['specks']) as GPUBuffer | null | undefined;
+    // The satellites' check reads an empty answer as specks alive and in the oil, so a missing buffer is an error there.
+    if (!buf) { if (which === 'sats') throw new Error('glintSpecks: no satellite buffer (the lens pass never stepped them)'); return []; }
     const device = l.solver['device'] as GPUDevice;
-    const size = count * 48;
+    const size = count * (which === 'sats' ? 32 : 48);
     const read = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = device.createCommandEncoder();
     enc.copyBufferToBuffer(buf, 0, read, 0, size);
@@ -679,8 +703,9 @@ const api = {
   async chemistry(which: 'mix' | 'rxn' | 'lies') { const f = await lab!.solver.readChemistry(which); return f ? { n: f.n, data: Array.from(f.data) } : null; },
   /**
    * The lamp's light traced through a path you hand it (PLAN 31s-2, `npm run caustics`):
-   * `paths` is the derive pass's .w (OPL less 1.333, in rest gaps) on a size x size
-   * texture, `dz` the dial's throw times Boundary Contrast's gain (causticDz).
+   * `paths` is the derive pass's path (.w, OPL less 1.333, in rest gaps) on a size x size
+   * r32float texture as the derive pass writes it for the trace (PLAN 31s-2g; it was a
+   * half, truncated, which is how line 7 passed at 4.7% where a GPU's rounding reads 7.2%), `dz` the dial's throw times Boundary Contrast's gain (causticDz).
    * Returns the trace's m and layer 0's light, m x m, through the plate's own
    * PlateCaustics, so the check measures the code the display reads.
    */
@@ -689,22 +714,9 @@ const api = {
     const cache = new PipelineCache(device);
     const disposer = new Disposer();
     for (const p of PlateCaustics.prepare(cache, device)) await p.build();
-    const half = new Uint16Array(size * size * 4);
-    const f32 = new Float32Array(1);
-    const u32 = new Uint32Array(f32.buffer);
-    const toHalf = (v: number) => {
-      f32[0] = v;
-      const x = u32[0];
-      const sign = (x >>> 16) & 0x8000;
-      const e = ((x >>> 23) & 0xff) - 127 + 15;
-      if (e <= 0) return sign;
-      if (e >= 31) return sign | 0x7c00;
-      return sign | (e << 10) | ((x >>> 13) & 0x3ff);
-    };
     const texOf = (p: number[]) => {
-      for (let i = 0; i < size * size; i++) half[i * 4 + 3] = toHalf(p[i]);
-      const t = device.createTexture({ size: [size, size], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-      device.queue.writeTexture({ texture: t }, half, { bytesPerRow: size * 8 }, [size, size]);
+      const t = device.createTexture({ size: [size, size], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      device.queue.writeTexture({ texture: t }, new Float32Array(p), { bytesPerRow: size * 4 }, [size, size]);
       return t;
     };
     // `back`, when given, is the back plate's path (layer 1, wallLight1).
@@ -726,7 +738,7 @@ const api = {
   },
   /** Whether the last render traced the lamp's light to the wall (PLAN 31s-2). */
   traced() { return lastTraced; },
-  /** Layer 0's derived path (.w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
+  /** Layer 0's traced path (the derive pass's r32float copy of .w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
   path() { return lastPath; },
   /** Free-surface / oil-layer height h in metres (PLAN 31s-1). */
   async surfaceHeight() { const f = await lab!.solver.readSurfaceHeight(); return f ? { n: f.n, data: Array.from(f.data) } : null; },
@@ -976,7 +988,7 @@ const api = {
       leanBehind?: boolean;
       /** Draw with the lamp's light not traced (PLAN 31s-2): the wall falls back to the first-order shadowgraph, `npm run caustics`'s line that the display reads the trace. */
       noTrace?: boolean;
-      /** Read layer 0's derived path (.w, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
+      /** Read layer 0's traced path (the derive pass's r32float target, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
       readPath?: boolean;
     } = {}) {
     const l = lab!;
@@ -1055,10 +1067,11 @@ const api = {
     if (cam.noTrace) caustics.trace = () => null;
     plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
     if (cam.noTrace) Reflect.deleteProperty(caustics, 'trace');
-    const derivedTex = cam.readPath ? (plate as unknown as { layers: { derived: GPUTexture }[] }).layers[0]?.derived : undefined;
-    const pathRow = derivedTex ? Math.ceil(derivedTex.width * 8 / 256) * 256 : 0;
-    const pathBuf = derivedTex ? device.createBuffer({ size: pathRow * derivedTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
-    if (derivedTex && pathBuf) enc.copyTextureToBuffer({ texture: derivedTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [derivedTex.width, derivedTex.height]);
+    // The path the trace is handed: the derive pass's r32float target (PLAN 31s-2g), the same value as the derived layer's .w before its rounding to a half.
+    const pathTex = cam.readPath ? (plate as unknown as { layers: { path: GPUTexture }[] }).layers[0]?.path : undefined;
+    const pathRow = pathTex ? Math.ceil(pathTex.width * 4 / 256) * 256 : 0;
+    const pathBuf = pathTex ? device.createBuffer({ size: pathRow * pathTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+    if (pathTex && pathBuf) enc.copyTextureToBuffer({ texture: pathTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [pathTex.width, pathTex.height]);
     // Whether this frame's light was traced to the wall (PLAN 31s-2), for `npm run caustics`.
     lastTraced = (plate as unknown as { causticLight: GPUBuffer | null }).causticLight !== null;
     // As the app fills them: the frame's settings with the other rows at
@@ -1091,17 +1104,11 @@ const api = {
       buf.unmap(); buf.destroy(); tex.destroy();
       pictures[kind] = Array.from(out);
     }
-    if (derivedTex && pathBuf) {
+    if (pathTex && pathBuf) {
       await pathBuf.mapAsync(GPUMapMode.READ);
-      const src = new Uint16Array(pathBuf.getMappedRange());
-      const n = derivedTex.width, w = new Array<number>(n * derivedTex.height);
-      const fromHalf = (x: number) => {
-        const e = (x >> 10) & 0x1f, f = x & 0x3ff, sign = x & 0x8000 ? -1 : 1;
-        if (e === 0) return sign * f * 2 ** -24;
-        if (e === 31) return f ? NaN : sign * Infinity;
-        return sign * (1 + f / 1024) * 2 ** (e - 15);
-      };
-      for (let y = 0; y < derivedTex.height; y++) for (let x = 0; x < n; x++) w[y * n + x] = fromHalf(src[y * pathRow / 2 + x * 4 + 3]);
+      const src = new Float32Array(pathBuf.getMappedRange());
+      const n = pathTex.width, w = new Array<number>(n * pathTex.height);
+      for (let y = 0; y < pathTex.height; y++) for (let x = 0; x < n; x++) w[y * n + x] = src[y * pathRow / 4 + x];
       pathBuf.unmap(); pathBuf.destroy();
       lastPath = { n, w };
     }

@@ -177,6 +177,89 @@ caustic at z = 1/(k²·A) within 5 %, the light is conserved over a period withi
 
 ## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
 
+**Shipped on the projected plate, 2026-11-28** (this PR), after the owner's three macro films
+of soap foam, a dyed bubble and his rig (Cosmodernism's, kept in
+`/mnt/project-files/bubbles-foam-2026-11-28/`; "our bubbles still suck", "his colours are also
+awesome"). Dark Field moves the lamp from the bulb to a ring RING_IN..RING_OUT aperture radii
+across, outside the pupil; the share of it the aperture catches at each point's bend
+(`oplTheta`, the bright field's own |grad OPL|) is two circles' overlap taken twice; Ring
+Colour, Inner Hue and Outer Hue are Rheinberg's two gels; a bubble's meniscus is bent by
+`airBend` of its tilt and lost past the critical angle (`gpu/wgsl/plateDarkField.ts`,
+`lib/darkField.ts`). Foam Cells' middles go black and its films glow as double lines; a bubble
+wears a pink ring inside a blue one (`npm run darkfield` 13/13). Named shortcut: DARK_EXPOSURE,
+the eye or camera opening up for the dark ground. Findings page with the films, our looks
+before and after and the ranked plan: https://claude.ai/artifact/5KJtgj7oHJV7rDwfaCWADJ. What
+stays open:
+
+- **47b-4. A ring split by azimuth.** Half pink and half blue by direction needs the bend's
+  direction, not only its size (the derive pass's near.xy carries the dye's slope, not the
+  optical path's). *Measure:* a bubble's ring pink on one side and blue on the other, turning
+  with the Ring Angle.
+- **47b-5. The closeup's dark field.** The camera's view (the closeup, a photographed look)
+  draws its edges with `edgePass(bend, 1)` against the light box and its bubble with
+  `airWallSeen`; neither reads Dark Field yet, so zooming in crosses back to bright field where
+  `dropCam` takes over. The owner's third film is the rig itself: a small lit dish under a
+  macro lens, which is the closeup. *Measure:* the same lines as `npm run darkfield` at
+  Macro Zoom 3.
+- **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
+  gap sets, so a four-cell film reads as about 6.5 cells of water in the column, and the
+  volume the solver holds is not moved. Needs the film carried as its own thin field (28k-2
+  (a)); then each border's half-round radius is set by the water it holds (r² (4 − π) = w H,
+  capped at H/2). *Measure:* the water the plate draws within 2% of the water the solver holds.
+- ~~**47b-11. A defocused second foam behind.**~~ *Shipped 2026-11-28* (`npm run backfoam`): the
+  back plate as the next layer of liquid down under the same lamp (lib/backDepth.ts). Under the
+  ring each layer's bent light reaches the wall by its own path, so the back's (backRingLight,
+  wgsl/plateDarkField.ts, its own derive pass) is added to the front's as B's share and the focus
+  pass blurs it by the projector lens's own law at its depth (Back Depth, 0 to the rack's 75 mm;
+  backBoxPx). Focus A racked Down by the depth brings the back sharp and the front soft. Foam
+  Light: two plates, Back Depth 0.6 (45 mm), and it lays its own back plate (LAYS_BACK, each plate
+  on its own dice). Two projectors were the first idea and not used: their focus knobs and
+  crossfade are the operator's (RIG_KEYS), so a look cannot set them, and two lamps halve the
+  front's light. The measure as written (reelreader focus layers 2) does not separate the layers:
+  the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
+  wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
+  measures the law against the two shortcuts instead.
+- **47b-11b. The front's borders bend the back's light.** Named shortcut in 47b-11: where a front
+  border lies over a back one the back's light is bent again by the front's slope and mostly
+  lost; the sum keeps it (those pixels are the front border's own, the brightest). Needs the
+  back's light multiplied by the front's bright-field keep before the blur, which the focus
+  pass's split cannot do: a pass that blurs B's light first. *Measure:* the wall over front
+  borders within 5% of the sum less the lost share.
+- **47b-11c. The back's depth under the bulb.** Bright field stacks the two plates as filters,
+  which multiply, so the back's defocus has to be worked before the front's filter: the depth is
+  drawn only under the ring. Needs the back's filter blurred in its own pass and multiplied in.
+- **47b-11d. Two projectors under the ring.** With Two Projectors, B's plate is lamp-washed under
+  Dark Field (wallB is the lamp through its dye, no ring): it needs its own fieldLight from its
+  derive pass, as the stacked back now has.
+- **47b-11e. The deeper layer smaller on the wall.** A dish Δz lower is Δz further from the lens,
+  so it is drawn u/(u+Δz) the size (0.89 at 45 mm); the back plate is drawn at the front's size.
+  Needs a layer zoom under 1 (layerZoom1 only zooms in).
+- **47b-8b. Satellites a foam sheds.** Named shortcut in 47b-8: a speck that dissolved or was
+  taken is born again in the dish's water elsewhere, fading in over 1.5 s, standing in for the
+  satellites a foam sheds when its films break (Foam Light's films hold). Needs film rupture to
+  make them where a film broke, sized by the film's thickness. *Measure:* births only at a
+  broken film, within two cells of it.
+- **47b-8c. The dye's filter on a speck's ring light.** Named shortcut in 47b-8: under Dark
+  Field a speck's light is the ring's through clear water in the lamp's colour; in dyed water
+  the dye should take its share as it does the borders'. *Measure:* a speck in blue-dyed water
+  under a white ring reads blue, within 10% of the border light's hue beside it.
+- **47b-8d. Satellites in focus and out.** They rest at the top glass, so Projector Focus
+  set to the floor glass should soften them as the glitter's flakes soften (lib/glint
+  defocusRadiusPx). Today they are drawn sharp at any focus: under a back foam (47b-11) they
+  are laid over the focus pass's composed light (wgsl/focus.ts GLINTS_OVER), so Focus A
+  racked Down blurs the front's foam and leaves its specks sharp. *Measure:* the specks' edge
+  width grows with |1 − focus| as the flakes' discs do, and with Focus A racked by the back's
+  depth they take the front's box (`npm run backfoam` draws its law with Satellites at 0
+  until then).
+- **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
+  bubble's wall turns the light back into the water, so a thin black line stays at the
+  outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
+  pixel, and a shader that lit it passed (the check-skeptic, 2026-11-28). *Measure:* at a zoom
+  where the band is several pixels wide, the outline's brightest pixel under 0.6 of the ring's.
+- **47b-9. Dark Field in the lean display.** Its two tests (`U.darkField`) are not in
+  `displayLean.ts`'s list, so the opening look compiles them though it cannot reach them;
+  about the size of the side lamp's. *Measure:* `npm run leandisplay` finds both.
+
 *Seen:* a black ground on which only edges, fronts, pores and threads glow. *Physics:*
 dark-field illumination: the lamp lies outside the lens's acceptance cone, so undeviated
 light misses the lens and only light bent by a gradient of refractive index or scattered by
@@ -467,20 +550,22 @@ Arnheim's balance, and the wet show's own words (cells, beads, threads, marbling
 a bloom, a turned dish, a pour). Every word carries the number that chose it, a word from
 an unsteady measure says "may vary from take to take", and every word names its source.
 
-- **47x-6b** run `npm run watch -- --selftest`, `npm run watchwords` and `npm run watchcard` on the
-  owner's Mac with ffmpeg-full 9.0.2 and with Homebrew's default ffmpeg, to confirm 47x-6 there.
-- **47x-9** the overall read against itself. Swells, rests and the peak's place come from one
-  take of a moving fluid: run two takes of one look through it and find which of its sentences
-  hold between takes, as 47x-2 did for the words, and mark the rest as varying. It has no
-  check of its own yet: `npm run watchwords` sees only that diff.md still holds its sections.
-- **47x-17** own flow speed on a rigid slide is the read's own floor, 0.11 to 0.16 % of the width a
-  second across phases of one drift, so a ratio between two takes of a picture that only slides
-  can still reach most of a step (0.87 at worst of eight). Take the floor out of it as carried
-  does (47v-5), or let the words compare a show measure under its floor as held.
-- **47x-15** refit the card's bands from the owner's ratings once there are enough. The refit itself shipped in 47p-5 (`npm run watch -- --refit`, scripts/watchfit.mjs); what is left is the owner's ratings in, 47p-5f.
-- **47x-16** calibrate `REAL_SHOW_CARDS` (`scripts/watchcard.mjs`) with more real optical liquid-show
-  references so leave-one-out scoring (`(f2)` in `npm run watchcard`) passes `>= 6` on at least
-  five canons per row; today three rows leave each film outside one or two peers' bands.
+- **47x-18** the card cannot rank our own takes. The 0.59 over 19 clips is the card telling real
+  shows (marked 3 to 4) from our takes (2 to 3); among the 12 takes alone it is -0.05. By canon over
+  all 19: Complexity and Surprise 0.55, Arc 0.38, Unity 0.34, Music fit 0.22, Restraint 0.10,
+  Intensity -0.27 (the owner marks the intense ones down). Among the takes, the measures that
+  follow the owner's marks are the share of the plate that is coloured (-0.63: more dark marks
+  higher, as "dark is part of the picture" says), the sound's rms (0.63) and hue spread (0.58);
+  on 12 clips marked only 2 or 3 these are leads, not findings. Next: rate a round of takes only,
+  spread on purpose from bad to good, and see whether those three hold; a canon built on them
+  would be what tells one take from another.
+- **47x-16** calibrate `REAL_SHOW_CARDS` (now in the reelreader package, `scripts/watchcard.mjs`)
+  with more real optical liquid-show references so leave-one-out scoring (`(f2)` in
+  `npm run watchcard`) passes `>= 6` on at least five canons per row; today three rows leave each
+  film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
+  47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
+  its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
+  ends the quarantine here when the pin is raised.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
 
@@ -531,31 +616,27 @@ The physics, in the order to build (each its own thread and PR):
   story in `docs/plan-shipped.md` 47z-1, with 28i-7b and 28k-5): a part-oil cell's light is the two
   liquids' side by side (`packDyeBodies`), a look's lay puts each drop's colour in its own oil
   (`addOilDensity`); `npm run dropcolour`. Found doing it, open:
-  - **47z-1e. Splodascope's water: cobalt was tried and is darker.** Filmed on the owner's Mac
-    (2026-11-13, 20 s takes): main's pale water read colourfulness 131, coloured 0.87, luminance
-    0.42; the photograph's cobalt with this PR 62, 0.51, 0.20, the frame 0.40 near black. The drops
-    kept their colours with no browning, but a full wash of cobalt passes too little of the lamp,
-    and the orange ferro reference's vivid colour is on a bright ground (luminance 0.52). Kept pale.
-    A thinner cobalt wash (the photograph's water is a thin layer) is the thing to try next, filmed.
-  - **47z-1a. Lava Lamp and the other lays.** Splodascope and Clock Glass lay each body's colour
-    as the oil's own; Lava Lamp still lays its wax's colour as plain dye, so the rim's share goes
-    to the water by the oil under each cell, and a faint halo of the wax's colour is the water's.
-    Left as it was because the owner had just approved the lamp's look (2026-11-12); try it in the
-    lab against `npm run lavawax`, and any other look that lays oil with a colour.
-  - **47z-1b. The averaging's path and the cells between.** The pack averages the light at the
-    composite's rest-gap path (DYE_PATH, 2.8), not the pixel's own gap (gapScale, 0.3 to 3 times),
-    and the composite's bicubic still interpolates absorbance between two cells, so a drop's edge
-    keeps a band about one cell wide where red and cobalt multiply. Named shortcuts: the true
-    sum is per pixel, which needs the oil's share in the composite, and its sixteen textures are
-    full (`view0` is packed to the bit); a seventeenth needs a binding freed first.
-  - **47z-1c. A rebuilt solver forgets whose colour is whose.** A lay's labels go across once,
-    with its flush; a solver rebuilt before the plate has come back (`restoreSeed`) or carried
-    to a new grid (`takeOver`) starts the oil's share from the oil under each cell again, as
-    before this item. Carry the share with the dye where the carry allows.
+  - **47z-1e. Splodascope's water: cobalt was tried and is darker** (tuned in code 2026-11-28; filmed Mac run still owed): main's pale water read colourfulness 131, coloured 0.87, luminance
+    0.42; the photograph's cobalt with this PR 62, 0.51, 0.20, the frame 0.40 near black. Switched
+    `splodascope` to Cobalt (`[9, 0, 6, 3, 2]` in `src/presetPlate.ts`) at thinner wash
+    (`SPLOD_WASH = 0.18` in `src/lib/oilLay.ts`, vs `0.5`); in the lab `SPLOD_WASH = 0.18`
+    cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
+    `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
+    Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
+  - ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
+    (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
+    copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
+    watchdog off too), so every lab check drawing it lost its device, Classic included
+    (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
+    loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
+    decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
+    pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
+    `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
   - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
-    drops (a hole in one colour with another drop in it): once the ring of water between them
-    thins, the two oils are one phase holding both colours, and they multiply. Real ones keep a
-    water film between them: 47z-3's films, or a second oil phase.
+    drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
+    at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
+    (180 steps) so the two oils become one phase and multiply. Still blocked on 47z-3's drainage
+    films or a second oil phase (`47z-1b` keeps the gap clean while water remains).
 - **47z-2. Drops of every size, from a stir.** A real oil layer stirred or swirled breaks into
   a crowd: a drop sheared past the critical capillary number stretches and splits, its pieces
   split again until each is under the critical size, so the sizes spread over a decade or
@@ -575,10 +656,38 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
-  - **47z-2b. Sheared small drops hold at about twice the law's ε** (R 12: 2.1, R 16: 1.7 at
+  - ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+    2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+    47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+    on the thin gap), so oil and water were set to one speed and the oil went at the one
+    step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+    and each step the top-up took back the capillary flow that ran against the push. Laid
+    as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+    app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+    drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+    too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+    decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+    asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
     γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
     over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
-    the law's. Both look like the diffuse edge's spurious current, which 38e-2b takes out.
+    the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
+    (2026-11-28, the current round a still drop 0.47 → 0.01 at worst): R 40's rounding is the law's again (0.86,
+    and the three sizes together), but the sheared R 12 still holds at 2.08 times the law's
+    ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
+    edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
+    off the flow beside the drops rather than at them.
+  - **47z-2d. The pull's static stiffness under a shear** (found doing 47z-2b). With the push a
+    body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+    apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+    0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+    one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+    its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+    same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+    0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+    implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+    exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+    38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+    across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -651,79 +760,57 @@ makers, video QA). It reads look and motion, not content. Its public name is **r
 under the MIT licence (the owner, 2026-11-28). Five pieces, one PR each, in this
 order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-plan.md`.
 
-- **47p-3b** an app take with cuts reads general: the closeup film of 38h-7 (two hard cuts in
-  21 s) did, and a drained or frozen take fails the light or motion cue. Our own films are
-  liquid by construction: have `film.mjs`, `gig.mjs`, `moving.mjs` and the 5b/7a bad-take
-  set pass `liquid: true`, or let a take carry its own sidecar that says it is the app's.
-  A real show can too: one minute (2:00 to 3:00) of the 1969 *Liquid Loops* film reads general
-  on 3 hard cuts a minute from its splices (the test set's linked show, 47p-5b).
-- **47p-3c** footage that is continuous, coloured, on a dark ground and moving by itself reads
-  liquid though it is not (a night street with neon on a tripod, a VJ loop, a fish tank).
-  A fourth cue (rigid motion: the flow's blocks moving as solid pieces) would tell them apart.
-- **47p-4b** the best moment judged on real footage: chosen and checked on made clips only.
-  Watch three or four of the library's films (a real show, an edited film, an app take) and
-  look at whether `best.mp4` is the moment a person would pick; a liquid take may want the
-  swell's peak (shape()'s swells) weighted over colour.
-- **47p-5f** the owner's own ratings (the phone rating page, its shared store) into a refit: export
-  its rows as ratings.json and give each film a read the refit can find (watch each of the 21
-  films with `--keep` under the page's key, or add `read` from a batch run), then
-  `npm run watch -- --refit` (47x-15 and 7d, which can now run on the tool's own refit).
-- **47p-5g** a shot's palette is its share of the 64 colour bins the cut test keeps (4 levels a
-  channel): it tells shots apart and says which is warmer, but two greens a colourist would call
-  different read as one. The design read's palette per shot would be finer, at a pass's cost.
-- **47p-5h** the beat comes only from music with a steady pulse: ambient music, rubato or a live
-  band's drift reads "no steady beat" (the tracker needs eight onsets of 3 dB and a period that
-  correlates), so the on-beat share is silent on most of the demo music. A beat from the motion's
-  own swells, against the sound's, would read those.
-- **47p-5i** the notes' themes read English words from a fixed list of fault names (froze,
-  drained, flicker, …): another language, or a fault no word on the list names, comes up only as a
-  plain repeated word. Claude reads the notes themselves as well (the skill's evals.md says so).
-- **47p-5c** a freeze is filed as a title card: on the test set's frozen take the Footage read
-  drops 0:04.8 to 0:10.2 as a "title span", so the motion reads never meet it, Overall says
-  "holds one steady pace from start to end", and the summary never prints what `freezes()`
-  finds (4.7 to 10.3 s). Print the freezes in the summary and keep a still span that is the
-  picture itself (not a card) in the reads. Feeds the fault reads (handoff 7a).
-- **47p-5d** a whole-picture turn reads as the liquid's own flow: the turned take (the whole
-  picture inside a fixed rim, clockwise once every 8 s) reads own flow 17.2%/s, "fast,
-  churning", over every real show, whole-field only 31%, and "about one turn in 22 s". The
-  affine fit takes out too little of a rotation inside a round mask; name a rigid turn and
-  its true period. Feeds 7a and the owner's rule of no whole-frame motion from sound.
-- **47p-5e** the Footage read misfires on a slow dark liquid take: the test set's good take
-  gets four "still overlays" masked (one the left quarter of the frame) and three 0.4 s
-  "title spans" dropped, with no overlay or title on the sheets.
-
-- ~~**47p-6**~~ the release build (shipped, this PR). reelreader's public repository is a build
-  of this one, never edited by hand: `scripts/reelreaderpack.mjs --out DIR [--demo] [--zip]
-  [--test]` copies every watch module but the settings map (and every file they import, so
-  watchreadtest.mjs goes too), the tests that need only node and ffmpeg, the skill as
-  `skills/reelreader/` with its helper again as `agents/`, and `reelreader/release/` (README,
-  package.json, MIT licence, `.claude-plugin/` plugin + marketplace, the `/reelreader` command, CI
-  and a tag-driven release workflow that puts the skill zip on the GitHub release and the
-  package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
-  every import resolves, npm packs no test, clip or demo, one version everywhere, no home
-  folder, address or model name, and the command runs through a bin link as npx runs it.
-- **47p-6b** publish: the public repository jstevoh/reelreader (the owner creates it empty and
-  adds it to the project; a cloud session cannot create one), the `NPM_TOKEN` secret there (the
-  owner's npm account), then push the build and the tag `v0.1.0`; deploy the omnibrains.org card
-  and its demo report from the Mac (source /mnt/project-files/omnibrains-site/, card added
-  2026-11-28).
-- **47p-6c** community lists: submissions drafted, posted only with the owner's OK.
-- **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname
-  with a resolved path, which differs on a drive letter. macOS, Linux and WSL work.
-- **47p-6e** the copy ships without watchmodetest (it proves "Settings to try" goes with the
-  liquid read, which needs the app's settings map); a version of its other cases with no map
-  would cover the general-versus-liquid choice in the public CI too.
+- **47p-7a** the open reelreader items (47p-3b, 47p-3c, 47p-4b, 47p-5c to 47p-5i, 47p-6c to
+  47p-6f, 47x-6b, 47x-9, 47x-17, and 47x-16's bands, whose quarantined check stays here; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
+  ids; work on them happens there. What stays here is ChromaGlass's side: the owner's ratings
+  for 47x-15, the settings map, and our films as references.
+- **47p-5j** the refit only learns "real show or take" when every take is marked below 4: `likedOf`
+  takes the clips marked 4 or 5, which were all real shows, so the bands are the real shows'
+  again, and the fit cannot see what makes one take better than another. Fit within a group
+  (the top third of each source) when the liked clips all come from one source, or say on the
+  card that the fit is only the source.
 
 Later, not now: photosensitivity (flash) screening, real units (mm/s), dance and pose, "what is
 in it". The reference library stays private and ships empty (watch-plugin-plan.md, point 3).
 
+## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
+
+Sent three macro films of soap foam (dark-field light, pink cores, blue walls, glints and
+satellite bubbles), the watch tool gave whole-frame statistics, and the owner asked what our
+reel tool was missing: "you don't seem to see a lot of the things in the images that make them
+different from our own generated ones, or things that would help us build simulated physics
+versions". Our takes beside them were "sad illustrated versions".
+
+47q-2 to 47q-7 are the read's own and, with the rest of reelreader (47p-7), are made in
+jstevoh/reelreader under the same ids; they are kept here for the history until that plan holds
+them. 47q-8 and 47q-9 are the plate's and stay here.
+
+- **47q-2** a round dish in a dark frame: the app's takes hold the dish inside black corners,
+  which read as border and as smooth blocks. Find the lit disc (the footage read's autocrop
+  sees rectangles only) and read inside it; until then crop to the picture.
+- **47q-3** focus layers under a sharp layer: a block holding a sharp reflection over a soft
+  foam reads sharp, so the owner's foam film reads one focus layer where the eye sees two.
+  Split each block's gradients into two populations, or read layers per pixel at edges.
+- **47q-4** dish or camera: a steady turn reads alike from either. A second layer that does not
+  turn (a background off the dish) or one that turns at another rate tells them apart.
+- **47q-5** the illustrated index's bands were set on four films and three takes (2026-11-28);
+  refit them on the owner's ratings when there are some (47p-5f).
+- **47q-6** the structure read in report.html and the report card, and `--vs` against a
+  reference's structure in the watch itself (watch.mjs is at 99.5 KB: a pure split first).
+- **47q-7** per-cell motion: follow cells between stills for coarsening (von Neumann's law, a
+  cell's area changes at a rate set by its sides minus six) and neighbour swaps (T1 events).
+- **47q-8** the fringe on our takes reads 2.7 to 6.6 px though the plate has no lens: the
+  recordings are 4:2:0 and scaled, and the plate's own dispersion may shift colours. Read it on
+  an uncompressed still from the plate before trusting the app side of the fringe.
+- **47q-9** a lens-character fringe on the plate (lateral chromatic aberration), which the
+  owner's films show at about 1.1 px outward.
 ## Order
 
 47a-1 first (the cheapest fix for the photograph's serrated, soft closeup), then 47b (one
 lighting term on the bend the plate already computes, the biggest change to the look for
 its size) and 47j (caustics, which the films watched over time showed to be most of the
 picture, and which 47b's dark field shows best), 47c, 47d (with 38q; 47d-1 shipped), 47a, 47e (its glitter half shipped; 47e-1, 47e-2), 47f, 47k; 47b-2 and 47b-3 after 47b-1; 47g,
-47h, 47i and 47n when wanted; the release build shipped (47p-6), publishing next (47p-6b, waiting on the owner's empty repository and npm token), 47p-6c with the owner's OK, 47p-5f with the owner's ratings, 47p-4b when the watch tool next watches real films, 47p-3b and 47p-3c when the watch tool is next touched; 47w-3, 47v-4, 47v-7 and 47v-8 whenever the watch tool is next touched; 47y
+47h, 47i and 47n when wanted; reelreader's own items, 47q-2 to 47q-7 among them, in its repository's PLAN.md (47p-7a); 47q-8 and 47q-9 (the plate's side of the fringe) before the next foam look is judged; 47w-3, 47v-4, 47v-7 and 47v-8 whenever the watch tool is next touched; 47y
 as each of its bullets' items comes up; 47z-1, 47z-2, 47z-3, 47z-4 in that order (the owner asked
 for the drops' physics and their colour, 2026-11-12; ~~47z-5~~ shipped early, 2026-11-13, as Foam
 Cells), then 47z-7 after 47z-3, 47z-8 and 47z-6 after 28k-2 (a). Each its own thread

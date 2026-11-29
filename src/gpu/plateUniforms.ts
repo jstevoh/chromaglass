@@ -25,9 +25,11 @@ import { mixBlendIndex, mixGrade, mixPositions } from '../lib/mixer';
 import { moireSheetIndex } from '../lib/moire';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
-import { focusBoxPx } from '../lib/projectorFocus';
+import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
+import { backBoxPx, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
+import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
 import { BIREF_NM_PER_STRAIN } from '../lib/polar';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
 
@@ -291,11 +293,22 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     plane, a depth in the gap, for the specks as for the Becke lines.
   */
   pack.set('glitter', Number.isFinite(s.glitter) ? clamp01(s.glitter) : 0);
+  // The satellite bubbles (lib/satellites.ts, PLAN 47b-8), stepped and drawn in the same pass; at 0 it is not asked for.
+  pack.set('satellites', Number.isFinite(s.satellites) ? clamp01(s.satellites) : 0);
   pack.set('lensStop', clamp(Number.isFinite(s.lensStop) ? s.lensStop : 4, 1.4, 22));
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.set('sideLight', side * SIDE_RADIANCE);
   pack.set('sideColor', ...sideLampColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30));
   pack.set('sideLamp', ...sideLampPlace(Number.isFinite(s.sideLightAngle) ? s.sideLightAngle : 160));
+  /*
+    Dark field and Rheinberg's ring (PLAN 47b; wgsl/plateDarkField.ts). At
+    Dark Field 0 the display takes no branch and is bright field, as before.
+  */
+  pack.set('darkField', Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
+  pack.set('meniscus', Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
+  const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
+  pack.set('ringInner', ...ringGel(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel));
+  pack.set('ringOuter', ...ringGel(Number.isFinite(s.rheinbergOuter) ? s.rheinbergOuter : RING_OUTER_HUE, gel));
   /*
     Polarised light (PLAN 31p-1; lib/polar.ts). 0, and so out of the beam,
     for every look saved before it. The analyser's angle is taken mod 180:
@@ -413,6 +426,18 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     pack.set('projB', bankGains[4], bankGains[5], bankGains[6], bankGains[7]);
     // Each projector's focus (PLAN 51b), racked by a dissolve (51c): the box its defocus spreads a point into, in this frame's pixels (gpu/focus.ts).
     focusBoxPx(focusBox, s, two, Math.max(width, height), view.shot.zoom, view.rack);
+    /*
+      The back plate a deeper layer of A's beam under the ring (PLAN 47b-11,
+      lib/backDepth.ts): its bent light adds to the front's, so the display
+      keeps it as B's share and the pass blurs it by its own distance from
+      the plane A's head is focused on, the same lens law as a knob's.
+    */
+    const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
+    pack.set('backRing', backRing ? 1 : 0);
+    if (backRing) {
+      const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
+      backBoxPx(focusBox, s.projFocusA, s.backDepth, Math.max(width, height), view.shot.zoom, racking);
+    }
     // B with no light on the wall has no picture to blur (its share of every
     // pixel is 0): a deck dissolve (51c-2) holds it melted while dark, and the
     // pass sits out for it. Not A: where neither has light the Mixer's rows

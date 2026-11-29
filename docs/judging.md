@@ -3248,3 +3248,51 @@ the maze no wider than on the previous deploy, through quiet passages too (the c
 about the setting, 0.75 + the music, and the period follows its 4 s mean). Then drag
 Labyrinth down on Ferro Paint: past about 0.6 the stripes should widen fast, and under about
 0.47 the pools stay pools. The thin, branched fingers of the photos are still open (38d-1b).
+
+## 156. Foam Light, the Meniscus, and Foam Cells through a band (PLAN 47b-6, 47b-7, 47z-9)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`, the
+project's shared files). Foam Light: black cells, every border two curved glass walls lit
+across their width, azure on the flanks and rose where the walls steepen, a clear core
+between. Bad: hairlines, a staircase round the cells, a border lit in one flat colour. Then
+Foam Cells and Foam Light with a band for a minute: the cells should stay cells (the house
+pours and presses are silent on both; the kick and the mids only firm the glass and the
+films). Bad: two
+cells running into one on the beat, or polygons gone by 20 s as on 2026-11-13. Then the
+Meniscus dial on Lava Pop under Dark Field: each drop's rim a soft lens, never a jagged line.
+Still open: satellite specks (47b-8) and the defocused second foam (47b-11).
+
+## 157. The ferrofluid's domes under a ring light (PLAN 9e-2)
+
+Each dome's white top light was an overhead light the size of the sky, and on the real
+onset it drew whole ridges silver. It is now the reflection of a macro ring light round the
+lens: the ridges black, a fine white line along each crest, a point on each peak. The lab
+picture is on the thread's page; only the Mac shows it moving.
+
+1. Magnet Garden and Ferro Paint: black glossy ridges with thin bright crest lines and
+   points, as Chemical Bouillon's photos, not grey or silver tops.
+2. Bad: domes with no light at all (they should still each carry a point), lines that
+   flicker or crawl as the domes breathe, or a dark dot in the middle of every peak
+   (the lens's reflection is real but should be under a pixel at Macro Zoom 1).
+
+## 158. The back foam a layer down (PLAN 47b-11)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`, the
+project's shared files): through each black cell of the sharp foam, the next foam down as a
+softer net of glowing borders, its cells not the front's. Foam Light on the Mac with a band,
+before (main) and after: the after should read as two depths, the front's borders crisp and the
+back's soft but still a foam (Back Depth 0.6, 45 mm). Then Back Depth up and down on the desk,
+and Focus A racked Down to about 45 mm: the back comes sharp as the front goes soft. Bad: the
+back the front's cells again (the back lay missed), a back so soft it is a haze, a back
+brighter than the front, a seam where the back plate's disc ends.
+
+## 159. Satellite bubbles in the foam (PLAN 47b-8)
+
+Against the owner's macro soap-foam film (`/mnt/project-files/bubbles-foam-2026-11-28/`).
+Foam Light with Satellites at its 0.5: small round bubbles sitting in the borders and
+gathered at the junctions, ten or more a cell on the screen, each a small lens (a bright disc brightest in a
+ring, a dark band, a thin bright rim under Dark Field), riding with the foam as it moves
+and shoved ahead of a cell that slides. Bad: specks inside the black cells, specks on the
+black past the lit disc, a speck that blinks or jumps, a field of identical dots, or specks
+that drift on their own while the foam stands. Then Satellites on Lava Pop in bright field:
+a clear middle with a black ring, as a microscope shows a bubble.

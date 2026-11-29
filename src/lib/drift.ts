@@ -146,6 +146,10 @@ const NOT_THE_LOOK = new Set([
   // tear a look's crowd of drops into a few blobs for good, and up adds
   // nothing to a look without one. The look's own number, held.
   'filmHold',
+  // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
+  'meniscus',
+  // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
+  'satellites',
   // Oil Weight (PLAN 27f-9c): a lava lamp's wax runs its cycle only while it
   // is heavier than the liquid cold and lighter warm; a wander would float it
   // to the top of the bottle or sink it for good with nobody touching it. The
@@ -246,6 +250,12 @@ const NOT_THE_LOOK = new Set([
     is dark); left out, the pool and Evolve's pace are as they were.
   */
   'polariser', 'analyserAngle', 'quarterWave', 'birefringence', 'dishStress',
+  /*
+    Dark field and its ring (PLAN 47b) for the same reason: the lamp is moved
+    by a hand at the projector, and wandering in it would black every level
+    part of the plate out under nobody's hand.
+  */
+  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth',
   // The mixer is the operator's desk: a grade that wandered on its own would
   // be a film going grey under nobody's hand.
   ...MIX_KEYS.map(String),

@@ -28,9 +28,10 @@ import { filmTableWgsl } from '../../lib/filmTable';
 import { FERRO_DROP_WGSL } from './ferroDrop';
 import { PH_WGSL } from '../../lib/phIndicator';
 import { LAMP_FIELD_WGSL, STAGE_METRES } from './lampField';
+import { RING_LIGHT_WGSL } from './ringLight';
 import { DROP_LENS_WGSL } from './dropLens';
 import { EDGE_LIGHT_WGSL, TRANSMIT_WGSL } from './plateTransmit';
-import { INTERFACE_WGSL } from './plateInterface';
+import { INTERFACE_WGSL, OIL_DECODE_WGSL } from './plateInterface';
 import { CLOSEUP_DEPTH_WGSL } from './closeupDepth';
 import { BUBBLE_FILM_WGSL } from './bubbleFilm';
 import { VIEW_OPTICS } from './platePolar';
@@ -44,6 +45,7 @@ import { PROJECTOR_WGSL } from './projectors';
 import { LIGHT_WGSL } from './plateLight';
 import { BENDAY_OUTLINE_WGSL } from './plateBenDay';
 import { FINE_WINDOW_WGSL } from './fineWindow';
+import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from './plateView';
 import { DYE_INDEX_WGSL } from './dyeIndex';
 import { SLOPE_WGSL } from './plateSlope';
 
@@ -470,6 +472,7 @@ fn thinFilmColour(t: f32) -> vec3f {
 // orange, magenta, and paler orders after, washing out to grey.
 ${filmTableWgsl()}
 ${LAMP_FIELD_WGSL}
+${RING_LIGHT_WGSL}
 ${EDGE_LIGHT_WGSL}
 ${CLOSEUP_DEPTH_WGSL}
 ${BUBBLE_FILM_WGSL}
@@ -1187,16 +1190,7 @@ ${SURFACE_PATH_WGSL}
 // Water, n 1.333 (589 nm, room temperature); .w holds the path less it (38u-20).
 const N_CLEAR: f32 = 1.333;
 
-fn viewProps(uv: vec2f) -> vec3f {
-  let dims = textureDimensions(viewSrc);
-  if (dims.x <= 1u) { return vec3f(0.0, 0.03, 0.0); }
-  let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
-  let q = textureLoad(viewSrc, coord, 0);
-  let oil = unpack2x16unorm(q.x).y;
-  let gap = unpack2x16unorm(q.w).x * 0.06;
-  let film = f32(q.w >> 24u) / 255.0;
-  return vec3f(oil, gap, film);
-}
+${VIEW_PROPS_WGSL}
 
 /*
   How far the poured liquids raise the column's index above the clear
@@ -1216,27 +1210,13 @@ fn pouredDn(uv: vec2f) -> f32 {
 }
 
 ${DYE_INDEX_WGSL}
-/*
-  The optical path through the column, OPL = n·h, with h in rest gaps
-  (DISH_REST_GAP, 6 mm on the 0.2 m dish), so a column of clear water at
-  rest reads 1.333. dyeN is dyeDn's (dyeIndex.ts), v is viewProps' (oil,
-  gap, film), dn is pouredDn's: every term an index rise, so they add.
-*/
-fn calcOpl(dyeN: f32, v: vec3f, dn: f32) -> f32 {
-  let deltaOil = v.x * 0.137;
-  let deltaFilm = v.z * 0.087;
-  let n = N_CLEAR + dyeN + deltaOil + deltaFilm + dn;
-  let gap = v.y;
-  let h = select(1.0, clamp(gap / 0.03, 0.3, 3.0), gap > 0.001);
-  return n * h;
-}
-
+${CALC_OPL_WGSL}
 // One tap's optical path, from its own view and its own poured index.
 fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   return calcOpl(dyeN, viewProps(uv), pouredDn(uv));
 }
 
-@fragment fn fs(in: VsOut) -> @location(0) vec4f {
+fn deriveTexel(in: VsOut) -> vec4f {
   let macroAmt = clamp(U.macroOn, 0.0, 1.0);
   let closeup = macroAmt > 0.001;
   let isCamera = U.photo > 0.5 || closeup;
@@ -1264,7 +1244,7 @@ fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   // the middle's: oil, a film, or any liquid poured (the species is 1×1
   // with none, so a plate with nothing poured pays for none of these reads).
   let poured = textureDimensions(speciesSrc).x > 1u;
-  let perTap = vC.x > 0.001 || vC.z > 0.001 || poured;
+  let perTap = vC.x > 0.001 || vC.z > 0.001 || poured || U.meniscus > 0.001;
 
   // The slope and the optical path's gradient from the same taps, at one
   // cell apart with Gaussian weights, each the mean of its cell (sobelGrad
@@ -1304,14 +1284,10 @@ fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
  * the helpers, then the pass's own main.
  */
 export function plateWgsl(main: string, bindings = DISPLAY_BINDINGS): string {
-  // `PARTICLE_FOLD` only where the bindings carry the splat: a slice that
-  // binds its own shorter list has no `parts0` for it to read. It goes after
-  // MACRO because WGSL wants a function declared before it is called and
-  // `decodeFluidDof`, which it falls back to, is declared in there.
+  const oil = bindings === DISPLAY_BINDINGS ? OIL_DECODE_WGSL : '';
   const particles = bindings === DISPLAY_BINDINGS ? FINE_WINDOW_WGSL + PARTICLE_FOLD : '';
-  // The closeup's ferrofluid drop reads the packed flow and the dye, so it comes with the display's own bindings.
   const view = bindings === DISPLAY_BINDINGS ? VIEW + FERRO_DROP_WGSL : '';
-  return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${particles}${view}${FINISH_WGSL}${VERT}${main}`;
+  return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${oil}${particles}${view}${FINISH_WGSL}${VERT}${main}`;
 }
 
 /** The pieces, for the slices still being ported to build on. */
@@ -1454,13 +1430,8 @@ export const DISPLAY_BINDINGS = /* wgsl */ `
 /** The air field (H6): coverage in 0–1, where a bubble has pushed the dye out. */
 @group(0) @binding(15) var air0: texture_2d<f32>;
 @group(0) @binding(16) var air1: texture_2d<f32>;
-/**
- * The front plate's own physics and chemistry, packed (see packView in
- * wgsl/fluid.ts): the ferrofluid, oil, acidity, soap, the BZ reaction,
- * Liesegang's precipitate and the gap, in the one binding the ferrofluid
- * used to have, because this pass is at WebGPU's limit of sixteen.
- */
 @group(0) @binding(17) var view0: texture_2d<u32>;
+@group(0) @binding(21) var<storage, read> oilDyeBuf: array<u32>;
 `;
 
 /** Reading view0, between its texels. Only with the display's own bindings. */
@@ -1731,19 +1702,27 @@ fn foldRaw(raw: vec4f, pt: texture_2d<f32>, uv: vec2f) -> vec4f {
 */
 fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
   let fine = layer == 0 && U.fineWin.z > 0.0;
-  if (U.particles <= 0.001 && !fine) { return decodeFluidDof(t, fuv, blurFluid, useBlur, dof); }
-  var raw: vec4f;
-  let r = select(dof * 0.022 / (1.5 * U.camZoom), 0.0, dof < 0.02);
-  if (r == 0.0) {
-    raw = textureBicubic(t, fuv);
-    if (useBlur) { raw.a = blurAlpha(t, fuv, blurFluid); }
-  } else {
-    raw = (tex2(t, fuv)
-         + tex2(t, fuv + vec2f(r, 0.0)) + tex2(t, fuv - vec2f(r, 0.0))
-         + tex2(t, fuv + vec2f(0.0, r)) + tex2(t, fuv - vec2f(0.0, r))) * 0.2;
+  let oilN = oilDyeBuf[u32(layer) * 2u + 1u];
+  var extra = vec4f(0.0);
+  if (U.particles > 0.001 || fine) {
+    var raw: vec4f;
+    let r = select(dof * 0.022 / (1.5 * U.camZoom), 0.0, dof < 0.02);
+    if (r == 0.0) {
+      raw = textureBicubic(t, fuv);
+      if (useBlur) { raw.a = blurAlpha(t, fuv, blurFluid); }
+    } else {
+      raw = (tex2(t, fuv)
+           + tex2(t, fuv + vec2f(r, 0.0)) + tex2(t, fuv - vec2f(r, 0.0))
+           + tex2(t, fuv + vec2f(0.0, r)) + tex2(t, fuv - vec2f(0.0, r))) * 0.2;
+    }
+    var folded: vec4f;
+    if (fine) { folded = fineRaw(raw, pt, fuv, r); } else { folded = foldRaw(raw, pt, fuv); }
+    if (oilN == 0u) { return decodeFluidRaw(folded); }
+    extra = max(folded * folded * DENSITY_SCALE - raw * raw * DENSITY_SCALE, vec4f(0.0));
+  } else if (oilN == 0u) {
+    return decodeFluidDof(t, fuv, blurFluid, useBlur, dof);
   }
-  if (fine) { return decodeFluidRaw(fineRaw(raw, pt, fuv, r)); }
-  return decodeFluidRaw(foldRaw(raw, pt, fuv));
+  return decodeFluidBodies(t, fuv, dof, layer, extra);
 }
 
 /*
@@ -2555,28 +2534,16 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
           pc += room * fres * body * amt * (0.25 + 0.95 * rays);
           pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
           /*
-            And the top itself, where the slope runs out on a tall dome: a
-            white dot, the brightest thing on each dome in the references.
-            Only on a curved top: the dot is the key's reflection in a cap,
-            a spot as wide as the cap is round, and on the flat top of a
-            mound the magnet gathers (or a pool deeper than full) the slope
-            runs out everywhere, and the whole top drew white. The curvature
-            is the layer's, in l_c: the Laplacian of the four samples the
-            slope was taken from, a plate unit being 1 / LC of l_c. A dome
-            1.5 l_c high and 2.5 across the base is about 0.5.
-
-            Lit from a half of full above the pool, fully by 1.2: the film's
-            domes stand 1.5 to 3.2 times full under the hand's Magnet (the
-            spikes check's pool), and drawn from 1 to 2.5 above it, as for
-            the lab's taller domes, the dot reached a third of its light on
-            the tallest and none on half of them. On the spikes check's
-            picture 8 of its 28 domes had a pixel past 200 within 0.006 of
-            the top.
+            And the top itself: the ring light round the lens reflected in
+            it, a point on a peak and a line along a crest (PLAN 9e-2; why
+            only on a curved top, and from which height: ringLight.ts). The
+            curvature is the layer's, in l_c: the Laplacian of the four
+            samples the slope was taken from.
           */
           let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
                        + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
           let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
-          pc += vec3f(1.0, 0.98, 0.95) * smoothstep(0.35, 0.1, length(lean)) * smoothstep(0.5, 1.2, rise) * smoothstep(0.05, 0.2, curv) * 0.9 * amt;
+          pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
         }
         /*
           In the closeup, the drop as a camera sees it (PLAN §29a,
@@ -2721,7 +2688,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
       }
     }
     if (!isCamera && U.derivedOn > 0.5) {
-      outColor *= mix(oplPupilLoss(near0.z, near0.xy, normal0, plateOn, plateAmt), 1.0, phaseCover) * wallLight0(fuv0);
+      outColor *= pupilLight(near0, normal0, plateOn, plateAmt, phaseCover) * wallLight0(fuv0);
     }
     /*
       A pH indicator in the dye (red cabbage's anthocyanin). The indicator
@@ -2911,16 +2878,14 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
       }
       let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       /*
-        On a lamp ground with Two Projectors (PLAN 18b-10, 51a) the plates are
-        two projectors, each through its own plate from its own lamp, added in
-        linear light (projectors.ts). Outside the back plate's disc its filter
-        is 1 (PLAN 18e), so the second projector still lights the screen there.
-        For other looks, they are stacked dishes on one lamp: a second filter in the
-        light's path. A mixer row's own blend, above, still lays it as it did: PLAN 18b-5.
-        The grain is pigment, T^grain, as on the front plate (PLAN 38h-4): this
-        read grainedDepth's share of the opacity, 1 in a body near opaque, so the
-        back plate's pools lost their grain on the lamp. The raw grain is carried
-        in a var, so grainedDepth keeps its one use (Metal folded it otherwise).
+        On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
+        each through its own plate from its own lamp, added in linear light
+        (projectors.ts); outside the back plate's disc its filter is 1 (18e), so
+        B still lights the screen there. Otherwise stacked dishes on one lamp: a
+        second filter in the beam, and under the ring a deeper layer whose bent
+        light adds (backRingLight, 47b-11). A mixer row's blend, above: 18b-5.
+        The grain is pigment, T^grain, as on the front (38h-4); the raw grain
+        rides a var so grainedDepth keeps its one use (Metal folded it).
       */
       if (U.lampGround > 0.001) {
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
@@ -2928,6 +2893,9 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
           lit1 = wallAdd(outColor, wallB);
+        } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
+          wallB = backRingLight(near1, normal1) * filt1;
+          lit1 = wallAdd(lit1, wallB);
         }
         outColor = mix(painted1, lit1, U.lampGround);
       } else {
@@ -3117,7 +3085,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
         cp = outColor * mix(vec3f(1.0), tint, 0.1 * k1);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         cp = projectorFilm(cp, filmC, filmP, iridP);
-        cp = cp * (1.0 - AIR_DARK * blackB);
+        cp = darkWall(cp * (1.0 - AIR_DARK * blackB), rimCol, tB);
       }
       let fm = camFilm(filmC, filmP, irid, F);
 

@@ -1,6 +1,7 @@
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -494,7 +495,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
             gold, washing out as it thickens), and on the plate the pale
             tint a projector throws through one. Thin Film and the bubbles'
             Iridescence both draw through it. */}
-        <Slider label="Film Physics" value={settings.filmPhysics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ filmPhysics: v })}
+        <Slider label="Film Physics" disabled={settingDisabledReason('filmPhysics', settings)} value={settings.filmPhysics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ filmPhysics: v })}
           settingKey="filmPhysics"
         />
         {/* The frame's own soap film over the plate (PLAN 32d): a film with a
@@ -557,6 +558,9 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Tank" value={settings.tank ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ tank: v })}
           settingKey="tank"
         />
+        <Info>
+          Switches the view to a dark-water tank seen from the side: starts black until the falling dye plume spreads from the top nozzle over several seconds.
+        </Info>
         {(settings.tank ?? 0) > 0.001 && (
           <>
             <Slider label="Feed" value={settings.tankFeed ?? 1.5} min={0} max={6} step={0.1} onChange={(v: number) => onUpdate({ tankFeed: v })}
@@ -753,6 +757,30 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             />
             <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
               settingKey="sideLightAngle"
+            />
+          </>
+        )}
+        {/* Dark field and Rheinberg light (PLAN 47b): the lamp moved to a ring
+            outside the lens's pupil, so level liquid goes black and only light
+            the liquid bends reaches the wall; two gels in the ring, and the
+            bend picks which one. The gels while the ring is lit. */}
+        <Slider label="Dark Field" value={settings.darkField ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ darkField: v })}
+          settingKey="darkField"
+        />
+        {(settings.darkField ?? 0) > 0.001 && (
+          <>
+            <Slider label="Ring Colour" value={settings.rheinberg ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ rheinberg: v })}
+              settingKey="rheinberg"
+            />
+            <Slider label="Inner Hue" value={settings.rheinbergInner ?? 330} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergInner: v })}
+              settingKey="rheinbergInner"
+            />
+            <Slider label="Outer Hue" value={settings.rheinbergOuter ?? 205} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergOuter: v })}
+              settingKey="rheinbergOuter"
+            />
+            {/* The back plate as the next layer down (PLAN 47b-11): its borders glow through the black cells, soft by the lens's defocus at that depth. */}
+            <Slider label="Back Depth" value={settings.backDepth ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ backDepth: v })}
+              settingKey="backDepth"
             />
           </>
         )}

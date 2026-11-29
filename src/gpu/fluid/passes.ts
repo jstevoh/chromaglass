@@ -13,8 +13,9 @@ import { WebGPUSlosh } from '../slosh';
 import { OPEN_RIM } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
+import { capSpreadFor } from '../wgsl/fluid/capFace';
 import type { SlumpPlan } from './slump';
 import { WARM_GROUPS } from '../wgsl/thinWarm';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
@@ -41,6 +42,10 @@ export class FluidPasses extends FluidFields {
   private airInTex: GPUTexture | null = null;
   /** Whether the amounts' carries take the air's room this step (set in `step`, PLAN 15g-8b). */
   protected airCarry = false;
+  /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
+  private capK: GPUTexture | null = null;
+  private capS: GPUTexture | null = null;
+  private capFLive = false;
   /** airPair's answers, kept so a step allocates nothing for them: the air's four, or four blanks. */
   private readonly airTex: GPUTexture[] = [];
   private readonly noAirTex: GPUTexture[] = [];
@@ -686,7 +691,7 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
-  protected packView(pass: GPUComputePassEncoder): void {
+  protected packView(pass: GPUComputePassEncoder, meniscus = 0): void {
     if (!this.viewTex) {
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
       this.viewTex = this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage }));
@@ -701,7 +706,24 @@ export class FluidPasses extends FluidFields {
       has[3] ? this.lies!.read : this.blankRGBA!,
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
+      this.oilMeniscus(pass, meniscus, has[1]) ?? this.blankR!,
     ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
+  }
+
+  /**
+   * The oil's column share at its wall, a half-round meniscus half the gap
+   * wide (PLAN 47b-7, wgsl/fluid/meniscus.ts says why), for packView to put in
+   * the view's oil. Only with the Meniscus dial up and oil on the plate: at 0
+   * packView reads the phase field's outline exactly as before.
+   */
+  protected oilMeniscus(pass: GPUComputePassEncoder, dial: number, oil: boolean): GPUTexture | null {
+    if (!(dial > 0.001) || !oil) return null;
+    if (!this.meniscusTex) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+      this.meniscusTex = this.disposer.track(this.device.createTexture({ label: 'oil meniscus', size: [this.N, this.N], format: R32, usage }));
+    }
+    this.run(pass, 'oilMeniscus', this.meniscusTex, [this.mix!.read, this.squeeze.read], this.arg('meniscus', [Math.min(1, dial), 0, 0, 0]));
+    return this.meniscusTex;
   }
 
   /**
@@ -1271,6 +1293,40 @@ export class FluidPasses extends FluidFields {
   }
 
   /**
+   * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b): each
+   * cell's σκ, its blur and the rim's held pressure, which hsDivergence lays
+   * through every face with the pressure's own weights, unclipped
+   * (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
+   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 0).
+   */
+  protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
+    // Two fields: capFace writes the faces' field over capCurve's, which capSpread has read by then.
+    if (!this.capK) { this.capK = this.capField('capillary curvature, then at the faces'); this.capS = this.capField('capillary spread'); }
+    /*
+      The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
+      reference liquid's mobility being σ times the cap's disp·N; an edge's
+      waves relax at the pair's reduced mobility, M_oil·M_clear/(M_oil +
+      M_clear), which in the reference's units is (ν_ref/ν)/(1 + B), B the
+      oil's drag over the clear liquid's (oilBodyLn, hsPrep's oilBody): a
+      third on the lab's plate, nearer one for a thin wax in a thick liquid,
+      whose waves are three times as fast. (A thread's pull, slowed by
+      THREAD_PULL and clipped, stays at the cells: atFaces.)
+    */
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    const pair = NU_REF / nu / (1 + Math.exp(oilBodyLn(nu, p.oilThickness)));
+    const spread = capSpreadFor(Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair);
+    const args = this.arg('cap face', [a[0], a[1], a[2], spread]);
+    this.run(pass, 'capCurve', this.capK, [soft, gap, oil], args);
+    this.run(pass, 'capSpread', this.capS!, [this.capK], args);
+    this.run(pass, 'capFace', this.capK, [this.capS!, soft, rim], args);
+    this.capFLive = true;
+  }
+
+  private capField(label: string): GPUTexture {
+    return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+  }
+
+  /**
    * One step of the plate as a Hele-Shaw cell (wgsl/thinGap.ts): the forces
    * read as terminal speeds and the drag, the mobility, the right-hand side,
    * a variable-coefficient multigrid with the rim held open, and the
@@ -1330,9 +1386,16 @@ export class FluidPasses extends FluidFields {
         NU_REF / nu, glassX, glassY]),
       [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
     this.vel.swap();
-    this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}`,
-      this.arg('thin divergence', [this.airPush, 0, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
-      [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!]);
+    /*
+      The oil's capillary flux at the faces (capFaces, PLAN 38e-2b), driven as
+      hsPrep drives a body force: (ν_ref/ν)·(12ν/G²)·Δt, over the cover's (h/h₀)² in the kernel.
+    */
+    const capF = this.capFLive && this.capK ? this.capK : this.blank('rgba');
+    const capDrive = this.capFLive ? 12 * NU_REF / (GAP_METRES * GAP_METRES) * seconds : 0;
+    this.capFLive = false;
+    this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}`,
+      this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
+      [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!, capF]);
     this.hsPrimed = true;
     // Each coarse level's faces and rim, from the level above it.
     for (let l = 0; l < this.mg.length; l++) {

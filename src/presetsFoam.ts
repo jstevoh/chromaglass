@@ -10,7 +10,7 @@ import type { VisualizerSettings } from './types';
 export const FOAM_CELLS: { id: string; name: string; description: string; settings: Partial<VisualizerSettings> } = {
   id: 'foam-cells',
   name: 'Foam Cells',
-  description: 'Pale oil cells pressed into polygons across the whole plate, rust water in the thin films between them: three films meet at every corner and turn to 120° on their own, and a kick on the glass pops a film so two cells become one and the foam grows coarser.',
+  description: 'Pale oil cells pressed into polygons across the whole plate, rust water in the thin films between them: three films meet at every corner and turn to 120° on their own, and a kick presses the whole glass without driving one cell into another, so the foam holds through the music.',
   settings: {
     lampGround: 1,
     /*
@@ -61,7 +61,7 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
     evaporationRate: 0.002,
     airVelocity: 0.02,
     vibrationFrequency: 0.05,
-    audioImpact: 0.5,
+    audioImpact: 0,
     boundaryContrast: 0.3,
     saturationBoost: 1.2,
     dyeBudget: 0.8,
@@ -75,15 +75,74 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
     dishVignette: 0.3,
     lampHotspot: 0.45,
     /*
-      Fast readings only (the owner's rule): a kick presses the top glass,
-      and a hard one presses a film past what it holds, so two cells run
-      into one on the beat (the foam coarsens, as a real one does when its
-      films pop); the snare shears it a little.
+      PLAN 47z-9: the music never pours or presses in a foam. The house
+      cords each look gets from its wiring (lib/musicCords.ts) are a bloom
+      of eight drops a kick, a pulse of dye on the bass and a press of the
+      glass on it; in a foam each of those drives the cells into each other
+      until the films give, and Foam Cells on the Mac with a band merged
+      from about 13 s and had no polygons left by 20 s (2026-11-13), while
+      the lab without sound kept every cell; the hands that pour a stream on
+      the mids and a swell on the energy are laid whatever the routes say.
+      So Sound Drive 0, the master every one of those hands rides (as Lava
+      Lamp's), no route and no bloom: a kick only firms the glass under a
+      hand that presses it (platePressure, the gain on a press, the look's
+      own cord, on no master), and pushes nothing where no hand is; and the mids
+      tighten the films (oilTension), which rounds each cell where it stands
+      and pushes none (the snare's stir it had before set them swimming).
     */
+    kickBloom: 0,
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
     sceneMappings: [
-      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.35 },
-      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.1 },
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
+      { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
     ],
-    audioMappings: { velocity: 'bass', density: 'bass', color: 'none', rotation: 'none' },
   }
+};
+
+/**
+ * Foam Light (PLAN 47b-6), the owner's macro films of soap foam made one tap
+ * (2026-11-28, Cosmodernism's: glowing pink and azure borders between black
+ * cells, "ours look like sad illustrated versions"). Foam Cells' pressed
+ * crowd, laid by the same lay (seedPreset's 'foam-cells' case takes both),
+ * but clear: Pure White is no dye at all, so the cells and the water are
+ * clear liquid and every colour on the wall is the light's. Three things the
+ * films have and Foam Cells did not:
+ *
+ *   - Dark Field: the lamp a ring outside the lens's cone, so the level cells
+ *     go black and only the bent light of the borders reaches the wall (47b).
+ *   - Meniscus 1: each cell's edge the half-round wall it is in the gap, so a
+ *     border is two curved lenses back to back with a clear core, lit across
+ *     its whole width, not a hairline each side of a film (47b-7).
+ *   - Rheinberg's gels the way round the films have them: a gentle bend (the
+ *     flanks, where each wall is nearly level) turns in the ring's inner zone,
+ *     azure 205; only the steep middle of a border reaches the outer, rose
+ *     330. The reelreader structure read of the owner's film: border flanks
+ *     azure 65%, border cores rose.
+ *   - A second foam a layer down (47b-11, lib/backDepth.ts): the back plate
+ *     laid with its own cells (LAYS_BACK), its borders' bent light added to
+ *     the front's through the black cells and soft by the projector lens's
+ *     defocus at its depth, so the foam has the films' depth, not one sheet.
+ */
+export const FOAM_LIGHT: typeof FOAM_CELLS = {
+  id: 'foam-light',
+  name: 'Foam Light',
+  description: 'Clear cells pressed into a foam and lit from a ring outside the lens: the cells go black and every border glows as two curved glass walls, azure on the flanks and rose where they meet, with a softer foam a layer down glowing through the black cells and tiny bubbles caught in the borders, each a small lens, as a macro lens sees soap foam.',
+  settings: {
+    ...FOAM_CELLS.settings,
+    darkField: 1,
+    rheinberg: 0.7,
+    rheinbergInner: 205,
+    rheinbergOuter: 330,
+    meniscus: 1,
+    layerCount: 2,
+    backDepth: 0.6,
+    // Satellite bubbles in the borders (PLAN 47b-8): about ten a cell on the screen, as the owner's film holds.
+    satellites: 0.5,
+    saturationBoost: 1,
+    // Its own list: presets.ts lays each look's music cords into it.
+    sceneMappings: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
+      { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
+    ],
+  },
 };

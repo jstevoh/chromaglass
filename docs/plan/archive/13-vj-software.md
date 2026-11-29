@@ -49,3 +49,8 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   under Link; the ear's source `"DAW"`; and the switch and slot bindings in Settings
   → Sound, the MIDI panel and the phone's More sheet (`app` removed from `--owed` in
   `scripts/checks.json`).
+- **13-native-1** (**shipped**): the show opens in a native app. The show server as a
+  helper process that is brought back when it dies and goes when the app goes, the kept
+  key in the Electron app's own `show.json`, the bridge (`window.__CHROMAGLASS_NATIVE__`)
+  held member for member to `desktop/preload.cjs`, the window, and the plate lit inside
+  it with the network off. `npm run macshell` (`mac/README.md`).

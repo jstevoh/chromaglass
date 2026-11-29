@@ -1069,7 +1069,8 @@ try {
       // The whole centred switch: the tabs' chips and the pencil that edits
       // them (TabStrip), which is what the header keeps the cluster clear of.
       const sw = document.querySelector('[data-testid="desk-tabs"]')?.getBoundingClientRect();
-      return { fold: el.getAttribute('data-fold'), gap: sw ? Math.round(c.left - sw.right) : null, button: !!document.querySelector('[data-testid="dot-fold"]') };
+      // NaN, not null, with no switch found: `null >= 0` is true, and every gap line would pass on nothing.
+      return { fold: el.getAttribute('data-fold'), gap: sw ? Math.round(c.left - sw.right) : NaN, button: !!document.querySelector('[data-testid="dot-fold"]') };
     });
     const extra = (on, w = 60) => page.evaluate(([on, w]) => {
       document.getElementById('layout-extra')?.remove();
@@ -1101,8 +1102,37 @@ try {
       // dot went into the one Rec dot (#463) and Video is called Film (35a,
       // 24 px against Video's wider word), six dots and a seventh fit at
       // 1024 with 26 px to spare, and the fold this asks for was not asked.
-      await extra(true, Math.max(dotW, Math.max(0, at1024.gap ?? 0) + 8)); await settle(600);
+      //
+      // Only from a level that can still fold (PLAN 19ak-26a). The crash
+      // report button came back into the cluster (49c-5, #989: 32 px and its
+      // 6 px gap), which left a cloud session's 1024 at level 1 with 0 px to
+      // spare and put CI's Linux runner, whose words draw wider, at level 2
+      // before anything was added: 62 px clear, and the span (70 px) then
+      // ran it 14 px under the switch, because nothing is left to fold and a
+      // span is not a dot. Folded, a seventh dot goes into the Status button
+      // and the header does not grow; so where the header is folded already,
+      // the dot more is a real one, the Rec dot (R, Plate video by default),
+      // asked of every header below whichever way it came to be folded: it
+      // must be found inside the opened Status list and nowhere outside it,
+      // and the header stay folded and clear. On CI's runner, where 1024 is
+      // folded before anything is added, the fold itself is asked at the
+      // roomy width below and by the take line after it, not here.
+      const folding = at1024.fold !== '2';
+      if (folding) { await extra(true, Math.max(dotW, Math.max(0, at1024.gap ?? 0) + 8)); await settle(600); }
       const more1024 = await cluster();
+      await page.evaluate(() => (document.activeElement)?.blur?.());
+      await page.keyboard.press('r'); await settle(1500);
+      const rec1024 = { ...(await cluster()), rec: await page.evaluate(() => /recording/.test(document.querySelector('[data-testid="dot-fold"]')?.getAttribute('title') ?? '')), inList: false };
+      if (rec1024.button) {
+        await clickOn('dot-fold'); await settle(300);
+        rec1024.inList = await page.evaluate(() => !!document.querySelector('[data-testid="dot-fold-list"] [data-testid="dot-rec"]')
+          && [...document.querySelectorAll('[data-testid="dot-rec"]')].every((d) => d.closest('[data-testid="dot-fold-list"]')));
+        await clickOn('dot-fold');
+      }
+      await page.evaluate(() => (document.activeElement)?.blur?.());
+      await page.keyboard.press('r'); await settle(1500);
+      rec1024.stopped = !(await page.evaluate(() => !!document.querySelector('[data-testid="dot-rec"]')
+        || /recording/.test(document.querySelector('[data-testid="dot-fold"]')?.getAttribute('title') ?? '')));
       await extra(false);
       await page.setViewportSize({ width: roomy.w, height: 860 });
       await settle(900);
@@ -1126,11 +1156,14 @@ try {
       }
       await extra(false); await settle(900);
       const back1280 = await cluster();
-      rows.push({ mode, roomy, dotW, at1024, more1024, at1280, more1280, listed, back1280 });
+      rows.push({ mode, roomy, dotW, at1024, folding, more1024, rec1024, at1280, more1280, listed, back1280 });
     }
     check('at 1024 the header\'s right side is clear of the centred switch, in every layout, and still clear with a seventh dot in it',
-      rows.every(r => r.dotW > 10 && r.at1024.gap >= 0 && r.more1024.gap >= 0 && r.more1024.fold === '2'),
-      rows.map(r => `${r.mode}: ${r.at1024.gap}px (level ${r.at1024.fold}), ${r.more1024.gap}px with a ${r.dotW}px dot more`).join('; '));
+      rows.every(r => r.dotW > 10 && r.at1024.gap >= 0 && r.more1024.gap >= 0 && r.more1024.fold === '2'
+        && r.rec1024.rec && r.rec1024.inList && r.rec1024.stopped && r.rec1024.fold === '2' && r.rec1024.gap >= 0),
+      rows.map(r => `${r.mode}: ${r.at1024.gap}px (level ${r.at1024.fold}), `
+        + `${r.folding ? `${r.more1024.gap}px (level ${r.more1024.fold}) with a ${Math.max(r.dotW, Math.max(0, r.at1024.gap ?? 0) + 8)}px span more` : 'folded already'}, `
+        + `${r.rec1024.gap}px (level ${r.rec1024.fold}) with ${r.rec1024.rec ? `the Rec dot ${r.rec1024.inList ? 'in the Status list' : 'not in the Status list'}` : 'nothing recording'}${r.rec1024.stopped ? '' : ', not stopped'}`).join('; '));
     check('where the dots fit, something wider than the room left folds them into one Status button clear of the switch, which opens every dot, and they unfold when it goes',
       rows.every(r => r.roomy.found && r.at1280.fold === '1' && r.more1280.fold === '2' && r.more1280.gap >= 0 && r.listed && r.back1280.fold === r.at1280.fold),
       rows.map(r => `${r.mode} at ${r.roomy.w}${r.roomy.found ? '' : ' (never level 1)'}: level ${r.at1280.fold} → ${r.more1280.fold} (${r.more1280.gap}px) → ${r.back1280.fold}${r.listed ? '' : ', not listed'}`).join('; '));
