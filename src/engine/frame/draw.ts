@@ -63,6 +63,7 @@ import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
+import { raysFrame } from './rays';
 
 /** What the draw reads and calls from the component and the effect, each under its own name there. */
 export interface DrawRefs {
@@ -394,6 +395,9 @@ export function makeDraw(
       const grab = gpu.padGrab ??= new WebGPUPadGrab(s.device);
       grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
     }
+
+    // The fields to the Mac app's ray tracer, when it draws the projector (PLAN 52-13d, ./rays.ts).
+    if (!isDraftRef.current) raysFrame(view, fluids);
 
     // ── What the audience just saw ───────────────────────
     // The delivered frame, reduced on the GPU to an 8×8 grid of tiles of

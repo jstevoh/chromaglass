@@ -125,6 +125,8 @@ const NOT_THE_LOOK = new Set([
   'markMix', 'markScale', 'markX', 'markY',
   // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.
   'lightModel',
+  // Rays (PLAN 52-13d): which renderer draws the projector, and its lamp. A wander would start and stop the ray tracer mid-song.
+  'rays', 'raysLamp',
   // The projector bank (PLAN 51a): the operator's lamps, shutters and crossfade; a wandered lamp is the wall amber or overdriven.
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   // Where the video sits on the plate (PLAN 14ag): a hand frames it, nothing wanders it.
@@ -244,7 +246,7 @@ const NOT_THE_LOOK = new Set([
     never a wander of Evolve's; and how the strobe rocks it and how
     strongly its light reads are the performer's look of it (48f-6).
   */
-  'faradayHz', 'faraday', 'faradayRock', 'faradayGain',
+  'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
   /*
     Polarised light (PLAN 31p-1): the sheets are put into the beam and the
     analyser turned by a hand at the projector. Wandering in, the sheets

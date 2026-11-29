@@ -10,9 +10,10 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
 
 - **35a-2** What phase 1 left, each because it moves a check's input or a layout:
   - Sliders standing in for switches: the phone's Press · thin gap and Two Projectors
-    (`phone.mjs` drives the first as a range by keyboard), the remote's three (788, 822,
-    848 as of 4397c83), Settings' Auto Spin and Spin Direction (stepped sliders with three
-    named stops, which want a Segmented that keeps MIDI learn and the pins).
+    (`phone.mjs` drives the first as a range by keyboard), the remote's two remaining (788,
+    822 as of 4397c83); ~~Settings' Auto Spin and Spin Direction (stepped sliders with three
+    named stops, which want a Segmented that keeps MIDI learn and the pins)~~ and the remote's
+    Auto Spin **shipped 2026-11-29** (re-carried #761: `Segmented` with `settingKey` and `PinChips`).
   - Touch targets under 44 px: the Play handle, the remote's layer dots, tool chips, dye
     swatches and cue strip, LaptopLink's button, Settings' rail on a phone, `Toggle`'s
     36 px row and `PanelFrame`'s 24 px icons.
@@ -26,9 +27,11 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - ~~"Sound" in the layout switch next to the Sound dot that opens the same panel.~~ Gone with the
     layout switch: the tabs are Perform, Sequence and Setup (found in 35c-5's sweep).
   - The hand-built pick-one grids in Settings (On a New Song, Render Style, Film Stock,
-    folds, Second Screen, Viscosity) are lit and stated now; the shared `Segmented` would
-    draw them once, once it takes a title per option and a number id.
-- **35-owed** *Checks written first* (2026-11-07) for the four of these that are a build with an
+    folds, Second Screen, Viscosity) are lit and stated now; `Segmented` takes a number id and a
+    title per option since 2026-11-29 (`[id, text, kbd, title]`, re-carried #761), so these
+    hand-built grids can fold into it.
+- ~~**35-owed**~~ **Shipped** 2026-11-29 (re-carried #761, written 11-08): `npm run clearleft` 4/4,
+  `--owed` gone from `scripts/checks.json`. Was: *Checks written first* (2026-11-07) for the four of these that are a build with an
   answer the source can show, `npm run clearleft -- --owed=pace,spin,tray` (logic): `pace`
   (35d-2, the remote's Speed and Evolve Speed draw `PaceTrack`), `spin` (35a-2 and 35f-2, Auto Spin and
   Spin Direction picked from their named answers in Settings and on the remote, keeping `settingKey`),
@@ -41,22 +44,6 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - ~~Plates & LED holds the platform's spin, which is Motion's.~~ Moved to Plate Spin in 35c-2.
   - The pin picker (`PickList`) and the command palette still list by section, not by the seven
     groups; the same headings would find a setting faster there.
-- ~~**35c-6** The Recipe a strip of its own, and the Rides shown whole.~~ **Shipped** 2026-11-07:
-  the Recipe adds six controls no ride has (8 of its own on Perform, was 2), and the Rides are one
-  line each so all eight, Macro Zoom among them, show under the Bottles at 1440×900 and 1512×860
-  (was 3 and 2). Story in `docs/plan-shipped.md` §35c-6. Left from it:
-  - **35c-6a** At 1280×800 the Rides show 7 of 8 (Evolve Speed under the fold), and the right
-    column still scrolls with its scrollbar hidden, so a strip longer than the column says nothing
-    about what is below. A fade at the cut, or the Bottles folding to one row when the column is short.
-    Check written first (2026-11-08): `npm run deskreach` lines `rides1280` (every ride whole at
-    1280×800; main shows 7 of 8, Automate Rate under the fold) and `ridemark` (a `data-more-mark`
-    at the column's cut while more is below, gone at the end), owed in `scripts/checks.json`.
-  - **35c-6b** On Perform at 1440 the deck's Macro panel (and Squish, Lens) start off the right of
-    the screen, and the deck's sideways scroll has no mark either: the closeup's own dials (aim,
-    camera, depth) are as hard to find as its zoom was.
-    Check written first (2026-11-08): `npm run deskreach` lines `deckmark` (the deck's mark at its
-    right edge, 1280 px past it on main at 1440) and `macro` (the Macro panel wholly on the screen at
-    1440×900, unscrolled; main draws it at x 1874), owed.
 - ~~**35c-7** One page for sound.~~ **Shipped** 2026-11-10 (the owner: "I don't understand why
   there are two sound settings pages - can we put these all together and simplify things?"). The
   Sound sheet (the desk's Music & Drone panel) is the top of Settings → Sound: the sources, the Mic's
@@ -93,8 +80,10 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
     drawing 36 degrees, not 4.5. Named shortcut of the picture; nothing about any look.
   - **The tray does not know about the phone's cue.** It clicks when the stage's look changes (the tray is
     the stage, not the cue); a cued look on the desk shows only its mount behind the arrow.
-  - **The remote and the Sequencer's stage list still show flat swatches** (`RemoteControl`, `SequencerPanel`,
-    the command palette and Add to Set sheet); the film could go there too.
+  - ~~**The remote and the Sequencer's stage list still show flat swatches** (`RemoteControl`, `SequencerPanel`)~~
+    Shipped 2026-11-29 (re-carried #761: `SlideMount` on `remote-preset-*`, the remote's cue strip and the
+    Sequencer's stages, `presetSwatch` in `ui/Playful.tsx`); the command palette and Add to Set sheet still
+    show flat swatches.
   - **The film is two colours.** The mount shows the first two palette colours of a look's contract, as the
     cue rows always did, not a render of the look; a photograph of each look (the gallery's) would be a
     truer slide.
@@ -109,10 +98,9 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - **The mic-heard tempo lights the ring but not the tap pad's beat light.** The pad polls the tempo source
     (tap, MIDI clock, typed), which a heard beat does not set; the ring takes the beat grid's tempo when
     nothing was tapped. Lighting the pad from the grid is a follow-up if the owner wants it.
-  - The remote's Record, Auto Spin and tempo are still plain buttons and sliders (35d-2's remote list grows
-    by these), and the Settings Source row has no meter (the needle is in the Sound sheet).
-- **35d-2** What batch A left: the remote's own sliders (Speed and Evolve Speed in `RemoteControl.tsx`) have
-  no snail and hare, and the remote has no group colours; the phone's Settings sheet takes the cap colours
+  - The remote's Record and tempo are still plain buttons (Auto Spin is a `Segmented` since 2026-11-29), and the Settings Source row has no meter (the needle is in the Sound sheet).
+- **35d-2** What batch A left: ~~the remote's own sliders (Speed and Evolve Speed in `RemoteControl.tsx`) have
+  no snail and hare~~ (shipped 2026-11-29, re-carried #761: `RemoteSlider.tsx` draws `PaceTrack`), and the remote has no group colours; the phone's Settings sheet takes the cap colours
   only on its rail headings, since its sliders are the white-thumbed `set-range`; Kaleido Spin on a knob has
   its hare at both ends but no snail at the stop in the middle (the slider has one under the track). Batches B
   (liquid in the controls) and C (show hardware) have shipped (35e, 35f), and item 12 (35g), the last.

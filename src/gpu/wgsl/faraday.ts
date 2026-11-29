@@ -57,16 +57,19 @@ export const FARADAY_N = 256;
 
 /*
   The uniforms every kernel binds first:
-    grid:  N, the plate's side in metres, the substep's dt, log2 N
-    drive: the acceleration (m/s²), the drive's frequency (Hz), the depth (m), ν (m²/s)
-    layer: g, σ/ρ, the cubic's scale g3 (1/(s m²)), the capillary share
-    more:  the pattern's k_c (1/m), the noise (m/√s), the step's seed, 0
-    flow:  m/s a unit of the plate's velocity carries (0 with no plate), the
-           mean flow's push Γ (m²/s²), its floor friction r (1/s), and the
-           strobe's cos φ the plate draws the wave at (src/gpu/faraday.ts)
+    grid:   N, the plate's side in metres, the substep's dt, log2 N
+    drive:  the acceleration (m/s²), the drive's frequency (Hz), the depth (m), ν (m²/s)
+    layer:  g, σ/ρ, the cubic's scale g3 (1/(s m²)), the capillary share
+    more:   the pattern's k_c (1/m), the noise (m/√s), the step's seed, two-tone blend w12 (0 single-tone)
+    flow:   m/s a unit of the plate's velocity carries (0 with no plate), the
+            mean flow's push Γ (m²/s²), its floor friction r (1/s), and the
+            strobe's cos φ the plate draws the wave at (src/gpu/faraday.ts)
+    drive2: second tone's acceleration (m/s²), frequency (Hz), Lifshitz–Petrich
+            three-wave triad coupling g2 (1/(s m)), and 0 (PLAN 48f-5)
+    rings:  k_1 (1/m), k_2 (1/m), geometric two-ring growth rate √(L₁L₂) (1/s), 0
 */
 const FP = /* wgsl */ `
-struct FP { grid: vec4f, drive: vec4f, layer: vec4f, more: vec4f, flow: vec4f };
+struct FP { grid: vec4f, drive: vec4f, layer: vec4f, more: vec4f, flow: vec4f, drive2: vec4f, rings: vec4f };
 @group(0) @binding(0) var<uniform> F: FP;
 fn nOf() -> u32 { return u32(F.grid.x); }
 `;
@@ -216,6 +219,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dk = 6.28318531 / F.grid.y;
   let kv = vec2f(f32(sx), f32(sy)) * dk;
   let k2 = dot(kv, kv);
+  // In two-tone quasi-crystals, k2 − k1 beats inside a defect-free crystal; keep only long-wave dislocation flows (k < 0.45 kc).
+  if (F.more.w > 0.0 && k2 > 0.2 * F.more.x * F.more.x) { zu[id.x] = vec2f(0.0); return; }
   let along = (kv.x * ax + kv.y * ay) / k2;
   let resp = 1.0 / (F.flow.z + F.drive.w * k2);
   let ux = (ax - kv.x * along) * resp;
@@ -327,7 +332,10 @@ fn cell(id: vec3u, n: i32) {
   let curv = (fe - fw + fs - fq) * q;
   let kc = F.more.x;
   let beta = F.layer.w;
-  let cubic = -F.layer.z * ((1.0 - beta) * c * c * c - beta * curv / (kc * kc * kc * kc));
+  let w12 = F.more.w;
+  let singleCubic = -F.layer.z * ((1.0 - beta) * c * c * c - beta * curv / (kc * kc * kc * kc));
+  let dualCubic = F.drive2.z * c * c - F.layer.z * c * c * c;
+  let cubic = mix(singleCubic, dualCubic, w12);
   // White noise of F.more.y m/√s: a variance of noise² dt a substep, so N carries noise / √dt.
   let i = u32(y * n + x);
   let xi = (hash(i ^ (u32(F.more.z) * 2654435761u)) * 2.0 - 1.0) * 1.7320508;
@@ -382,11 +390,27 @@ fn omegaOf(k: f32) -> f32 {
 fn growth(k: f32) -> f32 {
   let w = omegaOf(k);
   let damp = 2.0 * F.drive.w * k * k + k * sqrt(F.drive.w * w * 0.5) / sinh(min(80.0, 2.0 * k * F.drive.z));
-  let eps = F.drive.x * k * tanh(k * F.drive.z) / max(w * w, 1e-12);
-  let pump = eps * w * 0.25;
-  let detune = w - 3.14159265 * F.drive.y;
-  let r = pump * pump - detune * detune;
-  return select(0.0, sqrt(max(r, 0.0)), r > 0.0) - damp;
+  let scale = k * tanh(k * F.drive.z) / max(4.0 * w, 1e-12);
+  let p1 = F.drive.x * scale;
+  let d1 = w - 3.14159265 * F.drive.y;
+  let r1 = max(0.0, p1 * p1 - d1 * d1);
+  var r2 = 0.0;
+  if (F.drive2.x > 0.0 && F.drive2.y > 0.0) {
+    let p2 = F.drive2.x * scale;
+    let d2 = w - 3.14159265 * F.drive2.y;
+    r2 = max(0.0, p2 * p2 - d2 * d2);
+  }
+  let r = r1 + r2;
+  let rawL = select(0.0, sqrt(r), r > 0.0) - damp;
+  if (F.more.w <= 0.0) { return rawL; }
+  // Lifshitz & Petrich (1997) two-ring dispersion, de-pinned across ±0.55 dk so all 12 dodecagonal wavevectors grow without square-lattice bias.
+  let dk = 6.28318531 / F.grid.y;
+  let sig = 0.65 * dk;
+  let g1 = max(0.0, abs(k - F.rings.x) - 0.55 * dk) / sig;
+  let g2 = max(0.0, abs(k - F.rings.y) - 0.55 * dk) / sig;
+  let well = min(g1 * g1, g2 * g2);
+  let lpL = F.rings.z - (F.rings.z + damp) * (well / (1.0 + 0.25 * well));
+  return mix(rawL, lpL, F.more.w);
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -410,24 +434,18 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dt = F.grid.z;
   let kc = F.more.x;
   let beta = F.layer.w;
+  let w12 = F.more.w;
   let k2 = (k * k) / (kc * kc);
-  let lam0 = 3.0 * F.layer.z * ((1.0 - beta) * bitcast<f32>(stiff[0]) + beta * bitcast<f32>(stiff[1]) * k2 / (kc * kc));
+  let u2max = bitcast<f32>(stiff[0]);
+  let lamSingle = 3.0 * F.layer.z * ((1.0 - beta) * u2max + beta * bitcast<f32>(stiff[1]) * k2 / (kc * kc));
+  let lamDual = 3.0 * F.layer.z * u2max + 2.0 * abs(F.drive2.z) * sqrt(max(0.0, u2max));
+  let lam0 = mix(lamSingle, lamDual, w12);
   let lam = select(0.0, min(lam0, 1e9), lam0 > 0.0);
   let L = growth(k) - lam;
   let E = exp(L * dt);
   let phi = select((E - 1.0) / L, dt, abs(L * dt) < 1e-4);
   let a = E * spec[id.x] + phi * (z[id.x] + lam * spec[id.x]);
   let b = E * spec[j] + phi * (z[j] + lam * spec[j]);
-  /*
-    Held to a real field: the amplitude at k is the conjugate of the one at
-    −k. The cubic only ever sees the real part of the back transform, so a
-    part of the spectrum that is not so (the FFT's rounding leaves one, a
-    ten-millionth of the wave) is a field the cubic never saturates, and it
-    grows at the linear rate for ever: a 150 Hz lattice at 2 g held at its
-    saturated height for two seconds, while that hidden part grew at 8 per
-    second under it, until its rounding into the real part blew the plate up
-    (2026-11-21). Averaging the pair each step keeps it at nought.
-  */
   var s = 0.5 * (a + vec2f(b.x, -b.y));
   if (j == id.x) { s = vec2f(s.x, 0.0); }
   // A mode gone past any height a wave can have is a step that failed, not a wave: held to still water rather than left to blacken the plate.

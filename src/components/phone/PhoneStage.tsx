@@ -25,7 +25,7 @@ import type { MusicRole } from '../../types';
 
 /** The music's hands the phone's Sound sheet turns (PLAN 38v-1), each shown where the look has it. */
 const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
-import { musicShakeOf, withMusicShake } from '../../lib/shakeCord';
+import { PhoneShaker } from './PhoneShaker';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -1291,35 +1291,7 @@ export function PhoneStage(p: PhoneStageProps) {
                 display={`${Math.round(musicHandOf(p.mixer!.settings.sceneMappings, role) * 200)}%`} touch testId={`phone-music-${role}`} />
             </div>
           ))}
-          {/*
-            The dish on a speaker (PLAN 48f): Shaker, the drive's frequency
-            (nought, none), and while it is on, Shake in g and Music Shake,
-            the depth of the cord from the bass onto Shake
-            (lib/shakeCord.ts), as the desk's Tilt & Rock card has them.
-          */}
-          {p.mixer && (
-            <div className="mt-3">
-              <Slider label="Shaker" value={p.mixer.settings.faradayHz ?? 0} {...pinSlider('faradayHz', p.mixer.settings.faradayHz ?? 0)} step={1}
-                onChange={(v) => p.mixer!.onSetting({ faradayHz: v })}
-                touch testId="phone-shaker" />
-              {(p.mixer.settings.faradayHz ?? 0) > 0 && (
-                <>
-                  <Slider label="Shake" value={p.mixer.settings.faraday ?? 0} {...pinSlider('faraday', p.mixer.settings.faraday ?? 0)} step={0.01}
-                    onChange={(v) => p.mixer!.onSetting({ faraday: v })}
-                    touch testId="phone-shake" />
-                  <Slider label="Rock" value={p.mixer.settings.faradayRock ?? 0} {...pinSlider('faradayRock', p.mixer.settings.faradayRock ?? 0)} step={0.01}
-                    onChange={(v) => p.mixer!.onSetting({ faradayRock: v })}
-                    touch testId="phone-rock" />
-                  <Slider label="Wave Strength" value={p.mixer.settings.faradayGain ?? 1} {...pinSlider('faradayGain', p.mixer.settings.faradayGain ?? 1)} step={0.05}
-                    onChange={(v) => p.mixer!.onSetting({ faradayGain: v })}
-                    touch testId="phone-wave-strength" />
-                  <Slider label="Music Shake" value={musicShakeOf(p.mixer.settings.sceneMappings)} min={0} max={1} step={0.01}
-                    onChange={(v) => p.mixer!.onSetting({ sceneMappings: withMusicShake(p.mixer!.settings.sceneMappings, v) })}
-                    display={`${Math.round(musicShakeOf(p.mixer.settings.sceneMappings) * 100)}%`} touch testId="phone-music-shake" />
-                </>
-              )}
-            </div>
-          )}
+          {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/*
             The water's glow (PLAN 48c): plankton that flash blue where the
             music's hands above shear the water, and tire. Glow, and while it

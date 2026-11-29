@@ -184,6 +184,18 @@ kernel void rayAverage(texture2d<float> now [[texture(0)]], texture2d<float> was
   out.write(mix(now.sample(lin, uv, level(0)), was.read(g), keep), g);
 }
 
+// A finished frame to a screen's bytes (RayRenderer.tone, PLAN 52-13d): exposure, straight to 0.8, a
+// shoulder above that never clips, the sRGB curve, BGRA. The probe's PNG finish (cgray-probe main.swift).
+kernel void rayTone(texture2d<float> src [[texture(0)]], device uchar4* out [[buffer(0)]], constant float& exposure [[buffer(1)]],
+                    constant uint& row [[buffer(2)]], uint2 g [[thread_position_in_grid]]) {
+  if (g.x >= src.get_width() || g.y >= src.get_height()) return;
+  float3 x = max(src.read(g).rgb, float3(0)) * exposure;
+  x = select(x, 0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2)), x > 0.8);
+  float3 e = select(1.055 * pow(x, float3(1.0 / 2.4)) - 0.055, 12.92 * x, x <= 0.0031308);
+  uchar3 c = uchar3(clamp(e * 255.0 + 0.5, 0.0, 255.0));
+  out[g.y * row + g.x] = uchar4(c.b, c.g, c.r, 255);
+}
+
 // The probe's line 1: every shared law asked of Metal, one case a thread.
 kernel void rayOpticsCases(device const float* in [[buffer(0)]], device float* out [[buffer(1)]], uint id [[thread_position_in_grid]]) {
   const device float* a = in + id * 24 + 1; float4 r = 0;
