@@ -415,6 +415,29 @@ export function tileTraces(check) {
       const r = runTiles(10, pale);
       due('red', paleName, r.touched === 0, `${r.touched} frames touched`);
     }
+    // A red past sRGB's, from a Display P3 canvas (52-3): P3's (1, 0.35, 0)
+    // at a linear 0.15, which the probe takes to Rec. 709's primaries as
+    // (0.1719, 0.0484, -0.0071). Its blue is below zero because no sRGB red
+    // is that red. R/(R+G+B) 0.806 and (R - G - B) x 320 = 41.8: a red flash
+    // at every swing, at a luminance of 0.071, under the general step. A
+    // guard that clamped a window's mean to [0, 1] would read the blue as 0,
+    // the ratio as 0.780, and leave it alone (the check's review, 2026-11-29:
+    // with that clamp put back every other line here still passed).
+    {
+      const deep = [0.1719, 0.0484, -0.0071];
+      const deepAt = (t) => wall8((x, y) => (centred(x, y) && on5(t) ? deep : [0, 0, 0]));
+      const bareDeep = bareOf(3, deepAt);
+      check('control: a P3 red past sRGB\'s, over the centred quarter at 5 Hz, is a red strobe and no general one',
+        bareDeep.red > 3 && bareDeep.flash === 0, `${bareDeep.red} red flashes/s, ${bareDeep.flash} general`);
+      const deepName = 'a P3 red past sRGB\'s at 5 Hz over a quarter of the wall is counted by the red rule, and is not a red strobe on the wall';
+      if (!hasTiles) due('red', deepName, false, NO_ENTRY);
+      else {
+        const r = runTiles(10, deepAt);
+        const after = judge(r.readings, 4000);
+        due('red', deepName, after.red <= 3 && r.rules.includes('red') && r.minGain >= 0.1,
+          `${bareDeep.red}/s -> ${after.red}/s red flashes delivered after 4 s, held by ${r.rules.join(', ') || 'nothing'}, gain ${r.guard.state.gain.toFixed(3)}`);
+      }
+    }
   }
 
   // rung: a still picture (a gradient of greys, 0.2 to 0.4, so every window
@@ -457,7 +480,7 @@ export function tileTraces(check) {
     const brightest = Math.max(...today.map(s => s.v)), still = today[0].v;
     // The step up is a reading too dark and the step down one 2.25 times too
     // bright; the counter sees the rise out of the first run into the second.
-    check('control: read as the probe reads it today, the rung changes are flashes in the same still picture',
+    check('control: read as the probe read it before 14r (the newest frame\'s count), the rung changes are flashes in the same still picture',
       spikes >= 2, `${spikes} flashes at 3 changes; the still picture ${still.toFixed(3)}, its brightest reading ${brightest.toFixed(3)} (${(brightest / still).toFixed(2)}x)`);
     const name = 'the guard\'s half of a rung change: readings that carry their own frame\'s count, 1.5x to 1x and back, are not a flash';
     if (!hasTiles) due('rung', name, false, NO_ENTRY);

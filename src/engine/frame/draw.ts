@@ -81,7 +81,7 @@ export interface DrawRefs {
 
 /**
  * The renderer's `drawFrame` for one device: made once when the device comes
- * up, called every frame. Returns the flash probe's luminance, or null.
+ * up, called every frame. Returns the flash probe's tiles, or null.
  */
 export function makeDraw(
   canvas: HTMLCanvasElement,
@@ -401,14 +401,15 @@ export function makeDraw(
     if (!isDraftRef.current) raysFrame(view, fluids, plate.pack.get('dimmer')[0]);
 
     // ── What the audience just saw ───────────────────────
-    // The delivered frame, reduced on the GPU to one number, a frame
-    // or two behind. The reading goes back rather than
-    // the verdict: the loop folds it into the gain that reaches the
-    // next frame's view.
+    // The delivered frame, reduced on the GPU to an 8×8 grid of tiles of
+    // linear light (14i-guard, 14r), a frame or two behind, told how the
+    // screen shows it this frame (P3 or sRGB, and how bright its top is,
+    // 52-3). The reading goes back rather than the verdict: the loop folds
+    // it into the gain that reaches the next frame's view.
     if (view.outputCfg.flashGuard && frame) {
       if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
-      gpu.probe.measure(frame);
-      return gpu.probe.luminance;
+      gpu.probe.measure(frame, s.screenGamut, s.screenTop);
+      return gpu.probe.tiles;
     }
     if (gpu.probe) { gpu.probe.dispose(); gpu.probe = null; }
     return null;
