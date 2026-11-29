@@ -236,6 +236,34 @@ can run; the last Electron build stays for older systems. This is not step 8 abo
 renderer stays WGSL and the desks stay the web app, so nothing forks from the web and the
 phone. In this order, one PR each:
 
+- ~~**13-native-1b**~~ **shipped** (takes 13.8f): the projector drawn by Metal, as a choice
+  beside the web-view projector (View → Projector Drawn by Metal, off by default). The page
+  copies each frame it draws out of the GPU (copyTextureToBuffer into one of six pooled
+  buffers, `mapAsync`, the newest wins) and POSTs the bytes to the app's own URL scheme,
+  `cgframe://frame/projector` (`FrameDoor.swift`, routed by path so the ray tracer's
+  fields, 52-13d, take a sibling path on the same door); the app copies them into one of the
+  Metal wall's four IOSurfaces (`pushPixels:`, back in `native/metal`) and the wall presents
+  them through MetalFX on the projector screen's display link. The page draws at two thirds
+  of the projector screen, at most 1920 x 1080. The library is linked into the app from
+  `native/metal` itself, through symbolic links `npm run macshell -- --core` holds to it.
+  Measured before it was built (the Air, 2026-11-28, scratch): with the show at 60 every frame
+  arrives and the show loses none; with the show GPU-bound the read waits ~205 ms behind the
+  show's own queue and the wall gets 11 to 14 a second, which is why it is a choice and the
+  page says so when fewer than three in five frames reach it. `npm run macshell` part 3b
+  opens it from the palette and reads the frames drawn, sent, taken and presented, and the
+  wall's own picture back. Toggling the menu while a projector is up swaps it there and then
+  (13.8g, for this app).
+  Found on the way:
+  - **13-native-1c** *(M)*: the show's GPU queue when GPU-bound. At 512² on the Air (26
+    frames a second) a copy submitted after the frame's draw mapped ~205 ms later, that is,
+    the queue held five or more frames of the show's own work. That queue is the show's
+    lateness to its own controls too, not only the Metal wall's: measure it with the
+    solver-slowdown work (thread "Find why the solver step got ten times slower") and cap
+    what the show submits ahead of the GPU.
+  - **13-native-1d** *(S)*: the web-view projector's frame clock ran at 70 a second while the
+    show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
+    timer asks for frames the show has not drawn. Find whose clock that is and make it the
+    show's.
 - ~~**13-native-2a**~~ **shipped** (with 13-native-3, one PR): the Show menu and the licence
   door. The menu is the Electron app's item for item (Ambient TV mode, the server's
   details, OSC, Link, Learn More About Pro), drawn from the helper's own word on what the
@@ -497,14 +525,21 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   tracing buys is what a march cannot do: bubbles and drops as real geometry, several
   layers of glass, bounces off any surface. Needs the surface height and the bubbles' list
   out of the page (PLAN 52).
-- **13.8d The projector's display link as the show's clock.** (After 13.8f.) The hidden
+- **13.8d The projector's display link as the show's clock.** (After 13.8f.) Measured with
+  13-native-1b's scratch (2026-11-28): the wall's CAMetalDisplayLink hands out a drawable
+  three refreshes ahead, a fixed ~50 ms of the 73 to 87 ms from the show's draw to glass;
+  `preferredFrameLatency` and `maximumDrawableCount` changed nothing, and turning
+  `displaySyncEnabled` off halved the reported latency but not the real time on glass. Try a
+  CADisplayLink presenting at the next refresh. The hidden
   page's own timer asks the show for each frame, at the projector's rate but not on its
   vsync, so the two drift: `metalbench`'s `repeats` and `drops` are that drift, counted. If they are more
   than the browser's own window shows, let the wall's display link ask for the frame.
 - **13.8e The wall in linear half-float and P3.** The frame crosses as 8-bit sRGB. With
   PLAN 52-2's linear HDR scene the shared texture is `rgbaf16` and the layer is extended
   range, which is what an XDR screen or an HDR projector can show.
-- **13.8f The projector through Metal in the native Mac shell. Next** (the owner,
+- ~~**13.8f**~~ **shipped as 13-native-1b** (above, the native Mac app): the frame leaves
+  the page as bytes, one copy, until 13-native-6 takes the plate out of the page. What was
+  written here before it was built: **The projector through Metal in the native Mac shell** (the owner,
   2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
   screen, and `pushSurface:` takes each frame with no copy. The open question is the same
   one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView

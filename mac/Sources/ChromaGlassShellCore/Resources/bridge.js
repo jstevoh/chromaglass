@@ -116,6 +116,18 @@
     openInBrowser: (url) => invoke('open-browser', String(url)),
     bringToFront: () => invoke('bring-to-front'),
     fillProjector: () => invoke('fill-projector'),
+    // The projector drawn by Metal (PLAN.md 13-native-1b, src/lib/metalProjector.ts):
+    // this app's alone, so Electron's preload has no such member and the check lets a
+    // member only this side has pass. The frames themselves do not come this way; they
+    // are POSTed to `cgframe://frame/projector` (FrameDoor.swift), as bytes.
+    metalProjector: Object.freeze({
+      state: () => invoke('metal-projector', { op: 'state' }),
+      open: () => invoke('metal-projector', { op: 'open' }),
+      close: () => invoke('metal-projector', { op: 'close' }),
+      choose: (onNow) => invoke('metal-projector', { op: 'choose', on: Boolean(onNow) }),
+      stats: (reset) => invoke('metal-projector', { op: 'stats', reset: Boolean(reset) }),
+      onChange: on('metal-projector', (fn, p) => fn(p)),
+    }),
   };
   Object.defineProperty(window, '__CHROMAGLASS_NATIVE__', {
     value: Object.freeze(api),

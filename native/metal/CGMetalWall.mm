@@ -15,11 +15,29 @@
  * to finish. Its first job is the smallest one that proves the whole road:
  * take the frame, upscale it with MetalFX's spatial scaler, present it.
  *
- * How a frame gets here without touching the CPU. The projector's page runs in
- * an Electron window that renders offscreen with `useSharedTexture`. Each
- * `paint` hands the main process an IOSurfaceRef. `pushSurface:` wraps it in
- * an MTLTexture (no copy: the texture is the surface's memory) and leaves it
- * as the pending frame.
+ * How a frame gets here. Two doors, one road after them.
+ *
+ * `pushSurface:` takes an IOSurface and wraps it in an MTLTexture with no copy
+ * (the texture is the surface's memory). That is the door for a host that
+ * already has its frame on the GPU: a native shell drawing the plate itself,
+ * or a browser window that hands over shared textures.
+ *
+ * `pushPixels:` takes BGRA bytes, copies them into a surface from a small pool
+ * of its own and goes through the same door. It is the door both hosts use today,
+ * and not by choice. In the native Mac app (mac/, PLAN 13-native-1b) the
+ * system's web engine draws the plate and hands no surface out of the page, so
+ * the page reads its canvas back and sends the bytes to the app
+ * (mac/Sources/ChromaGlassNative/MetalProjector.swift). In the Electron app
+ * the projector's page must be the window the show opened itself (it draws from its opener's canvas), and Electron makes
+ * such a window's offscreen view from the *opener's* settings, not the
+ * child's: `useSharedTexture` and `deviceScaleFactor` asked for the child are
+ * dropped, and its `paint` carries a bitmap at scale 1 and never a texture
+ * (electron_api_web_contents.cc, `MaybeOverrideCreateParamsForNewWindow`, read
+ * at v44.10.0 and at main, 2026-11-28; found when GitHub's Mac presented 0
+ * frames of 0). So the frame makes one trip through memory on its way here.
+ * What that trip costs is what `npm run metalbench` prints as the wall's
+ * latency and the show's frame time; the pool is why it is one copy here and
+ * not an allocation a frame.
  *
  * Why a display link on its own thread, and not "draw when a frame arrives".
  * A frame that is presented when it arrives is presented on the browser's
@@ -36,12 +54,11 @@
  * `repeat`, a frame replaced before any refresh took it is a `drop`, and
  * `state()` reports both, which is what the bench reads.
  *
- * Who may reuse a surface. Chromium hands out surfaces from a small pool and
- * reuses one as soon as the main process calls `texture.release()`. The GPU
- * reads the surface some time after `present` returns, so releasing at once
- * would let the next frame be painted into memory this one is still being read
- * from. `busy()` lists the frames still pending or still on the GPU, and the
- * JavaScript side releases only what is not in it.
+ * Who may reuse a surface. The GPU reads a surface some time after `present`
+ * returns, so writing the next frame into it at once would tear the one still
+ * being read. `busy` lists the frames still pending or still on the GPU: a
+ * host that pushes its own surfaces reuses only what is not in it, and the
+ * pool behind `pushPixels:` asks the same question of itself.
  *
  * A plain library: Cocoa and Metal only, no Node and no Electron in it. The
  * Electron app reaches it through a thin Node-API binding
@@ -89,6 +106,19 @@ struct WallFrame {
   CFTimeInterval arrived = 0;
 };
 
+/*
+ * `pushPixels:` keeps this many surfaces. One is pending, one or two are on
+ * the GPU (a frame is read within a refresh or two of its present), and one is
+ * free to be written: four. With all four busy the display has stalled, and
+ * the frame is refused and counted (`poolFull`) rather than a fifth made, so a
+ * stalled wall cannot grow without bound.
+ */
+static const size_t POOL_SURFACES = 4;
+struct PooledSurface {
+  IOSurfaceRef surface = NULL;
+  uint32_t seq = 0;                  // the last frame written into it
+};
+
 /* The wall never takes a click and never shows a pointer: it is a projector. */
 @interface CGWallView : NSView
 @property(nonatomic) BOOL hidesPointer;
@@ -128,12 +158,15 @@ struct WallFrame {
   BOOL _scalerRefused;
   NSMutableDictionary<NSNumber *, id<MTLTexture>> *_textures;
 
+  // The pushing thread only.
+  std::vector<PooledSurface> _pool;
+
   // Shared, under the lock.
   std::mutex _lock;
   WallFrame _pending;
   uint32_t _seq;
   std::vector<uint32_t> _inflight;
-  uint64_t _received, _presented, _presentedFX, _gpuErrors, _dropped, _repeats, _vsyncs;
+  uint64_t _received, _presented, _presentedFX, _gpuErrors, _dropped, _repeats, _vsyncs, _poolFull;
   double _gpuMsLast, _gpuMsSum, _latencyMsSum, _latencyMsMax;
   uint64_t _gpuCount;
   int _in[2], _out[2], _drawable[2];
@@ -273,6 +306,49 @@ struct WallFrame {
   }
   if (replaced) CFRelease(replaced);
   return next.seq;
+}
+
+/*
+  The same, for a frame that arrives as bytes: copy it into a surface nothing
+  is reading and push that. Rows are copied one by one only when the surface's
+  rows are longer than the caller's (IOSurface pads them to its own alignment).
+*/
+- (uint32_t)pushPixels:(const uint8_t *)bgra width:(int)w height:(int)h bytesPerRow:(int)stride {
+  if (!bgra || w <= 0 || h <= 0 || stride < w * 4) return 0;
+  // A new size: let the old surfaces go. A frame still on its way holds its own reference.
+  if (!_pool.empty() && ((int)IOSurfaceGetWidth(_pool[0].surface) != w || (int)IOSurfaceGetHeight(_pool[0].surface) != h)) {
+    for (PooledSurface &p : _pool) CFRelease(p.surface);
+    _pool.clear();
+  }
+  PooledSurface *slot = nullptr;
+  {
+    std::lock_guard<std::mutex> hold(_lock);
+    for (PooledSurface &p : _pool) {
+      const bool pending = _pending.surface && _pending.seq == p.seq;
+      if (!pending && std::find(_inflight.begin(), _inflight.end(), p.seq) == _inflight.end()) { slot = &p; break; }
+    }
+    if (!slot && _pool.size() >= POOL_SURFACES) { _poolFull++; return 0; }
+  }
+  if (!slot) {
+    NSDictionary *wanted = @{
+      (__bridge id)kIOSurfaceWidth: @(w), (__bridge id)kIOSurfaceHeight: @(h),
+      (__bridge id)kIOSurfaceBytesPerElement: @4, (__bridge id)kIOSurfacePixelFormat: @((uint32_t)'BGRA'),
+    };
+    IOSurfaceRef made = IOSurfaceCreate((__bridge CFDictionaryRef)wanted);
+    if (!made) return 0;
+    PooledSurface fresh;
+    fresh.surface = made;
+    _pool.push_back(fresh);
+    slot = &_pool.back();
+  }
+  IOSurfaceLock(slot->surface, 0, NULL);
+  uint8_t *to = (uint8_t *)IOSurfaceGetBaseAddress(slot->surface);
+  const size_t toStride = IOSurfaceGetBytesPerRow(slot->surface);
+  if (toStride == (size_t)stride) memcpy(to, bgra, (size_t)stride * h);
+  else for (int y = 0; y < h; y++) memcpy(to + toStride * y, bgra + (size_t)stride * y, (size_t)w * 4);
+  IOSurfaceUnlock(slot->surface, 0, NULL);
+  slot->seq = [self pushSurface:slot->surface visibleWidth:w visibleHeight:h];
+  return slot->seq;
 }
 
 - (NSArray<NSNumber *> *)busy {
@@ -458,10 +534,10 @@ struct WallFrame {
     @"inWidth": @(_in[0]), @"inHeight": @(_in[1]), @"outWidth": @(_out[0]), @"outHeight": @(_out[1]),
     @"drawableWidth": @(_drawable[0]), @"drawableHeight": @(_drawable[1]),
     @"scaler": names[_scalerUsed], @"asked": (_mode.load() == CGWallModeMetalFX ? @"metalfx" : @"bilinear"),
-    @"refused": @(_scalerRefused), @"hz": @(_hz),
+    @"refused": @(_scalerRefused), @"hz": @(_hz), @"poolFull": @(_poolFull),
   };
   if (reset) {
-    _received = _presented = _presentedFX = _gpuErrors = _dropped = _repeats = _vsyncs = 0;
+    _received = _presented = _presentedFX = _gpuErrors = _dropped = _repeats = _vsyncs = _poolFull = 0;
     _gpuMsSum = _latencyMsSum = _latencyMsMax = 0;
     _gpuCount = 0;
   }
@@ -490,6 +566,8 @@ struct WallFrame {
     _pending = WallFrame();
   }
   if (left) CFRelease(left);
+  for (PooledSurface &p : _pool) CFRelease(p.surface);
+  _pool.clear();
   [_window orderOut:nil];
   [_window close];
   _window = nil;
