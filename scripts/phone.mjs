@@ -776,9 +776,6 @@ try {
       // A look from the Looks sheet is the look named at the top.
       await tap(page, 'phone-open-looks');
       const target = await page.evaluate(() => {
-        // The Looks sheet's chips stay pressed chips, not radios, until the
-        // chosen look has a cue that lights (QA-33b-5b), so they say
-        // aria-pressed; the other pick-one rows here say aria-checked.
         const rows = [...document.querySelectorAll('[data-testid^="phone-look-"]')].filter(el => el.getAttribute('aria-pressed') === 'false');
         const el = rows[3];
         return el ? { id: el.dataset.testid, name: el.textContent?.trim() ?? '' } : null;
