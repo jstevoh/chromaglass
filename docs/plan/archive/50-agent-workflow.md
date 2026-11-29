@@ -86,3 +86,27 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
   assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
   `reladderRef` line beside it stayed with it.
+- **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+  `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+  no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+  assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+  `reladderRef` line beside it stayed with it.
+- **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
+  `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
+  174 lines main's text, no getter: everything they reset is a ref or the stage's
+  `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
+  in the component and would have gone red on the move: `musiccords` (a slice ending at
+  `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
+  `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
+  `clocks.ts`.
+- **50d-0. The platform measured first** (**shipped** 2026-11-28 with 52-12, `npm run
+  offthread`, `scripts/offthread.mjs`, on the Mac's show shard). WebGPU in a dedicated
+  worker on a transferred `OffscreenCanvas`, with the worker's own
+  `requestAnimationFrame`, and the same frame (7.75 ms of script and a full-plate draw)
+  timed on the page's thread and in the worker while the page carries the audit's load
+  (a 14.3 ms desk render ten times a second, 636 KB of garbage a frame). Chromium, software
+  WebGPU, 60 Hz: the page's frames start 6.8 to 10.1 ms late at the 95th percentile over
+  four runs, the worker's 1.2 ms. At 120 Hz a frame has 8.3 ms, so every one of those late
+  starts on the page is a held image. Safari's worker WebGPU is still to be run (the probe
+  runs in any browser with the flag; the Mac app is Electron, Chromium's, so the app's path
+  is the measured one).

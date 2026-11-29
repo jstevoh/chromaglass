@@ -232,18 +232,29 @@ stays open:
   layer read through the front's caps and borders as lenses (the cap's slope bending the ray
   into the back plate's uv), after 47b-11b. *Measure:* the back's borders seen through a
   front border bent by the slope's Snell deviation times the depth.
-- **47b-15. Microbubbles where the films meet.** The film's borders and junctions are crowded
-  with tiny bubbles (structure read: 396 satellites a frame); Foam Optics draws none. 47b-8's
-  specks (its own thread) drawn as small caps on the same surface would get the same ring
-  reflections. *Measure:* the structure read's satellites within half of the film's.
-- **47b-8. Satellite bubbles.** 20 to 40 specks a frame in the foam film, 0.5 to 2% of the
-  width, most on the borders and at the corners; under Dark Field each a small ring. Needs air
-  specks smaller than the list's discs (47z-4's lenses, 28k-3's specks). Tried 2026-11-28
-  (47b-6's thread) and failed: 150 oil drops 2.4 to 5.6 cells across laid in Foam Light's films
-  were gone in three seconds at 384² (the double well dissolves a drop under its critical
-  size and the films' hold does not keep them). The reelreader read of the owner's film: 396
-  satellites a frame; ours 0. Needs a carried population of its own (the particles' advect,
-  drawn as Meniscus lenses), not oil.
+- **47b-15. Satellites on the foam's surface, and as many as the film's.** 47b-8's specks
+  (shipped) are drawn by their own pass as lenses; under Foam Optics they should be small caps
+  on the same surface, mirroring the ring light as the cells do. And the owner's film holds
+  about four times as many as Foam Light (structure read: 396 satellites a frame against 107 on
+  the Mac take), and they stay sharp when Focus A is racked Down (47b-8d). *Measure:* the
+  structure read's satellites within half of the film's, each with a ring reflection.
+- **47b-8b. Satellites a foam sheds.** Named shortcut in 47b-8: a speck that dissolved or was
+  taken is born again in the dish's water elsewhere, fading in over 1.5 s, standing in for the
+  satellites a foam sheds when its films break (Foam Light's films hold). Needs film rupture to
+  make them where a film broke, sized by the film's thickness. *Measure:* births only at a
+  broken film, within two cells of it.
+- **47b-8c. The dye's filter on a speck's ring light.** Named shortcut in 47b-8: under Dark
+  Field a speck's light is the ring's through clear water in the lamp's colour; in dyed water
+  the dye should take its share as it does the borders'. *Measure:* a speck in blue-dyed water
+  under a white ring reads blue, within 10% of the border light's hue beside it.
+- **47b-8d. Satellites in focus and out.** They rest at the top glass, so Projector Focus
+  set to the floor glass should soften them as the glitter's flakes soften (lib/glint
+  defocusRadiusPx). Today they are drawn sharp at any focus: under a back foam (47b-11) they
+  are laid over the focus pass's composed light (wgsl/focus.ts GLINTS_OVER), so Focus A
+  racked Down blurs the front's foam and leaves its specks sharp. *Measure:* the specks' edge
+  width grows with |1 − focus| as the flakes' discs do, and with Focus A racked by the back's
+  depth they take the front's box (`npm run backfoam` draws its law with Satellites at 0
+  until then).
 - **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
   bubble's wall turns the light back into the water, so a thin black line stays at the
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a

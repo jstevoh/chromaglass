@@ -282,6 +282,20 @@ blur.
   Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
   the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
   a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
+- ~~**47b-8. Satellite bubbles.**~~ *Shipped 2026-11-28* (`npm run satellites`): the
+  Satellites dial (Chemistry, under Meniscus; phone, MIDI), Foam Light at 0.5 (4096 in the
+  plate, about fifteen a cell as the owner's film holds). A population of its own, not oil (150 tiny oil drops laid in the films were gone in
+  three seconds at 384², the double well dissolving a drop under its critical size), run in the
+  glitter's lens pass (gpu/satellites.ts, wgsl/satellites.ts, laws in lib/satellites.ts):
+  spheres of air 0.4 to 1.4 mm across resting on the top glass, rolling with the flow at
+  6 · 0.48 · a/H of it (Goldman, Cox and Brenner), pushed out of the oil by surface energy
+  (σ a |∇φ| / 3μ, far faster than a cell moves, so they sit in the films and nodes and a moving
+  cell shoves them ahead), dissolving by Epstein–Plesset free and by Ostwald ripening through
+  the film where they press on a cell (the smallest in about eleven minutes), taken by a cell that
+  sweeps over them. Each drawn as the lens a sphere of air is: sixteen rays a pixel through it,
+  judged by the plate's own pupil (bright field's bulb, dark field's ring), so under Dark Field
+  lit nearly to the middle and brightest near half the radius, a dark band at three quarters,
+  and a rim lit by total internal reflection.
 
 ## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
 

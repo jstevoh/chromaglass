@@ -723,6 +723,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'oilBodies',       label: 'Oil Bodies',       min: 0, max: 1 },
   { key: 'filmHold',        label: 'Film Hold',        min: 0, max: 1 },
   { key: 'meniscus',        label: 'Meniscus',         min: 0, max: 1 },
+  { key: 'satellites',      label: 'Satellites',       min: 0, max: 1 },
   // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
   { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },
   { key: 'oilThickness',    label: 'Oil Thickness',    min: 0, max: 1 },

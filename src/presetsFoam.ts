@@ -126,7 +126,7 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
 export const FOAM_LIGHT: typeof FOAM_CELLS = {
   id: 'foam-light',
   name: 'Foam Light',
-  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin rose borders where the liquid between them bends the light, and a softer foam a layer down seen through the clear films.',
+  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin rose borders where the liquid between them bends the light, tiny bubbles caught in the borders, and a softer foam a layer down seen through the clear films.',
   settings: {
     ...FOAM_CELLS.settings,
     darkField: 1,
@@ -136,6 +136,8 @@ export const FOAM_LIGHT: typeof FOAM_CELLS = {
     meniscus: 1,
     layerCount: 2,
     backDepth: 0.6,
+    // Satellite bubbles in the borders (PLAN 47b-8): about ten a cell on the screen, as the owner's film holds.
+    satellites: 0.5,
     saturationBoost: 1,
     // The foam drawn from its own surface by the optics (PLAN 47b-12), not shaded by distance.
     foamOptics: 1,

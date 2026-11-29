@@ -70,6 +70,22 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   garbage can no longer take a frame. Chrome and Electron run WebGPU in workers; Safari's
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
+  - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
+    taken under the owner's standing rule of 2026-11-28 that design and permission calls are
+    ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
+    transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
+    most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
+    shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,
+    `ask` (a debug report's key, answered by id: 50c-2b). The ear's reading goes from the ear's
+    worker to the engine's by a `MessageChannel`, never through the page. Engine to page:
+    `shot` each frame (the drawn rect, the plate point, the macro camera), `status` and the
+    look's phase, the governor's rung and step rate ten times a second, `digest` for the
+    checks, `answer`, `crash`. No `SharedArrayBuffer` at first: it needs cross-origin
+    isolation headers the hosting, the Mac app and the phone's relay would all have to carry.
+    Where a worker has no WebGPU the same engine runs on the page and the messages are calls.
+  - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
+    in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
+    guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
   includes; then each look builds only the variants it draws, behind the show like glint's.
