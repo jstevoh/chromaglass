@@ -83,3 +83,28 @@ story in `docs/plan-shipped.md` §31p-3; `npm run polar`).
   shadowgraph of a sharp interface draws: line 13 asks the turnover inside 0.8 R (975 of 1018)
   and that no pixel anywhere is brighter both sides (0). Not yet replaced (each an item below):
   the in-focus pupil loss (31s-2b) and the dense slope stencil (31s-3).
+- ~~**31s-2f. `npm run caustics` line 7 (ripple) on Metal**~~ shipped 2026-11-28. The ripple read
+  6.1% against its 6% bar on the owner's Mac and 4.8% in the cloud because the trace's light hung
+  on how each GPU rounds: the sampler that read the path (free to filter a half-float texture at
+  16 bits), the sub-texel grid a rasteriser puts corners on before it interpolates a splat's tent
+  (a sixteenth of a texel in SwiftShader: a CPU copy of the trace matched the cloud's light to
+  0.1% only with corners rounded to it), and which of two neighbouring cells covers a texel
+  centre that grid moves across. The trace now reads the path with four textureLoads mixed in
+  f32, weighs each tent from the texel's own centre, and draws each triangle as its box with the
+  centres it holds chosen exactly in the fragment stage (shared edges tested in one order, ties
+  to the left). Line 7: Mac 6.1% to 5.0%, cloud 4.8% to 4.7%; caustics 10/10 on both; the bar
+  stays 6%. Still owed from it: the one black frame at Focus 0.8 (3.17 s into branch2-f08), with
+  31s-2d.
+- ~~**31s-2g. The ripple's last points are the path's half floats**~~ shipped 2026-11-28. The
+  derive pass writes the path a second time into an r32float target of its own (DeriveOut,
+  src/gpu/wgsl/caustic.ts), which the trace reads; the display keeps the rgba16float layer. The
+  lab's hook hands the trace f32. `npm run caustics` line 7 in the cloud 4.7% -> 2.4% (the f64
+  replica's 2.3%), and line 9 now fails a path read back as halves (1160 of 1160 cap texels with
+  the target quantised to f16, 40 of 1160 without). `npm run nolight` line 13 1.37 before and
+  after: 31s-2h is not the precision. The found item (S, found building 31s-2f):
+  The derive pass holds `.w` in rgba16float, and the light is the path's second difference: a CPU
+  copy of the trace reads line 7 at -2.3% with the path in f64, -4.7% with it truncated to halves
+  as the lab writes it, and -7.2% rounded to nearest as a GPU writes a half. So the line passes on
+  the lab's truncation, and the app's real light carries a few percent of texel-scale grain where
+  rays gather. Fix: the derive pass writes the trace an r32float path beside `.w` (textureLoad
+  needs no float32-filterable), and the lab hands it f32.

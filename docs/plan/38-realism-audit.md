@@ -113,6 +113,22 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   standing film's FFT (`wgsl/standing.ts`) can apply the kernel. *Measure:* the period
   against N_B at three gaps and three fields, within 15% of the law; stripes, not dots, at
   the fill where the theory says stripes.
+  - **38d-1b. Thin, branched fingers** (M, open). The photos' long, wavy, branched black
+    fingers are the labyrinthine instability far above onset (high N) over a pool much
+    wider than the period; our pours are small drops or a ring, which give beads and worms.
+    Pour bigger pools, let their edges finger, less ferrofluid per area for thin black;
+    38d-3 if the screened kernel will not branch. Bar: `photism-morphogen`.
+  - **38d-2. One period at each point, from the field there** (M). 38d-1 reads one period
+    for the plate from the coil; the hand's magnet and a phone's fingers still draw finer
+    only through their stronger push, and the gap's dome (38r-5) does not reach it. The
+    Ohta–Kawasaki solve takes one m² and one α; a per-cell k* means α and m² as fields
+    (`labyrinth.ts`, screenJacobi and phaseMu read them from a texture).
+  - **38d-3. The dipoles' own kernel, not a screened stand-in** (M-L). The repulsion is still
+    α/(k² + m²), set so its fastest wavelength is 38d-1's period; the real one is
+    (μ0M²/2)·h·(1 − f(kh)) on the layer's Fourier modes, through the standing film's FFT.
+    With it the model's surface stiffness has to be σ in real units too, which is also what
+    the look's magnet against the coil needs (38d-1's first cut, at the wide period, saw the
+    grid-unit capillarity let an 18 mT magnet gather the maze into one blob in 40 s).
 
 - **38e. Oil's surface tension in newtons a metre, and no cap at the moment it matters**
   (S, nil; Medium-High: every oil look's rounding and break-up). Sharpens **18c-4** and
@@ -128,31 +144,25 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   h²σ/(12μR) for two oils.
   38v (2026-11-21): the ferrofluid's own rounding runs by steps, with no seconds and no grid
   size in its Cahn–Hilliard mobility (`fluid.ts:1393-1401`): 9ae.
-  - ~~**38e-1**~~ σ in N/m from each bottle: shipped 2026-11-27 (from PR #624, ported onto
-    38r's gap and the sealed bottle). The thin gap's pull is `oilMobility(σ)`, Darcy's
-    h₀²σ/12μ_ref, times the cover's (h/h₀)² as before; σ is each pour's own against water
-    (`interfacialTension`: the bottle's `interfacial`, sunflower 27 mN/m, silicone 37, or
-    Antonow's |γ_w − γ_o| for a Designer oil), averaged over the plate by what each covers
-    (`oilSigma`, carried and snapshotted with the oil). The dial keeps its 0–1 and is the share
-    of the oil's own. The old `OIL_TENSION_GAP` was σ = 0.0239 by the same law, so oil looks
-    round 13% faster with sunflower and 55% with silicone. `npm run gap` part 4 holds it.
-    Oil a look lays with no bottle (its bodies, a lava lamp's wax) stays at 0.0239, the
-    tension the looks were tuned at: with sunflower's 27 for it, `lavacycle`'s no-cool-glass
-    control fell 0.88 to 0.71 by 40 s on the Mac (main holds it), so only poured bottles change.
   - **38e-3** A lava lamp's wax at a measured σ of its own (paraffin against water, about
     0.04–0.05 N/m, against the 0.0239 the lamp was tuned at), after 19ak-25b says why the
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
     meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
     `oilSigma`).
-  - **38e-2** The cap, still there (`OIL_CELLS` 0.5, `SEALED_CELLS` 1 cell a step). PR #624
-    took it off the thin gap outright and needed three things with it, measured on the lab in
-    October before 38r: a held film taking the blur's concave waist pull back out (Film Hold's
-    crowd fell 35 → 19 uncapped, back to 31 with it), `airblow` part 5 measuring a drop as one
-    body (written against the Blow before its rebuild as a jet, #852), and `npm run oiltension`
-    (a drop's rounding against h²σ/4μR³, the silicone's ratio, twice the dial in half the
-    time, and stability at three times real). Since then 27f-9q found the explicit force at
-    nine times sheds the sealed lamp's interface as haze, and PLAN 27f-9s plans the capillary
-    implicit. Redo on the lab, after 27f-9s or as CFL sub-steps; the PR branch has the three.
+  - **38e-2d, open. The rim's Φ from the faces' own pull, and Film Hold's push on the step**
+    (from 38e-2c). rimLaplace still integrates the cells' raw pull (`capillaryAt`), not the
+    faces' P (κ at the middle, on the step), so a body at the rim is answered by a slightly
+    different force than the solve lays; read last step's P there (one step's lag, which the
+    step's own history already carries). And mixFilm's push is a cell force with no clip on
+    the open gap since 38e-2b, explicit and stiff at a two-cell film: lay it at the faces on
+    the same step. *Measure:* `rimhold` and `filmhold` held, `droplaw` 5 unchanged.
+  - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
+    slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
+    wide body's is not, so where a thread meets a pool the two sides are on two laws, now
+    kept apart in the spread but still meeting at the faces between them. Real: one σ, the
+    pinch's time compressed some other way (a pinch's own substeps on the thread's cells, or
+    the edge kept sharp enough to follow it). *Measure:* `pinch` at σ 20 and 45 reading the
+    law, so the factor can go.
 
 - **38f. The lamp's heat lifts the liquid as a force, and cools by the plate's own losses**
   (S for the force, M for the cooling; Medium: plumes on the upright looks and Lava).
@@ -273,10 +283,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     = 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
     look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
     RS-27.)
-  - ~~**38h-14**~~ *shipped 2026-11-08.* The projector's bubble film at Film Physics 0 is
-    the light through it, cp·(1 − 0.55·k·filmC) (`projectorFilm`, bubbleFilm.ts), a
-    transmittance in 0.67..1 per channel, never over the lamp: 54 levels over to 0.
-    `npm run nolight` line 16. Story in `docs/plan-shipped.md` §38.
   - **38h-16. The plate still reads the grid's hole round a bubble** (S–M, nil). Found doing
     38h-15. The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
@@ -348,23 +354,9 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 - **38k. The spikes' onset and the magnets' field, in tesla.** ~~Fields add, the onset
   worked out~~ **shipped** (#630): several magnets add as vectors, and the liquid's onset,
   Cowley and Rosensweig's field for EFH1 under water through the layer's inner field, is
-  4.0 mT (`SPIKE_ONSET_REAL`, a share of 0.033), held to an independent solution by
-  `npm run disc` 13/13. The plate still runs on the lab's 0.18 (22 mT): **38k-7**. Story
+  4.0 mT (`SPIKE_ONSET` since 38k-7, a share of 0.033), held to an independent solution by
+  `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped, #662). Story
   in `docs/plan-shipped.md` §38k.
-  - **38k-7. The plate on the real onset** (S once 9t-2 is in; High: Magnet Garden, Ferro
-    Paint, the set-down magnet). *Shortcut today:* `SPIKE_ONSET` is the lab's 0.18, 5.5×
-    the liquid's, so the looks' own magnets and the hand's set-down one gather a flat
-    pool where a real one raises domes (9u). *Blocked on* **9t-2**: past the onset the
-    standing film takes the pool and has no Kelvin pull, so #625's try at the real onset
-    left a dragged drop 7.4 R behind and turned `ferrodrag`, `ferrodye`, `ferropour` and
-    `startup` red on the Mac (story §38k). *Build, after 9t-2:* `SPIKE_ONSET =
-    SPIKE_ONSET_REAL`, `SPIKE_FULL` at the old 0.35 / 0.18 of it; the opening builds the
-    film's pipelines when a look's own magnet is past the onset (`Opening.film`, so
-    `startup` does not wait on them mid-show); `disc`'s "every look's own magnet raises
-    none" turned to "is past it"; `spikes`, `fingers` and `standing` re-aimed to shares of
-    the onset (38k-5). #625's branch (`claude/project-thread-2kj23l`, 4e8bbc9) has all of
-    it written. *Measure:* those checks on the Mac, and the owner's eyes on Magnet Garden,
-    Ferro Paint and a dragged-and-dropped Magnet, filmed before and after.
   - **38k-1. A Magnetite dial** (S–M; Medium, the owner's call). The ferrofluid's loading
     φ sets Ms and χ together (both in proportion to φ; EFH1 is about 8%), so one dial
     from very dilute (no field raises domes: Ms under Mc) to very loaded (past real, 20%
@@ -675,10 +667,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     projection), so each step the rim hands the next one a divergence its own flow did not make. Make the rim's faces in the divergence the projection's own faces (the
     Rhie–Chow face flux the carries already take, `THIN_FACE`), so a dying flow reads b ≈ 0 there.
     Re-read `rimhold`, `oillift` and `encode`'s residual (its bar is a ratio to b, which then falls).
-  - **38r-14. `encode`'s H2c-1 "still main's" test is the whole step's dispatch count** (S; check
-    change, for the check's author). At 2 mm the slump runs 1 substep, not 4, and the warm start's
-    fit adds 3, so the total matches main's 365 by chance; any physics that moves an adaptive
-    substep count reads as "H2c-1 built and misses". Count the multigrid's own kernels instead.
 - **38s. One number per liquid** (S each; Low). The oil is 0.15 lighter than water for
   buoyancy (`capillary.ts:354`) and 0.12 for the spin (`SPIN_OIL_LIGHT`, `constants.ts:371`);
   the clear film's oil is 50× water whatever was poured (`OIL_REL_NU`, `thinGap.ts:577`); the

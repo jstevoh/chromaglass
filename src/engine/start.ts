@@ -1,0 +1,560 @@
+/**
+ * The device's start: a GPU device asked for, the show's pipelines built
+ * ahead on it, the stage it becomes, that stage's errors and its loss, and the
+ * renderer the frame draws through, handed to `startWith` (PLAN 50c-6, the
+ * frame loop's sixth piece out of React).
+ *
+ * Moved verbatim from the frame loop's `useEffect` in
+ * `components/LiquidVisualizer.tsx`: `startWith`, and the block that began
+ * "The device first, then the pipelines, then the show" and ran to the one
+ * call of `startWith`, the end of `WebGPUStage.start(canvas)`'s second
+ * `then`. The component calls `startDevice` where that block was.
+ *
+ * The one thing that changed shape is the state it writes. The effect kept the
+ * stage, the passes built on it, the renderer, the timers and `cancelled` as
+ * its own `let`s, which a moved piece can read through a getter but cannot
+ * assign. They are now fields of `gpu` (`gpuState.ts`), the one object the
+ * engine makes per device's life and every piece is handed, and the effect
+ * reads and writes the same fields (50c-6a renamed them there first, by
+ * symbol). So nothing here is a getter or a setter: `gpu.stage = s` is what
+ * `stage = s` was, a store, and the draw builds and lets go of its passes on
+ * `gpu.camera`, `gpu.chain` and `gpu.projector` with no call in between.
+ *
+ * Everything else the block used from the component comes in `refs`, under
+ * its own name: the component's refs (`Box`es), its three state setters, the
+ * guards and the governor's feed (already engine functions, `guards.ts` and
+ * `governor.ts`), the effect's `size` and `render`, and `c01`, the
+ * component's clamp. One ref is typed by the part the block touches: the
+ * settings box carries the component's own `VisualizerSettings`, which the
+ * engine may import, so it is whole; `layPlateRef` holds the component's
+ * `layPlate`, typed by its call.
+ *
+ * Frame-path cost: none new. `gpuRenderer.drawFrame` is the draw every frame
+ * calls, and it was in this block before the move; since 50c-7 its body is
+ * `frame/draw.ts`'s `makeDraw`, called once here when the device comes up,
+ * where the arrow was written, so its closure is still made once. Its reads
+ * of `gpu.<pass>` are field loads where they were variable loads.
+ */
+import type { Box } from './types';
+import type { GpuState } from './gpuState';
+import type { Guards } from './guards';
+import type { GovernorFeed } from './governor';
+import { makeDraw } from './frame/draw';
+import { WebGPUStage } from '../gpu/stage';
+import { WebGPUFluid } from '../gpu/fluid';
+import { WebGPUPlate } from '../gpu/plate';
+import { WebGPUFrameProbe } from '../gpu/probe';
+import type { PostTest } from '../gpu/post';
+import { isGpuFailure, type GpuFailure } from '../gpu/device';
+import { kitSelfTest, pressureSelfTest } from '../gpu/selftest';
+import { prepareShow } from '../gpu/prepare';
+import { openingOf } from '../gpu/opening';
+import type { BubbleField } from '../lib/bubbles';
+import * as crashLog from '../lib/crashLog';
+import { introQuiet } from '../lib/intro';
+import type { FlashGuard } from '../lib/flashGuard';
+import type { QualityGovernor } from '../lib/governor';
+import { GRID_SIZE } from '../sim/constants';
+import { STAGE_TIMINGS, PREPARE_OFF, RECOVERY_TRIES, ERROR_STORM } from '../sim/stepping';
+import type { FluidSimulation } from '../sim/fluidSimulation';
+import type { LookPhase, PlateRenderer } from '../sim/frameTypes';
+import type { VisualizerSettings } from '../types';
+
+/** What the device's start reads and calls from the component and the effect, each under its own name there. */
+export interface StartRefs {
+  fluidsRef: Box<FluidSimulation[]>;
+  bubblesRef: Box<BubbleField>;
+  settingsRef: Box<VisualizerSettings>;
+  governorRef: Box<QualityGovernor | null>;
+  gpuSupportedRef: Box<boolean | null>;
+  recoveryTriesRef: Box<number>;
+  selfHealsRef: Box<number[]>;
+  glLostRef: Box<boolean>;
+  plateKeptRef: Box<boolean>;
+  isDraftRef: Box<boolean>;
+  isActiveRef: Box<boolean>;
+  livePresetRef: Box<string>;
+  layPlateRef: Box<(presetId: string, layBack?: boolean, phase?: LookPhase) => void>;
+  phaseLaysRef: Box<number>;
+  flashRef: Box<FlashGuard>;
+  flashGainRef: Box<number>;
+  drainFrameRef: Box<number>;
+  postForceRef: Box<boolean>;
+  postTestRef: Box<PostTest | null>;
+  fxFrameRef: Box<number>;
+  fxSeedRef: Box<number>;
+  fxHoldRef: Box<number | null>;
+  plateAtRef: Box<((clientX: number, clientY: number) => { x: number; y: number }) | null>;
+  magnetHandRef: Box<{ x: number; y: number; at: number } | null>;
+  lastMagnetRef: Box<{ x: number; y: number; strength: number; height: number; radius: number; held: boolean; field: number } | null>;
+  /** The component's state setters: the failure screen, the lost-device screen, and the epoch that runs the effect again. */
+  setGpuFailure: (failure: GpuFailure | null) => void;
+  setGlLost: (lost: boolean) => void;
+  setGlEpoch: (next: (n: number) => number) => void;
+  /**
+   * The failure screen's state as this run of the effect saw it: the self-test
+   * hook below hands it back under its own name, the value the effect's
+   * closure held, so it is passed as that value, not a box.
+   */
+  gpuFailure: GpuFailure | null;
+  healStage: Guards['healStage'];
+  outOfMemory: Guards['outOfMemory'];
+  scopedFrame: Guards['scopedFrame'];
+  upload: Guards['upload'];
+  scopeNext: Guards['scopeNext'];
+  govern: GovernorFeed['govern'];
+  /** The effect's canvas sizing: sets the canvas's pixels and returns the device-pixel ratio it used. */
+  size: () => number;
+  /** The effect's frame: draws one and asks for the next. */
+  render: (ts?: number) => void;
+  /** The component's clamp to [0, 1]. */
+  c01: (v: number) => number;
+}
+
+/** Ask for a device and bring the show up on it; everything it makes lands in `gpu`. */
+export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: StartRefs): void {
+  const {
+    fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
+    glLostRef, plateKeptRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
+    flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
+    plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch, gpuFailure,
+    healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
+  } = refs;
+
+  /** The renderer is up: size it, give the governor its ladder, and go. */
+  const startWith = (r: PlateRenderer) => {
+    gpu.renderer = r;
+    govern(r, true);
+    r.resize();
+    render();
+  };
+
+  /*
+    The device first, then the pipelines, then the show. The solver's first
+    step used to ask for forty-four pipelines on the frame, and on a Mac
+    with a cold shader cache the GPU process compiled them before it would
+    present another frame: nine seconds of a stopped plate a few seconds
+    into every CI run (`gpu/prepare.ts`). Built ahead, what the look opens
+    with compiles while the starting frame is up and the first step finds
+    it waiting; the rest compiles behind the show.
+  */
+  void WebGPUStage.start(canvas).then(async (s) => {
+    if (gpu.cancelled || isGpuFailure(s)) return s;
+    // `?prepare=0` opens the show the old way, every pipeline built on the
+    // frame that first needs it: `npm run startup`'s control, so a run
+    // measures the freeze it guards against as well as its absence.
+    // The thin gap's pipelines too, which otherwise wait for nothing but
+    // build behind the old plate (WebGPUFluid.buildAhead says why).
+    if (PREPARE_OFF) { WebGPUFluid.buildAhead = false; return s; }
+    /*
+      Never the reason the show does not open. The builds themselves cannot
+      fail (a pipeline that will not build ahead is left to the frame), but
+      the lists are written by hand, and a kernel renamed under one throws
+      while it is being read. Before this that name threw inside a frame,
+      where the loop catches it; out here nothing would have, and the page
+      would have sat on its starting frame with a live device and no stage.
+    */
+    gpu.preparing = s.device;
+    try {
+      // What the look now up turns on: the opening's, or the one on when a
+      // lost device is replaced mid-show, and its oil (`gpu/opening.ts`).
+      // The intro held still until the opening is built (`Quiet` in
+      // gpu/prepare.ts says why), and the builds counted on its line.
+      const got = await prepareShow(s.device, s.format, { float32Filterable: s.gpu.float32Filterable, quiet: introQuiet }, openingOf(settingsRef.current, fluidsRef.current.some((f) => f.oilPending)));
+      if (got.timedOut || got.ready < got.asked) {
+        console.warn(`ChromaGlass: ${got.ready} of ${got.asked} pipelines built ahead in ${got.ms} ms${got.timedOut ? ' (stopped waiting)' : ''}; the rest are built on the frame.`);
+      }
+    } catch (err) {
+      console.warn('ChromaGlass: the pipelines could not be built ahead; the frame builds them.', err);
+    } finally {
+      gpu.preparing = null;
+    }
+    return s;
+  }).then((s) => {
+    // Too late: this effect has already been torn down. Destroy the device
+    // and nothing else — `dispose` would also unconfigure the canvas, and in
+    // React's development double-run the canvas is the one the second run
+    // is already drawing on, so its next `getCurrentTexture` threw and the
+    // loop died (S12). Only in dev, but it looked exactly like the real
+    // thing and cost a hunt.
+    if (gpu.cancelled) { if (!isGpuFailure(s)) s.device.destroy(); return; }
+    if (isGpuFailure(s)) {
+      // Coming back from a loss, the answer is usually "not yet" rather
+      // than "never": ask again, backing off, for about two minutes.
+      const tries = recoveryTriesRef.current;
+      if (glLostRef.current && tries < RECOVERY_TRIES) {
+        recoveryTriesRef.current = tries + 1;
+        const wait = Math.min(30_000, 1000 * 2 ** tries);
+        console.warn(`ChromaGlass: no device yet after a loss (${s.failure}: ${s.detail}); asking again in ${wait / 1000}s.`);
+        gpu.retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), wait);
+        return;
+      }
+      console.error(`ChromaGlass needs WebGPU: ${s.failure} (${s.detail})`);
+      setGpuFailure(s);
+      return;
+    }
+    gpu.stage = s;
+    const bornAt = performance.now();
+    /*
+      A device that has held for five seconds is a recovery that worked, and
+      the count of tries starts again. Before this it only started again when
+      a device that had lived that long was *lost*, so recoveries in quick
+      succession — a heal, then a loss, then another — kept adding to one
+      count across unrelated incidents, and a long session could spend all
+      eight tries and put up the permanent screen on a loss it would
+      otherwise have come back from. The soak's hung-request check found it.
+    */
+    gpu.healthyTimer = setTimeout(() => { if (gpu.stage === s) recoveryTriesRef.current = 0; }, 5000);
+    // A new device is a new chance for the solver, whatever the last one
+    // managed; the failure screen's "Try again" relies on it too.
+    gpuSupportedRef.current = null;
+
+    /*
+      Errors the device reports on its own, counted. One is a bug to log;
+      one every frame is GPU objects gone invalid — a texture that did not
+      allocate, a bind group built on it — and a plate that will stay black
+      with a device that is still alive, which no loss handler hears about.
+      So a sustained stream is treated as a loss: rebuild. Out of memory
+      says so, and caps the grid first.
+    */
+    let errorWindowStart = 0;
+    let errorsInWindow = 0;
+    s.device.addEventListener('uncapturederror', (e) => {
+      if (gpu.cancelled || gpu.stage !== s) return;
+      const error = (e as GPUUncapturedErrorEvent).error;
+      if (typeof GPUOutOfMemoryError !== 'undefined' && error instanceof GPUOutOfMemoryError) {
+        outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, error.message);
+        return;
+      }
+      const now = performance.now();
+      if (now - errorWindowStart > 3000) { errorWindowStart = now; errorsInWindow = 0; }
+      if (++errorsInWindow === ERROR_STORM) healStage(`${ERROR_STORM} GPU errors in 3s (last: ${error?.message?.slice(0, 160) ?? 'unknown'})`);
+    });
+    // The report's GPU and its frame. `grabFrame` is the only read that
+    // works: a presented WebGPU canvas reads back black.
+    if (!isDraftRef.current) crashLog.provideReport({
+      gpu: () => {
+        const l = s.device.limits;
+        return {
+          label: s.gpu.label, gpuClass: s.gpu.gpuClass, fallback: s.gpu.fallback, format: s.format,
+          limits: { maxTextureDimension2D: l.maxTextureDimension2D, maxBufferSize: l.maxBufferSize, maxStorageBufferBindingSize: l.maxStorageBufferBindingSize, maxComputeWorkgroupStorageSize: l.maxComputeWorkgroupStorageSize },
+          lost: gpu.stage !== s,
+        };
+      },
+      grab: () => (gpu.stage === s ? s.grabFrame() : null),
+    });
+
+    /**
+     * The GPU, taken away (docs/webgpu-plan.md, P4).
+     *
+     * A projector plugged into a running laptop, a Mac switching between
+     * its GPUs, a driver resetting under load: the device is lost and
+     * every texture, buffer and pipeline with it. WebGPU has no event to
+     * say it is back — there is no restore, only a new device — so the
+     * recovery is to ask for one, which is what bumping the epoch does:
+     * this effect runs again from the top.
+     *
+     * `cancelled` is already set by then if the loss is our own teardown
+     * destroying the device, so a normal unmount goes quietly.
+     */
+    s.lost.then((info) => {
+      if (gpu.cancelled) return;
+      console.error('WebGPU device lost:', info.reason, info.message);
+      crashLog.deviceLost(info.reason);
+      // A device that dies as soon as it is made is not "back"; asking for
+      // the next one at once only feeds a loop of them. Back off instead.
+      const shortLived = performance.now() - bornAt < 5000;
+      // Dropping rather than detaching skips a readback from a dead
+      // device. The plate is carried across on its last readback (S1),
+      // unless the stage has already been rebuilt once in the last minute:
+      // then the plate may be what is broken, and a fresh look is safer.
+      const recentHeals = selfHealsRef.current.filter((t) => performance.now() - t < 60_000).length;
+      const keep = recentHeals < 2;
+      let kept = fluidsRef.current.length > 0;
+      for (const fluid of fluidsRef.current) kept = fluid.dropGpu(keep) && kept;
+      plateKeptRef.current = keep && kept;
+      gpu.camera = null;
+      gpu.projector = null;
+      gpu.probe = null;
+      gpu.stage = null;
+      flashRef.current.reset();
+      flashGainRef.current = 1;
+      glLostRef.current = true;
+      setGlLost(true);
+      if (shortLived && recoveryTriesRef.current < RECOVERY_TRIES) {
+        const tries = recoveryTriesRef.current++;
+        gpu.retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), Math.min(30_000, 1000 * 2 ** tries));
+      } else {
+        recoveryTriesRef.current = 0;
+        setGlEpoch((n) => n + 1);
+      }
+    });
+
+    // Coming back from one. The dye lived in the solver's textures and they
+    // died with the device, but the last readback did not: the loss handler
+    // put it back into the CPU arrays, and the solver the loop attaches next
+    // opens on it — the same plate, a frame or two old (S1). Only when there
+    // was nothing to carry, or the stage has been rebuilt twice in a minute,
+    // is the look laid again instead.
+    if (glLostRef.current) {
+      const kept = plateKeptRef.current;
+      plateKeptRef.current = false;
+      if (!kept) layPlateRef.current(livePresetRef.current, true);
+      glLostRef.current = false;
+      setGlLost(false);
+      crashLog.recovered(`a new device (${s.gpu.label}), ${kept ? 'the plate carried across' : `${livePresetRef.current} laid again`}`);
+    }
+
+    /**
+     * WebGPU's side of the bargain (docs/webgpu-plan.md, P3).
+     *
+     * The solver is wired and so is the picture: the show's own loop
+     * runs, the fields live in `gpu/fluid.ts`, and the composite draws
+     * them over the three pictures the page hands across each frame —
+     * then the camera, the post chain and the projector in turn, and the
+     * flash probe reads back what the wall got.
+     */
+    const plate = new WebGPUPlate(s.device, s.format);
+    gpu.platePass = plate;
+    /** One solver step, every layer: the solver keeps its own profiler, per pass and per step. */
+    const stepMs = (): number => {
+      let ms = 0;
+      for (const f of fluidsRef.current) {
+        if (!(f.gpu instanceof WebGPUFluid)) continue;
+        for (const v of f.gpu.profiler.ms.values()) ms += v;
+      }
+      return ms;
+    };
+    const gpuRenderer: PlateRenderer = {
+      info: { renderer: s.gpu.label, gpuClass: s.gpu.gpuClass },
+      maxTexture: s.device.limits.maxTextureDimension2D,
+      resize: () => { size(); },
+      attachSolver(fluid, wantRes) {
+        if (wantRes <= 0) {
+          if (fluid.gpu) fluid.detachGpu(false);
+          return true;
+        }
+        if (fluid.gpu && fluid.gpu.N === wantRes) return true;
+        /*
+          The old solver goes before the new one is built, not after: at
+          the top rungs a solver is a couple of hundred megabytes a layer,
+          and holding both across the swap doubled the peak at exactly the
+          moment the governor had decided there was room — the moment most
+          likely to find there was not. `detachGpu` carries the field to
+          the CPU arrays, and the new solver starts from them as before.
+        */
+        if (fluid.gpu) fluid.detachGpu();
+        try {
+          /*
+            And out of memory is not an exception. A texture the GPU cannot
+            hold comes back as an invalid object, silently, and every frame
+            after that draws nothing — the black plate with a live device
+            that no loss handler ever hears about. The scope is how it is
+            heard: if it catches one, this solver is dropped and the
+            governor steps down (see `outOfMemory`).
+          */
+          s.device.pushErrorScope('out-of-memory');
+          const solver = new WebGPUFluid(s.device, wantRes, GRID_SIZE, {
+            float32Filterable: s.gpu.float32Filterable,
+            timestamps: s.gpu.timestamps,
+          });
+          solver.stageTimings = STAGE_TIMINGS;
+          fluid.attachGpu(solver);
+          void s.device.popErrorScope().then((oom) => {
+            if (!oom || gpu.cancelled || gpu.stage !== s) return;
+            // Keeping the plate: this solver never spoke, so what comes back
+            // is the seed it opened on, and the smaller one opens on that.
+            if (fluid.gpu === solver) fluid.dropGpu(true);
+            outOfMemory(wantRes, oom.message);
+          }, () => { /* the device went; the loss handler has it */ });
+          return true;
+        } catch (err) {
+          /*
+            No degraded show (docs/webgpu-plan.md, the decision).
+
+            Dropping to the CPU solver is what this used to do, and while
+            WebGPU was behind a flag that was a reasonable way to keep
+            drawing. It is not one now: this stage samples the solver's
+            textures, so a field on the CPU is a field it cannot draw —
+            the plate would simulate perfectly well behind a black screen,
+            which is the failure CI found on the ladder's bottom rung.
+
+            So say so instead. A machine that cannot run the solver gets
+            the same screen as a machine with no WebGPU at all.
+          */
+          fluid.dropGpu();
+          /*
+            But first, smaller. A grid that will not allocate is far more
+            often a GPU short of memory — a projector's framebuffer added
+            mid-set, another tab, the rung the governor had just climbed to
+            — than a GPU that cannot run the show, and this used to end the
+            show on the spot, with no way back but a reload. So the governor
+            drops a rung and never climbs back to this one; the next frame
+            attaches there. Only the bottom rung failing is the screen.
+          */
+          const governor = governorRef.current;
+          if (governor && governor.failRung(performance.now() * 0.001)) {
+            console.warn(`ChromaGlass: the solver would not start at ${wantRes}²; stepping down a rung.`, err);
+            return true;
+          }
+          console.error('ChromaGlass: the WebGPU solver would not start.', err);
+          setGpuFailure({
+            failure: 'no-adapter',
+            detail: `the solver would not start at ${wantRes}²: ${String(err).slice(0, 120)}`,
+          });
+          return false;
+        }
+      },
+      drawFrame: makeDraw(canvas, s, plate, gpu, {
+        fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01,
+      }),
+      /**
+       * The drawing, plus one solver step per layer for each step the
+       * loop took. The profiler's numbers are per pass and per step, so
+       * the steps are what turns them into the cost of a frame.
+       */
+      gpuFrameMs: (steps: number) => {
+        if (!gpu.stage) return 0;
+        let ms = 0;
+        for (const v of gpu.stage.profiler.ms.values()) ms += v;
+        return steps > 0 ? ms + stepMs() * steps : ms;
+      },
+      gpuStepMs: () => (gpu.stage ? stepMs() : 0),
+      debug: () => ({
+        webgpu: gpu.stage && {
+          label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
+          timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
+          // What the screen can show (52-3) and whether this frame was shown in it: on the owner's M5 Max this should read hdr true.
+          screen: { ...gpu.stage.screen, now: gpu.stage.hdrNow, top: gpu.stage.screenTop },
+          cpuMs: +gpu.cpuMs.toFixed(3),
+          timings: Object.fromEntries(gpu.stage.profiler.ms),
+          /**
+           * The solver's own passes, per layer. It keeps a profiler of
+           * its own — the stage's only sees what the stage encodes — and
+           * without this the expensive half of a frame at the top rungs
+           * was the half nothing reported.
+           */
+          solver: fluidsRef.current.map((f) => (
+            f.gpu instanceof WebGPUFluid ? Object.fromEntries(f.gpu.profiler.ms) : null
+          )),
+          /**
+           * Ask the step to time itself stage by stage (H0), or stop.
+           *
+           * `solver` above says a step costs 9 ms and nothing about which
+           * of its hundred-odd dispatches that is. Turned on, every stage
+           * gets its own pass and its own timestamps, and `solver` names
+           * them: squeeze, viscosity, project 1, advect velocity, project
+           * 2, forces, current, dye diffuse, advect dye, dye grid, sharpen, grain,
+           * decay. It costs a dozen pass boundaries a step, so the total
+           * reads a little high — the shares are the point, not the sum.
+           */
+          stageTimings: (on: boolean) => {
+            for (const f of fluidsRef.current) {
+              if (f.gpu instanceof WebGPUFluid) { f.gpu.profiler.ms.clear(); f.gpu.stageTimings = on; }
+            }
+            return on;
+          },
+          /**
+           * The spun dish's swirl held off (`on` false) or let run, for
+           * `npm run swirlcost` (PLAN 22k), and every layer's count of the
+           * steps taken and the steps that ran it since the page opened.
+           */
+          swirl: (on?: boolean) => {
+            if (on !== undefined) WebGPUFluid.swirlHeldOff = !on;
+            return fluidsRef.current.map((f) => (f.gpu instanceof WebGPUFluid ? { ...f.gpu.swirlCount, heldOff: WebGPUFluid.swirlHeldOff } : null));
+          },
+          /** The lead plate's swirl stage timed on the GPU (WebGPUFluid.benchSwirl). */
+          benchSwirl: async (reps: number, thin: boolean) => {
+            const g = fluidsRef.current[0]?.gpu;
+            return g instanceof WebGPUFluid ? await g.benchSwirl(reps, thin) : null;
+          },
+        },
+        /** The picture as RGBA rows, drawn and copied in one task (a presented WebGPU canvas reads black). */
+        grabFrame: () => gpu.stage?.grabFrame() ?? null,
+        /** The air field (H6), for `npm run bubbles` to ask where the air is. */
+        /** Whether the phase is being stepped, and how much is on the plate. */
+        phaseState: () => {
+          const g = fluidsRef.current[0]?.gpu;
+          return g instanceof WebGPUFluid ? { live: g.phaseIsLive } : null;
+        },
+        /** The second phase (H7), for the harness. */
+        /** Where the hand holds the magnet (plate units), while it does. */
+        magnetHand: () => magnetHandRef.current,
+        /**
+         * Where on the plate a hand at this window point would land (plate
+         * units, unrounded): the pointer's own mapping, turn and closeup and
+         * all, so `npm run magnet` can lay its drag out on the plate rather
+         * than across the window.
+         */
+        plateAt: (clientX: number, clientY: number) => plateAtRef.current?.(clientX, clientY) ?? null,
+        magnetNow: () => lastMagnetRef.current,
+        phaseLays: () => phaseLaysRef.current,
+        readPhase: async () => {
+          const lead = fluidsRef.current[0];
+          return lead?.gpu instanceof WebGPUFluid ? await lead.gpu.readPhase() : null;
+        },
+        /** The gap between the glasses and its rate, for the press checks. */
+        readSqueeze: async () => {
+          const lead = fluidsRef.current[0];
+          return lead?.gpu instanceof WebGPUFluid ? await lead.gpu.readSqueeze() : null;
+        },
+        readAir: async () => {
+          const lead = fluidsRef.current[0];
+          return lead?.gpu instanceof WebGPUFluid ? await lead.gpu.readAir() : null;
+        },
+        /** The kit checked on this GPU: a compute pipeline, a ping-pong pair, the readback ring, the profiler. */
+        kitSelfTest: () => (gpu.stage ? kitSelfTest(gpu.stage.device, gpu.stage.gpu.timestamps) : null),
+        /**
+         * Twelve red-black sweeps against twenty-four Jacobi passes on one
+         * divergence field, by the residual each leaves (H2). The claim
+         * that halving the projection costs nothing is a textbook one
+         * about someone else's problem until this is run on this GPU.
+         */
+        pressureSelfTest: () => (gpu.stage ? pressureSelfTest(gpu.stage.device) : null),
+        /**
+         * Take the device away, as a driver would. The recovery is the
+         * app's own: a new device, a rebuilt stage, the look laid again.
+         */
+        loseDevice: () => { gpu.stage?.device.destroy(); },
+        /**
+         * The projector's pass: built
+         * only when it would change a pixel, so a harness asking whether
+         * a mapping reached the engine asks this. One surface, one
+         * question, either engine.
+         */
+        outputPass: gpu.projector,
+        /**
+         * The post chain, for `npm run fx`: what it is doing, and the four
+         * hooks that set something, which write the show's own refs.
+         */
+        post: {
+          active: !!gpu.chain,
+          float: gpu.chain?.float ?? null,
+          history: gpu.chain?.historySize ?? null,
+          frame: fxFrameRef.current,
+          force: (on: boolean) => { postForceRef.current = !!on; },
+          test: (mode: 0 | 1 | 2, delay = 1) => { postTestRef.current = mode ? { mode, delay } : null; },
+          seed: (n: number) => { fxSeedRef.current = n >>> 0; },
+          /** Hold the effects' clock at one frame (null lets it run), so a frame can be drawn twice. */
+          hold: (frame: number | null) => { fxHoldRef.current = frame === null ? null : frame >>> 0; },
+          ringSelfTest: () => gpu.chain?.ringSelfTest() ?? null,
+        },
+        /** The guard's own state, and the luminance it is being fed. */
+        flash: () => ({ ...flashRef.current.state, luminance: gpu.probe?.luminance ?? null }),
+        /**
+         * The reduction, against a frame whose mean is known by
+         * construction: white rectangles on black, measured with a stall.
+         */
+        probeSelfTest: async (rects: [number, number, number, number][]) => {
+          if (!gpu.stage) return null;
+          if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
+          const painted = gpu.stage.frame(gpu.probe.painter(gpu.stage.format, rects));
+          const lit = rects.reduce((a, [, , w, h]) => a + w * h, 0) / (canvas.width * canvas.height);
+          return { mean: await gpu.probe.measureNow(painted), lit };
+        },
+        gpuFailure,
+      }),
+    };
+    startWith(gpuRenderer);
+  });
+}

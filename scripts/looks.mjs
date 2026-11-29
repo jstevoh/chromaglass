@@ -44,6 +44,22 @@ const LATE = Number(process.env.LOOKS_LATE ?? 14000);
 */
 const AB = process.env.LOOKS_AB || null;
 /*
+  Each pair also says how much of the frame is clipped: pixels whose brightest
+  channel is 254 or 255, the same line `npm run lightlooks` draws in the lab.
+  It is here for PLAN 52-2a, where a look rests on the Light dial. The lab
+  ranked looks by the light they had past the lamp, and that order did not
+  carry to the app: of six looks filmed in the app only Milk Marble and
+  Cyberpunk clipped, though the lab put three others first. So the question
+  "does this look burn out at Light 0, and does Light 1 keep it?" is asked
+  here, of the app itself, every look in its own page load:
+
+    LOOKS_AB=lightModel npm run looks
+
+  The A, B, B, A order below matters more for this than for the dye: a look's
+  opening pour is brighter than its plate a minute on, so a single A then B
+  would credit Light with the plate settling.
+*/
+/*
   LOOKS_GAP=1 asks a different question: how far each look's gap between the
   glasses ever leaves its nominal 0.03.
 
@@ -72,7 +88,7 @@ const bad = [];
  */
 const judge = (px) => {
   const bins = new Map();
-  let tot = 0, lum = 0, sat = 0;
+  let tot = 0, lum = 0, sat = 0, cut = 0;
   for (let i = 0; i < px.length; i += 4) {
     const r = px[i], g = px[i + 1], b = px[i + 2];
     const k = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
@@ -80,11 +96,12 @@ const judge = (px) => {
     lum += 0.299 * r + 0.587 * g + 0.114 * b;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     if (mx > 40 && (mx - mn) / mx > 0.25) sat++;
+    if (mx >= 254) cut++;
     tot++;
   }
   let top = 0;
   for (const v of bins.values()) if (v > top) top = v;
-  return { flat: top / tot, luma: lum / tot / 255, colours: sat / tot };
+  return { flat: top / tot, luma: lum / tot / 255, colours: sat / tot, clipped: cut / tot };
 };
 
 /*
@@ -230,12 +247,13 @@ try {
         reads[slot].push({ ...judge(p0), dye: await dyeOf() });
       }
       const mean = (xs, k) => xs.reduce((t, x) => t + x[k], 0) / xs.length;
-      before = { flat: mean(reads.a, 'flat'), colours: mean(reads.a, 'colours'), dye: mean(reads.a, 'dye') };
-      const after = { flat: mean(reads.b, 'flat'), colours: mean(reads.b, 'colours'), dye: mean(reads.b, 'dye') };
+      before = { flat: mean(reads.a, 'flat'), colours: mean(reads.a, 'colours'), dye: mean(reads.a, 'dye'), clipped: mean(reads.a, 'clipped') };
+      const after = { flat: mean(reads.b, 'flat'), colours: mean(reads.b, 'colours'), dye: mean(reads.b, 'dye'), clipped: mean(reads.b, 'clipped') };
       console.log(`  ${preset.id.padEnd(22)} ${AB} ${AB_FROM}→${AB_TO}:  ` +
         `flat ${(before.flat * 100).toFixed(0)}%→${(after.flat * 100).toFixed(0)}%   ` +
         `dye ${before.dye.toFixed(2)}→${after.dye.toFixed(2)}   ` +
-        `colours ${(before.colours * 100).toFixed(0)}%→${(after.colours * 100).toFixed(0)}%`);
+        `colours ${(before.colours * 100).toFixed(0)}%→${(after.colours * 100).toFixed(0)}%   ` +
+        `clipped ${(before.clipped * 100).toFixed(2)}%→${(after.clipped * 100).toFixed(2)}%`);
       rows.push({ id: preset.id, ab: { before, after }, faults: [], errors });
       await page.close();
       continue;

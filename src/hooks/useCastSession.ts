@@ -1,6 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
 import { isDesktopApp } from '../lib/platform';
+import { holdSdr } from '../lib/screenRange';
+import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
 
 /**
  * The sender side of casting.
@@ -20,6 +22,8 @@ export function useCastSender(
   onTrouble?: (message: string) => void,
 ) {
   const [isCasting, setIsCasting] = useState(false);
+  // A projector's window shows a copy of this canvas, on another screen and in standard range (52-3): this one is finished SDR while it is open.
+  useEffect(() => { holdSdr('cast', isCasting); return () => holdSdr('cast', false); }, [isCasting]);
   /** For a window we opened: whether it fills its screen (the browser's own fullscreen, no title bar); null when unknown or not a window. */
   const [windowFullscreen, setWindowFullscreen] = useState<boolean | null>(null);
   /**
@@ -239,6 +243,24 @@ export function useCastSender(
       try { live.focus(); } catch { /* another screen, another space */ }
       return true;
     }
+    /*
+      The native Mac app's projector drawn by Metal, when its View menu says so
+      (lib/metalProjector.ts, PLAN 13-native-1b). It is held as a window is: its
+      `closed` is the app's word, `close` asks the app. No receiver page says
+      its size, so the app's answer is the stage, and the show draws at that
+      size as it does for a window's `stage` message. An app that cannot (no
+      Metal, no screen) answers null and the web-view projector opens instead.
+      No gesture is lost to the wait: this app opens windows without one.
+    */
+    if (metalProjectorChosen()) {
+      const metal = await openMetalProjector((message) => troubleRef.current?.(message));
+      if (metal) {
+        hold(metal.wall);
+        stageRef.current?.(metal.stage);
+        readyRef.current();
+        return true;
+      }
+    }
     const castWindow = window.open(castUrl, `chromaglass-cast-${++openSeq.current}`, features);
     if (!castWindow) {
       troubleRef.current?.('Chrome blocked the projector window — allow pop-ups for this site');
@@ -269,8 +291,7 @@ export function useCastSender(
   // (Auto-fill on next click was removed to let users interact with settings while windowed)
 
   const startCast = useCallback(async (mode: 'window' | 'device' = 'device', screen?: ScreenLike | null) => {
-    const debug = new URLSearchParams(window.location.search).has('debug') ? '&debug' : '';
-    const castUrl = `${window.location.origin}${window.location.pathname}?cast=true${debug}`;
+    const castUrl = castAddress();
 
     if (mode === 'window') { await openWindow(castUrl, screen); return; }
 
@@ -320,9 +341,30 @@ export function useCastSender(
 
   useEffect(() => () => { cleanup(); }, [cleanup]);
 
+  /*
+    The View menu's "Projector Drawn by Metal" turned over while a projector is
+    up: the wall changes kind there and then, rather than at the next Send to
+    wall, so the menu's tick is always what is on the wall. Off a projector
+    that cannot keep up is the way back the Metal one's warning names.
+  */
+  useEffect(() => subscribeMetalProjector(() => {
+    const live = windowRef.current;
+    if (!live || live.closed || connectionRef.current) return;
+    if (isMetalWall(live) === metalProjectorChosen()) return;
+    try { live.close(); } catch { /* already gone */ }
+    cleanup();
+    void openWindow(castAddress());
+  }), [cleanup, openWindow]);
+
   const dismissFill = useCallback(() => setFillDismissed(true), []);
 
   return { isCasting, startCast, stopCast, send, windowFullscreen, fillWindow, fillDismissed, dismissFill };
+}
+
+/** The receiver page's address, beside this show's. */
+function castAddress(): string {
+  const debug = new URLSearchParams(window.location.search).has('debug') ? '&debug' : '';
+  return `${window.location.origin}${window.location.pathname}?cast=true${debug}`;
 }
 
 // The Presentation API is not in every TypeScript lib; the shape used here.

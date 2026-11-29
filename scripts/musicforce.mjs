@@ -42,6 +42,7 @@
 import fs from 'node:fs';
 import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -104,7 +105,7 @@ const { BassPress, bassPressDepth, BASS_PRESS, BASS_STEP, stirOf, stirCordDepth,
   old hand did at its deepest.
 */
 {
-  const src = fs.readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const src = frameLoopSource();   // the bass's press is in src/engine/frame/step.ts since PLAN 50c-7b
   const decl = src.indexOf('let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;');
   const set = src.indexOf('bassPressAt = hands.pressAt;', decl);
   const each = src.indexOf('fluidsRef.current.forEach((pl, li) => {', set);

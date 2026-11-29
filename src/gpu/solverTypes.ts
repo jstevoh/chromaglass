@@ -104,6 +104,8 @@ export interface GpuStepParams {
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
+  /** Meniscus: a drop's edge drawn as the half-round wall it is in the gap, half the gap wide, 0 the field's outline (PLAN 47b-7, wgsl/fluid/meniscus.ts). */
+  meniscus?: number;
   /** The ferrofluid's labyrinth under a strong field (Ohta–Kawasaki). */
   ferroLabyrinth?: number;
   /** How fine the maze is: 0 keeps MAZE_PERIOD, 1 is a third of it (the grid still sets a floor of twelve cells). */
@@ -115,6 +117,9 @@ export interface GpuStepParams {
    * film run not at all; up, a film that thick (a share of FILM_MAX of the gap)
    * laid over the plate, which tears into lace by its own physics. Moved while
    * a film is on, the film is raised or lowered everywhere by the difference.
+   * The front plate only (FluidSimulation passes 0 behind): the display reads
+   * the film from the front plate's packed view alone, so a film on the back
+   * plate would be computed and never seen (PLAN 20b-5).
    */
   clearFilm?: number;
   /** The dish's dust under the clear film: 1 in a show; 0 a clean dish, for a check. */
@@ -141,6 +146,8 @@ export interface GpuStepParams {
   bzReaction?: number;
   /** Liesegang rings: precipitate bands behind a diffusing front. */
   liesegang?: number;
+  /** Water Glass: the silicate the dish's own water holds, a share of the Water Glass bottle's, for a metal salt poured in to grow a chemical garden from (PLAN 48t, lib/garden.ts). The front plate's only. */
+  waterGlass?: number;
   plateCurve: number;
   /** Hele-Shaw wall drag, keyed to how far the gap is from nominal (F). */
   depthDrag: number;
@@ -362,13 +369,15 @@ export interface PlateSolver {
    * over the rim, and, for a liquid that mixes with the clear one (`sp`),
    * its share into the species field. Plate units. A liquid with `ethanol`
    * or `anise` in it (volume fractions of the bottle, lib/liquidProps.ts)
-   * lays those too, for the ouzo's cloud (PLAN 48s, lib/ouzo.ts).
+   * lays those too, for the ouzo's cloud (PLAN 48s, lib/ouzo.ts), and one
+   * with a metal salt or silicate (`metal`, `silicate`) lays those for the
+   * chemical garden (PLAN 48t, lib/garden.ts).
    */
   /** The cover glass's gap on its liquid, metres (PLAN 38r-5): what a pour's share and the cover's drag are taken at. */
   readonly coverMetres?: number;
   /** The same in gap units (0.03 is 2 mm), as lib/turntable.ts dragSeconds takes it. */
   readonly coverUnits?: number;
-  pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number }, plateSigma?: number): void;
+  pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number }, plateSigma?: number): void;
   /** Whether a pour's volume can be laid now without compiling on the frame that asks: its kernel is built behind the show (fluid.ts), and until it is, a drop is laid as a stamp (sim/dropSplash.ts). */
   pourReady?(): boolean;
   /** The share of the dish that is poured liquid, read back (PLAN 18d-2): the automation's headroom for thick liquids. */
@@ -409,6 +418,8 @@ export interface PlateSolver {
   liftSpokes?(x: number, y: number, radius: number, reach: number, gap: number, count: number, phase: number, seed: number): void;
   /** Oil Bodies: the oil a press squeezes out, onto the ring (radius to outer) the dye lands on (pressOil). */
   pressMix?(x: number, y: number, radius: number, outer: number, take: number): void;
+  /** Old-plate Press ring move directly on live GPU dye (squeezeOut, PLAN §15d). */
+  pressDye?(x: number, y: number, radius: number, outer: number, take: number): boolean;
   /** The ferrofluid carried along a gesture, or straight out from its middle for a puff (Finger and Blow), in plate units. */
   carryPhase?(x: number, y: number, radius: number, ux: number, uy: number, take: number, hop: number, outward?: boolean): void;
   addRxn?(x: number, y: number, radius: number, what: { bz?: number; bzWake?: number }): void;

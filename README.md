@@ -50,6 +50,7 @@ src/            the app: React UI (components/, hooks/) and the engine (gpu/ wit
 server/         the show server (npm run remote), and the Cloudflare Workers for licences, song ID and crash reports (`*-worker.js`)
 scripts/        every check and tool, each run as npm run <name>
 desktop/, ios/  the Mac app and the iPhone app
+mac/            the native Mac app being built to replace desktop/ (mac/README.md)
 public/         static files: icons, landing page, the music the demo band plays
 docs/           guide, plans, the owner's judging list: start at docs/README.md
 ```

@@ -292,6 +292,8 @@ export class TvFeedSender {
 }
 
 let sender: TvFeedSender | null = null;
+/** Whether a TV is being fed now (frameTaps.frameCopiesWanted). */
+export function tvFeedWanted(): boolean { return sender !== null; }
 /** The relay link's sender, set while the link is up (app/useRemote.ts), as padPicture's is. */
 export function setTvFeedSender(s: TvFeedSender | null): void { sender = s; }
 /** Called by the frame task (lib/frameTaps.ts) with the wall's canvas it just drew. Never throws into it. */

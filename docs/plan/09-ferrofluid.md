@@ -108,11 +108,11 @@ Open, from building 9i:
     hundreds), so the domes grow at a scale the grid draws; at the lab's G 4.3 they set
     as bars along the grid. A finer film grid under the magnet (the patch at twice the
     plate's cells) would let it rise.
-  - **9t-2. No pull under the film.** The magnet's Kelvin pull is in the film's
-    pressure, worked out from the liquid's susceptibility (EFH1, χ0 2.6), and scaled to
-    nothing: at the whole of it the pool gathered into one heap with no domes on it (the
-    lift being held low, 9t-1), and at a tenth or a quarter its gathering front set the
-    domes along the grid. With 9t-1's finer grid it can come back.
+  - **9t-2b. Domes merge slower at 2 mm than at 6 mm.** Under the Magnet they stand 0.67
+    then 0.74 of 2π l_c apart (Mac, e60a5262), against about 0.8 at 6 mm: the glass
+    holds the layer to the oil. Whether a real EFH1 layer in a 2 mm cell coarsens at
+    this rate wants a reference film (Hele-Shaw normal-field experiments) before a look
+    is tuned on it.
   - **9t-3. No hysteresis.** Real domes stay a few per cent under the field that raised
     them; turned to 0.95 of the onset on the axis, these were all gone two seconds on.
   - **9t-4. Slower than a real layer.** Domes start a second and a half after the Magnet
@@ -162,6 +162,15 @@ Open, from building 9i:
     the film's pressure, and start the patches on the largest |ΣB_z| over the plate. Check:
     pressed to 0.8 mm the domes' volume holds within 0.5%; two fingers at 0.65 of the onset
     raise domes where their fields add. Updates 9t-5 and 38k-3. (38v, from RS-24.)
+  - **9t-12. A wide pool dragged by the hand creeps and turns to worms.** Filmed on the
+    owner's Mac with 9t-2 and 38k-7 (2026-11-01, Classic, a pool 0.08 in radius, 0.9
+    full, the Magnet held 3 s then dragged 0.17 of the plate in 6 s): the pool stands
+    into a labyrinth of lit, worm-shaped domes and creeps after the hand, the same as on
+    main, where the hand's Magnet was already past the old onset. A small drop keeps up
+    (`ferrodrag`, 1.67 R). Open: whether a pool four pitches wide should gather toward
+    the axis under the pull before it fingers, and how fast a pool that size follows a
+    magnet through a thin gap (Hele-Shaw drag against the Kelvin force over the field's
+    reach), measured against the real thing before anything is tuned.
 - **9u. A set-down magnet still gathers a pool with no domes.** What the hand leaves
   behind (strength 0.8 at the look's height, 0.225 at Classic's Scale) is a field
   share of 0.15 on its axis, under the spikes' onset (0.18, `spikes.ts`), so it pulls
@@ -175,7 +184,7 @@ Open, from building 9i:
   the standing-domes plate PR that lab is for, not to a retune of the set-down
   strength here.
   The liquid's onset is now worked out (38k, 4.0 mT, five times under the lab's), and
-  at it this magnet stands its pool up; it waits on 9t-2's pull, then 38k-7.
+  at it this magnet stands its pool up, and since 9t-2 and 38k-7 the plate runs on it.
 - **9x. Picking the Magnet poured the hole itself; a magnet you size and play**
   (**shipped**). Story in `docs/plan-shipped.md` §9x (moved 2026-10-29, 19m).
   Open: on one Mac run (PR #230, after main came in) the pool's centre was 0.11 off
@@ -207,16 +216,6 @@ Open, from building 9i:
     face is a fixed 0.06 above it (`MAGNET_FACE`), clamped 0.01 under the liquid.
     Saying the setting as the gap itself would be plainer, but changes every
     saved look's magnet; worth doing with a look version bump.
-- **9z. The dye at its own grid across a new solver.** Found while doing 9w: the
-  dye and the flow cross a move of the grid through the CPU's 192² arrays
-  (`FluidSimulation.attachGpu`, `pullStateFromGpu`), so a plate on 384² to 1024²
-  is carried at 192² and upsampled back: anything finer than about two cells of
-  the old grid is smoothed away at every move, and the copy is a frame old.
-  Carry the dye and the velocity on the GPU as 9w carries the phase (an area
-  mean for the dye, which is an amount; the velocity resampled and projected),
-  keeping the CPU path only for a lost device. Measure it first: the dye's fine
-  structure (the `grating` or `microscope` measures) before and after one move.
-
 - **9ac. The ferrofluid is weightless when the plate tips or stands** (S; Medium, a live bug).
   `hsBody` (`thinGap.ts:306-358`) tilts only the dye's weight and the oil's lift; the phase
   has none there, and nothing in `phaseForces.ts` adds one. So under Plate Rock or on a
@@ -242,7 +241,7 @@ Open, from building 9i:
   |B| is still high. (38v, from RS-20.)
 
 - **9af. The magnet's strength and walk ride the music outside the cords** (S; Medium).
-  `magnetFor` (`LiquidVisualizer.tsx:2374-2462`) sets the field to min(1, lab·(0.55 +
+  `magnetFor` (`LiquidVisualizer.tsx:2374-2462`) sets the field to min(1, lab·(0.75 +
   0.35·energy + 0.45·env)) and speeds its walk on the music whatever the patch says (no
   built-in look takes the stale path). An electromagnet's field is B = μ0 n I with an L/R lag
   on the current, and a permanent magnet moves only with a hand. Make the music's share a
@@ -250,13 +249,26 @@ Open, from building 9i:
   desk shows it. Check: with `sceneMappings` empty, `lastMagnetRef` is the same under loud
   music and silence. 9j points here. (38v, from RS-44.)
 
-- **9e-1. The magnet's domes come up short on some Mac runs** (S; Medium). `npm run spikes`
-  on main's deploy of 2026-11-22 (f825ee6b, WebGPU plate shard): "held close under a pool,
-  the magnet parts it into domes" read 21 domes in 7 pieces (the bar wants 8 pieces), and "the
-  plate lights a point on the domes" 7 of the 21 lit (it wants 8, and half). Deploys 869 and
-  872 read 28 domes and 16 pieces; 871 (2026-11-21, before #932's Cahn–Hilliard pacing) read
-  21 and 6, so it predates #932 but now repeats. Find whether the pool parts later on a busy
-  runner (the check's settle counted in frames or in seconds), or whether the Rosensweig
-  wavelength the solver resolves sits near the grid's pitch so a pool either breaks into
-  pieces or stays joined by thin necks. Don't lower the bar: those two lines are quarantined on
-  PRs and main's deploys 2026-11-22 to 2026-12-06 (19ak-18); the fix takes them out.
+- **9e-3. A round dome's normals spread from the Laplacian, twice its curvature** (S). The
+  ring light (9e-2) spreads each pixel's normals by the height's Laplacian times the pixel,
+  which is the curvature across a ridge but twice a round dome's, so a lone round peak's
+  point is drawn a little dimmer than the optics gives (its spread taken wide). Take the
+  Hessian's larger eigenvalue from the four samples plus the diagonals instead, if the extra
+  reads pay for themselves on the phone's GPU; check with `npm run spikes` line 3 on a field
+  of separate domes (Magnet Garden under a magnet past the onset).
+
+- **9e-4. The closeup's drop reflects the old key, not the ring light** (S). `ferroDropSeen`
+  (`ferroDrop.ts`) lights the macro drop with the corner key and the room; the projected
+  plate's domes now carry the ring light's point and crest lines (9e-2). Under Macro Zoom the
+  same ring, an annulus of directions round the camera's axis, should draw its ring on the
+  drop's cap, so the plate and the closeup agree as the camera pushes in. Check: the
+  closeup's brightest pixels on a dome's cap sit at the ring's lean (`ringLean`), not at the
+  key's half vector.
+
+- **9ag. The ferrofluid looks lit from the front, in the photos' colours** (S-M). Held
+  against the owner's photos (2026-11-12, the looks-against-references read), Ferro Paint
+  reads luminance 0.14 against 0.56 and colourfulness 62 against 129, all warm, where
+  Colored I and II run blue to orange with bright dye between glossy black channels; Magnet
+  Garden is dark on dark gold (0.15) where the labyrinth photo is black on near-white (0.74).
+  38d-1 set the maze's period and left the light: a lamp from above (the dish's reflection, 38h)
+  and the looks' dye contracts. Measure with `npm run watch -- <take> --vs <ref>`.

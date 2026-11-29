@@ -33,7 +33,7 @@
 
 import { lines120 } from './rungs-120.mjs';
 
-export const RUNGS_OWED = ['4k', 'governor', '120', 'readout', 'grid32', '120hz'];
+export const RUNGS_OWED = ['4k', 'governor', '120', 'readout', 'grid32', '120hz', '144hz'];
 
 export async function owedLines({ check, ladderAt, canvasPixelsFor, CAP, WINDOW, QualityGovernor, DrawGate }) {
   /*

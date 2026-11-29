@@ -26,8 +26,11 @@ export type GroupNode = { kids: Map<unknown, GroupNode>; group?: GPUBindGroup };
 
 export interface FieldCarry extends SolverCarry {
   readonly device: GPUDevice;
+  readonly dye: GPUTexture | null;
+  readonly vel: GPUTexture | null;
   readonly phase: GPUTexture | null;
   readonly mix: GPUTexture | null;
+  readonly oilDye: GPUTexture | null;
   readonly rxn: GPUTexture | null;
   readonly lies: GPUTexture | null;
   readonly surfaceHeight: GPUTexture | null;
@@ -46,6 +49,11 @@ export interface FieldCarry extends SolverCarry {
   readonly speciesPoured: { sigma: number; rho: number } | null;
   /** The ouzo's ethanol and oil (PLAN 48s), which go wherever the species goes: null with no Ouzo on the plate. */
   readonly solvent: GPUTexture | null;
+  /** The chemical garden's metal, silicate and precipitate (PLAN 48t): null with no garden on the plate. */
+  readonly garden: GPUTexture | null;
+  /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
+  readonly chem: GPUTexture | null;
+  readonly reagentLive: boolean;
 }
 
 /** What the app used to scan the whole field for (see `measure`). */
@@ -98,7 +106,7 @@ export const THIN_GAP_THICKNESS = 0.45;
  */
 export const FERRO_NU = 5e-6;
 /** The thin gap's kernels (wgsl/thinGap.ts): built before the opening's first step, or when first turned on in a show that opened without it. */
-export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarmDot', 'hsWarmFit', 'hsWarmScale', 'hsSmooth0', 'hsRestrict0', 'hsCoarsen', 'hsSmooth', 'hsRestrict', 'hsProlong', 'hsProlong0', 'hsGradient', 'carryCourant', 'carryPlan', 'heatPack', 'heatUnpack'];
+export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarmDot', 'hsWarmFit', 'hsWarmScale', 'hsSmooth0', 'hsRestrict0', 'hsCoarsen', 'hsSmooth', 'hsRestrict', 'hsProlong', 'hsProlong0', 'hsTail', 'hsGradient', 'carryCourant', 'carryPlan', 'heatPack', 'heatUnpack'];
 /** Air-give kernels built behind the show (no opening pours air). */
 export const THIN_GAP_LATER_KERNELS = ['airGiveSub', 'airGiveThin'];
 /** The least step displacement a bubble's air pushes the thin solve's liquid at (fluid.ts, PLAN 15g-8b): Classic's is 0.00065. */
@@ -178,10 +186,21 @@ export const PHASE_COMPRESS = 1;
 export const OIL_TENSION = 4e-4;
 /*
   The most the oil's surface tension may move the liquid in a step, in cells
-  (see mixForce). A drop rounding up is a slow thing, a second or so for a
-  drop a tenth of the plate across, which is a fraction of a cell a step on
-  any grid; the cap is there for the moment a fresh pour is breaking up,
-  when the force is at its largest and least real.
+  (see mixForce), on the old plate; and a thread's THREAD_PULL slowing is
+  counted in it everywhere. A drop rounding up is a slow thing, a second or
+  so for a drop a tenth of the plate across, which is a fraction of a cell a
+  step on any grid; the cap is there for the moment a fresh pour is breaking
+  up, when the force is at its largest and least real.
+
+  On the open thin gap nothing clips a wide body's force since PLAN 38e-2b
+  (a thread and its beads keep this clip, WIDE_ACROSS): it is laid at the
+  pressure solve's faces, where a round drop's force is exactly a
+  gradient (wgsl/fluid/capFace.ts, `npm run droplaw`). This clip there,
+  half a cell a step, had held every drop under about forty-five cells'
+  radius at 512² to 1–2% of the Hele-Shaw rounding rate, and 38e-2's six
+  times looser one on wide bodies (OIL_WIDE_CELLS) still bound on finer
+  grids; they were there because the force laid at the cells left a
+  spurious current at every edge that grew with σ.
 */
 export const OIL_CELLS = 0.5;
 /*
@@ -1085,9 +1104,9 @@ export const LIQUID_DENSITY = 1000;
   the looks did and the silicone at 0.037 55% faster, each now its own.
   The dial is unchanged in range and is the share of the oil's own tension.
 
-  The cap (OIL_CELLS, SEALED_CELLS) stays: lifting it is 38e's second half,
-  which needs the lab (Film Hold's crowd, the breath on a drop, the sealed
-  lamp's haze, PLAN 27f-9q) and is not done here.
+  The cap was 38e's second half: on the open thin gap there is none since
+  PLAN 38e-2b (OIL_CELLS says why); the sealed bottle keeps SEALED_CELLS
+  for its haze (27f-9q).
 */
 export function oilMobility(sigma: number): number {
   return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / PLATE_METRES ** 3;
