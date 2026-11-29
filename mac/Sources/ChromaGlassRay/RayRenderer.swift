@@ -132,7 +132,8 @@ public final class RayRenderer {
     var heights: [MTLTexture?] = [nil, nil], dye: MTLTexture
     let color: MTLTexture, depth: MTLTexture, normal: MTLTexture, albedo: MTLTexture, motion: MTLTexture, rough: MTLTexture, spec: MTLTexture
     var out: [MTLTexture]
-    var denoiser: MTLFXTemporalDenoisedScaler?
+    /// The MetalFX temporal denoised scaler, held untyped because it is macOS 26's and this package builds from 14.
+    var denoiser: AnyObject?
     var gpu = GPUScene(), view = matrix_identity_float4x4, proj = matrix_identity_float4x4
 
     public init(device: MTLDevice, tier: RayTier, width: Int, height: Int) throws {
@@ -194,7 +195,7 @@ public final class RayRenderer {
         motion = tex(.rg16Float, tw, th); rough = tex(.r16Float, tw, th); spec = tex(.rgba16Float, tw, th)
         out = [tex(.rgba16Float, width, height), tex(.rgba16Float, width, height)]
         dye = tex(.rgba16Float, 1, 1)
-        if tier.denoise, MTLFXTemporalDenoisedScalerDescriptor.supportsDevice(device) {
+        if tier.denoise, #available(macOS 26.0, *), MTLFXTemporalDenoisedScalerDescriptor.supportsDevice(device) {
             let d = MTLFXTemporalDenoisedScalerDescriptor()
             d.colorTextureFormat = .rgba16Float; d.depthTextureFormat = .r32Float; d.motionTextureFormat = .rg16Float
             d.diffuseAlbedoTextureFormat = .rgba16Float; d.specularAlbedoTextureFormat = .rgba16Float
@@ -304,7 +305,7 @@ public final class RayRenderer {
 
         let fb = queue.makeCommandBuffer()!
         let to = out[frame % 2], was = out[(frame + 1) % 2]
-        if let d = denoiser, !mean {
+        if #available(macOS 26.0, *), let d = denoiser as? MTLFXTemporalDenoisedScaler, !mean {
             d.colorTexture = color; d.depthTexture = depth; d.motionTexture = motion; d.normalTexture = normal
             d.diffuseAlbedoTexture = albedo; d.specularAlbedoTexture = spec; d.roughnessTexture = rough; d.outputTexture = to
             d.jitterOffsetX = -jx; d.jitterOffsetY = -jy; d.motionVectorScaleX = 1; d.motionVectorScaleY = 1
