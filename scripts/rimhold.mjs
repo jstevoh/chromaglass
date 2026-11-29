@@ -43,6 +43,10 @@
  *      off the rim and its interface pushes back on the pour, so it loses
  *      less (0.44 on SwiftShader), and the bar is a quarter: a rim closed to
  *      the oil, the other way to hold it, would lose none.
+ *      The meter's lens is an oil as thin as the clear liquid (λ = 1), and
+ *      the looks' own oil, about twice as thick since PLAN 27f-7, crosses
+ *      at 2/(1 + λ) of what it does, within a fifth: a Hele-Shaw drop the
+ *      water flows round (the line's comment says why).
  *   And any GPU validation error fails the run: a pass that never ran would
  *   read as a held lens.
  *
@@ -97,7 +101,7 @@ const SECOND = Math.round(60 * (0.006 / DISH_GAP_METRES) ** 2);
 const THICK = 0.45;
 const coverLib = 'node_modules/.cache/rimhold-cover.mjs';
 await build({
-  stdin: { contents: "export * from './src/lib/cover.ts';", resolveDir: '.', loader: 'ts' },
+  stdin: { contents: "export * from './src/lib/cover.ts'; export { oilBodyLn, SPIN_OIL_LIGHT, thinGapViscosity } from './src/gpu/fluid/constants.ts';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: coverLib, logLevel: 'warning',
 });
 const C = await import(`../${coverLib}`);
@@ -105,6 +109,9 @@ const SIGMA = C.carrierTension(thicknessViscosity(THICK));
 const HOLD_P = C.holdPressure(SIGMA, DISH_GAP_METRES);
 const HOLD_G = HOLD_P * C.COVER_AREA / C.GRAVITY * 1000;
 const RP = 0.05, POURS = 12;
+// The oil's viscosity over the clear liquid's at THICK (hsPrep's oilBody, PLAN 27f-7), and the Oil Thickness that makes it one.
+const NU = C.thinGapViscosity(THICK), LAMBDA = Math.exp(C.oilBodyLn(NU));
+const THIN_OIL = Math.log10(NU / (1 - C.SPIN_OIL_LIGHT) / 1e-6) / 3;
 let SETTLE = 0;
 for (let h = DISH_GAP_METRES * (1 + POURS * Math.PI * RP * RP / 2 / (Math.PI / 4)); h - DISH_GAP_METRES > 0.25 * (POURS * Math.PI * RP * RP / 2 / (Math.PI / 4)) * DISH_GAP_METRES && SETTLE < 6000; SETTLE++) {
   h = C.stefanSettle(h, HOLD_P, SIGMA, 1000 * thicknessViscosity(THICK), 1 / 60);
@@ -115,7 +122,7 @@ const gpuErrors = [];
 page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
 let r;
 try {
-  r = await page.evaluate(async ({ R, SECOND, THICK, HOLD_G, SETTLE, RP, POURS, H0 }) => {
+  r = await page.evaluate(async ({ R, SECOND, THICK, HOLD_G, SETTLE, RP, POURS, H0, THIN_OIL }) => {
     const N = 128, out = {};
     const T = { thinGap: 1, gapThickness: THICK, gapSpring: 0, oilTension: 0.9, oilBodies: 1, diff: 0 };
     /*
@@ -194,9 +201,10 @@ try {
       return { before, after, want, V, shares, still: still0.amount - still1.amount };
     };
     out.pour = await pour(T);
-    out.pourWeak = await pour({ ...T, oilTension: 0.009 });
+    out.pourWeak = await pour({ ...T, oilTension: 0.009, oilThickness: THIN_OIL });
+    out.pourOwn = await pour({ ...T, oilTension: 0.009 });
     return out;
-  }, { R, SECOND, THICK, HOLD_G, SETTLE, RP, POURS, H0: DISH_GAP_METRES });
+  }, { R, SECOND, THICK, HOLD_G, SETTLE, RP, POURS, H0: DISH_GAP_METRES, THIN_OIL });
 } finally {
   await close();
 }
@@ -226,8 +234,29 @@ check('the drain was the surface tension: the same lens at a hundredth of the te
   const ratio = ({ before, after, want, still }) => (before.amount - after.amount - still) / Math.max(want, 1e-12);
   const show = (p) => `lost ${(p.before.amount - p.after.amount - p.still).toExponential(3)} of the plate (less ${p.still.toExponential(2)} it loses unpoured) against ${p.want.toExponential(3)}, ${ratio(p).toFixed(2)}; the oil's share of the rim's cells ${pct(Math.min(...p.shares))} to ${pct(Math.max(...p.shares))}`;
   const weak = r.pourWeak, full = r.pour;
-  check('the meter: water poured at the middle pushes a lens laid across the rim out over it, with the tension weak, as much as the volume carries across where the oil lies (each pour times the oil\'s share of the rim), within 0.6 to 1.5',
+  check('the meter: water poured at the middle pushes a lens laid across the rim out over it, with the tension weak and the oil as thin as the water, as much as the volume carries across where the oil lies (each pour times the oil\'s share of the rim), within 0.6 to 1.5',
     ratio(weak) > 0.6 && ratio(weak) < 1.5, `${show(weak)}; poured ${weak.V.toFixed(4)}`);
+  /*
+    The looks' own oil at the rim (PLAN 27f-7, Taylor & Saffman 1959). The
+    meter's premise, that the oil crosses as its share of the rim's cells
+    says, is a tracer's: an oil as thin as the water round it, which is
+    what the meter's lens now is. Since 2026-11-23 the oil has its own
+    viscosity in the gap, λ = 1.97 times the clear liquid's here, and a body
+    of it is a Hele-Shaw drop: the outflow goes round it more than through
+    it, and a round drop in a uniform flow goes 2/(1 + λ) as fast as the
+    liquid would. The meter read that as a failure every run since (0.59
+    against its 0.6 on Metal, deploy runs 926 to 1196) where an oil as thin
+    as the water reads 0.93 (software). A lens cut by the rim is not a whole
+    drop in a uniform flow, so the law is the round drop's, and the bar a
+    fifth either way of it: an oil with no viscosity of its own (1.0) fails,
+    and so does a rim that held the thick oil back as a wall would.
+  */
+  {
+    const own = r.pourOwn, law = 2 / (1 + LAMBDA), read = ratio(own) / Math.max(ratio(weak), 1e-9);
+    check('and the looks\' own oil, twice as thick as the water, crosses as a Hele-Shaw drop does: 2/(1 + λ) of what the thin oil does, within a fifth',
+      LAMBDA > 1.2 && ratio(weak) > 0 && Math.abs(read / law - 1) < 0.2,
+      `${show(own)}; ${read.toFixed(3)} of the thin oil's against 2/(1 + λ) ${law.toFixed(3)}, λ ${LAMBDA.toFixed(2)}`);
+  }
   check('and the rim is open to the oil at the looks\' tension: the same pour pushes it out over a quarter of that (a rim closed to the oil would push none; its own surface tension holds some back)',
     ratio(full) > 0.25 && ratio(full) < 1.5, show(full));
 }

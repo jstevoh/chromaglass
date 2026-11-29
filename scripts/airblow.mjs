@@ -50,7 +50,8 @@
  *      the old eraser lost 21%), the pool left alone to 0.1%.
  *   5. A pool of ferrofluid and a drop of oil under the same wind are
  *      carried along by the flow alone, each at least half as far as the
- *      colour, none of either made or lost (0.5%).
+ *      colour, none of either made or lost (0.5%). The drop is an oil as
+ *      thin as the clear liquid round it (λ = 1, check 8 says why).
  *   6. The Amount's range (PLAN.md QA-20): a gentle breath (Amount 0.25, a
  *      sixteenth of the stress) moves the pool under a tenth of what the
  *      default does, the default less far than the hand went, and a gale
@@ -59,6 +60,10 @@
  *      of where a held breath lands the liquid goes its way at 0.15 or
  *      more of the speed under the landing, and at least four times what
  *      goes as far behind it.
+ *   8. And a drop of the looks' own oil, about twice as thick as the clear
+ *      liquid since PLAN 27f-7, lags it as a Hele-Shaw drop does: under a
+ *      held breath on its middle it goes 2/(1 + λ) as fast as the same drop
+ *      at λ = 1, within a fifth (Taylor & Saffman 1959).
  *
  * The old push is run and printed as the before, as `npm run fingerflow`
  * prints the Finger's.
@@ -67,6 +72,21 @@
  * Linux box's software WebGPU anywhere else (PW_WEBGPU=1).
  */
 import { openLab } from './lab.mjs';
+import { build } from 'esbuild';
+
+/*
+  The oil's viscosity against the clear liquid's, λ (hsPrep's oilBody, PLAN
+  27f-7), from the solver's own constants, and the Oil Thickness that makes
+  it one: the clear liquid's ν over the oil's density share, on Oil
+  Thickness's scale (thicknessViscosity, 10^(3t) mm²/s).
+*/
+const lawLib = 'node_modules/.cache/airblow-oil-law.mjs';
+await build({
+  stdin: { contents: "export { oilBodyLn, SPIN_OIL_LIGHT } from './src/gpu/fluid/constants.ts';", resolveDir: '.', loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: lawLib, logLevel: 'warning',
+});
+const LAW = await import(`../${lawLib}`);
+const thinOil = (nu) => Math.log10(nu / (1 - LAW.SPIN_OIL_LIGHT) / 1e-6) / 3;
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -81,11 +101,13 @@ try {
     'push' (blowDirected's velocity, the before) or 'none'; `sign` the way
     it goes along x; `liquid` what is in the pool besides the colour.
   */
-  const stroke = (wind, sign, liquid, share = 1, from = 0.5) => page.evaluate(async ({ wind, sign, liquid, share, from }) => {
+  const stroke = (wind, sign, liquid, share = 1, from = 0.5) => page.evaluate(async ({ wind, sign, liquid, share, from, light }) => {
     const N = 384, L = 192;
     const look = lab.look('classic').settings;
     const DT = look.globalSpeed * 0.2;
     const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection, oilTension: liquid === 'oil' ? 0.5 : 0 };
+    // The drop as thin as the clear liquid round it (check 8 has the looks' own oil).
+    if (liquid === 'oil') over.oilThickness = Math.log10(lab.thinGapViscosity(over.gapThickness) / (1 - light) / 1e-6) / 3;
     await lab.create(N, L);
     const s = lab.solver();
     const POOL = { x: from, y: 0.5, r: 0.06 };
@@ -133,7 +155,7 @@ try {
     await lab.step(30, over);
     const t1 = await read();
     return { t0, t1, laid };
-  }, { wind, sign, liquid, share, from });
+  }, { wind, sign, liquid, share, from, light: LAW.SPIN_OIL_LIGHT });
 
   /*
     A breath held in one place, blowing along +x, on a fresh plate of clear
@@ -205,6 +227,37 @@ try {
   }, { thickness, press, palm: PALM });
 
   /*
+    A drop of oil under a breath held on its middle (check 8): its mean speed
+    along the breath, weighted by its oil, a fifth of a second on, at Oil
+    Thickness `ot` (null: the looks' own oil), and the clear liquid's ν.
+    A fifth of a second is twelve drag times of the gap and twelve steps of
+    the breath: the flow has long settled, and the drop, which moves under
+    a tenth of its radius in that time, is still the round drop it was laid.
+  */
+  const heldDrop = (ot) => page.evaluate(async ({ ot }) => {
+    const N = 384, L = 192;
+    const look = lab.look('classic').settings;
+    const DT = look.globalSpeed * 0.2;
+    const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection, oilTension: 0.5 };
+    if (ot != null) over.oilThickness = ot;
+    await lab.create(N, L);
+    const s = lab.solver();
+    s.addMix(0.5, 0.5, 0.06, { oil: 1 });
+    await lab.step(30, over);
+    const R = lab.BLOW_RADIUS * L / 128;
+    for (let k = 0; k < 12; k++) { lab.breath(L / 2, L / 2, R, 1, 0); lab.flush(DT); await lab.step(1, over, true); }
+    const v = await lab.field('vel');
+    const m = await s.readChemistry('mix');
+    let a = 0, w = 0;
+    for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+      const c = Math.max(0, Math.min(1, m.data[(Math.floor(i * m.n / L) + Math.floor(j * m.n / L) * m.n) * 4]));
+      a += c * v[(i + j * L) * 4]; w += c;
+    }
+    if (!(w > 0)) throw new Error('no oil on the plate to measure');
+    return { speed: a / w, nu: lab.thinGapViscosity(over.gapThickness) };
+  }, { ot });
+
+  /*
     Where the gale's pool starts, as a share of the plate along the breath:
     0.2, where every other stroke starts in the middle. The jet's plume
     reaches 0.68 of the plate ahead of the hand, the dish's rim is open
@@ -225,6 +278,15 @@ try {
     const t = Date.now();
     const m = got[name] = await held(th, press);
     console.log(`  ${name} (Thickness ${th}, gap ${(m.h * 1000).toFixed(2)} mm${press ? `, the press alone ${(m.still * 1000).toFixed(3)} mm/s` : ''}): ${(m.blowing * 1000).toFixed(2)} mm/s under the breath against τh/2μ ${(m.theory * 1000).toFixed(2)} (${(m.blowing / m.theory).toFixed(2)} of it); a palm on ${(m.ahead * 1000).toFixed(2)}, as far behind ${(m.behind * 1000).toFixed(2)}, beside ${(m.beside * 1000).toFixed(2)}; ${(m.after * 1000).toFixed(3)} mm/s half a second after it stopped, drag time ${m.tau.toFixed(3)} s (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+  }
+  // 8. The looks' oil and an oil as thin as the clear liquid, under the same held breath.
+  if (want('drop')) {
+    const t = Date.now();
+    const own = await heldDrop(null);
+    const thin = await heldDrop(thinOil(own.nu));
+    const lambda = Math.exp(LAW.oilBodyLn(own.nu));
+    got.drop = { own, thin, lambda };
+    console.log(`  drop: the looks' oil (λ ${lambda.toFixed(2)}) ${own.speed.toExponential(3)} under a held breath, an oil as thin as the clear liquid ${thin.speed.toExponential(3)}, ${(own.speed / thin.speed).toFixed(3)} as fast against 2/(1 + λ) ${(2 / (1 + lambda)).toFixed(3)} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
   }
   // The Amount's range (6): a gentle breath at Amount 0.25 and a gale at 2.5, share Amount².
   for (const [name, wind, sign, liquid, share, from] of [['right', 'air', 1, 'none'], ['left', 'air', -1, 'none'], ['alone', 'none', 1, 'none'], ['push', 'push', 1, 'none'], ['ferro', 'air', 1, 'ferro'], ['oil', 'air', 1, 'oil'],
@@ -293,6 +355,33 @@ try {
     check('the breath runs on along the surface: a palm ahead of where it lands the liquid still goes its way, and far less as far behind',
       need('held', 'held thick') && a.ahead > 0 && b.ahead > 0 && on(a) >= 0.15 && on(b) >= 0.15 && fore(a) >= 4 && fore(b) >= 4 && Math.abs(on(b) / on(a) - 1) < 0.2,
       need('held', 'held thick') ? `a palm on ${on(a).toFixed(2)} of the speed under the landing (${(a.ahead * 1000).toFixed(2)} mm/s), ${fore(a).toFixed(1)} times what goes as far behind (${(a.behind * 1000).toFixed(2)}); in the thick liquid ${on(b).toFixed(2)} and ${fore(b).toFixed(1)} times` : 'not run');
+  }
+  // 8.
+  {
+    /*
+      A drop of the looks' oil under the wind (PLAN 27f-7, Taylor & Saffman
+      1959). Since the oil has its own viscosity in the gap, about twice the
+      default clear liquid's (λ 1.97 at Thickness 0.45), a drop of it is a
+      Hele-Shaw drop: the gap's drag in it is λ times the water's, and a
+      round inclusion of mobility M/λ in liquid of mobility M, driven by the
+      same stress, goes 2/(1 + λ) as fast as an inclusion of the liquid
+      itself would (the pressure's jump across the edge sends the rest of
+      the flow round it). That is the physics, and it is what line 5 read
+      as a failure from the day the oil got its viscosity (2026-11-23): the
+      drop of the looks' oil went +4.6% of the plate against the colour's
+      +13.05% (bar a half), every run since, on Metal and in software. The
+      same drop as thin as the clear liquid goes +10.2%, so line 5 now
+      carries that drop, as the carry it is about, and the lag is held here
+      to its law. Measured in software: 0.603 as fast against the law's
+      0.675; an oil four times the clear liquid's 0.34 against 0.40. Within
+      a fifth, so a drop with no viscosity of its own (1.0) fails, as does
+      one twice as stiff as the law (0.5 against 0.675 reads 0.74).
+    */
+    const d = got.drop;
+    const law = d ? 2 / (1 + d.lambda) : 0, read = d ? d.own.speed / d.thin.speed : 0;
+    check('a drop of the looks\' own oil, twice as thick as the clear liquid, lags it as a Hele-Shaw drop does: 2/(1 + λ) as fast as an oil as thin as the water round it',
+      !!d && d.lambda > 1.2 && d.thin.speed > 0 && Math.abs(read / law - 1) < 0.2,
+      d ? `${read.toFixed(3)} as fast against 2/(1 + λ) ${law.toFixed(3)}, λ ${d.lambda.toFixed(2)}` : 'not run');
   }
   console.log(`  before (blowDirected's push on a thin gap, no carry): the pool's middle ${need('push') ? pc(along('push')) : 'not run'} the wind's way`);
   // 3.
