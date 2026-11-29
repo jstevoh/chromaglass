@@ -272,9 +272,19 @@ const api = {
   glassSpring,
   /** The most substeps a thin gap's carry takes in a step (carryPlan). */
   carrySubsteps: CARRY_SUBSTEPS,
-  flush(dt = BASE.dt) {
+  /**
+   * Lay what was added since the last flush. On the thin gap a velocity
+   * delta tops the liquid up to its speed, as a stroke does; `add` adds it
+   * instead, a body force's push for the step (FluidInputs.deltasAdd).
+   */
+  flush(dt = BASE.dt, { add = false }: { add?: boolean } = {}) {
     const l = lab!;
-    l.solver.applyDeltas(l.dyeAdd, l.velAdd, l.mul, dt, l.hands, l.breath, l.sheetGap, null, l.oilAdd ?? null);
+    l.solver.deltasAdd = add;
+    try {
+      l.solver.applyDeltas(l.dyeAdd, l.velAdd, l.mul, dt, l.hands, l.breath, l.sheetGap, null, l.oilAdd ?? null);
+    } finally {
+      l.solver.deltasAdd = false;
+    }
     l.dyeAdd.fill(0); l.velAdd.fill(0); l.mul.fill(1); l.oilAdd = null;
     l.hands = null; l.breath = null; l.sheetGap = null;
   },

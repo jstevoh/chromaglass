@@ -125,8 +125,7 @@
     "pictureplate": "npm run build && node scripts/pictureplate.mjs",
     "webgpu": "npm run build && node scripts/webgpu-smoke.mjs",
     "crash": "npm run build && node scripts/crash.mjs",
-    "watch": "node scripts/watch.mjs",
-    "watchwords": "node scripts/watchwordstest.mjs",
+    "watch": "reelreader",
     "watchcard": "node scripts/watchcardtest.mjs",
     "codecblip": "node scripts/codecblip.mjs",
     "moving": "npm run build && node scripts/moving.mjs",
@@ -432,16 +431,11 @@
     "tvvideo": "node scripts/tvvideo.mjs",
     "glow": "PW_WEBGPU=1 node scripts/glow.mjs",
     "linearlight": "node scripts/linearlight.mjs",
+    "optics": "node scripts/optics.mjs",
     "watchconfig": "node scripts/watchconfigtest.mjs",
     "watchmode": "node scripts/watchmodetest.mjs",
-    "watchreport": "node scripts/watchreporttest.mjs",
-    "watchshots": "node scripts/watchshotstest.mjs",
-    "watchbatch": "node scripts/watchbatchtest.mjs",
-    "watchstructure": "node scripts/watchstructuretest.mjs",
     "structuretargets": "node scripts/structuretargets.mjs",
-    "ratepage": "node scripts/ratepagetest.mjs",
-    "reelset": "node scripts/reelsettest.mjs",
-    "reelpack": "node scripts/reelreaderpacktest.mjs"
+    "ratepage": "node scripts/ratepagetest.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
@@ -469,6 +463,7 @@
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.2",
     "playwright": "^1.63.0",
+    "reelreader": "0.2.3",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2"
   },

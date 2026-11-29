@@ -191,30 +191,59 @@ fn decodeBodyLiquid(d: vec4f) -> BodyDecode {
   return BodyDecode(ltBody, through, alpha);
 }
 
+/*
+  decodeFluidParts (plate.ts) calls this from one place, after both of its
+  branches, not from each early return. That is not style. The display calls
+  decodeFluidParts once per layer, and every call of a function is a copy of
+  it in the compiled program, so this written at both returns was four copies
+  of six bilinear reads (eight loads each) and three light decodes in the
+  whole display. On software WebGPU (SwiftShader: the lab and Linux CI) that
+  program crashed the GPU process while it was built (exit 11, a segfault;
+  with the GPU watchdog off it still did): from #1064 every lab check that
+  drew the whole display lost its device, Classic included, whose fields
+  never take this branch (PLAN 47z-1f; \`npm run leandisplay\`, \`npm run glint\`).
+  One call site and the defocus taps in a loop below are the same arithmetic
+  in the same order (the lab's pictures are the same bytes), and the program
+  is back under what SwiftShader builds. The whole display is also what a
+  phone compiles behind the show (displayLean.ts), so its size is not only
+  the lab's concern.
+*/
 fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra: vec4f) -> vec4f {
   let off = oilDyeBuf[u32(layer) * 2u];
   let n = oilDyeBuf[u32(layer) * 2u + 1u];
-  var s = sampleBodiesBilin(t, fuv, off, n);
-  if (dof >= 0.02) {
+  var s: OilSample;
+  if (dof < 0.02) {
+    s = sampleBodiesBilin(t, fuv, off, n);
+  } else {
     let r = dof * 0.022 / (1.5 * U.camZoom);
-    let s0 = s;
-    let s1 = sampleBodiesBilin(t, fuv + vec2f(r, 0.0), off, n);
-    let s2 = sampleBodiesBilin(t, fuv - vec2f(r, 0.0), off, n);
-    let s3 = sampleBodiesBilin(t, fuv + vec2f(0.0, r), off, n);
-    let s4 = sampleBodiesBilin(t, fuv - vec2f(0.0, r), off, n);
-    s = OilSample(
-      (s0.whole + s1.whole + s2.whole + s3.whole + s4.whole) * 0.2,
-      (s0.oil + s1.oil + s2.oil + s3.oil + s4.oil) * 0.2,
-      (s0.c + s1.c + s2.c + s3.c + s4.c) * 0.2,
-    );
+    /*
+      The five taps in a loop, not written out: the display is compiled
+      whole, and a written-out tap is five copies of sampleBodiesBilin's
+      eight loads in it (see above for why its size matters). The sums run in the same order as the written-out ones,
+      and the fifth is taken once at the end, so the picture is the same.
+    */
+    let taps = array<vec2f, 5>(vec2f(0.0), vec2f(r, 0.0), vec2f(-r, 0.0), vec2f(0.0, r), vec2f(0.0, -r));
+    s = OilSample(vec4f(0.0), vec4f(0.0), 0.0);
+    for (var j = 0; j < 5; j++) {
+      let sj = sampleBodiesBilin(t, fuv + taps[j], off, n);
+      s.whole += sj.whole;
+      s.oil += sj.oil;
+      s.c += sj.c;
+    }
+    s = OilSample(s.whole * 0.2, s.oil * 0.2, s.c * 0.2);
   }
   let whole = s.whole + extra;
   let oil = min(s.oil, whole);
   let c = clamp(s.c, 0.0, 1.0);
-  if (c <= 0.001 || c >= 0.999) {
+  if (c <= 0.001) {
     let w = decodeBodyLiquid(whole);
     dyeThrough = w.through;
     return vec4f(w.lt, w.alpha);
+  }
+  if (c >= 0.999) {
+    let o = decodeBodyLiquid(whole);
+    dyeThrough = o.through;
+    return vec4f(o.lt, o.alpha);
   }
   let oOut = decodeBodyLiquid(oil / c);
   let wOut = decodeBodyLiquid(max(whole - oil, vec4f(0.0)) / (1.0 - c));

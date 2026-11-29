@@ -1702,11 +1702,9 @@ fn foldRaw(raw: vec4f, pt: texture_2d<f32>, uv: vec2f) -> vec4f {
 */
 fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
   let fine = layer == 0 && U.fineWin.z > 0.0;
-  let bodies = oilDyeBuf[u32(layer) * 2u + 1u] > 0u;
+  let oilN = oilDyeBuf[u32(layer) * 2u + 1u];
   var extra = vec4f(0.0);
-  if (U.particles <= 0.001 && !fine) {
-    if (!bodies) { return decodeFluidDof(t, fuv, blurFluid, useBlur, dof); }
-  } else {
+  if (U.particles > 0.001 || fine) {
     var raw: vec4f;
     let r = select(dof * 0.022 / (1.5 * U.camZoom), 0.0, dof < 0.02);
     if (r == 0.0) {
@@ -1719,8 +1717,10 @@ fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFlu
     }
     var folded: vec4f;
     if (fine) { folded = fineRaw(raw, pt, fuv, r); } else { folded = foldRaw(raw, pt, fuv); }
-    if (!bodies) { return decodeFluidRaw(folded); }
+    if (oilN == 0u) { return decodeFluidRaw(folded); }
     extra = max(folded * folded * DENSITY_SCALE - raw * raw * DENSITY_SCALE, vec4f(0.0));
+  } else if (oilN == 0u) {
+    return decodeFluidDof(t, fuv, blurFluid, useBlur, dof);
   }
   return decodeFluidBodies(t, fuv, dof, layer, extra);
 }

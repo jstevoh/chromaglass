@@ -550,16 +550,6 @@ Arnheim's balance, and the wet show's own words (cells, beads, threads, marbling
 a bloom, a turned dish, a pour). Every word carries the number that chose it, a word from
 an unsteady measure says "may vary from take to take", and every word names its source.
 
-- **47x-6b** run `npm run watch -- --selftest`, `npm run watchwords` and `npm run watchcard` on the
-  owner's Mac with ffmpeg-full 9.0.2 and with Homebrew's default ffmpeg, to confirm 47x-6 there.
-- **47x-9** the overall read against itself. Swells, rests and the peak's place come from one
-  take of a moving fluid: run two takes of one look through it and find which of its sentences
-  hold between takes, as 47x-2 did for the words, and mark the rest as varying. It has no
-  check of its own yet: `npm run watchwords` sees only that diff.md still holds its sections.
-- **47x-17** own flow speed on a rigid slide is the read's own floor, 0.11 to 0.16 % of the width a
-  second across phases of one drift, so a ratio between two takes of a picture that only slides
-  can still reach most of a step (0.87 at worst of eight). Take the floor out of it as carried
-  does (47v-5), or let the words compare a show measure under its floor as held.
 - **47x-18** the card cannot rank our own takes. The 0.59 over 19 clips is the card telling real
   shows (marked 3 to 4) from our takes (2 to 3); among the 12 takes alone it is -0.05. By canon over
   all 19: Complexity and Surprise 0.55, Arc 0.38, Unity 0.34, Music fit 0.22, Restraint 0.10,
@@ -569,9 +559,13 @@ an unsteady measure says "may vary from take to take", and every word names its 
   on 12 clips marked only 2 or 3 these are leads, not findings. Next: rate a round of takes only,
   spread on purpose from bad to good, and see whether those three hold; a canon built on them
   would be what tells one take from another.
-- **47x-16** calibrate `REAL_SHOW_CARDS` (`scripts/watchcard.mjs`) with more real optical liquid-show
-  references so leave-one-out scoring (`(f2)` in `npm run watchcard`) passes `>= 6` on at least
-  five canons per row; today three rows leave each film outside one or two peers' bands.
+- **47x-16** calibrate `REAL_SHOW_CARDS` (now in the reelreader package, `scripts/watchcard.mjs`)
+  with more real optical liquid-show references so leave-one-out scoring (`(f2)` in
+  `npm run watchcard`) passes `>= 6` on at least five canons per row; today three rows leave each
+  film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
+  47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
+  its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
+  ends the quarantine here when the pin is raised.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
 
@@ -629,6 +623,15 @@ The physics, in the order to build (each its own thread and PR):
     cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
     `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
     Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
+  - ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
+    (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
+    copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
+    watchdog off too), so every lab check drawing it lost its device, Classic included
+    (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
+    loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
+    decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
+    pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
+    `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
   - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
     drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
     at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
@@ -653,7 +656,18 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
-  - **47z-2b. Sheared small drops hold at about twice the law's ε** (R 12: 2.1, R 16: 1.7 at
+  - ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+    2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+    47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+    on the thin gap), so oil and water were set to one speed and the oil went at the one
+    step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+    and each step the top-up took back the capillary flow that ran against the push. Laid
+    as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+    app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+    drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+    too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+    decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+    asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
     γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
     over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
     the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
@@ -662,6 +676,18 @@ The physics, in the order to build (each its own thread and PR):
     ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
     edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
     off the flow beside the drops rather than at them.
+  - **47z-2d. The pull's static stiffness under a shear** (found doing 47z-2b). With the push a
+    body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+    apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+    0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+    one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+    its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+    same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+    0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+    implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+    exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+    38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+    across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -734,64 +760,15 @@ makers, video QA). It reads look and motion, not content. Its public name is **r
 under the MIT licence (the owner, 2026-11-28). Five pieces, one PR each, in this
 order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-plan.md`.
 
-- **47p-3b** an app take with cuts reads general: the closeup film of 38h-7 (two hard cuts in
-  21 s) did, and a drained or frozen take fails the light or motion cue. Our own films are
-  liquid by construction: have `film.mjs`, `gig.mjs`, `moving.mjs` and the 5b/7a bad-take
-  set pass `liquid: true`, or let a take carry its own sidecar that says it is the app's.
-  A real show can too: one minute (2:00 to 3:00) of the 1969 *Liquid Loops* film reads general
-  on 3 hard cuts a minute from its splices (the test set's linked show, 47p-5b).
-- **47p-3c** footage that is continuous, coloured, on a dark ground and moving by itself reads
-  liquid though it is not (a night street with neon on a tripod, a VJ loop, a fish tank).
-  A fourth cue (rigid motion: the flow's blocks moving as solid pieces) would tell them apart.
-- **47p-4b** the best moment judged on real footage: chosen and checked on made clips only.
-  Watch three or four of the library's films (a real show, an edited film, an app take) and
-  look at whether `best.mp4` is the moment a person would pick; a liquid take may want the
-  swell's peak (shape()'s swells) weighted over colour.
+- **47p-7a** the open reelreader items (47p-3b, 47p-3c, 47p-4b, 47p-5c to 47p-5i, 47p-6c to
+  47p-6f, 47x-6b, 47x-9, 47x-17, and 47x-16's bands, whose quarantined check stays here; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
+  ids; work on them happens there. What stays here is ChromaGlass's side: the owner's ratings
+  for 47x-15, the settings map, and our films as references.
 - **47p-5j** the refit only learns "real show or take" when every take is marked below 4: `likedOf`
   takes the clips marked 4 or 5, which were all real shows, so the bands are the real shows'
   again, and the fit cannot see what makes one take better than another. Fit within a group
   (the top third of each source) when the liked clips all come from one source, or say on the
   card that the fit is only the source.
-- **47p-5g** a shot's palette is its share of the 64 colour bins the cut test keeps (4 levels a
-  channel): it tells shots apart and says which is warmer, but two greens a colourist would call
-  different read as one. The design read's palette per shot would be finer, at a pass's cost.
-- **47p-5h** the beat comes only from music with a steady pulse: ambient music, rubato or a live
-  band's drift reads "no steady beat" (the tracker needs eight onsets of 3 dB and a period that
-  correlates), so the on-beat share is silent on most of the demo music. A beat from the motion's
-  own swells, against the sound's, would read those.
-- **47p-5i** the notes' themes read English words from a fixed list of fault names (froze,
-  drained, flicker, …): another language, or a fault no word on the list names, comes up only as a
-  plain repeated word. Claude reads the notes themselves as well (the skill's evals.md says so).
-- **47p-5c** a freeze is filed as a title card: on the test set's frozen take the Footage read
-  drops 0:04.8 to 0:10.2 as a "title span", so the motion reads never meet it, Overall says
-  "holds one steady pace from start to end", and the summary never prints what `freezes()`
-  finds (4.7 to 10.3 s). Print the freezes in the summary and keep a still span that is the
-  picture itself (not a card) in the reads. Feeds the fault reads (handoff 7a).
-- **47p-5d** a whole-picture turn reads as the liquid's own flow: the turned take (the whole
-  picture inside a fixed rim, clockwise once every 8 s) reads own flow 17.2%/s, "fast,
-  churning", over every real show, whole-field only 31%, and "about one turn in 22 s". The
-  affine fit takes out too little of a rotation inside a round mask; name a rigid turn and
-  its true period. Feeds 7a and the owner's rule of no whole-frame motion from sound.
-- **47p-5e** the Footage read misfires on a slow dark liquid take: the test set's good take
-  gets four "still overlays" masked (one the left quarter of the frame) and three 0.4 s
-  "title spans" dropped, with no overlay or title on the sheets.
-
-- **47p-6b** publish: the public repository jstevoh/reelreader (the owner creates it empty and
-  adds it to the project; a cloud session cannot create one), the `NPM_TOKEN` secret there (the
-  owner's npm account), then push the build and the tag `v0.1.0`; deploy the omnibrains.org card
-  and its demo report from the Mac (source /mnt/project-files/omnibrains-site/, card added
-  2026-11-28).
-- **47p-6f** npm by trusted publishing (shipped, this PR): release.yml updates npm to 11.5.1+ and
-  publishes with GitHub's OIDC token once the owner sets jstevoh/reelreader + release.yml as the
-  package's trusted publisher on npm. The release also runs by hand (workflow_dispatch) and makes
-  its own tag, because a cloud session's git proxy refuses a tag push (403); the NPM_TOKEN secret (a 2FA-bypass token, expiring 2026-12-05;
-  npm revokes such tokens in January 2027) is only the fallback until then, then deleted.
-- **47p-6c** community lists: submissions drafted, posted only with the owner's OK.
-- **47p-6d** native Windows untried: watch.mjs's run-as-command test compares a URL's pathname
-  with a resolved path, which differs on a drive letter. macOS, Linux and WSL work.
-- **47p-6e** the copy ships without watchmodetest (it proves "Settings to try" goes with the
-  liquid read, which needs the app's settings map); a version of its other cases with no map
-  would cover the general-versus-liquid choice in the public CI too.
 
 Later, not now: photosensitivity (flash) screening, real units (mm/s), dance and pose, "what is
 in it". The reference library stays private and ships empty (watch-plugin-plan.md, point 3).
@@ -803,6 +780,10 @@ satellite bubbles), the watch tool gave whole-frame statistics, and the owner as
 reel tool was missing: "you don't seem to see a lot of the things in the images that make them
 different from our own generated ones, or things that would help us build simulated physics
 versions". Our takes beside them were "sad illustrated versions".
+
+47q-2 to 47q-7 are the read's own and, with the rest of reelreader (47p-7), are made in
+jstevoh/reelreader under the same ids; they are kept here for the history until that plan holds
+them. 47q-8 and 47q-9 are the plate's and stay here.
 
 - **47q-2** a round dish in a dark frame: the app's takes hold the dish inside black corners,
   which read as border and as smooth blocks. Find the lit disc (the footage read's autocrop
@@ -829,7 +810,7 @@ versions". Our takes beside them were "sad illustrated versions".
 lighting term on the bend the plate already computes, the biggest change to the look for
 its size) and 47j (caustics, which the films watched over time showed to be most of the
 picture, and which 47b's dark field shows best), 47c, 47d (with 38q; 47d-1 shipped), 47a, 47e (its glitter half shipped; 47e-1, 47e-2), 47f, 47k; 47b-2 and 47b-3 after 47b-1; 47g,
-47h, 47i and 47n when wanted; the structure and light read shipped (47q-1), then 47q-2 and 47q-3 before the next foam look is judged; the release build shipped (47p-6), publishing next (47p-6b, waiting on the owner's empty repository and npm token), 47p-6c with the owner's OK, 47p-4b when the watch tool next watches real films, 47p-3b and 47p-3c when the watch tool is next touched; 47w-3, 47v-4, 47v-7 and 47v-8 whenever the watch tool is next touched; 47y
+47h, 47i and 47n when wanted; reelreader's own items, 47q-2 to 47q-7 among them, in its repository's PLAN.md (47p-7a); 47q-8 and 47q-9 (the plate's side of the fringe) before the next foam look is judged; 47w-3, 47v-4, 47v-7 and 47v-8 whenever the watch tool is next touched; 47y
 as each of its bullets' items comes up; 47z-1, 47z-2, 47z-3, 47z-4 in that order (the owner asked
 for the drops' physics and their colour, 2026-11-12; ~~47z-5~~ shipped early, 2026-11-13, as Foam
 Cells), then 47z-7 after 47z-3, 47z-8 and 47z-6 after 28k-2 (a). Each its own thread

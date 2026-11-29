@@ -61,7 +61,8 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    `globalThis.__chromaglassSyphon` in the main process; skipped off a Mac. The build
    takes `syphon` out of `DESKTOP_OWED`.
 3. **NDI out, then Spout on Windows** (one PR each): the same add-on sends NDI over
-   the network, and Spout on a Windows build. *Not started.*
+   the network, and Spout on a Windows build. *NDI in progress* (the owner, 2026-11-29:
+   built now, for Pro); Spout not started.
 4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * `npm run structuretargets -- <reference> <ours>`: ChromaGlass's layer on
- * the watch tool's structure and light read (scripts/watchstructure.mjs,
- * PLAN 47q). The read itself is public and says nothing about liquids or
+ * the watch tool's structure and light read (reelreader's
+ * scripts/watchstructure.mjs, installed from npm, PLAN 47q and 47p-7). The read itself is public and says nothing about liquids or
  * this app; this turns the gaps between a reference's read and one of our
  * takes into physics targets: which phenomenon makes the reference's number,
  * and which control or plan item gives the plate the same phenomenon.
@@ -15,9 +15,10 @@
  * that the physics stays at the core. Each rule below names the phenomenon
  * first and the control second, and fires only on a gap big enough to see.
  *
- * Each argument is a structure.json (from `node scripts/watchstructure.mjs
+ * Each argument is a structure.json (from `node node_modules/reelreader/scripts/watchstructure.mjs
  * --out`), a design.json from a watch (its `structure`), or a folder holding
- * either. Not shipped with reelreader (its name keeps it out of the build).
+ * either. ChromaGlass's own: it knows this app's controls, so it stays here
+ * and is not part of the reelreader package.
  */
 
 import fs from 'node:fs';
