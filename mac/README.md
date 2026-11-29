@@ -49,8 +49,12 @@ Its laws of light are not written here. `Resources/optics.msl` is
 `src/gpu/wgsl/optics.ts` rewritten for Metal by `node scripts/opticsmsl.mjs`, never
 edited by hand; change a law in `src/lib/optics.ts` and its WGSL twin, run the script,
 and `npm run raytrace` is red until you do. `Resources/trace.msl` is the frame's work.
-`node scripts/rayscene.mjs <folder>` writes a solver's plate out of the lab as a scene
-file, with the plate shader's own picture of it, for judging one against the other.
+`node scripts/rayscene.mjs <folder>` writes a solver's plate out of the lab as scene
+files (bright field, dark field, dark field under gels: only the lamps differ), with
+the plate shader's own pictures of the same square, for judging one against the other.
+On a Mac, `npm run raytrace` (under the Mac lock on the owner's) builds `cgray-probe`
+and holds the finished pictures to the CPU's answers; anywhere else it fails and says
+so, and `npm run raytrace -- --core` is the part that needs no Metal.
 
 ## The bridge is one contract with two hosts
 
