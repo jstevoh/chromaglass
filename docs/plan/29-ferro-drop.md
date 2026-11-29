@@ -234,8 +234,10 @@ the code's entry points, the checks to add and the scenes to match, in
     ten times thicker (the same ratio, a tenth the drag time) took it to +0.00011. So the plate's
     physics drifts a thin pool in under whole-glass kicks, about 24 × 0.0003–0.0005 over
     `ferrodrift`'s twelve seconds, which is the Mac's +0.008 to +0.010; the check's line asks for
-    none. Whether the check is rewritten to the physics or the drift stays red is the owner's call
-    (asked 2026-11-29). Not tried: a closed-form known answer (the small-lag estimate
+    none. *Shipped* (the owner's choice, 2026-11-29: keep the physics, rewrite the check): the
+    band's line now allows ferrokick's per-kick bar, 0.0005 a kick while watched, over silence,
+    in place of 0.004 in all. The cost: the old plate's bubble drift (0.009, 0.010) fits inside
+    that room, so the band's line no longer tells a bubble's press from the kicks' pull on its own. Not tried: a closed-form known answer (the small-lag estimate
     r(ν_f − ν_c)/6(ν_c + ν_f)²·∫ḣ² dt gets the sign at the default but not the trend).
   - **29c-14. `npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
     2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far

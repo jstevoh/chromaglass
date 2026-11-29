@@ -369,9 +369,36 @@ check('the music released no air of its own on any page: every bubble was one se
 check('and it can see a drift: the old plate, whose bubbles still press the glass, pulls the ring in by more than the bar over silence',
   pq !== null && po !== null && po > pq + BAR,
   `the old plate with the band and its bubbles: ${said(old)}`);
-check('with the band playing, the ferrofluid poured round the middle is pulled in no more than in silence',
-  pq !== null && pb !== null && pb < pq + BAR,
-  `on the thin gap, with the band and its bubbles: ${said(band)}; in silence: ${said(quiet)}; over twelve seconds`);
+/*
+  The band's line asked, until 2026-11-29, for no more pull than silence's
+  within BAR. That is what a plate whose liquid has no momentum would do: a
+  press and its release that bring the glass back bring the liquid back. But
+  the ferrofluid has momentum, and real physics says it comes back short
+  (PLAN 29c-13). Its drag time in the rest gap is 67 ms (5 cSt in 2 mm,
+  h²/12ν) against the oil's 15 ms, and Lava Pop's kick takes the whole
+  glass down in 150 ms and up over 330 ms, so the drop's speed lags the
+  flow by a different share going out than coming back, and the lag's own
+  time goes as h², which the press changes. Measured in the lab (one kick,
+  256², a pool 0.06 round at 0.75): 0.00033 of the plate in a kick at the
+  default; with the drag's memory zeroed 0.00006, whatever the ferrofluid's
+  viscosity; carrying the oil's momentum too, 0.00055. On the Mac the band
+  page read +0.0080 and +0.0103 over silence in twelve seconds, at 120 bpm
+  about 24 kicks' worth. The owner chose to keep the physics and ask this line for
+  it (2026-11-29): the band may pull the ring in by what its kicks do, at
+  most ferrokick's per-kick bar (0.0005, the bar `npm run ferrokick` holds
+  the lab's one kick to) for each kick while watched. The cost, said
+  plainly: the old plate's bubble drift (0.009 and 0.010, the instrument's
+  line above) is now inside that room, so this line alone no longer tells a
+  bubble's press from the kicks' pull; it still fails a pull past what the
+  kicks can do (a ratchet in the carries; a blown-up page through the bounds
+  line), and the old plate's line still asks that the instrument sees a
+  bubble's drift.
+*/
+const KICK_PULL = 0.0005;
+const kickRoom = (r) => Math.max(0, kicksIn(r)) * KICK_PULL;
+check('with the band playing, the ferrofluid poured round the middle is pulled in no more than its kicks pull it, over silence',
+  pq !== null && pb !== null && kicksIn(band) > 0 && pb < pq + kickRoom(band),
+  `on the thin gap, with the band and its bubbles: ${said(band)}; in silence: ${said(quiet)}; over twelve seconds, ${kicksIn(band)} kicks, room ${kickRoom(band).toFixed(4)} (${KICK_PULL} a kick)`);
 
 const failed = checks.filter(c => !c.ok);
 console.log(failed.length ? `\n${failed.length} of ${checks.length} failed` : `\nall ${checks.length} passed`);
