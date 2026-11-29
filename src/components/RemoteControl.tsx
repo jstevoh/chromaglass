@@ -14,6 +14,7 @@ import type { VisualizerSettings } from '../types';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
+import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { Slider } from './RemoteSlider';
@@ -1229,6 +1230,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         {state?.live && (
           <div className="mx-auto mb-3 flex max-w-6xl">
             <LiveRemoteChip live={state.live} action={action} className="flex-1" />
+          </div>
+        )}
+        {state?.outputs?.ndi && (
+          <div className="mx-auto mb-3 max-w-6xl">
+            <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>
         )}
         <div className="mx-auto flex max-w-6xl items-center gap-3">

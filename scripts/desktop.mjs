@@ -101,6 +101,7 @@ import { fileURLToPath } from 'node:url';
 import { signLicenseKey } from '../server/license-key.js';
 import { systemAudioLine } from './desktop-audio.mjs';
 import { syphonLine } from './desktop-syphon.mjs';
+import { ndiLine } from './desktop-ndi.mjs';
 import { startRtmpListener, summarize } from './rtmpListener.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -735,6 +736,8 @@ try {
 
   // Syphon out (13.2): the add-on loads and publishes; owed until it ships (scripts/desktop-syphon.mjs).
   await syphonLine({ electronApp, check, skip, sleep });
+  // NDI out (13.3): the app's own libndi sends the plate and a receiver here takes it (scripts/desktop-ndi.mjs).
+  await ndiLine({ electronApp, check, skip, sleep });
 
   // The ladder's governor exists once the renderer is up; the line below
   // fails a show without one, so wait for it to be there before the toggle
