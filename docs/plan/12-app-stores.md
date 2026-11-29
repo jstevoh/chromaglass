@@ -491,6 +491,54 @@ Items, in order:
 - **12-tv-samsung-partner: Samsung outside the US (the owner's call).** The offline
   contract; only worth starting if the US launch shows demand.
 
+**12-tv-later: more screens, for later (asked 2026-11-29; plan only, nothing started).**
+The owner, after the LG and Samsung plan above: add those "for later", and are there
+others? Every item here is a receiver, not the plate: none of these devices has WebGPU
+and a GPU that would hold the grid (12-tv above), except the headsets, which are noted as
+the one place the plate itself might run. They come after 12-tv-web, 12-tv-lg and
+12-tv-samsung, in no fixed order; the owner picks when. Nothing below has been tried on a
+device, and each item's first step is the measurement that decides it.
+
+- **12-tv-roku: a Roku channel (M, later).** Roku has no web view and no WebRTC: a
+  channel is BrightScript and SceneGraph, and its video player takes HLS and DASH. So the
+  live plate reaches a Roku only through 12-tv-hls (the Mac cuts its Live Show encoder's
+  H.264 into an `.m3u8` on the LAN), at a second or more of lag, which is fine at home and
+  is why the other TVs use WebRTC. The six calm loops (12-tv-loops) play with no Mac as
+  plain HLS or MP4, and the code sign-in (12-tv-signin) is the pattern Roku channels
+  already use. First step: whether Roku's player holds low-latency HLS parts from a LAN
+  address, read from Roku's docs and tried on a stick in developer mode. Then the channel
+  store's certification, which is its own review.
+- **12-tv-fire: Fire TV (S, later).** Fire OS 7 and 8 are Android 9 and 11, so the
+  Android TV app (`androidtv/`) should install nearly as it is: a second build flavour, the
+  Amazon Appstore listing and its review. What to check: the app uses no Google Play
+  services (NSD and the WebView are plain Android, so it should not), the YouTube films
+  play in Amazon's WebView, and the remote's keys map. The trap: Amazon's newer sticks run
+  Vega OS, which is not Android and runs only its own React Native apps, so a Fire TV build
+  reaches the older and the Android-based models only. Read which models are which before
+  starting.
+- **12-tv-cast: casting with no app (S, later; route 1 of 12-tv written up).** AirPlay
+  from the Mac to an Apple TV or an AirPlay TV as a second display, and Chrome's Cast tab
+  to a Google TV or a TV with Chromecast built in, work today: the projector window goes
+  on that display like any other. What is owed is a guide page with the steps and the
+  honest lag, and a line in `docs/guide.md`. A further step only if the guide shows
+  demand: a Cast button in the Mac app that sends 12-tv-hls's stream to the Cast receiver
+  with no tab mirroring, or a custom Cast receiver (a small web app Google hosts for a
+  registered sender) that answers the Mac's WebRTC offer as the `/tv` page does. This also
+  covers the TVs with no store item here (Vizio, Hisense's VIDAA sets, many projectors),
+  most of which take AirPlay or Cast.
+- **12-tv-xr: Vision Pro and Quest as an immersive screen (M, later).** Two steps. First a
+  receiver: the plate as a large screen or a dome around the viewer. On Quest the `/tv`
+  page should open in Meta's browser (Chromium, WebRTC) and a WebXR layer puts it around
+  the room; on Vision Pro the tvOS receiver (`tvos/`, Swift) is the starting point, if
+  LiveKit's WebRTC package has a visionOS slice (unread). Second, only on Vision Pro: its
+  M-class GPU may draw the plate itself in Safari if visionOS Safari's WebGPU holds the
+  solver, which is a measurement to make, not an assumption. Sound stays on the Mac (23.8)
+  either way. Watch for motion sickness with a moving plate all around: a still frame
+  with the plate inside it is the safe default.
+- **NDI out: §13 step 3, in progress (the owner, 2026-11-29: built now, for Pro).** The
+  plate to VJ rigs and any NDI screen on the network, beside Syphon (13.2). It is built in
+  §13, not here; listed so the TV plan shows every route out of the Mac.
+
 Progress (2026-11-08): the transport is settled without HLS. LiveKit's
 `webrtc-xcframework` (MIT, a binary Swift package of Google's libwebrtc, tag
 150.7871.05) ships a tvOS slice, so the app answers the Mac's WebRTC offer exactly
