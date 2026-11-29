@@ -405,15 +405,24 @@ fn backRay(fuv1: vec2f) -> vec2f {
   pixels wide.
 */
 fn backFluid(fuv1: vec2f, px: f32, blurFluid: f32, useBlur: bool, dof: f32) -> vec4f {
-  let g = decodeFluidParts(layer1, parts1, fuv1, blurFluid, useBlur, dof, 1);
+  // One call site in a loop over the bands, red, green, blue, or green alone:
+  // three calls were three inlined copies of the decode, and four copies of
+  // Oil Bodies' decode were what crashed SwiftShader's compile (47z-1f).
   let spread = length(surfRay.xy) * max(abs(surfRay.z - 1.0), abs(surfRay.w - 1.0));
-  if (!surfOn() || spread < 0.1 * px) { return g; }
-  let tg = dyeThrough;
-  let r = decodeFluidParts(layer1, parts1, fuv1 + surfRay.xy * (surfRay.z - 1.0), blurFluid, useBlur, dof, 1);
-  let tr = dyeThrough;
-  let b = decodeFluidParts(layer1, parts1, fuv1 + surfRay.xy * (surfRay.w - 1.0), blurFluid, useBlur, dof, 1);
-  dyeThrough = vec3f(tr.r, tg.g, dyeThrough.b);
-  let a = max(max(r.a, g.a), b.a);
-  return vec4f(vec3f(r.r * r.a, g.g * g.a, b.b * b.a) / max(a, 1e-4), a);
+  let all = surfOn() && spread >= 0.1 * px;
+  let k = vec3f(surfRay.z - 1.0, 0.0, surfRay.w - 1.0);
+  var one = vec4f(0.0);
+  var cov = vec3f(0.0);
+  var thru = vec3f(0.0);
+  var a = 0.0;
+  for (var i = select(1u, 0u, all); i < select(2u, 3u, all); i++) {
+    one = decodeFluidParts(layer1, parts1, fuv1 + surfRay.xy * k[i], blurFluid, useBlur, dof, 1);
+    cov[i] = one[i] * one.a;
+    thru[i] = dyeThrough[i];
+    a = max(a, one.a);
+  }
+  if (!all) { return one; }
+  dyeThrough = thru;
+  return vec4f(cov / max(a, 1e-4), a);
 }
 `;
