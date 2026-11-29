@@ -221,6 +221,16 @@ stays open:
 - **47b-11e. The deeper layer smaller on the wall.** A dish Δz lower is Δz further from the lens,
   so it is drawn u/(u+Δz) the size (0.89 at 45 mm); the back plate is drawn at the front's size.
   Needs a layer zoom under 1 (layerZoom1 only zooms in).
+- ~~**47b-16. Thin lines, not tubes: one macro lens for both layers.**~~ Shipped 2026-11-29.
+  The owner on Foam Optics' Mac film: "more better", and the walls still read as broad magenta
+  tubes where their film has thin azure lines. Two causes, both the lens. (1) The foam a layer
+  down (47b-11) was still judged by the projector's head lens, DROP_NA 0.25, so every back
+  border drew the projector's broad striped rose band across the clear cells; under Foam
+  Optics it is seen by the macro lens through the front's caps (backRingLight mixes to FOAM_NA
+  by Foam Optics). (2) FOAM_NA was f/4's cone focused far away, 0.12; at 1:1 the working
+  f-number doubles (the bellows factor), 1/16 rad, which halves the lit band of each meniscus
+  and moves it to the border's level middle. `npm run foamoptics`, `npm run backfoam`; Metal
+  twitch read in the PR (three redraws identical to the byte; per-step flicker 0.02% of pixels).
 - **47b-13. The films' thickness carried, not a fixed drain.** Named shortcut in 47b-12: a cap's
   film thins from 1900 nm at its foot to 1100 nm at its top by a fixed law, where a real film
   drains by its own flow and marginal regeneration, which is where the film's swirling colour

@@ -195,10 +195,24 @@ try { before = await ctl.page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, ful
 // ── B. The ring's reflection ───────────────────────────────────────
 {
   const p = out.prof, half = p.length;
-  // The outline: the darkest radius past half the frame's middle, where the wall turns the light back.
+  /*
+    The outline: where the wall turns the light back, the first radius out
+    from the middle where the cap's light falls under half its ground (the
+    profile's median: the cap and the flat liquid round it are most of it).
+    It was the darkest radius, which sat at the outline while the wall's dark
+    band was a few pixels wide. The macro lens's cone at 1:1 (PLAN 47b-16)
+    widens that band outward, past the wall's foot into the meniscus bent
+    beyond the ring, and its darkest pixel slid to the band's far side, 16 px
+    past where the cap ends (luma 85 to 46 between 123 and 126 px, the
+    minimum at 141): the ring's place was read against a radius the bubble
+    does not have. Only radii whose whole circle is in the frame count (the
+    others come back null).
+  */
+  let last = 8;
+  while (last < half - 4 && p[last] !== null) last++;
+  const lit = p.slice(8, last).sort((a, b) => a - b), median = lit.length ? lit[lit.length >> 1] : 0;
   let edge = 1;
-  // Only radii whose whole circle is in the frame (the others come back null).
-  for (let d = 8; d < half - 4 && p[d] !== null; d++) if (p[d] < p[edge] || edge < 8) edge = d;
+  for (let d = 8; d < last; d++) if (p[d] < 0.5 * median) { edge = d; break; }
   let ring = 2;
   for (let d = 2; d < 0.6 * edge; d++) if (p[d] > p[ring]) ring = d;
   const want = L.ringAt(), got = ring / edge, ground = p[Math.round(0.4 * edge)];
