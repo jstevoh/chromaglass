@@ -55,6 +55,11 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `scopedFrame` counts it down every frame. A getter and setter every frame would be
     ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
     lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  - **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+    `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+    no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+    assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+    `reladderRef` line beside it stayed with it.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

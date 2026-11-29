@@ -1,7 +1,7 @@
 # src/engine
 
 The frame loop, on its way out of React (PLAN 50c, 19ai-10). Today the loop is one
-`useEffect` in `components/LiquidVisualizer.tsx` (about 4,100 lines after the third move);
+`useEffect` in `components/LiquidVisualizer.tsx` (about 4,060 lines after the fourth move);
 this folder is where it goes, a piece at a time, each piece a pure move in its own PR.
 
 ## The seam (what the engine becomes)
@@ -56,8 +56,8 @@ Changing a piece is a later PR, never the same one.
 | The pointer and the fingers (mouse, touches, Spin hands, closeup camera, cover pinch) | "Mouse / touch handlers" and its cleanup lines | `pointer.ts`, `coverPinch.ts` | moved (50c-1) |
 | The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until the guards move |
 | The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | moved (50c-3); `scopeSoon` moved with them, and the five places that armed it call `scopeNext(2)` |
-| The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | next (50c-4) |
-| The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | 50c-5 |
+| The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | moved (50c-4): `govern` and `ladderKey`; `startWith` assigns `renderer`, so it goes with 50c-6 |
+| The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | next (50c-5) |
 | The device's start and the stage's build | from `preparing` to the first `startWith` | `start.ts` | 50c-6: writes the effect's own `let`s (`stage`, `chain`, `renderer`), so Claude first decides how they become engine state |
 | The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the post chain, the readbacks | `frame/*.ts` | 50c-7 onward, one stage a PR, after 50c-6 |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
@@ -85,6 +85,11 @@ Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
   `upload` (a picture upload fenced, logged once per kind), with their own counters. `lets`
   is the effect's state they read, as getters (`stage`, `renderer`, `cancelled`, `camera`,
   `chain`, `projector`). Also returns `scopeNext(frames)`, the way in to `scopeSoon`.
+- `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)`, the quality ladder for the
+  canvas's target (the laptop's screen or a projector's pixels) and the governor rebuilt
+  when its rungs change, keeping the rung it is on when that rung is still on the new
+  ladder. Owns `ladderKey`. `refs` are `governorRef`, `stageRef`, `gridCapRef` and the
+  effect's `tier`. Never called in a frame.
 
 ## Contracts
 
