@@ -3987,6 +3987,18 @@
       ]
     },
     {
+      "name": "A whole-glass kick leaves the ferrofluid where it was",
+      "shard": "open",
+      "run": "npm run ferrokick",
+      "why": [
+        "Thin Gap: one kick of the whole clock glass (Lava Pop's Kick Glass)",
+        "takes a pool off the middle out and brings it back, as a slow flow in",
+        "a gap is reversible; the rim carry once pulled it in each kick and",
+        "turned ferrodrift red (PLAN 29c-8, 29c-13). In the open shard, beside",
+        "ferropress."
+      ]
+    },
+    {
       "name": "The ferrofluid drop in the closeup",
       "shard": "open",
       "run": "npm run ferrodrop",
