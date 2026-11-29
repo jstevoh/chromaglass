@@ -5,7 +5,7 @@ import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
 import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
-import { metalProjectorState, subscribeMetalProjector } from '../../lib/metalProjector';
+import { metalProjectorState, metalRaysAvailable, subscribeMetalProjector } from '../../lib/metalProjector';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -493,7 +493,10 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           (src/lib/rays.ts), and Off is the plate shader, as everywhere but the
           Mac app. The lamp is a choice of three for the same reason: in the
           scene they are only where the lamps stand and what colour.
+          Shown only in a Mac app that can draw them, or once they are on (a
+          look that carries them): still in development (PLAN 52-13v).
         */}
+        {(metalRaysAvailable() || raysTier(settings) !== 'off') && (<>
         <Slider label="Rays" value={settings.rays ?? 0} min={0} max={4} step={1} onChange={(v: number) => onUpdate({ rays: v })}
           settingKey="rays"
         />
@@ -505,6 +508,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
             ? 'Off: the plate shader draws the projector. Above Off, the Mac app draws its Metal projector by rays (an M3 or later).'
             : `${raysTier(settings)[0].toUpperCase()}${raysTier(settings).slice(1)} under ${({ bright: 'bright field', dark: 'dark field', gels: 'dark field with gels' })[raysLamp(settings)]}${rays?.reason ? `: not drawing, ${rays.reason}` : rays?.drawing ? ', drawing the projector.' : ', on the Mac app\'s projector drawn by Metal.'}`}
         </p>
+        </>)}
         {/*
           "Lens", not "Camera": the section is called Camera, the room has a
           camera and the film has one too, and this is none of them — it is
