@@ -194,12 +194,10 @@ fn decodeBodyLiquid(d: vec4f) -> BodyDecode {
 fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra: vec4f) -> vec4f {
   let off = oilDyeBuf[u32(layer) * 2u];
   let n = oilDyeBuf[u32(layer) * 2u + 1u];
-  var s: OilSample;
-  if (dof < 0.02) {
-    s = sampleBodiesBilin(t, fuv, off, n);
-  } else {
+  var s = sampleBodiesBilin(t, fuv, off, n);
+  if (dof >= 0.02) {
     let r = dof * 0.022 / (1.5 * U.camZoom);
-    let s0 = sampleBodiesBilin(t, fuv, off, n);
+    let s0 = s;
     let s1 = sampleBodiesBilin(t, fuv + vec2f(r, 0.0), off, n);
     let s2 = sampleBodiesBilin(t, fuv - vec2f(r, 0.0), off, n);
     let s3 = sampleBodiesBilin(t, fuv + vec2f(0.0, r), off, n);
@@ -213,15 +211,10 @@ fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra
   let whole = s.whole + extra;
   let oil = min(s.oil, whole);
   let c = clamp(s.c, 0.0, 1.0);
-  if (c <= 0.001) {
+  if (c <= 0.001 || c >= 0.999) {
     let w = decodeBodyLiquid(whole);
     dyeThrough = w.through;
     return vec4f(w.lt, w.alpha);
-  }
-  if (c >= 0.999) {
-    let o = decodeBodyLiquid(whole);
-    dyeThrough = o.through;
-    return vec4f(o.lt, o.alpha);
   }
   let oOut = decodeBodyLiquid(oil / c);
   let wOut = decodeBodyLiquid(max(whole - oil, vec4f(0.0)) / (1.0 - c));
