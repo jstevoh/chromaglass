@@ -9,9 +9,10 @@
  * window (`wallOnScreen:`), through desktop/native/metal/binding.mm. A native
  * Mac shell owns its windows and gives a layer (`initWithLayer:`).
  *
- * Threads. `pushSurface:` is cheap and may be called from any one thread at a
- * time (it stores the newest surface and returns); the drawing happens on the
- * wall's own display-link thread. Everything else is the caller's main thread.
+ * Threads. `pushSurface:` and `pushPixels:` may be called from any one thread
+ * at a time (they store the newest frame and return; `pushPixels:` copies it
+ * first); the drawing happens on the wall's own display-link thread.
+ * Everything else is the caller's main thread.
  */
 #import <Cocoa/Cocoa.h>
 #import <IOSurface/IOSurface.h>
@@ -43,12 +44,20 @@ API_AVAILABLE(macos(14.0))
  */
 - (uint32_t)pushSurface:(IOSurfaceRef)surface visibleWidth:(int)width visibleHeight:(int)height;
 
+/**
+ * The newest frame as bytes: `height` rows of `width` BGRA pixels, `stride`
+ * bytes apart. Copied before this returns into a surface of the wall's own, so
+ * the caller's memory is free at once. Answers the frame's number, or 0 when
+ * the frame was refused (bad sizes, or the display has stopped taking frames).
+ */
+- (uint32_t)pushPixels:(const uint8_t *)bgra width:(int)width height:(int)height bytesPerRow:(int)stride;
+
 /** The numbers of the frames still pending or being read by the GPU. */
 - (NSArray<NSNumber *> *)busy;
 
 @property(nonatomic) CGWallMode mode;
 
-/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, gpuMsMean, latencyMsMean, the sizes, the scaler last used. */
+/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used. */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;
 
 /**

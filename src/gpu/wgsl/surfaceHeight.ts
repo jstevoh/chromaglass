@@ -8,6 +8,7 @@
  */
 
 import { DISH_REST_GAP } from '../../lib/turntable';
+import { surfaceTailKernel } from './surfaceTail';
 
 const PARAMS_STRUCT = /* wgsl */ `
 struct SurfaceParams {
@@ -391,6 +392,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   fineState[c].y += cor.y;
 }
 `,
+
+  // The coarse levels of 48² or less in one dispatch (PLAN H2c-1): see wgsl/surfaceTail.ts.
+  surfaceTail: surfaceTailKernel(PARAMS_STRUCT),
 
   surfaceFluxFinish: /* wgsl */ `
 ${PARAMS_STRUCT}
