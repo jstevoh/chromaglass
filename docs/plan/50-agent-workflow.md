@@ -68,6 +68,26 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
     `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
     `clocks.ts`.
+  - **50c-6. The device's start moved, once its state had a home (shipped).** The start
+    assigns the stage, builds the camera, output, probe, pad grab and post chain on it as
+    the settings ask, drops them on a loss and hands the renderer to `startWith`: all the
+    effect's own `let`s, which a getter cannot assign and a setter per pass would put in the
+    frame. Decided (Claude's design call, steered by 50d-1): those fourteen `let`s are one
+    plain object the engine owns, `gpu` (`src/engine/gpuState.ts`, `makeGpuState()`, once
+    per effect run), because in a worker they are the worker's and nothing on the page can
+    hold them. 50c-6a renamed every use in the effect to `gpu.<name>` by symbol with the
+    TypeScript checker (167 sites); then `startWith` and the block went to
+    `src/engine/start.ts` verbatim (`startDevice(canvas, gpu, refs)`, 747 of 747 lines the
+    renamed text, no getter or setter). `LiquidVisualizer.tsx` 344,826 -> 303,020 bytes.
+    `backplate`, `beadmask` and `mixer` read moved lines in the component and now read
+    `frameLoopSource()`, same patterns; each goes red with its line changed in `start.ts`.
+  - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
+    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
+    state as the effect saw it when it ran; a failure set later does not rerun the effect
+    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
+    was; read it from a box when the debug report's answers go by message (50c-2b).
+  - **50c-6c. Found along the way: `start.ts` is 45 KB.** Most of it is the renderer's draw
+    (`gpuRenderer.drawFrame`), which runs every frame; it goes to `frame/` with 50c-7.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

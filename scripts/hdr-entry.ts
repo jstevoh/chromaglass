@@ -5,6 +5,7 @@
 // against the CPU's twin.
 import './lab-entry';
 import { PHYSICAL_WGSL, TONE_KNEE, TONE_WHITE, PHYSICAL_EXPOSURE, toneCurve, toneKnee, toneShoulder } from '../src/gpu/wgsl/physicalLight';
+import { DITHER_HASH_WGSL, ditherHash } from '../src/gpu/wgsl/ditherHash';
 
 /* Each case is 4 floats in (rgb, op) and 4 out. The struct stands in for a pass's uniforms: only lightModel is read. */
 const KERNEL = /* wgsl */ `
@@ -13,6 +14,7 @@ struct Model { lightModel: f32 };
 @group(0) @binding(1) var<storage, read_write> outs: array<vec4f>;
 @group(0) @binding(2) var<uniform> U: Model;
 ${PHYSICAL_WGSL}
+${DITHER_HASH_WGSL}
 @compute @workgroup_size(1)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
@@ -23,6 +25,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (op == 1) { r = shownOf(c); }
   if (op == 2) { r = lightOut(lightIn(c)); }
   if (op == 3) { r = sceneOf(c); }
+  // The finish's dither, as ditherOut asks it: the pixel's own hash, and the second one it takes a little way off.
+  if (op == 4) { r = vec3f(hashFinish(c.xy), hashFinish(c.xy + vec2f(17.31, 5.73)), 0.0); }
   outs[i] = vec4f(r, 0.0);
 }
 `;
@@ -41,6 +45,8 @@ const kernelOf = () => (kernel ??= (async () => {
   twin(cases: number[][], light = 1): number[][] { return cases.map((c) => toneCurve([c[0], c[1], c[2]], toneKnee(light))); },
   shoulder(xs: number[], light = 1): number[] { return xs.map((x) => toneShoulder(x, toneKnee(light))); },
   knee(light: number): number { return toneKnee(light); },
+  /** The CPU's twin of the dither's two hashes for the pixels at [column, row]: the pixel's own, and the one ditherOut takes 17 columns and 6 rows on. */
+  dither(pixels: number[][]): number[][] { return pixels.map(([x, y]) => [ditherHash(x, y), ditherHash(x + 17, y + 6)]); },
   /**
    * cases: [r, g, b, op] each, run with the pass's `lightModel` at `model`:
    * 0 Classic, above it Physical at that much of the dial, below it Physical

@@ -44,6 +44,7 @@ import { LAMP_MIX_WGSL } from './plateLamp';
 import { PROJECTOR_WGSL } from './projectors';
 import { LIGHT_WGSL } from './plateLight';
 import { DISPLAY_LIGHT_WGSL, PICTURE_OUT_WGSL } from './physicalLight';
+import { DITHER_HASH_WGSL } from './ditherHash';
 import { BENDAY_OUTLINE_WGSL } from './plateBenDay';
 import { FINE_WINDOW_WGSL } from './fineWindow';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from './plateView';
@@ -1301,15 +1302,10 @@ export const PLATE_PARTS = { HEAD, SAMPLING, DECODE, NOISE, CELLS, GEOMETRY, LIG
  * `gl_FragCoord` counts rows up from the bottom and WebGPU's `position`
  * counts them down from the top, so the dither's hash is given the GL's
  * coordinate: the pattern is fixed per pixel and a frame drawn either way has
- * to dither the same.
+ * to dither the same (so the hash is ditherHash.ts's, in integers).
  */
 export const FINISH_WGSL = /* wgsl */ `
-fn hashFinish(p: vec2f) -> f32 {
-  var q = fract(p * vec2f(234.34, 435.345));
-  q += dot(q, q + 34.23);
-  return fract(q.x * q.y);
-}
-
+${DITHER_HASH_WGSL}
 /*
   The mixer's grade (lib/mixer.ts): brightness, contrast, saturation and hue,
   the four a video proc amp has, applied to one source's picture before it is

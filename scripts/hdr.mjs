@@ -31,6 +31,10 @@
  *      white, where a clamp turns a hot orange yellow
  *   6. the brightest channel shown is the shoulder of the brightest channel,
  *      whatever the colour: one exposure for every dye
+ *  6c. the finish's dither is drawn from an integer hash that is the same
+ *      number in any shader program as on the CPU, bit for bit, and is
+ *      still a triangle a level wide (two programs that finish one picture
+ *      must dither it the same, which line 9 then holds to a level)
  *  6b. Light is a dial that places the knee: along it the shader is the
  *      twin, light under the knee is untouched, the lamp's white is shown
  *      lower the further it goes (to 224 at 1), and the finish after a film
@@ -199,6 +203,39 @@ try {
     check('the Light dial places the knee: the twin holds along it, light under the knee is untouched, the lamp\'s white sits lower the further it goes, and after a film stock the finish only encodes',
       worst < 2e-4 && moved === 0 && rises === 0 && lamps[0] >= 252 && lamps[0] < 255 && lamps[lamps.length - 1] === Math.round(255 * 0.75 ** (1 / 2.2)) && whiteLow > 0.999 && encodeGap < 2e-4,
       `Light ${dial.join(', ')}: the lamp's white at ${lamps.join(', ')} of 255; the largest gap from the twin ${worst.toExponential(1)}; ${moved} of ${dial.length * 96} channels under the knee moved; ${K.TONE_WHITE} lamps at ${f3(whiteLow)} at least; told the curve is taken, the finish is ${encodeGap.toExponential(1)} from the bare encode`);
+  }
+
+  // ── 6c. The dither ───────────────────────────────────────────────────
+  /*
+    The finish's dither is drawn from a hash of the pixel, and the same
+    picture finished by two shader programs has to be dithered the same
+    (line 9 holds two such pictures to a level). In floats it was not: on
+    the owner's Mac the lens pass's program and the post chain's drew
+    different dither at a quarter of the channels, because a compiler may
+    fuse the hash's first multiply into its fract in one program and not in
+    another (wgsl/ditherHash.ts has the measurements). The hash is in
+    integers now, where there is nothing to round. Asked here of a third
+    program, this compute shader: over a field of pixels, near the corner
+    and far out where a float hash was worst, both of ditherOut's hashes are
+    the CPU twin's numbers bit for bit. And that it is still a dither: the
+    two summed less one have no mean and a triangle's spread (a variance of
+    a sixth), so the noise is a level wide either way as it was.
+  */
+  {
+    const pixels = [];
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) pixels.push([x, y]);
+    for (let k = 0; k < 2048; k++) pixels.push([Math.floor(rnd() * 8192), Math.floor(rnd() * 8192)]);
+    const got = await run(pixels.map(([x, y]) => [x + 0.5, y + 0.5, 0, 4]), 0);
+    const want = await page.evaluate((p) => window.toneFns.dither(p), pixels);
+    let off = 0, sum = 0, sq = 0;
+    got.forEach((g, i) => {
+      if (g[0] !== want[i][0] || g[1] !== want[i][1]) off++;
+      const d = g[0] + g[1] - 1; sum += d; sq += d * d;
+    });
+    const mean = sum / pixels.length, variance = sq / pixels.length - mean * mean;
+    check("the dither's hash is the same number in a third shader program as on the CPU, bit for bit, and still a triangle a level wide",
+      off === 0 && Math.abs(mean) < 0.02 && Math.abs(variance - 1 / 6) < 0.012,
+      `${off} of ${pixels.length} pixels off the twin, out to column and row 8191; the dither's mean ${mean.toFixed(4)} of a level, its variance ${variance.toFixed(4)} (a triangle's is 0.1667)`);
   }
 
   // ── The plate ────────────────────────────────────────────────────────
@@ -421,7 +458,7 @@ try {
     sceneFormat(false, false, 'stage', undefined) === 'stage', sceneFormat(false, true, 'stage', undefined) === 'stage',
   ];
   if (table.includes(false)) miss.push(`the painter's decisions (case ${table.indexOf(false) + 1} of ${table.length})`);
-  const painter = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8'), labEntry = readFileSync('scripts/lab-entry.ts', 'utf8');
+  const painter = readFileSync('src/engine/start.ts', 'utf8'), labEntry = readFileSync('scripts/lab-entry.ts', 'utf8');
   if (!/wantPost = [^;]*\|\| cameraNeedsChain\(physical, camAmt\);/.test(painter) || !/plateFormat = sceneFormat\(physical, !!cam, stageFormat, post\?\.pictureFormat\);/.test(painter)) miss.push('the painter does not call them');
   if (!/plateFormat = sceneFormat<GPUTextureFormat>\(physical, !!camera, 'rgba8unorm', post\.pictureFormat\);/.test(labEntry)) miss.push('the lab does not call sceneFormat');
   check('the shaders on the path are wired to it, and the painter and the lab make its two decisions with one piece of code (a read of the source)', miss.length === 0, miss.join(' · ') || `the display, the lens pass, the focus passes, the camera, the film stock, the finish; ${table.length} cases of the painter's decisions`);

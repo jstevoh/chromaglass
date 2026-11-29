@@ -302,7 +302,8 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
     /const keepBack = !!backDyesRef\.current && !layBack;\s*const laid = keepBack \? fluidsRef\.current\.slice\(0, 1\) : fluidsRef\.current;\s*for \(const fluid of laid\) fluid\.clearAll\(\);/.test(lay)
     && /rotationAnglesRef\.current\.map\(\(a, i\) => \(i < laid\.length/.test(lay) && /spinVelRef\.current\.map\(\(v, i\) => \(i < laid\.length/.test(lay)
     && /for \(const later of laid\.slice\(1\)\)/.test(lay) && !/for \(const fluid of fluidsRef\.current\) fluid\.clearAll\(\)/.test(lay)
-    && /if \(!kept\) layPlateRef\.current\(livePresetRef\.current, true\);/.test(lv),
+    // The device's start (where a new device lays the look again) is src/engine/start.ts since 50c-6.
+    && /if \(!kept\) layPlateRef\.current\(livePresetRef\.current, true\);/.test(frameLoopSource()),
     lay.length ? '' : 'layPlate not found');
 }
 {

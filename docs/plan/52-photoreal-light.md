@@ -77,6 +77,16 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
   film's sheen, a caustic's focus), which 52-4, 52-5 and 52-8 bring to the rest. The whole
   survey (`npm run lightlooks` on the Mac) is to be written in here with its numbers.
+- **52-2e. The dither's hash in integers.** Found by 52-2's check on the Mac: one picture
+  finished by two shader programs (the lens pass's and the post chain's) was dithered
+  differently at 24% of its channels, two of 76,800 by two levels, because the float hash
+  (`fract(p * …)`) is chaotic in the last bit of a product a compiler may or may not fuse into
+  the fract. With the dither's amplitude at nothing for one run, 2.5% of channels differed and
+  none by two. `hashFinish` is now an integer hash (`src/gpu/wgsl/ditherHash.ts`, with a CPU
+  twin), the same number in every program on every adapter; `npm run hdr` holds a third
+  program to the twin bit for bit. Every look's dither is another pattern of the same noise.
+  **Shipped** (this PR). Still to read: whether `npm run leandisplay`'s one byte on the Mac
+  (red-cabbage's plate, classical-vibe's closeup, red on main 2026-11-28) was the same thing.
 - **52-3. HDR and P3 out** (its own thread, after 52-2a): an extended-range `rgba16float`
   canvas in display-p3 where `(dynamic-range: high)` holds and the screen reports real
   headroom, the projectors, the stream and the phones staying SDR through 52-2's shoulder.
