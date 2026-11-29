@@ -559,6 +559,14 @@ function isProTier() {
   return !show.requireSignIn;
 }
 
+/** Whether the licence lets an assistant join (PLAN 44l-1): Home or Pro, the show server's own answer when it has one. */
+function isHomeTier() {
+  const lt = showServer?.linkTier?.();
+  if (lt && lt.tier !== null) return lt.tier === 'home' || lt.tier === 'pro';
+  if (show.license?.valid) return show.license.tier === 'home' || show.license.tier === 'pro';
+  return !show.requireSignIn;
+}
+
 function openProLearnMore() {
   if (showWindow && !showWindow.isDestroyed()) {
     if (showWindow.isMinimized()) showWindow.restore();
@@ -685,6 +693,7 @@ function startUpdater() {
  */
 let oscTemporary = false;
 let lastMenuPro = null;
+let lastMenuHome = null;
 async function setOscMode(mode, quiet = false, keep = true) {
   if (!quiet && mode !== 'off' && !isProTier()) {
     buildMenu();
@@ -763,6 +772,8 @@ function buildMenu() {
   const isMac = process.platform === 'darwin';
   const pro = isProTier();
   lastMenuPro = pro;
+  const home = isHomeTier();
+  lastMenuHome = home;
   const template = [
     ...(isMac ? [{ role: 'appMenu' }] : []),
     { role: 'fileMenu' },
@@ -828,6 +839,41 @@ function buildMenu() {
             if (showWindow && !showWindow.isDestroyed()) showWindow.webContents.send('chromaglass:link', item.checked);
             else buildMenu();
           },
+        },
+        /*
+          The assistant's switch (PLAN 44l-1). Until 2026-11-28 it was one word
+          in a file only the owner wrote by hand, because the link was the
+          owner's alone. The link is now an open package anyone can install
+          (chromaglass-mcp), and joining a show needs a Home or Pro key, so a
+          buyer needs a switch they can reach: here, beside OSC and Link, the
+          show's other doors for software on this Mac. The menu writes the
+          same file (the show server's setAssistantSwitch, which refuses below
+          Home) and the server reads it within a second, so the owner's
+          existing file is this menu's choice too. Greyed below Home: the
+          server would refuse the assistant whatever the switch says. Off,
+          Suggest, Play and Full are the guard's own modes (server/assistant.js).
+        */
+        {
+          id: 'assistant-menu',
+          label: 'Assistant Control (Home & Pro)',
+          enabled: home,
+          submenu: [
+            ['off', 'Off'],
+            ['suggest', 'Suggest (arms looks, you press Go)'],
+            ['play', 'Play (looks and settings, gently)'],
+            ['full', 'Full (everything, going live included)'],
+          ].map(([mode, label]) => ({
+            id: `assistant-${mode}`,
+            label,
+            type: 'radio',
+            enabled: home,
+            checked: home && (showServer?.assistantSwitchState?.()?.mode ?? 'off') === mode,
+            click: () => {
+              const done = isHomeTier() ? showServer?.setAssistantSwitch?.(mode) : null;
+              if (done && !done.ok) console.warn(`[assistant] the switch was not written: ${done.why}`);
+              buildMenu();
+            },
+          })),
         },
         { type: 'separator' },
         {
@@ -967,8 +1013,9 @@ async function start() {
   // The server reads its settings from the environment, as it does in a terminal.
   process.env.PORT = String(show.port);
   process.env.SHOW_KEY = show.key;
-  // The owner's assistant switch (PLAN 44b): one word in this file, read by
-  // the show server every second. No file, as on every customer's Mac, is off.
+  // The assistant's switch (PLAN 44b, 44l-1): one word in this file, read by
+  // the show server every second, written by Show → Assistant Control. No
+  // file, as on a new Mac, is off; below a Home key the server reads it as off.
   process.env.CHROMAGLASS_ASSISTANT_FILE ??= join(app.getPath('userData'), 'assistant');
   // The TVs paired by four digits, and the show's random id the Bonjour
   // advert carries (PLAN 12-tv-2, server/tv-pairing.js): kept with the app's
@@ -1016,7 +1063,7 @@ async function start() {
   buildMenu();
   // Rebuild menus if the user activates or removes a Pro key while the app is open.
   setInterval(() => {
-    if (isProTier() !== lastMenuPro) { ndiOut.tierChanged(); buildMenu(); }
+    if (isProTier() !== lastMenuPro) { ndiOut.tierChanged(); buildMenu(); } else if (isHomeTier() !== lastMenuHome) buildMenu();
   }, 2000).unref?.();
   // What the check reads from the main process (scripts/desktop.mjs): the choice, and what the socket did with it.
   globalThis.__chromaglassOsc = { mode: show.oscMode, state: showServer.oscState?.() };

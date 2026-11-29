@@ -153,7 +153,10 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   // the first time the two met. The native app has no NDI to switch (its bridge has no `ndi` member either,
   // owed above to the same step): 13.3-7 brings the two items, NDI's trademark line under them and its line
   // in the About box. Owed there by name, and nothing is owed quietly: the line prints what is.
-  const MENU_OWED = { 'NDI® Out (Pro)': '13.3-7', 'About NDI® (ndi.video)…': '13.3-7' };
+  // Assistant Control (PLAN 44l-1) reached the Electron app's menu the same way: the native app's bridge
+  // has no setAssistantSwitch to call yet (its show server helper would need the switch's door), so it is
+  // owed to 44l-1c by name, as NDI is to 13.3-7.
+  const MENU_OWED = { 'NDI® Out (Pro)': '13.3-7', 'About NDI® (ndi.video)…': '13.3-7', 'Assistant Control (Home & Pro)': '44l-1c' };
   const showBlock = main.slice(main.indexOf("label: 'Show'"), main.indexOf('// What the updater found'));
   const electronLabels = [...showBlock.matchAll(/label: '([^']+)'/g)].map((m) => m[1]).filter((l) => l !== 'Show');
   const lacking = electronLabels.filter((l) => !titles.some((t) => t.title === l) && !(l in MENU_OWED));

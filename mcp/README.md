@@ -3,8 +3,12 @@
 The owner's Model Context Protocol servers: two over stdio, each run by a local
 assistant on the owner's Mac, and the relay Worker that carries the show's to claude.ai. `chromaglass-mcp.js` is the assistant link (PLAN 44c): it
 joins the show server as its `assistant` role. `youtube-mcp.js` is the owner's YouTube
-channel (PLAN 44i). A private tool: not shipped inside the
-Mac app, and not named on any page a visitor or customer reads.
+channel (PLAN 44i). Not shipped inside the Mac app, and not named on any page a visitor
+or customer reads. Since 2026-11-28 `chromaglass-mcp.js` is to be published as the open
+package `chromaglass-mcp` (PLAN 44l), and the show admits it only with a Home or Pro key
+(`server/assistantLicence.js`): a refused hello's `assistant-needs-licence`, and an
+`assistant-mode` off with that `reason` when a key is removed, are said to the user in
+`NEEDS_LICENCE`'s words. The switch is the Mac app's Show → Assistant Control.
 
 ## Start here
 
