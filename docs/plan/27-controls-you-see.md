@@ -227,7 +227,10 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
       it as the gap is wrong by the name alone (it cost an hour here). Rename the key with a
       migration, or say so where `VisualizerSettings` declares it.
     - **27f-9s, open (the shortcut 27f-9q names). A tension the step cannot break, so the
-      lamp can have all nine.** (47k, 2026-11-28, is the same limit on a thread: its pull is
+      lamp can have all nine.** (2026-11-29, 38e-2c and 47z-2d: the open thin gap's pull is now on a
+      semi-implicit step at the faces, `capFace.ts`, stable at every tension and exact at rest;
+      the sealed bottle's is still at its cells, clipped, and goes on that step next: it needs
+      the bottle's own solve to take a face flux, as `hsDivergence` does.) (47k, 2026-11-28, is the same limit on a thread: its pull is
       slowed by one factor, THREAD_PULL, so a thread beads at the right spacing but in a
       second, not milliseconds; done implicitly, the factor goes.) 27f-9q gives the sealed bottle's oil four times its tension,
       not the nine its Bond number asks: at ×9 (cap one cell) the bodies read 0.94 round, but

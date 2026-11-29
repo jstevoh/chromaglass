@@ -662,18 +662,6 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
-  - **47z-2d. The pull's static stiffness under a shear** (found doing 47z-2b). With the push a
-    body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
-    apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
-    0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
-    one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
-    its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
-    same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
-    0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
-    implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
-    exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
-    38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
-    across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten

@@ -43,7 +43,12 @@
  * unit curvature and edge, about four cells³ a step), which keeps the law's
  * shape and so its wavelength, and the thread pinches in about a second
  * where a real one would in a few milliseconds: the frame cannot show those,
- * and the spacing is what one sees.
+ * and the spacing is what one sees. Since PLAN 38e-2c the pull is laid at
+ * the thin solve's faces on a semi-implicit step (wgsl/fluid/capFace.ts),
+ * unclipped, which the explicit limit above no longer binds; the factor
+ * stays as the grid's own time resolution (this script at Oil Tension 0.2,
+ * σ 20, read the long waves 6 to 36% slow and the beads 11% wide; at the
+ * factor's σ 4, the law within 7 to 11%), and slows a thread's beads too.
  *
  *   1. Eight threads 4 cells wide, each with one wave of 5% at kr = 0.25 to
  *      1.5, side by side across the dish; their waves' growth from step 5 to

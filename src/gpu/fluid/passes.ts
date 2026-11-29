@@ -16,6 +16,10 @@ import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor } from '../wgsl/fluid/capFace';
+import { THREAD_PULL } from '../wgsl/fluid/capillary';
+
+// The spread for an S (capSpreadFor), called once in capFaces for both laws so droplaw's control nulls both.
+function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
 import { WARM_GROUPS } from '../wgsl/thinWarm';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
@@ -45,6 +49,13 @@ export class FluidPasses extends FluidFields {
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
   private capS: GPUTexture | null = null;
+  // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
+  private capKs: GPUTexture[] = [];
+  // Each cell's σκ, this step's and last step's (capCurve writes one, reads the other).
+  private capHs: GPUTexture[] = [];
+  private capLast = 0;
+  // Whether the step before this one laid the pull at the faces, so last step's field is this one's history.
+  private capHist = false;
   private capFLive = false;
   /** airPair's answers, kept so a step allocates nothing for them: the air's four, or four blanks. */
   private readonly airTex: GPUTexture[] = [];
@@ -1312,15 +1323,20 @@ export class FluidPasses extends FluidFields {
   }
 
   /**
-   * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b): each
-   * cell's σκ, its blur and the rim's held pressure, which hsDivergence lays
-   * through every face with the pressure's own weights, unclipped
-   * (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
+   * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b, on a
+   * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
+   * and the rim's held pressure, which hsDivergence lays through every face
+   * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
    * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 0).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
-    // Two fields: capFace writes the faces' field over capCurve's, which capSpread has read by then.
-    if (!this.capK) { this.capK = this.capField('capillary curvature, then at the faces'); this.capS = this.capField('capillary spread'); }
+    // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
+    // then by capFace over it once capSpread has read it; each cell's σκ, two likewise; and the spread between.
+    if (!this.capS) {
+      this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
+      this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
+      this.capS = this.capField('capillary spread');
+    }
     /*
       The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
       reference liquid's mobility being σ times the cap's disp·N; an edge's
@@ -1328,21 +1344,28 @@ export class FluidPasses extends FluidFields {
       M_clear), which in the reference's units is (ν_ref/ν)/(1 + B), B the
       oil's drag over the clear liquid's (oilBodyLn, hsPrep's oilBody): a
       third on the lab's plate, nearer one for a thin wax in a thick liquid,
-      whose waves are three times as fast. (A thread's pull, slowed by
-      THREAD_PULL and clipped, stays at the cells: atFaces.)
+      whose waves are three times as fast. A thread's pull, slowed by
+      THREAD_PULL, is on the faces too since PLAN 38e-2c, spread at its own
+      slowed S's width.
     */
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(oilBodyLn(nu, p.oilThickness)));
-    const spread = capSpreadFor(Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair);
-    const args = this.arg('cap face', [a[0], a[1], a[2], spread]);
-    this.run(pass, 'capCurve', this.capK, [soft, gap, oil], args);
-    this.run(pass, 'capSpread', this.capS!, [this.capK], args);
-    this.run(pass, 'capFace', this.capK, [this.capS!, soft, rim], args);
+    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
+    // A thread's and its beads' pull is slowed by THREAD_PULL (capPull), and its spread is its own: the slowed S's.
+    const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S), this.capHist ? 1 : 0, spreadOf(S * slow)]);
+    // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
+    const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
+    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last], args);
+    this.run(pass, 'capSpread', this.capS!, [now], args);
+    this.run(pass, 'capFace', now, [this.capS!, soft, rim, last], args);
+    this.capK = now;
+    this.capLast = 1 - this.capLast;
     this.capFLive = true;
   }
 
-  private capField(label: string): GPUTexture {
-    return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+  private capField(label: string, format: GPUTextureFormat = 'rgba32float'): GPUTexture {
+    return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
   }
 
   /**
@@ -1411,6 +1434,7 @@ export class FluidPasses extends FluidFields {
     */
     const capF = this.capFLive && this.capK ? this.capK : this.blank('rgba');
     const capDrive = this.capFLive ? 12 * NU_REF / (GAP_METRES * GAP_METRES) * seconds : 0;
+    this.capHist = this.capFLive;
     this.capFLive = false;
     this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}`,
       this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),

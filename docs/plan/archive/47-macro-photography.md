@@ -353,6 +353,7 @@ blur.
   the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
   wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
   measures the law against the two shortcuts instead.
+
 - ~~**47b-12. Foam Optics: the foam lit from its own surface.**~~ *Shipped 2026-11-29*
   (`npm run foamoptics`): the owner judged both foam looks "a cartoon vs. a photograph" against
   their macro film; both shaded a profile by the distance to the outline. Now the foam has a
@@ -400,6 +401,27 @@ blur.
   ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
   edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
   off the flow beside the drops rather than at them.
+- ~~**47z-2d. The pull's static stiffness under a shear**~~ (**shipped**, this PR, 2026-11-29,
+  with 38e-2c: the pull on a semi-implicit step, P = P' + G(2σκ − σκ' − P'), so the spread
+  calms the edge's waves and no longer filters the steady pull; κ read at the edge's middle;
+  `capFace.ts` says it all). `npm run droplaw` (512², software WebGPU): sheared R 12 holds at
+  1.28 times the law's ε and R 16 at 1.19 (1.49, 1.32), steady; at rest R 10, 20, 40 at
+  0.85, 0.90, 0.91 of the law (0.77, 0.83, 0.86); 3a's bar 1.8 → 1.35. What is left is
+  mostly the push's own 7% and the shear's 4% at the drop. Found doing it: a step exact at
+  rest keeps whatever per-cell error it is given (the diffuse edge's κ across the band, and
+  along it), so κ is read at the middle and the pull leans by `CAP_LEAK` toward the
+  spread's G·σκ. As it was: (found doing 47z-2b). With the push a
+  body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+  apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+  0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+  one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+  its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+  same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+  0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+  implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+  exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+  38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+  across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
 
 ## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
 
