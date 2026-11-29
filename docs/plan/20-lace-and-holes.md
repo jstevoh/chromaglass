@@ -189,11 +189,11 @@ Left from 20b, each its own item:
 - **20b-11. The bubble lens and the edge decodes do not see the film.** Only the
   plate's main decode draws the water's path less the film; a bubble over whole film
   (the lens's `decodeFluid` calls) and the edges show the colour at full strength, as
-  `thickOptics` does. Pass the film to those decodes when the film is judged.
+  `thickOptics` does. Pass the film to those decodes when the film is judged (judging skipped 2026-11-29, 54h-2).
 - **20b-12. The app's pours into the film are not in a check.** `lace` pours straight
   into the film (`lab.addFilm`); the Dropper's path (`onDeposit`: Alcohol and Soap as
   the solvent, clear oil joining the film, the front plate only) is judged by eye
-  (judging §34). A lab case that drives `onDeposit` as the app does would hold it.
+  (judging §34, skipped 2026-11-29, 54h-2). A lab case that drives `onDeposit` as the app does would hold it.
 - **20b-14. On the black ground the film's dye is painted, not lit.** A filter over black is
   black, so on Lamp Ground 0 the dye is laid as the water's dye is there: its tint over
   clear water, at the share of the lamp it takes, and a filter over the water's own painted
