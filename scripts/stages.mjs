@@ -75,9 +75,17 @@ console.log(`\n${await page.evaluate(() => window.chromaglassDebug().engine)}  �
 // Let the plate fill and the profiler's smoothing settle before reading.
 await page.waitForTimeout(SECONDS * 1000);
 
-const read = async () => page.evaluate(() => {
+const read = async () => page.evaluate(async () => {
   const d = window.chromaglassDebug();
+  // How many substeps each plate's thin-gap carries took on its last step,
+  // and the Courant number that asked for them (carryPlan). The carries are
+  // the one part of a step whose work follows dt: a step twice as long moves
+  // the liquid twice as many cells, and the plan cuts it into twice as many
+  // substeps, so a lower step rate saves no carry work at all. A per-step ms
+  // read without this number cannot tell a slower kernel from more of them.
+  const carry = await Promise.all((d.fluids ?? []).map((f) => f?.gpu?.readCarry?.().catch(() => null) ?? null));
   return {
+    carry,
     solver: d.webgpu?.solver ?? [],
     stage: d.webgpu?.timings ?? {},
     steps: d.solver().stepsPerSec,
@@ -121,7 +129,11 @@ console.log(`a frame at ${GRID}²: ${whole.frameMs.toFixed(1)} ms, ` +
   `${whole.steps.toFixed(1)} steps/s over ${whole.layers} layer(s)`);
 console.log(`  dt ${whole.dt.toExponential(3)} — ${(whole.steps * whole.dt).toExponential(3)} of liquid a second` +
   `  (speed ${whole.speed}, clock lean ${whole.lean.toFixed(3)}, phrase drive ${whole.drive.toFixed(3)})`);
-console.log(`  the solver   ${stepMs.toFixed(2)} ms a step, every layer`);
+console.log(`  the solver   ${stepMs.toFixed(2)} ms a step, every layer, ` +
+  `${(stepMs * whole.steps / 1000 * 100).toFixed(1)}% of each second of GPU (ms a step × steps a second)`);
+whole.carry.forEach((c, i) => {
+  if (c) console.log(`  layer ${i} carries: ${c.n} substeps a step, Courant ${c.courant.toFixed(2)} cells`);
+});
 console.log(`  the drawing  ${drawing.toFixed(2)} ms a frame`);
 
 await browser.close();
