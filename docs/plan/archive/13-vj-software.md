@@ -41,6 +41,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   with `--latest=false`, or every installed app looks for `latest-mac.yml` in it
   and reports an error.
 - ~~**13-version**~~ **Shipped** (2026-10-31): the site inside a release is built with the release's version. Story in `docs/plan-shipped.md` §13-version.
+- ~~**13-destroyed**~~ (found 2026-11-28, **shipped** 2026-11-29, `npm run desktop`'s
+  "a window gone" line): the owner's Mac put up Electron's "Uncaught Exception:
+  TypeError: Object has been destroyed at BrowserWindow.visibilityChanged" box. Electron's
+  own listener asked a destroyed window `isVisible()` when the Mac sent it a hide after
+  it was gone. `desktop/windowGuard.js` drops a visibility event on a destroyed window
+  and logs every main-process error instead of a box. Which teardown sent it on the
+  owner's Mac is not known; the log will say if anything else throws.
 - ~~**13.7a**~~ **Shipped** (2026-11-28, #694; story in `docs/plan-shipped.md` §13.7a):
   `server/dawBridge.js` beside `abletonLink.js`, on a Home or Pro licence (23.21);
   `src/lib/dawBridge.ts` with sample-rate resampling and ring-overflow handling;
