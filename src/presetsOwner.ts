@@ -217,7 +217,7 @@ export const MUSHY_MUSHY: Preset = {
     phaseScale: 0.15,
     phaseSharp: 0.3486,
     magnetHeight: 0.2622,
-    magnetStrength: 0.7733,
+    magnetStrength: 0.4,
     magnetWalk: 0.5085,
     vorticityConfinement: 1.902,
     oilTension: 0.2505,
