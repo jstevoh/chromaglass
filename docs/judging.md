@@ -3380,3 +3380,20 @@ a band, Foam Light before and after, beside the owner's film.
 2. Bad: the borders lost into the cells (one flat blue), or the plate gone violet or grey.
 3. Still missing, named: darker cells (GROUND_RADIANCE), the layer below as hairlines (47b-17),
    the films' colour bands and the rose in the nodes they bring (47b-13), 47b-14, 47b-15.
+
+## 166. The lamp's heat in watts and seconds (PLAN 38f-3)
+
+Every look under the lamp now warms by the projector's real kilowatt a square metre and
+cools at its Heat Decay's real rate (0.99 is a fan and a minute and a half). Before it, the
+heat stopped near a kelvin where the half float rounded it, and never cooled. On the Mac, a
+heated thin-gap look with dark dye (Galaxy or Classic) and an upright one, two minutes each
+from a fresh lay, before and after.
+
+1. Good: the dark pools grow a little runnier as they warm over the first two minutes and
+   then hold; on the upright look warm dye lifts in slow plumes; a look at Heat Decay 0.9
+   barely warms at all.
+2. Bad: dark dye racing or smearing after a few minutes where it used to sit (the heat
+   piling up past what its Heat Decay should hold), speckle or grain in the flow that
+   follows the dye (the random rounding showing), or a look that no longer resembles itself.
+3. Still missing, named: the heat at the local gap under a press (38f-3b) and the hand's
+   Heat cord rounding to the nearest (38f-3c).

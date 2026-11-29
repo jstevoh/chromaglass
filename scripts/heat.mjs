@@ -7,8 +7,8 @@
  * Checks:
  *   1. Beer-Lambert absorption: dark dye heats up under the lamp, clear water stays cold
  *   2. Lamp dimmer: dimmer at 0 produces no heat, scales linearly at 0.5
- *   3. Newton cooling: decay is per-second (dt-independent), so 60 steps at dt=1/60
- *      and 120 steps at dt=1/120 cool to the same temperature (within 2%, vs 336% per-step)
+ *   3. Newton cooling: decay is per-second (dt-independent), so 60 steps of 1/60 s
+ *      and 120 steps of 1/120 s cool to the same temperature (within 5%, vs 336% per-step)
  *   4. Thermal buoyancy: on a level plate in-plane buoyancy is zero; on an upright
  *      plate warm liquid forms an upward plume along S.up
  *   5. Linear Boussinesq: thermal buoyancy is linear in temperature (tanh removed),
@@ -21,6 +21,10 @@
  *      of equal volume/density (Beer-Lambert decode via lampThrough)
  *   9. The heat rides the liquid on a thin gap (PLAN 38f): a warm heavy blob sinking down a
  *      standing plate takes its heat with its colour (carryHeat)
+ *  10. The lamp warms dye at I·a/C in real seconds, at the lab's dt and the app's (PLAN 38f-3)
+ *  11. Heat Decay is the air: ten kelvin cools by the law's drop in ten real seconds at the
+ *      app's step, at 0.98 and 0.995 (it never cooled: the half float rounded it back)
+ *  12. A warm dark pool keeps warming under the lamp by the law (heatRound)
  *
  * Owed line (PLAN 36e-6), red until built, run as `npm run heat -- --owed=once`:
  *   once  the lamp's heat diffuses once: a 50 K spot on a level plate spreads as
@@ -68,7 +72,7 @@ try {
     await lab.create(N, N);
     lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 1.0);
     lab.flush();
-    await lab.step(30, { dimmer: 1.0, dt: 1 / 60 });
+    await lab.step(60, { dimmer: 1.0, dt: 1 / 60 });
     const vA = await lab.field('vel');
     const midIdx = (Math.floor(N * 0.5) + Math.floor(N * 0.5) * N) * 4;
     const cornerIdx = (Math.floor(N * 0.1) + Math.floor(N * 0.1) * N) * 4;
@@ -79,7 +83,7 @@ try {
     await lab.create(N, N);
     lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 1.0);
     lab.flush();
-    await lab.step(30, { dimmer: 0.0, dt: 1 / 60 });
+    await lab.step(60, { dimmer: 0.0, dt: 1 / 60 });
     const vB = await lab.field('vel');
     const tempCenterB = vB[midIdx + 2];
 
@@ -87,7 +91,7 @@ try {
     await lab.create(N, N);
     lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 1.0);
     lab.flush();
-    await lab.step(30, { dimmer: 0.5, dt: 1 / 60 });
+    await lab.step(60, { dimmer: 0.5, dt: 1 / 60 });
     const vC = await lab.field('vel');
     const tempCenterC = vC[midIdx + 2];
 
@@ -122,7 +126,7 @@ try {
     lab.dye(0.25, 0.25, 0.08, [1, 1, 1], 1.0);
     lab.dye(0.12, 0.5, 0.08, [1, 1, 1], 1.0);
     lab.flush();
-    await lab.step(30, { dimmer: 1.0, dt: 1 / 60 });
+    await lab.step(60, { dimmer: 1.0, dt: 1 / 60 });
     const v = await lab.field('vel');
     return { mid: v[at(0.5, 0.5)], off: v[at(0.25, 0.25)], rim: v[at(0.12, 0.5)] };
   });
@@ -141,7 +145,7 @@ try {
     await lab.create(N, N);
     lab.vel(0.5, 0.5, 0.25, [0, 0, 10.0, 0]);
     lab.flush();
-    await lab.step(60, { thinGap: 1, dimmer: 0.0, heatDecay: 0.98, dt: 1 / 60, diff: 0, nu: 0, advection: 0 });
+    await lab.step(60, { thinGap: 1, dimmer: 0.0, heatDecay: 0.98, dt: 1 / 60, magnetSeconds: 1 / 60, diff: 0, nu: 0, advection: 0 });
     const vA = await lab.field('vel');
     const tempA = vA[mid + 2];
 
@@ -149,11 +153,12 @@ try {
     await lab.create(N, N);
     lab.vel(0.5, 0.5, 0.25, [0, 0, 10.0, 0]);
     lab.flush();
-    await lab.step(120, { thinGap: 1, dimmer: 0.0, heatDecay: 0.98, dt: 1 / 120, diff: 0, nu: 0, advection: 0 });
+    await lab.step(120, { thinGap: 1, dimmer: 0.0, heatDecay: 0.98, dt: 1 / 120, magnetSeconds: 1 / 120, diff: 0, nu: 0, advection: 0 });
     const vB = await lab.field('vel');
     const tempB = vB[mid + 2];
 
-    const theory = 9.9765625 * Math.pow(0.98, 4.0);
+    // The law's one second (PLAN 38f-3, lines 10–12): the air at 0.98 and the radiation linearised at the room.
+    const theory = 9.9765625 * Math.exp(-(2 * (5 + 7200 * -Math.log(0.98)) + 8 * 0.9 * 5.670e-8 * 293.15 ** 3) / (4.18e6 * 0.002 + 2 * 2500 * 840 * 0.002));
     return { tempA, tempB, theory, ratio: tempA / Math.max(tempB, 1e-6) };
   });
 
@@ -298,23 +303,31 @@ try {
     await lab.create(N, N);
     lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 1.0);
     lab.flush();
-    await lab.step(30, { dimmer: 1.0, dt: 1 / 60 });
+    await lab.step(60, { dimmer: 1.0, dt: 1 / 60 });
     const tempDark = (await lab.field('vel'))[midIdx + 2];
 
     // Pale dye: absorbances [0.05, 0.05, 0.05], same density 1.0
     await lab.create(N, N);
     lab.dye(0.5, 0.5, 0.25, [0.05, 0.05, 0.05], 1.0);
     lab.flush();
-    await lab.step(30, { dimmer: 1.0, dt: 1 / 60 });
+    await lab.step(60, { dimmer: 1.0, dt: 1 / 60 });
     const tempPale = (await lab.field('vel'))[midIdx + 2];
 
     return { tempDark, tempPale, ratio: tempDark / Math.max(tempPale, 1e-6) };
   });
 
+  /*
+    And the pale dye warms by its own share, not by none (PLAN 38f-3): Beer–Lambert
+    gives it 1 − e^−0.05 of the light where the dark takes 1 − e^−1, 0.077 of the
+    dark's warmth. The ratio alone passed with the pale dye at 0.0000 K, when
+    the random rounding sent its 5e-5 K a step, under the least normal half
+    float, to zero every step (heatRound, wgsl/fluid/dye.ts); main reads 0.077.
+  */
+  const paleShare = (1 - Math.exp(-0.05)) / (1 - Math.exp(-1));
   check(
-    'per-channel spectral absorption: dark dye absorbs significantly more heat than pale dye',
-    spectralHeating.ratio > 8.0,
-    `dark dye ${spectralHeating.tempDark.toFixed(4)} K, pale dye ${spectralHeating.tempPale.toFixed(4)} K, ratio ${spectralHeating.ratio.toFixed(2)} (total density alone would give 1.00x)`
+    'per-channel spectral absorption: dark dye absorbs significantly more heat than pale dye, and the pale its Beer–Lambert share',
+    spectralHeating.ratio > 8.0 && Math.abs(spectralHeating.tempPale / Math.max(spectralHeating.tempDark, 1e-9) / paleShare - 1) < 0.15,
+    `dark dye ${spectralHeating.tempDark.toFixed(4)} K, pale dye ${spectralHeating.tempPale.toFixed(4)} K, ratio ${spectralHeating.ratio.toFixed(2)} (total density alone would give 1.00x); pale over dark ${(spectralHeating.tempPale / Math.max(spectralHeating.tempDark, 1e-9)).toFixed(3)}, Beer–Lambert ${paleShare.toFixed(3)} (bar ±15%)`
   );
 
   // ── 9: The heat rides the liquid on a thin gap (PLAN 38f) ──
@@ -375,6 +388,106 @@ try {
     rides.dyeShift < -1 && rides.heatShift < 0.8 * rides.dyeShift && rides.heatShift > 1.2 * rides.dyeShift && Math.abs(rides.kept - 1) < 0.03,
     `colour moved ${rides.dyeShift.toFixed(2)} cells, heat ${rides.heatShift.toFixed(2)} (0 without the carry), heat kept ${(rides.kept * 100).toFixed(1)}%`
   );
+
+  // ── 10–12: the lamp's heat in watts and real seconds (PLAN 38f-3) ──
+  /*
+    The law, worked here in SI and not read from the shader (fluid/constants.ts
+    has the same numbers, HEAT_ROOM's note):
+
+      C dΔT/dt = I·dimmer·a − 2·h_air·ΔT − 2εσ((T₀ + ΔT)⁴ − T₀⁴)
+
+    C = 4.18e6 × 2 mm + 2 × 2.1e6 × 2 mm (water across the cover's gap, two
+    glasses), I = 1000 W/m², a the share of the lamp the cell's dye takes
+    (Beer–Lambert on the dye read back, the shader's own decode), h_air = 5 +
+    7200·(−ln Heat Decay) a face, ε 0.9, T₀ 293.15 K; integrated by RK4 at a
+    millisecond over the run's real seconds.
+
+    What main does instead, measured on main before the build: the lamp warms
+    at 0.24 K/s on the look's clock, so the same real second warms 0.152 K at
+    dt 1/60 and 0.018 K at the app's dt of 0.002 (line 10 red both ways); and
+    Heat Decay's heatDecay^(4·dt) at the app's dt takes under half the half
+    float's last bit a step, so ten kelvin is 9.977 after ten seconds at 0.98
+    and at 0.995 alike (line 11), and a dark pool five kelvin warm under the
+    lamp does not warm at all (line 12): the store rounds every step's change
+    back off.
+
+    Each line reads the mean over a disc of cells in the middle of the laid
+    pool (radius 0.1 of the plate, inside the pool's 0.25), against the mean
+    of the law run from each cell's own start: the random rounding (heatRound,
+    dye.ts) is right on average, and one cell is off by up to a bit a step.
+    The plate is level and still (advection 0), so nothing but the lamp, the
+    air and the radiation moves the heat in a disc that far from the pool's
+    edge, and the dish is the thin gap the looks run on.
+  */
+  {
+    const law = (t0, a, dimmer, v, seconds) => {
+      const C = 4.18e6 * 0.002 + 2 * 2500 * 840 * 0.002, T0 = 293.15, h = 5 + 7200 * -Math.log(v);
+      const f = (t) => (1000 * dimmer * a - 2 * h * t - 2 * 0.9 * 5.670e-8 * ((T0 + t) ** 4 - T0 ** 4)) / C;
+      let t = t0;
+      const dt = 1e-3, n = Math.round(seconds / dt);
+      for (let k = 0; k < n; k++) {
+        const k1 = f(t), k2 = f(t + 0.5 * dt * k1), k3 = f(t + 0.5 * dt * k2), k4 = f(t + dt * k3);
+        t += (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+      }
+      return t;
+    };
+    const run = (over, steps, warm, dyed) => page.evaluate(async ({ over, steps, warm, dyed }) => {
+      const N = 128;
+      const cells = [];
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (((i + 0.5) / N - 0.5) ** 2 + ((j + 0.5) / N - 0.5) ** 2 < 0.1 * 0.1) cells.push(j * N + i);
+      await lab.create(N, N);
+      if (dyed) lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 1.0);
+      if (warm) lab.vel(0.5, 0.5, 0.25, [0, 0, warm, 0]);
+      lab.flush();
+      const p = { thinGap: 1, plateUpright: 0, advection: 0, diff: 0, nu: 0, ...over };
+      // One step with the lamp off and no air lays the start (the flush's own rounding) without changing it.
+      await lab.step(1, { ...p, dimmer: 0, heatDecay: 1, magnetSeconds: 0 });
+      const v0 = await lab.field('vel');
+      const d = await lab.field('dye');
+      await lab.step(steps, p);
+      const v1 = await lab.field('vel');
+      return cells.map((c) => {
+        // Beer–Lambert in its plain form, 1 − mean e^(−d_k), not the shader's decode retyped (the check-skeptic's pass).
+        let s = 0;
+        for (let k = 0; k < 3; k++) s += Math.exp(-Math.max(d[c * 4 + k], 0));
+        const absorbed = d[c * 4 + 3] > 1e-4 ? 1 - s / 3 : 0;
+        return [v0[c * 4 + 2], v1[c * 4 + 2], absorbed];
+      });
+    }, { over, steps, warm, dyed });
+    const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    const against = (rows, dimmer, v, seconds) => ({
+      got: mean(rows.map((r) => r[1] - r[0])),
+      want: mean(rows.map((r) => law(r[0], r[2], dimmer, v, seconds) - r[0])),
+    });
+
+    // 10: one real second under the lamp warms the dye by the law's amount, at the lab's dt and at the app's.
+    const atLab = against(await run({ dimmer: 1, heatDecay: 1, dt: 1 / 60, magnetSeconds: 1 / 60 }, 60, 0, true), 1, 1, 1);
+    const atApp = against(await run({ dimmer: 1, heatDecay: 1, dt: 0.002, magnetSeconds: 1 / 60 }, 60, 0, true), 1, 1, 1);
+    // And the same second in 120 steps of 1/120 s (a 120 Hz screen): heat laid per step, not per real second, reads twice.
+    const at120 = against(await run({ dimmer: 1, heatDecay: 1, dt: 0.001, magnetSeconds: 1 / 120 }, 120, 0, true), 1, 1, 1);
+    check(
+      'the lamp warms the dye at I·a/C in real seconds, whatever the look\'s clock or the step (PLAN 38f-3)',
+      [atLab, atApp, at120].every((r) => Math.abs(r.got / r.want - 1) < 0.05),
+      `one second at dt 1/60: ${atLab.got.toFixed(4)} K, at the app's dt 0.002: ${atApp.got.toFixed(4)} K, in 120 steps of 1/120 s: ${at120.got.toFixed(4)} K; the law ${atLab.want.toFixed(4)} K (bar ±5%)`
+    );
+
+    // 11: ten real seconds of cooling at the app's step, at two Heat Decays: the law's drop, so the dial is the air.
+    const cool = {};
+    for (const v of [0.98, 0.995]) cool[v] = against(await run({ dimmer: 0, heatDecay: v, dt: 0.002, magnetSeconds: 1 / 60 }, 600, 10, false), 0, v, 10);
+    check(
+      'Heat Decay cools in watts and real seconds at the app\'s step: ten kelvin drops by the law\'s amount, at 0.98 and 0.995 (PLAN 38f-3)',
+      [0.98, 0.995].every((v) => cool[v].want < 0 && Math.abs(cool[v].got / cool[v].want - 1) < 0.1),
+      [0.98, 0.995].map((v) => `${v}: dropped ${(-cool[v].got).toFixed(3)} K in 10 s, the law ${(-cool[v].want).toFixed(3)} K`).join('; ') + ' (bar ±10%)'
+    );
+
+    // 12: a dark pool already five kelvin warm still takes the lamp's heat, a step's worth far under the half float's last bit.
+    const lit = against(await run({ dimmer: 1, heatDecay: 0.995, dt: 0.002, magnetSeconds: 1 / 60 }, 600, 5, true), 1, 0.995, 10);
+    check(
+      'a warm dark pool keeps warming by the law under the lamp, though each step\'s warmth is under the half float\'s last bit (PLAN 38f-3)',
+      lit.want > 0 && Math.abs(lit.got / lit.want - 1) < 0.1,
+      `five kelvin plus ${lit.got.toFixed(3)} K in 10 s, the law ${lit.want.toFixed(3)} K (bar ±10%)`
+    );
+  }
 
   // ── 36e-6 (lift): not a line yet, and why ──
   /*

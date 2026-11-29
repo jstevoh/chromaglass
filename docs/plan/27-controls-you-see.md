@@ -216,8 +216,8 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
       heats the wax wherever it floats.** Two things found under the stall. Dye Weight weighs
       the wax's own dye, so lightening the colour (LAVA_DYE 2.6 → 0.55) lightened the wax and
       moved its balance; a liquid's weight should be its own (Oil Weight) and its colour a
-      tracer. And the absorbed light of the projector (LAMP_HEATING, derived for a 1 mm layer,
-      §38's audit) warms dyed wax at any height on a standing lamp: with all conduction off
+      tracer. And the absorbed light of the projector (LAMP_HEATING then, derived for a 1 mm layer,
+      §38's audit; in watts on the 2 mm sandwich and in real seconds since 38f-3) warms dyed wax at any height on a standing lamp: with all conduction off
       the wax rose on that alone to 0.86 of the height and stayed. A real lamp's bulb is
       under the bottle; the light through the glass is not what lifts its wax. Wanted: the
       look's light as heat only where the look asks for it, and measured against the floor's.

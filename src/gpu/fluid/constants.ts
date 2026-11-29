@@ -309,11 +309,98 @@ export function oilRhoOf(weight: number | undefined): number {
 export function oilLightnessOf(weight: number | undefined): number {
   return -oilRhoOf(weight) / (OIL_RHO * -OIL_WEIGHT_DEFAULT);
 }
+/*
+  The lamp's heat in watts and real seconds (PLAN 38f-3; `npm run heat`
+  lines 10 to 13 measure each number here against the law worked in SI).
+
+  What it replaced. The lamp warmed dark dye at 0.24 K/s, worked out for a
+  millimetre of water and no glass, and on the look's clock (S.dt, Speed ×
+  0.2 a step), so a fast look heated fast and a slow one hardly at all; Heat
+  Decay cooled by heatDecay^(4·dt), on the same clock. And the temperature
+  is a half float (the velocity's z). At the app's step a look's dt is about
+  0.002, so Heat Decay 0.99 took 9e-5 of the heat a step, under half the
+  half float's last bit (2.4e-4 to 4.9e-4 of the value), and every store
+  rounded the plate back to the temperature it had: measured in the lab at
+  the app's dt, ten kelvin at 0.99 was 9.977 after ten seconds and after a
+  hundred (line 11). Nothing cooled. The lamp's own step, 5e-4 K, was lost
+  the same way once the dye was about a kelvin warm, so a plate under the
+  lamp warmed to where its rounding stopped it and stayed: the heat every
+  look showed was the half float's, not the lamp's.
+
+  What it is. The sandwich (the liquid across the gap, two glasses) is one
+  temperature through its depth, as src/lib/lampBoil.ts has it: across 2 mm
+  of water conduction evens the depth out in h²/π²κ, three seconds, and the
+  heating and cooling below take minutes. A square metre of it holds
+    C = ρc_water·h + 2·ρc_glass·t  (4.18e6 × 2 mm + 2 × 2.1e6 × 2 mm = 16.8 kJ/m²K)
+  per kelvin, at the cover's gap h. The lamp puts LAMP_IRRADIANCE into it
+  times the share the dye takes (Beer–Lambert, 18b): a kilowatt a square
+  metre at the stage behind the projector's heat filter, so dark dye warms
+  at I/C, 0.060 K/s at the 2 mm gap. The air takes h_air·ΔT off each face
+  and each face radiates εσ((T_room + ΔT)⁴ − T_room⁴):
+    C dΔT/dt = I·a − 2·h_air·ΔT − 2εσ((T₀ + ΔT)⁴ − T₀⁴)
+  Heat Decay is the air: h_air = HEAT_STILL + HEAT_AIR·(−ln v) a face, the
+  still air's own natural convection (a few kelvin over the room, a plate's
+  width across: about 5 W/m²K, never none) and a fan's on top. At Classic's
+  0.98 that is 150 W/m²K, a projector's fan blowing hard on the glass, and
+  the plate's time constant C/(2h_air + 4εσT₀³·2) is 54 s; at the 0.99 most
+  looks have, 77 W/m²K and 102 s; at Lava Lamp's 0.995, 41 W/m²K, a gentle
+  draught, 3 minutes; at 0.998, 19 W/m²K, a room's drift, 6 minutes. The
+  dial's bottom, 0.8, is 1600 W/m²K, past any fan and a 5 s plate (a
+  setting may ramp past real; the law under it stays), and its top, 1, is
+  the still air alone, 14 minutes. A dark pool under the lamp settles at
+  I·a/(2h_air + 8εσT₀³), 6.1 K at 0.99 and 49 K at 1, as a black plate under
+  a kilowatt with no fan does get hot (the fields that read the heat clamp
+  it at 50, forces.ts and thinGap.ts).
+
+  HEAT_AIR, 7200, is the one number not out of a table (PR 614's): it puts
+  the looks' spread of Heat Decay, 0.90 to 0.998, on the range real air
+  gives, a fan to a room's drift, and Classic's 0.98 on the minute its
+  plate was laid to take. The radiation's 10 W/m²K (both faces, linearised
+  at the room) and the still air's are the floor under it.
+
+  The step's real seconds (magnetSeconds), not the look's clock: a lamp
+  heats in watts whatever Speed the liquid moves at, as the standing lamp's
+  cool glass (lampCoolOf) and the heat's diffusion (heatViscPlan) already
+  do. The air's loss is exact over the step (it is linear); the radiation is
+  explicit, a few W/m²K, far inside its stability. And the result is
+  rounded to a half float at random (heatRound in wgsl/fluid/dye.ts), up
+  with the chance the remainder is of the step between the two halves, so
+  that a change under the last bit lands on average instead of never.
+
+  The shortcut kept, named (PLAN 38f-3b): C is at the cover's mean gap, not
+  the squeeze's local one; a press that thins the liquid to half leaves C at
+  three quarters, and the decay pass would need the gap's texture bound to
+  read it.
+*/
+export const HEAT_ROOM = 20;              // °C, the room the plate cools toward; ΔT is stored over it
+export const RHOC_WATER = 4.18e6;         // J/m³K, water's volumetric heat
+export const RHOC_GLASS = 2500 * 840;     // J/m³K, soda-lime glass (lampBoil's RHO_C_GLASS)
+export const GLASS_METRES = 2e-3;         // each of the two glasses
+export const LAMP_IRRADIANCE = 1000;      // W/m² at the stage behind the heat filter (18f's kilowatt)
+export const HEAT_STILL = 5;              // W/m²K, a face: still air's natural convection
+export const HEAT_AIR = 7200;             // W/m²K per unit of −ln(Heat Decay), a face, a fan's on top
+export const HEAT_EMISSIVITY = 0.9;       // glass in the thermal infrared
+export const STEFAN_BOLTZMANN = 5.670e-8; // W/m²K⁴
+/** The sandwich's heat a square metre per kelvin at a gap of `gapMetres` (C above). */
+export function sandwichHeatOf(gapMetres: number): number {
+  const h = Number.isFinite(gapMetres) ? Math.max(0, gapMetres) : REST_GAP_METRES;
+  return RHOC_WATER * h + 2 * RHOC_GLASS * GLASS_METRES;
+}
 /**
- * The lamp heating rate: absorbed lamp irradiance turning into heat per second (PLAN §18f).
- * Derived from irradiance / (rho * c * h) ≈ 1000 W/m² / (1000 kg/m³ * 4184 J/(kg·K) * 0.001 m) ≈ 0.24 K/s.
+ * The heat's three numbers for a step (writeSim; dye.ts's decay pass):
+ * f[17] the air's loss over the step, 2·h_air·s/C (the heat kept is
+ * exp(−that)); f[50] the lamp's warming over the step for dye that takes
+ * all of it, I·dimmer·s/C in kelvin; f[56] the radiation's coefficient,
+ * 2εσ·s/C per K⁴. `seconds` is the step's real seconds.
  */
-export const LAMP_HEATING = 0.24;
+export function heatSlots(f: Float32Array, heatDecay: number | undefined, dimmer: number | undefined, gapMetres: number, seconds: number | undefined): void {
+  const v = Number.isFinite(heatDecay) ? Math.max(1e-3, Math.min(1, heatDecay as number)) : 0.98;
+  const s = Number.isFinite(seconds) ? Math.max(0, Math.min(0.1, seconds as number)) : 1 / 60;
+  const c = sandwichHeatOf(gapMetres);
+  f[17] = (2 * (HEAT_STILL + HEAT_AIR * -Math.log(v)) * s) / c;
+  f[50] = ((Number.isFinite(dimmer) ? (dimmer as number) : 1) * LAMP_IRRADIANCE * s) / c;
+  f[56] = (2 * HEAT_EMISSIVITY * STEFAN_BOLTZMANN * s) / c;
+}
 /**
  * The lamp under a standing plate: heat a second into the wax where the plate goes out of view, at full Gravity.
  * Only where the wax is dye: a wax that is a liquid of its own is warmed by the floor's glass (LAMP_GLASS below).
@@ -417,7 +504,7 @@ export const LAMP_COOL_FROM = 0.5;
     8: 0.25 to 0.62, 26 s round, the wax torn into more and smaller bodies.
   And the kick kept beside the warm floor (floors of 2, 3 and 4) hovered
   every time: it is the kick that stops the lamp. The projector's own light
-  on the wax (LAMP_HEATING) was left on throughout; with it off and the
+  on the wax (LAMP_IRRADIANCE, heatSlots) was left on throughout; with it off and the
   floor at 3 the wax never left the floor.
 
   The same shortcut as the cool glass's (PLAN 27f-9g): the floor's
@@ -1240,4 +1327,4 @@ export const RG32 = 'rg32float';
 export const RGBA32 = 'rgba32float';
 
 /** The Sim uniform, laid out as WGSL sees it (see SIM_STRUCT). */
-export const SIM_FLOATS = 56;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31): a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks
+export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), 57..59 padding: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240
