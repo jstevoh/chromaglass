@@ -43,30 +43,38 @@
  *
  *   - **Rock.** The strobe slipped off the wave at 0.5 Hz: after a second
  *     the surface drawn is the crest turned to trough (corr −1), half a
- *     second more it is caught flat, and the liquid stepped under it is the
- *     one stepped without it to the last bit, because a strobe moves no water.
+ *     second more it catches the part of the wave its height turned a quarter
+ *     cycle out of step (η = v, PLAN 48f-2), and the liquid stepped under it
+ *     is the one stepped without it to the last bit, because a strobe moves
+ *     no water.
  *   - **Riding the flow.** A perfect stripe on a plate flowing 2 mm/s goes
  *     4 mm in 2 s with it (within 10%), and on still water stays put.
- *   - **Breaking into motion.** At 4× the threshold a grown pattern holds its
+ *   - **Breaking into motion.** At 2× the threshold a grown pattern holds its
  *     place over 4 s (corr over 0.9); at 12× it is a different pattern 4 s
- *     later (under 0.8), then settles into a new one (over 0.9 ten seconds
- *     on). A perfect stripe, and a perfect square, drive no mean flow (their
- *     push is a gradient the projection removes); a grown square's harmonics
- *     and a grown pattern's defects do, rising with the drive, and with Γ = 0
- *     there is none. The mean flow moves the pattern: the dish with it is not
- *     the dish without it (over 3% of the r.m.s. at 4×).
+ *     later (under 0.8), and ten seconds on it is still moving (under 0.9)
+ *     where the same dish with its mean flow cut settles (over 0.9): lasting
+ *     defect chaos, the streaming's (PLAN 48f-12). A perfect stripe, and a
+ *     perfect square, drive no mean flow (their push is a gradient the
+ *     projection removes); a grown pattern's defects do, rising with the
+ *     drive, and with Γ = 0 there is none, while a grown square, the same
+ *     height everywhere, streams a small share of that. The mean flow moves
+ *     the pattern: the dish with it is not the dish without it (over 3% of
+ *     the r.m.s. at 2×).
  *
  *   - **The plate draws it, and only moves the light.** The lab's real solver
  *     and plate shader on a dyed plate: four seconds on a 90 Hz shaker at
- *     1.4 g changes the picture, and its mean brightness stays the still
- *     plate's within 2%; the shaker off and on again is still water. At
- *     Strength 4 the same waves move the light more than twice as hard and
- *     the mean holds within 5% (the aperture's loss and the dark folds).
+ *     1.4 g changes the picture against the same dye under flat water, and
+ *     its mean brightness stays that one's within 2%; the shaker off and on
+ *     again is still water. At Strength 4 the same waves move the light more
+ *     than twice as hard and the mean holds within 5% (the aperture's loss
+ *     and the dark folds). And the waves' streaming carried the dye (PLAN
+ *     48f-10): the shaken plate under flat water is not the still one.
  *
  * And printed, not held: which pattern stands (stripes, squares) by the
- * spectrum's peaks round the ring. The cubic that picks it is a shortcut set
- * to a real wave's size, not derived (PLAN 48f-2), so the check does not
- * hold a shape to it.
+ * spectrum's peaks round the ring. The plate is the square wrapped (the
+ * dish's wall is PLAN 48f-3), and in a wrapped square the shape a pattern
+ * picks is the box's as much as the liquid's, so the check does not hold a
+ * shape to it.
  */
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -386,18 +394,21 @@ try {
       that part was nought (the amplitude was real) and the line asked for a
       flat surface; a real wave's height shifts its own frequency
       (Tadjbakhsh and Keller 1960), which turns a share of it out of step, so
-      the surface the strobe sees there is that share, measured 0.149 of the
-      crest's on Metal (2026-11-28, a phase of 8.5°). What is held is the
+      the surface the strobe sees there is that share, measured 0.104 of the
+      crest's on Metal (2026-11-29, a phase of 6.0°). What is held is the
       strobe's law, the same bars as the lines above: the drawn surface is v
-      to within a hundredth, and v stays a small share (a phase under 30°: a
-      wave locked in step with the drive, as a Faraday wave is, not a strobe
-      that slipped a quarter turn too far, which would draw u again).
+      to within a hundredth; and v is a real share and a small one, a phase
+      between 2° and 30°. Over 2°, because η = u cos φ − v sin φ is drawn from
+      the same Z the line reads, so at 3π/2 it is v to the float even when v
+      is rounding (a wave with no detuning would pass the first half on its
+      noise); under 30°, a wave locked in step with the drive, as a Faraday
+      wave is, not a strobe that slipped a quarter turn too far.
     */
     const rmsV = Math.sqrt(quarter.v.reduce((t, x) => t + x * x, 0) / quarter.v.length);
     const sizeV = Math.sqrt(quarter.eta.reduce((t, x) => t + x * x, 0) / quarter.eta.length) / rmsV;
     const lag = Math.atan2(rmsV, quarter.rms) * 180 / Math.PI;
     check('and half a second on (φ = 3π/2) the strobe catches the quarter cycle the wave\'s height turned out of step (η = v)',
-      corr(quarter.eta, quarter.v) > 0.999 && Math.abs(sizeV - 1) < 0.01 && lag < 30,
+      corr(quarter.eta, quarter.v) > 0.999 && Math.abs(sizeV - 1) < 0.01 && lag > 2 && lag < 30,
       `corr ${corr(quarter.eta, quarter.v).toFixed(4)}, size ${sizeV.toFixed(4)} of v, v ${ratio(quarter).toFixed(4)} of the crest's (a phase of ${lag.toFixed(1)}°)`);
     let d = 0;
     for (let i = 0; i < quarter.h.length; i++) d += (quarter.h[i] - b.reads[2].h[i]) ** 2;
@@ -430,7 +441,9 @@ try {
     // the semi-Lagrangian carry's interpolation smooths a little, measured 3% short (2026-11-21), so 10%.
     check(`riding the flow: a stripe on a plate flowing ${v * 1e3} mm/s goes ${(v * t * 1e3).toFixed(0)} mm in ${t} s with it`, Math.abs(go / (v * t) - 1) < 0.1,
       `moved ${(go * 1e3).toFixed(3)} mm`);
-    check('and on still water it stays put', Math.abs(stay) < 0.02 * v * t, `${(stay * 1e3).toFixed(4)} mm`);
+    // A mode read as nought would have no phase to move (atan2(0, 0) is 0): the stripe must still stand at both reads.
+    const held = (r) => r.reads.every((q) => Math.hypot(q.mode[0], q.mode[1]) > 0.25 * (20e-6 * r.n * r.n) / 2);
+    check('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
     // A pattern whose every mode sits on the critical ring pushes as a pure gradient, which the projection removes:
     // ∇²u = −k²u there, so −Γ ∇²u ∇u = Γ k² ∇(u²/2), however tall (wgsl/faraday.ts, faradayForce). A stripe alone
     // cannot tell that from the projection doing its job (any push that varies along x only is a gradient on a
@@ -477,7 +490,7 @@ try {
     broke.push({ times, shake, on: corr(on.reads[0].h, on.reads[1].h), off: corr(off.reads[0].h, off.reads[1].h),
       lateOn: corr(on.reads[2].h, on.reads[3].h), lateOff: corr(off.reads[2].h, off.reads[3].h),
       carried: Math.sqrt(dd / on.reads[1].h.length) / u,
-      steeps: [on.reads[1], on.reads[3], off.reads[1], off.reads[3]].map(steep),
+      steeps: [on.reads[1], on.reads[2], on.reads[3], off.reads[1], off.reads[2], off.reads[3]].map(steep),
       flow: on.reads[1].flow, offFlow: off.reads[1].flow, scale: w * k * u * u, steep: k * Math.SQRT2 * u });
   }
   {
@@ -525,14 +538,16 @@ try {
       its cross harmonics (k, 2k) large, and the derived one, at the same
       drive, makes them a hundredth of that (2.0 µm/s, 0.06%, measured on
       Metal 2026-11-29). What is held: the grown square's share of its
-      scale ω k u² is at least the seeded square's (its harmonics only add),
+      scale ω k u² is over twice the seeded square's (its harmonics stream a
+      little: measured 3.3 times, and a square that streamed nothing at all
+      would pass a bar of "at least"),
       and under a tenth of the defected pattern's at LOW (each against its own
       scale), with the square still standing (its r.m.s. over half the
       stripe's) so a square that died cannot pass by streaming nothing.
     */
     const loOwn = lo.flow / lo.scale;
     check('and a grown square, the same height everywhere, streams a small share of what a pattern with defects does (the mean flow is the amplitude\'s modulation\'s)',
-      squareOwn.stands && squareOwn.grown >= squareOwn.seeded && squareOwn.grown < 0.1 * loOwn && Number.isFinite(squareOwn.grown),
+      squareOwn.stands && squareOwn.grown > 2 * squareOwn.seeded && squareOwn.grown < 0.1 * loOwn && Number.isFinite(squareOwn.grown),
       `${(squareOwn.flow * 1e6).toFixed(1)} µm/s, ${(squareOwn.grown * 100).toFixed(2)}% of its ω k u² (${(squareOwn.seeded * 100).toFixed(3)}% one step after it was laid down) against ${(loOwn * 100).toFixed(2)}% at ${lo.times}×`);
   }
 
@@ -573,7 +588,10 @@ try {
     await lab.step(1, { faradayHz: 90, faraday: 0 });
     const again = Array.from(await lab.render(256, shake, cam));
     const againFlat = Array.from(await lab.render(256, {}, cam));
-    return { still, still2, shaken, shaken4, shakenFlat, again, againFlat };
+    // The still plate laid and stepped again: the control that the lab lays and steps one plate the same numbers twice.
+    await lay(); await lab.step(240);
+    const stillB = Array.from(await lab.render(256, {}, cam));
+    return { still, still2, stillB, shaken, shaken4, shakenFlat, again, againFlat };
   });
   const meanOf = (px) => { let t = 0; for (let i = 0; i < px.length; i += 4) t += px[i] + px[i + 1] + px[i + 2]; return t / (px.length / 4) / 3; };
   const diffOf = (a, b) => { let t = 0; for (let i = 0; i < a.length; i += 4) t += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return t / (a.length / 4) / 3; };
@@ -605,15 +623,15 @@ try {
     flat water, against the plate stepped the same 240 steps never shaken.
     The waves reach the liquid by one road, the mean flow added to the
     solver's forces (wgsl/fluid/forces.ts addFaraday), and the lab lays and
-    steps a plate deterministically, so the only other difference is the
-    still plate's own drift: still2 is it two steps on, drawn with the
-    shaker's settings and no dish on them, and must read near nought.
+    steps a plate deterministically, which the line holds too: the still
+    plate laid and stepped a second time must read near nought against the
+    first.
     Measured 9.16 levels on Metal (2026-11-28, the PR's again line, which was
     this difference); the bar is a fifth of that.
   */
-  const dCarried = diffOf(draw.shakenFlat, draw.still), dSame = diffOf(draw.still, draw.still2);
+  const dCarried = diffOf(draw.shakenFlat, draw.still), dSame = diffOf(draw.still, draw.stillB);
   check('and the waves\' streaming carried the dye: the shaken plate under flat water is not the still one', dCarried > 2 && dSame < 0.3,
-    `mean |Δ| ${dCarried.toFixed(2)} levels (the still plate against itself ${dSame.toFixed(2)})`);
+    `mean |Δ| ${dCarried.toFixed(2)} levels (the still plate laid twice ${dSame.toFixed(2)} apart)`);
 
   check('no GPU errors', errs.length === 0, errs.slice(0, 2).join(' | '));
   const failed = checks.filter((c) => !c.ok).length;
