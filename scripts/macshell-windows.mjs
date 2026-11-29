@@ -1,0 +1,299 @@
+// The native Mac app's displays, projector window, saved files and the plate kept
+// drawing while covered (mac/, PLAN.md 13-native-2b): the lines `npm run macshell` adds
+// for them. A module beside scripts/macshell.mjs, as macshell-host.mjs is, and run only
+// from there, with that script's own `check`, probe and launch.
+//
+// THE CORE'S PART (`windowsCore`, every machine with Swift, CI included). Each rule is
+// asked of the code the app runs, through `cgshell-probe`, and judged here against
+// numbers worked out here, not read back from the same code:
+//
+//  - THE SCREENS. Displays laid out as a Mac lays them out (AppKit counts up from the
+//    bottom left of the main screen; a projector beside it, a second one above it)
+//    must reach the page in the Window Management API's shape and coordinates (down
+//    from the top left of the main screen), the menu bar and Dock out of the free
+//    area, the laptop's panel the one marked internal. A window the page opens at a
+//    screen's free area lands on that screen, and one placed on no screen on none.
+//  - WHERE A PROJECTOR GOES when the screens change, case by case: a wall still there
+//    keeps it, a wall unplugged hands it to another wall or parks it on the show's
+//    screen (never covering the desks), a parked or never-filled window goes up on the
+//    first wall plugged in, a window filling the show's own screen at the performer's
+//    ask stays there until a wall comes, and a projector is preferred to another panel.
+//  - SAVED FILES. A name the page suggests cannot leave the folder, hide itself or
+//    write over a file already there.
+//  - THE SHIM ITSELF (Resources/screens.js, as the app injects it) in a stand-in page:
+//    `getScreenDetails` answers from the app, the permission reads granted (and only
+//    that permission: another goes to the engine's own), the page's own projector rule
+//    (`pickProjector`, from src/hooks/useProjector.ts, built as the site builds it)
+//    picks the wall from what it was told, a wall unplugged is one `screenschange`
+//    with each remaining screen the same object, changed in place, and nothing is
+//    installed on another origin or over an engine's own API.
+//
+// THE APP'S PART (`windowsQuestion`, `judgeWindows`; a Mac, inside part 3's one launch).
+// The page's screens against what AppKit says; a projector window opened where the
+// page opens one, then filled; a wall plugged in (made up, told to the pages through
+// the app's own door) heard by the page, with the app's rule saying it goes there; a
+// file handed over saved; and the show's window covered and minimised beside a bare
+// web view treated the same way (scripts/desktop.mjs "not throttled", on this app).
+
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
+
+/** The same value, whatever order its keys were written in (Swift's JSON sorts them; this file does not). */
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+// A Mac as AppKit reads it: a 1470×956 laptop panel (menu bar 37, no Dock showing), a
+// 1920×1080 projector to its right with its top edge level with the panel's (AppKit
+// puts its bottom at 956 − 1080 = −124), and a 1280×800 monitor above the panel.
+const LAPTOP = { id: 1, label: 'Built-in Retina Display', frame: { x: 0, y: 0, width: 1470, height: 956 }, visible: { x: 0, y: 0, width: 1470, height: 919 }, scale: 2, builtIn: true };
+const WALL = { id: 7, label: 'Check Projector', frame: { x: 1470, y: -124, width: 1920, height: 1080 }, visible: { x: 1470, y: -124, width: 1920, height: 1080 }, scale: 1, builtIn: false };
+const ABOVE = { id: 9, label: 'Check Monitor', frame: { x: 100, y: 956, width: 1280, height: 800 }, visible: { x: 100, y: 956, width: 1280, height: 763 }, scale: 1, builtIn: false };
+
+/** The page's coordinates of an AppKit rectangle, worked out here: down from the top of the main screen. */
+const pageOf = (r, mainHeight) => ({ left: r.x, top: mainHeight - (r.y + r.height), width: r.width, height: r.height });
+
+/** The page's own projector rule, from the source the site is built from. */
+async function pageRule(root, scratch) {
+  const { build } = await import('esbuild');
+  const outfile = join(scratch, 'useProjector.mjs');
+  await build({ entryPoints: [join(root, 'src', 'hooks', 'useProjector.ts')], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
+  return import(pathToFileURL(outfile).href);
+}
+
+/** A stand-in page with screens.js run in it, as the app runs it. */
+function screensPage(probeSays, { hostname = 'localhost', answer = () => null, own = {} } = {}) {
+  const posted = [];
+  const asked = [];
+  const window = {
+    location: { hostname },
+    screen: { width: 1470, height: 956 },
+    navigator: { permissions: { query: (d) => { asked.push(d?.name); return Promise.resolve({ name: d?.name, state: 'prompt' }); } } },
+    webkit: { messageHandlers: { chromaglass: { postMessage: (m) => { posted.push(m); return Promise.resolve(answer(m)); } } } },
+    ...own,
+  };
+  const context = vm.createContext({ window, Event: class { constructor(type) { this.type = type; } }, setTimeout, Promise, Map, Set, Object, Array, JSON, Error });
+  let threw = null;
+  try { vm.runInContext(probeSays('screensjs').stdout, context, { filename: 'screens.js (as injected)' }); } catch (err) { threw = err; }
+  const speak = (payload) => vm.runInContext(probeSays('emit', 'screens', JSON.stringify(payload), '--door', '__cgNativeScreens').stdout, context);
+  return { window, posted, asked, threw, speak };
+}
+
+export async function windowsCore({ check, probeSays, root, scratch }) {
+  const say = (...args) => { const r = probeSays(...args); try { return JSON.parse(r.stdout); } catch { return null; } };
+
+  // ── the screens ─────────────────────────────────────────────────────────
+  const three = [LAPTOP, WALL, ABOVE];
+  const told = say('screens', JSON.stringify(three), '--current', '1');
+  const H = LAPTOP.frame.height;
+  const want = three.map((d) => {
+    const whole = pageOf(d.frame, H), free = pageOf(d.visible, H);
+    return { id: d.id, left: whole.left, top: whole.top, width: whole.width, height: whole.height, availLeft: free.left, availTop: free.top, availWidth: free.width, availHeight: free.height, isInternal: d.builtIn, isPrimary: d.id === 1 };
+  });
+  const got = (told?.screens ?? []).map((s) => ({ id: s.id, left: s.left, top: s.top, width: s.width, height: s.height, availLeft: s.availLeft, availTop: s.availTop, availWidth: s.availWidth, availHeight: s.availHeight, isInternal: s.isInternal, isPrimary: s.isPrimary }));
+  // The numbers a person reads off System Settings → Displays, for these three: the wall level with the panel's top, the monitor above it.
+  const sane = want[1].top === 0 && want[1].left === 1470 && want[2].top === -800 && want[0].availTop === 37;
+  check('the screens reach the page in the Window Management API\'s coordinates: down from the main screen\'s top left, menu bar out of the free area, the panel internal',
+    sane && same(got, want) && told?.current === 1 && told?.screens?.[0]?.devicePixelRatio === 2 && told?.screens?.[1]?.label === 'Check Projector',
+    `got ${JSON.stringify(got.map((s) => `${s.id}@${s.left},${s.top} free ${s.availLeft},${s.availTop} ${s.availWidth}×${s.availHeight}${s.isInternal ? ' internal' : ''}`))}`);
+  const lands = (x, y, w, h) => say('opens', JSON.stringify(three), x, y, w, h)?.display ?? null;
+  const landed = [lands(1470, 0, 1920, 1080), lands(0, 37, 1470, 919), lands(100, -800, 1280, 763), lands(5000, 5000, 100, 100)];
+  const frameOnWall = say('opens', JSON.stringify(three), 1470, 0, 1920, 1080)?.frame;
+  check('a window the page opens at a screen\'s free area lands on that screen, in AppKit\'s coordinates; one placed on no screen, on none',
+    same(landed, [7, 1, 9, null]) && same(frameOnWall, WALL.frame), `landed on ${JSON.stringify(landed)}, the wall's window at ${JSON.stringify(frameOnWall)}`);
+
+  // ── where a projector goes ──────────────────────────────────────────────
+  const place = (displays, on, show) => say('place', JSON.stringify(displays), on ?? 'none', show ?? 'none');
+  const SECOND_PANEL = { ...ABOVE, id: 11, label: 'Another Laptop Panel', builtIn: true };
+  const cases = [
+    ['a wall still there keeps its window', place([LAPTOP, WALL], 7, 1), { stay: true }],
+    ['a wall unplugged with another there: the window goes to the other', place([LAPTOP, ABOVE], 7, 1), { fill: 9 }],
+    ['a wall unplugged with none left: parked on the show\'s screen, not covering it', place([LAPTOP], 7, 1), { park: { x: 1470 - 490 - 24, y: 24, width: 490, height: 276 } }],
+    ['a parked window, a wall plugged in: up on the wall', place([LAPTOP, WALL], null, 1), { fill: 7 }],
+    ['a plain window, still no wall: left alone', place([LAPTOP], null, 1), { stay: true }],
+    ['filling the show\'s screen at the performer\'s ask: stays', place([LAPTOP], 1, 1), { stay: true }],
+    ['filling the show\'s screen, then a wall plugged in: to the wall', place([LAPTOP, WALL], 1, 1), { fill: 7 }],
+    ['a projector preferred to another built-in panel', place([LAPTOP, SECOND_PANEL, WALL], null, 1), { fill: 7 }],
+    ['the show on the monitor: the laptop\'s panel is a wall only when nothing else is', place([LAPTOP, ABOVE], null, 9), { fill: 1 }],
+  ];
+  const wrong = cases.filter(([, g, w]) => !same(g, w));
+  check('where a projector window goes when the screens change, case by case (the core\'s rule)', wrong.length === 0,
+    wrong.length ? wrong.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${cases.length} cases`);
+
+  // ── saved files ─────────────────────────────────────────────────────────
+  const folder = join(scratch, 'saved');
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'take.webm'), 'x');
+  writeFileSync(join(folder, 'take 2.webm'), 'x');
+  const saveAs = (name) => probeSays('save', folder, name).stdout.trim();
+  const names = {
+    traversal: saveAs('../../etc/passwd'), hidden: saveAs('.zshrc'), numbered: saveAs('take.webm'), plain: saveAs('preset.json'),
+    empty: saveAs('...'), colon: saveAs('a:b\nc.txt'), long: saveAs(`${'x'.repeat(400)}.json`),
+  };
+  const inside = Object.values(names).every((p) => p.startsWith(`${folder}/`) && !p.slice(folder.length + 1).includes('/'));
+  check('a file the page hands over is saved inside the folder, never hidden, never over a file already there',
+    inside && names.traversal.endsWith('/passwd') && names.hidden.endsWith('/zshrc') && names.numbered.endsWith('/take 3.webm') && names.plain.endsWith('/preset.json')
+    && names.empty.endsWith('/ChromaGlass download') && names.colon.endsWith('/abc.txt') && names.long.endsWith('.json') && names.long.length - folder.length < 210,
+    JSON.stringify(Object.fromEntries(Object.entries(names).map(([k, p]) => [k, p.slice(folder.length + 1).slice(0, 40)]))));
+
+  // ── the shim, in a stand-in page ────────────────────────────────────────
+  const real = say('screens', JSON.stringify([LAPTOP, WALL]), '--current', '1');
+  const page = screensPage(probeSays, { answer: (m) => (m.name === 'screens' ? real : null) });
+  const w = page.window;
+  const d = page.threw ? null : await w.getScreenDetails().catch((e) => ({ error: String(e) }));
+  const again = d && !d.error ? await w.getScreenDetails() : null;
+  const perm = await w.navigator.permissions.query({ name: 'window-management' }).then((p) => p.state);
+  const old = await w.navigator.permissions.query({ name: 'window-placement' }).then((p) => p.state);
+  const other = await w.navigator.permissions.query({ name: 'microphone' }).then((p) => p.state);
+  const { pickProjector } = await pageRule(root, scratch);
+  const picked = d && !d.error ? pickProjector(d) : null;
+  check('the page has getScreenDetails in this web engine: the app\'s screens, asked once, one object for every ask, the permission granted (that one only)',
+    !page.threw && !!d && !d.error && again === d && d.screens.length === 2 && d.currentScreen?.id === 1 && page.posted.filter((m) => m.name === 'screens').length === 1
+    && perm === 'granted' && old === 'granted' && other === 'prompt' && same(page.asked, ['microphone']) && w.screen.isExtended === true,
+    page.threw ? String(page.threw) : `${d?.error ?? `${d?.screens.length} screens, current ${d?.currentScreen?.id}`}; permission ${perm}/${old}, microphone went to the engine as ${other}`);
+  check('the page\'s own rule (useProjector\'s pickProjector) picks the wall from what it is told', picked?.id === 7 && picked?.availWidth === 1920, JSON.stringify(picked && { id: picked.id, label: picked.label }));
+
+  let changes = 0, current = 0, laptopChanged = 0;
+  d?.addEventListener?.('screenschange', () => changes++);
+  if (d) d.oncurrentscreenchange = () => current++;
+  const laptopBefore = d?.screens?.[0];
+  laptopBefore?.addEventListener?.('change', () => laptopChanged++);
+  // The wall unplugged, and the Dock shown on the panel in the same moment.
+  page.speak(say('screens', JSON.stringify([{ ...LAPTOP, visible: { x: 0, y: 70, width: 1470, height: 849 } }]), '--current', '1'));
+  const afterOne = d ? { n: d.screens.length, same: d.screens[0] === laptopBefore, h: d.screens[0]?.availHeight, wall: pickProjector(d) } : null;
+  page.speak(real);
+  const afterTwo = d ? { n: d.screens.length, wall: pickProjector(d)?.id ?? null } : null;
+  check('a wall unplugged is one screenschange, the panel the same object changed in place (and, being current, a currentscreenchange); plugged back, the page\'s rule finds it again',
+    changes === 2 && laptopChanged === 2 && current === 2 && afterOne?.n === 1 && afterOne.same && afterOne.h === 849 && afterOne.wall === null && afterTwo?.n === 2 && afterTwo.wall === 7,
+    `${changes} screenschange, ${laptopChanged} change on the panel, ${current} currentscreenchange; unplugged ${JSON.stringify(afterOne && { ...afterOne, wall: afterOne.wall?.id ?? null })}; back ${JSON.stringify(afterTwo)}`);
+
+  const elsewhere = screensPage(probeSays, { hostname: 'example.com', answer: () => real });
+  const ownApi = () => 'the engine\'s';
+  const engine = screensPage(probeSays, { answer: () => real, own: { getScreenDetails: ownApi } });
+  let replaced = 'no';
+  try { vm.runInContext('window.__cgNativeScreens = () => {}', vm.createContext({ window: w })); replaced = typeof w.__cgNativeScreens === 'function' && w.__cgNativeScreens.toString().includes('take') ? 'no' : 'yes'; } catch { replaced = 'no'; }
+  check('nothing is installed on another origin or over an engine\'s own getScreenDetails, and the app\'s door cannot be replaced by the page',
+    typeof elsewhere.window.getScreenDetails === 'undefined' && engine.window.getScreenDetails === ownApi && replaced === 'no',
+    `another origin: ${typeof elsewhere.window.getScreenDetails}; an engine's own kept: ${engine.window.getScreenDetails === ownApi}; replaced: ${replaced}`);
+}
+
+// ── the app's part ────────────────────────────────────────────────────────────
+
+/** Run inside the show, after the host's questions; adds `out.windows`. `out`, `native`, `wire` and `sleep` are part 3's. */
+export const windowsQuestion = `
+    {
+      const w = out.windows = {};
+      const app = (name, body = null) => wire.postMessage({ name, body });
+      const frames = () => new Promise((done) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => done({ fps: n / 2, took: performance.now() - t0, vis: document.visibilityState }), 2000); });
+      const shape = (s) => s && { id: s.id, left: s.left, top: s.top, width: s.width, height: s.height, availLeft: s.availLeft, availTop: s.availTop, availWidth: s.availWidth, availHeight: s.availHeight, isPrimary: s.isPrimary, isInternal: s.isInternal };
+      try {
+        w.kind = typeof window.getScreenDetails;
+        w.perm = await navigator.permissions.query({ name: 'window-management' }).then((p) => p.state, (e) => 'threw ' + e.name);
+        const d = await window.getScreenDetails();
+        w.page = { screens: d.screens.map(shape), current: d.currentScreen && d.currentScreen.id };
+        w.engine = { width: screen.width, height: screen.height };
+        w.before = await app('check-windows');
+
+        // A projector opened where the page opens one when the wall is this screen.
+        const cur = d.currentScreen;
+        const child = window.open(location.origin + '/remote-info.json', 'cg-check-projector', 'popup,left=' + cur.availLeft + ',top=' + cur.availTop + ',width=800,height=450');
+        await sleep(800);
+        w.opened = await app('check-windows');
+        w.fill = await native.fillProjector();
+        await sleep(2000);
+        w.filled = await app('check-windows');
+
+        // A wall plugged in, made up, told to the pages through the app's own door.
+        let changes = 0;
+        d.addEventListener('screenschange', () => changes++);
+        const raw = w.before.displays;
+        const right = Math.max(...raw.map((s) => s.frame.x + s.frame.width));
+        const fake = [...raw, { id: 4242, label: 'Check Wall', frame: { x: right, y: 0, width: 1920, height: 1080 }, visible: { x: right, y: 0, width: 1920, height: 1080 }, scale: 1, builtIn: false }];
+        w.plan = await app('check-screens-push', fake);
+        await sleep(400);
+        w.pushed = { changes, n: d.screens.length, wall: (d.screens.find((s) => s.isInternal === false && s.id !== d.currentScreen.id) || {}).label || null };
+        await app('check-screens-real');
+        await sleep(400);
+        w.back = { changes, n: d.screens.length };
+        if (child) child.close();
+        await sleep(2000);
+        w.closed = await app('check-windows');
+
+        // A file handed over, as the page hands over a take: a blob, a link, a click.
+        const text = 'chromaglass check ' + Math.random().toString(36).slice(2);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+        link.download = '../macshell check.txt';
+        document.body.appendChild(link); link.click(); link.remove();
+        const end = performance.now() + 8000;
+        for (;;) { w.saved = await app('check-saved'); if ((w.saved && w.saved.length) || performance.now() > end) break; await sleep(200); }
+        w.savedBytes = new TextEncoder().encode(text).length;
+
+        // Not throttled: the show covered and minimised, beside a bare web view.
+        w.control = {}; w.show = {};
+        for (const how of ['covered', 'minimised']) {
+          const c = await app('check-control', how);
+          w.control[how] = c ? JSON.parse(c) : null;
+          await app('check-hide', { how, on: true });
+          await sleep(1500);
+          w.show[how] = await frames();
+          await app('check-hide', { how, on: false });
+          await sleep(1000);
+        }
+      } catch (e) { w.error = String(e && e.stack || e); }
+    }
+`;
+
+export function judgeWindows(answer, { check, note }) {
+  const w = answer.windows;
+  check('the app answered for its screens, its projector, a saved file and a covered window', !!w && !w.error, w?.error ?? (w ? '' : 'no answer'));
+  if (!w || w.error) return;
+  const raw = w.before?.displays ?? [];
+  const H = raw[0]?.frame.height ?? 0;
+  const want = raw.map((s) => {
+    const whole = pageOf(s.frame, H), free = pageOf(s.visible, H);
+    return { id: s.id, left: whole.left, top: whole.top, width: whole.width, height: whole.height, availLeft: free.left, availTop: free.top, availWidth: free.width, availHeight: free.height, isPrimary: s.id === raw[0].id, isInternal: s.builtIn };
+  });
+  check('the page sees this Mac\'s screens as AppKit reads them, its own window\'s as current, with the permission granted',
+    w.kind === 'function' && w.perm === 'granted' && raw.length >= 1 && same(w.page?.screens, want) && w.page?.current === w.before?.show,
+    `${raw.length} screen(s): ${raw.map((s) => `${s.label} ${s.frame.width}×${s.frame.height}${s.builtIn ? ' built in' : ''}`).join(', ')}; current ${w.page?.current}, show on ${w.before?.show}`);
+  const cur = w.page.screens.find((s) => s.id === w.page.current);
+  // useCastSession's readWindowFullscreen and CastDisplay compare a window with `screen.width`, the engine's own number: it must be the one this app says.
+  check('the engine\'s own screen size agrees with the screen the app says the page is on', !!cur && w.engine.width === cur.width && w.engine.height === cur.height,
+    `engine ${w.engine.width}×${w.engine.height}, app ${cur?.width}×${cur?.height}`);
+
+  const opened = w.opened?.projectors?.[0];
+  const filled = w.filled?.projectors?.[0];
+  const showId = w.before?.show;
+  const vis = raw.find((s) => s.id === showId)?.visible;
+  const inside = (f, r) => !!f && !!r && f.x >= r.x - 1 && f.y >= r.y - 1 && f.x + f.width <= r.x + r.width + 1 && f.y + f.height <= r.y + r.height + 1;
+  check('a projector the page opens on the show\'s own screen is a plain window of the size it asked, inside the free area',
+    w.opened?.projectors?.length === 1 && opened.screen === showId && !opened.borderless && opened.frame.width === 800 && opened.frame.height === 450 && inside(opened.frame, vis),
+    JSON.stringify(opened ?? null));
+  check('"Make it full screen" with one screen: the show\'s screen filled by macOS\'s own full screen (a swipe leaves it), not a window over the desks',
+    w.fill === true && filled?.system === true && filled?.on === showId && filled?.covers === true, `answered ${w.fill}; ${JSON.stringify(filled ?? null)}`);
+  check('a wall plugged in reaches the page as one screenschange, the page\'s rule sees it, and the app\'s rule sends the projector there; the truth told again after',
+    w.pushed?.changes === 1 && w.pushed.n === raw.length + 1 && w.pushed.wall === 'Check Wall' && same(w.plan, ['fill 4242']) && w.back?.changes === 2 && w.back.n === raw.length,
+    `${JSON.stringify(w.pushed)}; the app: ${JSON.stringify(w.plan)}; after ${JSON.stringify(w.back)}`);
+  check('a projector closed by the page is gone from the app', w.closed?.projectors?.length === 0, JSON.stringify(w.closed?.projectors ?? null));
+
+  const file = (w.saved ?? [])[0];
+  check('a file the page hands over is saved, whole, under its own name made safe, in the launch\'s folder',
+    w.saved?.length === 1 && !file.error && /\/cg-macshell-app-[^/]+\/Downloads\/macshell check\.txt$/.test(file.path) && file.bytes === w.savedBytes,
+    JSON.stringify(w.saved ?? null));
+
+  const awake = w.before?.awake ?? {};
+  const missing = Object.entries(awake).filter(([, v]) => v !== false).map(([k, v]) => `${k}=${v}`);
+  check('the engine took every setting that keeps a hidden page drawing (KeepDrawing.swift)', missing.length === 0 && Object.keys(awake).length === 4, missing.join(', ') || 'all four off');
+  const say = (r) => (r ? `${r.vis}, ${r.fps.toFixed(0)} frames/s, 2 s of timers took ${(r.took / 1000).toFixed(1)} s` : 'no reading');
+  const slowed = (r) => !!r && (r.vis === 'hidden' || r.fps < 5 || r.took > 3000);
+  const keeps = (r) => !!r && r.vis === 'visible' && r.fps >= 20 && r.took < 3000;
+  const covered = `the show covered: ${say(w.show?.covered)}; a bare web view covered: ${say(w.control?.covered)}`;
+  if (slowed(w.control?.covered)) check('not throttled: the show covered still counts as seen, and keeps its frames and timers', keeps(w.show?.covered), covered);
+  else note(`not throttled, covered: a bare web view covered does not slow down on this display, so there is nothing to measure. ${covered}`);
+  // Minimised, the engine stops any page however it is told (KeepDrawing.swift says why, and how the wall
+  // carries on): measured and written down, beside the control, so the day that changes this says so.
+  note(`minimised (not a promise of this app; the projector's own frames carry the wall): the show ${say(w.show?.minimised)}; a bare web view ${say(w.control?.minimised)}`);
+}

@@ -34,7 +34,7 @@ let package = Package(
     targets: [
         .target(
             name: "ChromaGlassShellCore",
-            resources: [.copy("Resources/bridge.js"), .copy("Resources/midi.js"), .copy("Resources/serve.mjs")]
+            resources: [.copy("Resources/bridge.js"), .copy("Resources/midi.js"), .copy("Resources/screens.js"), .copy("Resources/serve.mjs")]
         ),
         .executableTarget(name: "cgshell-probe", dependencies: ["ChromaGlassShellCore"]),
         .executableTarget(
