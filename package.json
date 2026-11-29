@@ -461,7 +461,7 @@
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.2",
     "playwright": "^1.63.0",
-    "reelreader": "0.2.2",
+    "reelreader": "0.2.3",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2"
   },
