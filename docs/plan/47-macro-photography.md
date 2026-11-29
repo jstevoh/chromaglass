@@ -227,6 +227,9 @@ stays open:
   bands come from. Needs the film thickness as a field on the foam surface, thinned by gravity
   and suction into the borders each frame. *Measure:* a cap's hue bands move and thin over
   seconds, the top first, as a draining film's do.
+  With it, foamOver (wgsl/plateFoam.ts) moves onto the shared optics layer (wgsl/optics.ts,
+  PLAN 52: OpticsSurface, optSpecular, optFilmRgb), so the foam and the rest of the plate share
+  one light model.
 - **47b-14. The cells refract the layer below.** The film's cells hold curved images of the
   foam beneath (its brightest blue arcs); the back plate shows through flat. Needs the back
   layer read through the front's caps and borders as lenses (the cap's slope bending the ray
