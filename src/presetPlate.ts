@@ -305,7 +305,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // 48s-7: still half Ouzo, so the cloud leads, and a third Alcohol (a quarter before), which
   // dissolves the droplets where it lands: the oil the dish gathers late is cleared more often
   // and the white stays in thin ribbons, where 48s-6's film found it opaque by the half minute.
-  'louche':             ['ouzo', 'ouzo', 'water', 'alcohol', 'alcohol', 'ouzo'],
+  'louche':             ['water', 'ouzo', 'alcohol'],
   // Oil poured onto a clear film joins it (it thickens where it lands, and tears again);
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
