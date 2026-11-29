@@ -33,7 +33,11 @@ import { askMetalRays, metalProjectorState, metalRaysDrawing } from '../../lib/m
 let busy = false;
 let frame = 0;
 let lastClock: number | null = null;
-/** What this side counts, for the check (`window.__cgRays`). */
+/**
+ * What this side counts. `sent` is bodies answered: a no-cors answer hides its
+ * status, so a body the app turned away counts too; the app's own count is
+ * the bridge's `rays-stats`, which is what a check should read.
+ */
 export const rayStats = { sent: 0, errors: 0, bytes: 0, readMs: 0 };
 
 /** How far the dye moved per unit of velocity since the last fields, in plate uv: the cells' clock's travel (lib/detailFlow.ts), as the glitter's specks read it. */
@@ -47,10 +51,12 @@ function travel(clock: number): number {
 }
 
 export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[]): void {
-  if (!metalProjectorState().open) return;
+  if (!metalProjectorState().open) { lastClock = null; return; }
   const s = view.settings;
   askMetalRays(raysTier(s), raysLamp(s));
-  if (busy || !metalRaysDrawing()) return;
+  // Not drawing: the next fields start the liquid's travel afresh, not from the clock of the last ones sent.
+  if (!metalRaysDrawing()) { lastClock = null; return; }
+  if (busy) return;
   const solver = fluids[0]?.gpu;
   if (!(solver instanceof WebGPUFluid)) return;
   busy = true;

@@ -109,22 +109,28 @@ do {
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
         r.load(fields.scene(aspect: Float(w) / Float(h)))
         let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
-        var t: MTLTexture! = nil, toneMs = 0.0, moving = 0
+        var t: MTLTexture! = nil, toneMs = 0.0, moving = 0, centre: [Double] = [0, 0]
         for i in 0..<n {
-            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) { r.setMotion(m); moving = m.indices.filter { $0 % 2 == 0 && (m[$0] != 0 || m[$0 + 1] != 0) }.count }
+            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) {
+                r.setMotion(m); moving = m.indices.filter { $0 % 2 == 0 && (m[$0] != 0 || m[$0 + 1] != 0) }.count
+                let c = ((r.tracedHeight / 2) * r.tracedWidth + r.tracedWidth / 2) * 2
+                centre = [Double(m[c]), Double(m[c + 1])]
+            }
             t = r.draw(reset: i == 0)
         }
         toneMs = r.tone(t, exposure: fields.exposure, into: buf, bytesPerRow: row)
         let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)
-        var lit = 0, sum = 0.0, rgba = [UInt8](repeating: 255, count: w * h * 4)
+        var lit = 0, sum = 0.0, red = 0.0, blue = 0.0, rgba = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h { for x in 0..<w {
             let o = y * row + x * 4, hi = max(b[o], b[o + 1], b[o + 2])
             if hi > 8 { lit += 1 }; sum += Double(b[o]) + Double(b[o + 1]) + Double(b[o + 2])
+            red += Double(b[o + 2]); blue += Double(b[o])   // BGRA: red is the third byte, blue the first
             for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
         } }
         if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
         emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
-              "motionPixels": moving, "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
+              "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
+              "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
     case "bench":
         let (w, h) = size(), s = scene(args[2])
         var rows: [[String: Any]] = []

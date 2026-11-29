@@ -1,10 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
 import { raysLamp, raysTier } from '../../lib/rays';
-import { metalProjectorState } from '../../lib/metalProjector';
+import { metalProjectorState, subscribeMetalProjector } from '../../lib/metalProjector';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -418,6 +419,9 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
 
 export const CameraSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  // What the Mac app says of the rays (drawing, or why not), as it changes: the line under Rays reads it.
+  const [rays, setRays] = useState(() => metalProjectorState().rays);
+  useEffect(() => subscribeMetalProjector((m) => setRays(m.rays)), []);
   return (
     <>
 
@@ -499,7 +503,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         <p className="-mt-2 mb-3 text-[12px] text-muted" data-rays={raysTier(settings)}>
           {raysTier(settings) === 'off'
             ? 'Off: the plate shader draws the projector. Above Off, the Mac app draws its Metal projector by rays (an M3 or later).'
-            : `${raysTier(settings)[0].toUpperCase()}${raysTier(settings).slice(1)} under ${({ bright: 'bright field', dark: 'dark field', gels: 'dark field with gels' })[raysLamp(settings)]}${metalProjectorState().rays?.reason ? `: not drawing, ${metalProjectorState().rays?.reason}` : metalProjectorState().rays?.drawing ? ', drawing the projector.' : ', on the Mac app\'s projector drawn by Metal.'}`}
+            : `${raysTier(settings)[0].toUpperCase()}${raysTier(settings).slice(1)} under ${({ bright: 'bright field', dark: 'dark field', gels: 'dark field with gels' })[raysLamp(settings)]}${rays?.reason ? `: not drawing, ${rays.reason}` : rays?.drawing ? ', drawing the projector.' : ', on the Mac app\'s projector drawn by Metal.'}`}
         </p>
         {/*
           "Lens", not "Camera": the section is called Camera, the room has a

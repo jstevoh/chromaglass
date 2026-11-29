@@ -48,6 +48,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private var rays: AnyObject?
     private var raysAsked = (tier: "off", lamp: "dark")
     private var raysReason: String?
+    /// The tier being built off the main thread, so a second ask for it does not build it twice.
+    private var raysBuilding: String?
     private var metalChoice: MetalProjectorChoice?
 
     init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
@@ -432,22 +434,38 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private func setRays(on up: MetalProjector) {
         let want = RayTier.named(raysAsked.tier)
         if let show = rays as? RayShow, show.tier.name == want?.name { return }
+        if raysBuilding != nil, raysBuilding == want?.name { return }
         stopRays()
         raysReason = nil
-        guard let want else { return }
-        do {
-            let show = try RayShow(projector: up, tier: want)
-            frames.route(RayShow.route, on: show.queue) { [weak show] data in show?.take(data) }
-            rays = show
-            up.raysDraw(true)
-        } catch RayError.unsupported(let why) {
-            raysReason = why
-        } catch {
-            raysReason = "the ray tracer did not start: \(error)"
+        guard let want else { raysBuilding = nil; return }
+        // Built off the main thread: the renderer compiles its shaders from text, which would stall the
+        // window and the bridge for as long. The page hears the outcome through `sayMetal`.
+        raysBuilding = want.name
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak up] in
+            guard let up else { return }
+            let made: Result<RayShow, Error> = Result { try RayShow(projector: up, tier: want) }
+            DispatchQueue.main.async {
+                guard let self, self.raysBuilding == want.name else { return }
+                self.raysBuilding = nil
+                // Asked for something else meanwhile, or the wall went: this one is not wanted.
+                guard self.raysAsked.tier == want.name, (self.metal as? MetalProjector) === up else { return }
+                switch made {
+                case .success(let show):
+                    self.frames.route(RayShow.route, on: show.queue) { [weak show] data in show?.take(data) }
+                    self.rays = show
+                    up.raysDraw(true)
+                case .failure(RayError.unsupported(let why)):
+                    self.raysReason = why
+                case .failure(let error):
+                    self.raysReason = "the ray tracer did not start: \(error)"
+                }
+                self.sayMetal()
+            }
         }
     }
 
     private func stopRays() {
+        raysBuilding = nil
         guard #available(macOS 14.0, *), let show = rays as? RayShow else { return }
         frames.unroute(RayShow.route)
         show.close()

@@ -304,6 +304,8 @@ function tap(canvas: HTMLCanvasElement): void {
 type MirrorHost = Window & { __chromaglassMirror?: (canvas: HTMLCanvasElement) => void };
 
 function unhook(): void {
+  // A wall opened again asks for the rays again, whoever closed the last one.
+  raysAsked = '';
   const w = window as MirrorHost;
   if (w.__chromaglassMirror === tap) delete w.__chromaglassMirror;
   waiting = null;

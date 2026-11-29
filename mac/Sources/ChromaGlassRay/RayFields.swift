@@ -77,7 +77,7 @@ public struct RayFields {
             let s = take(n * 8)
             spheres = (0..<n).map { i in
                 RaySphere(center: SIMD3(s[i * 8], s[i * 8 + 1], s[i * 8 + 2]), radius: max(0, s[i * 8 + 3]),
-                          filmTop: s[i * 8 + 4], filmWaterline: s[i * 8 + 5], filmIor: s[i * 8 + 6], inside: Int(s[i * 8 + 7]))
+                          filmTop: s[i * 8 + 4], filmWaterline: s[i * 8 + 5], filmIor: s[i * 8 + 6], inside: Int(min(3, max(0, s[i * 8 + 7]))))
             }
         }
         if !ok { return nil }
@@ -97,6 +97,8 @@ public struct RayFields {
         s.dye = (dye.data, dye.side)
         s.spheres = spheres
         let H = Self.eyeHeight, a = Self.pupil
+        // The plate's +v up the picture: scripts/rayscene.mjs measured it, framing the plate shader's own close-up
+        // on the bubbles' pupils both ways up, and the lab's answer was "y up" (scene.json's up [0, 1, 0]).
         s.eye = SIMD3(0, 0, H); s.target = SIMD3(0, 0, depth); s.up = SIMD3(0, 1, 0)
         s.fovY = 2 * atan(dish / 2 / (H - depth)); s.aperture = a; s.focus = H - depth
         s.lightBlur = 0.004

@@ -46,10 +46,13 @@
  *      written by the page's encoder (src/lib/rays.ts) is read by the app's reader
  *      (RayFields.swift), laid out, lit, given its motion and finished to the BGRA
  *      bytes the projector is handed (`cgray-probe live`). Every bubble written is
- *      read back, the motion reaches the denoiser's pixels, and the lamps light it
- *      as the physics says: bright field lights most of the picture and dark field
- *      little of it but not none (the rims). Line 0b, anywhere: the body is as
- *      long as its header says, and a bubble sits in the liquid by its size.
+ *      read back, the reader turns the liquid's travel into traced-pixel motion at
+ *      the units and signs it states, the lamps light it as the physics says
+ *      (bright field lights most of the picture and dark field little of it but
+ *      not none: the rims), and the lamp seen through a red-absorbing wash is blue
+ *      (the dye is in, and the bytes are in their order). Line 0b, anywhere: the
+ *      body is as long as its header says, its values are where the app reads them,
+ *      and a bubble sits in the liquid by its size.
  *
  * What a first review found this check would have let through (2026-11-28), each
  * now closed: a NaN among Metal's answers was forgotten by the next finite one;
@@ -88,6 +91,14 @@ const RAYS_DISH = 0.2;
 {
   const b = fieldsBody(), h = new DataView(b.buffer);
   const floats = h.getUint32(8, true) ** 2 + h.getUint32(12, true) ** 2 * 4 + h.getUint32(16, true) ** 2 * 2 + h.getUint32(20, true) * 8;
+  // The values read back where the app reads them: one dye texel (absorbance through 2 mm, a metre's worth),
+  // one motion pair (velocity times the travel), the first bubble's centre and radius in metres. The length
+  // alone is the encoder agreeing with itself; these are what was written, at the offsets RayFields.swift takes.
+  const f = new Float32Array(b.buffer, RAYS.RAY_FIELDS_HEADER), ds = h.getUint32(12, true), ms = h.getUint32(16, true);
+  const mo = ds * ds * 4, so = mo + ms * ms * 2, near = (a, x) => Math.abs(a - x) <= 1e-6 * Math.max(1, Math.abs(x));
+  const r0 = 0.0004, wrote = near(f[0], 0.4 / 0.002) && near(f[2], 0.05 / 0.002) && f[3] === 0 && near(f[mo], 0.5 * 0.002) && near(f[mo + 1], -0.25 * 0.002)
+    && near(f[so], (0.3 - 0.5) * RAYS_DISH) && near(f[so + 1], (0.35 - 0.5) * RAYS_DISH) && near(f[so + 3], r0) && near(f[so + 2], RAYS.bubbleCentreZ(r0, 0.002));
+  check('0b. the fields carry what was written where the app reads it', wrote, `dye ${p3(f[0])} /m (0.4 over 2 mm), motion ${p3(f[mo])}, ${p3(f[mo + 1])} uv, first bubble at ${p3(f[so])}, ${p3(f[so + 1])} m, radius ${p3(f[so + 3])} m`);
   const depth = 0.002, small = RAYS.bubbleCentreZ(0.0005, depth), big = RAYS.bubbleCentreZ(0.004, depth);
   check('0b. the fields\' body is as long as its header says, and a bubble sits in the liquid by its size',
     h.getUint32(0, true) === RAYS.RAY_FIELDS_MAGIC && b.byteLength === RAYS.RAY_FIELDS_HEADER + floats * 4 && small < depth && small + 0.0005 > depth && Math.abs(big - depth) < 1e-9,
@@ -297,9 +308,19 @@ for (const nm of [150, 320]) {
     writeFileSync(`${tmp}/fields-bright.bin`, bright);
     const d = probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-dark.png`);
     const l = probe('live', `${tmp}/fields-bright.bin`, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-bright.png`);
-    check('7. every bubble the page wrote is read back by the app, with its motion', d.spheres === 40 && l.spheres === 40 && d.motionPixels > 1000, `${d.spheres} and ${l.spheres} spheres of 40; ${d.motionPixels} traced pixels moving`);
+    check('7. every bubble the page wrote is read back by the app', d.spheres === 40 && l.spheres === 40, `${d.spheres} and ${l.spheres} spheres of 40`);
+    // The reader turns the liquid's travel into the denoiser's pixels: a uniform travel (du, dv) = (0.001, -0.0005)
+    // in plate uv is, at the picture's centre, previous minus now, -du / aspect of the traced width across and dv of
+    // its height down (the picture's top is +v). This holds the units and signs the reader states; whether MetalFX
+    // reads them so is 52-13p's line, on a moving plate.
+    const [tw, th] = d.traced, want = [-0.001 / (tw / th) * tw, -0.0005 * th];
+    check('7. the reader turns the liquid\'s travel into traced-pixel motion', d.motionPixels > 1000 && Math.abs(d.centreMotion[0] - want[0]) < 1e-3 * Math.abs(want[0]) + 1e-4 && Math.abs(d.centreMotion[1] - want[1]) < 1e-3 * Math.abs(want[1]) + 1e-4,
+      `centre ${d.centreMotion.map(p3).join(', ')} px for ${want.map(p3).join(', ')}; ${d.motionPixels} of ${tw * th} traced pixels moving`);
     check('7. bright field lights most of the picture and dark field little of it, but not none', l.lit > 0.6 && d.lit < 0.5 * l.lit && d.lit > 0.002 && l.mean > d.mean,
       `lit ${p3(l.lit)} bright, ${p3(d.lit)} dark; mean ${p3(l.mean)} and ${p3(d.mean)} of 255 (${tmp}/fields-*.png)`);
+    // The wash absorbs red most (0.4, 0.2, 0.05 through the depth), so the lamp seen through it is blue: a finish that
+    // swapped its bytes, or a dye left out, reads red as much as blue or more.
+    check('7. bright field through the wash is bluer than it is red (the dye, and the bytes in their order)', l.meanB > 1.15 * l.meanR, `mean red ${p3(l.meanR)}, blue ${p3(l.meanB)} of 255`);
   }
   if (process.argv.includes('--bench')) {
     const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');
