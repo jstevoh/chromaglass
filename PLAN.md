@@ -37,9 +37,13 @@ estimates, its coverage of the sources) and rebuilt from what they found. What i
 
 - **The show cannot stop comes first again.** In the week of 2026-11-23, 111 of 219 merges
   were for the picture and 2 for the gig. Every item still open in Wave 1 (nothing at a
-  gig can stop the show) has been open since 2026-10-03. The Mac app's
-  engine is WebKit, so faults once filed as "Safari only" now ship to every buyer; the
-  likeliest is that every song after the first plays as silence. §54 orders this work.
+  gig can stop the show) has been open since 2026-10-03. The native Mac app
+  shows the desks, the sound and the plate's page in WebKit, Safari's engine, where today's
+  Electron download carries Chromium's. So faults once filed as "Safari only" reach every
+  Mac buyer the day the native app takes the download (Gate A); the likeliest is that every
+  song after the first plays as silence. The solver is unchanged by this: it is WebGPU,
+  which runs on Metal in either engine, and the app's own Metal parts (the projector's
+  wall, rays) sit beside the page. §54 orders this work.
 - **The first speed steps are fixes and measurements, not builds.** The whole-glass press
   the owner chose on 2026-11-28 gives the dish a real show's push, and with it the flow is
   about 12 times faster. That pace costs: the solver's carry passes at 768² went from 3 to

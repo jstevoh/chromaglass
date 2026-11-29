@@ -13,8 +13,10 @@ is booked; a step that takes the Air says for how long under Needs. Labels on ev
 In the week of 2026-11-23, of 219 merges 111 were for the picture, 44 for the instrument,
 13 for engine speed, 11 for the Mac app, 3 for sound, 2 for the gig and 1 for release
 (measured). Every item still open in Wave 1 ("nothing at a gig can stop the show") has
-been open since 2026-10-03. Meanwhile the Mac app changed whose bugs these
-are: its engine is WebKit, so a "Safari-only" fault now ships to every Mac buyer. And the
+been open since 2026-10-03. Meanwhile the native Mac app changes whose bugs
+these are: it shows the page in WebKit where the Electron download carries Chromium, so a
+"Safari-only" fault reaches every Mac buyer the day it takes the download (Gate A; the
+native app is not released yet). And the
 instrument was never measured as an instrument: nothing in the plan or the scripts timed
 a hand's press to the light on the wall. So the order here is: the show cannot stop, then
 the instrument's timing, then the Mac app's hand-over and the store, then the ideas.
