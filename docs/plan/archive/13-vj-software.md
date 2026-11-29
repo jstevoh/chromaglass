@@ -41,6 +41,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   with `--latest=false`, or every installed app looks for `latest-mac.yml` in it
   and reports an error.
 - ~~**13-version**~~ **Shipped** (2026-10-31): the site inside a release is built with the release's version. Story in `docs/plan-shipped.md` §13-version.
+- ~~**13.7a**~~ **Shipped** (2026-11-28, #694; story in `docs/plan-shipped.md` §13.7a):
+  `server/dawBridge.js` beside `abletonLink.js`, on a Home or Pro licence (23.21);
+  `src/lib/dawBridge.ts` with sample-rate resampling and ring-overflow handling;
+  slots in MIDI learn's map (kind `'slot'`, clamped to setting range, bank-exclusive,
+  no action fire on reconnect, > 0.05 move to learn); `'daw'` tempo source ranked
+  under Link; the ear's source `"DAW"`; and the switch and slot bindings in Settings
+  → Sound, the MIDI panel and the phone's More sheet (`app` removed from `--owed` in
+  `scripts/checks.json`).
 - **13-native-1** (**shipped**): the show opens in a native app. The show server as a
   helper process that is brought back when it dies and goes when the app goes, the kept
   key in the Electron app's own `show.json`, the bridge (`window.__CHROMAGLASS_NATIVE__`)
@@ -78,6 +86,20 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (which Electron gets for nothing) no other server, site or Node from its environment.
   `npm run macshell` signs a Pro key of its own and proves the real server takes it from
   the repository and stays on Free as a packed app.
+- ~~**13-native-2b**~~ **shipped**: windows and projector. The page has the Window
+  Management API in this web engine, provided by the app from NSScreen
+  (`Resources/screens.js`, the arithmetic in the core's `Screens.swift`), told again on
+  every `didChangeScreenParameters`, so `useProjector` sees a wall plugged in as it does in
+  the Electron app. A window the page opens on a wall covers it at once (a borderless
+  window above the menu bar, not macOS's full screen, `Projectors.swift`); a wall unplugged
+  parks its projector in the corner of the show's screen instead of macOS moving it, full
+  screen, over the desks, and the next wall takes it back. Files the page hands over are
+  saved to Downloads under a safe, numbered name (`SavedFiles.swift`, `Saver.swift`). A
+  covered show keeps its frames and timers (`KeepDrawing.swift`: the engine's occlusion,
+  hidden-timer and process throttling off by their own setting names), measured beside a
+  bare web view by `npm run macshell` (scripts/macshell-windows.mjs). The wall's hint
+  counts a window covering its screen as filled in the Mac apps (CastDisplay). The
+  licence door for a packed app shipped with 13-native-2a.
 - ~~**13-native-3**~~ **shipped** (with 13-native-2a): sound and MIDI. A CoreAudio tap on
   the system mix (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback,
   speaking on the bridge's `onSystemAudioPcm` and running only while a page listens;

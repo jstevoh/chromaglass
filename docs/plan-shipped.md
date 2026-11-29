@@ -552,6 +552,50 @@ receiver once rather than in every cast state (the lesson of S0's logo, in
 *Measure:* `npm run desk` and `npm run phone` find a picture on every built-in look's
 row; the cast state's size is unchanged.
 
+### 13.7a. The DAW bridge in the show server and the app (2026-11-28, #694)
+
+`server/dawBridge.js` (new), `server/remote-server.js`, `desktop/electron-builder.config.cjs`,
+`src/lib/dawBridge.ts` (new), `src/lib/midi.ts`, `src/lib/tempo.ts`, `src/lib/remoteProtocol.ts`,
+`src/app/useTempo.ts`, `src/app/useRemote.ts`, `src/app/useSoundSource.ts`, `src/app/useControllers.ts`,
+`src/hooks/useRemoteLink.ts`, `src/hooks/useMidi.ts`, `src/components/SoundPanel.tsx`,
+`src/components/MidiPanel.tsx`, `src/components/ControllerSurface.tsx`,
+`src/components/settings/SoundSection.tsx`, `src/components/settings/props.ts`,
+`src/components/phone/PhoneStage.tsx`, `src/components/phone/PhoneDawBridge.tsx` (new),
+`scripts/checks.json`
+
+**What was built.** `server/dawBridge.js` binds UDP `127.0.0.1:9024` (loopback only,
+`reuseAddr: false`, Home or Pro via `homeLinks()` per packet and `onTierChange()`,
+reporting failed binds in bridge status and logging listening only after `'listening'`)
+and reads the contract's five OSC addresses (`/chromaglass/bridge/hello`, `bye`,
+`slot`, `transport`, `pcm`) from one followed plugin instance at a time, releasing on
+`bye` or 3 s of silence, coalescing `daw-slot` (per slot) and `daw-transport` relays in
+`server/remote-server.js` with the `1_000_000`-byte `bufferedAmount` cap and binary `CGPC`
+frames to `display` sockets alone (phones never receive DAW frames or messages), and
+sending `/chromaglass/bridge/names` (32 strings) back to the followed plugin's UDP port.
+
+In the app:
+- `src/lib/dawBridge.ts` holds the protocol constants (`DAW_PORT = 9024`, `DAW_SLOTS = 32`,
+  `DAW_PROTOCOL = 1`), `decodeDawPcm` for the `CGPC` header + float32 PCM payload,
+  `dawSlotNames` and `dawSlotSettings` (bank-exclusive via `liveBindings`), and
+  `startDawTap`, whose `DawAudioTap` owns its state and takes frames through `feed` (an `AudioWorkletNode` ring with overflow clamping and
+  fractional resampling to `context.sampleRate` so 44.1 / 48 / 96 kHz projects keep true
+  band frequencies).
+- `src/lib/midi.ts` adds `{ kind: 'slot', channel: 0, number: 0..31 }` to `MidiSource`:
+  applied at full float resolution (`valueAt` directly, no 128-step rounding) and
+  `parseMidiMap` clamps custom slot `min`/`max` ranges into `[spec.min, spec.max]` while
+  rejecting out-of-range slots (`< 0` or `>= 32`).
+- `src/hooks/useMidi.ts` records each slot's first value on reconnect without firing
+  actions, clears `slotValueRef` when the bridge goes off, requires a slot move `> 0.05`
+  to complete MIDI learn, and passes DAW slot names and controller state via props from
+  `useRemote` and `useMidi` rather than module-level stores.
+- `src/lib/tempo.ts` and `src/app/useTempo.ts` add `dawReading` and the `'daw'` tempo
+  source, ranked under `'link'` and over `'midi'` / `'tap'`.
+- `src/app/useSoundSource.ts`, `src/components/SoundPanel.tsx`,
+  `src/components/settings/SoundSection.tsx` and `src/components/phone/PhoneDawBridge.tsx`
+  add the `'daw'` sound source (`DAW` button in Sound, status/switch in Settings → Sound,
+  slot bindings in the MIDI panel and the phone's More sheet), gated to Home or Pro via
+  `canUseHomeFeature()`. `app` is removed from `--owed` in `scripts/checks.json`.
+
 ### 13.7b. The DAW bridge plugin (2026-11-07)
 
 **What was built.** `plugin/dawbridge/`, a JUCE 8 effect in AU and VST3 (universal, macOS

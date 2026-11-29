@@ -49,6 +49,7 @@
  */
 import { build, transform } from 'esbuild';
 import { openLab } from './lab.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -168,7 +169,7 @@ let nodeTwist = null;
   const out = 'node_modules/.cache/heldpress-press.mjs';
   await build({ stdin: { contents: "export * from './src/lib/pressRing.ts'; export { handPress } from './src/sim/pressLay.ts';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
   const M = await import(`../${out}`);
-  const lv = fs.readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const lv = frameLoopSource();   // the hand's press is in src/engine/frame/step.ts since PLAN 50c-7b
   const between = (from, to) => {
     const a = lv.indexOf(from), b = a < 0 ? -1 : lv.indexOf(to, a + from.length);
     return a < 0 || b < 0 || lv.indexOf(from, a + 1) >= 0 ? null : lv.slice(a + from.length, b);

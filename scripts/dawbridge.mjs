@@ -62,6 +62,8 @@ const PORT = port(5311, 'DAWBRIDGE_PORT');
 const BRIDGE = PORT + 3813;
 const FREE_PORT = PORT + 1;
 const FREE_BRIDGE = BRIDGE + 1;
+const HOME_PORT = PORT + 2;
+const HOME_BRIDGE = BRIDGE + 2;
 // The contract's numbers (docs/dawbridge.md), written here, not read from either half.
 const SLOTS = 32, PROTOCOL = 1;
 // The port the contract names for a DAW's plugin to find the bridge on: a
@@ -192,7 +194,9 @@ if (NODE_ONLY) {
 
 const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
 const publicJwk = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey));
-const proKey = await signLicenseKey({ tier: 'pro', email: 'dawbridge@example.com', id: 'lic-dawbridge-check' }, await crypto.subtle.exportKey('jwk', pair.privateKey));
+const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+const proKey = await signLicenseKey({ tier: 'pro', email: 'dawbridge@example.com', id: 'lic-dawbridge-check' }, privateJwk);
+const homeKey = await signLicenseKey({ tier: 'home', email: 'dawbridge-home@example.com', id: 'lic-dawbridge-home' }, privateJwk);
 
 const servers = [];
 function startServer(port, bridge, env, name) {
@@ -317,6 +321,41 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
     m ? JSON.stringify({ playing: m.playing, bpm: m.bpm, beat: m.beat, barBeat: m.barBeat, num: m.num, den: m.den, ahead: m.ahead }) : 'no daw-transport');
 }
 {
+  /*
+    A tempo the beat clock cannot hold goes no further than the server. The first cut
+    asked only bpm > 0, which Infinity passes: the page's period came out 0 and every
+    beat position NaN (review of #694). Infinity and 5000 BPM are each sent between
+    two good packets; the display must see the two good ones and nothing between.
+    The server relays the transport at most every 10 ms, newest wins, so each send
+    waits for the relay to have gone (the good one arriving, or 60 ms for a bad one):
+    sent back to back, the last good packet would cover the bad ones and this would
+    pass with no bound at all.
+  */
+  const at = display.inbox.length;
+  await pa.transport({ playing: 1, bpm: 121, beat: 4 });
+  await waitFor(display.inbox, (x) => x.type === 'daw-transport' && x.bpm === 121, 300, at);
+  await pa.transport({ playing: 1, bpm: Infinity, beat: 5 });
+  await new Promise((r) => setTimeout(r, 60));
+  await pa.transport({ playing: 1, bpm: 5000, beat: 6 });
+  await new Promise((r) => setTimeout(r, 60));
+  await pa.transport({ playing: 1, bpm: 122, beat: 7 });
+  await waitFor(display.inbox, (x) => x.type === 'daw-transport' && x.bpm === 122, 300, at);
+  const seen = display.inbox.slice(at).filter((x) => x.type === 'daw-transport').map((x) => x.bpm);
+  line('app', 'an infinite or a 5000 BPM transport is dropped at the server, the good ones either side pass',
+    seen.length === 2 && seen[0] === 121 && seen[1] === 122, `display saw ${JSON.stringify(seen)}`);
+}
+{
+  // Names longer than 64 characters are cut, so 32 of them still fit one datagram.
+  const long = 'x'.repeat(400);
+  const names = Array.from({ length: SLOTS }, (_, k) => (k === 0 ? 'Sound Drive' : long));
+  const at = pa.heard.length;
+  display.ws.send(JSON.stringify({ type: 'daw-names', names }));
+  const n = await waitFor(pa.heard, (x) => x.address === A('names') && x.args?.[0] === 'Sound Drive', 500, at);
+  line('app', 'slot names over 64 characters are cut to 64 and still reach the plugin',
+    n && n.args?.slice(1).every((v) => v === long.slice(0, 64)),
+    n ? `slot 2 is ${n.args?.[1]?.length} characters` : 'nothing came back (32 names of 400 characters outgrew the datagram)');
+}
+{
   // Two seconds of stereo at 48 kHz in 512-frame packets, paced as a DAW plays them:
   // a 60 Hz kick on each beat at 120 bpm, so the samples are not all the same number.
   const frames = 512, total = 48000 * 2;
@@ -413,14 +452,14 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
   }
 }
 
-// ── 2. A show that is not Pro ────────────────────────────────────────
+// ── 2. A Free show is locked; a Home show opens ──────────────────────
 
 {
   // No key, and the tiers enforced: unenforced, a show with no key runs as Pro.
   const free = startServer(FREE_PORT, FREE_BRIDGE, { CHROMAGLASS_ENFORCE_TIERS: '1', CHROMAGLASS_LICENSE_KEY: '' }, 'free');
   const freeInfo = await infoOf(FREE_PORT, free.log);
   const freeTier = (await fetch(`http://127.0.0.1:${FREE_PORT}/license-info.json`).then((r) => r.json()).catch(() => null))?.tier;
-  check('the second show server runs as Free', freeTier && freeTier !== 'pro', `tier ${freeTier}`);
+  check('the second show server runs as Free', freeTier && freeTier !== 'pro' && freeTier !== 'home', `tier ${freeTier}`);
   const d = await join_(FREE_PORT, 'display', freeInfo.displayKey);
   await pa.hello('inst-free', FREE_BRIDGE);
   await pa.slot(3, 0.75, FREE_BRIDGE);
@@ -430,6 +469,21 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
   line('app', 'on a Free show the bridge takes nothing and tells the page it is locked',
     !!locked && !leaked, `locked ${!!locked}, slot or hello passed on ${leaked}`);
   d.ws.close();
+
+  const home = startServer(HOME_PORT, HOME_BRIDGE, { CHROMAGLASS_ENFORCE_TIERS: '1', CHROMAGLASS_LICENSE_KEY: homeKey }, 'home');
+  const homeInfo = await infoOf(HOME_PORT, home.log);
+  const homeTier = (await fetch(`http://127.0.0.1:${HOME_PORT}/license-info.json`).then((r) => r.json()).catch(() => null))?.tier;
+  check('a Home-key show server runs as Home', homeTier === 'home', `tier ${homeTier}`);
+  const hd = await join_(HOME_PORT, 'display', homeInfo.displayKey);
+  await pa.hello('inst-home', HOME_BRIDGE);
+  await pa.slot(3, 0.75, HOME_BRIDGE);
+  const hHello = await waitFor(hd.inbox, (x) => x.type === 'daw' && x.on === true, 500);
+  const hSlot = await waitFor(hd.inbox, (x) => x.type === 'daw-slot' && x.slot === 3 && Math.abs(x.value - 0.75) < 1e-4, 500);
+  const hLocked = hd.inbox.some((x) => x.type === 'daw' && x.locked === true);
+  line('app', 'on a Home show the bridge opens and passes hello + slots without locking',
+    !!hHello && !!hSlot && !hLocked, `hello ${!!hHello}, slot ${!!hSlot}, locked ${hLocked}`);
+  await pa.bye('inst-home', HOME_BRIDGE);
+  hd.ws.close();
 }
 
 // ── 3. The page's libs ───────────────────────────────────────────────
@@ -531,6 +585,13 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
     line('app', 'the DAW ranks under Link and over a tap; quiet or stopped, it hands back',
       back === 'tap' && withLink === 'link' && stopped === 'tap', `quiet 600 ms → ${back}; with Link → ${withLink}; stopped → ${stopped}`);
   } else line('app', 'the DAW ranks under Link and over a tap; quiet or stopped, it hands back', false, 'no TempoSource.dawReading');
+  if (hasDaw) {
+    // The page holds the same bound as the server, for a packet that comes another way.
+    t.dawReading(16000, { type: 'daw-transport', playing: true, bpm: Infinity, beat: 0, barBeat: 0, num: 4, den: 4, ahead: 0 });
+    const inf = t.read(16005);
+    line('app', 'an infinite DAW tempo never becomes the show\'s', inf?.source !== 'daw' && Number.isFinite(inf?.period ?? 0),
+      `source ${inf?.source}, period ${inf?.period} ms`);
+  }
   const shared = readFileSync('src/app/shared.ts', 'utf8').match(/export type AudioSource =([^;]*);/)?.[1] ?? '';
   line('app', 'the ear has a source named DAW', /'daw'/.test(shared), shared.trim());
 }

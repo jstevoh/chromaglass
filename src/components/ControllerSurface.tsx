@@ -531,7 +531,12 @@ export function ControllerSurface({ midi, presets, surface, onClose }: Props) {
                 <div className="text-[9px] uppercase tracking-[0.25em] opacity-40">Selected</div>
                 <div className="text-sm font-bold">{selected.label}</div>
                 <div className="text-[10px] font-mono opacity-50">
-                  {selected.kind === 'cc' ? 'CC' : 'Note'} {selected.number} · ch {selected.channel + 1}
+                  {(() => {
+                    const kind = selected.kind as string;
+                    // A DAW slot counts from 1 and has no channel, as sourceLabel names it.
+                    if (kind === 'slot') return `Slot ${selected.number + 1}`;
+                    return `${kind === 'cc' ? 'CC' : kind === 'program' ? 'Program' : 'Note'} ${selected.number} · ch ${selected.channel + 1}`;
+                  })()}
                   {selected.relative ? ' · endless' : ''}
                 </div>
                 <button onClick={clearSelected} className={`mt-2 ${chip}`} data-testid="surface-clear">

@@ -166,6 +166,47 @@ export const resolveSimResolution = (setting: SimResolution | undefined, governo
 export const SIM_STEP = 1 / 60;
 
 /**
+ * A step's share of a sixtieth of a second, never above one: one at sixty and
+ * at thirty steps a second, a half at 120 (PLAN 46e-4).
+ *
+ * On a 120 Hz screen the governor may ask for 120 steps a second
+ * (lib/governor.ts, `SIXTY`). The solver's `dt` follows the step, so the
+ * liquid travels as far a second; what a step does once that was tuned at
+ * sixty, a decay by a fixed factor or a fixed push, would do it twice as
+ * often. Never above one, so sixty and thirty step byte for byte as they did:
+ * thirty's own per-step constants (twice a step's share of a second, the
+ * other way) are PLAN 46e-7, judged on their own, since a larger factor a
+ * step is a stability question a smaller one is not.
+ */
+export const fineShare = (dtSeconds: number): number =>
+  Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(1, dtSeconds / SIM_STEP) : 1;
+
+/**
+ * The step's parameters held per second above sixty (46e-4), in place: no
+ * new object in the step. The read of every per-step constant (46e-4, in the
+ * plan) found these in what `deriveStep` hands the GPU solver as it is:
+ *
+ *   - the old plate's velocity damping and the current's damping, factors a
+ *     step: raised to the share, so the momentum's memory is as long a second;
+ *   - vorticity confinement and the old plate's Vibration and Rain Drip,
+ *     pushes a step against those dampings: times the share, the same push a
+ *     second (the drip's settled speed is its push over its friction, which
+ *     is already `exp(-friction · dt)`).
+ *
+ * `npm run halfstep` holds every look to it at 30, 60 and 120.
+ */
+export function perSecond(p: GpuStepParams, dtSeconds: number): GpuStepParams {
+  const share = fineShare(dtSeconds);
+  if (share === 1) return p;
+  p.damping **= share;
+  p.currentDamp **= share;
+  if (p.vorticity) p.vorticity *= share;
+  p.vibIntensity *= share;
+  p.drip *= share;
+  return p;
+}
+
+/**
  * `?steps=N` — take N solver steps a second instead of sixty (H2b).
  *
  * How far the liquid travels in a second is `steps per second × dt`, and the

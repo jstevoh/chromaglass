@@ -706,7 +706,7 @@ console.log('\nWhat the phone says');
 console.log('\nWiring');
 {
   const src = f => readFileSync(f, 'utf8');
-  const vis = src('src/components/LiquidVisualizer.tsx');
+  const vis = frameLoopSource();   // the rock's kick is in src/engine/frame/step.ts since PLAN 50c-7b
   const app = appSource(src);
   // The render's resets moved to src/engine/clocks.ts (PLAN 50c-5): their half reads the
   // loop's source wherever it lives (frameloop-source.mjs), the same pattern.

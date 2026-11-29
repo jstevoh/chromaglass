@@ -56,6 +56,7 @@ import { shape } from 'reelreader/scripts/watch.mjs';
 import { analysePcm } from '../src/lib/audioFeatures.ts';
 import { SongShape } from '../src/lib/songShape.ts';
 import { arrange, rng as songRng, SR } from './arrangement.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -765,7 +766,7 @@ console.log('\nWiring');
   const src = f => readFileSync(f, 'utf8');
   const hook = src('src/hooks/useShowSequencer.ts');
   const app = src('src/App.tsx');
-  const vis = src('src/components/LiquidVisualizer.tsx');
+  const vis = frameLoopSource();   // the music's drive is in src/engine/frame/step.ts since PLAN 50c-7b
   const sim = src('src/sim/fluidSimulation.ts');
   check('the sequencer plays each stage through the scene player, coming up from the dark on the same rule',
     /scene: new ScenePlayer\(stage, stream\('show\.pacing'\)\.float\)\.enter\(pacing, fromDark\)/.test(hook)

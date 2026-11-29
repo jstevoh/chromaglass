@@ -8,6 +8,7 @@
  */
 
 import { DISH_REST_GAP } from '../../lib/turntable';
+import { surfaceTailKernel } from './surfaceTail';
 
 const PARAMS_STRUCT = /* wgsl */ `
 struct SurfaceParams {
@@ -35,6 +36,117 @@ fn faceM(ma: f32, mb: f32) -> f32 {
   return select(0.0, (2.0 * ma * mb) / s, s > 1e-36);
 }
 `;
+
+/** surfaceAdvect: \`build\` works out each face's Courant number and keeps it in \`faces\`; otherwise reads it there. */
+function surfaceAdvectKernel(build: boolean): string {
+  return /* wgsl */ `
+${PARAMS_STRUCT}
+@group(0) @binding(1) var<storage, read> src: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> dst: array<vec4f>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
+@group(0) @binding(4) var<storage, read> pr: array<f32>;
+@group(0) @binding(5) var sq: texture_2d<f32>;
+@group(0) @binding(6) var<storage, read> mob: array<f32>;
+@group(0) @binding(7) var<storage, read> sub: array<f32>;
+@group(0) @binding(8) var<storage, FACES_ACCESS> faces: array<vec2f>;
+
+const SURFACE_REST_GAP: f32 = ${DISH_REST_GAP};
+
+fn hAt(p: vec2i, n: i32) -> f32 {
+  let q = clamp(p, vec2i(0), vec2i(n - 1));
+  return src[q.y * n + q.x].x;
+}
+
+fn mm(a: f32, b: f32) -> f32 {
+  return select(0.0, select(max(a, b), min(a, b), a > 0.0), a * b > 0.0);
+}
+
+fn tfP(q: vec2i, n: i32) -> f32 {
+  if (mob[q.x + q.y * n] < 0.0) { return 0.0; }
+  let half = n / 2;
+  return pr[((q.x + q.y) & 1) * n * half + q.y * half + (q.x >> 1)];
+}
+
+fn tfFace(q: vec2i, e: vec2i, n: i32) -> f32 {
+  let b = q + e;
+  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
+  let ma = abs(mob[q.x + q.y * n]);
+  let mb = abs(mob[b.x + b.y * n]);
+  return 2.0 * ma * mb / max(ma + mb, 1e-20) * (tfP(b, n) - tfP(q, n));
+}
+
+fn tfGap(q: vec2i) -> f32 {
+  return max(textureLoad(sq, q, 0).r, 0.004) / SURFACE_REST_GAP;
+}
+
+fn faceCourant(a: vec2i, e: vec2i, n: i32) -> f32 {
+  let b = a + e;
+  var ve: f32;
+  if (U.parity > 0u) {
+    if (mob[a.x + a.y * n] == 0.0 || mob[b.x + b.y * n] == 0.0) { return 0.0; }
+    let ha = tfGap(a);
+    let hb = tfGap(b);
+    let face = 0.5 * (dot(textureLoad(vel, a, 0).xy, vec2f(e)) * ha + dot(textureLoad(vel, b, 0).xy, vec2f(e)) * hb)
+             + 0.25 * f32(n) * (tfFace(a - e, e, n) - 2.0 * tfFace(a, e, n) + tfFace(b, e, n));
+    ve = face / (0.5 * (ha + hb));
+  } else {
+    let t = vec2i(e.y, e.x);
+    let va = textureLoad(vel, clamp(a - t, vec2i(0), vec2i(n - 1)), 0).xy
+           + 2.0 * textureLoad(vel, a, 0).xy
+           + textureLoad(vel, clamp(a + t, vec2i(0), vec2i(n - 1)), 0).xy;
+    let vb = textureLoad(vel, clamp(b - t, vec2i(0), vec2i(n - 1)), 0).xy
+           + 2.0 * textureLoad(vel, b, 0).xy
+           + textureLoad(vel, clamp(b + t, vec2i(0), vec2i(n - 1)), 0).xy;
+    ve = dot(va + vb, vec2f(e)) * 0.125;
+  }
+  return clamp(ve * U.disp * f32(n) * sub[0], -0.45, 0.45);
+}
+
+// The face's Courant number, nothing through the grid's wall: built here (FACES_BUILD) or read where the first substep left it.
+fn faceC(a: vec2i, e: vec2i, n: i32) -> f32 {
+  let b = a + e;
+  if (a.x < 0 || a.y < 0 || a.x >= n || a.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
+  FACE_C
+}
+
+fn flux(a: vec2i, e: vec2i, c: f32, n: i32) -> f32 {
+  let b = a + e;
+  if (a.x < 0 || a.y < 0 || a.x >= n || a.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
+  let ha = hAt(a, n);
+  let hb = hAt(b, n);
+  if (c >= 0.0) {
+    let s = mm(ha - hAt(a - e, n), hb - ha);
+    return c * (ha + 0.5 * (1.0 - c) * s);
+  }
+  let s = mm(hb - ha, hAt(b + e, n) - hb);
+  return c * (hb - 0.5 * (1.0 + c) * s);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = i32(U.n);
+  let i = i32(id.x);
+  let j = i32(id.y);
+  if (i >= n || j >= n) { return; }
+  let p = vec2i(i, j);
+  let idx = j * n + i;
+  let cur = src[idx];
+  let x = vec2i(1, 0);
+  let y = vec2i(0, 1);
+  let ce = faceC(p, x, n);
+  let cn = faceC(p, y, n);
+  let d = flux(p, x, ce, n) - flux(p - x, x, faceC(p - x, x, n), n)
+        + flux(p, y, cn, n) - flux(p - y, y, faceC(p - y, y, n), n);
+  KEEP
+  let hOut = max(0.0, cur.x - d);
+  let finiteH = select(0.0, hOut, hOut >= 0.0 && hOut < 1e6);
+  dst[idx] = vec4f(finiteH, cur.y, finiteH, 0.0);
+}
+`
+    .replace('FACES_ACCESS', build ? 'read_write' : 'read')
+    .replace('FACE_C', build ? 'return faceCourant(a, e, n);' : 'return select(faces[a.y * n + a.x].y, faces[a.y * n + a.x].x, e.x != 0);')
+    .replace('KEEP', build ? 'faces[idx] = vec2f(ce, cn);' : '');
+}
 
 export const SURFACE_KERNELS = {
   surfaceClear: /* wgsl */ `
@@ -101,98 +213,21 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 `,
 
-  surfaceAdvect: /* wgsl */ `
-${PARAMS_STRUCT}
-@group(0) @binding(1) var<storage, read> src: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> dst: array<vec4f>;
-@group(0) @binding(3) var vel: texture_2d<f32>;
-@group(0) @binding(4) var<storage, read> pr: array<f32>;
-@group(0) @binding(5) var sq: texture_2d<f32>;
-@group(0) @binding(6) var<storage, read> mob: array<f32>;
-@group(0) @binding(7) var<storage, read> sub: array<f32>;
-
-const SURFACE_REST_GAP: f32 = ${DISH_REST_GAP};
-
-fn hAt(p: vec2i, n: i32) -> f32 {
-  let q = clamp(p, vec2i(0), vec2i(n - 1));
-  return src[q.y * n + q.x].x;
-}
-
-fn mm(a: f32, b: f32) -> f32 {
-  return select(0.0, select(max(a, b), min(a, b), a > 0.0), a * b > 0.0);
-}
-
-fn tfP(q: vec2i, n: i32) -> f32 {
-  if (mob[q.x + q.y * n] < 0.0) { return 0.0; }
-  let half = n / 2;
-  return pr[((q.x + q.y) & 1) * n * half + q.y * half + (q.x >> 1)];
-}
-
-fn tfFace(q: vec2i, e: vec2i, n: i32) -> f32 {
-  let b = q + e;
-  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
-  let ma = abs(mob[q.x + q.y * n]);
-  let mb = abs(mob[b.x + b.y * n]);
-  return 2.0 * ma * mb / max(ma + mb, 1e-20) * (tfP(b, n) - tfP(q, n));
-}
-
-fn tfGap(q: vec2i) -> f32 {
-  return max(textureLoad(sq, q, 0).r, 0.004) / SURFACE_REST_GAP;
-}
-
-fn faceCourant(a: vec2i, e: vec2i, n: i32) -> f32 {
-  let b = a + e;
-  var ve: f32;
-  if (U.parity > 0u) {
-    if (mob[a.x + a.y * n] == 0.0 || mob[b.x + b.y * n] == 0.0) { return 0.0; }
-    let ha = tfGap(a);
-    let hb = tfGap(b);
-    let face = 0.5 * (dot(textureLoad(vel, a, 0).xy, vec2f(e)) * ha + dot(textureLoad(vel, b, 0).xy, vec2f(e)) * hb)
-             + 0.25 * f32(n) * (tfFace(a - e, e, n) - 2.0 * tfFace(a, e, n) + tfFace(b, e, n));
-    ve = face / (0.5 * (ha + hb));
-  } else {
-    let t = vec2i(e.y, e.x);
-    let va = textureLoad(vel, clamp(a - t, vec2i(0), vec2i(n - 1)), 0).xy
-           + 2.0 * textureLoad(vel, a, 0).xy
-           + textureLoad(vel, clamp(a + t, vec2i(0), vec2i(n - 1)), 0).xy;
-    let vb = textureLoad(vel, clamp(b - t, vec2i(0), vec2i(n - 1)), 0).xy
-           + 2.0 * textureLoad(vel, b, 0).xy
-           + textureLoad(vel, clamp(b + t, vec2i(0), vec2i(n - 1)), 0).xy;
-    ve = dot(va + vb, vec2f(e)) * 0.125;
-  }
-  return clamp(ve * U.disp * f32(n) * sub[0], -0.45, 0.45);
-}
-
-fn flux(a: vec2i, e: vec2i, n: i32) -> f32 {
-  let b = a + e;
-  if (a.x < 0 || a.y < 0 || a.x >= n || a.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
-  let c = faceCourant(a, e, n);
-  let ha = hAt(a, n);
-  let hb = hAt(b, n);
-  if (c >= 0.0) {
-    let s = mm(ha - hAt(a - e, n), hb - ha);
-    return c * (ha + 0.5 * (1.0 - c) * s);
-  }
-  let s = mm(hb - ha, hAt(b + e, n) - hb);
-  return c * (hb - 0.5 * (1.0 + c) * s);
-}
-
-@compute @workgroup_size(8, 8)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(U.n);
-  let i = i32(id.x);
-  let j = i32(id.y);
-  if (i >= n || j >= n) { return; }
-  let p = vec2i(i, j);
-  let idx = j * n + i;
-  let cur = src[idx];
-  let d = flux(p, vec2i(1, 0), n) - flux(p - vec2i(1, 0), vec2i(1, 0), n)
-        + flux(p, vec2i(0, 1), n) - flux(p - vec2i(0, 1), vec2i(0, 1), n);
-  let hOut = max(0.0, cur.x - d);
-  let finiteH = select(0.0, hOut, hOut >= 0.0 && hOut < 1e6);
-  dst[idx] = vec4f(finiteH, cur.y, finiteH, 0.0);
-}
-`,
+  /*
+    The surface's carry in substeps (PLAN 52-13a-1's way for this stage):
+    each face's Courant number is the same in every substep of a step (the
+    ride, the solve's P, the gap, the mobility, the step's displacement and
+    its 1/n all hold still across them), and on the thin gap building it
+    reads the ride and the gap on both sides and the solve's P and the
+    mobility round three faces, about sixteen loads a face, twice a face (each
+    cell builds its four). So the first substep (surfaceAdvect) keeps each
+    cell's east and north Courant number as it builds them, and the rest
+    (surfaceAdvectOn) read them: the same expression, worked out once, the
+    same numbers bit for bit. The stage is the step's largest on the Air at
+    768² (28 of 78 ms, 2026-11-29). \`npm run substeps\` reads the kernels.
+  */
+  surfaceAdvect: surfaceAdvectKernel(true),
+  surfaceAdvectOn: surfaceAdvectKernel(false),
 
   surfacePrepLevel: /* wgsl */ `
 ${PARAMS_STRUCT}
@@ -357,6 +392,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   fineState[c].y += cor.y;
 }
 `,
+
+  // The coarse levels of 48² or less in one dispatch (PLAN H2c-1): see wgsl/surfaceTail.ts.
+  surfaceTail: surfaceTailKernel(PARAMS_STRUCT),
 
   surfaceFluxFinish: /* wgsl */ `
 ${PARAMS_STRUCT}

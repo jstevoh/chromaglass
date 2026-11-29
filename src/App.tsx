@@ -407,7 +407,7 @@ export default function App() {
 
   const {
     handleSourceChange, toggleDrone, changeDrone, chooseAudioInput, toggleMusic, playMusicFile,
-    playTrack, closeMusicFile, earContext,
+    playTrack, closeMusicFile, earContext, dawTapRef,
   } = useSoundSource({
     audioStream, audioInputId, setAudioStream, simulatedRef, stopDrone,
     setAudioSource, musicElRef, wallRef, droneParams, droneRef, setDroneRunning, refreshAudioInputs,
@@ -1315,6 +1315,8 @@ export default function App() {
     activeInputName: string | null;
     /** The shift layer, so a pad can step it — the actions run above the hook too. */
     stepBank: (dir: 1 | -1) => void;
+    dawNames: string[];
+    onDawSlot: (slot: number, value: number) => void;
   } | null>(null);
 
   /** Which CC a ride is learned to, so the desk and the controller agree. */
@@ -1711,16 +1713,16 @@ export default function App() {
 
   const oscOutHearRef = useRef<OscOutHear | null>(null);
   const {
-    remoteLink, tv,
+    remoteLink, tv, dawStatus, sendDawNames,
   } = useRemote({
     settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
-    cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId,
+    cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
     setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky: luckyPlate, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
     hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording,
     togglePerformance, goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName,
-    runActionRef, runAction, tempoRef, oscOutHearRef,
+    runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,
   });
 
   const {
@@ -1768,7 +1770,7 @@ export default function App() {
     selectedDyeIndex, userPresetsRef, isActive, isAutomated, settings, overlaysVisible, sequencer,
     blackout, recorder, musicIntel, allPresetIds, tempoRef, timecodeRef, midiRef, colourDye,
     visualizerRef, activeLayer, selectedLiquid, setActiveLayer, stageLayers, startCast, stopCast, isCasting,
-    hand, setSelectedLiquidId,
+    hand, setSelectedLiquidId, dawOn: dawStatus.on, sendDawNames,
   });
 
   const {
@@ -1939,6 +1941,8 @@ export default function App() {
     />
   );
 
+  const midiProps = { midi, presets: allPresets, setItems: cues.map((c, i) => ({ index: i, name: c.name })), activity: showActivity, onActivity: setShowActivity, onSetup: () => openSettingsAt('midi'), dawStatus };
+
   const settingsPanel = (over: Partial<ComponentProps<typeof SettingsPanel>> & { onClose: () => void }) => (
     <SettingsPanel
       mixTakes={mixTakes}
@@ -1989,6 +1993,7 @@ export default function App() {
       */
       pins={{ perform: rideKeys, design: recipeKeys, onPin: pinSetting }}
       midi={midi}
+      dawStatus={dawStatus}
       onOpenMidi={() => { setShowSettings(false); setShowMidi(true); setShowSequencer(false); }}
       soundSources={soundScreen}
       sceneOn={sceneOn}
@@ -2537,7 +2542,7 @@ export default function App() {
             recording={phoneRecording}
             ambientMode={ambientMode}
             onAmbientMode={setAmbientMode}
-            midiProps={{ midi, presets: allPresets, setItems: cues.map((c, index) => ({ index, name: c.name })), activity: showActivity, onActivity: setShowActivity, onSetup: () => openSettingsAt('midi') }}
+            midiProps={midiProps}
             onHide={hideOverlays}
             onFullLayout={() => {
               try { sessionStorage.setItem(PHONE_OFF_KEY, '1'); } catch { /* private: this render only */ }
@@ -2595,15 +2600,7 @@ export default function App() {
       <AnimatePresence>
         {showMidi && (
           <PanelGuard name="MIDI" onClose={() => setShowMidi(false)}>
-          <MidiPanel
-            midi={midi}
-            presets={allPresets.map(p => ({ id: p.id, name: p.name }))}
-            setItems={cues.map((c, index) => ({ index, name: c.name }))}
-            activity={showActivity}
-            onActivity={setShowActivity}
-            onSetup={() => openSettingsAt('midi')}
-            onClose={() => setShowMidi(false)}
-          />
+          <MidiPanel {...midiProps} onClose={() => setShowMidi(false)} />
           </PanelGuard>
         )}
       </AnimatePresence>
