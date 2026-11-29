@@ -14,9 +14,9 @@
  * seconds, because the look fade it hides runs on that clock.
  */
 
-import { walkShutters, type BankSettings } from './projectorBank';
-import { rackClock, startDeckRack, startRack, walkRack, type DissolvePlan, type RackClock } from './focusDissolve';
-import { showNow } from './showClock';
+import { walkShutters, type BankSettings } from './projectorBank.ts';
+import { rackClock, startDeckRack, startRack, walkRack, type DissolvePlan, type RackClock } from './focusDissolve.ts';
+import { showNow } from './showClock.ts';
 
 export interface StageClocks {
   /** The gel wheel's turn (gelSpeed, turns a minute). */

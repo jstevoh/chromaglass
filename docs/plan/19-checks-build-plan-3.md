@@ -724,14 +724,31 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - ~~`followview`: page.click timed out~~ **shipped**: the track panel's only opener was the old
     overlay's music button, deleted in 49c-2 (#1040), so nothing in the app opened the panel
     (the tag by hand, the listens, the takes). ⌘K has "The track" now; the check opens it so.
-  - 19ak-26a, open: `layout` at 1024: the header is already at fold level 2 (every dot in the
-    Status button) with 62 px left, and the check's extra span (the room left plus 8 px, meant
-    to force a fold from level 1) cannot fold further, so it reads -14 px in every layout. Find
-    what made 1024 fold all the way (the header grew), then decide whether the 1024 half asks a
-    dot's width at level 2. Not a looser bar until the cause is known.
-  - 19ak-26b, open: `lean display` (lab9) mushy-mushy draws with display rgba16float flipped aux,
-    0 of 102400 bytes differ from the whole one, read as red; and `moiré sheets` (lab9) exits 1
-    with no FAIL line. Both red since 1080 at least.
+  - ~~19ak-26a `layout` at 1024: -14 px with a seventh dot~~ **shipped**: the crash report
+    button came back into the header's cluster (49c-5, #989: 32 px and a 6 px gap), which left
+    a cloud session's 1024 at level 1 with 0 px to spare and put CI's Linux runner (wider
+    words) at level 2 before the check added anything, 62 px clear. The check's span (the room
+    left plus 8) is not a dot: folded, a seventh dot goes into the Status button and the header
+    does not grow, so a span there ran 14 px under the switch measuring nothing the header
+    does. The span now goes in only from a level that can fold, and every 1024 header, folded
+    either way, then takes a real dot, a take's Rec dot (R), and must stay folded and clear.
+    The layout itself is right (folded at 1024 is the design: 8h). Shown in the cloud with a
+    45 px stand-in for the runner's wider words: the old check -23 px and red, the new 20 px
+    and green; unchanged without it (86/86).
+  - ~~19ak-26b lab9~~ **shipped**: `moiré sheets` died loading its modules: src/lib/stageClocks.ts
+    and three it reaches (projectorBank, focusDissolve, projectorFocus) imported without the
+    `.ts` node needs (51c-2/48s-7 era), so the run exited 1 before its first line (now 15/15).
+    `lean display`: Mushy Mushy and Soapy Mess, two of the owner's saved looks shipped in 34b-7
+    (#1010), carry Glitter 0.87, the first looks to open with the lens pass (gpu/glint.ts), and
+    the display under that pass was only ever built whole, so they drew whole. It is now chosen
+    as the focus pass's is (`sceneDisplayFor` in gpu/plate.ts: lean where the canvas's lean mask
+    covers the draw), built lean behind the show for a look that opens with the lens up
+    (`Opening.lens`), and named in `lastDisplay` (the lens draw used to leave the name of the
+    draw before it). The lens pass itself stays behind the show. 2 of 3 -> 3 of 3 on those looks.
+  - 19ak-26c, open: a harness that imports app source by path in node (`moire.mjs` imports
+    lib/stageClocks.ts) dies at load when one module on that path imports another without
+    `.ts`, and only on main's deploy when the harness is a lab or Mac one. A logic-shard sweep
+    that loads every `src/` module a harness imports by path, so a PR's CI names the import.
   - Still open and owned elsewhere: `looksgrid --owed=preview` (19ak-24b's four stills flat at
     32 px), `openingtime` 82 pipelines against 52 (19ak-24a), the Mac's `benday`, `wall`,
     `canvasloop`, `lavaround` (19ak-25b), `songrender` same seed 232 of 240 frames differ,

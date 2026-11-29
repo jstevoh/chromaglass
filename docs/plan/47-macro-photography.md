@@ -201,23 +201,6 @@ stays open:
   `dropCam` takes over. The owner's third film is the rig itself: a small lit dish under a
   macro lens, which is the closeup. *Measure:* the same lines as `npm run darkfield` at
   Macro Zoom 3.
-- ~~**47b-6. A Foam Light look.**~~ *Shipped 2026-11-28* (`npm run foamlight`): Foam Light,
-  Foam Cells' pressed crowd laid by the same lay but clear (Pure White lays no dye at all),
-  under Dark Field 1, Meniscus 1 and Ring Colour 0.7, the gels the way round the owner's film
-  has them (inner azure 205 on the flanks, outer rose 330 where the walls are steep), its own
-  palette and the foam looks' quiet music (47z-9). `src/presetsFoam.ts`.
-- ~~**47b-7. Thick, glassy Plateau borders.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
-  the Meniscus dial (`meniscus`, desk Chemistry and phone beside Film Hold, MIDI). A drop the
-  glass does not wet has a half-round edge of radius half the gap, so the share of the column
-  it fills at a distance s inside its outline is sqrt(1 − (1 − s/R)²); a pass before packView
-  writes that share from the phase field's outline (`gpu/wgsl/fluid/meniscus.ts`, the distance
-  the least |k| + d_k over the wall's oil-side taps, d_k read from the tanh), so the path, and
-  the dark field it lights, curves across the whole wall and two cells pressed together are
-  two lenses back to back with the film's clear core. Lab, Foam Light at 384²: the plate lit
-  under Dark Field 27.8% at Meniscus 0, 33.5% at 1 (the borders lit across their width);
-  Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
-  the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
-  a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
 - **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
   gap sets, so a four-cell film reads as about 6.5 cells of water in the column, and the
   volume the solver holds is not moved. Needs the film carried as its own thin field (28k-2
@@ -631,21 +614,6 @@ The physics, in the order to build (each its own thread and PR):
     cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
     `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
     Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
-  - ~~**47z-1a. Lava Lamp and the other lays.**~~ (**done** 2026-11-28) `lava-lamp` (`layLavaLamp`)
-    and `foam-cells` (`layFoamCells` oil bodies `k > 0`) now lay each oil body's dye via
-    `addOilDensity`, leaving `foam-cells` water borders (`k === 0`) on `addDensity`; `npm run
-    lavawax` `3/3`, `npm run foam` water dye per cell `0.563` borders / `0.001` middles, `npm run oillaid -- --node` `11/11`.
-  - ~~**47z-1b. The averaging's path and the cells between.**~~ (**done** 2026-11-28) Merged
-    `airDiscs` + `airRims` into interleaved `airGeo` at `@binding(20)` (`src/gpu/air.ts`,
-    `src/gpu/wgsl/bubbleShape.ts`; `npm run bubbleround` `4/4`), freeing slot 21 for
-    `oilDyeBuf`; `packOil` (`src/gpu/wgsl/pack.ts`) packs each cell's `oilDye` and `oilFrac`,
-    and `decodeFluidBodies` (`OIL_DECODE_WGSL` in `src/gpu/wgsl/plateInterface.ts`) splits
-    whole dye per pixel at each pixel's own `gapScale` and mixes `dyeThrough` via `mixLight`:
-    `npm run dropcolour` off-line error halved (`0.102 → 0.055`, `4/4`).
-  - ~~**47z-1c. A rebuilt solver forgets whose colour is whose.**~~ (**done** 2026-11-28)
-    `handOver`/`takeOver` carry `oilDye` across grid moves via `carryArea` (`src/gpu/fluid/inputs.ts`;
-    `384² → 256² → 384²` `oilSum` `17798 → 17798`), and `keepSeed`/`restoreSeed` preserve
-    `seedOil` across `dropGpu(true)` (`36864 → 36864`).
   - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
     drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
     at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
@@ -670,7 +638,18 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
-  - **47z-2b. Sheared small drops hold at about twice the law's ε** (R 12: 2.1, R 16: 1.7 at
+  - ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+    2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+    47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+    on the thin gap), so oil and water were set to one speed and the oil went at the one
+    step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+    and each step the top-up took back the capillary flow that ran against the push. Laid
+    as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+    app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+    drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+    too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+    decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+    asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
     γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
     over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
     the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
@@ -679,6 +658,18 @@ The physics, in the order to build (each its own thread and PR):
     ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
     edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
     off the flow beside the drops rather than at them.
+  - **47z-2d. The pull's static stiffness under a shear** (found doing 47z-2b). With the push a
+    body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+    apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+    0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+    one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+    its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+    same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+    0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+    implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+    exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+    38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+    across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -723,20 +714,6 @@ page, add one build and a note:
   the small cells losing to the big (von Neumann's law in 2D: a cell's area changes at a rate
   set by its number of sides less six). That is 47z-3's drainage time per film, then a check
   that cells under six sides shrink and over six grow.
-- ~~**47z-9. The foam holds through the music.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
-  Foam Cells on the Mac with a band merged from about 13 s and had no polygons by 20 s
-  (2026-11-13), the lab without sound kept every cell. The house cords a look gets from its
-  wiring (lib/musicCords.ts) pour a bloom of eight drops a kick, a pulse on the bass, a stream
-  on the mids and a swell on the energy (the last two whatever the routes say) and press the
-  glass on the bass; each drives cells into each other until the films give. Foam Cells and
-  Foam Light now hold every one of them silent (Sound Drive 0, Kick Bloom 0, no routes) and keep
-  two cords of their own (the shelf's floor, `npm run soundpatch`): the kick on Plate Pressure
-  by 0.2 (the gain on a hand's or a sheet's press, so it pushes nothing where none presses),
-  and the mids tightening the films (Oil Tension +0.1), which rounds each cell where it stands;
-  the snare's stir they had before set the cells swimming into each other. The lab drives both
-  at full depth (a kick twice a second, the mids half of every second) for six seconds at 256²,
-  counts the cells kept and asks that the cords moved the oil; it lays no press, so only the
-  mids' cord is measured there. The Mac film with a band is the judge.
 - **47z-8. Smaller cells.** A cell must be about fifty grid cells across for its films (four
   cells each, the field's edge) to leave under a sixth of the dish water; under that the cells
   round up into a wet crowd (lab: twenty across, fill 0.69, 68 cells to 33 in twelve seconds).
@@ -809,7 +786,6 @@ them. 47q-8 and 47q-9 are the plate's and stay here.
   an uncompressed still from the plate before trusting the app side of the fringe.
 - **47q-9** a lens-character fringe on the plate (lateral chromatic aberration), which the
   owner's films show at about 1.1 px outward.
-
 ## Order
 
 47a-1 first (the cheapest fix for the photograph's serrated, soft closeup), then 47b (one
