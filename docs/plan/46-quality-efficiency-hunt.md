@@ -133,13 +133,23 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   plate stops drawing every refresh, and on any run of misses whatever the GPU. Replayed
   (`npm run rungs`): feather climbs to 120 at 31.5 s after its rungs and stays even; light,
   Classic and Poster never do; no plate at 60, 90, 144 or 165 Hz ever does; feather loaded to
-  three times its work at 60 s is back at sixty at 60.3 s and stays. The physics at the half
-  step (`npm run halfstep`, 6/6, main 2/6): the read of every per-step constant found the old
+  three times its work at 60 s is back at sixty at 60.1 s and stays, and missing one frame in
+  eight at 4.9 ms at 60.23 s with 4 steps skipped (a miss at 120 drops at once, without
+  `DOWN_AFTER_S`); a plate light enough for any screen (wisp) is at 120 only at 120 and 240 Hz
+  (the screen judged within a fixed 0.15 ms of a whole ratio, Chrome's 0.1 ms stamps), and one
+  over 4.5 ms that draws every refresh (mid) never is. The physics at the half
+  step (`npm run halfstep`, 9/9, main 2/6 on the first six): the read of every per-step constant found the old
   plate's damping, the current's damping, confinement, Vibration and Rain Drip, the dt ceiling
   (a fast look ran faster at 120) and the regulator's evaporation, all in the step's params,
   now held per second above sixty (`perSecond`, `fineShare` in `src/sim/stepping.ts`) and byte
-  for byte at 60 and 30; and outside it the room and film stir (`roomStir.ts`), a stream off a
-  thin gap (`layStream`) and the press's bright rim (counted in sixtieths). Not yet seen on a
+  for byte at 60 and 30; and outside it the room and film stir (`roomStir.ts`, gain and per-cell cap), a stream off a
+  thin gap (`layStream`, colour and heat) and the press's bright rim (counted in sixtieths).
+  **Risk for the native app:** WebKit bug 294338 (open, 2026-11-24) reports WKWebView's
+  `requestAnimationFrame` held at 60 on ProMotion screens; Electron's Chromium is not affected.
+  If it holds, the native Mac app never sees a 120 Hz cadence and 46e-4 stays at sixty there
+  (safely: `fastScreen` needs the plate drawing every 120 Hz refresh). One report says
+  `transferControlToOffscreen` in a worker reaches the full rate (52-12's path). First job on
+  the M5 Max: the rAF rate in the native app's page (research note A6, 13-native). Not yet seen on a
   real 120 Hz screen (46e-2, the owner's ProMotion laptop in December). Found first (52-12,
   2026-11-28): sixty steps on a 120 Hz screen is sixty images. The
   plate draws every refresh and shows each step twice, so a 120 Hz screen buys smoother
