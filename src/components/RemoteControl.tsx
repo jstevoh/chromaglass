@@ -903,6 +903,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Glow Recharge" field="glowRecharge" step={0.5} value={value('glowRecharge') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
+          {/* The chemical garden (PLAN 48t): the silicate the dish's water holds, for a Metal Salt to grow walls in, as on the desk. */}
+          <Slider label="Water Glass" field="waterGlass" step={0.05} value={value('waterGlass') as number | undefined} {...sliderProps} connected={connected} />
           {/* Glitter and its lens, and the side lamp (PLAN 47e, 47d, 47b-side), each one's dials while it is up, as on the desk. */}
           <Slider label="Glitter" field="glitter" step={0.05} value={value('glitter') as number | undefined} {...sliderProps} connected={connected} />
           {(settings?.glitter ?? 0) > 0.001 && (

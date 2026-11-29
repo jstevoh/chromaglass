@@ -18,6 +18,7 @@ import { FIELD_KERNELS } from './fluid/fields';
 import { SEAL_KERNELS } from './fluid/seal';
 import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
+import { GARDEN_KERNELS } from './fluid/garden';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { HEAD, NOISE_WGSL, PACKED, THIN_FACE, W } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
@@ -52,6 +53,8 @@ export const KERNELS: Record<string, string> = {
   ...STIR_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.
   ...OUZO_KERNELS,
+  // A metal salt in water glass grows a solid the flow goes round (PLAN 48t): see wgsl/fluid/garden.ts.
+  ...GARDEN_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,
   // The plate as a Hele-Shaw cell (PLAN §18a): see wgsl/thinGap.ts.

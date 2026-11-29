@@ -153,6 +153,7 @@ const SECTION_OF: Record<string, string> = {
   turingPrint: 'reactions',
   turingInk: 'reactions',
   turingDrift: 'reactions',
+  waterGlass: 'reactions',
   gelWheel: 'lamp',
   moireAmount: 'moire',
   moireAngle: 'moire',

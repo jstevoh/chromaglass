@@ -159,6 +159,7 @@
     "rimdye": "node scripts/rimdye.mjs",
     "rimstir": "node scripts/rimstir.mjs",
     "ouzo": "node scripts/ouzo.mjs",
+    "garden": "node scripts/garden.mjs",
     "edgepour": "node scripts/edgepour.mjs",
     "dye": "npm run build && node scripts/dye.mjs",
     "sw": "npm run build && node scripts/sw.mjs",

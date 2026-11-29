@@ -132,6 +132,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['glow', 0.05],
   ['glowShear', 1],
   ['glowRecharge', 0.5],
+  ['waterGlass', 0.05],
   ['glitter', 0.05],
   ['lensStop', 0.5],
   ['sideLight', 0.05],

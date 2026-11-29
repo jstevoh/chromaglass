@@ -16,6 +16,7 @@ import { pouredOf } from '../../lib/bubbleLiquid';
 import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
+import { METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
 import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, R32, RG32, RGBA32, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
@@ -341,6 +342,7 @@ export class FluidInputs extends FluidPasses {
         v.swap();
         if (this.cloudFresh) this.writeCloudView(pass);
       }
+      if (this.gardenLive && this.gardenFresh) this.writeGardenView(pass);
     }
     pass.end();
     this.submit(enc);
@@ -794,7 +796,7 @@ export class FluidInputs extends FluidPasses {
    * for a check that needs a pool in place (`npm run thick`). Only on a thin
    * gap; in plate units.
    */
-  pour(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; weight?: number; ethanol?: number; anise?: number } | null, volume = true, what?: { tension?: number; density?: number; weight?: number }, plateSigma = LIQUID_SIGMA): void {
+  pour(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; weight?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume = true, what?: { tension?: number; density?: number; weight?: number }, plateSigma = LIQUID_SIGMA): void {
     if (!(radius > 0) || !(take > 0)) return;
     const enc = this.device.createCommandEncoder({ label: 'pour' });
     const pass = enc.beginComputePass({ label: 'pour' });
@@ -833,12 +835,57 @@ export class FluidInputs extends FluidPasses {
         this.solventLive = true;
       }
       if (this.solventLive && this.cloudFresh) this.writeCloudView(pass);
+      /*
+        A bottle with a metal salt or silicate in it (PLAN 48t, lib/garden.ts)
+        lays both in the garden's field the same way, by the same kernel, so
+        the salt and its liquid land as one. The field starts at the first
+        such pour; a dish whose own water holds silicate (Water Glass) is
+        filled with it then, at that share of the bottle's strength, so the
+        salt's first drop already meets it. A liquid with neither, laid in a
+        column's place, takes the same share of both out with it, as it does
+        the ouzo's. Laid in the column's place even when the pour has volume
+        (layGarden says why), never added on top of what is there.
+      */
+      const metal = sp.metal ?? 0, silicate = sp.silicate ?? 0;
+      if (metal > 0 || silicate > 0 || (this.gardenLive && !push)) this.layGarden(pass, x, y, radius, take, metal * METAL_MOLAR, silicate * SILICATE_MOLAR);
+      // Any other pour changed the species under the garden: the plate is handed the view, so it is made again now (a paused plate draws the pour), as the ouzo's is.
+      else if (this.gardenLive && this.gardenFresh) this.writeGardenView(pass);
     }
     if (push) {
       this.hsRun(pass, 'pourVolume', 'pourVolume', this.arg('pour volume', [x, y, radius, take]), [this.hsPour!]);
     }
     pass.end();
     this.submit(enc);
+  }
+
+  /** The garden's share of a pour (PLAN 48t; `pour` says when): its field made, and filled with the dish's own silicate, on the first. */
+  private layGarden(pass: GPUComputePassEncoder, x: number, y: number, radius: number, take: number, metal: number, silicate: number): void {
+    const g = (this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden'));
+    if (!this.gardenLive) for (const t of [g.a, g.b]) this.fill(pass, t, [0, 0, this.gardenWater * SILICATE_MOLAR, 0], this.N);
+    /*
+      In the column's place, not on top of it, whether or not the pour has
+      volume. A column here is one well-mixed cell: a pour with volume adds
+      its liquid to what the column holds and lets the solve push the excess
+      out, and laid that way the salt and the silicate sat in the same cells
+      for a step and precipitated through the whole drop at once (the first
+      lab run: solid discs, no walls), which no real drop does. A drop parts
+      the liquid it lands in, and the two meet only along its edge. So the
+      salt takes the column its dome covers (`gardenSplat`, as speciesSplat
+      lays a liquid without its volume, its precipitate kept), all of it at the middle: the same volume as the pour's dome of
+      `take` a column at radius r, laid as a dome of a whole column at
+      r·√take, since a share of a column laid in place leaves the rest
+      silicate under the drop, and the second run (a share in place) grew
+      solid discs again. The silicate it parted is taken as pushed out
+      ahead of it, which the pour's volume then does to what is left: the
+      one place the garden's silicate is not conserved (`npm run garden`
+      holds the metal's and the solid's sums, and the silicate's between
+      pours).
+    */
+    const whole = Math.min(1, take);
+    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, radius * Math.sqrt(whole), 1, metal, silicate, 0, 0]));
+    g.swap();
+    this.gardenLive = true;
+    this.writeGardenView(pass);
   }
 
   /**
@@ -1121,6 +1168,7 @@ export class FluidInputs extends FluidPasses {
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.speciesLive = false;
     this.solventLive = this.cloudFresh = false;
+    this.gardenLive = this.gardenFresh = false;
     this.speciesClears++;
     this.speciesPoured = null;
     this.speciesSnap = null;
@@ -1212,6 +1260,7 @@ export class FluidInputs extends FluidPasses {
       liquids1: copy(this.liquids1, this.liquidsLive),
       speciesPoured: this.speciesPoured ? { ...this.speciesPoured } : null,
       solvent: copy(this.solvent, this.speciesLive && this.solventLive),
+      garden: copy(this.garden, this.gardenLive),
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
@@ -1330,6 +1379,23 @@ export class FluidInputs extends FluidPasses {
       this.solventLive = true;
       this.writeCloudView(pass);
     }
+    /*
+      And the chemical garden (PLAN 48t): its metal, silicate and the walls
+      they made. The governor moves the grid a few seconds into a show and
+      at every dip of the frame rate, and a garden that did not come across
+      lost its walls' drag while their colour stayed, then filled the dish
+      with fresh silicate at the next drop. Its channels are amounts per
+      unit of plate, as the solvent's are, so the same area average keeps
+      each sum; a wall a coarser grid cannot hold a cell wide is spread
+      over the cell, its precipitate kept.
+    */
+    if (carry.garden) {
+      const g = (this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden'));
+      this.run(pass, 'carryArea', g.write, [carry.garden], this.arg('carry garden', [carry.n, this.N, 0, 0]));
+      g.swap();
+      this.gardenLive = true;
+      this.writeGardenView(pass);
+    }
     if (carry.liquids0 && carry.liquids1) {
       this.run(pass, 'carryArea', this.liquids0.write, [carry.liquids0], this.arg('carry liquids 0', [carry.n, this.N, 0, 0]));
       this.liquids0.swap();
@@ -1384,6 +1450,8 @@ export class FluidInputs extends FluidPasses {
       ensureSpecies: () => (this.species ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'species')),
       solvent: this.solvent,
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
+      garden: this.garden,
+      ensureGarden: () => (this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden')),
       chem: this.chem,
       ensureChem: () => this.ensureChem(),
       rxn: this.rxn,
@@ -1410,6 +1478,7 @@ export class FluidInputs extends FluidPasses {
         liquidsLive: this.liquidsLive,
         speciesLive: this.speciesLive,
         solventLive: this.solventLive,
+        gardenLive: this.gardenLive,
         speciesClears: this.speciesClears,
         speciesPoured: this.speciesPoured,
         speciesSnap: this.speciesSnap,
@@ -1504,12 +1573,16 @@ export class FluidInputs extends FluidPasses {
     */
     this.solventLive = s.speciesLive && s.solventLive;
     this.cloudFresh = false;
-    if (this.solventLive) {
+    // And the chemical garden (PLAN 48t), its view made again from the species and the walls undone to.
+    this.gardenLive = s.gardenLive;
+    this.gardenFresh = false;
+    if (this.solventLive || this.gardenLive) {
       this.simF[0] = this.N; this.simF[1] = this.L;
       this.device.queue.writeBuffer(this.sim, 0, this.simData);
       const enc = this.device.createCommandEncoder({ label: 'undo cloud view' });
       const pass = enc.beginComputePass({ label: 'undo cloud view' });
-      this.writeCloudView(pass);
+      if (this.solventLive) this.writeCloudView(pass);
+      if (this.gardenLive) this.writeGardenView(pass);
       pass.end();
       this.submit(enc);
     }

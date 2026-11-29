@@ -678,6 +678,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
   { key: 'glowShear',       label: 'Glow Shear',       min: 5, max: 200 },
   { key: 'glowRecharge',    label: 'Glow Recharge',    min: 0.5, max: 60 },
+  // The chemical garden (PLAN 48t): how much silicate the dish's water holds.
+  { key: 'waterGlass',      label: 'Water Glass',      min: 0, max: 1 },
   // Glitter in the liquid and the lens photographing it (PLAN 47e, 47d): a
   // fader for how much, and the f-number on a curve, so the knob's travel
   // spends as long on the wide-open discs as on the stopped-down stars.

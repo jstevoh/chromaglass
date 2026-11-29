@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — chemical gardens in the gap (PLAN 48t)
+
+- **Water Glass** and **Metal Salt**, two new bottles: a metal salt meeting water glass
+  (sodium silicate) precipitates a gel wall at once where the two touch, which seals the gap
+  (a thousand times the drag), bends the lamp's light at its edge and reads as a translucent
+  haze over the salt's colour. A pour held in one place pushes its own wall out where it is
+  thinnest, so the ring fingers into a flower.
+- **Water Glass** setting (Settings → Chemistry → Reactions, the phone's settings sheet,
+  MIDI-learnable, pinnable on the desk): fills the dish's own water with the silicate so
+  every salt that lands grows walls. 0 by default, so every look but the new one is unchanged.
+- **Chemical Garden**, a look of four salts (cobalt, copper, iron, nickel) dropped into water
+  glass. `npm run garden` checks the reaction keeps its metal and silicate, the walls hold the
+  flow, and a held pour grows a fingered ring.
+
 ### Added — Press the Whole Glass, and Lava Pop's hand (PLAN 38w-28)
 
 - **Press the Whole Glass** (`kickGlass`, Settings → Look → Show under Beat Squeeze, on the

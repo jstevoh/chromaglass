@@ -266,7 +266,7 @@ sub-cell droplets. Ranked by what a person watching the wall would see against w
 | Rank | Item | On the wall | GPU cost | Build |
 |---|---|---|---|---|
 | 1 | 48s ouzo clouding (shipped #1007: the Ouzo bottle and the look Louche; check 48s-1, the retune 48s-6, the middle 48s-7 and its swells back 48s-8 shipped) | a clear pour blooms into opal clouds where it mixes | low: one carry and two per-cell passes, only with Ouzo on the plate | built and checked (`npm run ouzo`) |
-| 2 | 48t chemical gardens | a pour grows its own coloured walls, spirals and coral | medium: one reaction pass, a solid mask | Claude |
+| 2 | 48t chemical gardens (built: Water Glass and Metal Salt, the Water Glass setting, the look Chemical Garden) | a pour grows its own coloured walls, spirals and coral | medium: one carry and one reaction pass, only with a garden on the plate | built and checked (`npm run garden`); 48t-2..48t-4 owed |
 | 3 | 48u shear-thinning gum | fingers turn from tulips into sharp cracks and lightning | low–medium: a viscosity per cell | Claude |
 | 4 | 48v electric field on the oil | a voltage pulls drops into needles that spray fine jets | medium: one potential solve, reuses the magnet's stress | Claude |
 | 5 | 48w Marangoni bursting | an alcohol drop explodes into a firework of droplets | medium, short bursts | Claude |
@@ -335,6 +335,37 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   works around. Slow and continuous, so no jitter. *Check:* the same pour at two injection
   rates gives the paper's two regimes (spirals at low, filaments at high), no liquid crosses a
   grown wall, and the reactants are conserved.
+  **Built (2026-11-29).** Two bottles, Water Glass (sodium silicate) and Metal Salt, and a
+  Water Glass setting (Reactions) that fills the dish's own water with the silicate; the
+  look Chemical Garden (water glass's 15 cSt, drops of four salts, one in six Water Glass).
+  The solver carries metal, silicate and precipitate in one field (`garden`), reacts them
+  one for one once a step (`gardenReact`), and hands the thin solve and the plate the
+  sealed column's drag (×1000), index (+0.04) and scattering (1/mm) on the species'
+  channels (`gardenView`), so no read was added to either. What the lab measured on the
+  way: a precipitate kept still grew a round filled disc under a held pour, so the
+  precipitate is carried as the gel it is, and the same pour then grows an eight-petalled
+  flower whose walls finger inward (inner edge ±26% round the pour against a round ring's
+  3%); a pour laid on top of the dish's silicate grew discs, so a drop lays its salt in
+  place of what the column held. *Check:* `npm run garden` (metal + precipitate and
+  silicate + precipitate kept to 2e-8 through two seconds of reaction, none where the two
+  did not meet, the plate's view cell for cell, sealed walls moving at 0.16 of the salt's
+  speed, the fingered ring, the garden across a regrid; controls: 2% extra precipitate,
+  twice the silicate, no drag, no hand-over, and a round ring, an offset ring and a disc).
+  The garden comes across the governor's moves and Undo as the ouzo's solvent does. The paper's two
+  regimes by injection rate wait on 48t-2.
+- **48t-2. The membrane breaks and heals: spirals and flowers** (M). A real membrane
+  ruptures where the pressure behind it passes its strength, and fresh precipitate heals
+  the break at once; that stick-slip is what curls Haudin's fronts into spirals. Here a
+  wall only thickens and is pushed. A strength per column (the pressure jump across a
+  sealed cell against a threshold) that drops the seal for a step would give it. *Check:*
+  the paper's two regimes by injection rate.
+- **48t-3. The precipitate's own colour** (S). Cobalt chloride is pink and its silicate
+  blue; copper's is a paler teal. The precipitate could carry a tint of its own on the
+  plate instead of only the dye the salt was poured with.
+- **48t-4. Water Glass live on a growing garden** (S). The setting fills the dish's water
+  when the garden starts (the first salt on a fresh or cleared plate); moved afterwards it
+  does nothing until a Clear. A live dial would top the silicate up toward its share
+  where no wall stands.
 - **48u. A shear-thinning gum: fingers that crack** (M; sharpens **37x-10h**, which names the
   gum, and **48d**, the glass lifted). A polymer or clay in the liquid thins where it is
   sheared, so the viscous fingers of a pour or a lift narrow from round tulips into sharp,
