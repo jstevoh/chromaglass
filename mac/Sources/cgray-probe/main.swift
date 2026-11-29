@@ -54,12 +54,13 @@ func scene(_ path: String) -> RayScene {
 func size() -> (Int, Int) { let p = (opt("--size") ?? "1280x800").split(separator: "x").compactMap { Int($0) }; return (p[0], p[1]) }
 func median(_ a: [Double]) -> Double { let s = a.sorted(); return s.isEmpty ? 0 : s[s.count / 2] }
 
-// The probe's own finish, for a picture a person looks at: exposure and a shoulder that
-// never clips, then the sRGB curve. The show's finish is 52-2's pass; this is not it.
+// The probe's own finish, for a picture a person looks at: exposure, straight up to 0.8 so a
+// dye keeps its colour, a shoulder above it that never clips, then the sRGB curve. The show's finish is 52-2's pass; this is not it.
 func png(_ px: [Float], _ w: Int, _ h: Int, _ path: String, exposure: Float) {
     var b = [UInt8](repeating: 255, count: w * h * 4)
     for i in 0..<(w * h) { for c in 0..<3 {
-        let x = 1 - exp(-max(px[i * 4 + c], 0) * exposure)
+        var x = max(px[i * 4 + c], 0) * exposure
+        if x > 0.8 { x = 0.8 + 0.2 * (1 - exp(-(x - 0.8) / 0.2)) }
         let e = x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
         b[i * 4 + c] = UInt8(max(0, min(255, e * 255 + 0.5)))
     } }

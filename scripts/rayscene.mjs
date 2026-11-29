@@ -60,11 +60,27 @@ try {
     lab.solver().setBubbles(new Float32Array(list), raft.length, 0.25, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
     const dye = await lab.field('dye');
-    const px = new Uint8ClampedArray(await lab.render(SIZE, {}, { zoom: DISH / VIEW, macroAmount: 1, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
+    // The plate's close-up has its own framing (the macro camera's), so asking it for a zoom of dish over
+    // view does not show the view's square. It is found, not assumed: each bubble draws a dark pupil at its
+    // centre, so for each framing and each way up, the picture is read where the biggest bubbles would be
+    // and the darkest reading wins. The picture is then taken again at the zoom that frames the square.
+    const shot = async (zoom) => new Uint8ClampedArray(await lab.render(SIZE, {}, { zoom, macroAmount: 1, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
+    const big = raft.slice(0, 14), zoom0 = DISH / VIEW, probe = await shot(zoom0);
+    let best = { score: 1e9, s: 1, flip: 1 };
+    for (let s = 0.4; s <= 2.5; s *= 1.03) for (const flip of [1, -1]) {
+      let sum = 0, n = 0;
+      for (const b of big) {
+        const x = Math.round(SIZE / 2 + s * b.x / VIEW * SIZE), y = Math.round(SIZE / 2 - flip * s * b.y / VIEW * SIZE);
+        if (x < 4 || y < 4 || x >= SIZE - 4 || y >= SIZE - 4) continue;
+        const k = (y * SIZE + x) * 4; sum += probe[k] + probe[k + 1] + probe[k + 2]; n++;
+      }
+      if (n >= 5 && sum / n < best.score) best = { score: sum / n, s, flip, n };
+    }
+    const px = await shot(zoom0 / best.s);
     const c = new OffscreenCanvas(SIZE, SIZE); c.getContext('2d').putImageData(new ImageData(px, SIZE, SIZE), 0, 0);
     const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
     let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-    return { dye, side: Math.round(Math.sqrt(dye.length / 4)), png: btoa(s) };
+    return { dye, side: Math.round(Math.sqrt(dye.length / 4)), png: btoa(s), framing: best };
   }, { N, raft, DISH, VIEW, SIZE });
 
   const sigma = new Float32Array(got.dye.length);
@@ -81,8 +97,8 @@ try {
     layers: [{ flat: DEPTH, above: 0, below: 1 }], dye: { file: 'dye.f32', side: got.side }, spheres,
     // The lamp under the dish, a disc wide enough to fill the lens (bright field), and a ring over it for the domes to mirror.
     lights: [[0, 0, -0.12, 0, 0, 0, 1, 0, 1, 1, 1, 0.03], [0, 0, 0.12, 1, 0, 0, 1, 0.035, 5, 5, 5, 0.05]],
-    eye: [0, 0, 0.25], target: [0, 0, DEPTH], up: [0, 1, 0], fovY: 2 * Math.atan(VIEW / 2 / 0.25), aperture: 0.006, focus: 0.25 - DEPTH - 0.0005, lightBlur: 0.004,
+    eye: [0, 0, 0.25], target: [0, 0, DEPTH], up: [0, got.framing.flip, 0], fovY: 2 * Math.atan(VIEW / 2 / 0.25), aperture: 0.006, focus: 0.25 - DEPTH - 0.0005, lightBlur: 0.004,
   };
   writeFileSync(`${out}/scene.json`, JSON.stringify(scene));
-  console.log(`wrote ${out}/scene.json (${spheres.length} bubbles, dye ${got.side}²), dye.f32, before.png`);
+  console.log(`wrote ${out}/scene.json (${spheres.length} bubbles, dye ${got.side}²), dye.f32, before.png; the plate's close-up framed the square ${got.framing.s.toFixed(2)} times too tight (pupils read ${got.framing.score.toFixed(0)} of 765 at ${got.framing.n} centres, ${got.framing.flip > 0 ? 'y up' : 'y down'}), retaken to match`);
 } finally { await close(); }
