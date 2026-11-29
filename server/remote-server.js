@@ -36,6 +36,7 @@ import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_P
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
 import { LOOPBACK, isLaptop } from './laptop.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
+import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
 import { serveMusicFile } from './assistantMusic.js';
 import { updatesCall } from './assistantUpdates.js';
 import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistantOutputs.js';
@@ -196,6 +197,9 @@ const signInHandoff = createSignInHandoff();
   than a free launch that drives the rig before its tier is known.
 */
 let showTier = null;
+// The assistant's mode put right as soon as a new tier is read (PLAN 44l-1),
+// not at the switch's next second: set below, beside the switch's watch.
+let onTierRead = () => {};
 const refreshTier = async () => {
   try {
     const s = await licenseManager.currentStatus();
@@ -205,6 +209,7 @@ const refreshTier = async () => {
   // closes OSC and Art-Net: the session is left, not kept on (13.5-link-gate).
   if (link && !proLinks()) setLink(false);
   dawBridge?.onTierChange();
+  onTierRead();
   return showTier;
 };
 const proLinks = () => showTier === 'pro';
@@ -547,7 +552,18 @@ pairingWatch.unref?.();
 // assistant the moment the switch goes off.
 const ASSISTANT_FILE = process.env.CHROMAGLASS_ASSISTANT_FILE ?? join(HERE, '.assistant');
 const ASSISTANT_ONLY = new Set(['assistant-ear', 'cue-look', 'assistant-outputs', 'assistant-live', 'assistant-sound', 'assistant-updates', 'assistant-undo', 'assistant-record', 'assistant-still', 'assistant-media', 'song-action', 'assistant-tempo', 'assistant-link', 'assistant-seq', 'assistant-set', 'assistant-songs', 'assistant-music', 'assistant-projector', 'assistant-desk', 'assistant-edit']);
-let assistantNow = readAssistantMode(process.env, ASSISTANT_FILE);
+// The switch's own word, and the mode the show acts on: off below a Home or
+// Pro key (PLAN 44l-1, assistantLicence.js), so a key taken out closes the
+// assistant down the same road as the switch turned off, below.
+const assistantSwitch = () => readAssistantMode(process.env, ASSISTANT_FILE);
+let assistantNow = effectiveAssistantMode(assistantSwitch(), showTier);
+/** For the Mac app's Show menu: the switch's word, the mode the show acts on, and whether the key allows one. */
+export const assistantSwitchState = () => ({ mode: assistantSwitch(), live: assistantNow, licensed: assistantLicensed(showTier) });
+/** The Show menu's choice, written as the switch; refused below Home (assistantLicence.js). Read within a second. */
+export const setAssistantSwitch = (mode) => (process.env.CHROMAGLASS_ASSISTANT !== undefined
+  // The environment's word wins over the file (assistant.js), so a menu choice written there would never be read.
+  ? { ok: false, why: 'CHROMAGLASS_ASSISTANT is set, and wins over the menu' }
+  : writeAssistantSwitch(ASSISTANT_FILE, mode, showTier));
 /** The Mac app's updater, when main.js hands it over (PLAN 44k-18); null in a show run from a terminal. */
 let appUpdates = null;
 export function setAppUpdates(hook) { appUpdates = hook && typeof hook.state === 'function' ? hook : null; }
@@ -567,7 +583,8 @@ const serverOutputs = {
   state: () => ({ oscIn: { mode: oscInMode(oscStatus), port: OSC_ON_PORT, socket: oscStatus, kept: false }, syphon: null }),
   setOscIn: (mode) => setOsc(mode === 'off' ? 0 : OSC_ON_PORT, OSC_IN_BINDS[mode]),
 };
-const assistantMode = () => assistantNow;
+// The tier asked on every call too, so nothing a linked assistant sends passes in the moment between a key removed and the watch below.
+const assistantMode = () => effectiveAssistantMode(assistantNow, showTier);
 /*
   OSC in opened to the whole network by the assistant closes again when the
   switch goes off (the owner's choice, 2026-11-13). The security review found
@@ -587,12 +604,15 @@ let assistantWantsPicture = -Infinity;
 const answerTo = new Map();
 let answerSeq = 0;
 let assistantWantsStill = -Infinity;
-const assistantWatch = setInterval(() => {
-  const mode = readAssistantMode(process.env, ASSISTANT_FILE);
+const applyAssistantMode = () => {
+  const word = assistantSwitch();
+  const mode = effectiveAssistantMode(word, showTier);
   if (mode === assistantNow) return;
   assistantNow = mode;
-  console.log(`  assistant switch: ${mode}`);
-  broadcastTo('assistant', JSON.stringify({ type: 'assistant-mode', mode }));
+  // Off by the tier with the switch still on: said, so the assistant can tell its user why.
+  const licence = mode === 'off' && word !== 'off';
+  console.log(`  assistant switch: ${mode}${licence ? ' (needs a Home or Pro key)' : ''}`);
+  broadcastTo('assistant', JSON.stringify({ type: 'assistant-mode', mode, ...(licence ? { reason: 'assistant-needs-licence' } : {}) }));
   // Whatever the assistant set gliding stops where it is: a glide begun in
   // Full must not carry a room setting on into Suggest, or past Off.
   guard.stop();
@@ -608,7 +628,9 @@ const assistantWatch = setInterval(() => {
       void Promise.resolve(outs.setOscIn(back)).catch(() => {});
     }
   }
-}, 1000);
+};
+onTierRead = applyAssistantMode;
+const assistantWatch = setInterval(applyAssistantMode, 1000);
 assistantWatch.unref?.();
 
 wss.on('connection', (socket, req) => {
@@ -639,10 +661,14 @@ wss.on('connection', (socket, req) => {
       const role = message.role === 'display' ? 'display' : message.role === 'mirror' ? 'mirror' : message.role === 'assistant' ? 'assistant' : message.role === 'tv' ? 'tv' : 'controller';
       // Only from this Mac, and only while the owner's switch is on. Not a
       // guess at the key, so it never counts towards a lockout.
-      const notHere = role === 'assistant' && !laptop ? 'not-laptop' : role === 'assistant' && assistantMode() === 'off' ? 'off' : null;
+      // And only with a Home or Pro key (PLAN 44l-1, assistantLicence.js).
+      // assistantNow, not the switch's word, decides "off": a switch turned
+      // on less than a second ago is not yet the show's mode.
+      const notHere = role !== 'assistant' ? null
+        : assistantRefusal({ laptop, tier: showTier, switchMode: assistantNow === 'off' ? 'off' : assistantSwitch() });
       if (notHere) {
         console.log(`  assistant refused: ${notHere}`);
-        socket.send(JSON.stringify({ type: 'denied', reason: notHere === 'off' ? 'assistant-off' : 'not-laptop' }));
+        socket.send(JSON.stringify({ type: 'denied', reason: notHere }));
         socket.close();
         return;
       }

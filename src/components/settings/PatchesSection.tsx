@@ -316,8 +316,8 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                     both whole-plate sound/band cords and area cords. Not on the
                     note (PLAN 25i): a name has no level to gate or gain.
                   */}
-                  {(m.source === 'sound' || m.source === 'bands' || isAreaTarget(m.setting)) && !isClassFeature(m.feature) && (() => {
-                    const isSoundOrBands = m.source === 'sound' || m.source === 'bands';
+                  {(m.source === 'sound' || m.source === 'bands' || m.source === 'hits' || isAreaTarget(m.setting)) && !isClassFeature(m.feature) && (() => {
+                    const isSoundOrBands = m.source === 'sound' || m.source === 'bands' || m.source === 'hits';
                     const isGated = isAreaTarget(m.setting)
                       ? (m.mode === 'gate' || (m.mode !== 'follow' && (m.threshold !== undefined || m.attack !== undefined || m.release !== undefined)))
                       : m.mode === 'gate';

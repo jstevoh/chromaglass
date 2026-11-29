@@ -528,6 +528,20 @@ export const ReactionsSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ liesegang: v })}
           settingKey="liesegang"
         />
+        {/*
+          The chemical garden (PLAN 48t): the dish's water holds sodium
+          silicate, and a Metal Salt poured in precipitates a solid wall
+          where the two meet, which the flow then has to go round.
+        */}
+        <Slider
+          label="Water Glass"
+          value={settings.waterGlass ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ waterGlass: v })}
+          settingKey="waterGlass"
+        />
         <Slider
           label="Chemistry"
           value={settings.chemistry ?? 0}

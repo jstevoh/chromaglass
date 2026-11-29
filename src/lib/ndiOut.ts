@@ -207,6 +207,8 @@ function sendPixels(p: MessagePort, width: number, height: number, t0: number): 
   timed(t0);
 }
 
+/** Whether NDI Out is on now (frameTaps.frameCopiesWanted). */
+export function ndiWanted(): boolean { return port !== null; }
 /** Called by the frame task with the wall's canvas it just drew. Cheap when NDI is off; never throws into the frame. */
 export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   const p = port;

@@ -27,6 +27,7 @@ export const POST_FIELDS: Field[] = [
   { name: 'layer', type: 'f32', note: 'which layer of the history ring mode 2 reads' },
   { name: 'frame', type: 'u32', note: 'the effect chain’s own frame counter' },
   { name: 'seed', type: 'u32' },
+  { name: 'lightModel', type: 'f32', note: 'Light: the dial when the picture is unclipped light (Physical), which the stock reads as light and the finish turns into a picture; negative once the stock has taken the curve (physicalLight.ts, PLAN 52-2)' },
   /*
     Film (F1, docs/filters-plan.md E6).
 
@@ -42,6 +43,9 @@ export const POST_FIELDS: Field[] = [
   { name: 'stockWeave', type: 'f32', note: 'how far the gate wanders, in pixels' },
   { name: 'stockGate', type: 'f32', note: 'the soft rounded edge of the projector gate' },
   { name: 'stockFrame', type: 'u32', note: 'the film frame, not the display frame: grain re-rolls on this' },
+  /* The screen the finish is for (PLAN 52-3, lib/screenRange.ts): 0 in both, which a pack that never sets them reads, is the SDR finish every screen had. */
+  { name: 'screenTop', type: 'f32', note: "the screen's top as a multiple of its white when the frame goes straight to an HDR canvas; 0 or 1 is SDR" },
+  { name: 'screenGamut', type: 'f32', note: 'the canvas primaries the finish encodes for: 0 sRGB, 1 Display P3' },
 ];
 
 export const POST_LAYOUT = layOut(POST_FIELDS);

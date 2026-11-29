@@ -187,6 +187,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'foamBorder', type: 'f32', note: "the foam's Plateau radius, a share of FOAM_BORDER_MAX of the plate's width: read by the foam's surface pass, not the display (gpu/foamSurface.ts)" },
   { name: 'backRing', type: 'f32', note: "1 when the back plate is a deeper layer of the front's beam under the ring, its bent light added as B's share for the focus pass to blur by its depth (lib/backDepth.ts, PLAN 47b-11); 0 otherwise" },
   { name: 'sideLight', type: 'f32', note: "the side lamp's radiance against the lamp ground's white, 0 off" },
+  /* The lens's rays through each layer's one real surface under Light = Physical (PLAN 52-6, wgsl/plateSurface.ts). */
+  { name: 'backDz', type: 'f32', note: 'how far the back plate lies below the front, metres (lib/backDepth.ts backDz): where the rays refracted by the front surface land on it' },
   /* Polarised light (lib/polar.ts, wgsl/platePolar.ts; PLAN 31p-1). At polariser 0 the display takes a branch and is as it was. */
   { name: 'polariser', type: 'f32', note: 'how far the polarising sheets are in the beam, 0 out, 1 in' },
   { name: 'analyserAngle', type: 'f32', note: "the analyser's turn against the polariser, radians (pi/2 crossed)" },
@@ -194,6 +196,10 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'birefringence', type: 'f32', note: "retardation, nm, per unit of the solver's principal strain rate" },
   { name: 'dishStress', type: 'f32', note: "the moulded dish's frozen stress, a share of DISH_STRESS_NM at half its radius (PLAN 31p-3); 0 takes no branch" },
   { name: 'lensFinish', type: 'i32', note: "what finishInMain was: the lens pass lays the display's finish when it runs" },
+  { name: 'lightModel', type: 'f32', note: 'Light: 0 Classic, the picture in display values and clamped; above it Physical, unclipped light handed to the finish, the dial placing the curve\'s knee (physicalLight.ts, PLAN 52-2)' },
+  /* The screen the finish is for (PLAN 52-3, lib/screenRange.ts): 0 in both, which a pack that never sets them reads, is the SDR finish every screen had. */
+  { name: 'screenTop', type: 'f32', note: "the screen's top as a multiple of its white when the frame goes straight to an HDR canvas; 0 or 1 is SDR" },
+  { name: 'screenGamut', type: 'f32', note: 'the canvas primaries the finish encodes for: 0 sRGB, 1 Display P3' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

@@ -16,6 +16,10 @@ import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor } from '../wgsl/fluid/capFace';
+import { THREAD_PULL } from '../wgsl/fluid/capillary';
+
+// The spread for an S (capSpreadFor), called once in capFaces for both laws so droplaw's control nulls both.
+function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
 import { WARM_GROUPS } from '../wgsl/thinWarm';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
@@ -25,6 +29,7 @@ import { TankPlate } from '../tankPlate';
 import { FaradayPlate } from '../faraday';
 import { GlowPlate, GLOW_SHEAR, GLOW_RECHARGE } from '../glow';
 import { SOAP_FRAME_SPAN } from '../soapFrame';
+import { GARDEN_RATE, gardenWater } from '../../lib/garden';
 
 /**
  * How much of the plate the air's cover has to change in a step (a bubble of
@@ -45,6 +50,13 @@ export class FluidPasses extends FluidFields {
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
   private capS: GPUTexture | null = null;
+  // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
+  private capKs: GPUTexture[] = [];
+  // Each cell's σκ, this step's and last step's (capCurve writes one, reads the other).
+  private capHs: GPUTexture[] = [];
+  private capLast = 0;
+  // Whether the step before this one laid the pull at the faces, so last step's field is this one's history.
+  private capHist = false;
   private capFLive = false;
   /** airPair's answers, kept so a step allocates nothing for them: the air's four, or four blanks. */
   private readonly airTex: GPUTexture[] = [];
@@ -329,6 +341,9 @@ export class FluidPasses extends FluidFields {
     this.stepTankPlate(enc, p);
     this.stepFaradayPlate(enc, p);
     this.stepGlowPlate(enc, p);
+    // The garden's dish and clock for its pour and its step (PLAN 48t): the front plate's only (besidePlate.ts).
+    this.gardenWater = gardenWater(p.waterGlass);
+    this.gardenSeconds = Number.isFinite(p.magnetSeconds) ? Math.max(0, Math.min(0.1, p.magnetSeconds as number)) : 1 / 60;
   }
 
   /**
@@ -365,7 +380,7 @@ export class FluidPasses extends FluidFields {
     if (!this.faradayPlate) this.faradayPlate = new FaradayPlate(this.device);
     // The pattern rides the plate's own flow: the uv a unit of velocity moves the dye this step (lib/detailFlow.ts stepDisplacement).
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
-    this.faradayPlate.step(enc, p.magnetSeconds ?? 1 / 60, p.faraday ?? 0, p.faradayHz ?? 0, p.faradayRock ?? 0, this.ride(), travel);
+    this.faradayPlate.step(enc, p.magnetSeconds ?? 1 / 60, p.faraday ?? 0, p.faradayHz ?? 0, p.faradayRock ?? 0, this.ride(), travel, p.faraday2 ?? 0, p.faradayHz2 ?? 0);
   }
 
   /**
@@ -615,6 +630,7 @@ export class FluidPasses extends FluidFields {
     this.run(pass, 'speciesSplat', sp.write, [sp.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
     sp.swap();
     if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent);
+    if (this.gardenLive && this.garden) this.stepGarden(pass, this.garden);
   }
 
   /**
@@ -625,11 +641,42 @@ export class FluidPasses extends FluidFields {
    * and leave a bubble's hole as those do. Nothing with no ouzo on the plate.
    */
   protected carrySolvent(pass: GPUComputePassEncoder, args: GPUBuffer, argsAt?: GPUBuffer[]): void {
+    // And the garden's metal, silicate and precipitate (PLAN 48t), by the same call.
+    if (this.gardenLive && this.garden) {
+      this.carrySubsteps(pass, 'bodyAdvect', this.garden, args, undefined, argsAt);
+      this.gardenCarried = true;
+    }
     if (!this.solventLive || !this.solvent) return;
     this.carrySubsteps(pass, 'bodyAdvect', this.solvent, args, undefined, argsAt);
     this.solventCarried = true;
   }
   private solventCarried = false;
+  private gardenCarried = false;
+
+  /**
+   * The garden's stage (PLAN 48t; lib/garden.ts, wgsl/fluid/garden.ts), after
+   * the species' and only while there is a garden on the plate. Carried here
+   * as the species just was where the colour's carry did not take it along;
+   * then the reaction (`gardenReact`); then the view the thin solve and the
+   * plate are handed in the species' place.
+   */
+  private stepGarden(pass: GPUComputePassEncoder, g: PingPong): void {
+    if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    this.gardenCarried = false;
+    this.run(pass, 'gardenReact', g.write, [g.read], this.arg('garden react', [this.gardenSeconds * GARDEN_RATE, 0, 0, 0]));
+    g.swap();
+    this.writeGardenView(pass);
+  }
+
+  /** The species with the garden's precipitate added (`gardenView`), for the thin solve and the plate: after a step and after a pour. */
+  protected writeGardenView(pass: GPUComputePassEncoder): void {
+    if (!this.garden) return;
+    this.gardenView ??= this.disposer.track(this.device.createTexture({ label: 'garden view', size: [this.N, this.N], format: 'rgba32float', usage: FIELD_USAGE }));
+    // On the ouzo's view when there is one, so a garden and a cloud on one plate are both drawn (both add to the species, on different channels but the scatter, which they share as two hazes do).
+    const species = this.solventLive && this.cloudFresh && this.cloudView ? this.cloudView : this.species && this.speciesLive ? this.species.read : this.blank('rgba');
+    this.run(pass, 'gardenView', this.gardenView, [species, this.garden.read], this.arg('none', [0, 0, 0, 0]));
+    this.gardenFresh = true;
+  }
 
   /**
    * The ouzo's stage (PLAN 48s; lib/ouzo.ts, wgsl/fluid/ouzo.ts), after the
@@ -741,13 +788,23 @@ export class FluidPasses extends FluidFields {
     const rates = this.arg('slump rate', [plan.visc, DYE_LAYER, GAP_METRES, 1 / -Math.log(DYE_FLOOR), plan.courant, 0, 0, 0]);
     const red = this.arg('slump sweep 0', [0, 0, 0, 0]), black = this.arg('slump sweep 1', [1, 0, 0, 0]), last = this.arg('slump sweep last', [1, 1, 0, 0]);
     const none = this.arg('none', [0, 0, 0, 0]);
+    /*
+      The arrays a dispatch is handed, made once a step and refilled as the
+      dye swaps: a group is found by the objects in them (runSlump), so an
+      array is only read whole on a group's first use, and one a dispatch
+      was garbage (`npm run encode`, PLAN H2c-1).
+    */
+    const bufs = [faces, x];
+    const read = [this.dye.read], laid = [this.dye.read, this.squeeze.read, oilMix], both = [this.dye.read, this.dye.write];
     for (let k = 0; k < plan.substeps; k++) {
-      this.runSlump(pass, 'slumpFaces', R32, [this.dye.read, this.squeeze.read, oilMix], [faces, x], rates, w, w);
+      read[0] = laid[0] = both[0] = this.dye.read;
+      both[1] = this.dye.write;
+      this.runSlump(pass, 'slumpFaces', R32, laid, bufs, rates, w, w);
       for (let s = 0; s < plan.sweeps; s++) {
-        this.runSlump(pass, 'slumpSmooth', R32, [this.dye.read], [faces, x], red, half, w);
-        this.runSlump(pass, 'slumpSmooth', R32, [this.dye.read], [faces, x], s === plan.sweeps - 1 ? last : black, half, w);
+        this.runSlump(pass, 'slumpSmooth', R32, read, bufs, red, half, w);
+        this.runSlump(pass, 'slumpSmooth', R32, read, bufs, s === plan.sweeps - 1 ? last : black, half, w);
       }
-      this.runSlump(pass, 'slumpApply', this.dye.write.format, [this.dye.read, this.dye.write], [faces, x], none, w, w);
+      this.runSlump(pass, 'slumpApply', this.dye.write.format, both, bufs, none, w, w);
       this.dye.swap();
     }
   }
@@ -757,7 +814,7 @@ export class FluidPasses extends FluidFields {
     const pipe = this.pipeline(name, format);
     if (!pipe) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'slump'), pipe), args);
-    for (const t of textures) at = this.groupAt(at, t);
+    for (let i = 0; i < textures.length; i++) at = this.groupAt(at, textures[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...textures, ...bufs]);
@@ -1302,15 +1359,20 @@ export class FluidPasses extends FluidFields {
   }
 
   /**
-   * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b): each
-   * cell's σκ, its blur and the rim's held pressure, which hsDivergence lays
-   * through every face with the pressure's own weights, unclipped
-   * (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
+   * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b, on a
+   * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
+   * and the rim's held pressure, which hsDivergence lays through every face
+   * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
    * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 0).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
-    // Two fields: capFace writes the faces' field over capCurve's, which capSpread has read by then.
-    if (!this.capK) { this.capK = this.capField('capillary curvature, then at the faces'); this.capS = this.capField('capillary spread'); }
+    // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
+    // then by capFace over it once capSpread has read it; each cell's σκ, two likewise; and the spread between.
+    if (!this.capS) {
+      this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
+      this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
+      this.capS = this.capField('capillary spread');
+    }
     /*
       The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
       reference liquid's mobility being σ times the cap's disp·N; an edge's
@@ -1318,21 +1380,28 @@ export class FluidPasses extends FluidFields {
       M_clear), which in the reference's units is (ν_ref/ν)/(1 + B), B the
       oil's drag over the clear liquid's (oilBodyLn, hsPrep's oilBody): a
       third on the lab's plate, nearer one for a thin wax in a thick liquid,
-      whose waves are three times as fast. (A thread's pull, slowed by
-      THREAD_PULL and clipped, stays at the cells: atFaces.)
+      whose waves are three times as fast. A thread's pull, slowed by
+      THREAD_PULL, is on the faces too since PLAN 38e-2c, spread at its own
+      slowed S's width.
     */
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(oilBodyLn(nu, p.oilThickness)));
-    const spread = capSpreadFor(Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair);
-    const args = this.arg('cap face', [a[0], a[1], a[2], spread]);
-    this.run(pass, 'capCurve', this.capK, [soft, gap, oil], args);
-    this.run(pass, 'capSpread', this.capS!, [this.capK], args);
-    this.run(pass, 'capFace', this.capK, [this.capS!, soft, rim], args);
+    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
+    // A thread's and its beads' pull is slowed by THREAD_PULL (capPull), and its spread is its own: the slowed S's.
+    const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S), this.capHist ? 1 : 0, spreadOf(S * slow)]);
+    // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
+    const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
+    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last], args);
+    this.run(pass, 'capSpread', this.capS!, [now], args);
+    this.run(pass, 'capFace', now, [this.capS!, soft, rim, last], args);
+    this.capK = now;
+    this.capLast = 1 - this.capLast;
     this.capFLive = true;
   }
 
-  private capField(label: string): GPUTexture {
-    return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+  private capField(label: string, format: GPUTextureFormat = 'rgba32float'): GPUTexture {
+    return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
   }
 
   /**
@@ -1384,7 +1453,8 @@ export class FluidPasses extends FluidFields {
     this.driftCells = on ? [wx, wy, frac(this.glassCells[0], wx), frac(this.glassCells[1], wy)] : [0, 0, 0, 0];
     const hand = hands ?? this.blankPhase();
     // The poured liquids' viscosities (PLAN 18d), or nothing poured.
-    const species = this.species && this.speciesLive && this.readsSpecies ? this.species.read : this.blank('rgba');
+    const species = this.gardenLive && this.gardenFresh && this.gardenView && this.readsSpecies ? this.gardenView
+      : this.species && this.speciesLive && this.readsSpecies ? this.species.read : this.blank('rgba');
     const film = this.filmLaid > 0 && !!this.film ? this.film.read : this.blank('rgba');
     const airCur = this.air ? this.air.field : this.blank('rgba');
     const airPrev = this.air ? this.air.prev : this.blank('rgba');
@@ -1401,21 +1471,20 @@ export class FluidPasses extends FluidFields {
     */
     const capF = this.capFLive && this.capK ? this.capK : this.blank('rgba');
     const capDrive = this.capFLive ? 12 * NU_REF / (GAP_METRES * GAP_METRES) * seconds : 0;
+    this.capHist = this.capFLive;
     this.capFLive = false;
     this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}`,
       this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
       [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!, capF]);
     this.hsPrimed = true;
-    // Each coarse level's faces and rim, from the level above it.
-    for (let l = 0; l < this.mg.length; l++) {
+    // Each coarse level's faces and rim, from the level above it; below the one pass's top level, in its one dispatch (PLAN H2c-1).
+    const tail = this.onePass ? this.tailLevel : -1;
+    for (let l = 0; l < (tail < 0 ? this.mg.length : tail + 1); l++) {
       const fineN = l === 0 ? this.N : this.mg[l - 1].n;
-      const cells = l === 0 ? mob : this.hsMobC[l - 1];
-      // Level 0 has no face buffer (its faces are its cells' harmonic means), so its
-      // cells fill the slot too: read twice is allowed, read and written in one dispatch is not.
-      const faces = l === 0 ? mob : this.hsFaceC[l - 1];
       this.hsRun(pass, 'hsCoarsen', this.nameOf('hsCoarsen:', l), this.arg4(this.nameOf('thin coarsen ', l), fineN, l === 0 ? 1 : 0),
-        [cells, faces, this.hsMobC[l], this.hsFaceC[l]], this.mg[l].n * this.mg[l].n);
+        this.hsLevelsOf()[l].coarsen, this.mg[l].n * this.mg[l].n);
     }
+    if (tail >= 0 && tail + 1 < this.mg.length) this.hsTail(pass, 1);
     /*
       Warm-started: the solve begins from the last step's P, not from zero.
       It looked as if it began from zero: hsP was cleared under the bind
@@ -1451,10 +1520,10 @@ export class FluidPasses extends FluidFields {
       at 2 mm the flow dies on the gap's viscous time, under a step, and the
       last step's P alone was a worse first guess than zero.
     */
-    const warm = this.hsWarm!;
-    this.hsRun(pass, 'hsWarmDot', 'hsWarmDot', this.arg('none', [0, 0, 0, 0]), [this.div, this.hsP!, mob, this.hsP2!, warm], WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg('none', [0, 0, 0, 0]), [warm], 64);
-    this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg('none', [0, 0, 0, 0]), [this.hsP!, this.hsP2!, warm], this.N * this.N);
+    const warmRes = this.hsLevelsOf()[0].warm;
+    this.hsRun(pass, 'hsWarmDot', 'hsWarmDot', this.arg4('none', 0), warmRes[0], WARM_GROUPS * 64);
+    this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg4('none', 0), warmRes[1], 64);
+    this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg4('none', 0), warmRes[2], this.N * this.N);
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
@@ -1464,40 +1533,98 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
-  /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
-  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+  /**
+   * The thin solve's coarse levels from `tailLevel` down, in one dispatch
+   * of one workgroup (wgsl/thinCoarse.ts, PLAN H2c-1): `faces` 1 builds the
+   * levels' faces and rims below the top one, 0 runs a V-cycle on them. On
+   * the levels of 48² or less a dispatch was nearly all overhead: 65 of them
+   * a V-cycle at 512², where the step makes two.
+   */
+  private hsTail(pass: GPUComputePassEncoder, faces: 0 | 1): void {
+    const t = this.tailLevel;
+    const top = this.mg[t];
+    const v = this.argScratch;
+    v[0] = top.n; v[1] = this.mg.length - t; v[2] = MG_SWEEPS; v[3] = MG_COARSE_SWEEPS; v[4] = faces; v[5] = 0; v[6] = 0; v[7] = 0;
+    const args = this.argWrite(faces ? 'thin tail faces' : 'thin tail cycle');
+    this.hsRun(pass, 'hsTail', faces ? 'hsTail:faces' : 'hsTail:cycle', args, [top.p, top.b, this.hsMobC[t], this.hsFaceC[t]], 1);
+  }
+
+  /**
+   * What each of the thin multigrid's dispatches binds, made once: the
+   * arrays were written out at every dispatch, and the bind group they make
+   * is cached by its key, so all but the first of them were garbage. With
+   * the coarse levels in one pass (PLAN H2c-1) a step makes half the
+   * dispatches it did and the step's own allocations weigh twice as much on
+   * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
+   * sweeps' arrays and their closure were 4 KB of a step's 34.
+   */
+  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: (GPUBuffer | GPUTexture)[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[][] }[] = [];
+
+  private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!;
-    const smooth = (level: number, sweeps: number) => {
-      for (let k = 0; k < sweeps; k++) {
-        for (let parity = 0; parity < 2; parity++) {
-          if (level === 0) {
-            this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0:', parity), this.arg4(this.nameOf('pressure ', parity), parity), [this.div, this.hsP!, mob], this.N * (this.N / 2));
-          } else {
-            const lv = this.mg[level - 1];
-            this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth:', level, ':', parity), this.arg4(this.nameOf('mg smooth ', level, ' ', parity), lv.n, parity),
-              [lv.b, lv.p, this.hsMobC[level - 1], this.hsFaceC[level - 1]], lv.n * Math.ceil(lv.n / 2));
-          }
+    if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob) return this.hsLevels;
+    this.hsLevels = [];
+    for (let l = 0; l <= this.mg.length; l++) {
+      const here = l === 0 ? null : this.mg[l - 1];
+      const below = l < this.mg.length ? this.mg[l] : null;
+      this.hsLevels.push({
+        mob,
+        smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1]] : [this.div, this.hsP!, mob],
+        restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b],
+        prolong: !below ? [] : here ? [below.p, here.p, this.hsMobC[l - 1]] : [below.p, this.hsP!, mob],
+        zero: below ? [below.p] : [],
+        /*
+          Level 0 has no face buffer (its faces are its cells' harmonic means), so its
+          cells fill the slot too: read twice is allowed, read and written in one dispatch is not.
+        */
+        coarsen: !below ? [] : here ? [this.hsMobC[l - 1], this.hsFaceC[l - 1], this.hsMobC[l], this.hsFaceC[l]] : [mob, mob, this.hsMobC[0], this.hsFaceC[0]],
+        // The warm start's three (thinProject), on level 0's entry only.
+        warm: here ? [] : [[this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!], [this.hsWarm!], [this.hsP!, this.hsP2!, this.hsWarm!]],
+      });
+    }
+    return this.hsLevels;
+  }
+
+  /** `sweeps` red-black sweeps of the thin multigrid's level `level` (0 the fine grid, l the level of `mg[l - 1]`). */
+  private hsSmoothLevel(pass: GPUComputePassEncoder, level: number, sweeps: number): void {
+    const res = this.hsLevelsOf()[level].smooth;
+    for (let k = 0; k < sweeps; k++) {
+      for (let parity = 0; parity < 2; parity++) {
+        if (level === 0) {
+          this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0:', parity), this.arg4(this.nameOf('pressure ', parity), parity), res, this.N * (this.N / 2));
+        } else {
+          const lv = this.mg[level - 1];
+          this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth:', level, ':', parity), this.arg4(this.nameOf('mg smooth ', level, ' ', parity), lv.n, parity), res, lv.n * Math.ceil(lv.n / 2));
         }
       }
-    };
-    if (l === this.mg.length) { smooth(l, MG_COARSE_SWEEPS); return; }
-    smooth(l, MG_SWEEPS);
+    }
+  }
+
+  /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
+  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+    if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS); return; }
+    this.hsSmoothLevel(pass, l, MG_SWEEPS);
+    const at = this.hsLevelsOf()[l];
     const below = this.mg[l];
+    const tail = this.onePass && l === this.tailLevel;
     if (l === 0) {
-      this.hsRun(pass, 'hsRestrict0', 'hsRestrict0', this.arg('none', [0, 0, 0, 0]), [this.div, this.hsP!, mob, below.b], below.n * below.n);
+      this.hsRun(pass, 'hsRestrict0', 'hsRestrict0', this.arg4('none', 0), at.restrict, below.n * below.n);
+    } else {
+      this.hsRun(pass, 'hsRestrict', this.nameOf('hsRestrict:', l), this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
+    }
+    if (tail) {
+      this.hsTail(pass, 0);
+    } else {
+      this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), at.zero, below.n * below.n);
+      this.hsCycle(pass, l + 1);
+    }
+    if (l === 0) {
+      this.hsRun(pass, 'hsProlong0', 'hsProlong0', this.arg4('none', 0), at.prolong, this.N * this.N);
     } else {
       const here = this.mg[l - 1];
-      this.hsRun(pass, 'hsRestrict', this.nameOf('hsRestrict:', l), this.arg4(this.nameOf('mg level ', l), here.n), [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b], below.n * below.n);
+      this.hsRun(pass, 'hsProlong', this.nameOf('hsProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), at.prolong, here.n * here.n);
     }
-    this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), [below.p], below.n * below.n);
-    this.hsCycle(pass, l + 1);
-    if (l === 0) {
-      this.hsRun(pass, 'hsProlong0', 'hsProlong0', this.arg('none', [0, 0, 0, 0]), [below.p, this.hsP!, mob], this.N * this.N);
-    } else {
-      const here = this.mg[l - 1];
-      this.hsRun(pass, 'hsProlong', this.nameOf('hsProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), [below.p, here.p, this.hsMobC[l - 1]], here.n * here.n);
-    }
-    smooth(l, MG_SWEEPS);
+    this.hsSmoothLevel(pass, l, MG_SWEEPS);
   }
 
   /**

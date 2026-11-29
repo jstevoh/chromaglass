@@ -41,6 +41,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   with `--latest=false`, or every installed app looks for `latest-mac.yml` in it
   and reports an error.
 - ~~**13-version**~~ **Shipped** (2026-10-31): the site inside a release is built with the release's version. Story in `docs/plan-shipped.md` §13-version.
+- ~~**13-destroyed**~~ (found 2026-11-28, **shipped** 2026-11-29, `npm run desktop`'s
+  "a window gone" line): the owner's Mac put up Electron's "Uncaught Exception:
+  TypeError: Object has been destroyed at BrowserWindow.visibilityChanged" box. Electron's
+  own listener asked a destroyed window `isVisible()` when the Mac sent it a hide after
+  it was gone. `desktop/windowGuard.js` drops a visibility event on a destroyed window
+  and logs every main-process error instead of a box. Which teardown sent it on the
+  owner's Mac is not known; the log will say if anything else throws.
 - ~~**13.7a**~~ **Shipped** (2026-11-28, #694; story in `docs/plan-shipped.md` §13.7a):
   `server/dawBridge.js` beside `abletonLink.js`, on a Home or Pro licence (23.21);
   `src/lib/dawBridge.ts` with sample-rate resampling and ring-overflow handling;
@@ -107,6 +114,41 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   so `useMidi.ts` does not change, every port by a stable id, with the driver's
   timestamps moved onto the page's clock. The app's Info.plist is written into its binary
   so macOS has the sentences to ask for the microphone, the camera and the system's sound.
+- ~~**13-native-2e**~~ **shipped** (with 13-native-1b): the Metal projector's window is
+  the projector list's (`Projectors.makeOnWall`): it opens covering the wall
+  `Screens.wall` picks, or as a rehearsal window with none, and `Projectors.screensChanged`
+  parks it and puts it back up as it does the web-view projector's; its layer's drawable
+  follows the window (`WallView`). Not yet seen on a real second display (13-native-2d).
+- ~~**13.8f**~~ **shipped as 13-native-1b** (above, the native Mac app): the frame leaves
+  the page as bytes, one copy, until 13-native-6 takes the plate out of the page. What was
+  written here before it was built: **The projector through Metal in the native Mac shell** (the owner,
+  2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
+  screen, and `pushSurface:` takes each frame with no copy. The open question is the same
+  one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView
+  hands none over, so the road there is the plate drawn outside the page (the shell's
+  step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
+  Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
+  to judge (docs/judging.md).
+- ~~**13.8i The Metal wall line went red and green on GitHub's Mac.**~~ **Shipped** 2026-11-28. *(S, a check.)* Found
+  2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
+  second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
+  one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
+  show drawing in the window beside it. Taking the show away (the app on `?tvlink`, its one
+  page with no engine; `?cast` runs a plate of its own when nothing opened it) showed the
+  cause: the wall's page then painted 85 frames in three seconds and the wall presented
+  none, because the wall presents once per refresh of its screen and GitHub's Mac has no
+  screen, only a virtual display that is refreshed when something on it changes. The show
+  had been the thing that changed, two to four times a second. The bar is not lowered and
+  the library gets no fallback timer for a machine nobody projects from: the line keeps the
+  show away (on a real Mac the show's share of the GPU is what moved the number: 60 a
+  second alone, 26 to 34 beside it, bar 25) and changes a small patch of the app's window
+  every frame, counted and printed, so the virtual display refreshes as a real one does.
+  `scripts/desktop-metal.mjs` also joins the paths that start the Mac app's job on a pull
+  request, which it was missing from. *Measured* on GitHub's Mac, the line's own print:
+  before, `0 presents in 3.00 s (each stretch read: 0.0` ten times `) of 85 frames … 85
+  replaced unseen`; after, `120 presents in 3.01 s (39.9/s; each stretch read: 39.9) of 174
+  frames, 120 of them through MetalFX … 172 refreshes of its screen … its patch changing
+  58.5 times a second`, 29 of 29 lines passed.
 - **13.3-8.** **Shipped** 2026-11-29: NDI frames at the wall's size, not the rung's.
   `tapNdiFrame` sized its stage from the canvas, which the governor shrinks, so on
   GitHub's Mac VM a receiver got 768x576 from a 1024x768 window and would have seen the

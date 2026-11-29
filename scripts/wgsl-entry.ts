@@ -19,6 +19,7 @@ import { TANK_DRAW_WGSL } from '../src/gpu/tankDraw';
 import { FARADAY_KERNELS } from '../src/gpu/wgsl/faraday';
 import { SURFACE_KERNELS } from '../src/gpu/wgsl/surfaceHeight';
 import { CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL } from '../src/gpu/wgsl/caustic';
+import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 
 /** The closeup's fine dye (PLAN 47a): carried, averaged and turned into detail, built behind the show. */
@@ -62,6 +63,7 @@ const FORMATS: Record<string, string> = {};
   // The lamp's light traced through the liquid (PLAN 31s-2), built behind the show.
   for (const [name, code] of Object.entries(CAUSTIC_KERNELS)) await check(`caustic.${name}`, code);
   await check('caustic.mesh', CAUSTIC_MESH_WGSL);
+  await check('plate.surface', SURFACE_KERNEL);
   for (const [name, code] of Object.entries(SOAP_PLATE_KERNELS)) await check(`soapPlate.${name}`, code);
   for (const [name, code] of Object.entries(SOAP_AIR_KERNELS)) await check(`soapAir.${name}`, code);
   for (const [name, code] of Object.entries(FINE_KERNELS)) await check(`fine.${name}`, code);

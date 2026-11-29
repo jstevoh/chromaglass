@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — timbre and harmony cords, pitch-driven Shaker, and two-tone quasi-crystal waves (PLAN 48r, 48f-4, 48f-5)
+
+- **Timbre (brightness)**, **Harmony change** and **Chord (minor to major)** as cord sources
+  under **Hits** in Patches and Sound Learn (`lib/harmony.ts`, `lib/hitSource.ts`), with
+  Follow/Gate and Gain on level Hits cords: brightness on a musical 80 Hz–8 kHz log scale,
+  chord-change distance against the last second's chroma (0 on a held chord, peaking on a
+  change), and minor-to-major triad quality.
+- **Music Pitch** on the phone's Sound sheet (`lib/shakeCord.ts`, `PhoneShaker.tsx`) and
+  sub-bin harmonic-peak pitch tracking from 40 Hz up (`lib/audioFeatures.ts`), routing
+  **Hits → Pitch** onto **Shaker** so low bass notes stand up broad Faraday cells and high
+  notes fine ones.
+- **Second Tone** (`faradayHz2`) and **Second Shake** (`faraday2`) under Shaker on Settings,
+  the desks, Remote, MIDI Learn and the phone (`gpu/faraday.ts`, `wgsl/faraday.ts`): two
+  above-threshold tones lock their subharmonic rings through three-wave triads into
+  quasi-crystal rosettes (default 0 keeps single-tone Faraday waves).
+
+### Added — chemical gardens in the gap (PLAN 48t)
+
+- **Water Glass** and **Metal Salt**, two new bottles: a metal salt meeting water glass
+  (sodium silicate) precipitates a gel wall at once where the two touch, which seals the gap
+  (a thousand times the drag), bends the lamp's light at its edge and reads as a translucent
+  haze over the salt's colour. A pour held in one place pushes its own wall out where it is
+  thinnest, so the ring fingers into a flower.
+- **Water Glass** setting (Settings → Chemistry → Reactions, the phone's settings sheet,
+  MIDI-learnable, pinnable on the desk): fills the dish's own water with the silicate so
+  every salt that lands grows walls. 0 by default, so every look but the new one is unchanged.
+- **Chemical Garden**, a look of four salts (cobalt, copper, iron, nickel) dropped into water
+  glass. `npm run garden` checks the reaction keeps its metal and silicate, the walls hold the
+  flow, and a held pour grows a fingered ring.
+
+### Added — the plate drawn by rays on the Mac, as a library (PLAN 52-13c)
+
+- `mac/Sources/ChromaGlassRay`: Metal hardware ray tracing with the MetalFX denoiser.
+  Bubbles are real spheres of soap film and liquid, the liquid's surfaces are meshes, and
+  light reflects, refracts and splits by the app's one shared copy of the optics, rewritten
+  for Metal by `scripts/opticsmsl.mjs` and not retyped. Not shown by the app yet: nothing
+  on screen changes on the Mac, the web or the phone. `npm run raytrace` holds its
+  pictures to the physics on a Mac (11 lines), and `-- --core` holds the generated optics
+  anywhere.
+
 ### Added — Foam Optics: the foam lit from its own surface (PLAN 47b-12)
 
 - **Foam Optics** (`foamOptics`, Settings → Look → Lamp after Dark Field, MIDI, the desks,

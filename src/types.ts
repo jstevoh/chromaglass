@@ -121,6 +121,14 @@ export interface LiquidBehaviour {
    */
   ethanol?: number;
   anise?: number;
+  /**
+   * A metal salt (cobalt, copper, iron, nickel) and sodium silicate, each a
+   * share of the shelf bottle's strength (PLAN 48t, lib/garden.ts). Where
+   * the two meet in the dish they precipitate at once as a solid wall that
+   * the flow then has to go round: a chemical garden.
+   */
+  metal?: number;
+  silicate?: number;
 }
 
 export interface LiquidType {
@@ -687,6 +695,8 @@ export interface VisualizerSettings {
   bzReaction: number;
   /** A reagent diffusing into a gel precipitates in rings spaced ever wider (the Jablczynski law). */
   liesegang: number;
+  /** Water Glass: the dish's water holds sodium silicate, and a metal salt poured in grows a chemical garden, a solid wall where the two meet that the flow then goes round (PLAN 48t). 0 is plain water. */
+  waterGlass: number;
   /** Colour depth follows the gap between the glasses (Beer–Lambert): a press pales the dye under the palm, a deep pool saturates. */
   thicknessOptics: number;
   /** Dyes mixed across six bands of the spectrum rather than three: cleaner mixtures, and hue that shifts with depth. */
@@ -1083,6 +1093,7 @@ export interface VisualizerSettings {
   microDroplets: number;      // satellite droplets on the glass, hundreds of tiny lenses
   thinFilm: number;           // interference colour where the dye runs thinnest
   filmPhysics: number;        // film colour, rainbow (0) to a soap film's own colours (1): Thin Film and bubble film
+  lightModel: number;         // Light, 0..1: 0 Classic, the picture in display values, clamped at the lamp's white; above it Physical, unclipped light to one filmic finish, with that much of the screen kept above the lamp's white (lib/lightModel.ts, PLAN 52-2)
   soapFilm: number;           // the frame's draining soap film over the plate, its reflection 0 (off) to 1 (PLAN 32d)
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
@@ -1117,6 +1128,8 @@ export interface VisualizerSettings {
   tankHue: number;            // the dye's glow, degrees of hue (47n)
   faradayHz: number;          // Shaker: the dish on a speaker, its drive's frequency in Hz; 0 is no shaker (PLAN 48f)
   faraday: number;            // Shake: the dish's peak acceleration, g; past the liquid's threshold it stands up in Faraday waves (48f)
+  faradayHz2: number;         // Second Tone: optional second drive frequency, Hz (0 off; with Shake + Second Shake makes quasi-crystals, 48f-5)
+  faraday2: number;           // Second Shake: peak acceleration of the second tone, g (48f-5)
   faradayRock: number;        // Rock: the strobe slipped off the waves, Hz 0..2, so crests and troughs trade places (0 holds them still) (48f-6)
   faradayGain: number;        // Strength: the projector's throw past the dye, 1 real water to 8, so the same waves bend more light (48f)
   glossiness: number;         // the dye surface's relief as the optics see it: 0 the real slope, 1 four times it (lights nothing)
@@ -1282,6 +1295,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   phIndicator: 0,
   bzReaction: 0,
   liesegang: 0,
+  waterGlass: 0,            // the dish's water is water: no silicate, no garden (PLAN 48t)
   thicknessOptics: 0,
   spectralOptics: 0,
   // The cover glass is still until a hand or a cord slides it (PLAN 38u-11, 2026-11-14): the looks
@@ -1422,6 +1436,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   microDroplets: 0,
   thinFilm: 0,
   filmPhysics: 0,           // the rainbow: the film every look was made with
+  lightModel: 0,            // Classic: the picture every look was made with
   soapFilm: 0,              // no film in the frame: every look but Soap Film
   soapFilmRate: 1,
   soapFilmAngle: 0,
@@ -1456,6 +1471,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   tankHue: 205,
   faradayHz: 0,             // no shaker under the dish: every look until a performer turns it on
   faraday: 0,
+  faradayHz2: 0,            // single-frequency drive by default
+  faraday2: 0,
   faradayRock: 0,           // the strobe locked to the crest: the pattern stands
   faradayGain: 1,           // real water's light
   lumia: 0,

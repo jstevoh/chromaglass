@@ -38,6 +38,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private var loaded = false
     private var retries = 0
     private var checked = false
+    /// The page's door for bytes (FrameDoor.swift), and the projector drawn by Metal
+    /// behind it when one is up (MetalProjector.swift, PLAN 13-native-1b).
+    let frames: FrameDoor
+    private var metal: AnyObject?
+    private var metalChoice: MetalProjectorChoice?
 
     init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
         self.port = port
@@ -78,6 +83,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         }
         #endif
 
+        // Before the view is made: a configuration's scheme handlers are read once, when
+        // the view takes it. Windows the page opens inherit it.
+        let frames = FrameDoor(port: port)
+        self.frames = frames
+        config.setURLSchemeHandler(frames, forURLScheme: FrameDoor.scheme)
+
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), configuration: config)
         web.underPageBackgroundColor = .black
         KeepDrawing.view(web)
@@ -102,6 +113,9 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        let choice = MetalProjectorChoice { [weak self] on in self?.metalChoiceChanged(on) }
+        choice.install()
+        metalChoice = choice
 
         if launch.offline { goOffline { [weak self] in self?.load() } } else { load() }
     }
@@ -120,7 +134,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// for the same check: the show must open with no network, ever). The web engine
     /// takes this as a rule list. Its patterns have no "or", hence one rule a line.
     private func goOffline(then: @escaping () -> Void) {
-        let local = ["^http://localhost[:/]", "^http://127\\\\.0\\\\.0\\\\.1[:/]", "^ws://localhost[:/]", "^ws://127\\\\.0\\\\.0\\\\.1[:/]", "^blob:", "^data:", "^about:"]
+        // `cgframe:` is the app's own door (FrameDoor): it never leaves this process.
+        let local = ["^http://localhost[:/]", "^http://127\\\\.0\\\\.0\\\\.1[:/]", "^ws://localhost[:/]", "^ws://127\\\\.0\\\\.0\\\\.1[:/]", "^blob:", "^data:", "^about:", "^cgframe:"]
         let rules = "[{\"trigger\":{\"url-filter\":\".*\"},\"action\":{\"type\":\"block\"}}"
             + local.map { ",{\"trigger\":{\"url-filter\":\"\($0)\"},\"action\":{\"type\":\"ignore-previous-rules\"}}" }.joined() + "]"
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "chromaglass-offline", encodedContentRuleList: rules) { [weak self] list, error in
@@ -274,9 +289,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             let others = opened
             opened.removeAll()
             others.forEach { projectors.close($0.window) }
+            closeMetal()
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }
+            if #available(macOS 14.0, *), let up = metal as? MetalProjector, up.window === closing { up.wentAway() }
             projectors.closed(closing)
         }
     }
@@ -307,6 +324,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
             replyHandler(true, nil)
+        case "metal-projector":
+            // The projector drawn by Metal: the show's window alone may ask.
+            guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
+            replyHandler(metalProjector((body as? [String: Any])?["op"] as? String ?? "state", body as? [String: Any]), nil)
         case "fill-projector":
             replyHandler(projectors.fillNewest(), nil)
         case "screens":
@@ -338,7 +359,70 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// A page is beginning again: what it listened to, it no longer does.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         host.pageBegan(webView)
+        // The show's page is the Metal projector's only source and does not know, once
+        // it has begun again, that one is up: the wall goes rather than hold the last
+        // frame of a page that is gone. Send to wall opens it again.
+        if webView === web { closeMetal() }
     }
+
+    // MARK: The projector drawn by Metal (MetalProjector.swift)
+
+    /// `op`: `state` (is it here, chosen, open), `open`, `close`, `stats` (`reset` to zero them), `choose` (`on`),
+    /// and `look` (what the wall last drew, in numbers, for the check; not in the bridge).
+    private func metalProjector(_ op: String, _ body: [String: Any]?) -> [String: Any] {
+        guard #available(macOS 14.0, *) else { return ["available": false, "chosen": false, "open": false] }
+        let up = metal as? MetalProjector
+        switch op {
+        case "open":
+            if let up { return metalState(up) }
+            guard MetalProjector.supported, let made = MetalProjector(projectors: projectors) else { return metalState(nil) }
+            // This window hears it close (`windowWillClose`) and leave full screen, as it
+            // does for every projector on the list.
+            made.window.delegate = self
+            made.closed = { [weak self, weak made] in
+                guard let self, let made, self.metal === made else { return }
+                self.frames.unroute(MetalProjector.route)
+                self.metal = nil
+                self.sayMetal()
+            }
+            frames.route(MetalProjector.route, on: made.queue) { [weak made] data in made?.take(data) }
+            metal = made
+            return metalState(made)
+        case "close":
+            closeMetal()
+            return metalState(nil)
+        case "stats":
+            return ["state": metalState(up), "projector": up?.state(reset: (body?["reset"] as? Bool) ?? false) ?? NSNull(), "door": frames.state()]
+        case "choose":
+            metalChoice?.set((body?["on"] as? Bool) ?? false)
+            return metalState(up)
+        case "look":
+            return ["look": up?.look() ?? NSNull()]
+        default:
+            return metalState(up)
+        }
+    }
+
+    @available(macOS 14.0, *)
+    private func metalState(_ up: MetalProjector?) -> [String: Any] {
+        var out: [String: Any] = ["available": MetalProjector.supported, "chosen": metalChoice?.chosen ?? false, "open": up != nil]
+        if let up { out.merge(up.info()) { _, theirs in theirs } }
+        return out
+    }
+
+    private func closeMetal() {
+        guard #available(macOS 14.0, *), let up = metal as? MetalProjector else { return }
+        up.close() // its `closed` takes the route away and tells the page
+    }
+
+    /// The page told what changed: the choice, or the window (closed by hand, or by the app).
+    private func sayMetal() {
+        guard #available(macOS 14.0, *) else { return }
+        let script = Bridge.emit(channel: "metal-projector", payload: metalState(metal as? MetalProjector))
+        web.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private func metalChoiceChanged(_ on: Bool) { sayMetal() }
 
     // The page asking to share the screen: in the Electron app that question is how
     // the page asks for the system's sound. Here the system's sound comes from

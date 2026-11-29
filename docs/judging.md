@@ -3328,3 +3328,55 @@ Border from 0 to 1.
    and a small multigrid each frame).
 3. Still missing, named: the films' moving colour bands (47b-13), the layer below seen
    bent through the cells (47b-14), and the satellite specks drawn on the foam's surface (47b-15).
+
+## 162. Where Light rests (PLAN 52-2, 52-2a)
+
+Light (Settings → Look → Film Stock and Lens, above Lens) at 0 is today's picture. Turned up,
+light brighter than the lamp (Glitter, the side lamp on a wall of dye, the thin film's sheen)
+should keep its shape and its colour and roll off to white as in a photograph, where at 0 it is
+a flat patch with a hard edge; and the further up, the lower the lamp's own white sits (240 of
+255 at 0.5, 224 at 1). The same looks filmed at 0, 0.25, 0.5 and 1, with and without highlights:
+say where the dial should rest by default. Good: highlights with a centre and a falloff, the
+bloom round them wider than round bare lamp, the dyes the same colours as at 0. Bad: a look that
+is mostly bare lamp gone grey, dyes washed out or shifted in hue, a seam or a band where the
+curve starts, a film stock's whites dull.
+
+## 163. Thin lines, not tubes: one macro lens for both layers (PLAN 47b-16)
+
+After Foam Optics (161), judged "more better": better, and the walls still magenta tubes
+where the owner's film has thin azure lines. The striped rose tubes were the foam a layer down
+lit for the projector's wide lens; it is now seen by the macro lens, and that lens's cone is
+the one it has at 1:1 (half what 47b-12 took). Foam Light's borders are at 0.6. On the Mac
+with a band, Foam Light against the take from 161.
+
+1. Good: the front's borders thin pale lines with rose where they meet; the layer below soft
+   thin lines through the clear domes, not broad striped bands; nothing flickers frame to frame.
+2. Bad: borders gone dark or broken, the layer below vanished, or the domes darker.
+3. Still missing, named: the layer below as azure hairlines (47b-17), the films' colour bands
+   (47b-13), the layer below bent through the cells (47b-14), satellites as caps (47b-15).
+
+## 164. HDR and P3 on the M5 Max (PLAN 52-3)
+
+Only a screen with headroom can show this; the Air's panel cannot. On the M5 Max, with Light at 1
+on a look with highlights (Glitter, Milk Marble, Cyberpunk), `chromaglassDebug().webgpu.screen`
+should read `hdr: true, p3: true, now: true`. Good: the highlights glow brighter than the white
+of the desks around the plate and keep a centre and a falloff, the lamp's own white is the
+screen's white rather than a little under it, and the dyes are the colours they are on the Air.
+Bad: the plate dimmer than on the Air, a highlight cut flat at its top (the assumed two stops
+more than the screen has at that brightness: try the slider lower), a colour cast, a jump when
+a recording starts or stops (the wall finishes SDR while anything copies it), or a projector or
+recording that looks different from before. Then record a take there and say whether it looks
+like the Air's.
+
+## 165. Azure walls: the ring's outer gel blue (PLAN 47b-18)
+
+The owner chose azure walls on 163's film. Foam Light's borders take their colour from the
+ring light's outer gel (the light a steep slope bends into the lens), and that gel is now a
+deeper blue (255) instead of rose (330); the cells keep the inner gel's azure. On the Mac with
+a band, Foam Light before and after, beside the owner's film.
+
+1. Good: the borders thin pale blue lines, a shade deeper than the cells, no pink tubes; the
+   layer below blue too; nothing else in the plate changed.
+2. Bad: the borders lost into the cells (one flat blue), or the plate gone violet or grey.
+3. Still missing, named: darker cells (GROUND_RADIANCE), the layer below as hairlines (47b-17),
+   the films' colour bands and the rose in the nodes they bring (47b-13), 47b-14, 47b-15.

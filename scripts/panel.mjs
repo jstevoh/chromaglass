@@ -1212,13 +1212,12 @@ check('and neither starts over the limit',
     'macroMode', 'macroZoom',
     // The paper backdrop's two colours: a look's, chosen with the dyes.
     'paperA', 'paperB',
-    // The mixer's order: its rows' arrows and the four raise pads, which are
-    // moves in a stack rather than a value a slider could hold (lib/mixer.ts).
+    // The mixer's order: its rows' arrows and the four raise pads, moves in a
+    // stack, not a value (lib/mixer.ts).
     'mixOrder',
-    // The mixer's blends: five buttons in each row's drawer (MixerPanel,
-    // drawn in Settings → Mixer, on the desk and on the phone) and a Next
-    // Blend pad per row, not a slider or a select on this sheet. `npm run phone`
-    // presses them.
+    // The mixer's blends: five buttons in each row's drawer (MixerPanel, in
+    // Settings → Mixer, desk and phone) and a Next Blend pad per row, not a
+    // slider here. `npm run phone` presses them.
     'ledBlend', 'gelBlend', 'lumiaBlend', 'backBlend', 'filmBlend', 'markBlend',
     // The shelved ink title's dials (37x-10m): read only by the ink's run,
     // their controls gone with the ink; removing them is 37x-10n.

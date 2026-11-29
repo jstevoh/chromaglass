@@ -600,6 +600,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'focus',           label: 'Focus',            min: 0, max: 1 },
   { key: 'aperture',        label: 'Aperture',         min: 0, max: 1 },
   { key: 'bloom',           label: 'Bloom',            min: 0, max: 1 },
+  { key: 'lightModel',      label: 'Light',            min: 0, max: 1 },
   { key: 'sharpness',       label: 'Sharpness',        min: 0, max: 1 },
   { key: 'particles',       label: 'Dye Particles',    min: 0, max: 1 },
   { key: 'particleMix',     label: 'Particle Colour',  min: 0, max: 1 },
@@ -680,6 +681,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
   { key: 'glowShear',       label: 'Glow Shear',       min: 5, max: 200 },
   { key: 'glowRecharge',    label: 'Glow Recharge',    min: 0.5, max: 60 },
+  // The chemical garden (PLAN 48t): how much silicate the dish's water holds.
+  { key: 'waterGlass',      label: 'Water Glass',      min: 0, max: 1 },
   // Glitter in the liquid and the lens photographing it (PLAN 47e, 47d): a
   // fader for how much, and the f-number on a curve, so the knob's travel
   // spends as long on the wide-open discs as on the stopped-down stars.
@@ -713,6 +716,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The dish on a speaker (PLAN 48f): the drive's frequency, and its shake in g, which the music's cord rides.
   { key: 'faradayHz',       label: 'Shaker',           min: 0, max: 150 },
   { key: 'faraday',         label: 'Shake',            min: 0, max: 2 },
+  { key: 'faradayHz2',      label: 'Second Tone',      min: 0, max: 150 },
+  { key: 'faraday2',        label: 'Second Shake',     min: 0, max: 2 },
   { key: 'faradayRock',     label: 'Rock',             min: 0, max: 2 },
   { key: 'faradayGain',     label: 'Wave Strength',    min: 1, max: 8 },
   // How hard the ferrofluid shoves the colour aside. A fader because riding

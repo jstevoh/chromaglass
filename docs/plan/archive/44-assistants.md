@@ -139,6 +139,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `mcp/youtube-mcp.js` was about 96 KB of the 100 KB ceiling. 44i-2d's analytics
   cannot land in it: first a pure move (the manifest, or the release plan, into
   `youtube/`), then 2d beside it.
+- **44l-1. The show admits an assistant only with a Home or Pro key.** **Shipped
+  2026-11-28** (`npm run assistantlicence`, `npm run assistant`): `server/assistantLicence.js`
+  (the hello refused with `assistant-needs-licence` below Home on an enforced launch; the
+  switch read as off below Home, so a key removed closes the assistant down the switch's
+  own road; the menu's writer), Show → Assistant Control (Home & Pro) in the Mac app
+  writing the same switch file, and the MCP server saying the licence's words. A
+  developer's `npm run show` with no key stays Pro, as for OSC.
+- **44l-1b. The room keys drifted from the page.** **Shipped 2026-11-28 with 44l-1**: the
+  guard's `server/assistant-room-keys.json` lacked the eleven projector Decks keys added
+  in 51c (`projDeck`, `projCross`, `projFocusA`/`B`, `projLampA`/`B`, `projShutterA`/`B`,
+  `projRack`, `filmRing`, `keepFull`) since #1026, so Play could move them; `npm run
+  assistant` was red on main for it. Rewritten with `--write`.
 - **44i-2i. ChromaGlass runs the published package.** **Shipped 2026-11-29**
   (`npm run youtube`): `sendreel` is a devDependency pinned exactly (0.1.1);
   `mcp/youtube-mcp.js` is one import of it, kept because the owner's Mac names that path (the
