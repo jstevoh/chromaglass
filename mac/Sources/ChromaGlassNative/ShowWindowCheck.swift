@@ -26,7 +26,7 @@ extension ShowWindow {
             }
             reply(["displays": raw, "show": projectors.showScreen.map { Int($0) } ?? NSNull(), "projectors": projectors.said,
                    "awake": KeepDrawing.reading(self.web), "showSeen": window.occlusionState.contains(.visible),
-                   "saved": saver.saved], nil)
+                   "saved": saver.saved, "events": projectors.events], nil)
         case "check-screens-push":
             // Made-up displays, told to every page by the same door a real change uses,
             // and what the core would do with each projector under them (not done: a

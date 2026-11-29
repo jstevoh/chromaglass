@@ -43,6 +43,15 @@ final class Projectors {
     }
 
     private(set) var all: [Projector] = []
+    /// What happened to the projector windows, newest last (the last forty), for the log
+    /// and the check: a window that will not close is a line here, not a guess.
+    private(set) var events: [String] = []
+    func note(_ what: String, _ window: NSWindow? = nil) {
+        let line = window.map { "\(what) #\($0.windowNumber)\($0.styleMask.contains(.fullScreen) ? " (full screen)" : "")" } ?? what
+        events.append(line)
+        if events.count > 40 { events.removeFirst(events.count - 40) }
+        NSLog("ChromaGlass projector: %@", line)
+    }
     /// What to do once a window has left macOS's full screen (it cannot be moved before).
     private var afterLeaving: [ObjectIdentifier: () -> Void] = [:]
     private let showWindow: () -> NSWindow?
@@ -117,6 +126,7 @@ final class Projectors {
         made.contentView = content
         made.setFrame(frame, display: true)
         all.append(Projector(window: made, on: nil, system: false))
+        note("made", made)
         if let target, target.id != show { cover(made, on: target.id) }
         made.orderFront(nil)
         return made
@@ -128,6 +138,7 @@ final class Projectors {
     /// nothing in it. So a full-screen one leaves full screen first and closes once it
     /// has, and it is off the list at once, whichever way it goes.
     func close(_ window: NSWindow) {
+        note("close", window)
         all.removeAll { $0.window === window }
         if window.styleMask.contains(.fullScreen) {
             afterLeaving[ObjectIdentifier(window)] = { [weak window] in window?.close() }
@@ -140,6 +151,7 @@ final class Projectors {
 
     /// A window has closed, by whatever hand: off the list.
     func closed(_ window: NSWindow) {
+        note("closed", window)
         all.removeAll { $0.window === window }
         afterLeaving.removeValue(forKey: ObjectIdentifier(window))
     }
@@ -152,6 +164,7 @@ final class Projectors {
     /// projector fills the screen it is on. False with no projector open.
     func fillNewest() -> Bool {
         guard let newest = all.last else { return false }
+        note("fill", newest.window)
         guard let on = Self.id(of: newest.window.screen) else { return false }
         if newest.on == on { return true }
         if on == showScreen {
@@ -202,6 +215,7 @@ final class Projectors {
 
     /// The window left macOS's full screen: do what was waiting for that.
     func leftFullScreen(_ window: NSWindow) {
+        note(index(window) == nil ? "left full screen, not listed" : "left full screen", window)
         if let at = index(window) { all[at].system = false; if afterLeaving[ObjectIdentifier(window)] == nil { all[at].on = nil } }
         afterLeaving.removeValue(forKey: ObjectIdentifier(window))?()
     }

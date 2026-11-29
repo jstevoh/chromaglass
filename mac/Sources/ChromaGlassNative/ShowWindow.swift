@@ -248,10 +248,15 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     }
 
     func webViewDidClose(_ webView: WKWebView) {
+        projectors.note(webView === web ? "the show's page asked to close" : "a page closed its window", webView.window)
         if let at = opened.firstIndex(where: { $0.web === webView }) {
             let gone = opened.remove(at: at)
             projectors.close(gone.window)
         }
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, w !== window { projectors.note("entering full screen", w) }
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {

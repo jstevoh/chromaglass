@@ -283,7 +283,7 @@ export function judgeWindows(answer, { check, note }) {
   check('a wall plugged in reaches the page as one screenschange, the page\'s rule sees it, and the app\'s rule sends the projector there; the truth told again after',
     w.pushed?.changes === 1 && w.pushed.n === raw.length + 1 && w.pushed.wall === 'Check Wall' && same(w.plan, ['fill 4242']) && w.back?.changes === 2 && w.back.n === raw.length,
     `${JSON.stringify(w.pushed)}; the app: ${JSON.stringify(w.plan)}; after ${JSON.stringify(w.back)}`);
-  check('a projector closed by the page is gone from the app', w.closed?.projectors?.length === 0, JSON.stringify(w.closed?.projectors ?? null));
+  check('a projector closed by the page is gone from the app', w.closed?.projectors?.length === 0, `${JSON.stringify(w.closed?.projectors ?? null)}; what happened: ${(w.closed?.events ?? []).join(' → ')}`);
 
   const file = (w.saved ?? [])[0];
   check('a file the page hands over is saved, whole, under its own name made safe, in the launch\'s folder',
