@@ -101,7 +101,10 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
         if (S.media[medium].z > 0) T *= optBeer(dye.sample(lin, (o.xy + p.xy) * 0.5 / plate + 0.5, level(0)).rgb * S.media[medium].z, t);
         float u = rayRand(seed);
         if (hit.type == intersection_type::none) {
-          if (d.z >= 0) { L = T * rayLights(S, o, d, false); break; }
+          // Added to L and not put in its place: L already holds the first surface's mirror image
+          // of the lamps (below), and a path that ended here used to wipe it, so no dome ever
+          // showed a lamp. Line 5 of `npm run raytrace` is what saw it.
+          if (d.z >= 0) { L += T * rayLights(S, o, d, false); break; }
           // The dish's floor: liquid, glass, air. Two flat faces a hair apart bend the
           // ray as one would, and each takes its Fresnel share; past the critical
           // angle nothing leaves and the light goes back up into the liquid.
@@ -110,7 +113,7 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
           float4 inGlass = optRefract(d, float3(0, 0, 1), n1, ng);
           float pass = out.w * inGlass.w * (1.0 - optFresnel(-d.z, n1, ng)) * (1.0 - optFresnel(-inGlass.z, ng, 1.0));
           if (bounce == 0 && s == 0 && k == 0) { gDepth = t; }
-          if (u < pass) { L = T * rayLights(S, p, out.xyz, true); break; }
+          if (u < pass) { L += T * rayLights(S, p, out.xyz, true); break; }
           o = p; d.z = -d.z; continue;
         }
         float3 n; float n1, n2; float film = 0; uint next = medium; int nextInside = inside;
