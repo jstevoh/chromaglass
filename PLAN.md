@@ -501,7 +501,8 @@ have the evidence). A change merged today waits a median 90 minutes to be live, 
 - **1.12** ~~**14i-guard, then 14r**~~ (shipped 2026-11-29: the flash guard in linear light, on HDR
   and P3 screens too, by quarter-wall and the red rule; `npm run wall` with nothing owed, `npm run
   gpufeat`), **then S21** (M): the watchdog and a Rescue Go. Parked: 14r-5, the window sized from
-  the room (the owner's choice, future). Open: 14r-6.
+  the room (the owner's choice, future). Flash Limit off by default with a photosensitivity
+  warning at the show's start (14r-7, shipped 2026-11-29). Open: 14r-6, 14r-8.
 - **1.13** ~~**S15** wall half~~ (shipped 2026-10-10): a reload re-attaches the wall, dark meanwhile (`npm run rewall`).
   **S15-b** (B, M): the reloaded show resumes the set (its place, the stage, the armed look,
   the tempo, the Mixer's takes) from `sessionStorage`, with "resumed at …" on the desk and the

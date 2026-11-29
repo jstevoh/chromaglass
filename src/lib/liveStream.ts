@@ -63,6 +63,7 @@ import { silenceChunk, SILENCE_CHANNELS, SILENCE_RATE, SILENCE_STEP_MS } from '.
 import { fitChunk, fitMatches, makeAudioFit, switchedOffsetUs, SWITCH_FLOOR_US, SWITCH_SLACK_US, type AudioFit } from './liveAudioSwitch';
 import { listenLiveFrames, type LiveFrameKind } from './liveFrame';
 import { drawSongCaption, songCaptionNow } from './songCaption';
+import { drawShowWarning, showWarningNow } from './showWarning';
 
 export interface LivePacket { kind: 'video' | 'audio'; timestampMs: number; key?: boolean; data: Uint8Array; /** A video packet's encode (an output's id); audio goes to every destination. */ output?: string }
 export interface LiveAudioMeta { codec: 'aac' | 'opus'; sampleRate: number; channels: number; bitrate: number }
@@ -608,8 +609,8 @@ export class LiveEncoder {
   /** The canvas drawn at the output's size and shape (see `VideoOut.stage`); the canvas itself when it already is both. */
   private staged(canvas: HTMLCanvasElement, o: VideoOut): HTMLCanvasElement | OffscreenCanvas {
     const { width, height } = o.spec;
-    // A song's caption up (lib/songCaption.ts) is drawn on the stage, so the canvas itself will not do while one shows.
-    if (canvas.width === width && canvas.height === height && !songCaptionNow()) return canvas;
+    // A song's caption or the show's warning up (lib/songCaption.ts, lib/showWarning.ts) is drawn on the stage, so the canvas itself will not do while one shows.
+    if (canvas.width === width && canvas.height === height && !songCaptionNow() && !showWarningNow()) return canvas;
     return this.stage(canvas, o);
   }
 
@@ -645,6 +646,9 @@ export class LiveEncoder {
     */
     const cap = songCaptionNow();
     if (cap) drawSongCaption(ctx, width, height, cap.lines, cap.alpha);
+    // The photosensitivity warning as a show opens (PLAN 14r-7), burned in the same way and for the same reason.
+    const warn = showWarningNow();
+    if (warn) drawShowWarning(ctx, width, height, warn.lines, warn.alpha);
     return stage;
   }
 
