@@ -138,7 +138,6 @@ export const LOUCHE: Preset = {
     boundaryContrast: 0.3,
     saturationBoost: 1.1,
     sceneMappings: [
-      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
       { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.15 },
     ],
     audioMappings: { velocity: 'bass', density: 'mid', color: 'none', rotation: 'none' },
