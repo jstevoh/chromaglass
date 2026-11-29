@@ -286,7 +286,7 @@ export class FluidCover extends FluidReads {
           const axis = ax0 ^ half;
           const tA = half === 0 ? 0 : 0.5;
           const tB = half === 0 ? 0.5 : 1.0;
-          const a = this.arg(`wet advect @${2 * k + half}`, [k, disp, REST_GAP, rimAir, this.rimBeadShare, axis, tA, tB]);
+          const a = this.arg(this.nameOf('wet advect @', 2 * k + half), [k, disp, REST_GAP, rimAir, this.rimBeadShare, axis, tA, tB]);
           pass.setPipeline(pipe);
           pass.setBindGroup(0, advGroup(a, this.wet.read, this.wet.write));
           pass.dispatchWorkgroupsIndirect(this.wetInd!, 12 * k);
