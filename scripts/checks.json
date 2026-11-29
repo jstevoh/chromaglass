@@ -1671,7 +1671,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c1,h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c3,h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -2522,6 +2522,23 @@
         "from the page on eleven plates, with a planted pair as the control; the",
         "current after one step the same at Depth Drag 0 and 1.5, bit for bit; and",
         "the boil's rise read on the open plate at Heat 1. About 50 s here."
+      ]
+    },
+    {
+      "name": "The coarse levels in one pass solve what the levels one by one did (H2c-1)",
+      "shard": "lab8",
+      "run": "npm run onepass",
+      "timeout": 8,
+      "why": [
+        "The thin solve's multigrid and the surface height's levelling run every level",
+        "of 48 cells a side or fewer in one single-workgroup dispatch a V-cycle",
+        "(src/gpu/wgsl/thinCoarse.ts, surfaceTail.ts), with the per-level kernels'",
+        "arithmetic in the same order, so the same bits (scripts/onepass.mjs). The same",
+        "plate stepped on the thin gap with oil on it, once each way (the solvers'",
+        "onePass switch), at 128, 256 and 130 (odd levels): the pressure and the",
+        "levelled height equal word for word. Controls: each way counted by its",
+        "dispatches, a pressure and a moving height to compare, the same tree twice",
+        "equal, and a sweep fewer on the tail's levels seen. About 3 minutes here."
       ]
     },
     {

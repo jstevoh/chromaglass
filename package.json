@@ -275,6 +275,7 @@
     "boilgpu": "PW_WEBGPU=1 node scripts/boilgpu.mjs",
     "plateboil": "node scripts/plateboil.mjs",
     "argnames": "node scripts/argnames.mjs",
+    "onepass": "node scripts/onepass.mjs",
     "liquidpush": "node scripts/liquidpush.mjs",
     "liquidfall": "node scripts/liquidfall.mjs",
     "particles": "node scripts/particles.mjs",
