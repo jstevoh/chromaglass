@@ -318,8 +318,9 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   once per refresh of that screen; `desktop/metalWall.js` feeds it from a page the app
   renders offscreen. *Measure:* `npm run desktop`'s Metal wall line (a page with a known
   picture, the share asked for kept, the picture upright and in its colours, at the
-  wall's rate). On the owner's Mac a 1280x720 page left as 1920x1080 in 2.2 ms of GPU a
-  frame. **What it does not do is carry the projector**, and why is the finding of this
+  wall's rate). On the owner's Mac a 1280x720 page left as 1920x1080 at 60 presents a
+  second, none repeated and none dropped, in 2.4 ms of GPU a frame, 59 ms from the
+  page's paint to its refresh (13.8d is where that comes down). **What it does not do is carry the projector**, and why is the finding of this
   step: the projector's page must be the window the show opens (it draws from its
   opener's canvas), and Electron gives such a window, made offscreen, a view with no
   size and the opener's settings, so it never paints (read in Electron's source at
@@ -327,16 +328,23 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   and no paint in 12 s; on GitHub's Mac the first cut presented 0 frames of 0). A window
   the app makes itself paints textures, but is another process, and a `VideoFrame` sent
   to it does not arrive (333 `messageerror` of 333). Next: 13.8f, in the native shell.
-- **13.8h The projector's page on the road, in Electron: not taken** (the owner, 2026-11-28:
-  the native Mac app is the way round, 13.8f). Kept here so nobody rebuilds it blind. The
-  one arrangement left in Electron was the wall's hidden window made first, by the app,
-  and the show's window opened *from* it, so the two share a process; the show then opens
-  its projector by name into the window that already exists, which sets that window's
-  opener to the show, and `CastDisplay`'s mirror draws from it as it always has. It would
-  change how the app starts, which display is chosen and how the projector closes, all
-  for a shell that is being replaced. `metalbench` (the show's frame time and the wall's
-  repeats and drops, the browser's window against Metal at two thirds and at a half) was
-  written with 13.8a's first cut and is set aside until there is a projector to time.
+- **13.8h The projector's page on the road, in Electron: holds in a harness, not built.**
+  The one arrangement left: the wall's hidden window is made first, by the app, and the
+  show's window is opened *from* it, so the two share a process; the show then opens its
+  projector by name into the window that already exists, which sets that window's opener
+  to the show, and `CastDisplay`'s mirror draws from it as it always has. Tried in a
+  harness on the owner's Mac (2026-11-28, Electron 44.10.0): the window opened from the
+  offscreen one was an ordinary, visible window in the same process; `window.open(url,
+  name)` from it made no new window and landed in the offscreen one, which then had an
+  opener with a canvas and a 640x360 screen of its own; and in 4 s of mirroring it painted
+  240 frames, all 240 as textures. To build it: the app's start (the wall's window first,
+  only when the wall is wanted), the projector's name (the show numbers its windows,
+  `chromaglass-cast-N`), which display is chosen (a named open carries no features to the
+  main process) and how the projector closes. Whether to build it in a shell that is
+  being replaced is the owner's call; the native shell (13.8f) is the other way round.
+  `metalbench` (the show's frame time and the wall's repeats and drops, the browser's
+  window against Metal at two thirds and at a half) was written with 13.8a's first cut
+  and is set aside until there is a projector to time.
 - **13.8b MetalFX's temporal scaler, fed the solver's own velocity.** The velocity field
   is a true motion-vector field, which is what the temporal scaler takes and what lets it
   hold fine dye threads the spatial one smears. Needs a second field out of the page: the
