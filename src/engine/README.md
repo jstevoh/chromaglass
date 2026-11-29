@@ -57,7 +57,7 @@ Changing a piece is a later PR, never the same one.
 | The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until the guards move |
 | The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | moved (50c-3); `scopeSoon` moved with them, and the five places that armed it call `scopeNext(2)` |
 | The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | moved (50c-4): `govern` and `ladderKey`; `startWith` assigns `renderer`, so it goes with 50c-6 |
-| The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | moved (50c-5); `musiccords`, `downbeat` and `backplate` read them through `frameLoopSource()` now |
+| The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | moved (50c-5); the musiccords, downbeat and backplate checks read them through scripts/frameloop-source.mjs now |
 | The device's start and the stage's build | from `preparing` to the first `startWith` | `start.ts` | 50c-6: writes the effect's own `let`s (`stage`, `chain`, `renderer`), so Claude first decides how they become engine state |
 | The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the post chain, the readbacks | `frame/*.ts` | 50c-7 onward, one stage a PR, after 50c-6 |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
