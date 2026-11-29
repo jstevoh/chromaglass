@@ -16,7 +16,7 @@
  *     it);
  *   - asked for a wall of that page at two thirds of the pixels each way,
  *     there is one, and it presents at least `MIN_FPS` frames a second for
- *     three seconds (a stretch read again, up to six times, while the show
+ *     three seconds (a stretch read again, up to ten times, while the show
  *     beside it is still starting: the comment at the loop says what was
  *     measured);
  *   - from fewer pixels than it shows, and the very share that was asked for
@@ -116,19 +116,20 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       for (let i = 0; i < 150 && !((s?.walls?.[0]?.presented ?? 0) > 0); i++) { await sleep(100); s = await wallState(electronApp); }
       await sleep(500);
       /*
-        Three seconds at the rate, within the app's first twenty or so. The
+        Three seconds at the rate, within the app's first half minute. The
         wall can present no faster than its page paints, and while the show
         beside it is still starting (its pipelines compiling, its first pours)
         the offscreen page is given what is left of the GPU: the second of two
         runs on the owner's Mac painted 45 frames in its first three seconds
         where the first painted 180, and the wall presented every one of them
-        both times. So the stretch is read again until one holds the rate, at
-        most six times, every stretch is printed, and every bar below is held
-        by that same stretch.
+        both times; GitHub's Mac, a VM, read 2.0, 1.3 and 0.0 a second before
+        6.7. So the stretch is read again until one holds the rate, at most
+        ten times, every stretch is printed, and every bar below is held by
+        that same stretch.
       */
       const stretches = [];
       let after = null, seconds = 0, wall = null, fps = 0;
-      for (let i = 0; i < 6 && !(fps >= MIN_FPS); i++) {
+      for (let i = 0; i < 10 && !(fps >= MIN_FPS); i++) {
         await wallState(electronApp, true);
         const began = Date.now();
         await sleep(3000);
