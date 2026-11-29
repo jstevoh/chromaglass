@@ -548,8 +548,6 @@ export function makeStep(refs: StepRefs) {
       // ── Automation logic ───────────────────────────────────
       if (isAutomatedRef.current && isActiveRef.current && drainFrameRef.current === 0) {
         const rate = Math.max(0, Math.min(3, currentSettings.automateRate ?? 0.12));
-        // A look that grows by a syringe pump pumps on its lead plate (sim/pump.ts, PLAN 48t-5).
-        if (fluidsRef.current[0]) stepPump(fluidsRef.current[0], livePresetRef.current, harmonyOf(0), simStepS);
         /*
           What the hands hear: the song over the last half minute, and its
           section. Not the frame's energy, treble and spectral centroid,
@@ -755,6 +753,8 @@ export function makeStep(refs: StepRefs) {
           harmonyRef.current = contract ? harmonyFromContract(contract, true) : pickHarmony();
         }
         if (currentSettings.keepFull) autoEventsRef.current.kept += stepKeepFull(keepFullRef.current, fluidsRef.current, now, currentSettings);
+        // A look grown by a syringe pump pumps on its lead plate whether or not Evolve is on: the pump is the look's apparatus, as its lamp is (sim/pump.ts, PLAN 48t-5).
+        if (fluidsRef.current[0]) stepPump(fluidsRef.current[0], livePresetRef.current, harmonyOf(0), simStepS);
       }
 
       // ── A pressed look change handing over (see `handoffRef`) ──

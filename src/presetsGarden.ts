@@ -32,6 +32,7 @@ import type { Preset } from './presets';
  * times in six and Water Glass once (presetPlate.ts PRESET_LIQUIDS), at the
  * app's default rate (0.12; it was 0.3, when the drops were the only hand),
  * so the pump's gardens lead and the drops are small walls between them.
+ * The pump runs with Evolve off too: it is the look's own apparatus.
  * No beads and no bubbles, no turbulence, no glass sliding: nothing moves
  * on this plate that the drops do not move, so what grows stays where it
  * grew, as it does between two real glasses. The music presses the glass

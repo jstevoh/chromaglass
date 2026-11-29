@@ -52,8 +52,10 @@
   Nothing painted: the pump lays liquid and its colour at one point, and the
   walls, their fingers and their branches are the solver's (lib/garden.ts).
 
-  When. Only while the look plays itself (Evolve on, inside the automation's
-  block in engine/frame/step.ts), only on a thin gap (`layStream` stamps on
+  When. Whenever the look is live and the show running, Evolve on or off
+  (beside Keep Full in engine/frame/step.ts): the pump is the look's
+  apparatus, as its lamp is, and a fresh page opens with Evolve off, which
+  is how the Mac's film harness shot the 96%-black take. Only on a thin gap (`layStream` stamps on
   the old plate, and there is no garden there), and only for a look that
   asks for a pump (LOOK_PUMPS). Its clock is the plate's (`pumpSeconds`),
   started at the look's lay, so the first garden starts at once.

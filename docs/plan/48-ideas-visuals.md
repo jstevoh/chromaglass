@@ -393,7 +393,8 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   pump (`sim/pump.ts`, LOOK_PUMPS): the salt at 0.25 mL/s for 20 s, 8 s rest, needle to
   needle on a sunflower from the middle out, each salt the next working colour, every
   fourth run Water Glass into the last garden's heart (the reverse garden of Haudin,
-  Cartwright and De Wit 2015). Evolve at 0.12 (was 0.3). *Check:* `npm run garden` 11,
+  Cartwright and De Wit 2015), with Evolve on or off (a fresh page opens with it off, which
+  is how the film harness shot the black take). Evolve at 0.12 (was 0.3). *Check:* `npm run garden` 11,
   11b, 13.
 - **48t-3. The precipitate's own colour** (S). Cobalt chloride is pink and its silicate
   blue; copper's is a paler teal. The precipitate could carry a tint of its own on the
