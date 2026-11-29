@@ -8,6 +8,7 @@
  */
 
 import type { GpuClass } from '../lib/platform';
+import { optionalFeatures, shaderCaps } from './shaderCaps';
 
 export interface Gpu {
   adapter: GPUAdapter;
@@ -20,6 +21,10 @@ export interface Gpu {
   timestamps: boolean;
   /** rgba32float can be sampled with a linear filter (dye and grain need it at full precision). */
   float32Filterable: boolean;
+  /** `shader-f16` granted: shaders' `/*#if f16*\/` branches run (PLAN 52-11, `shaderCaps.ts`). */
+  f16: boolean;
+  /** `subgroups` granted (with WGSL's `subgroup_id`): the reductions fold by subgroup (`wgsl/fold.ts`). */
+  subgroups: boolean;
   /** "apple metal-3", for the engine label. */
   label: string;
   /** Strong, mid, weak or software, from the adapter rather than a renderer string. */
@@ -140,14 +145,30 @@ async function askGpu(): Promise<Gpu | GpuFailure> {
       const val = adapter.limits[k];
       if (typeof val === 'number' && val > 0) wantLimits[k] = val;
     }
-    try {
-      device = await settles(adapter.requestDevice({ requiredFeatures: want, requiredLimits: wantLimits }), 'requestDevice');
-    } catch {
+    /*
+      Half precision and subgroups (PLAN 52-11) where the adapter offers
+      them: asked for with everything else first, and on a refusal the
+      ladder below is walked again without them, so a driver that lists a
+      feature and then will not grant it costs the show nothing but the
+      speed. Every shader that uses them has today's code beside them
+      (`shaderCaps.ts`).
+    */
+    const extra = optionalFeatures(adapter);
+    const ask = async (features: GPUFeatureName[]): Promise<GPUDevice> => {
       try {
-        device = await settles(adapter.requestDevice({ requiredFeatures: want, requiredLimits: baseLimits }), 'requestDevice');
+        return await settles(adapter.requestDevice({ requiredFeatures: features, requiredLimits: wantLimits }), 'requestDevice');
       } catch {
-        device = await settles(adapter.requestDevice({ requiredFeatures: want }), 'requestDevice');
+        try {
+          return await settles(adapter.requestDevice({ requiredFeatures: features, requiredLimits: baseLimits }), 'requestDevice');
+        } catch {
+          return await settles(adapter.requestDevice({ requiredFeatures: features }), 'requestDevice');
+        }
       }
+    };
+    if (extra.length) {
+      try { device = await ask([...want, ...extra]); } catch { device = await ask(want); }
+    } else {
+      device = await ask(want);
     }
   } catch (e) {
     return { failure: 'no-device', detail: String((e as Error)?.message ?? e) };
@@ -156,8 +177,12 @@ async function askGpu(): Promise<Gpu | GpuFailure> {
     console.error('WebGPU error:', (e as GPUUncapturedErrorEvent).error?.message ?? e);
   });
 
-  const label = [info.vendor, info.architecture].filter(Boolean).join(' ') || info.description || 'WebGPU';
-  return { adapter, device, info, fallback, timestamps, float32Filterable, label, gpuClass: classifyAdapter(info, fallback) };
+  const caps = shaderCaps(device);
+  // The features ride on the engine's name, so a crash report, the debug
+  // read and `npm run gpufeat` all say which shaders the device ran.
+  const label = ([info.vendor, info.architecture].filter(Boolean).join(' ') || info.description || 'WebGPU')
+    + (caps.f16 ? ' +f16' : '') + (caps.subgroups ? ' +subgroups' : '');
+  return { adapter, device, info, fallback, timestamps, float32Filterable, f16: caps.f16, subgroups: caps.subgroups, label, gpuClass: classifyAdapter(info, fallback) };
 }
 
 export const isGpuFailure = <T extends object>(g: T | GpuFailure): g is GpuFailure => 'failure' in g;

@@ -1751,6 +1751,19 @@
       ]
     },
     {
+      "name": "Half precision and subgroups: asked for, compiled in, the picture unchanged",
+      "shard": "lab",
+      "run": "npm run gpufeat",
+      "why": [
+        "PLAN 52-11 (scripts/gpufeat.mjs): the compile-time cut (src/gpu/shaderCaps.ts) keeps the",
+        "right side of each mark; a device with the features withheld is granted nothing and",
+        "compiles the old trees; one asked is granted what the adapter offers, and where that",
+        "is subgroups the probe and stats are compiled folding by subgroup (read from what the",
+        "device was handed). The probe and a flat plate's stats read known answers both ways,",
+        "a seeded plate's stats agree to 1e-5, and it draws within a level both ways."
+      ]
+    },
+    {
       "name": "The CPU hands the solver only the rows it wrote",
       "shard": "lab",
       "run": "npm run frameuploads",
