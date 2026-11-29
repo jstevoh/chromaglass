@@ -61,6 +61,7 @@ them is played, in order.
 | `performance-toggle` | Record a performance: what is painted, with the song |
 | `mix-fade-led`, `mix-fade-gel`, `mix-fade-lumia`, `mix-fade-front`, `mix-fade-back`, `mix-fade-film`, `mix-fade-mark` | A Mixer row's take button: out over its fade, or back in |
 | `live-stop` | End the Mac app's live stream (going live is only from the desk) |
+| `ndi-on`, `ndi-off` | NDI® Out on or off (Mac app, Pro; the same switch as *Show → NDI® Out* and the phone's Controls row) |
 
 ### Presets
 

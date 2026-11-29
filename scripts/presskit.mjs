@@ -189,6 +189,74 @@ for (const tier of ['home', 'pro']) {
 }
 check('the page names who to write to', html.includes('href="mailto:support@chromaglass.art"'));
 
+// 4b. The other pages that quote a price (PLAN.md 34a-7b). Reported 2026-11-29
+// by a review that read the site from a buyer's seat: the share text in
+// index.html still said Home $35 two weeks after Home went to $29 (23.21),
+// /pro had no way to buy, and the Terms sold Pro features that never shipped.
+// Nothing compared them with the landing page, so each drifted alone.
+//
+// The landing page stays where a price is set: its tier cards give Home and
+// Pro and name the checkout each Buy button opens, its Moiré card gives the
+// pack. The upgrade is not a number of its own but Pro less Home, and the
+// landing's "$170 difference" is held to that too. Then every dollar figure
+// on /pro, in index.html's meta tags and in the Terms must be one of those
+// four, not just the one spot a page first names a tier, because a stale
+// "$35" in an FAQ or a second meta tag reads as the price to a buyer just the
+// same. The one figure that is not a price is the Terms' liability floor,
+// "THIRTY-FIVE US DOLLARS ($35.00)", a legal amount the owner set, taken out
+// below by its words so that a $35 anywhere else still fails.
+//
+// /pro's Buy buttons are found by every Lemon Squeezy checkout address on the
+// page, not by their tag, so an untagged button cannot hide; each must carry
+// data-cg-pro-buy, go to the very address the landing's card for that tier
+// opens (a static page cannot import src/lib/checkoutLinks.ts), and say that
+// tier's price. The hero must hold a Buy Pro and the tier table a Buy Home and
+// a Buy Pro, so the page's two places to pay cannot quietly go. The store's
+// own price is outside the build (Lemon Squeezy's page); 34a-7b's PR body
+// records it as read on the day.
+const checkout = fs.readFileSync('src/lib/checkoutLinks.ts', 'utf8');
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const dollars = (t) => Number(String(t).replace(/[$,]/g, ''));
+const tierOf = (tier) => {
+  const m = landing.match(new RegExp(`id: '${tier}',[\\s\\S]*?price: '(\\$[\\d,.]+)',[\\s\\S]*?buy: (CHECKOUT_\\w+)`));
+  return m ? { price: m[1], url: (checkout.match(new RegExp(`${m[2]} =\\s*'([^']+)'`)) || [])[1], name: m[2] } : {};
+};
+const homeTier = tierOf('home');
+const proTier = tierOf('pro');
+const moire = (landing.match(/Buy the Moiré Pack, (\$[\d,.]+)/) || [])[1];
+const upgrade = homeTier.price && proTier.price ? dollars(proTier.price) - dollars(homeTier.price) : NaN;
+check('the landing page gives Home, Pro, their checkouts and the Moiré Pack', !!(homeTier.url && proTier.url && moire && upgrade > 0), JSON.stringify({ home: homeTier.price, pro: proTier.price, homeBuy: homeTier.name, proBuy: proTier.name, moire }));
+check('the landing page\'s upgrade is Pro less Home', new RegExp(`\\$${upgrade}(?![\\d.,]) difference`).test(landing), `$${upgrade}`);
+const allowed = new Set([homeTier.price, proTier.price, moire, `$${upgrade}`].filter(Boolean).map(dollars));
+const metaText = [...fs.readFileSync('index.html', 'utf8').matchAll(/<meta [^>]*content="([^"]*)"/g)].map((m) => m[1]).join(' ');
+const proPage = fs.readFileSync('public/pro.html', 'utf8');
+const terms = fs.readFileSync('public/terms.html', 'utf8').replace('THIRTY-FIVE US DOLLARS ($35.00)', 'THIRTY-FIVE US DOLLARS');
+for (const [where, text, needs] of [
+  ['/pro', proPage, [homeTier.price, proTier.price, moire, `$${upgrade}`]],
+  ['the share text', metaText, [homeTier.price, proTier.price]],
+  ['the Terms', terms, [homeTier.price, proTier.price, moire, `$${upgrade}`]],
+]) {
+  const figures = text.match(/\$\d[\d,]*(?:\.\d+)?/g) || [];
+  const stray = figures.filter((f) => !allowed.has(dollars(f)));
+  check(`every price on ${where} is one the landing page sets`, figures.length > 0 && stray.length === 0, stray.length ? `not the landing's: ${[...new Set(stray)].join(', ')}` : `${figures.length} figures`);
+  const missing = needs.filter((n) => !n || n === '$NaN' || !new RegExp(`${escapeRe(n)}(?![\\d.,])`).test(text));
+  check(`${where} names each price it sells (${needs.length})`, missing.length === 0, missing.join(', '));
+}
+const anchors = [...proPage.matchAll(/<a [^>]*href="(https:\/\/[^"]*lemonsqueezy\.com\/checkout\/buy\/[^"]*)"[^>]*>([^<]*)</g)];
+const heroEnd = proPage.indexOf('<main>');
+const tiersAt = proPage.indexOf('id="tiers"');
+const tiersEnd = proPage.indexOf('id="faq"');
+check('/pro links a checkout', anchors.length > 0, `${anchors.length}`);
+for (const a of anchors) {
+  const tier = (a[0].match(/data-cg-pro-buy="(\w+)"/) || [])[1];
+  const t = tier === 'home' ? homeTier : tier === 'pro' ? proTier : null;
+  check(`/pro's checkout link "${a[2]}" is a tagged Buy button to the landing's ${tier || '?'} checkout, at its price`,
+    !!t && !!t.url && a[1] === t.url && new RegExp(`${escapeRe(t.price || '?')}(?![\\d.,])`).test(a[2]), `${tier || 'untagged'} → ${a[1]}`);
+}
+const buyIn = (tier, from, to) => anchors.some((a) => a.index > from && a.index < to && a[0].includes(`data-cg-pro-buy="${tier}"`));
+check('/pro\'s hero has a Buy Pro button', heroEnd > 0 && buyIn('pro', 0, heroEnd));
+check('/pro\'s tier table has a Buy Home and a Buy Pro button', tiersAt > 0 && tiersEnd > tiersAt && buyIn('home', tiersAt, tiersEnd) && buyIn('pro', tiersAt, tiersEnd));
+
 // 5. The store listings.
 const md = fs.readFileSync(LISTINGS, 'utf8');
 // The stores' own limits, kept here and not read from the file this guards:
