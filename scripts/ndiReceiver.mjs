@@ -66,11 +66,15 @@ export function openNdiReceiver({ libPath, extraIps = null } = {}) {
     ok: true,
     path: loaded.path,
     sources,
-    /** Waits until a source whose name ends "(name)" is seen; null after `ms`. */
-    async waitFor(name, ms = 10000) {
+    /**
+     * Waits until a source whose name ends "(name)" is seen, or with `exact`
+     * one named exactly `name` (the sender's own full name, so another
+     * ChromaGlass on the network is never taken for it); null after `ms`.
+     */
+    async waitFor(name, ms = 10000, { exact = false } = {}) {
       const until = Date.now() + ms;
       while (Date.now() < until) {
-        const hit = sources(250).find((s) => s.p_ndi_name.endsWith(`(${name})`));
+        const hit = sources(250).find((s) => (exact ? s.p_ndi_name === name : s.p_ndi_name.endsWith(`(${name})`)));
         if (hit) return hit;
         await new Promise((r) => setTimeout(r, 50));
       }

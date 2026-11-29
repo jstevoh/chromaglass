@@ -43,11 +43,31 @@ export function createNdiSender(lib, { name = NDI_SOURCE_NAME, groups = null } =
   if (!inst) throw new Error('NDI could not make a sender (NDIlib_send_create gave nothing back)');
   const stats = { sent: 0, bytes: 0, lastMs: 0, sendMs: 0, width: 0, height: 0, fourcc: null };
   let open = true;
+  /**
+   * Why a frame will not be sent: 'closed', 'empty' (no pixels at all, which
+   * is how a page's frame arrives when Electron drops its buffer in transit),
+   * 'format' (not one of the four 8-bit RGB layouts), 'size' (no width, no
+   * height, or rows narrower than the width), or 'short' (fewer bytes than
+   * stride x height: handed to C, it would be read past its end).
+   */
+  function refusal(f) {
+    if (!open) return 'closed';
+    const d = f?.data;
+    const isBuf = ArrayBuffer.isView(d) || Object.prototype.toString.call(d) === '[object ArrayBuffer]';
+    if (!isBuf) return 'empty';
+    const { width, height, stride = width * 4, format = 'BGRA' } = f;
+    if (!FOURCCS[format]) return 'format';
+    if (!(width > 0) || !(height > 0) || !(stride >= width * 4)) return 'size';
+    if (d.byteLength < stride * height) return 'short';
+    return null;
+  }
   return {
     name,
     stats,
     /** The sender's full name and address as NDI announces it ("HOST (ChromaGlass)", "ip:port"). */
     source: () => (open ? lib.source(inst) : null),
+    /** Why `send` would refuse this frame, in one word, or null: what the helper counts its drops by. */
+    refusal,
     /**
      * One frame: `data` is the pixels (ArrayBuffer or a view), rows `stride`
      * bytes apart, `format` one of BGRA, BGRX, RGBA, RGBX, `fps` the rate the
@@ -55,11 +75,11 @@ export function createNdiSender(lib, { name = NDI_SOURCE_NAME, groups = null } =
      * the bytes do not cover the size it claims: a short buffer handed to C
      * would be read past its end).
      */
-    send({ data, width, height, stride = width * 4, format = 'BGRA', fps = 30 }) {
-      if (!open) return false;
+    send(f) {
+      if (refusal(f)) return false;
+      const { data, width, height, stride = width * 4, format = 'BGRA', fps = 30 } = f;
       const fourccCode = FOURCCS[format];
       const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-      if (!fourccCode || !(width > 0) || !(height > 0) || stride < width * 4 || bytes.byteLength < stride * height) return false;
       const t0 = performance.now();
       // A whole-number rate as N/1 and 29.97 as 30000/1001, the way NDI writes rates.
       const fpsN = Math.abs(fps - 29.97) < 0.01 ? 30000 : Math.round(fps);

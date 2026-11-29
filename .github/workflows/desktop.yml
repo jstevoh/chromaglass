@@ -210,9 +210,12 @@ jobs:
       # so it is fetched from NDI on each build, its signature checked, and
       # only the library and its notices kept (desktop/fetch-ndi.mjs). If NDI's
       # download is down the app is built without it and NDI Out says NDI is
-      # missing; the desktop check's NDI line then skips and says why.
+      # missing; the step says so (CHROMAGLASS_NDI_FETCH=failed) and the desktop
+      # check's NDI line skips and says why. Without that word a packed build
+      # with no libndi fails the line: the download would ship without NDI Out.
       - name: NDI's library, from NDI
-        run: node desktop/fetch-ndi.mjs || echo "::warning::NDI's SDK could not be fetched; this build has no NDI Out"
+        run: |
+          node desktop/fetch-ndi.mjs || { echo "::warning::NDI's SDK could not be fetched; this build has no NDI Out"; echo "CHROMAGLASS_NDI_FETCH=failed" >> "$GITHUB_ENV"; }
       - name: Build the download
         id: build
         env:

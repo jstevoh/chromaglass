@@ -132,6 +132,8 @@ function takePort(p: MessagePort): void {
   skipped = 0;
   p.onmessage = (e) => { if ((e.data as { type?: string })?.type === 'ack') inFlight = Math.max(0, inFlight - 1); };
   p.start();
+  posted = 0;
+  readMs = 0;
 }
 
 function dropPort(): void {
@@ -140,7 +142,13 @@ function dropPort(): void {
   inFlight = 0;
 }
 
-if (typeof window !== 'undefined') wire();
+if (typeof window !== 'undefined') {
+  wire();
+  if (bridge()) window.__cgNdi = (prefer) => {
+    if (prefer) byPixels = prefer === 'pixels';
+    return { path: byPixels ? 'pixels' : 'frame', readMs: Math.round(readMs * 10) / 10, posted, skipped };
+  };
+}
 
 /** NDI's state for the desk and the phone, or null where there is no NDI (the website, an older app). */
 export function ndiNow(): NdiNow | null { return now; }
@@ -169,6 +177,11 @@ const RGB8 = new Set<string>(['BGRA', 'BGRX', 'RGBA', 'RGBX']);
 
 /** Set once VideoFrame's copy has failed here: the stage is read by getImageData instead. */
 let byPixels = false;
+let stageByPixels = false;
+/** Frames posted since the port came, and the mean time from the tap to the post (an average over the last ~10). */
+let posted = 0;
+let readMs = 0;
+const timed = (t0: number) => { const ms = performance.now() - t0; readMs = readMs ? readMs * 0.9 + ms * 0.1 : ms; posted += 1; };
 
 function post(p: MessagePort, msg: { width: number; height: number; stride: number; format: Rgb8; fps: number; data: ArrayBuffer }): void {
   // Copied, never transferred. The port's other end is the helper, a Node
@@ -183,11 +196,12 @@ function post(p: MessagePort, msg: { width: number; height: number; stride: numb
   p.postMessage(msg);
 }
 
-function sendPixels(p: MessagePort, width: number, height: number): void {
+function sendPixels(p: MessagePort, width: number, height: number, t0: number): void {
   if (!stageCtx) return;
   const img = stageCtx.getImageData(0, 0, width, height);
   inFlight += 1;
   post(p, { width, height, stride: width * 4, format: 'RGBA', fps: NDI_FPS, data: img.data.buffer as ArrayBuffer });
+  timed(t0);
 }
 
 /** Called by the frame task with the wall's canvas it just drew. Cheap when NDI is off; never throws into the frame. */
@@ -201,11 +215,17 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   lastTap = t;
   try {
     const { width, height } = ndiStageSize(canvas.width, canvas.height);
-    if (!stage) { stage = document.createElement('canvas'); stageCtx = stage.getContext('2d', { alpha: false }); }
+    // A stage read by pixels is made for it (willReadFrequently: kept in memory,
+    // so getImageData is a copy and not a read back from the GPU each time).
+    if (!stage || stageByPixels !== byPixels) {
+      stage = document.createElement('canvas');
+      stageCtx = stage.getContext('2d', { alpha: false, willReadFrequently: byPixels });
+      stageByPixels = byPixels;
+    }
     if (!stageCtx) return;
     if (stage.width !== width || stage.height !== height) { stage.width = width; stage.height = height; }
     stageCtx.drawImage(canvas, 0, 0, width, height);
-    if (byPixels) { sendPixels(p, width, height); return; }
+    if (byPixels) { sendPixels(p, width, height, t); return; }
     const frame = new VideoFrame(stage, { timestamp: Math.round(t * 1000) });
     const native = frame.format && RGB8.has(frame.format) ? frame.format as Rgb8 : null;
     const format: Rgb8 = native ?? 'BGRA';
@@ -217,6 +237,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
       frame.close();
       if (port !== p) { inFlight = Math.max(0, inFlight - 1); return; }
       post(p, { width, height, stride: layout[0]?.stride ?? width * 4, format, fps: NDI_FPS, data: buf });
+      timed(t);
     }).catch(() => {
       // A Chromium that will not convert this frame to an RGB layout (a canvas
       // frame whose own format is null or NV12, and no BGRA conversion) says

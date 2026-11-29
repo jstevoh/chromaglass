@@ -28,17 +28,21 @@
  *              timecode NDI synthesizes, and a checksum of every byte the
  *              pointer reaches equal to this side's (a field out of place or a
  *              pointer to the wrong memory reads back wrong)
- *   behind     with NDI taking 25 ms a frame, 12 frames posted at once: every
- *              one acknowledged, sent + dropped = 12, some dropped, and the
+ *   behind     with NDI taking 25 ms a frame, 12 frames posted 5 ms apart:
+ *              every one acknowledged, the late ones dropped as behind, the
  *              last one sent the newest (a slow compress makes the plate late
- *              by one frame, never by a queue)
- *   refused    a frame whose bytes are shorter than its stride x height is
- *              not handed to C (it would be read past its end), and counted
+ *              by one frame, never by a queue); the control, NDI at 0 ms and
+ *              frames 25 ms apart, sends all 12
+ *   refused    a short frame (read past its end by C), a frame with no pixels
+ *              (how Electron delivers a transferred buffer) and a UYVY frame
+ *              never reach C, each counted by its reason, the empty one said
+ *              in the state; the control, the same frame whole, is sent
  *   receivers  the helper reports NDI's own count of connected receivers
  *   stops      stop destroys the sender and says not serving
  *   Pro        the main process's switch below Pro starts no helper and says
  *              why; at Pro it forks desktop/ndiHelper.js and hands the page
- *              and the helper the two ends of one port; a licence that lapses
+ *              and the helper the two ends of one port (one channel, by id),
+ *              and a page that reloads a fresh pair; a licence that lapses
  *              stops it; a helper that dies unasked is said, and off
  *
  * Part 2, NDI's own library, when `CHROMAGLASS_LIBNDI` names it (the SDK's
@@ -56,7 +60,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
-import { MessageChannel } from 'node:worker_threads';
+import { MessageChannel, Worker } from 'node:worker_threads';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadNdi, FOURCCS } from '../desktop/libndi.js';
@@ -77,21 +81,24 @@ function helperOn(load) {
   const said = [];
   const handlers = [];
   const parent = { on: (_ev, fn) => handlers.push(fn), postMessage: (m) => said.push(m) };
-  const { port1, port2 } = new MessageChannel();
-  const mainLike = {
-    on: (_ev, fn) => port1.on('message', (data) => fn({ data, ports: [] })),
-    start: () => {}, postMessage: (m) => port1.postMessage(m), close: () => port1.close(),
+  const acks = { n: 0 };
+  // A port like Electron's MessagePortMain on the helper's side, and the page's end here.
+  const pair = () => {
+    const { port1, port2 } = new MessageChannel();
+    port2.on('message', (m) => { if (m?.type === 'ack') acks.n += 1; });
+    return { page: port2, main: { on: (_ev, fn) => port1.on('message', (data) => fn({ data, ports: [] })), start: () => {}, postMessage: (m) => port1.postMessage(m), close: () => port1.close() } };
   };
+  let cur = pair();
   let exited = false;
   const h = runNdiHelper(parent, { load, exit: () => { exited = true; } });
-  const acks = { n: 0 };
-  port2.on('message', (m) => { if (m?.type === 'ack') acks.n += 1; });
+  const tell = (m, ports = []) => { for (const fn of handlers) fn({ data: m, ports }); };
   return {
-    h, said, acks, page: port2, exited: () => exited,
-    tell: (m, ports = []) => { for (const fn of handlers) fn({ data: m, ports }); },
-    start: () => { for (const fn of handlers) fn({ data: { type: 'start', name: 'ChromaGlass' }, ports: [mainLike] }); },
+    h, said, acks, get page() { return cur.page; }, exited: () => exited, tell,
+    start: () => tell({ type: 'start', name: 'ChromaGlass' }, [cur.main]),
+    /** A fresh pair, as after the page reloads: the helper takes the new end, the old one closes. */
+    rewire: () => { cur = pair(); tell({ type: 'port' }, [cur.main]); },
     last: () => said[said.length - 1],
-    close: () => { port2.close(); port1.close(); },
+    close: () => { cur.page.close(); cur.main.close(); },
   };
 }
 
@@ -160,24 +167,69 @@ if (built) {
       && f.frame_format_type === 1 && f.timecode === 9223372036854775807n && stub.sum() === want && stub.first() === 60,
     `${stub.count(2)} sent; ${f.xres}x${f.yres} fourcc 0x${f.FourCC.toString(16)} stride ${f.line_stride_in_bytes} rate ${f.frame_rate_N}/${f.frame_rate_D} format ${f.frame_format_type}; checksum ${stub.sum() === want ? 'equal' : 'differs'}; last frame #${stub.first()}`);
 
-  // Behind: NDI slow, a burst of frames.
-  stub.set(25, 0);
-  const before = { sent: stub.count(2), acks: run.acks.n, dropped: run.h.state.dropped };
-  for (let n = 101; n <= 112; n++) { const b = frameOf(n); run.page.postMessage({ width: W, height: H, stride: STRIDE, format: 'BGRA', fps: 30, data: b.buffer }, [b.buffer]); }
-  await waitFor(() => run.acks.n - before.acks >= 12, 3000);
-  const sentB = stub.count(2) - before.sent, droppedB = run.h.state.dropped - before.dropped;
-  check('behind: with NDI at 25 ms a frame, a burst of 12 is all acknowledged, sent + dropped = 12, some dropped, the newest sent last',
-    run.acks.n - before.acks === 12 && sentB + droppedB === 12 && droppedB >= 1 && stub.first() === 112,
-    `${run.acks.n - before.acks} acked, ${sentB} sent, ${droppedB} dropped, last sent #${stub.first()}`);
+  // Behind: NDI slow, frames arriving faster than it sends. The frames come
+  // from a worker thread, as the real page's come from another process: the
+  // stand-in's slow send blocks this thread, and a page on this thread would
+  // only post after each send returned, never getting ahead. Posted 5 ms apart,
+  // not in one burst: node hands a burst's messages over before the helper's
+  // drain runs, so a burst drops frames even with NDI at 0 ms (the check's
+  // review measured 11 of 12 dropped that way), and the line would pass with
+  // nothing slow. The control is the same stream with NDI at 0 ms, 25 ms apart:
+  // every frame sent, none dropped.
+  const PAGE = `
+    const { workerData: d, parentPort } = require('node:worker_threads');
+    const frames = [];
+    for (let n = d.from; n < d.from + 12; n++) {
+      const b = new Uint8Array(d.STRIDE * d.H);
+      for (let y = 0; y < d.H; y++) for (let x = 0; x < d.W * 4; x++) b[y * d.STRIDE + x] = (x * 7 + y * 13 + n) & 255;
+      new DataView(b.buffer).setUint32(0, n, true);
+      frames.push(b);
+    }
+    let acks = 0;
+    d.port.on('message', (m) => { if (m && m.type === 'ack' && ++acks === 12) { parentPort.postMessage(acks); d.port.close(); } });
+    let i = 0;
+    const next = () => { const b = frames[i++]; d.port.postMessage({ width: d.W, height: d.H, stride: d.STRIDE, format: 'BGRA', fps: 30, data: b.buffer }, [b.buffer]); if (i < 12) setTimeout(next, d.gap); };
+    next();
+    setTimeout(() => { parentPort.postMessage(acks); process.exit(0); }, 4000);
+  `;
+  const stream = async (ms, gap, from) => {
+    stub.set(ms, 0);
+    const b0 = { sent: stub.count(2), behind: run.h.state.refused.behind ?? 0 };
+    const { port1: mine, port2: theirs } = new MessageChannel();
+    run.tell({ type: 'port' }, [{ on: (_ev, fn) => mine.on('message', (data) => fn({ data, ports: [] })), start: () => {}, postMessage: (m) => mine.postMessage(m), close: () => mine.close() }]);
+    const w = new Worker(PAGE, { eval: true, workerData: { port: theirs, W, H, STRIDE, from, gap }, transferList: [theirs] });
+    const acked = await new Promise((r) => w.once('message', r));
+    await w.terminate();
+    return { acked, sent: stub.count(2) - b0.sent, behind: (run.h.state.refused.behind ?? 0) - b0.behind, last: stub.first() };
+  };
+  const quick = await stream(0, 25, 201);
+  const slow = await stream(25, 5, 101);
+  run.rewire();
+  check('behind: with NDI at 25 ms a frame and frames 5 ms apart, all 12 are acknowledged, the late ones dropped as behind, the newest sent last; at 0 ms and 25 ms apart, all 12 sent',
+    slow.acked === 12 && slow.sent + slow.behind === 12 && slow.behind >= 4 && slow.sent >= 2 && slow.last === 112
+      && quick.acked === 12 && quick.sent === 12 && quick.behind === 0,
+    `slow: ${slow.acked} acked, ${slow.sent} sent, ${slow.behind} behind, last #${slow.last}; quick: ${quick.acked} acked, ${quick.sent} sent, ${quick.behind} behind`);
   stub.set(0, 0);
 
-  // Refused: a short buffer.
-  const sentR = stub.count(2), droppedR = run.h.state.dropped;
+  // Refused: a short buffer, a frame with no pixels (how Electron delivers a
+  // page's frame whose buffer was transferred), a layout NDI is not given; each
+  // counted by its reason, none reaching C. The control: the same frame whole is sent.
+  const refusedOf = (k) => run.h.state.refused[k] ?? 0;
+  const r0 = { sent: stub.count(2), short: refusedOf('short'), empty: refusedOf('empty'), format: refusedOf('format') };
   const short = new Uint8Array(W * 4 * (H - 1));
   run.page.postMessage({ width: W, height: H, stride: W * 4, format: 'BGRA', fps: 30, data: short.buffer }, [short.buffer]);
-  await waitFor(() => run.h.state.dropped > droppedR, 1000);
-  check('refused: a frame shorter than stride x height never reaches C, and is counted', stub.count(2) === sentR && run.h.state.dropped === droppedR + 1,
-    `sent ${stub.count(2) - sentR}, dropped ${run.h.state.dropped - droppedR}`);
+  run.page.postMessage({ width: W, height: H, stride: W * 4, format: 'BGRA', fps: 30, data: null });
+  const uyvy = new Uint8Array(W * 4 * H);
+  run.page.postMessage({ width: W, height: H, stride: W * 4, format: 'UYVY', fps: 30, data: uyvy.buffer }, [uyvy.buffer]);
+  await waitFor(() => refusedOf('format') > r0.format, 1000);
+  const sentR = stub.count(2) - r0.sent;
+  const whole = new Uint8Array(W * 4 * H);
+  run.page.postMessage({ width: W, height: H, stride: W * 4, format: 'BGRA', fps: 30, data: whole.buffer }, [whole.buffer]);
+  await waitFor(() => stub.count(2) > r0.sent + sentR, 1000);
+  check('refused: a short frame, a frame with no pixels and a UYVY frame never reach C, each counted by its reason, the empty one said; the same frame whole is sent',
+    sentR === 0 && refusedOf('short') === r0.short + 1 && refusedOf('empty') === r0.empty + 1 && refusedOf('format') === r0.format + 1
+      && /no pixels/.test(run.last()?.error ?? '') && stub.count(2) === r0.sent + 1,
+    `sent ${sentR} of the three; refused short ${refusedOf('short') - r0.short}, empty ${refusedOf('empty') - r0.empty}, format ${refusedOf('format') - r0.format}; said "${run.last()?.error}"; whole frame sent ${stub.count(2) - r0.sent - sentR}`);
 
   stub.set(0, 2);
   await waitFor(() => run.last()?.receivers === 2, 2500);
@@ -208,7 +260,8 @@ if (built) {
     return c;
   };
   const utilityProcess = { fork: (path, args, opts) => { const c = fakeChild(); forks.push({ path, opts, c }); return c; } };
-  class MessageChannelMain { constructor() { this.port1 = { side: 1 }; this.port2 = { side: 2 }; } }
+  let channels = 0;
+  class MessageChannelMain { constructor() { const id = ++channels; this.port1 = { side: 1, id }; this.port2 = { side: 2, id }; } }
   const window = { isDestroyed: () => false, webContents: { send: () => {}, postMessage: (ch, m, ports) => pagePorts.push({ ch, ports }) } };
   const out = makeNdiOut({ utilityProcess, MessageChannelMain, window: () => window, isPro: () => pro });
   const below = out.set(true);
@@ -219,10 +272,13 @@ if (built) {
   const toHelper = fk?.c.posted[0];
   check('Pro: at Pro it forks the NDI helper and gives the helper and the page the two ends of one port',
     at === null && forks.length === 1 && /ndiHelper\.js$/.test(fk.path) && toHelper?.m.type === 'start' && toHelper.ports[0]?.side === 1
-      && pagePorts[0]?.ch === 'chromaglass:ndi-port' && pagePorts[0].ports[0]?.side === 2 && out.state().on === true,
-    `forked ${fk?.path?.split('/').pop()}; helper got ${toHelper?.m.type} with port ${toHelper?.ports[0]?.side}; page got ${pagePorts[0]?.ch} with port ${pagePorts[0]?.ports[0]?.side}`);
+      && pagePorts[0]?.ch === 'chromaglass:ndi-port' && pagePorts[0].ports[0]?.side === 2 && pagePorts[0].ports[0].id === toHelper.ports[0].id && out.state().on === true,
+    `forked ${fk?.path?.split('/').pop()}; helper got ${toHelper?.m.type} with port ${toHelper?.ports[0]?.side} of channel ${toHelper?.ports[0]?.id}; page got ${pagePorts[0]?.ch} with port ${pagePorts[0]?.ports[0]?.side} of channel ${pagePorts[0]?.ports[0]?.id}`);
   out.pageLoaded();
-  check('Pro: a page that reloads gets a fresh pair, the helper its new end', fk.c.posted[1]?.m.type === 'port' && pagePorts.length === 2, `${fk.c.posted[1]?.m.type}, ${pagePorts.length} page ports`);
+  const fresh = fk.c.posted[1]?.ports?.[0], freshPage = pagePorts[1]?.ports?.[0];
+  check('Pro: a page that reloads gets a fresh pair, the helper its new end',
+    fk.c.posted[1]?.m.type === 'port' && pagePorts.length === 2 && fresh?.side === 1 && freshPage?.side === 2 && fresh.id === freshPage.id && fresh.id !== toHelper?.ports[0]?.id,
+    `${fk.c.posted[1]?.m.type}, ${pagePorts.length} page ports; helper channel ${fresh?.id}, page channel ${freshPage?.id}, first ${toHelper?.ports[0]?.id}`);
   pro = false;
   out.tierChanged();
   check('Pro: a licence that lapses stops it and says why', fk.c.posted.some((p) => p.m.type === 'stop') && out.state().on === false && out.state().error === NDI_PRO_ONLY, `on ${out.state().on}, "${out.state().error}"`);
@@ -255,8 +311,12 @@ if (!real || !existsSync(real)) {
   const sending = setInterval(() => { const b = card(); run.page.postMessage({ width: W, height: H, stride: W * 4, format: 'BGRA', fps: 30, data: b.buffer }, [b.buffer]); }, 1000 / 30);
   const rx = openNdiReceiver({ libPath: real, extraIps: '127.0.0.1' });
   const source = rx.ok ? await rx.waitFor('ChromaGlass', 10000) : null;
-  let last = null;
+  let last = null, counted = 0, sampling = true;
+  // The helper's count, sampled while the receiver is connected (after the take
+  // it has let go, and a count read then is a stale tick or a race).
+  const sampler = (async () => { while (sampling) { counted = Math.max(counted, run.last()?.receivers ?? 0); await new Promise((r) => setTimeout(r, 200)); } })();
   const frames = source ? await rx.take(source, 3000, (fr) => { last = fr; }) : 0;
+  sampling = false; await sampler;
   check('real NDI: a receiver finds "ChromaGlass" and takes at least 60 frames in 3 s at the size sent',
     !!source && frames >= 60 && last?.width === W && last?.height === H,
     `${run.last()?.version ?? run.last()?.error}; source ${source ? masked(source.p_ndi_name) : 'not found'}; ${frames} frames${last ? `, ${last.width}x${last.height} ${last.fourcc}` : ''}`);
@@ -267,8 +327,7 @@ if (!real || !existsSync(real)) {
   }) : [];
   check('real NDI: each quarter of the card arrives its colour, within 24 in every channel',
     misses.length === 4 && misses.every((m) => m.miss <= 24), misses.map((m) => `${m.k} ${m.px.join(',')} (off ${m.miss})`).join('; ') || 'no frame');
-  await waitFor(() => run.last()?.receivers >= 1, 1500);
-  check('real NDI: the helper counts the receiver', run.last()?.receivers >= 1, `said ${run.last()?.receivers}`);
+  check('real NDI: the helper counts the receiver while it is connected', counted >= 1, `said ${counted}`);
   clearInterval(sending);
   run.tell({ type: 'stop' });
   rx.close?.();

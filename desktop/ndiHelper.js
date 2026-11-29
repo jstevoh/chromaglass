@@ -39,7 +39,7 @@ export function runNdiHelper(parent, { load = loadNdi, exit = (code) => process.
   const state = {
     loaded: false, from: null, version: null, error: null,
     serving: false, name: null, source: null,
-    receivers: 0, received: 0, sent: 0, dropped: 0, sendMs: 0, width: 0, height: 0, format: null, fps: 0,
+    receivers: 0, received: 0, sent: 0, dropped: 0, refused: {}, sendMs: 0, width: 0, height: 0, format: null, fps: 0,
   };
   let sender = null;
   let port = null;
@@ -57,19 +57,27 @@ export function runNdiHelper(parent, { load = loadNdi, exit = (code) => process.
     port.start();
   }
 
+  function refuse(why) {
+    state.dropped += 1;
+    state.refused[why] = (state.refused[why] ?? 0) + 1;
+    // A frame with no pixels is never the page's intent: it is a frame lost
+    // between the page and here (Electron delivers a message whose buffer was
+    // in the transfer list as null). Said once, where the menu and the phone
+    // show it, instead of a sender that serves and sends nothing.
+    if (why === 'empty' && state.refused.empty === 1) { state.error = 'NDI Out gets no pixels from the show page'; say(); }
+  }
+
   function onFrame(f) {
     state.received += 1;
-    // Bytes as Electron hands them across: an ArrayBuffer from a page that
-    // transferred one, or a view (a Buffer) where the bridge copied it. Anything
-    // else is dropped, and still acknowledged, so the page's count stays true.
-    // Tested by its tag, not `instanceof`, so a buffer from another context
-    // still counts. A message the page sent with its buffer in the transfer
-    // list arrives here as null (Electron 44): src/lib/ndiOut.ts copies for that.
-    const ok = f && (ArrayBuffer.isView(f.data) || Object.prototype.toString.call(f.data) === '[object ArrayBuffer]');
-    if (!ok) { state.dropped += 1; ack(); return; }
+    // Tested here as well as in the sender, so a frame that cannot be sent is
+    // dropped at once and acknowledged, and the page's count of frames in the
+    // post stays true. The reason is counted (`state.refused`), so a check can
+    // tell a short buffer from a lost one.
+    const why = sender ? sender.refusal(f) : 'closed';
+    if (why) { refuse(why); ack(); return; }
     // The newest frame wins: one that waited behind a slow compress is dropped,
     // and acknowledged, so the page's count of frames in the post stays true.
-    if (pending) { state.dropped += 1; ack(); }
+    if (pending) { state.dropped += 1; state.refused.behind = (state.refused.behind ?? 0) + 1; ack(); }
     pending = f;
     if (!busy) setImmediate(drain);
   }
@@ -86,7 +94,7 @@ export function runNdiHelper(parent, { load = loadNdi, exit = (code) => process.
         state.sent = sender.stats.sent;
         state.sendMs = Math.round(sender.stats.sendMs * 100) / 100;
         state.width = f.width; state.height = f.height; state.format = f.format; state.fps = f.fps;
-      } else state.dropped += 1;
+      } else refuse(sender.refusal(f) ?? 'closed');
     } catch (e) {
       state.error = `NDI could not send a frame: ${e.message}`;
     }
