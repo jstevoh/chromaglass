@@ -90,6 +90,10 @@ picks it up in its next build. `detectTier()` already reads Electron as the
      (ndi.video/resources/get-in-touch); a request, not a term. The owner's to send.
    - **13.3-6.** NDI Out on a Windows build (13-win-app): `NDI_RUNTIME_DIR_V6` and the
      DLL beside the app are already looked for (desktop/libndi.js).
+   - **13.3-7.** NDI Out in the native Mac app (13-native): its bridge has no `ndi`
+     member yet (`npm run macshell` lists it as owed). The native app can hold libndi
+     itself in Swift and take the plate from its own Metal texture, with no page readback
+     (which also closes 13.3-1's frame-rate gap).
 4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to
