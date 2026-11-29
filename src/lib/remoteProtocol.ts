@@ -16,6 +16,7 @@
 import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
+import type { NdiNow } from './ndiOut';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
 /** WebSocket path the relay listens on. */
@@ -73,7 +74,14 @@ export type RemoteAction =
    * panel names every destination before it goes; a phone in a pocket can
    * end a stream, never start one.
    */
-  | 'live-stop';
+  | 'live-stop'
+  /**
+   * NDI® Out on or off in the Mac app (PLAN 13.3). Both ways, unlike the live
+   * stream: NDI goes to the venue's own network, not to the public, and a
+   * VJ across the room asking for the feed is the usual reason to press it.
+   * Pro only; the display refuses below Pro, as its Show menu does.
+   */
+  | 'ndi-on' | 'ndi-off';
 
 /** The sequencer as the phone sees it. */
 export interface RemoteSequencer {
@@ -281,7 +289,12 @@ export interface MidiNow {
   /** MIDI clock arriving, and the map in use, by its name and its bindings' count. */
   clocked: boolean; map: { name: string; bindings: number };
 }
-export interface OutputsNow { oscOut: OscOutNow | null; midi: MidiNow | null }
+export interface OutputsNow {
+  oscOut: OscOutNow | null;
+  midi: MidiNow | null;
+  /** NDI® Out in the Mac app (PLAN 13.3, lib/ndiOut.ts); null or absent where there is none (the website, an older display). */
+  ndi?: NdiNow | null;
+}
 
 export interface MediaNow {
   /** The film: its source, the file's name, the camera's name, and whether that camera was unplugged mid-show. */
