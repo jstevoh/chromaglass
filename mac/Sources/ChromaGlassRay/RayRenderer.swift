@@ -128,7 +128,13 @@ public final class RayRenderer {
     let meshPSO: MTLComputePipelineState, tracePSO: MTLComputePipelineState, avgPSO: MTLComputePipelineState, casesPSO: MTLComputePipelineState
     let table: MTLIntersectionFunctionTable
     let pos: [MTLBuffer], nrm: MTLBuffer, idx: MTLBuffer, sph: MTLBuffer, boxes: MTLBuffer
-    var accel: MTLAccelerationStructure?, accelDesc: MTLPrimitiveAccelerationStructureDescriptor, scratch: MTLBuffer
+    // Metal keeps triangles and boxes in separate structures (one holding both is an exception in the driver,
+    // found the first time this ran), so the meshes are one, the spheres another, and an instance structure
+    // of the two is what a ray is sent into. The two are refitted each frame; the pair is rebuilt, which for
+    // two instances is nothing.
+    var meshAS: MTLAccelerationStructure?, ballAS: MTLAccelerationStructure?, accel: MTLAccelerationStructure?
+    let meshDesc: MTLPrimitiveAccelerationStructureDescriptor, ballDesc: MTLPrimitiveAccelerationStructureDescriptor
+    let pairDesc: MTLInstanceAccelerationStructureDescriptor, instances: MTLBuffer, scratch: MTLBuffer
     var heights: [MTLTexture?] = [nil, nil], dye: MTLTexture
     let color: MTLTexture, depth: MTLTexture, normal: MTLTexture, albedo: MTLTexture, motion: MTLTexture, rough: MTLTexture, spec: MTLTexture
     var out: [MTLTexture]
@@ -167,11 +173,12 @@ public final class RayRenderer {
 
         let td = MTLIntersectionFunctionTableDescriptor(); td.functionCount = 3
         table = tracePSO.makeIntersectionFunctionTable(descriptor: td)!
-        table.setOpaqueTriangleIntersectionFunction(signature: [.triangleData], range: NSRange(location: 0, length: 2))
+        table.setOpaqueTriangleIntersectionFunction(signature: [.triangleData, .instancing], range: NSRange(location: 0, length: 2))
         table.setFunction(tracePSO.functionHandle(function: hitFn), index: 2)
         table.setBuffer(sph, offset: 0, index: 0)
 
         var geo: [MTLAccelerationStructureGeometryDescriptor] = []
+        meshDesc = MTLPrimitiveAccelerationStructureDescriptor(); ballDesc = MTLPrimitiveAccelerationStructureDescriptor()
         for l in 0..<2 {
             let t = MTLAccelerationStructureTriangleGeometryDescriptor()
             t.vertexBuffer = pos[l]; t.vertexStride = 12; t.vertexFormat = .float3
@@ -180,10 +187,20 @@ public final class RayRenderer {
         }
         let bb = MTLAccelerationStructureBoundingBoxGeometryDescriptor()
         bb.boundingBoxBuffer = boxes; bb.boundingBoxStride = 24; bb.boundingBoxCount = Self.maxSpheres; bb.opaque = true; bb.intersectionFunctionTableOffset = 2
-        geo.append(bb)
-        accelDesc = MTLPrimitiveAccelerationStructureDescriptor(); accelDesc.geometryDescriptors = geo; accelDesc.usage = .refit
-        let sizes = device.accelerationStructureSizes(descriptor: accelDesc)
-        scratch = device.makeBuffer(length: max(sizes.buildScratchBufferSize, sizes.refitScratchBufferSize), options: .storageModePrivate)!
+        meshDesc.geometryDescriptors = geo; meshDesc.usage = .refit
+        ballDesc.geometryDescriptors = [bb]; ballDesc.usage = .refit
+        instances = device.makeBuffer(length: 2 * MemoryLayout<MTLAccelerationStructureInstanceDescriptor>.stride)!
+        let inst = instances.contents().bindMemory(to: MTLAccelerationStructureInstanceDescriptor.self, capacity: 2)
+        for i in 0..<2 {
+            var d = MTLAccelerationStructureInstanceDescriptor()
+            d.transformationMatrix = MTLPackedFloat4x3(columns: (MTLPackedFloat3Make(1, 0, 0), MTLPackedFloat3Make(0, 1, 0), MTLPackedFloat3Make(0, 0, 1), MTLPackedFloat3Make(0, 0, 0)))
+            d.mask = 0xFF; d.options = .opaque; d.intersectionFunctionTableOffset = 0; d.accelerationStructureIndex = UInt32(i)
+            inst[i] = d
+        }
+        pairDesc = MTLInstanceAccelerationStructureDescriptor()
+        pairDesc.instanceCount = 2; pairDesc.instanceDescriptorBuffer = instances
+        let sizes = [meshDesc, ballDesc].map { device.accelerationStructureSizes(descriptor: $0) }
+        scratch = device.makeBuffer(length: max(4096, sizes.map { max($0.buildScratchBufferSize, $0.refitScratchBufferSize) }.max()!), options: .storageModePrivate)!
 
         func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int) -> MTLTexture {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
@@ -272,12 +289,18 @@ public final class RayRenderer {
         }
         e.endEncoding()
         let a = cb.makeAccelerationStructureCommandEncoder()!
-        if let have = accel {
-            a.refit(sourceAccelerationStructure: have, descriptor: accelDesc, destinationAccelerationStructure: nil, scratchBuffer: scratch, scratchBufferOffset: 0)
+        if let m = meshAS, let b = ballAS {
+            a.refit(sourceAccelerationStructure: m, descriptor: meshDesc, destinationAccelerationStructure: nil, scratchBuffer: scratch, scratchBufferOffset: 0)
+            a.refit(sourceAccelerationStructure: b, descriptor: ballDesc, destinationAccelerationStructure: nil, scratchBuffer: scratch, scratchBufferOffset: 0)
         } else {
-            accel = device.makeAccelerationStructure(size: device.accelerationStructureSizes(descriptor: accelDesc).accelerationStructureSize)!
-            a.build(accelerationStructure: accel!, descriptor: accelDesc, scratchBuffer: scratch, scratchBufferOffset: 0)
+            meshAS = device.makeAccelerationStructure(size: device.accelerationStructureSizes(descriptor: meshDesc).accelerationStructureSize)!
+            ballAS = device.makeAccelerationStructure(size: device.accelerationStructureSizes(descriptor: ballDesc).accelerationStructureSize)!
+            a.build(accelerationStructure: meshAS!, descriptor: meshDesc, scratchBuffer: scratch, scratchBufferOffset: 0)
+            a.build(accelerationStructure: ballAS!, descriptor: ballDesc, scratchBuffer: scratch, scratchBufferOffset: 0)
+            pairDesc.instancedAccelerationStructures = [meshAS!, ballAS!]
+            accel = device.makeAccelerationStructure(size: device.accelerationStructureSizes(descriptor: pairDesc).accelerationStructureSize)!
         }
+        a.build(accelerationStructure: accel!, descriptor: pairDesc, scratchBuffer: scratch, scratchBufferOffset: 0)
         a.endEncoding(); cb.commit()
         ms["mesh"] = gpuMs(cb)
     }
@@ -297,8 +320,7 @@ public final class RayRenderer {
         e.setBuffer(nrm, offset: 0, index: 3); e.setBuffer(idx, offset: 0, index: 4); e.setBuffer(sph, offset: 0, index: 5)
         e.setTexture(heights[0], index: 0); e.setTexture(heights[1], index: 1); e.setTexture(dye, index: 2)
         e.setTexture(color, index: 3); e.setTexture(depth, index: 4); e.setTexture(normal, index: 5); e.setTexture(albedo, index: 6)
-        for b in pos { e.useResource(b, usage: .read) }
-        e.useResource(boxes, usage: .read)
+        e.useResource(meshAS!, usage: .read); e.useResource(ballAS!, usage: .read)
         e.dispatchThreads(MTLSize(width: tracedWidth, height: tracedHeight, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
         e.endEncoding(); cb.commit()
         ms["trace"] = gpuMs(cb)

@@ -23,7 +23,7 @@ struct BoxHit { bool accept [[accept_intersection]]; float distance [[distance]]
 // A sphere is a sphere: the box the accelerator sorts is only where to look, and the
 // surface the ray meets is the quadratic's root, so a bubble's outline and its
 // refraction are exact at any zoom with no triangles to see.
-[[intersection(bounding_box, triangle_data)]]
+[[intersection(bounding_box, triangle_data, instancing)]]
 BoxHit raySphereHit(float3 o [[origin]], float3 d [[direction]], float tmin [[min_distance]], float tmax [[max_distance]],
                     uint pid [[primitive_id]], device const RaySphere* sph [[buffer(0)]]) {
   float4 s = sph[pid].cr; float3 oc = o - s.xyz;
@@ -60,7 +60,7 @@ static float3 rayLights(constant RayScene& S, float3 o, float3 d, bool below) {
   return L;
 }
 
-kernel void rayTrace(primitive_acceleration_structure as [[buffer(0)]], intersection_function_table<triangle_data> ift [[buffer(1)]],
+kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersection_function_table<triangle_data, instancing> ift [[buffer(1)]],
                      constant RayScene& S [[buffer(2)]], device const packed_float3* nrm [[buffer(3)]], device const uint* idx [[buffer(4)]],
                      device const RaySphere* sph [[buffer(5)]],
                      texture2d<float> h0 [[texture(0)]], texture2d<float> h1 [[texture(1)]], texture2d<float> dye [[texture(2)]],
@@ -71,7 +71,7 @@ kernel void rayTrace(primitive_acceleration_structure as [[buffer(0)]], intersec
   constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
   float2 plate = float2(S.up.w, S.fwd.w);
   uint G = S.counts.z, layers = S.counts.y, strata = max(S.layerMedia.z, 1u), per = OPTICS_BANDS / strata;
-  intersector<triangle_data> isect;
+  intersector<triangle_data, instancing> isect;
   float3 fwdN = normalize(S.fwd.xyz), rightN = normalize(S.right.xyz), upN = normalize(S.up.xyz);
   float3 acc = 0, gN = float3(0, 0, 1), gTint = 1; float gDepth = 1;
   for (uint s = 0; s < S.dims.w; s++) {
@@ -92,7 +92,7 @@ kernel void rayTrace(primitive_acceleration_structure as [[buffer(0)]], intersec
       for (uint bounce = 0; bounce < S.counts.x; bounce++) {
         float tPlate = d.z < 0 ? -o.z / d.z : 1e3;
         ray r(o, d, 2e-7, tPlate);
-        auto hit = isect.intersect(r, as, ift);
+        auto hit = isect.intersect(r, as, 0xFFu, ift);
         float t = hit.type == intersection_type::none ? tPlate : hit.distance;
         float3 p = o + t * d;
         if (S.media[medium].z > 0) T *= optBeer(dye.sample(lin, (o.xy + p.xy) * 0.5 / plate + 0.5, level(0)).rgb * S.media[medium].z, t);
@@ -149,7 +149,7 @@ kernel void rayTrace(primitive_acceleration_structure as [[buffer(0)]], intersec
           // lamp is a small bright thing a one-in-fifty coin would draw as sparks.
           float3 m = reflect(d, n);
           ray back(p, m, 2e-7, 1e3);
-          if (F < 1.0 && isect.intersect(back, as, ift).type == intersection_type::none && m.z > 0) L += T * F * rayLights(S, p, m, false);
+          if (F < 1.0 && isect.intersect(back, as, 0xFFu, ift).type == intersection_type::none && m.z > 0) L += T * F * rayLights(S, p, m, false);
           if (F < 1.0) { T *= 1.0 - F; u = 2.0; }
         }
         if (u < F) { d = reflect(d, n); }
