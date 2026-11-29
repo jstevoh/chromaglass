@@ -1,4 +1,5 @@
 import * as crashLog from '../lib/crashLog';
+import { shaderCaps, specialise } from './shaderCaps';
 
 /**
  * The small kit everything on WebGPU is built from (docs/webgpu-plan.md, P1):
@@ -201,9 +202,16 @@ export class PipelineCache {
     return new PipelineCache(device, { modules: dev.modules, scope, device: dev.index, ...pipes });
   }
 
+  /**
+   * The shader, compiled once per source. Cut first to what this device can
+   * run (`specialise`, PLAN 52-11): a source with `/*#if subgroups*\/` or
+   * `/*#if f16*\/` branches keeps the side the device was granted. Keyed by
+   * the uncut source: the cut is a function of the source and the device,
+   * and this map is the device's own.
+   */
   module(code: string, label?: string): GPUShaderModule {
     let m = this.modules.get(code);
-    if (!m) { m = this.device.createShaderModule({ code, label }); this.modules.set(code, m); }
+    if (!m) { m = this.device.createShaderModule({ code: specialise(code, shaderCaps(this.device)), label }); this.modules.set(code, m); }
     return m;
   }
 
