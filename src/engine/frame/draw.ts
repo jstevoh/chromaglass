@@ -1,0 +1,407 @@
+/**
+ * The draw: one frame of the plate, from the fields the solver left to the
+ * pixels on the wall (PLAN 50c-7, the frame's first stage out of the device's
+ * start, and 50c-6c).
+ *
+ * Moved verbatim from `start.ts`, where it was the renderer's `drawFrame`, an
+ * arrow written inside the object `startDevice` hands to `startWith`. It is
+ * the part of the start that is not the start: everything above it in that
+ * file runs once, when a device comes up, and this runs every frame the loop
+ * draws, sixty or a hundred and twenty times a second. Left there it made
+ * `start.ts` 45 KB, over the line where new code for a file goes in a module
+ * beside it, and it kept the frame's most expensive stage inside the one
+ * piece of the engine that is never on the frame's path. The frame is
+ * moving into `frame/` a stage at a time (src/engine/README.md, "The order of
+ * moves"); the draw is the stage already out of React, so it goes first, and
+ * nothing in the component changes.
+ *
+ * What it does, in the order the old comment above the renderer gave it: the
+ * three pictures the page hands across (the beads, the mark, the film)
+ * uploaded on the frames they change, each fenced; the camera, the post
+ * chain and the projector built the first frame they would do anything and
+ * let go when they would not, each such frame scoped for running out of
+ * memory; the plate's uniforms and each projector source's packed; the
+ * painter set on the stage (and kept, so `grabFrame` photographs the
+ * picture); the bubbles handed to the solver and their rims put back; the
+ * frame submitted; then the pad's picture and the flash guard's luminance
+ * read back a frame or two behind.
+ *
+ * The text changes, and only these: `drawFrame: (view, fluids) =>` became
+ * `return (view, fluids) =>`, its closing `}),` became `});`, and the body
+ * is four spaces further left. Everything it used from `startDevice` comes in
+ * under its own name: the canvas, the stage `s` it was made on, the
+ * compositor `plate` built just before it, `gpu` (whose passes it builds and
+ * drops in place, so no getter or setter: `gpu.camera = …` is the same store
+ * it was), and in `refs` the five component boxes it reads, the three
+ * guards it calls and `c01`. None is copied or renamed.
+ *
+ * Frame-path cost: none new. `makeDraw` runs once per device, where the
+ * arrow was written, so the closure is made once as it was; the frame calls
+ * the arrow it returns through `gpu.renderer.drawFrame` exactly as before,
+ * and its reads of `refs`' members are the destructured locals they were.
+ */
+import type { Box } from '../types';
+import type { GpuState } from '../gpuState';
+import type { Guards } from '../guards';
+import type { WebGPUStage } from '../../gpu/stage';
+import { WebGPUFluid } from '../../gpu/fluid';
+import { type WebGPUPlate, pictureSize } from '../../gpu/plate';
+import { fillPlateUniforms } from '../../gpu/plateUniforms';
+import { WebGPUCamera, fillCameraUniforms } from '../../gpu/camera';
+import { WebGPUOutput, fillOutputUniforms } from '../../gpu/output';
+import { WebGPUFrameProbe } from '../../gpu/probe';
+import { WebGPUPadGrab } from '../../gpu/padGrab';
+import { WebGPUPostChain } from '../../gpu/post';
+import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
+import { liveFrameSize } from '../../lib/liveFrame';
+import { outputIsIdentity, sourcesAskedFor } from '../../lib/outputConfig';
+import { sourceSettings } from '../../lib/plateSources';
+import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
+import { syncBubblesGpu } from '../../sim/speciesPoll';
+import type { FluidSimulation } from '../../sim/fluidSimulation';
+import type { PlateRenderer } from '../../sim/frameTypes';
+
+/** What the draw reads and calls from the component and the effect, each under its own name there. */
+export interface DrawRefs {
+  fluidsRef: Box<FluidSimulation[]>;
+  bubblesRef: Box<BubbleField>;
+  isActiveRef: Box<boolean>;
+  drainFrameRef: Box<number>;
+  isDraftRef: Box<boolean>;
+  upload: Guards['upload'];
+  scopedFrame: Guards['scopedFrame'];
+  scopeNext: Guards['scopeNext'];
+  /** The component's clamp to [0, 1]. */
+  c01: (v: number) => number;
+}
+
+/**
+ * The renderer's `drawFrame` for one device: made once when the device comes
+ * up, called every frame. Returns the flash probe's luminance, or null.
+ */
+export function makeDraw(
+  canvas: HTMLCanvasElement,
+  s: WebGPUStage,
+  plate: WebGPUPlate,
+  gpu: GpuState,
+  refs: DrawRefs,
+): PlateRenderer['drawFrame'] {
+  const { fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01 } = refs;
+  return (view, fluids) => scopedFrame(s.device, () => {
+    const t0 = performance.now();
+    // Every layer whose solver is the WebGPU one. A field still on
+    // the CPU has nothing for the compositor to sample, so it sits
+    // this frame out rather than drawing a stale plate.
+    const fields = fluids
+      .map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.fields : null))
+      .filter((f): f is NonNullable<typeof f> => !!f);
+    if (fields.length && gpu.stage) {
+      // The three pictures the page hands over, on the frames they
+      // change: the beads when they moved, the mark on the
+      // frame it arrives, and the film's frame every frame it plays.
+      // The uniforms are told about each of them in `plateUniforms`,
+      // under the same conditions, or the shader would be drawing a
+      // picture it had not been given.
+      //
+      // Each upload is fenced. `copyExternalImageToTexture` throws on
+      // a picture it cannot take — a video whose camera track ended, a
+      // frame the size of which changed between measuring and copying,
+      // a cross-origin image — and a throw here used to end the loop.
+      // A picture that will not upload is left out of this frame.
+      if (view.beadMask) upload('beads', () => plate.setBeads(view.beadMask!));
+      const mk = view.mark;
+      if (!mk) { plate.setSource('mark', null); gpu.chain?.setMark(null, 0, 0); }
+      else if (mk.dirty) {
+        // Clean whatever happens: a mark that will not upload once will
+        // not upload the next sixty times either.
+        mk.dirty = false;
+        upload('mark', () => {
+          plate.setSource('mark', mk.source);
+          // The chain's finish lays the mark over the frame when it is
+          // the one finishing, so it needs the picture as well.
+          const [mw, mh] = pictureSize(mk.source);
+          gpu.chain?.setMark(mk.source, mw, mh);
+        });
+      }
+      const film = view.film;
+      if (film.kind !== 'none' && film.video && film.video.readyState >= 2 && film.video.videoWidth > 0) {
+        upload('film', () => plate.setSource('film', film.video!));
+      }
+      // Two passes when the camera is on: the plate is
+      // drawn into a texture and the camera looks at it, because
+      // refraction, depth of field, bloom and the sensor's roll-off
+      // all need the finished picture to sample from. Built the first
+      // frame it would do anything and dropped when it would not, so
+      // a show without a camera never pays for the second target.
+      const camAmt = c01(view.settings.camera ?? 0);
+      if (camAmt > 0.001 && !gpu.camera) { gpu.camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
+      else if (camAmt <= 0.001 && gpu.camera) { gpu.camera.dispose(); gpu.camera = null; }
+      const cam = gpu.camera;
+
+      // The post chain, when an effect is on. None exist yet; the
+      // harness's test effect is what runs (docs/filters-plan.md,
+      // F0). Off, none of it is built and the plate finishes the
+      // frame itself, exactly as before there was a chain.
+      const postTest = view.postTest;
+      // A look asking for film stock is what builds the chain, the same
+      // as the harness's test effect is (F1).
+      const wantStock = (view.settings.stock ?? 0) > 0.001;
+      const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
+      if (wantPost && !gpu.chain) {
+        gpu.chain = new WebGPUPostChain(s.device, s.format);
+        scopeNext(2);
+        // A mark that arrived before the chain did: it is uploaded on
+        // the frame it arrives and never again, so a chain built
+        // later would finish every frame without it.
+        if (view.mark) {
+          const [mw, mh] = pictureSize(view.mark.source);
+          gpu.chain.setMark(view.mark.source, mw, mh);
+        }
+      } else if (!wantPost && gpu.chain) { gpu.chain.dispose(); gpu.chain = null; }
+      const post = gpu.chain;
+
+      // The projector, last: flip, corner pin, blanking and grade (or
+      // the Mixer stack stream's square pass while one is on air).
+      const stackSize = isDraftRef.current ? null : liveFrameSize('stack');
+      const wantOut = !outputIsIdentity(view.outputCfg) || !!stackSize;
+      if (wantOut && !gpu.projector) { gpu.projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
+      else if (!wantOut && gpu.projector) { gpu.projector.dispose(); gpu.projector = null; }
+      const out = gpu.projector;
+      const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
+      fillPlateUniforms(plate.pack, {
+        view, fluids,
+        width: canvas.width, height: canvas.height,
+        derived: true,
+        grid: fields[0].dye.width,
+        // The plate leaves the grain to the camera when it is on, and
+        // still dithers into its 8-bit texture, or a dark ramp bands
+        // before the camera ever sees it.
+        cameraOn: !!cam,
+        // With a chain, the finish happens at the end of it instead.
+        postChain: !!post,
+      });
+      /*
+        A projector's own source (PLAN.md §16b): the front plate alone,
+        the back plate alone or the film alone, for each one an enabled
+        surface asks for, and nothing at all when every surface shows
+        the wall. Each is filled from the frame's settings with the
+        other rows at nothing (lib/plateSources.ts), with no camera and
+        no chain, so its display pass does its own finish: the dimmer,
+        the flash guard's gain and the logo, as the wall has them.
+      */
+      const sourcesNow = out ? sourcesAskedFor(view.outputCfg) : [];
+      // A source picked mid-show allocates two canvas-sized textures on
+      // its first frame (the output's and the plate's second target):
+      // scope that frame, as a new projector's is, so running out of
+      // memory there steps the governor down rather than blacking every
+      // projector with a bind group that fails each frame.
+      const sourcesKey = sourcesNow.join(' ');
+      if (sourcesKey !== gpu.sourcesBefore) { if (sourcesNow.some(k => !gpu.sourcesBefore.split(' ').includes(k))) scopeNext(2); gpu.sourcesBefore = sourcesKey; }
+      plate.keepSources(sourcesNow);
+      out?.keepSources(sourcesNow);
+      for (const kind of sourcesNow) {
+        fillPlateUniforms(plate.sourcePack(kind), {
+          view: { ...view, settings: sourceSettings(kind, view.settings) }, fluids,
+          width: canvas.width, height: canvas.height,
+          derived: true,
+          grid: fields[0].dye.width,
+          cameraOn: false,
+          postChain: false,
+        });
+      }
+      // What the finish needs, taken from the uniforms the plate was
+      // just given rather than worked out a second time here: the
+      // dimmer with the flash guard folded in, and the mark's fader
+      // and rectangle. One mapping, so the two cannot drift.
+      const [dimmerNow] = plate.pack.get('dimmer');
+      const [markOnNow] = plate.pack.get('markOn');
+      const markRectNow = plate.pack.get('markRect') as [number, number, number, number];
+      const markGradeNow = plate.pack.get('markGrade') as [number, number, number, number];
+      const [markBlendNow] = plate.pack.get('markBlend');
+      if (cam) {
+        fillCameraUniforms(cam.pack, {
+          time: view.time,
+          amount: camAmt,
+          refraction: view.settings.refraction ?? 0,
+          chromatic: view.settings.chromaticAberration ?? 0,
+          focus: view.settings.focus ?? 0.5,
+          aperture: view.settings.aperture ?? 0,
+          bloom: view.settings.bloom ?? 0,
+          // Into the chain's half floats, nothing: its finish
+          // dithers once, at the end.
+          dither: post ? 0 : 1,
+        }, canvas.width, canvas.height);
+      }
+      // The painter stays set, so `grabFrame` photographs the picture
+      // rather than an empty pass.
+      gpu.stage.paint = (encoder, target) => {
+        const size = { width: canvas.width, height: canvas.height };
+        /*
+          The fields are read here rather than taken from the frame
+          that set this painter, because the painter outlives that
+          frame: `grabFrame` runs it again later, and by then a rung
+          change may have disposed the solver those textures belonged
+          to. A submit answers that with "Destroyed texture used in a
+          submit" — which is what CI's show night found on the first
+          run that had a machine slow enough to change rung while a
+          harness was photographing the plate.
+        */
+        const live = fluidsRef.current
+          .map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.fields : null))
+          .filter((f): f is NonNullable<typeof f> => !!f);
+        /*
+          Nothing to draw from: a rung change disposed the solver and
+          the next one is not up yet. Say so rather than returning
+          quietly — a painter that declines leaves the target exactly
+          as it was acquired, and a harness photographing it then
+          reads every channel zero and calls it a black plate. This is
+          what made `npm run wall` fail about once in a few runs on a
+          slow machine, on the one check whose whole job is to catch a
+          black frame in front of a room.
+        */
+        if (!live.length) return false;
+        // A rebuild may also have changed the grid the uniforms were
+        // filled for; the shader samples by that number.
+        if (live[0].dye.width !== fields[0].dye.width) {
+          plate.pack.set('gridSize', live[0].dye.width);
+          for (const kind of sourcesNow) plate.sourcePack(kind).set('gridSize', live[0].dye.width);
+        }
+        // Where each pass hands the frame on: the projector's texture
+        // if there is one, else the canvas; the chain's picture if
+        // there is one, else that; and the camera's scene if there is
+        // one, else that. Read inside out, it is the chain in order.
+        const screen = out ? out.sceneView(size.width, size.height) : target;
+        const afterEffects = post ? post.sceneView(size.width, size.height) : screen;
+        // Each pass is told whether it is writing a texture or the
+        // canvas, because a picture handed on has to be stored the
+        // way the next pass reads it (FLIP_Y, in `wgsl/plate.ts`).
+        // And what each one is drawing into, since the chain's
+        // picture is half float where the canvas and the projector's
+        // texture are not.
+        const stageFormat = s.format;
+        const plateFormat = cam ? stageFormat : post ? post.pictureFormat : stageFormat;
+        /*
+          The particles are drawn here, once, rather than in the solver
+          step that moves them (H1).
+
+          Several steps happen per frame and only the last is seen, so
+          splatting per step would draw the whole population over again
+          for each one and pay for it every time. This is also the last
+          moment before the compositor samples the target, which is
+          what makes one splat enough.
+        */
+        for (const f of fluidsRef.current) {
+          if (f.gpu instanceof WebGPUFluid) {
+            f.gpu.splatParticles(encoder, (label) => gpu.stage?.profiler.renderPass(label));
+          }
+        }
+        plate.draw(
+          encoder,
+          cam ? cam.sceneView(size.width, size.height) : afterEffects,
+          size, live,
+          gpu.stage?.profiler.renderPass('plate'),
+          !!cam || !!post || !!out,
+          plateFormat,
+        );
+        if (cam && plate.auxTarget) {
+          cam.draw(
+            encoder, afterEffects, plate.auxTarget,
+            gpu.stage?.profiler.renderPass('camera'), !!post || !!out,
+            post ? post.pictureFormat : stageFormat,
+          );
+        }
+        if (post) {
+          post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
+          /*
+            The stock last, over whatever the effects left.
+
+            That is the order light met it: everything in front of the
+            lens happened, and then it was photographed. An effect that
+            ran after the stock would be a digital thing on top of
+            film, which is the look this is here to avoid.
+          */
+          post.stock(encoder, view.fxSeed, {
+            stock: view.settings.stock ?? 0,
+            stockType: view.settings.stockType ?? 0,
+            grain: view.settings.stockGrain ?? 0,
+            grainSize: view.settings.stockGrainSize ?? 2,
+            weave: view.settings.stockWeave ?? 0,
+            gate: view.settings.stockGate ?? 0,
+            // The film's own rate, not the display's: at 60 fps a
+            // 24 fps film holds each frame for two or three, which is
+            // what makes grain crawl rather than fizz.
+            filmFrame: Math.floor(view.fxFrame * (24 / 60)),
+          });
+          post.finish(encoder, screen, {
+            dimmer: dimmerNow,
+            markOn: markOnNow,
+            markRect: markRectNow,
+            markGrade: markGradeNow,
+            markBlend: markBlendNow,
+          }, gpu.stage?.profiler.renderPass('finish'), !!out);
+        }
+        // Each projector source, from the plates this frame just packed
+        // and derived: only the full-screen display again, timed on its
+        // own so the Mac can say what a second picture costs.
+        if (out) {
+          for (const kind of sourcesNow) {
+            plate.drawSource(encoder, kind, out.sourceView(kind, size.width, size.height), size, live,
+              gpu.stage?.profiler.renderPass(`plate ${kind}`), stageFormat);
+          }
+          const drew = out.draw(encoder, target, quads, gpu.stage?.profiler.renderPass('output'), stackSize);
+          if (!drew) return false;
+        }
+        return true;
+      };
+    }
+    /*
+      The same list the compositor is given, handed to the solver too
+      (H6 · A). Active frames sync per step in the loop above
+      (`syncBubblesGpu`, H2c-8) so multi-step frames spread bubble rate
+      across steps; frozen/draining frames sync here.
+    */
+    {
+      // The lead plate only: bubbles sit on the front of the dish, so background layers stay empty.
+      const lead = fluidsRef.current[0];
+      if (lead?.gpu instanceof WebGPUFluid) {
+        const live = Math.min(bubblesRef.current.bubbles.length, MAX_BUBBLES);
+        if (!isActiveRef.current || drainFrameRef.current !== 0) syncBubblesGpu(lead, bubblesRef.current);
+        /*
+          And the dye those bubbles displace, put back as a ring
+          (H6 · A). Before the hand-off in reading order but after it in
+          effect: the deposit goes into the CPU's delta buffers and is
+          folded in on the next flush, by which time the solver has
+          taken the disc. Measured without it, the plate drained to 83%
+          of its dye in twenty seconds and a popped bubble never got
+          its colour back.
+        */
+        lead.depositBubbleRims(bubblesRef.current.packed, live);
+      }
+    }
+    const frame = gpu.stage?.frame();
+    gpu.cpuMs += (performance.now() - t0 - gpu.cpuMs) * 0.1;
+
+    // ── What a pad on Draw sees ──────────────────────────
+    // The same frame, shrunk and read back on this device a frame or
+    // two behind, as the probe below reads it; only while a remote is
+    // asking. The frame task's canvas tap then leaves it alone.
+    if (frame && !isDraftRef.current && padPictureWanted()) {
+      if (gpu.padGrab && gpu.padGrab.device !== s.device) { gpu.padGrab.dispose(); gpu.padGrab = null; }
+      const grab = gpu.padGrab ??= new WebGPUPadGrab(s.device);
+      grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
+    }
+
+    // ── What the audience just saw ───────────────────────
+    // The delivered frame, reduced on the GPU to one number, a frame
+    // or two behind. The reading goes back rather than
+    // the verdict: the loop folds it into the gain that reaches the
+    // next frame's view.
+    if (view.outputCfg.flashGuard && frame) {
+      if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
+      gpu.probe.measure(frame);
+      return gpu.probe.luminance;
+    }
+    if (gpu.probe) { gpu.probe.dispose(); gpu.probe = null; }
+    return null;
+  });
+}
