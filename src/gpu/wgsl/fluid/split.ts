@@ -1,5 +1,5 @@
 import { CARRY_KERNELS } from './carry';
-import { HEAD, PACKED, THIN_FACE, W } from './shared';
+import { HEAD, PACKED, PREBUILT_FACE, W } from './shared';
 
 /*
   The plate's dye carried as its two liquids' shares in one pass (PLAN
@@ -34,10 +34,11 @@ import { HEAD, PACKED, THIN_FACE, W } from './shared';
   each cell it reads (`mx`, which is bodyWater); the rest read the water's
   share where the substep before left it, in a texture of its own (the
   dye's `water`, fluid/passes.ts), one load a cell as the single carries
-  read. Every substep writes the water's share, the oil's, and the whole
-  dye as their sum (bodyJoin) into the dye's next texture, so whichever
-  substep is the step's last (carryPlan decides on the GPU, and a pair it
-  does not need runs no workgroups) has left the joined dye there. The
+  read. Every substep writes the water's share and the oil's; after the
+  last of them (carryPlan decides on the GPU how many, and a pair it does
+  not need runs no workgroups) \`splitJoin\` writes the whole dye as their
+  sum into the dye's next texture, once (PLAN 52-13a-3; until then every
+  substep wrote it, and only the last one's was read). The
   split and the join are exactly bodyWater's and bodyJoin's sums, on the
   same half floats, so the fields are the old way's to the rounding of the
   Courant number's products: `npm run splitcarry` carries the same plate
@@ -116,7 +117,7 @@ function splitSub(first: boolean): string {
 @group(0) @binding(9) var oil: texture_2d<f32>;
 @group(0) @binding(10) var dst2: texture_storage_2d<DYE_FORMAT, write>;
 @group(0) @binding(11) var whole: texture_storage_2d<DYE_FORMAT, write>;
-${THIN_FACE}
+${PREBUILT_FACE}
 ${shares(first)}
 // The corner's transverse share of the donor d (ACROSS in wgsl/fluid/carry.ts) for the water's share; the oil's carry has none.
 fn acrossOf(t: i32, d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
@@ -157,7 +158,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let o = carried(1, p, ce, cw, cn, cs, n);
   textureStore(dst, p, w);
   textureStore(dst2, p, o);
-  textureStore(whole, p, w + o);
 }`;
 }
 
@@ -322,7 +322,27 @@ export function monomorph(src: string, name: string): string {
  * writes out per share, `monomorph`), `bodyAdvectSplit` (the old plate's) and
  * `driftShiftSplit` (the glass's drift of both shares).
  */
+/*
+  The joined dye, once, after the step's last substep (PLAN 52-13a-3).
+  Until then every substep wrote it, \`whole\` = w + o, though only the last
+  substep's was ever read: 16 B a cell in each of 13 to 33 substeps, for one
+  field. The shares are stored as they were summed, so where the dye is
+  rgba32float this is the same sum of the same two numbers, bit for bit;
+  where it is half floats the sum is now of the two shares as stored, one
+  rounding later, which is the dye the shares say there is. \`whole\` stays
+  bound in the carries, unused, so their bind groups do not change.
+*/
+const SPLIT_JOIN = `${HEAD}
+@group(0) @binding(2) var water: texture_2d<f32>;
+@group(0) @binding(3) var oil: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  textureStore(dst, p, textureLoad(water, p, 0) + textureLoad(oil, p, 0));
+}`;
 export const SPLIT_KERNELS: Record<string, string> = {
+  splitJoin: SPLIT_JOIN,
   bodyAdvectSplitSub: splitSub(true),
   bodyAdvectSplitOnSub: splitSub(false),
   bodyAdvectSplit: monomorph(SPLIT_OLD, 'bodyAdvectSplit'),

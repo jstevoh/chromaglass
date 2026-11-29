@@ -4068,13 +4068,28 @@
       ]
     },
     {
+      "name": "The carries read each face once a step, and a step asks no more carrying",
+      "shard": "lab7",
+      "run": "npm run substeps",
+      "timeout": 15,
+      "why": [
+        "PLAN 52-13a-1, 52-13a-4: every carry in the step's planned substeps reads",
+        "the faces carryCourant keeps (four loads a cell, not the rebuild's about",
+        "thirty-six), read from the kernels' text; and on the lab's Classic plate",
+        "at 256² the substeps carryPlan chooses and the carries that run in them",
+        "stay under today's bars, so a jump in what a step carries fails here",
+        "instead of showing up weeks later as a slower step on the Air."
+      ]
+    },
+    {
       "name": "The oil's colour rides the oil in one pass",
       "shard": "plate",
       "run": "npm run splitcarry",
       "timeout": 15,
       "why": [
-        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split and",
-        "joined in every substep, where 38w-29 took four. On the thin plate, with",
+        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split in",
+        "the first substep and joined after the last (52-13a-3), where 38w-29",
+        "took four. On the thin plate, with",
         "a bubble and on the old plate, the same start carried both ways for the",
         "last step: the same oil's share and dye to the float's rounding,",
         "every amount kept, and on the thin plate cheaper on the GPU's queue."

@@ -640,6 +640,8 @@ const api = {
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
+  /** Whether a pipeline failed to build, which the cache records and does not print (`npm run substeps`). */
+  failed(name: string) { return PipelineCache.isFailed(name); },
   /** What the lab's device's shaders may use (PLAN 52-11). */
   caps() { return shaderCaps(lab!.solver['device']); },
   /**
