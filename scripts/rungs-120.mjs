@@ -109,7 +109,8 @@ const HOLD_SLACK = 0.06;
  * Replay `seconds` of a plate on a `hz` screen through the real draw gate,
  * step clock and governor. `machine(rung, stepRate)` gives the drawing's and
  * a step's GPU milliseconds, and for a machine that misses at random its
- * `share`. Counts, after the opening, the steps drawn in a frame with
+ * `share` (and is told the frame's time, ms, for a machine that changes).
+ * Counts, after the opening, the steps drawn in a frame with
  * another (`skipped`) and the images held off one step's time (`uneven`, of
  * `holds`).
  */
@@ -143,7 +144,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     const catchUp = g.frameMs > 40 ? 1 : g.frameMs > 24 ? 2 : 4;
     const rate = g.stepRate;
     const steps = clock.steps(dtS, 1 / rate, catchUp);
-    const m = machine(g.rung, rate);
+    const m = machine(g.rung, rate, t);
     const cost = m.draw + m.step * steps;
     let held = Math.max(1, Math.ceil(cost / R - 1e-9));
     if (m.share && held * R - cost < MISS_ZONE_MS && next() < m.share) held += 1;
@@ -159,10 +160,10 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
       lastImage = t;
       lastImageRate = rate;
     }
-    if (g.sample(dtS, 1, t / 1000, false, cost, m.step, steps)) moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
+    if (g.sample(dtS, 1, t / 1000, false, cost, m.step, steps, clock.late)) moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
     k += held;
   }
-  return { g, skipped, uneven, holds, moves, frameS };
+  return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried };
 }
 
 export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
@@ -246,9 +247,16 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   const sameMoves = (a, b) => a.length === b.length
     && a.every((m, i) => m.index === b[i].index && m.stepRate === b[i].stepRate && Math.abs(m.at - b[i].at) <= 1);
   const lowest = (r) => Math.max(r.g.rungIndex, ...r.moves.map((m) => m.index));
-  check('46e: and at 120 Hz each calm plate makes the moves it makes at 60 Hz, and Poster never drops below its 60 Hz picture, with no climb undone within 10 s',
+  /*
+    With 46e-4 a calm plate on a 120 Hz screen may make one move more than at
+    60 Hz, the last: the climb to 120 steps a second, once every rung it
+    climbs at 60 Hz is climbed. Everything before it is the 60 Hz run's,
+    move for move.
+  */
+  const before120 = (moves) => moves.length && moves[moves.length - 1].stepRate === 120 ? moves.slice(0, -1) : moves;
+  check('46e: and at 120 Hz each calm plate makes the moves it makes at 60 Hz (then at most the climb to 120 steps), and Poster never drops below its 60 Hz picture, with no climb undone within 10 s',
     at120.every((r, i) => undone(r.moves) === 0
-      && (isPoster(r) ? lowest(r) <= lowest(at60[i]) : sameMoves(r.moves, at60[i].moves))),
+      && (isPoster(r) ? lowest(r) <= lowest(at60[i]) : sameMoves(before120(r.moves), at60[i].moves))),
     at120.map((r, i) => `${r.name}: ${movesText(r)} (60 Hz ${movesText(at60[i])})`).join('; '));
 
   /*
@@ -333,8 +341,96 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   const p144 = named(odd[1].runs, 'Poster');
   line('144hz', '46e-5: Poster at 144 Hz skips no step after the opening',
     p144.every((r) => r.skipped === 0),
-    p144.map((r) => `${r.name}: ${r.skipped} skipped, ${movesText(r)}`).join('; '),
-    src144.includes('steps >= 2 || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps]'));
+    p144.map((r) => `${r.name}: ${r.skipped} skipped, ${r.carried} carried, ${movesText(r)}`).join('; '),
+    !readFileSync('src/lib/stepClock.ts', 'utf8').includes('this.carried++'));
+  /*
+    The carry is what fixed it, and only where it belongs (46e-5, the step
+    clock): at 60 Hz every frame owes its own step and there is no frame
+    without one to carry a step into, so a carry there would run the plate a
+    step behind; none may happen on any machine. At 144 Hz Poster's late
+    steps are carried (the line above would also pass on a governor that gave
+    sixty up at once, which is not this build).
+  */
+  check('46e-5: no step is carried at 60 Hz on any machine, and at 144 Hz Poster\'s late steps are',
+    at60.every((r) => r.carried === 0) && p144.every((r) => r.carried > 0),
+    `60 Hz: ${at60.reduce((n, r) => n + r.carried, 0)} carried in all; 144 Hz Poster: ${p144.map((r) => r.carried).join(', ')}`);
+
+  /*
+    46e-4: 120 steps a second, and only where it is one step an image. At 60,
+    90, 144 and 165 Hz no plate is ever at 120 (two steps an image, or five
+    in six refreshes). At 120 Hz feather, the plate whose step and drawing at
+    768² and two pixels fit in 4.5 ms (2.4 + 1.8), climbs to it after its
+    rungs; light (6.0 + 2.5 at 512²@2) and Classic do not fit and keep sixty,
+    and Poster gives sixty up as before. A governor that never offered 120
+    fails the first half, one that offered it everywhere the second.
+  */
+  const at120Rate = (r) => r.g.stepRate === 120 || r.moves.some((m) => m.stepRate === 120);
+  const elsewhere = [{ hz: 60, runs: at60 }, ...odd];
+  const feather120 = named(at120, 'feather');
+  check('46e-4: 120 steps a second only on a 120 Hz screen, and there for the plate that fits it (feather) and no other',
+    feather120.every((r) => r.g.stepRate === 120) && at120.filter((r) => !r.name.startsWith('feather')).every((r) => !at120Rate(r))
+      && elsewhere.every(({ runs }) => runs.every((r) => !at120Rate(r))),
+    `120 Hz: ${at120.filter(at120Rate).map((r) => r.name).join(', ') || 'none'} at 120/s; ` +
+    elsewhere.map(({ hz, runs }) => `${hz} Hz: ${runs.filter(at120Rate).length} at 120/s`).join(', '));
+  /*
+    And let go of at once when the plate stops drawing every refresh: feather
+    on 120 Hz, then a load from 60 s that makes each frame three times the
+    work (12.6 ms, two refreshes). Within a second it is back at sixty, and in
+    the three minutes after, it never climbs to 120 again: the retry clock and
+    its doubling hold it off while the load stays.
+  */
+  const loaded = (rung, rate, t) => { const m = feather(rung); return t > 60_000 ? { draw: m.draw * 3, step: m.step * 3 } : m; };
+  const spike = JITTERS.map((jitter) => ({ name: `feather loaded at 60 s ±${jitter} ms`,
+    ...replayAt({ QualityGovernor, DrawGate, ladder, start, machine: loaded, hz: 120, seconds: 240, seed: 1, jitter }) }));
+  const letGo = (r) => r.moves.find((m) => m.at > 60 && m.stepRate < 120);
+  check('46e-4: a plate at 120 steps that stops drawing every refresh is back at sixty within a second, and stays there while the load does',
+    spike.every((r) => r.moves.some((m) => m.at < 60 && m.stepRate === 120) && letGo(r) && letGo(r).at <= 61
+      && !r.moves.some((m) => m.at > letGo(r).at && m.stepRate === 120) && r.g.stepRate !== 120),
+    spike.map((r) => `${r.name}: ${movesText(r)}`).join('; '));
+
+  /*
+    The check-skeptic's cases. First the screen, apart from the budget: no
+    plate above is light enough that only the screen keeps it off 120 at 144
+    and 165 Hz (feather's 4.2 ms is over their shares of the budget anyway).
+    wisp is (0.2 ms of drawing at one pixel, 0.25 ms a step at 512²: 1.4 ms
+    at 768²@2, under even 240 Hz's 2.25 ms), so at 144 and 165 Hz only
+    `fastScreen` holds it at sixty; and at 240 Hz, a whole multiple of 120,
+    where 120 steps is one step every second refresh, it climbs. Then the
+    budget, apart from the screen: mid (0.75 ms and 1.5 ms, 6.4 ms at
+    768²@2) draws every refresh of a 120 Hz screen but is over 4.5 ms, so it
+    never climbs; a governor that judged 120 against the 60 Hz budget's 9 ms
+    passes every line above and fails this one.
+  */
+  const wisp = (rung) => ({ draw: 0.2 * rung.dpr ** 2, step: 0.25 * (rung.grid / 512) ** 2 });
+  const mid = (rung) => ({ draw: 0.75 * rung.dpr ** 2, step: 1.5 * (rung.grid / 512) ** 2 });
+  const runsOf = (name, machine, hz) => JITTERS.map((jitter) => ({ name: `${name} at ${hz} Hz ±${jitter} ms`, hz,
+    ...replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seed: 1, jitter }) }));
+  const wispOff = [60, 90, 144, 165].flatMap((hz) => runsOf('wisp', wisp, hz));
+  const wispOn = [120, 240].flatMap((hz) => runsOf('wisp', wisp, hz));
+  const midAt = [120, 240].flatMap((hz) => runsOf('mid', mid, hz));
+  check('46e-4: a plate light enough for any screen is at 120 steps only on a whole multiple of 120 Hz (120, 240), and one over 4.5 ms never is, though it draws every refresh',
+    wispOff.every((r) => !at120Rate(r)) && wispOn.every((r) => r.g.stepRate === 120) && midAt.every((r) => !at120Rate(r))
+      && midAt.some((r) => r.hz === 120 && r.g.rung.grid === 768 && r.g.rung.dpr === 2),
+    [...wispOff, ...wispOn, ...midAt].map((r) => `${r.name.replace(' ms', '')}: ${where(r)}`).join('; '));
+  /*
+    And a load that misses only now and then: feather from 60 s at 4.9 ms a
+    frame, in the miss zone of a 120 Hz refresh, missing one frame in eight.
+    The skeptic found the first version waited the 1.5 s of `DOWN_AFTER_S`
+    for it and skipped 23 steps on the way, while sixty had the same picture
+    at half the work; now a miss at 120 lets it go at once. Back at sixty
+    within half a second, at most 4 steps skipped after the load came, and no
+    climb back while it stays.
+  */
+  const nibble = (rung, rate, t) => (t > 60_000 ? { draw: 4.9 - 0.8 * (rung.grid / 512) ** 2, step: 0.8 * (rung.grid / 512) ** 2, share: 1 / 8 } : feather(rung));
+  const nibbled = JITTERS.map((jitter) => {
+    const whole = replayAt({ QualityGovernor, DrawGate, ladder, start, machine: nibble, hz: 120, seconds: 240, seed: 1, jitter });
+    const before = replayAt({ QualityGovernor, DrawGate, ladder, start, machine: nibble, hz: 120, seconds: 60, seed: 1, jitter });
+    return { name: `feather missing 1 in 8 from 60 s ±${jitter} ms`, ...whole, since: whole.skipped - before.skipped };
+  });
+  check('46e-4: a plate at 120 steps that misses one frame in eight is back at sixty within half a second, skipping at most 4 steps',
+    nibbled.every((r) => r.moves.some((m) => m.at < 60 && m.stepRate === 120) && letGo(r) && letGo(r).at <= 60.5 && r.since <= 4
+      && !r.moves.some((m) => m.at > letGo(r).at && m.stepRate === 120)),
+    nibbled.map((r) => `${r.name}: let go ${letGo(r) ? letGo(r).at.toFixed(2) + ' s' : 'never'}, ${r.since} skipped since 60 s`).join('; '));
 
   /*
     The replay retypes the visualizer's catch-up cap (the GPU path's, where
@@ -346,6 +442,11 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   check('46e: the replay\'s catch-up cap is still the visualizer\'s (frame interval past 40 ms one step, past 24 two)',
     /frameMsNow > 40 \? 1 : frameMsNow > 24 \? 2 : SIM_MAX_CATCHUP/.test(viz),
     'src/components/LiquidVisualizer.tsx: `const behind = … frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP`');
+  // And it feeds the governor the step clock's `late` as the replay does (46e-5): without it the
+  // live governor would not see a carried frame as late, and the 144 Hz line is red on that replay.
+  check('46e-5: the visualizer hands the governor the step clock\'s late, as the replay does',
+    /gpuStepMs, stepsThisFrame, stepClockRef\.current\?\.late\)/.test(viz),
+    'src/components/LiquidVisualizer.tsx: `governorRef.current.sample(…, stepsThisFrame, stepClockRef.current?.late)`');
 
   /*
     The owed lines: Poster at 120 Hz does what it does at 60 Hz. Main's state
