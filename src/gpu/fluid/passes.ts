@@ -1404,6 +1404,14 @@ export class FluidPasses extends FluidFields {
     this.capFLive = true;
   }
 
+  /**
+   * Last step's faces' field (P, c̃, Φ, inside) for the rim's ring (rimLaplace, PLAN 38e-2d), or a 1×1 blank
+   * when the step before did not lay the pull at the faces: the ring then integrates the cells' raw pull.
+   */
+  protected capPrevious(): GPUTexture {
+    return this.capHist && this.capKs.length ? this.capKs[this.capLast] : this.blank('rgba');
+  }
+
   private capField(label: string, format: GPUTextureFormat = 'rgba32float'): GPUTexture {
     return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
   }
