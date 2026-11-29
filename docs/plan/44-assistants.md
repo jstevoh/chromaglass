@@ -576,6 +576,11 @@ through cords and preset patches, and the plate shader is untouched.
   rule (2026-11-28, no AI on the site) and `npm run assistant`'s "nothing public names
   it" both forbid today, so the Mac's Show menu is the only switch until the owner says
   how it may be named there.
+- **44l-1c. Assistant Control in the native Mac app's Show menu.** *(S, found building
+  44l-1.)* The native app (13-native, `mac/Sources/ChromaGlassShellCore/ShowMenu.swift`) keeps
+  the Electron app's Show menu item for item (`npm run macshell -- --core`); Assistant Control
+  is owed there by name. It needs the bridge to call the show server's `setAssistantSwitch`
+  and read `assistantSwitchState`, greyed below Home as the Electron item is.
 - **44l-2. The package built from `mcp/`.** *(M, next.)* A pack script beside
   `scripts/reelreaderpack.mjs` builds the public repository from `mcp/chromaglass-mcp.js`
   and `mcp/editTools.js` (the room keys and `EDIT_TEXT_MAX` copied in, their only imports
