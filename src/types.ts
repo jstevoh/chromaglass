@@ -1083,6 +1083,7 @@ export interface VisualizerSettings {
   microDroplets: number;      // satellite droplets on the glass, hundreds of tiny lenses
   thinFilm: number;           // interference colour where the dye runs thinnest
   filmPhysics: number;        // film colour, rainbow (0) to a soap film's own colours (1): Thin Film and bubble film
+  lightModel: number;         // Light, 0..1: 0 Classic, the picture in display values, clamped at the lamp's white; above it Physical, unclipped light to one filmic finish, with that much of the screen kept above the lamp's white (lib/lightModel.ts, PLAN 52-2)
   soapFilm: number;           // the frame's draining soap film over the plate, its reflection 0 (off) to 1 (PLAN 32d)
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
@@ -1422,6 +1423,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   microDroplets: 0,
   thinFilm: 0,
   filmPhysics: 0,           // the rainbow: the film every look was made with
+  lightModel: 0,            // Classic: the picture every look was made with
   soapFilm: 0,              // no film in the frame: every look but Soap Film
   soapFilmRate: 1,
   soapFilmAngle: 0,

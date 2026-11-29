@@ -99,7 +99,7 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
 
 // ── 1. The block is gone ──
 {
-  const vis = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const vis = frameLoopSource();   // the music's hands are in src/engine/frame/step.ts since PLAN 50c-7b
   const gone = ['throwKickBloom(', 'musicHands(', 'bassPressFor(', 'audioMappings.density', 'audioMappings.velocity', 'audioMappings.color', 'treble01 * 1.1'];
   const left = gone.filter(s => vis.includes(s));
   check('the frame loop has none of the music\'s own hands (bloom, scale, press depth, the three routes, sparks)', left.length === 0, left.join(', ') || 'none left');

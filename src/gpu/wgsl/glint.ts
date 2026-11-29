@@ -31,6 +31,7 @@
 
 import { PLATE_STRUCT } from './plateFields';
 import { FINISH_WGSL } from './plate';
+import { PHYSICAL_WGSL } from './physicalLight';
 import { LIGHT_WGSL } from './plateLight';
 import { SOFTBOX_GAIN, SOFTBOX_HALF, SOFTBOX_TILT } from './closeupDepth';
 import {
@@ -133,8 +134,10 @@ ${PLATE_STRUCT}
 @group(0) @binding(0) var<uniform> U: Plate;
 @group(0) @binding(1) var samp: sampler;
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
-fn toLinear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
-fn toDisplay(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
+// The scene as light and back: decoded and encoded on Classic, light already on Physical (physicalLight.ts, PLAN 52-2).
+${PHYSICAL_WGSL}
+fn toLinear(c: vec3f) -> vec3f { return lightIn(c); }
+fn toDisplay(c: vec3f) -> vec3f { return lightOut(c); }
 fn maxRes() -> f32 { return max(U.resolution.x, U.resolution.y); }
 fn zoomOf() -> f32 { return max(1.0, U.camZoom); }
 /* Metres of stage from the dish's centre, screen axes (the lamp's hot-spot's own step, plate.ts). */
@@ -387,7 +390,5 @@ override FLIP_Y: f32 = 1.0;
 
   let shown = toDisplay(lin);
   let fragGl = vec2f(in.pos.x, U.resolution.y - in.pos.y);
-  if (U.lensFinish == 1) { return finishFrame(shown, uv, fragGl, markTex); }
-  if (U.lensFinish == 2) { return ditherOut(shown, fragGl); }
-  return vec4f(shown, 1.0);
+  return pictureOut(shown, U.lensFinish, uv, fragGl, markTex);
 }`;

@@ -113,6 +113,7 @@ export const CONTROL_HELP: Record<string, string> = {
   focus: 'Where the focal plane sits, from the glass at zero to the top of the thickest domes at one.',
   aperture: 'How quickly things go soft away from the focal plane. Wide is a shallow focus.',
   bloom: 'Glow spilling out around the brightest highlights.',
+  lightModel: '0 is Classic, cut flat at the lamp\'s white. Above it highlights roll off like a photograph, with more room the higher it is.',
   chromaticAberration: 'Colour fringing at refracting edges and the corners of the frame.',
   refraction: 'How much the dye and the bubbles bend what is under them.',
   microDroplets: 'Satellite droplets on the glass, hundreds of tiny lenses.',

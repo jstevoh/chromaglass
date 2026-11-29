@@ -71,6 +71,7 @@
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 import { DISH_GAP_METRES, OIL_NU } from '../src/lib/turntable.ts';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -277,7 +278,7 @@ check('a lens rises uphill at Hele-Shaw\'s speed, Δρ g sinθ h²/12μ shared b
 // 5.
 {
   const fluid = readFileSync('src/gpu/fluid.ts', 'utf8');
-  const vis = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const vis = frameLoopSource();   // the hand's tilt is in src/engine/frame/step.ts since PLAN 50c-7b
   const solver = readFileSync('src/sim/fluidSimulation.ts', 'utf8');
   const rock = readFileSync('src/lib/plateRock.ts', 'utf8');
   const hand = readFileSync('src/lib/handTilt.ts', 'utf8');

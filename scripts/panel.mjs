@@ -70,7 +70,7 @@ import { settingsSource, isSettingsPart } from './settingsSource.mjs';
 // the cache directory rather than at the source it is here to read.
 const root = process.env.INIT_CWD ?? process.cwd();
 const panel = settingsSource();
-const panel0 = readFileSync(join(root, 'src/components/LiquidVisualizer.tsx'), 'utf8');
+const panel0 = (await import('./frameloop-source.mjs')).frameLoopSource();
 const panel0app = appSource();
 const sim = readFileSync(join(root, 'src/sim/fluidSimulation.ts'), 'utf8');
 
