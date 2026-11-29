@@ -60,8 +60,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     state as the effect saw it when it ran; a failure set later does not rerun the effect
     (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
     was; read it from a box when the debug report's answers go by message (50c-2b).
-  - **50c-6c. Found along the way: `start.ts` is 45 KB.** Most of it is the renderer's draw
-    (`gpuRenderer.drawFrame`), which runs every frame; it goes to `frame/` with 50c-7.
+  - **50c-6c. Found along the way: `start.ts` is 45 KB (shipped with 50c-7).** Most of it
+    was the renderer's draw (`gpuRenderer.drawFrame`), which runs every frame. 46,574 ->
+    28,702 bytes.
+  - **50c-7. The frame by stage; the first, the renderer's draw (shipped).** The draw went
+    first because it was already out of React: `gpuRenderer.drawFrame` moved from
+    `start.ts` to `src/engine/frame/draw.ts` verbatim (315 of 315 body lines, four spaces
+    left), as `makeDraw(canvas, s, plate, gpu, refs)`, called once in `startDevice` where
+    the arrow was written. It builds and drops the camera, chain and projector on `gpu`
+    itself. The component is untouched. `beadmask` and `mixer` read it through
+    `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
+    `draw.ts`.
+  - **50c-7b onward. `renderFrame` by stage, one a PR.** The hands' step, the sound's
+    cords, the look, the readbacks the loop folds in; 50c-2a's four fault `let`s and their
+    setters go with the stage that counts them. The step loop goes before 46e-7 (the
+    frame's per-step tool amounts).
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
