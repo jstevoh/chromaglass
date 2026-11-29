@@ -849,11 +849,6 @@ a cord, or still a shortcut, each for its own PR:
   area, so Bass Drop's and Chemical Clock's three bass places each get a third of the
   bloom on every kick. A cord aimed at a band's areas in turn (an `areas` list it steps on
   each opening) would put the whole slug in one place a kick, as before.
-- **38x-5. A dropper's pace is a regulator** (S; Medium). The droppers pour by the
-  plate's pace (`LayOptions.pace`, the block's `dt / 0.05`, PLAN 28d-A's named
-  shortcut), so a gel pours slower. A dropper's flow is a volume a second whatever the
-  liquid; what a gel changes is how far the drop spreads. Replace the pace with the drop
-  spreading by the gap's own viscosity, and let the regulator be the fill alone.
 - **38x-7. A look change crosses a route as two cords** (S; Low). Two looks whose
   Color route differs (Classic's treble, Jellyfish's timbre) carry Bottle cords on
   different readings, so a Go fades one out and the other in, and `npm run desk` holds

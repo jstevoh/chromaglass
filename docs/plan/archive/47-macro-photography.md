@@ -253,3 +253,55 @@ blur.
   is a steady clockwise turn about (0.48, 0.78) of the frame, one turn in about 33 s, not a
   glide: the old read's "turning" was right, and the new one says a dish and a camera's roll
   read alike.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-6. A Foam Light look.**~~ *Shipped 2026-11-28* (`npm run foamlight`): Foam Light,
+  Foam Cells' pressed crowd laid by the same lay but clear (Pure White lays no dye at all),
+  under Dark Field 1, Meniscus 1 and Ring Colour 0.7, the gels the way round the owner's film
+  has them (inner azure 205 on the flanks, outer rose 330 where the walls are steep), its own
+  palette and the foam looks' quiet music (47z-9). `src/presetsFoam.ts`.
+- ~~**47b-7. Thick, glassy Plateau borders.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
+  the Meniscus dial (`meniscus`, desk Chemistry and phone beside Film Hold, MIDI). A drop the
+  glass does not wet has a half-round edge of radius half the gap, so the share of the column
+  it fills at a distance s inside its outline is sqrt(1 − (1 − s/R)²); a pass before packView
+  writes that share from the phase field's outline (`gpu/wgsl/fluid/meniscus.ts`, the distance
+  the least |k| + d_k over the wall's oil-side taps, d_k read from the tanh), so the path, and
+  the dark field it lights, curves across the whole wall and two cells pressed together are
+  two lenses back to back with the film's clear core. Lab, Foam Light at 384²: the plate lit
+  under Dark Field 27.8% at Meniscus 0, 33.5% at 1 (the borders lit across their width);
+  Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
+  the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
+  a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- ~~**47z-1a. Lava Lamp and the other lays.**~~ (**done** 2026-11-28) `lava-lamp` (`layLavaLamp`)
+  and `foam-cells` (`layFoamCells` oil bodies `k > 0`) now lay each oil body's dye via
+  `addOilDensity`, leaving `foam-cells` water borders (`k === 0`) on `addDensity`; `npm run
+  lavawax` `3/3`, `npm run foam` water dye per cell `0.563` borders / `0.001` middles, `npm run oillaid -- --node` `11/11`.
+- ~~**47z-1b. The averaging's path and the cells between.**~~ (**done** 2026-11-28) Merged
+  `airDiscs` + `airRims` into interleaved `airGeo` at `@binding(20)` (`src/gpu/air.ts`,
+  `src/gpu/wgsl/bubbleShape.ts`; `npm run bubbleround` `4/4`), freeing slot 21 for
+  `oilDyeBuf`; `packOil` (`src/gpu/wgsl/pack.ts`) packs each cell's `oilDye` and `oilFrac`,
+  and `decodeFluidBodies` (`OIL_DECODE_WGSL` in `src/gpu/wgsl/plateInterface.ts`) splits
+  whole dye per pixel at each pixel's own `gapScale` and mixes `dyeThrough` via `mixLight`:
+  `npm run dropcolour` off-line error halved (`0.102 → 0.055`, `4/4`).
+- ~~**47z-1c. A rebuilt solver forgets whose colour is whose.**~~ (**done** 2026-11-28)
+  `handOver`/`takeOver` carry `oilDye` across grid moves via `carryArea` (`src/gpu/fluid/inputs.ts`;
+  `384² → 256² → 384²` `oilSum` `17798 → 17798`), and `keepSeed`/`restoreSeed` preserve
+  `seedOil` across `dropGpu(true)` (`36864 → 36864`).
+- ~~**47z-9. The foam holds through the music.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
+  Foam Cells on the Mac with a band merged from about 13 s and had no polygons by 20 s
+  (2026-11-13), the lab without sound kept every cell. The house cords a look gets from its
+  wiring (lib/musicCords.ts) pour a bloom of eight drops a kick, a pulse on the bass, a stream
+  on the mids and a swell on the energy (the last two whatever the routes say) and press the
+  glass on the bass; each drives cells into each other until the films give. Foam Cells and
+  Foam Light now hold every one of them silent (Sound Drive 0, Kick Bloom 0, no routes) and keep
+  two cords of their own (the shelf's floor, `npm run soundpatch`): the kick on Plate Pressure
+  by 0.2 (the gain on a hand's or a sheet's press, so it pushes nothing where none presses),
+  and the mids tightening the films (Oil Tension +0.1), which rounds each cell where it stands;
+  the snare's stir they had before set the cells swimming into each other. The lab drives both
+  at full depth (a kick twice a second, the mids half of every second) for six seconds at 256²,
+  counts the cells kept and asks that the cords moved the oil; it lays no press, so only the
+  mids' cord is measured there. The Mac film with a band is the judge.

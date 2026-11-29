@@ -15,7 +15,9 @@ import { GRID_SCALE, GRID_SIZE } from './constants';
 import { DICE } from './dice';
 import { fluidSink, type AreaSink } from '../lib/areaCords';
 import { areaCentre, type PlateArea } from '../lib/plateAreas';
+import { pourTint } from '../lib/liquidColour';
 import { showNow } from '../lib/showClock';
+import { layVolumeDisc } from './spraySplatter';
 
 /** Seconds a track must survive before it is allowed to touch the plate. */
 export const HAND_SETTLE = 0.25;
@@ -132,7 +134,14 @@ export function pourLiquid(fluid: FluidSimulation, id: string, x: number, y: num
   const idx = ix + iy * fluid.size;
   const hasDye = (fluid.density[idx] ?? 0) + (fluid.readDensity?.[idx] ?? 0) >= 0.05;
   const b = liq.behaviour.scatter && !hasDye ? { ...liq.behaviour, scatter: 0 } : liq.behaviour;
-  fluid.liquid.deposit(x, y, r, b, AUTO_DOSE * strength * room);
+  const dose = AUTO_DOSE * strength * room;
+  const tint = pourTint(liq, liq.own ?? liq.color);
+  // 18d-12a: coloured bottles (syrup, oil, milk, reagent, ferrofluid) pour
+  // their natural colour alongside their liquid; clear liquids and reagents lay 0 dye.
+  const milkOnDark = id === 'milk' && !hasDye && fluid.sparseDarkLook;
+  const dyeAmt = tint.dose > 0 && !milkOnDark ? tint.dose * (bottleDye(liq) / 0.8) : 0;
+  const poured = layVolumeDisc(fluid, x, y, r, Math.min(1, dose), 0.8 * dose, dyeAmt, tint.rgb.r, tint.rgb.g, tint.rgb.b, true, b);
+  fluid.liquid.deposit(x, y, r, b, dose, undefined, !poured);
 }
 
 /**

@@ -256,3 +256,10 @@ written first. Line numbers are as read on main at d07ac31.
 - **38k-7. The plate on the real onset (shipped, #662, with 9t-2).** `SPIKE_ONSET`
   is the liquid's 4.0 mT; the owner's films of Magnet Garden, Ferro Paint and a dragged
   Magnet are `docs/judging.md` §154. Story in `docs/plan-shipped.md` §9t-2 + 38k-7.
+
+## 38x. After the music's hands became cords (38v-1, 2026-11-21)
+
+- ~~**38x-5. A dropper's pace is a regulator**~~ (shipped 2026-11-28): removed `pace` flow scaling from
+  `AreaHands.lay` (`src/lib/areaCords.ts`) and `LiquidVisualizer.tsx` (deprecated optional `LayOptions.pace`
+  retained for caller compatibility). Droppers pour by real volume rate across gels and let the gap viscosity
+  control spread.

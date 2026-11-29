@@ -169,3 +169,22 @@ and a stream held on the plate, lay their colour with their own volume; story in
   cooking oil's tension (0.025 N/m) across a sharp unit step at 1, read from a blurred 32-bit
   copy of the dye on a grid of its own (half a logical cell) so it is the same on every solver
   grid and leaves a straight edge alone at any angle. `npm run forces` line 6.
+
+## 18c. A pour adds liquid, not only colour
+
+- ~~**18c-11** The held stream's strength.~~ (shipped 2026-11-28): `layStream` (`src/sim/dropSplash.ts`)
+  computes concentration × pour rate (`conc = poured.dose * (bottleDye(liq) / 0.8)` for `pour`), scaled
+  by `toolPourFactor` (`18c-5`).
+- ~~**18c-13b** The trickle's mass and the crater's size~~ (shipped 2026-11-28): `dropImpact.ts` &
+  `dropSplash.ts` hold trickle volume and dye on the tip until `tateDropAmount` falls (`consumeTrickleDye`),
+  and `craterProfile` scales `applySquish` crater depth and radius with impact energy `ρ·V·H` and `We`/`Oh`.
+- ~~**18c-5** The held pour's rate~~ (shipped 2026-11-28): `TOOL_POUR_FACTORS` / `toolPourFactor`
+  (`src/lib/liquidProps.ts`: `dropper: 1, pour: 4, splatter: 2.5, streak: 1.5, spray: 0.6`); Dropper keeps
+  fixed nozzle radius so `Amount` sets the volume flow rate.
+
+## 18d. Each liquid has its real properties (replaces the property scalars)
+
+- ~~**18d-12a** The automation's pours of a bottle (`pourLiquid`)~~ (shipped 2026-11-28): `pourLiquid`
+  (`src/sim/tools.ts`) lays the bottle's natural colour (`pourTint`, e.g. `#debf45` syrup, `#faf6cc`
+  gold oil, white milk unless `sparseDarkLook`) alongside real volume, leaving clear/reagent liquids
+  (`acid`, `base`, `activator`) at `0` dye; ready to judge on the Mac.
