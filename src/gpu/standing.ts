@@ -5,7 +5,7 @@
  * the plate's step drives it.
  */
 import { Disposer, PipelineCache, bindGroup } from './kit';
-import { SPIKES_WGSL, SPIKE_PITCH } from './wgsl/spikes';
+import { FERRO_CHI, FERRO_DENSITY, SPIKES_WGSL, SPIKE_PITCH, WATER_DENSITY } from './wgsl/spikes';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { FILM_H0, LIFT_ONSET, STAND_WINDOW, standingKernels } from './wgsl/standing';
 
@@ -79,14 +79,15 @@ const LC = SPIKE_PITCH / (2 * Math.PI);
   the plate's flow it needs neither, because the flow moves the layer at
   the domes' scale and over and leaves their shape to the film.
 */
-export const CHI0 = 2.6;
+export const CHI0 = FERRO_CHI;
 const PULL_SHARE = 0;
 function langevin(x: number): number { return x < 1e-3 ? x / 3 : 1 / Math.tanh(Math.min(x, 20)) - 1 / x; }
 const PULL = PULL_SHARE * (2 / langevin(LIFT_ONSET) ** 2) * (1 + 1 / (1 + CHI0)) / (3 * CHI0);
 /*
   The film's time unit, 3 μ l_c / σ = 3 μ / (l_c Δρ g), in seconds: an
   oil-based ferrofluid of 6 mPa·s (Ferrotec's light-show grades are 5 to
-  10) under water, 200 kg/m³ the denser, l_c 1.3 mm. About 7 ms, so a
+  10) under its carrier (1000 kg/m³ water by default, Δρ = 210 kg/m³; scaled
+  by |ρ_ff − ρ_carrier| on heavier or lighter carriers, PLAN 38s), l_c 1.3 mm. About 7 ms, so a
   sixtieth of a second is 2.3 units, and under the hand's Magnet the pool
   0.12 across starts to part a second and a half in and is in domes by
   four (in the lab, `npm run standing`): a real one stands up faster, in
@@ -102,8 +103,13 @@ const PULL = PULL_SHARE * (2 / langevin(LIFT_ONSET) ** 2) * (1 + 1 / (1 + CHI0))
   a slow frame runs the layer slower than real time rather than costing
   more, which at 60 frames a second is 0.87 of it.
 */
+/** Standing-film viscous-gravity time unit `3 μ / (l_c |ρ_ff − ρ_c| g)` in seconds (PLAN 38s). */
+export function filmSecondFor(carrierRho = WATER_DENSITY): number {
+  const deltaRho = Math.max(20, Math.abs(FERRO_DENSITY - (Number.isFinite(carrierRho) ? carrierRho : WATER_DENSITY)));
+  return (3 * 0.006) / (LC * 0.2 * deltaRho * 9.81);
+}
 // 0.2: the plate's width in metres (fluid.ts, PLATE_METRES).
-export const FILM_SECOND = (3 * 0.006) / (LC * 0.2 * 200 * 9.81);
+export const FILM_SECOND = filmSecondFor(WATER_DENSITY);
 const FILM_DT = 0.25;
 const FILM_SUBSTEPS = 8;
 /*
@@ -265,8 +271,8 @@ export class StandingFilm {
    * `dst` (the plate's phase, read and written whole). `seconds` is the
    * step's real time.
    */
-  step(pass: GPUComputePassEncoder, slot: number, m: FilmMagnet, seconds: number, src: GPUTexture, dst: GPUTexture): void {
-    const total = seconds / FILM_SECOND;
+  step(pass: GPUComputePassEncoder, slot: number, m: FilmMagnet, seconds: number, src: GPUTexture, dst: GPUTexture, carrierRho = WATER_DENSITY): void {
+    const total = seconds / filmSecondFor(carrierRho);
     const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(total / FILM_DT)));
     const dt = Math.min(FILM_DT, total / subs);
     const [ox, oy] = this.origin(m);

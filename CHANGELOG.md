@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — each liquid by its own numbers, rim capillary pull, oil spreading, and Dry Time (PLAN 38s, 18g-8, 18g-10, 18g-11, RM-D, RM-F)
+
+- Cover beads, ferrofluid centrifuge and Shliomis field viscosity, standing domes, and poured oils each use their own bottle's density, viscosity, susceptibility, and surface tension (`38s`, `38k-6`).
+- Non-wetting oil in a curved gap feels the Dangla–Kayi–Baroud out-of-plane capillary gradient `−σ∇(2/h)` toward deeper water, meets the open circular rim at 90°, holds its dye inside the lip unless its oil leaves, and drains unsealed past-rim oil cleanly (`18g-8`, `18g-10`, `18g-11`).
+- Oil poured on clean wet water spreads by Harkins surface-pressure Marangoni flux while oil on an oil-covered or dry plate stays put, and shelf liquids mix or phase-separate by their pairwise Flory–Huggins `χ` matrix (`RM-D`).
+- **Dry Time** (`dryTime`, Settings → Chemistry → Squish Plate, `Off` at 0 by default, up to `120 s`): separates clear wet carrier (`OPL = 1.333 · h`) from bare dry glass (`OPL = 1.000 · h`) and dries clear pools at the chosen pace (`RM-F`).
+
 ### Added — Press the Whole Glass, and Lava Pop's hand (PLAN 38w-28)
 
 - **Press the Whole Glass** (`kickGlass`, Settings → Look → Show under Beat Squeeze, on the

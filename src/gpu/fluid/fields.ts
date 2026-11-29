@@ -9,9 +9,11 @@ import { RIM_SAMPLES, kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import type { SloshDrive } from '../../lib/slosh';
 import { DISH_GAP_RANGE, dragSeconds } from '../../lib/turntable';
+import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
-import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, type FieldStats } from './constants';
+import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
+import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
 import { FluidCore } from './core';
 import { WARM_FIT } from '../wgsl/thinWarm';
 import { FineDye } from '../fineDye';
@@ -24,6 +26,32 @@ export class FluidFields extends FluidCore {
   get chemistryLive(): { rxn: boolean; lies: boolean } { return { rxn: this.rxnLive, lies: this.liesLive }; }
   /** For the harness: whether the phase stage is running at all. */
   get phaseIsLive(): boolean { return this.phaseLive; }
+
+  /** Ferrofluid kinematic viscosity including Shliomis (1972) rotational viscosity under the active magnet (PLAN 38s). */
+  protected ferroNuFor(p: GpuStepParams): number {
+    if (p.ferroViscosity !== undefined) return p.ferroViscosity;
+    if (!(this.phaseLive && p.magnetStrength > 0.0001)) return FERRO_NU;
+    const bShare = fieldOnAxis(p.magnetStrength, p.magnetHeight, p.magnetRadius);
+    return ferroEffectiveNu(FERRO_NU, bShare * SPIKE_B_REF * MAGNET_BR);
+  }
+
+  /** Effective oil kinematic viscosity (m²/s): bottle-poured oil when Oil Thickness is left at its default (PLAN 38s). */
+  protected oilNuEffective(oilThickness?: number): number {
+    if (this.oilNuPoured !== null && (!Number.isFinite(oilThickness) || oilThickness === OIL_THICKNESS)) return this.oilNuPoured;
+    return oilNuOf(oilThickness);
+  }
+
+  /** Effective oil density (g/cm³): bottle-poured oil when Oil Weight is left at its default (PLAN 38s). */
+  protected oilRhoEffective(oilWeight?: number): number {
+    if (this.oilRhoPoured !== null && (!Number.isFinite(oilWeight) || oilWeight === -0.05)) return this.oilRhoPoured;
+    return oilRhoOf(oilWeight);
+  }
+
+  /** ln(ρ_oil · ν_oil / (ρ_w · ν)) for hsPrep, capFaces, and hsLiftRelaxOil (PLAN 38s). */
+  protected oilBodyLnEffective(nu: number, oilThickness?: number, oilWeight?: number): number {
+    if (this.oilNuPoured === null && this.oilRhoPoured === null) return oilBodyLn(nu, oilThickness);
+    return Math.log((this.oilRhoEffective(oilWeight) * this.oilNuEffective(oilThickness)) / nu);
+  }
 
   /**
    * `arg` with four numbers and no array to carry them: for the multigrids'
@@ -610,6 +638,8 @@ export class FluidFields extends FluidCore {
       faraday: this.faradayPlate?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
+      /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
+      wet: this.wetLive && this.wet ? this.wet.read : null,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
     };

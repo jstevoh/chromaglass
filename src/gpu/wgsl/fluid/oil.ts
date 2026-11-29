@@ -535,8 +535,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // over 180 seconds). Only a sealed bottle's (A.b.y) is widened: an open
   // dish's oil packs against its lip too, unmeasured, so its guard is kept.
   let g = select(vec2f(-0.25, 1.25), vec2f(-8.0, 8.0), A.b.y > 0.5);
-  let c = clamp(m.r + A.a.x * lap.a, g.x, g.y);
   let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;
+  // Past an unsealed thin gap's open rim the oil leaves the dish into the trough, matching soap and dye (PLAN 18g-11).
+  let c = select(clamp(m.r + A.a.x * lap.a, g.x, g.y), 0.0, rim && A.b.y < 0.5);
   let s = select(clamp((m.g + A.a.y * lap.g) * A.b.x, 0.0, 64.0), 0.0, rim);
   let a = clamp(m.b + A.a.w * lap.b, -1.0, 1.0);
   let outVal = vec4f(c, s, a, m.a);
@@ -545,18 +546,39 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
   /*
     The oil, blurred [1 4 6 4 1]² into a scratch texture, for mixForce to
-    take the edge's direction and curvature from.
+    take the edge's direction and curvature from. On an open thin gap (A.a.x > 0.5),
+    taps past the circular cover edge r = OPEN_RIM reflect radially across the
+    edge (Gibbs pinning at 90°, PLAN 18g-8), so the contact angle on the rim is
+    the same all round the circle instead of following the square grid.
   */
   mixSmooth: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+fn smoothTap(q: vec2i, n: f32) -> f32 {
+  if (S.thinGap > 0.5 && A.a.x > 0.5) {
+    let rel = (vec2f(q) + 0.5) / n - vec2f(0.5);
+    let r = length(rel);
+    if (r >= ${OPEN_RIM.toFixed(2)}) {
+      let uvIn = vec2f(0.5) + rel * (max(0.0, ${ (2 * OPEN_RIM).toFixed(2) } - r) / r);
+      let g = clamp(uvIn * n - 0.5, vec2f(0.0), vec2f(n - 1.0));
+      let c0 = vec2i(floor(g));
+      let f = g - floor(g);
+      let a0 = clamp(textureLoad(src, clampP(c0, n), 0).r, 0.0, 1.0);
+      let a1 = clamp(textureLoad(src, clampP(c0 + vec2i(1, 0), n), 0).r, 0.0, 1.0);
+      let b0 = clamp(textureLoad(src, clampP(c0 + vec2i(0, 1), n), 0).r, 0.0, 1.0);
+      let b1 = clamp(textureLoad(src, clampP(c0 + vec2i(1, 1), n), 0).r, 0.0, 1.0);
+      return mix(mix(a0, a1, f.x), mix(b0, b1, f.x), f.y);
+    }
+  }
+  return clamp(textureLoad(src, clampP(q, n), 0).r, 0.0, 1.0);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let w = array<f32, 5>(1.0, 4.0, 6.0, 4.0, 1.0);
   var t = 0.0;
   for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
-    t += w[i + 2] * w[j + 2] * clamp(textureLoad(src, clampP(p + vec2i(i, j), S.n), 0).r, 0.0, 1.0);
+    t += w[i + 2] * w[j + 2] * smoothTap(p + vec2i(i, j), S.n);
   } }
   textureStore(dst, p, vec4f(t / 256.0, 0.0, 0.0, 0.0));
 }`,

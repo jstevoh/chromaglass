@@ -12,13 +12,14 @@ import { tankStep, type TankStepParams } from './tankPlate';
 import { faradayStep, type FaradayStepParams } from './faraday';
 import { glowStep, type GlowStepParams } from './glow';
 
-type BesideSettings = { soapFilm?: number; soapFilmRate?: number } & TankStepParams & FaradayStepParams & GlowStepParams;
+type BesideSettings = { soapFilm?: number; soapFilmRate?: number; dryTime?: number } & TankStepParams & FaradayStepParams & GlowStepParams;
 
-export function besideStep(s: BesideSettings, layer: number): ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams {
-  // With the tank, the shaker and the glow off, the soap film's own object as it was before them: no second object a step.
+export function besideStep(s: BesideSettings, layer: number): ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & { dryTime?: number } {
+  // With the tank, the shaker, the glow and plate drying off, the soap film's own object as it was before them: no second object a step.
   const tank = tankStep(s, layer);
   const shake = faradayStep(s, layer);
   const glow = glowStep(s, layer);
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow };
+  const dry = (s.dryTime ?? 0) > 0 ? s.dryTime : undefined;
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && dry === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(dry !== undefined ? { dryTime: dry } : {}) };
 }

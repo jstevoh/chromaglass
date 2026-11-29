@@ -262,11 +262,23 @@ fn capPull(tw: vec2f, kappa: f32) -> f32 {
 // thread's and its beads' OIL_CELLS on the open thin gap) but where the faces lay it (atFaces): there it is
 // the unclipped force, or nothing for \`own\`, mixForce's ask for what the cell lays itself (rimLaplace's
 // line integral takes the whole force, as both ways lay it).
+fn gapCellsAt(q: vec2i, n: f32) -> f32 {
+  return max(textureLoad(sq, clampP(q, n), 0).r, 0.004) * ${DISH_GAP_FIELD_UV.toFixed(6)} * n;
+}
+// Out-of-plane meniscus confinement gradient −σ·c̃·∇(2/h) (Dangla, Kayi & Baroud 2013, PLAN 18g-8):
+// non-wetting oil is pushed toward deeper water (+∇h), and identically 0 on any flat gap.
+fn confineAt(p: vec2i, n: f32) -> vec2f {
+  if (S.thinGap < 0.5) { return vec2f(0.0); }
+  let gx = 0.5 * (2.0 / gapCellsAt(p + vec2i(1, 0), n) - 2.0 / gapCellsAt(p - vec2i(1, 0), n));
+  let gy = 0.5 * (2.0 / gapCellsAt(p + vec2i(0, 1), n) - 2.0 / gapCellsAt(p - vec2i(0, 1), n));
+  return -A.a.x * cs(p, n) * vec2f(gx, gy);
+}
 fn capillaryAt(p: vec2i, n: f32, own: bool) -> vec2f {
   let g = grad(p, n);
   let tw = threadCurve(p, g, n);
-  if (atFaces(tw)) { return select(capPull(tw, curvature(p, n)) * g, vec2f(0.0), own); }
-  var f = capPull(tw, curvature(p, n)) * g;
+  let conf = confineAt(p, n);
+  if (atFaces(tw)) { return select(capPull(tw, curvature(p, n)) * g + conf, vec2f(0.0), own); }
+  var f = capPull(tw, curvature(p, n)) * g + conf;
   let l = length(f);
   if (l > abs(A.a.y)) { f *= abs(A.a.y) / l; }
   return f;

@@ -13,6 +13,7 @@ import type { FieldSnapshot } from './snapshot';
 import { THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES } from '../../lib/turntable';
 import { COVER_FULL_ML, COVER_GLASS_G, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
+import { carrierDensity } from '../../lib/liquidProps';
 
 export class FluidCover extends FluidReads {
   /** The liquid's ledger under the glass (lib/cover.ts); null until the first step, and again after a clear. */
@@ -49,10 +50,13 @@ export class FluidCover extends FluidReads {
     this.coverMl = ml;
     if (this.coverPoured > 0) coverAdd(this.cover, this.coverPoured);
     this.coverPoured = 0;
+    const rho = this.speciesLive && this.speciesPoured ? this.speciesPoured.rho
+      : (p.gapThickness !== undefined && p.gapThickness >= 0.95 ? carrierDensity(p.gapThickness) : undefined);
     const h = coverStep(this.cover, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), {
       nu: thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS),
       grams: Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G,
       hand: p.coverHand ?? 0,
+      rho,
     });
     this.coverGap = h / DISH_GAP_FIELD_METRES;
   }

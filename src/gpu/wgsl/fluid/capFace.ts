@@ -69,12 +69,16 @@
  * with a rim cell on either side carries one.
  */
 
+import { DISH_GAP_FIELD_UV } from '../../../lib/turntable';
 import { HEAD, W } from './shared';
 import { RIM_SIDE } from './oil';
 import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
 
-/** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
+/** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face, including Dangla–Kayi–Baroud out-of-plane confinement −σ·c̃·∇(2/h) (PLAN 18g-8). Needs `mob`, `sq`, `capF`; A.a.y the drive, A.b.w the pull σ, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
+fn capGapCells(q: vec2i) -> f32 {
+  return max(textureLoad(sq, q, 0).r, 0.004) * ${DISH_GAP_FIELD_UV.toFixed(6)} * S.n;
+}
 fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   if (A.a.y == 0.0) { return 0.0; }
   let b = q + select(vec2i(0, 1), vec2i(1, 0), ax == 0);
@@ -85,7 +89,8 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   let ca = textureLoad(capF, q, 0);
   let cb = textureLoad(capF, b, 0);
   if (ca.w < 0.5 || cb.w < 0.5) { return 0.0; }
-  let f = A.a.y / (S.cover * S.cover) * hsHarm(abs(ma), abs(mb)) * (0.5 * (ca.x + cb.x) * (cb.y - ca.y) - (cb.z - ca.z));
+  let conf = -A.b.w * 0.5 * (ca.y + cb.y) * (2.0 / capGapCells(b) - 2.0 / capGapCells(q));
+  let f = A.a.y / (S.cover * S.cover) * hsHarm(abs(ma), abs(mb)) * (0.5 * (ca.x + cb.x) * (cb.y - ca.y) + conf - (cb.z - ca.z));
   return select(0.0, f, abs(f) < 1e30);
 }
 `;

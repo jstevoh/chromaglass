@@ -52,18 +52,19 @@ import { WebGPUAir } from './air';
 import { FILM_FROM, StandingFilm, filmBuilds, type FilmMagnet } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
-import { FluidCover } from './fluid/cover';
+import { FluidWet } from './fluid/wet';
 import { phaseCHPlan, phaseCapillaryPull } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
+import { carrierDensity } from '../lib/liquidProps';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
 export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, DISPLACE_INSIDE } from './fluid/constants';
 export type { FieldStats } from './fluid/constants';
 
-export class WebGPUFluid extends FluidCover {
+export class WebGPUFluid extends FluidWet {
   /**
    * For `npm run swirlcost` (PLAN 22k): the same plate with the swirl held
    * off, to read what it costs, and how many steps ran it of how many were
@@ -266,6 +267,12 @@ export class WebGPUFluid extends FluidCover {
       ['addReagent', [dye], false],
       ['seedChem', [dye], open.chemistry],
       ['drainVel', [VEL], false],
+      ['wetDry', [R32], false],
+      ['wetSplat', [R32], false],
+      ['oilSpreadSplat', [RGBA32], false],
+      ['oilSpreadFlux', [dye, RGBA32], false],
+      ['multiPhaseMu', [RGBA32], false],
+      ['multiPhaseStep', [RGBA32], false],
     ];
     const byName: [string, GPUTextureFormat][] = [['mgZero', R32]];
     const keyed = new Map<string, [string, boolean]>();
@@ -444,10 +451,10 @@ export class WebGPUFluid extends FluidCover {
     f[50] = fin(p.dimmer, 1) * LAMP_HEATING;
     f[51] = this.coverGap;
     // The oil's weight and heat swelling (PLAN 27f-9c, OIL_RHO), for mixForce and sealSource; the lamp's glass cooling (27f-9e).
-    const oilRho = oilRhoOf(p.oilWeight);
+    const oilRho = this.oilRhoEffective(p.oilWeight);
     f[52] = oilRho; f[53] = OIL_EXPAND;
     f[54] = lampCoolOf(this.coverGap * GAP_METRES, p.magnetSeconds);
-    f[55] = oilBodyLn(1e-6, p.oilThickness);
+    f[55] = this.oilBodyLnEffective(1e-6, p.oilThickness, p.oilWeight);
     this.device.queue.writeBuffer(this.sim, 0, this.simData);
   }
 
@@ -687,7 +694,7 @@ export class WebGPUFluid extends FluidCover {
         // The clear liquid's viscosity over the ferrofluid's, for the rim's
         // force to be read against the ferrofluid's own drag (phaseForce, and
         // why); hsPrep reads the same two (thinProject).
-        const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / (p.ferroViscosity ?? FERRO_NU) : 1;
+        const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
         this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, this.ensureStand()],
           this.arg('magnet force', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength, MAGNET_GAIN * perStep * pull,
             Math.min(MAGNET_CAP * perStep, MAGNET_CELLS / Math.max(disp * N, 1e-9)), nuRatio, 0]));
@@ -740,7 +747,8 @@ export class WebGPUFluid extends FluidCover {
     else if (this.oilDye) this.oilDyeStale = true;
     const perSecond = (p.magnetSeconds ?? 1 / 60) / Math.max(disp, 1e-7);
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
-    const sealed = thin && upright > 0.001 && this.sealReady();
+    const bottleSealed = thin && upright > 0.001;
+    const sealed = bottleSealed && this.sealReady();
     const pull = oil * oilTensionOf(this.oilSigma, thin) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
     // The cap; negative on the open thin gap, a wide body's pull laid at the faces unclipped (capFace).
     const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
@@ -768,7 +776,7 @@ export class WebGPUFluid extends FluidCover {
       const gx = upright * (p.gravityX ?? 0) / gl, gy = upright * (p.gravityY ?? -1) / gl;
       const lamp = upright > 0.001 ? LAMP_HEAT * upright * (p.magnetSeconds ?? 1 / 60) : 0;
       const smooth = this.scratch();
-      this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
+      this.run(pass, 'mixSmooth', smooth, [mix!.read], thin && !bottleSealed ? this.arg('mix smooth open', [1, 0, 0, 0]) : none);
       const wax = buoy * DYE_WEIGHT * perSecond, heatLift = buoy * HEAT_LIFT * perSecond;
       const args = this.arg('mix force', [pull, cells, lamp, Math.max(0.05, Math.min(0.5, p.gravityReach ?? 0.3)), gx, gy, sealed ? 0 : wax, sealed ? 0 : heatLift]);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none), one workgroup.
@@ -835,10 +843,12 @@ export class WebGPUFluid extends FluidCover {
         this.ensureThinGap();
         let closed = [0, 0];
         if (lifting) {
-          const m = this.liftN, lnB = oilBodyLn(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness);
+          const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
           // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
           const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL);
-          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${mixTex.label}:${this.dye.read.label}:${oilDyeTex.label}`, this.arg('lift source', [m, lnB, kappa, 0]),
+          const pouredScale = this.oilRhoPoured !== null && (!Number.isFinite(p.oilWeight) || p.oilWeight === -0.05)
+            ? (1 - this.oilRhoPoured) / Math.max(1e-9, 1 - oilRhoOf(p.oilWeight)) : 1;
+          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${mixTex.label}:${this.dye.read.label}:${oilDyeTex.label}`, this.arg('lift source', [m, lnB, kappa * pouredScale, 0]),
             [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex], m * m);
           const omega = 2 / (1 + Math.sin(Math.PI / m));
           for (let k = 0; k < LIFT_SWEEPS; k++) {
@@ -1031,7 +1041,7 @@ export class WebGPUFluid extends FluidCover {
     // And only once airGive is built: a carry taking the air reads what it wrote this substep.
     const airRoom = thin && this.air && this.airPush > 0 && this.airGiveReady() ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0;
     this.airCarry = airRoom > 0;
-    const thinAt = this.airCarry ? this.airArgs(airRoom, disp) : undefined;
+    const thinAt = this.airCarry ? this.airArgs(airRoom, disp, +bottleSealed) : undefined;
     let speciesCarried = false;
     stage('advect dye', (pass) => {
       /*
@@ -1151,6 +1161,7 @@ export class WebGPUFluid extends FluidCover {
         od.swap();
       }
       if (thin) {
+        const shareAdv = this.arg('share advect thin', [0, 0, +bottleSealed, 0, 0, disp, 1, REST_GAP]);
         const thinAdv = this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
         /*
           The oil's colour is carried as the oil is (PLAN 38w-29): the dye as
@@ -1159,7 +1170,7 @@ export class WebGPUFluid extends FluidCover {
           the plate too, in the air's room (PLAN 38w-32), both in one pass
           (PLAN 38w-33, wgsl/fluid/split.ts; carryShares).
         */
-        speciesCarried = this.carryShares(pass, od, true, thinAdv, rider, thinAt);
+        speciesCarried = this.carryShares(pass, od, true, shareAdv, rider, thinAt);
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
         if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);
         this.carrySolvent(pass, thinAdv, thinAt);
@@ -1369,8 +1380,9 @@ export class WebGPUFluid extends FluidCover {
         film leaves is what the plate draws and the next step carries.
       */
       if (filmOn) {
+        const cRho = this.speciesLive && this.speciesPoured ? this.speciesPoured.rho : carrierDensity(p.gapThickness ?? THIN_GAP_THICKNESS);
         filmMags.forEach((m, k) => {
-          this.layer!.step(pass, k, m, p.magnetSeconds ?? 1 / 60, this.phase.read, this.phase.write);
+          this.layer!.step(pass, k, m, p.magnetSeconds ?? 1 / 60, this.phase.read, this.phase.write, cRho);
           this.phase.swap();
         });
       }
@@ -1417,7 +1429,7 @@ export class WebGPUFluid extends FluidCover {
       const m = mix!;
       if (this.mixLive) {
         // The oil with its colour: in the dye's substeps on a thin gap (carryPlan).
-        if (thin) this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]));
+        if (thin) this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+bottleSealed, 0, 0, 0, 0, disp, 1, REST_GAP]));
         else {
           this.runPressed(pass, 'mixAdvect', m.write, [m.read, this.velForced], this.arg('mix advect', [0, 0, 0, 0, 0, disp, 1, 0]));
           m.swap();
@@ -1441,8 +1453,8 @@ export class WebGPUFluid extends FluidCover {
           this.run(pass, 'mixMu', m.write, [m.read], film);
           m.swap();
           this.run(pass, 'mixUpdate', m.write, [m.read], k === 0
-            ? this.arg('mix update', [0.012 * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
-            : this.arg('mix update oil', [0.012, 0, 0, 0, 1, +sealed]));
+            ? this.arg('mix update', [0.012 * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +bottleSealed])
+            : this.arg('mix update oil', [0.012, 0, soapRim, 0, 1, +bottleSealed]));
           m.swap();
         }
       }
@@ -1624,6 +1636,9 @@ export class WebGPUFluid extends FluidCover {
       this.dye.swap();
       this.vel.swap();
     });
+
+    // 10b. Clear carrier drying, Harkins oil spreading, and multicomponent mixing (PLAN RM-D, RM-F).
+    stage('wet', (pass) => this.stepWet(pass, p, thin), this.wetWanted(p));
 
     // What the plate draws from all of it, once the step has settled it.
     stage('view', (pass) => this.packView(pass, p.meniscus));

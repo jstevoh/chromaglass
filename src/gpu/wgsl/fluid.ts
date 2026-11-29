@@ -8,7 +8,7 @@ import { LABYRINTH_KERNELS } from './fluid/labyrinth';
 import { PRESSURE_KERNELS } from './fluid/pressure';
 import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
-import { OIL_KERNELS } from './fluid/oil';
+import { OIL_KERNELS, RIM_SIDE } from './fluid/oil';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
 import { CAP_FACE_KERNELS } from './fluid/capFace';
 import { DYE_KERNELS } from './fluid/dye';
@@ -18,6 +18,7 @@ import { FIELD_KERNELS } from './fluid/fields';
 import { SEAL_KERNELS } from './fluid/seal';
 import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
+import { WET_KERNELS } from './fluid/wet';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { HEAD, NOISE_WGSL, PACKED, THIN_FACE, W } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
@@ -52,6 +53,8 @@ export const KERNELS: Record<string, string> = {
   ...STIR_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.
   ...OUZO_KERNELS,
+  // Clear carrier wetting/drying, Harkins oil spreading, and pairwise Flory-Huggins phases (RM-D, RM-F): see wgsl/fluid/wet.ts.
+  ...WET_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,
   // The plate as a Hele-Shaw cell (PLAN §18a): see wgsl/thinGap.ts.
@@ -518,7 +521,32 @@ KERNELS.bodyAdvectSharp = KERNELS.bodyAdvect.replace(MC_SLOPE, `fn sb1(a: f32, b
   return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
 }
 fn mm(a: vec4f, b: vec4f) -> vec4f { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }`);
-KERNELS.bodyAdvectSharpSub = thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub');
+function sharpLip(src: string): string {
+  const after = '@group(0) @binding(8) var<storage, read> mob: array<f32>;\n';
+  const fluxes = '  let d = flux(p, vec2i(1, 0), n) - flux(p - vec2i(1, 0), vec2i(1, 0), n)\n        + flux(p, vec2i(0, 1), n) - flux(p - vec2i(0, 1), vec2i(0, 1), n);';
+  const mainAt = src.indexOf(`${W} fn main(`);
+  if (!src.includes(after) || !src.includes(fluxes) || mainAt < 0) throw new Error('bodyAdvectSharpSub cannot take the rim lip: its bindings or main moved');
+  const lip = `${RIM_SIDE}
+fn lipHolds(a: vec2i, e: vec2i, c: f32, n: i32) -> bool {
+  let ra = rimSide(a, f32(n));
+  if (ra == rimSide(a + e, f32(n))) { return false; }
+  if (A.a.z > 0.5) { return true; }
+  let dish = select(a, a + e, ra);
+  return ((c >= 0.0) != ra) && (tfP(dish, n) <= 0.0 || textureLoad(mixT, clamp(dish, vec2i(0), vec2i(n - 1)), 0).r < 0.5);
+}
+fn fluxHeld(a: vec2i, e: vec2i, n: i32) -> vec4f {
+  let b = a + e;
+  if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec4f(0.0); }
+  let c = clamp(thinFaceVel(a, e, n) * A.b.y * sub[0] * f32(n), -0.45, 0.45);
+  if (lipHolds(a, e, c, n)) { return vec4f(0.0); }
+  return flux(a, e, n);
+}
+`;
+  return (src.slice(0, mainAt) + lip + src.slice(mainAt))
+    .replace(after, `${after}@group(0) @binding(9) var mixT: texture_2d<f32>;\n`)
+    .replace(fluxes, '  let d = fluxHeld(p, vec2i(1, 0), n) - fluxHeld(p - vec2i(1, 0), vec2i(1, 0), n)\n        + fluxHeld(p, vec2i(0, 1), n) - fluxHeld(p - vec2i(0, 1), vec2i(0, 1), n);');
+}
+KERNELS.bodyAdvectSharpSub = sharpLip(thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub'));
 /*
   And taking the air (PLAN 38w-32): the oil's colour with a bubble on the
   plate, the same room the water's colour is carried in (airLiquid), so the

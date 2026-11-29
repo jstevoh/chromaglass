@@ -1,4 +1,5 @@
 import { CARRY_KERNELS } from './carry';
+import { RIM_SIDE } from './oil';
 import { HEAD, PACKED, THIN_FACE, W } from './shared';
 
 /*
@@ -116,7 +117,9 @@ function splitSub(first: boolean): string {
 @group(0) @binding(9) var oil: texture_2d<f32>;
 @group(0) @binding(10) var dst2: texture_storage_2d<DYE_FORMAT, write>;
 @group(0) @binding(11) var whole: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(12) var mixT: texture_2d<f32>;
 ${THIN_FACE}
+${RIM_SIDE}
 ${shares(first)}
 // The corner's transverse share of the donor d (ACROSS in wgsl/fluid/carry.ts) for the water's share; the oil's carry has none.
 fn acrossOf(t: i32, d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
@@ -144,7 +147,26 @@ fn flux(t: i32, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s - acrossOf(t, b, side, k, n));
 }
-${CARRIED}
+// The open rim's lip for the oil's colour (PLAN 18g-10), matching mixAdvectSub's lipHolds (A.a.z > 0.5 when sealed).
+fn lipHolds(a: vec2i, e: vec2i, c: f32, n: i32) -> bool {
+  let ra = rimSide(a, f32(n));
+  if (ra == rimSide(a + e, f32(n))) { return false; }
+  if (A.a.z > 0.5) { return true; }
+  let dish = select(a, a + e, ra);
+  return ((c >= 0.0) != ra) && (tfP(dish, n) <= 0.0 || textureLoad(mixT, clamp(dish, vec2i(0), vec2i(n - 1)), 0).r < 0.5);
+}
+fn fluxHeld(t: i32, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
+  let f = flux(t, a, e, c, n);
+  if (t == 1 && lipHolds(a, e, c, n)) { return vec4f(0.0); }
+  return f;
+}
+fn carried(t: i32, p: vec2i, ce: f32, cw: f32, cn: f32, cs: f32, n: i32) -> vec4f {
+  let x = vec2i(1, 0);
+  let y = vec2i(0, 1);
+  let d = fluxHeld(t, p, x, ce, n) - fluxHeld(t, p - x, x, cw, n) + fluxHeld(t, p, y, cn, n) - fluxHeld(t, p - y, y, cs, n);
+  let out = max(mx(t, p, n) - d, vec4f(0.0));
+  return select(vec4f(0.0), out, finite4(out));
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);

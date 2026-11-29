@@ -312,6 +312,7 @@ const FROM_PANEL: DeskSpec[] = [
   { key: 'thicknessOptics', label: "Layer Depth", min: 0, max: 1, section: 'lamp' },
   { key: 'spectralOptics', label: "Spectral Mix", min: 0, max: 1, section: 'lamp' },
   { key: 'plateSpring', label: "Press Lift", min: 0, max: 1, section: 'squish' },
+  { key: 'dryTime', label: "Dry Time", min: 0, max: 120, section: 'squish' },
   { key: 'rainDrip', label: "Rain Drip", min: 0, max: 2, section: 'squish', wanderSpan: 1 },
   { key: 'holdApart', label: "Hold Apart", min: 0, max: 1, section: 'oil' },
   { key: 'evaporationRate', label: "Evaporation Rate", min: 0, max: 0.5, section: 'physics', wanderSpan: 0.08 },

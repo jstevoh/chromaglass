@@ -38,6 +38,9 @@ export interface FieldCarry extends SolverCarry {
   readonly oilPoured: number;
   /** And the oil's tension against water, N/m (oilSigma, PLAN 38e): the oil's, so carried with it. */
   readonly oilSigma: number;
+  /** Bottle-poured oil kinematic viscosity (m²/s) and density (g/cm³), or null when laid with no bottle (PLAN 38s). */
+  readonly oilNuPoured: number | null;
+  readonly oilRhoPoured: number | null;
   /**
    * The poured liquids (PLAN 18d-10): the species (each bottle's share and
    * what it is made of) and the two fields of their forces, with the last
@@ -52,6 +55,8 @@ export interface FieldCarry extends SolverCarry {
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;
+  /** Clear carrier wetness mask (PLAN RM-F), carried across a rung change only while live. */
+  readonly wet: GPUTexture | null;
 }
 
 /** What the app used to scan the whole field for (see `measure`). */

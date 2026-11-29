@@ -160,10 +160,10 @@ export class FluidPasses extends FluidFields {
    * it, decided on the GPU), how much of a cell the air takes, the step's
    * displacement. The first is 0, then each pair's two are 1 + 2k and 2 + 2k.
    */
-  protected airArgs(room: number, disp: number): GPUBuffer[] {
+  protected airArgs(room: number, disp: number, sealed = 0): GPUBuffer[] {
     const v = this.argScratch;
     for (let i = 0; i < this.airArgNames.length; i++) {
-      v[0] = i; v[1] = room; v[2] = 0; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
+      v[0] = i; v[1] = room; v[2] = sealed; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
       this.airArgBufs[i] = this.argWrite(this.airArgNames[i]);
     }
     return this.airArgBufs;
@@ -945,12 +945,15 @@ export class FluidPasses extends FluidFields {
     const spin = p.spinLiquid ?? 0;
     const tau = Math.max(1e-4, p.spinTau ?? 1);
     const mixOn = this.mixLive && !!this.mix;
+    const oilLight = this.oilRhoPoured !== null && (!Number.isFinite(p.oilWeight) || p.oilWeight === -0.05)
+      ? 1 - this.oilRhoPoured
+      : SPIN_OIL_LIGHT * oilLightnessOf(p.oilWeight);
     this.run(pass, 'spinSwirl', this.swirl.write, [
       this.swirl.read, this.dye.read, this.squeeze.read,
       mixOn ? this.mix!.read : this.blank('rgba'),
       this.phaseLive ? this.phase.read : this.blank('r'),
     ], this.arg('swirl', [p.spinDish ?? 0, 1 / tau, spin * spin, thin ? -1 : Math.max(0, p.magnetSeconds ?? 1 / 60),
-      Math.max(1e-7, p.spinNu ?? 1e-6), oilNuOf(p.oilThickness), Math.max(0, p.spinDyeWeight ?? 0), SPIN_OIL_LIGHT * oilLightnessOf(p.oilWeight)]), this.M);
+      Math.max(1e-7, p.spinNu ?? 1e-6), this.oilNuEffective(p.oilThickness), Math.max(0, p.spinDyeWeight ?? 0), oilLight]), this.M);
     this.swirl.swap();
     /*
       A thin gap stops here, at one dispatch where it was thirteen (PLAN 22k).
@@ -1060,15 +1063,17 @@ export class FluidPasses extends FluidFields {
     const ride = this.ride();
     const air = airPipe ? this.airPair() : null;
     const whole = split ? field.write : undefined;
+    const lipMix = name === 'bodyAdvectSharp' || split ? (this.mixLive && this.mix ? this.mix.read : this.blank('rgba')) : undefined;
     const group = (p: GPUComputePipeline, a: GPUBuffer, src: GPUTexture, dst: GPUTexture, src2?: GPUTexture, dst2?: GPUTexture) => {
       let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry'), p), a), src), dst);
       if (src2) at = this.groupAt(at, src2);
       if (whole) at = this.groupAt(at, whole);
+      if (lipMix) at = this.groupAt(at, lipMix);
       at = this.groupAt(this.groupAt(at, this.squeeze.read), ride);
       if (air) at = this.groupAt(at, air[0]);
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.hsFlow!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.hsFlow!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(lipMix ? [lipMix] : []), ...(air ?? [])]);
         at.group = g;
       }
       return g;
@@ -1313,14 +1318,17 @@ export class FluidPasses extends FluidFields {
       THREAD_PULL and clipped, stays at the cells: atFaces.)
     */
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
-    const pair = NU_REF / nu / (1 + Math.exp(oilBodyLn(nu, p.oilThickness)));
+    const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
     const spread = capSpreadFor(Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair);
     const args = this.arg('cap face', [a[0], a[1], a[2], spread]);
     this.run(pass, 'capCurve', this.capK, [soft, gap, oil], args);
     this.run(pass, 'capSpread', this.capS!, [this.capK], args);
     this.run(pass, 'capFace', this.capK, [this.capS!, soft, rim], args);
     this.capFLive = true;
+    this.capFPull = a[0];
   }
+
+  private capFPull = 0;
 
   private capField(label: string): GPUTexture {
     return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
@@ -1382,7 +1390,7 @@ export class FluidPasses extends FluidFields {
     /* The oil bodies' viscosity (hsPrep's oilBody, PLAN 27f-7). */
     const oilMix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
     this.hsRun(pass, 'hsPrep', `hsPrep:${this.vel.read.label}:${mid.label}:${this.squeeze.read.label}:${phase.label}:${hand.label}:${species.label}:${film.label}:${airCur.label}:${airPrev.label}:${oilMix.label}`,
-      this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? (p.ferroViscosity ?? FERRO_NU) / nu : 1,
+      this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? this.ferroNuFor(p) / nu : 1,
         NU_REF / nu, glassX, glassY]),
       [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
     this.vel.swap();
@@ -1392,9 +1400,10 @@ export class FluidPasses extends FluidFields {
     */
     const capF = this.capFLive && this.capK ? this.capK : this.blank('rgba');
     const capDrive = this.capFLive ? 12 * NU_REF / (GAP_METRES * GAP_METRES) * seconds : 0;
+    const capPull = this.capFLive ? this.capFPull : 0;
     this.capFLive = false;
     this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}`,
-      this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
+      this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, capPull]),
       [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!, capF]);
     this.hsPrimed = true;
     // Each coarse level's faces and rim, from the level above it.
