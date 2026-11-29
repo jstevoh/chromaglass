@@ -149,3 +149,15 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   replaced unseen`; after, `120 presents in 3.01 s (39.9/s; each stretch read: 39.9) of 174
   frames, 120 of them through MetalFX … 172 refreshes of its screen … its patch changing
   58.5 times a second`, 29 of 29 lines passed.
+- ~~**13.3-9.** The frame read off the frame task~~ **Shipped** (#1172, 2026-11-29). The
+  Mac app job's NDI line failed on six unrelated PRs on GitHub's Mac VM (0 to 2.3 frames a
+  second against its 3). Measured in the line itself: the canvas's VideoFrame `copyTo`
+  read the GPU back inside the frame task (501 of 507 ms a frame there), and the plate
+  fell from 17.1 frames a second with NDI off to 2.6 with it on. On WebGPU the frame is now
+  read the way the pad's picture is (`grabNdiFrame`, gpu/padGrab.ts: a pass into a stage
+  texture, a copy into a buffer that maps when the GPU gets there), and the NDI line
+  requires that road on a Mac and prints the plate's rate before and during the take.
+  **Owed:** the rate on the owner's Air after it (17 to 24 a second before, against 30),
+  under maclock; and whether the Live Show's and the TV's canvas reads (lib/liveFrame.ts,
+  lib/tvFeed.ts) pay the same toll, which the live line's 189 ms a canvas frame suggests.
+4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.

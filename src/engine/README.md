@@ -128,7 +128,7 @@ until it is measured) the same engine runs on the page and each message is a cal
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
 
-- `gpuState.ts`: `GpuState`, `makeGpuState()`: the GPU state the frame loop owns, one plain
+- `gpuState.ts`: `GpuState`, `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
   frame's CPU cost, the two recovery timers and the device still being prepared). Its

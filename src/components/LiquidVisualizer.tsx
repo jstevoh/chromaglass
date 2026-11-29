@@ -4,7 +4,7 @@ import { attachDebug } from '../engine/debug';
 import { makeGuards } from '../engine/guards';
 import { makeGovernor } from '../engine/governor';
 import { makeClocks } from '../engine/clocks';
-import { makeGpuState } from '../engine/gpuState';
+import { makeGpuState, releaseGrabs } from '../engine/gpuState';
 import { startDevice } from '../engine/start';
 import { makeStep } from '../engine/frame/step';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
@@ -4122,8 +4122,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       gpu.projector = null;
       gpu.probe?.dispose();
       gpu.probe = null;
-      gpu.padGrab?.dispose();
-      gpu.padGrab = null;
+      releaseGrabs(gpu);
       gpu.chain?.dispose();
       gpu.chain = null;
       gpu.platePass?.dispose();
