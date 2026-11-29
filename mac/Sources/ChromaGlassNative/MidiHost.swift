@@ -177,7 +177,12 @@ final class MidiHost {
     /// shim has already thrown for the second, so this is the last line, not the first.
     func send(to id: String, bytes: [UInt8], atHostMs: Double) -> Bool {
         guard started, let destination = destinations[id], let words = Midi.ump(fromBytes: bytes) else { return false }
-        return MidiHost.deliver(words, at: atHostMs > 0 ? MidiHost.ticks(hostMs: atHostMs) : 0) { MIDISendEventList(outPort, destination, $0) }
+        // The time is the page's to name and so the page's to get wrong: not a number,
+        // or a wall-clock time where the page's own clock was meant, is a tick count
+        // no integer holds. Anything but a moment within the next minute is "now".
+        let ahead = atHostMs - MidiHost.hostMs()
+        let stamp = atHostMs.isFinite && ahead > 0 && ahead < 60_000 ? MidiHost.ticks(hostMs: atHostMs) : 0
+        return MidiHost.deliver(words, at: stamp) { MIDISendEventList(outPort, destination, $0) }
     }
 
     /// One list a message. A list has room for a handful of packets and says "full" by

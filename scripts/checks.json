@@ -1410,7 +1410,7 @@
       ]
     },
     {
-      "name": "The native Mac app's bridge, show server helper, licence door, menu, MIDI and sound",
+      "name": "The native Mac app's bridge and its show server helper",
       "shard": "logic",
       "run": "npm run macshell -- --core",
       "timeout": 12,

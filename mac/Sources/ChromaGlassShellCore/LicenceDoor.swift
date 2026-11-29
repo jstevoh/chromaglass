@@ -17,6 +17,9 @@ import Foundation
 ///    makes the server take unsigned sign-in tokens (the security review of
 ///    2026-11-13). `LICENSE_BUILD_CHECK_KEY` is only ever the one the build itself
 ///    carries, whose private half nobody holds once that build's job has ended.
+///    `GOOGLE_JWKS` and `FIREBASE_PROJECT_ID` do by another road what the emulator
+///    does: they name whose signature on a sign-in token the server believes (found
+///    by the review of this file, 2026-11-28, and added to Electron's list with it).
 ///  - **And, which Electron gets for nothing and this app has to say: a packed app
 ///    runs only its own server with its own Node.** Electron's server is inside the
 ///    app and its Node is Electron. Here the server is a helper the app starts, and
@@ -24,7 +27,12 @@ import Foundation
 ///    say where it is. Left in a shipped app, the first names a folder whose
 ///    `server/` answers "Pro" to everything, and `NODE_OPTIONS` loads a file of the
 ///    asker's into the real one. So those go too, and `Launch` looks only inside the
-///    app when it is packed.
+///    app when it is packed. Node reads a good many more variables than the two that
+///    load code (whose certificates it trusts, whether it checks them at all, a proxy
+///    to send its requests through, each a way to stand between the server and the
+///    keys it fetches), and the list grows with every Node. So every `NODE_` name
+///    goes, by its prefix, and every `DYLD_` name with them, which the system
+///    already keeps from a signed app and this keeps from the helper besides.
 ///
 /// What still crosses, as in Electron: `CHROMAGLASS_LICENSE_KEY` and
 /// `CHROMAGLASS_LICENSE_FILE` (a key is verified wherever it came from), the show key,
@@ -41,10 +49,11 @@ public enum LicenceDoor {
 
     /// Never read from the environment by a packed app, each for the reason above.
     public static let neverPacked = [
-        "LICENSE_PUBLIC_KEY", "LICENSE_BUILD_CHECK_KEY", "FIREBASE_AUTH_EMULATOR",
+        "LICENSE_PUBLIC_KEY", "LICENSE_BUILD_CHECK_KEY", "FIREBASE_AUTH_EMULATOR", "GOOGLE_JWKS", "FIREBASE_PROJECT_ID",
         "CHROMAGLASS_REPO", "CHROMAGLASS_NODE", "CHROMAGLASS_SERVER_ROOT", "REMOTE_DIST",
-        "NODE_OPTIONS", "NODE_PATH",
     ]
+    /// And every name that begins with one of these.
+    public static let neverPackedPrefixes = ["NODE_", "DYLD_"]
 
     /// `buildCheckKey` is the packed build's own check key (JSON, public half), or nil
     /// when the build carries none; it is ignored from the repository, where the
@@ -53,7 +62,7 @@ public enum LicenceDoor {
         var env = environment
         var dropped: [String] = []
         if packed {
-            for name in neverPacked where env[name] != nil {
+            for name in Array(env.keys) where neverPacked.contains(name) || neverPackedPrefixes.contains(where: name.hasPrefix) {
                 env.removeValue(forKey: name)
                 dropped.append(name)
             }
@@ -70,9 +79,15 @@ public enum LicenceDoor {
     /// Is this binary inside an application bundle? `…/Name.app/Contents/MacOS/binary`
     /// is packed; `mac/.build/…/ChromaGlassNative`, where `swift run` and the checks
     /// leave it, is not. Asked of the path alone so the check can ask it of any path.
+    ///
+    /// A path is a thing its owner can change: copied out of its app, the same binary
+    /// is "not packed" by this test. So the test is only ever believed by a debug
+    /// build. A release build, which is the only kind that ships, is packed wherever
+    /// it is run from (`Launch.read`), as Electron's `app.isPackaged` is a fact of
+    /// the build and not of the folder.
     public static func isPacked(executable: URL) -> Bool {
         let parts = executable.standardizedFileURL.pathComponents
         guard parts.count >= 4 else { return false }
-        return parts[parts.count - 2] == "MacOS" && parts[parts.count - 3] == "Contents" && parts[parts.count - 4].hasSuffix(".app")
+        return parts[parts.count - 2] == "MacOS" && parts[parts.count - 3] == "Contents" && parts[parts.count - 4].lowercased().hasSuffix(".app")
     }
 }

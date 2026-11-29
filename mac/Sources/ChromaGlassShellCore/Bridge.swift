@@ -18,8 +18,11 @@ public enum Bridge {
 
     /// The helper's wrapper (Resources/serve.mjs), where Node can read it.
     public static var helperScript: URL {
-        // Missing only if the package was built without its resources, which no run survives.
-        (try? resource("serve", "mjs")) ?? URL(fileURLWithPath: "serve.mjs")
+        // Missing only if the package was built without its resources, which no run
+        // survives. The stand-in is a path nothing can be put at, never a name in the
+        // folder the app happened to be started from, which would be a stranger's
+        // script run as the show server.
+        (try? resource("serve", "mjs")) ?? URL(fileURLWithPath: "/dev/null/serve.mjs")
     }
 
     /// bridge.js with what the app knows at launch in place of `__CG_BOOT__`: the

@@ -35,7 +35,14 @@ struct Launch {
         // The licence door's rule first (the core's LicenceDoor says why each line):
         // a packed app asks for a key always, and takes neither a signing key, a
         // sign-in emulator nor another server from its environment.
+        // A release build is packed wherever it runs: the door of the app that ships
+        // must not open because its binary was copied out of its bundle. Only a debug
+        // build, which is never shipped, is asked where it is (LicenceDoor.isPacked).
+        #if DEBUG
         let packed = LicenceDoor.isPacked(executable: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+        #else
+        let packed = true
+        #endif
         let door = LicenceDoor.decide(
             packed: packed,
             environment: ProcessInfo.processInfo.environment,
