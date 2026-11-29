@@ -38,6 +38,18 @@ import Foundation
 //   cgshell-probe pcm <rate> <channels> <interleaved|planar> <sample>...
 //       The `system-audio-pcm` payloads for those samples, one JSON a line, as the
 //       JavaScript the app would evaluate.
+//   cgshell-probe screensjs
+//       Print the Window Management shim exactly as the app injects it.
+//   cgshell-probe screens <json displays> [--current <id>]
+//       What a page on that display is told (`Screens.details`), as JSON. Each display
+//       is `{id, label, frame, visible, scale, builtIn}` in AppKit's coordinates, the
+//       main screen first, as the app reads NSScreen.
+//   cgshell-probe opens <json displays> <left> <top> <width> <height>
+//       Where a window the page opens at that place goes: the display and the frame.
+//   cgshell-probe place <json displays> <on id|none> <show id|none>
+//       Where a projector window goes when the screens become these.
+//   cgshell-probe save <folder> <suggested name>
+//       The file a download suggested under that name is saved as.
 
 func out(_ text: String) {
     FileHandle.standardOutput.write((text + "\n").data(using: .utf8)!)
@@ -63,7 +75,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|bridge|emit|ours|door|menu|details|oscmode|midi|midijs|pcm …")
+    out("usage: cgshell-probe serve|bridge|emit|ours|door|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save …")
     exit(64)
 }
 args.removeFirst()
@@ -191,6 +203,33 @@ case "pcm":
     var packer = PcmPacker(sampleRate: rate)
     packer.add(args.dropFirst(3).map { Float($0) ?? .nan }, channels: channels, interleaved: args[2] == "interleaved")
     for payload in packer.drain() { out(Bridge.emit(channel: "system-audio-pcm", payload: payload)) }
+case "screensjs":
+    do { out(try Bridge.screensScript()) } catch { out("screens.js failed: \(error)"); exit(1) }
+case "screens", "opens", "place":
+    let current = option("--current").flatMap { UInt32($0) }
+    guard let text = args.first, let data = text.data(using: .utf8),
+          let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { exit(64) }
+    let displays = list.compactMap { Screens.Display(json: $0) }
+    guard displays.count == list.count else { out("a display could not be read"); exit(64) }
+    if mode == "screens" {
+        out(json(Screens.details(displays, current: current)))
+    } else if mode == "opens" {
+        let n = args.dropFirst().compactMap { Double($0) }
+        guard n.count == 4 else { exit(64) }
+        let on = Screens.screen(forPage: n[0], n[1], n[2], n[3], in: displays)
+        out(json(["display": on.map { Int($0.id) } ?? NSNull(), "frame": Screens.appKit(fromPage: n[0], n[1], n[2], n[3], in: displays).json]))
+    } else {
+        guard args.count >= 3 else { exit(64) }
+        let id = { (s: String) in UInt32(s) }
+        switch Screens.placement(on: id(args[1]), displays: displays, show: id(args[2])) {
+        case .fill(let to): out(json(["fill": Int(to)]))
+        case .park: out(json(["park": Screens.parked(on: displays.first { $0.id == id(args[2]) }?.visible ?? displays[0].visible).json]))
+        case .stay: out(json(["stay": true]))
+        }
+    }
+case "save":
+    guard args.count >= 2 else { exit(64) }
+    out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)
 default:
     out("unknown mode \(mode)")
     exit(64)
