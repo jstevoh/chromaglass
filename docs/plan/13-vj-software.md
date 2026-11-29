@@ -256,6 +256,14 @@ phone. In this order, one PR each:
     show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
     timer asks for frames the show has not drawn. Find whose clock that is and make it the
     show's.
+  - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
+    `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
+    page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the
+    wall presented 389 (38.9 a second, every one through MetalFX), repeated 208 refreshes and
+    replaced 212 frames unseen, with its GPU at 1.42 ms a frame and the pool never full. So
+    frames arrive faster than the display link presents them, not too slowly: find whether
+    the link runs at the display's 60 or slower, and whether two frames landing inside one
+    refresh (the page posts as each map resolves, not on the display's clock) is the cause.
 - **13-native-2c** *(S)*: a show window minimised to the Dock stops drawing in this web
   engine whatever it is told (a page not on any screen is stopped, as in a browser);
   `npm run macshell` writes the reading beside a bare web view and judges only the
