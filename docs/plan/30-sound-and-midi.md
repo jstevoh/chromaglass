@@ -103,6 +103,17 @@ analyzer look; Chladni figures, real physics). Pricing was left out at the owner
   the window no longer opens on a plate still climbing; the bar is unchanged. With #541 in, #550's
   run on 2026-10-30 read 194 at 0.8 against 331 at 0 (bar 200), so the warm-up was not the cause;
   the quarter is, and the line stays red about half the time until it is found.
+  **Built once, never landed (#546, branch `claude/project-thread-1sntph`, closed
+  2026-11-07 with nothing in its place; found by the closed-PR sweep of 2026-11-29).** It
+  found half the quarter: a kick is laid only on a frame's first solver step (`simStep ===
+  0`, now in `src/engine/frame/step.ts`), so a frame that takes no step drops its kick
+  without a word, and on the runner 16 of 41 kicks in the squeeze's window pressed. Its
+  `src/lib/plateKick.ts` holds a kick, with the song time and lead it was decided at, until
+  the next frame that steps, and lets it go after `KICK_OWED_MS` (a tenth of a second);
+  its other half drew the patch bay's spectrum strips (`BandStrip`) only while on screen.
+  Main still lays kicks on the first step only. *Re-carry:* its two checks first
+  (`npm run platekick`, `npm run stripdraw`, both on the branch), red on main, then
+  `plateKick.ts` as it stands and its `LiquidVisualizer.tsx` hunks ported to `step.ts`.
 
 ## ~~30b. The LFOs and envelopes are fixed~~ (shipped 2026-11-08)
 - **30b-loop. A recorded song's onsets driving `Modulators.trigger`.** In `soundowed.mjs` the drum loop is written out; the ear's kick and snare onsets call `trigger('kick')` and `trigger('snare')` in `Modulators.step`, and a check line feeding a recorded song's analysed onsets through the ear to `trigger` remains open here.

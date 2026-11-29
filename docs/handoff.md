@@ -248,6 +248,25 @@ The foreman's `owed-claude` label marks the PRs that need this; the thread that 
 removes the label. Only a genuine product choice goes to the owner, and those are batched
 into one question, not asked PR by PR.
 
+Three rules keep a PR from getting here (PLAN.md 50p; a sweep of the last thousand closed
+PRs on 2026-11-29 found work closed with nothing in its place, mostly this way):
+
+- **One PR per piece of work, also across a re-carry.** Carrying a PR onto main pushes onto
+  that PR's own branch when the branch can take it (merge `main` into it, fix, push). When
+  it cannot (another tool's branch, a history past saving), the new PR is opened and the
+  old one closed **in the same step**, with a comment naming the new one; the new PR's
+  title says "lands #N". Never two open PRs for the same work, and never a close without
+  the number of what carries it.
+- **Antigravity lands its own PRs, or hands one whole to one Claude thread.** A PR on an
+  `antigravity/…` branch is merged by Antigravity (or the foreman) when green. When it
+  cannot be, the foreman labels it `owed-claude` and one Claude thread takes it, writes
+  its own name and thread into the PR body's handoff block, and sees it to merged or to
+  (c). No PR is worked by two tools at once.
+- **A draft idle a week goes back to its plan item.** Seven days with no push on a draft
+  is (c): what is left goes into its plan item with the branch, and the PR is closed citing
+  the item. The plan, not a PR list, is where unfinished work waits; an item names its
+  branch, so a later thread starts from the code, not from nothing.
+
 ## What Antigravity does in place of `.claude/`
 
 Antigravity reads `CLAUDE.md` (through `AGENTS.md`) and follows each agent's and skill's
