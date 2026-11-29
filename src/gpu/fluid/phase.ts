@@ -66,6 +66,16 @@ export const FERRO_TENSION_GAP =
   (12 * LIQUID_DENSITY * NU_REF * PLATE_METRES * PLATE_METRES * PLATE_METRES);
 
 /**
+ * Cahn-Hilliard double-well stiffness from `Phase Edge` (`0..1`), preserving
+ * `1.0` at `0.75` (looks and checks) while softening toward `0.25` at `0`
+ * (wider interface) and sharpening toward `2.2` at `1`.
+ */
+export function phaseWellOf(sharp: number | undefined): number {
+  const sh = Math.max(0, Math.min(1, Number.isFinite(sharp) ? (sharp as number) : 0.35));
+  return sh <= 0.75 ? 0.25 + 0.75 * (sh / 0.75) : 1.0 + 1.2 * ((sh - 0.75) / 0.25);
+}
+
+/**
  * Compute Cahn-Hilliard substeps `[0]` and per-substep dimensionless `M * dt` `[1]`
  * into `out` (zero per-frame allocations), scaled by real `seconds` and `1 / dx^2`.
  */
@@ -77,14 +87,17 @@ export function phaseCHPlan(
 ): Float64Array {
   const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
   const sh = Math.max(0, Math.min(1, Number.isFinite(sharp) ? sharp : 0.35));
+  const well = phaseWellOf(sh);
   const mStepRef = CH_SUBSTEPS * (0.006 + 0.012 * sh);
   const dxRef = PLATE_METRES / PHASE_CH_GRID;
   const dx = PLATE_METRES / Math.max(1, n);
   const mStep = mStepRef * (s * 60) * ((dxRef * dxRef) / (dx * dx));
+  const safeCap = Math.min(PHASE_CH_STABLE, 1.85 / (64 + 16 * well));
+  const targetM = Math.min(PHASE_CH_MAX_M, safeCap);
   const subs = mStep > 0
-    ? Math.max(1, Math.min(PHASE_CH_SUBSTEPS, Math.ceil(mStep / PHASE_CH_MAX_M - 1e-9)))
+    ? Math.max(1, Math.min(PHASE_CH_SUBSTEPS, Math.ceil(mStep / targetM - 1e-9)))
     : 0;
-  const mSub = subs > 0 ? Math.min(PHASE_CH_STABLE, mStep / subs) : 0;
+  const mSub = subs > 0 ? Math.min(safeCap, mStep / subs) : 0;
   out[0] = subs;
   out[1] = mSub;
   return out;

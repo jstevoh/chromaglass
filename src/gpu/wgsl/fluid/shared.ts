@@ -4,8 +4,9 @@
  * magnet's energy. Moved from `wgsl/fluid.ts` as they were (PLAN 19ai-6).
  */
 
-import { SPIKES_WGSL } from '../spikes';
-import { OPEN_RIM } from '../../../lib/turntable';
+import { SPIKE_PITCH, SPIKES_WGSL } from '../spikes';
+import { FILM_H0 } from '../standing';
+import { DISH_GAP_FIELD_UV, OPEN_RIM } from '../../../lib/turntable';
 
 /**
  * What every pass gets: the grid, the step, and the forces. One buffer,
@@ -21,7 +22,7 @@ struct Sim {
   disp: f32,           // velocity → uv displacement for advection
   visc: f32,
   turbScale: f32,
-  free7: f32,          // was the music's eddies (PLAN 38u-5); the slot is kept so every offset after it stands
+  phaseWell: f32,      // ferrofluid Cahn-Hilliard double-well stiffness (was free7; keeps slot layout intact)
   tension: f32,
   thinGap: f32,        // 1 on a thin gap (PLAN 18a), 0 on legacy plate
   vibI: f32,
@@ -128,6 +129,8 @@ fn pastOpenRim(p: vec2i) -> bool {
   let n = i32(S.n);
   return length((vec2f(p) + 0.5) / S.n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)} || p.x == 0 || p.y == 0 || p.x == n - 1 || p.y == n - 1;
 }
+/** True when a thin-gap cell lies on/outside the open circular rim or grid edge, where pressure is unprojected. */
+fn phaseOut(p: vec2i) -> bool { return S.thinGap > 0.5 && pastOpenRim(p); }
 /*
   Whether all four numbers are finite, read off the exponent bits.
 
@@ -403,6 +406,14 @@ export const STAND_ASIDE = /* wgsl */ `
 fn aside(p: vec2i, q: vec2i, n: f32) -> f32 {
   return 1.0 - max(textureLoad(stand, clampP(p, n), 0).r, textureLoad(stand, clampP(q, n), 0).r);
 }`;
+/** Shared ceiling helper: 1.0 outside standing spikes, or the cover-glass gap ceiling under a full standing film. */
+export const PHASE_TOP = /* wgsl */ `
+fn phaseTop(p: vec2i) -> f32 {
+  let ft = (S.cover * ${DISH_GAP_FIELD_UV / (SPIKE_PITCH / (2 * Math.PI))} - 0.03) / ${FILM_H0};
+  return select(1.0, ft, textureLoad(stand, p, 0).r > 0.99);
+}
+`;
+
 export const MAGNET_WGSL = /* wgsl */ `
 // The magnetic energy density a magnet under the glass sets up in the plate,
 // up to its constant. m = (x, y, height, strength); its field B is the

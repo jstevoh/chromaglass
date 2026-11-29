@@ -2394,8 +2394,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           if (ms > 0 && isActiveRef.current && currentAudioData) {
             const energy = Math.min(1, currentAudioData.energy);
             const env = mazeKickRef.current.env ?? 0;
-            // The magnetic field pulses violently with the kick and energy, causing spikes to jump
-            ms = Math.min(1.0, ms * (0.4 + 0.4 * energy + 0.8 * env));
+            // Let high Magnet Strength reach spikes.
+            ms = Math.min(Math.max(1.0, ms), ms * (0.4 + 0.4 * energy + 0.8 * env));
           }
         }
         /*

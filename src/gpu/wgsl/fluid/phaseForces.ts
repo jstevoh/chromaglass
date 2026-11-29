@@ -8,10 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, MAGNET_WGSL, PHASE_MEAN3, STAND_ASIDE, W } from './shared';
-import { FILM_H0 } from '../standing';
-import { SPIKE_PITCH } from '../spikes';
-import { DISH_GAP_FIELD_UV } from '../../../lib/turntable';
+import { HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -91,7 +88,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // and the ratio is under 1, and the factor is still the mixed drag over
   // the ferrofluid's (1e-6 is the drag's own floor).
   let share = phs(p, n);
-  var f = (1.0 - textureLoad(stand, p, 0).r) * share * pow(max(A.b.z, 1e-6), 1.0 - ph(p, n)) * gpsi * A.b.x;
+  var f = select(1.0, 0.0, phaseOut(p)) * (1.0 - textureLoad(stand, p, 0).r) * share * pow(max(A.b.z, 1e-6), 1.0 - ph(p, n)) * gpsi * A.b.x;
   let fl = length(f);
   if (fl > A.b.y) { f = f * (A.b.y / fl); }
   textureStore(dst, p, safeVel(vec4f(v.xy + f, v.z, v.w)));
@@ -205,25 +202,26 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   full there, the plate's flows pack the edge no deeper than they ever
   did, and the arcs go.
 */
-fn top(p: vec2i) -> f32 {
-  let ft = (S.cover * ${DISH_GAP_FIELD_UV / (SPIKE_PITCH / (2 * Math.PI))} - 0.03) / ${FILM_H0};
-  return select(1.0, ft, textureLoad(stand, p, 0).r > 0.99);
-}
+${PHASE_TOP}
 // What a cell holds outside 0..its ceiling: above it (positive) or below
 // empty (negative), and whether the neighbour exists at all.
 fn bad(p: vec2i, n: i32) -> vec2f {
   if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
   let c = textureLoad(src, p, 0).r;
-  return vec2f(max(c - top(p), 0.0) + min(c, 0.0), 1.0);
+  return vec2f(max(c - phaseTop(p), 0.0) + min(c, 0.0), 1.0);
 }
-fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
+fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
+  let q = p + e;
+  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || phaseOut(p) != phaseOut(q)) { return 0.0; }
+  return 0.24 * (a - bad(q, n).x);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
   let e = bad(p, n).x;
-  let out = pair(e, bad(p + vec2i(1, 0), n)) + pair(e, bad(p - vec2i(1, 0), n))
-          + pair(e, bad(p + vec2i(0, 1), n)) + pair(e, bad(p - vec2i(0, 1), n));
+  let out = pairN(e, p, vec2i(1, 0), n) + pairN(e, p, vec2i(-1, 0), n)
+          + pairN(e, p, vec2i(0, 1), n) + pairN(e, p, vec2i(0, -1), n);
   let outVal = textureLoad(src, p, 0).r - out;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
@@ -434,6 +432,7 @@ fn withheld(p: vec2i, q: vec2i, e: vec2i, u: vec2f, n: i32) -> f32 {
 // What flows into p from its neighbour q = p + e this step.
 fn compress(p: vec2i, e: vec2i, n: i32) -> f32 {
   let q = p + e;
+  if (phaseOut(p) != phaseOut(q)) { return 0.0; }
   let a = raw(p);
   let b = raw(q);
   // The edge's normal, from the blurred field, across the face and along it.
@@ -500,7 +499,7 @@ fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
 fn cssFace(p: vec2i, e: vec2i, n: f32) -> vec2f {
   let q = p + e;
   let ni = i32(n);
-  if (p.x < 0 || p.y < 0 || p.x >= ni || p.y >= ni || q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni) {
+  if (p.x < 0 || p.y < 0 || p.x >= ni || p.y >= ni || q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni || phaseOut(p) != phaseOut(q)) {
     return vec2f(0.0);
   }
   let t = vec2i(e.y, e.x);
@@ -520,7 +519,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
                  + cssFace(p, vec2i(0, 1), n) - cssFace(p - vec2i(0, 1), vec2i(0, 1), n));
   let l = length(f);
   if (l > A.a.y) { f *= A.a.y / l; }
-  f *= (1.0 - textureLoad(stand, p, 0).r);
+  f *= select(1.0, 0.0, phaseOut(p)) * (1.0 - textureLoad(stand, p, 0).r);
   textureStore(dst, p, safeVel(vec4f(v.xy + f, v.z, v.w)));
 }`,
 };
