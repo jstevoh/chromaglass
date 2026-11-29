@@ -204,7 +204,12 @@ the code's entry points, the checks to add and the scenes to match, in
     body's translation, as a squeezed pool's rim does), and the fitted speed is clamped to the
     fastest body cell's: ferropress 7/7 (worst ring 0.011), ferrokick 0.00024. Scaling the carry by
     the drop's speed relative to the oil instead left ferropress at 0.030 (the oil is off the body's
-    plane under a press that is not linear past the pool).
+    plane under a press that is not linear past the pool). On the Mac, two runs each of
+    `npm run ferrodrift`: main's thin-gap band page blew up both times 1.5 s in (coverage hugely
+    negative, bubbles 37 → 128), so its passes there read nothing; this PR held both times and is
+    red on what is left, +0.0103 and +0.0080 against silence (bar 0.004), nearly all of it in the
+    first 1.5 s: the viscosity half below. And `ferrodrift` checks the plate's bounds on its first
+    reading only, so a page that blows up later passes: to strengthen in its own PR (29c-14).
     What is left (lab, one kick, the fit on): it comes only with the ferrofluid's viscosity unlike
     the oil's (set to the oil's: 0.00012 in at 256², 0.00009 at 512²), it turns round when the
     ferrofluid is the thicker (4.5 times the oil's: 0.00029 *out*), it does not shrink with a half
@@ -216,6 +221,10 @@ the code's entry points, the checks to add and the scenes to match, in
     grows) and the bar in `ferrokick` (0.0005 a kick) has that room until it is found. Then the
     bar comes down to the unkicked plate's. Also seen: the dye in and beside the pool drifts *out*
     0.0002–0.0007 a kick whatever the ferrofluid does.
+  - **29c-14. `npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
+    2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
+    outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
+    to the plate's bounds and a fixed bubble count, so a blown-up page fails rather than passes.
 - **29d. The drop's wake: the dye folding behind it, and the drop's own ripples.** In the
   gap the flow round a moving drop is the potential flow round a cylinder, so the dye
   parts at the bow, wraps the sides and closes behind as folds; and a drop jerked by the

@@ -542,9 +542,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       the mean guard it changed nothing (0.010, 0.00028), so it is not here.
     - The fitted speed is held to the fastest body cell's in the window: a
       plane fitted through a few cells at a thin edge and read outside them
-      can extrapolate past any speed the liquid has (the Mac's ferrodrift
-      page at the earlier head blew up 1.5 s in, its plate coverage in the
-      millions), and the rim is never carried faster than the body moves.
+      can extrapolate past any speed the liquid has, and the rim is never
+      carried faster than the body moves. On the Mac (\`npm run ferrodrift\`,
+      Lava Pop's band on the thin gap, two runs each) the band's page blew
+      up 1.5 s in on the fit unclamped (plate coverage in the millions, 88
+      bubbles) and on main too, whose carry has no fit (coverage hugely
+      negative, 37 bubbles to 128); with the clamp and the mean guard it
+      held both times (coverage 21.7–22.2%).
     - Two-liquid Darcy speed (\`npm run magnetgain\`) and the momentum and
       compression controls (\`npm run ferrohold\`): inside a diffuse drop the
       centre cells (φ ≈ 0.98) move ~30% faster than the drop's Taylor–Saffman
