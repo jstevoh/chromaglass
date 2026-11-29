@@ -298,3 +298,51 @@ network):
   a cold show's at 2.5–3.2 s) or the show's own opening code is what the printed
   frame says; if it is script, it is the show's opening to shorten (§14), since the
   wall is black for those seconds after the projector is plugged in.
+
+## 13.8 The native renderer, in steps (the owner asked 2026-11-28: "as native Metal as possible")
+
+What was measured first (the spike of 2026-11-28, on the owner's Mac): the app already
+draws through Metal, because Chromium's WebGPU is Dawn and Dawn's backend on a Mac is
+Metal; the same WGSL run through Dawn outside the browser costs the same per dispatch
+(14.5 against 15.1 µs at 256², 39.3 against 38.0 at 768²). So a port of the solver buys
+no speed and would cost the website and the phone their shared engine. What Metal has
+that WebGPU has no words for is MetalFX (upscaling, the denoiser, frame interpolation),
+hardware ray tracing, and a present timed by the projector's own display link. The plan
+is therefore: WGSL stays the engine; Metal finishes the frame, in a plain library
+(`native/metal/`) that the Electron app binds today and the native Mac shell links later.
+
+- **13.8a The projector through Metal: the road, and MetalFX's spatial scaler.**
+  *In progress (this PR).* Show → Projector Through Metal: the projector's page renders
+  offscreen at two thirds of the pixels each way, each frame is handed over as its
+  IOSurface, MetalFX enlarges it and a display link presents it on the projector's vsync.
+  Off unless ticked; the page, the website and the phone are untouched. *Measure:*
+  `npm run desktop` (the Metal wall line) and `npm run metalbench`.
+- **13.8b MetalFX's temporal scaler, fed the solver's own velocity.** The velocity field
+  is a true motion-vector field, which is what the temporal scaler takes and what lets it
+  hold fine dye threads the spatial one smears. Needs a second field out of the page: the
+  projector's page draws colour and motion side by side into one offscreen frame (the
+  shared texture can be `rgbaf16`), and the wall splits them. The show must push the
+  motion field to the mirror, which is a change in `src/`. *Measure:* `metalbench` with a
+  third arm, and reelreader's structure read of a filmed closeup against native pixels.
+- **13.8c Hardware ray tracing and the denoiser, on the owner's new Mac.** The spike read
+  hardware ray tracing of a single heightfield as a wash against the ray-march on the M4
+  (6.2 against 7.8 ms at one ray a pixel) and the denoiser at 18.7 ms, too slow there. Both
+  are for the 40-core GPU: rerun `~/cg-scratch/metal-spike/all.sh` on it first. What ray
+  tracing buys is what a march cannot do: bubbles and drops as real geometry, several
+  layers of glass, bounces off any surface. Needs the surface height and the bubbles' list
+  out of the page (PLAN 52).
+- **13.8d The projector's display link as the show's clock.** Today the hidden page's own
+  timer asks the show for each frame, at the projector's rate but not on its vsync, so the
+  two drift: `metalbench`'s `repeats` and `drops` are that drift, counted. If they are more
+  than the browser's own window shows, let the wall's display link ask for the frame.
+- **13.8e The wall in linear half-float and P3.** The frame crosses as 8-bit sRGB. With
+  PLAN 52-2's linear HDR scene the shared texture is `rgbaf16` and the layer is extended
+  range, which is what an XDR screen or an HDR projector can show.
+- **13.8f The library in the native Mac shell.** `CGMetalWall initWithLayer:` takes the
+  shell's own layer; the handoff there waits on the plate being drawn outside the page
+  (the shell's step 6, after 50c and 50d).
+- **13.8g Change the wall while it is up.** The tick applies when the projector next
+  opens, because a window cannot change how it renders once it exists. Reopen the
+  projector window from the app's side when the tick changes, with the wall held black
+  for the swap.
+

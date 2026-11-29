@@ -24,7 +24,7 @@ folder, and modules small enough to read whole, turn a 50 KB hunt into a 2 KB re
 | Desks | app state, settings and panels | `App.tsx` and its hooks in `src/app/`, `components/desk/`, `SettingsPanel.tsx` and its sections in `components/settings/` |
 | Phone | the phone and iPad layout | `components/phone/`, `lib/phone`, the touch handlers in `engine/pointer.ts` |
 | Accounts and licence | sign-in, keys, tiers, the Workers | `lib/firebaseAuth`, `lib/accountLicense`, `lib/licenseKey`, `lib/tierGates`, `server/` |
-| Mac app | the Electron shell, projector, updates | `desktop/`, `lib/macApp`, `hooks/useProjector`, `hooks/useCastSession` |
+| Mac app | the Electron shell, projector, updates, and what Metal adds after the plate (the projector through MetalFX) | `desktop/`, `native/metal/`, `lib/macApp`, `hooks/useProjector`, `hooks/useCastSession` |
 | iPhone app and remote | the Capacitor app, the laptop link | `ios/`, `lib/appLink`, `lib/remoteProtocol`, `components/RemoteControl.tsx`, `server/remote-server.js` |
 | Checks | one script per check | `scripts/checks.json`, `scripts/<name>.mjs`, the app's `window.chromaglass*` and `__cg*` hooks, declared in `src/lib/checkHooks.ts` |
 

@@ -184,6 +184,16 @@ download, once more, and update in place from then on.
 - `updates.js`: finds new releases and offers or installs them (above), with
   electron-updater; `npm run updates` checks it in plain Node, and `npm run
   desktop -- --packaged` checks the packed app against a feed of its own.
+- `metalWall.js`: the projector through Metal (PLAN 13.8a; *Show → Projector Through
+  Metal*, off unless ticked). The projector's own page renders offscreen at two thirds
+  of the screen's pixels each way and is never shown; each frame goes, as the
+  IOSurface it was painted into, to a native window on the projector's screen, where
+  MetalFX enlarges it and a display link presents it on that screen's vsync. The Metal
+  is a plain library in `native/metal/` (its README), bound for Node by
+  `native/metal/binding.mm` here and built by `native/metal/build.mjs` (`npm --prefix
+  desktop run native`, which `start`, `pack` and `dist` run first). Without the add-on,
+  or before macOS 14, the item is greyed and the projector is the browser's window.
+  `npm run desktop`'s Metal wall line checks the road; `npm run metalbench` times it.
 - `pickSource.js`: Film → a window opens a visual picker with previews, app icons and search over every window and screen (replacing the 12-button message box; 49k / H5-03). `npm run assistant`'s `pick-window`.
 - `preload.cjs`: tells the page it is in the app (`isDesktopApp()` in
   `src/lib/platform.ts`), which is what lets `useProjector` send the show to a
