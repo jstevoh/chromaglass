@@ -39,7 +39,7 @@ The WebGPU engine, TypeScript side: the solver's compute passes and the plate's 
 - `closeupWindow.ts`: where the closeup looks (`CloseupWindow`, `closeupWindowOf`, `closeupFine`, `WINDOW_*`). `fineDye.ts`: `FineDye` (`setWindow`, `step`, `window`, `strength`, `detail`, `prepare(device, open)`: before the show opens when the look opens in the closeup, `Opening.closeup`), `FINE_LIFE`, `FINE_TICK`: the dye finer than the grid over that window (PLAN 47a).
 - `post.ts`: post-effects chain and finish. `WebGPUPostChain.light` (set each frame: the Light dial, above 0 the picture is unclipped light, PLAN 52-2) and `stockOf(settings, fxFrame)`, a look's film stock for a frame.
 - `prepare.ts`: `prepareShow`, pipelines built before opening (three at a time) and `startLaterPrepare` for the rest behind it once the first step runs; `prepareLog` (each prepare once done), `prepareProgress` (each while it runs: builds settled, the last settle, the cap on one build) and `pipelinesSeen` (both and the ledger, for `chromaglassDebug().pipelines()`).
-- `probe.ts`: delivered brightness for the flash guard.
+- `probe.ts`: delivered light for the flash guard: `WebGPUFrameProbe.measure(frame, gamut, top)` (the stage's `screenGamut` and `screenTop`), `tiles` (8×8 tiles of linear Rec. 709 R, G, B sums and pixel counts, `FlashGuardTiles`) and `luminance` (the wall's mean); PLAN 14i-guard, 14r.
 - `readGate.ts`: `ReadGate`, when a readback is worth taking.
 - `rimRead.ts`: `RimRead`, the mean inside the dish's rim and the unpadded `data` read back with it.
 - `selftest.ts`: kit tests, `?debug`.

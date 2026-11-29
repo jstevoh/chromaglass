@@ -5053,13 +5053,13 @@
     {
       "name": "The wall",
       "shard": "tools",
-      "run": "npm run wall -- --owed=quarter,red,rung",
+      "run": "npm run wall",
       "why": [
         "And the projector's geometry, on a GPU: which pixels are black, and",
         "how many times a second the whole screen is allowed to change.",
-        "--owed: the flash guard's lines by quarters, in light (PLAN.md 14r,",
-        "scripts/wallflash.mjs), are written ahead of the build and printed as",
-        "owed until it ships; the PR that ships one takes its id out."
+        "The flash guard's lines by quarters, in light (PLAN.md 14r,",
+        "scripts/wallflash.mjs), were written ahead of the build under --owed;",
+        "all three shipped 2026-11-29, so nothing is owed."
       ]
     },
     {

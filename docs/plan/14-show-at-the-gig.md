@@ -297,6 +297,9 @@ both requests and a busy flag of the local matcher's own. *Measure:* extend
   0.08, under the 0.10 flash step, though in light it is 0.16, so bright strobes go
   uncounted; a kick from black to 0.3 reads 0.3 but is 0.07, so dark shows are dimmed
   for nothing. This is a safety item: decode to linear before the weights.
+  **Shipped (14i-guard, 2026-11-29):** the probe decodes with the exact sRGB curve,
+  continued above 1 on an HDR canvas and clamped at the screen's top, and takes a P3
+  canvas to Rec. 709's primaries before it sums (`npm run gpufeat`'s "probe in light").
 - *Keystone and corner pins* resample the whole frame bilinearly at the same size
   (`output.ts`), which softens by up to half a pixel and turns pixel-scale grain into
   a fixed pattern. Catmull-Rom (the plate's `textureBicubic`) and the grain after the
@@ -452,6 +455,15 @@ count kept with its sum; the same gain on the Art-Net master. No control on the 
 by design; the guard's line on the desk and the phone names the rule that is holding.
 *Measure:* `npm run wall`'s traces with a quarter-wall flash of 0.4 at 5 Hz (counted), a
 full-wall red flash (counted by the red rule) and a 1.5× to 1× rung change (not counted).
+
+**Shipped (2026-11-29, re-carried from the Antigravity branch of 2026-11-01 onto the HDR
+canvas).** The probe keeps an 8×8 grid of tiles, each its linear R, G, B sums and pixel
+count; `FlashGuard.sampleTiles` counts the general rule and WCAG's saturated-red rule over
+every quarter-wall window (4×4 tiles at each of 25 offsets), and dims by the worst. The
+desk's status line, the Wall panel and the phone name the rule holding. `npm run wall` runs
+with no `--owed` (quarter, red and the guard's half of rung all hold); `npm run gpufeat`
+holds the probe's tiles (a rectangle lands in its own tile, every pixel counted once) and
+its light (past SDR white on an HDR screen, each gamut's own red).
 Written ahead of the build (2026-10-31, the Antigravity brief of that day), red on main:
 `scripts/wallflash.mjs`'s `tileTraces`, whose header is the contract (the guard's
 `sampleTiles(now, tiles)` entry beside `sample()`, per-tile linear R, G, B sums and pixel
@@ -465,4 +477,22 @@ floor at any movement passed the three alone.
   guard readings that carry their own frame's count, as the contract says the probe will, so
   it passes whatever `src/gpu/probe.ts` does with the readback ring. A GPU line (the probe
   measured across a canvas resize, through the ring, against a frame of known mean) would
-  hold the probe's half; until then it is read in review.
+  hold the probe's half; until then it is read in review. **Shipped 2026-11-29:** `npm run gpufeat`'s "probe live" runs `measure()` through
+  the ring across a 320×180 to 160×90 resize, the first reading after it the big frame's
+  landed late, and every reading must be its own frame's mean (the old divide reads 2 there).
+- *14r-5. A quarter of the wall is a broadcast screen's window, not a room's.* (Open, the
+  owner's call.) WCAG 2.3.1 counts flashes over a quarter of any 10° of the visual field;
+  ITU-R BT.1702 and Ofcom write that as a quarter of the screen, which fits a TV seen from
+  a sofa. A wall three metres wide seen from four metres fills about 40°, so a 10° field
+  is about a quarter of the wall's width, and a flash a quarter of the guard's window
+  could be over the line for someone close. The 8×8 tiles allow windows of 3×3 (14%) or
+  2×2 (6%) tiles too; smaller windows are stricter and dim more shows. Which size, or one
+  set by the wall's size and the room on the Wall panel, is the owner's.
+- *14r-6. HDR flashes above SDR white.* (Read, no check of its own.) On an HDR screen the
+  guard's numbers are taken with 1 as SDR white, unclamped above it, so a flash from 0.5
+  to 2 counts at its real excursion and the gain it needs is computed from it. Read as
+  ITU-R BT.1702-2's HDR rule in candelas (20 cd/m² from under 160) at BT.2408's 203 cd/m²
+  for SDR white, the same 0.1 and 0.8. `wall` holds the other side, a P3 red past sRGB's
+  (a negative blue, kept); a trace with tiles above 1 would hold this one. The check's
+  review found a clamp to 1 barely changes the luminance rule here, since the closed loop
+  dims the peak under 1, so it bears on the gain's first estimate more than the count.

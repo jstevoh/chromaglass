@@ -3638,7 +3638,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             fxFrame: fxFrameRef.current,
           };
         }
-        const lum = gpu.renderer?.drawFrame({
+        const seen = gpu.renderer?.drawFrame({
           settings: currentSettings, time, shot,
           macroOn, macroAmount, isDarkBlend,
           flowRate, cellClock,
@@ -3693,9 +3693,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // The remote's Draw and the Live Show, in this task (lib/frameTaps.ts).
         if (!isDraftRef.current) tapFrameCopies(canvas, gpu.stage?.painted ? gpu.projector?.streamCanvas ?? null : null);
 
-        // The flash guard: what the frame just read, folded into the gain the
-        // next one is drawn with.
-        if (lum !== null) flashGainRef.current = flashRef.current.sample(showNow(), lum);
+        // The flash guard: the tiles the frame just read, folded into the
+        // next frame's gain.
+        if (seen !== null) flashGainRef.current = flashRef.current.sampleTiles(showNow(), seen);
         else if (flashGainRef.current !== 1) { flashRef.current.reset(); flashGainRef.current = 1; }
       }
 
