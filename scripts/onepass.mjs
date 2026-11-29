@@ -34,7 +34,8 @@
  * is deterministic, or equality means nothing); and the one pass with one
  * sweep each way on the tail's levels instead of two, a change of the
  * tail's work alone, must differ, or the comparison cannot see the tail at
- * all. (Not a sweep fewer at the coarsest level: there sixteen and fifteen
+ * all, and the levelling's tail run with no sweeps on its levels above
+ * the last must move the height, for the same reason. (Not a sweep fewer at the coarsest level: there sixteen and fifteen
  * sweeps on 4² reach the same f32 fixed point and read equal, measured.)
  */
 
@@ -60,7 +61,7 @@ try {
       `onePass` sets both solvers' switch; `coarse` overrides the tail's
       sweeps each way on its levels above the last (the control).
     */
-    const run = async (n, onePass, coarse) => {
+    const run = async (n, onePass, coarse, surfaceSweeps) => {
       await lab.create(n, Math.min(n, 192));
       const s = lab.solver();
       s.onePass = onePass;
@@ -76,7 +77,9 @@ try {
       const made = {};
       const count = (k) => { made[k] = (made[k] ?? 0) + 1; };
       const hsRun = s.hsRun.bind(s);
-      s.hsRun = (pass, name, key, ...rest) => { count(name === 'hsSmooth' || name === 'hsRestrict' || name === 'hsProlong' ? `${name}@${key}` : name); return hsRun(pass, name, key, ...rest); };
+      s.hsRun = (pass, name, key, ...rest) => { count(/^hs(Smooth|Restrict|Prolong|Coarsen)$/.test(name) ? `${name}@${key}` : name); return hsRun(pass, name, key, ...rest); };
+      const dispatchBuf = s.dispatchBuf.bind(s);
+      s.dispatchBuf = (pass, name, key, ...rest) => { count(`${name}@${key}`); return dispatchBuf(pass, name, key, ...rest); };
       const write = s.argWrite.bind(s);
       s.argWrite = (name) => { if (coarse !== undefined && name === 'thin tail cycle') s.argScratch[2] = coarse; return write(name); };
       if (sh) {
@@ -84,6 +87,8 @@ try {
         sh.dispatch1D = (pass, name, c, res, ind) => { count(`${name}@${res[1]?.label ?? ''}`); return d1(pass, name, c, res, ind); };
         sh.dispatch2D = (pass, name, c, res) => { count(`${name}@${res[1]?.label ?? ''}`); return d2(pass, name, c, res); };
       }
+      // The levelling's control: its tail's sweeps a level written over (surfaceHeight.ts's cycle uniform, a.z).
+      if (surfaceSweeps !== undefined && sh?.tailU) s.device.queue.writeBuffer(sh.tailU[1], 8, new Float32Array([surfaceSweeps]));
       const h0 = await lab.surfaceHeight();
       await lab.step(steps, { thinGap: 1, holdApart: 0.5, oilTension: 0.5, magnetSeconds: 1 / 60 });
       const d = s.device;
@@ -112,11 +117,13 @@ try {
       const level = await run(n, false);
       const again = n === grids[0] ? await run(n, true) : null;
       const fewer = n === grids[0] ? await run(n, true, 1) : null;
+      const flat = n === grids[0] ? await run(n, true, undefined, 0) : null;
       out.push({
         n, tail: one.tail, tailLevel: one.tailLevel, shTail: one.shTail, thin: one.thin && level.thin,
         p: differ(one.p, level.p), h: differ(one.h, level.h),
         again: again && { p: differ(one.p, again.p), h: differ(one.h, again.h) },
         fewer: fewer && differ(one.p, fewer.p),
+        flat: flat && differ(one.h, flat.h),
         most: { p: most(one.p), h: most(one.h), moved: differ(one.h0, one.h).n },
         one: one.made, level: level.made,
       });
@@ -130,18 +137,29 @@ try {
     // hsCycle's level l is mg[l - 1]: the tail's own sweeps, restrictions and prolongations are those keyed from tailLevel + 1 down.
     const firstTail = r.tailLevel + 1;
     const onTail = (made) => Object.entries(made).reduce((a, [k, v]) => {
-      const m = /^hs(Smooth|Restrict|Prolong)@hs\w+:(\d+)/.exec(k);
+      const m = /^(hsSmooth|hsRestrict|hsProlong|hsCoarsen|mgZero)@\w+:(\d+)/.exec(k);
       return a + (m && Number(m[2]) >= firstTail ? v : 0);
     }, 0);
     const steps = STEPS;
     const oneTail = sum(r.one, /^hsTail$/) / steps, levelTail = sum(r.level, /^hsTail$/) / steps;
     const oneSurf = sum(r.one, /^surfaceTail@/) / steps, levelSurf = sum(r.level, /^surfaceTail@/) / steps;
+    // The levelling's own per-level kernels on the tail's levels (keyed by the level's state buffer, 'surface state <n>').
+    const surfOnTail = (made) => Object.entries(made).reduce((a, [k, v]) => {
+      const m = /^surface(Smooth|Restrict|Prolong|CoarsenProp)@surface (?:state|prop) (\d+)$/.exec(k);
+      if (!m || !r.shTail.length) return a;
+      const n = Number(m[2]);
+      // Smooth on any tail level; a restriction, prolongation or coarsening keyed by its fine level, inside the tail when that is below the top.
+      return a + ((m[1] === 'Smooth' ? n <= r.shTail[0] : n < r.shTail[0]) ? v : 0);
+    }, 0);
     console.log(`  a step: one pass ${oneTail} hsTail and ${onTail(r.one) / steps} per-level dispatches on the tail's levels, ${oneSurf} surfaceTail; level by level ${levelTail} hsTail and ${onTail(r.level) / steps}, ${levelSurf} surfaceTail`);
     check(`${r.n}²: the plate ran the thin gap, with a tail to run`, r.thin && r.tail.length >= 2, `tail of ${r.tail.length} levels`);
     check(`${r.n}²: the one pass ran it, and the level by level run did not`, oneTail >= 3 && onTail(r.one) === 0 && levelTail === 0 && onTail(r.level) > 0,
       `one pass ${oneTail} hsTail a step and ${onTail(r.one) / steps} per-level; level by level ${levelTail} and ${onTail(r.level) / steps}`);
-    if (r.shTail.length >= 2) {
-      check(`${r.n}²: the levelling's one pass ran, and not level by level`, oneSurf >= 3 && levelSurf === 0, `${oneSurf} and ${levelSurf} a step`);
+    // 128 and 256 halve down to a tail; 130 halves to 65, odd, where the levelling's levels stop (surfaceHeight.ts), so it has none, by name.
+    if (r.n !== 130) {
+      check(`${r.n}²: the levelling has a tail, its one pass ran it, and the level by level run did not`,
+        r.shTail.length >= 2 && oneSurf >= 3 && surfOnTail(r.one) === 0 && levelSurf === 0 && surfOnTail(r.level) > 0,
+        `tail ${r.shTail.join(', ') || 'none'}; one pass ${oneSurf} surfaceTail a step and ${surfOnTail(r.one) / steps} per-level on its levels; level by level ${levelSurf} and ${surfOnTail(r.level) / steps}`);
     }
     check(`${r.n}²: there was a pressure and a height to compare, and the height moved`, r.most.p > 0 && r.most.h > 0 && r.most.moved > 0,
       `largest |P| ${r.most.p.toExponential(2)}, largest h ${r.most.h.toExponential(2)} m, ${r.most.moved} cells of h changed`);
@@ -150,6 +168,7 @@ try {
     if (r.again) {
       check(`control: ${r.n}², the one pass run twice is equal (the lab is deterministic)`, r.again.p.n === 0 && r.again.h.n === 0, `${r.again.p.n} and ${r.again.h.n} words differ`);
       check(`control: ${r.n}², one sweep fewer each way on the tail's levels is seen`, r.fewer.n > 0, `${r.fewer.n} of ${r.fewer.of} words of P differ, the most by ${r.fewer.worst.toExponential(2)}`);
+      check(`control: ${r.n}², the levelling's tail with no sweeps on its levels above the last is seen in the height`, r.flat.n > 0, `${r.flat.n} of ${r.flat.of} words of h differ, the most by ${r.flat.worst.toExponential(2)}`);
     }
   }
   check('no GPU error in the console', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
