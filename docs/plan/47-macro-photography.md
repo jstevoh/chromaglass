@@ -245,8 +245,12 @@ stays open:
   under a white ring reads blue, within 10% of the border light's hue beside it.
 - **47b-8d. Satellites in focus and out.** They rest at the top glass, so Projector Focus
   set to the floor glass should soften them as the glitter's flakes soften (lib/glint
-  defocusRadiusPx). Today they are drawn sharp at any focus. *Measure:* the specks' edge
-  width grows with |1 − focus| as the flakes' discs do.
+  defocusRadiusPx). Today they are drawn sharp at any focus: under a back foam (47b-11) they
+  are laid over the focus pass's composed light (wgsl/focus.ts GLINTS_OVER), so Focus A
+  racked Down blurs the front's foam and leaves its specks sharp. *Measure:* the specks' edge
+  width grows with |1 − focus| as the flakes' discs do, and with Focus A racked by the back's
+  depth they take the front's box (`npm run backfoam` draws its law with Satellites at 0
+  until then).
 - **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
   bubble's wall turns the light back into the water, so a thin black line stays at the
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
