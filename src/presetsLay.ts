@@ -19,16 +19,17 @@ import { layLightLooks } from './presetsLight';
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
   the looks the real dye mixing left looking wrong, re-tuned with their own
-  dials (presetsRetune.ts, PLAN 28i-8), and the looks that clip at
-  Classic laid on the Light dial's Physical end (presetsLight.ts, PLAN
-  52-2a), both after the moiré pack so its copies keep what they were made
-  from, and before the stir so its cord is sized
+  dials (presetsRetune.ts, PLAN 28i-8), before the stir so its cord is sized
   from their Turbulence; then the music's stir on every look, the pack's included (lib/stir.ts
   `layStirCords`, PLAN 38u-5); then the glass's slide on the looks that slid it
   (lib/glassSlide.ts `laySlideCords`, PLAN 38u-11, from the old 0.3 default);
   then the music's hands as cords on every look, from its own wiring and areas
   (lib/musicCords.ts, PLAN 38v-1); last, the owner's saved looks, which carry
-  their cords already (presetsOwner.ts, PLAN 34b-7).
+  their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
+  the looks that clip at Classic laid on the Light dial's Physical end
+  (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
+  (Soapy Mess is one) and after the moiré pack, whose copies keep the Light
+  of the look they were made from until they are measured themselves.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -39,9 +40,9 @@ export function layLooks(presets: Preset[]): void {
   layMoireLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);
-  layLightLooks(presets);
   layStirCords(presets, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
   layOwnerLooks(presets);
+  layLightLooks(presets);
 }
