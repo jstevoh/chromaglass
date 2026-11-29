@@ -216,7 +216,7 @@ const PATTERNS = [
   check('the flow reaches the shader in the solver\'s own units, packed raw and read back raw',
     /return tex2\(vtex, fuv\)\.rg \* U\.flowRate;/.test(flow)
       && /textureLoad\(vel, vec2i\(id\.xy\), 0\)\.xy;/.test(packVel) && !/0\.5 \+ 0\.5|velRange/.test(packVel));
-  const step = /const p = this\.deriveStep\([^]*?this\.gpu\.step\(p/.exec(SOLVER)?.[0] ?? '';
+  const step = /const p = perSecond\(this\.deriveStep\([^]*?this\.gpu\.step\(p/.exec(SOLVER)?.[0] ?? '';
   check('every solver step advances the lead plate\'s cell clock by the dye\'s own travel, before it runs',
     /this\.cellClock = advanceCellClock\(this\.cellClock, stepDisplacement\(p\.dt, p\.advection, /.test(step));
   check('and the frame hands the shader that clock and a constant rate, nothing measured from a frame',

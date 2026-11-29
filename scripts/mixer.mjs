@@ -107,6 +107,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 import {
   parseMixOrder, moveInMix, raiseInMix, mixStack, mixPositions, MIX_CONTROLS, MIX_MOVERS,
 } from '../src/lib/mixer.ts';
@@ -139,7 +140,8 @@ const check = (name, ok, detail = '') => {
   const unpacked = reads.filter(n => n !== 'resolution' && !postSrc.includes(`this.pack.set('${n}'`));
   const view = postSrc.slice(postSrc.indexOf('export interface FinishView'), postSrc.indexOf('}', postSrc.indexOf('export interface FinishView')));
   const viewKeys = [...view.matchAll(/^\s+(\w+):/gm)].map(m => m[1]);
-  const lv = src('src/components/LiquidVisualizer.tsx');
+  // The frame loop wherever it lives: the draw's `post.finish(` call moved to src/engine/start.ts (50c-6), then src/engine/frame/draw.ts (50c-7).
+  const lv = frameLoopSource();
   const call = lv.slice(lv.indexOf('post.finish('), lv.indexOf('}', lv.indexOf('post.finish(')));
   const unsent = viewKeys.filter(k => !new RegExp(`\\b${k}:`).test(call));
   check('the post chain\'s finish is told every uniform the finish reads, the logo\'s blend among them',

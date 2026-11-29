@@ -2,7 +2,7 @@
 //
 // The native Mac app (PLAN.md 13-native): the show in a Swift app, in place of Electron.
 //
-// Three targets, split the way tvos/ is and for the same reason, that what can be
+// Five targets, the first three split the way tvos/ is and for the same reason, that what can be
 // proven without a screen should be:
 //
 //  - `ChromaGlassShellCore`: everything the app does that is not a window. Starting
@@ -16,6 +16,22 @@
 //    kills the probe.
 //  - `ChromaGlassNative`: the app. AppKit and WebKit, so a Mac only; on Linux its
 //    sources compile to one line that says so.
+//  - `CGMetalWall`: the projector drawn by Metal (PLAN 13-native-1b), the very
+//    library in native/metal that the Electron app's binding wraps: Objective-C++
+//    against Metal, MetalFX, QuartzCore and IOSurface. The app's alone, and a Mac's
+//    alone; the core stays Foundation and never sees it. SwiftPM takes no source
+//    from outside the package's folder, so its two files here are symbolic links
+//    to native/metal, not copies: one library, never two that drift. `npm run
+//    macshell -- --core` (which CI runs) fails if either stops being that link.
+//    MetalFX is linked weakly so a Mac without it still opens, and the wall falls
+//    back to bilinear (CGMetalWall.mm says how).
+//
+//  - `ChromaGlassRay`: the plate drawn by rays (PLAN 52-13c), Metal's hardware ray
+//    tracing and the MetalFX denoiser. A library with no window and no app in it,
+//    so the app links it later and a terminal can drive it now; its shaders are
+//    text compiled when it starts, one of them written by scripts/opticsmsl.mjs
+//    from the shared optics. Empty off a Mac.
+//  - `cgray-probe`: that library from a terminal, for `npm run raytrace`.
 //
 // No dependencies. The package's floor is macOS 14 so the core and the probe build
 // on any current Mac; the app itself asks for macOS 26 when it starts, which is
@@ -30,13 +46,51 @@ let package = Package(
         .library(name: "ChromaGlassShellCore", targets: ["ChromaGlassShellCore"]),
         .executable(name: "cgshell-probe", targets: ["cgshell-probe"]),
         .executable(name: "ChromaGlassNative", targets: ["ChromaGlassNative"]),
+        .library(name: "ChromaGlassRay", targets: ["ChromaGlassRay"]),
+        .executable(name: "cgray-probe", targets: ["cgray-probe"]),
     ],
     targets: [
         .target(
             name: "ChromaGlassShellCore",
-            resources: [.copy("Resources/bridge.js"), .copy("Resources/serve.mjs")]
+            resources: [.copy("Resources/bridge.js"), .copy("Resources/midi.js"), .copy("Resources/screens.js"), .copy("Resources/serve.mjs")]
         ),
         .executableTarget(name: "cgshell-probe", dependencies: ["ChromaGlassShellCore"]),
-        .executableTarget(name: "ChromaGlassNative", dependencies: ["ChromaGlassShellCore"]),
+        .target(
+            name: "CGMetalWall",
+            // The same flags desktop/native/metal/build.mjs gives clang for this file:
+            // it is written for ARC.
+            cxxSettings: [.unsafeFlags(["-fobjc-arc"])],
+            linkerSettings: [
+                .linkedFramework("Cocoa", .when(platforms: [.macOS])),
+                .linkedFramework("Metal", .when(platforms: [.macOS])),
+                .linkedFramework("QuartzCore", .when(platforms: [.macOS])),
+                .linkedFramework("IOSurface", .when(platforms: [.macOS])),
+                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "MetalFX"], .when(platforms: [.macOS])),
+            ]
+        ),
+        .executableTarget(
+            name: "ChromaGlassNative",
+            dependencies: [
+                "ChromaGlassShellCore",
+                .target(name: "CGMetalWall", condition: .when(platforms: [.macOS])),
+            ],
+            exclude: ["Info.plist"],
+            // The app's Info.plist, written into the binary itself. Until step 4 packs
+            // a real ChromaGlass.app the app is one file run from the repository, and
+            // macOS reads from an app's Info.plist the sentence it shows when the app
+            // first asks for the microphone, the camera or the system's sound; an
+            // app with no such sentence is not asked about, it is refused (the
+            // system's sound, 13-native-3) or ended (the microphone). A Mac only: the
+            // linker elsewhere has no such section, and no such app.
+            linkerSettings: [.unsafeFlags(
+                ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "\(Context.packageDirectory)/Sources/ChromaGlassNative/Info.plist"],
+                .when(platforms: [.macOS])
+            )]
+        ),
+        .target(
+            name: "ChromaGlassRay",
+            resources: [.copy("Resources/optics.msl"), .copy("Resources/trace.msl")]
+        ),
+        .executableTarget(name: "cgray-probe", dependencies: ["ChromaGlassRay"]),
     ]
 )

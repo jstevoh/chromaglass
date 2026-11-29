@@ -354,8 +354,33 @@ blur.
   wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
   measures the law against the two shortcuts instead.
 
+- ~~**47b-12. Foam Optics: the foam lit from its own surface.**~~ *Shipped 2026-11-29*
+  (`npm run foamoptics`): the owner judged both foam looks "a cartoon vs. a photograph" against
+  their macro film; both shaded a profile by the distance to the outline. Now the foam has a
+  surface (gpu/foamSurface.ts, wgsl/foamSurface.ts): the outline from the oil by two jump floods,
+  opened by the Plateau radius (Foam Border), each bubble's size by a line-of-sight jump walk, and
+  each cap relaxed to Laplace's law (∇²h = −4 CAP_RISE / R, multigrid V-cycles), held in the soap
+  film's buffer slot. The plate lights it (wgsl/plateFoam.ts): light up through the borders'
+  meniscus bent by Snell's law into the ring's gels (a macro lens's aperture, FOAM_NA), clear
+  caps over the lamp's azure ground, the ring light's LEDs mirrored in each cap where the law
+  puts them, the lit foam mirrored by a screen-space walk, the caps' films tinted by their
+  thickness (soapLut). Foam Light sets Foam Optics 1 and Foam Border 1, a wet foam (the
+  structure read's drawn-look index 0.27 on the lab, 0.42 at Foam Border 0.5, the film 0.18). A first build let the liquid climb inside
+  every outline: its bent light drew a broad neon band round each cell, removed. On the lab:
+  the frame lit azure 10% → 90%, near black 47% → 0.7%, the reflection at 0.152 of the radius
+  against the law's 0.160.
+
 ## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
 
+- ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
+  (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
+  copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
+  watchdog off too), so every lab check drawing it lost its device, Classic included
+  (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
+  loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
+  decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
+  pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
+  `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
 - ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
   2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
   47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
@@ -397,3 +422,16 @@ blur.
   exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
   38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
   across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-16. Thin lines, not tubes: one macro lens for both layers.**~~ Shipped 2026-11-29.
+  The owner on Foam Optics' Mac film: "more better", and the walls still read as broad magenta
+  tubes where their film has thin azure lines. Two causes, both the lens. (1) The foam a layer
+  down (47b-11) was still judged by the projector's head lens, DROP_NA 0.25, so every back
+  border drew the projector's broad striped rose band across the clear cells; under Foam
+  Optics it is seen by the macro lens through the front's caps (backRingLight mixes to FOAM_NA
+  by Foam Optics). (2) FOAM_NA was f/4's cone focused far away, 0.12; at 1:1 the working
+  f-number doubles (the bellows factor), 1/16 rad, which halves the lit band of each meniscus
+  and moves it to the border's level middle. `npm run foamoptics`, `npm run backfoam`; Metal
+  twitch read in the PR (three redraws identical to the byte; per-step flicker 0.02% of pixels).

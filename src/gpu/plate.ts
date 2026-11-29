@@ -37,6 +37,8 @@ import { drawTank, prepareTankDraw } from './tankDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { PlateCaustics, causticDz } from './caustic';
+import { type FoamHold, holdFoamSurface } from './foamSurface';
+import { FOAM_BORDER_MAX } from './wgsl/foamSurface';
 
 /** What a layer needs on the way from the solver to the screen. */
 interface LayerTargets {
@@ -241,6 +243,7 @@ export class WebGPUPlate {
   /** The lamp's light traced through the liquid to the wall (PLAN 31s-2), or null when this frame traced none. */
   private readonly caustics: PlateCaustics;
   private causticLight: GPUBuffer | null = null;
+  private readonly foam: FoamHold = { fs: null, buf: null };
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -648,6 +651,10 @@ export class WebGPUPlate {
       derived: this.pack.get('derivedOn')[0] > 0.5,
     })) : null;
 
+    // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
+    holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
+      this.pack.get('foamOptics')[0] > 0.001 ? fields[0].mix : null, this.pack.get('foamBorder')[0] * FOAM_BORDER_MAX);
+
     // ── Display ─────────────────────────────────────────────────────
 
     /*
@@ -781,7 +788,8 @@ export class WebGPUPlate {
     const air = (i: number) => fields[i]?.air ?? this.blank;
     // The front plate's physics, packed (packView), or zeros before a step has run.
     const view = (i: number) => fields[i]?.view ?? this.blankU;
-    const soap = fields[0]?.soapFilm?.h ?? null;
+    // The soap film's thickness, or in its slot the foam's surface (plateFoam.ts): never both.
+    const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
     if (soap && !this.soapLut) {
       const lut = soapFilmLut();
       this.soapLut = this.disposer.track(this.device.createBuffer({ label: 'soap film colour', size: lut.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));

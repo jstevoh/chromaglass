@@ -196,7 +196,7 @@ export class FluidPasses extends FluidFields {
     const last = this.groupAt(at, air[0]);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.hsFlow!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], planned ? this.carryFaces! : this.hsFlow!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -752,13 +752,23 @@ export class FluidPasses extends FluidFields {
     const rates = this.arg('slump rate', [plan.visc, DYE_LAYER, GAP_METRES, 1 / -Math.log(DYE_FLOOR), plan.courant, 0, 0, 0]);
     const red = this.arg('slump sweep 0', [0, 0, 0, 0]), black = this.arg('slump sweep 1', [1, 0, 0, 0]), last = this.arg('slump sweep last', [1, 1, 0, 0]);
     const none = this.arg('none', [0, 0, 0, 0]);
+    /*
+      The arrays a dispatch is handed, made once a step and refilled as the
+      dye swaps: a group is found by the objects in them (runSlump), so an
+      array is only read whole on a group's first use, and one a dispatch
+      was garbage (`npm run encode`, PLAN H2c-1).
+    */
+    const bufs = [faces, x];
+    const read = [this.dye.read], laid = [this.dye.read, this.squeeze.read, oilMix], both = [this.dye.read, this.dye.write];
     for (let k = 0; k < plan.substeps; k++) {
-      this.runSlump(pass, 'slumpFaces', R32, [this.dye.read, this.squeeze.read, oilMix], [faces, x], rates, w, w);
+      read[0] = laid[0] = both[0] = this.dye.read;
+      both[1] = this.dye.write;
+      this.runSlump(pass, 'slumpFaces', R32, laid, bufs, rates, w, w);
       for (let s = 0; s < plan.sweeps; s++) {
-        this.runSlump(pass, 'slumpSmooth', R32, [this.dye.read], [faces, x], red, half, w);
-        this.runSlump(pass, 'slumpSmooth', R32, [this.dye.read], [faces, x], s === plan.sweeps - 1 ? last : black, half, w);
+        this.runSlump(pass, 'slumpSmooth', R32, read, bufs, red, half, w);
+        this.runSlump(pass, 'slumpSmooth', R32, read, bufs, s === plan.sweeps - 1 ? last : black, half, w);
       }
-      this.runSlump(pass, 'slumpApply', this.dye.write.format, [this.dye.read, this.dye.write], [faces, x], none, w, w);
+      this.runSlump(pass, 'slumpApply', this.dye.write.format, both, bufs, none, w, w);
       this.dye.swap();
     }
   }
@@ -768,7 +778,7 @@ export class FluidPasses extends FluidFields {
     const pipe = this.pipeline(name, format);
     if (!pipe) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'slump'), pipe), args);
-    for (const t of textures) at = this.groupAt(at, t);
+    for (let i = 0; i < textures.length; i++) at = this.groupAt(at, textures[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...textures, ...bufs]);
@@ -1008,13 +1018,18 @@ export class FluidPasses extends FluidFields {
   /**
    * How many substeps this step's carries take on a thin gap, decided on the
    * GPU (carryCourant, carryPlan in wgsl/fluid.ts): after the velocity the
-   * carries ride is final, before the first of them.
+   * carries ride is final, before the first of them. carryCourant also keeps
+   * every face it built in carryFaces, which each planned carry and airGive
+   * read in place of the solve's faces (PREBUILT_FACE in wgsl/fluid/shared.ts,
+   * PLAN 52-13a-1): the ride, hsFlow, the squeeze and the mobility do not
+   * change between here and the step's last carry, so the faces would come
+   * out the same every substep, and building them was most of a carry's cost.
    */
   protected planCarry(pass: GPUComputePassEncoder, disp: number): void {
     this.ensureThinGap();
     const ride = this.ride();
     this.hsRun(pass, 'carryCourant', `carryCourant:${ride.label}:${this.squeeze.read.label}`, this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
-      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!]);
+      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
     this.hsRun(pass, 'carryPlan', 'carryPlan', this.arg('carry plan', [CARRY_COURANT, CARRY_SUBSTEPS, Math.ceil(this.N / 8), CARRY_PAIRS]),
       [this.carryMost!, this.carryInd!, this.carrySub!], 1);
   }
@@ -1029,6 +1044,8 @@ export class FluidPasses extends FluidFields {
    */
   /** How many steps carried the oil's colour in the air's room (bodyAdvectSharpSubAir): `npm run oilride -- --plate=air` asks it ran, not only that there was air. */
   sharpAirCarries = 0;
+  /** How many carries ran in the step's planned substeps, ever (carrySubsteps): `npm run substeps` reads it a step, with the substeps, to see what the carries cost. */
+  carryRuns = 0;
 
   protected splitReady(sharp: string, od: PingPong): boolean {
     const f = od.read.format;
@@ -1066,6 +1083,7 @@ export class FluidPasses extends FluidFields {
     if (!pipe) return;
     const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;
     if (!onPipe) return;
+    this.carryRuns++;
     if (!airPipe) argsAt = undefined;
     else if (name === 'bodyAdvectSharp' || split) this.sharpAirCarries++;
     const ride = this.ride();
@@ -1079,7 +1097,7 @@ export class FluidPasses extends FluidFields {
       if (air) at = this.groupAt(at, air[0]);
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.hsFlow!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
         at.group = g;
       }
       return g;
@@ -1109,7 +1127,8 @@ export class FluidPasses extends FluidFields {
         pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
       }
     }
-    if (split) field.swap();
+    // The joined dye once, from the shares the last substep left (splitJoin, PLAN 52-13a-3).
+    if (split) { this.run(pass, 'splitJoin', field.write, [on.read, also!.read], args); field.swap(); }
     // What a dry core still holds above its film, to the liquid at its rim (airShed in wgsl/fluid.ts).
     if (gives && this.air && split) {
       // Each share its own (airShedSplit, PLAN 38w-33): the shed floors what a dry cell keeps.
@@ -1162,7 +1181,7 @@ export class FluidPasses extends FluidFields {
     // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds); the shed's with air, built behind as the air's carries are.
     if (this.fuseSplit && (!argsAt || this.pipeline('airShedSplit', f))) {
       this.lastShareCarry = 'one pass';
-      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f)) {
+      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f) && this.pipeline('splitJoin', f)) {
         this.carrySubsteps(pass, 'bodyAdvectSplit', this.dye, args, od, argsAt);
         return false;
       }
@@ -1421,16 +1440,14 @@ export class FluidPasses extends FluidFields {
       this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
       [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!, capF]);
     this.hsPrimed = true;
-    // Each coarse level's faces and rim, from the level above it.
-    for (let l = 0; l < this.mg.length; l++) {
+    // Each coarse level's faces and rim, from the level above it; below the one pass's top level, in its one dispatch (PLAN H2c-1).
+    const tail = this.onePass ? this.tailLevel : -1;
+    for (let l = 0; l < (tail < 0 ? this.mg.length : tail + 1); l++) {
       const fineN = l === 0 ? this.N : this.mg[l - 1].n;
-      const cells = l === 0 ? mob : this.hsMobC[l - 1];
-      // Level 0 has no face buffer (its faces are its cells' harmonic means), so its
-      // cells fill the slot too: read twice is allowed, read and written in one dispatch is not.
-      const faces = l === 0 ? mob : this.hsFaceC[l - 1];
       this.hsRun(pass, 'hsCoarsen', this.nameOf('hsCoarsen:', l), this.arg4(this.nameOf('thin coarsen ', l), fineN, l === 0 ? 1 : 0),
-        [cells, faces, this.hsMobC[l], this.hsFaceC[l]], this.mg[l].n * this.mg[l].n);
+        this.hsLevelsOf()[l].coarsen, this.mg[l].n * this.mg[l].n);
     }
+    if (tail >= 0 && tail + 1 < this.mg.length) this.hsTail(pass, 1);
     /*
       Warm-started: the solve begins from the last step's P, not from zero.
       It looked as if it began from zero: hsP was cleared under the bind
@@ -1466,10 +1483,10 @@ export class FluidPasses extends FluidFields {
       at 2 mm the flow dies on the gap's viscous time, under a step, and the
       last step's P alone was a worse first guess than zero.
     */
-    const warm = this.hsWarm!;
-    this.hsRun(pass, 'hsWarmDot', 'hsWarmDot', this.arg('none', [0, 0, 0, 0]), [this.div, this.hsP!, mob, this.hsP2!, warm], WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg('none', [0, 0, 0, 0]), [warm], 64);
-    this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg('none', [0, 0, 0, 0]), [this.hsP!, this.hsP2!, warm], this.N * this.N);
+    const warmRes = this.hsLevelsOf()[0].warm;
+    this.hsRun(pass, 'hsWarmDot', 'hsWarmDot', this.arg4('none', 0), warmRes[0], WARM_GROUPS * 64);
+    this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg4('none', 0), warmRes[1], 64);
+    this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg4('none', 0), warmRes[2], this.N * this.N);
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
@@ -1479,40 +1496,98 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
-  /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
-  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+  /**
+   * The thin solve's coarse levels from `tailLevel` down, in one dispatch
+   * of one workgroup (wgsl/thinCoarse.ts, PLAN H2c-1): `faces` 1 builds the
+   * levels' faces and rims below the top one, 0 runs a V-cycle on them. On
+   * the levels of 48² or less a dispatch was nearly all overhead: 65 of them
+   * a V-cycle at 512², where the step makes two.
+   */
+  private hsTail(pass: GPUComputePassEncoder, faces: 0 | 1): void {
+    const t = this.tailLevel;
+    const top = this.mg[t];
+    const v = this.argScratch;
+    v[0] = top.n; v[1] = this.mg.length - t; v[2] = MG_SWEEPS; v[3] = MG_COARSE_SWEEPS; v[4] = faces; v[5] = 0; v[6] = 0; v[7] = 0;
+    const args = this.argWrite(faces ? 'thin tail faces' : 'thin tail cycle');
+    this.hsRun(pass, 'hsTail', faces ? 'hsTail:faces' : 'hsTail:cycle', args, [top.p, top.b, this.hsMobC[t], this.hsFaceC[t]], 1);
+  }
+
+  /**
+   * What each of the thin multigrid's dispatches binds, made once: the
+   * arrays were written out at every dispatch, and the bind group they make
+   * is cached by its key, so all but the first of them were garbage. With
+   * the coarse levels in one pass (PLAN H2c-1) a step makes half the
+   * dispatches it did and the step's own allocations weigh twice as much on
+   * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
+   * sweeps' arrays and their closure were 4 KB of a step's 34.
+   */
+  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: (GPUBuffer | GPUTexture)[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[][] }[] = [];
+
+  private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!;
-    const smooth = (level: number, sweeps: number) => {
-      for (let k = 0; k < sweeps; k++) {
-        for (let parity = 0; parity < 2; parity++) {
-          if (level === 0) {
-            this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0:', parity), this.arg4(this.nameOf('pressure ', parity), parity), [this.div, this.hsP!, mob], this.N * (this.N / 2));
-          } else {
-            const lv = this.mg[level - 1];
-            this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth:', level, ':', parity), this.arg4(this.nameOf('mg smooth ', level, ' ', parity), lv.n, parity),
-              [lv.b, lv.p, this.hsMobC[level - 1], this.hsFaceC[level - 1]], lv.n * Math.ceil(lv.n / 2));
-          }
+    if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob) return this.hsLevels;
+    this.hsLevels = [];
+    for (let l = 0; l <= this.mg.length; l++) {
+      const here = l === 0 ? null : this.mg[l - 1];
+      const below = l < this.mg.length ? this.mg[l] : null;
+      this.hsLevels.push({
+        mob,
+        smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1]] : [this.div, this.hsP!, mob],
+        restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b],
+        prolong: !below ? [] : here ? [below.p, here.p, this.hsMobC[l - 1]] : [below.p, this.hsP!, mob],
+        zero: below ? [below.p] : [],
+        /*
+          Level 0 has no face buffer (its faces are its cells' harmonic means), so its
+          cells fill the slot too: read twice is allowed, read and written in one dispatch is not.
+        */
+        coarsen: !below ? [] : here ? [this.hsMobC[l - 1], this.hsFaceC[l - 1], this.hsMobC[l], this.hsFaceC[l]] : [mob, mob, this.hsMobC[0], this.hsFaceC[0]],
+        // The warm start's three (thinProject), on level 0's entry only.
+        warm: here ? [] : [[this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!], [this.hsWarm!], [this.hsP!, this.hsP2!, this.hsWarm!]],
+      });
+    }
+    return this.hsLevels;
+  }
+
+  /** `sweeps` red-black sweeps of the thin multigrid's level `level` (0 the fine grid, l the level of `mg[l - 1]`). */
+  private hsSmoothLevel(pass: GPUComputePassEncoder, level: number, sweeps: number): void {
+    const res = this.hsLevelsOf()[level].smooth;
+    for (let k = 0; k < sweeps; k++) {
+      for (let parity = 0; parity < 2; parity++) {
+        if (level === 0) {
+          this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0:', parity), this.arg4(this.nameOf('pressure ', parity), parity), res, this.N * (this.N / 2));
+        } else {
+          const lv = this.mg[level - 1];
+          this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth:', level, ':', parity), this.arg4(this.nameOf('mg smooth ', level, ' ', parity), lv.n, parity), res, lv.n * Math.ceil(lv.n / 2));
         }
       }
-    };
-    if (l === this.mg.length) { smooth(l, MG_COARSE_SWEEPS); return; }
-    smooth(l, MG_SWEEPS);
+    }
+  }
+
+  /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
+  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+    if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS); return; }
+    this.hsSmoothLevel(pass, l, MG_SWEEPS);
+    const at = this.hsLevelsOf()[l];
     const below = this.mg[l];
+    const tail = this.onePass && l === this.tailLevel;
     if (l === 0) {
-      this.hsRun(pass, 'hsRestrict0', 'hsRestrict0', this.arg('none', [0, 0, 0, 0]), [this.div, this.hsP!, mob, below.b], below.n * below.n);
+      this.hsRun(pass, 'hsRestrict0', 'hsRestrict0', this.arg4('none', 0), at.restrict, below.n * below.n);
+    } else {
+      this.hsRun(pass, 'hsRestrict', this.nameOf('hsRestrict:', l), this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
+    }
+    if (tail) {
+      this.hsTail(pass, 0);
+    } else {
+      this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), at.zero, below.n * below.n);
+      this.hsCycle(pass, l + 1);
+    }
+    if (l === 0) {
+      this.hsRun(pass, 'hsProlong0', 'hsProlong0', this.arg4('none', 0), at.prolong, this.N * this.N);
     } else {
       const here = this.mg[l - 1];
-      this.hsRun(pass, 'hsRestrict', this.nameOf('hsRestrict:', l), this.arg4(this.nameOf('mg level ', l), here.n), [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b], below.n * below.n);
+      this.hsRun(pass, 'hsProlong', this.nameOf('hsProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), at.prolong, here.n * here.n);
     }
-    this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), [below.p], below.n * below.n);
-    this.hsCycle(pass, l + 1);
-    if (l === 0) {
-      this.hsRun(pass, 'hsProlong0', 'hsProlong0', this.arg('none', [0, 0, 0, 0]), [below.p, this.hsP!, mob], this.N * this.N);
-    } else {
-      const here = this.mg[l - 1];
-      this.hsRun(pass, 'hsProlong', this.nameOf('hsProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), [below.p, here.p, this.hsMobC[l - 1]], here.n * here.n);
-    }
-    smooth(l, MG_SWEEPS);
+    this.hsSmoothLevel(pass, l, MG_SWEEPS);
   }
 
   /**

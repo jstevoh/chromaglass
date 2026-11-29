@@ -55,19 +55,40 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `scopedFrame` counts it down every frame. A getter and setter every frame would be
     ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
     lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
-  - **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
-    `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
-    no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
-    assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
-    `reladderRef` line beside it stayed with it.
-  - **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
-    `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
-    174 lines main's text, no getter: everything they reset is a ref or the stage's
-    `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
-    in the component and would have gone red on the move: `musiccords` (a slice ending at
-    `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
-    `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
-    `clocks.ts`.
+  - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
+    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
+    state as the effect saw it when it ran; a failure set later does not rerun the effect
+    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
+    was; read it from a box when the debug report's answers go by message (50c-2b).
+  - **50c-6c. Found along the way: `start.ts` is 45 KB (shipped with 50c-7).** Most of it
+    was the renderer's draw (`gpuRenderer.drawFrame`), which runs every frame. 46,574 ->
+    28,702 bytes.
+  - **50c-7. The frame by stage; the first, the renderer's draw (shipped).** The draw went
+    first because it was already out of React: `gpuRenderer.drawFrame` moved from
+    `start.ts` to `src/engine/frame/draw.ts` verbatim (315 of 315 body lines, four spaces
+    left), as `makeDraw(canvas, s, plate, gpu, refs)`, called once in `startDevice` where
+    the arrow was written. It builds and drops the camera, chain and projector on `gpu`
+    itself. The component is untouched. `beadmask` and `mixer` read it through
+    `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
+    `draw.ts`.
+  - **50c-7b. The step loop (shipped).** The `for (let simStep …)` loop in `renderFrame`
+    (1,045 lines: the ink title, the room's and film's stirs, a look's handover, the tools
+    in the hand, the remote and extra hands, the music's hands, Evolve's floods, the rock
+    and cover, beads, bubbles, Keep Full, then each layer's `step`) moved verbatim, four
+    spaces left, to `src/engine/frame/step.ts` as `makeStep(refs)`, made once per effect
+    run beside the governor and called where the loop was with the frame's fifteen values
+    as arguments (no per-frame object). It wrote none of `renderFrame`'s `let`s and has no
+    jump out of it. 90 refs and helpers come in `refs`; a look's handover and the sound are
+    typed by the part used. 42 imports left the component, 303,020 -> 238,324 bytes. The
+    sixteen text checks that read the loop in the component read `frameLoopSource()` now,
+    and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
+    slice closes at ten spaces, not fourteen, the one pattern the indent changed.
+  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
+    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
+    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
+    and their setters go with the stage that counts them.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
@@ -83,17 +104,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   garbage can no longer take a frame. Chrome and Electron run WebGPU in workers; Safari's
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
-  - **50d-0. The platform measured first** (**shipped** 2026-11-28 with 52-12, `npm run
-    offthread`, `scripts/offthread.mjs`, on the Mac's show shard). WebGPU in a dedicated
-    worker on a transferred `OffscreenCanvas`, with the worker's own
-    `requestAnimationFrame`, and the same frame (7.75 ms of script and a full-plate draw)
-    timed on the page's thread and in the worker while the page carries the audit's load
-    (a 14.3 ms desk render ten times a second, 636 KB of garbage a frame). Chromium, software
-    WebGPU, 60 Hz: the page's frames start 6.8 to 10.1 ms late at the 95th percentile over
-    four runs, the worker's 1.2 ms. At 120 Hz a frame has 8.3 ms, so every one of those late
-    starts on the page is a held image. Safari's worker WebGPU is still to be run (the probe
-    runs in any browser with the flag; the Mac app is Electron, Chromium's, so the app's path
-    is the measured one).
   - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
     taken under the owner's standing rule of 2026-11-28 that design and permission calls are
     ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the

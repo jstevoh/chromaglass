@@ -233,8 +233,10 @@ const key = bDiff.includes('turbulenceScale') ? 'turbulenceScale' : bDiff[0];
 // ── The wiring ───────────────────────────────────────────────────────
 console.log('\n The wiring');
 // Comments out, so a sentence about the wiring cannot stand in for it.
-const code = (p) => src(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-const lv = code('src/components/LiquidVisualizer.tsx');
+const uncomment = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+const code = (p) => uncomment(src(p));
+// The frame loop wherever it lives (PLAN 50c-7b: the steps are src/engine/frame/step.ts).
+const lv = uncomment(frameLoopSource());
 const app = appFiles().map(code).join('\n');
 const desk = code('src/components/desk/DeskPanels.tsx');
 const phone = code('src/components/phone/PhoneStage.tsx');
@@ -302,7 +304,8 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
     /const keepBack = !!backDyesRef\.current && !layBack;\s*const laid = keepBack \? fluidsRef\.current\.slice\(0, 1\) : fluidsRef\.current;\s*for \(const fluid of laid\) fluid\.clearAll\(\);/.test(lay)
     && /rotationAnglesRef\.current\.map\(\(a, i\) => \(i < laid\.length/.test(lay) && /spinVelRef\.current\.map\(\(v, i\) => \(i < laid\.length/.test(lay)
     && /for \(const later of laid\.slice\(1\)\)/.test(lay) && !/for \(const fluid of fluidsRef\.current\) fluid\.clearAll\(\)/.test(lay)
-    && /if \(!kept\) layPlateRef\.current\(livePresetRef\.current, true\);/.test(lv),
+    // The device's start (where a new device lays the look again) is src/engine/start.ts since 50c-6.
+    && /if \(!kept\) layPlateRef\.current\(livePresetRef\.current, true\);/.test(frameLoopSource()),
     lay.length ? '' : 'layPlate not found');
 }
 {

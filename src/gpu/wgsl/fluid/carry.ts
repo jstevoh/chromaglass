@@ -474,7 +474,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     largest and hands one atomicMax to the buffer. A positive float's bits
     order as the float does, so the maximum of the bits is the bits of the
     maximum. A.b.y is the step's displacement and A.b.w the rest gap, as
-    the carries take them.
+    the carries take them. And it keeps the two faces it built, with the
+    solve's P beside them, in \`faces\`, which every carry in the plan reads
+    in place of building them again (PREBUILT_FACE, PLAN 52-13a-1).
 
     The faces that count are the dish's own, both cells inside its open
     rim (the mobility not negative, wgsl/thinGap.ts's hsPrep): the picture
@@ -497,12 +499,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var<storage, read_write> most: array<atomic<u32>>;
 @group(0) @binding(5) var sq: texture_2d<f32>;
 @group(0) @binding(6) var<storage, read> mob: array<f32>;
+@group(0) @binding(7) var<storage, read_write> faces: array<vec4f>;
 ${THIN_FACE}
 var<workgroup> wgMost: atomic<u32>;
-fn faceCourant(a: vec2i, e: vec2i, n: i32) -> f32 {
+fn faceCourant(a: vec2i, e: vec2i, v: f32, n: i32) -> f32 {
   let b = a + e;
   if (mob[a.x + a.y * n] < 0.0 || mob[b.x + b.y * n] < 0.0) { return 0.0; }
-  return abs(thinFaceVel(a, e, n) * A.b.y * f32(n));
+  return abs(v * A.b.y * f32(n));
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
   // No early return: the barriers below have to be reached by the whole workgroup.
@@ -512,8 +515,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     let p = vec2i(id.xy);
     let n = i32(S.n);
     var c = 0.0;
-    if (p.x + 1 < n) { c = max(c, faceCourant(p, vec2i(1, 0), n)); }
-    if (p.y + 1 < n) { c = max(c, faceCourant(p, vec2i(0, 1), n)); }
+    // The faces themselves, kept for the step's carries (PREBUILT_FACE in shared.ts); nothing through the grid's wall.
+    var east = 0.0;
+    var north = 0.0;
+    if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); c = max(c, faceCourant(p, vec2i(1, 0), east, n)); }
+    if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); c = max(c, faceCourant(p, vec2i(0, 1), north, n)); }
+    faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, 0.0);
     // A NaN fails this and counts as nothing: safeVel has already zeroed any such cell.
     if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); }
   }

@@ -1,6 +1,7 @@
 import React, { useRef, type ReactNode } from 'react';
-import { Mic, Monitor, FileAudio, Drum, Slash, Play, Pause, Repeat, Waves, Square } from 'lucide-react';
+import { Mic, Monitor, FileAudio, Drum, Slash, Play, Pause, Repeat, Waves, Square, Radio } from 'lucide-react';
 import { LIT, SwitchPill } from './ui';
+import { canUseHomeFeature } from '../lib/tierGates';
 import { VuMeter } from './ui/Playful';
 import { LIBRARY, librarySeconds, clock, credits, type Track } from '../lib/musicLibrary';
 import { SCALES, NOTES, type DroneParams, type ScaleName, type Wave } from '../lib/plateDrone';
@@ -33,7 +34,7 @@ import { isDesktopApp } from '../lib/platform';
  * Sound in its place (`MERGED_SECTIONS`).
  */
 
-export type AudioSource = 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone';
+export type AudioSource = 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone' | 'daw';
 
 const SOURCES: ReadonlyArray<{
   id: AudioSource; label: string; icon: typeof Mic; blurb: string;
@@ -44,6 +45,8 @@ const SOURCES: ReadonlyArray<{
     blurb: 'The room, taken raw: no echo cancellation, no noise suppression, no auto gain. Those are tuned for speech on a call and treat a steady groove as noise to duck.' },
   { id: 'system', label: 'Another tab', icon: Monitor,
     blurb: 'Share a tab that is playing music and the show listens to it in stereo. The sound stays in that tab, so a video call sharing *this* tab will not carry it.' },
+  { id: 'daw', label: 'DAW', icon: Radio,
+    blurb: 'Direct 32-bit float audio from the ChromaGlass Bridge plugin on a track in Logic or Ableton Live, over localhost with no loopback device.' },
   { id: 'file', label: 'Your file', icon: FileAudio,
     blurb: 'Play a track from this machine. It plays out of this tab, so a shared tab carries the music too.' },
   { id: 'drone', label: 'The plate', icon: Waves,
@@ -118,18 +121,22 @@ export function SoundPanel({
           {sources.map(s => {
             const Icon = s.icon;
             const on = source === s.id;
+            const locked = s.id === 'daw' && !canUseHomeFeature();
             return (
               <button
                 aria-pressed={on}
                 key={s.id}
+                disabled={locked && !on}
+                title={locked ? 'Part of Home' : undefined}
                 onClick={() => (s.id === 'file' ? fileRef.current?.click() : onSource(s.id))}
-                className={`flex flex-col items-center gap-1 rounded-xl border px-2.5 py-2 transition-colors ${
+                className={`flex flex-col items-center gap-1 rounded-xl border px-2.5 py-2 transition-colors disabled:opacity-45 ${
                   on ? LIT : 'border-border text-muted hover:bg-hover hover:text-text'
                 }`}
                 data-testid={`sound-source-${s.id}`}
               >
                 <Icon size={16} />
                 <span className="text-[12px] font-bold uppercase tracking-wider">{s.label}</span>
+                {locked && <span className="text-[11px] text-amber-200/80">Home</span>}
               </button>
             );
           })}

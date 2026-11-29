@@ -61,6 +61,9 @@ public final class ShowServer {
     public var onReady: ((Ready) -> Void)?
     public var onDown: ((String) -> Void)?
     public var onGaveUp: ((String) -> Void)?
+    /// What the Show menu is drawn from, each time the helper says it changed: `pro`,
+    /// `tier`, `link`, `osc` (the socket's own words) and `hosts` (this Mac's addresses).
+    public var onState: (([String: Any]) -> Void)?
 
     private let config: Config
     private let queue = DispatchQueue(label: "art.chromaglass.showserver")
@@ -73,6 +76,8 @@ public final class ShowServer {
     private var generation = 0
     private var readyThisRun = false
     private var lastWhy = ""
+    private var asked = 0
+    private var waiting: [Int: ([String: Any]) -> Void] = [:]
 
     /// Five, with the wait doubling from a quarter second: about eight seconds of
     /// trying, which outlasts a port another process is slow to let go of and does not
@@ -81,11 +86,40 @@ public final class ShowServer {
 
     public init(config: Config) {
         self.config = config
+        // `ask` writes down a pipe whose other end may have just died. Without this
+        // the system's answer to that write is to end the app; with it the write
+        // fails, and the asker is told.
+        signal(SIGPIPE, SIG_IGN)
         self.key = ShowStore(dataDir: config.dataDir).showKey(environment: config.environment)
     }
 
     public func start() {
         queue.async { self.spawn() }
+    }
+
+    /// Ask the helper something (serve.mjs lists what it answers: today, `osc`). One
+    /// line of JSON down the pipe the helper already watches for the app's death.
+    /// `reply` is called once, on this class's queue, with the helper's answer, or
+    /// with `error` when there is no helper to ask or it died before answering.
+    public func ask(_ question: [String: Any], reply: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            self.asked += 1
+            var line = question
+            line["id"] = self.asked
+            guard let pipe = self.stdinPipe, self.readyThisRun,
+                  let data = try? JSONSerialization.data(withJSONObject: line) else {
+                reply(["error": "the show server is not running"])
+                return
+            }
+            self.waiting[self.asked] = reply
+            // A helper that died between the check above and this write closes the
+            // pipe under it; the answer then comes from `ended`, not from a crash here.
+            do {
+                try pipe.fileHandleForWriting.write(contentsOf: data + Data([0x0A]))
+            } catch {
+                self.waiting.removeValue(forKey: self.asked)?(["error": "the show server is not running"])
+            }
+        }
     }
 
     /// Stop the helper and wait until it is gone, so the port is free when this returns.
@@ -202,6 +236,10 @@ public final class ShowServer {
                            license: said["license"] as? [String: Any] ?? [:], restarts: restarts))
         case "failed":
             lastWhy = (said["why"] as? String) ?? "failed"
+        case "state":
+            onState?(said)
+        case "answer":
+            if let id = ShowServer.int(said["id"]) { waiting.removeValue(forKey: id)?(said) }
         default:
             break
         }
@@ -209,7 +247,7 @@ public final class ShowServer {
 
     /// A JSON number as an Int, on a Mac and on Linux, where Foundation hands back its
     /// own number type and a plain `as? Int` has not always seen through it.
-    static func int(_ value: Any?) -> Int? {
+    public static func int(_ value: Any?) -> Int? {
         if let number = value as? NSNumber { return number.intValue }
         return value as? Int
     }
@@ -218,6 +256,10 @@ public final class ShowServer {
         guard mine == generation, !stopping else { return }
         process = nil
         stdinPipe = nil
+        // Whoever was waiting on this helper is told, so a menu never waits for ever.
+        let unanswered = waiting
+        waiting.removeAll()
+        unanswered.values.forEach { $0(["error": "the show server stopped"]) }
         let why = readyThisRun ? "the show server stopped (status \(status))" : (lastWhy.isEmpty ? "the show server did not start (status \(status))" : lastWhy)
         lastWhy = ""
         failedInARow = readyThisRun ? 0 : failedInARow + 1

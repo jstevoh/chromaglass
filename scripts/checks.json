@@ -799,7 +799,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
-      "run": "npm run rungs -- --owed=144hz",
+      "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
         "step down gives something up, and that a rung asking for fewer device",
@@ -810,7 +810,8 @@
         "scripts/rungs-120.mjs): the real draw gate, step clock and governor",
         "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
         "(2026-11-28, the miss judged in steps), the controls green throughout,",
-        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz owed (46e-5)."
+        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz skipping none",
+        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4)."
       ]
     },
     {
@@ -1160,6 +1161,19 @@
       ]
     },
     {
+      "name": "A step at 120 a second does half a step at sixty",
+      "shard": "logic",
+      "run": "npm run halfstep",
+      "why": [
+        "PLAN 46e-4: on a 120 Hz screen the governor may ask for 120 solver",
+        "steps a second. Every look's step params at 30, 60 and 120: the",
+        "damping, the current's damping, confinement, Vibration, Rain Drip, the",
+        "dt ceiling and the regulator's evaporation are per second at 120 (two",
+        "steps one step at sixty) and unchanged at 30 and 60; and a second of",
+        "the room's stir at 120 adds what one at sixty does. Main fails four of six."
+      ]
+    },
+    {
       "name": "The music stirs only through a cord",
       "shard": "logic",
       "run": "npm run musicstir",
@@ -1426,9 +1440,34 @@
         "follows the app when the app is killed,",
         "moves up when its port is taken, and gives up once with no Node. The",
         "script judges each from outside (its own request, its own kill, its own",
-        "bind), never by the probe's word. `--core` because the app itself",
+        "bind), never by the probe's word. Then (scripts/macshell-host.mjs,",
+        "13-native-2a and 13-native-3) the licence door, proven with a Pro key the",
+        "script signs itself: taken by the real server from the repository, left",
+        "on Free as a packed app; the Show menu's gating and its titles against",
+        "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
+        "Web MIDI shim in a stand-in page; the system sound's fold and packing",
+        "through the bridge, sample for sample. `--core` because the app itself",
         "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
+      ]
+    },
+    {
+      "name": "The Mac ray tracer's optics are the shared optics",
+      "shard": "logic",
+      "run": "npm run raytrace -- --core",
+      "timeout": 3,
+      "why": [
+        "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
+        "draws with Metal's shading language, and its laws of light are",
+        "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
+        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "file in the repository is what the rewrite gives today, so a law changed",
+        "in the shared module and not carried across is red. The lines that draw",
+        "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
+        "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
+        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
+        "takes it (52-13e)."
       ]
     },
     {
@@ -1618,6 +1657,24 @@
       ]
     },
     {
+      "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
+      "shard": "logic",
+      "run": "npm run ndiout",
+      "why": [
+        "The Mac app's NDI® Out (PLAN.md 13.3), in node: the NDI helper",
+        "(desktop/ndiHelper.js) and libndi's binding (desktop/libndi.js) against a",
+        "stand-in libndi compiled here (scripts/ndistub/), which remembers what it was",
+        "handed: 60 frames arrive with their size, FourCC, stride, rate and every byte",
+        "as sent; a slow NDI drops to the newest frame, never a queue; a short buffer",
+        "never reaches C; the receivers counted; stop destroys the sender. Then the main",
+        "process's switch: no helper below Pro, one port's two ends at Pro, stopped when",
+        "the licence lapses, a helper that dies said. NDI's own library is not in the",
+        "repository (its licence), so the real send-and-receive part runs only where",
+        "CHROMAGLASS_LIBNDI names it, and on the Mac through `npm run desktop`'s NDI",
+        "line. About ten seconds."
+      ]
+    },
+    {
       "name": "A song's credit in the corner, on the screen and in the stream",
       "shard": "browser",
       "run": "npm run caption",
@@ -1653,7 +1710,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c1,h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c3,h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -1955,6 +2012,19 @@
         "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
         "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
         "band); the look's kick keeps nine in ten of the cells over six seconds."
+      ]
+    },
+    {
+      "name": "Foam Optics",
+      "shard": "lab9",
+      "run": "npm run foamoptics",
+      "timeout": 15,
+      "why": [
+        "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
+        "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
+        "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
+        "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
       ]
     },
     {
@@ -2504,6 +2574,23 @@
         "from the page on eleven plates, with a planted pair as the control; the",
         "current after one step the same at Depth Drag 0 and 1.5, bit for bit; and",
         "the boil's rise read on the open plate at Heat 1. About 50 s here."
+      ]
+    },
+    {
+      "name": "The coarse levels in one pass solve what the levels one by one did (H2c-1)",
+      "shard": "lab8",
+      "run": "npm run onepass",
+      "timeout": 8,
+      "why": [
+        "The thin solve's multigrid and the surface height's levelling run every level",
+        "of 48 cells a side or fewer in one single-workgroup dispatch a V-cycle",
+        "(src/gpu/wgsl/thinCoarse.ts, surfaceTail.ts), with the per-level kernels'",
+        "arithmetic in the same order, so the same bits (scripts/onepass.mjs). The same",
+        "plate stepped on the thin gap with oil on it, once each way (the solvers'",
+        "onePass switch), at 128, 256 and 130 (odd levels): the pressure and the",
+        "levelled height equal word for word. Controls: each way counted by its",
+        "dispatches, a pressure and a moving height to compare, the same tree twice",
+        "equal, and a sweep fewer on the tail's levels seen. About 3 minutes here."
       ]
     },
     {
@@ -3091,11 +3178,11 @@
     {
       "name": "The DAW bridge",
       "shard": "browser2",
-      "run": "npm run dawbridge -- --owed=app",
+      "run": "npm run dawbridge",
       "why": [
         "The DAW bridge plugin's contract (PLAN 13.7, docs/dawbridge.md), written ahead",
         "of both halves: a node stand-in for the plugin against the real show server",
-        "with a Pro key (hello, slots within a frame at full float, transport, CGPC audio",
+        "with a Pro or Home key (hello, slots within a frame at full float, transport, CGPC audio",
         "bit for bit within 5 ms, names back, one plugin at a time, bye and quiet, phones",
         "kept out, localhost only, locked on Free), the page's libs (the frame decoded, a",
         "slot through MIDI learn's map, transport as a tempo source under Link), then the",
@@ -4017,13 +4104,28 @@
       ]
     },
     {
+      "name": "The carries read each face once a step, and a step asks no more carrying",
+      "shard": "lab7",
+      "run": "npm run substeps",
+      "timeout": 15,
+      "why": [
+        "PLAN 52-13a-1, 52-13a-4: every carry in the step's planned substeps reads",
+        "the faces carryCourant keeps (four loads a cell, not the rebuild's about",
+        "thirty-six), read from the kernels' text; and on the lab's Classic plate",
+        "at 256² the substeps carryPlan chooses and the carries that run in them",
+        "stay under today's bars, so a jump in what a step carries fails here",
+        "instead of showing up weeks later as a slower step on the Air."
+      ]
+    },
+    {
       "name": "The oil's colour rides the oil in one pass",
       "shard": "plate",
       "run": "npm run splitcarry",
       "timeout": 15,
       "why": [
-        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split and",
-        "joined in every substep, where 38w-29 took four. On the thin plate, with",
+        "PLAN 38w-33: the dye's two liquids' shares carried in one pass, split in",
+        "the first substep and joined after the last (52-13a-3), where 38w-29",
+        "took four. On the thin plate, with",
         "a bubble and on the old plate, the same start carried both ways for the",
         "last step: the same oil's share and dye to the float's rounding,",
         "every amount kept, and on the thin plate cheaper on the GPU's queue."
@@ -4073,6 +4175,23 @@
         "ends, halfway from black to white 0.730, two half lights 0.685, Spectral",
         "Mix's six bands summed as light; then a read of the source that each",
         "site is wired. Under a minute; lamp line 6 reads the fade off the plate."
+      ]
+    },
+    {
+      "name": "Unclipped light to one finish",
+      "shard": "open",
+      "run": "npm run hdr",
+      "why": [
+        "PLAN 52-2: with Light above 0 the passes hand on unclipped light in",
+        "half floats and the finish alone turns it into a picture",
+        "(wgsl/physicalLight.ts). The curve runs in a compute shader on the",
+        "adapter against its CPU twin: Classic bit for bit, the light itself",
+        "under the knee, a dye's hue and saturation kept, white at eight lamps,",
+        "and the dial placing the knee (the lamp's white from 254 down to 224).",
+        "Then the real plate and the passes after it in the lab: the body of a",
+        "look within a level of Classic, a cut highlight given a shape, the",
+        "camera's bloom and the film stock's shoulder fed light past the lamp.",
+        "About a minute on a software adapter."
       ]
     },
     {

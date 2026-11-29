@@ -221,6 +221,34 @@ stays open:
 - **47b-11e. The deeper layer smaller on the wall.** A dish Δz lower is Δz further from the lens,
   so it is drawn u/(u+Δz) the size (0.89 at 45 mm); the back plate is drawn at the front's size.
   Needs a layer zoom under 1 (layerZoom1 only zooms in).
+- **47b-17. The layer below as hairlines, in the ground's azure.** Found in 47b-16: judged by
+  the macro lens, the back foam's borders are thinner but still soft violet bands, both gels
+  lit across each one, because the back plate keeps the front's wet half-round meniscus
+  (Meniscus 1) and its slope stays under the ring's reach over a wide middle. The owner's film
+  shows the deeper bubbles' walls as pale azure hairlines. Needs the back layer's own Plateau
+  radius (a deeper layer drains toward its own liquid fraction, PLAN 47z-5) and its light read
+  through the front's caps (47b-14). *Measure:* the structure read's back-layer lines under a
+  third of the front borders' width, hue azure within 20 degrees of the cell interiors'.
+- **47b-13. The films' thickness carried, not a fixed drain.** Named shortcut in 47b-12: a cap's
+  film thins from 1900 nm at its foot to 1100 nm at its top by a fixed law, where a real film
+  drains by its own flow and marginal regeneration, which is where the film's swirling colour
+  bands come from. Needs the film thickness as a field on the foam surface, thinned by gravity
+  and suction into the borders each frame. *Measure:* a cap's hue bands move and thin over
+  seconds, the top first, as a draining film's do.
+  With it, foamOver (wgsl/plateFoam.ts) moves onto the shared optics layer (wgsl/optics.ts,
+  PLAN 52: OpticsSurface, optSpecular, optFilmRgb), so the foam and the rest of the plate share
+  one light model.
+- **47b-14. The cells refract the layer below.** The film's cells hold curved images of the
+  foam beneath (its brightest blue arcs); the back plate shows through flat. Needs the back
+  layer read through the front's caps and borders as lenses (the cap's slope bending the ray
+  into the back plate's uv), after 47b-11b. *Measure:* the back's borders seen through a
+  front border bent by the slope's Snell deviation times the depth.
+- **47b-15. Satellites on the foam's surface, and as many as the film's.** 47b-8's specks
+  (shipped) are drawn by their own pass as lenses; under Foam Optics they should be small caps
+  on the same surface, mirroring the ring light as the cells do. And the owner's film holds
+  about four times as many as Foam Light (structure read: 396 satellites a frame against 107 on
+  the Mac take), and they stay sharp when Focus A is racked Down (47b-8d). *Measure:* the
+  structure read's satellites within half of the film's, each with a ring reflection.
 - **47b-8b. Satellites a foam sheds.** Named shortcut in 47b-8: a speck that dissolved or was
   taken is born again in the dish's water elsewhere, fading in over 1.5 s, standing in for the
   satellites a foam sheds when its films break (Foam Light's films hold). Needs film rupture to
@@ -610,15 +638,6 @@ The physics, in the order to build (each its own thread and PR):
     cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
     `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
     Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
-  - ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
-    (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
-    copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
-    watchdog off too), so every lab check drawing it lost its device, Classic included
-    (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
-    loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
-    decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
-    pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
-    `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
   - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
     drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
     at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`

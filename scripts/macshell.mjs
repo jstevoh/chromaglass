@@ -48,13 +48,15 @@
 // and saying so in red is the only answer that does not read as a pass (as tvswift).
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
+import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -66,7 +68,7 @@ const isMac = process.platform === 'darwin';
 const QUERY = '?debug&look=classic';
 
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)' };
+const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)', ndi: '13.3-7 (NDI Out in the native app)' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -110,6 +112,19 @@ async function freeBase() {
   throw new Error('no free port found');
 }
 const info = (port) => fetch(`http://127.0.0.1:${port}/remote-info.json`, { cache: 'no-store', signal: AbortSignal.timeout(2000) }).then((r) => (r.ok ? r.json() : null), () => null);
+
+// ── 0. the Metal wall the app links ────────────────────────────────────────
+// SwiftPM takes no source from outside the package, so the app's CGMetalWall target
+// (mac/Package.swift, PLAN 13-native-1b) holds symbolic links to native/metal, the one
+// library the Electron app's binding wraps too. A copy put there in place of a link
+// would build, and drift: the next fix to native/metal would reach one app and not the
+// other. So each must be a link, and must land on native/metal's own file.
+for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h']]) {
+  const at = join(pkg, inApp);
+  let link = false, lands = '';
+  try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }
+  check(`the app's ${inApp.split('/').pop()} is a link to ${library}, not a copy`, link && lands === realpathSync(join(root, library)), link ? `lands on ${relative(root, lands)}` : 'not a symbolic link');
+}
 
 if (spawnSync('swift', ['--version'], { stdio: 'ignore' }).status !== 0) {
   check('Swift is installed (the Command Line Tools on a Mac, the runner image on Linux)', false);
@@ -259,11 +274,15 @@ writeFileSync(join(standIn, 'index.html'), '<!doctype html><title>stand-in</titl
 const probes = new Set();
 
 /** Start `cgshell-probe serve` and collect what it says, line by line. */
-function serve({ data, port, node }) {
+function serve({ data, port, node, packed = false, extra = {} }) {
   const args = ['serve', '--server', join(root, 'server'), '--dist', standIn, '--data', data, '--port', String(port)];
   if (node) args.push('--node', node);
+  if (packed) args.push('--packed');
   const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
   delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
+  // The licence door's own names never leak in from whoever runs the check.
+  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND']) delete env[name];
+  Object.assign(env, extra);
   const child = spawn(PROBE, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
   probes.add(child);
   const events = [];
@@ -379,6 +398,86 @@ try {
   for (const child of probes) child.kill('SIGKILL');
 }
 
+// ── 2b. the Show menu, the licence door, the controller and the system's sound ──
+// (scripts/macshell-host.mjs says what each line proves and how.)
+try {
+  await hostCore({ check, note, probeSays, serve, stopProbe, root, scratch, freeBase, until, sleep });
+} catch (err) {
+  check('the menu, door, MIDI and sound part ran to its end', false, String(err?.stack ?? err));
+} finally {
+  for (const child of probes) child.kill('SIGKILL');
+}
+
+// ── 2c. the screens, the projector window, saved files (scripts/macshell-windows.mjs) ──
+try {
+  await windowsCore({ check, probeSays, root, scratch });
+} catch (err) {
+  check('the screens, projector and saved files part ran to its end', false, String(err?.stack ?? err));
+}
+
+/*
+  3b. The projector drawn by Metal (PLAN 13-native-1b: MetalProjector.swift,
+  FrameDoor.swift, src/lib/metalProjector.ts). The app is opened with the View
+  menu's choice on (`CG_METAL_PROJECTOR=1`) and the show sent to the wall the
+  way an operator does it, from the palette. Then, over ten seconds of the
+  show drawing: the frames the page drew, the frames it sent, the frames the
+  app took into the wall's surfaces, the frames the wall presented, and what
+  the wall last drew, read back from the wall itself, not from the page. A
+  wall that opened and presented black, or presented nothing new (the wall
+  counts a present only for a frame it had not shown), or a page that sent
+  while the app took nothing, is red; so is a show that lost more
+  than a sixth of its rate to the copy. Then the wall closed from the page,
+  and the page's hook gone with it.
+
+  Declared here, above part 3's top-level `await litInTheApp()`, not beside
+  judgeMetal below: a `const` is not there until its line has run, and the
+  Air's first run of this check stopped at part 3 on exactly that
+  ("Cannot access 'METAL_QUESTION' before initialization").
+*/
+const METAL_QUESTION = `
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const dbg = () => (window.chromaglassDebug ? window.chromaglassDebug() : null);
+  const frames = () => (dbg() && dbg().webgpu && dbg().webgpu.frames) || 0;
+  for (let end = performance.now() + 60000; performance.now() < end && frames() < 120; ) await sleep(250);
+  const m = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
+  if (!m) return JSON.stringify({ error: 'no metalProjector on the bridge' });
+  out.before = await m.state();
+  const rate = async (ms) => { const a = frames(), t = performance.now(); await sleep(ms); return (frames() - a) * 1000 / (performance.now() - t); };
+  out.showFpsBefore = await rate(5000);
+  const key = (k, o) => window.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o)));
+  key('k', { ctrlKey: true });
+  await sleep(400);
+  if (!document.querySelector('[data-testid="palette-input"]')) { key('k', { metaKey: true }); await sleep(400); }
+  const input = document.querySelector('[data-testid="palette-input"]');
+  if (!input) return JSON.stringify({ error: 'the palette did not open' });
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'send the show');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(400);
+  const row = document.querySelector('[data-testid="palette-row-open-wall"]');
+  if (!row) return JSON.stringify({ error: 'the palette has no Send the show row' });
+  row.click();
+  for (let end = performance.now() + 10000; performance.now() < end; await sleep(200)) { out.opened = await m.state(); if (out.opened.open) break; }
+  await sleep(3000);
+  await m.stats(true);
+  const page0 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
+  out.showFpsDuring = await rate(10000);
+  const page1 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
+  out.page = page1;
+  out.pageDrawn = page1 && page0 ? page1.drawn - page0.drawn : 0;
+  out.pageSent = page1 && page0 ? page1.sent - page0.sent : 0;
+  out.app = await m.stats(false);
+  await m.stats(false);
+  let look = null;
+  for (let tries = 0; tries < 20 && !look; tries++) { look = (await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'metal-projector', body: { op: 'look' } })).look; if (!look) await sleep(100); }
+  out.look = look;
+  out.closedFromPage = await m.close();
+  await sleep(800);
+  out.after = await m.state();
+  out.hookAfter = typeof window.__chromaglassMirror;
+  return JSON.stringify(out);
+`;
+
 // ── 3. the show, lit, in the app ────────────────────────────────────────────
 
 if (isMac && !CORE_ONLY) {
@@ -478,6 +577,8 @@ async function litInTheApp() {
     out.opened = !!child;
     await sleep(300);
     if (child) child.close();
+    ${hostQuestion}
+    ${windowsQuestion}
     // The guard: this Mac's own server answers, and the listener beyond localhost is not reached.
     out.own = await fetch('/remote-info.json', { cache: 'no-store' }).then((r) => r.ok, () => false);
     out.lan = ${reach};
@@ -486,13 +587,14 @@ async function litInTheApp() {
   const control = `return JSON.stringify({ lan: ${reach} });`;
 
   /** Open the app on the built site, run one question in the show, and bring back its answer. */
-  const ask = async (text, { offline }) => {
+  const ask = async (text, { offline, extra = {} }) => {
     const data = mkdtempSync(join(tmpdir(), 'cg-macshell-app-'));
     const file = join(data, 'question.js');
     writeFileSync(file, text);
     const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0' };
     delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
+    Object.assign(env, extra);
     let output = '';
     try {
       const child = spawn(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -514,10 +616,15 @@ async function litInTheApp() {
   let guarded = null;
   let open = null;
   let knocksGuarded = 0;
+  // A quiet tone for the system's sound to be heard in (macshell-host.mjs), for the guarded run only.
+  const quiet = playTone(scratch);
+  let metal = null;
   try {
-    guarded = await ask(question, { offline: true });
+    guarded = await ask(question, { offline: true }).finally(quiet);
     knocksGuarded = knocks;
     open = await ask(control, { offline: false });
+    // Offline as a show is: the frames' door must be inside the guard too.
+    metal = await ask(METAL_QUESTION, { offline: true, extra: { CG_METAL_PROJECTOR: '1' } });
   } finally {
     release();
     outside.close();
@@ -540,7 +647,31 @@ async function litInTheApp() {
     said.fill === false && said.outsideOpen === false && said.unknown === 'refused' && said.front === true && said.ambient === 'taken' && said.opened === true, JSON.stringify(said));
   check('guarded, the page reaches this Mac\'s server and not the listener beyond localhost', answer.own === true && answer.lan === 'blocked' && knocksGuarded === 0, `own ${answer.own}, beyond ${answer.lan}, ${knocksGuarded} knocks heard`);
   check('control: unguarded, the same request arrives, so the guard is what stopped it', open.answer?.lan === 'reached' && knocks > knocksGuarded, `beyond ${open.answer?.lan ?? `no answer (${open.said})`}, ${knocks - knocksGuarded} knocks heard`);
+  judgeHost(answer, { check, note });
+  judgeWindows(answer, { check, note });
   if (answer.status) note(`the engine said: ${JSON.stringify(answer.status)}`);
+  judgeMetal(metal);
+}
+
+function judgeMetal(metal) {
+  const a = metal?.answer;
+  check('the projector drawn by Metal: the app opens the show with it chosen, and answers', metal?.code === 0 && !!a && !a.error, a?.error ?? (a ? '' : `exit ${metal?.code}; the app said: ${metal?.said}`));
+  if (!a || a.error) return;
+  check('the View menu\'s choice reaches the page: Metal here, chosen, nothing open yet', a.before?.available === true && a.before?.chosen === true && a.before?.open === false, JSON.stringify(a.before));
+  const stage = a.opened?.open ? `${a.opened.width}x${a.opened.height}` : null;
+  check('Send to wall opens the Metal projector, and the show draws at the size it asked for', !!stage && a.page?.size === stage && a.page?.format === 'bgra8unorm', `asked ${stage ?? 'nothing open'} (${a.opened?.fills ? 'over a projector screen' : 'a window on this screen'}, out ${JSON.stringify(a.opened?.output)}), drawn ${a.page?.size ?? 'none'} ${a.page?.format ?? ''}`);
+  const r = a.app?.projector?.receiver ?? {};
+  const w = a.app?.projector?.wall ?? {};
+  const secs = 10;
+  // Sent is the page's own count, received the app's: a door that lost frames would show between them.
+  check('the frames go: of those the show drew, at least a third were sent, and the app took nine in ten of those sent', a.pageDrawn > 0 && a.pageSent >= a.pageDrawn / 3 && r.received >= a.pageSent * 0.9 && (r.bad ?? 0) === 0,
+    `in ${secs} s: drawn ${a.pageDrawn}, sent ${a.pageSent}, taken ${r.received} (refused, all surfaces busy: ${r.refused}; bad: ${r.bad}); map ${a.page?.mapMs} ms, send ${a.page?.sendMs} ms, copy in the app ${r.copyMsMean?.toFixed?.(2)} ms, page to app ${r.latencyMsMean?.toFixed?.(1)} ms (worst ${r.latencyMsMax?.toFixed?.(1)})`);
+  check('the wall presents them, on the GPU without error, through MetalFX where it enlarges', w.presented >= secs * 10 && (w.gpuErrors ?? 0) === 0 && (a.opened?.output?.[0] > a.opened?.width ? w.presentedMetalFX > 0 : true),
+    `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s, MetalFX ${w.presentedMetalFX}), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}, GPU ${Number(w.gpuMsMean ?? 0).toFixed(2)} ms, latency ${Number(w.latencyMsMean ?? 0).toFixed(1)} ms`);
+  const l = a.look;
+  check('lit wall: what the wall drew, read back from the wall, is the plate and not black', !!l && l.max > 64 && l.lit > 0.3, l ? `${l.width}×${l.height}, brightest ${l.max}, ${(l.lit * 100).toFixed(0)}% lit` : 'no picture read back');
+  check('the show keeps five sixths of its rate with the copy running', a.showFpsBefore > 0 && a.showFpsDuring >= a.showFpsBefore * 5 / 6, `${a.showFpsBefore?.toFixed?.(1)} frames/s before, ${a.showFpsDuring?.toFixed?.(1)} during`);
+  check('closed from the page, the wall goes and the page stops copying', a.after?.open === false && a.hookAfter === 'undefined', `open ${a.after?.open}, hook ${a.hookAfter}`);
 }
 
 rmSync(scratch, { recursive: true, force: true });

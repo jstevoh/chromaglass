@@ -13,6 +13,7 @@ import type { OscOutLabel } from '../../lib/oscOut';
 import type { VideoShelfProps } from '../VideoShelf';
 import type { EarView } from '../../hooks/useEarView';
 import type { EngineStatus } from '../../lib/platform';
+import type { DawBridgeStatus } from '../../lib/dawBridge';
 
 /*
   The settings panel's props, and what it hands each section (PLAN 19ai-9).
@@ -88,8 +89,8 @@ export interface SettingsPanelProps {
     on the desk now opens this section, and a dot that reports the input has
     to land somewhere that can change it.
   */
-  audioSource?: 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone';
-  onAudioSource?: (s: 'none' | 'microphone' | 'system' | 'simulated' | 'drone') => void;
+  audioSource?: 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone' | 'daw';
+  onAudioSource?: (s: 'none' | 'microphone' | 'system' | 'simulated' | 'drone' | 'daw') => void;
   /** The file picker, which cannot be opened from a value change. */
   onAudioFile?: () => void;
   audioInputs?: { id: string; label: string }[];
@@ -171,9 +172,11 @@ export interface SettingsPanelProps {
   onGoTo?: (id: string) => void;
   /** The video loaded and its Play and Pour, for the Video section (VideoShelf, PLAN 14ag). */
   video?: VideoShelfProps;
+  /** Live DAW bridge status from `useRemote`, when active. */
+  dawStatus?: DawBridgeStatus;
 }
 
-export type SectionCtx = Pick<SettingsPanelProps, 'settings' | 'onUpdate' | 'songDetection' | 'onSongDetection' | 'earView' | 'onRecalibrate' | 'engineStatus' | 'onSceneToggle' | 'onSceneDevice' | 'scenePreviewRef' | 'onFilmFile' | 'onFilmCamera' | 'onFilmCameraDevice' | 'onFilmWindow' | 'onFilmClear' | 'mixTakes' | 'backLook' | 'onMarkFile' | 'onMarkClear' | 'onAudioSource' | 'onAudioInput' | 'onBlackout' | 'onProjectorMode' | 'output' | 'onOutput' | 'onOutputReset' | 'wakeLock' | 'wallTest' | 'onWallTest' | 'tempo' | 'onTap' | 'readTempo' | 'readEar' | 'onTempoClear' | 'onTempoBpm' | 'onLink' | 'oscOut' | 'onOscOut' | 'onLinkTransport' | 'liquids' | 'pins' | 'midi' | 'onOpenMidi' | 'soundSources' | 'onFlickPlate' | 'video'>
+export type SectionCtx = Pick<SettingsPanelProps, 'settings' | 'onUpdate' | 'songDetection' | 'onSongDetection' | 'earView' | 'onRecalibrate' | 'engineStatus' | 'onSceneToggle' | 'onSceneDevice' | 'scenePreviewRef' | 'onFilmFile' | 'onFilmCamera' | 'onFilmCameraDevice' | 'onFilmWindow' | 'onFilmClear' | 'mixTakes' | 'backLook' | 'onMarkFile' | 'onMarkClear' | 'onAudioSource' | 'onAudioInput' | 'onBlackout' | 'onProjectorMode' | 'output' | 'onOutput' | 'onOutputReset' | 'wakeLock' | 'wallTest' | 'onWallTest' | 'tempo' | 'onTap' | 'readTempo' | 'readEar' | 'onTempoClear' | 'onTempoBpm' | 'onLink' | 'oscOut' | 'onOscOut' | 'onLinkTransport' | 'liquids' | 'pins' | 'midi' | 'onOpenMidi' | 'soundSources' | 'onFlickPlate' | 'video' | 'dawStatus'>
   & Required<Pick<SettingsPanelProps, 'sceneOn' | 'sceneState' | 'cameras' | 'sceneDeviceId' | 'filmSource' | 'filmName' | 'filmCameraId' | 'filmCamera' | 'filmCameraLost' | 'markLoaded' | 'audioSource' | 'audioInputs' | 'audioInputId' | 'blackout' | 'projectorMode' | 'projectorName' | 'spinBpm' | 'midiClocked' | 'timecode' | 'focusSection' | 'embed'>>
   & {
     filmInputRef: React.RefObject<HTMLInputElement | null>;

@@ -183,6 +183,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'lensStop', type: 'f32', note: "the lens's f-number: the specks' defocus discs shrink and their diffraction spikes grow as it rises" },
   { name: 'darkField', type: 'f32', note: 'how much of the lamp is moved from the bulb to the ring outside the pupil: 0 bright field (every look until 47b), 1 dark field' },
   { name: 'meniscus', type: 'f32', note: "a drop's edge drawn as the half-round wall it is in the gap (wgsl/fluid/meniscus.ts, PLAN 47b-7): above 0 the derive pass reads the view's oil between texels (plateView.ts)" },
+  { name: 'foamOptics', type: 'f32', note: "a foam's light drawn off its own surface (bubble caps mirroring the ring light, meniscus borders bending the dark-field ring; plateFoam.ts, PLAN 47b-12): 0 takes no branch" },
+  { name: 'foamBorder', type: 'f32', note: "the foam's Plateau radius, a share of FOAM_BORDER_MAX of the plate's width: read by the foam's surface pass, not the display (gpu/foamSurface.ts)" },
   { name: 'backRing', type: 'f32', note: "1 when the back plate is a deeper layer of the front's beam under the ring, its bent light added as B's share for the focus pass to blur by its depth (lib/backDepth.ts, PLAN 47b-11); 0 otherwise" },
   { name: 'sideLight', type: 'f32', note: "the side lamp's radiance against the lamp ground's white, 0 off" },
   /* Polarised light (lib/polar.ts, wgsl/platePolar.ts; PLAN 31p-1). At polariser 0 the display takes a branch and is as it was. */
@@ -192,6 +194,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'birefringence', type: 'f32', note: "retardation, nm, per unit of the solver's principal strain rate" },
   { name: 'dishStress', type: 'f32', note: "the moulded dish's frozen stress, a share of DISH_STRESS_NM at half its radius (PLAN 31p-3); 0 takes no branch" },
   { name: 'lensFinish', type: 'i32', note: "what finishInMain was: the lens pass lays the display's finish when it runs" },
+  { name: 'lightModel', type: 'f32', note: 'Light: 0 Classic, the picture in display values and clamped; above it Physical, unclipped light handed to the finish, the dial placing the curve\'s knee (physicalLight.ts, PLAN 52-2)' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

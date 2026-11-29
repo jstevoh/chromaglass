@@ -29,6 +29,7 @@ import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, oscOutTarget, oscToMessage, readOsc } from './osc.js';
+import { startDawBridge } from './dawBridge.js';
 import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
@@ -133,6 +134,7 @@ const WS_PATH = '/remote-ws';
  */
 const OSC_PORT = Number(process.env.OSC_PORT ?? 9000);
 const OSC_BIND = process.env.OSC_BIND ?? '0.0.0.0';
+const DAW_BRIDGE_PORT = Number(process.env.DAW_BRIDGE_PORT ?? 9024);
 const INFO_PATH = '/remote-info.json';
 
 const MIME = {
@@ -202,9 +204,11 @@ const refreshTier = async () => {
   // A key taken out, or a Pro key swapped for a Home one, closes Link as it
   // closes OSC and Art-Net: the session is left, not kept on (13.5-link-gate).
   if (link && !proLinks()) setLink(false);
+  dawBridge?.onTierChange();
   return showTier;
 };
 const proLinks = () => showTier === 'pro';
+const homeLinks = () => showTier === 'home' || showTier === 'pro';
 /** For the Mac app's menu and Show Server Details: the tier the server last read, and whether OSC and Art-Net are open to it. */
 export const linkTier = () => ({ tier: showTier, pro: proLinks() });
 void licenseManager.initFromEnv().then(refreshTier);
@@ -484,7 +488,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'hello', 'link', 'osc-out', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
+const RELAY_ONLY = new Set(['denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
 
 // ── TVs at home (PLAN 12-tv) ───────────────────────────────────────────
 // A TV plays the display's plate as a WebRTC video (src/lib/tvFeed.ts); the
@@ -724,6 +728,10 @@ wss.on('connection', (socket, req) => {
           socket.send(linkMessage());
           // And OSC out's state, which offers its switch the same way.
           socket.send(oscOutMessage());
+          const dawState = dawBridge?.state();
+          // Locked too: a display joining a Free show heard nothing until the plugin's
+          // next hello, so its DAW switch read as off rather than locked (review of #694).
+          if (dawState && (dawState.on || dawState.error || dawState.locked)) socket.send(JSON.stringify(dawState));
           // And the TVs asking to pair, and how many are paired.
           socket.send(JSON.stringify(pairingMessage()));
         }
@@ -908,6 +916,10 @@ wss.on('connection', (socket, req) => {
       if (from === 'display') setLink(message.on === true);
       return;
     }
+    if (message.type === 'daw-names') {
+      if (from === 'display') dawBridge.setNames(message.names);
+      return;
+    }
     if (from === 'mirror') return;   // a display only listens
     // Displays talk to phones; phones talk to displays. A phone's patch is
     // the performer's hand, which the assistant then leaves alone.
@@ -1088,6 +1100,82 @@ function setLink(on) {
   tellLink();
 }
 
+const DAW_RELAY_MS = 10;
+const sendToDisplays = (raw, opts) => {
+  for (const c of wss.clients) {
+    if (c.readyState === 1 && roles.get(c) === 'display' && c.bufferedAmount <= 1_000_000) {
+      c.send(raw, opts);
+    }
+  }
+};
+const dawSlotSentAt = new Map();
+const dawPendingSlots = new Map();
+let dawSlotTimer = null;
+let dawTransportSentAt = -Infinity;
+let dawPendingTransport = null;
+let dawTransportTimer = null;
+const flushDawSlots = () => {
+  dawSlotTimer = null;
+  const now = Date.now();
+  for (const [slot, msg] of dawPendingSlots) {
+    dawSlotSentAt.set(slot, now);
+    sendToDisplays(JSON.stringify(msg));
+  }
+  dawPendingSlots.clear();
+};
+const flushDawTransport = () => {
+  dawTransportTimer = null;
+  const msg = dawPendingTransport;
+  dawPendingTransport = null;
+  if (!msg) return;
+  dawTransportSentAt = Date.now();
+  sendToDisplays(JSON.stringify(msg));
+};
+
+const dawBridge = startDawBridge({
+  port: DAW_BRIDGE_PORT,
+  homeLinks,
+  onMessage: (m) => {
+    if (m.type === 'daw-slot') {
+      const now = Date.now();
+      const last = dawSlotSentAt.get(m.slot) ?? -Infinity;
+      if (now - last >= DAW_RELAY_MS && !dawPendingSlots.has(m.slot)) {
+        dawSlotSentAt.set(m.slot, now);
+        sendToDisplays(JSON.stringify(m));
+      } else {
+        dawPendingSlots.set(m.slot, m);
+        if (!dawSlotTimer) {
+          dawSlotTimer = setTimeout(flushDawSlots, Math.max(1, DAW_RELAY_MS - (now - last)));
+          dawSlotTimer.unref?.();
+        }
+      }
+      return;
+    }
+    if (m.type === 'daw-transport') {
+      const now = Date.now();
+      if (now - dawTransportSentAt >= DAW_RELAY_MS && !dawPendingTransport) {
+        dawTransportSentAt = now;
+        sendToDisplays(JSON.stringify(m));
+      } else {
+        dawPendingTransport = m;
+        if (!dawTransportTimer) {
+          dawTransportTimer = setTimeout(flushDawTransport, Math.max(1, DAW_RELAY_MS - (now - dawTransportSentAt)));
+          dawTransportTimer.unref?.();
+        }
+      }
+      return;
+    }
+    if (!m.on) {
+      if (dawSlotTimer) { clearTimeout(dawSlotTimer); dawSlotTimer = null; }
+      if (dawTransportTimer) { clearTimeout(dawTransportTimer); dawTransportTimer = null; }
+      dawPendingSlots.clear();
+      dawPendingTransport = null;
+    }
+    broadcastTo('display', JSON.stringify(m));
+  },
+  onBinary: (frame) => sendToDisplays(frame, { binary: true }),
+});
+
 // ── OSC out (PLAN.md 13.5-osc) ─────────────────────────────────────────
 //
 // The plate's colour, the ear's readings and the beat, out to a VJ app, the
@@ -1203,7 +1291,7 @@ const tlsReady = new Promise((settle) => {
   });
   tlsServer.listen(HTTPS_PORT, '0.0.0.0', () => settle());
 });
-await tlsReady;
+await Promise.all([tlsReady, dawBridge.ready]);
 // The Bonjour advert, so a TV app finds this show by itself (PLAN 12-tv-2,
 // `bonjour.js`). CHROMAGLASS_BONJOUR=0 keeps it quiet.
 let bonjour = null;
@@ -1219,6 +1307,11 @@ server.listen(PORT, '0.0.0.0', () => {
   if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
   if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
   if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /tilt /dye; every address: docs/osc.md)`);
+  if (DAW_BRIDGE_PORT > 0) {
+    const bridgeSays = dawBridge.status();
+    if (bridgeSays.startsWith('udp ')) console.log(`  DAW bridge:         ${bridgeSays}  (/chromaglass/bridge/hello, /slot, /transport, /pcm, /bye; docs/dawbridge.md)`);
+    else console.log(`  DAW bridge:         ${bridgeSays}  (port ${DAW_BRIDGE_PORT} did not bind)`);
+  }
   if (hosts.length === 0) {
     console.log('  No LAN address found — is this machine on a network?');
   } else {
