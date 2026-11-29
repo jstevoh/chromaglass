@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Glass Direction, and physical stirring, bottle forces and flow-carried textures (PLAN 15e-2, 15e-14, 38u-4, 38u-9, 38u-17)
+
+- **Glass Direction** (`glassSmearAngle`, Settings → Chemistry → Squish Plate, MIDI-learnable, patchable, remote, and the phone's Sound sheet): sets the angle the cover glass slides when **Glass Smear** or a cord moves it, replacing the noise wander.
+- **Turbulence** stirs the dish with a moving stirring stick and its trailing wake eddies rather than curl noise; poured soap, milk and silicone forces act per real second independent of **Speed**; **Paint Cells**, **Cells** and **Satellite Droplets** ride the carried liquid coordinates; and settled **Glitter** lifts under Poiseuille floor shear without a rebirth timer.
+
 ### Added — Press the Whole Glass, and Lava Pop's hand (PLAN 38w-28)
 
 - **Press the Whole Glass** (`kickGlass`, Settings → Look → Show under Beat Squeeze, on the

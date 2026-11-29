@@ -120,7 +120,7 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   hand's choice: a fifth of their travel is seventy degrees, a turn and not a
   mood.
 */
-const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle']);
+const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle', 'glassSmearAngle']);
 const NOT_THE_LOOK = new Set([
   'markMix', 'markScale', 'markX', 'markY',
   // The projector bank (PLAN 51a): the operator's lamps, shutters and crossfade; a wandered lamp is the wall amber or overdriven.

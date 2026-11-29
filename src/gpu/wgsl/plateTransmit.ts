@@ -190,6 +190,16 @@ fn microDrops(c: vec3f, p: vec2f, keep: f32, cam: f32, pxCell: f32) -> vec3f {
   return outc;
 }
 
+// Satellite droplets carried on grainTex's two flow-advected coordinate phases (PLAN 38u-9).
+fn microDropsFlow(c: vec3f, grainTex: texture_2d<f32>, fuv: vec2f, grid: f32, keep: f32, cam: f32, pxCell: f32) -> vec3f {
+  var a = fuv;
+  var b = fuv;
+  if (textureDimensions(grainTex).x > 1u) { let g = tex2(grainTex, fuv); a = g.rg; b = g.ba; }
+  let da = microDrops(microDrops(c, a * grid * 0.55 + 17.0, keep, cam, pxCell), a * grid * 1.1 + 5.0, keep * 0.6, cam, pxCell * 2.0);
+  let db = microDrops(microDrops(c, b * grid * 0.55 + 17.0, keep, cam, pxCell), b * grid * 1.1 + 5.0, keep * 0.6, cam, pxCell * 2.0);
+  return mix(da, db, U.grainMix);
+}
+
 /*
   The camera's bubble: its true centre and radius in plate uv (PLAN 38h-2,
   38h-7), from p, the position field's filtered reading at fuv, and R, the

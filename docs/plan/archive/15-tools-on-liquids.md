@@ -134,3 +134,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   repel), so the measure is `npm run regrid` line 7: an oil's drop (−0.9) keeps over nine tenths
   of its sign through five thin-gap steps, where every carry floored all of it to zero. An
   open-plate scene of two bottles of opposite polarity against the stand-in is still owed.
+- ~~**15e-2. Where they act, the liquids' passes are about a fifth of the stand-in's.**~~ —
+  **Shipped 2026-11-28.** `stepLiquids` passes the step's real seconds (`magnetSeconds`, 1/60 s)
+  to `soapThin` (`A.a.x`) and `liquidForces` (`A.b.w`) in place of Speed's `S.dt`. Soap's
+  thinning in `liquidpush` rose from 8.24% / 8.26% to 30.65% / 30.72% (9/9 passed); in
+  `liquidsgpu`, soap at 0.5 s rose from 0.107 to 0.291 (2 s: 0.456 against 0.456), silicone
+  from 0.383 to 0.827 (17.3% left), and milk's spread tightening to 0.969 (all four `15e-2`
+  and three `15e-4` lines now pass and are ready to come out of `OWED`).
+- ~~**15e-14. A thin gap reads the magnet's, the maze's and the mix's forces against a
+  different drag when nothing else is a body force that step (found with 15e-10).**~~ —
+  **Shipped 2026-11-28.** `hsMid` is kept whenever `liquidDriveOn`, `magnetOn`, `mazeFlow`,
+  `mixOn`, `thinBody` or `phaseCapOn` ran, and the stale comment above `thinBody` now names
+  every body force between `'thin gap keep'` and `'thin gap mid'`. On a thick look (Thickness
+  0.8) a ferrofluid pool's speed toward the magnet reads `6.701e-5` still and `6.701e-5` rocked
+  (`1.000×`; `11.22×` jump on a control without `magnetOn`/`phaseCapOn` in `hsMid`); permanent
+  harness line owed.

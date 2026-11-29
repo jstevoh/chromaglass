@@ -64,26 +64,50 @@
  * oil's lift and the seal: exact on an even gap.
  */
 
-import { HEAD, NOISE_WGSL, W } from './shared';
+import { HEAD, W } from './shared';
 import { LIFT_GRID } from '../thinGap';
 
 /*
-  The stir's stream function ψ at a point p of the plate, in its cells (S.l
-  across): Turbulence Detail's octaves of simplex noise, each a period 1/freq
-  wide, 0.55 the one before and drifting at its own speed, divided by its
-  frequency so that ∇⊥ψ, not ψ, is the octave's size. forcesB's curl on the
-  old plate is ∇⊥ of this; the thin gap's is the closed dish's (above).
+  The stirring stick's wake stream function ψ at a point p of the plate, in its
+  cells (S.l across; PLAN 38u-4, replacing the simplex curl noise). A circular
+  rod moves along a smooth closed rosette inside r < 0.27 of the dish; o = 0 is
+  the rod's regularized Hele-Shaw / 2D potential dipole, and o = 1..3 (up to
+  Turbulence Detail) are the alternating Kármán vortex-pair eddies shed in its
+  trailing wake at successively finer core radii. On the old plate forcesB lays
+  ∇⊥ψ directly; on the thin gap stirSource / hsLiftRelax / stirFlow close Φ = 0
+  on the circular wall (the Milne-Thomson circle-theorem image of the stick in
+  a closed dish, PLAN 18a-25).
 */
 export const STIR_PSI = /* wgsl */ `
+fn stirStickAt(tau: f32) -> vec4f {
+  let a1 = 0.16 * tau + 0.4;
+  let a2 = 0.26 * tau + 1.7;
+  let px = 0.23 * cos(a1) + 0.13 * cos(a2);
+  let py = 0.23 * sin(a1) - 0.13 * sin(a2);
+  let vx = -0.0368 * sin(a1) - 0.0338 * sin(a2);
+  let vy = 0.0368 * cos(a1) - 0.0338 * cos(a2);
+  let sp = max(1e-5, sqrt(vx * vx + vy * vy));
+  return vec4f(px, py, vx / sp, vy / sp);
+}
 fn stirPsi(p: vec2f) -> f32 {
+  let u = p / S.l - vec2f(0.5);
   var s = 0.0;
   for (var o = 0; o < 4; o++) {
     if (o >= S.turbDetail) { break; }
-    let freq = (0.012 / (S.l / 128.0)) * f32(1 << u32(o));
-    let tOff = S.time * (0.06 + f32(o) * 0.05) + f32(o) * 37.7;
-    s += snoise(vec2f(p.x * freq, p.y * freq + tOff)) * (pow(0.55, f32(o)) / freq);
+    let fo = f32(o);
+    let st = stirStickAt(S.time - 6.5 * fo);
+    let t = st.zw;
+    let n = vec2f(-t.y, t.x);
+    let sign = select(-1.0, 1.0, (o & 1) == 0);
+    let side = select(0.0, sign * 0.035, o > 0);
+    let dir = select(t, normalize(-t + n * (sign * 0.35)), o > 0);
+    let a = 0.14 * pow(0.78, fo);
+    let a2 = a * a;
+    let d = u - (st.xy + n * side);
+    let cross = dir.x * d.y - dir.y * d.x;
+    s += (9.5 * pow(0.72, fo)) * (a2 * cross / (dot(d, d) + a2));
   }
-  return s;
+  return s * S.l;
 }
 `;
 
@@ -96,7 +120,7 @@ export const STIR_KERNELS: Record<string, string> = {
     ψ less the harmonic part that matches ψ at the wall. In .x; .y is 0.
     A.a = (m, 0, 0, 0).
   */
-  stirSource: `${HEAD}${NOISE_WGSL}${STIR_PSI}
+  stirSource: `${HEAD}${STIR_PSI}
 @group(0) @binding(2) var<storage, read_write> src: array<vec2f>;
 ${LIFT_GRID}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {

@@ -1011,10 +1011,10 @@ fn macroDetail(colIn: vec3f, alpha: f32, grainTex: texture_2d<f32>, fuv: vec2f, 
     let p = cuv * freq;
     let f = flow * freq;
 
-    // Cells cluster in patches, the way pouring medium breaks out unevenly.
-    // Larger, higher-contrast patches: a real pour breaks out in cell-covered
-    // areas next to smooth ones, rather than pebbling the whole frame evenly.
-    let clumping = smoothstep(0.04, 0.26, alpha) * smoothstep(0.26, 0.60, fbm3(cuv * 8.0 + U.time * 0.015));
+    // Cells cluster in patches carried with the paint's coordinates (PLAN 38u-9).
+    var ca = cuv; var cb = cuv;
+    if (textureDimensions(grainTex).x > 1u) { let g = tex2(grainTex, cuv); ca = g.rg; cb = g.ba; }
+    let clumping = smoothstep(0.04, 0.26, alpha) * smoothstep(0.26, 0.60, mix(fbm3(ca * 8.0), fbm3(cb * 8.0), U.grainMix));
     // Each generation as it resolves (see resolved): at the default Cell
     // Size the coarse cells break out from about 2.5x to 5x, the fine ones
     // from about 6x to 12x. Bigger cells show sooner, smaller ones later.
@@ -2315,18 +2315,15 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     }
   }
 
-  // ── Plate cells ───────────────────────────────────────────────
+  // ── Plate cells (carried on grain0, PLAN 38u-9) ───────────────
   if (plateOn && U.cells > 0.005 && fluid0.a > 0.03) {
     let cfreq = U.logicalGrid / 3.2;
-    // Slid in over the travel into the closeup rather than switched on with
-    // it: the flow comes on at the first notch of the zoom, and the plate's
-    // cells are as old as the plate's clock makes them.
-    let cflow = fluidFlow(vel0, fuv0) * cfreq * macroAmt;
-    let cg0 = cellField(fuv0 * cfreq, cflow, 0.0, 3.2, 0.0, 0.13, U.time);
-    let cg1 = cellField(fuv0 * cfreq, cflow, 17.0, 3.2, 0.5, 0.13, U.time);
-    let ccore = max(cg0.core, cg1.core);
-    var crim = cg1.rim;
-    if (abs(cg0.rim) > abs(cg1.rim)) { crim = cg0.rim; }
+    var ca = fuv0; var cb = fuv0;
+    if (textureDimensions(grain0).x > 1u) { let g = tex2(grain0, fuv0); ca = g.rg; cb = g.ba; }
+    let cg0 = cellField(ca * cfreq, vec2f(0.0), 0.0, 1.0, 0.5, 0.13, U.grainOn);
+    let cg1 = cellField(cb * cfreq, vec2f(0.0), 17.0, 1.0, 0.5, 0.13, U.grainOn);
+    let ccore = max(cg0.core * (1.0 - U.grainMix), cg1.core * U.grainMix);
+    let crim = mix(cg0.rim, cg1.rim, U.grainMix);
     var centreW = 1.0;
     if (U.dishSpread > 0.001) {
       let casp = U.resolution.x / U.resolution.y;
@@ -2939,8 +2936,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
   if (U.droplets > 0.001 && plateOn) {
     let keep = U.droplets * (0.18 + 0.32 * fluid0.a);
     let pxCell = U.logicalGrid * 0.55 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
-    var dropped = microDrops(outColor, fuvBase * U.logicalGrid * 0.55 + 17.0, keep, dropCam, pxCell);
-    dropped = microDrops(dropped, fuvBase * U.logicalGrid * 1.1 + 5.0, keep * 0.6, dropCam, pxCell * 2.0);
+    let dropped = microDropsFlow(outColor, grain0, fuvBase, U.logicalGrid, keep, dropCam, pxCell);
     outColor = mix(outColor, dropped, min(1.0, U.droplets * 1.5) * plateAmt);
   }
 

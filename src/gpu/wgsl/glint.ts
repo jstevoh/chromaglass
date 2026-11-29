@@ -10,7 +10,8 @@
  *
  *   STEP   one thread a speck: carried by the gap's Poiseuille flow at its
  *          own depth, turned through its Jeffery orbit by the shear across
- *          the gap, settled by Stokes, reborn when its life is up.
+ *          the gap, settled by Stokes, and lifted off the floor glass when
+ *          local wall shear exceeds its viscous Shields threshold (PLAN 38u-9).
  *   SPLAT  one instance a speck, additive into a half-float picture of the
  *          specks' light: a disc of the aperture's shape at the defocus the
  *          speck's depth gives, and three thin quads for the six diffraction
@@ -34,8 +35,8 @@ import { FINISH_WGSL } from './plate';
 import { LIGHT_WGSL } from './plateLight';
 import { SOFTBOX_GAIN, SOFTBOX_HALF, SOFTBOX_TILT } from './closeupDepth';
 import {
-  FLAKE_ASPECT, FLAKE_CRINKLE, FLAKE_DENSITY_EXCESS, FLAKE_RADIUS, FLAKE_REFLECT, GAP_METRES, IRIS_BLADES, IRIS_TURN,
-  N_WATER, PLATE_METRES, SENSOR_METRES, SIDE_LAMP_RADIUS, SIDE_SCATTER, SPECK_LIFE, SPIKE_FLOOR,
+  FLAKE_ASPECT, FLAKE_CRINKLE, FLAKE_DENSITY_EXCESS, FLAKE_RADIUS, FLAKE_REFLECT, FLAKE_SHIELDS, GAP_METRES, IRIS_BLADES, IRIS_TURN,
+  N_WATER, PLATE_METRES, SENSOR_METRES, SIDE_LAMP_RADIUS, SIDE_SCATTER, SPIKE_FLOOR,
   SPIKE_MAX_PX, SPIKE_SHARE, WALL_FRESNEL, WALL_SPREAD, WATER_VISCOSITY, WAVELENGTH, WIDE_OPEN,
 } from '../../lib/glint';
 
@@ -77,16 +78,14 @@ fn settle(a: f32, r: f32) -> f32 {
   return (2.0 / 9.0) * ${f(FLAKE_DENSITY_EXCESS * 1000 * 9.81)} * aEq * aEq / ${f(WATER_VISCOSITY)} / ${f(GAP_METRES)};
 }
 
-fn born(i: u32, gen: f32, first: bool) -> Speck {
+fn born(i: u32, gen: f32) -> Speck {
   let k = i * 9781u + u32(gen) * 6271u + u32(S.seed);
   var s: Speck;
   let lnA = mix(log(${f(FLAKE_RADIUS[0])}), log(${f(FLAKE_RADIUS[1])}), rnd(k + 5u));
-  let life = mix(${f(SPECK_LIFE[0])}, ${f(SPECK_LIFE[1])}, rnd(k + 9u));
   s.a = vec4f(mix(0.01, 0.99, rnd(k + 1u)), mix(0.01, 0.99, rnd(k + 2u)), mix(0.03, 0.97, rnd(k + 3u)), rnd(k + 4u) * 2.0 * PI);
   // The orbit's lean off the shear plane: Jeffery's orbit constant, spread (a stand-in, PLAN 47e-2).
   s.b = vec4f(exp(lnA), mix(${f(FLAKE_ASPECT[0])}, ${f(FLAKE_ASPECT[1])}, rnd(k + 6u)), (rnd(k + 7u) - 0.5) * 1.2, rnd(k + 8u) * 2.0 * PI);
-  // The plate starts full: the first generation is met part way through its life, so nothing fades in at the opening.
-  s.c = vec4f(select(0.0, rnd(k + 10u) * life, first), life, gen + 1.0, 1.0);
+  s.c = vec4f(0.0, 0.0, gen + 1.0, 1.0);
   return s;
 }
 
@@ -95,7 +94,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
   if (f32(i) >= S.count) { return; }
   var s = specks[i];
-  if (s.c.w < 0.5) { specks[i] = born(i, s.c.z, s.c.z < 0.5); return; }
+  if (s.c.w < 0.5) { specks[i] = born(i, s.c.z); return; }
 
   let z = s.a.z;
   let floorZ = 0.02;
@@ -114,12 +113,21 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     if (s.a.w > 2.0 * PI) { s.a.w -= 2.0 * PI; }
     if (s.a.w < 0.0) { s.a.w += 2.0 * PI; }
     if (length(v1) > 1e-4) { s.b.w = atan2(v1.y, v1.x); }
-    // Settling, and landing: on the floor glass it lies flat and stays (held by the glass).
+    // Settling, and landing: on the floor glass it lies flat until local shear lifts it again.
     s.a.z = z - settle(s.b.x, r) * S.dt;
     if (s.a.z <= floorZ) { s.a.z = floorZ; s.a.w = 0.0; }
+  } else if (S.dt > 0.0 && S.disp > 0.0) {
+    // Viscous Shields resuspension on the floor glass (lib/glint floorLiftRate): lifted in place, never teleported.
+    let v0 = textureSampleLevel(vel, samp, s.a.xy, 0.0).xy;
+    let uBar = length(v0) * S.disp * ${f(PLATE_METRES)} / max(S.dt, 1e-4);
+    let tauW = ${f(WATER_VISCOSITY * 6 / GAP_METRES)} * uBar;
+    let tauCrit = ${f(FLAKE_SHIELDS * FLAKE_DENSITY_EXCESS * 1000 * 9.81 * 2)} * s.b.x * s.b.y;
+    if (tauW > tauCrit) {
+      let lift = ((tauW - tauCrit) / tauCrit) * settle(s.b.x, s.b.y);
+      s.a.z = min(0.5, floorZ + lift * S.dt);
+      if (length(v0) > 1e-4) { s.b.w = atan2(v0.y, v0.x); }
+    }
   }
-  s.c.x = s.c.x + S.dt;
-  if (s.c.x >= s.c.y) { s = born(i, s.c.z, false); }
   specks[i] = s;
 }`;
 
@@ -259,10 +267,8 @@ fn shapeArea(blades: f32) -> f32 {
   // (Named at the sample, not through tex2: the layout reads a vertex stage's sampled textures from the call.)
   let under = toLinear(textureSampleLevel(scene, samp, uv, 0.0).rgb);
   let filt = pow(dyeFilter(under, textureSampleLevel(aux, samp, uv, 0.0).z), vec3f(2.4 * (1.0 - s.a.z)));
-  // Fading in at birth and out at the end of its life, so a rebirth is not a pop.
-  let fade = smoothstep(0.0, 1.5, s.c.x) * smoothstep(0.0, 1.5, s.c.y - s.c.x);
   let aPx = s.b.x * pxPerM;
-  let area = PI * aPx * aPx * cos(tilt) * fade;
+  let area = PI * aPx * aPx * cos(tilt);
   let energy = light * filt * area;
   let shadow = area;
   let peak = max(energy.r, max(energy.g, energy.b));
