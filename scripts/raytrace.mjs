@@ -93,7 +93,9 @@ const lampBelow = (r, x = 0) => [x, 0, -0.1, 0, 0, 0, 1, 0, 1, 1, 1, r];
 // 2. still water over the lamp
 const through = B.nm.map((nm) => {
   const nw = nOf(O.CAUCHY_WATER, nm), ng = nOf(O.CAUCHY_GLASS, nm);
-  return (1 - O.fresnel(1, 1, nw)) * (1 - O.fresnel(1, nw, ng)) * (1 - O.fresnel(1, ng, 1));
+  const floor = (1 - O.fresnel(1, nw, ng)) * (1 - O.fresnel(1, ng, 1));
+  // and what the floor sends back up, the surface sends down again (a fiftieth of it), and so on: a geometric sum
+  return (1 - O.fresnel(1, 1, nw)) * floor / (1 - (1 - floor) * O.fresnel(1, nw, 1));
 });
 const flatWant = O.bandsToRgb(B, through);
 const meanOf = (im, x0, x1, y0, y1) => { const s = [0, 0, 0]; let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { for (let c = 0; c < 3; c++) s[c] += im.px[(y * im.w + x) * 4 + c]; n++; } return s.map((v) => v / n); };
@@ -121,39 +123,52 @@ function landing(b, nm) {
 }
 const coreAt = (nm) => { let lo = 0, hi = R * 0.74; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2, x = landing(m, nm); if (x !== null && Math.abs(x) < LAMP_R) lo = m; else hi = m; } return lo; };
 {
-  const fov = 0.004, eyeZ = 1;
-  const im = picture('bubble', { ...base, layers: [{ flat: DEPTH, above: 0, below: 1 }], spheres: [[0, 0, CZ, R, 100, 100, 1.33, 0]], lights: [lampBelow(LAMP_R)], eye: [0, 0, eyeZ], target: [0, 0, 0], fovY: fov }, { frames: 96 });
-  // a pixel's distance from the axis, in metres at the bubble (the camera is a metre up and the view four milliradians: its rays are parallel to one part in 500)
-  const mPerPx = 2 * Math.tan(fov / 2) * (eyeZ - CZ) / im.h, bins = 400, sum = Array.from({ length: bins }, () => [0, 0, 0, 0]);
-  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
-    const r = Math.hypot(x + 0.5 - im.w / 2, y + 0.5 - im.h / 2) * mPerPx, k = Math.floor(r / (1.5 * R) * bins);
-    if (k < bins) { for (let c = 0; c < 3; c++) sum[k][c] += im.px[(y * im.w + x) * 4 + c]; sum[k][3]++; }
-  }
-  const prof = (c) => sum.map((s) => (s[3] ? s[c] / s[3] : 0));
-  const half = (c, want) => { const p = prof(c), top = (p[2] + p[3] + p[4]) / 3; for (let k = 5; k < bins; k++) if (p[k] < top / 2) { const f = (p[k - 1] - top / 2) / Math.max(1e-9, p[k - 1] - p[k]); return (k - 0.5 + f) * 1.5 * R / bins; } return NaN; };
+  const eyeZ = 1, wide = 0.004, close = 2 * Math.atan(0.25 * R / (eyeZ - CZ));
+  const sceneAt = (fovY) => ({ ...base, layers: [{ flat: DEPTH, above: 0, below: 1 }], spheres: [[0, 0, CZ, R, 100, 100, 1.33, 0]], lights: [lampBelow(LAMP_R)], eye: [0, 0, eyeZ], target: [0, 0, 0], fovY });
+  // Brightness against distance from the bubble's axis, in units of R (the camera is a metre up and its view
+  // milliradians wide, so its rays are parallel to one part in 500). Rings with no pixel centre in them are left out.
+  const profile = (im, fovY, maxR, bins) => {
+    const mPerPx = 2 * Math.tan(fovY / 2) * (eyeZ - CZ) / im.h, sum = Array.from({ length: bins }, () => [0, 0, 0, 0]);
+    for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+      const k = Math.floor(Math.hypot(x + 0.5 - im.w / 2, y + 0.5 - im.h / 2) * mPerPx / R / maxR * bins);
+      if (k < bins) { for (let c = 0; c < 3; c++) sum[k][c] += im.px[(y * im.w + x) * 4 + c]; sum[k][3]++; }
+    }
+    return sum.map((s, k) => ({ r: (k + 0.5) * maxR / bins, v: s.slice(0, 3).map((x) => x / Math.max(1, s[3])), n: s[3] })).filter((b) => b.n > 0);
+  };
   // The picture's channel is a sum over bands; its half-height is where the bands that still pass carry half the channel's weight.
-  const wantHalf = (c) => { const cores = B.nm.map(coreAt), total = B.rgb.reduce((a, w) => a + w[c], 0); let lo = 0, hi = R; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2, pass = B.rgb.reduce((a, w, j) => a + (cores[j] > m ? w[c] : 0), 0); if (pass > total / 2) lo = m; else hi = m; } return lo; };
-  const got = [0, 1, 2].map((c) => half(c)), want = [0, 1, 2].map(wantHalf);
-  const off = Math.abs(got[1] - want[1]) / R;
-  check("3. a bubble's bright core ends where Snell says the bend leaves the lamp", off < 0.015, `green core ${p3(got[1] / R)} R in the picture, ${p3(want[1] / R)} R by one ray on the CPU (apart ${p3(off)} R, bar 0.015)`);
-  const g = prof(1), ring = (a, b) => { let s = 0, n = 0; for (let k = Math.floor(a / 1.5 * bins); k < b / 1.5 * bins; k++) { s += g[k]; n++; } return s / n; };
-  const wall = ring(want[1] / R + 0.08, 0.92), beside = ring(1.15, 1.45);
-  check("3. the bubble's wall is dark and the water beside it is line 2's", wall < 0.03 && Math.abs(beside - flatWant[1]) < 0.01, `wall ${p3(wall)} (bar 0.03), beside ${p3(beside)} against ${p3(flatWant[1])}`);
-  const split = (got[0] - got[2]) / R, wantSplit = (want[0] - want[2]) / R;
+  const cores = B.nm.map(coreAt);
+  const wantHalf = (c) => { const total = B.rgb.reduce((a, w) => a + w[c], 0); let lo = 0, hi = R; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2, pass = B.rgb.reduce((a, w, j) => a + (cores[j] > m ? w[c] : 0), 0); if (pass > total / 2) lo = m; else hi = m; } return lo / R; };
+  const want = [0, 1, 2].map(wantHalf);
+  const near = profile(picture('bubble-core', sceneAt(close), { frames: 96 }), close, 0.25, 160);
+  const half = (c) => {
+    const inner = near.filter((b) => b.r < want[c] * 0.4), top = inner.reduce((a, b) => a + b.v[c] * b.n, 0) / inner.reduce((a, b) => a + b.n, 0);
+    for (let k = 1; k < near.length; k++) if (near[k].r > want[c] * 0.4 && near[k].v[c] < top / 2) { const a = near[k - 1], b = near[k]; return a.r + (b.r - a.r) * (a.v[c] - top / 2) / Math.max(1e-9, a.v[c] - b.v[c]); }
+    return NaN;
+  };
+  const got = [0, 1, 2].map(half);
+  const off = Math.abs(got[1] - want[1]);
+  check("3. a bubble's bright core ends where Snell says the bend leaves the lamp", off < 0.015, `green core ${p3(got[1])} R in the picture, ${p3(want[1])} R by one ray on the CPU (apart ${p3(off)} R, bar 0.015)`);
+  const far = profile(picture('bubble', sceneAt(wide), { frames: 48 }), wide, 1.5, 150);
+  const ring = (a, b) => { const in_ = far.filter((x) => x.r >= a && x.r < b); return in_.reduce((s, x) => s + x.v[1] * x.n, 0) / in_.reduce((s, x) => s + x.n, 0); };
+  const wall = ring(want[1] + 0.08, 0.92), beside = ring(1.15, 1.45);
+  check("3. the bubble's wall is dark and the water beside it is line 2's", wall < 0.03 && Math.abs(beside - flatWant[1]) < 0.004, `wall ${p3(wall)} (bar 0.03), beside ${p3(beside)} against ${p3(flatWant[1])} (bar 4e-3)`);
+  const split = got[0] - got[2], wantSplit = want[0] - want[2];
   check('4. blue bends more: the core is smaller in blue than in red, by Cauchy', wantSplit > 0.002 && split > wantSplit * 0.5 && split < wantSplit * 1.5, `red less blue ${p3(split)} R in the picture, ${p3(wantSplit)} R on the CPU (bar: within half of it)`);
 }
 
 // 5. the dome's mirror image of a lamp, in its film's colour
 for (const nm of [150, 320]) {
   const tilt = 20 * Math.PI / 180, DOME = 0.005, H = 0.2;
-  const im = picture(`film${nm}`, { ...base, layers: [], spheres: [[0, 0, 0, DOME, nm, nm, 1.33, 0]], lights: [[H * Math.tan(2 * tilt), 0, H, 0, 0, 0, 1, 0, 1, 1, 1, 0.02]], eye: [0, 0, 1], target: [0, 0, 0], fovY: 0.012 }, { frames: 32 });
-  let best = 0; const lum = (i) => im.px[i * 4] + im.px[i * 4 + 1] + im.px[i * 4 + 2];
-  for (let i = 0; i < im.w * im.h; i++) best = Math.max(best, lum(i));
+  const im = picture(`film${nm}`, { ...base, layers: [], spheres: [[0, 0, 0, DOME, nm, nm, 1.33, 0]], lights: [[H * Math.tan(2 * tilt), 0, H, 0, 0, 0, 1, 0, 1, 1, 1, 0.02]], eye: [0, 0, 0.3], target: [0, 0, 0], fovY: 0.04 }, { frames: 32 });
+  // The lamp's image in the dome is a patch of one brightness (the film is one thickness and the angle
+  // hardly turns across it), so the patch is every pixel over half the brightest and its colour their mean.
+  const lum = (i) => im.px[i * 4] + im.px[i * 4 + 1] + im.px[i * 4 + 2], all = Array.from({ length: im.w * im.h }, (_, i) => lum(i)).sort((a, b) => b - a);
+  const best = all[20];   // the twentieth brightest: one stray pixel is not the patch
   const s = [0, 0, 0]; let n = 0;
-  for (let i = 0; i < im.w * im.h; i++) if (lum(i) > best * 0.97) { for (let c = 0; c < 3; c++) s[c] += im.px[i * 4 + c]; n++; }
+  for (let i = 0; i < im.w * im.h; i++) if (lum(i) > best * 0.5) { for (let c = 0; c < 3; c++) s[c] += im.px[i * 4 + c]; n++; }
   const got = s.map((v) => v / n), want = O.filmRgb(nm, Math.cos(tilt), 1, 1.33, 1);
   const err = Math.max(...got.map((v, c) => Math.abs(v - want[c]))) / Math.max(...want);
-  check(`5. a ${nm} nm dome mirrors the lamp in Airy's colour`, n > 20 && err < 0.05, `picture ${got.map(p3)} against ${want.map(p3)} over ${n} pixels (apart ${p3(err)} of the brightest, bar 0.05)`);
+  check(`5. a ${nm} nm dome mirrors the lamp in Airy's colour`, n > 200 && err < 0.05, `picture ${got.map(p3)} against ${want.map(p3)} over ${n} pixels (apart ${p3(err)} of the brightest, bar 0.05)`);
 }
 
 // 6. the denoiser against one path a pixel alone

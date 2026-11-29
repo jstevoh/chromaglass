@@ -26,12 +26,15 @@ struct BoxHit { bool accept [[accept_intersection]]; float distance [[distance]]
 [[intersection(bounding_box, triangle_data, instancing)]]
 BoxHit raySphereHit(float3 o [[origin]], float3 d [[direction]], float tmin [[min_distance]], float tmax [[max_distance]],
                     uint pid [[primitive_id]], device const RaySphere* sph [[buffer(0)]]) {
+  // The quadratic as b² − c loses the sphere when the ray starts far off: from a camera a quarter metre
+  // above a millimetre bubble the two terms agree to five figures and a float keeps seven. So the miss
+  // distance is taken from the point of closest approach, where the numbers are the sphere's own size.
   float4 s = sph[pid].cr; float3 oc = o - s.xyz;
-  float b = dot(oc, d), c = dot(oc, oc) - s.w * s.w, disc = b * b - c;
+  float tc = -dot(oc, d); float3 l = oc + tc * d; float disc = s.w * s.w - dot(l, l);
   BoxHit r; r.accept = false; r.distance = 0;
   if (disc < 0 || s.w <= 0) return r;
-  float q = sqrt(disc), t = -b - q;
-  if (t <= tmin) t = -b + q;
+  float q = sqrt(disc), t = tc - q;
+  if (t <= tmin) t = tc + q;
   r.accept = t > tmin && t < tmax; r.distance = t;
   return r;
 }
@@ -119,7 +122,7 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
           next = dot(n, d) < 0 ? below : above;
         } else {
           RaySphere b = sph[hit.primitive_id];
-          n = (p - b.cr.xyz) / b.cr.w;
+          n = normalize(p - b.cr.xyz); p = b.cr.xyz + b.cr.w * n;   // the hit put back on the sphere: what is left of the ray's rounding would else leave it a hair inside or out
           bool entering = dot(n, d) < 0;
           float2 uv = p.xy / plate + 0.5;
           float z0 = layers > 0 ? h0.sample(lin, uv, level(0)).r : 0.0, z1 = layers > 1 ? h1.sample(lin, uv, level(0)).r : -1.0;
@@ -148,7 +151,7 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
           // The first surface the camera sees is split, not gambled on: its mirror image of a
           // lamp is a small bright thing a one-in-fifty coin would draw as sparks.
           float3 m = reflect(d, n);
-          ray back(p, m, 2e-7, 1e3);
+          ray back(p + 1e-6 * n, m, 2e-7, 1e3);
           if (F < 1.0 && isect.intersect(back, as, 0xFFu, ift).type == intersection_type::none && m.z > 0) L += T * F * rayLights(S, p, m, false);
           if (F < 1.0) { T *= 1.0 - F; u = 2.0; }
         }

@@ -210,7 +210,6 @@ public final class RayRenderer {
         let (tw, th) = (tracedWidth, tracedHeight)
         color = tex(.rgba16Float, tw, th); depth = tex(.r32Float, tw, th); normal = tex(.rgba16Float, tw, th); albedo = tex(.rgba16Float, tw, th)
         motion = tex(.rg16Float, tw, th); rough = tex(.r16Float, tw, th); spec = tex(.rgba16Float, tw, th)
-        out = [tex(.rgba16Float, width, height), tex(.rgba16Float, width, height)]
         dye = tex(.rgba16Float, 1, 1)
         if tier.denoise, #available(macOS 26.0, *), MTLFXTemporalDenoisedScalerDescriptor.supportsDevice(device) {
             let d = MTLFXTemporalDenoisedScalerDescriptor()
@@ -220,6 +219,11 @@ public final class RayRenderer {
             d.inputWidth = tw; d.inputHeight = th; d.outputWidth = width; d.outputHeight = height
             denoiser = d.makeTemporalDenoisedScaler(device: device)
         }
+        // The denoiser writes half floats. The average is kept in whole floats: a running mean in half floats
+        // sticks (after a hundred frames a small step up rounds to nothing and a big step down does not), and
+        // the reference read 0.923 where 0.934 was right until this was found.
+        let fmt: MTLPixelFormat = denoiser != nil ? .rgba16Float : .rgba32Float
+        out = [tex(fmt, width, height), tex(fmt, width, height)]
         // The guides the denoiser asks for that this scene has one answer to: nothing here is rough, and
         // every surface is a mirror or a window, so its specular share is all of it. Motion is zero until
         // the live step hands the solver's velocity in (PLAN 52-13d).
@@ -257,8 +261,9 @@ public final class RayRenderer {
                 sp[i * 8 + 4] = b.filmTop; sp[i * 8 + 5] = b.filmWaterline; sp[i * 8 + 6] = b.filmIor; sp[i * 8 + 7] = Float(b.inside)
                 for a in 0..<3 { bx[i * 6 + a] = b.center[a] - b.radius; bx[i * 6 + 3 + a] = b.center[a] + b.radius }
             } else {
-                // A box with no inside is a primitive the accelerator skips, so the count can stay fixed and the structure be refitted.
-                sp[i * 8 + 3] = 0; for a in 0..<3 { bx[i * 6 + a] = .nan; bx[i * 6 + 3 + a] = .nan }
+                // An unused sphere is a point ten metres under the dish with no radius, which no ray reaches and the
+                // intersection function refuses, so the count can stay fixed and the structure be refitted.
+                sp[i * 8 + 3] = 0; for a in 0..<3 { bx[i * 6 + a] = a == 2 ? -10 : 0; bx[i * 6 + 3 + a] = a == 2 ? -10 : 0 }
             }
         }
         let f = simd_normalize(s.target - s.eye), r = simd_normalize(simd_cross(f, s.up)), u = simd_cross(r, f)

@@ -101,7 +101,9 @@ export async function cases() {
   for (let i = 0; i < BANDS; i++) { add('bandRgb', [i], b.rgb[i]); add('bandNm', [i], b.nm[i]); }
   const disc = { pos: [0, 0, -0.1], kind: 0, axis: [0, 0, 1], rIn: 0, radiance: [3, 2, 1], rOut: 0.02 };
   const ring = { ...disc, kind: 1, rIn: 0.01 };
-  for (const L of [disc, ring]) for (const x of [0, 0.005, 0.015, 0.02, 0.03]) for (const blur of [0, 0.02]) {
+  // A sharp light is asked only well clear of its edges: at an edge with no blur the answer is a step, and which
+  // side of a step a 32-bit radius falls is rounding, not a law. The edges are asked with blur, where the answer is the half.
+  for (const L of [disc, ring]) for (const [x, blur] of [[0, 0], [0.005, 0], [0.015, 0], [0.03, 0], [0, 0.02], [0.01, 0.02], [0.015, 0.02], [0.02, 0.02], [0.03, 0.02]]) {
     const d = n([x, 0, -0.1]);
     add('lightAlong', [...L.pos, L.kind, ...L.axis, L.rIn, ...L.radiance, L.rOut, 0, 0, 0, ...d, blur], O.lightAlong(L, [0, 0, 0], d, blur));
   }
