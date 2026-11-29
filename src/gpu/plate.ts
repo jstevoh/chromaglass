@@ -108,9 +108,26 @@ function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false):
   return `display ${format}${toTexture ? ' flipped' : ''}${aux ? ' aux' : ''}`;
 }
 
+let cachedDisplayCode: string | null = null;
+function displayCode(): string {
+  if (!cachedDisplayCode) {
+    // One-target draws (camera off) take `fsColor` so their pipeline has no
+    // unbound @location(1) output in SwiftShader/Dawn (H2c-6); keeping `wgsl/plate.ts`
+    // unchanged preserves its file-size ceiling.
+    const head = '@fragment fn fs(in: VsOut) -> FsOut {';
+    if (!DISPLAY_MAIN.includes(head)) throw new Error('plate: DISPLAY_MAIN entry point missing');
+    const main = DISPLAY_MAIN.replace(
+      head,
+      `${head} return fsDraw(in); }\n@fragment fn fsColor(in: VsOut) -> @location(0) vec4f { return fsDraw(in).color; }\nfn fsDraw(in: VsOut) -> FsOut {`,
+    );
+    cachedDisplayCode = plateWgsl(main);
+  }
+  return cachedDisplayCode;
+}
+
 function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: boolean, aux = false): RenderRecipe {
   return (module) => {
-    const code = plateWgsl(DISPLAY_MAIN);
+    const code = displayCode();
     return {
       layout: device.createPipelineLayout({
         bindGroupLayouts: [layoutFromWgsl(device, code, 'display', GPUShaderStage.FRAGMENT)],
@@ -119,7 +136,7 @@ function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: b
       fragment: {
         // The fragment stage needs to know too: an override is set per stage,
         // and without it the fragment read FLIP_Y as 1 on both paths.
-        module: module(code), entryPoint: 'fs', constants: toTexture ? { FLIP_Y: -1 } : undefined,
+        module: module(code), entryPoint: aux ? 'fs' : 'fsColor', constants: toTexture ? { FLIP_Y: -1 } : undefined,
         targets: aux ? [{ format }, { format: 'rgba8unorm' as GPUTextureFormat }] : [{ format }],
       },
       primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },

@@ -1,0 +1,742 @@
+[
+ {
+  "id": "classic",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.691,
+  "lockX": 3.7,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "comet",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.489,
+  "lockX": 1.9,
+  "lockY": 2.9,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "galaxy",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.414,
+  "lockX": 0.1,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "cyberpunk",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.44,
+  "lockX": 1.2,
+  "lockY": 3.4,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "acid-trip",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.333,
+  "lockX": 0.5,
+  "lockY": 1.1,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "bass-drop",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.54,
+  "lockX": 1.6,
+  "lockY": 0.1,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "microscopic-chaos",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 1,
+  "lockX": 2.3,
+  "lockY": 0.4,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "aurora-borealis",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.585,
+  "lockX": 3.9,
+  "lockY": 1.6,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "solar-flare",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.997,
+  "lockX": 0.8,
+  "lockY": 0.1,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "jellyfish-bloom",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.997,
+  "lockX": 2.8,
+  "lockY": 0.3,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "fractal-dream",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.093,
+  "lockX": 2.3,
+  "lockY": 0.7,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "velvet-underground",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.987,
+  "lockX": 1,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "neon-coral-reef",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.993,
+  "lockX": 2,
+  "lockY": 0,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "stardust-collapse",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.411,
+  "lockX": 1.6,
+  "lockY": 0.9,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "turing-print",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.449,
+  "lockX": 6.4,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "poster-1969",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.969,
+  "lockX": 2.4,
+  "lockY": 2,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "macro-bead",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.999,
+  "lockX": 0.2,
+  "lockY": 1.3,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "cell-bloom",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.965,
+  "lockX": 1.2,
+  "lockY": 1.6,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "lace-run",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.999,
+  "lockX": 0.6,
+  "lockY": 1.9,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "crowd-plate",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.852,
+  "lockX": 2.1,
+  "lockY": 0.3,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "milk-marble",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.9,
+  "lockX": 2.4,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "soap-film",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.999,
+  "lockX": 2.6,
+  "lockY": 0.6,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "oil-and-water",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 1,
+  "lockX": 3.1,
+  "lockY": 0.7,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "red-cabbage",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.917,
+  "lockX": 2.1,
+  "lockY": 1.6,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "chemical-clock",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.909,
+  "lockX": 1.3,
+  "lockY": 0.3,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "magnet-garden",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.687,
+  "lockX": 0.5,
+  "lockY": 1.8,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "home-movie",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.927,
+  "lockX": 0.1,
+  "lockY": 10.7,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "clock-glass",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.884,
+  "lockX": 0.4,
+  "lockY": 1.2,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "splodascope",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.945,
+  "lockX": 0.1,
+  "lockY": 0.4,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "foam-cells",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.944,
+  "lockX": 1.2,
+  "lockY": 0.6,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "ferro-paint",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.637,
+  "lockX": 0.3,
+  "lockY": 0.5,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "roy",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.911,
+  "lockX": 0.8,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "lava-lamp",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 1,
+  "lockX": 1.1,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "saffron-lace",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.98,
+  "lockX": 1.8,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "moire-star",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.356,
+  "lockX": 0.8,
+  "lockY": 1.1,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "moire-waves",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x"
+  ],
+  "label": "WebGPU · 384² · 1.0x",
+  "N": 384,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.339,
+  "lockX": 0.9,
+  "lockY": 1.5,
+  "pitch": [
+   3.75,
+   2.34
+  ]
+ },
+ {
+  "id": "moire-ripple",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.281,
+  "lockX": 1.6,
+  "lockY": 1.6,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "moire-garden",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.835,
+  "lockX": 0.6,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "moire-press",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.64,
+  "lockX": 1.1,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ },
+ {
+  "id": "moire-groove",
+  "labels": [
+   "WebGPU · 512² · 1.0x",
+   "WebGPU · 384² · 1.0x",
+   "WebGPU · 256² · 1.0x"
+  ],
+  "label": "WebGPU · 256² · 1.0x",
+  "N": 256,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.236,
+  "lockX": 3.5,
+  "lockY": 2.2,
+  "pitch": [
+   5.63,
+   3.52
+  ]
+ },
+ {
+  "id": "moire-tunnel",
+  "labels": [
+   "WebGPU · 512² · 1.0x"
+  ],
+  "label": "WebGPU · 512² · 1.0x",
+  "N": 512,
+  "W": 1440,
+  "H": 900,
+  "lit": 0.972,
+  "lockX": 1.8,
+  "lockY": null,
+  "pitch": [
+   2.81,
+   1.76
+  ]
+ }
+]
