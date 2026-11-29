@@ -256,3 +256,7 @@ written first. Line numbers are as read on main at d07ac31.
 - **38k-7. The plate on the real onset (shipped, #662, with 9t-2).** `SPIKE_ONSET`
   is the liquid's 4.0 mT; the owner's films of Magnet Garden, Ferro Paint and a dragged
   Magnet are `docs/judging.md` §154. Story in `docs/plan-shipped.md` §9t-2 + 38k-7.
+- ~~**38r-14. `encode`'s H2c-1 "still main's" test is the whole step's dispatch count**~~ Moot 2026-11-29: H2c-1 shipped and its line is no longer owed, so it has no "still main's" test (main had drifted to 329 against the base's 334 and the owed line read red). (S; check
+  change, for the check's author). At 2 mm the slump runs 1 substep, not 4, and the warm start's
+  fit adds 3, so the total matches main's 365 by chance; any physics that moves an adaptive
+  substep count reads as "H2c-1 built and misses". Count the multigrid's own kernels instead.

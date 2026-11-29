@@ -292,8 +292,11 @@ The owner's hunt (2026-11-09) takes this wave's written items to Antigravity und
   Shipped with 14aa (`npm run encode`, 512², thin gap: 506 KB allocated a step → 31 KB,
   249 writes for 267 dispatches → 2, the main thread in `step()` 3.4 ms → 0.4). Story in
   `docs/plan-shipped.md` §14aa.
-- **4.2** **H2c-1, H2c-3, then H2c-2** (M, S, S): the coarse multigrid levels in one workgroup,
-  `mgZero` folded in, then a warm start and one V-cycle: about 250 dispatches a step.
+- **4.2** ~~**H2c-1**~~, **H2c-3, then H2c-2** (M, S, S): the coarse multigrid levels in one workgroup,
+  `mgZero` folded in, then a warm start and one V-cycle: about 250 dispatches a step. H2c-1
+  **shipped** 2026-11-29 (the thin solve's and the levelling's levels of 48² or less one dispatch
+  a V-cycle, `npm run onepass` bit for bit, `encode` 265 → 133 a thin step at 512²); H2c-1b (the
+  open plate's) open.
 - **4.3** **14j with H2c-9** and ~~**14b-120**~~ (M): a draw cap, readbacks only after a step, pack only
   after a step, a heat-aware governor. (The governor's doubling retry shipped with 14aa; **14b-120** shipped, `npm run rungs`: 60.0 to 60.0/s over ten phases; story in `docs/plan-shipped.md`.)
   H2c-9's owed line is in `npm run framereads` (2026-11-07): Antigravity-ready on its own.
