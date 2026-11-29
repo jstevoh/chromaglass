@@ -300,7 +300,12 @@ The owner's hunt (2026-11-09) takes this wave's written items to Antigravity und
   guess, `npm run foldzero` bit for bit, mgZero 36 → 0 a step, thin 133 → 127, open 495 → 465).
 - **4.3** **14j with H2c-9** and ~~**14b-120**~~ (M): a draw cap, readbacks only after a step, pack only
   after a step, a heat-aware governor. (The governor's doubling retry shipped with 14aa; **14b-120** shipped, `npm run rungs`: 60.0 to 60.0/s over ten phases; story in `docs/plan-shipped.md`.)
-  H2c-9's owed line is in `npm run framereads` (2026-11-07): Antigravity-ready on its own.
+  H2c-9 **shipped** (pack only after a write, `framereads` 30 packs in 60 frames, main 60). H2c-9b
+  **shipped** 2026-11-29 (the remainder of #985): each layer's pack is keyed on its source textures
+  and `bodies` too, so a texture handed over with no write (a print ending, a species or oil view
+  going null) repacks; `framereads` line H2c-9b 2385 → 0 pixels off a fresh plate.
+  Open: **H2c-9c** a known-answer line for the other hand-overs (velForced, species, oil, mix),
+  which `framereads` does not yet swap on their own (check-skeptic, 2026-11-29).
 - **4.3b** **14ab** (M): the rest of the per-frame CPU work found with 14aa (14ab-1, the
   video pour's pause and play every frame, shipped with 14ac; 14ab-7, -8 with #533; 14ab-3,
   -5, -9 with #549; 14ab-4 with #579; 14ab-2 with #584; 14ab-12 closed by measurement, #590;
