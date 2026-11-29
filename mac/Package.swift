@@ -46,14 +46,6 @@ let package = Package(
             resources: [.copy("Resources/bridge.js"), .copy("Resources/midi.js"), .copy("Resources/serve.mjs")]
         ),
         .executableTarget(name: "cgshell-probe", dependencies: ["ChromaGlassShellCore"]),
-<<<<<<< HEAD
-        .executableTarget(name: "ChromaGlassNative", dependencies: ["ChromaGlassShellCore"]),
-        .target(
-            name: "ChromaGlassRay",
-            resources: [.copy("Resources/optics.msl"), .copy("Resources/trace.msl")]
-        ),
-        .executableTarget(name: "cgray-probe", dependencies: ["ChromaGlassRay"]),
-=======
         .executableTarget(
             name: "ChromaGlassNative",
             dependencies: ["ChromaGlassShellCore"],
@@ -70,6 +62,10 @@ let package = Package(
                 .when(platforms: [.macOS])
             )]
         ),
->>>>>>> origin/main
+        .target(
+            name: "ChromaGlassRay",
+            resources: [.copy("Resources/optics.msl"), .copy("Resources/trace.msl")]
+        ),
+        .executableTarget(name: "cgray-probe", dependencies: ["ChromaGlassRay"]),
     ]
 )
