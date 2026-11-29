@@ -71,10 +71,24 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     itself. The component is untouched. `beadmask` and `mixer` read it through
     `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
     `draw.ts`.
-  - **50c-7b onward. `renderFrame` by stage, one a PR.** The hands' step, the sound's
-    cords, the look, the readbacks the loop folds in; 50c-2a's four fault `let`s and their
-    setters go with the stage that counts them. The step loop goes before 46e-7 (the
-    frame's per-step tool amounts).
+  - **50c-7b. The step loop (shipped).** The `for (let simStep …)` loop in `renderFrame`
+    (1,045 lines: the ink title, the room's and film's stirs, a look's handover, the tools
+    in the hand, the remote and extra hands, the music's hands, Evolve's floods, the rock
+    and cover, beads, bubbles, Keep Full, then each layer's `step`) moved verbatim, four
+    spaces left, to `src/engine/frame/step.ts` as `makeStep(refs)`, made once per effect
+    run beside the governor and called where the loop was with the frame's fifteen values
+    as arguments (no per-frame object). It wrote none of `renderFrame`'s `let`s and has no
+    jump out of it. 90 refs and helpers come in `refs`; a look's handover and the sound are
+    typed by the part used. 42 imports left the component, 303,020 -> 238,324 bytes. The
+    sixteen text checks that read the loop in the component read `frameLoopSource()` now,
+    and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
+    slice closes at ten spaces, not fourteen, the one pattern the indent changed.
+  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
+    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
+    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
+    and their setters go with the stage that counts them.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

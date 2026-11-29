@@ -291,8 +291,7 @@ export class WebGPUFluid extends FluidCover {
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
       add(`bodyAdvectPairSub:${dye}`, kernel('bodyAdvectPairSub', dye), false);
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
-      add(`bodyAdvectSplitSub:${dye}`, kernel('bodyAdvectSplitSub', dye), open.oilBodies);
-      add(`bodyAdvectSplitOnSub:${dye}`, kernel('bodyAdvectSplitOnSub', dye), open.oilBodies);
+      for (const k of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
       add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
       add(`bodyAdvectSplitOnSubAir:${dye}`, kernel('bodyAdvectSplitOnSubAir', dye), false);
       add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);

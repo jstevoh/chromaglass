@@ -32,6 +32,7 @@ import { readsAsLamp } from './lookOrLamp.mjs';
 import { PALETTE, COLOR_HARMONIES, COLOR_HARMONY_NAMES } from '../src/constants.ts';
 import { BeadField } from '../src/lib/beads.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
+import { LIGHT_LOOKS } from '../src/presetsLight.ts';
 import fs from 'node:fs';
 
 const STYLES = ['drop', 'pour', 'spray', 'splatter', 'streak'];
@@ -765,6 +766,23 @@ check('most of the app takes advantage of them', withPhysics >= PRESETS.length -
   check('the obvious clamp really is NaN-transparent',
     Number.isNaN(Math.max(0, Math.min(191, Math.round(NaN)))),
     'which is why the sampler tests Number.isFinite first');
+}
+
+/*
+  Where Light rests (PLAN 52-2a). The default is Classic so every look that
+  was not measured stays the picture it was made with; only the looks that
+  clipped in the app (presetsLight.ts, `LOOKS_AB=lightModel npm run looks`)
+  rest at 1. A renamed look would drop out of that list without a word, so
+  each name must still be a look, and must still carry its Light.
+*/
+{
+  const lit = PRESETS.filter(p => (p.settings.lightModel ?? 0) > 0).map(p => p.id);
+  const missing = LIGHT_LOOKS.filter(id => !ids.includes(id));
+  check('Light rests at Classic by default', DEFAULT_SETTINGS.lightModel === 0, `default ${DEFAULT_SETTINGS.lightModel}`);
+  check('the looks that clipped in the app rest at Light 1, and only they',
+    missing.length === 0 && LIGHT_LOOKS.every(id => findPreset(id)?.settings.lightModel === 1)
+      && lit.every(id => LIGHT_LOOKS.includes(id)),
+    missing.length ? `no look named ${missing.join(', ')}` : `at Light 1: ${lit.join(', ') || 'none'}`);
 }
 
 console.log('');

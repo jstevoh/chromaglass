@@ -173,14 +173,6 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    Ableton and written up with step 4 (34a-7e). Off hold 2026-11-01 (the owner),
    cut into four PRs, the wire between
    the halves written first so the two builders work apart:
-   - **13.7a** (the app's half, Antigravity's lane): `server/dawBridge.js` beside
-     `abletonLink.js`, on a Home or Pro licence (the owner, 2026-11-15, 23.21: the DAW
-     bridge is Home's, for the producers a $29 Home is priced for; #694 gates it on
-     `proLinks()` and takes a Home gate before it merges); `src/lib/dawBridge.ts`; slots in MIDI learn's map
-     (kind `'slot'`), the DAW as a tempo source ranked under Link, and the ear's source
-     "DAW". Done when it takes `app` out of `--owed` in `scripts/checks.json` and the
-     check is green in `browser2`. The phone rule: the bridge's state and its slot
-     bindings in the More sheet.
    - **13.7b-hostfirst** (found filming 13.7b-film, in 13.7a's server on #694): the show
      server follows the first bridge instance that says hello and ignores every other
      until that one says bye or goes quiet. A playing Live never goes quiet (hello once a
@@ -236,18 +228,48 @@ can run; the last Electron build stays for older systems. This is not step 8 abo
 renderer stays WGSL and the desks stay the web app, so nothing forks from the web and the
 phone. In this order, one PR each:
 
+- ~~**13-native-1b**~~ **shipped** (takes 13.8f): the projector drawn by Metal, as a choice
+  beside the web-view projector (View → Projector Drawn by Metal, off by default). The page
+  copies each frame it draws out of the GPU (copyTextureToBuffer into one of six pooled
+  buffers, `mapAsync`, the newest wins) and POSTs the bytes to the app's own URL scheme,
+  `cgframe://frame/projector` (`FrameDoor.swift`, routed by path so the ray tracer's
+  fields, 52-13d, take a sibling path on the same door); the app copies them into one of the
+  Metal wall's four IOSurfaces (`pushPixels:`, back in `native/metal`) and the wall presents
+  them through MetalFX on the projector screen's display link. The page draws at two thirds
+  of the projector screen, at most 1920 x 1080. The library is linked into the app from
+  `native/metal` itself, through symbolic links `npm run macshell -- --core` holds to it.
+  Measured before it was built (the Air, 2026-11-28, scratch): with the show at 60 every frame
+  arrives and the show loses none; with the show GPU-bound the read waits ~205 ms behind the
+  show's own queue and the wall gets 11 to 14 a second, which is why it is a choice and the
+  page says so when fewer than three in five frames reach it. `npm run macshell` part 3b
+  opens it from the palette and reads the frames drawn, sent, taken and presented, and the
+  wall's own picture back. Toggling the menu while a projector is up swaps it there and then
+  (13.8g, for this app).
+  Found on the way:
+  - **13-native-1c** *(M)*: the show's GPU queue when GPU-bound. At 512² on the Air (26
+    frames a second) a copy submitted after the frame's draw mapped ~205 ms later, that is,
+    the queue held five or more frames of the show's own work. That queue is the show's
+    lateness to its own controls too, not only the Metal wall's: measure it with the
+    solver-slowdown work (thread "Find why the solver step got ten times slower") and cap
+    what the show submits ahead of the GPU.
+  - **13-native-1d** *(S)*: the web-view projector's frame clock ran at 70 a second while the
+    show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
+    timer asks for frames the show has not drawn. Find whose clock that is and make it the
+    show's.
+  - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
+    `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
+    page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the
+    wall presented 389 (38.9 a second, every one through MetalFX), repeated 208 refreshes and
+    replaced 212 frames unseen, with its GPU at 1.42 ms a frame and the pool never full. So
+    frames arrive faster than the display link presents them, not too slowly: find whether
+    the link runs at the display's 60 or slower, and whether two frames landing inside one
+    refresh (the page posts as each map resolves, not on the display's clock) is the cause.
 - **13-native-2c** *(S)*: a show window minimised to the Dock stops drawing in this web
   engine whatever it is told (a page not on any screen is stopped, as in a browser);
   `npm run macshell` writes the reading beside a bare web view and judges only the
   covered case. The wall should carry on through the projector's own frames
   (LiquidVisualizer's `askFrame`); prove it with a real cast open (a receiver page on the
   projector window, the show minimised, the wall's frame count rising), not by reading.
-- **13-native-2e** *(S, with 13-native-1b)*: the Metal projector (PR #1132,
-  `MetalProjector.swift`) picks its screen itself and does not follow display changes.
-  Whichever of the two PRs merges second puts it through `Projectors.screensChanged`
-  and `Screens.placement` (another wall, parked on the show's screen, or left), with
-  `Screens.wall` choosing its screen, so a pulled cable does the same to both kinds of
-  projector.
 - **13-native-2f** *(S)*: on a panel with a notch, macOS's full screen stops below the
   camera housing (measured on the owner's Air, 2026-11-29: a 1470×923 window on a
   1470×956 panel). The show's screen filled that way (one screen, "Make it full screen")
@@ -291,6 +313,19 @@ Found on the way:
 - **13-native-speed**: the Mac's web engine against Chromium on the same looks, frame and
   step times side by side. If it is slower by more than a tenth, stage 1 stays a second
   download and 13-native-6 moves up.
+  *Measured 2026-11-29 on the Air* (main at 1bd6a0f6, the native app's `--check-eval`
+  against Playwright's Chromium 153 headed at the same 1440 x 805 points, `?debug&look=classic`,
+  the grid pinned with `sim`, warm 20 s, 60 s measured, N C N C, two rounds under maclock;
+  scratch `~/cg-scratch/native-speed/RESULTS.md`). At 256²: even everywhere, 60.0 frames a
+  second both, and the GPU's solver step (`webgpu.solver[layer]['solver step']`) 6.3 ms
+  native against 7.3 in Chromium. At 512² (GPU-bound): frames a second 49.3 against 49.1,
+  steps a second 29.6 against 29.8 and late steps even, pooled over four runs each; the one
+  gap past a tenth is the solver step, 22.5 ms native against 19.8 (1.14), in both rounds,
+  partly the Air heating (native's first run of each round matched Chromium, its second was
+  the worst of the round). CPU: the web engine's page process about 6 points above
+  Chromium's renderer, its GPU process 11 to 15 points below, about even in all. So the
+  show runs as fast in the native app by every measure the performer sees; the 512² step
+  gap is to rerun cool and on the M5 Max before it decides anything (13-native-speed-2).
 - **13-popup** *(S, a bug in the Electron app, which ships for weeks yet)*: the dialog the
   owner saw, "TypeError: Object has been destroyed at BrowserWindow.visibilityChanged".
   Electron's own handler for a window's show and hide reads a window that is already
@@ -493,25 +528,42 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   tracing buys is what a march cannot do: bubbles and drops as real geometry, several
   layers of glass, bounces off any surface. Needs the surface height and the bubbles' list
   out of the page (PLAN 52).
-- **13.8d The projector's display link as the show's clock.** (After 13.8f.) The hidden
+- **13.8d The projector's display link as the show's clock.** (After 13.8f.) Measured with
+  13-native-1b's scratch (2026-11-28): the wall's CAMetalDisplayLink hands out a drawable
+  three refreshes ahead, a fixed ~50 ms of the 73 to 87 ms from the show's draw to glass;
+  `preferredFrameLatency` and `maximumDrawableCount` changed nothing, and turning
+  `displaySyncEnabled` off halved the reported latency but not the real time on glass. Try a
+  CADisplayLink presenting at the next refresh. The hidden
   page's own timer asks the show for each frame, at the projector's rate but not on its
   vsync, so the two drift: `metalbench`'s `repeats` and `drops` are that drift, counted. If they are more
   than the browser's own window shows, let the wall's display link ask for the frame.
 - **13.8e The wall in linear half-float and P3.** The frame crosses as 8-bit sRGB. With
   PLAN 52-2's linear HDR scene the shared texture is `rgbaf16` and the layer is extended
   range, which is what an XDR screen or an HDR projector can show.
-- **13.8f The projector through Metal in the native Mac shell. Next** (the owner,
-  2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
-  screen, and `pushSurface:` takes each frame with no copy. The open question is the same
-  one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView
-  hands none over, so the road there is the plate drawn outside the page (the shell's
-  step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
-  Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
-  to judge (docs/judging.md).
 - **13.8g Change the wall while it is up.** (After 13.8f.) The tick applies when the projector next
   opens, because a window cannot change how it renders once it exists. Reopen the
   projector window from the app's side when the tick changes, with the wall held black
   for the swap.
+- ~~**13.8i The Metal wall line went red and green on GitHub's Mac.**~~ **Shipped** 2026-11-28. *(S, a check.)* Found
+  2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
+  second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
+  one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
+  show drawing in the window beside it. Taking the show away (the app on `?tvlink`, its one
+  page with no engine; `?cast` runs a plate of its own when nothing opened it) showed the
+  cause: the wall's page then painted 85 frames in three seconds and the wall presented
+  none, because the wall presents once per refresh of its screen and GitHub's Mac has no
+  screen, only a virtual display that is refreshed when something on it changes. The show
+  had been the thing that changed, two to four times a second. The bar is not lowered and
+  the library gets no fallback timer for a machine nobody projects from: the line keeps the
+  show away (on a real Mac the show's share of the GPU is what moved the number: 60 a
+  second alone, 26 to 34 beside it, bar 25) and changes a small patch of the app's window
+  every frame, counted and printed, so the virtual display refreshes as a real one does.
+  `scripts/desktop-metal.mjs` also joins the paths that start the Mac app's job on a pull
+  request, which it was missing from. *Measured* on GitHub's Mac, the line's own print:
+  before, `0 presents in 3.00 s (each stretch read: 0.0` ten times `) of 85 frames … 85
+  replaced unseen`; after, `120 presents in 3.01 s (39.9/s; each stretch read: 39.9) of 174
+  frames, 120 of them through MetalFX … 172 refreshes of its screen … its patch changing
+  58.5 times a second`, 29 of 29 lines passed.
 - **13.8i-2 A wall whose screen stops refreshing says nothing.** *(S.)* Found with 13.8i: the
   wall presents only on its display link, so on a screen that is not being refreshed (a
   virtual display with nothing moving; perhaps a display asleep, unplugged or mirrored
