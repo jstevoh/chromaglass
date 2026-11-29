@@ -286,7 +286,7 @@ its frame rate live. "Free" means no new passes or texture reads.
       (`pressKick`, lib/squish.ts) and the dish (its head) at once, so near the glass
       the liquid is pushed out twice. The one-press answer: the dish takes the gap's
       squeeze as its source and the gap's own push goes. Moves what `npm run squeeze`
-      measures, so it wants the owner's eyes on Beat Squeeze first (27f-3).
+      measures, so it wanted the owner's eyes on Beat Squeeze first (27f-3; judging skipped 2026-11-29, 54h-2).
     - **18a-13i. A look that tips its dish waits for the dish's kernels in its opening:
       shipped** (2026-10-29; found by the first deploy run on the owner's Mac, `npm run
       startup`). `gpu/opening.ts` has a `slosh` flag read by `WebGPUSlosh.prepare` and

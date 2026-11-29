@@ -172,8 +172,8 @@ story is in `docs/plan-shipped.md` under 48f. Open:
 - **48f-6. The strobe's phase** (S). *Shipped 2026-11-21 as Rock; story in `docs/plan-shipped.md` under 48f-6.*
 - **48f-7. A look that opens shaken** (S). No look sits on the shaker yet, so every look
   opens as it did; a look built for it (Shaker on, Music Shake set) would show the
-  feature without a hand on the desk. Needs the owner's judging first (docs/judging.md
-  §140).
+  feature without a hand on the desk. It needed the owner's judging first (docs/judging.md
+  §140; judging skipped 2026-11-29, 54h-2).
 - **48f-8. The mean flow, derived** (M). The waves' own mean flow (wgsl/faraday.ts,
   faradayForce) is the streaming push −Γ ∇²u ∇u, projected and held by the floor's friction,
   with Γ a scale set so a wave's push matches ω k u² at the critical ring: the shape is the

@@ -74,3 +74,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `clearCarriedArrays` (`src/sim/solverLay.ts`) unless the solver fell back to the CPU (`dropGpu`).
   Measured across `384² → 256² → 384²`: `dyeSum` `18266 → 18266` (exact), `ke` `294.10 → 293.20`
   (`maxDiv` `0.00386`), 1-cell dye thread peak `3.4947 → 2.8299`, and `npm run regrid` `7/7`.
+- ~~**9g. Domes at the lab's grid.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). On 256² a spike's pitch is ten cells and a dome is
+  four or five across, so much of each is edge and grey. The app runs 384² and up
+  where they are sharper; the Mac should judge whether 256 (the software rung and
+  some phones) needs a coarser pitch.

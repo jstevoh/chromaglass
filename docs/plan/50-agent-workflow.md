@@ -104,7 +104,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
-  plate, one look at a time.
+  plate, one look at a time (judging skipped 2026-11-29, 54h-2).
 - **50g** *A weekly tidy, one small PR* (rank 7, S, Antigravity; **shipped**, `npm run unused`).
   `scripts/unused.mjs` and `scripts/unused-fields.mjs` report files nothing imports, exports
   nobody imports (`dead` vs `internal`), and fields or React states set and never read across

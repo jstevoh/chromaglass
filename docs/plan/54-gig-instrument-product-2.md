@@ -196,9 +196,18 @@ Decided 2026-11-29 (the plan's calls at the owner's word; all reversible): Strip
   runs to §165 and 63 plan items read "not yet judged". All are taken as they shipped; a PR
   that was held for the owner's eyes merges in its own thread; and from here judging never
   holds a merge. A red check is not a judging hold: its cause is still fixed, and a change
-  to a check's bar is still the owner's own answer. Left *(S, one PR)*: mark the 63 in
+  to a check's bar is still the owner's own answer. ~~Left *(S, one PR)*: mark the 63 in
   their sections as "not judged, taken as shipped 2026-11-29" so `planarchive.mjs` can move
-  the ones that are otherwise closed.
+  the ones that are otherwise closed.~~ **Done** 2026-11-29: every open item in the live
+  sections that names a judging was read (about 140 blocks, the 53 and 54 sections left out).
+  34 whose only owed work was the owner's judging are struck and marked "not judged, taken as
+  shipped 2026-11-29 (54h-2)", and `planarchive.mjs` moved them (38 blocks with two shipped
+  parents and two QA items it found closed, 22 KB, 2177 ids before and after); two shipped
+  lines that only owed a sitting (13.4's maps, 37x-11's film) say the same where they stand,
+  as do the 20 "not yet judged" notes in PLAN.md's ledger. 29 items that still owe code
+  besides a judging keep their place with the judging marked "judging skipped 2026-11-29,
+  54h-2". The rest were left as they were: a red check, a check's bar, a choice or an account
+  step put to the owner, or work not built yet.
 - **54h-3. Stale items closed with their reasons**, in the sections they live in: Wave
   1.1's "Left: … 14o-count" (archived as parked) and 14h's song-ID timeout (Song ID is
   retired); 39b "switch Feedback on" (the live build already carries the address);
