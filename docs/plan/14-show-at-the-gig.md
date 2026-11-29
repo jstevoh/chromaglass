@@ -485,14 +485,17 @@ floor at any movement passed the three alone.
   hold the probe's half; until then it is read in review. **Shipped 2026-11-29:** `npm run gpufeat`'s "probe live" runs `measure()` through
   the ring across a 320×180 to 160×90 resize, the first reading after it the big frame's
   landed late, and every reading must be its own frame's mean (the old divide reads 2 there).
-- *14r-5. A quarter of the wall is a broadcast screen's window, not a room's.* (Open, the
-  owner's call.) WCAG 2.3.1 counts flashes over a quarter of any 10° of the visual field;
+- *14r-5. A quarter of the wall is a broadcast screen's window, not a room's.* (Parked,
+  future work. The owner chose 2026-11-29 to size the window from the room: wall width and
+  nearest viewer distance on the Wall panel and the phone, the window covering a 10° field,
+  a quarter of the wall until they are set. Not now: Flash Limit goes default off with a
+  warning at the start of shows first.) WCAG 2.3.1 counts flashes over a quarter of any 10° of the visual field;
   ITU-R BT.1702 and Ofcom write that as a quarter of the screen, which fits a TV seen from
   a sofa. A wall three metres wide seen from four metres fills about 40°, so a 10° field
   is about a quarter of the wall's width, and a flash a quarter of the guard's window
   could be over the line for someone close. The 8×8 tiles allow windows of 3×3 (14%) or
   2×2 (6%) tiles too; smaller windows are stricter and dim more shows. Which size, or one
-  set by the wall's size and the room on the Wall panel, is the owner's.
+  set by the wall's size and the room on the Wall panel: the owner chose the room.
 - *14r-6. HDR flashes above SDR white.* (Read, no check of its own.) On an HDR screen the
   guard's numbers are taken with 1 as SDR white, unclamped above it, so a flash from 0.5
   to 2 counts at its real excursion and the gain it needs is computed from it. Read as
