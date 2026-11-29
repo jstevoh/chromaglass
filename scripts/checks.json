@@ -412,6 +412,21 @@
       ]
     },
     {
+      "name": "Red lines group by fingerprint: one failure from two runs is one group, two failures two",
+      "shard": "logic",
+      "run": "npm run fingerprints -- --selftest",
+      "why": [
+        "PLAN.md 50j-2: the foreman reads a red deploy as groups, not as its",
+        "hundred lines. Fed `gh run view --log-failed` lines, the same failure from",
+        "two runs is one fingerprint and its shape is asserted word for word; one pair",
+        "of lines per normaliser (sha, number, temp path, date, checkout, macOS temp,",
+        "module URL), differing in that field alone, is one shape; two failures of one",
+        "check are two; quarantined lines are dropped, singly and by the step's summary.",
+        "Each normaliser, the quarantine filters, the exit-wrapper filter and a constant",
+        "failureShape were taken out in turn: every one turns a line red (2026-11-29)."
+      ]
+    },
+    {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
       "run": "npm run ghapi",
