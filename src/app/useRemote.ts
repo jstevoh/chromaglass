@@ -47,6 +47,7 @@ import { parseSongCaption, showSongCaption } from '../lib/songCaption';
 import { mountSongCaptionLayer } from '../components/songCaptionLayer';
 import { useLogoMelt } from './useLogoMelt';
 import { tvAtHome } from '../components/CastNetworkItems';
+import { setNdiOut } from '../lib/ndiOut';
 
 /**
  * The phone remote (`hooks/useRemoteLink.ts`, `lib/remoteProtocol.ts`): the
@@ -585,6 +586,8 @@ export function useRemote({
             case 'blackout-toggle': toggleBlackout(); break;
             case 'record-toggle': toggleRecording(); break;
             case 'live-stop':     void stopLive().catch(() => { /* the panel shows why */ }); break;
+            case 'ndi-on':        void setNdiOut(true); break;
+            case 'ndi-off':       void setNdiOut(false); break;
             case 'performance-toggle': togglePerformance(); break;
             case 'go':            goLook(); break;
             case 'back':          revertLook(); break;

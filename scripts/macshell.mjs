@@ -66,7 +66,7 @@ const isMac = process.platform === 'darwin';
 const QUERY = '?debug&look=classic';
 
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)' };
+const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)', ndi: '13.3-7 (NDI Out in the native app)' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
