@@ -42,6 +42,14 @@
  *      than the raw frame it was given. A Mac with no denoiser fails this line
  *      unless it is told so (`-- --no-denoiser`): a line that quietly does not
  *      run reads as green.
+ *   7. The app's own path draws the page's fields (PLAN 52-13d): a body of fields
+ *      written by the page's encoder (src/lib/rays.ts) is read by the app's reader
+ *      (RayFields.swift), laid out, lit, given its motion and finished to the BGRA
+ *      bytes the projector is handed (`cgray-probe live`). Every bubble written is
+ *      read back, the motion reaches the denoiser's pixels, and the lamps light it
+ *      as the physics says: bright field lights most of the picture and dark field
+ *      little of it but not none (the rims). Line 0b, anywhere: the body is as
+ *      long as its header says, and a bubble sits in the liquid by its size.
  *
  * What a first review found this check would have let through (2026-11-28), each
  * now closed: a NaN among Metal's answers was forgotten by the next finite one;
@@ -63,8 +71,30 @@ const done = () => { const bad = checks.filter((c) => !c.ok).length; console.log
 const p3 = (v) => v.toPrecision(3);
 
 check('0. optics.msl is the shared optics, rewritten and not retyped', readFileSync(MSL_PATH, 'utf8') === await mslSource(), MSL_PATH);
+
+const raysLib = 'node_modules/.cache/raytrace-rays.mjs';
+await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: raysLib, logLevel: 'warning' });
+const RAYS = await import(`../${raysLib}`);
+// Forty bubbles from 0.4 to 4 mm on a grid over the middle of the dish, a dye wash, and a slow stir:
+// what line 7 draws, written by the page's own encoder.
+const fieldsBody = () => {
+  const n = 40, packed = new Float32Array(n * 4), side = 64;
+  for (let i = 0; i < n; i++) { const r = (0.0004 + 0.0036 * (i / (n - 1))) / RAYS_DISH; packed.set([0.3 + 0.4 * ((i % 8) / 7), 0.35 + 0.3 * (Math.floor(i / 8) / 4), r, 1], i * 4); }
+  const dye = new Float32Array(side * side * 4), vel = new Float32Array(side * side * 4);
+  for (let i = 0; i < side * side; i++) { dye.set([0.4, 0.2, 0.05, 0], i * 4); vel.set([0.5, -0.25, 0, 0], i * 4); }
+  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0.002, bubbles: { packed, count: n }, dyeStrength: 1 });
+};
+const RAYS_DISH = 0.2;
+{
+  const b = fieldsBody(), h = new DataView(b.buffer);
+  const floats = h.getUint32(8, true) ** 2 + h.getUint32(12, true) ** 2 * 4 + h.getUint32(16, true) ** 2 * 2 + h.getUint32(20, true) * 8;
+  const depth = 0.002, small = RAYS.bubbleCentreZ(0.0005, depth), big = RAYS.bubbleCentreZ(0.004, depth);
+  check('0b. the fields\' body is as long as its header says, and a bubble sits in the liquid by its size',
+    h.getUint32(0, true) === RAYS.RAY_FIELDS_MAGIC && b.byteLength === RAYS.RAY_FIELDS_HEADER + floats * 4 && small < depth && small + 0.0005 > depth && Math.abs(big - depth) < 1e-9,
+    `${b.byteLength} bytes for ${floats} floats; a 0.5 mm bubble's centre ${(small * 1000).toFixed(2)} mm up in 2 mm of liquid (a cap above), a 4 mm one is half a dome, its centre on the waterline at ${(big * 1000).toFixed(1)} mm`);
+}
 if (process.argv.includes('--core')) {
-  console.log(' note lines 1 to 6 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  console.log(' note lines 1 to 7 need Metal ray tracing: run `npm run raytrace` on a Mac');
   done();
 }
 // Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
@@ -258,6 +288,18 @@ for (const nm of [150, 320]) {
   } else {
     check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, a plain running mean of the same 32 frames ${p3(rmse(plain))})`);
     check('6. the denoiser\'s first frame, with no history, is nearer the reference than the raw frame', first.denoiser && rmse(first) < rmse(one), `first denoised frame ${p3(rmse(first))}, raw ${p3(rmse(one))}`);
+  }
+  // 7. The page's fields through the app's own path (52-13d).
+  {
+    const body = fieldsBody(), at = `${tmp}/fields-dark.bin`;
+    writeFileSync(at, body);
+    const bright = Buffer.from(body); new DataView(bright.buffer, bright.byteOffset).setUint32(24, 0, true);
+    writeFileSync(`${tmp}/fields-bright.bin`, bright);
+    const d = probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-dark.png`);
+    const l = probe('live', `${tmp}/fields-bright.bin`, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-bright.png`);
+    check('7. every bubble the page wrote is read back by the app, with its motion', d.spheres === 40 && l.spheres === 40 && d.motionPixels > 1000, `${d.spheres} and ${l.spheres} spheres of 40; ${d.motionPixels} traced pixels moving`);
+    check('7. bright field lights most of the picture and dark field little of it, but not none', l.lit > 0.6 && d.lit < 0.5 * l.lit && d.lit > 0.002 && l.mean > d.mean,
+      `lit ${p3(l.lit)} bright, ${p3(d.lit)} dark; mean ${p3(l.mean)} and ${p3(d.mean)} of 255 (${tmp}/fields-*.png)`);
   }
   if (process.argv.includes('--bench')) {
     const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');

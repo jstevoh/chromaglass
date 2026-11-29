@@ -6,6 +6,7 @@
 //   cgray-probe optics <cases.json>     every shared law asked of Metal (24 floats a case in, 4 out)
 //   cgray-probe render <scene.json> --tier <name> --frames <n> [--mean] [--size WxH] [--f32 file] [--png file] [--exposure x]
 //   cgray-probe bench <scene.json> [--size WxH]    each tier's GPU milliseconds, medians of 60 frames after 30
+//   cgray-probe live <fields.bin> --tier <name> [--frames n] [--size WxH] [--png file]   the app's path for the page's fields (52-13d)
 //
 // A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
 // [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
@@ -69,6 +70,13 @@ func png(_ px: [Float], _ w: Int, _ h: Int, _ path: String, exposure: Float) {
     CGImageDestinationAddImage(dst, ctx.makeImage()!, nil); CGImageDestinationFinalize(dst)
 }
 
+// Bytes already finished for a screen (the app's tone, `live`), written as they are.
+func pngBytes(_ b: inout [UInt8], _ w: Int, _ h: Int, _ path: String) {
+    let ctx = CGContext(data: &b, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dst, ctx.makeImage()!, nil); CGImageDestinationFinalize(dst)
+}
+
 guard args.count >= 3, let dev = MTLCreateSystemDefaultDevice() else { fail("usage: cgray-probe optics|render|bench <file> ...") }
 do {
     switch args[1] {
@@ -91,6 +99,32 @@ do {
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
         emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+    case "live":
+        // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
+        // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
+        // GPU's tone into the BGRA bytes the projector would be handed. Reports what a check needs to
+        // know those bytes are a picture of the fields: how many spheres were read, how much is lit.
+        guard let d = FileManager.default.contents(atPath: args[2]), let fields = RayFields(d) else { fail("not fields: \(args[2])") }
+        let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0], n = Int(opt("--frames") ?? "8") ?? 8
+        let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
+        r.load(fields.scene(aspect: Float(w) / Float(h)))
+        let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
+        var t: MTLTexture! = nil, toneMs = 0.0, moving = 0
+        for i in 0..<n {
+            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) { r.setMotion(m); moving = m.indices.filter { $0 % 2 == 0 && (m[$0] != 0 || m[$0 + 1] != 0) }.count }
+            t = r.draw(reset: i == 0)
+        }
+        toneMs = r.tone(t, exposure: fields.exposure, into: buf, bytesPerRow: row)
+        let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)
+        var lit = 0, sum = 0.0, rgba = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h { for x in 0..<w {
+            let o = y * row + x * 4, hi = max(b[o], b[o + 1], b[o + 2])
+            if hi > 8 { lit += 1 }; sum += Double(b[o]) + Double(b[o + 1]) + Double(b[o + 2])
+            for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
+        } }
+        if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
+        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
+              "motionPixels": moving, "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
     case "bench":
         let (w, h) = size(), s = scene(args[2])
         var rows: [[String: Any]] = []

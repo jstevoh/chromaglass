@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import ChromaGlassShellCore
+import ChromaGlassRay
 import WebKit
 
 /// The show's window: the page, drawn by the Mac's own web engine, and the windows it opens.
@@ -42,6 +43,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// behind it when one is up (MetalProjector.swift, PLAN 13-native-1b).
     let frames: FrameDoor
     private var metal: AnyObject?
+    /// The rays drawing that projector (RayShow.swift, PLAN 52-13d), the tier and lamp the page last asked
+    /// for, and why the rays are not drawing when they were asked to.
+    private var rays: AnyObject?
+    private var raysAsked = (tier: "off", lamp: "dark")
+    private var raysReason: String?
     private var metalChoice: MetalProjectorChoice?
 
     init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
@@ -382,6 +388,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             made.closed = { [weak self, weak made] in
                 guard let self, let made, self.metal === made else { return }
                 self.frames.unroute(MetalProjector.route)
+                self.stopRays()
                 self.metal = nil
                 self.sayMetal()
             }
@@ -398,6 +405,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             return metalState(up)
         case "look":
             return ["look": up?.look() ?? NSNull()]
+        case "rays":
+            raysAsked = ((body?["tier"] as? String) ?? "off", (body?["lamp"] as? String) ?? "dark")
+            if let up { setRays(on: up) }
+            return metalState(up)
+        case "rays-stats":
+            return ["rays": (rays as? RayShow)?.state(reset: (body?["reset"] as? Bool) ?? false) ?? NSNull()]
         default:
             return metalState(up)
         }
@@ -407,7 +420,39 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private func metalState(_ up: MetalProjector?) -> [String: Any] {
         var out: [String: Any] = ["available": MetalProjector.supported, "chosen": metalChoice?.chosen ?? false, "open": up != nil]
         if let up { out.merge(up.info()) { _, theirs in theirs } }
+        var r: [String: Any] = ["tier": raysAsked.tier, "lamp": raysAsked.lamp, "drawing": rays != nil]
+        if let raysReason { r["reason"] = raysReason }
+        out["rays"] = r
         return out
+    }
+
+    /// The rays as the page last asked, on the projector that is open: started, changed to another tier,
+    /// or stopped (Off, or a tier this library does not have), and the wall told whose frames it shows.
+    @available(macOS 14.0, *)
+    private func setRays(on up: MetalProjector) {
+        let want = RayTier.named(raysAsked.tier)
+        if let show = rays as? RayShow, show.tier.name == want?.name { return }
+        stopRays()
+        raysReason = nil
+        guard let want else { return }
+        do {
+            let show = try RayShow(projector: up, tier: want)
+            frames.route(RayShow.route, on: show.queue) { [weak show] data in show?.take(data) }
+            rays = show
+            up.raysDraw(true)
+        } catch RayError.unsupported(let why) {
+            raysReason = why
+        } catch {
+            raysReason = "the ray tracer did not start: \(error)"
+        }
+    }
+
+    private func stopRays() {
+        guard #available(macOS 14.0, *), let show = rays as? RayShow else { return }
+        frames.unroute(RayShow.route)
+        show.close()
+        rays = nil
+        (metal as? MetalProjector)?.raysDraw(false)
     }
 
     private func closeMetal() {
