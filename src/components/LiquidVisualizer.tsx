@@ -4,6 +4,7 @@ import { attachDebug } from '../engine/debug';
 import { makeGuards } from '../engine/guards';
 import { makeGovernor } from '../engine/governor';
 import { makeClocks } from '../engine/clocks';
+import { makeGpuState } from '../engine/gpuState';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
@@ -2057,7 +2058,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // one and call `startWith`.
     const tier = detectTier();
     let animationFrameId = 0;
-    let renderer: PlateRenderer | null = null;
+    // The GPU state the loop and the device's start share, the engine's from here on
+    // (src/engine/gpuState.ts, PLAN 50c-6): the renderer, the stage and its passes, the timers.
+    const gpu = makeGpuState();
 
     /*
       Which offers of a frame are drawn, from either window (PLAN.md §14b,
@@ -2162,10 +2165,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       if (glLostRef.current) { animationFrameId = requestAnimationFrame(render); return; }
       if (throwFrames > 0) { throwFrames--; throw new Error('a test throw (throwFrames)'); }
       if (stepDownFrames > 0) { stepDownFrames--; governorRef.current?.failRung(performance.now() * 0.001); }
-      if (stormFrames > 0 && stage) {
+      if (stormFrames > 0 && gpu.stage) {
         stormFrames--;
         // A buffer with no usage is a validation error, uncaptured by design.
-        try { stage.device.createBuffer({ size: 4, usage: 0 }); } catch { /* some implementations throw instead */ }
+        try { gpu.stage.device.createBuffer({ size: 4, usage: 0 }); } catch { /* some implementations throw instead */ }
       }
       // The heartbeat: a visible tab that stops getting here has stopped.
       if (!isDraftRef.current) crashLog.beat();
@@ -2751,11 +2754,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const wantDpr = (governed ? governor.rung.dpr : 1) * renderScale();
         if (wantDpr !== dprRef.current) {
           dprRef.current = wantDpr;
-          renderer?.resize();
+          gpu.renderer?.resize();
         }
-        const wantRes = renderer ? (rendering?.grid ?? resolveSimResolution(currentSettings.simResolution, governor, renderer.maxTexture)) : 0;
+        const wantRes = gpu.renderer ? (rendering?.grid ?? resolveSimResolution(currentSettings.simResolution, governor, gpu.renderer.maxTexture)) : 0;
         for (const fluid of fluidsRef.current) {
-          if (renderer && !renderer.attachSolver(fluid, gpuSupportedRef.current === false ? 0 : wantRes)) {
+          if (gpu.renderer && !gpu.renderer.attachSolver(fluid, gpuSupportedRef.current === false ? 0 : wantRes)) {
             gpuSupportedRef.current = false;
           }
         }
@@ -2865,7 +2868,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             engine: lead?.gpu ? 'webgpu' : 'none',
             grid: lead?.gpu ? lead.gpu.N : 0,
             dpr: dprRef.current,
-            tier, gpu: renderer?.info.gpuClass ?? 'weak', renderer: renderer?.info.renderer ?? '',
+            tier, gpu: gpu.renderer?.info.gpuClass ?? 'weak', renderer: gpu.renderer?.info.renderer ?? '',
             governed: governed || forcedStepDown,
             steppedDown: forcedStepDown || (governed && governor.steppedDown),
             gpuUnavailable,
@@ -4695,7 +4698,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             fxFrame: fxFrameRef.current,
           };
         }
-        const lum = renderer?.drawFrame({
+        const lum = gpu.renderer?.drawFrame({
           settings: currentSettings, time, shot,
           macroOn, macroAmount, isDarkBlend,
           flowRate, cellClock,
@@ -4748,7 +4751,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           try { mirror(canvas); } catch { /* the projector window went away mid-frame */ }
         }
         // The remote's Draw and the Live Show, in this task (lib/frameTaps.ts).
-        if (!isDraftRef.current) tapFrameCopies(canvas, stage?.painted ? projector?.streamCanvas ?? null : null);
+        if (!isDraftRef.current) tapFrameCopies(canvas, gpu.stage?.painted ? gpu.projector?.streamCanvas ?? null : null);
 
         // The flash guard: what the frame just read, folded into the gain the
         // next one is drawn with.
@@ -4776,8 +4779,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // And what one step costs, apart: at thirty steps a second half the
         // frames take none, so a frame's cost alone cannot say what sixty
         // would cost, and the governor climbed into it (PLAN.md 14aa-3).
-        const gpuMs = renderer?.gpuFrameMs?.(stepsThisFrame) ?? 0;
-        const gpuStepMs = renderer?.gpuStepMs?.() ?? 0;
+        const gpuMs = gpu.renderer?.gpuFrameMs?.(stepsThisFrame) ?? 0;
+        const gpuStepMs = gpu.renderer?.gpuStepMs?.() ?? 0;
         governorRef.current.sample(frameS, performance.now() - workStart, performance.now() * 0.001, isMouseDownRef.current, gpuMs, gpuStepMs, stepsThisFrame);
       }
 
@@ -4801,8 +4804,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     });
     renderApiRef.current = {
       begin: async (o) => {
-        if (cancelled) throw new Error('the plate was rebuilt (the GPU was lost): start the render again');
-        if (!renderer || !stage || glLostRef.current) throw new Error('the plate is not up yet');
+        if (gpu.cancelled) throw new Error('the plate was rebuilt (the GPU was lost): start the render again');
+        if (!gpu.renderer || !gpu.stage || glLostRef.current) throw new Error('the plate is not up yet');
         const governor = governorRef.current;
         /*
           The grid: what the settings pin, or for 'auto' the rung this
@@ -4822,13 +4825,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         */
         const cap = gridCapRef.current;
         const within = governor?.openingRungWithin(cap).grid;
-        const asked = governor && within !== undefined ? resolveSimResolution(settingsRef.current.simResolution, governor, renderer.maxTexture, within) : 256;
+        const asked = governor && within !== undefined ? resolveSimResolution(settingsRef.current.simResolution, governor, gpu.renderer.maxTexture, within) : 256;
         const grid = o.grid ?? (asked > cap && within !== undefined ? within : asked);
         const stepRate = o.stepRate ?? 60;
         cancelAnimationFrame(animationFrameId);
         renderingRef.current = { fps: o.fps, stepRate, frame: 0, width: o.width, height: o.height, grid, digestOn: !!o.digest, digest: null };
         trackReadbacks(true);
-        renderer.resize();
+        gpu.renderer.resize();
         resize();
         setStaged(true);
         for (const f of fluidsRef.current) {
@@ -4841,7 +4844,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           */
           if (f.gpu) f.detachGpu(false);
           f.forgetCarry();
-          renderer.attachSolver(f, grid);
+          gpu.renderer.attachSolver(f, grid);
         }
         /*
           The passes that remember a frame, rebuilt. The flash probe keeps
@@ -4851,10 +4854,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           past frames that a delay effect reads. Both are built again on the
           first frame that wants them, knowing nothing of the evening.
         */
-        probe?.dispose();
-        probe = null;
-        chain?.dispose();
-        chain = null;
+        gpu.probe?.dispose();
+        gpu.probe = null;
+        gpu.chain?.dispose();
+        gpu.chain = null;
         resetPlateClocks();
         forgetReadbacks();
         const lookId = o.lookId ?? livePresetRef.current;
@@ -4877,7 +4880,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // dye regulator, the beads) see this plate and not nothing.
         for (let k = 0; k < 2; k++) {
           for (const f of fluidsRef.current) f.syncFromGpu();
-          await stage.device.queue.onSubmittedWorkDone();
+          await gpu.stage.device.queue.onSubmittedWorkDone();
           await readbacksLanded();
         }
         return { grid, lookId, stepRate };
@@ -4899,7 +4902,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           else: the cleanup has run (`cancelled`), the loss handler has run
           and the rebuild has not (`glLostRef`), or there is no stage.
         */
-        if (cancelled || glLostRef.current || !stage) throw new Error('the GPU was lost during the render');
+        if (gpu.cancelled || glLostRef.current || !gpu.stage) throw new Error('the GPU was lost during the render');
         const r = renderingRef.current;
         if (!r) throw new Error('step with no render running');
         audioDataRef.current = audio;
@@ -4919,11 +4922,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           frame just waited for was drawn on a device that no longer exists.
           Either way the render stops here and says why.
         */
-        const lost = () => cancelled || glLostRef.current || !stage;
+        const lost = () => gpu.cancelled || glLostRef.current || !gpu.stage;
         const gone = () => new Error('the GPU was lost during the render');
         if (lost()) throw gone();
         try {
-          await stage!.device.queue.onSubmittedWorkDone();
+          await gpu.stage!.device.queue.onSubmittedWorkDone();
           await readbacksLanded();
         } catch (e) {
           // A wait that failed because the device went is the loss, not
@@ -4935,7 +4938,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       end: () => {
         // The loss first here too: a hold whose stage has gone was already
         // ended by the cleanup that retired it, and has nothing to hand back.
-        if (cancelled || !renderingRef.current) return;
+        if (gpu.cancelled || !renderingRef.current) return;
         renderingRef.current = null;
         /*
           The solvers' view half-extent back to the window's framing. During
@@ -4955,15 +4958,15 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         resetStamps();
         // The flash probe's last reading is the film's last frame, not the
         // room's: built again, as at the start (see `begin`).
-        probe?.dispose();
-        probe = null;
+        gpu.probe?.dispose();
+        gpu.probe = null;
         audioDataRef.current = liveHeard();
         setStaged(stageRef.current !== null);
         // The loop first, so that a resize which throws on a half-dead
         // device still leaves the show drawing (its guard handles the rest).
         cancelAnimationFrame(animationFrameId);
         animationFrameId = requestAnimationFrame(render);
-        try { renderer?.resize(); resize(); } catch (e) { console.error('ChromaGlass: resizing after a render', e); }
+        try { gpu.renderer?.resize(); resize(); } catch (e) { console.error('ChromaGlass: resizing after a render', e); }
       },
     };
 
@@ -5040,7 +5043,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // Declared below this line in the effect, so it is reached when a hook calls it, as the report's closure reached it.
       outOfMemory: (grid, detail) => outOfMemory(grid, detail),
     }, {
-      getRenderer: () => renderer,
+      getRenderer: () => gpu.renderer,
       setThrowFrames: (n) => { throwFrames = n; },
       setStepDownFrames: (n) => { stepDownFrames = n; },
       setForcedStepDown: (on) => { forcedStepDown = on; },
@@ -5055,22 +5058,22 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
       govern: (r, fresh) => govern(r, fresh),
     }, {
-      getStage: () => stage,
-      getRenderer: () => renderer,
-      getCancelled: () => cancelled,
-      getCamera: () => camera,
-      getChain: () => chain,
-      getProjector: () => projector,
+      getStage: () => gpu.stage,
+      getRenderer: () => gpu.renderer,
+      getCancelled: () => gpu.cancelled,
+      getCamera: () => gpu.camera,
+      getChain: () => gpu.chain,
+      getProjector: () => gpu.projector,
     });
 
     // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
     // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
     const { govern } = makeGovernor({ governorRef, stageRef, gridCapRef, tier });
-    reladderRef.current = () => { if (renderer && !cancelled) govern(renderer, false); };
+    reladderRef.current = () => { if (gpu.renderer && !gpu.cancelled) govern(gpu.renderer, false); };
 
     /** The renderer is up: size it, give the governor its ladder, and go. */
     const startWith = (r: PlateRenderer) => {
-      renderer = r;
+      gpu.renderer = r;
       govern(r, true);
       r.resize();
       render();
@@ -5081,43 +5084,17 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // Before anything else: a canvas holds one kind of context for life, so
     // the stage takes it here and everything else draws through what it
     // returns.
-    let stage: WebGPUStage | null = null;
-    let camera: WebGPUCamera | null = null;
-    let projector: WebGPUOutput | null = null;
-    /** The projector sources last frame drew, to scope the frame a new one is built on. */
-    let sourcesBefore = '';
-    let probe: WebGPUFrameProbe | null = null;
-    /** The remote's Draw picture, read on the GPU while a pad asks (gpu/padGrab.ts). */
-    let padGrab: WebGPUPadGrab | null = null;
-    let chain: WebGPUPostChain | null = null;
-    /** The compositor, so the cleanup releases it by name rather than leaving it to the device's destroy (S13). */
-    let platePass: WebGPUPlate | null = null;
-    let cancelled = false;
-    // What the frame costs us, as opposed to how often the display asks for
-    // one: a CI runner's display rate says nothing about the stage.
-    let cpuMs = 0;
     const size = () => {
       scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
       const px = renderingRef.current ?? canvasPixelsFor(
-        dpr, stageRef.current, stage?.device.limits.maxTextureDimension2D ?? 8192,
+        dpr, stageRef.current, gpu.stage?.device.limits.maxTextureDimension2D ?? 8192,
         { width: window.innerWidth, height: window.innerHeight },
       );
       canvas.width = px.width;
       canvas.height = px.height;
       return dpr;
     };
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let healthyTimer: ReturnType<typeof setTimeout> | null = null;
-    /*
-      The device while its pipelines are building, before the stage has it.
-      A teardown in that gap (React's development double-run, a heal or a
-      resolution change bumping the epoch) destroys it at once, which settles
-      every build still pending; waiting for the builds to finish instead held
-      a device nobody wanted for as long as they took, compiling alongside the
-      next effect's.
-    */
-    let preparing: GPUDevice | null = null;
     /*
       The device first, then the pipelines, then the show. The solver's first
       step used to ask for forty-four pipelines on the frame, and on a Mac
@@ -5128,7 +5105,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       it waiting; the rest compiles behind the show.
     */
     void WebGPUStage.start(canvas).then(async (s) => {
-      if (cancelled || isGpuFailure(s)) return s;
+      if (gpu.cancelled || isGpuFailure(s)) return s;
       // `?prepare=0` opens the show the old way, every pipeline built on the
       // frame that first needs it: `npm run startup`'s control, so a run
       // measures the freeze it guards against as well as its absence.
@@ -5143,7 +5120,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         where the loop catches it; out here nothing would have, and the page
         would have sat on its starting frame with a live device and no stage.
       */
-      preparing = s.device;
+      gpu.preparing = s.device;
       try {
         // What the look now up turns on: the opening's, or the one on when a
         // lost device is replaced mid-show, and its oil (`gpu/opening.ts`).
@@ -5156,7 +5133,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       } catch (err) {
         console.warn('ChromaGlass: the pipelines could not be built ahead; the frame builds them.', err);
       } finally {
-        preparing = null;
+        gpu.preparing = null;
       }
       return s;
     }).then((s) => {
@@ -5166,7 +5143,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // is already drawing on, so its next `getCurrentTexture` threw and the
       // loop died (S12). Only in dev, but it looked exactly like the real
       // thing and cost a hunt.
-      if (cancelled) { if (!isGpuFailure(s)) s.device.destroy(); return; }
+      if (gpu.cancelled) { if (!isGpuFailure(s)) s.device.destroy(); return; }
       if (isGpuFailure(s)) {
         // Coming back from a loss, the answer is usually "not yet" rather
         // than "never": ask again, backing off, for about two minutes.
@@ -5175,14 +5152,14 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           recoveryTriesRef.current = tries + 1;
           const wait = Math.min(30_000, 1000 * 2 ** tries);
           console.warn(`ChromaGlass: no device yet after a loss (${s.failure}: ${s.detail}); asking again in ${wait / 1000}s.`);
-          retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), wait);
+          gpu.retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), wait);
           return;
         }
         console.error(`ChromaGlass needs WebGPU: ${s.failure} (${s.detail})`);
         setGpuFailure(s);
         return;
       }
-      stage = s;
+      gpu.stage = s;
       const bornAt = performance.now();
       /*
         A device that has held for five seconds is a recovery that worked, and
@@ -5193,7 +5170,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         eight tries and put up the permanent screen on a loss it would
         otherwise have come back from. The soak's hung-request check found it.
       */
-      healthyTimer = setTimeout(() => { if (stage === s) recoveryTriesRef.current = 0; }, 5000);
+      gpu.healthyTimer = setTimeout(() => { if (gpu.stage === s) recoveryTriesRef.current = 0; }, 5000);
       // A new device is a new chance for the solver, whatever the last one
       // managed; the failure screen's "Try again" relies on it too.
       gpuSupportedRef.current = null;
@@ -5209,7 +5186,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       let errorWindowStart = 0;
       let errorsInWindow = 0;
       s.device.addEventListener('uncapturederror', (e) => {
-        if (cancelled || stage !== s) return;
+        if (gpu.cancelled || gpu.stage !== s) return;
         const error = (e as GPUUncapturedErrorEvent).error;
         if (typeof GPUOutOfMemoryError !== 'undefined' && error instanceof GPUOutOfMemoryError) {
           outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, error.message);
@@ -5227,10 +5204,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           return {
             label: s.gpu.label, gpuClass: s.gpu.gpuClass, fallback: s.gpu.fallback, format: s.format,
             limits: { maxTextureDimension2D: l.maxTextureDimension2D, maxBufferSize: l.maxBufferSize, maxStorageBufferBindingSize: l.maxStorageBufferBindingSize, maxComputeWorkgroupStorageSize: l.maxComputeWorkgroupStorageSize },
-            lost: stage !== s,
+            lost: gpu.stage !== s,
           };
         },
-        grab: () => (stage === s ? s.grabFrame() : null),
+        grab: () => (gpu.stage === s ? s.grabFrame() : null),
       });
 
       /**
@@ -5247,7 +5224,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
        * destroying the device, so a normal unmount goes quietly.
        */
       s.lost.then((info) => {
-        if (cancelled) return;
+        if (gpu.cancelled) return;
         console.error('WebGPU device lost:', info.reason, info.message);
         crashLog.deviceLost(info.reason);
         // A device that dies as soon as it is made is not "back"; asking for
@@ -5262,17 +5239,17 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         let kept = fluidsRef.current.length > 0;
         for (const fluid of fluidsRef.current) kept = fluid.dropGpu(keep) && kept;
         plateKeptRef.current = keep && kept;
-        camera = null;
-        projector = null;
-        probe = null;
-        stage = null;
+        gpu.camera = null;
+        gpu.projector = null;
+        gpu.probe = null;
+        gpu.stage = null;
         flashRef.current.reset();
         flashGainRef.current = 1;
         glLostRef.current = true;
         setGlLost(true);
         if (shortLived && recoveryTriesRef.current < RECOVERY_TRIES) {
           const tries = recoveryTriesRef.current++;
-          retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), Math.min(30_000, 1000 * 2 ** tries));
+          gpu.retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), Math.min(30_000, 1000 * 2 ** tries));
         } else {
           recoveryTriesRef.current = 0;
           setGlEpoch((n) => n + 1);
@@ -5304,7 +5281,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
        * flash probe reads back what the wall got.
        */
       const plate = new WebGPUPlate(s.device, s.format);
-      platePass = plate;
+      gpu.platePass = plate;
       /** One solver step, every layer: the solver keeps its own profiler, per pass and per step. */
       const stepMs = (): number => {
         let ms = 0;
@@ -5350,7 +5327,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             solver.stageTimings = STAGE_TIMINGS;
             fluid.attachGpu(solver);
             void s.device.popErrorScope().then((oom) => {
-              if (!oom || cancelled || stage !== s) return;
+              if (!oom || gpu.cancelled || gpu.stage !== s) return;
               // Keeping the plate: this solver never spoke, so what comes back
               // is the seed it opened on, and the smaller one opens on that.
               if (fluid.gpu === solver) fluid.dropGpu(true);
@@ -5402,7 +5379,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           const fields = fluids
             .map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.fields : null))
             .filter((f): f is NonNullable<typeof f> => !!f);
-          if (fields.length && stage) {
+          if (fields.length && gpu.stage) {
             // The three pictures the page hands over, on the frames they
             // change: the beads when they moved, the mark on the
             // frame it arrives, and the film's frame every frame it plays.
@@ -5417,7 +5394,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // A picture that will not upload is left out of this frame.
             if (view.beadMask) upload('beads', () => plate.setBeads(view.beadMask!));
             const mk = view.mark;
-            if (!mk) { plate.setSource('mark', null); chain?.setMark(null, 0, 0); }
+            if (!mk) { plate.setSource('mark', null); gpu.chain?.setMark(null, 0, 0); }
             else if (mk.dirty) {
               // Clean whatever happens: a mark that will not upload once will
               // not upload the next sixty times either.
@@ -5427,7 +5404,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                 // The chain's finish lays the mark over the frame when it is
                 // the one finishing, so it needs the picture as well.
                 const [mw, mh] = pictureSize(mk.source);
-                chain?.setMark(mk.source, mw, mh);
+                gpu.chain?.setMark(mk.source, mw, mh);
               });
             }
             const film = view.film;
@@ -5441,9 +5418,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // frame it would do anything and dropped when it would not, so
             // a show without a camera never pays for the second target.
             const camAmt = c01(view.settings.camera ?? 0);
-            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
-            else if (camAmt <= 0.001 && camera) { camera.dispose(); camera = null; }
-            const cam = camera;
+            if (camAmt > 0.001 && !gpu.camera) { gpu.camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
+            else if (camAmt <= 0.001 && gpu.camera) { gpu.camera.dispose(); gpu.camera = null; }
+            const cam = gpu.camera;
 
             // The post chain, when an effect is on. None exist yet; the
             // harness's test effect is what runs (docs/filters-plan.md,
@@ -5454,26 +5431,26 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // as the harness's test effect is (F1).
             const wantStock = (view.settings.stock ?? 0) > 0.001;
             const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
-            if (wantPost && !chain) {
-              chain = new WebGPUPostChain(s.device, s.format);
+            if (wantPost && !gpu.chain) {
+              gpu.chain = new WebGPUPostChain(s.device, s.format);
               scopeNext(2);
               // A mark that arrived before the chain did: it is uploaded on
               // the frame it arrives and never again, so a chain built
               // later would finish every frame without it.
               if (view.mark) {
                 const [mw, mh] = pictureSize(view.mark.source);
-                chain.setMark(view.mark.source, mw, mh);
+                gpu.chain.setMark(view.mark.source, mw, mh);
               }
-            } else if (!wantPost && chain) { chain.dispose(); chain = null; }
-            const post = chain;
+            } else if (!wantPost && gpu.chain) { gpu.chain.dispose(); gpu.chain = null; }
+            const post = gpu.chain;
 
             // The projector, last: flip, corner pin, blanking and grade (or
             // the Mixer stack stream's square pass while one is on air).
             const stackSize = isDraftRef.current ? null : liveFrameSize('stack');
             const wantOut = !outputIsIdentity(view.outputCfg) || !!stackSize;
-            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
-            else if (!wantOut && projector) { projector.dispose(); projector = null; }
-            const out = projector;
+            if (wantOut && !gpu.projector) { gpu.projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
+            else if (!wantOut && gpu.projector) { gpu.projector.dispose(); gpu.projector = null; }
+            const out = gpu.projector;
             const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
             fillPlateUniforms(plate.pack, {
               view, fluids,
@@ -5503,7 +5480,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // memory there steps the governor down rather than blacking every
             // projector with a bind group that fails each frame.
             const sourcesKey = sourcesNow.join(' ');
-            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeNext(2); sourcesBefore = sourcesKey; }
+            if (sourcesKey !== gpu.sourcesBefore) { if (sourcesNow.some(k => !gpu.sourcesBefore.split(' ').includes(k))) scopeNext(2); gpu.sourcesBefore = sourcesKey; }
             plate.keepSources(sourcesNow);
             out?.keepSources(sourcesNow);
             for (const kind of sourcesNow) {
@@ -5541,7 +5518,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             }
             // The painter stays set, so `grabFrame` photographs the picture
             // rather than an empty pass.
-            stage.paint = (encoder, target) => {
+            gpu.stage.paint = (encoder, target) => {
               const size = { width: canvas.width, height: canvas.height };
               /*
                 The fields are read here rather than taken from the frame
@@ -5599,21 +5576,21 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               */
               for (const f of fluidsRef.current) {
                 if (f.gpu instanceof WebGPUFluid) {
-                  f.gpu.splatParticles(encoder, (label) => stage?.profiler.renderPass(label));
+                  f.gpu.splatParticles(encoder, (label) => gpu.stage?.profiler.renderPass(label));
                 }
               }
               plate.draw(
                 encoder,
                 cam ? cam.sceneView(size.width, size.height) : afterEffects,
                 size, live,
-                stage?.profiler.renderPass('plate'),
+                gpu.stage?.profiler.renderPass('plate'),
                 !!cam || !!post || !!out,
                 plateFormat,
               );
               if (cam && plate.auxTarget) {
                 cam.draw(
                   encoder, afterEffects, plate.auxTarget,
-                  stage?.profiler.renderPass('camera'), !!post || !!out,
+                  gpu.stage?.profiler.renderPass('camera'), !!post || !!out,
                   post ? post.pictureFormat : stageFormat,
                 );
               }
@@ -5645,7 +5622,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                   markRect: markRectNow,
                   markGrade: markGradeNow,
                   markBlend: markBlendNow,
-                }, stage?.profiler.renderPass('finish'), !!out);
+                }, gpu.stage?.profiler.renderPass('finish'), !!out);
               }
               // Each projector source, from the plates this frame just packed
               // and derived: only the full-screen display again, timed on its
@@ -5653,9 +5630,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               if (out) {
                 for (const kind of sourcesNow) {
                   plate.drawSource(encoder, kind, out.sourceView(kind, size.width, size.height), size, live,
-                    stage?.profiler.renderPass(`plate ${kind}`), stageFormat);
+                    gpu.stage?.profiler.renderPass(`plate ${kind}`), stageFormat);
                 }
-                const drew = out.draw(encoder, target, quads, stage?.profiler.renderPass('output'), stackSize);
+                const drew = out.draw(encoder, target, quads, gpu.stage?.profiler.renderPass('output'), stackSize);
                 if (!drew) return false;
               }
               return true;
@@ -5685,16 +5662,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               lead.depositBubbleRims(bubblesRef.current.packed, live);
             }
           }
-          const frame = stage?.frame();
-          cpuMs += (performance.now() - t0 - cpuMs) * 0.1;
+          const frame = gpu.stage?.frame();
+          gpu.cpuMs += (performance.now() - t0 - gpu.cpuMs) * 0.1;
 
           // ── What a pad on Draw sees ──────────────────────────
           // The same frame, shrunk and read back on this device a frame or
           // two behind, as the probe below reads it; only while a remote is
           // asking. The frame task's canvas tap then leaves it alone.
           if (frame && !isDraftRef.current && padPictureWanted()) {
-            if (padGrab && padGrab.device !== s.device) { padGrab.dispose(); padGrab = null; }
-            const grab = padGrab ??= new WebGPUPadGrab(s.device);
+            if (gpu.padGrab && gpu.padGrab.device !== s.device) { gpu.padGrab.dispose(); gpu.padGrab = null; }
+            const grab = gpu.padGrab ??= new WebGPUPadGrab(s.device);
             grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
           }
 
@@ -5704,11 +5681,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           // the verdict: the loop folds it into the gain that reaches the
           // next frame's view.
           if (view.outputCfg.flashGuard && frame) {
-            if (!probe) probe = new WebGPUFrameProbe(s.device);
-            probe.measure(frame);
-            return probe.luminance;
+            if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
+            gpu.probe.measure(frame);
+            return gpu.probe.luminance;
           }
-          if (probe) { probe.dispose(); probe = null; }
+          if (gpu.probe) { gpu.probe.dispose(); gpu.probe = null; }
           return null;
         }),
         /**
@@ -5717,18 +5694,18 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
          * the steps are what turns them into the cost of a frame.
          */
         gpuFrameMs: (steps: number) => {
-          if (!stage) return 0;
+          if (!gpu.stage) return 0;
           let ms = 0;
-          for (const v of stage.profiler.ms.values()) ms += v;
+          for (const v of gpu.stage.profiler.ms.values()) ms += v;
           return steps > 0 ? ms + stepMs() * steps : ms;
         },
-        gpuStepMs: () => (stage ? stepMs() : 0),
+        gpuStepMs: () => (gpu.stage ? stepMs() : 0),
         debug: () => ({
-          webgpu: stage && {
-            label: stage.gpu.label, gpuClass: stage.gpu.gpuClass, fallback: stage.gpu.fallback,
-            timestamps: stage.gpu.timestamps, format: stage.format, frames: stage.frames,
-            cpuMs: +cpuMs.toFixed(3),
-            timings: Object.fromEntries(stage.profiler.ms),
+          webgpu: gpu.stage && {
+            label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
+            timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
+            cpuMs: +gpu.cpuMs.toFixed(3),
+            timings: Object.fromEntries(gpu.stage.profiler.ms),
             /**
              * The solver's own passes, per layer. It keeps a profiler of
              * its own — the stage's only sees what the stage encodes — and
@@ -5771,7 +5748,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             },
           },
           /** The picture as RGBA rows, drawn and copied in one task (a presented WebGPU canvas reads black). */
-          grabFrame: () => stage?.grabFrame() ?? null,
+          grabFrame: () => gpu.stage?.grabFrame() ?? null,
           /** The air field (H6), for `npm run bubbles` to ask where the air is. */
           /** Whether the phase is being stepped, and how much is on the plate. */
           phaseState: () => {
@@ -5804,54 +5781,54 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             return lead?.gpu instanceof WebGPUFluid ? await lead.gpu.readAir() : null;
           },
           /** The kit checked on this GPU: a compute pipeline, a ping-pong pair, the readback ring, the profiler. */
-          kitSelfTest: () => (stage ? kitSelfTest(stage.device, stage.gpu.timestamps) : null),
+          kitSelfTest: () => (gpu.stage ? kitSelfTest(gpu.stage.device, gpu.stage.gpu.timestamps) : null),
           /**
            * Twelve red-black sweeps against twenty-four Jacobi passes on one
            * divergence field, by the residual each leaves (H2). The claim
            * that halving the projection costs nothing is a textbook one
            * about someone else's problem until this is run on this GPU.
            */
-          pressureSelfTest: () => (stage ? pressureSelfTest(stage.device) : null),
+          pressureSelfTest: () => (gpu.stage ? pressureSelfTest(gpu.stage.device) : null),
           /**
            * Take the device away, as a driver would. The recovery is the
            * app's own: a new device, a rebuilt stage, the look laid again.
            */
-          loseDevice: () => { stage?.device.destroy(); },
+          loseDevice: () => { gpu.stage?.device.destroy(); },
           /**
            * The projector's pass: built
            * only when it would change a pixel, so a harness asking whether
            * a mapping reached the engine asks this. One surface, one
            * question, either engine.
            */
-          outputPass: projector,
+          outputPass: gpu.projector,
           /**
            * The post chain, for `npm run fx`: what it is doing, and the four
            * hooks that set something, which write the show's own refs.
            */
           post: {
-            active: !!chain,
-            float: chain?.float ?? null,
-            history: chain?.historySize ?? null,
+            active: !!gpu.chain,
+            float: gpu.chain?.float ?? null,
+            history: gpu.chain?.historySize ?? null,
             frame: fxFrameRef.current,
             force: (on: boolean) => { postForceRef.current = !!on; },
             test: (mode: 0 | 1 | 2, delay = 1) => { postTestRef.current = mode ? { mode, delay } : null; },
             seed: (n: number) => { fxSeedRef.current = n >>> 0; },
             /** Hold the effects' clock at one frame (null lets it run), so a frame can be drawn twice. */
             hold: (frame: number | null) => { fxHoldRef.current = frame === null ? null : frame >>> 0; },
-            ringSelfTest: () => chain?.ringSelfTest() ?? null,
+            ringSelfTest: () => gpu.chain?.ringSelfTest() ?? null,
           },
           /** The guard's own state, and the luminance it is being fed. */
-          flash: () => ({ ...flashRef.current.state, luminance: probe?.luminance ?? null }),
+          flash: () => ({ ...flashRef.current.state, luminance: gpu.probe?.luminance ?? null }),
           /**
            * The reduction, against a frame whose mean is known by
            * construction: white rectangles on black, measured with a stall.
            */
           probeSelfTest: async (rects: [number, number, number, number][]) => {
-            if (!stage) return null;
-            if (!probe) probe = new WebGPUFrameProbe(s.device);
-            const painted = stage.frame(probe.painter(stage.format, rects));
+            if (!gpu.stage) return null;
+            if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
+            const painted = gpu.stage.frame(gpu.probe.painter(gpu.stage.format, rects));
             const lit = rects.reduce((a, [, , w, h]) => a + w * h, 0) / (canvas.width * canvas.height);
-            return { mean: await probe.measureNow(painted), lit };
+            return { mean: await gpu.probe.measureNow(painted), lit };
           },
           gpuFailure,
         }),
@@ -5873,7 +5850,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     */
     const resize = () => {
       const px = renderingRef.current ?? canvasPixelsFor(
-        dprRef.current, stageRef.current, renderer?.maxTexture ?? 8192,
+        dprRef.current, stageRef.current, gpu.renderer?.maxTexture ?? 8192,
         { width: window.innerWidth, height: window.innerHeight },
       );
       canvas.width = px.width;
@@ -5901,7 +5878,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
      * renderer take the same call when its compositor lands.
      */
     return () => {
-      cancelled = true;
+      gpu.cancelled = true;
       /*
         A render in progress does not survive its stage. A GPU lost halfway
         rebuilds everything through this cleanup, and the new loop's first
@@ -5927,24 +5904,24 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // And the frame the projector could ask for goes with it (only ever the wall engine's).
       if (!isDraftRef.current) delete (window as unknown as { __chromaglassFrame?: () => void }).__chromaglassFrame;
       unprovide();
-      if (retryTimer) clearTimeout(retryTimer);
-      if (healthyTimer) clearTimeout(healthyTimer);
-      preparing?.destroy();
+      if (gpu.retryTimer) clearTimeout(gpu.retryTimer);
+      if (gpu.healthyTimer) clearTimeout(gpu.healthyTimer);
+      gpu.preparing?.destroy();
 
-      camera?.dispose();
-      camera = null;
-      projector?.dispose();
-      projector = null;
-      probe?.dispose();
-      probe = null;
-      padGrab?.dispose();
-      padGrab = null;
-      chain?.dispose();
-      chain = null;
-      platePass?.dispose();
-      platePass = null;
-      stage?.dispose();
-      stage = null;
+      gpu.camera?.dispose();
+      gpu.camera = null;
+      gpu.projector?.dispose();
+      gpu.projector = null;
+      gpu.probe?.dispose();
+      gpu.probe = null;
+      gpu.padGrab?.dispose();
+      gpu.padGrab = null;
+      gpu.chain?.dispose();
+      gpu.chain = null;
+      gpu.platePass?.dispose();
+      gpu.platePass = null;
+      gpu.stage?.dispose();
+      gpu.stage = null;
     };
     /*
       What legitimately rebuilds the GL context, and nothing else.
