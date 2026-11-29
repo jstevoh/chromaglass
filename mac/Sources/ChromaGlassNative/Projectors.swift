@@ -74,7 +74,7 @@ final class Projectors {
             guard let id = id(of: screen) else { return nil }
             return Screens.Display(id: id, label: screen.localizedName, frame: rect(screen.frame), visible: rect(screen.visibleFrame),
                                    scale: Double(screen.backingScaleFactor), builtIn: CGDisplayIsBuiltin(id) != 0,
-                                   depth: NSBitsPerPixelFromDepth(screen.depth))
+                                   depth: screen.depth.bitsPerPixel)
         }
     }
 
