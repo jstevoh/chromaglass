@@ -37,7 +37,6 @@ judged on the Mac (`docs/judging.md` §33).** The owner's OK for the feel change
 
 Left, each its own plan item:
 
-- ~~**15b-blow.**~~ **Shipped** (`pq-hands`): on a thin gap (`airsFilm`), `blowWind` lays `breathDimple` via `pressBowl` and never runs `blowAir`, `blowOil`, or `blowDye`; `blowPhase` skips `carryPhase` whenever `airsFilm` is true (`npm run straw` 11/11).
 - **15b-old.** With Thin Gap off (and on the CPU engine) the old plate keeps the clamp
   and the Finger keeps its push and its carries. Not worth a lasting-current route
   while every look is thin; if a look is turned back off for its cost (judging 2.1),
@@ -52,19 +51,10 @@ Left, each its own plan item:
   Check 5 `-0.75%`–`-0.85%`, Check 7 `pool` `-56.8%`–`-61.9%` at `capDye = 6.0`;
   small-pool trail worsens `0.6127 → 0.6807`); left open for a moving-frame / ALE
   exclusion that conserves `pool`.
-- ~~**15b-remote.**~~ **Shipped** (`pq-hands`): remote and pointer-rate Finger moves
-  carry per-step velocity smoothly across solver steps between events until the next
-  event or stop (`src/lib/remoteHands.ts`: `holdRemoteFinger`, `smoothPointerFinger`,
-  `stepRemoteHands`).
-
 ## 15g. Blow as air on a thin film, not a carry (replaces 15c's shortcut)
 
 *Shipped so far* (first part): on a thin gap the moving Blow is the breath's shear on the surface, ½ρ_air C_f U², a body force for as long as the breath goes on (`src/lib/breath.ts`; `npm run airblow`), and its push and its three carries no longer run there. Since 15g-11 that stress lands as a jet along the surface, a plume ahead of the hand whose direction is kept while the hand is down, and since 15g-12 the wind lays no bubbles (`npm run blowrange`). Story in `docs/plan-shipped.md` §15g (moved 2026-10-29, 19m-2). Not yet judged on the Mac (judging §44). Open, each its own PR:
 
-- ~~**15g-2 The jet's dimple.**~~ **Shipped** (`pq-hands`): on a thin gap (`airsFilm`),
-  `blowWind` presses `breathDimple` (`breathPressure`) into the gap field via `pressBowl`
-  without calling `blowAir`, `blowOil`, or `blowDye`, and `blowPhase` skips `carryPhase`
-  whenever `airsFilm` is true (`npm run straw` 11/11).
 - **15g-3 The film's free surface.** The solve holds the film's height as the gap (a
   rigid lid), so liquid the breath pushes ahead piles into no bow wave and the film
   does not thin where the air hits. Real for a covered plate, not for an open dish.
@@ -121,8 +111,6 @@ Left, each its own plan item:
     bubble is the same with the app's press and without it to 0.09%, nothing runs through it
     either way, and the press dents the gap under it 0.0300 → 0.0273, so it goes; owed id `press`
     (no applySquish with the presser 'bubble' left in src/). Still the Mac's `bubbles`/`tools`.
-- ~~**15g-9 The press and stir on every pointer event, for the tools that still take them.**~~
-  **Shipped** (`pq-hands`): removed `stirAlongMove` from `src/sim/tools.ts` and `src/engine/pointer.ts` (`0` pressed hand cells on dragged `spray`/`streak`; `node scripts/bottles.mjs` 45/45).
 - **15g-10 The drop's splash presses as the hand.** `applySquish` with the `splash` stroke
   (`src/sim/fluidSimulation.ts`, the drop's landing) takes the default presser, the hand, so a
   drop falling during a Blow stroke would count in `npm run tools`' "presses no glass along
@@ -284,13 +272,6 @@ and 11 are owed. Briefs 11 (15e-2) and 12 (15e-5) in the shared briefs.
   "moves the dye rather than erasing it" lines, over half of what left still on the plate.
   This is 18d's "soap into the surfactant field" for the GPU's liquid fields; the σ(Γ)
   law itself stays 18d's.
-- ~~**15e-6. A remote Finger is half as strong as the mouse's.**~~ **Shipped** (`pq-hands`):
-  `holdRemoteFinger` (`src/lib/remoteHands.ts`) uses `Math.min(0.25, 0.09 * amt)`, matching
-  the mouse.
-- ~~**15e-7. A remote Blow never makes a straw bubble.**~~ **Shipped** (`pq-hands`):
-  `RemoteControl.tsx` keeps resending held `blow` every 50 ms and `holdRemoteBlow` /
-  `stepRemoteHands` (`src/lib/remoteHands.ts`) run `blowStep`/`blowHeld` +
-  `bubbles.blow(..., strawFlow(amt))` after `BLOW_DIR_HOLD_MS` / `BLOW_STRAW_FRAMES`.
 - **15e-8. Weight and polarity are not yet measured on the GPU.** liquids.mjs holds the
   stand-in to oil riding up a tilt while syrup settles, nothing moving on a level plate,
   oil and syrup parting where they meet and a finger mixing them; liquidsgpu has only the

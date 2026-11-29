@@ -784,6 +784,17 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             />
           </>
         )}
+        {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
+            mirroring the ring light and borders bending the dark-field ring;
+            its Plateau radius while it is on. */}
+        <Slider label="Foam Optics" value={settings.foamOptics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ foamOptics: v })}
+          settingKey="foamOptics"
+        />
+        {(settings.foamOptics ?? 0) > 0.001 && (
+          <Slider label="Foam Border" value={settings.foamBorder ?? 0.5} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ foamBorder: v })}
+            settingKey="foamBorder"
+          />
+        )}
         {/* Polarised light (PLAN 31p-1): a polariser under the plate and an
             analyser at the lens; the liquid shows Michel-Levy colours where its
             flow stretches it. The analyser and the liquid's strength while the
