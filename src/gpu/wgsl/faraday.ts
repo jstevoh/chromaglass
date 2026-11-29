@@ -37,11 +37,14 @@
  * Gollub 1996). The second couples every pair at 6 against 3: stripes, as
  * gravity waves in a viscous layer make. The step weighs the two by the
  * capillary share of the restoring force at the pattern's wavenumber
- * (faradayCapillaryShare), and scales both so a drive twice the threshold
- * saturates at a steepness k u of about 0.5 S0·√(4(ε − ε_c)/3): the
- * amplitude a real pattern reaches is of that size (kη 0.1 to 0.5) before it
- * breaks into droplets. The coefficient is a shortcut, set to the measured
- * size and not derived (PLAN 48f-2 is Zhang and Viñals' coefficients).
+ * (faradayCapillaryShare), and scales both by Zhang and Viñals' (1997)
+ * finite-depth coefficient (src/lib/faraday.ts faradayCubicScale, PLAN
+ * 48f-2), where the first version scaled them by a number set to the
+ * measured size of a real pattern. The same height also shifts the wave's
+ * frequency off the drive's half (Tadjbakhsh and Keller 1960, Concus 1962:
+ * faradayDetuneNL), which is why the amplitude is complex, Z = u + i v: the
+ * shift turns part of the standing wave a quarter cycle out of step with
+ * the drive, and a strobe locked to the drive sees that part as a phase.
  *
  * And the dish's own disturbances: a whisper of white noise, 0.1 µm a
  * square-root second, which is what the pattern grows from. Below the
@@ -49,10 +52,15 @@
  * faint to see (the check measures both).
  *
  * The grid is periodic: the plate's square, wrapped. A real dish's wall pins
- * the pattern and launches its own ripples (PLAN 48f-3).
+ * the pattern and launches its own ripples (PLAN 48f-3). A wall was tried
+ * (2026-11-28) as a damping outside the dish's rim: it swallowed the waves
+ * that reached it where a brim-full dish reflects them, so the pattern grew
+ * a quarter slower than the Mathieu rate and rang on after the shake
+ * stopped; held exactly (the field zeroed past the rim every substep) or
+ * damped harder, it swallowed more, because the zeroing throws away the
+ * fast-turning short waves a sharp edge is made of. PLAN 48f-3 has the
+ * numbers.
  */
-
-import { OPEN_RIM } from '../../lib/turntable';
 
 /** The grid, cells across: a power of two for the FFT, and the workgroup line's length. */
 export const FARADAY_N = 256;
@@ -64,8 +72,8 @@ export const FARADAY_N = 256;
     layer: g, σ/ρ, Zhang–Viñals cubic scale g3 (1/(s m²)), capillary share β
     more:  k_c (1/m), noise (m/√s), step seed, coupled flag (1 when fluid solver carries zu)
     flow:  m/s per plate velocity unit (0 standalone), VKM Γ (m²/s²), VKM r (1/s), strobe cos φ
-    wall:  meniscus k_Ω (1/m), meniscus amp (m), meniscus decay 1/ℓ_d (1/m), α_NL (1/(s m²))
-    tri:   progressive streaming share μ_p, rim wall damping (1/s), strobe sin φ, triScale
+    wall:  unused (the wall's meniscus, PLAN 48f-3), unused, unused, α_NL (1/(s m²))
+    tri:   progressive streaming share μ_p, unused, strobe sin φ, unused
 */
 const FP = /* wgsl */ `
 struct FP {
@@ -74,10 +82,7 @@ struct FP {
 };
 @group(0) @binding(0) var<uniform> F: FP;
 fn nOf() -> u32 { return u32(F.grid.x); }
-fn rimRadius(x: i32, y: i32, n: f32) -> f32 {
-  return length((vec2f(f32(x), f32(y)) + 0.5) / n - 0.5);
-}
-fn inRim(r: f32) -> bool { return r < ${OPEN_RIM.toFixed(4)}; }
+fn wrap(x: i32, y: i32, n: i32) -> u32 { return u32(((y % n) + n) % n) * u32(n) + u32(((x % n) + n) % n); }
 `;
 
 export const FARADAY_KERNELS = {
@@ -128,10 +133,11 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) t: u3
 
   /*
     The amplitude in real space after the back transform: stores complex
-    Z = u + i v inside the circular dish rim OPEN_RIM, `h = u`, `zq = Z²` for
-    the three-wave 2ω resonance, and the strobe surface `eta` combining the
-    subharmonic wave with the harmonic meniscus ripples launched inward from
-    the rim at Ω. Resets the stiffness gauge `stiff[0..2]` for this substep.
+    Z = u + i v (u the part of the standing wave in step with the drive's
+    half frequency, v the part a quarter cycle behind it), h = u, zq = Z² for
+    the three-wave 2ω resonance, and the surface eta the strobe catches at
+    its phase φ: η = u cos φ − v sin φ, the real part of Z e^{iφ}. Resets the
+    stiffness gauge stiff[0..2] for this substep.
   */
   faradayHeight: /* wgsl */ `${FP}
 @group(0) @binding(1) var<storage, read> z: array<vec2f>;
@@ -145,31 +151,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = nOf();
   if (id.x == 0u) { atomicStore(&stiff[0], 0u); atomicStore(&stiff[1], 0u); atomicStore(&stiff[2], 0u); }
   if (id.x >= n * n) { return; }
-  let x = i32(id.x % n);
-  let y = i32(id.x / n);
-  let nf = f32(n);
-  let r = rimRadius(x, y, nf);
-  if (!inRim(r)) {
-    uv[id.x] = vec2f(0.0);
-    h[id.x] = 0.0;
-    eta[id.x] = 0.0;
-    zq[id.x] = vec2f(0.0);
-    return;
-  }
   let zv = z[id.x];
   let u = zv.x;
   let v = zv.y;
   uv[id.x] = zv;
   h[id.x] = u;
   zq[id.x] = vec2f(u * u - v * v, 2.0 * u * v);
-  // Stroboscopic view of the standing subharmonic wave plus harmonic rim ripples at Ω = 2πf.
-  let c1 = F.flow.w;
-  let s1 = F.tri.z;
-  let c2 = c1 * c1 - s1 * s1;
-  let s2 = 2.0 * c1 * s1;
-  let dist = (${OPEN_RIM.toFixed(4)} - r) * F.grid.y;
-  let men = F.wall.y * exp(-dist * F.wall.z) * (c2 * cos(F.wall.x * dist) + s2 * sin(F.wall.x * dist));
-  eta[id.x] = (u * c1 - v * s1) + men;
+  eta[id.x] = u * F.flow.w - v * F.tri.z;
 }`,
 
   /*
@@ -223,38 +211,31 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     Vega, Knobloch & Martel (2001) wave streaming force in real space, packed as
     (Fx + i Fy): includes both the standing part (∇²u ∇u + ∇²v ∇v) and the
     progressive part (∇²v ∇u − ∇²u ∇v) that breaks locked defect equilibria.
-    Uses interior-only differences near OPEN_RIM so wall pinning adds no spike.
+    The plate wrapped, as the spectrum is (the dish's wall is PLAN 48f-3).
   */
   faradayForce: /* wgsl */ `${FP}
 @group(0) @binding(1) var<storage, read> uv: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> zf: array<vec2f>;
-fn atIn(x: i32, y: i32, c: vec2f, n: i32) -> vec2f {
-  if (x < 0 || x >= n || y < 0 || y >= n || !inRim(rimRadius(x, y, f32(n)))) { return c; }
-  return uv[u32(y * n + x)];
-}
+fn atIn(x: i32, y: i32, n: i32) -> vec2f { return uv[wrap(x, y, n)]; }
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(nOf());
   if (id.x >= u32(n) || id.y >= u32(n)) { return; }
   let x = i32(id.x);
   let y = i32(id.y);
-  let nf = f32(n);
-  let r = rimRadius(x, y, nf);
   let idx = u32(y * n + x);
-  if (!inRim(r)) { zf[idx] = vec2f(0.0); return; }
-  let dx = F.grid.y / nf;
+  let dx = F.grid.y / f32(n);
   let c = uv[idx];
-  let e = atIn(x + 1, y, c, n); let w = atIn(x - 1, y, c, n);
-  let s = atIn(x, y + 1, c, n); let q = atIn(x, y - 1, c, n);
+  let e = atIn(x + 1, y, n); let w = atIn(x - 1, y, n);
+  let s = atIn(x, y + 1, n); let q = atIn(x, y - 1, n);
   let lap = (e + w + s + q - 4.0 * c) / (dx * dx);
   let gx = (e.x - w.x) / (2.0 * dx);
   let gy = (s.x - q.x) / (2.0 * dx);
   let vx = (e.y - w.y) / (2.0 * dx);
   let vy = (s.y - q.y) / (2.0 * dx);
-  let edge = 1.0 - smoothstep(${OPEN_RIM.toFixed(4)} - 4.0 / nf, ${OPEN_RIM.toFixed(4)}, r);
   let stand = vec2f(lap.x * gx + lap.y * vx, lap.x * gy + lap.y * vy);
   let prog = vec2f(lap.y * gx - lap.x * vx, lap.y * gy - lap.x * vy);
-  zf[idx] = -F.flow.y * edge * (stand - F.tri.x * prog);
+  zf[idx] = -F.flow.y * (stand - F.tri.x * prog);
 }`,
 
   /*
@@ -294,7 +275,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   /*
     N(Z) in real space: Zhang & Viñals capillary-gravity cubic (local + flux
     curvature), Tadjbakhsh–Keller / Concus nonlinear frequency detuning, 3-wave
-    2ω resonant triad (−zq·Z̄), circular rim pinning, streaming carry, and noise.
+    2ω resonant triad (−zq·Z̄), streaming carry, and noise.
   */
   faradayCubic: /* wgsl */ `${FP}
 @group(0) @binding(1) var<storage, read> uv: array<vec2f>;
@@ -306,10 +287,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 var<workgroup> wu: atomic<u32>;
 var<workgroup> ws: atomic<u32>;
 var<workgroup> wm: atomic<u32>;
-fn at(x: i32, y: i32, n: i32) -> vec2f {
-  if (x < 0 || x >= n || y < 0 || y >= n || !inRim(rimRadius(x, y, f32(n)))) { return vec2f(0.0); }
-  return uv[u32(y * n + x)];
-}
+fn at(x: i32, y: i32, n: i32) -> vec2f { return uv[wrap(x, y, n)]; }
 fn cr(t: f32) -> vec4f {
   let t2 = t * t;
   let t3 = t2 * t;
@@ -384,12 +362,6 @@ fn cell(id: vec3u, n: i32) {
   let y = i32(id.y);
   let nf = f32(n);
   let i = u32(y * n + x);
-  let r = rimRadius(x, y, nf);
-  if (!inRim(r)) {
-    // Sink exterior FFT modes back toward 0 unconditionally smoothly at any dt using IMEX W in F.tri.w.
-    z[i] = -F.tri.w * z[i];
-    return;
-  }
   let dx = F.grid.y / nf;
   let q = 1.0 / dx;
   let c = uv[i];
@@ -409,9 +381,7 @@ fn cell(id: vec3u, n: i32) {
   let triad = vec2f(wq.x * c.x + wq.y * c.y, wq.y * c.x - wq.x * c.y);
   let dw = F.wall.w * z2;
   let detuneNL = vec2f(-dw * c.y, dw * c.x);
-  let rimBand = smoothstep(${OPEN_RIM.toFixed(4)} - 2.0 / nf, ${OPEN_RIM.toFixed(4)}, r);
-  let pin = -F.tri.y * rimBand * c;
-  let nonlin = -gEff * (localZ - curvZ) - triad + detuneNL + pin;
+  let nonlin = -gEff * (localZ - curvZ) - triad + detuneNL;
   let dt = F.grid.z;
   let flow = select(zu[i] + plateFlow(x, y, n), plateFlow(x, y, n), F.more.w > 0.5);
   var go = flow * dt / dx;
@@ -420,8 +390,7 @@ fn cell(id: vec3u, n: i32) {
   var carry = vec2f(0.0);
   if (far > 1e-6) { carry = (between(vec2f(f32(x), f32(y)) - go, n) - c) / dt; }
   let xi = (hash(i ^ (u32(F.more.z) * 2654435761u)) * 2.0 - 1.0) * 1.7320508;
-  let inner = 1.0 - smoothstep(${OPEN_RIM.toFixed(4)} - 2.0 / nf, ${OPEN_RIM.toFixed(4)}, r);
-  z[i] = nonlin + carry + vec2f((F.more.y * inner * xi) / sqrt(dt), 0.0);
+  z[i] = nonlin + carry + vec2f((F.more.y * xi) / sqrt(dt), 0.0);
 }`,
 
   /*

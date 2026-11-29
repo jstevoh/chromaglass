@@ -177,28 +177,3 @@ export function faradayDetuneNL(kc: number, h = FARADAY_DEPTH): number {
   const cap = -3 / 32;
   return w * kc * kc * ((1 - beta) * grav + beta * cap);
 }
-
-/**
- * Harmonic meniscus ripples launched inward from the circular rim at the
- * drive frequency Ω = 2π `hz` (m): wavenumber `k`, spatial decay rate `decay`
- * (1/m, γ_Ω / c_g), and contact-line stroke amplitude `amp` (m).
- */
-export function faradayMeniscus(accel: number, hz: number, h = FARADAY_DEPTH, nu = FARADAY_NU): { k: number; decay: number; amp: number } {
-  const k = faradayK(2 * hz, h);
-  const w = faradayOmega(k, h);
-  const damp = faradayDamping(k, h, nu);
-  const sigma = FARADAY_SIGMA / FARADAY_RHO;
-  const kh = k * h;
-  const th = Math.tanh(kh);
-  const sech2 = 1 - th * th;
-  const gk3 = FARADAY_G * k + sigma * k * k * k;
-  const dGk3 = FARADAY_G + 3 * sigma * k * k;
-  const dWk = (dGk3 * th + gk3 * h * sech2) / (2 * w);
-  // Meniscus rim ripples decay by both fluid damping (γ/c_g) and geometric contact-line loss (~2 wavelengths).
-  const decay = Math.max(damp / Math.max(dWk, 1e-4), k / (4 * Math.PI));
-  const lc2 = (FARADAY_SIGMA / FARADAY_RHO) / FARADAY_G;
-  const k2lc2 = k * k * lc2;
-  const stroke = (Math.max(0, accel) / (w * w)) * (k2lc2 / (1 + k2lc2));
-  const amp = 0.08 * stroke;
-  return { k, decay, amp };
-}

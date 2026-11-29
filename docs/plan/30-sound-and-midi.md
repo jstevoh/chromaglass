@@ -125,7 +125,21 @@ one: the music reaches it only through Music Shake, a cord from the bass onto Sh
 story is in `docs/plan-shipped.md` under 48f. Open:
 
 - **48f-2. The saturation's coefficients, derived** (M). *Shipped 2026-11-28: dropped heuristic `FARADAY_S0 = 0.6` for derived Zhang & Viñals (1997) cubic saturation (`faradayCubicScale`), Tadjbakhsh–Keller / Concus nonlinear detuning (`faradayDetuneNL`), and Fourier 3-wave 2ω resonant triad `faradayTriad` (`K2w`, suppressing 60° hexagons and selecting 2-peak squares at 40/50/100 Hz under `faradayAdvance`'s 2×2 Floquet ETD1 step; `scratch/measure-faraday.mjs`: 40 Hz `ku=0.209, peaks=2`, 50 Hz `ku=0.179, peaks=2`, 100 Hz `ku=0.241, peaks=2`).*
-- **48f-3. The dish's wall** (M). *Shipped 2026-11-28: `OPEN_RIM` circular wall pinning in `wgsl/faraday.ts` (Dirichlet sink outside `inRim`, interior Neumann differences in `faradayForce` so `flowRim <= flowIn` with no edge force spike, and Ω meniscus ripples via `faradayMeniscus` at `faradayK(2 * hz)`; `scratch/measure-faraday.mjs`: `hOut=0, etaOut=0, menRim=0.451um, menMid=0.012um`). Check updates owed in `scripts/faraday.mjs` (circular rim / complex quadrature / 4× square drift) and `scripts/glow.mjs` (upside-down/transposed disk-mask correlation).*
+- **48f-3. The dish's wall** (M). The grid is periodic over the plate's square; a real
+  dish's rim pins the pattern and launches its own meniscus waves at the drive's own
+  frequency. Lay the rim (lib/rimMask) as a wall in the step. *Tried 2026-11-28/29 (PR #1065's
+  first version, taken out before it merged; the owner chose 2026-11-29 to ship the rest without
+  it): a damping outside `OPEN_RIM` at 2.2× the growth rate, which swallows what reaches it where a
+  brim-full dish (Douady 1990) reflects it. Measured on SwiftShader at 40 Hz, 3× the threshold: growth
+  1.40/s against the Mathieu rate's 1.85; and since the damping went to nought with the shake, at
+  50 Hz the ringing leaked out of the dish and back, dying at 0.66/s against its damping's 1.07/s.
+  Held exactly instead (the field zeroed past the rim every substep, the advance starting from the
+  masked spectrum): growth 1.11/s; damped at a fixed 24/s, 1.15/s; at 60/s explicit, unstable. The
+  zeroing throws away the fast-turning short waves a sharp edge is made of (at the grid's cut the
+  detuning turns 8.8 rad a substep), so every hard mask is a sink. A wall that reflects needs the
+  disc's own modes (a Bessel basis, or a boundary-fitted step) rather than a mask on the square. The
+  first version also carried the meniscus ripples (`faradayMeniscus`, the stroke at k(2f) decaying
+  from the rim); bring them back with the wall.*
 - **48f-4. The drive follows the music's pitch** (S–M). Shaker is a dial; the music only
   moves Shake. A cord from the bass line's pitch onto Shaker would put the big cells
   under low notes and the fine ones under high, which the patch bay has no source for

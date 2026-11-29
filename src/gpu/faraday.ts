@@ -27,7 +27,7 @@ import { FARADAY_KERNELS, FARADAY_N, type FaradayKernel } from './wgsl/faraday';
 import { PLATE_METRES, VEL } from './fluid/constants';
 import {
   FARADAY_DEPTH, FARADAY_G, FARADAY_HZ_MAX, FARADAY_HZ_MIN, FARADAY_NU, FARADAY_RHO, FARADAY_ROCK_MAX, FARADAY_SHAKE_MAX, FARADAY_SIGMA,
-  faradayCapillaryShare, faradayCubicScale, faradayDetuneNL, faradayFloorFriction, faradayGrowth, faradayK, faradayMeniscus, faradayStreamingGamma,
+  faradayCapillaryShare, faradayCubicScale, faradayDetuneNL, faradayFloorFriction, faradayK, faradayStreamingGamma,
 } from '../lib/faraday';
 import type { Opening } from './opening';
 
@@ -82,10 +82,10 @@ export interface FaradayField {
 }
 
 /*
-  The waves' own VKM (2001) mean flow and rim damping (wgsl/faraday.ts).
+  The waves' own VKM (2001) mean flow (wgsl/faraday.ts): the share of its
+  progressive part, the term that keeps a grown pattern's defects moving.
 */
 const FARADAY_PROG_MUL = 1.0;
-const FARADAY_WALL_DAMP = 6;
 
 /* Where the cubic sits in a slot's pass list (the constructor's order). */
 const CUBIC_PASS = 14;
@@ -119,8 +119,6 @@ export class FaradayPlate {
   /* What the drive's frequency sets, worked out again only when it changes (faradayK is a bisection). */
   private hz = -1;
   private kc = 0;
-  private kM = 0;
-  private decM = 0;
   private seed = 1;
 
   /** The kernels, for the show to build before it opens (gpu/prepare.ts): ahead when the look opens with the shaker on. */
@@ -225,13 +223,7 @@ export class FaradayPlate {
       a[17] = faradayStreamingGamma(kc);
       a[18] = faradayFloorFriction();
       a[23] = faradayDetuneNL(kc);
-      const men = faradayMeniscus(accel, f);
-      this.kM = men.k;
-      this.decM = men.decay;
-      a[20] = men.k;
-      a[22] = men.decay;
     }
-    const menAmp = faradayMeniscus(accel, f).amp;
     const n = FARADAY_N;
     a[0] = n; a[1] = PLATE_METRES; a[2] = dt; a[3] = Math.log2(n);
     a[4] = accel;
@@ -239,9 +231,7 @@ export class FaradayPlate {
     a[12] = this.kc; a[13] = FARADAY_NOISE; a[15] = coupled && vel ? 1 : 0;
     // The plate's flow in m/s a unit: what it moves the dye a step, over the step's seconds.
     a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * PLATE_METRES) / total : 0;
-    a[20] = this.kM; a[21] = menAmp; a[22] = this.decM;
-    const wallExt = Math.min(24, Math.max(0, 2.2 * faradayGrowth(this.kc, accel, f)));
-    a[24] = FARADAY_PROG_MUL; a[25] = FARADAY_WALL_DAMP; a[27] = wallExt;
+    a[24] = FARADAY_PROG_MUL;
     const slip = 2 * Math.PI * Math.max(-FARADAY_ROCK_MAX, Math.min(FARADAY_ROCK_MAX, Number.isFinite(rock) ? rock : 0));
     const pass = enc.beginComputePass({ label: 'faraday' });
     for (let s = 0; s < subs; s++) {
