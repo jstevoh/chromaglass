@@ -12,6 +12,12 @@ import { LIT } from './ui';
  * four seconds. A phone is pressed by a pocket, a sleeve, a palm resting on a
  * drawing; ending a broadcast by accident is the one thing here a viewer
  * would see. Starting is not offered at all (remoteProtocol's `live-stop`).
+ *
+ * Beside it, Stand by (PLAN 54r-0c): the stand-by card on the stream in
+ * place of the plate and the show's sound, and the show back on the next
+ * press. One tap, since the next tap undoes it and what a viewer meets is a
+ * card saying the show is coming. Shown only by a display that reports
+ * `standby` (one build older cannot play the card, so offers no button).
  */
 export function LiveRemoteChip({ live, action, className = '' }: {
   live: RemoteState['live'];
@@ -30,10 +36,12 @@ export function LiveRemoteChip({ live, action, className = '' }: {
     setArmed(true);
     timer.current = setTimeout(() => setArmed(false), 4000);
   };
+  const standby = live.standby;
   return (
+    <div className={`flex items-center gap-2 ${className}`}>
     <button
       onClick={press}
-      className={`flex min-h-12 items-center justify-center gap-2 rounded-full border px-4 text-[12px] font-bold uppercase tracking-widest active:scale-95 ${armed ? LIT : 'border-live bg-live text-bg'} ${className}`}
+      className={`flex min-h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-4 text-[12px] font-bold uppercase tracking-widest active:scale-95 ${armed ? LIT : 'border-live bg-live text-bg'}`}
       data-testid="remote-live"
       aria-pressed={armed}
       data-armed={armed ? 'true' : 'false'}
@@ -47,5 +55,17 @@ export function LiveRemoteChip({ live, action, className = '' }: {
         </>
       )}
     </button>
+    {standby !== undefined && (
+      <button
+        onClick={() => action(standby ? 'standby-off' : 'standby-on')}
+        className={`flex min-h-12 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[12px] font-bold uppercase tracking-widest active:scale-95 ${standby ? LIT : 'border-border bg-surface text-text'}`}
+        data-testid="remote-standby"
+        aria-pressed={standby}
+        aria-label={standby ? 'The stand-by card is on the stream: tap to go back to the show' : 'Put the stand-by card on the stream'}
+      >
+        {standby ? 'Back to show' : 'Stand by'}
+      </button>
+    )}
+    </div>
   );
 }
