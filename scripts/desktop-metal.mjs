@@ -26,9 +26,18 @@
  *     the other two corners. A picture upside down, mirrored, with red and
  *     blue swapped, or black (a frame read after it was presented reads
  *     black, the trap lib/frameTaps.ts exists for) fails one of the four;
- *   - textures go back to Chromium: no more than 8 held, some released, none
- *     refused by the add-on;
- *   - closed, the wall and its hidden window are gone.
+ *   - every one of those presents went through the scaler named, and the GPU
+ *     refused none;
+ *   - textures go back to Chromium, and only once the add-on has finished with
+ *     them: all but the last 8 painted in the window were released, none of
+ *     them while the add-on still listed it, and the add-on refused no frame;
+ *   - closed, the wall is gone from the add-on itself (not only from the
+ *     app's list of walls) and its hidden window is gone.
+ *
+ * The picture is the library's `snapshot`: the scaled frame drawn a second
+ * time, the same way, into a texture that can be read. The drawable itself is
+ * write-only, which is what lets the system put it straight on the screen, so
+ * a fault between the drawable and the glass is not something this can see.
  *
  * What it does not test is the projector's own page on this road: that page
  * cannot take it yet (desktop/metalWall.js's head, PLAN 13.8h), and when it
@@ -105,10 +114,13 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       for (let i = 0; i < 150 && !((s?.walls?.[0]?.presented ?? 0) > 0); i++) { await sleep(100); s = await wallState(electronApp); }
       await sleep(500);
       await wallState(electronApp, true);
+      const began = Date.now();
       await sleep(3000);
       const after = await wallState(electronApp);
+      // The stretch as it was, read round trips and all: on a slow Mac it is longer than the sleep.
+      const seconds = (Date.now() - began) / 1000;
       const wall = after?.walls?.[0] ?? null;
-      const fps = (wall?.presented ?? 0) / 3;
+      const fps = (wall?.presented ?? 0) / seconds;
       const hidden = await sources(electronApp);
       const picture = await wallPicture(electronApp, sleep);
       const at = (fx, fy) => { const x = Math.min(picture.width - 1, Math.floor(fx * picture.width)), y = Math.min(picture.height - 1, Math.floor(fy * picture.height)), i = (y * picture.width + x) * 4; return [picture.data[i + 2], picture.data[i + 1], picture.data[i]]; };
@@ -121,21 +133,25 @@ export async function metalLine({ electron, app, env, freePort, check, skip, sle
       const enlarged = !!wall && wall.inWidth > 0 && wall.inWidth < wall.outWidth && wall.inHeight < wall.outHeight;
       // The share asked for is the share rendered: a scale the page did not get shows here.
       const shared = !!wall && Math.abs(wall.inWidth - wall.outWidth * SHARE) <= 2 && Math.abs(wall.inHeight - wall.outHeight * SHARE) <= 2;
+      const through = !!wall && wall.scaler === wants && (wants !== 'metalfx' || wall.presentedMetalFX === wall.presented) && wall.gpuErrors === 0;
+      const returned = !!wall && wall.paints > 0 && wall.released >= wall.paints - 8 && wall.forcedReleases === 0 && wall.refusedFrames === 0;
+      const nativeBefore = await electronApp.evaluate((_electron, n) => globalThis.__chromaglassMetalWall.native(n), id).catch(() => null);
       await electronApp.evaluate((_electron, n) => globalThis.__chromaglassMetalWall.close(n), id).catch(() => {});
       let gone = await wallState(electronApp), left = await sources(electronApp);
       for (let i = 0; i < 30 && ((gone?.walls?.length ?? 0) > 0 || (left?.length ?? 0) > 0); i++) { await sleep(100); gone = await wallState(electronApp); left = await sources(electronApp); }
+      const nativeAfter = await electronApp.evaluate((_electron, n) => globalThis.__chromaglassMetalWall.native(n), id).catch(() => null);
       ok = id > 0 && after?.walls?.length === 1
         && hidden?.length === 1 && hidden[0].offscreen && !hidden[0].visible
-        && fps >= MIN_FPS && enlarged && shared && wall.scaler === wants
+        && fps >= MIN_FPS && enlarged && shared && through
         && upright
-        && wall.held <= 8 && wall.released > 0 && wall.refusedFrames === 0
-        && gone?.walls?.length === 0 && left?.length === 0;
-      detail = (wall ? `${after.walls.length} wall: ${wall.presented} presents in 3 s (${fps.toFixed(1)}/s) of ${wall.received} frames, ${wall.repeats} refreshes with no new frame, ${wall.dropped} replaced unseen; `
+        && returned
+        && nativeBefore === true && nativeAfter === false && gone?.walls?.length === 0 && left?.length === 0;
+      detail = (wall ? `${after.walls.length} wall: ${wall.presented} presents in ${seconds.toFixed(2)} s (${fps.toFixed(1)}/s) of ${wall.received} frames, ${wall.presentedMetalFX} of them through MetalFX, ${wall.gpuErrors} refused by the GPU, ${wall.repeats} refreshes with no new frame, ${wall.dropped} replaced unseen; `
           + `${wall.inWidth}x${wall.inHeight} (${wall.pixels}) to ${wall.outWidth}x${wall.outHeight} by ${wall.scaler} (this Mac ${start.supported?.metalfx ? 'has' : 'has no'} MetalFX${wall.refused ? ', and refused this size' : ''}), the share asked ${shared ? 'kept' : 'not kept'}, ${wall.gpuMsMean?.toFixed(2)} ms of GPU a frame, ${wall.latencyMsMean?.toFixed(1)} ms from paint to its refresh; `
-          + `held ${wall.held}, released ${wall.released}, refused ${wall.refusedFrames}; ` : `no wall (open answered ${id}); `)
+          + `${wall.paints} textures painted, ${wall.released} released, ${wall.forcedReleases} of them while still in use, ${wall.held} held, ${wall.refusedFrames} refused; ` : `no wall (open answered ${id}); `)
         + `its page's window: ${hidden?.length === 1 ? `offscreen ${hidden[0].offscreen}, shown ${hidden[0].visible}` : `${hidden?.length ?? '?'} found`}; `
         + (corners ? `picture ${picture.width}x${picture.height}: top left ${corners.topLeft}, top right ${corners.topRight}, bottom left ${corners.bottomLeft}, bottom right ${corners.bottomRight} (red, ground ${GROUND}, ground, blue wanted: ${upright}); ` : 'no picture from the wall; ')
-        + `after the close ${gone?.walls?.length ?? '?'} wall(s) and ${left?.length ?? '?'} of its windows`;
+        + `the add-on had the wall before the close ${nativeBefore} and after it ${nativeAfter}; after the close ${gone?.walls?.length ?? '?'} wall(s) and ${left?.length ?? '?'} of its windows`;
     }
   } catch (err) {
     detail = `threw: ${String(err?.message ?? err).split('\n')[0]}`;

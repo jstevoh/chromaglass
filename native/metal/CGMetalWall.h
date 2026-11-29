@@ -48,10 +48,14 @@ API_AVAILABLE(macos(14.0))
 
 @property(nonatomic) CGWallMode mode;
 
-/** Counts and times since the last reset: received, presented, dropped, repeats, vsyncs, gpuMsMean, latencyMsMean, the sizes, the scaler used. */
+/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, gpuMsMean, latencyMsMean, the sizes, the scaler last used. */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;
 
-/** The picture as last drawn, for a check: nil on the asking call, `{ data (BGRA), width, height }` once a later frame has been drawn. */
+/**
+ * The picture as last drawn, for a check: nil on the asking call, `{ data (BGRA), width, height }` once a later frame
+ * has been drawn. It is the scaled frame drawn a second time, the same way, into a texture that can be read; the
+ * drawable itself stays write-only (`framebufferOnly`), which is what lets the system put it straight on the screen.
+ */
 - (nullable NSDictionary<NSString *, id> *)snapshot;
 
 /** Stops the display link and closes the wall's own window if it has one. */

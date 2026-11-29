@@ -133,7 +133,7 @@ struct WallFrame {
   WallFrame _pending;
   uint32_t _seq;
   std::vector<uint32_t> _inflight;
-  uint64_t _received, _presented, _dropped, _repeats, _vsyncs;
+  uint64_t _received, _presented, _presentedFX, _gpuErrors, _dropped, _repeats, _vsyncs;
   double _gpuMsLast, _gpuMsSum, _latencyMsSum, _latencyMsMax;
   uint64_t _gpuCount;
   int _in[2], _out[2], _drawable[2];
@@ -428,7 +428,10 @@ struct WallFrame {
     if (wall) {
       std::lock_guard<std::mutex> hold(wall->_lock);
       wall->_inflight.erase(std::remove(wall->_inflight.begin(), wall->_inflight.end(), seq), wall->_inflight.end());
-      wall->_presented++;
+      // A command buffer the GPU refused is not a present, and one that went through MetalFX is counted as such:
+      // "the scaler was MetalFX" has to be true of every frame of a stretch, not of the last one.
+      if (done.status == MTLCommandBufferStatusError) wall->_gpuErrors++;
+      else { wall->_presented++; if (used == 1) wall->_presentedFX++; }
       double gpu = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
       if (gpu >= 0 && gpu < 1000) { wall->_gpuMsLast = gpu; wall->_gpuMsSum += gpu; wall->_gpuCount++; }
       double latency = (target - arrived) * 1000.0;
@@ -448,7 +451,8 @@ struct WallFrame {
   std::lock_guard<std::mutex> hold(_lock);
   static NSString *const names[] = {@"none", @"metalfx", @"bilinear", @"one-to-one"};
   NSDictionary *out = @{
-    @"received": @(_received), @"presented": @(_presented), @"dropped": @(_dropped), @"repeats": @(_repeats), @"vsyncs": @(_vsyncs),
+    @"received": @(_received), @"presented": @(_presented), @"presentedMetalFX": @(_presentedFX), @"gpuErrors": @(_gpuErrors),
+    @"dropped": @(_dropped), @"repeats": @(_repeats), @"vsyncs": @(_vsyncs),
     @"gpuMsLast": @(_gpuMsLast), @"gpuMsMean": @(_gpuCount ? _gpuMsSum / _gpuCount : 0),
     @"latencyMsMean": @(_gpuCount ? _latencyMsSum / _gpuCount : 0), @"latencyMsMax": @(_latencyMsMax),
     @"inWidth": @(_in[0]), @"inHeight": @(_in[1]), @"outWidth": @(_out[0]), @"outHeight": @(_out[1]),
@@ -457,7 +461,7 @@ struct WallFrame {
     @"refused": @(_scalerRefused), @"hz": @(_hz),
   };
   if (reset) {
-    _received = _presented = _dropped = _repeats = _vsyncs = 0;
+    _received = _presented = _presentedFX = _gpuErrors = _dropped = _repeats = _vsyncs = 0;
     _gpuMsSum = _latencyMsSum = _latencyMsMax = 0;
     _gpuCount = 0;
   }

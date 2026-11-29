@@ -88,7 +88,8 @@ export function createMetalWall() {
   const report = { available: !why, why, supported, walls: [] };
   /** `reset` starts the add-on's counts again after this read, so a check reads one stretch of time. */
   const state = (reset = false) => {
-    report.walls = [...live.values()].map((w) => ({ id: w.id, display: w.displayId, share: w.share, held: w.held.size, released: w.released, paints: w.paints, refusedFrames: w.refused, pixels: w.pixels, ...(addon.state(w.id, reset === true) ?? {}) }));
+    report.walls = [...live.values()].map((w) => ({ id: w.id, display: w.displayId, share: w.share, held: w.held.size, released: w.released, forcedReleases: w.forced, paints: w.paints, refusedFrames: w.refused, pixels: w.pixels, ...(addon.state(w.id, reset === true) ?? {}) }));
+    if (reset === true) for (const w of live.values()) { w.released = 0; w.forced = 0; w.paints = 0; w.refused = 0; }
     return report;
   };
 
@@ -125,7 +126,7 @@ export function createMetalWall() {
       ...points, show: false, frame: false, useContentSize: true, backgroundColor: '#000000',
       webPreferences: { offscreen: { useSharedTexture: true, deviceScaleFactor: display.scaleFactor * kept }, backgroundThrottling: false },
     });
-    const wall = { id, displayId: display.id, share: kept, source, held: new Map(), released: 0, paints: 0, refused: 0, pixels: null };
+    const wall = { id, displayId: display.id, share: kept, source, held: new Map(), released: 0, forced: 0, paints: 0, refused: 0, pixels: null };
     live.set(id, wall);
     source.webContents.setFrameRate(Math.min(240, Math.max(1, Math.round(display.displayFrequency || 60))));
     source.webContents.on('paint', (event) => {
@@ -144,6 +145,8 @@ export function createMetalWall() {
       const busy = new Set(addon.busy(wall.id));
       for (const [n, t] of wall.held) {
         if (busy.has(n) && wall.held.size <= MAX_HELD) continue;
+        // Let go while the add-on still lists it: the one release that can tear a frame, so it is counted apart.
+        if (busy.has(n)) wall.forced++;
         t.release();
         wall.held.delete(n);
         wall.released++;
@@ -160,6 +163,8 @@ export function createMetalWall() {
     open,
     close,
     state,
+    /** Whether the add-on itself still has this wall: `close` forgetting it here is not the native window gone. */
+    native: (id) => addon?.state(id, false) !== undefined,
     /** The picture as the first wall last drew it (`null` on the asking call), and its scaler, for the check. */
     snapshot: () => { const first = [...live.values()][0]; return first ? addon.snapshot(first.id) : null; },
     mode: (mode) => { const first = [...live.values()][0]; return first ? addon.mode(first.id, mode) : false; },
