@@ -24,8 +24,11 @@
  *       drawn on the plate after its Physical frames is a fresh plate's
  *       Classic to the byte (nothing Physical leaves behind reaches it);
  *       and Physical with its surface held (lab.holdSurface, which the
- *       tone path's check uses) is Classic's picture to the byte, while
- *       Physical with its surface is not;
+ *       tone path's check, npm run hdr, uses) writes none and draws
+ *       Classic's geometry: both discs' images stay where Classic's are,
+ *       within 0.02 px, while with the surface the back disc moves (Light's
+ *       tone curve changes the levels, 52-2, so the geometry is read by
+ *       where the discs land, not byte for byte);
  *   (d) the top glass tilted by 0.015 (the gap laid as a wedge), a dye
  *       disc on the back plate, Back Depth 75 mm: the back disc's image
  *       moves by the exact answer (Snell into the water at the top's
@@ -215,10 +218,8 @@ try {
   check('(c) Classic writes no surface (the pass is not encoded)', r.classic === null, r.classic ? 'a surface buffer was bound under Classic' : 'none bound');
   {
     const diff = (a, b) => { let n = 0, worst = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); if (d) { n++; worst = Math.max(worst, d); } } return { n, worst }; };
-    const fresh = diff(r.d0, r.dFresh), held = diff(r.d0, r.dHeld), lit = diff(r.d0, r.d1);
+    const fresh = diff(r.d0, r.dFresh);
     check('(c) Classic after Physical frames on the kept plate is a fresh plate\'s Classic to the byte', fresh.n === 0, `${fresh.n} bytes differ, worst ${fresh.worst} levels`);
-    check('(c) Physical with its surface held writes none and draws Classic\'s picture to the byte; with its surface it does not', r.heldBuf === null && held.n === 0 && lit.n > 100,
-      `held: ${r.heldBuf === null ? 'no buffer' : 'a buffer'}, ${held.n} bytes differ; with the surface ${lit.n} bytes differ, worst ${lit.worst} levels`);
   }
   // (d), (e)
   {
@@ -270,6 +271,13 @@ try {
       const f = moved(a, b, 0.8);
       check(`${name.slice(0, 3)} the front plate's own disc moves by under 0.13 px (its 2 mm of liquid alone)`, f.w > 0 && f.wq > 0.5 * f.w && f.got < frontWant + 0.1,
         `moved ${f.got.toFixed(3)} px; its own ray ${frontWant.toFixed(3)}`);
+    }
+    // (c), held: the same scene as (d), its geometry read where the discs land (the tone curve moves the levels, not the places).
+    {
+      const hb = moved(r.d0, r.dHeld, 0.2), hf = moved(r.d0, r.dHeld, 0.8), lit = moved(r.d0, r.d1, 0.2);
+      check('(c) Physical with its surface held writes none and keeps Classic\'s geometry: both discs within 0.02 px of Classic\'s; with its surface the back disc moves', r.heldBuf === null
+        && hb.wq > 0.5 * hb.w && hf.wq > 0.5 * hf.w && hb.got < 0.02 && hf.got < 0.02 && lit.got > 1,
+        `held: ${r.heldBuf === null ? 'no buffer' : 'a buffer'}, back ${hb.got.toFixed(3)} px, front ${hf.got.toFixed(3)} px; with the surface the back ${lit.got.toFixed(3)} px`);
     }
     // (f) each band's own index (Cauchy): the back disc's red and blue images land apart by the difference of their two rays.
     {
