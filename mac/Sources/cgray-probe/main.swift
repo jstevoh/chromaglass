@@ -2,6 +2,7 @@
 // (scripts/raytrace.mjs), which writes the scenes, knows the answers and judges;
 // this only draws and reports. It prints one line of JSON.
 //
+//   cgray-probe compile <tier>           the shaders and pipelines built, nothing drawn
 //   cgray-probe optics <cases.json>     every shared law asked of Metal (24 floats a case in, 4 out)
 //   cgray-probe render <scene.json> --tier <name> --frames <n> [--mean] [--size WxH] [--f32 file] [--png file] [--exposure x]
 //   cgray-probe bench <scene.json> [--size WxH]    each tier's GPU milliseconds, medians of 60 frames after 30
@@ -70,6 +71,12 @@ func png(_ px: [Float], _ w: Int, _ h: Int, _ path: String, exposure: Float) {
 guard args.count >= 3, let dev = MTLCreateSystemDefaultDevice() else { fail("usage: cgray-probe optics|render|bench <file> ...") }
 do {
     switch args[1] {
+    case "compile":
+        // The shaders are text until the app starts, so a mistake in one is found only then. This builds
+        // them and their pipelines and draws nothing: what a build is, for the half of this library that
+        // a Swift build does not compile.
+        _ = try RayRenderer(device: dev, tier: RayTier.named(args[2]) ?? RayTier.all[0], width: 64, height: 64)
+        emit(["compiled": true, "device": dev.name])
     case "optics":
         let r = try RayRenderer(device: dev, tier: RayTier.named("still")!, width: 64, height: 64)
         emit(["out": r.optics(floats(args[2])).map { Double($0) }, "device": dev.name])
