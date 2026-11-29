@@ -46,7 +46,8 @@ other, or lists it in the check's `OWED` with the step that brings it. Owed toda
 the ask. The CoreAudio tap starts with the first listener and stops with the last, so
 a show on the microphone never lights the Mac's "recording the system's sound" mark.
 The page asking to share the screen, which is how the Electron app is asked for the
-same sound, is refused here at once and the page's own code carries on without it.
+same sound, is refused here by the web engine's own rule (the app has no public way to
+answer it; PLAN.md 13-native-3e) and the page's own code carries on without it.
 
 ## Web MIDI is not part of the bridge
 

@@ -217,6 +217,13 @@ phone. In this order, one PR each:
   drawing while its window is hidden or covered, which the web engine throttles by itself
   where Electron was told not to (`backgroundThrottling: false`). The check is
   `npm run desktop`'s "not throttled" line, on this app. First build the owner opens.
+  Seen on the owner's Mac while 13-native-2a was checked (2026-11-28): of three runs of
+  `npm run macshell`, one drew 53 frames at about 478 ms each where the others drew 121 at
+  23 and 36 ms, and its lit-plate line read no frame. Nothing in that PR draws; other jobs
+  held the screen in turn, so a covered window is the likely cause, not yet confirmed by a
+  picture. Until this item ships, that check's frame line (more than 120 frames) can go
+  red on a busy Mac for this reason: bring the window forward in the check or have it
+  say it was covered, never lower the bar.
 - ~~**13-native-3**~~ **shipped** (with 13-native-2a): sound and MIDI. A CoreAudio tap on
   the system mix (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback,
   speaking on the bridge's `onSystemAudioPcm` and running only while a page listens;
@@ -276,10 +283,16 @@ Found on the way:
   here and Chromium's own hash in the Electron app, so the input and output a performer
   chose in one app are not chosen in the other. At the hand-over, find the saved port by
   its name once.
-- **13-native-3e** *(S, with 13-native-5)*: the page asking to share the screen is refused
-  by the native app at once (it was only ever how the page asked for the system's sound).
-  Filming a window (`lib/filmCapture.ts`) asks the same question and must be answered for
-  itself when record and stream move over.
+- **13-native-3e** *(S, with 13-native-5)*: the page asking to share the screen (it was
+  only ever how the page asked for the system's sound) has no answer of the app's own. The
+  delegate method that would refuse it is not public in the macOS 27.2 SDK (found when the
+  app target was first compiled on a Mac, 2026-11-28), so the web engine's own rule stands.
+  Measured there by `npm run macshell`'s app part: `refused: InvalidStateError`, at once,
+  no picker. That is the answer to a request made by the check's script; which of the
+  engine's rules said no is not known from the name, so what a request with a performer's
+  click behind it gets is still owed a line (a real click sent to the window, then the
+  same question). Filming a window (`lib/filmCapture.ts`) asks the same question and must
+  be answered for itself when record and stream move over.
 - **13-native-4a** *(with 13-native-4)*: what a packed app reads is already decided and
   waits for the packing to fill it: the server, the site and Node inside the app's
   Resources (`Launch.swift`), the build's own check key under `ChromaGlassCheckKey` in a
