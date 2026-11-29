@@ -137,8 +137,23 @@ export function gardenGrain(x: number, y: number): number {
   return 1 + GARDEN_GRAIN * (((h & 0xffffff) / 16777216) * 2 - 1);
 }
 
-/** The narrowest dome a pour's salt is laid over, cells: narrower, it is laid this wide with a share of the column (gpu/fluid/inputs.ts layGarden, PLAN 48t-5). */
-export const GARDEN_DOME_CELLS = 1;
+/*
+  The narrowest dome a pour's salt is laid over, cells: narrower, it is laid
+  this wide with a share of the column (gpu/fluid/inputs.ts layGarden, PLAN
+  48t-5).
+
+  Why two and not one. A dome is laid by the cells whose middles it covers,
+  and a dome a cell wide covers one middle or four, as the pour falls on a
+  cell's middle or its corner. One cell was the first try, and the salt a
+  slow pour landed then hung on where in the cell it fell: in the lab (128²,
+  0.1 mL/s, two seconds) 0.60 of what it poured at a corner, 0.27 at a
+  middle, 0.38 and 0.40 between; and the look's pump falls on a middle. Two
+  cells cover a ring of middles wherever the pour falls: 0.60 to 0.66 at
+  0.1 mL/s, 0.56 to 0.59 at the pump's 0.25 (1.5 cells: 0.50 to 0.61). The
+  rest of a pour is the flow's to carry: the column is laid in place, and
+  the salt it pushes aside is the salt already there.
+*/
+export const GARDEN_DOME_CELLS = 2;
 
 /*
   The membrane's strength, Pa: the pressure across a sealed column that

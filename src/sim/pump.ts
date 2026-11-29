@@ -20,7 +20,7 @@
   and grew nothing (0 sealed cells), and 0.25 mL/s, 0.74 cells, laid a tenth
   of what it poured. A held pour's dome is √(2QΔt/πh) whatever its radius, a
   millimetre or so at sixty steps a second, so every slow pour was cut by the
-  grid. `layGarden` now keeps at least a cell's dome and lays a share of the
+  grid. `layGarden` now keeps at least a two-cell dome and lays a share of the
   column across it instead, so every pour's salt lands.
 
   What a chemist does. A chemical garden between two plates of glass is not
