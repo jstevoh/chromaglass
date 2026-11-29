@@ -1432,6 +1432,25 @@
       ]
     },
     {
+      "name": "The Mac ray tracer's optics are the shared optics",
+      "shard": "logic",
+      "run": "npm run raytrace -- --core",
+      "timeout": 3,
+      "why": [
+        "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
+        "draws with Metal's shading language, and its laws of light are",
+        "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
+        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "file in the repository is what the rewrite gives today, so a law changed",
+        "in the shared module and not carried across is red. The lines that draw",
+        "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
+        "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
+        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
+        "takes it (52-13e)."
+      ]
+    },
+    {
       "name": "The Mac app's updates",
       "shard": "logic",
       "run": "npm run updates",
