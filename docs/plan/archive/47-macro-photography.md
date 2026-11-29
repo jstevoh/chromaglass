@@ -229,6 +229,15 @@ blur.
   package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
   every import resolves, npm packs no test, clip or demo, one version everywhere, no home
   folder, address or model name, and the command runs through a bin link as npx runs it.
+- ~~**47p-7**~~ reelreader is made in its own repository (shipped, this PR; the owner,
+  2026-11-28: "stand up a new project for reelreader so we can continue to improve it").
+  jstevoh/reelreader became the source of truth (its PR #1: a plan, a contributor guide, and
+  `scripts/repotest.mjs`, the old `npm run reelpack` points held on the repository itself in its
+  own CI), and this repository installs the npm package at an exact pin: the in-repo copy of the
+  modules, `reelreader/`, the pack script and the six tests that now run there (watchwords,
+  watchreport, watchshots, watchbatch, reelset, reelpack) went; the config moved to the root;
+  watchcard, watchconfig, watchmode and ratepage stay here and read the installed package.
+  docs/watch.md says how a change to the tool lands (a PR there, a release, a pin bump here).
 
 ## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
 
