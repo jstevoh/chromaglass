@@ -1,0 +1,101 @@
+/**
+ * Each layer's one real surface, written once a frame under Light = Physical
+ * (PLAN 52-4; the shader and the reasons are wgsl/plateSurface.ts).
+ *
+ * One compute pass a layer after the derive pass (whose path it reads for
+ * the column's index), into one buffer that holds both layers cell after
+ * cell behind a one-cell header, which the display reads at binding 27 in
+ * the traced light's place (Physical does not trace it). Classic encodes nothing and
+ * returns null, so the display binds its 16-byte stand-in and draws today's
+ * picture to the byte.
+ */
+import { Disposer, PipelineCache, type Prep } from './kit';
+import { groupOf } from './groupCache';
+import { SURFACE_GROUP, SURFACE_KERNEL, SURFACE_WORDS } from './wgsl/plateSurface';
+
+/** What one layer's surface is written from: each a 1x1 or 16-byte stand-in where the look has none. */
+export interface SurfaceSources {
+  derived: GPUTexture;
+  view: GPUTexture;
+  height: GPUTexture;
+  air: GPUTexture;
+  eta: GPUBuffer;
+  soap: GPUBuffer;
+}
+
+export class PlateSurface {
+  private readonly args: GPUBuffer[] = [];
+  private readonly argU32 = new Uint32Array(4);
+  private n = 0;
+  private buf: GPUBuffer | null = null;
+
+  /** Each layer's sources, filled in place by the plate every Physical frame (no objects made in the frame). */
+  readonly sources: SurfaceSources[];
+
+  constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer, blank: SurfaceSources) {
+    this.sources = [{ ...blank }, { ...blank }];
+  }
+
+  /** Built behind the show: no look opens with Physical light. */
+  static prepare(cache: PipelineCache): Prep[] {
+    return [cache.computePrep('surfaceWrite', SURFACE_KERNEL, true)];
+  }
+
+  /** The buffer the display reads, or null before a Physical frame. */
+  get buffer(): GPUBuffer | null { return this.buf; }
+
+  private size(n: number): GPUBuffer {
+    if (this.buf && this.n === n) return this.buf;
+    if (this.buf) this.disposer.release(this.buf);
+    // The header and both layers always; COPY_SRC for npm run surface.
+    this.buf = this.disposer.track(this.device.createBuffer({
+      label: 'plate surface', size: (1 + 2 * n * n) * SURFACE_WORDS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+    }));
+    this.n = n;
+    return this.buf;
+  }
+
+  /** Free the buffer on a frame that writes no surface: one Physical frame must not hold 2 to 32 MB for the rest of the session. */
+  drop(): void {
+    if (!this.buf) return;
+    this.disposer.release(this.buf);
+    this.buf = null;
+    this.n = 0;
+  }
+
+  private argsFor(layer: number, n: number): GPUBuffer {
+    while (this.args.length <= layer) {
+      this.args.push(this.disposer.track(this.device.createBuffer({
+        label: `plate surface args ${this.args.length}`, size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      })));
+    }
+    this.argU32[0] = n;
+    this.argU32[1] = layer;
+    this.device.queue.writeBuffer(this.args[layer], 0, this.argU32);
+    return this.args[layer];
+  }
+
+  /**
+   * Write the first `count` layers' surfaces (at most two) from `sources`,
+   * at the lead layer's derived side, into `encoder` after the derive pass.
+   * Null when the pipeline is not built yet: the display then finds no
+   * surface tag at binding 27 and draws Classic's geometry.
+   */
+  write(encoder: GPUCommandEncoder, count: number): GPUBuffer | null {
+    if (count < 1) return null;
+    const layers = this.sources;
+    const pipe = this.pipelines.computePipeline('surfaceWrite', SURFACE_KERNEL);
+    if (!pipe) return null;
+    const n = layers[0].derived.width;
+    const out = this.size(n);
+    const pass = encoder.beginComputePass({ label: 'plate surface' });
+    pass.setPipeline(pipe);
+    for (let i = 0; i < Math.min(2, count); i++) {
+      const s = layers[i];
+      pass.setBindGroup(0, groupOf(this.device, pipe, [this.argsFor(i, n), s.derived, s.view, s.height, s.air, s.eta, s.soap, out]));
+      pass.dispatchWorkgroups(Math.ceil(n / SURFACE_GROUP), Math.ceil(n / SURFACE_GROUP));
+    }
+    pass.end();
+    return out;
+  }
+}

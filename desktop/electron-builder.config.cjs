@@ -57,6 +57,7 @@ module.exports = {
     'rtmp.js',
     'keys.js',
     'pickSource.js',
+    'windowGuard.js',
     'ndi.js',
     'ndiHelper.js',
     'ndiSender.js',

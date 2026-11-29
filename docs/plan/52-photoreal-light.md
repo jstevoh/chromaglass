@@ -123,6 +123,36 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   layer one real surface"): height, normal, liquid and film thickness and index per layer
   from each look's own physics, replacing dye-as-height; two interfaces by Snell's law
   through it, sampling the layer behind, the back plate or the lamp, with dispersion.
+  **Shipped** under Light = Physical (`npm run surface`, 14 lines): a surface pass a layer
+  (`gpu/surface.ts`, `wgsl/plateSurface.ts`) writes height (the top glass from the gap, the
+  ferrofluid's domes, the Faraday wave), the oil's layer under it, liquid thickness, soap film
+  nm, the water's index, slope and mean curvature; the display takes each layer's normal from
+  it and traces the lens's ray by Snell at the top, at the oil's underside and out the floor,
+  into the back plate Back Depth below, each band by Cauchy's law. Measured: a 5 cm cap 40.01
+  /m against 2/R = 40 (worst 0.63%), a 0.4 mm wave 25.00 against A·k² = 25.27, the back disc
+  through a top tilted 0.015 moved 1.479 px against Snell's 1.473, through oil tilted 0.05
+  2.006 against 2.004, blue past red 0.252 px against 0.258. The surface shares binding 27
+  with the caustic trace (the display is at its 8 storage buffers), so Physical draws no
+  trace yet (52-4d).
+- **52-4a. Bead domes and bubble caps in the surface.** The oil beads' mask dome (`dropLens.ts`)
+  and the bubbles' discs (`airGeo`) still bend light by their own UV pushes; written into the
+  surface as heights in metres they would refract through the same trace. Needs the bead
+  mask's dome in metres (its `b / r` is in drop radii) and a bubble's cap where it is not a
+  pancake spanning the gap.
+- **52-4b. The back plate's lights through the front surface, per band.** Under Physical only
+  the back plate's dye is decoded where each band's ray lands; its edge light, ring light and
+  shadowgraph (read from `derived1`) follow the green ray. Measured on the black ground: the
+  fringe reads 30 to 40% of Cauchy's; on the lamp's white ground 98%.
+- **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
+  own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
+  `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
+- **52-4d. The wall's light traced through the real surface.** The caustic trace's 2D
+  small-angle ray map reads the derive pass's path; it should read the surface's normals and
+  thicknesses and run under Physical in the surface's binding (one buffer for both, or the
+  display's ninth storage buffer where the device gives one).
+- **52-4e. The Faraday lens law from the surface.** `faradayLight` (plateFaraday.ts) reads eta's
+  Hessian itself; under Physical the surface already carries eta, so its gather and tilt could
+  come from the surface's curvature and slope and the shaken dish refract its back plate too.
 - **52-5. Lights as objects, reflection everywhere**: the projector's lamp and condenser; for
   macro a ring light, a softbox and a small HDR room; Fresnel reflection on every surface,
   retiring the fixed-corner glint, the two-colour room and the box highlight. After 52-2.

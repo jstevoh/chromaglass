@@ -4,7 +4,8 @@
  * of the whole cell it stands for, with a bubble's air read as missing dye.
  * Built into the plate shader after tex2 and decodeDensity, which it calls.
  * A stopgap until the light is traced through the liquid's own surface
- * (PLAN 31s-2).
+ * (PLAN 31s-2). gradNormal and the 18e-5 note on dye boundaries moved here
+ * from plate.ts (PLAN 52-4), which is over its size ceiling and does not grow.
  */
 export const SLOPE_WGSL = /* wgsl */ `
 // The dye layer's slope, which bends the lamp's light at every edge. Until
@@ -163,4 +164,37 @@ fn sobelGrad(t: texture_2d<f32>, air: texture_2d<f32>, fuv: vec2f) -> vec2f {
   // Inside the air there is no dye to slope at all.
   return gs * (3.0 / m2) * (1.0 - airAt(air, fuv));
 }
+
+fn gradNormal(g: vec2f) -> vec3f { return normalize(vec3f(-g * 0.9, 1.0)); }
+
+/*
+  No line is drawn where two dyes meet, on the wall or in a photographed
+  look (PLAN 18e-5).
+
+  One was: Boundary Contrast, 0.35 in every look and up to 0.9 in some, read the lit colour on a cross of four taps 1.65 cells out
+  and drew a line where it changed. It began as a bright seam. When the light
+  was put under the glass (38h-2) the line became a deflection, the colour
+  step bending the lamp's light out of the aperture: a dark band, 78% of the
+  light gone at the dial's upper half, over the four or five cells the taps
+  span. The owner, on Comet River (the dial at 0.6): "I don't really like the
+  super thick black lines around things. Where does this even come from?"
+  (2026-11-13).
+
+  Two dyes in one liquid do not bend light where they meet. A dye at these
+  strengths moves water's index in the fourth decimal place, the two liquids
+  mix, and there is no surface between them to slope: no step in index and no
+  meniscus, so nothing for the aperture to lose. What the boundary does is
+  absorb with both dyes where they overlap (Beer-Lambert, which decodeFluid
+  already draws: orange over violet is a dark red). A dark rim is real only
+  where the index steps (oil in water, a clear pour, an air pocket's wall),
+  drawn from the surface's slope (refractionOptics, meniscus) and, out of
+  focus, from the optical path (defocusShadow); 18e-2 is the oil's own rim.
+  A thinner or fainter line is not here either: at any width it is a line
+  the liquid does not make. npm run holeline asks that the dial moves nothing
+  in focus.
+
+  The closeup's relief reads the optical path too (camLap, plateTransmit.ts,
+  PLAN 18e-7), not this colour step: up close it had shaded every seam
+  between two dyes darker, with the dial.
+*/
 `;

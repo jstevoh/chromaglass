@@ -50,6 +50,7 @@ import { FINE_WINDOW_WGSL } from './fineWindow';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from './plateView';
 import { DYE_INDEX_WGSL } from './dyeIndex';
 import { SLOPE_WGSL } from './plateSlope';
+import { SURFACE_READ_WGSL } from './plateSurface';
 
 /** Bindings every plate shader shares. */
 const HEAD = /* wgsl */ `
@@ -417,38 +418,6 @@ fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) ->
 }
 
 ${SLOPE_WGSL}
-fn gradNormal(g: vec2f) -> vec3f { return normalize(vec3f(-g * 0.9, 1.0)); }
-
-/*
-  No line is drawn where two dyes meet, on the wall or in a photographed
-  look (PLAN 18e-5).
-
-  One was: Boundary Contrast, 0.35 in every look and up to 0.9 in some, read the lit colour on a cross of four taps 1.65 cells out
-  and drew a line where it changed. It began as a bright seam. When the light
-  was put under the glass (38h-2) the line became a deflection, the colour
-  step bending the lamp's light out of the aperture: a dark band, 78% of the
-  light gone at the dial's upper half, over the four or five cells the taps
-  span. The owner, on Comet River (the dial at 0.6): "I don't really like the
-  super thick black lines around things. Where does this even come from?"
-  (2026-11-13).
-
-  Two dyes in one liquid do not bend light where they meet. A dye at these
-  strengths moves water's index in the fourth decimal place, the two liquids
-  mix, and there is no surface between them to slope: no step in index and no
-  meniscus, so nothing for the aperture to lose. What the boundary does is
-  absorb with both dyes where they overlap (Beer-Lambert, which decodeFluid
-  already draws: orange over violet is a dark red). A dark rim is real only
-  where the index steps (oil in water, a clear pour, an air pocket's wall),
-  drawn from the surface's slope (refractionOptics, meniscus) and, out of
-  focus, from the optical path (defocusShadow); 18e-2 is the oil's own rim.
-  A thinner or fainter line is not here either: at any width it is a line
-  the liquid does not make. npm run holeline asks that the dial moves nothing
-  in focus.
-
-  The closeup's relief reads the optical path too (camLap, plateTransmit.ts,
-  PLAN 18e-7), not this colour step: up close it had shaded every seam
-  between two dyes darker, with the dial.
-*/
 `;
 
 /** One lamp for every material, and what a dye edge does with it. */
@@ -1288,7 +1257,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
 export function plateWgsl(main: string, bindings = DISPLAY_BINDINGS): string {
   const oil = bindings === DISPLAY_BINDINGS ? OIL_DECODE_WGSL : '';
   const particles = bindings === DISPLAY_BINDINGS ? FINE_WINDOW_WGSL + PARTICLE_FOLD : '';
-  const view = bindings === DISPLAY_BINDINGS ? VIEW + FERRO_DROP_WGSL : '';
+  const view = bindings === DISPLAY_BINDINGS ? VIEW + FERRO_DROP_WGSL + SURFACE_READ_WGSL : '';
   return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${oil}${particles}${view}${DISPLAY_LIGHT_WGSL}${FINISH_WGSL}${VERT}${main}`;
 }
 
@@ -2126,6 +2095,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
   // under a drop is read through it (dropLens), before anything is sampled,
   // so the dye, the ferrofluid, the oil and the chemistry are all seen through it.
   let fuvSurf = fuv0;
+  fuv0 += surfaceRays(fuvSurf);
   var drop = vec4f(0.0, 0.0, -1.0, 0.0);
   /*
     Who is looking at the drops (dropLens): a camera in the closeup, the
@@ -2273,7 +2243,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     // reads the air as missing dye (plateSlope.ts, 31s-8).
     if (U.derivedOn > 0.5) { normal0 = gradNormal(near0.xy); } else { normal0 = sobelNormal(layer0, air0, rim0); }
   }
-  normal0 = reliefGain(normal0);
+  normal0 = reliefGain(surfaceNormal(0, fuvSurf, normal0));
   if (darkBlend) { fluid0.a *= 0.6; film0 *= 0.6; }
 
   // The per-pixel tests mask the result instead of branching around the
@@ -2760,12 +2730,13 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     var fuv1 = uvToFluid(uv, c1, s1);
     if (U.dishSpread > 0.001) { fuv1 = dishToPlate(uvScreen, 1, aspect, c1, s1); }
     if (U.layerZoom1 > 1.001) { fuv1 = (fuv1 - 0.5) / U.layerZoom1 + 0.5 + U.layerDrift1; }
+    fuv1 = backRay(fuv1);
     let phasePx1 = max(length(dpdx(fuv1)), length(dpdy(fuv1)));
     var flow1 = vec2f(0.0);
     if (closeup) {
       flow1 = fluidFlow(vel1, fuv1) * macroAmt;
     }
-    var fluid1 = decodeFluidParts(layer1, parts1, fuv1, blurFluid, useBlur, dof, 1);
+    var fluid1 = backFluid(fuv1, phasePx1, blurFluid, useBlur, dof);
     let through1 = dyeThrough;
     let tint1 = fluid1.rgb;
     let alpha1 = fluid1.a;
@@ -2805,7 +2776,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
       // drift moves, is never read against this layer's dye.
       if (U.derivedOn > 0.5) { normal1 = gradNormal(near1.xy); } else { normal1 = sobelNormal(layer1, air1, fuv1); }
     }
-    normal1 = reliefGain(normal1);
+    normal1 = reliefGain(surfaceNormal(1, fuv1, normal1));
     if (darkBlend) { fluid1.a *= 0.6; }
 
     if (sharp1 && fluid1.a > 0.03) {

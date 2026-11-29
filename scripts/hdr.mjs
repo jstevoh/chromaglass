@@ -281,6 +281,15 @@ try {
     const LENS_ON = 0.002;
     const R = async (over, cam = {}) => Array.from(await lab.render(S, { ...base, ...over }, cam));
     const out = {};
+    /*
+      The tone path alone: under Light 1 the plate also runs each layer's
+      surface and bends the lens's rays through it (PLAN 52-4, 52-6), which
+      moves the body of a look by geometry, not by tone, and is measured by
+      npm run surface. Held off here, Light 1's geometry is Classic's to the
+      byte (that check's line (c)), so lines 7 to 11 see the finish and
+      nothing else.
+    */
+    lab.holdSurface(true);
     for (const m of [0, 1]) {
       out[`painted${m}`] = await R({ lampGround: 0, lightModel: m });
       out[`lamp${m}`] = await R({ lightModel: m });
@@ -291,6 +300,7 @@ try {
       out[`film${m}`] = await R({ thinFilm: 1, sideLight: LENS_ON, lightModel: m });
       out[`stock${m}`] = await R({ thinFilm: 1, sideLight: LENS_ON, lightModel: m, stock: 1 }, { chain: true });
     }
+    lab.holdSurface(false);
     return out;
   }, S);
   const top = (p, i) => Math.max(p[i], p[i + 1], p[i + 2]);

@@ -63,6 +63,7 @@ on:
       - 'scripts/desktop.mjs'
       - 'scripts/desktop-audio.mjs'
       - 'scripts/desktop-ndi.mjs'
+      - 'scripts/desktop-metal.mjs'
       - 'scripts/ndiReceiver.mjs'
       - 'package.json'
       - 'package-lock.json'

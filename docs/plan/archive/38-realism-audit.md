@@ -260,3 +260,26 @@ written first. Line numbers are as read on main at d07ac31.
   change, for the check's author). At 2 mm the slump runs 1 substep, not 4, and the warm start's
   fit adds 3, so the total matches main's 365 by chance; any physics that moves an adaptive
   substep count reads as "H2c-1 built and misses". Count the multigrid's own kernels instead.
+
+## The top picks
+
+- ~~**38e-2c. A thread and its beads at the faces too.**~~ (**shipped**, this PR, 2026-11-29,
+  with 47z-2d.) Every pull on the open thin gap is at the faces on the semi-implicit step
+  (`capFace.ts`), unclipped: `npm run pinch` 6/6 at Oil Tension 0.9 (beads 4.34 widths, the
+  long waves within 8 to 11% of the law), each law spread among its own cells at its own
+  width (one spread over a thread's slowed pull and a body's whole one broke two noisy
+  threads into 5 and 8 beads). THREAD_PULL stays, measured now as the grid's time
+  resolution and not the step's limit: at the solver's own σ a thread's fastest wave grows
+  0.93 a step, and pinch at σ 4 reads the law, at σ 20 6 to 36% slow, at 45 worse; it now
+  slows a thread's beads too (every open-gap cell that is not a wide body's), where they
+  were clipped. Its two loose ends are 38e-2d. As it was: They keep their pull at the
+  cells, slowed by THREAD_PULL and clipped at OIL_CELLS (`capillaryAt`, `atFaces`): laid at
+  the faces, `pinch` read the right spacing (4.38 widths) but the fastest wave at kr 0.85
+  against the law's 0.70, and with the spread on them too the long waves came out slow. A
+  thread's pull is its own sum of two curvatures (THREAD), and the spread along one edge
+  does not see the other; this goes with the implicit capillary (27f-9s), which also takes
+  out the spread (an explicit step's stand-in for 1/(1+λΔt)). With them: the rim's Φ
+  (rimLaplace) still integrates the cells' raw pull, not the faces' carried and spread one,
+  so a body at the rim is answered by a slightly different force than the solve lays; and
+  Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
+  *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
