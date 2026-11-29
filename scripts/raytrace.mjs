@@ -56,7 +56,8 @@
  *      after the spheres without moving a byte before them.
  *   8. The finish is the plate's (PLAN 52-13q): over still, clear liquid in bright
  *      field the lamp is metered to the white and shown as the plate shows its own
- *      lamp, 255 under Classic, 224 at Light 1, scaled by the dimmer, the tail's
+ *      lamp, at the top under Classic (from below to 250: the clip cuts the noise
+ *      above it), 224 at Light 1, scaled by the dimmer, the tail's
  *      dials read by the app's reader. Line 1 holds the curve itself to the plate's
  *      CPU twin (toneCurve), case for case.
  *   9. Dark field over still, clear liquid is black: no lamp, and no lamp's mirror
@@ -370,11 +371,24 @@ for (const nm of [150, 320]) {
     const run = (at, ...o) => probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', ...o);
     const classic = run(clearAt, '--png', `${tmp}/fields-clear.png`), light1 = run(clearAt, '--knee', '0.5'), dim = run(clearAt, '--dimmer', '0.5'), tail = run(tailAt);
     const tone = (x, knee) => 255 * O.toneCurve([x, x, x], knee)[0] ** (1 / 2.2);
-    const rows = [['Classic', classic, tone(1, 1)], ['Light 1', light1, tone(1, 0.5)], ['dimmer 0.5', dim, 0.5 * tone(1, 1)], ['tail: dimmer 0.5 at Light 1', tail, 0.5 * tone(1, 0.5)]];
-    const off = (r) => Math.max(...r[1].middle.map((v) => Math.abs(v - r[2])));
+    // How each is held. At Light 1 the white is shown at 224, under the screen's top, so the paths' noise about it
+    // averages out and the middle must be the plate's number to 2 levels. Under Classic the white IS the top: the
+    // noise above it is cut at 255 and the noise below it is not, so the mean sits under 255 by about half the
+    // noise's spread (252.1 on the M4, 2026-11-29, where Light 1 read 223.5 for 223.9 from the same paths). So Classic
+    // is held from below at 250 (the owner's choice, 2026-11-29): above the unmetered 245 and the old finish's 236,
+    // which is what it tells apart. The dimmer is held against the picture it dims, measured, not the ideal: 0.5 of
+    // the Classic middle and of the Light 1 middle, to 1 level, so the clip is on both sides and only the dimmer's
+    // own scale is asked.
+    const mid = (r) => r.middle, worst = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+    const rows = [
+      ['Classic', mid(classic), Math.min(...mid(classic)) >= 250 && Math.max(...mid(classic)) <= 255, `for ${tone(1, 1).toFixed(1)}, from below to 250`],
+      ['Light 1', mid(light1), worst(mid(light1), [0, 1, 2].map(() => tone(1, 0.5))) < 2, `for ${tone(1, 0.5).toFixed(1)}, to 2`],
+      ['dimmer 0.5', mid(dim), worst(mid(dim), mid(classic).map((v) => 0.5 * v)) < 1, 'for half the Classic middle, to 1'],
+      ['tail: dimmer 0.5 at Light 1', mid(tail), worst(mid(tail), mid(light1).map((v) => 0.5 * v)) < 1, 'for half the Light 1 middle, to 1'],
+    ];
     check('8. the lamp through clear liquid is shown as the plate shows its lamp: metered to the white, the plate\'s curve and encode, its dimmer',
-      rows.every((r) => off(r) < 2) && tail.finish.tail && Math.abs(tail.finish.sentKnee - 0.5) < 1e-6 && Math.abs(tail.finish.sentDimmer - 0.5) < 1e-6 && !classic.finish.tail,
-      rows.map((r) => `${r[0]} ${r[1].middle.map((v) => v.toFixed(1)).join('/')} for ${r[2].toFixed(1)}`).join('; ') + ` (bar 2 levels); the tail read as dimmer ${tail.finish.sentDimmer}, knee ${tail.finish.sentKnee}`);
+      rows.every((r) => r[2]) && tail.finish.tail && Math.abs(tail.finish.sentKnee - 0.5) < 1e-6 && Math.abs(tail.finish.sentDimmer - 0.5) < 1e-6 && !classic.finish.tail,
+      rows.map((r) => `${r[0]} ${r[1].map((v) => v.toFixed(1)).join('/')} ${r[3]}`).join('; ') + `; the tail read as dimmer ${tail.finish.sentDimmer}, knee ${tail.finish.sentKnee}`);
     // 9. Dark field over still, clear liquid shows nothing: no surface bends the lamp's ring into the lens, and the
     // ring over the dish is placed past its own mirror image in the liquid (52-13w). Before, that image filled a band
     // half to seven tenths of the way to the view's corner with grain, most of the specks reelreader counted.
