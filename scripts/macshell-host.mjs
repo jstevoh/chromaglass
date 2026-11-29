@@ -166,7 +166,13 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
     const none = mode();
     writeFileSync(join(scratch, 'door-repo', 'show.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(scratch, 'door-repo', 'show.json'), 'utf8')), osc: 'network' }));
     const kept = say('oscmode', join(scratch, 'door-repo'));
-    const forced = [say('oscmode', join(scratch, 'door-repo'), 'OSC_PORT=0')?.mode, say('oscmode', join(scratch, 'door-repo'), 'OSC_PORT=9000', 'OSC_BIND=127.0.0.1')?.mode];
+    // No socket is opened by this question (`oscmode` only reads the store and the
+    // words it is handed), so any port that is not 0 asks it the same thing. It is
+    // this run's own all the same and not a number written here: `npm run ports`
+    // reads every script for a port that does not move with its runner, and a
+    // literal after `OSC_PORT=` is one to it whether or not anything listens there
+    // (it went red on exactly that, on this file's first push).
+    const forced = [say('oscmode', join(scratch, 'door-repo'), 'OSC_PORT=0')?.mode, say('oscmode', join(scratch, 'door-repo'), `OSC_PORT=${base + 9}`, 'OSC_BIND=127.0.0.1')?.mode];
     check('OSC opens off, comes back as it was left in show.json, and the environment wins without being written down', none === 'off' && kept?.mode === 'network' && kept?.bind === '0.0.0.0' && same(forced, ['off', 'local']), JSON.stringify({ none, kept, forced }));
   }
   {
