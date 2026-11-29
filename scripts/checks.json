@@ -1440,7 +1440,13 @@
         "follows the app when the app is killed,",
         "moves up when its port is taken, and gives up once with no Node. The",
         "script judges each from outside (its own request, its own kill, its own",
-        "bind), never by the probe's word. `--core` because the app itself",
+        "bind), never by the probe's word. Then (scripts/macshell-host.mjs,",
+        "13-native-2a and 13-native-3) the licence door, proven with a Pro key the",
+        "script signs itself: taken by the real server from the repository, left",
+        "on Free as a packed app; the Show menu's gating and its titles against",
+        "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
+        "Web MIDI shim in a stand-in page; the system sound's fold and packing",
+        "through the bridge, sample for sample. `--core` because the app itself",
         "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
@@ -1632,6 +1638,24 @@
       ]
     },
     {
+      "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
+      "shard": "logic",
+      "run": "npm run ndiout",
+      "why": [
+        "The Mac app's NDI® Out (PLAN.md 13.3), in node: the NDI helper",
+        "(desktop/ndiHelper.js) and libndi's binding (desktop/libndi.js) against a",
+        "stand-in libndi compiled here (scripts/ndistub/), which remembers what it was",
+        "handed: 60 frames arrive with their size, FourCC, stride, rate and every byte",
+        "as sent; a slow NDI drops to the newest frame, never a queue; a short buffer",
+        "never reaches C; the receivers counted; stop destroys the sender. Then the main",
+        "process's switch: no helper below Pro, one port's two ends at Pro, stopped when",
+        "the licence lapses, a helper that dies said. NDI's own library is not in the",
+        "repository (its licence), so the real send-and-receive part runs only where",
+        "CHROMAGLASS_LIBNDI names it, and on the Mac through `npm run desktop`'s NDI",
+        "line. About ten seconds."
+      ]
+    },
+    {
       "name": "A song's credit in the corner, on the screen and in the stream",
       "shard": "browser",
       "run": "npm run caption",
@@ -1762,6 +1786,19 @@
         "constant time a pass, the camera on at frame 100 and off at 110. The control (every label its own",
         "time while the passes are unchanged) holds on main; the line that each time",
         "lands on its own pass when they change is owed until the build."
+      ]
+    },
+    {
+      "name": "Half precision and subgroups: asked for, compiled in, the picture unchanged",
+      "shard": "lab",
+      "run": "npm run gpufeat",
+      "why": [
+        "PLAN 52-11 (scripts/gpufeat.mjs): the compile-time cut (src/gpu/shaderCaps.ts) keeps the",
+        "right side of each mark; a device with the features withheld is granted nothing and",
+        "compiles the old trees; one asked is granted what the adapter offers, and where that",
+        "is subgroups the probe and stats are compiled folding by subgroup (read from what the",
+        "device was handed). The probe and a flat plate's stats read known answers both ways,",
+        "a seeded plate's stats agree to 1e-5, and it draws within a level both ways."
       ]
     },
     {
@@ -1956,6 +1993,19 @@
         "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
         "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
         "band); the look's kick keeps nine in ten of the cells over six seconds."
+      ]
+    },
+    {
+      "name": "Foam Optics",
+      "shard": "lab9",
+      "run": "npm run foamoptics",
+      "timeout": 15,
+      "why": [
+        "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
+        "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
+        "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
+        "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
       ]
     },
     {
@@ -2940,32 +2990,16 @@
       "shard": "browser2",
       "run": "npm run youtube",
       "why": [
-        "The YouTube MCP server (PLAN 44i; scripts/youtube.mjs): mcp/youtube-mcp.js over stdio",
-        "against a stand-in Google on loopback. The sign-in (state refused, PKCE S256, the key",
-        "file 600 in a 700 folder), a refused access key refreshed, an upload killed mid-file",
-        "and resumed by a second server in the same session, a dropped chunk and a 503 resumed",
-        "from Google's count, the bytes exact, private when no privacy is named (Google's default",
-        "is public since 2026-11-02), the same file twice refused, an update keeping what it did",
-        "not name, no secret in any reply or log; since 44i-2a each system's scheduler and",
-        "notifier (macOS, Linux, Windows plans read on one machine), settings.json (the zone a",
-        "release is read in, unknown keys refused) and setup; since 44i-2b (scripts/youtubeText.mjs)",
-        "the credits line once at the foot with its piece named, chapters only as YouTube makes them,",
-        "caption files sent byte for byte as multipart and bad ones refused at the call, other",
-        "languages riding their part and kept on update, YouTube's limits refused at the call; since",
-        "44i-2c (scripts/youtubeShorts.mjs, on MP4 and WebM files built byte by byte) a Short held",
-        "to 3:00 and a square or tall picture as shown (a phone's turn counted), #Shorts once, a",
-        "film with no length refused, chapters held to the film's length at upload, and a folder",
-        "queued whole or not at all, in name order, cards winning, only its own films, again",
-        "queuing only what is new; since 44i-2d (scripts/youtubeAnalytics.mjs, a stand-in reports endpoint",
-        "that refuses what the API refuses) analytics asked for only after login --add analytics, kept by",
-        "a later login, an unticked scope a failed login, four reports per video with Pacific dates, the",
-        "retention's clock times and steepest drop, the channel's videos named by manifest key; since",
-        "44i-2e (scripts/youtubeComments.mjs, stand-in comment endpoints that refuse what the API refuses)",
-        "comments asked for only after login --add comments, plain text, answered read from the channel's",
-        "own words (a busy thread's replies in full), unanswered across pages and capped at five, and a",
-        "reply checked before it is sent (another channel, closed, said already, too long). Then an",
-        "unchanged copy that must fail no line and a hundred and seventy-one",
-        "mutants, eight at a time, each of which must fail its own line. No GPU, no build, no network; about five minutes."
+        "The seam to the sendreel package (PLAN 44i-2i; scripts/youtube.mjs). The uploader is the",
+        "published sendreel package, pinned exactly, and its own harness (a stand-in Google, every",
+        "rule with a mutant) runs in sendreel's CI. This holds what only ChromaGlass can break: the",
+        "pin is exact and at least 0.1.1 and is what node_modules holds; mcp/youtube-mcp.js, the path",
+        "the owner's Mac names (the assistant's entry, the drain's LaunchAgent), answers as the",
+        "server at that version with every tool the assistant uses; a call and a command go through",
+        "to the package; and ~/.chromaglass/youtube/ is still the folder of keys and its settings.json",
+        "is read (an unknown key stops it); with no package installed the shim says to run npm",
+        "install. An empty shim fails nine of the ten lines, a hung one fails them without",
+        "hanging the check. No network; a second."
       ]
     },
     {

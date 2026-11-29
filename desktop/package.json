@@ -9,12 +9,14 @@
   "type": "module",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
-    "pack": "electron-builder --config electron-builder.config.cjs --dir --publish never",
-    "dist": "electron-builder --config electron-builder.config.cjs --publish never"
+    "native": "node native/metal/build.mjs",
+    "start": "npm run native && electron .",
+    "pack": "npm run native && electron-builder --config electron-builder.config.cjs --dir --publish never",
+    "dist": "npm run native && electron-builder --config electron-builder.config.cjs --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.8.10",
+    "koffi": "3.3.8",
     "ws": "^8.18.0"
   },
   "devDependencies": {
