@@ -3073,6 +3073,15 @@ Whether it looks like a wake at sixty frames is only seen here.
    passage are the brightest. Bad: a glow with the bass quiet, a flat blue wash with no
    lattice in it, a lattice that never goes dark between notes, or the whole plate pulsing
    with the level as a shader would.
+7. **Night Sea's plankton and its water** (PLAN 48c-1, 48c-2, 48c-3, 48c-8). Night Sea now
+   starts at seawater's viscosity (Thickness 0, it was 0.45, a light mineral oil), so a push
+   dies in a few hundredths of a second, not a tenth: judge whether the sea still moves the
+   way the look should. The glow should come in patches (five or six blooms), not one even
+   sheet; a Water drop beside a patch thins it; a stroke through a drop of Syrup lights
+   brighter than the same stroke through the water; a coloured dye over a lit wake dims and
+   tints it; a long bass note on Music Shake gathers the bloom into the lattice's nodes over
+   some seconds. Bad: the whole plate lit evenly, glow under thick dye as bright as in clear
+   water, or Night Sea's flow gone flat and twitchy at the new viscosity.
 
 ## 146. Dish Stress: the moulded dish between the sheets (PLAN 31p-3)
 
@@ -3367,3 +3376,33 @@ more than the screen has at that brightness: try the slider lower), a colour cas
 a recording starts or stops (the wall finishes SDR while anything copies it), or a projector or
 recording that looks different from before. Then record a take there and say whether it looks
 like the Air's.
+
+## 165. Azure walls: the ring's outer gel blue (PLAN 47b-18)
+
+The owner chose azure walls on 163's film. Foam Light's borders take their colour from the
+ring light's outer gel (the light a steep slope bends into the lens), and that gel is now a
+deeper blue (255) instead of rose (330); the cells keep the inner gel's azure. On the Mac with
+a band, Foam Light before and after, beside the owner's film.
+
+1. Good: the borders thin pale blue lines, a shade deeper than the cells, no pink tubes; the
+   layer below blue too; nothing else in the plate changed.
+2. Bad: the borders lost into the cells (one flat blue), or the plate gone violet or grey.
+3. Still missing, named: darker cells (GROUND_RADIANCE), the layer below as hairlines (47b-17),
+   the films' colour bands and the rose in the nodes they bring (47b-13), 47b-14, 47b-15.
+
+## 166. The lamp's heat in watts and seconds (PLAN 38f-3)
+
+Every look under the lamp now warms by the projector's real kilowatt a square metre and
+cools at its Heat Decay's real rate (0.99 is a fan and a minute and a half). Before it, the
+heat stopped near a kelvin where the half float rounded it, and never cooled. On the Mac, a
+heated thin-gap look with dark dye (Galaxy or Classic) and an upright one, two minutes each
+from a fresh lay, before and after.
+
+1. Good: the dark pools grow a little runnier as they warm over the first two minutes and
+   then hold; on the upright look warm dye lifts in slow plumes; a look at Heat Decay 0.9
+   barely warms at all.
+2. Bad: dark dye racing or smearing after a few minutes where it used to sit (the heat
+   piling up past what its Heat Decay should hold), speckle or grain in the flow that
+   follows the dye (the random rounding showing), or a look that no longer resembles itself.
+3. Still missing, named: the heat at the local gap under a press (38f-3b) and the hand's
+   Heat cord rounding to the nearest (38f-3c).

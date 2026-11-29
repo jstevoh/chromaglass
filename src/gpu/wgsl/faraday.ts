@@ -67,18 +67,20 @@ export const FARADAY_N = 256;
 
 /*
   The uniforms every kernel binds first:
-    grid:  N, the plate's side in metres, the substep's dt, log2 N
-    drive: the acceleration (m/s²), the drive's frequency (Hz), the depth (m), ν (m²/s)
-    layer: g, σ/ρ, Zhang–Viñals cubic scale g3 (1/(s m²)), capillary share β
-    more:  k_c (1/m), noise (m/√s), step seed, coupled flag (1 when fluid solver carries zu)
-    flow:  m/s per plate velocity unit (0 standalone), VKM Γ (m²/s²), VKM r (1/s), strobe cos φ
-    wall:  unused (the wall's meniscus, PLAN 48f-3), unused, unused, α_NL (1/(s m²))
-    tri:   progressive streaming share μ_p, unused, strobe sin φ, unused
+    grid:   N, the plate's side in metres, the substep's dt, log2 N
+    drive:  the acceleration (m/s²), the drive's frequency (Hz), the depth (m), ν (m²/s)
+    layer:  g, σ/ρ, Zhang–Viñals cubic scale g3 (1/(s m²)), capillary share β
+    more:   k_c (1/m), noise (m/√s), step seed, coupled flag (1 when the fluid solver carries zu)
+    flow:   m/s per plate velocity unit (0 standalone), VKM Γ (m²/s²), VKM r (1/s), strobe cos φ
+    drive2: the Second Tone's acceleration (m/s²), its frequency (Hz), the Lifshitz–Petrich
+            three-wave coupling g2 (1/(s m)), the two rings' blend w12 (0 with one tone; PLAN 48f-5)
+    rings:  k_1 (1/m), k_2 (1/m), the two rings' geometric growth rate √(L₁L₂) (1/s), unused
+    tri:    progressive streaming share μ_p, α_NL (1/(s m²)), strobe sin φ, unused
 */
 const FP = /* wgsl */ `
 struct FP {
   grid: vec4f, drive: vec4f, layer: vec4f, more: vec4f,
-  flow: vec4f, wall: vec4f, tri: vec4f,
+  flow: vec4f, drive2: vec4f, rings: vec4f, tri: vec4f,
 };
 @group(0) @binding(0) var<uniform> F: FP;
 fn nOf() -> u32 { return u32(F.grid.x); }
@@ -265,6 +267,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dk = 6.28318531 / F.grid.y;
   let kv = vec2f(f32(sx), f32(sy)) * dk;
   let k2 = dot(kv, kv);
+  // In two-tone quasi-crystals, k2 − k1 beats inside a defect-free crystal; keep only long-wave dislocation flows (k < 0.45 kc).
+  if (F.drive2.w > 0.0 && k2 > 0.2 * F.more.x * F.more.x) { zu[id.x] = vec2f(0.0); return; }
   let along = (kv.x * ax + kv.y * ay) / k2;
   let resp = 1.0 / (F.flow.z + F.drive.w * k2);
   let ux = (ax - kv.x * along) * resp;
@@ -361,6 +365,7 @@ fn cell(id: vec3u, n: i32) {
   let x = i32(id.x);
   let y = i32(id.y);
   let nf = f32(n);
+  if (F.drive2.x > 0.0 && F.drive2.y > 0.0) { second(id, n); return; }
   let i = u32(y * n + x);
   let dx = F.grid.y / nf;
   let q = 1.0 / dx;
@@ -379,7 +384,7 @@ fn cell(id: vec3u, n: i32) {
   let localZ = (1.0 - capW) * z2 * c;
   let curvZ = capW * fc.xy / kc4;
   let triad = vec2f(wq.x * c.x + wq.y * c.y, wq.y * c.x - wq.x * c.y);
-  let dw = F.wall.w * z2;
+  let dw = F.tri.y * z2;
   let detuneNL = vec2f(-dw * c.y, dw * c.x);
   let nonlin = -gEff * (localZ - curvZ) - triad + detuneNL;
   let dt = F.grid.z;
@@ -391,6 +396,40 @@ fn cell(id: vec3u, n: i32) {
   if (far > 1e-6) { carry = (between(vec2f(f32(x), f32(y)) - go, n) - c) / dt; }
   let xi = (hash(i ^ (u32(F.more.z) * 2654435761u)) * 2.0 - 1.0) * 1.7320508;
   z[i] = nonlin + carry + vec2f((F.more.y * xi) / sqrt(dt), 0.0);
+}
+/*
+  The Second Tone (48f-5, as it was built and shipped): with a second drive
+  the dish steps its real amplitude u alone, the Zhang–Viñals cubic blended
+  by w12 into the two rings' Lifshitz–Petrich quadratic, g2 u² − g3 u³. The
+  complex Z above is the first drive's frame, and a ring the second tone
+  pumps turns in it at half the two frequencies' difference, so putting the
+  two tones on one Z is its own piece of physics (PLAN 48f-5b), not a merge.
+  Carried by the same flows (the waves' mean flow and the plate's).
+*/
+fn second(id: vec3u, n: i32) {
+  let x = i32(id.x);
+  let y = i32(id.y);
+  let i = u32(y * n + x);
+  let dx = F.grid.y / f32(n);
+  let q = 1.0 / dx;
+  let c = uv[i].x;
+  let fc = fluxCurv2(x, y, n, q);
+  atomicMax(&wu, bitcast<u32>(min(c * c, 1e30)));
+  atomicMax(&ws, bitcast<u32>(min(fc.z, 1e30)));
+  let kc = F.more.x;
+  let beta = F.layer.w;
+  let singleCubic = -F.layer.z * ((1.0 - beta) * c * c * c - beta * fc.x / (kc * kc * kc * kc));
+  let dualCubic = F.drive2.z * c * c - F.layer.z * c * c * c;
+  let cubic = mix(singleCubic, dualCubic, F.drive2.w);
+  let dt = F.grid.z;
+  let flow = select(zu[i] + plateFlow(x, y, n), plateFlow(x, y, n), F.more.w > 0.5);
+  var go = flow * dt / dx;
+  let far = length(go);
+  if (far > 2.0) { go = go * (2.0 / far); }
+  var carry = 0.0;
+  if (far > 1e-6) { carry = (between(vec2f(f32(x), f32(y)) - go, n).x - c) / dt; }
+  let xi = (hash(i ^ (u32(F.more.z) * 2654435761u)) * 2.0 - 1.0) * 1.7320508;
+  z[i] = vec2f(cubic + carry + (F.more.y * xi) / sqrt(dt), 0.0);
 }`,
 
   /*
@@ -407,6 +446,28 @@ fn omegaOf(k: f32) -> f32 {
 }
 fn dampOf(k: f32, w: f32) -> f32 {
   return 2.0 * F.drive.w * k * k + k * sqrt(F.drive.w * w * 0.5) / sinh(min(80.0, 2.0 * k * F.drive.z));
+}
+fn growth2(k: f32) -> f32 {
+  let w = omegaOf(k);
+  let damp = dampOf(k, w);
+  let scale = k * tanh(k * F.drive.z) / max(4.0 * w, 1e-12);
+  let p1 = F.drive.x * scale;
+  let d1 = w - 3.14159265 * F.drive.y;
+  let r1 = max(0.0, p1 * p1 - d1 * d1);
+  let p2 = F.drive2.x * scale;
+  let d2 = w - 3.14159265 * F.drive2.y;
+  let r2 = max(0.0, p2 * p2 - d2 * d2);
+  let r = r1 + r2;
+  let rawL = select(0.0, sqrt(r), r > 0.0) - damp;
+  if (F.drive2.w <= 0.0) { return rawL; }
+  // Lifshitz & Petrich (1997) two-ring dispersion, de-pinned across ±0.55 dk so all 12 dodecagonal wavevectors grow without square-lattice bias.
+  let dk = 6.28318531 / F.grid.y;
+  let sig = 0.65 * dk;
+  let g1 = max(0.0, abs(k - F.rings.x) - 0.55 * dk) / sig;
+  let g2 = max(0.0, abs(k - F.rings.y) - 0.55 * dk) / sig;
+  let well = min(g1 * g1, g2 * g2);
+  let lpL = F.rings.z - (F.rings.z + damp) * (well / (1.0 + 0.25 * well));
+  return mix(rawL, lpL, F.drive2.w);
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -428,6 +489,30 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let k = dk * sqrt(f32(sx * sx + sy * sy));
   let dt = F.grid.z;
   let kc = F.more.x;
+  if (F.drive2.x > 0.0 && F.drive2.y > 0.0) {
+    // The Second Tone (48f-5, as built): the real amplitude, one growth rate a mode, the spectrum held Hermitian.
+    let beta = F.layer.w;
+    let w12 = F.drive2.w;
+    let k2r = (k * k) / (kc * kc);
+    let u2max = bitcast<f32>(stiff[0]);
+    let lamSingle = 3.0 * F.layer.z * ((1.0 - beta) * u2max + beta * bitcast<f32>(stiff[1]) * k2r / (kc * kc));
+    let lamDual = 3.0 * F.layer.z * u2max + 2.0 * abs(F.drive2.z) * sqrt(max(0.0, u2max));
+    let lamT = mix(lamSingle, lamDual, w12);
+    let lamS = select(0.0, min(lamT, 1e9), lamT > 0.0);
+    let L = growth2(k) - lamS;
+    let E = exp(L * dt);
+    let phi = select((E - 1.0) / L, dt, abs(L * dt) < 1e-4);
+    let a = E * spec[id.x] + phi * (z[id.x] + lamS * spec[id.x]);
+    let b = E * spec[j] + phi * (z[j] + lamS * spec[j]);
+    var s = 0.5 * (a + vec2f(b.x, -b.y));
+    if (j == id.x) { s = vec2f(s.x, 0.0); }
+    if (!(abs(s.x) < 1e6 && abs(s.y) < 1e6)) { s = vec2f(0.0); }
+    spec[id.x] = s;
+    z[id.x] = s;
+    spec[j] = vec2f(s.x, -s.y);
+    z[j] = vec2f(s.x, -s.y);
+    return;
+  }
   let kc2 = kc * kc;
   let k2 = (k * k) / kc2;
   let capW = clamp((F.layer.w - 0.25) / 0.35, 0.0, 1.0);
@@ -435,7 +520,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let maxS2 = bitcast<f32>(stiff[1]);
   let maxAbsW = bitcast<f32>(stiff[2]);
   let gMax = F.layer.z * (1.0 + 2.0 * kc2 * maxZ2);
-  let lam0 = 3.0 * gMax * ((1.0 - capW) * maxZ2 + capW * maxS2 * k2 / kc2) + 3.0 * maxAbsW + abs(F.wall.w) * maxZ2;
+  let lam0 = 3.0 * gMax * ((1.0 - capW) * maxZ2 + capW * maxS2 * k2 / kc2) + 3.0 * maxAbsW + abs(F.tri.y) * maxZ2;
   let lam = select(0.0, min(lam0, 1e9), lam0 > 0.0);
   let w = omegaOf(k);
   let gam = dampOf(k, w) + lam;

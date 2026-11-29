@@ -155,6 +155,32 @@ export function dropImpact(amount: number, dropHeight: number, gap = DISH_GAP_ME
   };
 }
 
+/** How a falling liquid's Tate drop compares to water's (`DROP_TATE`): V ∝ σ/ρ (18c-13b). */
+export function tateDropAmount(what?: DropLiquid | null): number {
+  const sigma = what?.tension && what.tension > 0 ? what.tension * 1e-3 : SIGMA;
+  const rho = what?.density && what.density > 0 ? what.density * 1000
+    : what?.weight ? Math.max(100, (1 + what.weight) * 1000) : RHO;
+  return DROP_TATE * (sigma / SIGMA) / (rho / RHO);
+}
+
+/**
+ * Crater dimensions (192-grid radius, gap-fraction depth) from impact kinetic
+ * energy ½ρVv² and the falling liquid's Ohnesorge and Weber numbers (18c-13b).
+ */
+export function craterProfile(amount: number, dropHeight: number, gap = DISH_GAP_METRES, what?: DropLiquid | null): { radius: number; depth: number } {
+  const h = Math.max(0, Math.min(2, dropHeight));
+  if (h <= 0.02 || !(amount > 0)) return { radius: 0, depth: 0 };
+  const imp = dropImpact(amount, h, gap, what);
+  const rho = what?.density && what.density > 0 ? what.density * 1000
+    : what?.weight ? Math.max(100, (1 + what.weight) * 1000) : RHO;
+  // Kinetic energy relative to 5-unit water from Drop Height 1 (0.3 m): ρ·V·H.
+  const energyRel = (rho / RHO) * (amount / DROP_AMOUNT) * h;
+  const depth = 0.0012 * energyRel / (1 + imp.Oh);
+  const spreadWe = 1.2 + 0.65 * Math.pow(Math.max(1, imp.We) / 410, 0.25);
+  const radius = Math.max(2, (imp.D / DISH_METRES) * 192 * spreadWe / (1 + 0.5 * imp.Oh));
+  return { radius, depth };
+}
+
 /*
   The drops on their way in: a fixed ring of slots, each (x, y) in cells,
   the patch's radius in plate widths, the share a step, the steps left, the
@@ -168,10 +194,28 @@ export function dropImpact(amount: number, dropHeight: number, gap = DISH_GAP_ME
 export const DROP_SLOTS = 16;
 const F = 9;
 
-export interface DropQueue { q: Float32Array; trickle: number; sp: (Species | null)[]; what: (LiquidDeposit | null)[] }
+export interface DropQueue {
+  q: Float32Array;
+  trickle: number;
+  trickleDye: number;
+  trickleR: number;
+  trickleG: number;
+  trickleB: number;
+  sp: (Species | null)[];
+  what: (LiquidDeposit | null)[];
+}
 
 export function makeDropQueue(): DropQueue {
-  return { q: new Float32Array(DROP_SLOTS * F), trickle: 0, sp: new Array(DROP_SLOTS).fill(null), what: new Array(DROP_SLOTS).fill(null) };
+  return {
+    q: new Float32Array(DROP_SLOTS * F),
+    trickle: 0,
+    trickleDye: 0,
+    trickleR: 0,
+    trickleG: 0,
+    trickleB: 0,
+    sp: new Array(DROP_SLOTS).fill(null),
+    what: new Array(DROP_SLOTS).fill(null),
+  };
 }
 
 /**
@@ -194,13 +238,37 @@ export function queueDrop(dq: DropQueue, N: number, x: number, y: number, amount
   return false;
 }
 
-/** The music's trickle (see DROP_TRICKLE): what falls as a drop now, or 0 while the tip still holds it. */
-export function dropTrickle(dq: DropQueue, amount: number): number {
-  dq.trickle += Math.max(0, amount);
-  if (dq.trickle < DROP_TATE) return 0;
+/**
+ * The music's trickle (see DROP_TRICKLE): accrues volume and dye at the tip
+ * until a Tate drop falls (`maxDrop`), returning its amount or 0 while held.
+ */
+export function dropTrickle(dq: DropQueue, amount: number, maxDrop = DROP_TATE, dyeMass = 0, r = 1, g = 1, b = 1): number {
+  const v = Math.max(0, amount);
+  const m = Math.max(0, dyeMass);
+  dq.trickle += v;
+  dq.trickleDye += m;
+  if (m > 0) {
+    dq.trickleR += r * m;
+    dq.trickleG += g * m;
+    dq.trickleB += b * m;
+  }
+  if (dq.trickle < Math.max(0.05, maxDrop)) return 0;
   const fall = dq.trickle;
   dq.trickle = 0;
   return fall;
+}
+
+/** Consume the dye mass and mean colour accumulated by `dropTrickle` when a drop falls. */
+export function consumeTrickleDye(dq: DropQueue): { dye: number; r: number; g: number; b: number } {
+  const dye = dq.trickleDye;
+  const r = dye > 0 ? dq.trickleR / dye : 1;
+  const g = dye > 0 ? dq.trickleG / dye : 1;
+  const b = dye > 0 ? dq.trickleB / dye : 1;
+  dq.trickleDye = 0;
+  dq.trickleR = 0;
+  dq.trickleG = 0;
+  dq.trickleB = 0;
+  return { dye, r, g, b };
 }
 
 /** Whether at least one drop slot is free in the queue. */
@@ -258,4 +326,8 @@ export function clearDrops(dq: DropQueue): void {
   dq.sp.fill(null);
   dq.what.fill(null);
   dq.trickle = 0;
+  dq.trickleDye = 0;
+  dq.trickleR = 0;
+  dq.trickleG = 0;
+  dq.trickleB = 0;
 }

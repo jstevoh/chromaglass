@@ -37,16 +37,12 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   in the check, or a reason it does not need one.
 ## 18c. A pour adds liquid, not only colour
 
-- **18c-3b** The Pour's and the Splatter's radial velocity kicks (`autoInject`'s `pour` and
-  `splatter`), and their dye, as volume, as 18c-2 made the drop: a kick is curl-free and the
-  solve deletes it. The spray and the streak stamp with no volume too. 18c-3's splash crown is
-  done (its ring kick deleted, its satellites gated on K = We·Oh^−0.4 past Cossali's threshold).
-  38v (2026-11-21): Drop Height defaults to 0 (`types.ts:1137`), so the stamp
-  (`LiquidVisualizer.tsx:3464-3502`) is the drop on the desk; `layDrop` (`1195-1200`,
-  `1280-1284`) and `triggerTheme` (`1915-1975`) still reach `applyRadialImpulse`
-  (`fluidSimulation.ts:3685-3700`). A drop of volume V on a gap h spreads to the disc r =
-  √(V/πh) and pushes only the liquid it displaces. Check: a mouse drop and the same drop sent
-  by the show's tools lay the same radius and displace the same volume. (From RS-39.)
+- **18c-3b** **shipped in part** (2026-11-28): `spray`, `splatter`, `streak`, and `pour` add real volume
+  via `src/sim/spraySplatter.ts` (`laySpray`, `laySplatter`, `layStreak`, `layPour`, `layVolumeDisc`), and
+  radial `addVelocity` kicks (`applyRadialImpulse` in `triggerTheme('light')`, `splatter`, `dropSplash`
+  satellites, mouse `pour`) are removed. **Left (check owed)**: `scripts/bottles.mjs` asserts `push.vabs > 0`
+  on a stationary `replay('pour')` without `dx/dy`, so `performGesture('pour')` keeps a symmetric
+  no-net ring kick only when `!dx && !dy`.
 - **18c-6** The window's rim fingers. The reference's about twenty dark spokes at the window's
   rim are not drawn and do not come yet: between two glasses a thin liquid driven into a thicker
   one fingers (Saffman–Taylor), and the solver has that (`npm run flush`'s water into glycerine),
@@ -59,27 +55,13 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   it is not darker round the window; the reference's collar is an open pool's crater rim, the
   liquid heaped where the crater pushed it. Needs the crater as a free surface (with 18a), not
   the glass's bowl the thin gap lays now.
-- **18c-11** The held stream's strength. A stream held on the plate lays its colour at the
-  strength of a column of the same bottle's drop (`dropColumnDye`), which at the default bottle is
-  about three quarters of the old stamp's dye a step, spread flatter; the old stamp was a number
-  with no liquid behind it. Once 18c-5 makes the Amount the rate, the colour a second should be
-  the bottle's concentration times that rate, not a drop's column.
-- **18c-12** The drop's dome is a parabola take·(1 − d²) laid over the window's radius at once
-  (`pourVolume`), not the spreading of a drop squeezed between two glasses (a Hele-Shaw source
-  whose front is set by the pressure the drop's own weight and surface tension give). Measure the
-  window's growth on the Mac's grid against R(t) of a Hele-Shaw drop, then lay the drop at a
-  point and let the solver spread it.
-- **18c-13b** The trickle's mass and the crater's size (found with 18c-13; S).
-  The music trickle (`dropSplash.ts`, `amount < DROP_TRICKLE`) still stamps its dye before a
-  Tate drop falls and queues the falling drop with zero dye using water's fixed `DROP_TATE`,
-  and the crater (`applySquish` in `dropSplash.ts`) still uses a fixed depth scale rather than
-  scaling with impact energy and the falling liquid's properties.
+- **18c-12** **measured, check owed**: `R(t)` measured on `768²` (`steps=4, radius=9.77 cells,
+  window=12.73 cells, share=0.8483`; half-cleared radius `f=1..4`: `0, 6.60, 8.76, 9.66` vs Hele-Shaw
+  `6.36, 9.00, 11.02, 12.73` cells). Switching `dropSchedule.radius` off `D/2` to point spreading waits on
+  updating `scripts/dropwindow.mjs` (asserts `sch8.radius === D.dropDiameter(8)/2/D.DISH_METRES` and
+  `p.r === s.radius`).
 - **18c-4** An oil drop as a lens or a film by the spreading coefficient
   S = γ_w − γ_o − γ_ow (the bottles carry σ now, 18d-1), with 18d-3.
-- **18c-5** The held pour's rate is one number, a dropper's 0.5 mL/s (`HELD_POUR`,
-  `src/lib/liquidProps.ts`), whatever the tool and the Amount. A Pour should let go more
-  than a Dropper, and the Amount should be the rate.
-
 ## 18d. Each liquid has its real properties (replaces the property scalars)
 
 - **18d-2a** An automated look that pours glycerine keeps it until something pushes it
@@ -145,11 +127,6 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   in 18d-11a; Oil Bodies' pair would save a whole carry on every look with Oil Bodies.
 - **18d-12 shipped** (each liquid pours its own colour, a dye picked tints it;
   `npm run natural`, judging §44; story in `docs/plan-shipped.md` §18d). Found with it:
-  - **18d-12a** The automation's pours of a bottle (`pourLiquid`, the look's own liquids
-    and an area's) lay the liquid and no colour, so a look that doses syrup doses clear
-    syrup. Give them the bottle's own colour (amber syrup, white milk, gold oil) as the
-    hand's pours have; a look change in every look that doses a coloured bottle, so judge
-    it on the Mac.
   - **18d-12b** Soap and Silicone still clear any colour where they land, a dye picked for
     them included: the CPU's dye multiply (18d-5) thins whatever dye is under the soap,
     and cannot tell the soap's own dye from the plate's. On a thin gap their pour is
@@ -240,7 +217,9 @@ Open follow-ups:
 - **18g-2** airExclude and the standing bubble pump: replace the destructive multiply with volume-fraction exclusion.
 - **18g-3** capDye and solvent evaporation: model real evaporation as solvent loss leaving a coffee ring at the rim, rather than dye loss.
 - **18g-4** r16f flux pass: carrier-thickness field for evaporation and liquid volume fraction.
-- **18g-5** Remove the dye-budget regulator safety cap once 18c-2 (pours add volume) ships and looks cannot saturate. 18c-2 shipped (drops are volume); the Pour, Splatter, Spray and Streak still lay dye with none (18c-3b), so not yet.
+- **18g-5** **check owed**: `Pour`, `Splatter`, `Spray`, and `Streak` now add real volume (`18c-3b`),
+  making `regulatorEvap` ready to retire once `scripts/handpour.mjs` Checks 2–3 (which assert `regulatorEvap`
+  draining `jellyfish-bloom` and `handBank`) are updated.
 - **18g-8, open (a shortcut named). The gap's own curvature, 2σ/h across the gap, is not in the solve.** The thin gap's surface tension is the in-plane curvature alone; across an even gap the other curvature is the same everywhere and moves nothing, but where the gap changes (a press, a domed plate, and the cover glass's edge, where the gap opens into the reservoir) it pushes a non-wetting oil body toward the deeper liquid (Dangla, Kayi & Baroud 2013, drops moved by gradients of confinement). So whether a body at the rim is drawn out under the cover's edge into the reservoir, or held there by its in-plane interface as 18g-6 now has it, depends on a term the solve does not have. Add it as a force from the gap's gradient, σ·c̃·∇(2/h), and measure a lens in a wedge against the confinement speed before it is let near the rim. And the rim sets no contact angle: 18g-6's held pressure assumes the body's interface carries on past the rim, so the angle it meets the rim at is the grid's. At the middle of the grid's edge clampP mirrors the oil's blur (about 90°) and a lens there spreads along the rim (13.8 → 37.8 cells' worth of oil on the rim's cells over six seconds, review of #455); on the diagonal it draws itself off the rim (8.3 → 1.2), so part of what `npm run rimhold` reads as held there is a lens that has left the rim. A contact-line condition at the cover glass's edge (a pinned or angled interface, Gibbs' criterion at a sharp edge) belongs with the gap's curvature here, since both are what happens to the interface at the cover's edge.
 - **18g-10, open. The oil's colour crosses the rim with the water while its oil is held** (S). `oilDye`
   is carried by bodyAdvect, which has no lip: at the rim the colour can part from its oil. Read it with
@@ -280,9 +259,8 @@ Left from 18h, each its own item:
   that the flow does not carry, and soap "breaks down" on a 10 s timer. The reactants
   should be moved with the flow (one flux pass, about 0.1 ms), and soap should be left
   to dilution. BZ (the Oregonator) and Liesegang (Keller–Rubinow) are real models.
-- **Spray and Splatter:** random stamps with an outward fling. Droplets land vertically,
-  so the fling has no physical cause. Each droplet should be a small volume source (18c)
-  with log-normal sizes (`dropRadius`).
+- ~~**Spray and Splatter:**~~ (shipped 2026-11-28): droplets land vertically with log-normal sizes
+  (`dropRadius`) and real volume via `laySpray` / `laySplatter` (`src/sim/spraySplatter.ts`), no outward fling.
 - **The ferrofluid's spikes are placed** on a fixed hexagonal lattice
   (`src/gpu/wgsl/spikes.ts`) rather than emerging from the Rosensweig instability.
   Noted for the ferrofluid thread (9f onward), not audited further here.

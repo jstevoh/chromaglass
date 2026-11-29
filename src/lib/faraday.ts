@@ -177,3 +177,45 @@ export function faradayDetuneNL(kc: number, h = FARADAY_DEPTH): number {
   const cap = -3 / 32;
   return w * kc * kc * ((1 - beta) * grav + beta * cap);
 }
+
+/**
+ * Growth rate, 1/s, at wavenumber k under two simultaneous vertical drives
+ * `(accel1, hz1)` and `(accel2, hz2)` (PLAN 48f-5; Edwards & Fauve 1993,
+ * Zhang & Viñals 1997b). Each drive's first Mathieu tongue pumps its own
+ * subharmonic ring ω(k) ≈ π hz; with `accel2 = 0` or `hz2 = 0` this equals
+ * `faradayGrowth`.
+ */
+export function faradayGrowth2(
+  k: number,
+  accel1: number,
+  hz1: number,
+  accel2: number,
+  hz2: number,
+  h = FARADAY_DEPTH,
+  nu = FARADAY_NU,
+): number {
+  const w = faradayOmega(k, h);
+  const scale = (k * Math.tanh(k * h)) / (4 * w);
+  const p1 = Math.max(0, accel1) * scale;
+  const d1 = w - Math.PI * hz1;
+  const r1 = Math.max(0, p1 * p1 - d1 * d1);
+  let r2 = 0;
+  if (accel2 > 0 && hz2 > 0) {
+    const p2 = accel2 * scale;
+    const d2 = w - Math.PI * hz2;
+    r2 = Math.max(0, p2 * p2 - d2 * d2);
+  }
+  return Math.sqrt(r1 + r2) - faradayDamping(k, h, nu);
+}
+
+/**
+ * Second drive frequency, Hz, whose subharmonic ring k₂ = 2 cos(π / fold) k₁
+ * closes resonant 2π/fold triads with `hz1`'s ring (Lifshitz & Petrich 1997:
+ * `fold = 12` gives k₂/k₁ = 2 cos 15° ≈ 1.932 for dodecagonal quasi-crystals).
+ */
+export function faradayQuasiHz(hz1: number, fold = 12, h = FARADAY_DEPTH): number {
+  if (!(hz1 > 0) || !(fold >= 4)) return 0;
+  const k1 = faradayK(hz1, h);
+  const k2 = 2 * Math.cos(Math.PI / fold) * k1;
+  return faradayOmega(k2, h) / Math.PI;
+}

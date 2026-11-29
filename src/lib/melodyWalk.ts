@@ -222,7 +222,7 @@ export class MelodyWalk {
     if (this.last !== null && (time < this.last - 0.5 || time > this.last + JUMP_S)) this.reset();
     this.last = time;
 
-    const fine = reading.pitchFine && reading.pitchFine > 0 ? reading.pitchFine : reading.pitch;
+    const fine = reading.pitchFine !== undefined ? reading.pitchFine : reading.pitch;
     const note = reading.onsets?.note;
     if (note && note.at !== null && note.at !== this.noteAt) {
       const first = this.noteAt === null;

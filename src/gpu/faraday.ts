@@ -27,7 +27,7 @@ import { FARADAY_KERNELS, FARADAY_N, type FaradayKernel } from './wgsl/faraday';
 import { PLATE_METRES, VEL } from './fluid/constants';
 import {
   FARADAY_DEPTH, FARADAY_G, FARADAY_HZ_MAX, FARADAY_HZ_MIN, FARADAY_NU, FARADAY_RHO, FARADAY_ROCK_MAX, FARADAY_SHAKE_MAX, FARADAY_SIGMA,
-  faradayCapillaryShare, faradayCubicScale, faradayDetuneNL, faradayFloorFriction, faradayK, faradayStreamingGamma,
+  faradayCapillaryShare, faradayCubicScale, faradayDetuneNL, faradayFloorFriction, faradayGrowth, faradayK, faradayStreamingGamma,
 } from '../lib/faraday';
 import type { Opening } from './opening';
 
@@ -48,18 +48,24 @@ export interface FaradayStepParams {
   faraday?: number;
   /** Shaker: the drive's frequency, Hz; 0 is no shaker. */
   faradayHz?: number;
+  /** Second Tone: optional second drive frequency, Hz (PLAN 48f-5; 0 is off). */
+  faradayHz2?: number;
+  /** Second Shake: peak acceleration of the second tone, in g (PLAN 48f-5). */
+  faraday2?: number;
   /** Rock: how far the strobe slips from the wave's own frequency, Hz; 0 holds the pattern at its crest. */
   faradayRock?: number;
 }
 
 const NO_FARADAY: FaradayStepParams = Object.freeze({});
 /* One object, refilled: besideStep spreads it into the step's params at once, so no frame keeps it. */
-const SHAKEN: FaradayStepParams = { faraday: 0, faradayHz: 0, faradayRock: 0 };
+const SHAKEN: FaradayStepParams = { faraday: 0, faradayHz: 0, faradayHz2: 0, faraday2: 0, faradayRock: 0 };
 
 export function faradayStep(s: FaradayStepParams, layer: number): FaradayStepParams {
   if (layer > 0 || !((s.faradayHz ?? 0) > 0)) return NO_FARADAY;
   SHAKEN.faraday = s.faraday ?? 0;
   SHAKEN.faradayHz = s.faradayHz;
+  SHAKEN.faradayHz2 = s.faradayHz2 ?? 0;
+  SHAKEN.faraday2 = s.faraday2 ?? 0;
   SHAKEN.faradayRock = s.faradayRock ?? 0;
   return SHAKEN;
 }
@@ -113,12 +119,17 @@ export class FaradayPlate {
   private readonly uni: GPUBuffer[] = [];
   /* Each substep slot's eighteen passes, their bind groups built once (one uniform buffer a slot); the cubic's are rebuilt on a new plate flow. */
   private readonly passes: { pipe: GPUComputePipeline; group: GPUBindGroup; x: number; y: number }[][] = [];
-  private readonly args = new Float32Array(28);
+  private readonly args = new Float32Array(32);
   /* The strobe's slip, radians, carried across steps so a rock never jumps (wrapped at a turn). */
   private phase = 0;
-  /* What the drive's frequency sets, worked out again only when it changes (faradayK is a bisection). */
+  /* What the drives' frequencies set, worked out again only when they change (faradayK is a bisection). */
   private hz = -1;
   private kc = 0;
+  /* The k the cubic's scale was worked out at: the ring's, or with a Second Tone the two rings' geometric mean (48f-5). */
+  private kw = -1;
+  private hz2 = -1;
+  private k2 = 0;
+  private dual = false;
   private seed = 1;
 
   /** The kernels, for the show to build before it opens (gpu/prepare.ts): ahead when the look opens with the shaker on. */
@@ -143,7 +154,7 @@ export class FaradayPlate {
     this.field = { h, eta, n };
     this.meanFlow = { zu: this.zu, n, id: this.id };
     for (let s = 0; s < FARADAY_SUBSTEPS; s++) {
-      this.uni.push(this.disposer.track(device.createBuffer({ label: `faraday args ${s}`, size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })));
+      this.uni.push(this.disposer.track(device.createBuffer({ label: `faraday args ${s}`, size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })));
     }
     const cfg = (label: string, axis: number, sign: number) => {
       const b = this.disposer.track(device.createBuffer({ label: `faraday fft ${label}`, size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
@@ -204,7 +215,18 @@ export class FaradayPlate {
    * step of `seconds` (lib/detailFlow.ts stepDisplacement). `coupled` tells
    * the cubic when the plate flow already includes this dish's `zu`.
    */
-  step(enc: GPUCommandEncoder, seconds: number, shakeG: number, hz: number, rock = 0, vel: GPUTexture | null = null, travel = 0, coupled = false): void {
+  step(
+    enc: GPUCommandEncoder,
+    seconds: number,
+    shakeG: number,
+    hz: number,
+    rock = 0,
+    vel: GPUTexture | null = null,
+    travel = 0,
+    shakeG2 = 0,
+    hz2 = 0,
+    coupled = false,
+  ): void {
     const total = Math.max(0, Math.min(0.1, Number.isFinite(seconds) ? seconds : 0));
     if (!(total > 0)) return;
     this.bindFlow(vel);
@@ -215,23 +237,60 @@ export class FaradayPlate {
     const accel = FARADAY_G * Math.max(0, Math.min(FARADAY_SHAKE_MAX, Number.isFinite(shakeG) ? shakeG : 0));
     if (f !== this.hz) {
       this.hz = f;
-      const kc = faradayK(f);
-      this.kc = kc;
-      a[10] = faradayCubicScale(kc);
-      a[11] = faradayCapillaryShare(kc);
-      a[12] = kc;
-      a[17] = faradayStreamingGamma(kc);
+      this.kc = faradayK(f);
+      a[11] = faradayCapillaryShare(this.kc);
+      a[17] = faradayStreamingGamma(this.kc);
       a[18] = faradayFloorFriction();
-      a[23] = faradayDetuneNL(kc);
+      a[29] = faradayDetuneNL(this.kc);
+    }
+    /*
+      The Second Tone (48f-5). Its drive, its ring k_2, the two rings' blend
+      w12 and the Lifshitz–Petrich triad coupling g2 are 48f-5's, unchanged,
+      save that the cubic's scale at the rings' geometric k is 48f-2's derived
+      one (faradayCubicScale) where 48f-5 had the old fitted FARADAY_S0 (gone
+      with 48f-2). With a second tone the kernels step the dish's real
+      amplitude as 48f-5 was built (wgsl/faraday.ts "the Second Tone"): the
+      complex amplitude Z is one drive's frame, and a ring pumped at the
+      other frequency turns in it, so the two tones on one Z is its own work
+      (PLAN 48f-5b), not a merge's.
+    */
+    const kc = this.kc;
+    let w12 = 0;
+    let kw = kc;
+    const dualOn = Number.isFinite(hz2) && hz2 > 0 && Number.isFinite(shakeG2) && shakeG2 > 0;
+    if (dualOn) {
+      const f2 = faradayHzOf(hz2);
+      if (f2 !== this.hz2) {
+        this.hz2 = f2;
+        this.k2 = faradayK(f2);
+      }
+      const a2 = FARADAY_G * Math.max(0, Math.min(FARADAY_SHAKE_MAX, shakeG2));
+      const k2 = this.k2;
+      const l1 = Math.max(0, faradayGrowth(kc, accel, f));
+      const l2 = Math.max(0, faradayGrowth(k2, a2, f2));
+      const sep = 1 - Math.exp(-(((k2 - kc) / (0.15 * Math.sqrt(kc * k2))) ** 2));
+      const lGeom = Math.sqrt(l1 * l2);
+      w12 = sep * (l1 + l2 > 0 ? (2 * lGeom) / (l1 + l2) : 0);
+      if (w12 > 0) kw = Math.sqrt(kc * k2);
+      a[20] = a2; a[21] = f2; a[22] = 1.05 * sep * Math.sqrt(faradayCubicScale(Math.sqrt(kc * k2)) * lGeom); a[23] = w12;
+      a[24] = kc; a[25] = k2; a[26] = lGeom; a[27] = 0;
+      this.dual = true;
+    } else if (this.dual) {
+      a.fill(0, 20, 28);
+      this.dual = false;
+    }
+    if (kw !== this.kw) {
+      this.kw = kw;
+      a[10] = faradayCubicScale(kw);
     }
     const n = FARADAY_N;
     a[0] = n; a[1] = PLATE_METRES; a[2] = dt; a[3] = Math.log2(n);
     a[4] = accel;
     a[5] = f; a[6] = FARADAY_DEPTH; a[7] = FARADAY_NU; a[8] = FARADAY_G; a[9] = FARADAY_SIGMA / FARADAY_RHO;
-    a[12] = this.kc; a[13] = FARADAY_NOISE; a[15] = coupled && vel ? 1 : 0;
+    a[12] = kw; a[13] = FARADAY_NOISE; a[15] = coupled && vel ? 1 : 0;
     // The plate's flow in m/s a unit: what it moves the dye a step, over the step's seconds.
     a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * PLATE_METRES) / total : 0;
-    a[24] = FARADAY_PROG_MUL;
+    a[28] = FARADAY_PROG_MUL;
     const slip = 2 * Math.PI * Math.max(-FARADAY_ROCK_MAX, Math.min(FARADAY_ROCK_MAX, Number.isFinite(rock) ? rock : 0));
     const pass = enc.beginComputePass({ label: 'faraday' });
     for (let s = 0; s < subs; s++) {
@@ -240,7 +299,7 @@ export class FaradayPlate {
       a[14] = this.seed;
       this.phase = (this.phase + slip * dt) % (2 * Math.PI);
       a[19] = Math.cos(this.phase);
-      a[26] = Math.sin(this.phase);
+      a[30] = Math.sin(this.phase);
       this.device.queue.writeBuffer(this.uni[s], 0, a);
       const list = this.passes[s];
       for (let i = 0; i < list.length; i++) {

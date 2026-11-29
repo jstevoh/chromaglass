@@ -10,6 +10,14 @@
    two rows the 812s already did, and a 915 or a 932 keeps its one.
    `npm run phone` measures both sides of it. */
 @custom-variant wide-land (@media (orientation: landscape) and (min-width: 860px));
+/* A desk window shorter than 900 px (PLAN 35c-6a). At 1280x800 the right
+   column has 456 px for the Bottles and the Rides, and seventeen bottles three
+   to a row (199 px) left the Rides' scroller 110 px for eight 24 px faders:
+   four of them under the fold (`npm run deskreach`); at 1512x860 two were
+   (`npm run layout`, red on main 2026-11-29). There the bottles sit six to a
+   row with their names in their titles, and every ride shows whole; at
+   1440x900 and taller the three-to-a-row shelf with names still fits. */
+@custom-variant short-desk (@media (max-height: 899px));
 @import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap");
 
 /* Chromaglass · Modern tool UI · design tokens

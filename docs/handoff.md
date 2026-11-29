@@ -49,7 +49,7 @@ A Claude Code session can reach the Mac's GPU too, through a Remote Control sess
 that Mac, but that spends Claude's quota and holds the one GPU, so it is for when
 Antigravity is out of credit or the GPU run is part of a root cause Claude Code is
 already chasing. Either tool takes the other's kind of work when the other is out of
-credit, in Order of work order. A cloud session that reaches a GPU-only step says so in
+credit, in the order of `PLAN.md`'s "Now" list. A cloud session that reaches a GPU-only step says so in
 its PR and leaves the pixels to the Mac CI or to Antigravity.
 
 **Guards.** Antigravity never writes, loosens or moves a check. **Two rounds, then it
@@ -64,7 +64,8 @@ either tool, until a deploy is green.
 ## Claiming
 
 - Before starting, run `gh pr list` and `git log origin/main -10`, then take the first
-  open step of `PLAN.md`'s Order of work in a lane that no open PR touches. To see a PR's
+  open line of `PLAN.md`'s "Now" list (then the next step of its stage in "The order from
+  here") that no open PR touches. To see a PR's
   lane, look at its files: `gh pr view <n> --json files`.
 - **The draft PR is the claim.** Push the branch and open the draft PR before the work is
   done, with the plan item's number at the start of the title (`0-tap: …`). A step with an
@@ -349,11 +350,14 @@ watches the deploy to green and reports it in Pacific time on the PR; Antigravit
 run restarts its branch from `main`. If `Checks` is not green on that head when the
 `PASS` is written, the `PASS` says so and the merge waits for the `READY` line.
 
-**Main held red** (PLAN.md 19am, the owner's rule made mechanical on 2026-11-09): while the
-same check is red on two main deploys running, the PR's `Main not held red` status is red
-and no one merges it, Antigravity or Claude Code, whatever the PR's own checks say. Only a
-PR labelled `fixes-main` merges until a deploy is green. The label goes on the PR that
-fixes the red check, and on nothing else; the status says which check and which deploys.
+**Main held red** (PLAN.md 19am): while the same check is red on two main deploys running,
+every open PR's `Main not held red` status is red, and the PR labelled `fixes-main` gets a
+green one; the status says which check and which deploys. It is **advisory, not a gate**
+(19am-2): the owner kept it out of the required checks (2026-11-13), gave a standing yes to
+merging past it (2026-11-22), and since 19ak-21 a merge ships fast and a red on main is a
+live bug to fix, not a stop. So a PR whose own checks are green merges, Antigravity or
+Claude Code, whatever the hold says. The label goes only on the PR that fixes the red
+check, so the hold shows which PR that is.
 
 A PR that owes no review before merge (`none`, or `sampled` on an older PR) is merged
 the same way, pinned to its green head, by Antigravity or by any Claude Code session that

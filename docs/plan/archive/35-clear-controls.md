@@ -47,3 +47,29 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   11).~~ Story in `docs/plan-shipped.md` §35f (moved 2026-10-29, 19m).
 - ~~**35g** Looks as slides in a tray (item 12 of the playful-controls choice,
   2026-10-25).~~ Story in `docs/plan-shipped.md` §35g (moved 2026-10-29, 19m).
+- ~~**35c-6** The Recipe a strip of its own, and the Rides shown whole.~~ **Shipped** 2026-11-07:
+  the Recipe adds six controls no ride has (8 of its own on Perform, was 2), and the Rides are one
+  line each so all eight, Macro Zoom among them, show under the Bottles at 1440×900 and 1512×860
+  (was 3 and 2). Story in `docs/plan-shipped.md` §35c-6. Left from it:
+- ~~**35c-6a**~~ **Shipped** 2026-11-29 (re-carried from #762 onto today's desk): under 900 px
+  of window height the seventeen bottles sit six to a row with their names in their titles
+  (`short-desk` in `src/index.css`), so at 1280×800 all eight rides show whole (main: 4 of 8) and
+  at 1512×860 too (`npm run layout`'s line, red on main at 6 of 8), and
+  a fade over the right column's cut (`data-more-mark="below"`) says when more is below, gone at
+  the end. `npm run deskreach` now also measures the mark at 1280×640, since the column fits at
+  1280×700 once the bottles fold. Was: At 1280×800 the Rides show 7 of 8 (Evolve Speed under the fold), and the right
+  column still scrolls with its scrollbar hidden, so a strip longer than the column says nothing
+  about what is below. A fade at the cut, or the Bottles folding to one row when the column is short.
+  Check written first (2026-11-08): `npm run deskreach` lines `rides1280` (every ride whole at
+  1280×800; main shows 7 of 8, Automate Rate under the fold) and `ridemark` (a `data-more-mark`
+  at the column's cut while more is below, gone at the end), owed in `scripts/checks.json`.
+- ~~**35c-6b**~~ **Shipped** 2026-11-29 (re-carried from #762): Macro sits right after the Recipe
+  on Perform, 324 px wide with its eleven dials six to a row (a container query in `ControlGrid`),
+  so at 1440×900 every dial is on the screen unscrolled (main: 0 of 11, at x 1988), with Dyes,
+  Tools and Recipe still on it; the deck's right-edge fade carries a "more →" pill
+  (`data-more-mark="right"`), seen at 1440 and 1280, gone at the end. Was: On Perform at 1440 the deck's Macro panel (and Squish, Lens) start off the right of
+  the screen, and the deck's sideways scroll has no mark either: the closeup's own dials (aim,
+  camera, depth) are as hard to find as its zoom was.
+  Check written first (2026-11-08): `npm run deskreach` lines `deckmark` (the deck's mark at its
+  right edge, 1280 px past it on main at 1440) and `macro` (the Macro panel wholly on the screen at
+  1440×900, unscrolled; main draws it at x 1874), owed.

@@ -140,13 +140,39 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   disc's own modes (a Bessel basis, or a boundary-fitted step) rather than a mask on the square. The
   first version also carried the meniscus ripples (`faradayMeniscus`, the stroke at k(2f) decaying
   from the rim); bring them back with the wall.*
-- **48f-4. The drive follows the music's pitch** (S–M). Shaker is a dial; the music only
+- **48f-4. The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
+  sub-bin harmonic-peak fundamental pitch in `lib/audioFeatures.ts` from 40 Hz up, plus
+  `pitchShakeCord` / `withMusicPitch` in `lib/shakeCord.ts` and **Music Pitch** in
+  `components/phone/PhoneShaker.tsx` (Hits → Pitch onto Shaker on the desk). Open: check owed
+  (low bass note vs high note through `pitchShakeCord` onto `FaradayPlate` grows broad vs fine
+  cells matching `2π / faradayK(hz)`).* Shaker is a dial; the music only
   moves Shake. A cord from the bass line's pitch onto Shaker would put the big cells
   under low notes and the fine ones under high, which the patch bay has no source for
   yet (a pitch reading as a cord source).
-- **48f-5. Two frequencies** (M). A real speaker playing music shakes at many at once;
+- **48f-5. Two frequencies** (M). *Built 2026-11-28 (`antigravity/pq-cords`): **Second Tone**
+  (`faradayHz2`) and **Second Shake** (`faraday2`) across Settings, desks, Remote, MIDI Learn
+  and Phone (`PhoneShaker.tsx`), `faradayGrowth2` and `faradayQuasiHz` in `lib/faraday.ts`,
+  and two-ring Lifshitz–Petrich three-wave triad coupling in `gpu/faraday.ts` and
+  `gpu/wgsl/faraday.ts` (default 0 is a bit-exact no-op). Open: check owed (two-frequency
+  drive populates both dispersion rings and forms multi-triad quasi-crystals while staying flat
+  below threshold and finite at 2 g).* A real speaker playing music shakes at many at once;
   two drive frequencies make quasi-crystal patterns (Edwards and Fauve 1993). The step
   takes one.
+- **48f-5a. Derived two-frequency triad coefficients** (M). 48f-5's three-wave coupling `g2`
+  and de-pinned two-ring Lifshitz–Petrich profile set the dimensionless triad scale `α₀ = 1.05`
+  rather than deriving the quadratic coupling and phase-dependent detuning from the layer's
+  hydrodynamics (Zhang and Viñals 1997b, *J. Fluid Mech.* 341, 225), as 48f-2 tracks for the
+  single-frequency cubic.
+- **48f-5b. The Second Tone on the complex amplitude** (M). *Found 2026-11-29 landing 48f-2:*
+  48f-5 was built on the real amplitude u, and 48f-2 made the wave complex (Z = u + i v in the
+  first drive's half-frequency frame, stepped as the exact Floquet pair k, −k). A ring the second
+  tone pumps turns in that frame at half the two frequencies' difference, so the two do not share
+  one Z by a merge. Until this lands, a second tone switches the kernels to 48f-5's real-amplitude
+  step as it was built (`second` in `faradayCubic`, the Hermitian branch in `faradayAdvance`), with
+  48f-2's derived cubic scale at the rings' geometric k in place of the old `FARADAY_S0`. The real
+  thing: each ring's Floquet pair in its own drive's frame, the triad between them carried by the
+  frames' beat, the strobe reading each ring at its own phase. Check with 48f-5's owed lines
+  (both rings fill, flat below threshold, finite at 2 g).
 - **48f-6. The strobe's phase** (S). *Shipped 2026-11-21 as Rock; story in `docs/plan-shipped.md` under 48f-6.*
 - **48f-7. A look that opens shaken** (S). No look sits on the shaker yet, so every look
   opens as it did; a look built for it (Shaker on, Music Shake set) would show the
@@ -165,36 +191,17 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   this. Sum the folded sheets' light instead of zeroing it.
 
 ## ~~48c. Bioluminescent trails: the water glows where it is sheared~~ (shipped 2026-11-21)
-- **48c-1. The plankton are spread evenly.** Every cell of the plate's water holds the same
-  population, so a stroke anywhere lights the same. A real bloom is patchy and is carried: a
-  concentration field over the plate, carried and diffused with the water as the dye is,
-  poured from a bottle (a "Plankton" liquid on the bench) and thinned where the water is
-  flushed, would scale both the light and the charge. Its cost: one more field on the glow's
-  256² grid and its carry.
-- **48c-2. The threshold is a shear rate at seawater's viscosity.** The cells answer the
-  stress on them (Latz et al. measure it in pascals), μ·S. The step compares the strain rate
-  with Glow Shear as if every liquid were seawater (1 mPa·s), so a stroke through glycerine
-  or syrup, which stresses the cells hundreds of times harder at the same rate, lights no
-  more than water. The fix reads the local liquid's viscosity (the mix's, 18d-1) and
-  compares the stress with a threshold in pascals.
-- **48c-3. The light is not filtered by the dye.** The emission is added over the plate's
-  colour, so a glow under a thick dye shows as brightly as one in bare water. Real light from
-  the water passes through the dye on its way to the lens and is absorbed by it as the
-  lamp's is (18b): attenuate it by the dye's absorbance over the path, Beer–Lambert, with
-  the blue's own extinction per dye.
 - **48c-4. The display's fragment stage is at its storage-buffer limit.** The glow's light
   (binding 26) is the display's eighth read-only storage buffer in its fragment stage, after
   48f's surface (binding 25): the eight every device gives without asking (`gpu/device.ts`
   asks for no more). The next field the plate draws must pack into a buffer already bound
   (the glow's light and the Faraday surface fit one array) or be a texture.
-- **48c-7. The wave's strain and the flow's are two, taken as the larger** (S). The stroke's
-  shear is the gap's (two glasses 2 mm apart) and the wave's the open layer's (48f's 3 mm of
-  water with a free surface), and a cell's share is the larger of the two rather than one
-  strain from both flows together. One geometry for both (the open dish's layer with the
-  stroke's flow in it, or the wave in the gap, 48f-3) would let them add as one tensor.
-- **48c-8. The wave does not carry the plankton** (S–M). A standing Faraday wave drives a
-  steady streaming (Stokes drift and the boundary layers' own), which over seconds gathers
-  floating matter under the lattice's nodes; the glow's state is carried by the plate's flow
-  alone. Add the streaming velocity of the amplitude field to the carry, so a long bass note
-  herds the bloom into the lattice.
-
+- **48c-9. The five checks 48c-1, 48c-2, 48c-3, 48c-7 and 48c-8 shipped without** (S–M,
+  found 2026-11-29 landing PR #1080). Each was measured by a throwaway probe (the numbers are
+  in the PR) and `npm run glow` holds the old behaviour, but nothing holds the new: add to
+  `scripts/glow.mjs` (1) a Plankton pour lays a patch that the water carries and a Water pour
+  thins, and none survives past the open rim; (2) the same stroke lights brighter in syrup or
+  glycerine than in seawater, by the ratio of their viscosities' stresses; (3) a dye over the
+  glow dims it by Beer–Lambert at each channel's own absorbance (red dims the blue most); (4)
+  wave and flow strain together light more than the larger alone, as one tensor; (5) a held
+  standing wave gathers plankton under its nodes (the probe's 22× nodes over antinodes).

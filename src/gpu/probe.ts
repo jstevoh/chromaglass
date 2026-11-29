@@ -15,102 +15,140 @@
  * WebGL probe already stood.
  */
 
+import type { FlashGuardTiles } from '../lib/flashGuard';
 import { Disposer, PipelineCache, type Prep, ReadbackRing, bindGroup } from './kit';
 import { PROBE_GROUPS, PROBE_KERNELS, SOLID_WGSL } from './wgsl/probe';
 
-/** Enough for the one number, at a size a buffer copy is happy with. */
+/** Four 32-bit floats per tile: linear R, G, B sums and the tile's pixel count. */
 const RESULT_BYTES = 16;
+/** `ProbeArgs` in `wgsl/probe.ts`: four u32s, then the top and three pads as f32s. */
+const ARGS_BYTES = 32;
 
 export class WebGPUFrameProbe {
   private readonly disposer = new Disposer();
   private readonly pipelines: PipelineCache;
   private readonly args: GPUBuffer;
-  private readonly partials: GPUBuffer;
   private readonly result: GPUBuffer;
   private readonly ring: ReadbackRing;
   private lum: number | null = null;
-  private pixels = 1;
+  private hasTiles = false;
+  /** The kernel's arguments, written in place each frame: width, height, groups, gamut, then the top as a float. */
+  private readonly argsBytes = new ArrayBuffer(ARGS_BYTES);
+  private readonly argsU32 = new Uint32Array(this.argsBytes);
+  private readonly argsF32 = new Float32Array(this.argsBytes);
+  private readonly tileStore: FlashGuardTiles = {
+    cols: 8,
+    rows: 8,
+    r: new Float32Array(PROBE_GROUPS),
+    g: new Float32Array(PROBE_GROUPS),
+    b: new Float32Array(PROBE_GROUPS),
+    pixels: new Float32Array(PROBE_GROUPS),
+  };
 
   /** The reduction every frame runs, built before the show opens (`gpu/prepare.ts`). */
   static prepare(device: GPUDevice): Prep[] {
     const cache = PipelineCache.for(device, 'probe');
-    return (['probeTiles', 'probeFold'] as const).map((name) => cache.computePrep(name, PROBE_KERNELS[name]));
+    return (['probeTiles'] as const).map((name) => cache.computePrep(name, PROBE_KERNELS[name]));
   }
 
   constructor(private readonly device: GPUDevice) {
     this.pipelines = PipelineCache.for(device, 'probe');
     this.args = this.disposer.track(device.createBuffer({
-      label: 'probe args', size: 16,
+      label: 'probe args', size: ARGS_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     }));
-    this.partials = this.disposer.track(device.createBuffer({
-      label: 'probe partials', size: PROBE_GROUPS * 4,
-      usage: GPUBufferUsage.STORAGE,
-    }));
+    const bytes = PROBE_GROUPS * RESULT_BYTES;
     this.result = this.disposer.track(device.createBuffer({
-      label: 'probe result', size: RESULT_BYTES,
+      label: 'probe tiles', size: bytes,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     }));
-    this.ring = new ReadbackRing(device, this.disposer, RESULT_BYTES, 3, 'probe');
+    this.ring = new ReadbackRing(device, this.disposer, bytes, 3, 'probe');
   }
 
-  /** The two dispatches, into `encoder`. */
-  private encode(encoder: GPUCommandEncoder, frame: GPUTexture): void {
+  /**
+   * The tile reduction into `encoder`. `gamut` and `top` say how the frame
+   * is shown (`WebGPUStage.screenGamut` and `screenTop`, 52-3): 1 for Display
+   * P3, and the brightest value the screen shows, so the probe reads the
+   * light the room gets on an HDR screen and not a copy clipped at SDR white.
+   */
+  private encode(encoder: GPUCommandEncoder, frame: GPUTexture, gamut: number, top: number): void {
     const { width, height } = frame;
-    this.pixels = Math.max(1, width * height);
-    const args = new ArrayBuffer(16);
-    new Uint32Array(args).set([width, height, PROBE_GROUPS, 0]);
-    this.device.queue.writeBuffer(this.args, 0, args);
+    this.argsU32.set([width, height, PROBE_GROUPS, gamut ? 1 : 0]);
+    this.argsF32[4] = Math.max(1, top);
+    this.device.queue.writeBuffer(this.args, 0, this.argsBytes);
 
     const tiles = this.pipelines.computePipeline('probeTiles', PROBE_KERNELS.probeTiles);
-    const fold = this.pipelines.computePipeline('probeFold', PROBE_KERNELS.probeFold);
-    if (!tiles || !fold) return;
+    if (!tiles) return;
 
     const pass = encoder.beginComputePass({ label: 'probe' });
     pass.setPipeline(tiles);
-    pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, frame.createView(), this.partials]));
+    pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, frame.createView(), this.result]));
     pass.dispatchWorkgroups(PROBE_GROUPS);
-    pass.setPipeline(fold);
-    pass.setBindGroup(0, bindGroup(this.device, fold, [this.args, this.partials, this.result]));
-    pass.dispatchWorkgroups(1);
     pass.end();
   }
 
   /**
-   * Measure the frame just drawn. Its own encoder and submit: the picture is
-   * already on its way, and what this queues behind it is two dispatches over
-   * a few hundred thousand texels and four bytes back.
+   * The whole wall's mean luminance from a readback of tiles, and the tiles
+   * copied into `into` when it is given. Rec. 709's weights on linear
+   * Rec. 709 light (the kernel has already taken a P3 canvas there), from
+   * the pixel counts that came back with the sums rather than the newest
+   * frame's size: a reading one rung of the pixel ratio late is divided by
+   * the frame it was summed over. Not clamped at 1: on an HDR screen the
+   * wall can be brighter than SDR white, and that is what was delivered.
    */
-  measure(frame: GPUTexture): void {
+  private static unpack(view: Float32Array, into: FlashGuardTiles | null): number | null {
+    let sumR = 0, sumG = 0, sumB = 0, total = 0;
+    for (let i = 0; i < PROBE_GROUPS; i++) {
+      const k = i * 4;
+      if (into) { into.r[i] = view[k]; into.g[i] = view[k + 1]; into.b[i] = view[k + 2]; into.pixels[i] = view[k + 3]; }
+      sumR += view[k]; sumG += view[k + 1]; sumB += view[k + 2]; total += view[k + 3];
+    }
+    return total > 0 ? Math.max(0, (0.2126 * sumR + 0.7152 * sumG + 0.0722 * sumB) / total) : null;
+  }
+
+  /**
+   * Measure the frame just drawn. Its own encoder and submit: the picture is
+   * already on its way, and what this queues behind it is one dispatch over
+   * the frame's texels and 64 tiles' sums back, a kilobyte.
+   */
+  measure(frame: GPUTexture, gamut = 0, top = 1): void {
     const encoder = this.device.createCommandEncoder({ label: 'probe' });
-    this.encode(encoder, frame);
+    this.encode(encoder, frame, gamut, top);
     const slot = this.ring.copyFrom(encoder, this.result);
     this.device.queue.submit([encoder.finish()]);
     if (slot) this.ring.collect(slot);
     const latest = this.ring.latest;
-    if (latest) this.lum = Math.min(1, new Float32Array(latest)[0] / this.pixels);
+    if (latest) {
+      const lum = WebGPUFrameProbe.unpack(new Float32Array(latest), this.tileStore);
+      if (lum !== null) { this.lum = lum; this.hasTiles = true; }
+    }
   }
 
   /** The most recent delivered mean luminance, or null before the first read lands. */
   get luminance(): number | null { return this.lum; }
 
+  /** The most recent delivered 8×8 tiles' linear sums and pixel counts, or null before the first read lands. */
+  get tiles(): FlashGuardTiles | null { return this.hasTiles ? this.tileStore : null; }
+
   /**
-   * The same measurement, waited for. A stall: for the harness's check of the
-   * reduction, never the render loop.
+   * The same measurement, waited for, and the tiles copied into `into` when
+   * it is given. A stall: for the harness's check of the reduction, never
+   * the render loop.
    */
-  async measureNow(frame: GPUTexture): Promise<number> {
+  async measureNow(frame: GPUTexture, gamut = 0, top = 1, into: FlashGuardTiles | null = null): Promise<number> {
+    const bytes = PROBE_GROUPS * RESULT_BYTES;
     const encoder = this.device.createCommandEncoder({ label: 'probe now' });
-    this.encode(encoder, frame);
+    this.encode(encoder, frame, gamut, top);
     const read = this.device.createBuffer({
-      size: RESULT_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+      size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
-    encoder.copyBufferToBuffer(this.result, 0, read, 0, RESULT_BYTES);
+    encoder.copyBufferToBuffer(this.result, 0, read, 0, bytes);
     this.device.queue.submit([encoder.finish()]);
     await read.mapAsync(GPUMapMode.READ);
-    const sum = new Float32Array(read.getMappedRange())[0];
+    const lum = WebGPUFrameProbe.unpack(new Float32Array(read.getMappedRange()), into);
     read.unmap();
     read.destroy();
-    return Math.min(1, sum / this.pixels);
+    return lum ?? 0;
   }
 
   /**
@@ -151,5 +189,6 @@ export class WebGPUFrameProbe {
   dispose(): void {
     this.disposer.dispose();
     this.lum = null;
+    this.hasTiles = false;
   }
 }

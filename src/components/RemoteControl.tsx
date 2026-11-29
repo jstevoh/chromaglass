@@ -6,8 +6,9 @@ import { PALETTE } from '../constants';
 import { DEFAULT_LIQUID_TYPES } from '../types';
 import { bottleSwatch, isClearLiquid } from '../lib/liquidColour';
 import { useRemoteLink } from '../hooks/useRemoteLink';
-import { LIT, LIVE } from './ui';
-import { LensCap } from './ui/Playful';
+import { Segmented, LIT, LIVE } from './ui';
+import { SPIN_AUTO_NAMES } from '../lib/turntable';
+import { LensCap, SlideMount, presetSwatch } from './ui/Playful';
 import type { RemoteAction, RemoteState } from '../lib/remoteProtocol';
 import { PAD_PICTURE_RENEW_MS, type PadPictureMessage } from '../lib/padPicture';
 import type { VisualizerSettings } from '../types';
@@ -867,7 +868,23 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             Turn stays on the laptop and the phone's Play sheet: it is set
             once for a set, not played.
           */}
-          <Slider label="Auto Spin" field="spinAuto" step={1} value={value('spinAuto') as number | undefined} {...sliderProps} connected={connected} />
+          <div className="mb-5">
+            <div className="mb-2 flex items-baseline justify-between">
+              <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Auto Spin</span>
+            </div>
+            <Segmented
+              value={Math.max(0, Math.min(2, Math.round((value('spinAuto') as number | undefined) ?? 0)))}
+              options={[
+                [0, SPIN_AUTO_NAMES[0], undefined, 'Auto Spin is off'],
+                [1, SPIN_AUTO_NAMES[1], undefined, 'Turn at the Spin Rate'],
+                [2, SPIN_AUTO_NAMES[2], undefined, 'Turn once every Beats a Turn'],
+              ]}
+              onChange={(v) => patch({ spinAuto: v })}
+              disabled={!connected}
+              fill
+              testId="remote-spin-auto"
+            />
+          </div>
           <Slider label="Spin Rate" field="spinRpm" step={0.5} value={value('spinRpm') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Accent the One" field="beatAccent" step={0.05} value={value('beatAccent') as number | undefined} {...sliderProps} connected={connected} />
           {/*
@@ -881,6 +898,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           )}
           {/* Light (PLAN 52-2): Classic at 0; above it Physical, the dial giving highlights more of the screen. */}
           <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
+          {/*
+            Rays (PLAN 52-13d): the Mac app's projector drawn by rays, Off to Max, with its lamp. Still in
+            development (the owner, 2026-11-29; PLAN 52-13v): the phone cannot tell whether the show's Mac can
+            draw them, so it shows them only once they are on there, as Maze Detail is only there with a maze.
+          */}
+          {(settings?.rays ?? 0) >= 0.5 && (<>
+            <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Rays Lamp" field="raysLamp" step={1} value={value('raysLamp') as number | undefined} {...sliderProps} connected={connected} />
+          </>)}
           {/*
             Only while there is a film to colour (Thin Film on the dye, or the
             bubbles' Iridescence), as Maze Detail is only there with a maze:
@@ -925,6 +951,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {(settings?.faradayHz ?? 0) > 0 && (
             <>
               <Slider label="Shake" field="faraday" step={0.01} value={value('faraday') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Second Tone" field="faradayHz2" step={1} value={value('faradayHz2') as number | undefined} {...sliderProps} connected={connected} />
+              {(settings?.faradayHz2 ?? 0) > 0 && (
+                <Slider label="Second Shake" field="faraday2" step={0.01} value={value('faraday2') as number | undefined} {...sliderProps} connected={connected} />
+              )}
               <Slider label="Rock" field="faradayRock" step={0.01} value={value('faradayRock') as number | undefined} {...sliderProps} connected={connected} />
               <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
             </>
@@ -1200,21 +1230,24 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                       key={preset.id}
                       onClick={() => send({ type: 'cue', presetId: preset.id })}
                       disabled={!connected}
-                      className={`rounded-2xl border px-3 py-4 text-left transition-colors active:scale-95 disabled:opacity-65 ${
+                      className={`flex items-center gap-2.5 rounded-2xl border px-3 py-4 text-left transition-colors active:scale-95 disabled:opacity-65 ${
                         isActive ? LIT
                         : isCued ? 'border-lit bg-elevated'
                         : 'border-white/10 bg-white/5'
                       }`}
                       data-testid={`remote-preset-${preset.id}`}
                     >
-                      <span className={`block text-sm font-bold leading-tight ${isActive ? 'text-on-lit' : 'text-text-2'}`}>
-                        {preset.name}
-                      </span>
-                      {(isActive || isCued) && (
-                        <span className={`mt-1 block text-[12px] font-bold uppercase tracking-widest ${isActive ? 'text-on-lit' : 'text-violet-300'}`}>
-                          {isActive ? 'live' : 'next'}
+                      <SlideMount swatch={presetSwatch(preset.id)} size={24} />
+                      <span className="min-w-0 flex-1">
+                        <span className={`block truncate text-sm font-bold leading-tight ${isActive ? 'text-on-lit' : 'text-text-2'}`}>
+                          {preset.name}
                         </span>
-                      )}
+                        {(isActive || isCued) && (
+                          <span className={`mt-1 block text-[12px] font-bold uppercase tracking-widest ${isActive ? 'text-on-lit' : 'text-violet-300'}`}>
+                            {isActive ? 'live' : 'next'}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -1280,18 +1313,21 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                   key={preset.id}
                   onClick={() => send({ type: 'cue', presetId: preset.id })}
                   disabled={!connected}
-                  className={`flex h-14 w-[170px] shrink-0 flex-col justify-center rounded-xl border px-3 text-left transition-colors active:scale-95 disabled:opacity-65 ${
+                  className={`flex h-14 w-[170px] shrink-0 items-center gap-2.5 rounded-xl border px-3 text-left transition-colors active:scale-95 disabled:opacity-65 ${
                     live ? LIT
                     : next ? 'border-lit bg-elevated'
                     : 'border-white/10 bg-white/5'
                   }`}
                   data-testid={`remote-cue-${preset.id}`}
                 >
-                  <span className="truncate text-[13px] font-semibold text-text">{preset.name}</span>
-                  <span className={`text-[12px] font-bold uppercase tracking-widest ${
-                    live ? 'text-on-lit' : next ? 'text-violet-300' : 'text-dim'
-                  }`}>
-                    {live ? 'live' : next ? 'next' : preset.user ? 'yours' : preset.macro ? 'closeup' : 'look'}
+                  <SlideMount swatch={presetSwatch(preset.id)} size={22} />
+                  <span className="flex min-w-0 flex-1 flex-col justify-center">
+                    <span className="truncate text-[13px] font-semibold text-text">{preset.name}</span>
+                    <span className={`text-[12px] font-bold uppercase tracking-widest ${
+                      live ? 'text-on-lit' : next ? 'text-violet-300' : 'text-dim'
+                    }`}>
+                      {live ? 'live' : next ? 'next' : preset.user ? 'yours' : preset.macro ? 'closeup' : 'look'}
+                    </span>
                   </span>
                 </button>
               );

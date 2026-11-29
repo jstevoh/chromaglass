@@ -179,6 +179,18 @@
       ]
     },
     {
+      "name": "Which controls the panels grey out",
+      "shard": "logic",
+      "run": "npm run settinggate",
+      "why": [
+        "QA-33b-4 (re-carried #1017, 2026-11-29): settingDisabledReason greys a child",
+        "control with the parent's name exactly while the parent is off, and takes",
+        "it back when the parent's dial or a patch-bay cord makes it live (the",
+        "music's stir cord sits on Turbulence on most looks). Turbulence Detail and",
+        "Glossiness stay ungated. In node, a second."
+      ]
+    },
+    {
       "name": "The desk's layouts",
       "shard": "logic",
       "run": "npm run desklayout",
@@ -308,7 +320,7 @@
     {
       "name": "What the clear controls left, owed",
       "shard": "logic",
-      "run": "npm run clearleft -- --owed=pace,spin,tray",
+      "run": "npm run clearleft",
       "why": [
         "PLAN 35a-2, 35d-2, 35f-2, 35g-2 written ahead of their build (scripts/clearleft.mjs):",
         "the remote's Speed and Evolve Speed draw the snail and hare, Auto Spin and",
@@ -1722,7 +1734,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -2606,6 +2618,22 @@
       ]
     },
     {
+      "name": "A level's first sweep reads its zero guess, the same bits as zeroing it (H2c-3)",
+      "shard": "lab8",
+      "run": "npm run foldzero",
+      "timeout": 8,
+      "why": [
+        "Each multigrid level's first red-black sweep reads its guess as zero instead of",
+        "an mgZero dispatch writing zeros over it first, and the open plate's cold",
+        "projection the same for level 0 (scripts/foldzero.mjs). Four zeros summed are",
+        "+0.0 read or written, so the claim is equality: the same plate stepped folded",
+        "and with the zeroings (the solver's foldZero switch), thin gap at 128 level by",
+        "level, 256 and 130 (odd levels), open plate at 128 and 130: the pressure and",
+        "the velocity equal word for word. Controls: each way counted by its zeroings,",
+        "a pressure to compare, the folded run twice equal, the zeroings dropped seen."
+      ]
+    },
+    {
       "name": "A poured liquid acts on every step (15e-1)",
       "shard": "lab2",
       "run": "npm run liquidpush",
@@ -2653,15 +2681,15 @@
     {
       "name": "What the desk has that nobody can see, owed",
       "shard": "browser",
-      "run": "npm run deskreach -- --owed=rides1280,ridemark,deckmark,macro,remote",
+      "run": "npm run deskreach",
       "why": [
         "Written before their builds (scripts/deskreach.mjs, 2026-11-08): every ride",
         "whole at 1280x800 and a mark when the right column or the deck has more than",
         "it shows (35c-6a, 35c-6b, the deck's Macro panel on the screen at 1440), and",
-        "Laptop remote on the iPad app's full layout (12 step 4a). --owed: each line is",
-        "excused only in main's state and printed as owed; the PR that builds it takes",
-        "its id out and never edits a line. The lines with no id hold on main: no mark",
-        "when nothing is below, no Laptop remote on the website. About a minute."
+        "Laptop remote on the iPad app's full layout (12 step 4a). Written with --owed;",
+        "all five built 2026-11-29 (re-carried #762), so every line holds now. The",
+        "lines with no id hold too: no mark when nothing is below, no Laptop remote on",
+        "the website. About a minute."
       ]
     },
     {
@@ -3959,6 +3987,18 @@
       ]
     },
     {
+      "name": "A whole-glass kick leaves the ferrofluid where it was",
+      "shard": "open",
+      "run": "npm run ferrokick",
+      "why": [
+        "Thin Gap: one kick of the whole clock glass (Lava Pop's Kick Glass)",
+        "takes a pool off the middle out and brings it back, as a slow flow in",
+        "a gap is reversible; the rim carry once pulled it in each kick and",
+        "turned ferrodrift red (PLAN 29c-8, 29c-13). In the open shard, beside",
+        "ferropress."
+      ]
+    },
+    {
       "name": "The ferrofluid drop in the closeup",
       "shard": "open",
       "run": "npm run ferrodrop",
@@ -5053,13 +5093,13 @@
     {
       "name": "The wall",
       "shard": "tools",
-      "run": "npm run wall -- --owed=quarter,red,rung",
+      "run": "npm run wall",
       "why": [
         "And the projector's geometry, on a GPU: which pixels are black, and",
         "how many times a second the whole screen is allowed to change.",
-        "--owed: the flash guard's lines by quarters, in light (PLAN.md 14r,",
-        "scripts/wallflash.mjs), are written ahead of the build and printed as",
-        "owed until it ships; the PR that ships one takes its id out."
+        "The flash guard's lines by quarters, in light (PLAN.md 14r,",
+        "scripts/wallflash.mjs), were written ahead of the build under --owed;",
+        "all three shipped 2026-11-29, so nothing is owed."
       ]
     },
     {

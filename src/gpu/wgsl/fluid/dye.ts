@@ -10,6 +10,7 @@
 
 import { HEAD, W } from './shared';
 import { OPEN_RIM } from '../../../lib/turntable';
+import { HEAT_ROOM } from '../../fluid/constants';
 
 export const DYE_KERNELS: Record<string, string> = {
   /** Press ring move on live dye (PLAN §15d): same area-preserving ring map as mixCarry, reading and writing live dye directly. */
@@ -202,7 +203,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, max(clamp(s, min(lo, c), max(hi, c)), vec4f(0.0)));
 }`,
 
-  // Fused dye evap/rim-spill + velocity damping/cooling/lamp-heating.
+  /*
+    Fused dye evap/rim-spill + velocity damping, and the heat's gains and
+    losses in watts and real seconds (PLAN 38f-3, the note at HEAT_ROOM in
+    fluid/constants.ts):
+
+      C dΔT/dt = I·a − 2·h_air·ΔT − 2εσ((T₀ + ΔT)⁴ − T₀⁴)
+
+    each term already over the step's real seconds and the sandwich's C
+    (heatSlots): S.heatAir the air's, taken exactly (it is linear), S.heatRad
+    the radiation's, explicitly (a few W/m²K, far inside its stability), and
+    S.lampHeat the lamp's, times a, the share the dye takes (Beer–Lambert,
+    18b). (T₀ + ΔT)⁴ − T₀⁴ is factored as ΔT(2T₀ + ΔT)(T₀² + (T₀ + ΔT)²):
+    the fourth powers themselves are 7e9, where a float32 keeps a few hundred,
+    and their difference for a hundredth of a kelvin is a million.
+  */
   decay: `${HEAD}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
@@ -212,6 +227,48 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 // Beer–Lambert transmission for unit absorbance and amount (matching plate.ts lampThrough)
 fn lampThrough(unit: vec3f, amount: f32) -> vec3f {
   return pow(max(unit, vec3f(1e-4)), vec3f(max(amount, 0.0)));
+}
+
+/*
+  The temperature to a half float, at random (PLAN 38f-3): the half below
+  it or the half above, the upper with the chance the remainder is of the
+  step between them, so a change of a hundredth of the last bit lands, on
+  average, in a hundredth of the steps. The store's own rounding (to the
+  nearest, or toward zero on the Mac's Metal: heatUnpack's note) threw away
+  every change under half a bit, which at the app's step is all of the
+  cooling and, past a kelvin, all of the lamp (the note at HEAT_ROOM). Done
+  on the magnitude, whose step below a power of two is half the step above
+  it, with frexp and ldexp so the steps are exact. Under the least normal
+  half (6.1e-5) the choice is that or zero: a store may flush the
+  subnormals between, and quantizeToF16 may, so a pale dye's warmth, 5e-5 K
+  a step, was lost to zero every step until this said so (\`npm run heat\`
+  line 8). The bits are a hash of the cell and the step's time, so two runs
+  of one seed round alike.
+*/
+fn heatRound(t: f32, q: vec2i) -> f32 {
+  let a = abs(t);
+  if (a == 0.0 || !finite1(a) || a > 6e4) { return t; }
+  let r = quantizeToF16(a);
+  var lo = r;
+  var hi = r;
+  if (a < 6.103515625e-5) {
+    // Under the half float's least normal the store may flush to zero, and quantizeToF16 may too.
+    lo = 0.0;
+    hi = 6.103515625e-5;
+  } else if (r == a) {
+    return t;
+  } else if (r < a) {
+    hi = r + ldexp(1.0, frexp(r).exp - 11);
+  } else {
+    let f = frexp(r);
+    lo = max(r - ldexp(1.0, f.exp - select(11, 12, f.fract == 0.5)), 6.103515625e-5);
+  }
+  var h = (u32(q.x) * 73856093u) ^ (u32(q.y) * 19349663u) ^ bitcast<u32>(S.time);
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  h = h ^ (h >> 16u);
+  let u = f32(h >> 8u) * (1.0 / 16777216.0);
+  return sign(t) * select(lo, hi, u < (a - lo) / (hi - lo));
 }
 
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -248,9 +305,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let sp = length(v.xy);
   if (sp > S.maxSpeed) { v = vec4f(v.xy * (S.maxSpeed / sp), v.z, v.w); }
   if (A.a.x <= 0.0) {
-    // Newton cooling with physical time constant tau ≈ 12.4s (PLAN §18f):
-    let cool = pow(clamp(S.heatDecay, 0.001, 1.0), S.dt * 4.0);
-    var temp = v.z * cool;
+    // The air's loss, exact over the step, and the two faces' radiation (the header):
+    var temp = v.z * exp(-S.heatAir);
+    let tk = ${(HEAT_ROOM + 273.15).toFixed(2)};
+    let tw = max(tk + temp, 1.0);
+    temp -= S.heatRad * (tw - tk) * (tw + tk) * (tw * tw + tk * tk);
     // Heat source ∝ lamp intensity × absorbed fraction (Beer–Lambert decode, 18b):
     var absorbed = 0.0;
     if (outD.a > 1e-4) {
@@ -263,8 +322,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     // liquid evenly, and the hot-spot is light the lens's aperture turns away
     // after it has gone through the liquid (wgsl/lampField.ts). The old
     // 1 / (1 + 2.5 r²) here was a shortcut, centred on the plate, not the lamp.
-    temp += S.lampHeat * absorbed * S.dt;
-    v.z = temp;
+    temp += S.lampHeat * absorbed;
+    v.z = heatRound(temp, p);
   }
   textureStore(dstVel, p, vec4f(v.xyz, 0.0));
 }`,

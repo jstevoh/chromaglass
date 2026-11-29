@@ -31,7 +31,7 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   first step, median 0.15 s, longest 0.48 s (Macro Bead), over 33 looks.
 - **The frame budget's own items are written and owed.** `encode -- --owed=h2c1,h2c3,h2c2,h2c5,h2c8`,
   `framereads -- --owed=h2c6,h2c7,h2c9`, `timelabels -- --owed=labels` are on main, red until
-  their builds (docs/plan/40-specs-frame-gig-desk.md); H2c-3 and H2c-1 are in a pull request;
+  their builds (docs/plan/40-specs-frame-gig-desk.md); H2c-3 and H2c-1 shipped 2026-11-29;
   14c-4k, 14c-governor, 14b-120, 14c-readout and H2c-10 in another ("Smoother 4K start").
 - **Dropped frames are counted by hand.** `npm run stutter` (Mac only, 14aa-3) counts missed
   refreshes caught up with two steps, on-time two-step frames and climbs undone; it has run
@@ -196,10 +196,10 @@ again ten times a second for three meters and a percentage.
   object built every frame to be compared, a projector source's copy of all 251 settings a
   frame. Each is the same arithmetic into memory kept; the check for each is `eargc`'s
   pattern (heap bytes a call, old against new, the result bit for bit).
-  - *First three call sites inspected (check first — `scripts/eargc.mjs` currently imports only `AudioFeatures`, `AnalyserEmulator` and `OnsetDetector` from `src/lib/audioFeatures.ts` and has no subjects yet for these three):*
-    1. `BubbleField.step` (`src/lib/bubbles.ts:498`, called from `stepPlateBubbles` in `src/sim/speciesPoll.ts:93`): `stepPlateBubbles` allocates a `(bx, by) => [vx, vy]` closure each step, and `BubbleField.step` calls `velocity(x, y)` 8 times on the ring (`b.r + 1.5`) per bubble plus 4 strain taps per large bubble (`tau2 > 1e-3`), allocating a 2-number tuple each call.
-    2. `squishDisc` under the bass hand (`src/sim/fluidSimulation.ts:2190` `pressBass` → `BassPress.follow` in `src/lib/squish.ts:710` → `squishDisc` in `src/lib/squish.ts:180` → `FluidSimulation.squishCell` in `src/sim/fluidSimulation.ts:2199`): `spokesAt` allocates `{ count: 0, phase: 0, seed: 0 }`, `BassPress.follow` allocates `{ x, y, r: radius, thin }`, and `squishDisc`'s inner loop calls `cell(idx, -3 * amount * q * q, 0, 0, 1)` per disc cell.
-    3. The tempo `estimate` (`BarGrid.estimate` / `estimatePeriod` / `median` in `src/lib/barGrid.ts:144,229,378`, called from `BarGrid.step` at `src/lib/barGrid.ts:360`, and `BeatClock.step` in `src/lib/beatClock.ts:212`, called every frame at `src/components/LiquidVisualizer.tsx:2601`): `BarGrid.estimate` allocates `all`, `gaps` of `{ dt, w }` objects, a `score` closure, `.filter`/`.map` arrays, and `a.slice().sort((x, y) => x - y)` in `median`; `BeatClock.step` allocates `ivs: number[] = []` and runs `ivs.sort((a, b) => a - b)` on every frame once `onsets.length >= 4` even when no onset arrived or expired.
+  - ~~*First three call sites inspected:*~~ **shipped** with its check (`npm run eargc` 14/14: four new lines, each warm, the least of three windows from fresh state, with a control that the call did its work; main's code fails all four). Measured 2026-11-29 on the landing tree against main's code: bubbles 1381 vs 1954 B a bubble a step (bar 1700), the bass press and disc 32 vs 224 B a frame (bar 100), the bar grid 280 B vs 22.7 KB a frame (bar 4 KB), the beat clock 11 vs 51 B a tick idle (bar 30) and 21 vs 61 B on the beats (bar 40). The figures in brackets below are the original PR's, read another way (cold and unwarmed), and do not reproduce:
+    1. ~~`BubbleField.step` (`src/lib/bubbles.ts`) and `stepPlateBubbles` (`src/sim/speciesPoll.ts`)~~: `stepPlateBubbles` uses a module-level `samplePlateVelocity` instead of a per-step closure, and `BubbleField.step` hands `velScratch` into `velocity(x, y, out)` instead of allocating a `[vx, vy]` tuple per sample (`8370 → 2388 B/call`).
+    2. ~~`squishDisc` under the bass hand (`src/lib/squish.ts`, `FluidSimulation.pressBass`)~~: `spokesAt` reuses `NO_SPOKES` when `fingering <= 0` and writes into `discSpokes` inside `squishDisc`, and `BassPress` keeps scalar fields (`hasAt`, `atX`, `atY`, `atR`, `atThin`) instead of allocating `{ x, y, r, thin }` (`180 → 32 B/call`).
+    3. ~~The tempo `estimate` (`src/lib/barGrid.ts`, `src/lib/beatClock.ts`)~~: `BarGrid` uses a growable typed-array ring for frames, pre-allocated typed buffers for `estimate`, `medianSelect` in-place partitioning (no `slice().sort()`), bounds-checked `bins` access in the phase comb, and in-place `state` updates (`67503 → 621 B/frame`, `1012540 → 9310 B/estimate`); `BeatClock` uses a 32-slot `Float64Array` onset ring, an in-place insertion-sorted `ivs` buffer, and a reused `tick` object (`52 → 12 B/call` idle, `119 → 70 B/call` with onsets).
 - **46l · Taps the display takes and throws away** (S each): the milk's five taps a layer
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
@@ -236,6 +236,19 @@ again ten times a second for three meters and a percentage.
   a clear) and each has to be read; a missed one is heat that stands still. Checks:
   `encode` (the step 35 lighter where nothing heats), `heat`, `plateboil`, `physics`,
   `samelook`.
+  **Not built, 2026-11-29** (the PR salvage, thread "Re-carry the GPU speed PRs"): the
+  premise does not hold. Antigravity's PR #888 (`heatLive`, set by splats, deltas, a standing
+  plate's lamp and the boil) missed the writer that runs on every step: `decay`
+  (`src/gpu/wgsl/fluid/dye.ts`, "Heat source ∝ lamp intensity × absorbed fraction") adds
+  `S.lampHeat × absorbed × dt` to the temperature in every cell that holds colour, at the
+  house dimmer's `LAMP_HEATING` (0.24 K/s at Dimmer 1), level plate or standing, every look.
+  So the temperature is not uniform on any plate with colour under a lit lamp, and it is
+  read on every thin step: the gap's drag takes `exp(−0.02 T)` (`tempVisc`,
+  `src/gpu/wgsl/thinGap.ts`). With #888 the heat would have stood in the cells the lamp laid
+  it in while the flow moved the liquid away, the bug 38f-1 fixed (Lava Lamp's wax held as a
+  sheet at the band's top). A correct flag is true whenever the dimmer is up and colour is on
+  the plate, which is every moment of a show, so there is nothing left to save and the
+  carry stays on every thin step. PR #888 closed citing this.
 - **46t · Checks 46f and 46g still owe** (S each; the check-skeptic's read of the PR,
   2026-11-13; Claude's to write, nobody builds on them until they are). (1) Nothing holds
   the overlay's three meters or the Sound section's room readout alive: `renders` holds the
