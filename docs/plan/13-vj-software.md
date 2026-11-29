@@ -411,26 +411,6 @@ hardware ray tracing, and a present timed by the projector's own display link. T
 is therefore: WGSL stays the engine; Metal finishes the frame, in a plain library
 (`native/metal/`) that the Electron app binds today and the native Mac shell links later.
 
-- ~~**13.8a The wall drawn by Metal: the road, and MetalFX's spatial scaler.**~~ **Shipped**
-  (2026-11-28), as a library and a checked road, without a switch in the menu.
-  `native/metal/` wraps a page's IOSurface in a Metal texture with no copy, enlarges it with
-  MetalFX's spatial scaler and presents it from a display link on the wall's own thread,
-  once per refresh of that screen; `desktop/metalWall.js` feeds it from a page the app
-  renders offscreen. *Measure:* `npm run desktop`'s Metal wall line (a page with a known
-  picture, the share asked for kept, the picture upright and in its colours, at the
-  wall's rate). On the owner's Mac a 1280x720 page left as 1920x1080 through MetalFX in
-  1.1 to 2.4 ms of GPU a frame, every present through the scaler and none refused: 60
-  presents a second in the one run where the show beside it had not yet started drawing,
-  26 to 34 in three runs where it had (the page is given what the show leaves of the
-  GPU), and 59 ms from the page's paint to its refresh in all four (13.8d is where that
-  comes down). **What it does not do is carry the projector**, and why is the finding of this
-  step: the projector's page must be the window the show opens (it draws from its
-  opener's canvas), and Electron gives such a window, made offscreen, a view with no
-  size and the opener's settings, so it never paints (read in Electron's source at
-  v44.10.0 and at main; on the owner's Mac the page ran at 60 Hz with a 0 by 0 screen
-  and no paint in 12 s; on GitHub's Mac the first cut presented 0 frames of 0). A window
-  the app makes itself paints textures, but is another process, and a `VideoFrame` sent
-  to it does not arrive (333 `messageerror` of 333). Next: 13.8f, in the native shell.
 - **13.8h The projector's page on the road, in Electron: holds in a harness, not built.**
   The one arrangement left: the wall's hidden window is made first, by the app, and the
   show's window is opened *from* it, so the two share a process; the show then opens its
@@ -481,22 +461,10 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   opens, because a window cannot change how it renders once it exists. Reopen the
   projector window from the app's side when the tick changes, with the wall held black
   for the swap.
-- **13.8i The Metal wall line went red and green on GitHub's Mac.** *(S, a check.)* Found
-  2026-11-28, the evening 13.8a merged: `npm run desktop`'s "Metal wall: at least 3 frames a
-  second" failed on pull requests that touched nothing of it (best stretch 3.0 and 2.7 on
-  one, 1.7 and 4.0 on others, 0.0 in single stretches). The line timed the wall with the
-  show drawing in the window beside it. Taking the show away (the app on `?tvlink`, its one
-  page with no engine; `?cast` runs a plate of its own when nothing opened it) showed the
-  cause: the wall's page then painted 85 frames in three seconds and the wall presented
-  none, because the wall presents once per refresh of its screen and GitHub's Mac has no
-  screen, only a virtual display that is refreshed when something on it changes. The show
-  had been the thing that changed, two to four times a second. The bar is not lowered and
-  the library gets no fallback timer for a machine nobody projects from: the line keeps the
-  show away (on a real Mac the show's share of the GPU is what moved the number: 60 a
-  second alone, 26 to 34 beside it, bar 25) and changes a small patch of the app's window
-  every frame, counted and printed, so the virtual display refreshes as a real one does.
-  `scripts/desktop-metal.mjs` also joins the paths that start the Mac app's job on a pull
-  request, which it was missing from. Open from it: **13.8i-2**, a wall on a screen that
-  stops refreshing (asleep, unplugged, mirrored away) holds its newest frame for ever and
-  says nothing: count a stall in `stateAndReset:` and decide with 13.8d what the app does.
+- **13.8i-2 A wall whose screen stops refreshing says nothing.** *(S.)* Found with 13.8i: the
+  wall presents only on its display link, so on a screen that is not being refreshed (a
+  virtual display with nothing moving; perhaps a display asleep, unplugged or mirrored
+  away, none of which has been tried) it holds its newest frame for ever and reports
+  nothing wrong. Count a stall in `stateAndReset:` (frames replaced with no refresh
+  between them) and decide with 13.8d what the app does about one.
 
