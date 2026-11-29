@@ -399,14 +399,22 @@ try {
   // now (the show among them) guarded, not only one made after the guard; and
   // a hide the native side sends reaching the window's own emit, which is the
   // route the Mac's teardown takes (the check-skeptic, 2026-11-29).
-  const goneHide = await electronApp.evaluate(({ BrowserWindow }) => {
+  // On the Mac the native show and hide arrive a moment after show() and
+  // hide() return (the window's delegate, not the call; CI's first run of this
+  // line counted 0 hides read at once), so each is waited for, up to 3 s.
+  const goneHide = await electronApp.evaluate(async ({ BrowserWindow }) => {
     const unguarded = BrowserWindow.getAllWindows().filter((x) => !Object.hasOwn(x, 'emit')).length;
     const live = new BrowserWindow({ show: false, width: 200, height: 200 });
     const own = live.emit;
     let nativeHides = 0;
     live.emit = function (name, ...args) { if (name === 'hide') nativeHides += 1; return own.call(this, name, ...args); };
+    const event = (name) => new Promise((r) => { const t = setTimeout(r, 3000); live.once(name, () => { clearTimeout(t); r(); }); });
+    const shown = event('show');
     live.show();
+    await shown;
+    const hidden = event('hide');
     live.hide();
+    await hidden;
     live.destroy();
     const w = new BrowserWindow({ show: false, width: 200, height: 200 });
     w.destroy();
