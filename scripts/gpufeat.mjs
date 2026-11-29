@@ -4,7 +4,7 @@
  * picture the same.
  *
  *   npm run gpufeat                    the lab, any WebGPU (SwiftShader too)
- *   npm run build && node scripts/gpufeat.mjs --timing [--grid 768] [--seconds 12] [--pairs 2]
+ *   npm run build && node scripts/gpufeat.mjs --timing [--grid 768] [--seconds 12] [--pairs 2] [--set k=v;k2=v2]
  *                                      the app, on a real GPU (the Mac): ms per pass, off and on
  *
  * What it holds, in the lab (`scripts/gpufeat-entry.ts`, the real solver,
@@ -149,6 +149,12 @@ async function timing() {
   const GRID = Number(argOf('grid', 768)) || 768;
   const SECONDS = Number(argOf('seconds', 12)) || 12;
   const PAIRS = Number(argOf('pairs', 2)) || 2;
+  /** `--set projFocusA=0.3` — the same comparison with a setting moved (a soft projector runs the blur). */
+  const SET = argOf('set', null);
+  const patch = SET ? Object.fromEntries(SET.split(';').map((kv) => {
+    const [k, v] = kv.split('=');
+    return [k, v === 'true' ? true : v === 'false' ? false : Number(v)];
+  })) : null;
   const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: ['ignore', 'ignore', 'inherit'] });
   const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
   process.on('exit', stop);
@@ -161,6 +167,7 @@ async function timing() {
       await page.addInitScript(() => { try { sessionStorage['chromaglass-audio-source'] = 'simulated'; } catch { /* first run */ } });
       await page.goto(`http://localhost:${PORT}/?debug&stages&look=classic&tier=local&sim=${GRID}${mode === 'off' ? '&gpufeat=off' : ''}`, { waitUntil: 'load' });
       await page.waitForFunction((g) => window.chromaglassDebug?.().status?.grid === g, GRID, { timeout: 90_000 });
+      if (patch) await page.evaluate((x) => window.chromaglassSettings(x), patch);
       await page.waitForTimeout(SECONDS * 1000);
       const got = await page.evaluate(() => {
         const d = window.chromaglassDebug();
