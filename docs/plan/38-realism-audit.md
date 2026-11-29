@@ -188,8 +188,13 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     (S, nil). Only the decay pass rounds the heat at random (`heatRound`); the hand's Heat
     cord (`AREA_HEAT_RATE`, 1.5 K/s), the boil's hand-over and `heatVisc` store through the
     texture's own rounding, so a slow warmth from any of them below half a bit a step is
-    lost as the lamp's was. *Measure:* a Heat cord held at a tenth of its depth on a 10 K
-    plate warms by the law's amount.
+    lost as the lamp's was. `npm run dispersion` line 5 (heat spreads at water's κ) is red on
+    main for this: a 5 K spot's peak drops 0.31% in 1.5 s where water's κ drops it 0.66%
+    (κ read 6.7e-8 against the bar's 0.7e-7 to 2.1e-7, SwiftShader, 2026-11-29), each Jacobi
+    sweep's sub-bit change rounded off. It reads 1.67e-8 after 38f-3 because it runs with
+    the lamp on (the lab's dimmer is 1) over a dyed spot, whose warmth now lands; the line
+    wants Dimmer 0 as well, named when this is built. *Measure:* that line, and a Heat cord
+    held at a tenth of its depth on a 10 K plate warms by the law's amount.
   - **38f-3d. Judge the heated looks after 38f-3** (S, owner). Every look under the lamp is
     warmer than it was (its heat no longer stops at the rounding) and cools at its Heat
     Decay's real rate: on a thin gap the water under dark dye is up to 12% runnier at 6 K
