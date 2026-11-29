@@ -22,7 +22,7 @@ The WebGPU solver's class, split by what its members do (PLAN 19ai-7). Each file
 
 ## Contracts
 
-- The members were moved, not rewritten; `OIL_RHO`, `OIL_EXPAND` and `oilRhoOf`/`oilLightnessOf`, the oil's own weight and swelling from Oil Weight, PLAN 27f-9c; `lampCoolOf`, `KAPPA_WAX`, `GLASS_FIN` and `LAMP_COOL_FROM`, a standing lamp's cool upper glass (S.lampCool, slot 54), PLAN 27f-9e; `LAMP_GLASS`, its warm floor's temperature, which water and wax both relax toward at that same rate, PLAN 27f-9h; a member another file reaches is `protected` where it was `private`.
+- The members were moved, not rewritten; `OIL_RHO`, `OIL_EXPAND` and `oilRhoOf`/`oilLightnessOf`, the oil's own weight and swelling from Oil Weight, PLAN 27f-9c; `lampCoolOf`, `KAPPA_WAX`, `GLASS_FIN` and `LAMP_COOL_FROM`, a standing lamp's cool upper glass (S.lampCool, slot 54), PLAN 27f-9e; `LAMP_GLASS`, its warm floor's temperature, which water and wax both relax toward at that same rate, PLAN 27f-9h; `heatSlots` and `sandwichHeatOf`, the lamp's heat and Heat Decay's air and radiation in watts and real seconds on the water-and-glass sandwich (Sim slots 17, 50 and 56, with their SI constants from `HEAT_ROOM` to `STEFAN_BOLTZMANN`), PLAN 38f-3; a member another file reaches is `protected` where it was `private`.
 - Each class extends only the one below it, and nothing here imports `../fluid.ts`, which re-exports the constants it used to hold.
 - A few checks read these files as text (`plate`, `turing` read the shaders, `slosh` reads `constants.ts`); a move carries their paths with it.
 
