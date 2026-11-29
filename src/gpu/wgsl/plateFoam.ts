@@ -76,15 +76,22 @@ export const WASH_RADIANCE = 0.35;
 export const FILM_EDGE_NM = 1900;
 export const FILM_APEX_NM = 1100;
 /**
- * The macro lens's aperture as an angle (its numerical aperture). A bubble film
- * is shot at about 1:1 with a lens stopped to f/4 or so: it takes light within
- * about 0.12 rad of its axis, half the drops' DROP_NA (a wider, closer lens
- * over a dish). The dark-field ring sits just outside that cone, so liquid
- * bent by less than 0.12 rad is dark, a little more lights it from the gels,
- * and the steep wall past the gels' outer edge goes black again: the border's
- * thin double line, where DROP_NA drew a broad soft band.
+ * The macro lens's aperture as an angle on the foam's side (its numerical
+ * aperture). A bubble film is shot at about 1:1 with a lens stopped to f/4 or
+ * so, and at 1:1 the lens stands two focal lengths from the foam, not one: the
+ * cone it takes from a point of the foam is half what its f-number says at
+ * infinity (the bellows factor, working f-number N (1 + m) = f/8 at m = 1), a
+ * half-angle of 1 / (2 N (1 + m)) = 1/16 rad. The first build (PLAN 47b-12)
+ * took 0.12, the cone of f/4 focused far away, and that doubled cone caught
+ * the ring's light from a band of the meniscus twice as wide: on the Mac's
+ * film the walls drew as broad rose tubes where the owner's film has thin
+ * azure lines (PLAN 47b-16). The dark-field ring sits just outside the cone,
+ * so liquid bent by less than it is dark, a little more lights it from the
+ * gels, and the steep wall past the gels' outer edge goes black again: the
+ * border's thin double line, near its level middle, where DROP_NA (the
+ * projector's wide lens close over a dish) draws a broad soft band.
  */
-export const FOAM_NA = 0.12;
+export const FOAM_NA = 0.0625;
 /**
  * The lamp's ground seen straight through clear film: the inner gel's colour,
  * dim. A pure dark field (Dark Field's own) leaves unbent light black, and the
