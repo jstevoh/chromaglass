@@ -112,13 +112,51 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   program to the twin bit for bit. Every look's dither is another pattern of the same noise.
   **Shipped** (this PR). Still to read: whether `npm run leandisplay`'s one byte on the Mac
   (red-cabbage's plate, classical-vibe's closeup, red on main 2026-11-28) was the same thing.
-- **52-3. HDR and P3 out** (its own thread, after 52-2a): an extended-range `rgba16float`
-  canvas in display-p3 where `(dynamic-range: high)` holds and the screen reports real
-  headroom, the projectors, the stream and the phones staying SDR through 52-2's shoulder.
-  Chosen by the headroom, not by whether `configure()` succeeds: the dev machine accepts
-  both configurations and its screen is P3 but not HDR. Changes the canvas format every
-  reader of the picture depends on (recording, the stream, the taps), and needs an HDR
-  screen to judge.
+- **52-3. HDR and P3 out** (thread "Show HDR and P3 on screens that have them"): an
+  extended-range `rgba16float` canvas in display-p3 where `(dynamic-range: high)` holds, the
+  projectors, the stream and the phones staying SDR through 52-2's shoulder. Chosen by the
+  screen's report (`src/lib/screenRange.ts`), not by whether `configure()` succeeds: the lab's
+  browser keeps an extended P3 canvas on a screen that reports standard range, and the stage
+  chooses SDR there (`npm run hdrscreen` line 5). The format is decided once per session (every
+  pipeline is built for it); each frame the stage shows the canvas extended and in P3 only when
+  the finish goes straight into it and nothing copies it (a recording, the Live Show, a TV, NDI
+  Out, a cast window, a projector's pass, a draft render, a Classic camera finishing itself),
+  otherwise in standard sRGB, which clamps exactly as the 8-bit canvas did. The finish toward a
+  top of `screenTop` times white: the knee at the dial's share of the top, eight lamps meeting
+  it, so with two stops at Light 1 the lamp sits at the screen's white and the body of a look is
+  the SDR picture; Classic still cut at white; then sRGB into P3 primaries. With the fields unset
+  the finish is the old one bit for bit (line 1), so every SDR screen, the projector's sources
+  and the phone draw today's picture. The headroom is assumed at two stops (`HDR_HEADROOM`):
+  the web reports none. **Shipped** (this PR); judged on the M5 Max (docs/judging.md §164).
+- **52-3a. The real headroom from the native app**: the Swift app (`mac/`) reads
+  `NSScreen.maximumExtendedDynamicRangeColorComponentValue` (it moves with the brightness
+  slider) and hands it to the page as `ScreenProbe.reported`, so the top is the screen's and
+  not an assumed two stops; whether WKWebView's WebGPU keeps `toneMapping: 'extended'` at all
+  is the first thing to measure there (with 13-native-7). On the M5 Max: whether two stops
+  clips at full brightness.
+- **52-3b. Colours wider than sRGB**: nothing in the scene is outside sRGB yet (every pass clamps
+  light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
+  interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or
+  as negative sRGB) to the finish, which already encodes for P3.
+- **52-3c. The stock and the camera toward the top**: after a film stock (its own shoulder
+  meets white) and under a Classic camera finishing itself, an HDR screen shows the SDR
+  picture. Give the stock's shoulder the screen's top, and route a Classic camera's frame
+  through a finish that knows the screen.
+- **52-3d. A frame copied in HDR**: while a copy is taken the wall goes SDR, so a recording
+  matches the Air's. A recording or a stream in HDR (10-bit HEVC with PQ or HLG, which the
+  M5 Max's encoder makes) would copy the extended frame instead; and the canvas's own frame
+  read back headed on the Mac (a headless SwiftShader loses its device on a presented
+  canvas's map, so `npm run hdrscreen` holds grabFrame's conversion on a texture).
+- **52-3e. An 8-bit texture format beside the canvas's** (found in review): on an HDR screen
+  the stage's format is half float for the session, so the camera's Classic scene, the
+  projector's scene and its sources are half float too, held SDR or not: up to a level off the
+  8-bit picture on those routes, and twice the memory and bandwidth for frames that never show
+  HDR. Give the stage a `textureFormat` (the preferred 8 bits) for them and keep `format` for
+  the canvas. Also: the recorder's and the cast window's holds are taken in an effect after the
+  copy starts, so the first frame of a take on an HDR screen may be the extended one, clipped;
+  take them where the capture starts. And the flash guard reads the HDR frame's light above
+  white, so it dims an HDR screen more than an SDR one for the same look: decide which it
+  should measure.
 - **52-4 with 52-6. One surface per layer, and refraction by rays** (thread "Give every
   layer one real surface"): height, normal, liquid and film thickness and index per layer
   from each look's own physics, replacing dye-as-height; two interfaces by Snell's law

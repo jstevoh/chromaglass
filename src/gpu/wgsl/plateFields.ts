@@ -197,6 +197,9 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'dishStress', type: 'f32', note: "the moulded dish's frozen stress, a share of DISH_STRESS_NM at half its radius (PLAN 31p-3); 0 takes no branch" },
   { name: 'lensFinish', type: 'i32', note: "what finishInMain was: the lens pass lays the display's finish when it runs" },
   { name: 'lightModel', type: 'f32', note: 'Light: 0 Classic, the picture in display values and clamped; above it Physical, unclipped light handed to the finish, the dial placing the curve\'s knee (physicalLight.ts, PLAN 52-2)' },
+  /* The screen the finish is for (PLAN 52-3, lib/screenRange.ts): 0 in both, which a pack that never sets them reads, is the SDR finish every screen had. */
+  { name: 'screenTop', type: 'f32', note: "the screen's top as a multiple of its white when the frame goes straight to an HDR canvas; 0 or 1 is SDR" },
+  { name: 'screenGamut', type: 'f32', note: 'the canvas primaries the finish encodes for: 0 sRGB, 1 Display P3' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

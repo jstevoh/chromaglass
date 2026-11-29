@@ -3354,3 +3354,16 @@ with a band, Foam Light against the take from 161.
 2. Bad: borders gone dark or broken, the layer below vanished, or the domes darker.
 3. Still missing, named: the layer below as azure hairlines (47b-17), the films' colour bands
    (47b-13), the layer below bent through the cells (47b-14), satellites as caps (47b-15).
+
+## 164. HDR and P3 on the M5 Max (PLAN 52-3)
+
+Only a screen with headroom can show this; the Air's panel cannot. On the M5 Max, with Light at 1
+on a look with highlights (Glitter, Milk Marble, Cyberpunk), `chromaglassDebug().webgpu.screen`
+should read `hdr: true, p3: true, now: true`. Good: the highlights glow brighter than the white
+of the desks around the plate and keep a centre and a falloff, the lamp's own white is the
+screen's white rather than a little under it, and the dyes are the colours they are on the Air.
+Bad: the plate dimmer than on the Air, a highlight cut flat at its top (the assumed two stops
+more than the screen has at that brightness: try the slider lower), a colour cast, a jump when
+a recording starts or stops (the wall finishes SDR while anything copies it), or a projector or
+recording that looks different from before. Then record a take there and say whether it looks
+like the Air's.
