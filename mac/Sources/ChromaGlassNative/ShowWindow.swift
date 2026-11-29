@@ -1,0 +1,302 @@
+#if canImport(AppKit)
+import AppKit
+import ChromaGlassShellCore
+import WebKit
+
+/// The show's window: the page, drawn by the Mac's own web engine, and the windows it opens.
+///
+/// What Electron's main process did around its BrowserWindow, this does around a
+/// WKWebView, each for the reason written beside it in desktop/main.js:
+///
+///  - the bridge goes in before the page's first line (Resources/bridge.js);
+///  - only the app's own page is ever in the window: any other address goes to the
+///    real browser, and the mic, camera and the bridge answer to our origin alone;
+///  - a window the page opens (the projector) becomes a native window on the screen
+///    the page asked for;
+///  - when the web engine's process for the page dies, the page is loaded again and
+///    nothing is shown. In Electron that is a dialog; here it is a line in the log.
+///
+/// Not here yet, by step of the plan (mac/README.md keeps the list): the Show menu and
+/// displays followed as macOS reports them (2), CoreMIDI and the system sound tap (3),
+/// saving files the page hands over, and keeping the plate drawing while the window is
+/// hidden (2), which the web engine throttles by itself and Electron was told not to.
+final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
+    private let port: Int
+    private let launch: Launch
+    private let finish: (Int32) -> Void
+    private let window: NSWindow
+    private let web: WKWebView
+    /// Windows the page opened, newest last. The newest is "the projector" to `fillProjector`.
+    private var opened: [(window: NSWindow, web: WKWebView)] = []
+    private var loaded = false
+    private var retries = 0
+    private var checked = false
+    private var ambient = false
+
+    init(port: Int, license: [String: Any], launch: Launch, finish: @escaping (Int32) -> Void) throws {
+        self.port = port
+        self.launch = launch
+        self.finish = finish
+
+        let config = WKWebViewConfiguration()
+        // Sound follows the music, not a click: the page starts its audio graph by itself.
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.preferences.isElementFullscreenEnabled = true
+        let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn)
+        config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+
+        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), configuration: config)
+        web.underPageBackgroundColor = .black
+        #if DEBUG
+        web.isInspectable = true
+        #endif
+        window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        super.init()
+
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        window.title = "ChromaGlass"
+        window.minSize = NSSize(width: 900, height: 600)
+        window.backgroundColor = .black
+        window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed
+        window.collectionBehavior = [.fullScreenPrimary]
+        window.contentView = web
+        window.delegate = self
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        if launch.offline { goOffline { [weak self] in self?.load() } } else { load() }
+    }
+
+    private var home: URL { URL(string: "http://localhost:\(port)/\(launch.query)")! }
+
+    private func load() { web.load(URLRequest(url: home)) }
+
+    /// The helper was started again. A page that is up has its own socket and finds
+    /// the server by itself; a page that never arrived is asked for once more.
+    func serverCameBack() {
+        if !loaded { load() }
+    }
+
+    /// `CHROMAGLASS_OFFLINE`: nothing leaves this Mac (desktop/main.js `offlineGuard`,
+    /// for the same check: the show must open with no network, ever). The web engine
+    /// takes this as a rule list. Its patterns have no "or", hence one rule a line.
+    private func goOffline(then: @escaping () -> Void) {
+        let local = ["^http://localhost[:/]", "^http://127\\\\.0\\\\.0\\\\.1[:/]", "^ws://localhost[:/]", "^ws://127\\\\.0\\\\.0\\\\.1[:/]", "^blob:", "^data:", "^about:"]
+        let rules = "[{\"trigger\":{\"url-filter\":\".*\"},\"action\":{\"type\":\"block\"}}"
+            + local.map { ",{\"trigger\":{\"url-filter\":\"\($0)\"},\"action\":{\"type\":\"ignore-previous-rules\"}}" }.joined() + "]"
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "chromaglass-offline", encodedContentRuleList: rules) { [weak self] list, error in
+            if let list {
+                self?.web.configuration.userContentController.add(list)
+                then()
+            } else {
+                // Offline was asked for and cannot be had: not a show to open quietly online.
+                NSLog("ChromaGlass: the offline rules did not compile: %@", String(describing: error))
+                self?.finish(1)
+            }
+        }
+    }
+
+    // MARK: Where the page may go
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url
+        // A frame inside the page is the page's business, as it is in Electron,
+        // whose `will-navigate` speaks for the top of the window only.
+        let top = navigationAction.targetFrame?.isMainFrame ?? true
+        if !top || Bridge.isOurs(url, port: port) || url?.scheme == "about" || url?.scheme == "blob" {
+            decisionHandler(.allow)
+            return
+        }
+        if let url, url.scheme == "https" || url.scheme == "http" || url.scheme == "mailto" { NSWorkspace.shared.open(url) }
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web else { return }
+        loaded = true
+        retries = 0
+        runCheck()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // The helper may be between two lives. A few tries a half second apart, then
+        // the helper's own `ready` asks again (`serverCameBack`).
+        guard webView === web, retries < 10 else { return }
+        retries += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.load() }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("ChromaGlass: the web engine's process for %@ ended. Loading it again.", webView === web ? "the show" : "a projector")
+        if webView === web { loaded = false }
+        webView.reload()
+    }
+
+    // MARK: What the page may have
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        // Our own page gets the mic and the camera without the web engine's second
+        // question; macOS still asks its own, once, for the app. Anyone else: no.
+        decisionHandler(isOurs(origin) ? .grant : .deny)
+    }
+
+    private func isOurs(_ origin: WKSecurityOrigin) -> Bool {
+        origin.protocol == "http" && (origin.host == "localhost" || origin.host == "127.0.0.1") && origin.port == port
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.beginSheetModal(for: webView.window ?? window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.beginSheetModal(for: webView.window ?? window) { _ in completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: webView.window ?? window) { answer in completionHandler(answer == .alertFirstButtonReturn) }
+    }
+
+    // MARK: Windows the page opens
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let url = navigationAction.request.url
+        guard Bridge.isOurs(url, port: port) else {
+            if let url, url.scheme == "https" || url.scheme == "http" { NSWorkspace.shared.open(url) }
+            return nil
+        }
+        // The page names a place in its own coordinates: down from the top left of
+        // the main screen. AppKit counts up from its bottom left. The window takes
+        // the whole of the screen that place is on (Electron's `getDisplayMatching`),
+        // and `fillProjector` makes it full screen.
+        let screens = NSScreen.screens
+        let mainHeight = screens.first?.frame.height ?? 0
+        var screen = window.screen ?? screens.first
+        if let x = windowFeatures.x?.doubleValue, let y = windowFeatures.y?.doubleValue {
+            let w = windowFeatures.width?.doubleValue ?? 1, h = windowFeatures.height?.doubleValue ?? 1
+            let middle = NSPoint(x: x + w / 2, y: mainHeight - (y + h / 2))
+            screen = screens.first { $0.frame.contains(middle) } ?? screen
+        }
+        let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 720)
+        // The engine insists a window it is asked for is made with the configuration
+        // it hands over; that configuration carries the bridge and the handler too.
+        let child = WKWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: configuration)
+        child.underPageBackgroundColor = .black
+        child.navigationDelegate = self
+        child.uiDelegate = self
+        let made = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        made.title = "ChromaGlass Projector"
+        made.backgroundColor = .black
+        made.isReleasedWhenClosed = false
+        made.tabbingMode = .disallowed
+        made.collectionBehavior = [.fullScreenPrimary]
+        made.contentView = child
+        made.delegate = self
+        made.setFrame(frame, display: true)
+        made.orderFront(nil)
+        opened.append((made, child))
+        return child
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if let at = opened.firstIndex(where: { $0.web === webView }) {
+            let gone = opened.remove(at: at)
+            gone.window.close()
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow else { return }
+        if closing === window {
+            // The show's window is the app: its projectors go with it, and the app
+            // quits (and the helper with it) rather than leave a server nobody can see.
+            let others = opened
+            opened.removeAll()
+            others.forEach { $0.window.close() }
+            DispatchQueue.main.async { [finish] in finish(0) }
+        } else {
+            opened.removeAll { $0.window === closing }
+        }
+    }
+
+    // MARK: What the page says (Resources/bridge.js)
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        // The top of one of our windows, on our origin, or nothing.
+        guard message.frameInfo.isMainFrame, isOurs(message.frameInfo.securityOrigin),
+              let said = message.body as? [String: Any], let name = said["name"] as? String else {
+            replyHandler(nil, "not this app's page")
+            return
+        }
+        let body = said["body"]
+        switch name {
+        case "open-browser":
+            // A sign-in that must finish in the real browser (PLAN.md 23.17d): only
+            // this app's own address, whatever the page was talked into asking for.
+            if let text = body as? String, let url = URL(string: text), Bridge.isOurs(url, port: port) {
+                replyHandler(NSWorkspace.shared.open(url), nil)
+            } else {
+                replyHandler(false, nil)
+            }
+        case "bring-to-front":
+            // And back again when that sign-in returns: the show's window only.
+            guard message.webView === web else { replyHandler(false, nil); return }
+            NSApp.activate(ignoringOtherApps: true)
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            replyHandler(true, nil)
+        case "fill-projector":
+            guard let projector = opened.last?.window else { replyHandler(false, nil); return }
+            if !projector.styleMask.contains(.fullScreen) { projector.toggleFullScreen(nil) }
+            replyHandler(true, nil)
+        case "set-ambient":
+            // Kept for the Show menu's tick (step 2); nothing reads it yet.
+            ambient = (body as? Bool) ?? false
+            replyHandler(nil, nil)
+        default:
+            replyHandler(nil, "unknown message \(name)")
+        }
+    }
+
+    // MARK: The check's door (debug builds)
+
+    /// `--check-eval <file>`: run that file in the show as the body of an async
+    /// function, print what it returns after `RESULT `, and quit. The file is the
+    /// check's (scripts/macshell.mjs), and so are the bars it holds the answer to:
+    /// this only carries the question in and the answer out.
+    private func runCheck() {
+        guard let file = launch.checkFile, !checked else { return }
+        checked = true
+        let say: (String, Int32) -> Void = { [finish] text, code in
+            FileHandle.standardOutput.write("RESULT \(text)\n".data(using: .utf8)!)
+            finish(code)
+        }
+        guard let source = try? String(contentsOf: file, encoding: .utf8) else {
+            say("{\"error\":\"the check's file could not be read\"}", 1)
+            return
+        }
+        web.callAsyncJavaScript(source, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value):
+                say((value as? String) ?? "{\"error\":\"the check returned no text\"}", 0)
+            case .failure(let error):
+                let text = String(describing: error).replacingOccurrences(of: "\\", with: "/").replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+                say("{\"error\":\"\(text)\"}", 1)
+            }
+        }
+    }
+}
+#endif

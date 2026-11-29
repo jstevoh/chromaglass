@@ -1,0 +1,233 @@
+import Foundation
+
+/// The show server, run as the app's helper and kept running.
+///
+/// What was reported (the owner, 2026-11-28): "I hate all the electron stuff popping
+/// up", with a screenshot of Electron's own "Uncaught Exception" dialog over the show.
+/// In the Electron app the show server, the menus and the windows are one process, so
+/// any fault in any of them is that dialog. Here the server (`server/remote-server.js`,
+/// the same file `npm run show` runs, not a copy and not a port) is a child process:
+///
+///  - when it dies, it is started again on the same port, with the same key, and the
+///    page's own socket finds it again. Nothing is shown; `onDown` says what happened
+///    for the log;
+///  - when the app dies, it goes too (Resources/serve.mjs watches the pipe this class
+///    holds), so the port is free for the next launch;
+///  - when it cannot start at all, five times in a row, `onGaveUp` says why once.
+///
+/// Why not port the server to Swift: the phone remote, the TV pairing, OSC, Art-Net,
+/// Link and the licence checks are sixteen files that `npm run show` and the website's
+/// own checks also run. A Swift copy would be a second server to keep equal to the
+/// first. The cost of not porting is a Node runtime inside the app; mac/README.md
+/// keeps that under "what this costs".
+///
+/// Every callback arrives on this class's own queue; the app hops to the main thread.
+public final class ShowServer {
+    public struct Config {
+        /// The command that runs Node: its path, then any arguments before the script.
+        public var node: [String]
+        /// The folder holding `remote-server.js` and its neighbours.
+        public var serverRoot: URL
+        /// The built site (`npm run build`'s `dist/`).
+        public var dist: URL
+        /// The app's own folder: show.json, the licence, the paired TVs, the certificate.
+        public var dataDir: URL
+        /// 3000 unless told otherwise; the helper takes the next free of twenty.
+        public var firstPort: Int
+        public var environment: [String: String]
+
+        public init(node: [String], serverRoot: URL, dist: URL, dataDir: URL, firstPort: Int = 3000,
+                    environment: [String: String] = ProcessInfo.processInfo.environment) {
+            self.node = node
+            self.serverRoot = serverRoot
+            self.dist = dist
+            self.dataDir = dataDir
+            self.firstPort = firstPort
+            self.environment = environment
+        }
+    }
+
+    public struct Ready {
+        public let port: Int
+        public let httpsPort: Int?
+        public let pid: Int32
+        /// What the Mac holds, as the page's door reads it (`license` on the bridge).
+        public let license: [String: Any]
+        /// How many times the helper has been brought back since `start()`.
+        public let restarts: Int
+    }
+
+    public let key: String
+    public var onReady: ((Ready) -> Void)?
+    public var onDown: ((String) -> Void)?
+    public var onGaveUp: ((String) -> Void)?
+
+    private let config: Config
+    private let queue = DispatchQueue(label: "art.chromaglass.showserver")
+    private var process: Process?
+    private var stdinPipe: Pipe?
+    private var port = 0
+    private var stopping = false
+    private var restarts = 0
+    private var failedInARow = 0
+    private var generation = 0
+    private var readyThisRun = false
+    private var lastWhy = ""
+
+    /// Five, with the wait doubling from a quarter second: about eight seconds of
+    /// trying, which outlasts a port another process is slow to let go of and does not
+    /// outlast a performer's patience with a black window.
+    static let tries = 5
+
+    public init(config: Config) {
+        self.config = config
+        self.key = ShowStore(dataDir: config.dataDir).showKey(environment: config.environment)
+    }
+
+    public func start() {
+        queue.async { self.spawn() }
+    }
+
+    /// Stop the helper and wait until it is gone, so the port is free when this returns.
+    /// Closing the pipe is the polite way and the one the helper is built around; the
+    /// signals are for a helper that is stuck. Not to be called from a callback.
+    public func stop() {
+        var running: Process?
+        var pipe: Pipe?
+        queue.sync {
+            stopping = true
+            running = process
+            pipe = stdinPipe
+            process = nil
+            stdinPipe = nil
+        }
+        try? pipe?.fileHandleForWriting.close()
+        guard let child = running else { return }
+        if !wait(for: child, seconds: 2) {
+            child.terminate()
+            if !wait(for: child, seconds: 1) { kill(child.processIdentifier, SIGKILL) }
+            _ = wait(for: child, seconds: 1)
+        }
+    }
+
+    private func wait(for child: Process, seconds: Double) -> Bool {
+        let until = Date().addingTimeInterval(seconds)
+        while child.isRunning && Date() < until { Thread.sleep(forTimeInterval: 0.02) }
+        return !child.isRunning
+    }
+
+    private func spawn() {
+        if stopping { return }
+        generation += 1
+        let mine = generation
+        readyThisRun = false
+
+        var env = config.environment
+        let data = config.dataDir
+        try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        env["CHROMAGLASS_SERVER_ROOT"] = config.serverRoot.path
+        env["REMOTE_DIST"] = config.dist.path
+        env["SHOW_KEY"] = key
+        // A helper brought back must come back where it was: the page's storage is its
+        // origin's, port included (serve.mjs says the rest).
+        env["CHROMAGLASS_PORT_FIRST"] = String(port > 0 ? port : config.firstPort)
+        env["CHROMAGLASS_PORT_EXACT"] = port > 0 ? "1" : "0"
+        env.removeValue(forKey: "PORT")
+        // The server's own files live with the app's data, as in desktop/main.js: the
+        // app's copy of the server will be inside the app, which is read-only.
+        let defaults: [String: String] = [
+            "CHROMAGLASS_LICENSE_FILE": data.appendingPathComponent("license.json").path,
+            "CHROMAGLASS_ASSISTANT_FILE": data.appendingPathComponent("assistant").path,
+            "CHROMAGLASS_TV_FILE": data.appendingPathComponent("tvs.json").path,
+            "TLS_DIR": data.appendingPathComponent("tls").path,
+            // OSC has no key, so it opens off until the Show menu (step 2) turns it on
+            // (the security audit of 2026-10-28, finding 4; desktop/main.js `oscSettings`).
+            "OSC_PORT": "0",
+            "OSC_BIND": "127.0.0.1",
+        ]
+        for (name, value) in defaults where env[name] == nil { env[name] = value }
+
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: config.node[0])
+        child.arguments = Array(config.node.dropFirst()) + [Bridge.helperScript.path]
+        child.environment = env
+        let input = Pipe()
+        let output = Pipe()
+        child.standardInput = input
+        child.standardOutput = output
+        child.terminationHandler = { [weak self] ended in
+            self?.queue.async { self?.ended(generation: mine, status: ended.terminationStatus) }
+        }
+        do {
+            try child.run()
+        } catch {
+            lastWhy = "Node did not start (\(config.node.joined(separator: " "))): \(error.localizedDescription)"
+            ended(generation: mine, status: -1)
+            return
+        }
+        process = child
+        stdinPipe = input
+
+        // One thread per helper, reading until the helper closes its end. The server's
+        // own banner comes down this pipe too, show key and all, and stops here.
+        let reading = output.fileHandleForReading
+        Thread.detachNewThread { [weak self] in
+            var buffer = Data()
+            while true {
+                let chunk = reading.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+                    buffer.removeSubrange(buffer.startIndex...newline)
+                    self?.queue.async { self?.heard(line, generation: mine) }
+                }
+            }
+        }
+    }
+
+    private func heard(_ line: String, generation mine: Int) {
+        guard mine == generation, line.hasPrefix("cgshell "),
+              let data = line.dropFirst("cgshell ".count).data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data),
+              let said = parsed as? [String: Any],
+              let event = said["event"] as? String else { return }
+        switch event {
+        case "ready":
+            guard let at = ShowServer.int(said["port"]), let pid = ShowServer.int(said["pid"]) else { return }
+            port = at
+            readyThisRun = true
+            failedInARow = 0
+            onReady?(Ready(port: at, httpsPort: ShowServer.int(said["httpsPort"]), pid: Int32(pid),
+                           license: said["license"] as? [String: Any] ?? [:], restarts: restarts))
+        case "failed":
+            lastWhy = (said["why"] as? String) ?? "failed"
+        default:
+            break
+        }
+    }
+
+    /// A JSON number as an Int, on a Mac and on Linux, where Foundation hands back its
+    /// own number type and a plain `as? Int` has not always seen through it.
+    static func int(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber { return number.intValue }
+        return value as? Int
+    }
+
+    private func ended(generation mine: Int, status: Int32) {
+        guard mine == generation, !stopping else { return }
+        process = nil
+        stdinPipe = nil
+        let why = readyThisRun ? "the show server stopped (status \(status))" : (lastWhy.isEmpty ? "the show server did not start (status \(status))" : lastWhy)
+        lastWhy = ""
+        failedInARow = readyThisRun ? 0 : failedInARow + 1
+        onDown?(why)
+        if failedInARow >= ShowServer.tries {
+            onGaveUp?(why)
+            return
+        }
+        restarts += 1
+        let pause = min(0.25 * Double(1 << failedInARow), 5)
+        queue.asyncAfter(deadline: .now() + pause) { self.spawn() }
+    }
+}
