@@ -142,8 +142,8 @@ const OWN: PanelSpec[] = [
  */
 const WHOLE = new Set(['audio-input', 'room', 'film', 'patches', 'midi', 'liquids', 'projectors', 'mapping', 'mark', 'simulation']);
 
-/** Wider in the deck: the patch bay's rows and the Wall's corner pin need the room. */
-const WIDE: Record<string, number> = { patches: 340, projectors: 340, mapping: 312, midi: 312, 'audio-input': 340, simulation: 304, mixer: 312 };
+/** Wider in the deck: the patch bay's rows, the Wall's corner pin and the closeup's eleven dials six to a row (PLAN 35c-6b) need the room. */
+const WIDE: Record<string, number> = { macro: 324, patches: 340, projectors: 340, mapping: 312, midi: 312, 'audio-input': 340, simulation: 304, mixer: 312 };
 
 const FROM_SECTIONS: PanelSpec[] = SETTINGS_SECTIONS.map(s => {
   const kind: PanelKind = s.id === 'mixer' ? 'mixer' : WHOLE.has(s.id) || !PINNABLE.some(p => p.section === s.id) ? 'section' : 'knobs';
