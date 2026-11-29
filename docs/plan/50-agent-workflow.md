@@ -45,8 +45,16 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     the `let`s stay in the effect and each write goes through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
     path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (`scopedFrame` and the frame count them down), so 50c-3 or the frame's own
-    move gives them their home and the setters go.
+    guards' state (the frame's guard and the frame count them down). 50c-3 moved the guards'
+    functions and left these four where they were: the block 50c-3 moved never reads them
+    (the frame does, around `renderFrame`'s catch and the storm count), so their home is
+    the frame's own move (50c-7), and the setters go then.
+  - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
+    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
+    (the resize, the camera, the post chain, the projector pass, a new picture source), and
+    `scopedFrame` counts it down every frame. A getter and setter every frame would be
+    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
+    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
