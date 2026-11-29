@@ -901,6 +901,13 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
                 ChromaGlass is open source. The code, the plan and a changelog of every
                 change are at github.com/jstevoh/chromaglass.
               </p>
+              {/* The art's home: ChromaGlass is one of the owner's computer-art projects, and
+                  omnibrains.org is where they all live (the films, Chromesthesia). The link
+                  goes only to that site's front page, which names the art first. */}
+              <p className="text-[10px] text-white/25 pb-8 -mt-6">
+                ChromaGlass is part of OmniBrains, a collection of computer art:{' '}
+                <a href="https://omnibrains.org" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white/60">omnibrains.org</a>.
+              </p>
             </article>
           </div>
         </div>

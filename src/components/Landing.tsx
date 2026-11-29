@@ -427,6 +427,9 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             <a href="/privacy.html" className="underline underline-offset-2 hover:text-text-2">Privacy</a>
             {' · '}
             <a href={YOUTUBE_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-text-2">YouTube</a>
+            {' · '}
+            {/* ChromaGlass is part of OmniBrains, the home of the owner's computer art. */}
+            <a href="https://omnibrains.org" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-text-2">Part of OmniBrains</a>
           </p>
         </footer>
       </section>
