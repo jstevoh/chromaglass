@@ -6,6 +6,8 @@
 //   cgray-probe optics <cases.json>     every shared law asked of Metal (24 floats a case in, 4 out)
 //   cgray-probe render <scene.json> --tier <name> --frames <n> [--mean] [--size WxH] [--f32 file] [--png file] [--exposure x]
 //   cgray-probe bench <scene.json> [--size WxH]    each tier's GPU milliseconds, medians of 60 frames after 30
+//   cgray-probe livefilm <dir of .bin> --tier <name> [--size WxH] [--lamp bright|dark|gels] [--out dir]   numbered PNGs of the app's path
+//   cgray-probe live <fields.bin> --tier <name> [--frames n] [--size WxH] [--png file]   the app's path for the page's fields (52-13d)
 //
 // A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
 // [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
@@ -69,6 +71,13 @@ func png(_ px: [Float], _ w: Int, _ h: Int, _ path: String, exposure: Float) {
     CGImageDestinationAddImage(dst, ctx.makeImage()!, nil); CGImageDestinationFinalize(dst)
 }
 
+// Bytes already finished for a screen (the app's tone, `live`), written as they are.
+func pngBytes(_ b: inout [UInt8], _ w: Int, _ h: Int, _ path: String) {
+    let ctx = CGContext(data: &b, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dst, ctx.makeImage()!, nil); CGImageDestinationFinalize(dst)
+}
+
 guard args.count >= 3, let dev = MTLCreateSystemDefaultDevice() else { fail("usage: cgray-probe optics|render|bench <file> ...") }
 do {
     switch args[1] {
@@ -91,6 +100,64 @@ do {
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
         emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+    case "live":
+        // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
+        // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
+        // GPU's tone into the BGRA bytes the projector would be handed. Reports what a check needs to
+        // know those bytes are a picture of the fields: how many spheres were read, how much is lit.
+        guard let d = FileManager.default.contents(atPath: args[2]), let fields = RayFields(d) else { fail("not fields: \(args[2])") }
+        let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0], n = Int(opt("--frames") ?? "8") ?? 8
+        let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
+        r.load(fields.scene(aspect: Float(w) / Float(h)))
+        let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
+        var t: MTLTexture! = nil, toneMs = 0.0, moving = 0, centre: [Double] = [0, 0]
+        for i in 0..<n {
+            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) {
+                r.setMotion(m); moving = m.indices.filter { $0 % 2 == 0 && (m[$0] != 0 || m[$0 + 1] != 0) }.count
+                let c = ((r.tracedHeight / 2) * r.tracedWidth + r.tracedWidth / 2) * 2
+                centre = [Double(m[c]), Double(m[c + 1])]
+            }
+            t = r.draw(reset: i == 0)
+        }
+        toneMs = r.tone(t, exposure: fields.exposure, into: buf, bytesPerRow: row)
+        let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)
+        var lit = 0, sum = 0.0, red = 0.0, blue = 0.0, rgba = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h { for x in 0..<w {
+            let o = y * row + x * 4, hi = max(b[o], b[o + 1], b[o + 2])
+            if hi > 8 { lit += 1 }; sum += Double(b[o]) + Double(b[o + 1]) + Double(b[o + 2])
+            red += Double(b[o + 2]); blue += Double(b[o])   // BGRA: red is the third byte, blue the first
+            for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
+        } }
+        if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
+        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
+              "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
+              "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
+    case "livefilm":
+        // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
+        // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from
+        // the first), finished by the same tone and written as numbered PNGs for ffmpeg.
+        let dir = args[2], outDir = opt("--out") ?? dir
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".bin") }.sorted()
+        guard !names.isEmpty else { fail("no .bin fields in \(dir)") }
+        let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0]
+        let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
+        let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
+        var trace: [Double] = [], finish: [Double] = [], tone: [Double] = [], lamp = ""
+        for (i, name) in names.enumerated() {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + name), var fields = RayFields(d) else { fail("not fields: \(name)") }
+            if let l = opt("--lamp"), let k = ["bright", "dark", "gels"].firstIndex(of: l), let lp = RayFields.Lamp(rawValue: k) { fields.lamp = lp }
+            lamp = "\(fields.lamp)"
+            r.load(fields.scene(aspect: Float(w) / Float(h)))
+            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) { r.setMotion(m) }
+            let t = r.draw(reset: i == 0)
+            trace.append(r.ms["trace"] ?? 0); finish.append(r.ms["finish"] ?? 0)
+            tone.append(r.tone(t, exposure: fields.exposure, into: buf, bytesPerRow: row))
+            let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)
+            var rgba = [UInt8](repeating: 255, count: w * h * 4)
+            for y in 0..<h { for x in 0..<w { let o = y * row + x * 4; rgba[(y * w + x) * 4] = b[o + 2]; rgba[(y * w + x) * 4 + 1] = b[o + 1]; rgba[(y * w + x) * 4 + 2] = b[o] } }
+            pngBytes(&rgba, w, h, outDir + "/" + String(format: "frame-%04d.png", i))
+        }
+        emit(["tier": tier.name, "lamp": lamp, "frames": names.count, "denoiser": r.denoising, "traceMs": median(trace), "finishMs": median(finish), "toneMs": median(tone), "device": dev.name])
     case "bench":
         let (w, h) = size(), s = scene(args[2])
         var rows: [[String: Any]] = []

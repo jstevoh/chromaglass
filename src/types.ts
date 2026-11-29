@@ -1107,6 +1107,8 @@ export interface VisualizerSettings {
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
+  rays: number;               // the projector drawn by rays in the native Mac app (PLAN 52-13d, lib/rays.ts): 0 Off (the plate shader, everywhere else too), 1 Still, 2 Low, 3 High, 4 Max, the ray tracer's tiers cheapest first; needs a GPU that traces rays (M3 on) and the projector drawn by Metal
+  raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
@@ -1450,6 +1452,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   sideLight: 0,
   sideLightHue: 30,
   sideLightAngle: 160,
+  rays: 0,                  // Off: the plate shader draws every projector, as before 52-13d
+  raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
   meniscus: 0,
   foamOptics: 0,

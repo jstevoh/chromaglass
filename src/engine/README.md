@@ -146,6 +146,10 @@ until it is measured) the same engine runs on the page and each message is a cal
   the settings ask and let go when not, the plate's and each projector source's uniforms,
   the stage's painter, the bubbles to the solver, the submit, then the pad's picture and
   the flash probe's luminance (its return).
+- `frame/rays.ts`: `raysFrame(view, fluids)`, called by the draw each frame: with Rays above
+  Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
+  reads the solver's dye, velocity and heights and POSTs them to `cgframe://frame/fields`
+  (one in flight; PLAN 52-13d); `rayStats`.
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`): the solver's steps for one frame, the
   loop `renderFrame` ran once per step (the ink title, the room's and the film's stirs, a
   look's handover, the tools in the hand, the remote and extra hands, the music's hands,

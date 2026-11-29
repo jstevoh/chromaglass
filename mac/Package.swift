@@ -27,8 +27,9 @@
 //    back to bilinear (CGMetalWall.mm says how).
 //
 //  - `ChromaGlassRay`: the plate drawn by rays (PLAN 52-13c), Metal's hardware ray
-//    tracing and the MetalFX denoiser. A library with no window and no app in it,
-//    so the app links it later and a terminal can drive it now; its shaders are
+//    tracing and the MetalFX denoiser. A library with no window in it: the app links
+//    it to draw the Metal projector from the page's fields (RayShow.swift, 52-13d),
+//    and a terminal drives it for the checks; its shaders are
 //    text compiled when it starts, one of them written by scripts/opticsmsl.mjs
 //    from the shared optics. Empty off a Mac.
 //  - `cgray-probe`: that library from a terminal, for `npm run raytrace`.
@@ -73,6 +74,8 @@ let package = Package(
             dependencies: [
                 "ChromaGlassShellCore",
                 .target(name: "CGMetalWall", condition: .when(platforms: [.macOS])),
+                // The plate drawn by rays on the Metal projector (RayShow.swift, PLAN 52-13d).
+                .target(name: "ChromaGlassRay", condition: .when(platforms: [.macOS])),
             ],
             exclude: ["Info.plist"],
             // The app's Info.plist, written into the binary itself. Until step 4 packs
