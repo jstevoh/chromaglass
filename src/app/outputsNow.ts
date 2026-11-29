@@ -17,6 +17,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { MidiNow, OscOutNow, OutputsNow } from '../lib/remoteProtocol';
+import { ndiNow, subscribeNdi } from '../lib/ndiOut';
 
 export type { MidiNow, OscOutNow, OutputsNow };
 
@@ -25,6 +26,9 @@ let now: OutputsNow = { oscOut: null, midi: null };
 let midiDevices: { inputs: Device[]; outputs: Device[] } = { inputs: [], outputs: [] };
 const listeners = new Set<() => void>();
 const take = (next: OutputsNow) => { if (JSON.stringify(next) === JSON.stringify(now)) return; now = next; for (const l of listeners) l(); };
+
+// NDI® Out's state is the Mac app's (lib/ndiOut.ts holds the copy); carried here so the remote and the assistant read it beside OSC and MIDI.
+subscribeNdi(() => take({ ...now, ndi: ndiNow() }));
 
 /** OSC out's row as useShowFeed holds it (null until a show server says it is there). */
 export function publishOscOut(o: OscOutNow | null): void {

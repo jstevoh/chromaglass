@@ -44,6 +44,7 @@ import { lightAmount, physicalLight, sceneFormat } from '../src/lib/lightModel';
 import { Disposer, PipelineCache } from '../src/gpu/kit';
 import { makeDropQueue, queueDrop, stepDrops, dropsLive, dropSchedule, dropImpact } from '../src/lib/dropImpact';
 import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../src/lib/handCarry';
+import { optionalFeatures, shaderCaps } from '../src/gpu/shaderCaps';
 
 export const BASE: GpuStepParams = {
   dt: 0.004, visc: 0.5, nu: 0.00005, diff: 0.0001, buoyancy: 0, gravity: 0, tiltX: 0, tiltY: 0,
@@ -103,7 +104,12 @@ let lastFocusScale = 1;
 /** The colour drops on their way in (PLAN 18c-2), drained a step at a time by `step` as the app's sim drains its own. */
 const drops = makeDropQueue();
 const api = {
-  async create(N = 256, L = 192) {
+  /**
+   * `features` false withholds half precision and subgroups (PLAN 52-11), as
+   * `?gpufeat=off` does in the app: `npm run gpufeat` draws the same plate
+   * both ways and holds them within a level.
+   */
+  async create(N = 256, L = 192, features = true) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('no adapter');
     adapterInfo = { vendor: adapter.info.vendor, architecture: adapter.info.architecture, device: adapter.info.device, description: adapter.info.description };
@@ -115,7 +121,10 @@ const api = {
       wantLimits.maxBufferSize = adapter.limits.maxBufferSize;
     }
     const device = await adapter.requestDevice({
-      requiredFeatures: adapter.features.has('float32-filterable') ? ['float32-filterable'] : [],
+      requiredFeatures: [
+        ...(adapter.features.has('float32-filterable') ? ['float32-filterable' as GPUFeatureName] : []),
+        ...optionalFeatures(adapter, features ? '' : '?gpufeat=off'),
+      ],
       requiredLimits: wantLimits,
     });
     device.lost.then((i) => console.log('device lost', i.message));
@@ -632,6 +641,8 @@ const api = {
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
+  /** What the lab's device's shaders may use (PLAN 52-11). */
+  caps() { return shaderCaps(lab!.solver['device']); },
   /**
    * The glitter's flakes on the kept plate, read back: per flake 12 numbers,
    * (x, y, z, ξ), (radius, aspect, lean, heading), (age, life, generation,

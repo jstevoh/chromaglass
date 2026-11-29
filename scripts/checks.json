@@ -799,7 +799,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
-      "run": "npm run rungs -- --owed=120hz",
+      "run": "npm run rungs -- --owed=144hz",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
         "step down gives something up, and that a rung asking for fewer device",
@@ -808,8 +808,9 @@
         "(scripts/rungs-owed.mjs): 14c-4k, 14c-governor, 14b-120, 14c-readout and",
         "H2c-10, all shipped. And the plate on a 120 Hz screen (46e / 14aa-5,",
         "scripts/rungs-120.mjs): the real draw gate, step clock and governor",
-        "replayed at 120 Hz; Poster's two lines owed until the build, which",
-        "takes 120hz out of --owed, and the controls green throughout."
+        "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
+        "(2026-11-28, the miss judged in steps), the controls green throughout,",
+        "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz owed (46e-5)."
       ]
     },
     {
@@ -1409,6 +1410,28 @@
       ]
     },
     {
+      "name": "The native Mac app's bridge and its show server helper",
+      "shard": "logic",
+      "run": "npm run macshell -- --core",
+      "timeout": 12,
+      "why": [
+        "The native Mac app's core (mac/, PLAN.md 13-native-1), built with Swift.",
+        "First the bridge: desktop/preload.cjs and the native app's bridge.js (as",
+        "the app injects it) are both run and compared member by member, so the",
+        "page never has to ask which Mac app it is in; a member only one has is",
+        "red unless the check's OWED list names the step that brings it. Then the",
+        "show server as the app's helper, the real server/remote-server.js: it",
+        "answers with the kept key, is killed and waits for its own port (held from",
+        "it for a second) to come back on, leaves by its pipe when the app stops,",
+        "follows the app when the app is killed,",
+        "moves up when its port is taken, and gives up once with no Node. The",
+        "script judges each from outside (its own request, its own kill, its own",
+        "bind), never by the probe's word. `--core` because the app itself",
+        "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
+        "`npm run macshell` by hand there until 13-native-4 packs the app."
+      ]
+    },
+    {
       "name": "The Mac app's updates",
       "shard": "logic",
       "run": "npm run updates",
@@ -1595,6 +1618,24 @@
       ]
     },
     {
+      "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
+      "shard": "logic",
+      "run": "npm run ndiout",
+      "why": [
+        "The Mac app's NDI® Out (PLAN.md 13.3), in node: the NDI helper",
+        "(desktop/ndiHelper.js) and libndi's binding (desktop/libndi.js) against a",
+        "stand-in libndi compiled here (scripts/ndistub/), which remembers what it was",
+        "handed: 60 frames arrive with their size, FourCC, stride, rate and every byte",
+        "as sent; a slow NDI drops to the newest frame, never a queue; a short buffer",
+        "never reaches C; the receivers counted; stop destroys the sender. Then the main",
+        "process's switch: no helper below Pro, one port's two ends at Pro, stopped when",
+        "the licence lapses, a helper that dies said. NDI's own library is not in the",
+        "repository (its licence), so the real send-and-receive part runs only where",
+        "CHROMAGLASS_LIBNDI names it, and on the Mac through `npm run desktop`'s NDI",
+        "line. About ten seconds."
+      ]
+    },
+    {
       "name": "A song's credit in the corner, on the screen and in the stream",
       "shard": "browser",
       "run": "npm run caption",
@@ -1725,6 +1766,19 @@
         "constant time a pass, the camera on at frame 100 and off at 110. The control (every label its own",
         "time while the passes are unchanged) holds on main; the line that each time",
         "lands on its own pass when they change is owed until the build."
+      ]
+    },
+    {
+      "name": "Half precision and subgroups: asked for, compiled in, the picture unchanged",
+      "shard": "lab",
+      "run": "npm run gpufeat",
+      "why": [
+        "PLAN 52-11 (scripts/gpufeat.mjs): the compile-time cut (src/gpu/shaderCaps.ts) keeps the",
+        "right side of each mark; a device with the features withheld is granted nothing and",
+        "compiles the old trees; one asked is granted what the adapter offers, and where that",
+        "is subgroups the probe and stats are compiled folding by subgroup (read from what the",
+        "device was handed). The probe and a flat plate's stats read known answers both ways,",
+        "a seeded plate's stats agree to 1e-5, and it draws within a level both ways."
       ]
     },
     {
@@ -2903,32 +2957,16 @@
       "shard": "browser2",
       "run": "npm run youtube",
       "why": [
-        "The YouTube MCP server (PLAN 44i; scripts/youtube.mjs): mcp/youtube-mcp.js over stdio",
-        "against a stand-in Google on loopback. The sign-in (state refused, PKCE S256, the key",
-        "file 600 in a 700 folder), a refused access key refreshed, an upload killed mid-file",
-        "and resumed by a second server in the same session, a dropped chunk and a 503 resumed",
-        "from Google's count, the bytes exact, private when no privacy is named (Google's default",
-        "is public since 2026-11-02), the same file twice refused, an update keeping what it did",
-        "not name, no secret in any reply or log; since 44i-2a each system's scheduler and",
-        "notifier (macOS, Linux, Windows plans read on one machine), settings.json (the zone a",
-        "release is read in, unknown keys refused) and setup; since 44i-2b (scripts/youtubeText.mjs)",
-        "the credits line once at the foot with its piece named, chapters only as YouTube makes them,",
-        "caption files sent byte for byte as multipart and bad ones refused at the call, other",
-        "languages riding their part and kept on update, YouTube's limits refused at the call; since",
-        "44i-2c (scripts/youtubeShorts.mjs, on MP4 and WebM files built byte by byte) a Short held",
-        "to 3:00 and a square or tall picture as shown (a phone's turn counted), #Shorts once, a",
-        "film with no length refused, chapters held to the film's length at upload, and a folder",
-        "queued whole or not at all, in name order, cards winning, only its own films, again",
-        "queuing only what is new; since 44i-2d (scripts/youtubeAnalytics.mjs, a stand-in reports endpoint",
-        "that refuses what the API refuses) analytics asked for only after login --add analytics, kept by",
-        "a later login, an unticked scope a failed login, four reports per video with Pacific dates, the",
-        "retention's clock times and steepest drop, the channel's videos named by manifest key; since",
-        "44i-2e (scripts/youtubeComments.mjs, stand-in comment endpoints that refuse what the API refuses)",
-        "comments asked for only after login --add comments, plain text, answered read from the channel's",
-        "own words (a busy thread's replies in full), unanswered across pages and capped at five, and a",
-        "reply checked before it is sent (another channel, closed, said already, too long). Then an",
-        "unchanged copy that must fail no line and a hundred and seventy-one",
-        "mutants, eight at a time, each of which must fail its own line. No GPU, no build, no network; about five minutes."
+        "The seam to the sendreel package (PLAN 44i-2i; scripts/youtube.mjs). The uploader is the",
+        "published sendreel package, pinned exactly, and its own harness (a stand-in Google, every",
+        "rule with a mutant) runs in sendreel's CI. This holds what only ChromaGlass can break: the",
+        "pin is exact and at least 0.1.1 and is what node_modules holds; mcp/youtube-mcp.js, the path",
+        "the owner's Mac names (the assistant's entry, the drain's LaunchAgent), answers as the",
+        "server at that version with every tool the assistant uses; a call and a command go through",
+        "to the package; and ~/.chromaglass/youtube/ is still the folder of keys and its settings.json",
+        "is read (an unknown key stops it); with no package installed the shim says to run npm",
+        "install. An empty shim fails nine of the ten lines, a hung one fails them without",
+        "hanging the check. No network; a second."
       ]
     },
     {
@@ -4732,6 +4770,22 @@
         "8-draw-a): the laptop's own frames reach the pad, the plate's colour,",
         "and a drop near the wall's corner lands under the finger, where the",
         "plate's point (the old pad) does not. About a minute."
+      ]
+    },
+    {
+      "name": "The plate's frame on its own thread",
+      "shard": "show",
+      "run": "npm run offthread",
+      "timeout": 3,
+      "why": [
+        "Whether the plate can be drawn off the page's thread (PLAN.md 50d-0,",
+        "52-12, scripts/offthread.mjs): WebGPU in a worker on a transferred",
+        "OffscreenCanvas with its own animation clock, and the same frame's",
+        "start lateness on the page's thread and in the worker while the page",
+        "is loaded as the 2026-11-13 audit measured it (a 14.3 ms desk render",
+        "ten times a second, 636 KB of garbage a frame). About 20 s, on Metal;",
+        "a cloud session runs it with PW_WEBGPU=1. Linux CI has no display",
+        "for a worker's canvas to present into, so it is the Mac's."
       ]
     },
     {

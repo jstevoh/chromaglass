@@ -60,9 +60,40 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    with at least 30 frames a second published and each released, through
    `globalThis.__chromaglassSyphon` in the main process; skipped off a Mac. The build
    takes `syphon` out of `DESKTOP_OWED`.
-3. **NDI out, then Spout on Windows** (one PR each): the same add-on sends NDI over
-   the network, and Spout on a Windows build. *NDI in progress* (the owner, 2026-11-29:
-   built now, for Pro); Spout not started.
+3. **NDI out, then Spout on Windows** (one PR each). ~~**13.3 NDI out**~~ **Shipped**
+   (2026-11-29, the owner: "lets get the NDI output built and put into Pro"): Show →
+   NDI® Out (Pro) in the Mac app and an NDI out row on the phone remote send the plate as
+   "ChromaGlass" to any NDI receiver on the network, through NDI's own libndi carried in
+   the app (fetched from NDI at build, `desktop/fetch-ndi.mjs`; the owner accepted NDI's
+   SDK licence the same day, and the terms gained §5a for it). Not the Syphon PR's road
+   (#723's offscreen window paints 4–13 times a second beside the show, and not at all
+   when opened from it in Electron 44): the page copies the plate in its frame task and
+   reads it back with a VideoFrame's `copyTo`, posts it on a port straight to an NDI
+   helper process, which sends with libndi bound through koffi (desktop/ndi.js has the
+   road). Checks: `npm run ndiout` (a stand-in libndi in CI; NDI's own where
+   `CHROMAGLASS_LIBNDI` names it) and `npm run desktop`'s NDI line (the packed app's own
+   libndi, a receiver in the check). **Owed:** the owner's sitting, `docs/judging.md` §160.
+   Spout not started.
+   - **13.3-1.** Sixty frames a second, and the colour turned into NDI's own UYVY on the
+     GPU before the readback (half the bytes between the processes, and NDI's own
+     conversion skipped). 30 at no more than 1080p is the first version's bar, with its
+     cost measured on the owner's Mac in the PR; a VJ app at 60 shows each frame twice.
+   - **13.3-2.** The owner's assistant: `outputs` reads NDI's state through the display
+     (it is in `RemoteState.outputs.ndi`) but cannot switch it; a `do: 'ndi'` beside
+     `osc-out` in `app/outputsNow.ts` and its rule in `server/assistantOutputs.js`.
+   - **13.3-3.** The Mixer stack without the wall's geometry as NDI's picture (as 37x-4d-1
+     gave the Live Show), for a VJ app that maps the picture itself; and Syphon (13.2) on
+     the same tap, if its offscreen window is not mended.
+   - **13.3-4.** Sound with the picture (`NDIlib_send_send_audio_v3`, the ear's own PCM),
+     for a capture box that takes NDI as one feed.
+   - **13.3-5.** NDI asks to be told of commercial apps that use it
+     (ndi.video/resources/get-in-touch); a request, not a term. The owner's to send.
+   - **13.3-6.** NDI Out on a Windows build (13-win-app): `NDI_RUNTIME_DIR_V6` and the
+     DLL beside the app are already looked for (desktop/libndi.js).
+   - **13.3-7.** NDI Out in the native Mac app (13-native): its bridge has no `ndi`
+     member yet (`npm run macshell` lists it as owed). The native app can hold libndi
+     itself in Swift and take the plate from its own Metal texture, with no page readback
+     (which also closes 13.3-1's frame-rate gap).
 4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to
@@ -186,6 +217,75 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    speed: Chrome's WebGPU already runs on Metal (inferred, not measured). Start only
    when the owner wants the plate drawn inside a host. *Not started.*
 
+**The native Mac app** (asked 2026-11-28, the owner: "I hate all the electron stuff
+popping up", then "Let's do this", top priority). A Swift app in place of Electron, built
+in `mac/` beside `desktop/`, which keeps shipping until the native app does everything it
+does. Two stages. Stage 1 removes Electron: native windows, menus, sound, MIDI, licence
+and updates, with the show's page drawn by the Mac's own web engine (WKWebView), whose
+WebGPU was measured on the owner's Mac (macOS 27.2): `shader-f16`, `timestamp-query`, an
+HDR canvas and WebGPU in workers are there; Web MIDI, `getScreenDetails` and `subgroups`
+are not. Stage 2 takes the plate out of the page onto a Metal surface the app owns, with
+the Metal passes from `native/metal/` (the Metal thread's library): one GPU device for
+every window, frames shared with projectors, Syphon and NDI without copies, pacing from
+each display's clock at 120 Hz, HDR out. It needs macOS 26, which every Apple silicon Mac
+can run; the last Electron build stays for older systems. This is not step 8 above: the
+renderer stays WGSL and the desks stay the web app, so nothing forks from the web and the
+phone. In this order, one PR each:
+
+- **13-native-2**: windows, menus, projector, licence. The Show menu (Ambient TV mode,
+  the server's details, OSC, Link, Pro) and the bridge's channels that speak for it;
+  displays followed as macOS reports them (`NSApplication.didChangeScreenParameters`), the
+  projector window placed and filled by the app, since the web engine has no
+  `getScreenDetails` for `useProjector` to ask; the licence door asked for by a packed
+  app always; files the page hands over saved (`WKDownloadDelegate`); and the plate kept
+  drawing while its window is hidden or covered, which the web engine throttles by itself
+  where Electron was told not to (`backgroundThrottling: false`). The check is
+  `npm run desktop`'s "not throttled" line, on this app. First build the owner opens.
+- **13-native-3**: sound and MIDI. A CoreAudio tap on the system mix
+  (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback, speaking on the
+  bridge's `onSystemAudioPcm`; CoreMIDI behind a `navigator.requestMIDIAccess` the app
+  provides, so `useMidi.ts` does not change, with the driver's timestamps.
+- **13-native-4**: updates and release. Sparkle, never during a show (`desktop/updates.js`'s
+  rules and its check, `npm run updates`, on the new updater); signed and notarized in
+  `desktop.yml` on a macOS 26 runner, with Node and the site packed inside; a second
+  download, ChromaGlass Native, with its own bundle id so both apps sit on one Mac. A
+  packed app takes no signing key and no sign-in emulator from its environment
+  (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
+  not in a release build. `macshell`'s app part joins a Mac shard here.
+- **13-native-5**: record and live stream. MediaRecorder and WebCodecs in the web
+  engine checked against the takes the Electron app makes (`npm run live`); the RTMP
+  client (`desktop/live*.js`) run in the helper, the keys in the Keychain.
+- **Gate A**: `npm run desktop`'s proofs all pass on the native app and the owner has
+  played a set on it. Then it takes the Electron app's bundle id and signing, so installed
+  copies update into it by themselves (**13-native-handover**: proven on a throwaway copy
+  first; `show.json`, `license.json` and the page's storage must all carry over, and the
+  storage is the open question, since it belongs to Chromium's profile today).
+- **13-native-6**: the plate on a Metal surface, outside the page. Waits on the engine
+  leaving the page (50c, 50d, 52-12) and decides, with the Metal thread, how the engine's
+  own code runs without a browser. The desks stay in the web view and speak the 50d
+  message shape.
+- **13-native-7**: projectors on each display's clock (`CAMetalDisplayLink`), EDR and P3 out.
+- **13-native-8**: Syphon and NDI published from the surface, replacing the frame copies
+  in the two Electron PRs (13.2, 13.3).
+- **Gate B**: `npm run sameapp` passes between the native plate and the website's.
+
+Found on the way:
+
+- **13-native-speed**: the Mac's web engine against Chromium on the same looks, frame and
+  step times side by side. If it is slower by more than a tenth, stage 1 stays a second
+  download and 13-native-6 moves up.
+- **13-popup** *(S, a bug in the Electron app, which ships for weeks yet)*: the dialog the
+  owner saw, "TypeError: Object has been destroyed at BrowserWindow.visibilityChanged".
+  Electron's own handler for a window's show and hide reads a window that is already
+  destroyed. The likeliest place: the show window's `closed` handler (`desktop/main.js`)
+  calls `destroy()` on a projector window still in macOS's full screen, whose late
+  visibility event then lands on nothing; the source picker's `destroy()`
+  (`desktop/pickSource.js`) is the second. Leave full screen and `close()`, with the
+  sequence added to `npm run desktop`.
+- **13-native-node**: the helper needs a Node runtime inside the app. Measure what a
+  stripped one adds to the download against the Electron app's size before 13-native-4
+  picks how it is packed.
+
 **Windows** (asked 2026-10-04, the owner: "let's add windows plans"). Nothing here has
 ever run on a Windows PC. Chrome and Edge on Windows have WebGPU (on Direct3D 12), Web
 MIDI and the Window Management API, so the site should play as it does on a Mac, but
@@ -298,3 +398,87 @@ network):
   a cold show's at 2.5–3.2 s) or the show's own opening code is what the printed
   frame says; if it is script, it is the show's opening to shorten (§14), since the
   wall is black for those seconds after the projector is plugged in.
+
+## 13.8 The native renderer, in steps (the owner asked 2026-11-28: "as native Metal as possible")
+
+What was measured first (the spike of 2026-11-28, on the owner's Mac): the app already
+draws through Metal, because Chromium's WebGPU is Dawn and Dawn's backend on a Mac is
+Metal; the same WGSL run through Dawn outside the browser costs the same per dispatch
+(14.5 against 15.1 µs at 256², 39.3 against 38.0 at 768²). So a port of the solver buys
+no speed and would cost the website and the phone their shared engine. What Metal has
+that WebGPU has no words for is MetalFX (upscaling, the denoiser, frame interpolation),
+hardware ray tracing, and a present timed by the projector's own display link. The plan
+is therefore: WGSL stays the engine; Metal finishes the frame, in a plain library
+(`native/metal/`) that the Electron app binds today and the native Mac shell links later.
+
+- ~~**13.8a The wall drawn by Metal: the road, and MetalFX's spatial scaler.**~~ **Shipped**
+  (2026-11-28), as a library and a checked road, without a switch in the menu.
+  `native/metal/` wraps a page's IOSurface in a Metal texture with no copy, enlarges it with
+  MetalFX's spatial scaler and presents it from a display link on the wall's own thread,
+  once per refresh of that screen; `desktop/metalWall.js` feeds it from a page the app
+  renders offscreen. *Measure:* `npm run desktop`'s Metal wall line (a page with a known
+  picture, the share asked for kept, the picture upright and in its colours, at the
+  wall's rate). On the owner's Mac a 1280x720 page left as 1920x1080 through MetalFX in
+  1.1 to 2.4 ms of GPU a frame, every present through the scaler and none refused: 60
+  presents a second in the one run where the show beside it had not yet started drawing,
+  26 to 34 in three runs where it had (the page is given what the show leaves of the
+  GPU), and 59 ms from the page's paint to its refresh in all four (13.8d is where that
+  comes down). **What it does not do is carry the projector**, and why is the finding of this
+  step: the projector's page must be the window the show opens (it draws from its
+  opener's canvas), and Electron gives such a window, made offscreen, a view with no
+  size and the opener's settings, so it never paints (read in Electron's source at
+  v44.10.0 and at main; on the owner's Mac the page ran at 60 Hz with a 0 by 0 screen
+  and no paint in 12 s; on GitHub's Mac the first cut presented 0 frames of 0). A window
+  the app makes itself paints textures, but is another process, and a `VideoFrame` sent
+  to it does not arrive (333 `messageerror` of 333). Next: 13.8f, in the native shell.
+- **13.8h The projector's page on the road, in Electron: holds in a harness, not built.**
+  The one arrangement left: the wall's hidden window is made first, by the app, and the
+  show's window is opened *from* it, so the two share a process; the show then opens its
+  projector by name into the window that already exists, which sets that window's opener
+  to the show, and `CastDisplay`'s mirror draws from it as it always has. Tried in a
+  harness on the owner's Mac (2026-11-28, Electron 44.10.0): the window opened from the
+  offscreen one was an ordinary, visible window in the same process; `window.open(url,
+  name)` from it made no new window and landed in the offscreen one, which then had an
+  opener with a canvas and a 640x360 screen of its own; and in 4 s of mirroring it painted
+  240 frames, all 240 as textures. To build it: the app's start (the wall's window first,
+  only when the wall is wanted), the projector's name (the show numbers its windows,
+  `chromaglass-cast-N`), which display is chosen (a named open carries no features to the
+  main process) and how the projector closes. **Not to be built** (the owner, 2026-11-28,
+  with this result in hand: the native app only, 13.8f).
+  `metalbench` (the show's frame time and the wall's repeats and drops, the browser's
+  window against Metal at two thirds and at a half) was written with 13.8a's first cut
+  and is set aside until there is a projector to time.
+- **13.8b MetalFX's temporal scaler, fed the solver's own velocity.** The velocity field
+  is a true motion-vector field, which is what the temporal scaler takes and what lets it
+  hold fine dye threads the spatial one smears. Needs a second field out of the page: the
+  projector's page draws colour and motion side by side into one offscreen frame (the
+  shared texture can be `rgbaf16`), and the wall splits them. The show must push the
+  motion field to the mirror, which is a change in `src/`. *Measure:* `metalbench` with a
+  third arm, and reelreader's structure read of a filmed closeup against native pixels.
+- **13.8c Hardware ray tracing and the denoiser, on the owner's new Mac.** The spike read
+  hardware ray tracing of a single heightfield as a wash against the ray-march on the M4
+  (6.2 against 7.8 ms at one ray a pixel) and the denoiser at 18.7 ms, too slow there. Both
+  are for the 40-core GPU: rerun `~/cg-scratch/metal-spike/all.sh` on it first. What ray
+  tracing buys is what a march cannot do: bubbles and drops as real geometry, several
+  layers of glass, bounces off any surface. Needs the surface height and the bubbles' list
+  out of the page (PLAN 52).
+- **13.8d The projector's display link as the show's clock.** (After 13.8f.) The hidden
+  page's own timer asks the show for each frame, at the projector's rate but not on its
+  vsync, so the two drift: `metalbench`'s `repeats` and `drops` are that drift, counted. If they are more
+  than the browser's own window shows, let the wall's display link ask for the frame.
+- **13.8e The wall in linear half-float and P3.** The frame crosses as 8-bit sRGB. With
+  PLAN 52-2's linear HDR scene the shared texture is `rgbaf16` and the layer is extended
+  range, which is what an XDR screen or an HDR projector can show.
+- **13.8f The projector through Metal in the native Mac shell. Next** (the owner,
+  2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
+  screen, and `pushSurface:` takes each frame with no copy. The open question is the same
+  one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView
+  hands none over, so the road there is the plate drawn outside the page (the shell's
+  step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
+  Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
+  to judge (docs/judging.md).
+- **13.8g Change the wall while it is up.** (After 13.8f.) The tick applies when the projector next
+  opens, because a window cannot change how it renders once it exists. Reopen the
+  projector window from the app's side when the tick changes, with the wall held black
+  for the swap.
+

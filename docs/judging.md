@@ -3297,7 +3297,20 @@ black past the lit disc, a speck that blinks or jumps, a field of identical dots
 that drift on their own while the foam stands. Then Satellites on Lava Pop in bright field:
 a clear middle with a black ring, as a microscope shows a bubble.
 
-## 160. Where Light rests (PLAN 52-2, 52-2a)
+## 160. NDI® out in a VJ app (PLAN 13.3)
+
+NDI® is a registered trademark of Vizrt NDI AB (https://ndi.video/). In the Mac app with
+a Pro key: Show → NDI® Out (Pro), then in Resolume, OBS (with an NDI plugin) or NDI's
+free Video Monitor on the same network, pick "<this Mac> (ChromaGlass)". Good: the plate as
+the wall shows it, keystone and all, within a frame or two of the projector, its colours
+the projector's, the motion smooth at 30 frames a second; the Show menu's line and the
+phone remote's NDI row say one receiver. Then switch it off from the phone: the source goes
+from the VJ app's list. Bad: a black or frozen source, colours with red and blue swapped,
+a picture that stutters while the plate does not, the show itself dropping frames while
+NDI is on (`?debug`'s readout), or the app's own window slowing when a second receiver
+joins.
+
+## 161. Where Light rests (PLAN 52-2, 52-2a)
 
 Light (Settings → Look → Film Stock and Lens, above Lens) at 0 is today's picture. Turned up,
 light brighter than the lamp (Glitter, the side lamp on a wall of dye, the thin film's sheen)

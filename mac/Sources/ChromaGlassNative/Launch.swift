@@ -1,0 +1,68 @@
+#if canImport(AppKit)
+import ChromaGlassShellCore
+import Foundation
+
+/// Where this launch finds its parts, and what it was asked to do.
+///
+/// Today the app runs from the repository (`npm run macshell`, or `swift run` in
+/// mac/): the server is the repo's `server/`, the site is the repo's `dist/`, and
+/// Node is whichever the shell finds. Step 4 of the plan packs all three inside the
+/// app, and this is the one place that will change: nothing else asks where a file is.
+///
+/// The environment's names are the Electron app's wherever the meaning is the same
+/// (desktop/main.js), so a check or a habit carries over: `CHROMAGLASS_USER_DATA`,
+/// `CHROMAGLASS_QUERY`, `CHROMAGLASS_OFFLINE`, `CHROMAGLASS_REQUIRE_SIGNIN`.
+struct Launch {
+    let config: ShowServer.Config
+    let query: String
+    let offline: Bool
+    let requireSignIn: Bool
+    /// A file of JavaScript to run in the show once it has loaded, print the answer
+    /// and quit: how `npm run macshell` reads the plate. Debug builds only, so a
+    /// shipped app has no flag that runs a stranger's script in the performer's show.
+    let checkFile: URL?
+
+    enum Problem: Error { case noRepository }
+
+    static func read() throws -> Launch {
+        let env = ProcessInfo.processInfo.environment
+        let fm = FileManager.default
+        var repo: URL?
+        if let named = env["CHROMAGLASS_REPO"] {
+            repo = URL(fileURLWithPath: named)
+        } else {
+            // From the repo, the binary is mac/.build/<arch>/<config>/ChromaGlassNative.
+            var at = Bundle.main.executableURL?.deletingLastPathComponent()
+            for _ in 0..<8 {
+                guard let here = at else { break }
+                if fm.fileExists(atPath: here.appendingPathComponent("server/remote-server.js").path) { repo = here; break }
+                at = here.deletingLastPathComponent()
+            }
+        }
+        guard let root = repo, fm.fileExists(atPath: root.appendingPathComponent("server/remote-server.js").path) else {
+            throw Problem.noRepository
+        }
+        let data = env["CHROMAGLASS_USER_DATA"].map { URL(fileURLWithPath: $0) }
+            ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ChromaGlass Native")
+        let config = ShowServer.Config(
+            node: env["CHROMAGLASS_NODE"].map { [$0] } ?? ["/usr/bin/env", "node"],
+            serverRoot: root.appendingPathComponent("server"),
+            dist: env["REMOTE_DIST"].map { URL(fileURLWithPath: $0) } ?? root.appendingPathComponent("dist"),
+            dataDir: data,
+            environment: env
+        )
+        var check: URL?
+        #if DEBUG
+        let args = CommandLine.arguments
+        if let at = args.firstIndex(of: "--check-eval"), at + 1 < args.count { check = URL(fileURLWithPath: args[at + 1]) }
+        #endif
+        return Launch(
+            config: config,
+            query: env["CHROMAGLASS_QUERY"] ?? "",
+            offline: env["CHROMAGLASS_OFFLINE"] != nil,
+            requireSignIn: env["CHROMAGLASS_REQUIRE_SIGNIN"] != nil,
+            checkFile: check
+        )
+    }
+}
+#endif

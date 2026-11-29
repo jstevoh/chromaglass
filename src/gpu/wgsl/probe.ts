@@ -17,6 +17,8 @@
  * stay small until the end, which keeps them accurate in 32-bit floats.
  */
 
+import { FOLD_LANE_WGSL, foldWgsl } from './fold';
+
 const HEAD = /* wgsl */ `
 struct ProbeArgs {
   width: u32,
@@ -27,21 +29,11 @@ struct ProbeArgs {
 @group(0) @binding(0) var<uniform> A: ProbeArgs;
 
 const GROUP = 256u;
-var<workgroup> sSum: array<f32, 256>;
+${FOLD_LANE_WGSL}
+${foldWgsl('fold', 256, [{ name: 'sum', type: 'f32', op: 'add' }])}
 
 /** Rec. 709 luminance, on the values the canvas carries — as the GL probe's mean does it. */
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
-
-/** The tree reduction both passes end with. */
-fn fold(lid: u32) {
-  var s = GROUP / 2u;
-  loop {
-    if (s == 0u) { break; }
-    if (lid < s) { sSum[lid] += sSum[lid + s]; }
-    workgroupBarrier();
-    s = s / 2u;
-  }
-}
 `;
 
 export const PROBE_KERNELS: Record<string, string> = {
@@ -50,7 +42,7 @@ export const PROBE_KERNELS: Record<string, string> = {
 @group(0) @binding(1) var frame: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> partials: array<f32>;
 @compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(workgroup_id) wid: vec3u) {
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(workgroup_id) wid: vec3u, lane: FoldLane) {
   let total = A.width * A.height;
   let stride = GROUP * A.groups;
   var sum = 0.0;
@@ -61,10 +53,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
     sum += luma(textureLoad(frame, p, 0).rgb);
     i += stride;
   }
-  sSum[lid.x] = sum;
-  workgroupBarrier();
-  fold(lid.x);
-  if (lid.x == 0u) { partials[wid.x] = sSum[0]; }
+  let all = fold(lane, sum).sum;
+  if (lid.x == 0u) { partials[wid.x] = all; }
 }`,
 
   /** The partials into one number: the frame's whole sum, in [0]. */
@@ -72,7 +62,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
 @group(0) @binding(1) var<storage, read> partials: array<f32>;
 @group(0) @binding(2) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(256)
-fn main(@builtin(local_invocation_id) lid: vec3u) {
+fn main(@builtin(local_invocation_id) lid: vec3u, lane: FoldLane) {
   var sum = 0.0;
   var i = lid.x;
   loop {
@@ -80,10 +70,8 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
     sum += partials[i];
     i += GROUP;
   }
-  sSum[lid.x] = sum;
-  workgroupBarrier();
-  fold(lid.x);
-  if (lid.x == 0u) { result[0] = sSum[0]; }
+  let all = fold(lane, sum).sum;
+  if (lid.x == 0u) { result[0] = all; }
 }`,
 };
 

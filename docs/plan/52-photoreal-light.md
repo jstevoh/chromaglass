@@ -60,7 +60,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `src/lib/lightModel.ts`, `npm run hdr`; `npm run lightlooks` draws every look along the
   dial. **Shipped** (this PR).
 - **52-2a. Where Light rests.** The default is still 0. The owner judges films of the same
-  looks at 0, 0.25, 0.5 and 1 and says where it should rest (`docs/judging.md` 160); then
+  looks at 0, 0.25, 0.5 and 1 and says where it should rest (`docs/judging.md` 161); then
   `DEFAULT_SETTINGS.lightModel` moves, with `npm run samelook`'s report of what each look
   did. Asked with it: Light is a look's setting today (a Go to a saved look sets it back to
   that look's own); if it should be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
@@ -102,7 +102,29 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
 - **52-11. Half-precision and subgroups** (thread "Turn on half-precision and subgroups"):
   `shader-f16` in the hot plate and blur passes, `subgroups` in the reductions, each where
-  the adapter offers it.
+  the adapter offers it. **Shipped (#1104):** the device asks for both where offered
+  (`?gpufeat=off`, `?f16=0`, `?subgroups=0` withhold them), every shader is cut at compile time
+  by its `/*#if f16*/` and `/*#if subgroups*/` marks so a device without them runs today's text
+  (`src/gpu/shaderCaps.ts`), and the flash guard's probe and the plate's stats fold by subgroup
+  (`wgsl/fold.ts`). `npm run gpufeat` on the Air (Metal, both granted): 0 of 262144 channels
+  differ, stats within 8e-8, the probe's known mean exact; `--timing` reads each pass off and
+  on. The Air's step at 768² (stage-split): surfaceHeight 54 ms, advect dye 45, mix 40, carry
+  heat 28, the plate 16; totals unchanged within run-to-run noise. f16 went in no pass: see
+  52-11c.
+- **52-11b. The projection's plate mean by subgroup, after an order-free sum.** Folding
+  `divTiles`/`divFold` by subgroup moved the lab's seeded plate by up to 3 levels in 63
+  channels after 24 steps; re-associating the same sum on the old tree moved 36 by up to 3.
+  The mean is a small difference of large sums and its last bits steer the closed plate's one
+  free mode, so the solve keeps the tree's order until the sum's answer does not depend on
+  the order (fixed point, or a compensated sum both paths share). `wgsl/fold.ts` says why.
+- **52-11c. Half maths where a pass is bound by its arithmetic.** The marks are ready and the
+  Air grants `shader-f16`, but neither pass the brief named pays: the focus blur is up to 32
+  bilinear taps through half-float textures, bound by its fetches, and its sums need f32 (32
+  taps in f16 put a dark pixel's mean off by several levels); the plate is 7.5 to 16 ms against
+  the solver's 49 to 215 a step. The first ALU-bound user is the optics band loops
+  (`optFilmRgb`, 16 bands a pixel) once 52-2 or 52-4 draws through them: write the band maths
+  in `f16` under a mark, keep the accumulators f32, and hold it with `npm run gpufeat`'s (f)
+  and `--timing` on the Air.
 - **52-12. The frame off the main thread at the screen's rate** (thread "Draw off the main
   thread at 120 Hz"): the GPU frame in a worker with an OffscreenCanvas, beside 50c's engine
   move, paced to 120 Hz where the screen runs it. **Pacing and probe shipped, the move waits
