@@ -49,6 +49,7 @@
  */
 
 import type { AudioReading } from './audioFeatures.ts';
+import { HarmonyEar } from './harmony.ts';
 
 /**
  * When the reading's last beat began, seconds on the readings' clock: the
@@ -61,7 +62,7 @@ export function beatAt(reading: AudioReading | null | undefined): number | null 
   return (reading?.beat ?? reading?.onsets?.kick)?.at ?? null;
 }
 
-export const HIT_FEATURES = ['anyHit', 'kickHit', 'snareHit', 'hatsHit', 'pitch', 'noteClass'] as const;
+export const HIT_FEATURES = ['anyHit', 'kickHit', 'snareHit', 'hatsHit', 'pitch', 'noteClass', 'timbre', 'harmony', 'majorMinor'] as const;
 export type HitFeature = typeof HIT_FEATURES[number];
 
 /*
@@ -104,6 +105,9 @@ export const HIT_FEATURE_LABELS: Record<HitFeature, string> = {
   hatsHit: 'Hats hit',
   pitch: 'Pitch',
   noteClass: 'Note (C to B)',
+  timbre: 'Timbre (brightness)',
+  harmony: 'Harmony change',
+  majorMinor: 'Chord (minor to major)',
 };
 
 /** A quarter of a second, half a beat at 120: one hit is mostly gone before the next. */
@@ -123,20 +127,28 @@ const DRUMS = [['kick', 'kickHit'], ['snare', 'snareHit'], ['hats', 'hatsHit']] 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : Number.isFinite(x) ? x : 0);
 
 export class HitSource {
-  private v: Record<HitFeature, number> = { anyHit: 0, kickHit: 0, snareHit: 0, hatsHit: 0, pitch: 0, noteClass: 0 };
+  private v: Record<HitFeature, number> = {
+    anyHit: 0, kickHit: 0, snareHit: 0, hatsHit: 0, pitch: 0, noteClass: 0,
+    timbre: 0, harmony: 0, majorMinor: 0,
+  };
   /** The note being listened to before it is taken (a class 0..11), and for how long, in seconds. */
   private noteHeard: { k: number; held: number } | null = null;
   private hitAt: Record<'kick' | 'snare' | 'hats', number | null> = { kick: null, snare: null, hats: null };
   private pitchHeard = false;
   private last: number | null = null;
+  private readonly harmonyEar = new HarmonyEar();
 
   /** Forget: a stop, a render starting, a new stream. */
   reset(): void {
-    this.v = { anyHit: 0, kickHit: 0, snareHit: 0, hatsHit: 0, pitch: 0, noteClass: 0 };
+    this.v = {
+      anyHit: 0, kickHit: 0, snareHit: 0, hatsHit: 0, pitch: 0, noteClass: 0,
+      timbre: 0, harmony: 0, majorMinor: 0,
+    };
     this.noteHeard = null;
     this.hitAt = { kick: null, snare: null, hats: null };
     this.pitchHeard = false;
     this.last = null;
+    this.harmonyEar.reset();
   }
 
   /** One frame: the analyser's reading (or null: nothing to hear), and its clock in seconds. */
@@ -163,11 +175,11 @@ export class HitSource {
     v.anyHit = Math.max(v.kickHit, v.snareHit);
 
     const midi = reading?.pitch ?? 0;
-    if (reading && midi > 0) {
+    if (reading && !reading.silent && midi > 0) {
       const to = clamp01((midi - PITCH_LOW) / (PITCH_HIGH - PITCH_LOW));
       v.pitch = this.pitchHeard ? v.pitch + (to - v.pitch) * (1 - Math.exp(-dt / PITCH_GLIDE)) : to;
       this.pitchHeard = true;
-    } else if (!reading) {
+    } else if (!reading || reading.silent) {
       // Nothing to hear: no note to hold, so a patch on it lets go rather
       // than pushing its control for as long as the show runs silent.
       this.pitchHeard = false;
@@ -185,6 +197,11 @@ export class HitSource {
       // A rest, or a reading with no lead in it: the last note stays taken, and the next starts afresh.
       this.noteHeard = null;
     }
+
+    this.harmonyEar.update(reading, time, dt);
+    v.timbre = this.harmonyEar.timbre;
+    v.harmony = this.harmonyEar.harmony;
+    v.majorMinor = this.harmonyEar.majorMinor;
   }
 
   /** One feature's value now, 0..1; 0 for a name it does not have. */

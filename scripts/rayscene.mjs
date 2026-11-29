@@ -52,17 +52,24 @@
  * (2.7 mm for water) is a sphere hanging under the surface with a small cap
  * showing, and a big one is a dome; the share above the waterline goes from a
  * tenth to a half as the radius passes that length. One wider than the liquid is
- * deep rests on the glass. The liquid's surface is level here: the meniscus each
+ * deep rests on the glass (src/lib/rays.ts, `bubbleCentreZ`, which the app's live
+ * fields use too). The liquid's surface is level here: the meniscus each
  * bubble lifts round itself is finer than the solver's grid, and is 52-13f.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
+
+// How a bubble sits (below) is the page's rule, src/lib/rays.ts, which the live fields use too (52-13d): one copy.
+const raysLib = 'node_modules/.cache/rayscene-rays.mjs';
+await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: raysLib, logLevel: 'warning' });
+const { bubbleCentreZ, FILM_TOP_NM, FILM_WATERLINE_NM, FILM_IOR } = await import(`../${raysLib}`);
 
 const out = process.argv[2];
 if (!out) { console.error('usage: node scripts/rayscene.mjs <out folder> [--seed n] [--bubbles n] [--dye x]'); process.exit(1); }
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? Number(process.argv[i + 1]) : d; };
 const SEED = arg('--seed', 7), COUNT = arg('--bubbles', 70), DYE = arg('--dye', 1);
-const N = 256, DISH = 0.2, DEPTH = 0.002, CAPILLARY = 0.0027, VIEW = 0.03, SIZE = 800;
+const N = 256, DISH = 0.2, DEPTH = 0.002, VIEW = 0.03, SIZE = 800;
 mkdirSync(out, { recursive: true });
 
 // A raft: discs dropped at random and kept where they touch no other, big ones first, as a blown raft packs.
@@ -118,11 +125,7 @@ try {
   writeFileSync(`${out}/dye.f32`, Buffer.from(sigma.buffer));
   writeFileSync(`${out}/before.png`, Buffer.from(got.png, 'base64'));
   writeFileSync(`${out}/before-foamlight.png`, Buffer.from(got.pngFoam, 'base64'));
-  const spheres = raft.map((b) => {
-    const above = 0.1 + 0.4 * Math.min(1, b.r / CAPILLARY);          // the share of the diameter above the waterline
-    const z = Math.max(DEPTH + b.r * (2 * above - 1), Math.min(b.r, DEPTH));   // and never under the glass by more than a dome's cut
-    return [b.x, b.y, z, b.r, 120, 650, 1.33, 0];
-  });
+  const spheres = raft.map((b) => [b.x, b.y, bubbleCentreZ(b.r, DEPTH), b.r, FILM_TOP_NM, FILM_WATERLINE_NM, FILM_IOR, 0]);
   const scene = {
     plate: [DISH, DISH], media: [[1, 0, 0], [1.324, 3046, DYE]],
     layers: [{ flat: DEPTH, above: 0, below: 1 }], dye: { file: 'dye.f32', side: got.side }, spheres,

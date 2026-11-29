@@ -364,17 +364,6 @@ its frame rate live. "Free" means no new passes or texture reads.
     0.0027 of the plate) and the lab (128², a Pour held 5 s at the 16:9 wall's right and top
     edge: 0% in view after a step, 18.1% and 18.9% in view at 5 s; the same colour with no
     volume 0.00%). Open: 18a-19, 18a-20.
-  - **18a-19, the pushed liquid's share over the rim beside an edge pour.** Next to the open rim
-    a pour's push takes the short way out (p = 0 past it); at 0.05 past the 16:9 wall's top the
-    rim is 0.26 away and little leaves, but past the sides it is 0.12. Measure what a held edge
-    pour sends over the rim against what comes into view, per side, and whether the floating
-    glass's rise (38r-5) should take more of it.
-  - **18a-20, a jug's stream lands with its own momentum.** A real pour from a tipped jug or
-    bottle lands moving (the stream's horizontal speed), so pouring from off screen toward the
-    middle throws the liquid in rather than only spreading it. Ours lands still and spreads
-    radially (the hand loop's 0.12 outward push and the volume source). Model the stream's
-    impact momentum from its height and angle, aimed by the hand's drag, the way 18c-2 models
-    a drop's landing.
   - **18a-21, the rest through the open rim.** (a) Rain Drip on a standing plate with oil
     still lays its colour's whole weight directly (κ is the lift over the tilt's weight;
     a standing plate's oil is 27f-6), so a standing oil look's colour can still leave over

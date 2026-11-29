@@ -31,7 +31,7 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   first step, median 0.15 s, longest 0.48 s (Macro Bead), over 33 looks.
 - **The frame budget's own items are written and owed.** `encode -- --owed=h2c1,h2c3,h2c2,h2c5,h2c8`,
   `framereads -- --owed=h2c6,h2c7,h2c9`, `timelabels -- --owed=labels` are on main, red until
-  their builds (docs/plan/40-specs-frame-gig-desk.md); H2c-3 and H2c-1 are in a pull request;
+  their builds (docs/plan/40-specs-frame-gig-desk.md); H2c-3 and H2c-1 shipped 2026-11-29;
   14c-4k, 14c-governor, 14b-120, 14c-readout and H2c-10 in another ("Smoother 4K start").
 - **Dropped frames are counted by hand.** `npm run stutter` (Mac only, 14aa-3) counts missed
   refreshes caught up with two steps, on-time two-step frames and climbs undone; it has run
@@ -236,6 +236,19 @@ again ten times a second for three meters and a percentage.
   a clear) and each has to be read; a missed one is heat that stands still. Checks:
   `encode` (the step 35 lighter where nothing heats), `heat`, `plateboil`, `physics`,
   `samelook`.
+  **Not built, 2026-11-29** (the PR salvage, thread "Re-carry the GPU speed PRs"): the
+  premise does not hold. Antigravity's PR #888 (`heatLive`, set by splats, deltas, a standing
+  plate's lamp and the boil) missed the writer that runs on every step: `decay`
+  (`src/gpu/wgsl/fluid/dye.ts`, "Heat source ∝ lamp intensity × absorbed fraction") adds
+  `S.lampHeat × absorbed × dt` to the temperature in every cell that holds colour, at the
+  house dimmer's `LAMP_HEATING` (0.24 K/s at Dimmer 1), level plate or standing, every look.
+  So the temperature is not uniform on any plate with colour under a lit lamp, and it is
+  read on every thin step: the gap's drag takes `exp(−0.02 T)` (`tempVisc`,
+  `src/gpu/wgsl/thinGap.ts`). With #888 the heat would have stood in the cells the lamp laid
+  it in while the flow moved the liquid away, the bug 38f-1 fixed (Lava Lamp's wax held as a
+  sheet at the band's top). A correct flag is true whenever the dimmer is up and colour is on
+  the plate, which is every moment of a show, so there is nothing left to save and the
+  carry stays on every thin step. PR #888 closed citing this.
 - **46t · Checks 46f and 46g still owe** (S each; the check-skeptic's read of the PR,
   2026-11-13; Claude's to write, nobody builds on them until they are). (1) Nothing holds
   the overlay's three meters or the Sound section's room readout alive: `renders` holds the

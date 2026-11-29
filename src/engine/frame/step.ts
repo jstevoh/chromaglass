@@ -74,6 +74,8 @@ import { stepPlateBeads } from '../../sim/beadStep';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import { dropBottle, layStream } from '../../sim/dropSplash';
+import { laySpray, laySplatter, layStreak, layPour } from '../../sim/spraySplatter';
+import { toolPourFactor } from '../../lib/liquidProps';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { LookPhase } from '../../sim/frameTypes';
 import { hueJourneyTurns } from '../../sim/hueJourney';
@@ -419,96 +421,19 @@ export function makeStep(refs: StepRefs) {
             smoothPointerFinger(remoteHandsRef.current, af, primary ? mousePosRef : hand, x, y, k, strokeDx, strokeDy, simStepS);
 
           } else if (tool === 'spray') {
-            // Wide cone of fine mist — many small random particles in a radius
-            const sprayR = 10 * GRID_SCALE * kSoft;
-            const tint = bottleDye(liq) * poured.dose;
-            for (let p = 0; p < 12; p++) {
-              const angle = DICE.hands.angle();
-              const dist = DICE.hands.float() * sprayR;
-              const px = Math.floor(x + Math.cos(angle) * dist);
-              const py = Math.floor(y + Math.sin(angle) * dist);
-              if (px < 1 || px >= GRID_SIZE - 1 || py < 1 || py >= GRID_SIZE - 1) continue;
-              const w = (1 - dist / sprayR) * 0.4 * k;
-              af.addDensity(px, py, w * tint, rgb.r, rgb.g, rgb.b);
-              if (heat > 0) af.addTemp(px, py, heat * w * 0.3);
-              // The liquid too, at the first point of the mist a step: one
-              // deposit a step, as a held Dropper makes (see layBottle).
-              if (p === 0) layBottle(af, px, py, bottleReach(liq, 1.5 * GRID_SCALE), liq, 1 - dist / sprayR);
-            }
+            laySpray(af, x, y, 10 * GRID_SCALE * kSoft, 0.4 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 1.5 * GRID_SCALE), k, k, heat);
 
           } else if (tool === 'splatter') {
-            // Fling droplets outward from cursor — random sizes, random directions
-            // More droplets, not bigger ones, for a heavier hand.
-            const flings = Math.max(1, Math.round(5 * k));
-            const tint = bottleDye(liq) * poured.dose;
-            for (let p = 0; p < flings; p++) {
-              const angle = DICE.hands.angle();
-              const flingDist = (3 + DICE.hands.float() * 15) * GRID_SCALE;
-              const px = Math.floor(x + Math.cos(angle) * flingDist);
-              const py = Math.floor(y + Math.sin(angle) * flingDist);
-              if (px < 2 || px >= GRID_SIZE - 2 || py < 2 || py >= GRID_SIZE - 2) continue;
-              const dropR = Math.round((1 + DICE.hands.int(3)) * GRID_SCALE);
-              const amt = 1.0 + DICE.hands.float() * 1.5;
-              for (let ddy = -dropR; ddy <= dropR; ddy++) {
-                for (let ddx = -dropR; ddx <= dropR; ddx++) {
-                  const dd = Math.sqrt(ddx * ddx + ddy * ddy);
-                  if (dd > dropR) continue;
-                  const nx = px + ddx, ny = py + ddy;
-                  if (nx < 1 || nx >= GRID_SIZE - 1 || ny < 1 || ny >= GRID_SIZE - 1) continue;
-                  const w = (1 - dd / dropR);
-                  af.addDensity(nx, ny, amt * w * tint, rgb.r, rgb.g, rgb.b);
-                }
-              }
-              // The first droplet a step is the liquid as well as its colour.
-              if (p === 0) layBottle(af, px, py, bottleReach(liq, dropR), liq, k);
-              // Fling velocity outward
-              af.addVelocity(px, py, Math.cos(angle) * 0.5 * kSoft, Math.sin(angle) * 0.5 * kSoft);
-            }
+            laySplatter(af, x, y, Math.max(1, Math.round(5 * k)), 3, 15, 1.5 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 3 * GRID_SCALE), k, k);
 
           } else if (tool === 'pour') {
-            // Heavy thick stream — wide, dense, with downward velocity
-            const pourR = Math.max(1, Math.round(4 * GRID_SCALE * kSoft));
-            const amt = 2.0 * k * bottleDye(liq) * poured.dose;
-            for (let ddy = -pourR; ddy <= pourR; ddy++) {
-              for (let ddx = -pourR; ddx <= pourR; ddx++) {
-                const dd = Math.sqrt(ddx * ddx + ddy * ddy);
-                if (dd > pourR) continue;
-                const nx = x + ddx, ny = y + ddy;
-                if (nx < 1 || nx >= GRID_SIZE - 1 || ny < 1 || ny >= GRID_SIZE - 1) continue;
-                const w = (1 - dd / pourR) ** 1.5;
-                af.addDensity(nx, ny, amt * w, rgb.r, rgb.g, rgb.b);
-                /*
-                  Spreading from where it lands. This pushed toward the
-                  plate's +y as "downward gravity", but the camera looks
-                  straight down: a stream poured from above lands and
-                  runs outward, and any downhill is Gravity's, not the
-                  pour's.
-                */
-                if (dd > 0) af.addVelocity(nx, ny, ddx / dd * 0.12 * w * kSoft, ddy / dd * 0.12 * w * kSoft);
-                if (heat > 0) af.addTemp(nx, ny, heat * w);
-              }
-            }
-            // The stream is the liquid, on the disc it lands on, as a held Dropper's is.
-            layBottle(af, x, y, bottleReach(liq, pourR), liq, k);
+            const conc = poured.dose * (bottleDye(liq) / 0.8);
+            layPour(af, x, y, liq?.injectRadius, liq?.injectAmount, conc, rgb.r, rgb.g, rgb.b, heat, liq?.behaviour, k, currentSettings.dropHeight ?? 0, strokeDx, strokeDy, hand, simStep === 0);
 
           } else if (tool === 'streak') {
-            // Thin high-velocity smear along mouse movement direction
-            const mvx = strokeDx, mvy = strokeDy;
-            const mvLen = Math.sqrt(mvx * mvx + mvy * mvy) || 1;
+            const mvLen = Math.hypot(strokeDx, strokeDy);
             const streakLen = Math.min(12 * GRID_SCALE, Math.max(3, mvLen * 2));
-            const nx_dir = mvx / mvLen, ny_dir = mvy / mvLen;
-            const tint = bottleDye(liq) * poured.dose;
-            for (let t = -streakLen; t <= streakLen; t += 0.8) {
-              const sx = Math.floor(x + nx_dir * t);
-              const sy = Math.floor(y + ny_dir * t);
-              if (sx < 1 || sx >= GRID_SIZE - 1 || sy < 1 || sy >= GRID_SIZE - 1) continue;
-              const w = 1.0 - Math.abs(t) / streakLen;
-              af.addDensity(sx, sy, 0.6 * w * k * tint, rgb.r, rgb.g, rgb.b);
-              af.addVelocity(sx, sy, nx_dir * 0.3 * w * kSoft, ny_dir * 0.3 * w * kSoft);
-            }
-            // The liquid under the middle of the smear: the hand moves every
-            // step, so the discs it leaves are the stroke.
-            layBottle(af, x, y, bottleReach(liq, 2 * GRID_SCALE), liq, k);
+            layStreak(af, x, y, mvLen > 0 ? strokeDx : 1, mvLen > 0 ? strokeDy : 0, streakLen, 0.6 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, true, liq?.behaviour, bottleReach(liq, 2 * GRID_SCALE), k, k, kSoft);
 
           } else if ((currentSettings.dropHeight ?? 0) > 0.02) {
             // Held above the plate the dropper lets go of drops, not a
@@ -524,15 +449,12 @@ export function makeStep(refs: StepRefs) {
               if (heat > 0) af.addTemp(x, y, heat * 2);
             }
           } else {
-            // dropper (default). Wider as well as denser: a held drop fills
-            // to the plate's density ceiling in its middle, so a drop with
-            // more in it spreads further. On a thin gap its colour comes
-            // in with its volume (sim/dropSplash.ts, layStream), and the
-            // properties of soap, milk or glycerine on the same disc.
-            const r = Math.max(1, Math.round((liq?.injectRadius ?? 3) * GRID_SCALE * kSoft));
-            const amt = (liq?.injectAmount ?? 0.8) * k * poured.dose;
+            // dropper (default): physical tip width, rate set by Amount (`k`, 18c-5, 18c-11).
+            const r = Math.max(1.5, Math.round((liq?.injectRadius ?? 3) * GRID_SCALE));
+            const rate = k * toolPourFactor('dropper');
+            const amt = (liq?.injectAmount ?? 0.8) * rate * poured.dose;
             hand.laid.steps++;
-            hand.laid.dye += layStream(af, x, y, r, amt, poured.dose * (liq?.injectAmount ?? 0.8) / 0.8, rgb.r, rgb.g, rgb.b, heat, liq?.behaviour, k);
+            hand.laid.dye += layStream(af, x, y, r, amt, poured.dose * (liq?.injectAmount ?? 0.8) / 0.8, rgb.r, rgb.g, rgb.b, heat, liq?.behaviour, rate);
           }
         }
         // Counted after the step it was read on (see the clock above).
@@ -994,15 +916,8 @@ export function makeStep(refs: StepRefs) {
             const fill = af.meanDensity / Math.max(0.06, dyeLookTarget(af.seedMean, currentSettings.dyeBudget ?? 0.85, af.seedBudget));
             let sink = areaSinksRef.current.get(af);
             if (!sink) { sink = musicSink(af, areaSink(af)); areaSinksRef.current.set(af, sink); }
-            /*
-              The plate's pace at sixty steps a second, which a dropper's
-              pour is held by (lib/areaCords.ts LayOptions): the music's
-              hands always poured by `dt / 0.05`, so a gel pours slower,
-              and read at the sixty-a-second step whatever the governor
-              has the rate at, so a slower rate pours the same a second.
-            */
+            // 38x-5: dropper pours by volume/s regardless of gel pace.
             const opts = layOptsRef.current;
-            opts.pace = Math.min(1, Math.max(0.04, af.dt * stepRate / 60 / 0.05));
             opts.plate = plate;
             hands.lay(sink, GRID_SIZE, simStepS, (a, k) => (a === plate
               ? PALETTE_RGB[plateDyes[k % plateDyes.length] ?? 0]

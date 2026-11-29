@@ -52,3 +52,39 @@ export function withMusicShake(maps: readonly SceneMapping[] | null | undefined,
   if (!put && d > 0) out.push(shakeCord(d));
   return out;
 }
+
+/**
+ * Music Pitch on Shaker (PLAN 48f-4): the ear's fundamental pitch (`hits:pitch`,
+ * C1 to C6 on 0..1) routed onto Shaker (`faradayHz`), so low bass notes shake
+ * the dish slowly into broad cells and high notes shake it fast into fine lace.
+ */
+export function pitchShakeCord(depth: number): SceneMapping {
+  return { source: 'hits', feature: 'pitch', setting: 'faradayHz', depth };
+}
+
+/** Is this cord the music's pitch on Shaker (every plate, following)? */
+export function isPitchShakeCord(m: SceneMapping | null | undefined): boolean {
+  return !!m && m.source === 'hits' && m.feature === 'pitch' && m.setting === 'faradayHz'
+    && m.area === undefined && (m.layer === undefined || m.layer === 'all') && m.mode !== 'gate';
+}
+
+/** How deep a look's pitch-to-Shaker cord is: its depths summed (0 with none). */
+export function musicPitchOf(maps: readonly SceneMapping[] | null | undefined): number {
+  let d = 0;
+  for (const m of maps ?? []) if (isPitchShakeCord(m) && Number.isFinite(m.depth)) d += m.depth;
+  return Math.max(0, Math.min(1, d));
+}
+
+/** A look's cords with Music Pitch on Shaker set to `depth` (removed at 0). */
+export function withMusicPitch(maps: readonly SceneMapping[] | null | undefined, depth: number): SceneMapping[] {
+  const d = Math.round(Math.max(0, Math.min(1, Number.isFinite(depth) ? depth : 0)) * 100) / 100;
+  const out: SceneMapping[] = [];
+  let put = false;
+  for (const m of maps ?? []) {
+    if (!isPitchShakeCord(m)) { out.push(m); continue; }
+    if (!put && d > 0) out.push({ ...m, depth: d });
+    put = true;
+  }
+  if (!put && d > 0) out.push(pitchShakeCord(d));
+  return out;
+}
