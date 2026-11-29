@@ -613,6 +613,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // in the top third.
   { key: 'dyeIndexBoost',   label: 'Dye Index Boost',  min: 1, max: 4000, curve: 3 },
   { key: 'glassSmear',      label: 'Glass Smear',      min: 0, max: 3, wanderSpan: 1 },
+  { key: 'glassSmearAngle', label: 'Glass Direction',  min: 0, max: 360 },
   { key: 'macroZoom',       label: 'Macro Zoom',       min: 1, max: 16, curve: 2 },
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },

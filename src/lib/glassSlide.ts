@@ -6,8 +6,8 @@
  * the still one is held, so the gap fills with a shear (Couette) flow whose
  * mean is half the glass's speed; that is what `thinProject` adds to the plate
  * (passes.ts, `glassX = 0.25 * smearX …`), and the solver's step turns the dial
- * into the glass's speed along a slow wandering direction (fluidSimulation.ts,
- * where `smearX` is set).
+ * and Glass Direction (`glassSmearAngle`, PLAN 38u-17) into the glass's velocity
+ * vector (`glassSmearVec`, called from fluidSimulation.ts).
  *
  * Until the physics audit of 2026-11-13 the dial's default was 0.3 and
  * twenty-two of the forty-one looks wrote one above zero, so on most looks the
@@ -39,6 +39,18 @@ import type { SceneMapping, VisualizerSettings } from '../types';
 
 /** Glass Smear's travel, 0..3: the desk's and the patch bay's (deskPins.ts). `npm run glassstill` checks they agree. */
 export const GLASS_TRAVEL = 3;
+
+/**
+ * The cover glass's per-step slide along `angleDeg` (degrees from +x, PLAN 38u-17).
+ * Zero at rest; steady direction `(cos θ, sin θ)` unless a hand or cord turns it.
+ */
+export function glassSmearVec(smear: number, angleDeg: number, dt: number): [number, number] {
+  const g = Number.isFinite(smear) && smear > 0 ? smear : 0;
+  if (!(g > 0)) return [0, 0];
+  const rad = ((Number.isFinite(angleDeg) ? angleDeg : 0) * Math.PI) / 180;
+  const v = g * 12.0 * dt;
+  return [Math.cos(rad) * v, Math.sin(rad) * v];
+}
 
 /** The glass's slide as a cord: LFO 1 on Glass Smear, every plate. */
 export function slideCord(depth: number): SceneMapping {

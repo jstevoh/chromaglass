@@ -376,6 +376,10 @@ An inventory of the frame loop's own CPU work, 2026-10-24. Ranked by what a show
   next owns them: on Soap Film every step flushed even with no tool (603 of 603), so there
   the liquids' forces run once a step whatever 15e-1 says of a plate nothing is laid in; and
   `applySplats` with `gpu/splats.ts` is code nothing runs.
+- **14ab-18** (open, found with 14ab-17) *No Mac CI runner has timestamps*, so neither the readout
+  nor `npm run stages` can be held in CI against a real GPU's numbers; the costliest passes are
+  measured on the owner's Mac by hand. A bar on the share of the frame the pressure solve takes
+  would need the owner's Mac as a runner for it.
 - **14ab-11** (open, found with 14ab-4) *The deltas' whole-grid writers and the GPU's whole
   passes.* The writers that still set `dirty = true` send all 192² rows: the room's and the
   film's stir (whole by nature), but also a press, a lift, a carry, a pop and the liquids'

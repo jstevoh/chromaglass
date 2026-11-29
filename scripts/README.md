@@ -1,6 +1,6 @@
 # scripts
 
-The checks, one script per check (about 265 `.mjs` files), and the helpers they share. Every check CI runs is one entry in `checks.json`; the folder's other scripts are tools (`watchsettings.mjs`, the settings map that turns a gap against a reference into ChromaGlass dials; the watch tool itself is the reelreader npm package, made in its own repository since PLAN 47p-7, [docs/watch.md](../docs/watch.md), `render-lab.mjs`, `planmove.mjs`, `planarchive.mjs`, `licenserotate.mjs`, `scorecard.mjs`).
+The checks, one script per check (about 265 `.mjs` files), and the helpers they share. Every check CI runs is one entry in `checks.json`; the folder's other scripts are tools (`watchsettings.mjs`, the settings map that turns a gap against a reference into ChromaGlass dials; the watch tool itself is the reelreader npm package, made in its own repository since PLAN 47p-7, [docs/watch.md](../docs/watch.md), `render-lab.mjs`, `planmove.mjs`, `planarchive.mjs`, `licenserotate.mjs`, `scorecard.mjs`, `flakes.mjs`, `fingerprints.mjs`).
 
 ## Start here
 

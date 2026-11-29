@@ -412,6 +412,21 @@
       ]
     },
     {
+      "name": "Red lines group by fingerprint: one failure from two runs is one group, two failures two",
+      "shard": "logic",
+      "run": "npm run fingerprints -- --selftest",
+      "why": [
+        "PLAN.md 50j-2: the foreman reads a red deploy as groups, not as its",
+        "hundred lines. Fed `gh run view --log-failed` lines, the same failure from",
+        "two runs is one fingerprint and its shape is asserted word for word; one pair",
+        "of lines per normaliser (sha, number, temp path, date, checkout, macOS temp,",
+        "module URL), differing in that field alone, is one shape; two failures of one",
+        "check are two; quarantined lines are dropped, singly and by the step's summary.",
+        "Each normaliser, the quarantine filters, the exit-wrapper filter and a constant",
+        "failureShape were taken out in turn: every one turns a line red (2026-11-29)."
+      ]
+    },
+    {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
       "run": "npm run ghapi",
@@ -835,6 +850,30 @@
         "14aa): on a display whose refresh is a whole ratio of the step",
         "no frame stops or doubles the liquid, dropped refreshes are caught up,",
         "and the model makes the old loop stutter as its control."
+      ]
+    },
+    {
+      "name": "The GPU pass readout",
+      "shard": "logic",
+      "run": "npm run passtimes",
+      "why": [
+        "What ?debug shows under the grid, pass by pass, from the timestamp",
+        "queries (scripts/passtimes.mjs, PLAN.md 14ab-17): the solver's passes",
+        "scaled to a frame by the steps it takes so the order is the frame's,",
+        "stopped passes left out, and no timestamps said in words, not shown",
+        "as a frame that cost nothing."
+      ]
+    },
+    {
+      "name": "The GPU pass readout, in the app",
+      "shard": "lab2",
+      "run": "npm run passtimesapp",
+      "why": [
+        "The wiring npm run passtimes cannot reach (scripts/passtimesapp.mjs,",
+        "PLAN.md 14ab-17): on software WebGPU at a phone's size, a ?debug page's",
+        "engine status carries the pass list and Settings -> Simulation draws",
+        "it, saying what the status says, inside the screen. Lab2 for the",
+        "software WebGPU the page needs."
       ]
     },
     {
