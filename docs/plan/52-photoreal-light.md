@@ -63,11 +63,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the films of six looks at 0, 0.5 and 1, `docs/judging.md` 162): the default stays 0, so
   Classic is untouched, and a look whose highlights clip in the app rests at 1, beginning with
   Milk Marble and Cyberpunk (34.8% and 4.05% of the app's pixels clipped at 0, none at 1; 0.2%
-  and 0.15% at 0.5). Open, its own PR: those two looks' `lightModel`, with before and after
-  pictures (above 0 a look also takes 52-4's surface once that is on main), and any further
-  look only after its clipping is measured in the app (52-2d). Asked with it: Light is a
-  look's setting today (a Go to a saved look sets it back to that look's own); if it should
-  be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
+  and 0.15% at 0.5). Those two looks rest at Light 1 (`src/presetsLight.ts`, laid after the
+  re-tunes; `npm run plate` holds the list: each name still a look, at 1, and no other look
+  above 0), and `scripts/looks.mjs` reads the clipped share of the app's frame at both ends of
+  a setting, so the rest are measured in the app the same way: `LOOKS_AB=lightModel npm run
+  looks` on the Mac. **Shipped** (this PR). Still open: 52-4's surface reaches a look above 0
+  once it is on main, so these two then want their own before and after pictures again.
+  Asked with it: Light is a look's setting today (a Go to a saved look sets it back to that
+  look's own); if it should be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
 - **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
   camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
   and a bright one are both exposed for.

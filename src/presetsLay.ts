@@ -9,6 +9,7 @@ import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
 import { layOwnerLooks } from './presetsOwner';
+import { layLightLooks } from './presetsLight';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -18,7 +19,10 @@ import { layOwnerLooks } from './presetsOwner';
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
   the looks the real dye mixing left looking wrong, re-tuned with their own
-  dials (presetsRetune.ts, PLAN 28i-8), before the stir so its cord is sized
+  dials (presetsRetune.ts, PLAN 28i-8), and the looks that clip at
+  Classic laid on the Light dial's Physical end (presetsLight.ts, PLAN
+  52-2a), both after the moiré pack so its copies keep what they were made
+  from, and before the stir so its cord is sized
   from their Turbulence; then the music's stir on every look, the pack's included (lib/stir.ts
   `layStirCords`, PLAN 38u-5); then the glass's slide on the looks that slid it
   (lib/glassSlide.ts `laySlideCords`, PLAN 38u-11, from the old 0.3 default);
@@ -35,6 +39,7 @@ export function layLooks(presets: Preset[]): void {
   layMoireLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);
+  layLightLooks(presets);
   layStirCords(presets, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
