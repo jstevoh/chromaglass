@@ -112,7 +112,7 @@ export async function askProjector(m: { do?: unknown; on?: unknown; mode?: unkno
   return `projector: cast, mode, test, identify, wall or wall-reset on the page, not ${String(m.do)}`;
 }
 
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const subscribeProjector = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 /** The copy the state carries, for the check. */
 export const readProjector = (): ProjectorNow => now;
-export const useProjectorNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const useProjectorNow = () => useSyncExternalStore(subscribeProjector, () => now, () => now);

@@ -484,7 +484,11 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'hello', 'link', 'osc-out', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
+const RELAY_ONLY = new Set(['denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'assistants', 'hello', 'link', 'osc-out', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
+/** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
+const displayStates = new Map();
+/** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
+const deltaControllers = new WeakSet();
 
 // ── TVs at home (PLAN 12-tv) ───────────────────────────────────────────
 // A TV plays the display's plate as a WebRTC video (src/lib/tvFeed.ts); the
@@ -700,7 +704,15 @@ wss.on('connection', (socket, req) => {
       // A joining phone needs the current state before it can show anything;
       // a joining network display needs the show itself.
       if (role === 'controller') {
-        broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+        if (message.deltas === true) deltaControllers.add(socket);
+        const hasFullPeer = clientsOf('controller', socket).length > 0 || clientsOf('assistant').length > 0;
+        const cached = hasFullPeer ? [...displayStates.values()].at(-1) : undefined;
+        if (cached) {
+          sendTo(socket, { type: 'state', state: cached.state, v: cached.v ?? undefined });
+        } else {
+          if (!hasFullPeer) displayStates.clear();
+          broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+        }
         broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
       }
       if (role === 'mirror') {
@@ -714,11 +726,14 @@ wss.on('connection', (socket, req) => {
       if (role === 'assistant') {
         socket.send(JSON.stringify({ type: 'assistant-mode', mode: assistantMode() }));
         broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+        broadcastTo('display', JSON.stringify({ type: 'assistants', count }));
       }
       if (role === 'display') {
         const phoneCount = [...wss.clients].filter(c => roles.get(c) === 'controller').length;
+        const assistantCount = [...wss.clients].filter(c => roles.get(c) === 'assistant').length;
         if (socket.readyState === 1) {
           socket.send(JSON.stringify({ type: 'controllers', count: phoneCount }));
+          socket.send(JSON.stringify({ type: 'assistants', count: assistantCount }));
           // Tells the page Link is here to switch on, which a page with no
           // show server behind it never hears, so it never offers the switch.
           socket.send(linkMessage());
@@ -856,11 +871,34 @@ wss.on('connection', (socket, req) => {
     // the live stream. From a phone or a page they are dropped.
     if (ASSISTANT_ONLY.has(message.type)) return;
     if (from === 'display' && message.type === 'state') {
-      guard.onDisplayState(message.state);
-      broadcastTo('assistant', raw);
+      let fullState = message.state;
+      if (message.base !== undefined) {
+        const prev = displayStates.get(socket);
+        if (!prev || prev.v !== message.base) {
+          sendTo(socket, { type: 'request-state' });
+          return;
+        }
+        const nextSettings = message.state?.settings && prev.state?.settings
+          ? { ...prev.state.settings, ...message.state.settings }
+          : (message.state?.settings ?? prev.state?.settings);
+        fullState = { ...prev.state, ...message.state, settings: nextSettings };
+        displayStates.set(socket, { state: fullState, v: message.v ?? null });
+      } else {
+        displayStates.set(socket, { state: message.state, v: message.v ?? null });
+      }
+      guard.onDisplayState(fullState);
+      let fullRaw = null;
+      const getFullRaw = () => (fullRaw ??= message.base === undefined ? raw : JSON.stringify({ type: 'state', state: fullState, v: message.v }));
+      if (clientsOf('assistant').length > 0) broadcastTo('assistant', getFullRaw());
+      for (const client of clientsOf('controller', socket)) {
+        const frame = deltaControllers.has(client) ? raw : getFullRaw();
+        if (client.bufferedAmount > 1_000_000 && frame.length > 512) continue;
+        client.send(frame);
+      }
       // The TVs hear the presets and the live one, and only when they change.
-      const looks = tvRemote.onDisplayState(message.state);
+      const looks = tvRemote.onDisplayState(fullState);
       if (looks) for (const tv of clientsOf('tv')) sendTo(tv, looks);
+      return;
     }
     // A still is the assistant's alone: a pad on Draw paints the stream, and
     // a 1280 picture a phone would drop unpainted is half a megabyte on its Wi-Fi.
@@ -921,6 +959,7 @@ wss.on('connection', (socket, req) => {
     if (role && role !== 'unknown') console.log(`  ${role} disconnected`);
     if (role === 'controller') {
       const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'controller').length;
+      if (count === 0 && clientsOf('assistant', socket).length === 0) displayStates.clear();
       broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
     }
     if (role === 'mirror') {
@@ -933,9 +972,17 @@ wss.on('connection', (socket, req) => {
       if (display) sendTo(display, { type: 'tv-leave', id: tvIds.get(socket) });
     }
     // A display gone: its TVs move to another, or hear the show is off.
-    if (role === 'display') for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
+    if (role === 'display') {
+      displayStates.delete(socket);
+      for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
+    }
     // The last assistant gone: nothing it started keeps gliding.
-    if (role === 'assistant' && ![...wss.clients].some(c => c !== socket && roles.get(c) === 'assistant')) guard.stop();
+    if (role === 'assistant') {
+      const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'assistant').length;
+      if (count === 0 && clientsOf('controller', socket).length === 0) displayStates.clear();
+      broadcastTo('display', JSON.stringify({ type: 'assistants', count }));
+      if (count === 0) guard.stop();
+    }
   });
 });
 

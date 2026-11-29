@@ -435,12 +435,14 @@ export async function refreshLiveSetup(): Promise<void> {
   setupKey = key; setupSnap = next;
   for (const l of setupListeners) l();
 }
-function subscribeLiveSetup(fn: () => void): () => void {
+export function subscribeLiveSetup(fn: () => void): () => void {
   setupListeners.add(fn);
   void refreshLiveSetup();
   const timer = setInterval(() => { void refreshLiveSetup(); }, SETUP_EVERY_MS);
   return () => { setupListeners.delete(fn); clearInterval(timer); };
 }
+/** The saved setup as last read, or null outside the Mac app. */
+export const readLiveSetup = (): LiveSetup | null => setupSnap;
 /** The saved setup, or null outside the Mac app (no bridge, nothing saved to stream with). */
 export const useLiveSetup = () => useSyncExternalStore(subscribeLiveSetup, () => setupSnap, () => setupSnap);
 
