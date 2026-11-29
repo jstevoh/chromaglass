@@ -10,31 +10,43 @@
  * by Snell's law into the layer behind. A surface can look like relief and
  * still be the wrong surface, so this asks for numbers with known answers:
  *
- *   (a) a spherical cap laid as the oil's height (SurfaceHeight), R = 5 cm,
+ *   (a) a spherical cap laid as the top's gap (the view's last word), R = 5 cm,
  *       25 mm across its base: the mean curvature over its middle is 2/R
- *       (40 per metre), within 5%, and its slope at each radius r is
- *       r/√(R² − r²), within 5% (Laplace's pressure is σ·κ, so this is the
- *       number a pressure built on the surface would see);
+ *       (40 per metre), within 2% (the plain Laplacian −∇²h reads 4.5% off
+ *       there, so the bar tells the full −∇·(∇h/√(1+|∇h|²)) from it), and
+ *       each component of its slope is −x/√(R² − r²), within 1% of the
+ *       slope's size (Laplace's pressure is σ·κ, so this is the number a
+ *       pressure built on the surface would see); the buffer's header holds
+ *       the surface tag and the grid side;
  *   (b) a sine wave of amplitude 0.4 mm and eight crests across the plate:
  *       at each crest the curvature is A·k² (25.3 per metre), within 5%;
- *   (c) Classic writes no surface (the pass is not encoded, the display
- *       binds its stand-in: Classic is today's picture by construction);
+ *   (c) Classic writes no surface (the pass is not encoded), and Classic
+ *       drawn on the plate after its Physical frames is a fresh plate's
+ *       Classic to the byte (nothing Physical leaves behind reaches it);
+ *       and Physical with its surface held (lab.holdSurface, which the
+ *       tone path's check uses) is Classic's picture to the byte, while
+ *       Physical with its surface is not;
  *   (d) the top glass tilted by 0.015 (the gap laid as a wedge), a dye
  *       disc on the back plate, Back Depth 75 mm: the back disc's image
  *       moves by the exact answer (Snell into the water at the top's
  *       normal, Snell out through the flat floor into air, carried down the
- *       water's 2 mm and the 75 mm), within 5%, along the tilt, and the
- *       front's own disc moves by under a pixel (a 2 mm layer barely
- *       displaces its own dye, which is the truth of a thin layer);
+ *       water's 2 mm and the 75 mm), within 5%, signed, along the tilt, and
+ *       the front's own disc by under 0.13 px (a bound: a 2 mm layer barely
+ *       displaces its own dye, 0.03 px here, which is the truth of a thin
+ *       layer, and nothing moves the whole picture);
  *
  *   (e) a level top over an oil layer whose underside tilts by 0.05: the
  *       same, by Snell at the oil's underside (oil 1.47 to water) instead;
  *   (f) a top tilted by 0.15 near the back disc's ray (14 px of shift): the
  *       disc's blue image lands past its red by the difference of their two
- *       rays (each band's index by Cauchy's law for water), within 20%.
+ *       rays (each band's index by Cauchy's law for water), within 20%, and
+ *       the front's own disc there moves by its own ray (0.29 px), within 20%.
  *
- * Control: `--control=flat` lays no height, and (a), (b), (d), (e) and (f)
- * must fail (the curvature is 0 and nothing moves).
+ * Controls: `--control=flat` lays no height, and (a), (b), (d), (e) and (f)
+ * must fail, and so does (c)'s held line (the curvature is 0 and nothing
+ * moves, so the surface changes nothing to tell held from); `--control=mirror` lays
+ * every tilt the other way and keeps the answers, and (d), (e) and (f) must
+ * fail (a shift's size with its sign wrong is the wrong surface).
  */
 import { openLab } from './lab.mjs';
 
@@ -44,7 +56,9 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 const control = process.argv.find((a) => a.startsWith('--control='))?.slice('--control='.length) ?? '';
-if (control && control !== 'flat') { console.log(`unknown control ${control} (known: flat)`); process.exit(1); }
+if (control && control !== 'flat' && control !== 'mirror') { console.log(`unknown control ${control} (known: flat, mirror)`); process.exit(1); }
+// The mirror control lays each tilt the other way; the answers below keep their sign.
+const SIGN = control === 'mirror' ? -1 : 1;
 
 const N = 256;
 const DISH = 0.2;
@@ -86,7 +100,7 @@ function rayShift({ mTop, oil = 0, mUnder = 0, nO = 1.47, nW, water, depth }) {
 
 const { page, close } = await openLab();
 try {
-  const r = await page.evaluate(async ({ N, DISH, R, BASE, A, WAVES, TOP, OIL, STEEP, SIZE, flat }) => {
+  const r = await page.evaluate(async ({ N, DISH, R, BASE, A, WAVES, TOP, OIL, STEEP, SIZE, flat, SIGN }) => {
     await lab.create(N);
     const solver = lab.solver();
     const device = solver.device;
@@ -136,21 +150,34 @@ try {
     // The look's saturation grade at 1 (no push), so each band's picture is its own (saturate3 moves the bands together above 1).
     const two = { layerCount: 2, backDepth: 1, saturationBoost: 1 };
     const shot = async (set) => Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...two, ...set }, back)));
-    top((x, y) => g0 + TOP * (y - c));
+    top((x, y) => g0 + SIGN * TOP * (y - c));
     oil(null);
     const d0 = await shot({ lightModel: 0 }), d1 = await shot({ lightModel: 1 });
+    // (c) the same scene: Physical held, and Classic on a fresh plate (keepPlate off) after the kept plate's Physical frames.
+    lab.holdSurface(true);
+    const dHeld = await shot({ lightModel: 1 });
+    const heldBuf = await lab.plateSurface();
+    lab.holdSurface(false);
+    const dFresh = Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...two, lightModel: 0 }, { ...back, keepPlate: false })));
     top(() => g0);
-    oil((x, y) => Math.min(g0, Math.max(0, g0 / 2 + OIL * (y - c))));
+    oil((x, y) => Math.min(g0, Math.max(0, g0 / 2 + SIGN * OIL * (y - c))));
     const e0 = await shot({ lightModel: 0 }), e1 = await shot({ lightModel: 1 });
     // (f) a steep top, 0.15 for 12 mm either side of the back disc's ray (the gap's 4 mm is the most it holds): the bands part by more than the tenth of a pixel backFluid draws from.
     oil(null);
-    top((x, y) => g0 + Math.min(0.0018, Math.max(-0.0018, STEEP * (y - c))));
+    top((x, y) => g0 + Math.min(0.0018, Math.max(-0.0018, SIGN * STEEP * (y - c))));
     const big = async (set) => Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...two, ...set }, back)));
     const f0 = await big({ lightModel: 0, lampGround: 1 }), f1 = await big({ lightModel: 1, lampGround: 1 });
-    return { dome, wave, classic, d0, d1, e0, e1, f0, f1 };
-  }, { N, DISH, R, BASE, A, WAVES, TOP, OIL, STEEP, SIZE, flat: control === 'flat' });
+    return { dome, wave, classic, heldBuf, d0, d1, dHeld, dFresh, e0, e1, f0, f1 };
+  }, { N, DISH, R, BASE, A, WAVES, TOP, OIL, STEEP, SIZE, flat: control === 'flat', SIGN });
 
   const dx = DISH / N;
+  // A surface the kernel wrote at all, and its header: the tag (the caustic trace's reader declines it) and the grid side.
+  const tagBits = new Uint32Array(new Float32Array([3.0e38]).buffer)[0];
+  for (const [what, w] of [['the cap', r.dome], ['the wave', r.wave]]) {
+    check(`(a) under Physical, ${what} is written, its header the surface tag and the grid side`, w !== null && w[0] === tagBits && w[1] === N,
+      w ? `tag ${w[0] === tagBits ? 'ok' : w[0]}, side ${w[1]}` : 'no surface buffer');
+  }
+  if (!r.dome || !r.wave) { console.log('\nno surface to measure'); process.exit(1); }
   // (a)
   {
     let worstK = 0, worstS = 0, n = 0, sumK = 0;
@@ -160,14 +187,15 @@ try {
       const s = cell(r.dome, 0, x, y);
       worstK = Math.max(worstK, Math.abs(s.kappa - 2 / R) / (2 / R));
       if (q > 0.2 * BASE) {
-        const want = q / Math.sqrt(R * R - q * q);
-        worstS = Math.max(worstS, Math.abs(Math.hypot(s.sx, s.sy) - want) / want);
+        // Each component, signed (a swapped or turned slope is the wrong surface), against the slope's size.
+        const root = Math.sqrt(R * R - q * q), size = q / root;
+        worstS = Math.max(worstS, Math.hypot(s.sx + px / root, s.sy + py / root) / size);
       }
       sumK += s.kappa; n++;
     }
-    check('(a) a spherical cap: mean curvature 2/R over its middle, within 5%', worstK < 0.05,
+    check('(a) a spherical cap: mean curvature 2/R over its middle, within 2%', worstK < 0.02,
       `R ${R * 100} cm: ${(sumK / n).toFixed(2)} /m mean over ${n} cells against ${(2 / R).toFixed(2)}, worst ${(worstK * 100).toFixed(2)}%`);
-    check('(a) its slope at every radius r/√(R² − r²), within 5%', worstS < 0.05, `worst ${(worstS * 100).toFixed(2)}%`);
+    check('(a) its slope at every point −(x, y)/√(R² − r²), each component within 1% of its size', worstS < 0.01, `worst ${(worstS * 100).toFixed(2)}%`);
   }
   // (b)
   {
@@ -185,6 +213,13 @@ try {
   }
   // (c)
   check('(c) Classic writes no surface (the pass is not encoded)', r.classic === null, r.classic ? 'a surface buffer was bound under Classic' : 'none bound');
+  {
+    const diff = (a, b) => { let n = 0, worst = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); if (d) { n++; worst = Math.max(worst, d); } } return { n, worst }; };
+    const fresh = diff(r.d0, r.dFresh), held = diff(r.d0, r.dHeld), lit = diff(r.d0, r.d1);
+    check('(c) Classic after Physical frames on the kept plate is a fresh plate\'s Classic to the byte', fresh.n === 0, `${fresh.n} bytes differ, worst ${fresh.worst} levels`);
+    check('(c) Physical with its surface held writes none and draws Classic\'s picture to the byte; with its surface it does not', r.heldBuf === null && held.n === 0 && lit.n > 100,
+      `held: ${r.heldBuf === null ? 'no buffer' : 'a buffer'}, ${held.n} bytes differ; with the surface ${lit.n} bytes differ, worst ${lit.worst} levels`);
+  }
   // (d), (e)
   {
     const luma = (p, i) => 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2];
@@ -208,7 +243,8 @@ try {
     };
     // The front's disc at 0.7 of the plate is seen at 0.8 of the frame (a plate uv is 1.5 frames), the back's (turned half a turn) at 0.2.
     const win = (p, x) => centre(p, Math.round(SIZE * (x - 0.1)), Math.round(SIZE * (x + 0.1)), Math.round(SIZE * 0.4), Math.round(SIZE * 0.6));
-    const moved = (a, b, x) => { const p = win(a, x), q = win(b, x); return { got: Math.hypot(q.x - p.x, q.y - p.y), dx: q.x - p.x, dy: q.y - p.y, w: p.w }; };
+    // w is the Classic frame's weight and wq the Physical's: a window gone blank on either side reads as nothing measured.
+    const moved = (a, b, x) => { const p = win(a, x), q = win(b, x); return { got: Math.hypot(q.x - p.x, q.y - p.y), dx: q.x - p.x, dy: q.y - p.y, w: p.w, wq: q.w }; };
     const nG = 1.333 + 3046 * (1 / 550 ** 2 - 1 / 589 ** 2);
     const nOG = 1.47 + 4900 * (1 / 550 ** 2 - 1 / 589 ** 2);
     // One plate uv is 1.5 frames on a square frame (uvToFluid, at zoom 1).
@@ -220,14 +256,20 @@ try {
       ['(e) a level top over oil whose underside tilts by ' + OIL + ': the back plate\'s image moves by Snell at the oil\'s underside, within 5%, along the tilt', r.e0, r.e1,
         px(rayShift({ mTop: 0, oil: g0 / 2, mUnder: -OIL, nO: nOG, nW: nG, water: g0 / 2, depth: 0.075 })), px(rayShift({ mTop: 0, oil: g0 / 2, mUnder: -OIL, nO: nOG, nW: nG, water: g0 / 2, depth: 0 }))],
     ];
+    /*
+      Signed: frame rows run against the plate's y (out.uv is +y up) and an
+      image moves against its ray, so the two turn the twin's shift into
+      rows down the frame; the mirror control's shift, the same size the
+      other way, fails here.
+    */
     for (const [name, a, b, want, frontWant] of lines) {
       const m = moved(a, b, 0.2);
       const along = Math.abs(m.dy) / Math.max(m.got, 1e-9);
-      check(name, m.w > 0 && Math.abs(m.got - want) / want < 0.05 && along > 0.99,
-        `moved ${m.got.toFixed(3)} px (${m.dx.toFixed(3)}, ${m.dy.toFixed(3)}) against ${want.toFixed(3)} px, 75 mm down at ${SIZE} px`);
+      check(name, m.w > 0 && m.wq > 0.5 * m.w && Math.abs(m.dy - want) / want < 0.05 && along > 0.99,
+        `moved ${m.got.toFixed(3)} px (${m.dx.toFixed(3)}, ${m.dy.toFixed(3)}) against ${want.toFixed(3)} px down the frame, 75 mm down at ${SIZE} px`);
       const f = moved(a, b, 0.8);
-      check(`${name.slice(0, 3)} the front plate's own disc moves by its 2 mm of liquid alone, under a pixel`, f.w > 0 && f.got < 1 && Math.abs(f.got - frontWant) < 0.1,
-        `moved ${f.got.toFixed(3)} px against ${frontWant.toFixed(3)}`);
+      check(`${name.slice(0, 3)} the front plate's own disc moves by under 0.13 px (its 2 mm of liquid alone)`, f.w > 0 && f.wq > 0.5 * f.w && f.got < frontWant + 0.1,
+        `moved ${f.got.toFixed(3)} px; its own ray ${frontWant.toFixed(3)}`);
     }
     // (f) each band's own index (Cauchy): the back disc's red and blue images land apart by the difference of their two rays.
     {
@@ -249,6 +291,11 @@ try {
       check(`(f) dispersion: through a top tilted by ${STEEP}, the back disc's blue lands past its red by their two rays' difference (Cauchy's water), within 20%`,
         Math.abs(got - want) < 0.2 * want,
         `red ${shiftOf(0).toFixed(3)} px, green ${shiftOf(1).toFixed(3)}, blue ${shiftOf(2).toFixed(3)}: blue past red by ${got.toFixed(3)} px against ${want.toFixed(3)} at ${S} px (green alone ${at(550).toFixed(2)})`);
+      // The front's own disc, inside the steep band too: its own ray through 2 mm, the shift the thin-layer bound above cannot see.
+      const front = chan(r.f1, 1, 0.8) - chan(r.f0, 1, 0.8);
+      const frontWant = rayShift({ mTop: STEEP, nW: band(550), water: g0, depth: 0 }) * 1.5 * S;
+      check(`(f) the front plate's own disc through the same tilt moves by its own ray, within 20%, signed`, Math.abs(front - frontWant) < 0.2 * Math.abs(frontWant),
+        `moved ${front.toFixed(3)} px against ${frontWant.toFixed(3)}`);
     }
   }
 } finally { await close(); }

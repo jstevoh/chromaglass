@@ -245,6 +245,8 @@ export class WebGPUPlate {
   // Each layer's surface under Light = Physical (PLAN 52-4, surface.ts), null under Classic.
   private readonly surface: PlateSurface;
   private surfaceBuf: GPUBuffer | null = null;
+  /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
+  surfaceHeld = false;
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -636,8 +638,11 @@ export class WebGPUPlate {
     }
     // ── Surface ─────────────────────────────────────────────────────
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
+    // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
     this.surfaceBuf = null;
-    if (derive && this.pack.get('lightModel')[0] > 0.001) {
+    const surfaced = derive && !this.surfaceHeld && this.pack.get('lightModel')[0] > 0.001 && this.pack.get('photo')[0] <= 0.5 && this.pack.get('macroOn')[0] <= 0.001;
+    if (!surfaced) this.surface.drop();
+    else {
       const n = Math.min(2, fields.length);
       for (let i = 0; i < n; i++) {
         const s = this.surface.sources[i], f = fields[i];

@@ -55,6 +55,14 @@ export class PlateSurface {
     return this.buf;
   }
 
+  /** Free the buffer on a frame that writes no surface: one Physical frame must not hold 2 to 32 MB for the rest of the session. */
+  drop(): void {
+    if (!this.buf) return;
+    this.disposer.release(this.buf);
+    this.buf = null;
+    this.n = 0;
+  }
+
   private argsFor(layer: number, n: number): GPUBuffer {
     while (this.args.length <= layer) {
       this.args.push(this.disposer.track(this.device.createBuffer({
@@ -70,8 +78,8 @@ export class PlateSurface {
   /**
    * Write the first `count` layers' surfaces (at most two) from `sources`,
    * at the lead layer's derived side, into `encoder` after the derive pass.
-   * Null when the pipeline is not built yet (the display then draws level
-   * surfaces, as Classic's).
+   * Null when the pipeline is not built yet: the display then finds no
+   * surface tag at binding 27 and draws Classic's geometry.
    */
   write(encoder: GPUCommandEncoder, count: number): GPUBuffer | null {
     if (count < 1) return null;

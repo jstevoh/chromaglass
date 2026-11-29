@@ -64,6 +64,9 @@ function halves(data: number[]): ArrayBuffer {
   return out.buffer;
 }
 
+/** lab.holdSurface (PLAN 52-4): every plate the lab draws writes no surface under Physical. */
+let surfaceHeld = false;
+
 type Lab = {
   solver: WebGPUFluid; L: number; N: number; time: number; cellClock: number;
   /** The plate a render asked to keep (`keepPlate`), drawn again by the next that asks: the glitter's flakes live on it (PLAN 47e). */
@@ -732,6 +735,8 @@ const api = {
     lab!.solver.setSurfaceHeight(new Float32Array(data), props);
   },
   surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** Hold the plate's surface pass off under Physical (PLAN 52-4), on the kept plate and every fresh one: a check of Light's tone path then sees Classic's geometry on both sides. */
+  holdSurface(on: boolean) { surfaceHeld = on; if (lab!.kept) (lab!.kept as unknown as { surfaceHeld: boolean }).surfaceHeld = on; },
   /** The oil's share of the dye, pour by pour (Oil Bodies' budget). */
   oilCover() { return lab!.solver.oilCover; },
   /** The oil's half of a press, through the app's own function (squeezeOut): mirror cells, N across. */
@@ -980,6 +985,7 @@ const api = {
     const l = lab!;
     const device = l.solver['device'] as GPUDevice;
     const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, 'rgba8unorm');
+    plate.surfaceHeld = surfaceHeld;
     if (cam.keepPlate && !l.kept) l.kept = plate;
     // The closeup's drop kernels, built behind the show in the app; here before the one frame drawn (PLAN §29a).
     if (plate !== l.kept || !l.keptReady) { await plate.drop.prepare(); if (plate === l.kept) l.keptReady = true; }
@@ -1113,7 +1119,9 @@ const api = {
   /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
   async plateSurface() {
     const plate = lab!.kept as unknown as { surfaceBuf: GPUBuffer | null } | undefined;
-    const src = plate?.surfaceBuf;
+    // No kept plate is a check that cannot measure, never "no surface".
+    if (!plate) throw new Error('plateSurface: no kept plate (render with keepPlate: true first)');
+    const src = plate.surfaceBuf;
     if (!src) return null;
     const device = lab!.solver['device'] as GPUDevice;
     const buf = device.createBuffer({ size: src.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });

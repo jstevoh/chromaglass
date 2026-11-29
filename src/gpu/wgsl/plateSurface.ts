@@ -16,7 +16,7 @@
  * calls itself "a stopgap until the light is traced"). Dye in water has no
  * surface: two dyes at these strengths move the index in the fourth decimal
  * and mix, so there is nothing at the boundary to tilt a ray (the 18e-5 note
- * in plate.ts says the same of the lines that used to be drawn there).
+ * in plateSlope.ts says the same of the lines that used to be drawn there).
  *
  * So this is the surface, once per layer, from the physics that makes it:
  *
@@ -286,7 +286,8 @@ const OIL_N_589: f32 = 1.47;
 var<private> surfRay: vec4f = vec4f(0.0);
 
 // Physical light (any amount of the Light dial, lib/lightModel.ts) on the projected plate; the camera's views keep their own optics for now (PLAN 52-4c).
-fn surfOn() -> bool { return U.lightModel > 0.001 && U.photo <= 0.5 && U.macroOn <= 0.001; }
+// Physical, the projector's view, and a surface written this frame: with none (its pipeline not built, or held by a check) Physical draws Classic's geometry.
+fn surfOn() -> bool { return U.lightModel > 0.001 && U.photo <= 0.5 && U.macroOn <= 0.001 && surfSide() > 0; }
 
 // The surface shares binding 27 with the traced light (wgsl/caustic.ts), which Physical does not trace: its header says which it holds.
 fn surfSide() -> i32 {
