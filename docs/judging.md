@@ -3310,7 +3310,26 @@ a picture that stutters while the plate does not, the show itself dropping frame
 NDI is on (`?debug`'s readout), or the app's own window slowing when a second receiver
 joins.
 
-## 161. Where Light rests (PLAN 52-2, 52-2a)
+## 161. Foam Optics: the foam lit from its own surface (PLAN 47b-12)
+
+Against the owner's macro soap-foam film again (the project's shared files,
+`bubbles-foam-2026-11-28/`), which they judged "a cartoon vs. a photograph" next to Foam Light
+as it was. Foam Light now draws by Foam Optics: clear domed bubbles over azure light, thin
+rose borders with a dark foot, and in each dome a small bright circle, the ring light round
+the lens mirrored. On the Mac with a band, then Foam Optics 0 and 1 on the desk, then Foam
+Border from 0 to 1.
+
+1. Good: reads as glass and light, not strokes; the borders thin and sharp; the ring
+   reflections sit near each dome's top and swim as the bubbles move; Foam Border 1 a wet
+   foam with wide glassy borders and round bubbles, 0 a dry one with hairlines.
+2. Bad: a broad soft band round each cell (the neon tube, which this removed), lines or
+   steps across the domes (the surface's grid showing), reflections that flicker frame to
+   frame, or the plate stuttering on the Mac when Foam Optics is up (it adds two jump floods
+   and a small multigrid each frame).
+3. Still missing, named: the films' moving colour bands (47b-13), the layer below seen
+   bent through the cells (47b-14), and the satellite specks drawn on the foam's surface (47b-15).
+
+## 162. Where Light rests (PLAN 52-2, 52-2a)
 
 Light (Settings → Look → Film Stock and Lens, above Lens) at 0 is today's picture. Turned up,
 light brighter than the lamp (Glitter, the side lamp on a wall of dye, the thin film's sheen)

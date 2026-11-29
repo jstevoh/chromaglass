@@ -916,6 +916,12 @@ async function start() {
        account (the security review of 2026-11-13). The checks run it from the
        repo, never packed. */
     delete process.env.FIREBASE_AUTH_EMULATOR;
+    /* Nor whose signature on a sign-in token that check believes, which is the
+       same door by another road (found reviewing the native app's copy of this
+       rule, mac/…/LicenceDoor.swift, 2026-11-28): the checks that set these
+       sign tokens of their own, and none of them runs a packed app. */
+    delete process.env.GOOGLE_JWKS;
+    delete process.env.FIREBASE_PROJECT_ID;
     delete process.env.LICENSE_PUBLIC_KEY;
     delete process.env.LICENSE_BUILD_CHECK_KEY;
     const checkKey = packedFlags().checkKey;

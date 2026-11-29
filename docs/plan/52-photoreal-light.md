@@ -59,11 +59,15 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   white is shown from 254 down to 224 of 255. `src/gpu/wgsl/physicalLight.ts`,
   `src/lib/lightModel.ts`, `npm run hdr`; `npm run lightlooks` draws every look along the
   dial. **Shipped** (this PR).
-- **52-2a. Where Light rests.** The default is still 0. The owner judges films of the same
-  looks at 0, 0.25, 0.5 and 1 and says where it should rest (`docs/judging.md` 161); then
-  `DEFAULT_SETTINGS.lightModel` moves, with `npm run samelook`'s report of what each look
-  did. Asked with it: Light is a look's setting today (a Go to a saved look sets it back to
-  that look's own); if it should be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
+- **52-2a. Where Light rests.** Decided (the owner left it to the project, 2026-11-28, after
+  the films of six looks at 0, 0.5 and 1, `docs/judging.md` 162): the default stays 0, so
+  Classic is untouched, and a look whose highlights clip in the app rests at 1, beginning with
+  Milk Marble and Cyberpunk (34.8% and 4.05% of the app's pixels clipped at 0, none at 1; 0.2%
+  and 0.15% at 0.5). Open, its own PR: those two looks' `lightModel`, with before and after
+  pictures (above 0 a look also takes 52-4's surface once that is on main), and any further
+  look only after its clipping is measured in the app (52-2d). Asked with it: Light is a
+  look's setting today (a Go to a saved look sets it back to that look's own); if it should
+  be the room's, it joins `RIG_KEYS` (lib/lookFade.ts).
 - **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
   camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
   and a bright one are both exposed for.
@@ -76,7 +80,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
   film's sheen, a caustic's focus), which 52-4, 52-5 and 52-8 bring to the rest. The whole
-  survey (`npm run lightlooks` on the Mac) is to be written in here with its numbers.
+  survey (`npm run lightlooks` on the Mac, 47 looks at 0.25, 0.5 and 1, 2026-11-28): 28 looks
+  have more than 0.5% of the plate past the lamp at Light 1 (most: Home Movie, Chemical Clock,
+  Mushy Mushy, Cyberpunk, Poster 1969, Soapy Mess, Acid Trip, Velvet Underground, Comet,
+  Stardust Collapse), 7 are mostly bare lamp (Home Movie 85.5%, Roy 68.5, Classic 58.4, Milk
+  Marble 50.4, Saffron Lace 42.4, Clock Glass 36.4, Crowd Plate 34.9), the mean falls 0.5, 2.0
+  and 6.1 levels along the dial and the body of every look is 99.98% the same or more. Open:
+  the lab's order did not carry to the app, where of six looks filmed only Milk Marble and
+  Cyberpunk clipped; why, and the same measure taken in the app for every look.
 - **52-2e. The dither's hash in integers.** Found by 52-2's check on the Mac: one picture
   finished by two shader programs (the lens pass's and the post chain's) was dithered
   differently at 24% of its channels, two of 76,800 by two levels, because the float hash
