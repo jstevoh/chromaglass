@@ -33,7 +33,7 @@ film give a median illustrated index of 0.26 (0 photographic, 1 drawn), the foam
 with 64 speculars a frame; our Foam Light read 0.45, 0.36 with the back foam
 (`photoreal-2026-11-28/refs-structure-reads.md`). What the read could not measure (dynamic
 range, container facts, noise against grain, bokeh, refraction, specular consistency,
-thin-film order) went to reelreader's own plan as R-46 to R-57.
+thin-film order) went to reelreader's own plan as R-50 to R-61 (jstevoh/reelreader#26).
 
 **The architecture.** One light-and-lens layer every look draws through: the solver's
 fields → one surface per layer → lights as objects → the wall view (lamp, plate, objective
