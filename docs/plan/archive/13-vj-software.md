@@ -41,6 +41,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   with `--latest=false`, or every installed app looks for `latest-mac.yml` in it
   and reports an error.
 - ~~**13-version**~~ **Shipped** (2026-10-31): the site inside a release is built with the release's version. Story in `docs/plan-shipped.md` §13-version.
+- ~~**13.7a**~~ **Shipped** (2026-11-28, #694; story in `docs/plan-shipped.md` §13.7a):
+  `server/dawBridge.js` beside `abletonLink.js`, on a Home or Pro licence (23.21);
+  `src/lib/dawBridge.ts` with sample-rate resampling and ring-overflow handling;
+  slots in MIDI learn's map (kind `'slot'`, clamped to setting range, bank-exclusive,
+  no action fire on reconnect, > 0.05 move to learn); `'daw'` tempo source ranked
+  under Link; the ear's source `"DAW"`; and the switch and slot bindings in Settings
+  → Sound, the MIDI panel and the phone's More sheet (`app` removed from `--owed` in
+  `scripts/checks.json`).
 - **13-native-1** (**shipped**): the show opens in a native app. The show server as a
   helper process that is brought back when it dies and goes when the app goes, the kept
   key in the Electron app's own `show.json`, the bridge (`window.__CHROMAGLASS_NATIVE__`)

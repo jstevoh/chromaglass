@@ -173,14 +173,6 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    Ableton and written up with step 4 (34a-7e). Off hold 2026-11-01 (the owner),
    cut into four PRs, the wire between
    the halves written first so the two builders work apart:
-   - **13.7a** (the app's half, Antigravity's lane): `server/dawBridge.js` beside
-     `abletonLink.js`, on a Home or Pro licence (the owner, 2026-11-15, 23.21: the DAW
-     bridge is Home's, for the producers a $29 Home is priced for; #694 gates it on
-     `proLinks()` and takes a Home gate before it merges); `src/lib/dawBridge.ts`; slots in MIDI learn's map
-     (kind `'slot'`), the DAW as a tempo source ranked under Link, and the ear's source
-     "DAW". Done when it takes `app` out of `--owed` in `scripts/checks.json` and the
-     check is green in `browser2`. The phone rule: the bridge's state and its slot
-     bindings in the More sheet.
    - **13.7b-hostfirst** (found filming 13.7b-film, in 13.7a's server on #694): the show
      server follows the first bridge instance that says hello and ignores every other
      until that one says bye or goes quiet. A playing Live never goes quiet (hello once a

@@ -3142,11 +3142,11 @@
     {
       "name": "The DAW bridge",
       "shard": "browser2",
-      "run": "npm run dawbridge -- --owed=app",
+      "run": "npm run dawbridge",
       "why": [
         "The DAW bridge plugin's contract (PLAN 13.7, docs/dawbridge.md), written ahead",
         "of both halves: a node stand-in for the plugin against the real show server",
-        "with a Pro key (hello, slots within a frame at full float, transport, CGPC audio",
+        "with a Pro or Home key (hello, slots within a frame at full float, transport, CGPC audio",
         "bit for bit within 5 ms, names back, one plugin at a time, bye and quiet, phones",
         "kept out, localhost only, locked on Free), the page's libs (the frame decoded, a",
         "slot through MIDI learn's map, transport as a tempo source under Link), then the",
