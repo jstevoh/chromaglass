@@ -59,6 +59,23 @@ import { ENCODE_OWED } from './encode-owed.mjs';
 const MAIN_DISPATCHES = 270;
 const MAIN_THIN_ZEROS = 14; // mgZero dispatches in a thin-gap step on main
 /*
+  And since H2c-1 (2026-11-29): the levels of 48² or less run in one
+  dispatch a V-cycle (wgsl/thinCoarse.ts), whose first phase zeroes the
+  top tail level's pressure (32² at 512²), so only the zeroings of 256²,
+  128² and 64² are left, three a cycle, six a step.
+  That is what main makes once H2c-1 is in, the state H2c-3's line is owed
+  in; its bar is no mgZero at all and a step that many lighter than H2c-1's.
+*/
+const TAIL_THIN_ZEROS = 6;
+/*
+  And its total then: 197 direct and indirect a thin step at 512² (133 and
+  64). H2c-3's dispatch clause is measured from it, so a zeroing renamed or
+  folded into another dispatch, which takes no dispatch off, is not a pass
+  (the check-skeptic, 2026-11-29): against main's 334 the clause held at 197
+  with nothing built.
+*/
+const TAIL_TOTAL = 197;
+/*
   And the indirect dispatches (the carries' substeps), 64 a thin step on main:
   each owed line counts both, so work moved from one kind to the other is not
   a saving, and its bar is the plan's removal from the direct count (35% of
@@ -208,8 +225,8 @@ export async function solveLines(page, run, check) {
   const cut = Math.ceil(0.35 * MAIN_DISPATCHES);
   line('h2c1', 'H2c-1: a thin-gap step at least 35% fewer dispatches than main', thinTotal <= MAIN_TOTAL - cut, `${thinTotal.toFixed(0)} direct and indirect against at most ${MAIN_TOTAL - cut}`,
     thinTotal >= MAIN_TOTAL - 2);
-  line('h2c3', 'H2c-3: no mgZero dispatch (the first sweep reads zero), and a thin step that many dispatches lighter', mgZero === 0 && thinTotal <= MAIN_TOTAL - MAIN_THIN_ZEROS,
-    `${mgZero.toFixed(0)} mgZero a step on the two plates, ${thinTotal.toFixed(0)} dispatches a thin step against at most ${MAIN_TOTAL - MAIN_THIN_ZEROS}`, zeroThin === MAIN_THIN_ZEROS);
+  line('h2c3', 'H2c-3: no mgZero dispatch (the first sweep reads zero), and a thin step that many dispatches lighter', mgZero === 0 && thinTotal <= TAIL_TOTAL - TAIL_THIN_ZEROS,
+    `${mgZero.toFixed(0)} mgZero a step on the two plates, ${thinTotal.toFixed(0)} dispatches a thin step against at most ${TAIL_TOTAL - TAIL_THIN_ZEROS}`, zeroThin === TAIL_THIN_ZEROS);
   line('h2c2', 'H2c-2: one V-cycle a projection, and a step at least 150 fewer dispatches than main', cyclesThin === 1 && cyclesOpen === 1 && thinTotal <= MAIN_TOTAL - 150,
     `${cyclesThin} and ${cyclesOpen} cycles, ${thinTotal.toFixed(0)} dispatches against at most ${MAIN_TOTAL - 150}`, cyclesThin === 2 && cyclesOpen === 2);
   return { owed, line, rt };

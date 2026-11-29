@@ -3341,7 +3341,21 @@ bloom round them wider than round bare lamp, the dyes the same colours as at 0. 
 is mostly bare lamp gone grey, dyes washed out or shifted in hue, a seam or a band where the
 curve starts, a film stock's whites dull.
 
-## 163. HDR and P3 on the M5 Max (PLAN 52-3)
+## 163. Thin lines, not tubes: one macro lens for both layers (PLAN 47b-16)
+
+After Foam Optics (161), judged "more better": better, and the walls still magenta tubes
+where the owner's film has thin azure lines. The striped rose tubes were the foam a layer down
+lit for the projector's wide lens; it is now seen by the macro lens, and that lens's cone is
+the one it has at 1:1 (half what 47b-12 took). Foam Light's borders are at 0.6. On the Mac
+with a band, Foam Light against the take from 161.
+
+1. Good: the front's borders thin pale lines with rose where they meet; the layer below soft
+   thin lines through the clear domes, not broad striped bands; nothing flickers frame to frame.
+2. Bad: borders gone dark or broken, the layer below vanished, or the domes darker.
+3. Still missing, named: the layer below as azure hairlines (47b-17), the films' colour bands
+   (47b-13), the layer below bent through the cells (47b-14), satellites as caps (47b-15).
+
+## 164. HDR and P3 on the M5 Max (PLAN 52-3)
 
 Only a screen with headroom can show this; the Air's panel cannot. On the M5 Max, with Light at 1
 on a look with highlights (Glitter, Milk Marble, Cyberpunk), `chromaglassDebug().webgpu.screen`

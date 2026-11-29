@@ -16,7 +16,7 @@ drawing the plate on a Metal surface the app owns, is what gives one GPU device 
 every window, frames shared with projectors, Syphon and NDI without copies, pacing from
 the display's own clock at 120 Hz, and HDR out.
 
-## What is here (13-native-1, 13-native-2a, 13-native-2b, 13-native-3)
+## What is here (13-native-1, 13-native-1b, 13-native-2a, 13-native-2b, 13-native-3)
 
 | Part | File | What it does |
 |---|---|---|
@@ -31,7 +31,38 @@ the display's own clock at 120 Hz, and HDR out.
 | The screens | `Screens.swift`, `Resources/screens.js` | The Mac's displays in the Window Management API's shape and coordinates, and `window.getScreenDetails` for a web engine that has none; where a window the page opens lands, and where a projector goes when the screens change |
 | Saved files | `SavedFiles.swift` | The name and folder a file the page hands over is saved under |
 | The probe | `Sources/cgshell-probe/` | The core driven from a terminal, for the check |
+| The Metal wall | `Sources/CGMetalWall/` | Symbolic links to `native/metal`'s `CGMetalWall.mm` and `.h`, the one library the Electron app's binding wraps too (SwiftPM takes no source from outside the package). The app's alone, a Mac's alone; `npm run macshell -- --core` fails if either stops being a link |
+| The projector drawn by Metal | `MetalProjector.swift`, `FrameDoor.swift` | View → Projector Drawn by Metal (off by default). The page's frames arrive as bytes POSTed to `cgframe://frame/projector`, the app's own URL scheme, routed by path for whatever else leaves the page this way; the wall presents them through MetalFX on the projector screen's display link. Its window is `Projectors`' (`makeOnWall`), placed and parked as the web-view projector's. The page's side is `src/lib/metalProjector.ts` |
 | The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing |
+
+## The plate drawn by rays (52-13c)
+
+`Sources/ChromaGlassRay/` is a library with no window in it: bubbles, drops and the
+liquid's surfaces as real shapes in Metal's hardware ray tracing (Apple silicon from the
+M3), finished by the MetalFX denoiser. `RayRenderer.swift` opens with what a frame is and
+why. The app does not link it yet: the live step (52-13d) hands it the page's fields each
+frame and shows its picture through the Metal projector (13-native-1b). Today
+`cgray-probe` drives it from a terminal, and `npm run raytrace` holds its pictures to the
+physics.
+
+| Export | What it is |
+|---|---|
+| `RayScene` | A frame's scene, in metres: up to two liquid surfaces as grids of heights (the solver's SurfaceHeight), the dye as absorbance a metre, spheres, lights, a camera with a real pupil |
+| `RaySphere` | A bubble (soap film above the waterline, liquid against air below it) or a drop of another liquid, exact |
+| `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
+| `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
+| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part |
+
+Its laws of light are not written here. `Resources/optics.msl` is
+`src/gpu/wgsl/optics.ts` rewritten for Metal by `node scripts/opticsmsl.mjs`, never
+edited by hand; change a law in `src/lib/optics.ts` and its WGSL twin, run the script,
+and `npm run raytrace` is red until you do. `Resources/trace.msl` is the frame's work.
+`node scripts/rayscene.mjs <folder>` writes a solver's plate out of the lab as scene
+files (bright field, dark field, dark field under gels: only the lamps differ), with
+the plate shader's own pictures of the same square, for judging one against the other.
+On a Mac, `npm run raytrace` (under the Mac lock on the owner's) builds `cgray-probe`
+and holds the finished pictures to the CPU's answers; anywhere else it fails and says
+so, and `npm run raytrace -- --core` is the part that needs no Metal.
 
 ## The bridge is one contract with two hosts
 
@@ -43,6 +74,9 @@ other, or lists it in the check's `OWED` with the step that brings it. Owed toda
 
 - `live` (the stream): 13-native-5
 - `updates`: 13-native-4
+
+And the other way: `metalProjector` is this app's alone (13-native-1b), so Electron's
+preload has it too, answering what is true there, that there is none.
 
 `onSystemAudioPcm` differs in one way the page cannot see: in this app, listening is
 the ask. The CoreAudio tap starts with the first listener and stops with the last, so
@@ -108,6 +142,7 @@ Electron app's and tries it with a Pro key it signs itself.
 npm run build                      # the site the app opens
 cd mac && swift run ChromaGlassNative
 npm run macshell                   # the check; -- --core leaves the app out
+npm run raytrace                   # the ray tracer's check (Metal ray tracing; -- --bench prints each tier's cost)
 ```
 
 Environment, named as the Electron app names them: `CHROMAGLASS_USER_DATA` (the app's
@@ -142,12 +177,20 @@ MIDI and the screens the app now provides.
   also runs, kept equal by hand for ever.
 - **Two Mac apps until the hand-over.** A desktop-only feature lands in both, held by
   the bridge check above.
-- **No frame leaves a web view without a copy.** The Metal projector, Syphon and NDI
-  need the plate drawn outside the page (13-native-6), which waits on the engine
-  leaving the page (§50c, §50d, 52-12). Until then those stay the Electron app's.
+- **No frame leaves a web view without a copy.** The projector drawn by Metal pays it
+  today (13-native-1b): each frame is copied off the GPU in the page, through memory to
+  the app and into a surface, 3.7 MB at 1280 x 720. Measured on the Air with the show at
+  60: the web engine's process at 36 to 46% of a core against 22% for the web-view
+  projector, and 73 to 87 ms from draw to glass against an estimated 30 to 50. With the
+  show GPU-bound the copy waits behind the show's own queue (~205 ms) and the wall falls
+  to 11 to 14 frames a second, so it is a choice, not the default. Syphon and NDI from
+  this app pay the same until the plate is drawn outside the page (13-native-6), which
+  waits on the engine leaving the page (§50c, §50d, 52-12).
 
 ## The order
 
 PLAN.md §13 "The native Mac app" holds the steps, 13-native-1 to 13-native-8, and the
-two gates. The Metal passes themselves are another thread's (`native/metal/`): this app
-will link that library and publish its surface.
+two gates: 13-native-1, 13-native-1b (the projector drawn by Metal), 13-native-2a,
+13-native-2b, 13-native-2e and 13-native-3 shipped. The Metal passes themselves are
+`native/metal/`'s: this app links that library (`Sources/CGMetalWall/`) and gives it a
+layer of its own.

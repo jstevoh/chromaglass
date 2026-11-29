@@ -22,8 +22,11 @@
  *   B. The ring light's reflection on that bubble sits where the law puts it
  *      (ringAt(), the CPU twin: tan(RING_POLAR / 2) / (2 CAP_RISE) of the
  *      radius), within 15%, read off the picture: the brightest radius
- *      inside the cap over the radius of the dark ring at the outline (the
- *      wall past the critical angle, which sends no light up).
+ *      inside the cap over the outline, where the cap's light falls into the
+ *      dark wall (past the critical angle, which sends no light up); the
+ *      outline within 8% of the middle of the wall the plate itself draws
+ *      there, the cap's ground the flat liquid's within a quarter, and the
+ *      wall under 0.3 of that ground.
  *   C. Foam Optics 0 is the plate to the byte against a control with the
  *      optics cut out of the build (the call in coversOver and the surface's
  *      build, both removed), on Foam Light's laid foam; and the control is
@@ -148,8 +151,16 @@ const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
     const i = 4 * (y * SIZE + x);
     prof[d] += 0.299 * disc[i] + 0.587 * disc[i + 1] + 0.114 * disc[i + 2]; cnt[d]++;
   }
+  // The plate's own picture of the bubble round its own centre: where its lit wall begins, the outline the optics' dark wall must match.
+  const pprof = new Float64Array(SIZE / 2), pcnt = new Float64Array(SIZE / 2);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const d = Math.round(Math.hypot(x + 0.5 - px0, y + 0.5 - py0));
+    if (d >= SIZE / 2) continue;
+    const i = 4 * (y * SIZE + x);
+    pprof[d] += 0.299 * plateOnly[i] + 0.587 * plateOnly[i + 1] + 0.114 * plateOnly[i + 2]; pcnt[d]++;
+  }
   const dark = m;
-  return { ...base, on: shares(on), off: shares(off), foam: lab.foam(), centre: [mx, my], dark, plateCentre: [px0, py0], plateLit: m0, prof: Array.from(prof, (v, i) => (cnt[i] >= 5.5 * Math.max(i, 1) ? v / cnt[i] : null)) };
+  return { ...base, on: shares(on), off: shares(off), foam: lab.foam(), centre: [mx, my], dark, plateCentre: [px0, py0], plateLit: m0, plateProf: Array.from(pprof, (v, i) => (pcnt[i] >= 5.5 * Math.max(i, 1) ? v / pcnt[i] : null)), prof: Array.from(prof, (v, i) => (cnt[i] >= 5.5 * Math.max(i, 1) ? v / cnt[i] : null)) };
 };
 
 const { page, close } = await openLab();
@@ -195,10 +206,24 @@ try { before = await ctl.page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, ful
 // ── B. The ring's reflection ───────────────────────────────────────
 {
   const p = out.prof, half = p.length;
-  // The outline: the darkest radius past half the frame's middle, where the wall turns the light back.
+  /*
+    The outline: where the wall turns the light back, the first radius out
+    from the middle where the cap's light falls under half its ground (the
+    profile's median: the cap and the flat liquid round it are most of it).
+    It was the darkest radius, which sat at the outline while the wall's dark
+    band was a few pixels wide. The macro lens's cone at 1:1 (PLAN 47b-16)
+    widens that band outward, past the wall's foot into the meniscus bent
+    beyond the ring, and its darkest pixel slid to the band's far side, 16 px
+    past where the cap ends (luma 85 to 46 between 123 and 126 px, the
+    minimum at 141): the ring's place was read against a radius the bubble
+    does not have. Only radii whose whole circle is in the frame count (the
+    others come back null).
+  */
+  let last = 8;
+  while (last < half - 4 && p[last] !== null) last++;
+  const lit = p.slice(8, last).sort((a, b) => a - b), median = lit.length ? lit[lit.length >> 1] : 0;
   let edge = 1;
-  // Only radii whose whole circle is in the frame (the others come back null).
-  for (let d = 8; d < half - 4 && p[d] !== null; d++) if (p[d] < p[edge] || edge < 8) edge = d;
+  for (let d = 8; d < last; d++) if (p[d] < 0.5 * median) { edge = d; break; }
   let ring = 2;
   for (let d = 2; d < 0.6 * edge; d++) if (p[d] > p[ring]) ring = d;
   const want = L.ringAt(), got = ring / edge, ground = p[Math.round(0.4 * edge)];
@@ -207,6 +232,26 @@ try { before = await ctl.page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, ful
   const mirror = Math.min(Math.hypot(mx - qx, my - (SIZE - qy)), Math.hypot(mx - (SIZE - qx), my - qy), Math.hypot(mx - qy, my - qx));
   check('the optics draw the bubble where the plate does, within 3 px, and off the frame\'s middle (not on a mirror)', out.dark > 200 && out.plateLit > 200 && edge > 40 && off <= 3 && mirror > 30,
     `centre (${mx.toFixed(1)}, ${my.toFixed(1)}) against the plate's (${qx.toFixed(1)}, ${qy.toFixed(1)}); the nearest mirror ${mirror.toFixed(0)} px off`);
+  /*
+    And the two things that outline stands on, so a picture that only looks
+    like a bubble to it cannot pass (the check-skeptic's mutations on the new
+    reading: a dimmed cap, a shallow wall). The cap is clear film, so its
+    ground is the flat liquid's beside it, the lamp's azure straight through,
+    within a quarter; and the wall is a wall, the light turned back: under
+    0.3 of that ground within 25 px past the outline.
+  */
+  const flat = p.slice(Math.min(last, edge + 45), last).sort((a, b) => a - b), flatMid = flat.length ? flat[flat.length >> 1] : 0;
+  const wall = Math.min(...p.slice(edge, Math.min(last, edge + 25)));
+  check('the cap is clear: its ground the flat liquid\'s within a quarter, and the wall turns the light back, under 0.3 of it',
+    edge > 40 && flat.length > 10 && Math.abs(ground / flatMid - 1) <= 0.25 && wall < 0.3 * ground,
+    `ground ${ground.toFixed(0)} against the liquid's ${flatMid.toFixed(0)}; the wall's darkest ${wall.toFixed(0)}`);
+  // And the outline is where the plate itself draws the bubble's wall (its lit band under Dark Field, optics off), within 8% of that band's middle: a dark ring anywhere else is not this bubble's wall.
+  const pp = out.plateProf;
+  let pIn = -1, pOut = -1;
+  for (let d = 8; d < pp.length && pp[d] !== null; d++) if (pp[d] > 40) { if (pIn < 0) pIn = d; pOut = d; }
+  const pMid = (pIn + pOut) / 2;
+  check('the outline is the plate\'s own wall, within 8% of its lit band\'s middle', pIn > 0 && Math.abs(edge / pMid - 1) <= 0.08,
+    `outline ${edge} px; the plate's wall lit from ${pIn} to ${pOut} px, its middle ${pMid.toFixed(1)}`);
   check(`the ring light's reflection sits at ${want.toFixed(3)} of the radius (the law), within 15%`, edge > 40 && p[ring] > ground + 20 && Math.abs(got / want - 1) <= 0.15,
     `${ring} px over an outline at ${edge} px: ${got.toFixed(3)}; luma ${p[ring].toFixed(0)} on a ground of ${ground.toFixed(0)}, ${p[edge].toFixed(0)} at the wall`);
 }

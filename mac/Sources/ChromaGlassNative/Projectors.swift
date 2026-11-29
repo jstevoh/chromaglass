@@ -132,6 +132,35 @@ final class Projectors {
         return made
     }
 
+    /// A projector window the app opens by itself, with no page asking for a place: the
+    /// projector drawn by Metal (MetalProjector.swift, PLAN 13-native-2e). It covers the
+    /// wall `Screens.wall` picks, the same one the page's `pickProjector` would have
+    /// sent a window to; with no wall it is a window of `size` points at the bottom right
+    /// of the show's screen, for a rehearsal, where it leaves the desks in view. After
+    /// that it is on the list like any other projector: a pulled cable parks it, a wall
+    /// plugged in takes it back up, and `close` takes it down.
+    func makeOnWall(content: NSView, size: NSSize) -> NSWindow {
+        let displays = Self.displays()
+        let show = showScreen
+        let visible = (displays.first { $0.id == show } ?? displays.first).map { Self.rect($0.visible) } ?? NSRect(x: 0, y: 0, width: 1280, height: 720)
+        let w = min(size.width, visible.width), h = min(size.height, visible.height)
+        let frame = NSRect(x: visible.maxX - w, y: visible.minY, width: w, height: h)
+
+        let made = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        made.title = "ChromaGlass Projector (Metal)"
+        made.backgroundColor = .black
+        made.isReleasedWhenClosed = false
+        made.tabbingMode = .disallowed
+        made.collectionBehavior = [.fullScreenPrimary]
+        made.contentView = content
+        made.setFrame(made.frameRect(forContentRect: frame), display: true)
+        all.append(Projector(window: made, on: nil, system: false))
+        note("made (Metal)", made)
+        if let wall = Screens.wall(displays, show: show) { cover(made, on: wall.id) }
+        made.orderFront(nil)
+        return made
+    }
+
     /// The page closed its projector (or the show is closing). Measured on the owner's
     /// Mac (2026-11-29, `npm run macshell`): a window in macOS's full screen told to
     /// close left full screen and stayed open, a plain window on the laptop's screen with

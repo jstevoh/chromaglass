@@ -59,7 +59,19 @@ const check = (name, ok, detail = '') => {
 };
 
 const N = 192;
-const SECONDS = 6;
+/*
+  Ten seconds, six until PLAN 47z-2d (2026-11-29). With the oil's pull on a
+  semi-implicit step and a wide body's κ read at its edge's middle
+  (wgsl/fluid/capFace.ts), an unheld crowd merges more slowly: 35 → 20 in
+  six seconds where it was 35 → 11, the carry's κ/(1 − κd) (clamped at two)
+  having read a film's concave waist up to twice its middle's, and the
+  wider spread the step's bound asks for at 192² calming it further (18
+  with the old bound). The waist's pull is the blur's, not a real film's
+  (capFace's take-back says so), so the control's merge was partly that.
+  Over ten seconds the control reads 35 → 16, under its half, and the held
+  crowd 35 → 33: the same bars, the hold held four seconds longer.
+*/
+const SECONDS = 10;
 const LAID = 30;
 const KEPT = 0.8;
 const SPECK = 6;

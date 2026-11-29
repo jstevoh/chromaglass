@@ -48,6 +48,7 @@
  * is the caustic map's, wallLight0, as for bright field.
  */
 import { BULB_FILL } from './lampField';
+import { FOAM_NA } from './plateFoam';
 
 /** The dark-field ring's inner and outer radius, and where its two Rheinberg zones meet, in aperture radii. */
 export const RING_IN = 1.1;
@@ -134,9 +135,20 @@ fn pupilLight(near: vec4f, normal: vec3f, plateOn: bool, plateAmt: f32, cover: f
   own path, so plate.ts adds it to the front's (wallAdd keeps it as B's
   share) and the focus pass blurs it by the layer's depth. Its bright-field
   half is the filter the caller already multiplies the front's light by.
+
+  Which lens judges the bend. On the projector, the head lens's DROP_NA. When
+  Foam Optics draws the front (plateFoam.ts, PLAN 47b-12), the picture is a
+  macro lens's, and the layer below is seen by that same lens through the
+  front's clear caps, so its bend is judged by the macro lens's cone,
+  FOAM_NA, a quarter of DROP_NA. Judged by DROP_NA it kept the projector's
+  broad lit band each side of every back border, the striped rose tubes the
+  owner's Mac film showed across the clear cells (PLAN 47b-16), where the
+  film has thin pale lines: the deeper bubbles' walls seen through the caps.
+  Mixed by Foam Optics, so 0 is the projector's plate exactly.
 */
 fn backRingLight(near1: vec4f, normal1: vec3f) -> vec3f {
-  return lampBg * darkLight(oplTheta(near1.z, near1.xy, normal1) / DROP_NA) * U.darkField;
+  let na = mix(DROP_NA, ${f(FOAM_NA)}, clamp(U.foamOptics, 0.0, 1.0));
+  return lampBg * darkLight(oplTheta(near1.z, near1.xy, normal1) / na) * U.darkField;
 }
 /*
   A bubble's wall on the projector under Dark Field: the band lit where its
