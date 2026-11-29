@@ -515,6 +515,7 @@ export class FluidFields extends FluidCore {
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * CARRY_PAIRS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
       this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * CARRY_SUBSTEPS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }

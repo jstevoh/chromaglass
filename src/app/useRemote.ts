@@ -1,4 +1,4 @@
-import { useMemo, useRef, useEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useMemo, useRef, useEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { type RemoteState, parseRemoteGesture, type RemoteMessage } from '../lib/remoteProtocol';
 import { isUserPresetId } from '../lib/userPresets';
 import type { VisualizerSettings, LiquidType } from '../types';
@@ -37,6 +37,7 @@ import { songLabel } from '../lib/songRef';
 import { useSongsNow, askSongs } from './songShowNow';
 import { livePresetId } from '../presets';
 import { assistantLook } from '../lib/assistantLook';
+import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
 import { parseSongAction } from '../lib/songShows';
 import { addSongCue } from './songCue';
 import { rowsCaption, takePourText } from '../lib/pourText';
@@ -56,6 +57,8 @@ import { setNdiOut } from '../lib/ndiOut';
  */
 interface RemoteDeps {
   settings: VisualizerSettings;
+  /** The DAW bridge's audio tap, owned by useSoundSource; null unless Source is DAW (PLAN 13.7a). */
+  dawTapRef: RefObject<DawAudioTap | null>;
   activePresetId: string | null;
   isActive: boolean;
   isAutomated: boolean;
@@ -112,6 +115,7 @@ interface RemoteDeps {
   tempoRef: RefObject<TempoSource | null>;
   /** Where the server's OSC out state goes (PLAN.md 13.5-osc): `useShowFeed` holds the switch. */
   oscOutHearRef: RefObject<OscOutHear | null>;
+  midiRef?: RefObject<{ dawNames: string[]; onDawSlot: (slot: number, value: number) => void } | null>;
 }
 
 /** The server's word on OSC out, to whoever holds its switch. */
@@ -121,11 +125,11 @@ export function useRemote({
   settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
   allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
   updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
-  cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId,
+  cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
   setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
   hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording, togglePerformance,
   goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName, runActionRef, runAction,
-  tempoRef, oscOutHearRef,
+  tempoRef, oscOutHearRef, midiRef,
 }: RemoteDeps) {
   // ── Phone remote ────────────────────────────────────────────────
   // The laptop is authoritative: it publishes a snapshot of the show whenever
@@ -332,6 +336,7 @@ export function useRemote({
   const linkPausedRef = useRef(false);
   const linkPausedIdRef = useRef<string | null>(null);
   const remoteLinkRef = useRef<((m: RemoteMessage) => void) | null>(null);
+  const [dawStatus, setDawStatus] = useState<DawBridgeStatus>({ on: false });
   const lastPourTextRef = useRef(-Infinity);
   /** The display's word on an assistant's call that carries an `answer` number (PLAN 44f-4, 44k-3, 44k-5). */
   const answer = (n: unknown, r: { ok: boolean; reason?: string; data?: unknown }) => {
@@ -341,6 +346,9 @@ export function useRemote({
   const remoteLink = useRemoteLink({
     role: 'display',
     state: remoteState,
+    onBinary: (data) => {
+      if (canUseHomeFeature()) dawTapRef.current?.feed(data);
+    },
     onMessage: (message) => {
       switch (message.type) {
         case 'mirrors':
@@ -665,6 +673,30 @@ export function useRemote({
         case 'osc-out':
           oscOutHearRef.current?.(message);
           break;
+        case 'daw':
+          if (!canUseHomeFeature()) {
+            setDawStatus({ on: false, locked: true });
+            break;
+          }
+          setDawStatus({
+            on: message.on,
+            locked: message.locked,
+            instance: message.instance,
+            host: message.host,
+            sampleRate: message.sampleRate,
+            latency: message.latency,
+            error: message.error,
+          });
+          if (message.on) {
+            remoteLinkRef.current?.({ type: 'daw-names', names: midiRef?.current?.dawNames ?? Array(32).fill('') });
+          }
+          break;
+        case 'daw-slot':
+          if (canUseHomeFeature()) midiRef?.current?.onDawSlot(message.slot, message.value);
+          break;
+        case 'daw-transport':
+          if (canUseHomeFeature()) tempoRef.current?.dawReading(performance.now(), message);
+          break;
         /*
           Not this display's, and each for its own reason. Naming them is the
           point: without these four the switch below cannot ask the compiler
@@ -685,6 +717,7 @@ export function useRemote({
         case 'request-state':
         case 'link-enable':
         case 'osc-out-enable':
+        case 'daw-names':
         case 'beat':
         case 'state':
         case 'lights':
@@ -739,6 +772,20 @@ export function useRemote({
     t.onLinkSwitch = (on) => remoteSend({ type: 'link-enable', on });
     return () => { t.onLinkSwitch = null; };
   }, [tempoRef, remoteSend]);
+  const sendDawNames = useCallback((names: string[]) => {
+    remoteSend({ type: 'daw-names', names });
+  }, [remoteSend]);
+  // The DAW bridge's slot names go back to the show server whenever a connection comes up.
+  useEffect(() => {
+    if (remoteLink.status !== 'connected') {
+      setDawStatus({ on: false });
+      return;
+    }
+    if (midiRef?.current) {
+      remoteSend({ type: 'daw-names', names: midiRef.current.dawNames });
+    }
+    return () => { setDawStatus({ on: false }); };
+  }, [remoteLink.status, remoteSend, midiRef]);
 
   // What the cast menu and the pairing card hold: the TVs watching, asking
   // and paired, and the laptop's three answers to them.
@@ -747,5 +794,7 @@ export function useRemote({
   return {
     remoteLink,
     tv,
+    dawStatus,
+    sendDawNames,
   };
 }

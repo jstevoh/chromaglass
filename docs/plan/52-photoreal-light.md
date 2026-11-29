@@ -115,7 +115,10 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - **Going native buys no speed.** The app already draws through Metal (Electron 44 is
     Chrome 152, whose WebGPU is Dawn on Metal). The same Jacobi chain costs 14.5 µs a
     dependent dispatch at 256² in Chromium, 15.1 in dawn.node, 14.1 to 14.3 with validation
-    and robustness off; at 768² all hosts cost 36 to 44 µs, bandwidth-bound. Only Metal's
+    and robustness off; at 768² all hosts cost 36 to 44 µs, the synthetic chain
+    bandwidth-bound (the solver's own step is not: counted by hand it moves about 7 to 13 KB
+    a cell, 15 to 50% of the Air's bandwidth, so its four heavy carries are bound by their
+    loads, the faces rebuilt in every substep; 52-13a-1). Only Metal's
     concurrent encoder with explicit barriers, which WebGPU cannot ask for, is cheaper:
     4.6 µs, about 3.7 ms off a 370-dispatch step.
   - **Four kernels are the step.** `npm run stages` at 768²: surfaceHeight 49 ms, advect dye
@@ -139,6 +142,45 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
+- **52-13a-1. The carries read each face once a step** (thread "Speed up the solver's
+  substeps"): carryCourant, which already built every cell's east and north face to find the
+  largest, keeps them with the solve's P in `carryFaces`, and every carry in the planned
+  substeps (the dye's shares, the mix, the heat, the liquids, the species, airGive) reads them
+  there (`PREBUILT_FACE`, `prebuiltFaces` in `src/gpu/wgsl/fluid/shared.ts`) instead of
+  rebuilding each from the ride, the solve's faces, the gap and the mobility in every substep:
+  four loads a cell where there were about thirty-six. The same numbers bit for bit (lab,
+  128², 40 steps of Classic pressed and rocked, plain and with a bubble: every field's bytes
+  equal to main's). The surface's height (surfaceHeight.ts), which carries through faces of its
+  own, the same way: its first substep keeps each face's Courant number and the rest read
+  them (`surfaceAdvectOn`), also equal to the bit. No dispatch added. **Shipped** (this PR).
+  `npm run substeps`.
+- **52-13a-2. The surface's height as one float, and its carry through the dye's faces**
+  (found by 52-13a-1): surfaceHeight's state is a vec4f for one scalar h, 64 B a cell a
+  substep where 16 would do, lossless; and its advect rebuilds each face from hsP and the
+  cells (`tfFace` in `src/gpu/wgsl/surfaceHeight.ts`, the recipe from before 18a-8, about 14
+  loads a face), not the conserving faces the dye rides. The first is a pure saving; the
+  second changes the surface's physics (it would ride the faces the liquid does), so it needs
+  its own before and after.
+- **52-13a-3. The split dye joined once** (thread "Speed up the solver's substeps"): the dye's
+  two shares' carry wrote the joined dye in every substep though only the last one's was read;
+  `splitJoin` writes it once after the last. **Shipped** (this PR).
+- **52-13a-4. A check on what a step carries** (thread "Speed up the solver's substeps"):
+  `npm run substeps` fails if a planned carry builds its faces again, or the lab's Classic
+  plate asks more substeps or more carries than today's bars. **Shipped** (this PR). Its bars
+  are today's, not a target: the thread on why the substeps rose lowers them.
+- **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
+  substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
+  whether the carries are bound by loads, bandwidth or latency before any fusion (B in the
+  research note) or half-float work.
+- **52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
+  52-13a-1): phaseAdvect and its planned substeps (phaseAdvectPlan) still build every face
+  in every substep, on their own rest gap (A.a.w), so they cannot read the carries'. A second
+  face buffer written once a step would do for them what 52-13a-1 did for the rest; only
+  looks with the ferrofluid pay it today.
+- **52-13a-7. The oil ride line sits on its bar on main** (found by 52-13a-1): `npm run
+  oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
+  fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
+  why the share fell to the bar.
 - **52-13b. The Metal side-car, decided on the M5 Max** (found by 52-13): rerun `all.sh`
   there first. Only if the numbers earn it: an N-API addon drawing the plate into its own
   CAMetalLayer from the page's fields over an IOSurface, in steps: (a) the addon, the layer
