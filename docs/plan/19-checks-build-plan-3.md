@@ -390,8 +390,10 @@ ran. How it works and how to pause it: `docs/mac-runner.md`.
   `moving`, `render-app`), and `macports.sh` made a second shard wait. Closed unmerged as
   #570 and rebuilt on main 2026-11-07, with the nine harnesses written since converted too
   (`assistant`, `dawbridge`, `feedbackpane`, `liveshow`, `loopseam`, `openingtime`, `oscout`,
-  `rig`, `tippad`): 86 scripts on 60 ports. The open #595 (our own pull requests' Mac
-  shards on the Mac) wrote the same id; it takes 19ah-8 when it is carried onto main. Now every harness
+  `rig`, `tippad`): 86 scripts on 60 ports. ~~The open #595 (our own pull requests' Mac
+  shards on the Mac) wrote the same id; it takes 19ah-8 when it is carried onto main.~~
+  (#595 was closed 2026-11-29 as superseded by 19ak-20, #916: pull requests run no Mac
+  checks, so it will not be carried.) Now every harness
   asks `scripts/ports.mjs` for its port, which adds `HARNESS_PORT_SHIFT` (a block of
   10000; unset everywhere but a runner's `.env`, so GitHub's machines and sessions keep
   their ports); `macrunner-setup.sh --runners 2` adds `owner-mac-2` in
@@ -532,8 +534,17 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   one bundle imports (`scripts/lab-entry.ts` imports most of `src/gpu` and `src/lib`),
   the workflows, and scripts no check traces. (a) **Shipped:** a whole run re-run skips
   the shards an earlier attempt passed, and the steward skill re-runs failed jobs only
-  (docs/plan-shipped.md, 19ak). (b) **Open:** the lab bundles per check, so a change to
-  the magnet's library runs the magnet's lab checks and not the soap film's. (c)
+  (docs/plan-shipped.md, 19ak). (b) **Open, re-aimed 2026-11-29** (from PR #672, closed in
+  the sweep of unmerged PRs; start from branch `claude/project-thread-1hcyob`): first
+  written as the lab bundled per check, so a change to the magnet's library runs the
+  magnet's lab checks and not the soap film's, to save Mac time on pull requests. Since
+  19ak-20 a pull request runs no lab checks, so that saving is gone; the use that remains
+  is `npm run quick`. #672 makes each lab check read only the parts of the lab page it
+  calls (`scripts/labparts.mjs`'s `codeOf`, and `viewOf` in `checks.mjs`), so a change to
+  the plate's shader or to one hand's library runs only the lab checks that use it, not
+  all 68 on SwiftShader. Its trace also found what it called 19ak-5, an id main already
+  gives the shipped re-run fix: paths named in comments make every check reach
+  `chromium.mjs`'s neighbours. That is 19ak-4's over-read, and is written there. (c)
   **Shipped:** the Mac shards wait for `tsc --noEmit`. (d) **Measured and left:**
   building the app once on ubuntu for all five shards. `dist/` is 116 MB (the films in
   public/) against a 15 s build, so the upload and five downloads would cost more than
@@ -543,7 +554,10 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   scripts name `scripts/startup.mjs` in a comment), so all 96 read as serving the app and
   none of the 68 lab checks runs under `PW_WEBGPU=1` as its header says it should.
   `checkReads` now gives `site` from esbuild's import graph; quick should use it for
-  `here`, once a session has timed the lab checks on software WebGPU.
+  `here`, once a session has timed the lab checks on software WebGPU. #672's trace (19ak-3
+  (b)) found the same over-read from the other side: paths named in comments make every
+  check reach `chromium.mjs`'s neighbours, so one fix to how the trace reads comments
+  serves both.
 - **19ak-8. Open: the three quarantines renewed 2026-11-15, to 2026-12-06.** The first
   three quarantines (19aa-7, 19aj-1, 19aj-2) ended on 2026-11-15 with none of the three
   fixes shipped. That morning about half the open PRs (a count of PRs, not of runs) went
@@ -645,7 +659,17 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-24a (partial — `startup` 0 built on a frame across 33 looks, `framereads` 18/18 with H2c-9 shipped and `h2c9` out of `--owed`, `encode` grain carry restored to 19/19; `openingtime --bar` still 74 asked / ledger 72 against `OPENING_MOST = 52`, left for the owner because Classic became Lava Pop under 38w-1 / 27f-9m and executes all 72 in its opening steps): the opening and the step's counts after 46a (#862, be69025).
   - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913).
   - 19ak-24c, `tools` (Press on the old plate "and keeps it", 225 → 173), `drawwall --app`,
-    `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955).
+    `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955). **Open, with a fix in
+    flight:** PR #1027 (closed 2026-11-29 in the sweep of unmerged PRs, work in progress;
+    start from branch `antigravity/19ak-24c-hands`) found two causes. MacCormack's
+    conserving clamp loses 30% of the dye on a squeeze-film release on the old plate; and
+    `div(velForced)` reads forcesB's `depthDrag` as compressibility, a 2.7x blowup. Its fix
+    passes `depthDrag` in `A.a.z` and the squeeze texture to `macCormack` (`carry.ts`).
+    Before carrying it, re-measure `tools`, `drawwall --app`, `wall` and `oillift` on
+    main, since #1097 and #1063 changed the tools and the Press after #1027 branched. Its
+    control change (`wall.mjs`'s comet control made a bass-drop, `drawwall`'s
+    `oilTension: 0`) goes to the check-skeptic review before it lands, since a changed
+    control may be a loosened check.
   - 19ak-24d, `rimhold`, `dropcolour`, `airlens`, `spikes`, `thick`, `airblow` (**part shipped**:
     `thick` `bodyAdvectPairSub` MC limiter matching `#948` `9/9`, and `rimhold` check 7
     unpoured trough capillary leak in `mixForce` past `OPEN_RIM` fixed `0.20 → 0.26`;

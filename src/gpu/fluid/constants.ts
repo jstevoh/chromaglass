@@ -49,6 +49,8 @@ export interface FieldCarry extends SolverCarry {
   readonly speciesPoured: { sigma: number; rho: number } | null;
   /** The ouzo's ethanol and oil (PLAN 48s), which go wherever the species goes: null with no Ouzo on the plate. */
   readonly solvent: GPUTexture | null;
+  /** The chemical garden's metal, silicate and precipitate (PLAN 48t): null with no garden on the plate. */
+  readonly garden: GPUTexture | null;
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;
@@ -104,7 +106,7 @@ export const THIN_GAP_THICKNESS = 0.45;
  */
 export const FERRO_NU = 5e-6;
 /** The thin gap's kernels (wgsl/thinGap.ts): built before the opening's first step, or when first turned on in a show that opened without it. */
-export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarmDot', 'hsWarmFit', 'hsWarmScale', 'hsSmooth0', 'hsRestrict0', 'hsCoarsen', 'hsSmooth', 'hsRestrict', 'hsProlong', 'hsProlong0', 'hsGradient', 'carryCourant', 'carryPlan', 'heatPack', 'heatUnpack'];
+export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarmDot', 'hsWarmFit', 'hsWarmScale', 'hsSmooth0', 'hsRestrict0', 'hsCoarsen', 'hsSmooth', 'hsRestrict', 'hsProlong', 'hsProlong0', 'hsTail', 'hsGradient', 'carryCourant', 'carryPlan', 'heatPack', 'heatUnpack'];
 /** Air-give kernels built behind the show (no opening pours air). */
 export const THIN_GAP_LATER_KERNELS = ['airGiveSub', 'airGiveThin'];
 /** The least step displacement a bubble's air pushes the thin solve's liquid at (fluid.ts, PLAN 15g-8b): Classic's is 0.00065. */

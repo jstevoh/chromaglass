@@ -123,6 +123,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
 const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle']);
 const NOT_THE_LOOK = new Set([
   'markMix', 'markScale', 'markX', 'markY',
+  // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.
+  'lightModel',
   // The projector bank (PLAN 51a): the operator's lamps, shutters and crossfade; a wandered lamp is the wall amber or overdriven.
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   // Where the video sits on the plate (PLAN 14ag): a hand frames it, nothing wanders it.
@@ -256,6 +258,12 @@ const NOT_THE_LOOK = new Set([
     part of the plate out under nobody's hand.
   */
   'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
+  /*
+    Water Glass (PLAN 48t) is what the dish was filled with: it is read when
+    the first salt lands, so a wander would change nothing on the plate it
+    was laid with and fill the next with silicate under nobody's hand.
+  */
+  'waterGlass',
   // The mixer is the operator's desk: a grade that wandered on its own would
   // be a film going grey under nobody's hand.
   ...MIX_KEYS.map(String),

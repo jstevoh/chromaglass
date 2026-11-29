@@ -140,7 +140,7 @@ const check = (name, ok, detail = '') => {
   const unpacked = reads.filter(n => n !== 'resolution' && !postSrc.includes(`this.pack.set('${n}'`));
   const view = postSrc.slice(postSrc.indexOf('export interface FinishView'), postSrc.indexOf('}', postSrc.indexOf('export interface FinishView')));
   const viewKeys = [...view.matchAll(/^\s+(\w+):/gm)].map(m => m[1]);
-  // The frame loop wherever it lives: the draw's `post.finish(` call moved to src/engine/start.ts (50c-6).
+  // The frame loop wherever it lives: the draw's `post.finish(` call moved to src/engine/start.ts (50c-6), then src/engine/frame/draw.ts (50c-7).
   const lv = frameLoopSource();
   const call = lv.slice(lv.indexOf('post.finish('), lv.indexOf('}', lv.indexOf('post.finish(')));
   const unsent = viewKeys.filter(k => !new RegExp(`\\b${k}:`).test(call));

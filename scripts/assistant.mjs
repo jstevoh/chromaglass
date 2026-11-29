@@ -878,8 +878,8 @@ async function scenario(serverDir, port, { full = true } = {}) {
 // ── The mutants: each rule removed from a copy of server/ ──────────────
 
 const MUTANTS = [
-  { rule: 'off', file: 'remote-server.js', find: "role === 'assistant' && assistantMode() === 'off' ? 'off' : null", replace: 'null' },
-  { rule: 'laptop', file: 'remote-server.js', find: "role === 'assistant' && !laptop ? 'not-laptop' :", replace: '' },
+  { rule: 'off', file: 'assistantLicence.js', find: "  if (switchMode === 'off') return ASSISTANT_DENIED.off;\n", replace: '' },
+  { rule: 'laptop', file: 'assistantLicence.js', find: '  if (!laptop) return ASSISTANT_DENIED.notLaptop;\n', replace: '' },
   { rule: 'off-live', file: 'remote-server.js', find: "if (mode === 'off') for (const c of wss.clients) if (roles.get(c) === 'assistant') c.terminate();", replace: '' },
   { rule: 'phone-live', file: 'remote-server.js', find: 'if (ASSISTANT_ONLY.has(message.type)) return;', replace: '' },
   { rule: 'suggest', file: 'assistant.js', find: "needs(mode, 'play')", replace: 'null', all: true },

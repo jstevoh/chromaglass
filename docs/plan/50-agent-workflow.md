@@ -60,8 +60,12 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     state as the effect saw it when it ran; a failure set later does not rerun the effect
     (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
     was; read it from a box when the debug report's answers go by message (50c-2b).
-  - **50c-6c. Found along the way: `start.ts` is 45 KB.** Most of it is the renderer's draw
-    (`gpuRenderer.drawFrame`), which runs every frame; it goes to `frame/` with 50c-7.
+  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
+    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
+    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
+    and their setters go with the stage that counts them.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
@@ -211,3 +215,20 @@ more gates: a check that can no longer fail is worse than none, because it reads
   that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
   printing no names, emails or account figures. Open: **50m-1** weekly run beside the
   mutation report writing `scorecard.md` if still wanted.
+- **50p** *No PR rots* (rule, the foreman and a weekly task, Claude; open). The owner does
+  not want finished work left unused. A sweep of every unmerged PR on 2026-11-29 found 34
+  open, 19 of them worth landing, some three weeks old. Why they stood: the foreman (on the
+  owner's Mac, `~/cg-scratch/foreman`) stopped on a PR idle 3 days, red and opened over 7
+  days ago, failed twice, or blocked by a receipt mismatch (50k), and only listed it;
+  Antigravity's credits ran out on 2026-11-28 with its PRs part-way; Claude threads end at
+  their context budget, or on a bar card, with the PR still a draft; and every merge
+  re-conflicts the others on `PLAN.md`. In place the same day: the foreman labels each such
+  PR, and any other PR idle 5 days, `owed-claude`, and lists it in
+  `~/cg-scratch/foreman/OWED.md`; a weekly salvage task sorts every labelled PR the way
+  `docs/handoff.md` ("When a PR stops moving") says: land it, close it citing what replaced
+  it, or write its plan item naming the branch and then close it. The sweep itself was
+  sorted that way, and the PRs too big to land now became plan items (13.2-1, 19ak-24c,
+  19ak-3 (b), 36a-2, 33i). **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
+  `PLAN.md` make every other open PR conflict there on the next merge; how to take those
+  edits out of the one shared file is not yet chosen, and whatever is chosen is measured
+  as the conflicts one merge leaves on the open PRs, before and after.

@@ -158,6 +158,27 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     description: 'A drop of bromous acid: in a BZ gel it fires the gel where it lands and starts a wave there',
     injectRadius: 3, injectAmount: 0.3, heatAmount: 0.0,
     behaviour: { bz: 1 } },
+  /*
+    The chemical garden's two (PLAN 48t, lib/garden.ts). Water glass is
+    sodium silicate in water, diluted as a garden is grown in (1.25 M,
+    Haudin 2014 used 0.5 to 6.25): clear, about fifteen times water's
+    viscosity, 1.18 g/cm³, n 1.37. A metal salt's solution (0.5 M; cobalt
+    chloride, copper sulphate, iron chloride, nickel sulphate, whichever the
+    dye picked says) is thin and only a little heavier than water. Where
+    the two meet they precipitate at once into a solid wall the flow has to
+    go round, so a salt poured into water glass, or water glass into a
+    salt, grows a garden. The salt's colour is the dye it pours (cobalt
+    silicate's blue until another is picked): its precipitate keeps it where
+    it grew.
+  */
+  { id: 'waterglass', name: 'Water Glass', color: '#ffffff', own: '#ffffff',
+    description: 'Sodium silicate: clear and syrupy, and wherever a metal salt meets it a solid wall grows that the flow must go round',
+    injectRadius: 5, injectAmount: 0.5, heatAmount: 0.0,
+    behaviour: { silicate: 1, weight: 0.18, polarity: 0.6, viscosity: 18, density: 1.18, tension: 70, index: 1.37 } },
+  { id: 'metalsalt', name: 'Metal Salt', color: '#3a5fe0', own: '#3a5fe0',
+    description: 'A metal salt in water: poured into Water Glass it precipitates a chemical garden, walls and tubes in its own colour',
+    injectRadius: 3, injectAmount: 0.6, heatAmount: 0.0,
+    behaviour: { metal: 1, weight: 0.06, polarity: 0.5, viscosity: 1.1, density: 1.06, tension: 72, index: 1.345 } },
   { id: 'glycerine', name: 'Glycerine', color: '#ffffff', own: '#ffffff',
     description: 'Thick and slow: it crawls where it lands while the plate moves past it',
     injectRadius: 2, injectAmount: 1.6,  heatAmount: 0.0,

@@ -337,6 +337,64 @@ fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {
 }
 export const THIN_FACE = thinFaceWith('A.b.w');
 
+/*
+  The same faces, read where carryCourant left them (PLAN 52-13a-1), for the
+  carries that run in the step's planned substeps.
+
+  What was measured: on the Air at 768² the four substepped carries (the
+  dye's two shares, the mix, the heat, and the surface's height) are about
+  four fifths of a Classic step, and their cost follows the face, not the
+  field. The heat carries half the dye's bytes and costs 0.6 of the dye's
+  time; the species carried beside the colour doubled the bytes and added
+  nothing (`npm run thick`, bodyAdvectPairSub above). thinFaceVel reads the
+  ride on both sides, the solve's faces on three, the gap and the mobility
+  on both: about nine loads a face, built twice a face (each of its cells
+  builds its four), in every one of 13 to 33 substeps of every carry. None
+  of what it reads changes between carryCourant and the step's last carry
+  (the ride, hsFlow, the squeeze and the mobility are all final before the
+  advect dye stage, which is why carryCourant can plan the substeps from
+  them at all), so each face is the same number every time it is built.
+
+  So carryCourant, which already works out every cell's east and north face
+  to find the largest, keeps them: a vec4f a cell, its east face's
+  velocity, its north's, and the solve's P (tfP, for the oil's lip in
+  mixAdvect), in the binding the solve's faces had. Every carry in the
+  plan reads its faces from there, four loads a cell where there were
+  about thirty-six. Every face the carries use is built in the east or
+  north direction from its west or south cell, by the same thinFaceVel with
+  the same inputs, so the number is the one each carry built for itself:
+  the carries are the same arithmetic, read from memory instead of done
+  again. The one face read the other way (e negative) is the stored one
+  negated, which is what thinFaceVel gives there too, bar the order a
+  compiler may fuse its multiply and add in.
+
+  Why a vec4f and not the rg32float the research note proposed: the mix's
+  lip reads P beside the faces, and keeping the binding's type means each
+  kernel changes in one place (`prebuiltFaces`), not in its bindings; the
+  fourth float is the cost of that, 4 B a cell a substep. f32, not f16:
+  the face's velocity sets every flux, and the carries conserve to the
+  last bits of f32 (#1022).
+*/
+export const PREBUILT_FACE = /* wgsl */ `
+fn tfIn(q: vec2i, n: i32) -> bool { return q.x >= 0 && q.y >= 0 && q.x < n && q.y < n; }
+fn tfGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.b.w; }
+// The solve's P at a cell (zero past the open rim), which carryCourant kept beside the faces.
+fn tfP(q: vec2i, n: i32) -> f32 { return flow[clamp(q.x, 0, n - 1) + clamp(q.y, 0, n - 1) * n].z; }
+// The velocity through the face a → a + e, both cells inside the grid, as carryCourant built it this step.
+fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {
+  let s = e.x + e.y;
+  let w = select(a, a + e, s < 0);
+  let f = flow[w.x + w.y * n];
+  return f32(s) * select(f.y, f.x, e.x != 0);
+}
+`;
+
+/** A carry's kernel with THIN_FACE's rebuild swapped for the faces carryCourant kept (PREBUILT_FACE). */
+export function prebuiltFaces(src: string, name: string): string {
+  if (src.split(THIN_FACE).length !== 2) throw new Error(`${name} cannot read the step's faces: THIN_FACE is not in it once`);
+  return src.replace(THIN_FACE, PREBUILT_FACE);
+}
+
 /** The same, sampled between cells, matching `bilerpN` exactly. */
 export const PACKED_BILERP = /* wgsl */ `
 fn packedBilerp(uv: vec2f, n: f32) -> f32 {

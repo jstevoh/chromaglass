@@ -175,6 +175,10 @@ export class WebGPUFluid extends FluidCover {
       // The ouzo's phase change and its cloud for the plate (PLAN 48s), behind the show as the species' are.
       ['ouzoCloud', [RGBA32], false],
       ['ouzoView', [RGBA32], false],
+      // The chemical garden's reaction and its view (PLAN 48t), behind the show too.
+      ['gardenSplat', [RGBA32], false],
+      ['gardenReact', [RGBA32], false],
+      ['gardenView', [RGBA32], false],
       // A title's ink carrier (PLAN 37x-10g), only for a show with titles on.
       ['inkSpecies', [RGBA32], false],
       // The layered seed's oil share (38w-15, `layShare`): waited for when oil waits (Lava Pop).
@@ -291,8 +295,7 @@ export class WebGPUFluid extends FluidCover {
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
       add(`bodyAdvectPairSub:${dye}`, kernel('bodyAdvectPairSub', dye), false);
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
-      add(`bodyAdvectSplitSub:${dye}`, kernel('bodyAdvectSplitSub', dye), open.oilBodies);
-      add(`bodyAdvectSplitOnSub:${dye}`, kernel('bodyAdvectSplitOnSub', dye), open.oilBodies);
+      for (const k of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
       add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
       add(`bodyAdvectSplitOnSubAir:${dye}`, kernel('bodyAdvectSplitOnSubAir', dye), false);
       add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);

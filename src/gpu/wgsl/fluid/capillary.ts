@@ -81,19 +81,25 @@ export const WIDE_ACROSS = 2;
   where a real one takes milliseconds the frame cannot show. The factor is
   set by the grid's step, as the clip is, so on a finer grid the same thread
   is slower; eight caps keeps a 4-cell thread's edge at about half a cap,
-  under the clip, which still stands behind it for the thinnest threads and
-  their tips. The real fix is the capillary laid implicitly (PLAN 27f-9s),
-  which takes the factor out.
+  under the clip, which still stood behind it for the thinnest threads and
+  their tips until PLAN 38e-2c.
 
-  Wide bodies (threadCurve 0) take none of the factor, and that is its own
-  limit: a bead or a pool wider than the gap pushes at its full tension
-  (laid at the faces with no clip on the open thin gap since PLAN 38e-2b)
-  beside a slowed neck, so late in a break-up, and where a thread
-  leaves a pool, the two sides are not on one law (the skeptic pass on
-  \`npm run pinch\`, 2026-11-28). And while the factor binds, which on
-  the thin gap is from Oil Tension 0.05 or so up, the dial no longer
-  changes a thread's speed; on main the clip made it barely change either.
-  Both go with the factor (27f-9s).
+  What the factor is now (38e-2c, capFace.ts's step). On the open thin gap
+  a thread's pull is laid at the faces on the semi-implicit step, unclipped,
+  and the explicit step's limit that the factor was set by is gone. What is
+  left is the grid's: at the solver's own σ (89.5 cells³ a step at Oil
+  Tension 0.9) a 3.5-cell thread's fastest wave grows by 0.93 a step, and
+  the diffuse edge, a few cells of part-oil, cannot follow a pinch past
+  about a tenth a step (\`npm run pinch\` at σ 4 reads the law within 7 to
+  11%, at σ 20 6 to 36% slow, at 45 worse). So the factor stays, as the
+  frame's time resolution, and it now slows a thread's beads too: every
+  open-gap cell that is not a wide body's (WIDE_ACROSS), where until 38e-2c
+  a bead was clipped. Wide bodies take none of it, so where a thread leaves
+  a pool the two sides are still not on one law (the skeptic pass on
+  \`npm run pinch\`, 2026-11-28); capFace spreads each law only among its
+  own cells, and one spread over both broke pinch's noisy threads into 5
+  and 8 beads. And while the factor binds, from Oil Tension 0.05 or so up
+  on the thin gap, the dial no longer changes a thread's speed.
 */
 export const THREAD_PULL = 8;
 /*
@@ -249,19 +255,19 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
 // grid out of it. And the thread's own curvature across the gap (above),
 // its whole pull slowed by THREAD_PULL's one factor before the clip, so the
 // clip does not flatten Rayleigh–Plateau (PLAN 47k).
-// On the open thin gap (A.a.y < 0), a body wide both ways (tw.y, WIDE_ACROSS) has its pull laid at the
-// solve's faces, unclipped (capFace, PLAN 38e-2b); a thread and its beads keep theirs at the cells (capillaryAt).
-fn atFaces(tw: vec2f) -> bool { return A.a.y < 0.0 && tw.x == 0.0 && tw.y > 0.5; }
-// σ(κ + t) at a cell, the pull per unit of ∇c̃, a thread's slowed by THREAD_PULL caps (|A.a.y|).
+// On the open thin gap (A.a.y < 0) every pull is laid at the solve's faces, unclipped: a wide body's since
+// PLAN 38e-2b, a thread's and its beads' since 38e-2c (capFace). The sealed bottle's and the old plate's at the cells.
+fn atFaces(tw: vec2f) -> bool { return A.a.y < 0.0; }
+// σ(κ + t) at a cell, the pull per unit of ∇c̃, a thread's slowed by THREAD_PULL caps (|A.a.y|): on the
+// open thin gap every cell that is not a wide body's (tw.y, WIDE_ACROSS), a thread's beads too (PLAN 38e-2c).
 fn capPull(tw: vec2f, kappa: f32) -> f32 {
   var k = A.a.x * (kappa + tw.x);
-  if (tw.x != 0.0) { k *= min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20)); }
+  if (tw.x != 0.0 || (A.a.y < 0.0 && tw.y < 0.5)) { k *= min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20)); }
   return k;
 }
-// The force at a cell, clipped at |A.a.y| (the old plate's OIL_CELLS, the sealed bottle's SEALED_CELLS, a
-// thread's and its beads' OIL_CELLS on the open thin gap) but where the faces lay it (atFaces): there it is
-// the unclipped force, or nothing for \`own\`, mixForce's ask for what the cell lays itself (rimLaplace's
-// line integral takes the whole force, as both ways lay it).
+// The force at a cell, clipped at |A.a.y| (the old plate's OIL_CELLS, the sealed bottle's SEALED_CELLS) but
+// where the faces lay it (atFaces, the open thin gap): there it is the unclipped force, or nothing for
+// \`own\`, mixForce's ask for what the cell lays itself (rimLaplace's line integral takes the whole force).
 fn capillaryAt(p: vec2i, n: f32, own: bool) -> vec2f {
   let g = grad(p, n);
   let tw = threadCurve(p, g, n);
@@ -456,8 +462,8 @@ var<workgroup> part: array<vec2f, 64>;
 var<workgroup> least: array<vec2f, 64>;
 var<workgroup> total: vec3f;
 // A cell's (capillary force, oil) between the four cells round g. The force at the cells, κ read cell by
-// cell, where the faces lay κ carried to the edge's middle and spread (capFace): Φ answers a body at the
-// rim with the raw pull, not quite the faces' near its edge, and nowhere else (PLAN 38e-2c).
+// cell, where the faces lay κ read at the edge's middle on the semi-implicit step (capFace): Φ answers a
+// body at the rim with the raw pull, not quite the faces' near its edge, and nowhere else (PLAN 38e-2d).
 fn sampleAt(g: vec2f, n: f32) -> vec3f {
   let c0 = vec2i(floor(g));
   let f = g - floor(g);

@@ -38,6 +38,9 @@ import { PRESS_RING, pressDye, pressOil } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
 import { layBreath, BREATH_STRESS } from '../src/lib/breath';
 import { PlateCaustics } from '../src/gpu/caustic';
+import { WebGPUCamera, fillCameraUniforms } from '../src/gpu/camera';
+import { WebGPUPostChain, stockOf } from '../src/gpu/post';
+import { lightAmount, physicalLight, sceneFormat } from '../src/lib/lightModel';
 import { Disposer, PipelineCache } from '../src/gpu/kit';
 import { makeDropQueue, queueDrop, stepDrops, dropsLive, dropSchedule, dropImpact } from '../src/lib/dropImpact';
 import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../src/lib/handCarry';
@@ -64,6 +67,9 @@ function halves(data: number[]): ArrayBuffer {
   }
   return out.buffer;
 }
+
+/** lab.holdSurface (PLAN 52-4): every plate the lab draws writes no surface under Physical. */
+let surfaceHeld = false;
 
 type Lab = {
   solver: WebGPUFluid; L: number; N: number; time: number; cellClock: number;
@@ -640,6 +646,8 @@ const api = {
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
+  /** Whether a pipeline failed to build, which the cache records and does not print (`npm run substeps`). */
+  failed(name: string) { return PipelineCache.isFailed(name); },
   /** What the lab's device's shaders may use (PLAN 52-11). */
   caps() { return shaderCaps(lab!.solver['device']); },
   /**
@@ -749,6 +757,8 @@ const api = {
     lab!.solver.setSurfaceHeight(new Float32Array(data), props);
   },
   surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** Hold the plate's surface pass off under Physical (PLAN 52-4), on the kept plate and every fresh one: a check of Light's tone path then sees Classic's geometry on both sides. */
+  holdSurface(on: boolean) { surfaceHeld = on; if (lab!.kept) (lab!.kept as unknown as { surfaceHeld: boolean }).surfaceHeld = on; },
   /** The oil's share of the dye, pour by pour (Oil Bodies' budget). */
   oilCover() { return lab!.solver.oilCover; },
   /** The oil's half of a press, through the app's own function (squeezeOut): mirror cells, N across. */
@@ -993,12 +1003,25 @@ const api = {
       noTrace?: boolean;
       /** Read layer 0's traced path (the derive pass's r32float target, OPL less 1.333 in rest gaps) back after the draw, for `path()`. */
       readPath?: boolean;
+      /*
+        The passes after the plate, in the app's order and with its choice of
+        formats (the painter in src/engine/frame/draw.ts): the camera when
+        `settings.camera` is up, then the post chain's film stock and finish.
+        Without it the plate finishes the frame itself, as the app does with
+        no camera and no stock. For `npm run hdr` (PLAN 52-2), which asks what
+        a highlight is by the time it has been through all of them.
+        `sensor: false` takes the camera's own roll-off (ACES, Classic's
+        alone) out, a control the app never draws: with it the light a bloom
+        adds can be read off Classic's picture in the units Physical's is in.
+      */
+      chain?: boolean | { sensor: boolean };
       /** Read Foam Optics' surface back after the draw (PLAN 47b-12, gpu/foamSurface.ts), for `foam()`. */
       readFoam?: boolean;
     } = {}) {
     const l = lab!;
     const device = l.solver['device'] as GPUDevice;
     const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, 'rgba8unorm');
+    plate.surfaceHeld = surfaceHeld;
     if (cam.keepPlate && !l.kept) l.kept = plate;
     // The closeup's drop kernels, built behind the show in the app; here before the one frame drawn (PLAN §29a).
     if (plate !== l.kept || !l.keptReady) { await plate.drop.prepare(); if (plate === l.kept) l.keptReady = true; }
@@ -1034,7 +1057,8 @@ const api = {
         film: cam.film ? { kind: 'file', video: { readyState: 4, videoWidth: fw, videoHeight: fh } } : { kind: 'none', video: null },
     };
     const fluids = cam.backPlate ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }];
-    fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N });
+    const camOn = !!cam.chain && (view.settings.camera ?? 0) > 0.001;
+    fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N, cameraOn: camOn, postChain: !!cam.chain });
     {
       const mask = displayMayMask({ ...view.settings, ...cam.leanFrom });
       if (cam.wholeDisplay) setLeanDisplay(device, 'rgba8unorm', null);
@@ -1070,7 +1094,29 @@ const api = {
     // An own property shadows the class's trace for this draw only, and is deleted after it.
     const caustics = (plate as unknown as { caustics: { trace?: () => null } }).caustics;
     if (cam.noTrace) caustics.trace = () => null;
-    plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
+    let chained: { dispose(): void }[] = [];
+    if (cam.chain) {
+      // As the painter has it: on Physical the camera's scene is the chain's half floats, on Classic the canvas's 8 bits.
+      const physical = physicalLight(view.settings);
+      const post = new WebGPUPostChain(device, 'rgba8unorm');
+      const light = physical ? lightAmount(view.settings) : 0;
+      post.light = light;
+      const camera = camOn ? new WebGPUCamera(device, 'rgba8unorm') : null;
+      chained = camera ? [post, camera] : [post];
+      const plateFormat = sceneFormat<GPUTextureFormat>(physical, !!camera, 'rgba8unorm', post.pictureFormat);
+      const picture = post.sceneView(size, size);
+      plate.draw(enc, camera ? camera.sceneView(size, size, plateFormat) : picture, { width: size, height: size }, layers, undefined, true, plateFormat);
+      if (camera && plate.auxTarget) {
+        const st = view.settings;
+        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light }, size, size);
+        if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
+        camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
+      }
+      post.stock(enc, 1, stockOf(view.settings, 0));
+      post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
+    } else {
+      plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
+    }
     if (cam.noTrace) Reflect.deleteProperty(caustics, 'trace');
     // The path the trace is handed: the derive pass's r32float target (PLAN 31s-2g), the same value as the derived layer's .w before its rounding to a half.
     const pathTex = cam.readPath ? (plate as unknown as { layers: { path: GPUTexture }[] }).layers[0]?.path : undefined;
@@ -1130,6 +1176,7 @@ const api = {
     lastFocusScale = plate.focus.scale;
     // A kept plate lives on for the next render that asks for it (its flakes are on it); a fresh lab drops it.
     if (plate !== l.kept) plate.dispose();
+    for (const c of chained) c.dispose();
     return cam.sources ? pictures : pictures.wall;
   },
   /** The scale the focus pass drew the last render at (1 full size, 2 or 4 a melt taken down; PLAN 51b-3). */
@@ -1137,6 +1184,23 @@ const api = {
   /** The ferrofluid drop's surface the last render solved, in l_c, or null if it solved none (PLAN §29a). */
   dropHeight() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h) } : null; },
   /** Both the solved drop height h and the packed height z = min(h + domes, gap) in l_c (PLAN 29a-11). */
+  /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
+  async plateSurface() {
+    const plate = lab!.kept as unknown as { surfaceBuf: GPUBuffer | null } | undefined;
+    // No kept plate is a check that cannot measure, never "no surface".
+    if (!plate) throw new Error('plateSurface: no kept plate (render with keepPlate: true first)');
+    const src = plate.surfaceBuf;
+    if (!src) return null;
+    const device = lab!.solver['device'] as GPUDevice;
+    const buf = device.createBuffer({ size: src.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    enc.copyBufferToBuffer(src, 0, buf, 0, src.size);
+    device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const words = Array.from(new Uint32Array(buf.getMappedRange().slice(0)));
+    buf.destroy();
+    return words;
+  },
   dropSurface() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h), z: Array.from(lastDrop.z) } : null; },
 };
 (window as unknown as { lab: typeof api }).lab = api;

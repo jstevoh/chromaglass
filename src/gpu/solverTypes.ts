@@ -146,6 +146,8 @@ export interface GpuStepParams {
   bzReaction?: number;
   /** Liesegang rings: precipitate bands behind a diffusing front. */
   liesegang?: number;
+  /** Water Glass: the silicate the dish's own water holds, a share of the Water Glass bottle's, for a metal salt poured in to grow a chemical garden from (PLAN 48t, lib/garden.ts). The front plate's only. */
+  waterGlass?: number;
   plateCurve: number;
   /** Hele-Shaw wall drag, keyed to how far the gap is from nominal (F). */
   depthDrag: number;
@@ -367,13 +369,15 @@ export interface PlateSolver {
    * over the rim, and, for a liquid that mixes with the clear one (`sp`),
    * its share into the species field. Plate units. A liquid with `ethanol`
    * or `anise` in it (volume fractions of the bottle, lib/liquidProps.ts)
-   * lays those too, for the ouzo's cloud (PLAN 48s, lib/ouzo.ts).
+   * lays those too, for the ouzo's cloud (PLAN 48s, lib/ouzo.ts), and one
+   * with a metal salt or silicate (`metal`, `silicate`) lays those for the
+   * chemical garden (PLAN 48t, lib/garden.ts).
    */
   /** The cover glass's gap on its liquid, metres (PLAN 38r-5): what a pour's share and the cover's drag are taken at. */
   readonly coverMetres?: number;
   /** The same in gap units (0.03 is 2 mm), as lib/turntable.ts dragSeconds takes it. */
   readonly coverUnits?: number;
-  pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number }, plateSigma?: number): void;
+  pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number }, plateSigma?: number): void;
   /** Whether a pour's volume can be laid now without compiling on the frame that asks: its kernel is built behind the show (fluid.ts), and until it is, a drop is laid as a stamp (sim/dropSplash.ts). */
   pourReady?(): boolean;
   /** The share of the dish that is poured liquid, read back (PLAN 18d-2): the automation's headroom for thick liquids. */

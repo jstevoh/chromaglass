@@ -5,16 +5,19 @@ import { layPaceLooks } from './presetsPace';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
 import { layOuzoLooks } from './presetsOuzo';
+import { layGardenLooks } from './presetsGarden';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
 import { layOwnerLooks } from './presetsOwner';
+import { layLightLooks } from './presetsLight';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
   Night Sea, the glow's look, among the house looks after Foam Cells
   (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
-  (presetsOuzo.ts, PLAN 48s); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
+  (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
+  PLAN 48t); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
   the looks the real dye mixing left looking wrong, re-tuned with their own
@@ -24,7 +27,11 @@ import { layOwnerLooks } from './presetsOwner';
   (lib/glassSlide.ts `laySlideCords`, PLAN 38u-11, from the old 0.3 default);
   then the music's hands as cords on every look, from its own wiring and areas
   (lib/musicCords.ts, PLAN 38v-1); last, the owner's saved looks, which carry
-  their cords already (presetsOwner.ts, PLAN 34b-7).
+  their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
+  the looks that clip at Classic laid on the Light dial's Physical end
+  (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
+  (Soapy Mess is one) and after the moiré pack, whose copies keep the Light
+  of the look they were made from until they are measured themselves.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -32,6 +39,7 @@ import { layOwnerLooks } from './presetsOwner';
 export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
   layOuzoLooks(presets);
+  layGardenLooks(presets);
   layMoireLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);
@@ -39,4 +47,5 @@ export function layLooks(presets: Preset[]): void {
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
   layOwnerLooks(presets);
+  layLightLooks(presets);
 }

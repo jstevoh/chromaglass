@@ -7,6 +7,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
+import { isDesktopApp } from '../lib/platform';
 
 /**
  * The cast receiver: the show on the second screen.
@@ -59,16 +60,30 @@ function goFullscreen() {
   el.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
 }
 
+/*
+  Filled, as the wall sees it. The page's own full screen, or, in the Mac apps only,
+  a window that covers its whole screen: the native Mac app fills a projector's screen
+  with a borderless window above the menu bar, not with the page's full screen
+  (mac/Sources/ChromaGlassNative/Projectors.swift says why), and the Electron app falls
+  back to the window's own full screen when the page's is refused. Either has no title
+  bar to hide, so the hint asking for a click would be telling the wall to do what is
+  done. The same rule as the laptop's `readWindowFullscreen` (useCastSession). A
+  browser keeps the old rule: there a window the size of the screen still has its bar.
+*/
+const filled = () => !!document.fullscreenElement
+  || (isDesktopApp() && window.innerWidth >= window.screen.width - 1 && window.innerHeight >= window.screen.height - 1);
+
 function useFullscreen() {
-  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
+  const [isFullscreen, setIsFullscreen] = useState(filled);
   useEffect(() => {
-    const change = () => setIsFullscreen(!!document.fullscreenElement);
+    const change = () => setIsFullscreen(filled());
     const key = (e: KeyboardEvent) => { if (e.key === 'f' || e.key === 'F' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goFullscreen(); } };
     const message = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
       if ((e.data as { chromaglass?: string } | null)?.chromaglass === 'fullscreen') goFullscreen();
     };
     document.addEventListener('fullscreenchange', change);
+    window.addEventListener('resize', change);
     window.addEventListener('keydown', key);
     window.addEventListener('message', message);
     // Full screen may have come between the first render and this listener:
@@ -79,6 +94,7 @@ function useFullscreen() {
     change();
     return () => {
       document.removeEventListener('fullscreenchange', change);
+      window.removeEventListener('resize', change);
       window.removeEventListener('keydown', key);
       window.removeEventListener('message', message);
     };
