@@ -34,13 +34,15 @@
  *
  *   5. this page's screen reports standard range, the browser accepts an
  *      extended half-float P3 canvas all the same (line 6 is that canvas),
- *      and the stage chooses SDR: the choice is the screen's
+ *      and the stage chooses SDR: the choice is the screen's (on a screen
+ *      that reports HDR, the line asks for HDR instead)
  *   6. asked for HDR (`?screen=hdr`) the canvas is half float, shown extended
  *      and in P3 while a frame is direct, in standard sRGB while something
  *      copies it or the frame is not direct, extended again after, and
  *      grabFrame's read-back of a half-float frame is the 8-bit picture
  *      clamped at white (a texture of the canvas's format: a canvas's own
- *      frame cannot be read back in a headless SwiftShader, see the entry)
+ *      frame cannot be read back in a headless SwiftShader, see the entry;
+ *      `npm run screenrange` holds the conversion's rows and stride)
  */
 import { openLab } from './lab.mjs';
 
@@ -204,9 +206,17 @@ try {
   const sdrAsked = await stage('?screen=sdr', [0.5, 0.5, 0.5]);
   {
     const accepted = forced.screen?.hdr === true;
-    const ok = !mq.high && plain.screen && plain.screen.hdr === false && plain.format !== 'rgba16float'
-      && plain.steps.every((s) => !s.hdrNow && s.top === 1 && s.gamut === 0) && accepted && sdrAsked.screen?.hdr === false;
-    check('this screen reports standard range and the browser accepts an extended P3 canvas anyway: the stage chooses SDR', ok,
+    /*
+      The choice follows the screen's report: on the lab's headless screen,
+      standard range, so SDR although the browser keeps the extended canvas
+      (the case this is about). Run headed on an HDR screen the same line
+      asks for HDR there instead, so the check is of the feature and not of
+      the machine it runs on.
+    */
+    const sdrOk = plain.screen && plain.screen.hdr === false && plain.format !== 'rgba16float' && plain.steps.every((s) => !s.hdrNow && s.top === 1 && s.gamut === 0);
+    const hdrOk = plain.screen && plain.screen.hdr === true && plain.format === 'rgba16float';
+    const ok = (mq.high ? hdrOk : sdrOk && accepted) && sdrAsked.screen?.hdr === false;
+    check(mq.high ? 'this screen reports HDR: the stage chooses HDR' : 'this screen reports standard range and the browser accepts an extended P3 canvas anyway: the stage chooses SDR', ok,
       `dynamic-range: high ${mq.high}, color-gamut: p3 ${mq.p3}; the browser ${accepted ? 'keeps' : 'does not keep'} an extended canvas (line 6); chosen: "${plain.screen?.why}", ${plain.format}; ?screen=sdr: "${sdrAsked.screen?.why}"`);
   }
 

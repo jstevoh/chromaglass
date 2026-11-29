@@ -8,8 +8,8 @@ import './lab-entry';
 import { PHYSICAL_WGSL, PHYSICAL_EXPOSURE, TONE_WHITE, toneCurve, toneCurveTo, toneKnee } from '../src/gpu/wgsl/physicalLight';
 import { ditherHash } from '../src/gpu/wgsl/ditherHash';
 import { FINISH_WGSL } from '../src/gpu/wgsl/plate';
-import { WebGPUStage, halfPixels } from '../src/gpu/stage';
-import { holdSdr, P3_FROM_SRGB, SCREEN_TOP_MAX } from '../src/lib/screenRange';
+import { WebGPUStage } from '../src/gpu/stage';
+import { halfPixels, holdSdr, P3_FROM_SRGB, SCREEN_TOP_MAX } from '../src/lib/screenRange';
 
 /*
   The struct stands in for a pass's uniforms: the fields the finish reads.

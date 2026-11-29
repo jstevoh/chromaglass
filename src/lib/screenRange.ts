@@ -157,13 +157,39 @@ export function sdrHeld(): boolean { return holds.size > 0; }
  * (the camera's own end knows nothing of the screen; with the chain, the
  * chain finishes), not a draft render, and nothing copying the canvas.
  */
-export function screenDirect(f: { projector: boolean; camera: boolean; chain: boolean; draft: boolean; copied: boolean }): boolean {
-  return !f.projector && (!f.camera || f.chain) && !f.draft && !f.copied;
+export function screenDirect(projector: boolean, camera: boolean, chain: boolean, draft: boolean, copied: boolean): boolean {
+  return !projector && (!camera || chain) && !draft && !copied;
 }
 
-/** Linear sRGB (Rec. 709 primaries, D65) to linear Display P3: the CPU's twin of P3_FROM_SRGB in wgsl/screenOut.ts. Each row sums to 1, so white stays white. */
+/** Linear sRGB (Rec. 709 primaries, D65) to linear Display P3: the CPU's twin of the matrix in p3Display (wgsl/physicalLight.ts). Each row sums to 1, so white stays white. */
 export const P3_FROM_SRGB: readonly (readonly [number, number, number])[] = [
   [0.8224621, 0.1775380, 0.0],
   [0.0331941, 0.9668058, 0.0],
   [0.0170827, 0.0723974, 0.9105199],
 ];
+
+/**
+ * Rows of rgba16float read back (`row` bytes apart) as 8-bit RGBA, clamped at
+ * white, opaque: what WebGPUStage.grabFrame hands a harness from an HDR
+ * screen's canvas, the SDR picture's levels (above white is cut, as any
+ * 8-bit copy cuts it).
+ */
+export function halfPixels(padded: Uint8Array, row: number, width: number, height: number): Uint8Array {
+  const h = new Uint16Array(padded.buffer, padded.byteOffset, padded.byteLength >> 1);
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width * 4; x++) {
+      const v = halfToFloat(h[(y * row) / 2 + x]);
+      pixels[y * width * 4 + x] = x % 4 === 3 ? 255 : Math.round(Math.max(0, Math.min(1, v)) * 255);
+    }
+  }
+  return pixels;
+}
+
+/** One IEEE half float, as a number. */
+export function halfToFloat(h: number): number {
+  const e = (h >> 10) & 0x1f, m = h & 0x3ff, sign = h & 0x8000 ? -1 : 1;
+  if (e === 0) return sign * m * 2 ** -24;
+  if (e === 31) return m ? NaN : sign * Infinity;
+  return sign * (1 + m / 1024) * 2 ** (e - 15);
+}

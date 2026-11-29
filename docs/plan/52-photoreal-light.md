@@ -133,6 +133,16 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   M5 Max's encoder makes) would copy the extended frame instead; and the canvas's own frame
   read back headed on the Mac (a headless SwiftShader loses its device on a presented
   canvas's map, so `npm run hdrscreen` holds grabFrame's conversion on a texture).
+- **52-3e. An 8-bit texture format beside the canvas's** (found in review): on an HDR screen
+  the stage's format is half float for the session, so the camera's Classic scene, the
+  projector's scene and its sources are half float too, held SDR or not: up to a level off the
+  8-bit picture on those routes, and twice the memory and bandwidth for frames that never show
+  HDR. Give the stage a `textureFormat` (the preferred 8 bits) for them and keep `format` for
+  the canvas. Also: the recorder's and the cast window's holds are taken in an effect after the
+  copy starts, so the first frame of a take on an HDR screen may be the extended one, clipped;
+  take them where the capture starts. And the flash guard reads the HDR frame's light above
+  white, so it dims an HDR screen more than an SDR one for the same look: decide which it
+  should measure.
 - **52-4 with 52-6. One surface per layer, and refraction by rays** (thread "Give every
   layer one real surface"): height, normal, liquid and film thickness and index per layer
   from each look's own physics, replacing dye-as-height; two interfaces by Snell's law

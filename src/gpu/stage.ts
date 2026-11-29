@@ -10,7 +10,7 @@
 
 import { requestGpu, type Gpu, type GpuFailure, isGpuFailure } from './device';
 import { Disposer, GpuProfiler, PipelineCache } from './kit';
-import { chooseScreenRange, probeScreen, SDR_SCREEN, sdrHeld, type ScreenRange } from '../lib/screenRange';
+import { chooseScreenRange, halfPixels, probeScreen, SDR_SCREEN, sdrHeld, type ScreenRange } from '../lib/screenRange';
 
 export class WebGPUStage {
   readonly context: GPUCanvasContext;
@@ -53,17 +53,28 @@ export class WebGPUStage {
   /** What the finish is told this frame (the uniforms' screenTop and screenGamut): 1 and 0 unless `hdrNow`. */
   screenTop = 1;
   screenGamut = 0;
+  /**
+   * The screen's `(dynamic-range: high)`, kept: the format is decided once,
+   * but a window dragged from the XDR panel to an SDR monitor or projector
+   * is on a screen that would clip everything between its white and the
+   * assumed top flat, so the extended range follows the screen the window
+   * is on now. A MediaQueryList's `matches` is live and costs a read.
+   */
+  private readonly rangeQuery: MediaQueryList | null;
 
   private constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, context: GPUCanvasContext) {
     this.context = context;
     this.pipelines = PipelineCache.for(gpu.device, 'stage');
     this.profiler = new GpuProfiler(gpu.device, this.disposer, gpu.timestamps);
-    let screen = chooseScreenRange(probeScreen());
+    const probe = probeScreen();
+    let screen = chooseScreenRange(probe);
     if (screen.hdr && !this.extendedHolds(screen)) {
       screen = { ...SDR_SCREEN, why: `${screen.why}, but this browser shows its canvas in standard range` };
     }
     this.screen = screen;
     this.format = screen.hdr ? 'rgba16float' : navigator.gpu.getPreferredCanvasFormat();
+    // Asked again every frame (a property read), unless HDR was asked for by hand.
+    this.rangeQuery = screen.hdr && probe.ask !== 'hdr' ? rangeQuery() : null;
     this.configure();
   }
 
@@ -98,7 +109,7 @@ export class WebGPUStage {
    * in), and keeps the format, so no pipeline is built again.
    */
   screenFor(direct: boolean): void {
-    const hdr = this.screen.hdr && direct && !sdrHeld();
+    const hdr = this.screen.hdr && direct && !sdrHeld() && (this.rangeQuery === null || this.rangeQuery.matches);
     if (hdr !== this.hdrNow) {
       this.hdrNow = hdr;
       this.configure();
@@ -228,27 +239,7 @@ export class WebGPUStage {
   }
 }
 
-/**
- * Rows of rgba16float read back (`row` bytes apart) as 8-bit RGBA, clamped at
- * white, opaque: what grabFrame hands a harness from an HDR screen's canvas,
- * the SDR picture's levels (above white is cut, as any 8-bit copy cuts it).
- */
-export function halfPixels(padded: Uint8Array, row: number, width: number, height: number): Uint8Array {
-  const h = new Uint16Array(padded.buffer, padded.byteOffset, padded.byteLength >> 1);
-  const pixels = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width * 4; x++) {
-      const v = halfToFloat(h[(y * row) / 2 + x]);
-      pixels[y * width * 4 + x] = x % 4 === 3 ? 255 : Math.round(Math.max(0, Math.min(1, v)) * 255);
-    }
-  }
-  return pixels;
-}
-
-/** One IEEE half float, as a number. */
-function halfToFloat(h: number): number {
-  const e = (h >> 10) & 0x1f, m = h & 0x3ff, sign = h & 0x8000 ? -1 : 1;
-  if (e === 0) return sign * m * 2 ** -24;
-  if (e === 31) return m ? NaN : sign * Infinity;
-  return sign * (1 + m / 1024) * 2 ** (e - 15);
+/** The screen's HDR report as a live query, or none outside a window. */
+function rangeQuery(): MediaQueryList | null {
+  try { return typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(dynamic-range: high)') : null; } catch { return null; }
 }

@@ -177,7 +177,7 @@ export function makeDraw(
       // The screen this frame is finished for (PLAN 52-3): an HDR screen's
       // range only when the finish goes straight into its canvas and nothing
       // is copying the picture; the stage reconfigures on the frame that changes.
-      s.screenFor(screenDirect({ projector: !!out, camera: !!cam, chain: !!post, draft: isDraftRef.current, copied: frameCopiesWanted() }));
+      s.screenFor(screenDirect(!!out, !!cam, !!post, isDraftRef.current, frameCopiesWanted()));
       fillPlateUniforms(plate.pack, {
         view, fluids,
         width: canvas.width, height: canvas.height,
@@ -185,7 +185,8 @@ export function makeDraw(
         grid: fields[0].dye.width,
         // The plate leaves the grain to the camera when it is on, and
         // still dithers into its 8-bit texture, or a dark ramp bands
-        // before the camera ever sees it.
+        // before the camera ever sees it. (On an HDR screen that texture
+        // is the stage's half float, PLAN 52-3e.)
         cameraOn: !!cam,
         // With a chain, the finish happens at the end of it instead.
         postChain: !!post,
