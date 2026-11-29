@@ -73,8 +73,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     starts on the page is a held image. Safari's worker WebGPU is still to be run (the probe
     runs in any browser with the flag; the Mac app is Electron, Chromium's, so the app's path
     is the measured one).
-  - **50d-1. The message shape** (proposed 2026-11-28, `src/engine/README.md` "In a worker";
-    the owner's OK owed, as an export between domains). Page to engine: `init` (the
+  - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
+    taken under the owner's standing rule of 2026-11-28 that design and permission calls are
+    ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
     transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
     most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
     shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,

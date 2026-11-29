@@ -64,7 +64,7 @@ Changing a piece is a later PR, never the same one.
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
 
-## In a worker (50d, proposed 2026-11-28, the owner's OK owed)
+## In a worker (50d, agreed 2026-11-28 under the owner's standing rule that design calls are ours)
 
 Measured first (`npm run offthread`, 50d-0): WebGPU runs in a dedicated worker on a
 transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under the page's
