@@ -48,6 +48,7 @@ module.exports = {
     'rtmp.js',
     'keys.js',
     'pickSource.js',
+    'windowGuard.js',
     'preload.cjs',
     'package.json',
     { from: '../dist', to: 'dist', filter: ['**/*'] },

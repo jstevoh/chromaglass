@@ -36,6 +36,7 @@ import { autoMenuItem, startUpdates, updateMenuItem, updatesHook, updatesOff } f
 import { wireLive } from './liveSession.js';
 import { makeKeyStore } from './keys.js';
 import { pickSource } from './pickSource.js';
+import { guardWindowEvents, logMainErrors } from './windowGuard.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -126,6 +127,11 @@ if (process.env.CHROMAGLASS_SOFTWARE_WEBGPU && process.platform !== 'darwin') {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Before any window: Electron's own listener on a destroyed window threw a
+  // box over the show (windowGuard.js says how), and no main-process error
+  // gets a box again, only the log.
+  logMainErrors(app);
+  guardWindowEvents(app);
   app.on('second-instance', () => {
     const w = showWindow;
     if (w) { if (w.isMinimized()) w.restore(); w.focus(); }

@@ -59,6 +59,10 @@
  *                 the app's menu and to the page's profile sheet, unasked for
  *                 nothing else (PLAN 13-update; `npm run updates` asks the
  *                 rest of what desktop/updates.js promises, in plain Node)
+ *   window gone   a 'hide' sent to a window already destroyed is dropped,
+ *                 not thrown from Electron's own listener, and an error the
+ *                 main process throws is logged, never a box over the show
+ *                 (desktop/windowGuard.js; the owner's box of 2026-11-28)
  *   quits         closing the show window, with the projector open, quits
  *                 the app and frees the port
  *   licence       the run above opened on a Pro key (signed for this run); the
@@ -378,6 +382,35 @@ try {
   udp.close();
   check('OSC: /chromaglass/setting/audioImpact over UDP changes the plate', typeof before === 'number' && Math.abs(after - target) <= 0.001,
     `${before} → ${after} (sent ${target})`);
+
+  /*
+    ── a window gone: no box ─────────────────────────────────────────
+    The owner's box of 2026-11-28, "Object has been destroyed at
+    BrowserWindow.visibilityChanged": the Mac sent a hide to a window already
+    destroyed, Electron's own listener asked the dead window isVisible(), and
+    with nothing listening for the main process's uncaught errors Electron put
+    up its box (desktop/windowGuard.js). The Mac's teardown cannot be staged
+    here, so the event it sends is: a window made and destroyed, then sent the
+    'hide' the Mac sends, which threw that TypeError before the guard. Then an
+    error thrown from a timer in the main process, which must reach the log
+    and leave the app serving, not wait on a click.
+  */
+  const goneHide = await electronApp.evaluate(({ BrowserWindow }) => {
+    const w = new BrowserWindow({ show: false, width: 200, height: 200 });
+    w.destroy();
+    try { w.emit('hide'); return 'dropped'; } catch (e) { return `threw "${e?.message ?? e}"`; }
+  }).catch((e) => `could not be sent: ${e?.message ?? e}`);
+  const gone = await electronApp.evaluate(async () => {
+    const before = globalThis.__chromaglassMainErrors?.length ?? null;
+    setTimeout(() => { throw new Error('desktop check: a thrown error'); }, 0);
+    await new Promise((r) => setTimeout(r, 300));
+    const logged = (globalThis.__chromaglassMainErrors ?? []).slice(before ?? 0).some((x) => x.kind === 'uncaughtException' && /desktop check/.test(x.message));
+    return { kept: before !== null, logged, listeners: process.listenerCount('uncaughtException') };
+  }).catch((e) => ({ kept: false, logged: false, died: e?.message ?? String(e) }));
+  const stillServes = await page.evaluate(() => fetch('/remote-info.json', { cache: 'no-store' }).then((r) => r.ok, () => false)).catch(() => false);
+  check("a window gone: a hide sent to a destroyed window is dropped, and a main-process error goes to the log, not a box, with the show still serving",
+    goneHide === 'dropped' && gone.kept && gone.logged && stillServes,
+    `the hide ${goneHide}; ${gone.died ? `the main process went with the thrown error (${gone.died.split('\n')[0]})` : !gone.kept ? 'no error log kept in the main process' : gone.logged ? 'the thrown error logged' : 'the thrown error not in the log'} (${gone.listeners ?? '?'} uncaughtException listener(s)); the show ${stillServes ? 'still serving' : 'not answering'}`);
 
   // ── lit plate ──────────────────────────────────────────────────────
   /*

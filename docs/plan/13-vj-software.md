@@ -260,7 +260,10 @@ network):
     Mac exited by itself after a few seconds, with no crash report; the second has
     stayed up. The app writes nothing about why it quits. Write the main process's
     errors and `render-process-gone` / `child-process-gone` to
-    `userData/logs/main.log`, so the next one says why; then find it.
+    `userData/logs/main.log`, so the next one says why; then find it. The main
+    process's uncaught errors now go to `~/Library/Logs/ChromaGlass/main.log`
+    (13-destroyed, 2026-11-29); `render-process-gone` and `child-process-gone`
+    are still unwritten.
   - **13-sync** (asked 2026-10-25): the app's storage is its own, so Pro looks saved
     on the site were not in it. Shipped as **23.18** (cloud sync for Pro, its own PR);
     the one-file-at-a-time move below is what Free and Home still have.
