@@ -998,7 +998,7 @@ const api = {
       readPath?: boolean;
       /*
         The passes after the plate, in the app's order and with its choice of
-        formats (the painter in src/engine/start.ts): the camera when
+        formats (the painter in src/engine/frame/draw.ts): the camera when
         `settings.camera` is up, then the post chain's film stock and finish.
         Without it the plate finishes the frame itself, as the app does with
         no camera and no stock. For `npm run hdr` (PLAN 52-2), which asks what

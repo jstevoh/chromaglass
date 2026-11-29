@@ -458,7 +458,7 @@ try {
     sceneFormat(false, false, 'stage', undefined) === 'stage', sceneFormat(false, true, 'stage', undefined) === 'stage',
   ];
   if (table.includes(false)) miss.push(`the painter's decisions (case ${table.indexOf(false) + 1} of ${table.length})`);
-  const painter = readFileSync('src/engine/start.ts', 'utf8'), labEntry = readFileSync('scripts/lab-entry.ts', 'utf8');
+  const painter = readFileSync('src/engine/frame/draw.ts', 'utf8'), labEntry = readFileSync('scripts/lab-entry.ts', 'utf8');
   if (!/wantPost = [^;]*\|\| cameraNeedsChain\(physical, camAmt\);/.test(painter) || !/plateFormat = sceneFormat\(physical, !!cam, stageFormat, post\?\.pictureFormat\);/.test(painter)) miss.push('the painter does not call them');
   if (!/plateFormat = sceneFormat<GPUTextureFormat>\(physical, !!camera, 'rgba8unorm', post\.pictureFormat\);/.test(labEntry)) miss.push('the lab does not call sceneFormat');
   check('the shaders on the path are wired to it, and the painter and the lab make its two decisions with one piece of code (a read of the source)', miss.length === 0, miss.join(' · ') || `the display, the lens pass, the focus passes, the camera, the film stock, the finish; ${table.length} cases of the painter's decisions`);
