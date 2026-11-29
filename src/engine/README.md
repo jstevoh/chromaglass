@@ -62,7 +62,8 @@ Changing a piece is a later PR, never the same one.
 | The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | moved (50c-5); the musiccords, downbeat and backplate checks read them through scripts/frameloop-source.mjs now |
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
-| The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the post chain, the readbacks | `frame/*.ts` | 50c-7 onward, one stage a PR, after 50c-6 |
+| The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
+| The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the readbacks the loop folds in | `frame/*.ts` | 50c-7b onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -137,7 +138,13 @@ until it is measured) the same engine runs on the page and each message is a cal
   out-of-memory watch, the crash log's GPU part, its loss and the recovery's backoff, and
   the renderer the frame draws through (`gpuRenderer`, with the compositor, camera, post
   chain, output and probe passes it builds on `gpu` as the settings ask), handed to
-  `startWith`. 45 KB, over the 40 KB line: the draw inside it goes to `frame/` with 50c-7.
+  `startWith`. 28 KB since its draw went to `frame/draw.ts` (50c-7).
+- `frame/draw.ts`: `makeDraw(canvas, s, plate, gpu, refs)` (`DrawRefs`): the renderer's
+  `drawFrame` for one device, made once in `startDevice` and called every frame: the beads,
+  mark and film uploaded (fenced), the camera, post chain and projector built on `gpu` when
+  the settings ask and let go when not, the plate's and each projector source's uniforms,
+  the stage's painter, the bubbles to the solver, the submit, then the pad's picture and
+  the flash probe's luminance (its return).
 
 ## Contracts
 

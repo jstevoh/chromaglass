@@ -42,24 +42,29 @@ import QuartzCore
 /// `height` rows of `bytesPerRow` bytes of BGRA, each row padded to 256 bytes as
 /// WebGPU's copyTextureToBuffer lays them out.
 @available(macOS 14.0, *)
-final class MetalProjector: NSObject, NSWindowDelegate {
+final class MetalProjector: NSObject {
     static let route = "projector"
     static let headerBytes = 32
     private static let magic: UInt32 = 0x3146_4743 // "CGF1"
     static let maxStage = (width: 1920, height: 1080)
+    /// The rehearsal window's size in points, with no wall plugged in: 1920 x 1080 pixels
+    /// on a Retina screen, so the page draws 1280 x 720, the size that was measured.
+    static let rehearsal = NSSize(width: 960, height: 540)
 
     let window: NSWindow
-    /// The size the page is asked to draw at, in pixels.
+    /// The size the page is asked to draw at, in pixels: two thirds of the screen the
+    /// window opened on when it covers it, of the window when it is a rehearsal window.
     let stage: (width: Int, height: Int)
-    /// Whether the window covers its whole screen (a projector) or is a window on this one.
+    /// Whether the window covered a wall when it opened (a projector) or is a window on the show's screen.
     let fills: Bool
     /// The receiver's own queue: every frame is copied on it, never on the main thread.
     let queue = DispatchQueue(label: "art.chromaglass.metal-projector", qos: .userInteractive)
     /// Told on the main thread when the window goes, whoever closed it.
     var closed: (() -> Void)?
 
-    private let layer = CAMetalLayer()
+    private let layer: CAMetalLayer
     private let wall: CGMetalWall
+    private let projectors: Projectors
     private var stats = Stats() // on `queue`
     private var shut = false
 
@@ -76,16 +81,6 @@ final class MetalProjector: NSObject, NSWindowDelegate {
         return (can["metal"] as? NSNumber)?.boolValue == true && (can["displayLink"] as? NSNumber)?.boolValue == true
     }
 
-    /// The screen a projector goes on: one that is not built in, else the show's own.
-    static func projectorScreen(besides show: NSScreen?) -> (screen: NSScreen, fills: Bool)? {
-        let screens = NSScreen.screens
-        if let other = screens.first(where: { !isBuiltIn($0) && $0 != show }) ?? screens.first(where: { $0 != show }) {
-            return (other, true)
-        }
-        guard let one = show ?? screens.first else { return nil }
-        return (one, false)
-    }
-
     /// Two thirds of `pixels` each way, inside `maxStage`, even on both sides.
     static func stageFor(_ pixels: CGSize) -> (width: Int, height: Int) {
         let w = max(2, pixels.width * 2 / 3), h = max(2, pixels.height * 2 / 3)
@@ -94,47 +89,34 @@ final class MetalProjector: NSObject, NSWindowDelegate {
         return (even(w), even(h))
     }
 
-    init?(on screen: NSScreen, fills: Bool) {
-        self.fills = fills
-        let scale = screen.backingScaleFactor > 0 ? screen.backingScaleFactor : 2
-        // A projector: borderless over the whole of its screen, above the menu bar, on
-        // every space, as the Electron app's wall window is (CGMetalWall.mm
-        // `wallOnScreen:`). No projector plugged in: a window on this screen, for a
-        // rehearsal, at the bottom right where it leaves the desk in view (a web view
-        // the system finds covered is throttled, and the show with it).
-        let visible = screen.visibleFrame
-        let rect = fills ? screen.frame
-            : NSRect(x: visible.maxX - min(960, visible.width), y: visible.minY, width: min(960, visible.width), height: min(540, visible.height))
-        window = NSWindow(contentRect: rect, styleMask: fills ? [.borderless] : [.titled, .closable, .miniaturizable],
-                          backing: .buffered, defer: false, screen: screen)
-        let pixels = CGSize(width: rect.width * scale, height: rect.height * scale)
-        stage = MetalProjector.stageFor(pixels)
-        layer.contentsScale = scale
-        layer.drawableSize = pixels
-        guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen.maximumFramesPerSecond), mode: .metalFX) else { return nil }
+    /// The window is the projector list's (Projectors.swift, PLAN 13-native-2e), like the
+    /// web-view projector's: it opens covering the wall `Screens.wall` picks, or as a
+    /// rehearsal window with none, and from then on a pulled cable parks it, a wall
+    /// plugged in takes it back up, and the show's window closing takes it down. This
+    /// side only keeps the layer's drawable the size of what the window shows now
+    /// (`WallView`); the wall letterboxes the frame into it.
+    init?(projectors: Projectors) {
+        self.projectors = projectors
+        let surface = CAMetalLayer()
+        layer = surface
+        let view = WallView(layer: surface, size: MetalProjector.rehearsal)
+        let made = projectors.makeOnWall(content: view, size: MetalProjector.rehearsal)
+        window = made
+        let covers = made.styleMask == [.borderless]
+        fills = covers
+        let screen = made.screen ?? NSScreen.main
+        let scale = made.backingScaleFactor > 0 ? made.backingScaleFactor : 2
+        let shown = covers ? (screen?.frame.size ?? made.frame.size) : made.contentLayoutRect.size
+        stage = MetalProjector.stageFor(CGSize(width: shown.width * scale, height: shown.height * scale))
+        view.fit()
+        guard let wall = CGMetalWall(layer: surface, refreshRate: Double(screen?.maximumFramesPerSecond ?? 60), mode: .metalFX) else {
+            projectors.close(made)
+            return nil
+        }
         self.wall = wall
         super.init()
-
-        window.title = "ChromaGlass Projector"
-        window.backgroundColor = .black
         window.isOpaque = true
-        window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
-        window.tabbingMode = .disallowed
-        if fills {
-            window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
-            window.hasShadow = false
-            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        }
-        let view = NSView(frame: NSRect(origin: .zero, size: rect.size))
-        view.wantsLayer = true
-        view.layer = layer
-        window.contentView = view
-        window.delegate = self
-        window.setFrame(fills ? rect : window.frameRect(forContentRect: rect), display: true)
-        // Again once the view holds it: AppKit may size a layer it hosts to the view's points.
-        layer.drawableSize = pixels
-        window.orderFront(nil)
     }
 
     func close() {
@@ -144,11 +126,15 @@ final class MetalProjector: NSObject, NSWindowDelegate {
         // surfaces go: `pushPixels:` and `close` must not meet (one thread at a time).
         queue.sync {}
         wall.close()
-        window.orderOut(nil)
-        window.close()
+        // The list's own close: a window in macOS's full screen must leave it before it
+        // will close (measured with 13-native-2b). The show window hears it close and
+        // calls `wentAway`.
+        projectors.close(window)
     }
 
-    func windowWillClose(_ notification: Notification) {
+    /// The window has closed, by the page, the app or a hand on its close button
+    /// (ShowWindow's `windowWillClose`, which also takes it off the projector list).
+    func wentAway() {
         if !shut { shut = true; queue.sync {}; wall.close() }
         closed?()
     }
@@ -228,9 +214,32 @@ final class MetalProjector: NSObject, NSWindowDelegate {
         }
     }
 
-    private static func isBuiltIn(_ screen: NSScreen) -> Bool {
-        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
-        return CGDisplayIsBuiltin(id) != 0
+}
+
+/// The projector window's view: the wall's CAMetalLayer, its drawable kept the size of
+/// the view in pixels, whatever the window is doing (covering a wall, parked in a corner,
+/// moved to another screen with another scale). AppKit sizes a layer it hosts to the
+/// view's points and leaves the drawable alone, so the view says it again on every layout.
+private final class WallView: NSView {
+    private let metal: CAMetalLayer
+
+    init(layer: CAMetalLayer, size: NSSize) {
+        metal = layer
+        super.init(frame: NSRect(origin: .zero, size: size))
+        wantsLayer = true
+        self.layer = layer
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() { super.layout(); fit() }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); fit() }
+
+    func fit() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        metal.contentsScale = scale
+        metal.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
     }
 }
 

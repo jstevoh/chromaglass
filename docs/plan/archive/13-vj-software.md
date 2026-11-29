@@ -41,6 +41,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   with `--latest=false`, or every installed app looks for `latest-mac.yml` in it
   and reports an error.
 - ~~**13-version**~~ **Shipped** (2026-10-31): the site inside a release is built with the release's version. Story in `docs/plan-shipped.md` §13-version.
+- ~~**13.7a**~~ **Shipped** (2026-11-28, #694; story in `docs/plan-shipped.md` §13.7a):
+  `server/dawBridge.js` beside `abletonLink.js`, on a Home or Pro licence (23.21);
+  `src/lib/dawBridge.ts` with sample-rate resampling and ring-overflow handling;
+  slots in MIDI learn's map (kind `'slot'`, clamped to setting range, bank-exclusive,
+  no action fire on reconnect, > 0.05 move to learn); `'daw'` tempo source ranked
+  under Link; the ear's source `"DAW"`; and the switch and slot bindings in Settings
+  → Sound, the MIDI panel and the phone's More sheet (`app` removed from `--owed` in
+  `scripts/checks.json`).
 - **13-native-1** (**shipped**): the show opens in a native app. The show server as a
   helper process that is brought back when it dies and goes when the app goes, the kept
   key in the Electron app's own `show.json`, the bridge (`window.__CHROMAGLASS_NATIVE__`)
@@ -69,3 +77,48 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and no paint in 12 s; on GitHub's Mac the first cut presented 0 frames of 0). A window
   the app makes itself paints textures, but is another process, and a `VideoFrame` sent
   to it does not arrive (333 `messageerror` of 333). Next: 13.8f, in the native shell.
+- ~~**13-native-2a**~~ **shipped** (with 13-native-3, one PR): the Show menu and the licence
+  door. The menu is the Electron app's item for item (Ambient TV mode, the server's
+  details, OSC, Link, Learn More About Pro), drawn from the helper's own word on what the
+  key allows, which the helper now says each time it changes; the menu's one question to
+  the server (OSC) goes down the pipe the helper already watches. The door: a packed app
+  asks for a key always and hands the server no signing key, no sign-in emulator, and
+  (which Electron gets for nothing) no other server, site or Node from its environment.
+  `npm run macshell` signs a Pro key of its own and proves the real server takes it from
+  the repository and stays on Free as a packed app.
+- ~~**13-native-2b**~~ **shipped**: windows and projector. The page has the Window
+  Management API in this web engine, provided by the app from NSScreen
+  (`Resources/screens.js`, the arithmetic in the core's `Screens.swift`), told again on
+  every `didChangeScreenParameters`, so `useProjector` sees a wall plugged in as it does in
+  the Electron app. A window the page opens on a wall covers it at once (a borderless
+  window above the menu bar, not macOS's full screen, `Projectors.swift`); a wall unplugged
+  parks its projector in the corner of the show's screen instead of macOS moving it, full
+  screen, over the desks, and the next wall takes it back. Files the page hands over are
+  saved to Downloads under a safe, numbered name (`SavedFiles.swift`, `Saver.swift`). A
+  covered show keeps its frames and timers (`KeepDrawing.swift`: the engine's occlusion,
+  hidden-timer and process throttling off by their own setting names), measured beside a
+  bare web view by `npm run macshell` (scripts/macshell-windows.mjs). The wall's hint
+  counts a window covering its screen as filled in the Mac apps (CastDisplay). The
+  licence door for a packed app shipped with 13-native-2a.
+- ~~**13-native-3**~~ **shipped** (with 13-native-2a): sound and MIDI. A CoreAudio tap on
+  the system mix (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback,
+  speaking on the bridge's `onSystemAudioPcm` and running only while a page listens;
+  CoreMIDI behind a `navigator.requestMIDIAccess` the app provides (`Resources/midi.js`),
+  so `useMidi.ts` does not change, every port by a stable id, with the driver's
+  timestamps moved onto the page's clock. The app's Info.plist is written into its binary
+  so macOS has the sentences to ask for the microphone, the camera and the system's sound.
+- ~~**13-native-2e**~~ **shipped** (with 13-native-1b): the Metal projector's window is
+  the projector list's (`Projectors.makeOnWall`): it opens covering the wall
+  `Screens.wall` picks, or as a rehearsal window with none, and `Projectors.screensChanged`
+  parks it and puts it back up as it does the web-view projector's; its layer's drawable
+  follows the window (`WallView`). Not yet seen on a real second display (13-native-2d).
+- ~~**13.8f**~~ **shipped as 13-native-1b** (above, the native Mac app): the frame leaves
+  the page as bytes, one copy, until 13-native-6 takes the plate out of the page. What was
+  written here before it was built: **The projector through Metal in the native Mac shell** (the owner,
+  2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
+  screen, and `pushSurface:` takes each frame with no copy. The open question is the same
+  one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView
+  hands none over, so the road there is the plate drawn outside the page (the shell's
+  step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
+  Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
+  to judge (docs/judging.md).

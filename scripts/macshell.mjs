@@ -56,6 +56,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
+import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -407,6 +408,13 @@ try {
   for (const child of probes) child.kill('SIGKILL');
 }
 
+// ── 2c. the screens, the projector window, saved files (scripts/macshell-windows.mjs) ──
+try {
+  await windowsCore({ check, probeSays, root, scratch });
+} catch (err) {
+  check('the screens, projector and saved files part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 3. the show, lit, in the app ────────────────────────────────────────────
 
 if (isMac && !CORE_ONLY) {
@@ -507,6 +515,7 @@ async function litInTheApp() {
     await sleep(300);
     if (child) child.close();
     ${hostQuestion}
+    ${windowsQuestion}
     // The guard: this Mac's own server answers, and the listener beyond localhost is not reached.
     out.own = await fetch('/remote-info.json', { cache: 'no-store' }).then((r) => r.ok, () => false);
     out.lan = ${reach};
@@ -576,6 +585,7 @@ async function litInTheApp() {
   check('guarded, the page reaches this Mac\'s server and not the listener beyond localhost', answer.own === true && answer.lan === 'blocked' && knocksGuarded === 0, `own ${answer.own}, beyond ${answer.lan}, ${knocksGuarded} knocks heard`);
   check('control: unguarded, the same request arrives, so the guard is what stopped it', open.answer?.lan === 'reached' && knocks > knocksGuarded, `beyond ${open.answer?.lan ?? `no answer (${open.said})`}, ${knocks - knocksGuarded} knocks heard`);
   judgeHost(answer, { check, note });
+  judgeWindows(answer, { check, note });
   if (answer.status) note(`the engine said: ${JSON.stringify(answer.status)}`);
   judgeMetal(metal);
 }

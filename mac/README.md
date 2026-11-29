@@ -16,7 +16,7 @@ drawing the plate on a Metal surface the app owns, is what gives one GPU device 
 every window, frames shared with projectors, Syphon and NDI without copies, pacing from
 the display's own clock at 120 Hz, and HDR out.
 
-## What is here (13-native-1, 13-native-1b, 13-native-2a, 13-native-3)
+## What is here (13-native-1, 13-native-1b, 13-native-2a, 13-native-2b, 13-native-3)
 
 | Part | File | What it does |
 |---|---|---|
@@ -28,10 +28,12 @@ the display's own clock at 120 Hz, and HDR out.
 | The Show menu | `ShowMenu.swift` | The menu as data: the Electron app's items and titles, grey and unticked below Pro; the words of Show Server Details; the OSC choice kept in `show.json` |
 | MIDI | `Midi.swift`, `Resources/midi.js` | CoreMIDI's packets to the bytes the page speaks and back, and `navigator.requestMIDIAccess` for a web engine that has none |
 | The system's sound | `Pcm.swift` | The tap's samples folded to one channel and packed for the page |
+| The screens | `Screens.swift`, `Resources/screens.js` | The Mac's displays in the Window Management API's shape and coordinates, and `window.getScreenDetails` for a web engine that has none; where a window the page opens lands, and where a projector goes when the screens change |
+| Saved files | `SavedFiles.swift` | The name and folder a file the page hands over is saved under |
 | The probe | `Sources/cgshell-probe/` | The core driven from a terminal, for the check |
 | The Metal wall | `Sources/CGMetalWall/` | Symbolic links to `native/metal`'s `CGMetalWall.mm` and `.h`, the one library the Electron app's binding wraps too (SwiftPM takes no source from outside the package). The app's alone, a Mac's alone; `npm run macshell -- --core` fails if either stops being a link |
-| The projector drawn by Metal | `MetalProjector.swift`, `FrameDoor.swift` | View → Projector Drawn by Metal (off by default). The page's frames arrive as bytes POSTed to `cgframe://frame/projector`, the app's own URL scheme, routed by path for whatever else leaves the page this way; the wall presents them through MetalFX on the projector screen's display link. The page's side is `src/lib/metalProjector.ts` |
-| The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix) |
+| The projector drawn by Metal | `MetalProjector.swift`, `FrameDoor.swift` | View → Projector Drawn by Metal (off by default). The page's frames arrive as bytes POSTed to `cgframe://frame/projector`, the app's own URL scheme, routed by path for whatever else leaves the page this way; the wall presents them through MetalFX on the projector screen's display link. Its window is `Projectors`' (`makeOnWall`), placed and parked as the web-view projector's. The page's side is `src/lib/metalProjector.ts` |
+| The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing |
 
 ## The bridge is one contract with two hosts
 
@@ -43,7 +45,6 @@ other, or lists it in the check's `OWED` with the step that brings it. Owed toda
 
 - `live` (the stream): 13-native-5
 - `updates`: 13-native-4
-- `ndi`: 13.3-7
 
 And the other way: `metalProjector` is this app's alone (13-native-1b), so Electron's
 preload has it too, answering what is true there, that there is none.
@@ -62,6 +63,40 @@ The Mac's web engine has no Web MIDI, so the app provides the browser's own door
 `src/hooks/useMidi.ts` does not change and the Electron app, whose engine has Web
 MIDI, needs nothing. A port's id is CoreMIDI's unique id, which the Mac keeps across
 unplugging. System exclusive is refused, as a browser refuses it unasked.
+
+## The screens and the projector
+
+The page finds the wall with the Window Management API, which the Mac's web engine
+lacks, so the app provides it as it provides Web MIDI (`Resources/screens.js`): every
+NSScreen, in the page's coordinates (down from the main screen's top left; AppKit counts
+up from its bottom left, and `Screens.swift` turns one into the other), the permission
+granted to the app's own page, and `screenschange` whenever macOS says the displays
+changed. `useProjector.ts` and `useCastSession.ts` do not change.
+
+A window the page opens on a screen that is not the show's covers it at once: a
+borderless window the size of the screen, above its menu bar, not macOS's full screen,
+which would give it a Space of its own and a slide each way, and a window that cannot be
+moved until it has left. On the show's own screen (no other screen, the laptop's "Make
+it full screen") it is macOS's full screen, which a swipe leaves, never a window over the
+desks. When a wall is unplugged its projector becomes a small window in the corner of
+the show's screen, behind the show, and goes back up by itself on the next wall plugged
+in; macOS on its own would have moved it, full screen, over the desks.
+
+## Files the page hands over
+
+A link with `download` on it (a take, a preset, a report, the settings) is saved to the
+Downloads folder under the page's name, made safe and numbered past any file already
+there, with no question, as Safari saves; the Dock's Downloads stack bounces for it. A
+check's launch saves into its own folder instead.
+
+## A covered show keeps drawing
+
+The engine marks a covered window's page hidden, which stops its animation frames, and
+slows a hidden page's timers and process. `KeepDrawing.swift` turns all three off, by the
+engine's own setting names, each only if the engine answers to it. A window minimised to
+the Dock still stops, whatever it is told, as in a browser; the projector window's own
+frames carry the wall then (LiquidVisualizer's `askFrame`). `npm run macshell` measures
+both beside a bare web view.
 
 ## The licence door
 
@@ -103,7 +138,7 @@ WebGPU. Measured on the owner's Mac (macOS 27.2) on 2026-11-28, in a WKWebView:
 `tier2`, an `rgba16float` canvas with extended tone mapping, WebGPU and
 `OffscreenCanvas` in workers, WebCodecs, MediaRecorder, WebRTC and AudioWorklet are all
 there. Missing: Web MIDI, `getScreenDetails` and the `subgroups` shader feature. Web
-MIDI the app now provides; displays are the app's to follow in 13-native-2b.
+MIDI and the screens the app now provides.
 
 ## What this costs
 
@@ -125,7 +160,7 @@ MIDI the app now provides; displays are the app's to follow in 13-native-2b.
 ## The order
 
 PLAN.md §13 "The native Mac app" holds the steps, 13-native-1 to 13-native-8, and the
-two gates: 13-native-1, 13-native-1b (the projector drawn by Metal), 13-native-2a and
-13-native-3 shipped; 13-native-2b (displays, the projector placed) next. The Metal passes
-themselves are `native/metal/`'s: this app links that library (`Sources/CGMetalWall/`)
-and gives it a layer of its own.
+two gates: 13-native-1, 13-native-1b (the projector drawn by Metal), 13-native-2a,
+13-native-2b, 13-native-2e and 13-native-3 shipped. The Metal passes themselves are
+`native/metal/`'s: this app links that library (`Sources/CGMetalWall/`) and gives it a
+layer of its own.
