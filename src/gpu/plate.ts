@@ -201,8 +201,13 @@ export class WebGPUPlate {
   readonly focus: PlateFocus;
 
   private layers: LayerTargets[] = [];
-  /** Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9). */
-  private packedState: ({ writes: number; bodies: boolean; drop: boolean } | null)[] = [];
+  /**
+   * Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9).
+   * With the textures it was packed from: a solver hands over another texture with no write to count
+   * (a print ending between steps, `endPrint`; the species' or the oil's view going to null when they
+   * drain), and a pack kept by its count alone drew the old one until the next step (H2c-9b).
+   */
+  private packedState: ({ writes: number; bodies: boolean; drop: boolean; from: (GPUTexture | null)[] } | null)[] = [];
   private sources = new Map<string, Source>();
   private aux: GPUTexture | null = null;
   private auxSize = [0, 0];
@@ -574,10 +579,13 @@ export class WebGPUPlate {
       this.device.queue.writeBuffer(this.oilBuf!, 0, new Uint32Array([oilOffs[0], oilNs[0], oilOffs[1], oilNs[1]]));
       this.oilKey = oilKey;
     }
+    const fromOf = (f: (typeof fields)[number]) => [f.dye, f.velForced, f.species ?? null, f.oilDye ?? null, f.mix ?? null];
     const packLayer = fields.map((f, i) => {
       const prev = this.packedState[i];
       if (f.writes === undefined || !prev) return true;
-      if (prev.writes !== f.writes || (bodiesOf[i] && oilLayoutDirty)) return true;
+      if (prev.writes !== f.writes || prev.bodies !== bodiesOf[i] || (bodiesOf[i] && oilLayoutDirty)) return true;
+      const from = fromOf(f);
+      if (from.some((t, k) => t !== prev.from[k])) return true;
       return i === 0 && (dropWanted || prev.drop);
     });
     if (dropWanted || packLayer.some(Boolean)) {
@@ -614,7 +622,7 @@ export class WebGPUPlate {
         }
         const writes = fields[i].writes;
         this.packedState[i] = writes !== undefined && pipeVel && (!bodies || pipeOil)
-          ? { writes, bodies, drop: i === 0 && !!height }
+          ? { writes, bodies, drop: i === 0 && !!height, from: fromOf(fields[i]) }
           : null;
       }
       if (height) {
