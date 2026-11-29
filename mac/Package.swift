@@ -16,6 +16,11 @@
 //    kills the probe.
 //  - `ChromaGlassNative`: the app. AppKit and WebKit, so a Mac only; on Linux its
 //    sources compile to one line that says so.
+//  - `CGMetalWall`: the projector's Metal presenter (native/metal, the same library
+//    the Electron app's binding wraps), Objective-C++ against Metal, MetalFX,
+//    QuartzCore and IOSurface. The app's alone, and on a Mac only: the core stays
+//    Foundation and never sees it. MetalFX is linked weak so a Mac without it still
+//    opens, and the wall falls back to bilinear.
 //
 // No dependencies. The package's floor is macOS 14 so the core and the probe build
 // on any current Mac; the app itself asks for macOS 26 when it starts, which is
@@ -37,6 +42,24 @@ let package = Package(
             resources: [.copy("Resources/bridge.js"), .copy("Resources/serve.mjs")]
         ),
         .executableTarget(name: "cgshell-probe", dependencies: ["ChromaGlassShellCore"]),
-        .executableTarget(name: "ChromaGlassNative", dependencies: ["ChromaGlassShellCore"]),
+        .target(
+            name: "CGMetalWall",
+            cxxSettings: [.unsafeFlags(["-fobjc-arc"])],
+            linkerSettings: [
+                .linkedFramework("Cocoa"),
+                .linkedFramework("Metal"),
+                .linkedFramework("QuartzCore"),
+                .linkedFramework("IOSurface"),
+                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "MetalFX"]),
+            ]
+        ),
+        .executableTarget(
+            name: "ChromaGlassNative",
+            dependencies: [
+                "ChromaGlassShellCore",
+                .target(name: "CGMetalWall", condition: .when(platforms: [.macOS])),
+            ],
+            resources: [.copy("Resources/metal-mirror.js")]
+        ),
     ]
 )

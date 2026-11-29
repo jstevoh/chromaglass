@@ -32,6 +32,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private var retries = 0
     private var checked = false
     private var ambient = false
+    /// The projector on Metal, when `CG_METAL_PROJECTOR` asks for it (MetalProjector.swift).
+    private var metal: MetalProjector?
 
     init(port: Int, license: [String: Any], launch: Launch, finish: @escaping (Int32) -> Void) throws {
         self.port = port
@@ -54,6 +56,16 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             config.userContentController.addUserScript(WKUserScript(source: witness, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         #endif
+        if let options = MetalProjector.Options.fromEnvironment(), let projector = MetalProjector(options: options) {
+            // Before the web view is made: a configuration's scheme handlers and scripts
+            // are read once, when the view takes it.
+            metal = projector
+            config.setURLSchemeHandler(projector, forURLScheme: MetalProjector.scheme)
+            if let url = Bundle.module.url(forResource: "metal-mirror", withExtension: "js"),
+               let source = try? String(contentsOf: url, encoding: .utf8) {
+                config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
+        }
 
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), configuration: config)
         web.underPageBackgroundColor = .black
@@ -201,7 +213,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             let middle = NSPoint(x: x + w / 2, y: mainHeight - (y + h / 2))
             screen = screens.first { $0.frame.contains(middle) } ?? screen
         }
-        let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 720)
+        var frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 720)
+        // `CG_PROJECTOR_POINTS=WxH`: the window that size, at the bottom right of that
+        // screen, for measuring the web-view projector at a known stage (1920x1080 is
+        // 960x540 on a Retina screen).
+        if let size = ProcessInfo.processInfo.environment["CG_PROJECTOR_POINTS"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 {
+            frame = NSRect(x: frame.maxX - size[0], y: frame.minY, width: size[0], height: size[1])
+        }
         // The engine insists a window it is asked for is made with the configuration
         // it hands over; that configuration carries the bridge and the handler too.
         let child = WKWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: configuration)
@@ -273,6 +291,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             guard let projector = opened.last?.window else { replyHandler(false, nil); return }
             if !projector.styleMask.contains(.fullScreen) { projector.toggleFullScreen(nil) }
             replyHandler(true, nil)
+        case "metal-projector":
+            // The Metal projector's door (MetalProjector.swift), the main window's alone.
+            guard message.webView === web, let metal else { replyHandler(nil, nil); return }
+            replyHandler(metal.info(), nil)
+        case "metal-projector-stats":
+            guard message.webView === web, let metal else { replyHandler(nil, nil); return }
+            replyHandler(metal.state(reset: (body as? Bool) ?? false), nil)
         case "set-ambient":
             // Kept for the Show menu's tick (step 2); nothing reads it yet.
             ambient = (body as? Bool) ?? false
