@@ -225,19 +225,6 @@ fix that makes one pass also makes it gate. Since 15e-1 shipped the still plate 
 the fold-every-step plate reads (the table's third column is its second), 27 lines gate
 and 11 are owed. Briefs 11 (15e-2) and 12 (15e-5) in the shared briefs.
 
-- **15e-2. Where they act, the liquids' passes are about a fifth of the stand-in's.** The GPU
-  scales each force by the solver's `dt` (0.004 in the lab; 0.0036 for the app at the
-  default Speed), where liquidPhase.ts and the app's CPU before the port scaled them by
-  the frame's real seconds (`simStepS`, 1/60). Soap's multiply is scaled the same way and
-  is what the soap rows measure (15e-5); milk's repel, weight and polarity are the forces
-  it leaves. Folded with 1/60 in place of 0.004 (a copy of the
-  check with only the fold's dt changed) the same soap leaves 50% at 2 s (the stand-in
-  54%) and silicone 17% in its middle, and both owed lines pass, soap's half second by a
-  hair (effect 0.288, the factor of two asks over 0.280). Which time
-  base is right is part of the fix: the constants are "per second" (MARANGONI is a
-  velocity per unit of tension gradient per second), so a step that stands for 1/60 s of
-  the show should push by 1/60 of them, and Speed should not make soap weaker. *Measure:*
-  the "every step: as strong as the stand-in" lines, within a factor of two.
 - **15e-3. On the old plate (no thin gap) glycerine's body does nothing.** The body's
   drag takes `body · 2.6 · dt` of the velocity a fold, 1% at the lab's dt, and the old
   plate's velocity is made again each step (15b), so the pool falls at 0.999 of colour
@@ -298,18 +285,6 @@ and 11 are owed. Briefs 11 (15e-2) and 12 (15e-5) in the shared briefs.
   against counting the oil twice. *Measure:* `oillift`'s rim line for a heavy drop held
   against the downhill rim by a steady 6° tilt (keeps 98.5% over six readings), and
   `liquidfall` unchanged.
-- **15e-14. A thin gap reads the magnet's, the maze's and the mix's forces against a
-  different drag when nothing else is a body force that step (found with 15e-10).**
-  `hsPrep` reads what was added between 'thin gap keep' and the body forces' keep (`hsMid`)
-  against the reference liquid's k₀, and what came after against the clear liquid's own. The
-  body forces' keep is made only when a body force runs (Rain Drip, Updraft, a breath, Plate
-  Rock: `thinBody`), and without it `mid` is the keep before the forces, so the magnet, the
-  maze and the mix force are then read as stirring, against the clear liquid's k₀. At the
-  default Thickness the two are one number; on a thick look (Thickness 0.8 is eleven times
-  the reference) the magnet's pull changes by ν_ref/ν the moment the plate starts rocking.
-  Keep `hsMid` whenever any of them ran, or read the body forces apart another way.
-  *Measure:* a `magnet`-style lab line, the ferrofluid's speed toward the magnet on a thick
-  look rocked and still, the same to a few percent.
 - **15e-9. Two lab checks at once share one bundle.** `scripts/lab.mjs` writes the plain
   lab's page to one file in `node_modules/.cache` for every run, so two lab checks started
   together (`npm run quick` runs them side by side) can load a bundle the other is writing.
