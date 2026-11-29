@@ -1,0 +1,470 @@
+#!/usr/bin/env node
+// The native Mac app (mac/, PLAN.md 13-native-1): its core, its bridge, and on a Mac the show lit inside it.
+//
+// `npm run macshell`. Three parts, each judged from outside the thing it judges.
+//
+// 1. THE BRIDGE IS ONE CONTRACT WITH TWO HOSTS. The page talks to a Mac app through
+//    `window.__CHROMAGLASS_NATIVE__`. Electron's preload (desktop/preload.cjs) makes it
+//    today; the Swift app injects mac/…/Resources/bridge.js. While both apps ship,
+//    `src/` must not have to ask which one it is in, so this part runs both files (the
+//    preload against a stand-in `electron`, the bridge exactly as `cgshell-probe
+//    bridge` prints it, which is what the app injects) and compares what each exposes,
+//    member by member and kind by kind. A member Electron has and the native app does
+//    not is red unless it is in OWED below with the plan's step that brings it; an
+//    owed member that has arrived is red too, until it is taken off the list. Then the
+//    native bridge is used: each call must reach the app's wire with the right name,
+//    each channel the app speaks on must reach its listener and stop when the listener
+//    is removed, and a page that is not the app's own must get no bridge at all.
+//
+// 2. THE SHOW SERVER IS A HELPER THAT COMES BACK. The reason the app exists (the
+//    owner, 2026-11-28) is Electron's error dialog over a show. The native app runs
+//    `server/remote-server.js` in a process of its own (mac/…/ShowServer.swift,
+//    Resources/serve.mjs). `cgshell-probe serve` starts it through that class, and
+//    this script, not the probe, decides what happened: it asks the server for its
+//    key with its own request, reads show.json and its mode from disk, kills the
+//    helper with its own `kill -9` and waits for the same port to answer again,
+//    closes the probe's stdin and binds the port itself to see it free, takes the
+//    preferred port away, kills the probe outright and watches the helper follow, and
+//    gives it a Node that is not there.
+//
+// 3. THE SHOW, LIT, IN THE APP (a Mac only; `--core` leaves it out). Builds the app,
+//    opens it on the built site with the network guarded off, and reads the plate
+//    through the page's own `chromaglassDebug().grabFrame()`. The bars are
+//    `npm run desktop`'s for the Electron app, unchanged (brightest over 64, over half
+//    lit, over 5 % in colour, no one colour over 90 %, and a second frame a second
+//    later that differs), because "the native app matches it" has to mean the same
+//    test. It also calls the bridge from the real page, so the app's own answers
+//    (not a stand-in's) are read, and prints the engine's frame and step times.
+//    Under the Mac's film lock, as every check that draws there is.
+//
+// Why part 3 is not in a CI shard yet: GitHub's macOS runners are macOS 15, whose web
+// engine has no WebGPU, and the app has no packed build to check until step 4 of the
+// plan. Until then it is run by hand on the owner's Mac, and PLAN.md says so.
+//
+// Not a skip when Swift is missing: a machine without it cannot prove parts 1 and 2,
+// and saying so in red is the only answer that does not read as a pass (as tvswift).
+
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = join(root, 'mac');
+const CORE_ONLY = process.argv.includes('--core');
+const NO_BUILD = process.argv.includes('--no-build');
+const isMac = process.platform === 'darwin';
+
+/** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
+const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)' };
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? ' ok ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+};
+const note = (text) => console.log(`      ${text}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms, every = 50) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const got = await fn();
+    if (got) return got;
+    if (Date.now() > end) return null;
+    await sleep(every);
+  }
+};
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** Can this script itself listen there, on every interface, as the server does? */
+const canBind = (port) => new Promise((done) => {
+  const s = createServer();
+  s.once('error', () => done(false));
+  s.listen(port, '0.0.0.0', () => s.close(() => done(true)));
+});
+const hold = (port) => new Promise((done, fail) => {
+  const s = createServer();
+  s.once('error', fail);
+  s.listen(port, '0.0.0.0', () => done(s));
+});
+/** A port with twenty free above it and room for the server's https port (port + 443). */
+async function freeBase() {
+  for (let tries = 0; tries < 50; tries++) {
+    const base = 20000 + Math.floor(Math.random() * 30000);
+    if (await canBind(base) && await canBind(base + 1) && await canBind(base + 443) && await canBind(base + 444)) return base;
+  }
+  throw new Error('no free port found');
+}
+const info = (port) => fetch(`http://127.0.0.1:${port}/remote-info.json`, { cache: 'no-store', signal: AbortSignal.timeout(2000) }).then((r) => (r.ok ? r.json() : null), () => null);
+
+if (spawnSync('swift', ['--version'], { stdio: 'ignore' }).status !== 0) {
+  check('Swift is installed (the Command Line Tools on a Mac, the runner image on Linux)', false);
+  process.exit(1);
+}
+const built = spawnSync('swift', ['build', '--package-path', pkg, '--product', 'cgshell-probe'], { encoding: 'utf8' });
+check('the shell\'s core and its probe build', built.status === 0, built.status === 0 ? '' : `${built.stdout}\n${built.stderr}`.split('\n').filter((l) => /error/.test(l)).slice(0, 8).join(' | '));
+if (built.status !== 0) process.exit(1);
+const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
+const PROBE = join(binDir, 'cgshell-probe');
+const probeSays = (...args) => spawnSync(PROBE, args, { encoding: 'utf8' });
+
+// ── 1. the bridge ──────────────────────────────────────────────────────────
+
+/** What a bridge exposes, as a tree of kinds: { shell: 'string', live: { start: 'function', … }, … }. */
+const shape = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => {
+  const v = o[k];
+  return [k, v && typeof v === 'object' && k !== 'license' ? shape(v) : typeof v];
+}));
+
+// Electron's, from its own file: run with a stand-in `electron` that only remembers.
+let electronApi = null;
+{
+  const sent = [];
+  const fake = {
+    contextBridge: { exposeInMainWorld: (name, api) => { if (name === '__CHROMAGLASS_NATIVE__') electronApi = api; } },
+    ipcRenderer: { on: () => {}, removeListener: () => {}, send: (...a) => sent.push(a), invoke: async (...a) => { sent.push(a); return null; } },
+  };
+  const source = readFileSync(join(root, 'desktop', 'preload.cjs'), 'utf8');
+  try {
+    vm.runInNewContext(`(function (require, process) {${source}\n})`, {}, { filename: 'desktop/preload.cjs' })(
+      (id) => { if (id === 'electron') return fake; throw new Error(`preload asked for ${id}`); },
+      { argv: [], platform: 'darwin' },
+    );
+  } catch (err) {
+    note(`the preload threw: ${err.message}`);
+  }
+}
+check('Electron\'s bridge is read from desktop/preload.cjs itself', !!electronApi && electronApi.shell === 'desktop', electronApi ? `${Object.keys(electronApi).length} members` : 'nothing exposed');
+
+/** The native bridge as the app injects it, run in a stand-in page whose wire only remembers. */
+function nativePage({ hostname = 'localhost', license = { valid: true, tier: 'pro', email: null, id: 'check', exp: null, error: null, enforced: true }, signIn = true } = {}) {
+  const args = ['bridge', '--license', JSON.stringify(license)];
+  if (signIn) args.push('--require-signin');
+  const out = probeSays(...args);
+  const posted = [];
+  const window = {
+    location: { hostname },
+    webkit: { messageHandlers: { chromaglass: { postMessage: (m) => { posted.push(m); return Promise.resolve(`answer to ${m.name}`); } } } },
+  };
+  const context = vm.createContext({ window });
+  let threw = null;
+  try { vm.runInContext(out.stdout, context, { filename: 'bridge.js (as injected)' }); } catch (err) { threw = err; }
+  return { window, posted, context, threw, status: out.status, source: out.stdout };
+}
+
+const page = nativePage();
+const nativeApi = page.window.__CHROMAGLASS_NATIVE__ ?? null;
+check('the native bridge, as the app injects it, runs and exposes itself', page.status === 0 && !page.threw && !!nativeApi, page.threw ? page.threw.message : `${nativeApi ? Object.keys(nativeApi).length : 0} members`);
+
+if (electronApi && nativeApi) {
+  const want = shape(electronApi);
+  const have = shape(nativeApi);
+  const missing = Object.keys(want).filter((k) => !(k in have) && !(k in OWED));
+  const extra = Object.keys(have).filter((k) => !(k in want));
+  const arrived = Object.keys(OWED).filter((k) => k in have);
+  const stale = Object.keys(OWED).filter((k) => !(k in want));
+  const differ = Object.keys(want).filter((k) => k in have && JSON.stringify(want[k]) !== JSON.stringify(have[k]));
+  check('every member of Electron\'s bridge is in the native one, or written down as owed', missing.length === 0, missing.length ? `missing: ${missing.join(', ')}` : `owed: ${Object.entries(OWED).map(([k, v]) => `${k} → ${v}`).join('; ')}`);
+  check('the native bridge has nothing Electron\'s lacks', extra.length === 0, extra.join(', '));
+  check('each shared member is the same kind of thing in both', differ.length === 0, differ.map((k) => `${k}: ${JSON.stringify(want[k])} vs ${JSON.stringify(have[k])}`).join('; '));
+  check('the owed list names only what is really owed', arrived.length === 0 && stale.length === 0, [...arrived.map((k) => `${k} has arrived: take it off OWED`), ...stale.map((k) => `${k} is not in Electron's bridge`)].join('; '));
+
+  check('the bridge carries the licence and the sign-in word it was started with', nativeApi.license?.tier === 'pro' && nativeApi.license?.valid === true && nativeApi.requireSignIn === true && nativeApi.platform === 'darwin', JSON.stringify({ tier: nativeApi.license?.tier, signIn: nativeApi.requireSignIn, platform: nativeApi.platform }));
+  const bare = nativePage({ license: {}, signIn: false }).window.__CHROMAGLASS_NATIVE__;
+  check('started with no sign-in asked, it does not ask', bare?.requireSignIn === false);
+
+  // Calls: each must reach the wire under its own name, with its argument made plain, and hand back the app's answer.
+  const before = page.posted.length;
+  const answers = await Promise.all([
+    nativeApi.openInBrowser('http://localhost:3000/show?macSignIn=1'),
+    nativeApi.bringToFront(),
+    nativeApi.fillProjector(),
+  ]);
+  nativeApi.setAmbient(1);
+  const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector']), got.join(' '));
+
+  // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
+  const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
+  const channels = [
+    ['onAmbientChange', 'ambient', true, '[true]'],
+    ['onLinkMenu', 'link', false, '[false]'],
+    ['onOpenAccount', 'open-account', undefined, '[]'],
+    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000 }, '[[0.25,-0.5],48000]'],
+  ];
+  for (const [member, channel, payload, wantArgs] of channels) {
+    const heard = [];
+    const off = nativeApi[member]((...a) => heard.push(JSON.stringify(a)));
+    speak(channel, payload);
+    const once = heard.slice();
+    off();
+    speak(channel, payload);
+    check(`${member} hears the app on "${channel}", and stops when removed`, once.length === 1 && once[0] === wantArgs && heard.length === 1, `heard ${JSON.stringify(heard)}, wanted one ${wantArgs}`);
+  }
+  // A listener that throws must not take the others with it: the app speaks to all of them.
+  {
+    const heard = [];
+    const offA = nativeApi.onAmbientChange(() => { throw new Error('the page\'s own error'); });
+    const offB = nativeApi.onAmbientChange((on) => heard.push(on));
+    let threw = false;
+    try { speak('ambient', true); } catch { threw = true; }
+    offA(); offB();
+    check('a listener that throws does not silence the next one', !threw && heard.length === 1 && heard[0] === true);
+  }
+  const stranger = nativePage({ hostname: 'example.com' });
+  check('a page that is not the app\'s own gets no bridge', !stranger.threw && stranger.window.__CHROMAGLASS_NATIVE__ === undefined && stranger.posted.length === 0);
+}
+
+// Whose page is it: the one question behind every message, permission and address opened.
+{
+  const cases = [
+    ['http://localhost:3000/', true], ['http://127.0.0.1:3000/show?macSignIn=1', true],
+    ['http://localhost:3001/', false], ['https://localhost:3000/', false],
+    ['http://localhost.example.com:3000/', false], ['http://example.com/?http://localhost:3000/', false],
+    ['http://localhost:3000@example.com/', false], ['file:///etc/hosts', false], ['javascript:alert(1)', false],
+  ];
+  const said = probeSays('ours', '3000', ...cases.map((c) => c[0])).stdout.trim().split('\n');
+  const wrong = cases.filter(([, want], i) => said[i] !== String(want)).map(([url]) => url);
+  check('only http on this Mac at the show\'s own port counts as the app\'s page', said.length === cases.length && wrong.length === 0, wrong.length ? `wrong on: ${wrong.join(' ')}` : `${cases.length} addresses`);
+}
+
+// ── 2. the show server as a helper ──────────────────────────────────────────
+
+const scratch = mkdtempSync(join(tmpdir(), 'cg-macshell-'));
+// The server only needs a site to exist to start; what it serves is not this part's question.
+const standIn = join(scratch, 'dist');
+spawnSync('mkdir', ['-p', standIn]);
+writeFileSync(join(standIn, 'index.html'), '<!doctype html><title>stand-in</title>');
+const probes = new Set();
+
+/** Start `cgshell-probe serve` and collect what it says, line by line. */
+function serve({ data, port, node }) {
+  const args = ['serve', '--server', join(root, 'server'), '--dist', standIn, '--data', data, '--port', String(port)];
+  if (node) args.push('--node', node);
+  const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
+  delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
+  const child = spawn(PROBE, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  probes.add(child);
+  const events = [];
+  let buffer = '';
+  child.stdout.on('data', (d) => {
+    buffer += d.toString();
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+      const sp = line.indexOf(' ');
+      const kind = sp < 0 ? line : line.slice(0, sp);
+      let body = {};
+      try { if (sp >= 0) body = JSON.parse(line.slice(sp + 1)); } catch { /* not ours */ }
+      events.push({ kind, ...body });
+    }
+  });
+  const exited = new Promise((done) => child.once('exit', (code) => { probes.delete(child); done(code); }));
+  const next = (kind, from, ms) => until(() => events.slice(from).find((e) => e.kind === kind), ms);
+  return { child, events, exited, next };
+}
+const stopProbe = async (p) => { p.child.stdin.end(); return Promise.race([p.exited, sleep(8000).then(() => 'still running')]); };
+
+try {
+  const base = await freeBase();
+  const dataA = join(scratch, 'a');
+
+  const a = serve({ data: dataA, port: base });
+  const first = await a.next('ready', 0, 30_000);
+  const said = first ? await info(first.port) : null;
+  let kept = null;
+  try { kept = JSON.parse(readFileSync(join(dataA, 'show.json'), 'utf8')).key; } catch { /* judged below */ }
+  check('the helper starts the real show server on the port asked for, and it answers', !!first && first.port === base && said?.chromaglass === 'relay', first ? `port ${first.port}, helper pid ${first.pid}` : `no ready line: ${JSON.stringify(a.events)}`);
+  check('the server\'s show key is the one the app keeps in show.json: eight digits, the file readable by its owner only',
+    !!said && /^\d{8}$/.test(said.key ?? '') && said.key === kept && said.key === first?.key && (statSync(join(dataA, 'show.json')).mode & 0o777) === 0o600,
+    said ? `mode ${(statSync(join(dataA, 'show.json')).mode & 0o777).toString(8)}` : '');
+
+  // The helper dies. Nothing is asked of anyone; the same port, the same key, a new process.
+  if (first) {
+    const seen = a.events.length;
+    const killedAt = Date.now();
+    process.kill(first.pid, 'SIGKILL');
+    const second = await a.next('ready', seen, 15_000);
+    const back = second ? await info(second.port) : null;
+    check('killed outright, the helper is brought back on the same port with the same key',
+      !!second && second.port === first.port && second.pid !== first.pid && second.restarts === 1 && !alive(first.pid) && back?.key === said?.key,
+      second ? `answering again ${Date.now() - killedAt} ms after the kill, helper pid ${second.pid}` : `no second ready: ${JSON.stringify(a.events.slice(seen))}`);
+
+    // The app quits: the helper goes, and the port is the next launch's to take.
+    const helper = second?.pid ?? first.pid;
+    const code = await stopProbe(a);
+    const gone = await until(() => !alive(helper), 3000);
+    const free = await until(() => canBind(first.port), 3000);
+    check('told to stop, the app\'s side stops the helper and leaves the port free', code === 0 && a.events.at(-1)?.kind === 'stopped' && !!gone && !!free, `exit ${code}, helper ${gone ? 'gone' : 'still there'}, port ${free ? 'free' : 'held'}`);
+  } else {
+    check('killed outright, the helper is brought back on the same port with the same key', false, 'never started');
+    check('told to stop, the app\'s side stops the helper and leaves the port free', false, 'never started');
+    await stopProbe(a);
+  }
+
+  // The next launch: the same key, so a phone linked at soundcheck is still linked. A fresh Mac: its own.
+  const b = serve({ data: dataA, port: base });
+  const again = await b.next('ready', 0, 30_000);
+  const c = serve({ data: join(scratch, 'c'), port: base + 5 });
+  const other = await c.next('ready', 0, 30_000);
+  check('the key is kept between launches, and a different Mac\'s folder gets a different one',
+    !!again && !!other && again.key === kept && (await info(again.port))?.key === kept && /^\d{8}$/.test(other.key) && other.key !== kept,
+    again && other ? '' : JSON.stringify([b.events, c.events]));
+  await stopProbe(c);
+
+  // The app is killed, not quit: the helper must not be left holding the port.
+  if (again) {
+    b.child.kill('SIGKILL');
+    await b.exited;
+    const gone = await until(() => !alive(again.pid), 5000);
+    const free = await until(() => canBind(again.port), 5000);
+    check('when the app itself is killed, the helper follows it and frees the port', !!gone && !!free, `helper ${gone ? 'gone' : 'still running'}, port ${free ? 'free' : 'held'}`);
+  } else {
+    check('when the app itself is killed, the helper follows it and frees the port', false, 'never started');
+  }
+
+  // 3000 taken (a terminal show, a dev server): the next one up, and said.
+  {
+    const squatter = await hold(base);
+    const d = serve({ data: join(scratch, 'd'), port: base });
+    const moved = await d.next('ready', 0, 30_000);
+    check('with the preferred port taken, the helper takes the next free one', !!moved && moved.port === base + 1 && (await info(moved.port))?.chromaglass === 'relay', moved ? `port ${moved.port}` : JSON.stringify(d.events));
+    await stopProbe(d);
+    await new Promise((r) => squatter.close(r));
+  }
+
+  // No Node at all: tried a few times, then said once, and never a claim of ready.
+  {
+    const e = serve({ data: join(scratch, 'e'), port: base + 10, node: join(scratch, 'no-such-node') });
+    const gaveUp = await e.next('gaveup', 0, 30_000);
+    const downs = e.events.filter((x) => x.kind === 'down').length;
+    check('with no Node to run, it tries five times, gives up once and never says ready', !!gaveUp && downs === 5 && !e.events.some((x) => x.kind === 'ready') && e.events.filter((x) => x.kind === 'gaveup').length === 1, gaveUp ? `${downs} tries; "${gaveUp.why}"` : JSON.stringify(e.events));
+    await stopProbe(e);
+  }
+} catch (err) {
+  check('the helper\'s part ran to its end', false, String(err?.stack ?? err));
+} finally {
+  for (const child of probes) child.kill('SIGKILL');
+}
+
+// ── 3. the show, lit, in the app ────────────────────────────────────────────
+
+if (isMac && !CORE_ONLY) {
+  await litInTheApp();
+} else {
+  note(isMac ? 'the app itself was left out (--core)' : 'the app itself (part 3) is a Mac\'s to run: WebKit and AppKit are not here. Parts 1 and 2 above are whole.');
+}
+
+async function litInTheApp() {
+  if (!NO_BUILD) {
+    const site = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8' });
+    check('the site builds', site.status === 0, site.status === 0 ? '' : site.stderr.split('\n').slice(-5).join(' | '));
+    if (site.status !== 0) return;
+  }
+  check('there is a built site to open', existsSync(join(root, 'dist', 'index.html')));
+  const app = spawnSync('swift', ['build', '--package-path', pkg, '--product', 'ChromaGlassNative'], { encoding: 'utf8' });
+  check('the app builds', app.status === 0, app.status === 0 ? '' : `${app.stdout}\n${app.stderr}`.split('\n').filter((l) => /error/.test(l)).slice(0, 8).join(' | '));
+  if (app.status !== 0 || !existsSync(join(root, 'dist', 'index.html'))) return;
+
+  // What the app runs in the show and hands back. The page's own measures, the same
+  // ones scripts/desktop.mjs reads through Playwright; only numbers leave the page.
+  const question = `
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const out = { gpu: !!navigator.gpu, bridge: null, frames: 0 };
+    const native = window.__CHROMAGLASS_NATIVE__;
+    out.bridge = native ? { shell: native.shell, platform: native.platform, members: Object.keys(native).sort(), tier: native.license && native.license.tier } : null;
+    const end = performance.now() + 60000;
+    while (performance.now() < end) {
+      out.frames = (window.chromaglassDebug && window.chromaglassDebug().webgpu && window.chromaglassDebug().webgpu.frames) || 0;
+      if (out.frames > 120) break;
+      await sleep(250);
+    }
+    const grab = async () => {
+      let g = null;
+      for (let tries = 0; tries < 20; tries++) {
+        g = await window.chromaglassDebug().grabFrame();
+        if (!g || g.painted !== false) break;
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      if (!g || g.painted === false) return null;
+      let max = 0, lit = 0, colour = 0;
+      const buckets = new Map();
+      const sample = [];
+      for (let i = 0; i < g.pixels.length; i += 4) {
+        const hi = Math.max(g.pixels[i], g.pixels[i + 1], g.pixels[i + 2]);
+        const lo = Math.min(g.pixels[i], g.pixels[i + 1], g.pixels[i + 2]);
+        if (hi > max) max = hi;
+        if (hi > 8) lit++;
+        if (hi > 40 && (hi - lo) / hi > 0.25) colour++;
+        const k = ((g.pixels[i] >> 4) << 8) | ((g.pixels[i + 1] >> 4) << 4) | (g.pixels[i + 2] >> 4);
+        buckets.set(k, (buckets.get(k) || 0) + 1);
+        if (i % 64 === 0) sample.push(g.pixels[i], g.pixels[i + 1], g.pixels[i + 2]);
+      }
+      const n = g.pixels.length / 4;
+      return { width: g.width, height: g.height, max, lit: lit / n, colour: colour / n, top: Math.max(...buckets.values()) / n, sample };
+    };
+    if (out.frames > 120) {
+      const first = await grab();
+      if (first) await sleep(1000);
+      const second = first ? await grab() : null;
+      out.moved = first && second && first.sample.length === second.sample.length
+        ? first.sample.filter((v, i) => Math.abs(v - second.sample[i]) > 4).length / first.sample.length : 0;
+      if (first) { delete first.sample; out.plate = first; }
+    }
+    const debug = window.chromaglassDebug ? window.chromaglassDebug() : null;
+    out.engine = debug ? debug.engine : null;
+    const st = debug && debug.status;
+    out.status = st ? { label: st.label, grid: st.grid, dpr: st.dpr, frameMs: st.frameMs, simMs: st.simMs, stepsPerSec: st.stepsPerSec, tier: st.tier } : null;
+    // The app's own answers, from the real page: no projector is open, and an outside address is not the app's to open.
+    out.fill = native ? await native.fillProjector().catch((e) => 'threw ' + e) : null;
+    out.outsideOpen = native ? await native.openInBrowser('https://example.com/').catch((e) => 'threw ' + e) : null;
+    out.front = native ? await native.bringToFront().catch((e) => 'threw ' + e) : null;
+    // The guard: this Mac's own server answers, and nothing beyond it does.
+    out.own = await fetch('/remote-info.json', { cache: 'no-store' }).then((r) => r.ok, () => false);
+    out.outside = await fetch('https://chromaglass.art/', { mode: 'no-cors', cache: 'no-store' }).then(() => 'reached', () => 'blocked');
+    return JSON.stringify(out);
+  `;
+  const data = mkdtempSync(join(tmpdir(), 'cg-macshell-app-'));
+  const file = join(data, 'question.js');
+  writeFileSync(file, question);
+
+  const { acquireFilmLock } = await import('./maclock.mjs');
+  const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
+  let answer = null;
+  let output = '';
+  try {
+    const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: '?debug', CHROMAGLASS_OFFLINE: '1', CHROMAGLASS_BONJOUR: '0' };
+    delete env.SHOW_KEY; delete env.PORT;
+    const child = spawn(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', (d) => { output += d.toString(); });
+    child.stderr.on('data', (d) => { output += d.toString(); });
+    const code = await Promise.race([new Promise((done) => child.once('exit', done)), sleep(150_000).then(() => 'timeout')]);
+    if (code === 'timeout') child.kill('SIGKILL');
+    const line = output.split('\n').find((l) => l.startsWith('RESULT '));
+    try { answer = line ? JSON.parse(line.slice(7)) : null; } catch { answer = null; }
+    check('the app opens the show and answers the check', code === 0 && !!answer && !answer.error, answer?.error ?? (answer ? '' : `exit ${code}; the app said: ${output.split('\n').slice(-6).join(' | ')}`));
+  } finally {
+    release();
+    rmSync(data, { recursive: true, force: true });
+  }
+  if (!answer || answer.error) return;
+
+  const members = Object.keys(nativePage().window.__CHROMAGLASS_NATIVE__ ?? {}).sort();
+  check('the real page has the bridge before its own code runs, whole', answer.bridge?.shell === 'desktop' && JSON.stringify(answer.bridge?.members) === JSON.stringify(members), JSON.stringify(answer.bridge));
+  check('the Mac\'s own web engine gives the page WebGPU', answer.gpu === true && answer.frames > 120, `${answer.frames} frames drawn; ${answer.engine ?? 'no engine named'}`);
+  const p = answer.plate;
+  const lit = !!p && p.max > 64 && p.lit > 0.5 && p.colour > 0.05 && p.top < 0.9 && answer.moved > 0.01;
+  check('lit plate: the plate draws, lit, in colour and moving, in the native app', lit,
+    p ? `${p.width}×${p.height}, brightest ${p.max}, ${(p.lit * 100).toFixed(0)}% lit, ${(p.colour * 100).toFixed(0)}% in colour, the commonest colour ${(p.top * 100).toFixed(0)}%, ${(answer.moved * 100).toFixed(0)}% of samples moved in a second` : 'no painted frame was read back');
+  check('the app answers the page itself: no projector to fill, an outside address refused, its window brought forward', answer.fill === false && answer.outsideOpen === false && answer.front === true, JSON.stringify({ fill: answer.fill, outsideOpen: answer.outsideOpen, front: answer.front }));
+  check('with the guard on, the page reaches this Mac\'s server and nothing beyond it', answer.own === true && answer.outside === 'blocked', `own ${answer.own}, outside ${answer.outside}`);
+  if (answer.status) note(`the engine said: ${JSON.stringify(answer.status)}`);
+}
+
+rmSync(scratch, { recursive: true, force: true });
+const failed = results.filter((ok) => !ok).length;
+console.log(`\n${results.length - failed} of ${results.length} passed`);
+process.exit(failed ? 1 : 0);
