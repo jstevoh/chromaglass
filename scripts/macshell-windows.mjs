@@ -214,12 +214,21 @@ export const windowsQuestion = `
         w.plan = await app('check-screens-push', fake);
         await sleep(400);
         w.pushed = { changes, n: d.screens.length, wall: (d.screens.find((s) => s.isInternal === false && s.id !== d.currentScreen.id) || {}).label || null };
+        // The page is in the app's default projector mode (auto): it sends the show to a wall the moment one
+        // is there, so a window of its own is opened for the made-up one (measured on the owner's Air,
+        // 2026-11-29, the third run: the "made" after the push). Waited for, so the line below can say it.
+        const until = performance.now() + 3000;
+        for (;;) { w.afterPush = await app('check-windows'); if (w.afterPush.projectors.length > 1 || performance.now() > until) break; await sleep(150); }
         await app('check-screens-real');
         await sleep(400);
         w.back = { changes, n: d.screens.length };
         if (child) child.close();
         await sleep(2000);
         w.closed = await app('check-windows');
+        // The page's own projector (the one auto mode opened), closed by the app, as quitting closes it.
+        w.cleared = await app('check-close-projectors');
+        await sleep(2500);
+        w.empty = await app('check-windows');
 
         // A file handed over, as the page hands over a take: a blob, a link, a click.
         const text = 'chromaglass check ' + Math.random().toString(36).slice(2);
@@ -283,7 +292,15 @@ export function judgeWindows(answer, { check, note }) {
   check('a wall plugged in reaches the page as one screenschange, the page\'s rule sees it, and the app\'s rule sends the projector there; the truth told again after',
     w.pushed?.changes === 1 && w.pushed.n === raw.length + 1 && w.pushed.wall === 'Check Wall' && same(w.plan, ['fill 4242']) && w.back?.changes === 2 && w.back.n === raw.length,
     `${JSON.stringify(w.pushed)}; the app: ${JSON.stringify(w.plan)}; after ${JSON.stringify(w.back)}`);
-  check('a projector closed by the page is gone from the app', w.closed?.projectors?.length === 0, `${JSON.stringify(w.closed?.projectors ?? null)}; what happened: ${(w.closed?.events ?? []).join(' → ')}`);
+  const mine = opened?.number;
+  const autoOpened = (w.afterPush?.projectors ?? []).filter((p) => p.number !== mine);
+  check('the page, in the app\'s own projector mode (auto), opens the show for a wall the moment it is plugged in', autoOpened.length === 1,
+    `${autoOpened.length} window(s) of its own after the made-up wall: ${JSON.stringify(autoOpened)}`);
+  const what = `what happened: ${(w.empty?.events ?? w.closed?.events ?? []).join(' → ')}`;
+  check('a projector closed by the page is gone from the app, full screen or not', !!mine && !(w.closed?.projectors ?? []).some((p) => p.number === mine),
+    `the check's projector #${mine}; listed after its page closed it: ${JSON.stringify(w.closed?.projectors ?? null)}; ${what}`);
+  check('every projector closed by the app is gone, the one in macOS\'s full screen after it has left it', w.cleared >= 1 && w.empty?.projectors?.length === 0 && (w.empty?.open ?? 1) === 0,
+    `closed ${w.cleared}; listed after: ${JSON.stringify(w.empty?.projectors ?? null)}, windows still open: ${w.empty?.open}; ${what}`);
 
   const file = (w.saved ?? [])[0];
   check('a file the page hands over is saved, whole, under its own name made safe, in the launch\'s folder',

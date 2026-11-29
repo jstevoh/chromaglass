@@ -26,7 +26,9 @@ extension ShowWindow {
             }
             reply(["displays": raw, "show": projectors.showScreen.map { Int($0) } ?? NSNull(), "projectors": projectors.said,
                    "awake": KeepDrawing.reading(self.web), "showSeen": window.occlusionState.contains(.visible),
-                   "saved": saver.saved, "events": projectors.events], nil)
+                   "saved": saver.saved, "events": projectors.events,
+                   // Projector windows still on screen, listed or not: a window off the list but open is a leak.
+                   "open": NSApp.windows.filter { $0.isVisible && $0.title == "ChromaGlass Projector" }.count], nil)
         case "check-screens-push":
             // Made-up displays, told to every page by the same door a real change uses,
             // and what the core would do with each projector under them (not done: a
@@ -73,6 +75,12 @@ extension ShowWindow {
                     }
                 }
             }
+        case "check-close-projectors":
+            // Every projector closed by the app (as the show's window closing closes them).
+            let all = opened
+            opened.removeAll()
+            all.forEach { projectors.close($0.window) }
+            reply(all.count, nil)
         case "check-saved":
             reply(saver.saved, nil)
         default:

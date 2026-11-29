@@ -238,7 +238,7 @@ final class Projectors {
     var said: [[String: Any]] {
         all.map { p in
             let f = p.window.frame
-            return ["frame": Self.rect(f).json, "on": p.on.map { Int($0) } ?? NSNull(), "system": p.system,
+            return ["number": p.window.windowNumber, "frame": Self.rect(f).json, "on": p.on.map { Int($0) } ?? NSNull(), "system": p.system,
                     "covers": p.window.screen.map { $0.frame == f } ?? false, "borderless": p.window.styleMask == [.borderless],
                     "fullScreen": p.window.styleMask.contains(.fullScreen),
                     "level": p.window.level.rawValue, "screen": Self.id(of: p.window.screen).map { Int($0) } ?? NSNull()]
