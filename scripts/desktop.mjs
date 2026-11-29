@@ -395,22 +395,39 @@ try {
     error thrown from a timer in the main process, which must reach the log
     and leave the app serving, not wait on a click.
   */
+  // All five events Electron listens to, not only 'hide'; every window up
+  // now (the show among them) guarded, not only one made after the guard; and
+  // a hide the native side sends reaching the window's own emit, which is the
+  // route the Mac's teardown takes (the check-skeptic, 2026-11-29).
   const goneHide = await electronApp.evaluate(({ BrowserWindow }) => {
+    const unguarded = BrowserWindow.getAllWindows().filter((x) => !Object.hasOwn(x, 'emit')).length;
+    const live = new BrowserWindow({ show: false, width: 200, height: 200 });
+    const own = live.emit;
+    let nativeHides = 0;
+    live.emit = function (name, ...args) { if (name === 'hide') nativeHides += 1; return own.call(this, name, ...args); };
+    live.show();
+    live.hide();
+    live.destroy();
     const w = new BrowserWindow({ show: false, width: 200, height: 200 });
     w.destroy();
-    try { w.emit('hide'); return 'dropped'; } catch (e) { return `threw "${e?.message ?? e}"`; }
-  }).catch((e) => `could not be sent: ${e?.message ?? e}`);
+    const threw = [];
+    for (const name of ['show', 'hide', 'minimize', 'maximize', 'restore']) {
+      try { w.emit(name); } catch (e) { threw.push(`${name} threw "${e?.message ?? e}"`); }
+    }
+    return { unguarded, nativeHides, threw };
+  }).catch((e) => ({ unguarded: null, nativeHides: 0, threw: [`could not be sent: ${e?.message ?? e}`] }));
   const gone = await electronApp.evaluate(async () => {
-    const before = globalThis.__chromaglassMainErrors?.length ?? null;
-    setTimeout(() => { throw new Error('desktop check: a thrown error'); }, 0);
+    const kept = globalThis.__chromaglassMainErrors;
+    const mark = `desktop check ${Math.random().toString(36).slice(2)}`;
+    setTimeout(() => { throw new Error(mark); }, 0);
     await new Promise((r) => setTimeout(r, 300));
-    const logged = (globalThis.__chromaglassMainErrors ?? []).slice(before ?? 0).some((x) => x.kind === 'uncaughtException' && /desktop check/.test(x.message));
-    return { kept: before !== null, logged, listeners: process.listenerCount('uncaughtException') };
+    const logged = (kept ?? []).some((x) => x.kind === 'uncaughtException' && x.message === mark);
+    return { kept: Array.isArray(kept), logged, listeners: process.listenerCount('uncaughtException') };
   }).catch((e) => ({ kept: false, logged: false, died: e?.message ?? String(e) }));
   const stillServes = await page.evaluate(() => fetch('/remote-info.json', { cache: 'no-store' }).then((r) => r.ok, () => false)).catch(() => false);
-  check("a window gone: a hide sent to a destroyed window is dropped, and a main-process error goes to the log, not a box, with the show still serving",
-    goneHide === 'dropped' && gone.kept && gone.logged && stillServes,
-    `the hide ${goneHide}; ${gone.died ? `the main process went with the thrown error (${gone.died.split('\n')[0]})` : !gone.kept ? 'no error log kept in the main process' : gone.logged ? 'the thrown error logged' : 'the thrown error not in the log'} (${gone.listeners ?? '?'} uncaughtException listener(s)); the show ${stillServes ? 'still serving' : 'not answering'}`);
+  check("a window gone: a show, hide, minimize, maximize or restore sent to a destroyed window is dropped, on every window, and a main-process error goes to the log, not a box, with the show still serving",
+    goneHide.threw.length === 0 && goneHide.unguarded === 0 && goneHide.nativeHides >= 1 && gone.kept && gone.logged && stillServes,
+    `${goneHide.threw.length ? goneHide.threw.join(', ') : 'show, hide, minimize, maximize and restore all dropped'} on a destroyed window; ${goneHide.unguarded ?? '?'} window(s) up unguarded; a native hide reached the window's own emit ${goneHide.nativeHides} time(s); ${gone.died ? `the main process went with the thrown error (${gone.died.split('\n')[0]})` : !gone.kept ? 'no error log kept in the main process' : gone.logged ? 'the thrown error logged' : 'the thrown error not in the log'} (${gone.listeners ?? '?'} uncaughtException listener(s)); the show ${stillServes ? 'still serving' : 'not answering'}`);
 
   // ── lit plate ──────────────────────────────────────────────────────
   /*
