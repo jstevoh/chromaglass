@@ -1,6 +1,7 @@
 # The plan, one file a section
 
-`PLAN.md` at the root is the index: this week's list, the order of work, the running order
+`PLAN.md` at the root is the index: the summary and principles, "Now", the order from here,
+the waves (the order of work as first written, now the ledger), the running order
 and the rules, and a table of these files. Each file here is one section of the plan (a big
 one cut between items into parts), and holds **only its open work**.
 
