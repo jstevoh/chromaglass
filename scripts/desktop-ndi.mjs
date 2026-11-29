@@ -32,7 +32,7 @@
  * sets). Skipped off a Mac, and said, when the build carries no libndi (a
  * fork's run, or one where NDI's download failed: desktop.yml says which).
  */
-import { openNdiReceiver } from './ndiReceiver.mjs';
+import { openNdiReceiver, masked } from './ndiReceiver.mjs';
 
 const MIN_FPS = Number(process.env.CHROMAGLASS_NDI_MIN_FPS || (process.env.GITHUB_ACTIONS ? 3 : 25));
 
@@ -68,10 +68,21 @@ export async function ndiLine({ electronApp, check, skip, sleep }) {
     let on = await state();
     for (let t = 0; t < 50 && !(on?.serving || on?.error); t++) { await sleep(100); on = await state(); }
     const rx = openNdiReceiver({ libPath: lib, extraIps: '127.0.0.1' });
-    let frames = 0, last = null, src = null, lit = false;
+    let frames = 0, last = null, src = null, lit = false, counted = 0, mid = null;
     if (rx.ok && on?.serving) {
       src = await rx.waitFor('ChromaGlass', 10000);
       if (src) {
+        // The helper counts connections once a second, and a receiver counts
+        // only while it is connected: sample the app's count during the take,
+        // not after it, when the receiver has already let go.
+        let sampling = true;
+        const sampler = (async () => {
+          while (sampling) {
+            const s = await state();
+            if (s) { mid = s; counted = Math.max(counted, s.receivers ?? 0); }
+            await sleep(250);
+          }
+        })();
         frames = await rx.take(src, 3000, (f) => {
           last = f;
           if (lit) return;
@@ -80,10 +91,12 @@ export async function ndiLine({ electronApp, check, skip, sleep }) {
             if (p[0] > 8 || p[1] > 8 || p[2] > 8) lit = true;
           }
         });
+        // One more of the helper's once-a-second counts while still connected.
+        await sleep(1100);
+        sampling = false;
+        await sampler;
       }
     }
-    await sleep(1200);
-    const counted = (await state())?.receivers ?? 0;
     rx.close?.();
     await click();
     let off = await state();
@@ -92,8 +105,8 @@ export async function ndiLine({ electronApp, check, skip, sleep }) {
     ok = startOff && terms && on?.serving === true && on.from === from && !!src && fps >= MIN_FPS
       && last?.width === on.width && last?.height === on.height && lit && counted >= 1 && off?.serving === false;
     detail = `off at start ${startOff}; terms beside it ${terms}; on: serving ${on?.serving} from ${on?.from} (${on?.version ?? on?.error}); `
-      + `${src ? `found ${src.p_ndi_name}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)${last ? ` at ${last.width}x${last.height}, the app says ${on?.width}x${on?.height}` : ''}; `
-      + `${lit ? 'lit' : 'black'}; receivers counted ${counted}; off: serving ${off?.serving}`;
+      + `${src ? `found ${masked(src.p_ndi_name)}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)${last ? ` at ${last.width}x${last.height}, the app says ${on?.width}x${on?.height}` : ''}; `
+      + `${lit ? 'lit' : 'black'}; receivers counted ${counted}; the helper took ${mid?.received ?? '-'} frames from the page, sent ${mid?.sent ?? '-'}, dropped ${mid?.dropped ?? '-'}${mid?.error ? ` (${mid.error})` : ''}; off: serving ${off?.serving}`;
   }
   check(name, ok, detail);
 }

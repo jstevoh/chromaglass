@@ -58,7 +58,7 @@ export function createNdiSender(lib, { name = NDI_SOURCE_NAME, groups = null } =
     send({ data, width, height, stride = width * 4, format = 'BGRA', fps = 30 }) {
       if (!open) return false;
       const fourccCode = FOURCCS[format];
-      const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
       if (!fourccCode || !(width > 0) || !(height > 0) || stride < width * 4 || bytes.byteLength < stride * height) return false;
       const t0 = performance.now();
       // A whole-number rate as N/1 and 29.97 as 30000/1001, the way NDI writes rates.

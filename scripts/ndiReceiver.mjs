@@ -18,6 +18,14 @@ import { loadNdi } from '../desktop/libndi.js';
 const FRAME_VIDEO = 1;
 const FRAME_ERROR = 4;
 
+/**
+ * An NDI source is named "<HOST> (ChromaGlass)", and the host is the machine's
+ * own name (on the owner's Mac, the Mac's name). The repository is public and a
+ * check's output lands in CI logs and PR text, so the host part is never
+ * printed, and neither is the source's address on the network.
+ */
+export const masked = (n) => String(n ?? '').replace(/^.*\(/, '<host> (');
+
 export function openNdiReceiver({ libPath, extraIps = null } = {}) {
   const loaded = loadNdi({ env: { CHROMAGLASS_LIBNDI: libPath ?? process.env.CHROMAGLASS_LIBNDI }, resourcesPath: null });
   if (!loaded.ok) return { ok: false, error: loaded.error, tried: loaded.tried };

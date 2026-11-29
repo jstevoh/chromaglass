@@ -39,7 +39,7 @@ export function runNdiHelper(parent, { load = loadNdi, exit = (code) => process.
   const state = {
     loaded: false, from: null, version: null, error: null,
     serving: false, name: null, source: null,
-    receivers: 0, sent: 0, dropped: 0, sendMs: 0, width: 0, height: 0, format: null, fps: 0,
+    receivers: 0, received: 0, sent: 0, dropped: 0, sendMs: 0, width: 0, height: 0, format: null, fps: 0,
   };
   let sender = null;
   let port = null;
@@ -58,7 +58,14 @@ export function runNdiHelper(parent, { load = loadNdi, exit = (code) => process.
   }
 
   function onFrame(f) {
-    if (!f || !(f.data instanceof ArrayBuffer)) return;
+    state.received += 1;
+    // Bytes as Electron hands them across: an ArrayBuffer from a page that
+    // transferred one, or a view (a Buffer) where the bridge copied it. Anything
+    // else is dropped, and still acknowledged, so the page's count stays true.
+    // Not `instanceof`: Electron builds the message in its own V8 context, and an
+    // ArrayBuffer made in another context fails `instanceof ArrayBuffer` here.
+    const ok = f && (ArrayBuffer.isView(f.data) || Object.prototype.toString.call(f.data) === '[object ArrayBuffer]');
+    if (!ok) { state.dropped += 1; ack(); return; }
     // The newest frame wins: one that waited behind a slow compress is dropped,
     // and acknowledged, so the page's count of frames in the post stays true.
     if (pending) { state.dropped += 1; ack(); }

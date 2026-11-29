@@ -53,7 +53,7 @@ export const NDI_TRADEMARK = 'NDI® is a registered trademark of Vizrt NDI AB';
 export interface NdiNativeState {
   on: boolean; loaded: boolean | null; from: string | null; version: string | null;
   serving: boolean; name: string | null; source: string | null;
-  receivers: number; sent: number; dropped: number; sendMs: number;
+  receivers: number; received?: number; sent: number; dropped: number; sendMs: number;
   width: number; height: number; format: string | null; fps: number; error: string | null;
 }
 
@@ -167,6 +167,22 @@ export function ndiStageSize(width: number, height: number): { width: number; he
 type Rgb8 = 'BGRA' | 'BGRX' | 'RGBA' | 'RGBX';
 const RGB8 = new Set<string>(['BGRA', 'BGRX', 'RGBA', 'RGBX']);
 
+/** Set once VideoFrame's copy has failed here: the stage is read by getImageData instead. */
+let byPixels = false;
+
+function post(p: MessagePort, msg: { width: number; height: number; stride: number; format: Rgb8; fps: number; data: ArrayBuffer }): void {
+  // Transferred where the port takes it; copied where it refuses a transfer (a port whose
+  // other end is in a Node process may), never lost with the frame still counted in the post.
+  try { p.postMessage(msg, [msg.data]); } catch { p.postMessage(msg); }
+}
+
+function sendPixels(p: MessagePort, width: number, height: number): void {
+  if (!stageCtx) return;
+  const img = stageCtx.getImageData(0, 0, width, height);
+  inFlight += 1;
+  post(p, { width, height, stride: width * 4, format: 'RGBA', fps: NDI_FPS, data: img.data.buffer as ArrayBuffer });
+}
+
 /** Called by the frame task with the wall's canvas it just drew. Cheap when NDI is off; never throws into the frame. */
 export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   const p = port;
@@ -182,23 +198,32 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
     if (!stageCtx) return;
     if (stage.width !== width || stage.height !== height) { stage.width = width; stage.height = height; }
     stageCtx.drawImage(canvas, 0, 0, width, height);
+    if (byPixels) { sendPixels(p, width, height); return; }
     const frame = new VideoFrame(stage, { timestamp: Math.round(t * 1000) });
-    inFlight += 1;
     const native = frame.format && RGB8.has(frame.format) ? frame.format as Rgb8 : null;
     const format: Rgb8 = native ?? 'BGRA';
     const opts = native ? undefined : { format: 'BGRA' as VideoPixelFormat };
-    const size = frame.allocationSize(opts);
-    const buf = new ArrayBuffer(size);
+    let buf: ArrayBuffer;
+    try { buf = new ArrayBuffer(frame.allocationSize(opts)); } catch { frame.close(); throw new Error('no RGB layout'); }
+    inFlight += 1;
     void frame.copyTo(buf, opts).then((layout) => {
       frame.close();
       if (port !== p) { inFlight = Math.max(0, inFlight - 1); return; }
-      p.postMessage({ width, height, stride: layout[0]?.stride ?? width * 4, format, fps: NDI_FPS, data: buf }, [buf]);
-    }, () => {
+      post(p, { width, height, stride: layout[0]?.stride ?? width * 4, format, fps: NDI_FPS, data: buf });
+    }).catch(() => {
+      // A Chromium that will not convert this frame to an RGB layout (a canvas
+      // frame whose own format is null or NV12, and no BGRA conversion) says
+      // so here, every frame. Then the stage is read by pixels from now on:
+      // the same picture, the same stage, a synchronous read instead.
       frame.close();
       inFlight = Math.max(0, inFlight - 1);
       skipped += 1;
+      byPixels = true;
     });
   } catch {
+    // The same refusal, said at once (no VideoFrame from a canvas, or no size
+    // for an RGB layout): read by pixels from the next frame on.
     skipped += 1;
+    byPixels = true;
   }
 }

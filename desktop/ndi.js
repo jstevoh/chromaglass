@@ -46,7 +46,7 @@ export const NDI_PRO_ONLY = 'NDI Out is part of ChromaGlass Pro';
 
 const blank = () => ({
   on: false, loaded: null, from: null, version: null, serving: false, name: null, source: null,
-  receivers: 0, sent: 0, dropped: 0, sendMs: 0, width: 0, height: 0, format: null, fps: 0, error: null,
+  receivers: 0, received: 0, sent: 0, dropped: 0, sendMs: 0, width: 0, height: 0, format: null, fps: 0, error: null,
 });
 
 /**

@@ -62,7 +62,7 @@ import { join } from 'node:path';
 import { loadNdi, FOURCCS } from '../desktop/libndi.js';
 import { runNdiHelper } from '../desktop/ndiHelper.js';
 import { makeNdiOut, NDI_PRO_ONLY } from '../desktop/ndi.js';
-import { openNdiReceiver } from './ndiReceiver.mjs';
+import { openNdiReceiver, masked } from './ndiReceiver.mjs';
 
 let failed = 0, passed = 0, skipped = 0;
 const check = (name, ok, detail = '') => {
@@ -259,7 +259,7 @@ if (!real || !existsSync(real)) {
   const frames = source ? await rx.take(source, 3000, (fr) => { last = fr; }) : 0;
   check('real NDI: a receiver finds "ChromaGlass" and takes at least 60 frames in 3 s at the size sent',
     !!source && frames >= 60 && last?.width === W && last?.height === H,
-    `${run.last()?.version ?? run.last()?.error}; source ${source?.p_ndi_name ?? 'not found'} at ${source?.p_url_address ?? '-'}; ${frames} frames${last ? `, ${last.width}x${last.height} ${last.fourcc}` : ''}`);
+    `${run.last()?.version ?? run.last()?.error}; source ${source ? masked(source.p_ndi_name) : 'not found'}; ${frames} frames${last ? `, ${last.width}x${last.height} ${last.fourcc}` : ''}`);
   const at = { tl: [W / 4, H / 4], tr: [(3 * W) / 4, H / 4], bl: [W / 4, (3 * H) / 4], br: [(3 * W) / 4, (3 * H) / 4] };
   const misses = last ? Object.entries(at).map(([k, [x, y]]) => {
     const px = last.pixel(Math.round(x), Math.round(y));
