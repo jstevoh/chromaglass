@@ -4772,12 +4772,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // the budget is JavaScript time, which on the WebGPU path is half a
         // millisecond of encoding and says nothing about the machine's load.
         //
-        // And what one step costs, apart: at thirty steps a second half the
-        // frames take none, so a frame's cost alone cannot say what sixty
-        // would cost, and the governor climbed into it (PLAN.md 14aa-3).
+        // And what one step costs, apart: at thirty half the frames take
+        // none, so theirs cannot say what sixty costs (14aa-3). `late`: owed
+        // two steps, carried one (46e-5).
         const gpuMs = renderer?.gpuFrameMs?.(stepsThisFrame) ?? 0;
         const gpuStepMs = renderer?.gpuStepMs?.() ?? 0;
-        governorRef.current.sample(frameS, performance.now() - workStart, performance.now() * 0.001, isMouseDownRef.current, gpuMs, gpuStepMs, stepsThisFrame);
+        governorRef.current.sample(frameS, performance.now() - workStart, performance.now() * 0.001, isMouseDownRef.current, gpuMs, gpuStepMs, stepsThisFrame, stepClockRef.current?.late);
       }
 
       animationFrameId = requestAnimationFrame(render);

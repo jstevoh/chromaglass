@@ -398,6 +398,11 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   check('46e: the replay\'s catch-up cap is still the visualizer\'s (frame interval past 40 ms one step, past 24 two)',
     /frameMsNow > 40 \? 1 : frameMsNow > 24 \? 2 : SIM_MAX_CATCHUP/.test(viz),
     'src/components/LiquidVisualizer.tsx: `const behind = … frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP`');
+  // And it feeds the governor the step clock's `late` as the replay does (46e-5): without it the
+  // live governor would not see a carried frame as late, and the 144 Hz line is red on that replay.
+  check('46e-5: the visualizer hands the governor the step clock\'s late, as the replay does',
+    /gpuStepMs, stepsThisFrame, stepClockRef\.current\?\.late\)/.test(viz),
+    'src/components/LiquidVisualizer.tsx: `governorRef.current.sample(…, stepsThisFrame, stepClockRef.current?.late)`');
 
   /*
     The owed lines: Poster at 120 Hz does what it does at 60 Hz. Main's state
