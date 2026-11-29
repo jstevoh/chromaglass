@@ -190,8 +190,28 @@ download, once more, and update in place from then on.
   projector without waiting for a click.
 - `electron-builder.config.cjs`: what goes in the app (this folder, `dist/`, the
   server's two files), the Mac's Info.plist strings, and signing.
+- `ndi.js`, `ndiHelper.js`, `ndiSender.js`, `libndi.js`: NDI® Out (PLAN.md 13.3; NDI®
+  is a registered trademark of Vizrt NDI AB, https://ndi.video/). Show → NDI® Out (Pro)
+  starts the NDI helper, a utility process of its own that loads NDI's libndi through
+  koffi, and hands it and the show page the two ends of one MessagePort: the page posts
+  the plate's pixels (src/lib/ndiOut.ts), the helper sends them, and a fault in NDI's
+  closed library ends the helper, never the show. `makeNdiOut` (ndi.js) is the switch,
+  Pro only by `isProTier`, its state `globalThis.__chromaglassNdi`; the page and the
+  phone reach it through the preload's `ndi` (`set`, `state`, `onState`). The About box
+  and the menu carry NDI's trademark line and its link, as NDI's SDK terms ask.
+  `npm run ndiout` checks the helper and the switch in plain Node.
+- `fetch-ndi.mjs`: puts NDI's libndi in the build. NDI's licence lets the app carry
+  the library but keeps its SDK out of a public repository, so desktop.yml fetches NDI's
+  signed installer on each build, checks NDI signed it, and copies out only
+  `libndi.dylib`, its `libndi_licenses.txt` and the SDK's `Version.txt` into
+  `vendor/ndi/` (ignored by git), which `electron-builder.config.cjs` copies into
+  `Contents/Resources/ndi/`; electron-builder signs it with the app. The owner accepted
+  NDI's SDK licence for ChromaGlass on 2026-11-29; the app's terms carry its end-user
+  conditions (public/terms.html §5a). On a Mac with the SDK already downloaded,
+  `NDI_SDK_PKG=<the .pkg> node desktop/fetch-ndi.mjs` uses it instead.
 - `scripts/desktop.mjs` (`npm run desktop`): the check, run on the packed app by
-  `.github/workflows/desktop.yml` on a Mac.
+  `.github/workflows/desktop.yml` on a Mac. Its NDI line (`scripts/desktop-ndi.mjs`)
+  takes the app's own libndi and a receiver in the check (`scripts/ndiReceiver.mjs`).
 
 Next in §13: Syphon out (step 2), a native add-on that publishes the plate from
 Electron's shared texture, so Resolume, VDMX or OBS take the plate as a layer.

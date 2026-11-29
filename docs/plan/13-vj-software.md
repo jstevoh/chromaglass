@@ -60,9 +60,36 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    with at least 30 frames a second published and each released, through
    `globalThis.__chromaglassSyphon` in the main process; skipped off a Mac. The build
    takes `syphon` out of `DESKTOP_OWED`.
-3. **NDI out, then Spout on Windows** (one PR each): the same add-on sends NDI over
-   the network, and Spout on a Windows build. *NDI in progress* (the owner, 2026-11-29:
-   built now, for Pro); Spout not started.
+3. **NDI out, then Spout on Windows** (one PR each). ~~**13.3 NDI out**~~ **Shipped**
+   (2026-11-29, the owner: "lets get the NDI output built and put into Pro"): Show →
+   NDI® Out (Pro) in the Mac app and an NDI out row on the phone remote send the plate as
+   "ChromaGlass" to any NDI receiver on the network, through NDI's own libndi carried in
+   the app (fetched from NDI at build, `desktop/fetch-ndi.mjs`; the owner accepted NDI's
+   SDK licence the same day, and the terms gained §5a for it). Not the Syphon PR's road
+   (#723's offscreen window paints 4–13 times a second beside the show, and not at all
+   when opened from it in Electron 44): the page copies the plate in its frame task and
+   reads it back with a VideoFrame's `copyTo`, posts it on a port straight to an NDI
+   helper process, which sends with libndi bound through koffi (desktop/ndi.js has the
+   road). Checks: `npm run ndiout` (a stand-in libndi in CI; NDI's own where
+   `CHROMAGLASS_LIBNDI` names it) and `npm run desktop`'s NDI line (the packed app's own
+   libndi, a receiver in the check). **Owed:** the owner's sitting, `docs/judging.md` §159.
+   Spout not started.
+   - **13.3-1.** Sixty frames a second, and the colour turned into NDI's own UYVY on the
+     GPU before the readback (half the bytes between the processes, and NDI's own
+     conversion skipped). 30 at no more than 1080p is the first version's bar, with its
+     cost measured on the owner's Mac in the PR; a VJ app at 60 shows each frame twice.
+   - **13.3-2.** The owner's assistant: `outputs` reads NDI's state through the display
+     (it is in `RemoteState.outputs.ndi`) but cannot switch it; a `do: 'ndi'` beside
+     `osc-out` in `app/outputsNow.ts` and its rule in `server/assistantOutputs.js`.
+   - **13.3-3.** The Mixer stack without the wall's geometry as NDI's picture (as 37x-4d-1
+     gave the Live Show), for a VJ app that maps the picture itself; and Syphon (13.2) on
+     the same tap, if its offscreen window is not mended.
+   - **13.3-4.** Sound with the picture (`NDIlib_send_send_audio_v3`, the ear's own PCM),
+     for a capture box that takes NDI as one feed.
+   - **13.3-5.** NDI asks to be told of commercial apps that use it
+     (ndi.video/resources/get-in-touch); a request, not a term. The owner's to send.
+   - **13.3-6.** NDI Out on a Windows build (13-win-app): `NDI_RUNTIME_DIR_V6` and the
+     DLL beside the app are already looked for (desktop/libndi.js).
 4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to
