@@ -117,14 +117,15 @@ export function SoundPanel({
           <p className="text-[12px] font-bold uppercase tracking-widest text-muted">Where the sound comes from</p>
           <VuMeter read={readLevel} listening={source !== 'none'} deaf={deaf && source !== 'none'} />
         </div>
-        <div className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3 @4xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3 @4xl:grid-cols-6" role="radiogroup" aria-label="Where the sound comes from">
           {sources.map(s => {
             const Icon = s.icon;
             const on = source === s.id;
             const locked = s.id === 'daw' && !canUseHomeFeature();
             return (
               <button
-                aria-pressed={on}
+                role="radio"
+                aria-checked={on}
                 key={s.id}
                 disabled={locked && !on}
                 title={locked ? 'Part of Home' : undefined}
@@ -275,12 +276,13 @@ export function SoundPanel({
           <p className="text-[12px] font-bold uppercase tracking-widest text-muted">The shelf</p>
           <span className="font-mono text-[12px] text-faint">{clock(librarySeconds())} · plays from this tab</span>
         </div>
-        <div className="rounded-xl border border-border">
+        <div className="rounded-xl border border-border" role="radiogroup" aria-label="The shelf">
           {LIBRARY.map((t, i) => {
             const on = nowPlaying?.track?.src === t.src;
             return (
               <button
-                aria-pressed={on}
+                role="radio"
+                aria-checked={on}
                 key={t.src}
                 onClick={() => onPickTrack(t)}
                 className={`flex w-full items-baseline gap-3 px-3 py-2.5 text-left transition-colors ${

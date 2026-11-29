@@ -64,9 +64,12 @@ area, each fix striking its own line here.
   - **QA-33b-4a** Glossiness still moves nothing on Classic, and a gate on settings alone cannot say
     when it does (Dark Field, a loaded film, Edge Relief, the camera). A gate fed the film's state
     from `App()`, or a help line naming the four, is open (found re-carrying #1017).
-  - **QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
+  - ~~**QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
     phone's More "Drop" does nothing; pick-one rows carry `aria-pressed` (a switch's
-    role) where a radio's `aria-checked` is meant.
+    role) where a radio's `aria-checked` is meant.~~ **Shipped (this PR):**
+    - `Patches`: `Mode` (`Follow` / `Gate`) in `src/components/settings/PatchesSection.tsx` (shared across Desk, Settings, and Phone `More → Settings` / `More → Tabs`) now uses `role="radiogroup"` with `role="radio"` and `aria-checked`, no-ops when clicking the already-active mode, and strips `threshold`, `attack`, `release` (and `mode`, restoring `mode: 'follow'` on `isMusicCord` hands) when returning from `Gate` to `Follow` so `sceneMappings` returns to its starting shape.
+    - `Phone` `"Drop"` under `"More controls"`: traced to `TRAY_TOOLS` in `src/components/phone/PhonePlay.tsx` (`play-handle` has `aria-label="More controls"`), where `Drop` (`dropper`) is already the active tool in hand; gave Play's hand row and `PhoneStage`'s dock tool row `role="radiogroup"` + `role="radio"` + `aria-checked`.
+    - Pick-one button rows across Desk, Settings, and Phone (`LookSections`, `SoundSection`, `ChemistrySections`, `MotionSections`, `StageSections`, `MidiSection`, `RoomFilmSections`, `SoundPanel`, `DeskPanels`, `LookChip`, `Swatch`, `PhoneStage`, `PhonePlay`, `PhonePads`, `OutputPanel`, `SongScore`, `RenderPanel`, `LiveShowPanel`, `SongsPanel`, `CloudSyncCard`, and `App` macro camera) now expose `role="radiogroup"` + `role="radio"` + `aria-checked`, keeping look and shortcuts unchanged.
   - ~~**QA-33b-6**~~ **Shipped** 2026-11-29 (re-carried #1034): the finest grid is the cost it
     names, not a bug: 1024² solves four times the cells of 512². Fluid Grid now says so beside the
     menu when 1024² is chosen and in its note, and the phone layout leaves 1024² out (shown greyed
