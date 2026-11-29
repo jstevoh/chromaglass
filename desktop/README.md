@@ -175,7 +175,7 @@ download, once more, and update in place from then on.
 - `preload.cjs`: tells the page it is in the app (`isDesktopApp()` in
   `src/lib/platform.ts`), which is what lets `useProjector` send the show to a
   projector without waiting for a click, and relays GPU-backed `ImageBitmap`
-  frames from the show page to the offscreen Syphon window.
+  frames from the show page to the pool of offscreen Syphon receiver windows.
 - `native/syphon/`: the macOS Objective-C++ N-API add-on (`syphon_addon.mm`,
   `Syphon.framework` Metal server) and offscreen shared-texture controller that
   publishes `"ChromaGlass"` when *Show → Syphon Out* is on (Pro, PLAN.md 13.2).

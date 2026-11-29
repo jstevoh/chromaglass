@@ -40,9 +40,13 @@ const requireSignIn = parseArg('--chromaglass-require-signin=') === '1';
 
 // Syphon output (PLAN.md 13.2): the show page checks `canUseProFeature()` in
 // `src/lib/syphonOut.ts` and hands GPU-backed `ImageBitmap` frames over a
-// `MessageChannelMain` port to the offscreen Syphon window, whose compositor
-// emits `paint` events carrying an `IOSurface` handle to `Syphon.framework`.
+// `MessageChannelMain` port to each of the offscreen Syphon receiver windows,
+// whose compositors emit `paint` events carrying an `IOSurface` handle to `Syphon.framework`.
 let syphonPort = null;
+// The show window holds one port per receiver window (desktop/native/syphon/
+// index.js explains the pool); a receiver holds only its own, in syphonPort.
+let syphonShowPorts = [];
+let syphonFanning = false;
 let syphonLastAsked = false;
 let syphonHasAsked = false;
 let syphonActive = false;
@@ -96,7 +100,8 @@ function drawSyphonLatest() {
       syphonNeedsBlit = false;
     }
     // Toggle 1 LSB on a 1x1 pixel with opaque colour so the 8-bit offscreen
-    // compositor always records damage and emits a 60 Hz IOSurface paint event.
+    // compositor always records damage and emits an IOSurface paint event at the
+    // receiver's frame rate (10 Hz each, six receivers: index.js says why).
     syphonFlip ^= 1;
     syphonCtx.fillStyle = syphonFlip ? '#000000' : '#010101';
     syphonCtx.fillRect(0, 0, 1, 1);
@@ -139,30 +144,41 @@ function ensureSyphonTick() {
   }
 }
 
-ipcRenderer.on('chromaglass:syphon-port', (event) => {
+ipcRenderer.on('chromaglass:syphon-port', (event, info) => {
   const port = event.ports && event.ports[0];
   if (!port) return;
+  if (!isSyphonReceiverWindow()) {
+    const index = info && Number.isInteger(info.index) ? info.index : 0;
+    const count = info && Number.isInteger(info.count) ? info.count : 1;
+    for (let i = count; i < syphonShowPorts.length; i++) {
+      try { syphonShowPorts[i] && syphonShowPorts[i].close(); } catch { /* ignore */ }
+    }
+    syphonShowPorts.length = Math.min(syphonShowPorts.length, count);
+    if (syphonShowPorts[index]) {
+      try { syphonShowPorts[index].close(); } catch { /* ignore */ }
+    }
+    syphonShowPorts[index] = port;
+    return;
+  }
   if (syphonPort) {
     try { syphonPort.close(); } catch { /* ignore */ }
   }
   syphonPort = port;
-  if (isSyphonReceiverWindow()) {
-    port.onmessage = (msg) => {
-      const bmp = msg.data;
-      if (!bmp || typeof bmp.close !== 'function') return;
-      if (!syphonActive) {
-        try { bmp.close(); } catch { /* ignore */ }
-        return;
-      }
-      if (syphonLatestBmp && syphonLatestBmp !== bmp) {
-        try { syphonLatestBmp.close(); } catch { /* ignore */ }
-      }
-      syphonLatestBmp = bmp;
-      syphonNeedsBlit = true;
-      ensureSyphonTick();
-    };
-    port.start();
-  }
+  port.onmessage = (msg) => {
+    const bmp = msg.data;
+    if (!bmp || typeof bmp.close !== 'function') return;
+    if (!syphonActive) {
+      try { bmp.close(); } catch { /* ignore */ }
+      return;
+    }
+    if (syphonLatestBmp && syphonLatestBmp !== bmp) {
+      try { syphonLatestBmp.close(); } catch { /* ignore */ }
+    }
+    syphonLatestBmp = bmp;
+    syphonNeedsBlit = true;
+    ensureSyphonTick();
+  };
+  port.start();
 });
 
 ipcRenderer.on('chromaglass:syphon-ask', (_event, on) => {
@@ -190,15 +206,46 @@ ipcRenderer.on('chromaglass:syphon-ask', (_event, on) => {
   }
 });
 
+// Every receiver gets every frame. The page hands over one GPU-backed bitmap;
+// a transferred bitmap can go to one port only, so the others get GPU copies
+// made here (createImageBitmap of an ImageBitmap stays on the GPU, 640x360 at
+// most). Sending each receiver a different frame in turn would let a
+// receiver that paints late show a frame several steps old; with every
+// receiver holding the newest one, a late paint is at most a frame behind.
+// While copies are being made, a newer frame is dropped rather than queued,
+// so a busy GPU never builds a backlog of bitmaps.
+function closeBitmaps(list) {
+  for (const b of list) {
+    try { b && b.close(); } catch { /* ignore */ }
+  }
+}
+
+function fanOutSyphonFrame(bmp) {
+  const ports = syphonShowPorts.filter(Boolean);
+  if (ports.length === 0 || syphonFanning) {
+    closeBitmaps([bmp]);
+    return;
+  }
+  if (ports.length === 1 || typeof createImageBitmap !== 'function') {
+    try { ports[0].postMessage(bmp, [bmp]); } catch { closeBitmaps([bmp]); }
+    return;
+  }
+  syphonFanning = true;
+  Promise.all(ports.slice(1).map(() => createImageBitmap(bmp).catch(() => null))).then((copies) => {
+    syphonFanning = false;
+    const frames = [bmp, ...copies];
+    ports.forEach((port, i) => {
+      const f = frames[i];
+      if (!f) return;
+      try { port.postMessage(f, [f]); } catch { closeBitmaps([f]); }
+    });
+  });
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('message', (e) => {
     if (e.source === window && e.data && e.data.__cgSyphonFrame && e.data.bmp) {
-      const bmp = e.data.bmp;
-      if (syphonPort) {
-        try { syphonPort.postMessage(bmp, [bmp]); } catch { try { bmp.close(); } catch { /* ignore */ } }
-      } else {
-        try { bmp.close(); } catch { /* ignore */ }
-      }
+      fanOutSyphonFrame(e.data.bmp);
     }
   });
 }

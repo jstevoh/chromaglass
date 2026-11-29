@@ -652,24 +652,40 @@ downbeat on the plate's one, Play/Stop on a running Sequence, and the menu item.
 `desktop/native/syphon/build.mjs` compiles `Syphon.framework`'s Metal server classes and
 `syphon_addon.mm` into `desktop/native/syphon/build/syphon.node` (unpacked into
 `app.asar.unpacked` by `desktop/electron-builder.config.cjs`). In the main process,
-`desktop/native/syphon/index.js` opens a hidden offscreen `BrowserWindow` with
-`webPreferences: { offscreen: { useSharedTexture: true } }` (filtered out of
+`desktop/native/syphon/index.js` opens a pool of six hidden offscreen `BrowserWindow`s with
+`webPreferences: { offscreen: { useSharedTexture: true } }`, each at 10 Hz (filtered out of
 `BrowserWindow.getAllWindows()` so window-count checks see only the visible windows) and
 wires `Show → Syphon Out` (`id: 'syphon-out'`, persisted in `show.json`, off at start).
 When ticked, the show page checks `canUseProFeature()` (`src/lib/tierGates.ts`; Pro only,
 never reading the licence directly) and hands GPU-backed `ImageBitmap` frames
 (`AcceleratedStaticBitmapImage`, a `gpu::SharedImage` mailbox) from `tapPadPicture` over a
-`MessageChannelMain` port to the offscreen window, whose `paint` listener binds each
-`event.texture.textureInfo.handle.ioSurface` via `CVMetalTextureCacheCreateTextureFromImage`,
-publishes it to `SyphonMetalServer`, and calls `event.texture.release()` in the same turn.
+`MessageChannelMain` port per receiver (the show's preload sends every receiver every frame,
+GPU copies of one bitmap), and each receiver's `paint` listener wraps
+`event.texture.textureInfo.handle.ioSurface` in an `MTLTexture`
+(`newTextureWithDescriptor:iosurface:plane:`), publishes it to `SyphonMetalServer`, and calls
+`event.texture.release()` in the same turn.
 `syphon` is removed from `DESKTOP_OWED` in `.github/workflows/desktop.yml`.
+
+**Why a pool (Claude's finish, after Antigravity's build ran out of tries).** Antigravity's
+build used one receiver at 60 Hz. CI's runner passed it (34 frames/s), but on the owner's Mac,
+with the show drawing at 17 to 31 fps beside a DAW, `npm run desktop` measured 3 to 8. One
+offscreen capture window gets about half the busy window's frame rate when the GPU is
+saturated, whatever its own frame rate (`setFrameRate(240)`: 12/s) and whether the texture is
+shared or copied (10.5/s); the same window paints 60/s with the show blanked. A bare
+two-window Electron rig, nothing of ours, gives the same numbers (busy window at 24 fps:
+13.5 paints/s; 44 fps: 26/s; 6 fps: 3.5/s). The wait is per window: under one load, 1 window
+painted 13/s, 2 windows 24/s, 4 windows 58/s, 6 at 10 Hz each 61/s (60 idle), without slowing
+the busy window. In the app on the owner's Mac the pool publishes 35 to 43 frames/s, every
+paint released, none while Syphon is off; the page's own 30 ms tap gap (a cap of 33/s on its
+own) went to 15 ms. The receivers' order is not fixed, so a late paint can show a frame one
+step old (13.2-3).
 
 **Measured:** `npm run desktop` 25/25 (and `--packaged` 28/28), with `Syphon out` loading
 the native add-on, starting off, serving `"ChromaGlass"` when ticked with >= 30 frames/s
 published and every paint texture released, and stopping cleanly when unticked.
 
 **Owed:** the plate as a layer in Resolume or VDMX on the owner's Mac (`docs/judging.md`),
-and 13.2-1 (tapping the pre-geometry texture when wall geometry is active).
+and 13.2-1 (tapping the pre-geometry texture when wall geometry is active), 13.2-2 to 13.2-4.
 
 ### 13.5-osc. OSC out to a VJ app (2026-11-01)
 

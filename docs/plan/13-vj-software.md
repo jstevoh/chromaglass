@@ -53,6 +53,29 @@ picks it up in its next build. `detectTier()` already reads Electron as the
 1. ~~**The wrapper**~~ **Shipped** (2026-09-27, #207): `desktop/`, checked by `npm run desktop` on the packed app in `desktop.yml`. Story in `docs/plan-shipped.md` §13.1 (moved 2026-10-29, 19m-2). **Owed:** the Mac look (`docs/judging.md` §26); signing landed with 13-update-signed.
 2. ~~**Syphon out**~~ **Shipped** (2026-11-08, #723): `desktop/native/syphon/`, `src/lib/syphonOut.ts`, Show → Syphon Out (Pro), checked by `scripts/desktop-syphon.mjs` in `npm run desktop` and `desktop.yml`. Story in `docs/plan-shipped.md` §13.2. **Owed:** the plate as a layer in Resolume or VDMX on the owner's Mac, with the delay measured against the plate's own frame (`docs/judging.md`).
    - **13.2-1.** When wall geometry (keystone / surfaces) is active, the pre-geometry scene lives in an internal `GPUTexture` inside `src/gpu/output.ts` rather than on a separate canvas; switch `tapSyphonFrame` to tap that pre-geometry texture when wall geometry is in use.
+   - **13.2-2.** The pool of six receiver windows (`desktop/native/syphon/index.js`) is a
+     workaround for Chromium's offscreen capture, which paints about once per two frames of a
+     busy window however many paints it is asked for (measured in `docs/plan-shipped.md`
+     §13.2). The real path skips the receivers: hand the show's own frame to Metal as an
+     IOSurface (a shared-texture export from the page, if Electron grows one, or the native
+     renderer of 13.8), one publish per drawn plate, no copies and no flip pixel.
+   - **13.2-3.** Every receiver holds the newest frame, but their paints come back in any
+     order, so a late paint can publish a frame one step older than the one before it. Tag
+     each frame (a pixel the receiver writes, read by the add-on from the IOSurface's first
+     row) and skip a publish older than the last, or end the pool with 13.2-2.
+   - **13.2-4.** `syphon_addon.mm` commits the copy into Syphon's surface and the main
+     process releases Chromium's texture in the same turn, before the GPU has run the copy.
+     Chromium can reuse the IOSurface at once, so a frame could tear under load. Release from
+     the command buffer's completion handler (a thread-safe callback back to JS), and say in
+     `scripts/desktop-syphon.mjs` that released then trails published by a frame.
+   - **13.2-5.** A receiver whose renderer crashes stays in the pool with a dead port and is
+     never reconnected, so Syphon quietly loses a sixth of its rate. Listen for
+     `render-process-gone` on each receiver, recreate it and call `connectChannel()`.
+   - **13.2-6.** On the owner's Mac while it is in use (a DAW and the app open), `npm run
+     desktop` drops the projector lines (the title-bar chip line, and once "a second screen
+     gets the show" with a `locator.click` timeout at the end), on `main` as on #723; CI's
+     runner passes them. The stand-in second screen's full screen goes through the window
+     manager, which a person using the Mac can move; find what the line is waiting on there.
 3. **NDI out, then Spout on Windows** (one PR each): the same add-on sends NDI over
    the network, and Spout on a Windows build. *Not started.*
 4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.

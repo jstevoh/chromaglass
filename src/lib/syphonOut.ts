@@ -12,8 +12,9 @@
  * GPU-backed `ImageBitmap` (`AcceleratedStaticBitmapImage`, a `gpu::SharedImage`
  * mailbox with zero CPU readback) and transfers it via `window.postMessage`
  * (preserving the transferable across `contextIsolation`) and a
- * `MessageChannelMain` port to the offscreen Syphon window (in the same
- * renderer process), whose compositor emits `paint` events carrying an
+ * `MessageChannelMain` port per receiver to the pool of offscreen Syphon
+ * windows (`desktop/native/syphon/index.js` says why a pool), whose
+ * compositors emit `paint` events carrying an
  * `IOSurface` texture handle to the `Syphon.framework` Metal server
  * (`desktop/native/syphon/`).
  *
@@ -87,7 +88,10 @@ export function tapSyphonFrame(canvas: HTMLCanvasElement): void {
   if (inFlight >= 1 || canvas.width === 0 || canvas.height === 0) return;
   if (typeof createImageBitmap !== 'function') return;
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  if (now - lastTapMs < 30) return;
+  // At most one tap per display frame. Antigravity's build waited 30 ms here,
+  // which on its own capped Syphon at 33 distinct frames a second against a
+  // 60 Hz output; 15 ms takes every frame at 60 Hz and every other at 120 Hz.
+  if (now - lastTapMs < 15) return;
   lastTapMs = now;
   const scale = Math.min(1, 640 / canvas.width, 360 / canvas.height);
   const w = Math.max(2, Math.round(canvas.width * scale));
