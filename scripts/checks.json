@@ -3350,6 +3350,15 @@
       ]
     },
     {
+      "name": "Every layer's one real surface",
+      "shard": "plate",
+      "run": "npm run surface",
+      "why": [
+        "Under Light = Physical each layer's surface is the physics' own (PLAN 52-4): a cap's curvature 2/R within 2% and its slope by component within 1%, a wave's A·k² within 5%; Classic writes none, Classic after Physical frames is a fresh plate's to the byte, and Physical with its surface held keeps Classic's geometry (both discs within 0.02 px).",
+        "The lens's rays through it (52-6): the back plate's image moves by Snell at a tilted top and at a tilted oil underside within 5%, signed, and its blue past its red by Cauchy's water within 20%; `-- --control=flat` fails a, b, d, e, f and the held line, `-- --control=mirror` fails d, e and f."
+      ]
+    },
+    {
       "name": "The flower",
       "shard": "plate",
       "run": "npm run flower",

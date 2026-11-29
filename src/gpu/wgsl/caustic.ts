@@ -463,14 +463,23 @@ fn inside(p0: vec2f, p1: vec2f, p: vec2f, turn: f32) -> bool {
   nothing moves and both are 1.
 */
 export const CAUSTIC_PLATE_WGSL = /* wgsl */ `
-@group(0) @binding(27) var<storage, read> causticLight: array<f32>;
+/*
+  Words, not floats (PLAN 52-4): under Light = Physical this binding carries
+  each layer's surface instead (wgsl/plateSurface.ts), half floats packed two
+  to a word, whose header's first word is no Focus's dz, so tracedLight
+  declines it. Read as u32 because a float load may flush a word whose high
+  half is a tiny half float, losing the low half with it; the trace's own
+  light is read through bitcast, bit for bit what it wrote.
+*/
+@group(0) @binding(27) var<storage, read> causticLight: array<u32>;
+fn causticAt(i: u32) -> f32 { return bitcast<f32>(causticLight[i]); }
 
 fn tracedLight(layer: u32, uv: vec2f) -> f32 {
   let dz = (U.projectorFocus - 0.5) * 1.5;
   if (abs(dz) <= 0.001) { return 1.0; }
   if (arrayLength(&causticLight) < 8u) { return -1.0; }
-  if (abs(causticLight[0] - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return -1.0; }
-  let m = i32(causticLight[1]);
+  if (abs(causticAt(0u) - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return -1.0; }
+  let m = i32(causticAt(1u));
   let base = 4u + layer * u32(m * m);
   let p = clamp(uv, vec2f(0.0), vec2f(1.0)) * f32(m) - 0.5;
   let b = vec2i(floor(p));
@@ -479,10 +488,10 @@ fn tracedLight(layer: u32, uv: vec2f) -> f32 {
   let x1 = clamp(b.x + 1, 0, m - 1);
   let y0 = clamp(b.y, 0, m - 1);
   let y1 = clamp(b.y + 1, 0, m - 1);
-  let l00 = causticLight[base + u32(y0 * m + x0)];
-  let l10 = causticLight[base + u32(y0 * m + x1)];
-  let l01 = causticLight[base + u32(y1 * m + x0)];
-  let l11 = causticLight[base + u32(y1 * m + x1)];
+  let l00 = causticAt(base + u32(y0 * m + x0));
+  let l10 = causticAt(base + u32(y0 * m + x1));
+  let l01 = causticAt(base + u32(y1 * m + x0));
+  let l11 = causticAt(base + u32(y1 * m + x1));
   return mix(mix(l00, l10, f.x), mix(l01, l11, f.x), f.y);
 }
 
