@@ -415,6 +415,69 @@ try {
   check('the screens, projector and saved files part ran to its end', false, String(err?.stack ?? err));
 }
 
+/*
+  3b. The projector drawn by Metal (PLAN 13-native-1b: MetalProjector.swift,
+  FrameDoor.swift, src/lib/metalProjector.ts). The app is opened with the View
+  menu's choice on (`CG_METAL_PROJECTOR=1`) and the show sent to the wall the
+  way an operator does it, from the palette. Then, over ten seconds of the
+  show drawing: the frames the page drew, the frames it sent, the frames the
+  app took into the wall's surfaces, the frames the wall presented, and what
+  the wall last drew, read back from the wall itself, not from the page. A
+  wall that opened and presented black, or presented nothing new (the wall
+  counts a present only for a frame it had not shown), or a page that sent
+  while the app took nothing, is red; so is a show that lost more
+  than a sixth of its rate to the copy. Then the wall closed from the page,
+  and the page's hook gone with it.
+
+  Declared here, above part 3's top-level `await litInTheApp()`, not beside
+  judgeMetal below: a `const` is not there until its line has run, and the
+  Air's first run of this check stopped at part 3 on exactly that
+  ("Cannot access 'METAL_QUESTION' before initialization").
+*/
+const METAL_QUESTION = `
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const dbg = () => (window.chromaglassDebug ? window.chromaglassDebug() : null);
+  const frames = () => (dbg() && dbg().webgpu && dbg().webgpu.frames) || 0;
+  for (let end = performance.now() + 60000; performance.now() < end && frames() < 120; ) await sleep(250);
+  const m = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
+  if (!m) return JSON.stringify({ error: 'no metalProjector on the bridge' });
+  out.before = await m.state();
+  const rate = async (ms) => { const a = frames(), t = performance.now(); await sleep(ms); return (frames() - a) * 1000 / (performance.now() - t); };
+  out.showFpsBefore = await rate(5000);
+  const key = (k, o) => window.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o)));
+  key('k', { ctrlKey: true });
+  await sleep(400);
+  if (!document.querySelector('[data-testid="palette-input"]')) { key('k', { metaKey: true }); await sleep(400); }
+  const input = document.querySelector('[data-testid="palette-input"]');
+  if (!input) return JSON.stringify({ error: 'the palette did not open' });
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'send the show');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(400);
+  const row = document.querySelector('[data-testid="palette-row-open-wall"]');
+  if (!row) return JSON.stringify({ error: 'the palette has no Send the show row' });
+  row.click();
+  for (let end = performance.now() + 10000; performance.now() < end; await sleep(200)) { out.opened = await m.state(); if (out.opened.open) break; }
+  await sleep(3000);
+  await m.stats(true);
+  const page0 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
+  out.showFpsDuring = await rate(10000);
+  const page1 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
+  out.page = page1;
+  out.pageDrawn = page1 && page0 ? page1.drawn - page0.drawn : 0;
+  out.pageSent = page1 && page0 ? page1.sent - page0.sent : 0;
+  out.app = await m.stats(false);
+  await m.stats(false);
+  let look = null;
+  for (let tries = 0; tries < 20 && !look; tries++) { look = (await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'metal-projector', body: { op: 'look' } })).look; if (!look) await sleep(100); }
+  out.look = look;
+  out.closedFromPage = await m.close();
+  await sleep(800);
+  out.after = await m.state();
+  out.hookAfter = typeof window.__chromaglassMirror;
+  return JSON.stringify(out);
+`;
+
 // ── 3. the show, lit, in the app ────────────────────────────────────────────
 
 if (isMac && !CORE_ONLY) {
@@ -589,64 +652,6 @@ async function litInTheApp() {
   if (answer.status) note(`the engine said: ${JSON.stringify(answer.status)}`);
   judgeMetal(metal);
 }
-
-/*
-  3b. The projector drawn by Metal (PLAN 13-native-1b: MetalProjector.swift,
-  FrameDoor.swift, src/lib/metalProjector.ts). The app is opened with the View
-  menu's choice on (`CG_METAL_PROJECTOR=1`) and the show sent to the wall the
-  way an operator does it, from the palette. Then, over ten seconds of the
-  show drawing: the frames the page drew, the frames it sent, the frames the
-  app took into the wall's surfaces, the frames the wall presented, and what
-  the wall last drew, read back from the wall itself, not from the page. A
-  wall that opened and presented black, or presented nothing new (the wall
-  counts a present only for a frame it had not shown), or a page that sent
-  while the app took nothing, is red; so is a show that lost more
-  than a sixth of its rate to the copy. Then the wall closed from the page,
-  and the page's hook gone with it.
-*/
-const METAL_QUESTION = `
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const out = {};
-  const dbg = () => (window.chromaglassDebug ? window.chromaglassDebug() : null);
-  const frames = () => (dbg() && dbg().webgpu && dbg().webgpu.frames) || 0;
-  for (let end = performance.now() + 60000; performance.now() < end && frames() < 120; ) await sleep(250);
-  const m = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
-  if (!m) return JSON.stringify({ error: 'no metalProjector on the bridge' });
-  out.before = await m.state();
-  const rate = async (ms) => { const a = frames(), t = performance.now(); await sleep(ms); return (frames() - a) * 1000 / (performance.now() - t); };
-  out.showFpsBefore = await rate(5000);
-  const key = (k, o) => window.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o)));
-  key('k', { ctrlKey: true });
-  await sleep(400);
-  if (!document.querySelector('[data-testid="palette-input"]')) { key('k', { metaKey: true }); await sleep(400); }
-  const input = document.querySelector('[data-testid="palette-input"]');
-  if (!input) return JSON.stringify({ error: 'the palette did not open' });
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'send the show');
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await sleep(400);
-  const row = document.querySelector('[data-testid="palette-row-open-wall"]');
-  if (!row) return JSON.stringify({ error: 'the palette has no Send the show row' });
-  row.click();
-  for (let end = performance.now() + 10000; performance.now() < end; await sleep(200)) { out.opened = await m.state(); if (out.opened.open) break; }
-  await sleep(3000);
-  await m.stats(true);
-  const page0 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
-  out.showFpsDuring = await rate(10000);
-  const page1 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
-  out.page = page1;
-  out.pageDrawn = page1 && page0 ? page1.drawn - page0.drawn : 0;
-  out.pageSent = page1 && page0 ? page1.sent - page0.sent : 0;
-  out.app = await m.stats(false);
-  await m.stats(false);
-  let look = null;
-  for (let tries = 0; tries < 20 && !look; tries++) { look = (await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'metal-projector', body: { op: 'look' } })).look; if (!look) await sleep(100); }
-  out.look = look;
-  out.closedFromPage = await m.close();
-  await sleep(800);
-  out.after = await m.state();
-  out.hookAfter = typeof window.__chromaglassMirror;
-  return JSON.stringify(out);
-`;
 
 function judgeMetal(metal) {
   const a = metal?.answer;
