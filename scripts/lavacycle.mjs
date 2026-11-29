@@ -44,12 +44,33 @@
  *      its highest; in a lab built with the cool glass taken out
  *      (LAMP_COOL_FROM 1.5: the cool end starts above the plate, and the rest
  *      of the program is the same, the warm floor included) it rises past 0.6
- *      and is within 0.05 of its own highest at 40 s: the wax stays up.
+ *      and at 40 s is still at least 0.3 of the height above the lowest the
+ *      lit lamp's wax came down to: the cool glass is what brings it down.
  *      Measured when this was written: 0.60 at 23 s and 0.21 at 40 s with the
  *      cool glass, 0.81 and 0.81 without.
+ *      The bar was "within 0.05 of its own highest at 40 s" until PLAN 38f-3
+ *      put the projector's light on the wax in watts and real seconds (the
+ *      owner chose the new bar, 2026-11-29). On main the lamp warmed dye by
+ *      0.24 a second for each unit of the look's clock, so on this lab's
+ *      sixtieth it warmed the wax 13 times faster than on Lava Lamp's own
+ *      step (0.00133), the one the app runs, and that kept the no-cold lab's
+ *      wax warm at the top. Run on the look's own step, main's no-cold wax did
+ *      not stay up either: highest 0.87, 0.69 at 40 s, down to 0.13 at 56 s
+ *      and back to 0.87 at 90 s, a whole turn without the cool glass (the
+ *      Air, 2026-11-29). With the light at the real kilowatt (0.060 K/s on
+ *      dark dye) the risen wax gives some of its heat to the cold water round
+ *      it and sags: highest 0.87, 0.62 at 40 s on this lab's step and 0.70 on
+ *      the look's, against the lit lamp's 0.14. What the cool glass does is
+ *      that gap, and that is what the line now asks.
  *   2. And goes round again: after that fall, from its lowest point the
  *      centre of mass rises at least 0.06 by 60 s (measured: 0.19 at 42 s,
- *      0.64 at 56 s), and neither control's does.
+ *      0.64 at 56 s), and the no-warm-floor lab's does not; the no-cold lab
+ *      never comes down to the middle: from its highest to 60 s it stays at
+ *      0.5 of the height or above (the lit lamp's falls to 0.14). Until 38f-3
+ *      the no-cold lab had to fail this line's own test, a fall of 0.15 and a
+ *      rise of 0.06; under the real lamp its sag of 0.25 and partial rise
+ *      (0.87, 0.62, 0.77 on the lab's step) passes that test without the wax
+ *      ever turning over, so the control asks for the turn, not the wiggle.
  *   3. It is the floor's glass that lifts it: in a lab built with the warm
  *      floor taken out (LAMP_GLASS 0: the floor's glass at the bath's own
  *      temperature, the cool top and the projector's light as they are) the
@@ -307,16 +328,18 @@ const swellOut = plain && swells(look.js) && swells(cold.js) && swells(warm.js) 
   // Mac is two seconds before the wax turns up again; a GPU that rounds the trace a few seconds early would
   // otherwise be read on the way back up.
   const low = Math.min(...t.slice(peakAt, FALL_BY + 1));
-  check(`the wax comes down: it rises to 0.55 of the height or more, and by ${FALL_BY} s has been 0.15 below its highest, where with the cool glass taken out it rises past 0.6 and stays within 0.05 of its highest`,
-    coldOut && peak >= 0.55 && low <= peak - 0.15 && cPeak >= 0.6 && c[FALL_BY] >= cPeak - 0.05,
+  check(`the wax comes down: it rises to 0.55 of the height or more, and by ${FALL_BY} s has been 0.15 below its highest, where with the cool glass taken out it rises past 0.6 and at ${FALL_BY} s is still 0.3 or more above the lit lamp's lowest`,
+    coldOut && peak >= 0.55 && low <= peak - 0.15 && cPeak >= 0.6 && c[FALL_BY] >= low + 0.3,
     `${coldOut ? '' : 'the no-cold lab is not the plain one less its cool glass; '}highest ${f2(peak)} at ${peakAt} s, down to ${f2(low)} by ${FALL_BY} s; no cool glass: highest ${f2(cPeak)}, ${f2(c[FALL_BY])} at ${FALL_BY} s`);
 }
 // 2.
 {
-  const g = goesRound(look.t), gc = goesRound(cold.t), gw = goesRound(warm.t);
-  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from its lowest by ${FIRST} s, and with the cool glass or the warm floor taken out it does not`,
-    coldOut && warmOut && g.ok && !gc.ok && !gw.ok,
-    `lowest ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no cool glass: ${gc.ok ? 'went round' : 'did not'}; no warm floor: ${gw.ok ? 'went round' : 'did not'}`);
+  const g = goesRound(look.t), gw = goesRound(warm.t);
+  // The no-cold lab's lowest from its own highest to FIRST: the wax that has to turn over to go round, and does not.
+  const cAt = peakOf(cold.t), cLow = Math.min(...cold.t.slice(cAt, FIRST + 1));
+  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from its lowest by ${FIRST} s, where with the warm floor taken out it does not, and with the cool glass taken out it never comes down under 0.5 of the height`,
+    coldOut && warmOut && g.ok && !gw.ok && cLow >= 0.5,
+    `lowest ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no cool glass: lowest ${f2(cLow)} from its highest at ${cAt} s; no warm floor: ${gw.ok ? 'went round' : 'did not'}`);
 }
 // 3.
 {
