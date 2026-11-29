@@ -122,3 +122,11 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   rate the memory padded. Let go, that rate read 7.96× off the gap's change on main
   (the memory remembering the spring's own motion) and 3e-8 now; the old plate keeps
   its memory. `npm run pressclock`.
+- ~~**18a-19, the pushed liquid's share over the rim beside an edge pour.**~~ Measured (2026-11-28,
+  `128²`, 5 s held `HELD_POUR` on live rising glass `2.000 -> 2.080 mm`, `off=0`): right (`distToRim 0.0738`)
+  loses `~3.4%` (`dish 905`), left (`0.0806`) `~2.4%` (`914.5`), top (`0.2186`) `~1.9%` (`998.9`), bottom
+  (`0.2279`) `~1.9%` (`959`), vs `18.05%` / `18.93%` entering 16:9 view (`npm run edgepour`); cover glass
+  rise absorbs `2.5 mL` so ~97% stays in the dish.
+- ~~**18a-20, a jug's stream lands with its own momentum.**~~ (shipped 2026-11-28): `streamMomentum`
+  (`src/sim/spraySplatter.ts`) aims horizontal impact momentum from height and drag angle in `layPour`
+  (`src/engine/frame/step.ts`, `fluidSimulation.ts`).
