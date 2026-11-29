@@ -149,8 +149,6 @@ export class FluidSimulation {
    * show time (`stepHandBank`). See `bankHand`.
    */
   private handBank = 0;
-  /** Show seconds since the look was laid, the clock of its pump (sim/pump.ts, PLAN 48t-5); `clearAll` starts it again. */
-  pumpSeconds = 0;
   static readonly HAND_BANK_SECONDS = 10;
   /**
    * The average colour on this layer, 0..1 per channel.
@@ -1209,7 +1207,6 @@ export class FluidSimulation {
 
   clearChemistry() { this.wait.drop(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {
-    this.pumpSeconds = 0;
     this.owed.clear();
     this.liquid.clear();
     this.speciesPoll.clear();

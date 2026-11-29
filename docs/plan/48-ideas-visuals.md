@@ -390,7 +390,20 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   minutes) before it comes round to the middle again, and nothing but the open rim takes a
   garden away. Film an hour on the Mac; if the dish is full, grow the next round only
   where silicate is left, or let the reverse runs clear an old garden.
-- **48t-5. The look grows by itself** (S). **Shipped (2026-11-29).** Filmed on the Mac,
+- **48t-8. The plate breaks after a minute or two of the pump** (M, owed before 48t-5 merges).
+  Filmed on the Mac (2026-11-29, build 8e02678, seed 1, the band simulated, no hands): the
+  gardens grow and break out into arms (black 75% at 5 s, 16% at 150 s; coloured about 20%
+  throughout, where main with Evolve on stays 90 to 99% black), but with the tear off (B) the
+  plate turned flat grey in one sample at 80.5 s and stayed so, and a 600 s take (C) flipped
+  to a near-white negative at 159 s, then jumps of 8 to 26% of the frame at once until the
+  end, the broken frames showing dot lattices and square dark blocks on the grid. No console
+  error and no lost device. Not the tear (B has none); main without the pump did not break in
+  150 s. First suspects: the pump's volume, 0.25 mL/s into an 80 mL dish, 14 mL by 80 s, and
+  what the thin gap's pressure or cover does with it; a NaN in the garden or species field.
+  Reproduce in the lab first (a pump at the look's flow for 160 s, every field read for
+  NaN and range each 10 s), then fix the cause, and a line in `npm run garden` that pumps
+  that long. Films: the owner's Air, ~/chromaglass-films/chemical-garden-pump-2026-11-29/.
+- **48t-5. The look grows by itself** (S). **Built (2026-11-29), held on 48t-8.** Filmed on the Mac,
   Chemical Garden left alone stayed 96% black for 92 s: Evolve's drops were its only hand,
   and the salt of a small pour never landed (a dome of a whole column √(2QΔt/πh) across,
   under a cell, reached no cell's middle: 0.1 mL/s laid nothing in the lab). `layGarden`

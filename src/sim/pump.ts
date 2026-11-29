@@ -57,8 +57,11 @@
   apparatus, as its lamp is, and a fresh page opens with Evolve off, which
   is how the Mac's film harness shot the 96%-black take. Only on a thin gap (`layStream` stamps on
   the old plate, and there is no garden there), and only for a look that
-  asks for a pump (LOOK_PUMPS). Its clock is the plate's (`pumpSeconds`),
-  started at the look's lay, so the first garden starts at once.
+  asks for a pump (LOOK_PUMPS). Its clock is kept here for each plate
+  (`CLOCKS`), and starts again when the plate's look changes, so the first
+  garden of a look just laid starts at once. It is not the plate's own
+  field: sim/fluidSimulation.ts is held at its size ceiling (npm run sizes),
+  and the pump is this module's.
 */
 import type { FluidSimulation } from './fluidSimulation';
 import { layStream } from './dropSplash';
@@ -127,16 +130,23 @@ export function pumpSpot(p: LookPump, run: number, out: { x: number; y: number; 
 
 const AT = { x: 0.5, y: 0.5, reverse: false, salt: 0 };
 
+/** Each plate's pump clock: the look it is pumping for and the show seconds since that look was laid. */
+const CLOCKS = new WeakMap<FluidSimulation, { look: string; seconds: number }>();
+
 /**
  * One solver step of the look's pump on plate `af`, `seconds` of show long:
  * the needle's stream, if it is pushing, and the plate's pump clock moved on.
  * `dyes` are the look's working colours. Allocates nothing.
  */
 export function stepPump(af: FluidSimulation, look: string | null, dyes: readonly number[], seconds: number): void {
+  // The clock follows the plate's look whatever it is, so a pump look laid again after another starts at its first needle.
+  let clock = CLOCKS.get(af);
+  if (!clock) CLOCKS.set(af, (clock = { look: look ?? '', seconds: 0 }));
+  else if (clock.look !== (look ?? '')) { clock.look = look ?? ''; clock.seconds = 0; }
   const p = look ? LOOK_PUMPS[look] : undefined;
   if (!p || !af.thinGap || !af.gpu) return;
-  const t = af.pumpSeconds;
-  af.pumpSeconds = t + seconds;
+  const t = clock.seconds;
+  clock.seconds = t + seconds;
   const { run, on } = pumpRun(p, t);
   if (!on) return;
   pumpSpot(p, run, AT);
