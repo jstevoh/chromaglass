@@ -154,7 +154,9 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 3. **13-recmem, and 54r-1a, the soak's script.** Record streams to disk (M); the soak runs
    headless on the Air and reports every mark (S, 3 Mac-h a run).
 4. **The Mac app to Gate A.** The parity list written (S), then its items one at a time,
-   **13-native-5** (record and stream) first, since the soak needs it. §54n.
+   **13-native-5** (record and stream) first, since the soak needs it. After Gate A the
+   Mac app's next step is **13-native-6**, the plate on the app's own Metal surface (the
+   owner, 2026-11-29). §54n.
 5. **53-1: is the liquid pushed twice for one press?** The paused slowdown thread's runs,
    finished (S, 3 Mac-h; the owner's eyes if Beat Squeeze changes), then **53-1b**, the fix
    if there is one (M, engine). Everything in §53 waits on its answer.
@@ -163,9 +165,10 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 7. **54p-1: the move to Stripe.** This week only the owner's account and the
    merchant-of-record call; the build (L) starts by mid-December.
 
-**Next in, in this order:** 54r-5 (Flash Limit off by default, a warning at the start of a
-show; after PR #1151) · 53-5 (probes P1, P2, P4) with 53-5b (the governor's real budget) ·
-50c's next moves (the frame loop out of React; about ten left) · 14h (the site works
+**Next in, in this order:** 50c's next moves (the frame loop out of React; about ten left;
+first, so that 13-native-6 can start the day Gate A passes) · 54r-5 (Flash Limit off by
+default, a warning at the start of a show; after PR #1151) · 53-5 (probes P1, P2, P4) with
+53-5b (the governor's real budget) · 14h (the site works
 offline) · S8-on with 54r-2 (crash reports on, crash-free show sessions counted) · 53-6
 (today's baseline per look; Gate 1 closes here) · 54i-3 (the ear in an AudioWorklet) · 14t
 with 54i-4 (the bar from what already knows it) · 14k's two fixes · 53-2b (14aa-4, the
@@ -194,7 +197,7 @@ are in the file named.
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
 | **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing | now |
-| **M** | The Mac app to Gate A, the store's move, the free phone app | §54n, §54p | §13 (13-native-4 to -8, 13.3-7), 23's payments, 12-ship | now; Gate A has no date until its list is written |
+| **M** | The Mac app to Gate A, then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship | now; Gate A has no date until its list is written |
 | **A** | Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now; Gate 1 about 2026-12-10 to 12-14 |
 | **I** | The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36) | as "Next in" reaches it |
 | **B** | The step cheap and right | §53 steps 8 to 11 | Wave 4's H2c-1b and H2c-2; §46's 46s and 46e-7; 52-13a-2, -6 | after Gate 1 |
