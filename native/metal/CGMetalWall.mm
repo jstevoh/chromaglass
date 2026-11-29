@@ -1,0 +1,508 @@
+/*
+ * The projector drawn by Metal (PLAN 13.8a): a native window on the projector's
+ * screen, a CAMetalLayer in it, and the show's frames handed to it as the
+ * IOSurfaces Electron's offscreen rendering paints into.
+ *
+ * Why this exists. The Mac app already draws through Metal: Chromium's WebGPU
+ * is Dawn, and Dawn's backend on a Mac is Metal. The spike of 2026-11-28
+ * measured that running the same WGSL through Dawn outside the browser costs
+ * the same per dispatch, so there is no speed in porting the solver. What the
+ * browser cannot reach is the part of Metal that WebGPU has no words for:
+ * MetalFX (upscaling, and later the denoiser), hardware ray tracing, and a
+ * present that is timed by the projector's own display link. So the solver and
+ * the plate stay WGSL, one source for the website, the phone and the app, and
+ * this file is where the app's picture leaves the browser and becomes Metal's
+ * to finish. Its first job is the smallest one that proves the whole road:
+ * take the frame, upscale it with MetalFX's spatial scaler, present it.
+ *
+ * How a frame gets here without touching the CPU. The projector's page runs in
+ * an Electron window that renders offscreen with `useSharedTexture`. Each
+ * `paint` hands the main process an IOSurfaceRef. `pushSurface:` wraps it in
+ * an MTLTexture (no copy: the texture is the surface's memory) and leaves it
+ * as the pending frame.
+ *
+ * Why a display link on its own thread, and not "draw when a frame arrives".
+ * A frame that is presented when it arrives is presented on the browser's
+ * clock, a 60 Hz timer that drifts against the projector's 60 Hz, and the
+ * drift shows as a repeated or a dropped frame every few seconds. And
+ * `nextDrawable` blocks when frames come faster than the screen takes them,
+ * which on this thread would be the app's main thread: the show server, the
+ * phone's socket and every menu. So the main thread only ever stores the
+ * newest surface and returns. A CAMetalDisplayLink on a thread of its own
+ * wakes once per refresh of the projector's screen, takes the newest frame if
+ * there is one, scales it and presents it for that refresh. One present per
+ * vsync at most, the newest frame wins, and nothing here can stall the app.
+ * It also makes the cadence countable: a refresh with no new frame is a
+ * `repeat`, a frame replaced before any refresh took it is a `drop`, and
+ * `state()` reports both, which is what the bench reads.
+ *
+ * Who may reuse a surface. Chromium hands out surfaces from a small pool and
+ * reuses one as soon as the main process calls `texture.release()`. The GPU
+ * reads the surface some time after `present` returns, so releasing at once
+ * would let the next frame be painted into memory this one is still being read
+ * from. `busy()` lists the frames still pending or still on the GPU, and the
+ * JavaScript side releases only what is not in it.
+ *
+ * A plain library: Cocoa and Metal only, no Node and no Electron in it. The
+ * Electron app reaches it through a thin Node-API binding
+ * (desktop/native/metal/binding.mm), and a native Mac shell can link this same
+ * file and give it a layer of its own (`initWithLayer:`).
+ */
+#import "CGMetalWall.h"
+
+#import <Metal/Metal.h>
+#import <MetalFX/MetalFX.h>
+#import <QuartzCore/QuartzCore.h>
+
+#include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <vector>
+
+/*
+ * One triangle that covers the viewport, sampling the frame. The viewport is
+ * the letterboxed rectangle, so the triangle never draws outside the picture
+ * and the clear colour is the bars. `crop` is the share of the texture that
+ * holds picture, for a surface whose coded size is larger than what is visible.
+ */
+static NSString *const WALL_SHADER = @R"METAL(
+#include <metal_stdlib>
+using namespace metal;
+struct WallVertex { float4 position [[position]]; float2 uv; };
+vertex WallVertex wall_vertex(uint vid [[vertex_id]], constant float4 &crop [[buffer(0)]]) {
+  float2 p = float2((vid << 1) & 2, vid & 2);
+  WallVertex o;
+  o.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
+  o.uv = float2(p.x, 1.0 - p.y) * crop.xy;
+  return o;
+}
+fragment float4 wall_fragment(WallVertex in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]]) {
+  return float4(src.sample(s, in.uv).rgb, 1.0);
+}
+)METAL";
+
+struct WallFrame {
+  IOSurfaceRef surface = NULL;
+  uint32_t seq = 0;
+  int width = 0, height = 0;         // the surface's coded size
+  int visibleWidth = 0, visibleHeight = 0;
+  CFTimeInterval arrived = 0;
+};
+
+/* The wall never takes a click and never shows a pointer: it is a projector. */
+@interface CGWallView : NSView
+@property(nonatomic) BOOL hidesPointer;
+@end
+
+@implementation CGWallView
+- (BOOL)acceptsFirstResponder { return NO; }
+- (void)mouseDown:(NSEvent *)event { (void)event; }
+- (void)resetCursorRects {
+  if (!self.hidesPointer) return;
+  NSCursor *none = [[NSCursor alloc] initWithImage:[[NSImage alloc] initWithSize:NSMakeSize(16, 16)] hotSpot:NSZeroPoint];
+  [self addCursorRect:self.bounds cursor:none];
+}
+@end
+
+@interface CGMetalWall () <CAMetalDisplayLinkDelegate>
+@end
+
+@implementation CGMetalWall {
+  NSWindow *_window;
+  CGWallView *_view;
+  CAMetalLayer *_layer;
+  id<MTLDevice> _device;
+  id<MTLCommandQueue> _queue;
+  id<MTLRenderPipelineState> _pipeline;
+  id<MTLSamplerState> _sampler;
+  NSThread *_thread;
+  dispatch_semaphore_t _stopped;
+  std::atomic<bool> _stop;
+  std::atomic<int> _mode;
+  double _hz;
+
+  // The display link's thread only.
+  id<MTLFXSpatialScaler> _scaler;
+  id<MTLTexture> _scaled;
+  int _scalerIn[2], _scalerOut[2];
+  BOOL _scalerRefused;
+  NSMutableDictionary<NSNumber *, id<MTLTexture>> *_textures;
+
+  // Shared, under the lock.
+  std::mutex _lock;
+  WallFrame _pending;
+  uint32_t _seq;
+  std::vector<uint32_t> _inflight;
+  uint64_t _received, _presented, _presentedFX, _gpuErrors, _dropped, _repeats, _vsyncs;
+  double _gpuMsLast, _gpuMsSum, _latencyMsSum, _latencyMsMax;
+  uint64_t _gpuCount;
+  int _in[2], _out[2], _drawable[2];
+  int _scalerUsed;                   // 0 none yet, 1 MetalFX, 2 bilinear, 3 one to one
+  BOOL _snapWanted;
+  NSData *_snapData;
+  int _snap[2];
+}
+
+- (nullable instancetype)initWithLayer:(CAMetalLayer *)layer refreshRate:(double)hz mode:(CGWallMode)mode {
+  self = [super init];
+  if (!self) return nil;
+  _stop = false;
+  _mode = (int)mode;
+  _device = MTLCreateSystemDefaultDevice();
+  if (!_device) return nil;
+  _queue = [_device newCommandQueue];
+  _textures = [NSMutableDictionary dictionary];
+  _hz = hz > 0 ? hz : 60;
+
+  NSError *error = nil;
+  id<MTLLibrary> library = [_device newLibraryWithSource:WALL_SHADER options:nil error:&error];
+  if (!library) { NSLog(@"chromaglass metal wall: shader: %@", error); return nil; }
+  MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+  pd.vertexFunction = [library newFunctionWithName:@"wall_vertex"];
+  pd.fragmentFunction = [library newFunctionWithName:@"wall_fragment"];
+  pd.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+  _pipeline = [_device newRenderPipelineStateWithDescriptor:pd error:&error];
+  if (!_pipeline) { NSLog(@"chromaglass metal wall: pipeline: %@", error); return nil; }
+  MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+  sd.minFilter = MTLSamplerMinMagFilterLinear;
+  sd.magFilter = MTLSamplerMinMagFilterLinear;
+  sd.sAddressMode = MTLSamplerAddressModeClampToEdge;
+  sd.tAddressMode = MTLSamplerAddressModeClampToEdge;
+  _sampler = [_device newSamplerStateWithDescriptor:sd];
+
+  _layer = layer;
+  _layer.device = _device;
+  _layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+  _layer.framebufferOnly = YES;
+  _layer.opaque = YES;
+  // The page's pixels are sRGB-encoded; saying so lets a P3 projector show them as the browser would.
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  _layer.colorspace = srgb;
+  CGColorSpaceRelease(srgb);
+
+  _stopped = dispatch_semaphore_create(0);
+  __weak CGMetalWall *weak = self;
+  _thread = [[NSThread alloc] initWithBlock:^{
+    @autoreleasepool {
+      CGMetalWall *wall = weak;
+      if (!wall) return;
+      CAMetalDisplayLink *link = [[CAMetalDisplayLink alloc] initWithMetalLayer:wall->_layer];
+      link.delegate = wall;
+      // One frame of latency asked for: the drawable is for the very next refresh.
+      link.preferredFrameLatency = 1;
+      [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSDefaultRunLoopMode];
+      while (!wall->_stop.load()) {
+        @autoreleasepool {
+          [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+      }
+      [link invalidate];
+      dispatch_semaphore_signal(wall->_stopped);
+    }
+  }];
+  _thread.name = @"chromaglass metal wall";
+  _thread.qualityOfService = NSQualityOfServiceUserInteractive;
+  [_thread start];
+  return self;
+}
+
+/*
+  The wall with a window of its own, for a host that has none to give it (the
+  Electron app: its projector window is the browser's, and hidden).
+
+  Borderless and one level above the menu bar, so on the projector's screen it
+  covers the menu bar and the Dock as the browser's own full screen does,
+  without a Space of its own to animate into (a full-screen Space takes a
+  second to slide and can be swiped away from). It joins every Space and stays
+  put, so a swipe on the laptop does not take the wall with it. A windowed
+  wall is the bench's and the check's: a titled window on the laptop's screen,
+  where there is no projector to cover.
+*/
++ (nullable instancetype)wallOnScreen:(NSScreen *)screen windowedRect:(NSRect)rect windowed:(BOOL)windowed mode:(CGWallMode)mode {
+  NSRect frame = windowed ? rect : screen.frame;
+  NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
+                                                 styleMask:(windowed ? (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable) : NSWindowStyleMaskBorderless)
+                                                   backing:NSBackingStoreBuffered
+                                                     defer:NO];
+  window.releasedWhenClosed = NO;
+  window.opaque = YES;
+  window.backgroundColor = NSColor.blackColor;
+  window.hasShadow = windowed;
+  window.hidesOnDeactivate = NO;
+  window.title = @"ChromaGlass — projector (Metal)";
+  window.level = windowed ? NSNormalWindowLevel : NSMainMenuWindowLevel + 1;
+  window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary |
+                              NSWindowCollectionBehaviorIgnoresCycle | NSWindowCollectionBehaviorFullScreenAuxiliary;
+
+  CAMetalLayer *layer = [CAMetalLayer layer];
+  CGFloat scale = window.backingScaleFactor > 0 ? window.backingScaleFactor : 1;
+  NSSize content = [window contentRectForFrameRect:window.frame].size;
+  layer.contentsScale = scale;
+  layer.drawableSize = CGSizeMake(round(content.width * scale), round(content.height * scale));
+
+  CGMetalWall *wall = [[CGMetalWall alloc] initWithLayer:layer refreshRate:(double)screen.maximumFramesPerSecond mode:mode];
+  if (!wall) { [window close]; return nil; }
+  CGWallView *view = [[CGWallView alloc] initWithFrame:NSMakeRect(0, 0, content.width, content.height)];
+  view.hidesPointer = !windowed;
+  view.layer = layer;
+  view.wantsLayer = YES;
+  window.contentView = view;
+  [window orderFrontRegardless];
+  wall->_window = window;
+  wall->_view = view;
+  return wall;
+}
+
+/* The main thread: keep the newest surface and return. */
+- (uint32_t)pushSurface:(IOSurfaceRef)surface visibleWidth:(int)vw visibleHeight:(int)vh {
+  CFRetain(surface);
+  WallFrame next;
+  next.surface = surface;
+  next.width = (int)IOSurfaceGetWidth(surface);
+  next.height = (int)IOSurfaceGetHeight(surface);
+  next.visibleWidth = vw > 0 && vw <= next.width ? vw : next.width;
+  next.visibleHeight = vh > 0 && vh <= next.height ? vh : next.height;
+  next.arrived = CACurrentMediaTime();
+  IOSurfaceRef replaced = NULL;
+  {
+    std::lock_guard<std::mutex> hold(_lock);
+    next.seq = ++_seq;
+    if (_pending.surface) { replaced = _pending.surface; _dropped++; }
+    _pending = next;
+    _received++;
+  }
+  if (replaced) CFRelease(replaced);
+  return next.seq;
+}
+
+- (NSArray<NSNumber *> *)busy {
+  std::lock_guard<std::mutex> hold(_lock);
+  NSMutableArray<NSNumber *> *out = [NSMutableArray array];
+  for (uint32_t seq : _inflight) [out addObject:@(seq)];
+  if (_pending.surface) [out addObject:@(_pending.seq)];
+  return out;
+}
+
+- (CGWallMode)mode { return (CGWallMode)_mode.load(); }
+- (void)setMode:(CGWallMode)mode { _mode = (int)mode; }
+
+- (id<MTLTexture>)textureOf:(const WallFrame &)frame {
+  NSNumber *key = @(IOSurfaceGetID(frame.surface));
+  id<MTLTexture> texture = _textures[key];
+  if (texture && (int)texture.width == frame.width && (int)texture.height == frame.height) return texture;
+  // Chromium's pool is a handful of surfaces; a table past that is a resize's leftovers.
+  if (_textures.count > 24) [_textures removeAllObjects];
+  MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                                                width:frame.width
+                                                                               height:frame.height
+                                                                            mipmapped:NO];
+  td.usage = MTLTextureUsageShaderRead;
+  td.storageMode = MTLStorageModeShared;
+  texture = [_device newTextureWithDescriptor:td iosurface:frame.surface plane:0];
+  if (texture) _textures[key] = texture;
+  return texture;
+}
+
+/* MetalFX's spatial scaler for this pair of sizes, made again only when they change. */
+- (BOOL)scalerFrom:(int)iw :(int)ih to:(int)ow :(int)oh {
+  if (_scaler && _scalerIn[0] == iw && _scalerIn[1] == ih && _scalerOut[0] == ow && _scalerOut[1] == oh) return YES;
+  _scaler = nil;
+  _scaled = nil;
+  if (![MTLFXSpatialScalerDescriptor supportsDevice:_device]) { _scalerRefused = YES; return NO; }
+  MTLFXSpatialScalerDescriptor *d = [MTLFXSpatialScalerDescriptor new];
+  d.inputWidth = iw;
+  d.inputHeight = ih;
+  d.outputWidth = ow;
+  d.outputHeight = oh;
+  d.colorTextureFormat = MTLPixelFormatBGRA8Unorm;
+  d.outputTextureFormat = MTLPixelFormatBGRA8Unorm;
+  // The browser's frame is display-referred and gamma-encoded, which is what "perceptual" means to MetalFX.
+  d.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
+  _scaler = [d newSpatialScalerWithDevice:_device];
+  if (!_scaler) { _scalerRefused = YES; return NO; }
+  MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:ow height:oh mipmapped:NO];
+  td.usage = _scaler.outputTextureUsage | MTLTextureUsageShaderRead;
+  td.storageMode = MTLStorageModePrivate;
+  _scaled = [_device newTextureWithDescriptor:td];
+  if (!_scaled) { _scaler = nil; _scalerRefused = YES; return NO; }
+  _scalerIn[0] = iw; _scalerIn[1] = ih; _scalerOut[0] = ow; _scalerOut[1] = oh;
+  _scalerRefused = NO;
+  return YES;
+}
+
+- (void)draw:(id<MTLTexture>)source crop:(const float *)crop into:(id<MTLTexture>)target viewport:(MTLViewport)viewport on:(id<MTLCommandBuffer>)commands {
+  MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+  pass.colorAttachments[0].texture = target;
+  pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+  pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+  pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+  id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
+  [encoder setRenderPipelineState:_pipeline];
+  [encoder setViewport:viewport];
+  [encoder setVertexBytes:crop length:sizeof(float) * 4 atIndex:0];
+  [encoder setFragmentTexture:source atIndex:0];
+  [encoder setFragmentSamplerState:_sampler atIndex:0];
+  [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+  [encoder endEncoding];
+}
+
+/* The display link's thread: once per refresh of the wall's screen. */
+- (void)metalDisplayLink:(CAMetalDisplayLink *)link needsUpdate:(CAMetalDisplayLinkUpdate *)update {
+  (void)link;
+  WallFrame frame;
+  BOOL snap = NO;
+  {
+    std::lock_guard<std::mutex> hold(_lock);
+    _vsyncs++;
+    frame = _pending;
+    _pending = WallFrame();
+    if (frame.surface) {
+      _inflight.push_back(frame.seq);
+      snap = _snapWanted;
+      _snapWanted = NO;
+    } else if (_presented > 0) {
+      _repeats++;
+    }
+  }
+  // No new frame: present nothing, and the layer keeps showing the last one.
+  if (!frame.surface) return;
+
+  id<CAMetalDrawable> drawable = update.drawable;
+  id<MTLTexture> source = [self textureOf:frame];
+  if (!drawable || !source) {
+    std::lock_guard<std::mutex> hold(_lock);
+    _inflight.erase(std::remove(_inflight.begin(), _inflight.end(), frame.seq), _inflight.end());
+    CFRelease(frame.surface);
+    return;
+  }
+  int dw = (int)drawable.texture.width, dh = (int)drawable.texture.height;
+  int vw = frame.visibleWidth, vh = frame.visibleHeight;
+  // Letterbox: the largest rectangle of the frame's shape that fits the screen.
+  double fit = MIN((double)dw / vw, (double)dh / vh);
+  int ow = MAX(1, MIN(dw, (int)llround(vw * fit))), oh = MAX(1, MIN(dh, (int)llround(vh * fit)));
+  MTLViewport viewport = {(double)((dw - ow) / 2), (double)((dh - oh) / 2), (double)ow, (double)oh, 0, 1};
+
+  id<MTLCommandBuffer> commands = [_queue commandBuffer];
+  float crop[4] = {(float)vw / frame.width, (float)vh / frame.height, 0, 0};
+  float whole[4] = {1, 1, 0, 0};
+  id<MTLTexture> shown = source;
+  const float *shownCrop = crop;
+  int used = 2;
+  BOOL larger = ow > vw || oh > vh;
+  BOOL uncropped = vw == frame.width && vh == frame.height;
+  if (!larger) {
+    used = 3;
+  } else if (_mode.load() == CGWallModeMetalFX && uncropped && [self scalerFrom:vw :vh to:ow :oh]) {
+    _scaler.colorTexture = source;
+    _scaler.outputTexture = _scaled;
+    [_scaler encodeToCommandBuffer:commands];
+    shown = _scaled;
+    shownCrop = whole;
+    used = 1;
+  }
+  [self draw:shown crop:shownCrop into:drawable.texture viewport:viewport on:commands];
+
+  id<MTLTexture> still = nil;
+  if (snap) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:dw height:dh mipmapped:NO];
+    td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    td.storageMode = MTLStorageModeShared;
+    still = [_device newTextureWithDescriptor:td];
+    if (still) [self draw:shown crop:shownCrop into:still viewport:viewport on:commands];
+  }
+
+  [commands presentDrawable:drawable];
+  CFTimeInterval target = update.targetPresentationTimestamp;
+  IOSurfaceRef surface = frame.surface;
+  uint32_t seq = frame.seq;
+  CFTimeInterval arrived = frame.arrived;
+  __weak CGMetalWall *weak = self;
+  [commands addCompletedHandler:^(id<MTLCommandBuffer> done) {
+    CGMetalWall *wall = weak;
+    NSData *bytes = nil;
+    if (still) {
+      NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)dw * dh * 4];
+      [still getBytes:data.mutableBytes bytesPerRow:(NSUInteger)dw * 4 fromRegion:MTLRegionMake2D(0, 0, dw, dh) mipmapLevel:0];
+      bytes = data;
+    }
+    if (wall) {
+      std::lock_guard<std::mutex> hold(wall->_lock);
+      wall->_inflight.erase(std::remove(wall->_inflight.begin(), wall->_inflight.end(), seq), wall->_inflight.end());
+      // A command buffer the GPU refused is not a present, and one that went through MetalFX is counted as such:
+      // "the scaler was MetalFX" has to be true of every frame of a stretch, not of the last one.
+      if (done.status == MTLCommandBufferStatusError) wall->_gpuErrors++;
+      else { wall->_presented++; if (used == 1) wall->_presentedFX++; }
+      double gpu = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
+      if (gpu >= 0 && gpu < 1000) { wall->_gpuMsLast = gpu; wall->_gpuMsSum += gpu; wall->_gpuCount++; }
+      double latency = (target - arrived) * 1000.0;
+      if (latency > -1000 && latency < 1000) { wall->_latencyMsSum += latency; wall->_latencyMsMax = MAX(wall->_latencyMsMax, latency); }
+      wall->_in[0] = vw; wall->_in[1] = vh;
+      wall->_out[0] = ow; wall->_out[1] = oh;
+      wall->_drawable[0] = dw; wall->_drawable[1] = dh;
+      wall->_scalerUsed = used;
+      if (bytes) { wall->_snapData = bytes; wall->_snap[0] = dw; wall->_snap[1] = dh; }
+    }
+    CFRelease(surface);
+  }];
+  [commands commit];
+}
+
+- (NSDictionary *)stateAndReset:(BOOL)reset {
+  std::lock_guard<std::mutex> hold(_lock);
+  static NSString *const names[] = {@"none", @"metalfx", @"bilinear", @"one-to-one"};
+  NSDictionary *out = @{
+    @"received": @(_received), @"presented": @(_presented), @"presentedMetalFX": @(_presentedFX), @"gpuErrors": @(_gpuErrors),
+    @"dropped": @(_dropped), @"repeats": @(_repeats), @"vsyncs": @(_vsyncs),
+    @"gpuMsLast": @(_gpuMsLast), @"gpuMsMean": @(_gpuCount ? _gpuMsSum / _gpuCount : 0),
+    @"latencyMsMean": @(_gpuCount ? _latencyMsSum / _gpuCount : 0), @"latencyMsMax": @(_latencyMsMax),
+    @"inWidth": @(_in[0]), @"inHeight": @(_in[1]), @"outWidth": @(_out[0]), @"outHeight": @(_out[1]),
+    @"drawableWidth": @(_drawable[0]), @"drawableHeight": @(_drawable[1]),
+    @"scaler": names[_scalerUsed], @"asked": (_mode.load() == CGWallModeMetalFX ? @"metalfx" : @"bilinear"),
+    @"refused": @(_scalerRefused), @"hz": @(_hz),
+  };
+  if (reset) {
+    _received = _presented = _presentedFX = _gpuErrors = _dropped = _repeats = _vsyncs = 0;
+    _gpuMsSum = _latencyMsSum = _latencyMsMax = 0;
+    _gpuCount = 0;
+  }
+  return out;
+}
+
+/* The picture as the wall last drew it, for a check: asked for on one call, there on a later one. */
+- (NSDictionary *)snapshot {
+  std::lock_guard<std::mutex> hold(_lock);
+  if (!_snapData) { _snapWanted = YES; return nil; }
+  NSDictionary *out = @{@"data": _snapData, @"width": @(_snap[0]), @"height": @(_snap[1])};
+  _snapData = nil;
+  return out;
+}
+
+- (void)close {
+  if (_thread) {
+    _stop = true;
+    dispatch_semaphore_wait(_stopped, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
+    _thread = nil;
+  }
+  IOSurfaceRef left = NULL;
+  {
+    std::lock_guard<std::mutex> hold(_lock);
+    left = _pending.surface;
+    _pending = WallFrame();
+  }
+  if (left) CFRelease(left);
+  [_window orderOut:nil];
+  [_window close];
+  _window = nil;
+}
+@end
+
+NSDictionary<NSString *, id> *CGMetalWallSupported(void) {
+  id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+  BOOL link = NO, fx = NO;
+  if (@available(macOS 14.0, *)) {
+    link = YES;
+    fx = device && [MTLFXSpatialScalerDescriptor supportsDevice:device];
+  }
+  return @{@"metal": @(device != nil), @"metalfx": @(fx), @"displayLink": @(link), @"device": device ? device.name : @""};
+}
+

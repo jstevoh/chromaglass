@@ -55,6 +55,13 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `scopedFrame` counts it down every frame. A getter and setter every frame would be
     ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
     lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
+    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
+    state as the effect saw it when it ran; a failure set later does not rerun the effect
+    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
+    was; read it from a box when the debug report's answers go by message (50c-2b).
+  - **50c-6c. Found along the way: `start.ts` is 45 KB.** Most of it is the renderer's draw
+    (`gpuRenderer.drawFrame`), which runs every frame; it goes to `frame/` with 50c-7.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

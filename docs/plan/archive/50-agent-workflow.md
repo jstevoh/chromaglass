@@ -110,3 +110,29 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   starts on the page is a held image. Safari's worker WebGPU is still to be run (the probe
   runs in any browser with the flag; the Mac app is Electron, Chromium's, so the app's path
   is the measured one).
+- **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+  `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+  no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+  assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+  `reladderRef` line beside it stayed with it.
+- **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
+  `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
+  174 lines main's text, no getter: everything they reset is a ref or the stage's
+  `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
+  in the component and would have gone red on the move: `musiccords` (a slice ending at
+  `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
+  `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
+  `clocks.ts`.
+- **50c-6. The device's start moved, once its state had a home (shipped).** The start
+  assigns the stage, builds the camera, output, probe, pad grab and post chain on it as
+  the settings ask, drops them on a loss and hands the renderer to `startWith`: all the
+  effect's own `let`s, which a getter cannot assign and a setter per pass would put in the
+  frame. Decided (Claude's design call, steered by 50d-1): those fourteen `let`s are one
+  plain object the engine owns, `gpu` (`src/engine/gpuState.ts`, `makeGpuState()`, once
+  per effect run), because in a worker they are the worker's and nothing on the page can
+  hold them. 50c-6a renamed every use in the effect to `gpu.<name>` by symbol with the
+  TypeScript checker (167 sites); then `startWith` and the block went to
+  `src/engine/start.ts` verbatim (`startDevice(canvas, gpu, refs)`, 747 of 747 lines the
+  renamed text, no getter or setter). `LiquidVisualizer.tsx` 344,826 -> 303,020 bytes.
+  `backplate`, `beadmask` and `mixer` read moved lines in the component and now read
+  `frameLoopSource()`, same patterns; each goes red with its line changed in `start.ts`.
