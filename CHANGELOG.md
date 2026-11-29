@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — timbre and harmony cords, pitch-driven Shaker, and two-tone quasi-crystal waves (PLAN 48r, 48f-4, 48f-5)
+
+- **Timbre (brightness)**, **Harmony change** and **Chord (minor to major)** as cord sources
+  under **Hits** in Patches and Sound Learn (`lib/harmony.ts`, `lib/hitSource.ts`), with
+  Follow/Gate and Gain on level Hits cords: brightness on a musical 80 Hz–8 kHz log scale,
+  chord-change distance against the last second's chroma (0 on a held chord, peaking on a
+  change), and minor-to-major triad quality.
+- **Music Pitch** on the phone's Sound sheet (`lib/shakeCord.ts`, `PhoneShaker.tsx`) and
+  sub-bin harmonic-peak pitch tracking from 40 Hz up (`lib/audioFeatures.ts`), routing
+  **Hits → Pitch** onto **Shaker** so low bass notes stand up broad Faraday cells and high
+  notes fine ones.
+- **Second Tone** (`faradayHz2`) and **Second Shake** (`faraday2`) under Shaker on Settings,
+  the desks, Remote, MIDI Learn and the phone (`gpu/faraday.ts`, `wgsl/faraday.ts`): two
+  above-threshold tones lock their subharmonic rings through three-wave triads into
+  quasi-crystal rosettes (default 0 keeps single-tone Faraday waves).
+
 ### Added — chemical gardens in the gap (PLAN 48t)
 
 - **Water Glass** and **Metal Salt**, two new bottles: a metal salt meeting water glass

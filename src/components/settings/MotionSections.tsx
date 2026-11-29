@@ -192,6 +192,26 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
               onChange={(v: number) => onUpdate({ faraday: v })}
               settingKey="faraday"
             />
+            <Slider
+              label="Second Tone"
+              value={settings.faradayHz2 ?? 0}
+              min={0}
+              max={150}
+              step={1}
+              onChange={(v: number) => onUpdate({ faradayHz2: v })}
+              settingKey="faradayHz2"
+            />
+            {(settings.faradayHz2 ?? 0) > 0 && (
+              <Slider
+                label="Second Shake"
+                value={settings.faraday2 ?? 0}
+                min={0}
+                max={2}
+                step={0.01}
+                onChange={(v: number) => onUpdate({ faraday2: v })}
+                settingKey="faraday2"
+              />
+            )}
             {/*
               Rock (48f-6): the strobe slipped off the waves, so the crests
               and troughs trade places at its rate. Wave Strength: the
