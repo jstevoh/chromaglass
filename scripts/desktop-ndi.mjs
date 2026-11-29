@@ -103,9 +103,9 @@ export async function ndiLine({ electronApp, check, skip, sleep }) {
     for (let t = 0; t < 20 && off?.serving; t++) { await sleep(100); off = await state(); }
     const fps = frames / 3;
     ok = startOff && terms && on?.serving === true && on.from === from && !!src && fps >= MIN_FPS
-      && last?.width === on.width && last?.height === on.height && lit && counted >= 1 && off?.serving === false;
+      && last?.width === mid?.width && last?.height === mid?.height && lit && counted >= 1 && off?.serving === false;
     detail = `off at start ${startOff}; terms beside it ${terms}; on: serving ${on?.serving} from ${on?.from} (${on?.version ?? on?.error}); `
-      + `${src ? `found ${masked(src.p_ndi_name)}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)${last ? ` at ${last.width}x${last.height}, the app says ${on?.width}x${on?.height}` : ''}; `
+      + `${src ? `found ${masked(src.p_ndi_name)}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)${last ? ` at ${last.width}x${last.height}, the app says ${mid?.width}x${mid?.height} ${mid?.format ?? ''}, ${mid?.sendMs ?? '-'} ms a send` : ''}; `
       + `${lit ? 'lit' : 'black'}; receivers counted ${counted}; the helper took ${mid?.received ?? '-'} frames from the page, sent ${mid?.sent ?? '-'}, dropped ${mid?.dropped ?? '-'}${mid?.error ? ` (${mid.error})` : ''}; off: serving ${off?.serving}`;
   }
   check(name, ok, detail);
