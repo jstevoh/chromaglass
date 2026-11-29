@@ -3077,6 +3077,20 @@ Lab (`npm run bubbledye`, 128², main → now): left under a whole bubble 1.2% �
 1.0% → 0.0%, a moving one 6.6% → 0.0%; deepest cell after a pop 1.097 → 1.088; deepest cell round a
 moving bubble 1.019 → 1.036; every total 0.000%. The bar under a bubble is 2% now (was 8%).
 
+### 15g-8g. The app no longer presses the glass under every bubble (shipped)
+
+`stepPlateBubbles` (`src/sim/speciesPoll.ts`) laid a standing `'press'` squish on every bubble's
+footprint each frame (`applySquish(..., 'press', 'bubble')`, radius 0.85 of the bubble's, 0.0035
+deep) "so the field flows round the bubbles". Since 15g-8d gives standing air no mobility in the
+thin solve, the liquid goes round a bubble by itself, and the press only dented the gap under the
+air, a source the solve then had to answer.
+
+Measured in the lab (`npm run bubbleair`, id `press` taken out of `--owed`): the speed of the liquid
+round a bubble of radius 0.04 drifting a fifth of the plate agrees with and without the press to
+0.09%, nothing runs through the bubble either way, and the press dented the gap under it from
+0.0300 to 0.0273. The standing press on each bubble's footprint is removed; the pop's inward
+collapse (`popBubble`) stays.
+
 ### 15d. Press moves the colour out of an oil body but leaves the oil, and leaves the ferrofluid
 
 **The ferrofluid: shipped under Thin Gap.** A press greyed it. The flow carried the

@@ -1257,7 +1257,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab4",
-      "run": "npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press",
+      "run": "npm run bubbleair -- --owed=oldplate,species,mix,maze,donor",
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
         "scripts/bubbleair.mjs): on bubbledye's plate, the old plate's bubbles",

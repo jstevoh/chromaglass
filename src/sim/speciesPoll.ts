@@ -74,7 +74,7 @@ export class SpeciesPoller {
 /**
  * Step the plate's `BubbleField` for one simulation step, handing it the
  * species snapshot on a thin gap (and `null` otherwise), then applying each
- * bubble's footprint squeeze and pop collapse to the lead layer.
+ * popped bubble's collapse to the lead layer.
  */
 export function stepPlateBubbles(
   bubbles: BubbleField,
@@ -97,18 +97,6 @@ export function stepPlateBubbles(
     const iy = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(by)));
     return [vx[ix + iy * GRID_SIZE] * qk, vy[ix + iy * GRID_SIZE] * qk];
   }, tiltX, tiltY, treble01 * 0.6);
-  // A bubble is air between the plates: the dye cannot sit under
-  // it. A standing squeeze on each footprint keeps pumping the
-  // dye out to the rim, so the field flows round the bubbles
-  // instead of sliding underneath them as if they were painted on.
-  // The bubble's press, not the hand's (lib/squish.ts Presser): a held Blow's straw bubble is one, and `npm run tools` counts the hand's alone.
-  if (lead) {
-    for (const b of bubbles.bubbles) {
-      if (b.r < 1.2) continue;
-      const bx = Math.round(b.x), by = Math.round(b.y);
-      if (bx > 2 && by > 2 && bx < GRID_SIZE - 3 && by < GRID_SIZE - 3) lead.applySquish(bx, by, Math.max(1, b.r * 0.85 / GRID_SCALE), 0.0035, 0, false, 'press', 'bubble');
-    }
-  }
   // A pop is an inward cavity collapse into the void left behind.
   for (const ev of bubbles.events) {
     if (ev.kind === 'pop' && lead) {

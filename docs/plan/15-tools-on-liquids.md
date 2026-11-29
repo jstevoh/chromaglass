@@ -165,15 +165,10 @@ Left, each its own plan item:
     0.02 left in a whole bubble of radius 0.05 and 0.08 (main 0.026, 0.040; with airShed 0.006,
     0.033), every cell within three radii 0.95–1.05 of the pool thirty steps after the pop (main
     0.68–1.08, 0.58–1.07; with airShed 0.60–1.09), and the airShed kernel gone.
-  - **15g-8g The app still presses the glass under every bubble.** `LiquidVisualizer` lays a
-    standing 'press' squish on each bubble's footprint "so the field flows round the bubbles". With
-    the solve's air shut (15g-8d) the liquid goes round them by itself; the press is a shortcut that
-    dents the gap under the air, a source the solve then has to answer. Measure the plate with and
-    without it (`npm run holeline`, `bubbles`, the Mac's `tools`), and take it out if the flow round
-    a bubble is the same. Measured (`npm run bubbleair`): in the lab the flow round a drifting
-    bubble is the same with the app's press and without it to 0.09%, nothing runs through it
-    either way, and the press dents the gap under it 0.0300 → 0.0273, so it goes; owed id `press`
-    (no applySquish with the presser 'bubble' left in src/). Still the Mac's `bubbles`/`tools`.
+  - ~~**15g-8g The app still presses the glass under every bubble.**~~ **Shipped**: `stepPlateBubbles`
+    (`src/sim/speciesPoll.ts`) no longer lays a standing `'press'` squish on each bubble's footprint;
+    with standing air shut in the thin solve (15g-8d), the liquid goes round a bubble by itself (`npm run bubbleair`).
+    Story in `docs/plan-shipped.md` §15g-8g.
 - **15g-9 The press and stir on every pointer event, for the tools that still take them.** The
   Spray, the Splatter, the Pour and the Streak (and the Press, over its own squish) still press a
   24-cell bowl and shove the liquid five times the move on each pointer event
