@@ -407,6 +407,7 @@ try {
   }
 
   let stripeFlow = NaN;
+  let squareOwn = null;
   const broke = [];
   // --- Riding the flow (48f-9): a perfect stripe on a plate flowing 2 mm/s goes with it, and on still water stays put ---
   {
@@ -443,16 +444,22 @@ try {
     check('a perfect stripe, and a perfect square, drive no mean flow of their own (their push is a gradient)',
       stripeFlow < 1e-3 * scale && own(seeded) < 1e-2 && Number.isFinite(own(seeded)) && seeded.reads[1].rms > 0.5 * 20e-6,
       `${(stripeFlow * 1e6).toFixed(3)} µm/s against ω k u² ${(scale * 1e6).toFixed(0)}, and ${(seeded.reads[1].flow * 1e6).toFixed(3)} against ${(w * k * seeded.reads[1].rms ** 2 * 1e6).toFixed(1)}`);
-    // Grown 3 s, the square's cubic has made its cross harmonics, (k, 2k) and the rest, off the ring: their push is
-    // no longer a gradient and the square streams, as a real one does. Measured 2026-11-21: 155 µm/s, 3.4% of its
-    // scale, forty times the seeded square's share; the bar is ten.
-    check('and once its harmonics grow, the square streams',
-      own(square) > 10 * own(seeded) && square.reads[1].rms > 0.5 * u,
-      `${(square.reads[1].flow * 1e6).toFixed(1)} µm/s, ${(own(square) * 100).toFixed(2)}% of ω k u² against ${(own(seeded) * 100).toFixed(3)}% one step after it was laid down`);
+    squareOwn = { grown: own(square), seeded: own(seeded), flow: square.reads[1].flow, stands: square.reads[1].rms > 0.5 * u };
   }
 
-  // --- Breaking into motion (48f-9): the waves' own mean flow, on a pattern grown from the dish's noise ---
-  for (const times of [4, 12]) {
+  /*
+    --- Breaking into motion (48f-9): the waves' own mean flow, on a pattern grown from the dish's noise ---
+    LOW, the drive a pattern holds its place at. Real dishes hold a still
+    pattern for a range above the threshold, and past it a secondary
+    instability sets the pattern moving (Kudrolli and Gollub 1996). Until
+    PLAN 48f-2 the line held 4×, where that version's cubic picked a still
+    pattern; with the derived cubic and the detuning, 4× is already past it
+    (measured on Metal 2026-11-29: 0.858 over 4 s, and 0.829 with the mean
+    flow cut, so the motion is the pattern's own instability and not the
+    streaming's), so the still pattern is held nearer the threshold.
+  */
+  const LOW = 2;
+  for (const times of [LOW, 12]) {
     const hz = 20, k = F.faradayK(hz), shake = Math.min(F.FARADAY_SHAKE_MAX, times * F.faradayThreshold(hz) / G);
     const grow = F.faradayGrowth(k, shake * G, hz);
     const seconds = Math.min(20, 12 / Math.max(0.5, grow) + 1);
@@ -490,24 +497,43 @@ try {
     // steepness k √2 u between a twentieth and one.
     const live = (b) => b.steeps.every((x) => Number.isFinite(x) && x > 0.05 && x < 1);
     const steeps = (b) => b.steeps.map((x) => x.toFixed(2)).join(' ');
-    check(`a pattern at 4× the threshold holds its place over 4 s`, live(lo) && lo.on > 0.9 && lo.off > 0.9, `${say(lo)}, steepness ${steeps(lo)}`);
+    check(`a pattern at ${lo.times}× the threshold holds its place over 4 s`, live(lo) && lo.on > 0.9 && lo.off > 0.9, `${say(lo)}, steepness ${steeps(lo)}`);
     check(`and at ${hi.times}× it breaks into motion: 4 s after it grows it is a different pattern, and its own streaming keeps it moving (cut the streaming and it settles)`,
       live(hi) && hi.on < 0.8 && hi.off < 0.8 && hi.lateOn < 0.9 && hi.lateOff > 0.9,
       `${say(hi)}, late ${hi.lateOn.toFixed(3)} (${hi.lateOff.toFixed(3)}), steepness ${steeps(hi)}`);
     // What the mean flow does to the pattern, not only that it exists: the same dish with and without it, where it
-    // holds its place (4×, so the difference is a carry and not two chaotic runs parting). The carry is the only
+    // holds its place (LOW, so the difference is a carry and not two chaotic runs parting). The carry is the only
     // road from Γ to the surface (wgsl/faraday.ts, faradayCubic), so cutting it there makes the two runs the same
     // numbers to the bit; done by hand 2026-11-21 (carried 0). With it, measured 8.6% at 4× and 40% at 12×: the
     // bar is a third of that.
     const CARRY_MIN = 0.03;
     check('and the mean flow moves the pattern: the dish with it is not the dish without it',
-      lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at 4× (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)`);
+      lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at ${lo.times}× (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)`);
     // The defects and the amplitude's modulation of a grown pattern are what drive a mean flow; the perfect stripe above
     // drove none. Measured 350 and 830 µm/s against the stripe's 0.15: the bar is a hundredfold. Γ = 0 being still
     // only proves the harness's own switch is wired (Γ multiplies the push); what the flow moves is the line above.
     check('a grown pattern streams: its defects drive a mean flow a perfect stripe does not, rising with the drive',
       lo.flow > 100 * stripeFlow && hi.flow > lo.flow && lo.offFlow === 0 && hi.offFlow === 0,
       `${(lo.flow * 1e6).toFixed(0)} and ${(hi.flow * 1e6).toFixed(0)} µm/s against ${(stripeFlow * 1e6).toFixed(2)}, ${hi.offFlow} with Γ = 0`);
+    /*
+      And a grown square, whose amplitude is the same everywhere, streams only
+      a little: the mean flow is the amplitude's modulation's (Vega, Knobloch
+      and Martel 2001), and a uniform pattern's push stays nearly the
+      gradient the projection removes, whatever its height. Until PLAN 48f-2
+      the line asked the opposite, that the square's harmonics stream (155
+      µm/s, 3.4% of its scale, measured 2026-11-21): that version's cubic made
+      its cross harmonics (k, 2k) large, and the derived one, at the same
+      drive, makes them a hundredth of that (2.0 µm/s, 0.06%, measured on
+      Metal 2026-11-29). What is held: the grown square's share of its
+      scale ω k u² is at least the seeded square's (its harmonics only add),
+      and under a tenth of the defected pattern's at LOW (each against its own
+      scale), with the square still standing (its r.m.s. over half the
+      stripe's) so a square that died cannot pass by streaming nothing.
+    */
+    const loOwn = lo.flow / lo.scale;
+    check('and a grown square, the same height everywhere, streams a small share of what a pattern with defects does (the mean flow is the amplitude\'s modulation\'s)',
+      squareOwn.stands && squareOwn.grown >= squareOwn.seeded && squareOwn.grown < 0.1 * loOwn && Number.isFinite(squareOwn.grown),
+      `${(squareOwn.flow * 1e6).toFixed(1)} µm/s, ${(squareOwn.grown * 100).toFixed(2)}% of its ω k u² (${(squareOwn.seeded * 100).toFixed(3)}% one step after it was laid down) against ${(loOwn * 100).toFixed(2)}% at ${lo.times}×`);
   }
 
   /*
