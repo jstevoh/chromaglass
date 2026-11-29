@@ -480,7 +480,14 @@ export class WebGPUPlate {
       fillPlateUniforms to the display's). Otherwise no byte differs.
     */
     const wanted = PlateGlint.wanted(this.pack);
-    const lensOn = wanted
+    /*
+      The satellites alone under a soft projector (PLAN 47b-8 with 47b-11):
+      the focus pass draws the frame and lays them (glint satellitesInto), so
+      a look with a back foam keeps its blur; with Glitter or Side Light up
+      too, the lens pass takes the frame as it always has.
+    */
+    const satsOnly = wanted && PlateFocus.wanted(this.pack) && !PlateGlint.wanted(this.pack, false);
+    const lensOn = wanted && !satsOnly
       && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001, this.pack.get('satellites')[0] > 0.001)
       && !!this.pipelines.renderPipeline(displayName(GLINT_SCENE_FORMAT, true, true), displayRecipe(this.device, GLINT_SCENE_FORMAT, true, true));
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
@@ -654,7 +661,10 @@ export class WebGPUPlate {
     if (focusOn && aux) {
       const into = this.focus.targets(size.width, size.height, two);
       this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
-      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus'));
+      const glints = satsOnly && this.focus.scene
+        ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, this.focus.scene, size.width, size.height)
+        : null;
+      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus'), glints);
       return;
     }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);

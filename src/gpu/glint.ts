@@ -95,10 +95,10 @@ export class PlateGlint {
     ];
   }
 
-  /** Whether the frame wants the pass: Glitter, Side Light or Satellites above nothing (lib/glint glintWanted). */
-  static wanted(pack: UniformPack): boolean {
+  /** Whether the frame wants the pass: Glitter, Side Light or (unless `sats` is false) Satellites above nothing (lib/glint glintWanted). */
+  static wanted(pack: UniformPack, sats = true): boolean {
     // The pack holds the side lamp's radiance (Side Light × SIDE_RADIANCE); the threshold is the dial's.
-    return glintWanted(pack.get('glitter')[0], pack.get('sideLight')[0] / SIDE_RADIANCE, pack.get('satellites')[0]);
+    return glintWanted(pack.get('glitter')[0], pack.get('sideLight')[0] / SIDE_RADIANCE, sats ? pack.get('satellites')[0] : 0);
   }
 
   /** The satellite bubbles (PLAN 47b-8), stepped and splatted inside this pass: `gpu/satellites.ts`. */
@@ -180,6 +180,40 @@ export class PlateGlint {
     this.size = [0, 0];
     this.lastClock = null;
     this.lastTime = null;
+  }
+
+  /**
+   * The satellites alone under a soft projector (PLAN 47b-8 with 51b, 47b-11):
+   * when the lens pass is wanted for nothing but them and a projector is
+   * soft, the focus pass draws the frame (its blur is the back foam's whole
+   * look) and the specks are splatted here into the glints picture, on the
+   * focus pass's own sharp picture for the light behind each (`scene`, A's,
+   * display values like this pass's), for the focus pass to lay over its
+   * light before the finish as the lens pass does. They rest on the top
+   * glass, the front plate's, so they are drawn sharp with A. Returns the
+   * glints, or null while the satellites' pipelines are not there.
+   */
+  satellitesInto(encoder: GPUCommandEncoder, pack: UniformPack, uniforms: GPUBuffer, sampler: GPUSampler, vel: GPUTexture, view: GPUTexture, scene: GPUTexture, width: number, height: number): GPUTexture | null {
+    const sats = satelliteCount(pack.get('satellites')[0]);
+    if (sats <= 0 || !this.sats.ready()) return null;
+    // The lens pass's own picture is not drawn on this path: let it go, and size the glints to the frame.
+    if (this.scene) { this.disposer.release(this.scene); this.scene = null; this.sceneFormat = null; }
+    if (this.glints && (this.size[0] !== width || this.size[1] !== height)) { this.disposer.release(this.glints); this.glints = null; }
+    this.size = [width, height];
+    this.glints ??= this.disposer.track(this.device.createTexture({
+      label: 'glints', size: [width, height], format: GLINT_FORMAT,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    }));
+    const dt = this.frameSeconds(pack.get('time')[0]);
+    const disp = this.frameDisp(pack.get('cellClock')[0]);
+    this.sats.step(encoder, sats, disp, dt, sampler, vel, view);
+    const rp = encoder.beginRenderPass({
+      label: 'satellite splat',
+      colorAttachments: [{ view: viewOf(this.glints), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+    });
+    this.sats.splat(rp, sats, uniforms, sampler, scene);
+    rp.end();
+    return this.glints;
   }
 
   /** Whether the pass holds anything to let go of. */
