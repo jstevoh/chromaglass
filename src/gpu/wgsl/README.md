@@ -8,7 +8,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `thinGap.ts` (52 KB, grep it): `thinGapKernels`, the flow between two glasses (Hele-Shaw), and `LIFT_GRID`, where the oil lift's and the sealed bottle's Ψ is solved (`fluid/seal.ts`).
 - `thinFlow.ts`: `FACE_STAR`, used by `hsDivergence`: what each face of the thin solve would carry before the pressure turns it, predicted from the face's own last velocity (the faces are the flow's state since PLAN 18a-8; hsGradient keeps them in the solver's `hsFlow` buffer, a vec4 a cell: east, north, the solve's P).
 - `thinWarm.ts`: `thinWarmKernels(HEAD, COMMON, ROWS0)`, spread into `thinGapKernels`: the thin solve's warm start fitted to each step (`hsWarmDot`, `hsWarmFit`, `hsWarmScale`; PLAN 38r-12), and `WARM_GROUPS`, `WARM_FIT` for the solver's buffer.
-- `plate.ts` (194 KB, grep it): `DISPLAY_MAIN`, `DERIVE_WGSL`, `FINISH_WGSL`, `plateWgsl`: the composite.
+- `plate.ts` (2 KB): `DISPLAY_MAIN`, `DERIVE_WGSL`, `FINISH_WGSL`, `DISPLAY_BINDINGS`, `VIEW`, `PARTICLE_FOLD`, `PLATE_PARTS`, `plateWgsl`: the composite. An index: each pass and shared include is in `plate/` (see its README), and this file joins them into `plateWgsl`.
 - `plateFields.ts`: `PLATE_FIELDS`, `PLATE_STRUCT`, the composite's uniforms.
 - `plateInterface.ts`: `INTERFACE_WGSL`, the oil/water rim drawn one pixel wide (`crispInterface`, Crisp Edges): each pixel in the Cahn–Hilliard band is read at the pure phase on its own side, from the tanh's own distance; in the display's VIEW block after `viewAt` (PLAN 38w-15; `npm run classicdish`).
 - `spikes.ts`, `magnetDisc.ts`: the magnet's field (`MAGNET_RADIUS`) and the spikes' onset. The liquid's own onset is worked out from the ferrofluid in SI (`ferroOnsetTesla`, `SPIKE_ONSET_REAL`, the target; the plate still runs on the lab's `SPIKE_ONSET` until PLAN 38k-7; `FERRO_MS_TESLA`, `FERRO_CHI`, `FERRO_DENSITY`, `WATER_DENSITY`, `MAGNET_BR`; PLAN 38k), and the WGSL gives the field as a vector too (`magnetVec`, `magnetDiscFieldVec`) so several magnets add as fields. `standing.ts` exports `LIFT_ONSET`, the film's lift scale against the onset.
@@ -47,6 +47,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `film.ts`: a clear film that tears; `FILM_PRECURSOR`, the precursor its holes sit on.
 - `filmDye.ts`: `FILM_DYE_WGSL` (`filmDyeThrough`, Beer–Lambert over the clear film's thickness above its precursor; `filmDyePaint`, the same on the black ground) and `FILM_DYE_DEPTH`; built into the plate shader after `TRANSMIT_WGSL`; `npm run lace` 8 checks it (PLAN 20b-13).
 - `fluid/`: the solver's kernels, one file a pass.
+- `plate/`: the composite's passes and shared includes (PLAN 50e).
 - `output.ts`, `outputFields.ts`: projector pass.
 - `pack.ts`: fields to the 8-bit plate (`PACK_KERNELS`); where Oil Bodies keeps the oil's share, `packDyeBodies` lets a part-oil cell's two liquids pass the light side by side, at the composite's rest path `DYE_PATH` (PLAN 47z-1; `npm run dropcolour`).
 - `particles.ts`: particle dye.

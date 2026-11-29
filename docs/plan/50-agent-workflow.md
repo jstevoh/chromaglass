@@ -69,9 +69,19 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
-  Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
-  includes; then each look builds only the variants it draws, behind the show like glint's.
-  A faster opening and fewer compile stops when a look turns something on.
+  Antigravity, first part shipped in this PR as a pure move like 19ai-6). `src/gpu/wgsl/plate.ts`
+  (171,227 → 2,976 bytes, ceiling dropped from `scripts/sizes.json`) split into 13 pass and
+  shared-include files under `src/gpu/wgsl/plate/` (`shared.ts`, `lighting.ts`, `detail.ts`,
+  `derive.ts`, `finish.ts`, `view.ts`, `mixer.ts`, `benDay.ts`, `layer0.ts`, `phaseChem.ts`,
+  `layer1.ts`, `bubblesDrops.ts`, `display.ts`, each 4.6–23.0 KB), with all 82 assembled shader
+  variants byte-for-byte identical (`sha256=e630cd0f210d8d58`, `npm run samelook` 0.00%).
+  - **50e-checks**: point the 14 check scripts that read or hook `src/gpu/wgsl/plate.ts` as text
+    (`plate.mjs`, `areacords.mjs`, `panel.mjs`, `framesway.mjs`, `cellride.mjs`,
+    `linearlight.mjs`, `mixer.mjs`, `benday.mjs`, `airlens.mjs`, `droplens.mjs`,
+    `lampcontrol.mjs`, `filmlook.mjs`, `filmrings.mjs`, `bubblelook.mjs`) at the moved files
+    under `src/gpu/wgsl/plate/`.
+  - **50e-2**: each look builds only the variants it draws, behind the show like glint's. A
+    faster opening and fewer compile stops when a look turns something on.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
