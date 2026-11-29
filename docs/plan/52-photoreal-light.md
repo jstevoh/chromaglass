@@ -461,3 +461,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   scene wants a steady stir each frame (the lab's `vel` every step, as a pour holds one)
   and the 6 s at a show's pace. The same film read no glints in either ray film (121 a
   frame on the plate): the specks are 52-13o.
+  Started 2026-11-29: `scripts/rayfilm.mjs` now pushes the same ring again before every
+  frame (`--stir`, default 1) and steps four times a frame, as a show does at 120 steps a
+  second filmed at 30; in the lab the dish's mean speed then holds at 0.0009 to 0.0011
+  where it fell from 0.0006 to 0.0002 without. It films all three lamps and a grid of
+  plate, bright, dark and gels. Shipped when reelreader reads its flow at a show's pace.
