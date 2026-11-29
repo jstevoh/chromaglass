@@ -36,7 +36,7 @@
  *     least nine in ten of the frames its refresh allows, with no GPU error
  *     (and, on a Mac, not on a software adapter);
  *   - the page carried its load in both phases;
- *   - no frame reads as starting before its own vsync (one clock a thread);
+ *   - every frame starts at or after its own vsync (one clock a thread);
  *   - the control: under that load the page's own frames start late (at
  *     least 3 ms at the 95th percentile), so the load is real and a green
  *     last line is not two idle loops agreeing;
@@ -321,7 +321,7 @@ try {
       browser whose worker stamps on another origin would read early frames;
       that is a broken instrument, not a fast thread.
     */
-    line(a.earliest >= -1 && b.earliest >= -1, 'no frame reads as starting before its own vsync (one clock on each thread)',
+    line(a.earliest >= -1 && b.earliest >= -1, 'every frame starts at or after its own vsync, to a millisecond (one clock on each thread)',
       `earliest ${a.earliest.toFixed(1)} and ${b.earliest.toFixed(1)} ms`);
     /*
       Judged on how late frames start, at the 95th percentile, not on the
