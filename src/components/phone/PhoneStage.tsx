@@ -1052,7 +1052,15 @@ export function PhoneStage(p: PhoneStageProps) {
                 44 px a finger needs, five to a row on a 390 px phone where the
                 rows of name and description were one look to 56 px.
               */}
-              <div className="flex flex-wrap gap-3 px-1 py-1" role="radiogroup" aria-label={g}>
+              {/*
+                Not a radiogroup yet (QA-33b-5b): the chosen look is told only by
+                its live ring's hue, and `npm run switches` holds a pick-one row
+                to a cue that lights (a luminance lift), which a red ring beside
+                white ones is not, and clicking a look closes the sheet, so the
+                check cannot read it chosen and then unchosen either. As a
+                pressed chip, as before QA-33b-5, it is read the way it was.
+              */}
+              <div className="flex flex-wrap gap-3 px-1 py-1">
                 {p.looks.filter(l => l.group === g).map(l => {
                   const on = l.id === p.activeLookId;
                   const own = p.userLookIds?.has(l.id);
@@ -1066,7 +1074,7 @@ export function PhoneStage(p: PhoneStageProps) {
                       swatch={l.swatch}
                       size={56}
                       state={on ? 'live' : 'idle'}
-                      checked={on}
+                      pressed={on}
                       title={l.description ? `${l.name}: ${l.description}` : l.name}
                       onClick={() => {
                         // The switch is for one look: it goes back to Whole plate

@@ -70,6 +70,13 @@ area, each fix striking its own line here.
     - `Patches`: `Mode` (`Follow` / `Gate`) in `src/components/settings/PatchesSection.tsx` (shared across Desk, Settings, and Phone `More → Settings` / `More → Tabs`) now uses `role="radiogroup"` with `role="radio"` and `aria-checked`, no-ops when clicking the already-active mode, and strips `threshold`, `attack`, `release` (and `mode`, restoring `mode: 'follow'` on `isMusicCord` hands) when returning from `Gate` to `Follow` so `sceneMappings` returns to its starting shape.
     - `Phone` `"Drop"` under `"More controls"`: traced to `TRAY_TOOLS` in `src/components/phone/PhonePlay.tsx` (`play-handle` has `aria-label="More controls"`), where `Drop` (`dropper`) is already the active tool in hand; gave Play's hand row and `PhoneStage`'s dock tool row `role="radiogroup"` + `role="radio"` + `aria-checked`.
     - Pick-one button rows across Desk, Settings, and Phone (`LookSections`, `SoundSection`, `ChemistrySections`, `MotionSections`, `StageSections`, `MidiSection`, `RoomFilmSections`, `SoundPanel`, `DeskPanels`, `LookChip`, `Swatch`, `PhoneStage`, `PhonePlay`, `PhonePads`, `OutputPanel`, `SongScore`, `RenderPanel`, `LiveShowPanel`, `SongsPanel`, `CloudSyncCard`, and `App` macro camera) now expose `role="radiogroup"` + `role="radio"` + `aria-checked`, keeping look and shortcuts unchanged.
+  - **QA-33b-5b** The phone's looks sheet as a radiogroup (found re-carrying QA-33b-5,
+    2026-11-29). Made radios, its chips failed `npm run switches`' "lights" line
+    (the chosen chip told from the others only by the live ring's red, contrast
+    1.00:1, where a pick-one row's cue must lift its light), and a click closes the
+    sheet, so the chosen-then-unchosen re-read cannot run. They stay pressed chips
+    until the chosen look has a cue that lights (a brighter ring or a lifted fill,
+    the owner's look to judge), then become radios.
   - ~~**QA-33b-6**~~ **Shipped** 2026-11-29 (re-carried #1034): the finest grid is the cost it
     names, not a bug: 1024² solves four times the cells of 512². Fluid Grid now says so beside the
     menu when 1024² is chosen and in its note, and the phone layout leaves 1024² out (shown greyed
