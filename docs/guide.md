@@ -484,7 +484,10 @@ turbulence and a self-regulating dye budget. Two things are worth knowing:
   hardware, steps down within a couple of seconds if frames are being dropped,
   and climbs one rung at a time when there is sustained room. Settings → Stage →
   Simulation → Fluid Grid pins a size instead, and shows the live grid and
-  frame rate. A browser without WebGPU gets a screen saying so.
+  frame rate. The finest, 1024², solves four times the cells of 512², so it is
+  for song renders and still setups rather than a live show at 60 fps (on the
+  owner's laptop it held about 14 fps where Auto held 62); the phone leaves it
+  out. A browser without WebGPU gets a screen saying so.
 - **Advection.** MacCormack advection (a forward and a backward semi-Lagrangian
   pass, corrected and clamped), which is what lets a thin filament of dye
   survive more than a few steps instead of blurring away.
