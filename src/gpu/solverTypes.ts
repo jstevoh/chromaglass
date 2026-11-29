@@ -414,6 +414,8 @@ export interface PlateSolver {
   liftSpokes?(x: number, y: number, radius: number, reach: number, gap: number, count: number, phase: number, seed: number): void;
   /** Oil Bodies: the oil a press squeezes out, onto the ring (radius to outer) the dye lands on (pressOil). */
   pressMix?(x: number, y: number, radius: number, outer: number, take: number): void;
+  /** Old-plate Press ring move directly on live GPU dye (squeezeOut, PLAN §15d). */
+  pressDye?(x: number, y: number, radius: number, outer: number, take: number): boolean;
   /** The ferrofluid carried along a gesture, or straight out from its middle for a puff (Finger and Blow), in plate units. */
   carryPhase?(x: number, y: number, radius: number, ux: number, uy: number, take: number, hop: number, outward?: boolean): void;
   addRxn?(x: number, y: number, radius: number, what: { bz?: number; bzWake?: number }): void;

@@ -361,7 +361,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       if (dx === 0 && dy === 0) return;
       send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy });
     }
-    else { const t = tiltOf(e); send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) }); }
+    else { const t = tiltOf(e); padPressAmount.current.set(e.pointerId, amount); send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) }); }
   };
   const onPadDown = (e: ReactPointerEvent) => {
     if (!connected) return;
@@ -408,7 +408,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       heard from it, so a finger that stops would otherwise let the dish
       coast on under it instead of stopping it.
     */
-    if ((padTool !== 'press' && padTool !== 'spin') || padTouchCount === 0) return;
+    if ((padTool !== 'press' && padTool !== 'spin' && padTool !== 'blow') || padTouchCount === 0) return;
     const id = window.setInterval(() => {
       const now = performance.now();
       // Only pointers that pressed: a pen's barrel button or a right-button
@@ -418,7 +418,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         if (!p || now - (padLastSend.current.get(pid) ?? 0) < 50) continue;
         padLastSend.current.set(pid, now);
         if (padTool === 'spin') send({ type: 'spin', x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: pid });
-        else send({ type: 'press', x: p.x, y: p.y, wall: true, layer: padLayer, amount });
+        else send({ type: padTool, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
       }
     }, 50);
     return () => window.clearInterval(id);

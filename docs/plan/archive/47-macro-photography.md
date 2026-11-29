@@ -319,3 +319,12 @@ blur.
   at full depth (a kick twice a second, the mids half of every second) for six seconds at 256²,
   counts the cells kept and asks that the cords moved the oil; it lays no press, so only the
   mids' cord is measured there. The Mac film with a band is the judge.
+
+## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
+
+- ~~**47q-10**~~ a still read on a long clip (shipped, this PR): each still asked ffmpeg for a
+  seek and no frame count, so it decoded to the clip's end into the pipe, and a 60 s Metal take
+  read with `--from 2` lost its stills past spawnSync's 1 GB buffer ("no still at a size the read
+  needs", found filming Foam Light with a band). Now `-frames:v 1`; a made 24 s 1280×720 clip
+  read from 2 s gives 2 of 2 stills (1 of 2 before), `npm run watchstructure`. The same fix is
+  reelreader's R-45 (0.2.3), which the 47p-7 pin takes up.

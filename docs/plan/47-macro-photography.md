@@ -819,7 +819,6 @@ versions". Our takes beside them were "sad illustrated versions".
   an uncompressed still from the plate before trusting the app side of the fringe.
 - **47q-9** a lens-character fringe on the plate (lateral chromatic aberration), which the
   owner's films show at about 1.1 px outward.
-
 ## Order
 
 47a-1 first (the cheapest fix for the photograph's serrated, soft closeup), then 47b (one
