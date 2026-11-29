@@ -61,6 +61,8 @@ module.exports = {
     'ndiHelper.js',
     'ndiSender.js',
     'libndi.js',
+    'metalWall.js',
+    'native/metal/build/metalwall.node',
     'preload.cjs',
     'package.json',
     { from: '../dist', to: 'dist', filter: ['**/*'] },
@@ -70,8 +72,11 @@ module.exports = {
   // and imports the server (an ES module) from inside it. `npm run desktop --
   // --packaged` is what says so.
   asar: true,
-  // koffi's native half, which the NDI helper loads (desktop/libndi.js): a .node cannot be loaded from inside an asar.
-  asarUnpack: ['node_modules/koffi/**', 'node_modules/@koromix/**'],
+  // But not the native halves, which macOS loads as libraries from real files,
+  // so they sit unpacked beside the archive and electron-builder signs them
+  // with the app: the Metal wall's add-on (PLAN 13.8a, desktop/metalWall.js
+  // looks for it there) and koffi's, which the NDI helper loads (desktop/libndi.js).
+  asarUnpack: ['native/metal/build/*.node', 'node_modules/koffi/**', 'node_modules/@koromix/**'],
   extraResources: ndi ? [{ from: 'vendor/ndi', to: 'ndi', filter: ['libndi.dylib', 'libndi_licenses.txt', 'Version.txt'] }] : [],
   // Where the app looks for its next version (desktop/updates.js): this repo's
   // GitHub Releases, which desktop.yml publishes to when the owner asks for a

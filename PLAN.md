@@ -436,7 +436,7 @@ style (§31).
   **13-port**, **13-intel**, **13-exit**, ~~**13-update-signed**~~ (shipped, 1.3.692), then **13.2**
   Syphon, ~~**13.3** NDI~~ (shipped 2026-11-29) and Spout, **13.6** video in, **13.7** the DAW bridge plugin (~~13.7-check~~ the contract and
   its check shipped 2026-11-07; then 13.7a the app's half, ~~13.7b~~ the plugin (shipped 2026-11-07), 13.7c signing; its
-  MIDI route written up with 13.4); **13.8** the native renderer core only when the owner asks. **13-native**, the
+  MIDI route written up with 13.4); **13.8** the native renderer, asked 2026-11-28 (WGSL stays the engine, Metal finishes the frame): ~~**13.8a**~~ the wall drawn by Metal with MetalFX shipped as a library and a checked road (`npm run desktop`), without a switch: the projector's page cannot take the road in Electron as it is opened today, and the owner chose the native Mac app as the way round (**13.8f**, next, with 13-native below), then 13.8b to 13.8g (`docs/plan/13-vj-software.md`). **13-native**, the
   native Mac app in place of Electron (asked 2026-11-28, top priority): ~~**13-native-1**~~ the show lit in a Swift
   app (shipped), then **13-native-2** windows, menus, projector and licence, **13-native-3** CoreAudio and CoreMIDI,
   **13-native-4** Sparkle and the release, **13-native-5** record and stream, gate A (the hand-over), then with the

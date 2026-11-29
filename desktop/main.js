@@ -37,6 +37,7 @@ import { wireLive } from './liveSession.js';
 import { makeKeyStore } from './keys.js';
 import { pickSource } from './pickSource.js';
 import { makeNdiOut, NDI_LINK, NDI_TRADEMARK } from './ndi.js';
+import { createMetalWall } from './metalWall.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -136,6 +137,8 @@ if (!app.requestSingleInstanceLock()) {
 
 /** The laptop's window: the desks and the plate. */
 let showWindow = null;
+/** Walls drawn by Metal (desktop/metalWall.js), made in `start`. */
+let metalWall = null;
 /** Local UDP loopback tap for another process on this machine feeding PCM into System audio (23.8). */
 let loopbackAudioSocket = null;
 /** The show server's module, once it is running: the menu moves its OSC socket (`setOsc`). */
@@ -869,6 +872,13 @@ async function start() {
   app.setAboutPanelOptions({ credits: `${NDI_TRADEMARK}. ${NDI_LINK}` });
   grantPermissions();
   startUpdater();
+  /*
+    The wall drawn by Metal (PLAN 13.8a, desktop/metalWall.js). Made here so
+    the add-on is loaded, and found missing, in the app as it ships; nothing in
+    the menu opens one yet, and that file's head says why. `npm run desktop`'s
+    Metal wall line reaches it through the global it leaves.
+  */
+  metalWall = createMetalWall();
   buildMenu();
   if (process.env.CHROMAGLASS_AUDIO_TAP) await startLoopbackAudioTap();
 
@@ -1045,6 +1055,7 @@ function fail(title, err) {
 
 app.on('will-quit', () => {
   ndiOut.quit();
+  metalWall?.closeAll();
   // The Bonjour goodbye (PLAN 12-tv-2): a TV's list drops this Mac now, not in two minutes.
   try { showServer?.stopBonjour?.(); } catch { /* quitting */ }
   if (loopbackAudioSocket) {
