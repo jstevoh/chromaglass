@@ -165,7 +165,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     live pass found GitHub's echo of a step's script (`fail-on-cache-miss: false`, an `echo
     "... failed"`) fingerprinted as failures, which would have made every red Mac app job one
     failure; the stub skips those lines now, and 50j-2 must too.
-  - **50j-2** *`scripts/fingerprints.mjs` on main* (S, Antigravity). The foreman runs a stub
+  - **50j-2** *`scripts/fingerprints.mjs` on main* (S, Antigravity; **shipped** 2026-11-27,
+    `npm run fingerprints`). The foreman runs a stub
     until main has this file, then runs main's copy (read hourly) and falls back to the stub
     if it is missing or prints the wrong shape. The interface it must keep:
     `failureShape(line)` returns the line with everything that changes between runs taken
@@ -174,9 +175,15 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `fingerprint(shape)` returns 12 hex characters of its sha1; `groupFailures(log, { check })`
     returns `[{ fp, shape, check, count, sample }]`; the CLI is
     `node scripts/fingerprints.mjs [--json] [file ...]`, reading stdin when given no file,
-    `--json` printing the `groupFailures` array. Its check: a node harness that feeds it real
-    `gh run view --log-failed` text from two runs of one failure (different times, shas and
-    durations) and two different failures, and requires one and two fingerprints.
+    `--json` printing the `groupFailures` array, plus `--run <id>` (pulls every failed
+    job's log for a run and groups by check script, stripped line, named look/liquid, and
+    job) and `--since <sha>` (first main commit whose deploy each group went red on). Its
+    check in `logic` **shipped** 2026-11-29: `npm run fingerprints -- --selftest`, fed
+    `gh run view --log-failed` lines, one group from two runs of one failure, two from two
+    failures, none from a quarantined check, the shape asserted word for word and one pair of
+    lines per normaliser, each with a control (the raw lines differ; the quarantined log
+    without its notes is one group); each normaliser, both quarantine filters and a constant
+    `failureShape` taken out in turn turns a line red. Open: the foreman's wiring to main's copy (on the owner's Mac).
 - **50k** *The foreman checks `Measured:` receipts before it merges* (shipped 2026-11-27, the
   foreman on the owner's Mac). A green Antigravity PR used to merge on CI alone, which checks
   that the `Measured:` section is well formed (`scripts/measured.mjs`), not that the command
