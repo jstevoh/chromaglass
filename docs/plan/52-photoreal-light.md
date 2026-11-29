@@ -361,6 +361,49 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   double lines for its 65%) and most of its glints (64 for 82). The rays draw exactly the
   scene they are given, and that scene is perfect spheres on level liquid: 52-13j, 52-13f
   and 52-13g are what the numbers ask for, in that order.
+- **52-13v. Rays clearly better than the plate, then released** (asked by the owner,
+  2026-11-29 7:48 AM PST, after the review sheet of the first films: "Let's continue
+  developing the ray tracing before releasing it. There are a lot more features to add
+  before it is clearly better than the current plates", and "Put the work in the plan").
+  Until this item ships, Rays stays a development setting: its controls show only in a
+  Mac app whose bridge can draw rays, or once a look has them on (the desk), and on the
+  phone only while they are on (#1154), so the website, the downloadable app and the
+  phone offer nothing that cannot draw. The work, in order, each a thread and a PR:
+  1. **The picture first: what the review sheet lost.** 52-13q (the finish washes bright
+     field out: mean luminance 0.91; a tone that keeps the dye's colour, then the plate's
+     Brightness, Light and flash guard), 52-13t (a dark field that keeps the dye), 52-13w
+     (the grain ring at the dish's edge), 52-13o with 52-13j (glitter flakes as small
+     mirrors and the satellites as spheres, so the rays have glints and specks: none
+     today against the plate's 192 a frame), 52-13l (the plate's framing and close-up).
+  2. **The physics the plate has and the rays do not yet.** 52-13n (oil on water as two
+     surfaces), 52-13f (the meniscus round a bubble), 52-13g (foam cells as clipped
+     spheres, with the azure walls the owner chose for Foam Optics), the surface's heights
+     from SurfaceHeight on every look that has one.
+  3. **Motion and speed.** 52-13p (the denoiser on a moving plate, so `low` and above are
+     showable), 52-13i (its softness; a plain running mean beat it, 0.0336 to 0.0631),
+     52-13k (pooled reads), 52-13m (the picture into the wall as a texture), 52-13h, and
+     52-13b (the tiers' times on the M5 Max at the wall's size).
+  4. **Release.** 52-13r (rays on the show's own screen, not only the Metal projector),
+     52-13e (the ray check on a Mac shard), and the native app as the download
+     (13-native Gate A), since only it draws rays; then the controls are shown everywhere.
+  **The bar, measured before release:** the same stirred dish filmed both ways
+  (`node scripts/rayfilm.mjs`, the plate shader and the rays from the same fields), read
+  by reelreader with `--liquid`, the rays under the default lamp at the `still` tier:
+  colourfulness at least the plate's (53 on the 2026-11-29 film; the rays 23), glints a
+  frame at least half the plate's (192; the rays 0), specks a frame from grain under 100
+  (dark field 3,686 today), the illustrated index no higher than the plate's, and in dark
+  field a dark-field index above 0.5 (-0.86 today). Then the owner's own pick on a review
+  sheet of the two side by side, and his answers to 52-13s. A rays film that passes the
+  numbers but not his eye does not ship.
+- **52-13w. The grain ring at the dish's edge** (found by 52-13d's films): under dark field
+  and gels a wide grey ring of grain fills the frame's edge, the brightest thing in it
+  (most of the 3,686 and 4,011 specks a frame reelreader counts, and why its dark-field
+  index reads -0.86, the wrong way round). It is the dish's wall bending the ring lamp's
+  light into the lens, traced at one path a pixel with the denoiser off on `still`. Either
+  the wall as the plate draws it (a dark rim with one bright edge), or the rays framed
+  inside it (52-13l), and the `still` tier's paths averaged over a few frames where the
+  plate stands still (52-13i's running mean). A line in `npm run raytrace` that holds the
+  edge's share of the picture's light comes with it.
 - **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
   under the Mac lock; CI holds only that the generated optics are current.
 - **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
@@ -461,3 +504,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   scene wants a steady stir each frame (the lab's `vel` every step, as a pour holds one)
   and the 6 s at a show's pace. The same film read no glints in either ray film (121 a
   frame on the plate): the specks are 52-13o.
+  Started 2026-11-29: `scripts/rayfilm.mjs` now pushes the same ring again before every
+  frame (`--stir`, default 1) and steps four times a frame, as a show does at 120 steps a
+  second filmed at 30; in the lab the dish's mean speed then holds at 0.0009 to 0.0011
+  where it fell from 0.0006 to 0.0002 without. It films all three lamps and a grid of
+  plate, bright, dark and gels. Shipped when reelreader reads its flow at a show's pace.

@@ -123,6 +123,14 @@ function wire(): void {
 /** True when Send to wall should open the projector drawn by Metal. */
 export function metalProjectorChosen(): boolean { return state.available && state.chosen; }
 export function metalProjectorState(): MetalProjectorState { return state; }
+/**
+ * True in a Mac app that can draw the projector by rays (it has the bridge's
+ * `rays`). The desk shows the Rays controls only here: the owner, 2026-11-29,
+ * "Let's continue developing the ray tracing before releasing it", so the
+ * website, the downloadable app and the phone do not offer a control that
+ * cannot draw there (PLAN 52-13v).
+ */
+export function metalRaysAvailable(): boolean { return typeof bridge()?.rays === 'function'; }
 /** True while the app draws the open projector by rays, so the plate's own frames are not sent to it. */
 export function metalRaysDrawing(): boolean { return open && !!state.rays?.drawing; }
 

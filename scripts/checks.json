@@ -179,6 +179,18 @@
       ]
     },
     {
+      "name": "Which controls the panels grey out",
+      "shard": "logic",
+      "run": "npm run settinggate",
+      "why": [
+        "QA-33b-4 (re-carried #1017, 2026-11-29): settingDisabledReason greys a child",
+        "control with the parent's name exactly while the parent is off, and takes",
+        "it back when the parent's dial or a patch-bay cord makes it live (the",
+        "music's stir cord sits on Turbulence on most looks). Turbulence Detail and",
+        "Glossiness stay ungated. In node, a second."
+      ]
+    },
+    {
       "name": "The desk's layouts",
       "shard": "logic",
       "run": "npm run desklayout",
