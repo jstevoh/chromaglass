@@ -231,6 +231,22 @@ and add the `handoff` label. The other tool picks it up
 with `gh pr checkout <n>`, reads the PR body and the one plan section (`docs/plan/`), then removes
 the label and carries on in the same PR.
 
+## When a PR stops moving
+
+A pull request is never closed unsorted, and the owner is never asked to drop one: finished
+work left in a stale PR is work lost (PLAN.md 50p; the 2026-11-29 sweep found 34 open, 19
+worth landing). Sort it one of three ways:
+
+- **(a) On main or superseded:** close it, citing the commit or PR that did the work.
+- **(b) Still wanted:** carry it onto main (a branch restarted from `main`, the PR's
+  commits brought across), and merge on green.
+- **(c) Still wanted but too big to land now:** write its plan item in the section it
+  belongs to, naming the PR number and the branch to start from, then close it.
+
+The foreman's `owed-claude` label marks the PRs that need this; the thread that takes one
+removes the label. Only a genuine product choice goes to the owner, and those are batched
+into one question, not asked PR by PR.
+
 ## What Antigravity does in place of `.claude/`
 
 Antigravity reads `CLAUDE.md` (through `AGENTS.md`) and follows each agent's and skill's

@@ -136,3 +136,26 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   renamed text, no getter or setter). `LiquidVisualizer.tsx` 344,826 -> 303,020 bytes.
   `backplate`, `beadmask` and `mixer` read moved lines in the component and now read
   `frameLoopSource()`, same patterns; each goes red with its line changed in `start.ts`.
+- **50c-6c. Found along the way: `start.ts` is 45 KB (shipped with 50c-7).** Most of it
+  was the renderer's draw (`gpuRenderer.drawFrame`), which runs every frame. 46,574 ->
+  28,702 bytes.
+- **50c-7. The frame by stage; the first, the renderer's draw (shipped).** The draw went
+  first because it was already out of React: `gpuRenderer.drawFrame` moved from
+  `start.ts` to `src/engine/frame/draw.ts` verbatim (315 of 315 body lines, four spaces
+  left), as `makeDraw(canvas, s, plate, gpu, refs)`, called once in `startDevice` where
+  the arrow was written. It builds and drops the camera, chain and projector on `gpu`
+  itself. The component is untouched. `beadmask` and `mixer` read it through
+  `frameLoopSource()`, which walks `frame/` too; each goes red with its line changed in
+  `draw.ts`.
+- **50c-7b. The step loop (shipped).** The `for (let simStep …)` loop in `renderFrame`
+  (1,045 lines: the ink title, the room's and film's stirs, a look's handover, the tools
+  in the hand, the remote and extra hands, the music's hands, Evolve's floods, the rock
+  and cover, beads, bubbles, Keep Full, then each layer's `step`) moved verbatim, four
+  spaces left, to `src/engine/frame/step.ts` as `makeStep(refs)`, made once per effect
+  run beside the governor and called where the loop was with the frame's fifteen values
+  as arguments (no per-frame object). It wrote none of `renderFrame`'s `let`s and has no
+  jump out of it. 90 refs and helpers come in `refs`; a look's handover and the sound are
+  typed by the part used. 42 imports left the component, 303,020 -> 238,324 bytes. The
+  sixteen text checks that read the loop in the component read `frameLoopSource()` now,
+  and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
+  slice closes at ten spaces, not fourteen, the one pattern the indent changed.
