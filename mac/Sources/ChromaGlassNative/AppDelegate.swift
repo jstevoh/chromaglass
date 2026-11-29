@@ -1,0 +1,145 @@
+#if canImport(AppKit)
+import AppKit
+import ChromaGlassShellCore
+
+/// The app: one show server helper, one show window, the Mac kept awake.
+///
+/// The order matters and is the Electron app's (desktop/main.js `start`): the server
+/// first, and the window only once the server answers, so the first thing the window
+/// ever loads is the show and never a "cannot connect" page.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var launch: Launch?
+    private var server: ShowServer?
+    private var show: ShowWindow?
+    private var awake: NSObjectProtocol?
+
+    /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
+    /// 27.2, where it also has half-float shaders, GPU timers and an HDR canvas).
+    /// Below that the page would open and say it has no GPU, which reads as our fault.
+    static let firstMacOS = 26
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Menus.install()
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= AppDelegate.firstMacOS else {
+            fail("ChromaGlass needs macOS \(AppDelegate.firstMacOS) or newer.", "This Mac's web engine cannot draw the plate. The ChromaGlass download for older Macs still works here.")
+            return
+        }
+        let launch: Launch
+        do {
+            launch = try Launch.read()
+        } catch {
+            fail("ChromaGlass could not find its show.", "Run it from the repository, or set CHROMAGLASS_REPO to it.")
+            return
+        }
+        self.launch = launch
+
+        // A screen that sleeps in the middle of a set is the one thing the room
+        // notices. `userInitiated` also keeps App Nap off the app when its window is
+        // covered by another, which is every night a second screen is in use.
+        awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "A show is on")
+
+        let server = ShowServer(config: launch.config)
+        server.onReady = { [weak self] ready in DispatchQueue.main.async { self?.serverReady(ready) } }
+        // Not shown to anyone: the helper is already being started again, and a
+        // dialog over the plate is the thing this app exists to be rid of.
+        server.onDown = { why in NSLog("ChromaGlass: %@. Starting it again.", why) }
+        server.onGaveUp = { [weak self] why in
+            DispatchQueue.main.async { self?.fail("ChromaGlass could not start its show server.", why) }
+        }
+        self.server = server
+        server.start()
+    }
+
+    private func serverReady(_ ready: ShowServer.Ready) {
+        guard let launch else { return }
+        if let show {
+            // The helper came back. The page's own socket finds it again; only a page
+            // that never loaded needs telling.
+            show.serverCameBack()
+            return
+        }
+        do {
+            show = try ShowWindow(port: ready.port, license: ready.license, launch: launch) { [weak self] code in self?.finish(code) }
+        } catch {
+            fail("ChromaGlass could not open its window.", "\(error)")
+        }
+    }
+
+    /// Leave, with the helper stopped first so its port is free for the next launch.
+    func finish(_ code: Int32) {
+        server?.stop()
+        server = nil
+        exit(code)
+    }
+
+    private func fail(_ title: String, _ detail: String) {
+        // A check has nobody to read a dialog; say it where the check reads.
+        if launch?.checkFile != nil || CommandLine.arguments.contains("--check-eval") {
+            FileHandle.standardOutput.write("RESULT {\"error\":\"\(title) \(detail.replacingOccurrences(of: "\"", with: "'"))\"}\n".data(using: .utf8)!)
+            finish(1)
+        }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "Quit")
+        alert.runModal()
+        finish(1)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        server?.stop()
+    }
+}
+
+/// The menu bar every Mac app has, and no more yet. The Show menu (Ambient TV mode,
+/// the server's details, OSC, Link) is step 2 of the plan, with the bridge's channels
+/// that speak for it.
+enum Menus {
+    static func install() {
+        let main = NSMenu()
+        func menu(_ title: String, _ items: [NSMenuItem]) {
+            let holder = NSMenuItem()
+            let sub = NSMenu(title: title)
+            items.forEach(sub.addItem)
+            holder.submenu = sub
+            main.addItem(holder)
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let made = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            made.keyEquivalentModifierMask = mods
+            return made
+        }
+        menu("ChromaGlass", [
+            item("About ChromaGlass", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            item("Hide ChromaGlass", #selector(NSApplication.hide(_:)), "h"),
+            item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+            .separator(),
+            item("Quit ChromaGlass", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        menu("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        menu("View", [
+            item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+        ])
+        let window = NSMenu(title: "Window")
+        window.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
+        window.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
+        let holder = NSMenuItem()
+        holder.submenu = window
+        main.addItem(holder)
+        NSApp.mainMenu = main
+        NSApp.windowsMenu = window
+    }
+}
+#endif

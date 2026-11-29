@@ -261,9 +261,9 @@ export function flakeMirror(n: [number, number, number], l: [number, number, num
   return FLAKE_REFLECT * (lampR * lampR / spread2) * Math.exp(-(beta * beta) / (2 * spread2));
 }
 
-/** The lens pass runs at all: Glitter or Side Light above nothing. At 0 and 0 the plate is drawn as it always was, to the bit. */
-export function glintWanted(glitter: number, sideLight: number): boolean {
-  return glitter > 0.001 || sideLight > 0.001;
+/** The lens pass runs at all: Glitter, Side Light or the satellite bubbles (lib/satellites, PLAN 47b-8) above nothing. At 0, 0 and 0 the plate is drawn as it always was, to the bit. */
+export function glintWanted(glitter: number, sideLight: number, satellites = 0): boolean {
+  return glitter > 0.001 || sideLight > 0.001 || satellites > 0.001;
 }
 
 /** How many specks Glitter suspends. */

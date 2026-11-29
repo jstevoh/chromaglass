@@ -65,6 +65,7 @@ import { arrange, rng, SR } from './arrangement.mjs';
 import { kickRock, restingHand } from '../src/lib/plateRock.ts';
 import { kickDepth } from '../src/lib/squish.ts';
 import { appSource } from './appSource.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -707,9 +708,12 @@ console.log('\nWiring');
   const src = f => readFileSync(f, 'utf8');
   const vis = src('src/components/LiquidVisualizer.tsx');
   const app = appSource(src);
+  // The render's resets moved to src/engine/clocks.ts (PLAN 50c-5): their half reads the
+  // loop's source wherever it lives (frameloop-source.mjs), the same pattern.
+  const loop = frameLoopSource();
   check('the plate hears the bar from the same readings, on the same clock, as the song\'s shape',
     /songShapeRef\.current\.update\(heard, songClockRef\.current\);\s*barGridRef\.current\.update\(heard, songClockRef\.current\);/.test(vis)
-    && /songShapeRef\.current\.reset\(\);[\s\S]{0,200}barGridRef\.current\.reset\(\);\s*accentRef\.current\.reset\(\);/.test(vis));
+    && /songShapeRef\.current\.reset\(\);[\s\S]{0,200}barGridRef\.current\.reset\(\);\s*accentRef\.current\.reset\(\);/.test(loop));
   check('each kick is weighed by the accent, at the beat the clock means, with the setting',
     /const accentAt = songClockRef\.current \+ \(kickRef\.current\.predicted \? Math\.max\(0, currentSettings\.beatLead \?\? 0\) \/ 1000 : 0\);\s*const accent = kickStep \? accentRef\.current\.kick\(barGridRef\.current, accentAt, currentSettings\.beatAccent \?\? 0\) : 1;/.test(vis));
   /*

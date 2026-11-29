@@ -229,6 +229,15 @@ blur.
   package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
   every import resolves, npm packs no test, clip or demo, one version everywhere, no home
   folder, address or model name, and the command runs through a bin link as npx runs it.
+- ~~**47p-7**~~ reelreader is made in its own repository (shipped, this PR; the owner,
+  2026-11-28: "stand up a new project for reelreader so we can continue to improve it").
+  jstevoh/reelreader became the source of truth (its PR #1: a plan, a contributor guide, and
+  `scripts/repotest.mjs`, the old `npm run reelpack` points held on the repository itself in its
+  own CI), and this repository installs the npm package at an exact pin: the in-repo copy of the
+  modules, `reelreader/`, the pack script and the six tests that now run there (watchwords,
+  watchreport, watchshots, watchbatch, reelset, reelpack) went; the config moved to the root;
+  watchcard, watchconfig, watchmode and ratepage stay here and read the installed package.
+  docs/watch.md says how a change to the tool lands (a PR there, a release, a pin bump here).
 
 ## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
 
@@ -273,6 +282,20 @@ blur.
   Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
   the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
   a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
+- ~~**47b-8. Satellite bubbles.**~~ *Shipped 2026-11-28* (`npm run satellites`): the
+  Satellites dial (Chemistry, under Meniscus; phone, MIDI), Foam Light at 0.5 (4096 in the
+  plate, about fifteen a cell as the owner's film holds). A population of its own, not oil (150 tiny oil drops laid in the films were gone in
+  three seconds at 384², the double well dissolving a drop under its critical size), run in the
+  glitter's lens pass (gpu/satellites.ts, wgsl/satellites.ts, laws in lib/satellites.ts):
+  spheres of air 0.4 to 1.4 mm across resting on the top glass, rolling with the flow at
+  6 · 0.48 · a/H of it (Goldman, Cox and Brenner), pushed out of the oil by surface energy
+  (σ a |∇φ| / 3μ, far faster than a cell moves, so they sit in the films and nodes and a moving
+  cell shoves them ahead), dissolving by Epstein–Plesset free and by Ostwald ripening through
+  the film where they press on a cell (the smallest in about eleven minutes), taken by a cell that
+  sweeps over them. Each drawn as the lens a sphere of air is: sixteen rays a pixel through it,
+  judged by the plate's own pupil (bright field's bulb, dark field's ring), so under Dark Field
+  lit nearly to the middle and brightest near half the radius, a dark band at three quarters,
+  and a rim lit by total internal reflection.
 
 ## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
 

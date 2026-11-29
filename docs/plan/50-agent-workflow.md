@@ -45,8 +45,29 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     the `let`s stay in the effect and each write goes through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
     path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (`scopedFrame` and the frame count them down), so 50c-3 or the frame's own
-    move gives them their home and the setters go.
+    guards' state (the frame's guard and the frame count them down). 50c-3 moved the guards'
+    functions and left these four where they were: the block 50c-3 moved never reads them
+    (the frame does, around `renderFrame`'s catch and the storm count), so their home is
+    the frame's own move (50c-7), and the setters go then.
+  - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
+    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
+    (the resize, the camera, the post chain, the projector pass, a new picture source), and
+    `scopedFrame` counts it down every frame. A getter and setter every frame would be
+    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
+    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  - **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+    `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+    no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+    assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+    `reladderRef` line beside it stayed with it.
+  - **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
+    `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
+    174 lines main's text, no getter: everything they reset is a ref or the stage's
+    `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
+    in the component and would have gone red on the move: `musiccords` (a slice ending at
+    `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
+    `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
+    `clocks.ts`.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
@@ -62,6 +83,33 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   garbage can no longer take a frame. Chrome and Electron run WebGPU in workers; Safari's
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
+  - **50d-0. The platform measured first** (**shipped** 2026-11-28 with 52-12, `npm run
+    offthread`, `scripts/offthread.mjs`, on the Mac's show shard). WebGPU in a dedicated
+    worker on a transferred `OffscreenCanvas`, with the worker's own
+    `requestAnimationFrame`, and the same frame (7.75 ms of script and a full-plate draw)
+    timed on the page's thread and in the worker while the page carries the audit's load
+    (a 14.3 ms desk render ten times a second, 636 KB of garbage a frame). Chromium, software
+    WebGPU, 60 Hz: the page's frames start 6.8 to 10.1 ms late at the 95th percentile over
+    four runs, the worker's 1.2 ms. At 120 Hz a frame has 8.3 ms, so every one of those late
+    starts on the page is a held image. Safari's worker WebGPU is still to be run (the probe
+    runs in any browser with the flag; the Mac app is Electron, Chromium's, so the app's path
+    is the measured one).
+  - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
+    taken under the owner's standing rule of 2026-11-28 that design and permission calls are
+    ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
+    transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
+    most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
+    shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,
+    `ask` (a debug report's key, answered by id: 50c-2b). The ear's reading goes from the ear's
+    worker to the engine's by a `MessageChannel`, never through the page. Engine to page:
+    `shot` each frame (the drawn rect, the plate point, the macro camera), `status` and the
+    look's phase, the governor's rung and step rate ten times a second, `digest` for the
+    checks, `answer`, `crash`. No `SharedArrayBuffer` at first: it needs cross-origin
+    isolation headers the hosting, the Mac app and the phone's relay would all have to carry.
+    Where a worker has no WebGPU the same engine runs on the page and the messages are calls.
+  - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
+    in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
+    guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
   includes; then each look builds only the variants it draws, behind the show like glint's.

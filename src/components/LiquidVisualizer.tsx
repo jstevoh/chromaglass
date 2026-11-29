@@ -1,6 +1,9 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeGuards } from '../engine/guards';
+import { makeGovernor } from '../engine/governor';
+import { makeClocks } from '../engine/clocks';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
@@ -47,9 +50,9 @@ import { pointerOnPlate } from '../lib/pointerPlate';
 import { rackDeck, rackStage, stageClocks, turnClocks } from '../lib/stageClocks';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
-import { levelHandTilt, makeHandTilt, stepHandTilt, tipPlate } from '../lib/handTilt';
+import { makeHandTilt, stepHandTilt, tipPlate } from '../lib/handTilt';
 import { kickRock, stepRock, rockSwing, swayAt, restingHand, type RockHand, stepCover, coverDrag, coverRoom, frameSway, lampRock, plateSin, rockPast, HOLD_TILT, type CoverGlass } from '../lib/plateRock';
-import { canvasPixelsFor, detectTier, effectiveLadderTier, qualityLadder, renderScale, type EngineStatus } from '../lib/platform';
+import { canvasPixelsFor, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
@@ -66,7 +69,7 @@ import { SoundLearn } from '../lib/soundLearn';
 import { SongShape, type SongEvent } from '../lib/songShape';
 import { HitSource, beatAt } from '../lib/hitSource';
 import { MelodyWalk, melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
-import { makeNoteVoices, readNoteFeature, resetNoteVoices, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
+import { makeNoteVoices, readNoteFeature, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
 import { BarGrid, Accent, tellBar } from '../lib/barGrid';
 import { kickPress, kickDepth } from '../lib/squish';
 import { handPress } from '../sim/pressLay';
@@ -87,7 +90,7 @@ import { dropBottle, layStream } from '../sim/dropSplash';
 import { keepFullState, stepKeepFull } from '../sim/keepFull';
 import { hueJourneyTurns } from '../sim/hueJourney';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
-import { STAGE_TIMINGS, PREPARE_OFF, PINNED_RUNG, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { STAGE_TIMINGS, PREPARE_OFF, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { stepPlateBubbles, syncBubblesGpu } from '../sim/speciesPoll';
 import { handleNoteVoiceEvent, queueMelodyDrops, stepMelodyAndVoices } from '../sim/noteVoicesStep';
@@ -4781,183 +4784,21 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       animationFrameId = requestAnimationFrame(render);
     };
 
-    /*
-      A song render's hold on the plate (see `VisualizerRender` for the
-      contract, lib/render.ts for the other half).
-
-      Everything the plate keeps from one frame to the next that is not the
-      glass itself starts from zero here, because a render has to be a
-      function of (seed, look, settings, song) and not of the evening before
-      it: the time stamps the timers compare against (they held the browser's
-      clock, and the show clock has just been handed to the render), the
-      phrase, the modulators, the beat clock, the frame counters the beads,
-      the drops and the effects count by, the flash guard's memory. The
-      solvers are rebuilt rather than cleared, because a solver keeps state
-      no clear reaches (its particles' frame count, its grain), and the
-      readback rings are told to forget the live plate (gpu/kit.ts).
-
-      Not reset, and so still able to differ between two renders in one
-      page: anything a person set (the settings, a locked palette, the layer
-      count), and the bead carpet's own dice (cleared, but drawn from its
-      stream before the look restarts it, which is the same draw every time).
-
-      That list was longer than it said. The same seed rendered twice in one
-      page on CI's Mac came out different on every frame, the first included
-      (`npm run render-app`, "the same seed twice draws the same frames: 240
-      of 240 frames differ"), and reading every value the frame reads found
-      these still carrying the evening into the film, each now reset below
-      with the reason where it is done: the plate's rock (a spring, kicked
-      live, that tilts the liquid and moves the lamp from the first step),
-      the gel wheel's and the kaleidoscope's phases, the film exposure's slew,
-      the closeup's last shot, Evolve's stamps and its finger stroke in
-      flight, the magnet's memory of where the look put it, each plate's own
-      history (FluidSimulation.forgetHistory), the flash probe's last reading
-      and the post chain's ring of past frames (rebuilt in `begin`), and the
-      grid, which followed the governor's rung of the moment.
-    */
-    const resetStamps = () => {
-      lastTimeRef.current = showEpochS();
-      lastStampRef.current = Number.NaN;
-      /*
-        Evolve's own stamps, on the show clock like the rest of these: a thin
-        and a flood are each held back for a few seconds after the last
-        (`now - lastThinRef > 9`). Carried into a render, a live stamp (the
-        epoch, some 1.8e9 s) held every thin back for the whole film, and
-        carried out of one, a film stamp (2^20 ms in, about 1049 s) is simply
-        long ago; so an Evolve render's thins depended on whether the live
-        show had thinned before it, and the second of two Evolve renders was
-        held back by the first one's last thin.
-      */
-      lastThinRef.current = -1e9;
-      lastFloodRef.current = -1e9;
-      soapAtRef.current = 0;
-      bzSeedAtRef.current = 0;
-      liesSeedAtRef.current = 0;
-      mazeKickRef.current = { env: 0, at: 0 };
-      magnetWalkAtRef.current = 0;
-      magnetHandRef.current = null;
-      remoteHoldsRef.current.clear();
-      handoffRef.current = null;
-      /*
-        The back plate's own look (§16a), let go of. A render lays its look on
-        every plate, as the look says, from its seed: a back plate on a look of
-        the evening's is not something a render can reproduce, and its fade and
-        handover are stamped on the live clock, which the film's clock (2^20 ms
-        in) would put either all at once or twenty minutes in the future. On the
-        way out the plate is the film's last frame, which is the front's look
-        on both plates, so the back plate follows the front from there too.
-      */
-      if (backLookRef.current.active || backDyesRef.current) {
-        backLookRef.current.clear();
-        backDyesRef.current = null;
-        backHandoffRef.current = null;
-        onBackLookClearedRef.current?.();
-      }
-      externalTiltRef.current = { x: 0, y: 0, at: -1e9 };
-      levelHandTilt(handTiltRef.current);
-      journeyRef.current.lastAt = -1;
-      flashRef.current.reset();
-      flashGainRef.current = 1;
-      for (const f of fluidsRef.current) f.forgetPress();
-      /*
-        The beat clock too, both ways: its onsets and its lock are stamped
-        in show milliseconds, which in a render start at 2^20 and live are
-        the page's age. Kept across the hand-back, a young page's live clock
-        read the render's stamps as in the future and held a lock on a beat
-        nobody was playing. Sound learn's pattern is stamped on the same
-        clock (the beat it last decided on, the recent levels), so it forgets
-        with the clock: kept, the render's first beats would sit before the
-        live show's last decided one and no trigger would fire until the
-        render's clock had caught up with the page's age.
-      */
-      beatClockRef.current = new BeatClock();
-      /*
-        And the kick the loop last handed it is taken as heard: the onset's
-        time on the reading now is on the clock being left (song seconds out
-        of a render, the page's back into the live show), so the first
-        reading on the other clock always differs from it. Forgotten, that
-        difference read as a kick, and the fresh clock pressed the plate
-        once on the hand-back with nothing playing.
-      */
-      heardKicksRef.current.lastAt = beatAt(audioDataRef.current?.features);
-      soundLearnRef.current.reset();
-      // The song's shape is timed on the readings' clock, which a render
-      // starts again at zero: its history and references belong to the song
-      // before, so it starts fresh with the song it is about to hear.
-      songShapeRef.current.reset();
-      hitSourceRef.current.reset();
-      melodyWalkRef.current.reset();
-      melodyQueueRef.current.length = 0;
-      // The bar too, for the same reason: its beats are on the old clock.
-      barGridRef.current.reset();
-      accentRef.current.reset();
-      resetNoteVoices(noteVoicesRef.current);
-      voiceDropsRef.current.length = 0;
-      // And the events it heard go with it: they are stamped on the old clock,
-      // and a poll after a render would otherwise read the film's drops as
-      // the song's.
-      songEventsRef.current = [];
-    };
-    const resetPlateClocks = () => {
-      resetStamps();
-      simulationTimeRef.current = 0;
-      stepClockRef.current?.reset();
-      wanderClockRef.current = 0;
-      loudnessRef.current = 0;
-      evolveLoudRef.current = 0;
-      tempoMulRef.current = 1;
-      kickRef.current = { kick: false, predicted: false };
-      kickCountRef.current = 0;
-      magnetWalkRef.current = 0;
-      phrasingRef.current.reset();
-      phraseRef.current = { drive: 1, gust: 0, drift: 0.5 };
-      modRef.current.reset();
-      beadsRef.current.clear();
-      fxFrameRef.current = 0;
-      dropClockRef.current = 0;
-      dropLaidRef.current = freshLaid();
-      beadFrameRef.current = 0;
-      gestureFrameRef.current = 0;
-      // The music's hands, gates and bottle walk too (AreaHands.forget says why).
-      areaHandsRef.current.forget();
-      /*
-        The rest of what the frame integrates from one frame to the next, at
-        the values they are made with. The rock is a damped spring the beat
-        kicks (Plate Rock is on by default, 0.45), and its displacement
-        tilts every plate and moves the lamp from the render's first step, so
-        a render began mid-sway wherever the live show's last kick had left
-        it; its phase decides which way the next kick throws it. The gel
-        wheel and the kaleidoscope turn by accumulating, the film exposure
-        and the closeup slew toward what they read, and a finger stroke
-        Evolve had begun would have carried on into the film.
-      */
-      rockRef.current = { ...restingHand(), lastBass: 0 };
-      /*
-        And the cover glass the rock slides (PLAN 27a-1), which carries its
-        own swing from frame to frame: left where the live show had swung it,
-        the same seed rendered twice began with the glass in two places and
-        drew different frames (main's deploy of 10-10, `npm run render-app`).
-      */
-      coverRef.current = { x: 0, y: 0, vx: 0, vy: 0 };
-      lampRef.current = { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 };
-      clocks.gel = clocks.moire = 0;
-      kaleidoPhaseRef.current = 0;
-      filmLevelRef.current = 0.3;
-      filmGainRef.current = 4.5;
-      macroShotRef.current = { cx: 0.5, cy: 0.5, zoom: 1, whip: 0 };
-      // The camera behind the shot, clock and all (see MacroCamera.forget):
-      // `reset` alone keeps its clock, which the tremor and breathing are
-      // drawn from.
-      macroCamRef.current.forget();
-      lastMacroOnRef.current = false;
-      camBassRef.current = 0;
-      autoStrokeRef.current = null;
-      magnetLookRef.current = null;
-      lastMagnetRef.current = null;
-      // As if the look had just been laid with the amount it has, which it
-      // is about to be: the "turned up on a bare plate" pour below reads it.
-      phaseAmountRef.current = settingsRef.current.phaseAmount ?? 0;
-    };
+    // The render's stamps and the plate's clocks, moved to the engine as they were
+    // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
+    // is a function of its seed, look, settings and song, and not of the evening before it.
+    const { resetStamps, resetPlateClocks } = makeClocks({
+      lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, soapAtRef, bzSeedAtRef, liesSeedAtRef,
+      mazeKickRef, magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
+      backHandoffRef, onBackLookClearedRef, externalTiltRef, handTiltRef, journeyRef, flashRef, flashGainRef,
+      fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
+      melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
+      simulationTimeRef, stepClockRef, wanderClockRef, loudnessRef, evolveLoudRef, tempoMulRef, kickRef,
+      kickCountRef, magnetWalkRef, phrasingRef, phraseRef, modRef, beadsRef, fxFrameRef, dropClockRef,
+      dropLaidRef, beadFrameRef, gestureFrameRef, areaHandsRef, rockRef, coverRef, lampRef, kaleidoPhaseRef,
+      filmLevelRef, filmGainRef, macroShotRef, macroCamRef, lastMacroOnRef, camBassRef, autoStrokeRef,
+      magnetLookRef, lastMagnetRef, phaseAmountRef, settingsRef, clocks,
+    });
     renderApiRef.current = {
       begin: async (o) => {
         if (cancelled) throw new Error('the plate was rebuilt (the GPU was lost): start the render again');
@@ -5206,145 +5047,25 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       setStormFrames: (n) => { stormFrames = n; },
     });
 
-    /**
-     * Rebuild the stage from nothing: destroy the device, and the loss
-     * handler does the rest — a new device, every pass built again, the look
-     * laid again. The one cure for GPU objects that have gone invalid, which
-     * nothing else can repair. Three in a minute and it stops, because
-     * whatever it is is not something a rebuild fixes.
-     */
-    const healStage = (why: string): boolean => {
-      const now = performance.now();
-      const heals = selfHealsRef.current.filter((t) => now - t < 60_000);
-      selfHealsRef.current = heals;
-      if (heals.length >= 3) {
-        crashLog.record('fatal', 'heal', `${why} — and ${heals.length} rebuilds in the last minute did not cure it`);
-        return false;
-      }
-      if (!stage || glLostRef.current) return false;
-      heals.push(now);
-      console.error(`ChromaGlass: ${why}; rebuilding the stage.`);
-      stage.device.destroy();
-      return true;
-    };
+    // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
+    // they were (src/engine/guards.ts, PLAN 50c). They read the effect's own lets through getters;
+    // `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
+    const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
+      selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
+      // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
+      govern: (r, fresh) => govern(r, fresh),
+    }, {
+      getStage: () => stage,
+      getRenderer: () => renderer,
+      getCancelled: () => cancelled,
+      getCamera: () => camera,
+      getChain: () => chain,
+      getProjector: () => projector,
+    });
 
-    /**
-     * The GPU ran out of memory at this grid. Remember it across rebuilds,
-     * and step down: in place when the governor has a rung to spare, by a
-     * rebuild when it does not.
-     */
-    let lastOutOfMemory = -Infinity;
-    const outOfMemory = (grid: number, detail: string) => {
-      // One shortage reports once per object that failed — a dozen textures
-      // in a solver — and it is one step down, not a dozen.
-      const at = performance.now();
-      if (at - lastOutOfMemory < 2000) return;
-      lastOutOfMemory = at;
-      gridCapRef.current = Math.min(gridCapRef.current, grid - 1);
-      const governor = governorRef.current;
-      console.warn(`ChromaGlass: out of GPU memory at ${grid}² (${detail}); capping the grid below it.`);
-      /*
-        On a projector the ladder is rebuilt under the cap instead: its rungs
-        below the opening grid are all at half the stage, so stepping down
-        from a grid that ran out of memory would give up the wall's pixels
-        for good along with the grid (`stageLadder`). The new ladder opens
-        at the largest grid that fits, on the whole stage.
-      */
-      if (governor && stageRef.current && renderer && !cancelled) {
-        govern(renderer, true);
-        return;
-      }
-      if (governor && governor.failRung(performance.now() * 0.001)) return;
-      if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-        setGpuFailure({ failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
-      }
-    };
-
-    /*
-      Error scopes on the frame (docs/stability-plan.md, S2).
-
-      The uncaptured-error listener can count GPU errors but cannot say which
-      frame, or which of the things built that frame, produced them. So one
-      frame in sixty is drawn inside a validation scope and an out-of-memory
-      scope, and so are the two frames after anything that allocates at the
-      canvas's size — a resize, the camera, the post chain, the projector pass
-      — which is where running out of memory happens that is not the solver's.
-      A caught error is logged with the frame it came from and what had just
-      been built, and out of memory steps the grid down like any other.
-    */
-    const SCOPE_EVERY = 60;
-    let scopeCount = 0;
-    let scopeSoon = 0;
-    const scopedFrame = <T,>(device: GPUDevice, draw: () => T): T => {
-      const soon = scopeSoon > 0;
-      if (soon) scopeSoon--;
-      const scoped = soon || ++scopeCount % SCOPE_EVERY === 0;
-      if (!scoped) return draw();
-      const built = [camera && 'camera', chain && 'post chain', projector && 'projector'].filter(Boolean).join(', ') || 'plate only';
-      device.pushErrorScope('out-of-memory');
-      device.pushErrorScope('validation');
-      try {
-        return draw();
-      } finally {
-        const where = `${soon ? 'the frame after a resize or a new pass' : 'a sampled frame'} (${built})`;
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) console.error(`WebGPU validation error in ${where}: ${err.message.slice(0, 300)}`);
-        }, () => { /* the device went; the loss handler has it */ });
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
-        }, () => { /* as above */ });
-      }
-    };
-
-    /** A picture upload that may throw, logged once per kind rather than every frame. */
-    const uploadFailed = new Set<string>();
-    const upload = (what: string, fn: () => void) => {
-      try {
-        fn();
-        uploadFailed.delete(what);
-      } catch (err) {
-        if (!uploadFailed.has(what)) console.warn(`ChromaGlass: the ${what} picture would not upload; leaving it out.`, err);
-        uploadFailed.add(what);
-      }
-    };
-
-    /*
-      The governor, on the ladder for what the canvas is drawn for: the
-      laptop's screen, or a projector's own pixels when one is attached
-      (PLAN.md §14c, `stageLadder` in lib/platform.ts).
-
-      A stage comes and goes during a show, so this runs again when it does
-      (`setStage`), and not only when the renderer starts. It used to run
-      only here, which was harmless while a stage's rungs were the laptop's
-      rungs anyway. Now they are not: a governor left holding the laptop's
-      ladder under a stage would read its rungs as shares of the projector.
-      The wall window announces its size on every resize and fullscreen
-      change, and most of those change nothing the ladder depends on, so a
-      new governor is built only when the rungs differ: a new one starts its
-      settling period again and forgets a step rate it had given up.
-
-      And when the rungs do differ but the one it is on is still among them,
-      it stays on it. A wall window dragged across 1920×1200, or opened on a
-      Retina screen and then fullscreened on the projector, gains or loses
-      the 1024² rung and nothing else; opening the new ladder at its start
-      would drop a plate that had climbed to 768² back to 512² and rebuild
-      the solver mid-show (the pre-push review). Attaching or detaching a
-      wall changes every rung, so those still open at the start.
-    */
-    let ladderKey = '';
-    const govern = (r: PlateRenderer, fresh: boolean) => {
-      const ladderTier = effectiveLadderTier(tier);
-      const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
-      const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
-      if (!fresh && key === ladderKey && governorRef.current) return;
-      ladderKey = key;
-      const was = fresh ? null : governorRef.current?.rung;
-      const keep = was ? ladder.rungs.findIndex((x) => x.grid === was.grid && x.dpr === was.dpr) : -1;
-      governorRef.current = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
-      // Below whatever ran out of memory before.
-      const g = governorRef.current;
-      while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
-    };
+    // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
+    // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
+    const { govern } = makeGovernor({ governorRef, stageRef, gridCapRef, tier });
     reladderRef.current = () => { if (renderer && !cancelled) govern(renderer, false); };
 
     /** The renderer is up: size it, give the governor its ladder, and go. */
@@ -5376,7 +5097,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // one: a CI runner's display rate says nothing about the stage.
     let cpuMs = 0;
     const size = () => {
-      scopeSoon = 2;   // the canvas's own targets are about to be reallocated
+      scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
       const px = renderingRef.current ?? canvasPixelsFor(
         dpr, stageRef.current, stage?.device.limits.maxTextureDimension2D ?? 8192,
@@ -5720,7 +5441,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // frame it would do anything and dropped when it would not, so
             // a show without a camera never pays for the second target.
             const camAmt = c01(view.settings.camera ?? 0);
-            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeSoon = 2; }
+            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
             else if (camAmt <= 0.001 && camera) { camera.dispose(); camera = null; }
             const cam = camera;
 
@@ -5735,7 +5456,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
             if (wantPost && !chain) {
               chain = new WebGPUPostChain(s.device, s.format);
-              scopeSoon = 2;
+              scopeNext(2);
               // A mark that arrived before the chain did: it is uploaded on
               // the frame it arrives and never again, so a chain built
               // later would finish every frame without it.
@@ -5750,7 +5471,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // the Mixer stack stream's square pass while one is on air).
             const stackSize = isDraftRef.current ? null : liveFrameSize('stack');
             const wantOut = !outputIsIdentity(view.outputCfg) || !!stackSize;
-            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeSoon = 2; }
+            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
             else if (!wantOut && projector) { projector.dispose(); projector = null; }
             const out = projector;
             const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
@@ -5782,7 +5503,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // memory there steps the governor down rather than blacking every
             // projector with a bind group that fails each frame.
             const sourcesKey = sourcesNow.join(' ');
-            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeSoon = 2; sourcesBefore = sourcesKey; }
+            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeNext(2); sourcesBefore = sourcesKey; }
             plate.keepSources(sourcesNow);
             out?.keepSources(sourcesNow);
             for (const kind of sourcesNow) {

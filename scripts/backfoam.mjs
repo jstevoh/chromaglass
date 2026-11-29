@@ -98,7 +98,17 @@ const BEFORE = {
 };
 const scene = async ({ N, SIZE, RACK_KNOB, full }) => {
   await lab.create(N, N);
-  const { settings: s, dyes } = lab.look('foam-light');
+  /*
+    Foam Light ships with Satellites up (47b-8), a population stepped on
+    every draw: two pictures of the same plate then hold the specks in two
+    places, and the law below, worked from one picture per layer, would read
+    them as error. They sit on the front's top glass, measured by npm run
+    satellites, and how they blur when the front is racked out is 47b-8d's.
+    The back foam's depth is measured here as it was before them.
+  */
+  const look = lab.look('foam-light');
+  const { dyes } = look;
+  const s = { ...look.settings, satellites: 0 };
   const seeds = lab.foamSeeds(7, dyes.length, N);
   lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
   lab.flush();
