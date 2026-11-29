@@ -16,6 +16,15 @@
 //    kills the probe.
 //  - `ChromaGlassNative`: the app. AppKit and WebKit, so a Mac only; on Linux its
 //    sources compile to one line that says so.
+//  - `CGMetalWall`: the projector drawn by Metal (PLAN 13-native-1b), the very
+//    library in native/metal that the Electron app's binding wraps: Objective-C++
+//    against Metal, MetalFX, QuartzCore and IOSurface. The app's alone, and a Mac's
+//    alone; the core stays Foundation and never sees it. SwiftPM takes no source
+//    from outside the package's folder, so its two files here are symbolic links
+//    to native/metal, not copies: one library, never two that drift. `npm run
+//    macshell -- --core` (which CI runs) fails if either stops being that link.
+//    MetalFX is linked weakly so a Mac without it still opens, and the wall falls
+//    back to bilinear (CGMetalWall.mm says how).
 //
 // No dependencies. The package's floor is macOS 14 so the core and the probe build
 // on any current Mac; the app itself asks for macOS 26 when it starts, which is
@@ -37,9 +46,25 @@ let package = Package(
             resources: [.copy("Resources/bridge.js"), .copy("Resources/midi.js"), .copy("Resources/screens.js"), .copy("Resources/serve.mjs")]
         ),
         .executableTarget(name: "cgshell-probe", dependencies: ["ChromaGlassShellCore"]),
+        .target(
+            name: "CGMetalWall",
+            // The same flags desktop/native/metal/build.mjs gives clang for this file:
+            // it is written for ARC.
+            cxxSettings: [.unsafeFlags(["-fobjc-arc"])],
+            linkerSettings: [
+                .linkedFramework("Cocoa", .when(platforms: [.macOS])),
+                .linkedFramework("Metal", .when(platforms: [.macOS])),
+                .linkedFramework("QuartzCore", .when(platforms: [.macOS])),
+                .linkedFramework("IOSurface", .when(platforms: [.macOS])),
+                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "MetalFX"], .when(platforms: [.macOS])),
+            ]
+        ),
         .executableTarget(
             name: "ChromaGlassNative",
-            dependencies: ["ChromaGlassShellCore"],
+            dependencies: [
+                "ChromaGlassShellCore",
+                .target(name: "CGMetalWall", condition: .when(platforms: [.macOS])),
+            ],
             exclude: ["Info.plist"],
             // The app's Info.plist, written into the binary itself. Until step 4 packs
             // a real ChromaGlass.app the app is one file run from the repository, and

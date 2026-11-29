@@ -94,6 +94,8 @@ The chip has the same **automatic** switch, and its × turns the offer off. The 
 
 **A title bar on the projector window** (the app's name, or the laptop's address) is the browser's window frame. The Mac's green full-screen button keeps it; only the browser's own full screen removes it, and that takes a click. The window asks for one along its bottom edge until it fills the screen, and a chip on the laptop says so: any click or key on the laptop's show is passed to the projector window (Chrome hands the gesture over), or click the projector window itself, or press F on it. Esc on the projector window brings the frame back.
 
+**The projector drawn by Metal** (the native Mac app, View → **Projector Drawn by Metal**, off until you tick it). Send the show to a window then opens a window of the app's own instead: over the whole of the projector screen when one is plugged in, or at the bottom right of the laptop's screen for a rehearsal. The Mac draws it with Metal on that screen's own refresh, enlarging the show's picture with MetalFX: the show draws at two thirds of the projector's size (at most 1920 x 1080) and MetalFX makes up the rest, so a 4K projector is fed without the show drawing 4K. Each frame is copied out of the show's page to get there, which a busy laptop feels: when the show is already working its GPU hard, the copy waits behind it, the wall falls behind, and the show says so in words. Untick it and the projector becomes the ordinary window again, there and then. Close it from the laptop as any projector (or close its window). The phone's Send to wall uses the same choice.
+
 ## Phone and Tablet Remote
 
 The laptop runs the show — microphone, GPU, full UI — and your phone or iPad becomes a
