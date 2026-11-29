@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeGuards } from '../engine/guards';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
@@ -5206,107 +5207,21 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       setStormFrames: (n) => { stormFrames = n; },
     });
 
-    /**
-     * Rebuild the stage from nothing: destroy the device, and the loss
-     * handler does the rest — a new device, every pass built again, the look
-     * laid again. The one cure for GPU objects that have gone invalid, which
-     * nothing else can repair. Three in a minute and it stops, because
-     * whatever it is is not something a rebuild fixes.
-     */
-    const healStage = (why: string): boolean => {
-      const now = performance.now();
-      const heals = selfHealsRef.current.filter((t) => now - t < 60_000);
-      selfHealsRef.current = heals;
-      if (heals.length >= 3) {
-        crashLog.record('fatal', 'heal', `${why} — and ${heals.length} rebuilds in the last minute did not cure it`);
-        return false;
-      }
-      if (!stage || glLostRef.current) return false;
-      heals.push(now);
-      console.error(`ChromaGlass: ${why}; rebuilding the stage.`);
-      stage.device.destroy();
-      return true;
-    };
-
-    /**
-     * The GPU ran out of memory at this grid. Remember it across rebuilds,
-     * and step down: in place when the governor has a rung to spare, by a
-     * rebuild when it does not.
-     */
-    let lastOutOfMemory = -Infinity;
-    const outOfMemory = (grid: number, detail: string) => {
-      // One shortage reports once per object that failed — a dozen textures
-      // in a solver — and it is one step down, not a dozen.
-      const at = performance.now();
-      if (at - lastOutOfMemory < 2000) return;
-      lastOutOfMemory = at;
-      gridCapRef.current = Math.min(gridCapRef.current, grid - 1);
-      const governor = governorRef.current;
-      console.warn(`ChromaGlass: out of GPU memory at ${grid}² (${detail}); capping the grid below it.`);
-      /*
-        On a projector the ladder is rebuilt under the cap instead: its rungs
-        below the opening grid are all at half the stage, so stepping down
-        from a grid that ran out of memory would give up the wall's pixels
-        for good along with the grid (`stageLadder`). The new ladder opens
-        at the largest grid that fits, on the whole stage.
-      */
-      if (governor && stageRef.current && renderer && !cancelled) {
-        govern(renderer, true);
-        return;
-      }
-      if (governor && governor.failRung(performance.now() * 0.001)) return;
-      if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-        setGpuFailure({ failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
-      }
-    };
-
-    /*
-      Error scopes on the frame (docs/stability-plan.md, S2).
-
-      The uncaptured-error listener can count GPU errors but cannot say which
-      frame, or which of the things built that frame, produced them. So one
-      frame in sixty is drawn inside a validation scope and an out-of-memory
-      scope, and so are the two frames after anything that allocates at the
-      canvas's size — a resize, the camera, the post chain, the projector pass
-      — which is where running out of memory happens that is not the solver's.
-      A caught error is logged with the frame it came from and what had just
-      been built, and out of memory steps the grid down like any other.
-    */
-    const SCOPE_EVERY = 60;
-    let scopeCount = 0;
-    let scopeSoon = 0;
-    const scopedFrame = <T,>(device: GPUDevice, draw: () => T): T => {
-      const soon = scopeSoon > 0;
-      if (soon) scopeSoon--;
-      const scoped = soon || ++scopeCount % SCOPE_EVERY === 0;
-      if (!scoped) return draw();
-      const built = [camera && 'camera', chain && 'post chain', projector && 'projector'].filter(Boolean).join(', ') || 'plate only';
-      device.pushErrorScope('out-of-memory');
-      device.pushErrorScope('validation');
-      try {
-        return draw();
-      } finally {
-        const where = `${soon ? 'the frame after a resize or a new pass' : 'a sampled frame'} (${built})`;
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) console.error(`WebGPU validation error in ${where}: ${err.message.slice(0, 300)}`);
-        }, () => { /* the device went; the loss handler has it */ });
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
-        }, () => { /* as above */ });
-      }
-    };
-
-    /** A picture upload that may throw, logged once per kind rather than every frame. */
-    const uploadFailed = new Set<string>();
-    const upload = (what: string, fn: () => void) => {
-      try {
-        fn();
-        uploadFailed.delete(what);
-      } catch (err) {
-        if (!uploadFailed.has(what)) console.warn(`ChromaGlass: the ${what} picture would not upload; leaving it out.`, err);
-        uploadFailed.add(what);
-      }
-    };
+    // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
+    // they were (src/engine/guards.ts, PLAN 50c). They read the effect's own lets through getters;
+    // `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
+    const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
+      selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
+      // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
+      govern: (r, fresh) => govern(r, fresh),
+    }, {
+      getStage: () => stage,
+      getRenderer: () => renderer,
+      getCancelled: () => cancelled,
+      getCamera: () => camera,
+      getChain: () => chain,
+      getProjector: () => projector,
+    });
 
     /*
       The governor, on the ladder for what the canvas is drawn for: the
@@ -5376,7 +5291,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // one: a CI runner's display rate says nothing about the stage.
     let cpuMs = 0;
     const size = () => {
-      scopeSoon = 2;   // the canvas's own targets are about to be reallocated
+      scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
       const px = renderingRef.current ?? canvasPixelsFor(
         dpr, stageRef.current, stage?.device.limits.maxTextureDimension2D ?? 8192,
@@ -5720,7 +5635,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // frame it would do anything and dropped when it would not, so
             // a show without a camera never pays for the second target.
             const camAmt = c01(view.settings.camera ?? 0);
-            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeSoon = 2; }
+            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
             else if (camAmt <= 0.001 && camera) { camera.dispose(); camera = null; }
             const cam = camera;
 
@@ -5735,7 +5650,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
             if (wantPost && !chain) {
               chain = new WebGPUPostChain(s.device, s.format);
-              scopeSoon = 2;
+              scopeNext(2);
               // A mark that arrived before the chain did: it is uploaded on
               // the frame it arrives and never again, so a chain built
               // later would finish every frame without it.
@@ -5750,7 +5665,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // the Mixer stack stream's square pass while one is on air).
             const stackSize = isDraftRef.current ? null : liveFrameSize('stack');
             const wantOut = !outputIsIdentity(view.outputCfg) || !!stackSize;
-            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeSoon = 2; }
+            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
             else if (!wantOut && projector) { projector.dispose(); projector = null; }
             const out = projector;
             const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
@@ -5782,7 +5697,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // memory there steps the governor down rather than blacking every
             // projector with a bind group that fails each frame.
             const sourcesKey = sourcesNow.join(' ');
-            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeSoon = 2; sourcesBefore = sourcesKey; }
+            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeNext(2); sourcesBefore = sourcesKey; }
             plate.keepSources(sourcesNow);
             out?.keepSources(sourcesNow);
             for (const kind of sourcesNow) {
