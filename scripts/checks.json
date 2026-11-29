@@ -1696,6 +1696,22 @@
       ]
     },
     {
+      "name": "The soak's marks",
+      "shard": "logic",
+      "run": "npm run soakmarks",
+      "why": [
+        "The gig soak's pass marks (PLAN.md 54r-1a; `npm run soak` is the three-hour",
+        "run on the Mac and never CI's) against minutes made by hand: a frame time",
+        "growing 2% an hour fails and 0.5% passes, fitted within each look so a set",
+        "that builds from cheap looks to dear ones is not read as drift; memory at 60",
+        "MB an hour fails, 20 passes, a warm-up's one-time growth passes; a reload, a",
+        "deaf second or a mid-song second of zeros fails; no thermal reading fails; a",
+        "stream gap, missing frames, a reconnect or a skew past the panel's 0.5 s",
+        "fails; a run too short for an hour's slope skips both slopes. In node, under",
+        "a second."
+      ]
+    },
+    {
       "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
       "shard": "logic",
       "run": "npm run ndiout",
