@@ -42,6 +42,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         self.finish = finish
 
         let config = WKWebViewConfiguration()
+        // A check's launch starts from a page that has never run: what the page keeps
+        // (Link wanted, its settings) would otherwise carry from one check's run into
+        // the next, as WebKit's default store keeps it on disk for the bundle id. The
+        // performer's app keeps its store; windows the page opens inherit this one.
+        if launch.checkFile != nil { config.websiteDataStore = .nonPersistent() }
         // Sound follows the music, not a click: the page starts its audio graph by itself.
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
