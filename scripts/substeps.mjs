@@ -62,9 +62,18 @@ const STEPS = 60;
 const BARS = {
   256: { medianN: 7, maxN: 15, carries: 3 },
 };
-/* Filled from the measurement: see the PR. */
-const MOVED = {};
-const MOVED_TOL = 0.01;
+/*
+  How far the colour moved, the mean |Δ| of its first channel a cell over
+  the 60 steps, measured on main c594a3fc with every carry building its own
+  faces (SwiftShader, 256²): 0.27273. The branch that made the carries read
+  carryCourant's gives the same to the bit. With the carries bound to the
+  solve's faces (hsFlow) in carryFaces' place, the fault the kernels' text
+  cannot see, it reads 0.38120, 40% over; zeros would leave the colour
+  where it was laid. 2% is room for another adapter's rounding of a chaotic
+  plate, and twenty times under that fault.
+*/
+const MOVED = { 256: 0.27273 };
+const MOVED_TOL = 0.02;
 const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries';
 
 const checks = [];
