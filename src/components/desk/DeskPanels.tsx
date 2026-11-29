@@ -76,7 +76,7 @@ function DeskControl({ spec, p, testId, asKnob, dense }: { spec: DeskSpec; p: De
   const v = typeof raw === 'number' ? raw : spec.min;
   const cc = p.ccFor(key);
   const display = readSetting(String(key), v, spec.min, spec.max);
-  const disabled = settingDisabledReason(key, p.settings);
+  const disabled = settingDisabledReason(key, p.settings, { backLook: !!p.backLook });
   if (asKnob) {
     return (
       <Knob
