@@ -149,11 +149,15 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   check('every title in the native Show menu is one the Electron app\'s has, and the ids its checks use are the same', titles.length === 8 && strangers.length === 0 && ids.length === 0 && main.includes('`osc-${mode}`'), `not Electron's: ${strangers.join(' | ') || 'none'}`);
   // And the other way round: an item added to the Electron app's Show menu turns this red until the native menu has it,
   // or it is written down here as owed with the step that brings it.
-  const MENU_OWED = {};
+  // NDI Out reached the Electron app's menu (13.3, #1105) while this was in review, and this line said so
+  // the first time the two met. The native app has no NDI to switch (its bridge has no `ndi` member either,
+  // owed above to the same step): 13.3-7 brings the two items, NDI's trademark line under them and its line
+  // in the About box. Owed there by name, and nothing is owed quietly: the line prints what is.
+  const MENU_OWED = { 'NDI® Out (Pro)': '13.3-7', 'About NDI® (ndi.video)…': '13.3-7' };
   const showBlock = main.slice(main.indexOf("label: 'Show'"), main.indexOf('// What the updater found'));
   const electronLabels = [...showBlock.matchAll(/label: '([^']+)'/g)].map((m) => m[1]).filter((l) => l !== 'Show');
   const lacking = electronLabels.filter((l) => !titles.some((t) => t.title === l) && !(l in MENU_OWED));
-  check('every item the Electron app\'s Show menu has, the native one has, or it is written down as owed', electronLabels.length >= 5 && lacking.length === 0, `Electron's: ${electronLabels.length}; lacking here: ${lacking.join(' | ') || 'none'}`);
+  check('every item the Electron app\'s Show menu has, the native one has, or it is written down as owed', electronLabels.length >= 5 && lacking.length === 0, `Electron's: ${electronLabels.length}; lacking here: ${lacking.join(' | ') || 'none'}; owed: ${electronLabels.filter((l) => l in MENU_OWED).map((l) => `${l} (${MENU_OWED[l]})`).join(' | ') || 'none'}`);
   check('Learn More opens the Account sheet for someone with a key and the website for someone with none', menu({ tier: 'home' })?.learnMoreOpensAccount === true && free?.learnMoreOpensAccount === false);
   const details = probeSays('details', JSON.stringify({ key: '12345678', port: 3004, httpsPort: 3447, hosts: ['10.0.0.5'], pro: false, osc: 'off' })).stdout;
   const alone = probeSays('details', JSON.stringify({ key: '12345678', port: 3000, hosts: [], pro: true, osc: 'network' })).stdout;
