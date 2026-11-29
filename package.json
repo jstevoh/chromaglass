@@ -173,6 +173,7 @@
     "listen": "esbuild scripts/listen.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/listen.mjs && node node_modules/.cache/listen.mjs",
     "songs": "esbuild scripts/songs.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/songs.mjs && node node_modules/.cache/songs.mjs",
     "stages": "npm run build && node scripts/stages.mjs",
+    "gpufeat": "node scripts/gpufeat.mjs",
     "ab": "npm run build && node scripts/ab.mjs",
     "ladder": "npm run build && node scripts/ladder.mjs",
     "cadence": "esbuild scripts/cadence.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/cadence.mjs && node node_modules/.cache/cadence.mjs",
