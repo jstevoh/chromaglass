@@ -183,7 +183,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   - **38f-3b. The sandwich's heat at the local gap** (S, nil). `heatSlots` takes C at the
     cover's mean gap; a press that thins the liquid to half leaves C at three quarters, and a
     pocket of air holds none of the water's share. Bind the squeeze to the decay pass and read
-    h per cell, as #614's decayVel did. *Measure:* `npm run heat` line 10 under a press.
+    h per cell, as #614's decayVel did. *Measure:* `npm run heat` line 10 under a press and at another cover gap (the lab's cover sits at exactly 2 mm, so a C fixed at 2 mm passes today), and line 8 at a cell where the dye's amount is about 0.5 (at 1, a decode that drops the amount reads the same).
   - **38f-3c. The hand's heat and the other writers of the temperature round to the nearest**
     (S, nil). Only the decay pass rounds the heat at random (`heatRound`); the hand's Heat
     cord (`AREA_HEAT_RATE`, 1.5 K/s), the boil's hand-over and `heatVisc` store through the

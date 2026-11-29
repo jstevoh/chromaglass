@@ -447,13 +447,10 @@ try {
       await lab.step(steps, p);
       const v1 = await lab.field('vel');
       return cells.map((c) => {
-        const a = d[c * 4 + 3];
-        let absorbed = 0;
-        if (a > 1e-4) {
-          let s = 0;
-          for (let k = 0; k < 3; k++) s += Math.pow(Math.max(Math.exp(-Math.max(d[c * 4 + k], 0) / a), 1e-4), a);
-          absorbed = Math.min(1, Math.max(0, 1 - s / 3));
-        }
+        // Beer–Lambert in its plain form, 1 − mean e^(−d_k), not the shader's decode retyped (the check-skeptic's pass).
+        let s = 0;
+        for (let k = 0; k < 3; k++) s += Math.exp(-Math.max(d[c * 4 + k], 0));
+        const absorbed = d[c * 4 + 3] > 1e-4 ? 1 - s / 3 : 0;
         return [v0[c * 4 + 2], v1[c * 4 + 2], absorbed];
       });
     }, { over, steps, warm, dyed });
@@ -466,10 +463,12 @@ try {
     // 10: one real second under the lamp warms the dye by the law's amount, at the lab's dt and at the app's.
     const atLab = against(await run({ dimmer: 1, heatDecay: 1, dt: 1 / 60, magnetSeconds: 1 / 60 }, 60, 0, true), 1, 1, 1);
     const atApp = against(await run({ dimmer: 1, heatDecay: 1, dt: 0.002, magnetSeconds: 1 / 60 }, 60, 0, true), 1, 1, 1);
+    // And the same second in 120 steps of 1/120 s (a 120 Hz screen): heat laid per step, not per real second, reads twice.
+    const at120 = against(await run({ dimmer: 1, heatDecay: 1, dt: 0.001, magnetSeconds: 1 / 120 }, 120, 0, true), 1, 1, 1);
     check(
-      'the lamp warms the dye at I·a/C in real seconds, whatever the look\'s clock (PLAN 38f-3)',
-      Math.abs(atLab.got / atLab.want - 1) < 0.05 && Math.abs(atApp.got / atApp.want - 1) < 0.05,
-      `one second at dt 1/60: ${atLab.got.toFixed(4)} K, at the app's dt 0.002: ${atApp.got.toFixed(4)} K; the law ${atLab.want.toFixed(4)} K (bar ±5%)`
+      'the lamp warms the dye at I·a/C in real seconds, whatever the look\'s clock or the step (PLAN 38f-3)',
+      [atLab, atApp, at120].every((r) => Math.abs(r.got / r.want - 1) < 0.05),
+      `one second at dt 1/60: ${atLab.got.toFixed(4)} K, at the app's dt 0.002: ${atApp.got.toFixed(4)} K, in 120 steps of 1/120 s: ${at120.got.toFixed(4)} K; the law ${atLab.want.toFixed(4)} K (bar ±5%)`
     );
 
     // 11: ten real seconds of cooling at the app's step, at two Heat Decays: the law's drop, so the dial is the air.
