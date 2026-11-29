@@ -16,7 +16,7 @@ import Foundation
 ///  - when it cannot start at all, five times in a row, `onGaveUp` says why once.
 ///
 /// Why not port the server to Swift: the phone remote, the TV pairing, OSC, Art-Net,
-/// Link and the licence checks are sixteen files that `npm run show` and the website's
+/// Link and the licence checks are the whole of `server/`, which `npm run show` and the website's
 /// own checks also run. A Swift copy would be a second server to keep equal to the
 /// first. The cost of not porting is a Node runtime inside the app; mac/README.md
 /// keeps that under "what this costs".

@@ -25,6 +25,7 @@ folder, and modules small enough to read whole, turn a 50 KB hunt into a 2 KB re
 | Phone | the phone and iPad layout | `components/phone/`, `lib/phone`, the touch handlers in `engine/pointer.ts` |
 | Accounts and licence | sign-in, keys, tiers, the Workers | `lib/firebaseAuth`, `lib/accountLicense`, `lib/licenseKey`, `lib/tierGates`, `server/` |
 | Mac app | the Electron shell, projector, updates | `desktop/`, `lib/macApp`, `hooks/useProjector`, `hooks/useCastSession` |
+| Native Mac app | the Swift shell replacing Electron (PLAN.md 13-native): the show server as a helper, the bridge, the window | `mac/`; shares `window.__CHROMAGLASS_NATIVE__` with the Mac app above, held equal by `npm run macshell` |
 | iPhone app and remote | the Capacitor app, the laptop link | `ios/`, `lib/appLink`, `lib/remoteProtocol`, `components/RemoteControl.tsx`, `server/remote-server.js` |
 | Checks | one script per check | `scripts/checks.json`, `scripts/<name>.mjs`, the app's `window.chromaglass*` and `__cg*` hooks, declared in `src/lib/checkHooks.ts` |
 
