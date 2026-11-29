@@ -282,6 +282,20 @@ blur.
   Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
   the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
   a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
+- ~~**47b-8. Satellite bubbles.**~~ *Shipped 2026-11-28* (`npm run satellites`): the
+  Satellites dial (Chemistry, under Meniscus; phone, MIDI), Foam Light at 0.5 (4096 in the
+  plate, about fifteen a cell as the owner's film holds). A population of its own, not oil (150 tiny oil drops laid in the films were gone in
+  three seconds at 384², the double well dissolving a drop under its critical size), run in the
+  glitter's lens pass (gpu/satellites.ts, wgsl/satellites.ts, laws in lib/satellites.ts):
+  spheres of air 0.4 to 1.4 mm across resting on the top glass, rolling with the flow at
+  6 · 0.48 · a/H of it (Goldman, Cox and Brenner), pushed out of the oil by surface energy
+  (σ a |∇φ| / 3μ, far faster than a cell moves, so they sit in the films and nodes and a moving
+  cell shoves them ahead), dissolving by Epstein–Plesset free and by Ostwald ripening through
+  the film where they press on a cell (the smallest in about eleven minutes), taken by a cell that
+  sweeps over them. Each drawn as the lens a sphere of air is: sixteen rays a pixel through it,
+  judged by the plate's own pupil (bright field's bulb, dark field's ring), so under Dark Field
+  lit nearly to the middle and brightest near half the radius, a dark band at three quarters,
+  and a rim lit by total internal reflection.
 
 ## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
 
@@ -323,3 +337,79 @@ blur.
   needs", found filming Foam Light with a band). Now `-frames:v 1`; a made 24 s 1280×720 clip
   read from 2 s gives 2 of 2 stills (1 of 2 before), `npm run watchstructure`. The same fix is
   reelreader's R-45 (0.2.3), which the 47p-7 pin takes up.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-11. A defocused second foam behind.**~~ *Shipped 2026-11-28* (`npm run backfoam`): the
+  back plate as the next layer of liquid down under the same lamp (lib/backDepth.ts). Under the
+  ring each layer's bent light reaches the wall by its own path, so the back's (backRingLight,
+  wgsl/plateDarkField.ts, its own derive pass) is added to the front's as B's share and the focus
+  pass blurs it by the projector lens's own law at its depth (Back Depth, 0 to the rack's 75 mm;
+  backBoxPx). Focus A racked Down by the depth brings the back sharp and the front soft. Foam
+  Light: two plates, Back Depth 0.6 (45 mm), and it lays its own back plate (LAYS_BACK, each plate
+  on its own dice). Two projectors were the first idea and not used: their focus knobs and
+  crossfade are the operator's (RIG_KEYS), so a look cannot set them, and two lamps halve the
+  front's light. The measure as written (reelreader focus layers 2) does not separate the layers:
+  the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
+  wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
+  measures the law against the two shortcuts instead.
+- ~~**47b-12. Foam Optics: the foam lit from its own surface.**~~ *Shipped 2026-11-29*
+  (`npm run foamoptics`): the owner judged both foam looks "a cartoon vs. a photograph" against
+  their macro film; both shaded a profile by the distance to the outline. Now the foam has a
+  surface (gpu/foamSurface.ts, wgsl/foamSurface.ts): the outline from the oil by two jump floods,
+  opened by the Plateau radius (Foam Border), each bubble's size by a line-of-sight jump walk, and
+  each cap relaxed to Laplace's law (∇²h = −4 CAP_RISE / R, multigrid V-cycles), held in the soap
+  film's buffer slot. The plate lights it (wgsl/plateFoam.ts): light up through the borders'
+  meniscus bent by Snell's law into the ring's gels (a macro lens's aperture, FOAM_NA), clear
+  caps over the lamp's azure ground, the ring light's LEDs mirrored in each cap where the law
+  puts them, the lit foam mirrored by a screen-space walk, the caps' films tinted by their
+  thickness (soapLut). Foam Light sets Foam Optics 1 and Foam Border 1, a wet foam (the
+  structure read's drawn-look index 0.27 on the lab, 0.42 at Foam Border 0.5, the film 0.18). A first build let the liquid climb inside
+  every outline: its bent light drew a broad neon band round each cell, removed. On the lab:
+  the frame lit azure 10% → 90%, near black 47% → 0.7%, the reflection at 0.152 of the radius
+  against the law's 0.160.
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
+  (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
+  copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
+  watchdog off too), so every lab check drawing it lost its device, Classic included
+  (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
+  loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
+  decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
+  pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
+  `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
+- ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+  2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+  47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+  on the thin gap), so oil and water were set to one speed and the oil went at the one
+  step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+  and each step the top-up took back the capillary flow that ran against the push. Laid
+  as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+  app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+  drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+  too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+  decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+  asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
+  γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
+  over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
+  the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
+  (2026-11-28, the current round a still drop 0.47 → 0.01 at worst): R 40's rounding is the law's again (0.86,
+  and the three sizes together), but the sheared R 12 still holds at 2.08 times the law's
+  ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
+  edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
+  off the flow beside the drops rather than at them.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-16. Thin lines, not tubes: one macro lens for both layers.**~~ Shipped 2026-11-29.
+  The owner on Foam Optics' Mac film: "more better", and the walls still read as broad magenta
+  tubes where their film has thin azure lines. Two causes, both the lens. (1) The foam a layer
+  down (47b-11) was still judged by the projector's head lens, DROP_NA 0.25, so every back
+  border drew the projector's broad striped rose band across the clear cells; under Foam
+  Optics it is seen by the macro lens through the front's caps (backRingLight mixes to FOAM_NA
+  by Foam Optics). (2) FOAM_NA was f/4's cone focused far away, 0.12; at 1:1 the working
+  f-number doubles (the bellows factor), 1/16 rad, which halves the lit band of each meniscus
+  and moves it to the border's level middle. `npm run foamoptics`, `npm run backfoam`; Metal
+  twitch read in the PR (three redraws identical to the byte; per-step flicker 0.02% of pixels).

@@ -295,6 +295,19 @@ through cords and preset patches, and the plate shader is untouched.
     to GitHub, to Claude (a plugin and MCP server), Codex, Antigravity and the other ecosystems
     where it is useful, and then move sendreel into a project of its own, as reelreader moved:
     its repository becomes the source of truth and ChromaGlass consumes the published package.
+    **Shipped 2026-11-28**: `jstevoh/sendreel`, `sendreel` 0.1.0 on npm by hand (5:33 PM PST),
+    0.1.1 by its own release workflow with provenance (6:18 PM PST), the Desktop extension on
+    its GitHub release, the card on omnibrains.org.
+  - **44i-2i-1.** The package names its drain job `org.omnibrains.sendreel-drain`; the Mac's
+    agent, if installed, is still `art.chromaglass.youtube-drain` and runs `mcp/youtube-mcp.js
+    drain`, which keeps working. Running `install-agent` again would add a second agent, and the
+    package's `uninstall-agent` does not know the old label. For sendreel's plan: install and
+    uninstall also remove a job under the old label (44i-2a-1's "the release renames it and
+    removes the old one", not yet done). Until then, take the old one off by hand first.
+  - **44i-2i-2.** The Mac's checkout needs `npm install` after it pulls this change, or
+    `mcp/youtube-mcp.js` has no package to import (it says so and exits 1, and the hourly drain
+    writes that to `drain.log`). Pass: on the Mac, `npm run youtube` all ok and
+    `node mcp/youtube-mcp.js whoami` names the channel.
 - **44i-3. The channel from claude.ai on the web and the phone.** A local server is
   reachable only from the Mac's own assistant apps. Once 44h's Worker exists, the
   same tools can ride it (the Mac's server doing the upload, since the films are on

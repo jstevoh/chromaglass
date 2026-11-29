@@ -48,6 +48,7 @@
  * is the caustic map's, wallLight0, as for bright field.
  */
 import { BULB_FILL } from './lampField';
+import { FOAM_NA } from './plateFoam';
 
 /** The dark-field ring's inner and outer radius, and where its two Rheinberg zones meet, in aperture radii. */
 export const RING_IN = 1.1;
@@ -76,7 +77,7 @@ export function ringShare(d: number, a: number, b: number, pupilPass: (d: number
  * outer. `fieldLight(keep, bend)` mixes it with bright field's share by Dark
  * Field (U.darkField): 0 is the bulb alone, today's plate exactly.
  */
-export const DARK_FIELD_WGSL = /* wgsl */ `
+export const DARK_LIGHT_WGSL = /* wgsl */ `
 const RING_IN: f32 = ${f(RING_IN)};
 const RING_MID: f32 = ${f(RING_MID)};
 const RING_OUT: f32 = ${f(RING_OUT)};
@@ -89,7 +90,14 @@ fn darkLight(bend: f32) -> vec3f {
   let outer = max(caught.z - caught.y, 0.0);
   return (inner * U.ringInner + outer * U.ringOuter) * ${f(DARK_EXPOSURE / (BULB_FILL * BULB_FILL))};
 }
+`;
+
 /*
+  The rest of the plate's dark field, after darkLight: the satellites' splat
+  (wgsl/satellites.ts, PLAN 47b-8) takes darkLight alone, so a speck's lens
+  and a border are judged by the one ring.
+*/
+export const DARK_FIELD_WGSL = /* wgsl */ `${DARK_LIGHT_WGSL}/*
   A bubble's wall on the projector (the bubble block in plate.ts): a
   half-round meniscus half the gap wide, tB the sine of its tilt across it
   (dropBand), 0 at the flat middle and 1 at the outline, where it stands
@@ -127,9 +135,20 @@ fn pupilLight(near: vec4f, normal: vec3f, plateOn: bool, plateAmt: f32, cover: f
   own path, so plate.ts adds it to the front's (wallAdd keeps it as B's
   share) and the focus pass blurs it by the layer's depth. Its bright-field
   half is the filter the caller already multiplies the front's light by.
+
+  Which lens judges the bend. On the projector, the head lens's DROP_NA. When
+  Foam Optics draws the front (plateFoam.ts, PLAN 47b-12), the picture is a
+  macro lens's, and the layer below is seen by that same lens through the
+  front's clear caps, so its bend is judged by the macro lens's cone,
+  FOAM_NA, a quarter of DROP_NA. Judged by DROP_NA it kept the projector's
+  broad lit band each side of every back border, the striped rose tubes the
+  owner's Mac film showed across the clear cells (PLAN 47b-16), where the
+  film has thin pale lines: the deeper bubbles' walls seen through the caps.
+  Mixed by Foam Optics, so 0 is the projector's plate exactly.
 */
 fn backRingLight(near1: vec4f, normal1: vec3f) -> vec3f {
-  return lampBg * darkLight(oplTheta(near1.z, near1.xy, normal1) / DROP_NA) * U.darkField;
+  let na = mix(DROP_NA, ${f(FOAM_NA)}, clamp(U.foamOptics, 0.0, 1.0));
+  return lampBg * darkLight(oplTheta(near1.z, near1.xy, normal1) / na) * U.darkField;
 }
 /*
   A bubble's wall on the projector under Dark Field: the band lit where its

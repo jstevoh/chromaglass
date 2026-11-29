@@ -37,6 +37,8 @@ import { drawTank, prepareTankDraw } from './tankDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { PlateCaustics, causticDz } from './caustic';
+import { type FoamHold, holdFoamSurface } from './foamSurface';
+import { FOAM_BORDER_MAX } from './wgsl/foamSurface';
 
 /** What a layer needs on the way from the solver to the screen. */
 interface LayerTargets {
@@ -241,6 +243,7 @@ export class WebGPUPlate {
   /** The lamp's light traced through the liquid to the wall (PLAN 31s-2), or null when this frame traced none. */
   private readonly caustics: PlateCaustics;
   private causticLight: GPUBuffer | null = null;
+  private readonly foam: FoamHold = { fs: null, buf: null };
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -483,13 +486,21 @@ export class WebGPUPlate {
     this.ensureLayers(fields.length, grid);
     this.drawBeads(encoder);
     /*
-      The lens pass (gpu/glint.ts), when Glitter or Side Light is up and its
+      The lens pass (gpu/glint.ts), when Glitter, Side Light or Satellites is up and its
       pipelines and the flipped display's are there: the display draws into
       its picture unfinished, and it lays the finish (lensFinish, set by
       fillPlateUniforms to the display's). Otherwise no byte differs.
     */
     const wanted = PlateGlint.wanted(this.pack);
-    const lensPipe = wanted && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001)
+    /*
+      The satellites alone under a soft projector (PLAN 47b-8 with 47b-11):
+      the focus pass draws the frame and lays them (glint satellitesInto), so
+      a look with a back foam keeps its blur; with Glitter or Side Light up
+      too, the lens pass takes the frame as it always has.
+    */
+    const satsOnly = wanted && PlateFocus.wanted(this.pack) && !PlateGlint.wanted(this.pack, false);
+    const lensPipe = wanted && !satsOnly
+      && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001, this.pack.get('satellites')[0] > 0.001)
       ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false) : null;
     const lensOn = !!lensPipe;
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
@@ -640,6 +651,10 @@ export class WebGPUPlate {
       derived: this.pack.get('derivedOn')[0] > 0.5,
     })) : null;
 
+    // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
+    holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
+      this.pack.get('foamOptics')[0] > 0.001 ? fields[0].mix : null, this.pack.get('foamBorder')[0] * FOAM_BORDER_MAX);
+
     // ── Display ─────────────────────────────────────────────────────
 
     /*
@@ -658,13 +673,16 @@ export class WebGPUPlate {
     if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
     if (lensOn && aux && this.aux) {
       this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { pipe: lensPipe! });
-      this.glint.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'));
+      this.glint.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU);
       return;
     }
     if (focusOn && aux) {
       const into = this.focus.targets(size.width, size.height, two);
       this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
-      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus'));
+      const glints = satsOnly && this.focus.scene
+        ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, this.focus.scene, size.width, size.height)
+        : null;
+      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus'), glints);
       return;
     }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
@@ -770,7 +788,8 @@ export class WebGPUPlate {
     const air = (i: number) => fields[i]?.air ?? this.blank;
     // The front plate's physics, packed (packView), or zeros before a step has run.
     const view = (i: number) => fields[i]?.view ?? this.blankU;
-    const soap = fields[0]?.soapFilm?.h ?? null;
+    // The soap film's thickness, or in its slot the foam's surface (plateFoam.ts): never both.
+    const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
     if (soap && !this.soapLut) {
       const lut = soapFilmLut();
       this.soapLut = this.disposer.track(this.device.createBuffer({ label: 'soap film colour', size: lut.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));

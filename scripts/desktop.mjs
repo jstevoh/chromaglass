@@ -105,6 +105,8 @@ import { fileURLToPath } from 'node:url';
 import { signLicenseKey } from '../server/license-key.js';
 import { systemAudioLine } from './desktop-audio.mjs';
 import { syphonLine } from './desktop-syphon.mjs';
+import { ndiLine } from './desktop-ndi.mjs';
+import { metalLine } from './desktop-metal.mjs';
 import { startRtmpListener, summarize } from './rtmpListener.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -793,6 +795,8 @@ try {
 
   // Syphon out (13.2): the add-on loads and publishes; owed until it ships (scripts/desktop-syphon.mjs).
   await syphonLine({ electronApp, check, skip, sleep });
+  // NDI out (13.3): the app's own libndi sends the plate and a receiver here takes it (scripts/desktop-ndi.mjs).
+  await ndiLine({ electronApp, page, packaged: PACKAGED, check, skip, sleep });
 
   // The ladder's governor exists once the renderer is up; the line below
   // fails a show without one, so wait for it to be there before the toggle
@@ -1352,6 +1356,13 @@ if (!PACKAGED) {
     !single.served && single.quit && single.exit?.code === 1,
     `plain: ${plain.served ? 'served' : 'NEVER SERVED'}; --remote-debugging-port: ${debugged.served ? 'SERVED' : debugged.quit ? `quit (${debugged.exit?.code})` : 'still running'}; -pipe: ${piped.served ? 'SERVED' : piped.quit ? `quit (${piped.exit?.code})` : 'still running'}; -remote-debugging-port: ${single.served ? 'SERVED' : single.quit ? `quit (${single.exit?.code})` : 'still running'}`);
 }
+
+/*
+  ── a wall drawn by Metal (PLAN 13.8a) ──────────────────────────────
+  A launch of its own, in its own profile, like the two above.
+  scripts/desktop-metal.mjs says what the line holds the road to.
+*/
+await metalLine({ electron, app, env, freePort, check, skip, sleep });
 
 /*
   ── the hardened runtime's exceptions are the three it needs ─────────

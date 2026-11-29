@@ -1,0 +1,236 @@
+import ChromaGlassShellCore
+import Foundation
+
+// The shell's core, driven from a terminal, for `npm run macshell` (scripts/macshell.mjs).
+//
+// It proves nothing by itself, and is written not to: every line it prints is a fact
+// about what the core did (the port it was told, the helper's pid), and the script
+// goes and looks, from outside, with its own socket and its own `kill`. A probe that
+// printed "ok" for its own work would pass on a core that lied to it.
+//
+//   cgshell-probe serve --server <dir> --dist <dir> --data <dir> [--port N] [--node <path>] [--packed]
+//       Start the show server through `ShowServer` and keep it. One line per event:
+//       `ready {json}`, `down {json}`, `gaveup {json}`. Runs until stdin closes, then
+//       stops the server and prints `stopped`. Also `state {json}` whenever the
+//       helper's word on the licence, Link, OSC or this machine's addresses changes,
+//       and for a line `osc <port> <bind>` on stdin, `answer {json}`.
+//   cgshell-probe bridge [--license <json>] [--require-signin]
+//       Print the bridge exactly as the app injects it.
+//   cgshell-probe emit <channel> [<json>] [--door <name>]
+//       Print the JavaScript the app evaluates to speak to the page (the bridge's
+//       door, or with `--door __cgNativeMidi` the Web MIDI shim's).
+//   cgshell-probe ours <port> <url>...
+//       One `true` or `false` per address: is it the app's own page?
+//   cgshell-probe door <packed|repo> <executable path> [NAME=value]...
+//       The licence door's decision for that launch, as JSON: `requireSignIn`, the
+//       environment the helper would be started with, what was dropped, and whether
+//       the path is a packed app's.
+//   cgshell-probe menu <json state>     (ambient, pro, tier, osc, link)
+//       The Show menu for that state, as JSON.
+//   cgshell-probe details <json>        (key, port, httpsPort, hosts, pro, osc)
+//       The words of Show Server Details.
+//   cgshell-probe oscmode <data dir> [NAME=value]...
+//       The OSC choice a launch would start with.
+//   cgshell-probe midi in <hex word>... | out <byte>...
+//       CoreMIDI's words to the page's bytes, and back. `null` for bytes refused.
+//   cgshell-probe midijs
+//       Print the Web MIDI shim exactly as the app injects it.
+//   cgshell-probe pcm <rate> <channels> <interleaved|planar> <sample>...
+//       The `system-audio-pcm` payloads for those samples, one JSON a line, as the
+//       JavaScript the app would evaluate.
+//   cgshell-probe screensjs
+//       Print the Window Management shim exactly as the app injects it.
+//   cgshell-probe screens <json displays> [--current <id>]
+//       What a page on that display is told (`Screens.details`), as JSON. Each display
+//       is `{id, label, frame, visible, scale, builtIn}` in AppKit's coordinates, the
+//       main screen first, as the app reads NSScreen.
+//   cgshell-probe opens <json displays> <left> <top> <width> <height>
+//       Where a window the page opens at that place goes: the display and the frame.
+//   cgshell-probe place <json displays> <on id|none> <show id|none>
+//       Where a projector window goes when the screens become these.
+//   cgshell-probe save <folder> <suggested name>
+//       The file a download suggested under that name is saved as.
+
+func out(_ text: String) {
+    FileHandle.standardOutput.write((text + "\n").data(using: .utf8)!)
+}
+
+func json(_ object: [String: Any]) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+          let text = String(data: data, encoding: .utf8) else { return "{}" }
+    return text
+}
+
+var args = Array(CommandLine.arguments.dropFirst())
+func option(_ name: String) -> String? {
+    guard let at = args.firstIndex(of: name), at + 1 < args.count else { return nil }
+    let value = args[at + 1]
+    args.removeSubrange(at...(at + 1))
+    return value
+}
+func flag(_ name: String) -> Bool {
+    guard let at = args.firstIndex(of: name) else { return false }
+    args.remove(at: at)
+    return true
+}
+
+guard let mode = args.first else {
+    out("usage: cgshell-probe serve|bridge|emit|ours|door|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save …")
+    exit(64)
+}
+args.removeFirst()
+
+switch mode {
+case "serve":
+    guard let server = option("--server"), let dist = option("--dist"), let data = option("--data") else {
+        out("serve needs --server, --dist and --data")
+        exit(64)
+    }
+    let node = option("--node").map { [$0] } ?? ["/usr/bin/env", "node"]
+    let config = ShowServer.Config(
+        node: node,
+        serverRoot: URL(fileURLWithPath: server),
+        dist: URL(fileURLWithPath: dist),
+        dataDir: URL(fileURLWithPath: data),
+        firstPort: option("--port").flatMap { Int($0) } ?? 3000,
+        // `--packed`: the environment as a packed app would hand it on (LicenceDoor),
+        // so the check can try a shipped app's door against the real server.
+        environment: LicenceDoor.decide(packed: flag("--packed"), environment: ProcessInfo.processInfo.environment).environment
+    )
+    let show = ShowServer(config: config)
+    show.onReady = { ready in
+        out("ready " + json([
+            "port": ready.port, "pid": Int(ready.pid), "key": show.key, "restarts": ready.restarts,
+            "licenseTier": (ready.license["tier"] as? String) ?? "",
+        ]))
+    }
+    show.onDown = { why in out("down " + json(["why": why])) }
+    show.onGaveUp = { why in out("gaveup " + json(["why": why])) }
+    // What the Show menu is drawn from, and the one thing it asks of the helper.
+    show.onState = { said in
+        var plain = said
+        plain.removeValue(forKey: "event")
+        out("state " + json(plain))
+    }
+    show.start()
+    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` is
+    // the menu's question, asked through the same class the app asks through.
+    while let line = readLine(strippingNewline: true) {
+        let words = line.split(separator: " ").map(String.init)
+        guard words.count == 3, words[0] == "osc", let port = Int(words[1]) else { continue }
+        show.ask(["do": "osc", "port": port, "bind": words[2]]) { answer in
+            var plain = answer
+            plain.removeValue(forKey: "event")
+            out("answer " + json(plain))
+        }
+    }
+    show.stop()
+    out("stopped")
+case "bridge":
+    var license: [String: Any] = [:]
+    if let text = option("--license"), let data = text.data(using: .utf8),
+       let parsed = try? JSONSerialization.jsonObject(with: data), let object = parsed as? [String: Any] {
+        license = object
+    }
+    do {
+        out(try Bridge.script(license: license, requireSignIn: flag("--require-signin")))
+    } catch {
+        out("bridge failed: \(error)")
+        exit(1)
+    }
+case "emit":
+    let door = option("--door") ?? "__cgNativeEmit"
+    guard let channel = args.first else { exit(64) }
+    var payload: Any?
+    if args.count > 1, let data = "[\(args[1])]".data(using: .utf8),
+       let parsed = try? JSONSerialization.jsonObject(with: data), let list = parsed as? [Any], let first = list.first {
+        payload = first
+    }
+    out(Bridge.emit(channel: channel, payload: payload, door: door))
+case "ours":
+    guard let port = args.first.flatMap({ Int($0) }) else { exit(64) }
+    for address in args.dropFirst() { out(Bridge.isOurs(URL(string: address), port: port) ? "true" : "false") }
+case "door":
+    guard args.count >= 2 else { exit(64) }
+    var env: [String: String] = [:]
+    for pair in args.dropFirst(2) {
+        let cut = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        env[String(cut[0])] = cut.count > 1 ? String(cut[1]) : ""
+    }
+    let check = env.removeValue(forKey: "--build-check-key")
+    let decision = LicenceDoor.decide(packed: args[0] == "packed", environment: env, buildCheckKey: check)
+    out(json([
+        "requireSignIn": decision.requireSignIn, "environment": decision.environment, "dropped": decision.dropped,
+        "pathIsPacked": LicenceDoor.isPacked(executable: URL(fileURLWithPath: args[1])),
+    ]))
+case "menu", "details":
+    guard let text = args.first, let data = text.data(using: .utf8),
+          let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { exit(64) }
+    let osc = (said["osc"] as? String).flatMap(ShowMenu.OscMode.init(rawValue:)) ?? .off
+    let pro = (said["pro"] as? Bool) ?? false
+    if mode == "menu" {
+        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false)
+        out(json(["items": ShowMenu.items(state).map(\.json), "learnMoreOpensAccount": ShowMenu.learnMoreOpensAccount(tier: state.tier)]))
+    } else {
+        out(ShowMenu.details(key: (said["key"] as? String) ?? "", port: ShowServer.int(said["port"]) ?? 3000, httpsPort: ShowServer.int(said["httpsPort"]),
+                             hosts: (said["hosts"] as? [String]) ?? [], pro: pro, oscMode: osc))
+    }
+case "oscmode":
+    guard let dir = args.first else { exit(64) }
+    var env: [String: String] = [:]
+    for pair in args.dropFirst() {
+        let cut = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        env[String(cut[0])] = cut.count > 1 ? String(cut[1]) : ""
+    }
+    let chosen = ShowStore(dataDir: URL(fileURLWithPath: dir)).oscMode(environment: env)
+    out(json(["mode": chosen.rawValue, "bind": chosen.bind]))
+case "midi":
+    guard let way = args.first else { exit(64) }
+    if way == "in" {
+        let words = args.dropFirst().compactMap { UInt32($0, radix: 16) }
+        out(json(["messages": Midi.messages(fromUMP: words).map { $0.map { Int($0) } }]))
+    } else {
+        let bytes = args.dropFirst().compactMap { Int($0) }
+        let whole = bytes.count == args.count - 1 && bytes.allSatisfy { (0...255).contains($0) }
+        var value: Any = NSNull()
+        if whole, let words = Midi.ump(fromBytes: bytes.map({ UInt8($0) })) { value = words.map { String($0, radix: 16) } }
+        out(json(["words": value]))
+    }
+case "midijs":
+    do { out(try Bridge.midiScript()) } catch { out("midi.js failed: \(error)"); exit(1) }
+case "pcm":
+    guard args.count >= 3, let rate = Double(args[0]), let channels = Int(args[1]) else { exit(64) }
+    var packer = PcmPacker(sampleRate: rate)
+    packer.add(args.dropFirst(3).map { Float($0) ?? .nan }, channels: channels, interleaved: args[2] == "interleaved")
+    for payload in packer.drain() { out(Bridge.emit(channel: "system-audio-pcm", payload: payload)) }
+case "screensjs":
+    do { out(try Bridge.screensScript()) } catch { out("screens.js failed: \(error)"); exit(1) }
+case "screens", "opens", "place":
+    let current = option("--current").flatMap { UInt32($0) }
+    guard let text = args.first, let data = text.data(using: .utf8),
+          let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { exit(64) }
+    let displays = list.compactMap { Screens.Display(json: $0) }
+    guard displays.count == list.count else { out("a display could not be read"); exit(64) }
+    if mode == "screens" {
+        out(json(Screens.details(displays, current: current)))
+    } else if mode == "opens" {
+        let n = args.dropFirst().compactMap { Double($0) }
+        guard n.count == 4 else { exit(64) }
+        let on = Screens.screen(forPage: n[0], n[1], n[2], n[3], in: displays)
+        out(json(["display": on.map { Int($0.id) } ?? NSNull(), "frame": Screens.appKit(fromPage: n[0], n[1], n[2], n[3], in: displays).json]))
+    } else {
+        guard args.count >= 3 else { exit(64) }
+        let id = { (s: String) in UInt32(s) }
+        switch Screens.placement(on: id(args[1]), displays: displays, show: id(args[2])) {
+        case .fill(let to): out(json(["fill": Int(to)]))
+        case .park: out(json(["park": Screens.parked(on: displays.first { $0.id == id(args[2]) }?.visible ?? displays[0].visible).json]))
+        case .stay: out(json(["stay": true]))
+        }
+    }
+case "save":
+    guard args.count >= 2 else { exit(64) }
+    out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)
+default:
+    out("unknown mode \(mode)")
+    exit(64)
+}

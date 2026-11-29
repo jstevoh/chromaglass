@@ -1,0 +1,109 @@
+// The ray tracer driven from a terminal (PLAN 52-13c), for `npm run raytrace`
+// (scripts/raytrace.mjs), which writes the scenes, knows the answers and judges;
+// this only draws and reports. It prints one line of JSON.
+//
+//   cgray-probe compile <tier>           the shaders and pipelines built, nothing drawn
+//   cgray-probe optics <cases.json>     every shared law asked of Metal (24 floats a case in, 4 out)
+//   cgray-probe render <scene.json> --tier <name> --frames <n> [--mean] [--size WxH] [--f32 file] [--png file] [--exposure x]
+//   cgray-probe bench <scene.json> [--size WxH]    each tier's GPU milliseconds, medians of 60 frames after 30
+//
+// A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
+// [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
+// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; lights
+// [[x, y, z, kind, ax, ay, az, rIn, r, g, b, rOut], ...]; eye, target, up, fovY,
+// aperture, focus, lightBlur. Lengths in metres.
+#if canImport(Metal) && canImport(MetalFX)
+import ChromaGlassRay
+import Foundation
+import Metal
+import ImageIO
+import UniformTypeIdentifiers
+import simd
+
+func fail(_ s: String) -> Never { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); exit(1) }
+func emit(_ o: Any) { print(String(data: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), encoding: .utf8)!) }
+let args = CommandLine.arguments
+func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+func floats(_ path: String) -> [Float] {
+    guard let d = FileManager.default.contents(atPath: path) else { fail("cannot read \(path)") }
+    return d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+}
+func f(_ v: Any?) -> Float { Float((v as? NSNumber)?.doubleValue ?? 0) }
+func v3(_ v: Any?) -> SIMD3<Float> { let a = v as? [Any] ?? []; return SIMD3(f(a[0]), f(a[1]), f(a[2])) }
+
+func scene(_ path: String) -> RayScene {
+    guard let d = FileManager.default.contents(atPath: path), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { fail("cannot read scene \(path)") }
+    let dir = (path as NSString).deletingLastPathComponent
+    func at(_ p: String) -> String { p.hasPrefix("/") ? p : dir + "/" + p }
+    var s = RayScene()
+    if let p = j["plate"] as? [Any] { s.plate = SIMD2(f(p[0]), f(p[1])) }
+    if let m = j["media"] as? [[Any]] { s.media = m.map { SIMD3(f($0[0]), f($0[1]), f($0[2])) } }
+    for l in j["layers"] as? [[String: Any]] ?? [] {
+        let above = Int(f(l["above"])), below = Int(f(l["below"]))
+        if let file = l["file"] as? String { s.layers.append((floats(at(file)), Int(f(l["side"])), above, below)) }
+        else { s.layers.append(([f(l["flat"])], 1, above, below)) }
+    }
+    if let dye = j["dye"] as? [String: Any], let file = dye["file"] as? String { s.dye = (floats(at(file)), Int(f(dye["side"]))) }
+    s.spheres = (j["spheres"] as? [[Any]] ?? []).map { RaySphere(center: SIMD3(f($0[0]), f($0[1]), f($0[2])), radius: f($0[3]), filmTop: f($0[4]), filmWaterline: f($0[5]), filmIor: f($0[6]), inside: Int(f($0[7]))) }
+    s.lights = (j["lights"] as? [[Any]] ?? []).map { RayLight(pos: SIMD3(f($0[0]), f($0[1]), f($0[2])), kind: f($0[3]), axis: SIMD3(f($0[4]), f($0[5]), f($0[6])), rIn: f($0[7]), radiance: SIMD3(f($0[8]), f($0[9]), f($0[10])), rOut: f($0[11])) }
+    if j["eye"] != nil { s.eye = v3(j["eye"]) }; if j["target"] != nil { s.target = v3(j["target"]) }; if j["up"] != nil { s.up = v3(j["up"]) }
+    if j["fovY"] != nil { s.fovY = f(j["fovY"]) }; s.aperture = f(j["aperture"]); s.focus = j["focus"] != nil ? f(j["focus"]) : simd_length(s.target - s.eye)
+    if j["lightBlur"] != nil { s.lightBlur = f(j["lightBlur"]) }
+    return s
+}
+func size() -> (Int, Int) { let p = (opt("--size") ?? "1280x800").split(separator: "x").compactMap { Int($0) }; return (p[0], p[1]) }
+func median(_ a: [Double]) -> Double { let s = a.sorted(); return s.isEmpty ? 0 : s[s.count / 2] }
+
+// The probe's own finish, for a picture a person looks at: exposure, straight up to 0.8 so a
+// dye keeps its colour, a shoulder above it that never clips, then the sRGB curve. The show's finish is 52-2's pass; this is not it.
+func png(_ px: [Float], _ w: Int, _ h: Int, _ path: String, exposure: Float) {
+    var b = [UInt8](repeating: 255, count: w * h * 4)
+    for i in 0..<(w * h) { for c in 0..<3 {
+        var x = max(px[i * 4 + c], 0) * exposure
+        if x > 0.8 { x = 0.8 + 0.2 * (1 - exp(-(x - 0.8) / 0.2)) }
+        let e = x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
+        b[i * 4 + c] = UInt8(max(0, min(255, e * 255 + 0.5)))
+    } }
+    let ctx = CGContext(data: &b, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dst, ctx.makeImage()!, nil); CGImageDestinationFinalize(dst)
+}
+
+guard args.count >= 3, let dev = MTLCreateSystemDefaultDevice() else { fail("usage: cgray-probe optics|render|bench <file> ...") }
+do {
+    switch args[1] {
+    case "compile":
+        // The shaders are text until the app starts, so a mistake in one is found only then. This builds
+        // them and their pipelines and draws nothing: what a build is, for the half of this library that
+        // a Swift build does not compile.
+        _ = try RayRenderer(device: dev, tier: RayTier.named(args[2]) ?? RayTier.all[0], width: 64, height: 64)
+        emit(["compiled": true, "device": dev.name])
+    case "optics":
+        let r = try RayRenderer(device: dev, tier: RayTier.named("still")!, width: 64, height: 64)
+        emit(["out": r.optics(floats(args[2])).map { Double($0) }, "device": dev.name])
+    case "render":
+        let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "low") ?? RayTier.all[1]
+        let r = try RayRenderer(device: dev, tier: tier, width: w, height: h), s = scene(args[2]), n = Int(opt("--frames") ?? "60") ?? 60
+        r.load(s)
+        var t: MTLTexture! = nil, trace: [Double] = [], finish: [Double] = []
+        for i in 0..<n { t = r.draw(mean: args.contains("--mean"), reset: i == 0); trace.append(r.ms["trace"]!); finish.append(r.ms["finish"]!) }
+        let px = r.pixels(args.contains("--traced") ? r.traced : t), pw = args.contains("--traced") ? r.tracedWidth : w, ph = args.contains("--traced") ? r.tracedHeight : h
+        if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
+        if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
+        emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+    case "bench":
+        let (w, h) = size(), s = scene(args[2])
+        var rows: [[String: Any]] = []
+        for tier in RayTier.all {
+            let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
+            var mesh: [Double] = [], trace: [Double] = [], finish: [Double] = []
+            for i in 0..<90 { r.load(s); r.draw(); if i >= 30 { mesh.append(r.ms["mesh"]!); trace.append(r.ms["trace"]!); finish.append(r.ms["finish"]!) } }
+            rows.append(["tier": tier.name, "traced": "\(r.tracedWidth)x\(r.tracedHeight)", "denoiser": r.denoising, "meshMs": median(mesh), "traceMs": median(trace), "finishMs": median(finish), "frameMs": median(mesh) + median(trace) + median(finish)])
+        }
+        emit(["device": dev.name, "shown": "\(w)x\(h)", "tiers": rows])
+    default: fail("unknown command \(args[1])")
+    }
+} catch { fail("\(error)") }
+#else
+print("{\"error\":\"the ray tracer is Metal's: a Mac only\"}")
+#endif

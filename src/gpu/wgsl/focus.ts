@@ -49,6 +49,7 @@
 
 import { PLATE_STRUCT } from './plateFields';
 import { FINISH_WGSL } from './plate';
+import { PHYSICAL_WGSL } from './physicalLight';
 
 /** The most bilinear taps along one axis, for one projector. */
 export const FOCUS_TAPS = 32;
@@ -62,8 +63,10 @@ ${PLATE_STRUCT}
 @group(0) @binding(0) var<uniform> U: Plate;
 @group(0) @binding(1) var samp: sampler;
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
-fn toLinear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
-fn toDisplay(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
+// The scene as light and back: decoded and encoded on Classic, light already on Physical (physicalLight.ts, PLAN 52-2).
+${PHYSICAL_WGSL}
+fn toLinear(c: vec3f) -> vec3f { return lightIn(c); }
+fn toDisplay(c: vec3f) -> vec3f { return lightOut(c); }
 // B's light split out: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts, PLAN 47b-11).
 fn splitB() -> bool { return U.projA.w > 0.5 || U.backRing > 0.5; }
 /* How many taps a box of half-width h takes, and where the i-th lies (pixels from the middle). */
@@ -119,11 +122,27 @@ fn row(uv: vec2f, h: f32, b: f32) -> vec3f {
 `;
 
 /* Down y, each over its own box, added, and finished. */
+/*
+  The satellites' light (PLAN 47b-8, gpu/glint.ts satellitesInto), laid over
+  the frame's in linear light before the finish, as the lens pass lays it
+  (wgsl/glint.ts): premultiplied, so a speck's alpha takes the plate's light
+  behind it and its own is added. Read a pixel for a pixel; with none it is
+  the 1×1 blank, never written, so zero: the light passes unchanged.
+*/
+const GLINTS_OVER = /* wgsl */ `
+fn glintsOver(lin: vec3f, pos: vec2f) -> vec3f {
+  let g = textureLoad(glints, min(vec2i(pos), vec2i(textureDimensions(glints)) - 1), 0);
+  return lin * (1.0 - clamp(g.a, 0.0, 1.0)) + g.rgb;
+}
+`;
+
 export const COLS_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(2) var rowsA: texture_2d<f32>;
 @group(0) @binding(3) var rowsB: texture_2d<f32>;
 @group(0) @binding(4) var markTex: texture_2d<f32>;
+@group(0) @binding(5) var glints: texture_2d<f32>;
 ${FINISH_WGSL}
+${GLINTS_OVER}
 fn col(t: texture_2d<f32>, uv: vec2f, h: f32) -> vec3f {
   let n = tapsOf(h);
   let dy = 1.0 / U.resolution.y;
@@ -135,11 +154,10 @@ fn col(t: texture_2d<f32>, uv: vec2f, h: f32) -> vec3f {
   let uv = in.uv;
   var lin = col(rowsA, uv, U.projFocus.y);
   if (splitB()) { lin += col(rowsB, uv, U.projFocus.w); }
+  lin = glintsOver(lin, in.pos.xy);
   let shown = toDisplay(lin);
   let fragGl = vec2f(in.pos.x, U.resolution.y - in.pos.y);
-  if (U.lensFinish == 1) { return finishFrame(shown, uv, fragGl, markTex); }
-  if (U.lensFinish == 2) { return ditherOut(shown, fragGl); }
-  return vec4f(shown, 1.0);
+  return pictureOut(shown, U.lensFinish, uv, fragGl, markTex);
 }
 `;
 
@@ -229,7 +247,9 @@ export const COMPOSE_WGSL = /* wgsl */ `${LOW_HEAD}
 @group(0) @binding(3) var scene: texture_2d<f32>;
 @group(0) @binding(4) var share: texture_2d<f32>;
 @group(0) @binding(5) var markTex: texture_2d<f32>;
+@group(0) @binding(6) var glints: texture_2d<f32>;
 ${FINISH_WGSL}
+${GLINTS_OVER}
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let uv = in.uv;
   // The small picture covers a whole number of its pixels, a little past the frame's edge when the frame is not a multiple of them.
@@ -245,10 +265,9 @@ ${FINISH_WGSL}
     if (sharpA) { lin += l * (vec3f(1.0) - s); }
     if (sharpB) { lin += l * s; }
   }
+  lin = glintsOver(lin, in.pos.xy);
   let shown = toDisplay(lin);
   let fragGl = vec2f(in.pos.x, U.resolution.y - in.pos.y);
-  if (U.lensFinish == 1) { return finishFrame(shown, uv, fragGl, markTex); }
-  if (U.lensFinish == 2) { return ditherOut(shown, fragGl); }
-  return vec4f(shown, 1.0);
+  return pictureOut(shown, U.lensFinish, uv, fragGl, markTex);
 }
 `;

@@ -48,7 +48,7 @@ import { showNow } from '../lib/showClock';
 import { squeezeStep } from '../lib/pressRing';
 import { dyeAbsorbances } from '../lib/dye';
 import { macroAmountOf, GRID_SIZE, GRID_SCALE, TURB_SPEED, CUR_BUOY, CUR_GRAV, BLOW_SWIRL, FINGER_SWIRL, FILM_POUR, BODY_DROP, BODY_COVER, GRID_AREA, SHARP_FLOOR } from './constants';
-import { SIM_STEP, stepCurrentCpu, pressSheetKick } from './stepping';
+import { SIM_STEP, stepCurrentCpu, pressSheetKick, perSecond, fineShare } from './stepping';
 import { SpeciesPoller } from './speciesPoll';
 import { layDrop, stepPlateDrops } from './dropSplash';
 import { layLift, layPress, type SpokesLay } from './pressLay';
@@ -564,7 +564,7 @@ export class FluidSimulation {
       if (g.addLiquidDrop) {
         g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, what, amount, seconds);
       }
-      
+
       if (oil <= 0 && soap <= 0 && acid === 0) return;
       g.addMix(cx / L, cy / L, Math.max(1.5, radius) / L, { oil, soap, acid, of: what });
     };
@@ -1992,7 +1992,7 @@ export class FluidSimulation {
     const nowMs = showNow();
     if (nowMs - this.squishLastAt > 150) { this.squishSteps = 0; this.squishLastStep = -1; }
     this.squishLastAt = nowMs;
-    if (pileTips && this.stepIndex !== this.squishLastStep) { this.squishLastStep = this.stepIndex; this.squishSteps++; }
+    if (pileTips && this.stepIndex !== this.squishLastStep) { this.squishLastStep = this.stepIndex; this.squishSteps += fineShare(this.dtSeconds); }
     const pile = pileTips && fingering > 0 && this.squishSteps <= 45 ? 0.02 * fingering * Math.min(1, amount * 250) : 0;
     if (pileTips && stroke === 'press') this.pressLift.press(who, x, y, radius, amount, fingering, nowMs);
     layPress(this.size, x, y, radius, amount, fingering, stroke, pile, this.thinGap, fine, who, this.squishCell, this.pressedCells, this.pressedDepth);
@@ -2407,7 +2407,7 @@ export class FluidSimulation {
           const px = Math.floor(x + Math.cos(a) * sprayR);
           const py = Math.floor(y + Math.sin(a) * sprayR);
           if (px < 1 || px >= S - 1 || py < 1 || py >= S - 1) continue;
-          
+
           const dropR = Math.round((1 + this.rng.float() * 2) * k);
           for (let ddy = -dropR; ddy <= dropR; ddy++) {
             for (let ddx = -dropR; ddx <= dropR; ddx++) {
@@ -2532,7 +2532,7 @@ export class FluidSimulation {
     const want = 1 + (this.phrase.drive - 1) * 0.85;
     /*
       Slewed on seconds rather than on steps.
-      
+
       This was a flat 0.02 per solver step, which is not a smoothing constant
       at all — it is a different smoothing constant on every machine. At sixty
       steps a second it arrives in under a second; on the box this was measured
@@ -2561,23 +2561,19 @@ export class FluidSimulation {
     /*
       The timestep, stretched to whatever rate the loop is stepping at (H2b).
 
-      How far the liquid travels in a second is `steps per second × dt`. The
-      loop sets the first and this scales the second, so halving the rate and
-      doubling `dt` is the same motion for half the work.
-
-      `dtSeconds` is what the frame told this plate one step stands for, so
-      the stretch is measured rather than assumed: it is one while the loop
-      runs at sixty, and follows the governor down without this needing to
-      know the governor exists.
+      How far the liquid travels in a second is `steps per second × dt`: the
+      loop sets the first (`dtSeconds`, one step's seconds, from the governor
+      it never sees) and this scales the second. The ceiling is a step's at
+      sixty, half a step's at 120 (46e-4, `fineShare`).
     */
     const wantDt = dynamicSpeed * 0.2 * (this.dtSeconds / SIM_STEP);
     // Finite first, then clamped: a clamp cannot catch a NaN, it carries one.
-    this.dt = Number.isFinite(wantDt) ? Math.min(Math.max(wantDt, DT_FLOOR), 0.05) : DT_FLOOR;
+    this.dt = Number.isFinite(wantDt) ? Math.min(Math.max(wantDt, DT_FLOOR), 0.05 * fineShare(this.dtSeconds)) : DT_FLOOR;
     this.stepIndex++;
     this.liftStep();
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
 
-    const p = this.deriveStep(settings, time, noise2D);
+    const p = perSecond(this.deriveStep(settings, time, noise2D), this.dtSeconds);
     this.lastStep = p;
     // The closeup's cells ride this: as far as this step moves the dye.
     this.cellClock = advanceCellClock(this.cellClock, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
@@ -2894,7 +2890,7 @@ export class FluidSimulation {
     */
     // PLAN 18g: Kept as a named safety cap until PLAN 18c-2 (pours add volume): prevents
     // runaway saturation on looks where colour is injected without added volume.
-    const regStepScale = this.seedMean !== null ? 1 / Math.max(0.08, Math.min(1, Math.max(0, this.dt) / 0.05)) : 1;
+    const regStepScale = this.seedMean !== null ? 1 / Math.max(0.08, Math.min(1, Math.max(0, this.dt) / fineShare(this.dtSeconds) / 0.05)) : 1;
     const regulatorEvap = Math.min(0.28, Math.min(0.12, over * over * 0.6) * regStepScale);
     /*
       Only ever upward. H6 made it symmetric to win back the dye a bubble's

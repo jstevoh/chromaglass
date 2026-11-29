@@ -23,7 +23,7 @@
  */
 
 import inspector from 'node:inspector';
-import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences } from 'electron';
+import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, utilityProcess, MessageChannelMain } from 'electron';
 import electronUpdater from 'electron-updater';
 import { randomInt } from 'node:crypto';
 import { createSocket } from 'node:dgram';
@@ -37,6 +37,8 @@ import { wireLive } from './liveSession.js';
 import { makeKeyStore } from './keys.js';
 import { pickSource } from './pickSource.js';
 import { guardWindowEvents, logMainErrors } from './windowGuard.js';
+import { makeNdiOut, NDI_LINK, NDI_TRADEMARK } from './ndi.js';
+import { createMetalWall } from './metalWall.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -141,6 +143,8 @@ if (!app.requestSingleInstanceLock()) {
 
 /** The laptop's window: the desks and the plate. */
 let showWindow = null;
+/** Walls drawn by Metal (desktop/metalWall.js), made in `start`. */
+let metalWall = null;
 /** Local UDP loopback tap for another process on this machine feeding PCM into System audio (23.8). */
 let loopbackAudioSocket = null;
 /** The show server's module, once it is running: the menu moves its OSC socket (`setOsc`). */
@@ -665,6 +669,9 @@ function startUpdater() {
   });
   globalThis.__chromaglassUpdate = { ...updates.state };
   // The profile sheet asks what was found, and its button does what the menu item does.
+  // NDI Out from the page and the phone (src/lib/ndiOut.ts): the menu's own switch, so the tick and the state agree.
+  ipcMain.handle('chromaglass:ndi-set', (_e, on) => { const error = ndiOut.set(on === true); buildMenu(); return { error, state: ndiOut.state() }; });
+  ipcMain.handle('chromaglass:ndi-state', () => ndiOut.state());
   ipcMain.handle('chromaglass:update-state', () => ({ ...updates.state, history: undefined }));
   ipcMain.handle('chromaglass:update-act', async () => { await updates.act(); return { ...updates.state, history: undefined }; });
   // The profile sheet's Install Updates Automatically, the same switch as the menu's.
@@ -728,6 +735,28 @@ function outputsHook() {
       return null;
     },
   };
+}
+
+/*
+  NDI® Out (PLAN.md 13.3; desktop/ndi.js holds the road a frame takes). The
+  menu is rebuilt only when what its status line says changes (sending or
+  not, the receivers, an error), never on the frame counts that tick every
+  second: a rebuild closes a menu the operator has open.
+*/
+const ndiOut = makeNdiOut({
+  utilityProcess, MessageChannelMain,
+  window: () => showWindow,
+  isPro: () => isProTier(),
+  onChange: () => { if (ndiStatusLine() !== lastNdiLine) buildMenu(); },
+});
+let lastNdiLine = null;
+function ndiStatusLine() {
+  const s = ndiOut.state();
+  if (s.error) return s.error.length > 90 ? `${s.error.slice(0, 89)}…` : s.error;
+  if (!s.on) return 'Sends the plate to Resolume, OBS, vMix and any NDI® app on this network';
+  if (!s.serving) return 'Starting NDI…';
+  const n = s.receivers;
+  return `Sending as “${s.source ?? s.name}” · ${n === 0 ? 'no receivers yet' : n === 1 ? '1 receiver' : `${n} receivers`}`;
 }
 
 function buildMenu() {
@@ -800,6 +829,22 @@ function buildMenu() {
             else buildMenu();
           },
         },
+        { type: 'separator' },
+        {
+          id: 'ndi-out',
+          label: 'NDI® Out (Pro)',
+          type: 'checkbox',
+          enabled: pro,
+          checked: pro && ndiOut.state().on,
+          click: (item) => {
+            const why = ndiOut.set(item.checked);
+            if (why) { item.checked = false; buildMenu(); }
+          },
+        },
+        { id: 'ndi-status', label: (lastNdiLine = ndiStatusLine()), enabled: false },
+        // NDI's SDK asks for a link to ndi.video beside every place NDI is chosen, and its trademark line near the mark.
+        { id: 'ndi-about', label: 'About NDI® (ndi.video)…', click: () => { void shell.openExternal(NDI_LINK); } },
+        { id: 'ndi-trademark', label: NDI_TRADEMARK, enabled: false },
         ...(!pro ? [{
           id: 'pro-learn-more',
           label: 'Learn More About Pro (OSC & Link)…',
@@ -829,8 +874,17 @@ function buildMenu() {
 
 async function start() {
   offlineGuard();
+  // NDI's SDK asks for its trademark line in the About box (PLAN.md 13.3).
+  app.setAboutPanelOptions({ credits: `${NDI_TRADEMARK}. ${NDI_LINK}` });
   grantPermissions();
   startUpdater();
+  /*
+    The wall drawn by Metal (PLAN 13.8a, desktop/metalWall.js). Made here so
+    the add-on is loaded, and found missing, in the app as it ships; nothing in
+    the menu opens one yet, and that file's head says why. `npm run desktop`'s
+    Metal wall line reaches it through the global it leaves.
+  */
+  metalWall = createMetalWall();
   buildMenu();
   if (process.env.CHROMAGLASS_AUDIO_TAP) await startLoopbackAudioTap();
 
@@ -868,6 +922,12 @@ async function start() {
        account (the security review of 2026-11-13). The checks run it from the
        repo, never packed. */
     delete process.env.FIREBASE_AUTH_EMULATOR;
+    /* Nor whose signature on a sign-in token that check believes, which is the
+       same door by another road (found reviewing the native app's copy of this
+       rule, mac/…/LicenceDoor.swift, 2026-11-28): the checks that set these
+       sign tokens of their own, and none of them runs a packed app. */
+    delete process.env.GOOGLE_JWKS;
+    delete process.env.FIREBASE_PROJECT_ID;
     delete process.env.LICENSE_PUBLIC_KEY;
     delete process.env.LICENSE_BUILD_CHECK_KEY;
     const checkKey = packedFlags().checkKey;
@@ -956,7 +1016,7 @@ async function start() {
   buildMenu();
   // Rebuild menus if the user activates or removes a Pro key while the app is open.
   setInterval(() => {
-    if (isProTier() !== lastMenuPro) buildMenu();
+    if (isProTier() !== lastMenuPro) { ndiOut.tierChanged(); buildMenu(); }
   }, 2000).unref?.();
   // What the check reads from the main process (scripts/desktop.mjs): the choice, and what the socket did with it.
   globalThis.__chromaglassOsc = { mode: show.oscMode, state: showServer.oscState?.() };
@@ -975,6 +1035,8 @@ async function start() {
     webPreferences: webPreferences(),
   });
   wireWindow(showWindow);
+  // A reload takes the page's end of NDI's port with it; the helper gets a new pair.
+  showWindow.webContents.on('did-finish-load', () => ndiOut.pageLoaded());
   showWindow.once('ready-to-show', () => showWindow?.show());
   // Closing the show closes the projector with it, and the app: the server has nothing to serve.
   showWindow.on('closed', () => {
@@ -1004,6 +1066,8 @@ function fail(title, err) {
 }
 
 app.on('will-quit', () => {
+  ndiOut.quit();
+  metalWall?.closeAll();
   // The Bonjour goodbye (PLAN 12-tv-2): a TV's list drops this Mac now, not in two minutes.
   try { showServer?.stopBonjour?.(); } catch { /* quitting */ }
   if (loopbackAudioSocket) {

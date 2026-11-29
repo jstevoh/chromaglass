@@ -140,8 +140,8 @@ export function focusBoxPx(out: Float32Array | number[], s: FocusSettings, two: 
  * its focus. A focus dissolve there would only delay a Go and hurry its fade
  * in full view, so it is a plain fade (app/useLookFades.ts).
  */
-export const focusDraws = (s: { glitter?: number; sideLight?: number; tank?: number }): boolean =>
-  !glintWanted(s.glitter ?? 0, s.sideLight ?? 0) && !((s.tank ?? 0) > 0);
+export const focusDraws = (s: { glitter?: number; sideLight?: number; satellites?: number; tank?: number }): boolean =>
+  !glintWanted(s.glitter ?? 0, s.sideLight ?? 0, s.satellites ?? 0) && !((s.tank ?? 0) > 0);
 
 /** Whether either projector is soft enough that the pass runs. */
 export const focusWanted = (box: ArrayLike<number>): boolean => Math.max(box[0], box[2]) >= SHARP_PX;
