@@ -1,7 +1,7 @@
 # src/engine
 
 The frame loop, on its way out of React (PLAN 50c, 19ai-10). Today the loop is one
-`useEffect` in `components/LiquidVisualizer.tsx` (about 4,060 lines after the fourth move);
+`useEffect` in `components/LiquidVisualizer.tsx` (about 3,130 lines after the sixth move);
 this folder is where it goes, a piece at a time, each piece a pure move in its own PR.
 
 ## The seam (what the engine becomes)
@@ -37,7 +37,9 @@ A PR moves one block of the effect, and nothing else:
    reads it as before. Those are the only text changes allowed, each listed in the PR. A
    piece that owns such state, or counts on it every frame (`x++`, `x--` in the frame),
    waits until that state has a home in the engine: a setter a frame is ceremony in the
-   frame, and state the loop counts on wants one owner, not two.
+   frame, and state the loop counts on wants one owner, not two. The GPU's state has that
+   home since 50c-6a: the stage, the passes, the renderer, the timers and `cancelled` are
+   fields of `gpu` (`gpuState.ts`), and a piece that reads or writes them takes `gpu` itself.
 2. The component calls it at the block's old place, passing its refs as they are
    (`useRef` results are `Box`es, `types.ts`). No ref is copied, renamed or reordered.
 3. Held against the checks that read `LiquidVisualizer.tsx` as text (19ai-3a): grep
@@ -56,9 +58,10 @@ Changing a piece is a later PR, never the same one.
 | The pointer and the fingers (mouse, touches, Spin hands, closeup camera, cover pinch) | "Mouse / touch handlers" and its cleanup lines | `pointer.ts`, `coverPinch.ts` | moved (50c-1) |
 | The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until the guards move |
 | The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | moved (50c-3); `scopeSoon` moved with them, and the five places that armed it call `scopeNext(2)` |
-| The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | moved (50c-4): `govern` and `ladderKey`; `startWith` assigns `renderer`, so it goes with 50c-6 |
-| The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | next (50c-5) |
-| The device's start and the stage's build | from `preparing` to the first `startWith` | `start.ts` | 50c-6: writes the effect's own `let`s (`stage`, `chain`, `renderer`), so Claude first decides how they become engine state |
+| The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | moved (50c-4): `govern` and `ladderKey`; `startWith` went with 50c-6 |
+| The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | moved (50c-5); the musiccords, downbeat and backplate checks read them through scripts/frameloop-source.mjs now |
+| The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
+| The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the post chain, the readbacks | `frame/*.ts` | 50c-7 onward, one stage a PR, after 50c-6 |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
@@ -116,6 +119,25 @@ until it is measured) the same engine runs on the page and each message is a cal
   when its rungs change, keeping the rung it is on when that rung is still on the new
   ladder. Owns `ladderKey`. `refs` are `governorRef`, `stageRef`, `gridCapRef` and the
   effect's `tier`. Never called in a frame.
+- `clocks.ts`: `makeClocks(refs)`: `resetStamps` (every stamp on the clock being left: the
+  timers' stamps, Evolve's, the beat clock, sound learn, the song's shape, the bar, the
+  melody walk, the back look let go) and `resetPlateClocks` (that, and everything the frame
+  integrates from one frame to the next: the rock, the cover glass, the gel wheel, the
+  closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
+  `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
+
+- `gpuState.ts`: `GpuState`, `makeGpuState()`: the GPU state the frame loop owns, one plain
+  object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
+  post chain and compositor passes, the projector sources last drawn, `cancelled`, the
+  frame's CPU cost, the two recovery timers and the device still being prepared). Its
+  header says why an object the engine owns and not getters and setters: in a worker
+  (50d) these are the worker's and cannot cross a message.
+- `start.ts`: `startDevice(canvas, gpu, refs)` (`StartRefs`): `startWith`, then the device
+  asked for, the pipelines built ahead (`gpu/prepare.ts`), the stage, its error storm and
+  out-of-memory watch, the crash log's GPU part, its loss and the recovery's backoff, and
+  the renderer the frame draws through (`gpuRenderer`, with the compositor, camera, post
+  chain, output and probe passes it builds on `gpu` as the settings ask), handed to
+  `startWith`. 45 KB, over the 40 KB line: the draw inside it goes to `frame/` with 50c-7.
 
 ## Contracts
 

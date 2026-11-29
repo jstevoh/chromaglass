@@ -1624,6 +1624,24 @@
       ]
     },
     {
+      "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
+      "shard": "logic",
+      "run": "npm run ndiout",
+      "why": [
+        "The Mac app's NDI® Out (PLAN.md 13.3), in node: the NDI helper",
+        "(desktop/ndiHelper.js) and libndi's binding (desktop/libndi.js) against a",
+        "stand-in libndi compiled here (scripts/ndistub/), which remembers what it was",
+        "handed: 60 frames arrive with their size, FourCC, stride, rate and every byte",
+        "as sent; a slow NDI drops to the newest frame, never a queue; a short buffer",
+        "never reaches C; the receivers counted; stop destroys the sender. Then the main",
+        "process's switch: no helper below Pro, one port's two ends at Pro, stopped when",
+        "the licence lapses, a helper that dies said. NDI's own library is not in the",
+        "repository (its licence), so the real send-and-receive part runs only where",
+        "CHROMAGLASS_LIBNDI names it, and on the Mac through `npm run desktop`'s NDI",
+        "line. About ten seconds."
+      ]
+    },
+    {
       "name": "A song's credit in the corner, on the screen and in the stream",
       "shard": "browser",
       "run": "npm run caption",
