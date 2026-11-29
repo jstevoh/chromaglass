@@ -38,14 +38,14 @@ built (13.4-ipad, 13.7-ipad).
 
 - **54h-1. A ranked "Now" in place of "This week"**: done with this section (`PLAN.md`). The
   sprint of 2026-11-21 ended on 11-28 and nothing replaced it, which is how Wave 1 slipped.
-- **54h-2. Judging owed, counted and batched; no hard cap** (2026-11-29, the plan's call at
-  the owner's word; it can change): `docs/judging.md` runs to
-  §165 and 63 plan items are "not yet judged". The owner's eyes are the narrowest queue in
-  the project, so work past what can be judged is inventory. A cap of 40 was proposed
-  and not adopted: 63 already wait, so it would stop the picture's work the day it began.
-  Instead: the count is printed with every week's review, an item overtaken by later work
-  is retired with its reason, and what is left reaches the owner as one page a week, filmed,
-  the most consequential first.
+- **54h-2. The judging backlog, skipped** (the owner, 2026-11-29: "Skip the judging for
+  everything that's sitting around. Just get everything merged and live"). `docs/judging.md`
+  runs to §165 and 63 plan items read "not yet judged". All are taken as they shipped; a PR
+  that was held for the owner's eyes merges in its own thread; and from here judging never
+  holds a merge. A red check is not a judging hold: its cause is still fixed, and a change
+  to a check's bar is still the owner's own answer. Left *(S, one PR)*: mark the 63 in
+  their sections as "not judged, taken as shipped 2026-11-29" so `planarchive.mjs` can move
+  the ones that are otherwise closed.
 - **54h-3. Stale items closed with their reasons**, in the sections they live in: Wave
   1.1's "Left: … 14o-count" (archived as parked) and 14h's song-ID timeout (Song ID is
   retired); 39b "switch Feedback on" (the live build already carries the address);

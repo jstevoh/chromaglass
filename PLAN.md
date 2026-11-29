@@ -133,8 +133,9 @@ Mac app replaces the Electron one as the download.
    green, the deploy confirmed. Ship fast and fix what breaks.
 5. **No unused work.** A stale PR is landed or salvaged, never dropped; an item leaves
    this plan only by shipping or by a reason written beside it.
-6. **The owner judges from a page**, filmed before and after on the Mac, never from a
-   setup the owner has to make.
+6. **Judging never holds a merge.** Work ships on its checks; when the owner looks, it is
+   from a page, filmed before and after on the Mac, never from a setup the owner has to
+   make, and a look the owner dislikes becomes a new item (the owner, 2026-11-29).
 7. **An estimate is two numbers**, PRs and calendar, with Mac-hours and an owner flag, on
    the scale measured from the merge history (§53). A size means nothing until the item is
    in "Now".
@@ -207,16 +208,18 @@ stage's next step in "The order from here".
 the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
 R's deadline (54r-0), and 54h-8 is answered. The store's move starts the day its migration tools arrive (the
 provider's date is 2026-12-02), with the preparation done before. The plate on the app's
-own Metal surface (13-native-6) follows Gate A. *By the plan, at the owner's word ("you
+own Metal surface (13-native-6) follows Gate A. The judging that was waiting is skipped
+("Skip the judging for everything that's sitting around. Just get everything merged and
+live"): every item that waited only on the owner's eyes is taken as it shipped, what was
+held for judging merges, and judging never holds a merge from here (54h-2). *By the plan, at the owner's word ("you
 decide"; none is a one-way door, and each is undone by changing its line):* the store moves
 to Stripe's Managed Payments, which stays merchant of record as the store is today, and
 launch (37f) goes straight onto it; no drawn in-between image (53-9b is parked: it stands
 outside "physics writes, rendering reads", and comes back only if stages B and C leave a
 tier that cannot hold 60 real steps); the Marangoni drop (47g) is built, in stage D's
 order; where a step of §53 and a batch of the 2026-11-27 physics queue are the same work
-it is done once, at whichever comes first (§53's table); judging owed gets no hard cap
-(63 items already wait, so a cap would stop the picture's work), and instead is counted
-weekly, pruned, and sent to the owner as one page a week (54h-2); a build is called gig-ready at 99.5% crash-free show sessions (54p-2); TV
+it is done once, at whichever comes first (§53's table); a build is called gig-ready at
+99.5% crash-free show sessions (54p-2); TV
 stores beyond Google Play and Apple TV are parked until there are buyers; the show plays
 in the Electron app with the Air as its rehearsed fallback, and the show's sales pages are
 a line of "Now" (from the pre-mortem and the buyer's read of 2026-11-29).
@@ -224,7 +227,7 @@ a line of "Now" (from the pre-mortem and the buyer's read of 2026-11-29).
 **Waiting on the owner.** *By 2026-11-30, for the show:* which streaming service; the
 music and its licence (37x-1); live switched on for the channel. *Five minutes each:* the
 S8-on switch; the bar on PR #1138 (NDI
-frame size); the picks on the rays review sheet (52-13s). *A session each, booked when it
+frame size, a check's bar and so not judging). *A session each, booked when it
 suits:* the show's dress rehearsal (54r-0); a projector for the soak's pass, the latency
 film and probe P3; the judging tools (53-7).
 
@@ -251,7 +254,7 @@ are in the file named.
 
 Running beside the stages, as before: the owner's physics queue of 2026-11-27 in its own
 order (its built PRs land first; §53 has the table of which batches a step also carries),
-the music-driven ideas in the owner's order (§48), the owner's judging queue (Wave 2), and
+the music-driven ideas in the owner's order (§48), and
 of Wave 0 only what stops a PR from merging.
 
 **Who builds.** Claude threads take "Now". Antigravity's credits ran out on 2026-11-28
@@ -392,8 +395,8 @@ before the sweep.
 *The waves are the standing ledger: every item, its lane and size as first written, and
 where it stands. A PR still marks its item here. The order to work in is "Now" and "The
 order from here" above, which carry the waves like this: Wave 0, only what stops a PR from
-merging, plus §53's step-time gate; Wave 1, stage R, first; Wave 2, the owner's queue, with
-a cap proposed (54h-2); Wave 3, 50c and stage C; Wave 4, stages A to C; Wave 5, stage I and
+merging, plus §53's step-time gate; Wave 1, stage R, first; Wave 2, the owner's queue, skipped
+on 2026-11-29 (54h-2); Wave 3, 50c and stage C; Wave 4, stages A to C; Wave 5, stage I and
 then its own order; Wave 6, stages D to G in §53's order; Wave 7, stages M and L. Sizes
 written here before 2026-11-29 are effort only; §53 has the measured scale.*
 
@@ -488,6 +491,10 @@ have the evidence). A change merged today waits a median 90 minutes to be live, 
   phone; today it opens on the opening look, and the wall cuts to it. **S7** (E, M): an hour in CI, nightly.
 
 ### Wave 2. The owner's judging queue (the owner's lane, beside the code)
+
+*2026-11-29, the owner: the judging that was waiting is skipped. Every line below that waited
+only to be judged is taken as it shipped, and nothing is held for it (54h-2). The lines stay
+as the record of what was never judged and how to judge it.*
 
 Judged in this order, because these gate code:
 
