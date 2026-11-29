@@ -45,6 +45,15 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         config.preferences.isElementFullscreenEnabled = true
         let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn)
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #if DEBUG
+        if launch.checkFile != nil {
+            // The check's own witness, placed after the bridge and run at the same
+            // moment: what was there when the document began. A bridge moved to the
+            // document's end, or put in after loading, is absent from this note.
+            let witness = "window.__cgCheckAtStart = { bridge: !!window.__CHROMAGLASS_NATIVE__, scripts: document.scripts.length, state: document.readyState };"
+            config.userContentController.addUserScript(WKUserScript(source: witness, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
 
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), configuration: config)
         web.underPageBackgroundColor = .black
@@ -145,8 +154,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         decisionHandler(isOurs(origin) ? .grant : .deny)
     }
 
+    /// One rule for whose page it is, the core's (`Bridge.isOurs`), so the addresses the
+    /// check tries against that rule are tried against this gate too.
     private func isOurs(_ origin: WKSecurityOrigin) -> Bool {
-        origin.protocol == "http" && (origin.host == "localhost" || origin.host == "127.0.0.1") && origin.port == port
+        Bridge.isOurs(URL(string: "\(origin.protocol)://\(origin.host):\(origin.port)/"), port: port)
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {

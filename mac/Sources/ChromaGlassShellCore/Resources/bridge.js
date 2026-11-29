@@ -61,9 +61,12 @@
     enumerable: false,
   });
 
-  const license = boot && boot.license && typeof boot.license === 'object'
-    ? boot.license
-    : { valid: false, tier: 'free', email: null, id: null, exp: null, error: null, enforced: false };
+  // What the Mac holds, over a whole "none": every field the page may read is always
+  // there, as it is from the Electron preload, whatever the helper managed to say.
+  const license = Object.assign(
+    { valid: false, tier: 'free', email: null, id: null, exp: null, error: null, enforced: false },
+    boot && boot.license && typeof boot.license === 'object' ? boot.license : null,
+  );
 
   const api = {
     shell: 'desktop',
