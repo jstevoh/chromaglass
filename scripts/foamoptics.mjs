@@ -88,7 +88,9 @@ const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
   const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
   // C, D: Foam Light's own laid foam, two seconds on.
   await lab.create(N, N);
-  const { settings: s, dyes } = lab.look('foam-light');
+  const { settings: look, dyes } = lab.look('foam-light');
+  // Satellites (47b-8) are a population stepped on every draw, so two draws of one plate hold them in two places; the optics are held to the byte without them (`npm run satellites` measures them).
+  const s = { ...look, satellites: 0 };
   const seeds = lab.foamSeeds(7, dyes.length, N);
   lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
   lab.flush();
