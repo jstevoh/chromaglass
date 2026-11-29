@@ -925,6 +925,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {(settings?.faradayHz ?? 0) > 0 && (
             <>
               <Slider label="Shake" field="faraday" step={0.01} value={value('faraday') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Second Tone" field="faradayHz2" step={1} value={value('faradayHz2') as number | undefined} {...sliderProps} connected={connected} />
+              {(settings?.faradayHz2 ?? 0) > 0 && (
+                <Slider label="Second Shake" field="faraday2" step={0.01} value={value('faraday2') as number | undefined} {...sliderProps} connected={connected} />
+              )}
               <Slider label="Rock" field="faradayRock" step={0.01} value={value('faradayRock') as number | undefined} {...sliderProps} connected={connected} />
               <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
             </>
