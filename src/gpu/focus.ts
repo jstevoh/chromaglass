@@ -240,7 +240,11 @@ export class PlateFocus {
    * the finish into `target`, at full size or, for a melt, at a smaller one
    * (`focusScale` of the box, `box` the pack's `projFocus`). `mark` is the logo the finish lays.
    */
-  run(encoder: GPUCommandEncoder, target: GPUTextureView, toTexture: boolean, format: GPUTextureFormat, uniforms: GPUBuffer, sampler: GPUSampler, mark: GPUTexture, two: boolean, box: ArrayLike<number>): void {
+  /** A's sharp picture, display values (the satellites' splat reads the light behind each speck from it, gpu/glint.ts satellitesInto), or null before `targets`. */
+  get scene(): GPUTexture | null { return this.pics?.scene ?? null; }
+
+  /** `glints`: light to lay over the frame's before the finish, premultiplied (the satellites, PLAN 47b-8), or null for none. */
+  run(encoder: GPUCommandEncoder, target: GPUTextureView, toTexture: boolean, format: GPUTextureFormat, uniforms: GPUBuffer, sampler: GPUSampler, mark: GPUTexture, two: boolean, box: ArrayLike<number>, glints: GPUTexture | null = null): void {
     const pics = this.pics;
     if (!pics) return;
     const want = Math.min(this.maxScale, focusScale(box, two));
@@ -254,7 +258,7 @@ export class PlateFocus {
       this.pass(encoder, 'focus low rows', low.rows, L.rows[n], [uniforms, sampler, L.a, L.b]);
       // The wall, A's and B's added, back into A's small picture: its light is in the rows now.
       this.pass(encoder, 'focus low cols', low.cols, L.wall, [uniforms, sampler, L.rowsA, L.rowsB]);
-      this.pass(encoder, 'focus compose', low.compose, this.target, [uniforms, sampler, L.a, pics.scene, pics.share, mark]);
+      this.pass(encoder, 'focus compose', low.compose, this.target, [uniforms, sampler, L.a, pics.scene, pics.share, mark, glints ?? this.blank]);
       return;
     }
     const rows = this.pipelines.renderPipeline(rowsName(two), rowsRecipe(this.device, two));
@@ -264,6 +268,6 @@ export class PlateFocus {
     if (two) pics.rowsB ??= this.picture('focus rows B', FOCUS_SCENE_FORMAT, this.size);
     const rowsB = two ? pics.rowsB : null;
     this.pass(encoder, 'focus rows', rows, rowsB ? [viewOf(pics.rowsA), viewOf(rowsB)] : [viewOf(pics.rowsA)], [uniforms, sampler, pics.scene, pics.share]);
-    this.pass(encoder, 'focus cols', cols, [target], [uniforms, sampler, pics.rowsA, rowsB ?? this.blank, mark]);
+    this.pass(encoder, 'focus cols', cols, [target], [uniforms, sampler, pics.rowsA, rowsB ?? this.blank, mark, glints ?? this.blank]);
   }
 }
