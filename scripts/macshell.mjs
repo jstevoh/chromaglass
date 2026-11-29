@@ -58,6 +58,9 @@ const CORE_ONLY = process.argv.includes('--core');
 const NO_BUILD = process.argv.includes('--no-build');
 const isMac = process.platform === 'darwin';
 
+// The look `npm run desktop` opens the Electron app on: the same plate under the same bars.
+const QUERY = '?debug&look=classic';
+
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
 const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)' };
 
@@ -436,7 +439,7 @@ async function litInTheApp() {
   let answer = null;
   let output = '';
   try {
-    const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: '?debug', CHROMAGLASS_OFFLINE: '1', CHROMAGLASS_BONJOUR: '0' };
+    const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_OFFLINE: '1', CHROMAGLASS_BONJOUR: '0' };
     delete env.SHOW_KEY; delete env.PORT;
     const child = spawn(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => { output += d.toString(); });
