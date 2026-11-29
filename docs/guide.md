@@ -499,6 +499,8 @@ For testing, `?sim=auto|<size>`, `?tier=hosted|local|native` and
 still keeps up with wall-clock time, and `?debug` exposes
 `window.chromaglassDebug()` with the live solver state and governor.
 
+`?gpufeat=off` (or `?f16=0`, `?subgroups=0`) starts the page without the GPU's half-precision floats or subgroups, which the show otherwise asks for wherever the GPU offers them. The picture is the same either way; it is there to measure the difference and as a way out if a GPU's driver gets one of them wrong. The engine name in `?debug` ends in `+f16 +subgroups` when they were granted.
+
 ### What a frame costs on your machine — `?bench`
 
 Open any ChromaGlass URL with **`?bench`** on the end and it measures itself:
