@@ -108,7 +108,7 @@ final class MetalProjector: NSObject, NSWindowDelegate {
         window = NSWindow(contentRect: rect, styleMask: fills ? [.borderless] : [.titled, .closable, .miniaturizable],
                           backing: .buffered, defer: false, screen: screen)
         let pixels = CGSize(width: rect.width * scale, height: rect.height * scale)
-        stage = Self.stageFor(pixels)
+        stage = MetalProjector.stageFor(pixels)
         layer.contentsScale = scale
         layer.drawableSize = pixels
         guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen.maximumFramesPerSecond), mode: .metalFX) else { return nil }
@@ -243,15 +243,19 @@ final class MetalProjectorChoice: NSObject {
     private let changed: (Bool) -> Void
     private var item: NSMenuItem?
 
+    /// The check's switch, held in memory and never written: a check's run must not
+    /// leave the performer's app with the choice on (UserDefaults outlives the check's
+    /// own data folder and its web store, which are thrown away).
+    private let forced = ProcessInfo.processInfo.environment["CG_METAL_PROJECTOR"] == "1"
+
     private(set) var chosen: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.key) }
+        get { forced || UserDefaults.standard.bool(forKey: Self.key) }
         set { UserDefaults.standard.set(newValue, forKey: Self.key) }
     }
 
     init(changed: @escaping (Bool) -> Void) {
         self.changed = changed
         super.init()
-        if ProcessInfo.processInfo.environment["CG_METAL_PROJECTOR"] == "1" { chosen = true }
     }
 
     /// The item, at the foot of the View menu. Absent where this Mac cannot draw with Metal.

@@ -23,21 +23,17 @@
  * or a browser window that hands over shared textures.
  *
  * `pushPixels:` takes BGRA bytes, copies them into a surface from a small pool
- * of its own and goes through the same door. It is the door both hosts use today,
- * and not by choice. In the native Mac app (mac/, PLAN 13-native-1b) the
- * system's web engine draws the plate and hands no surface out of the page, so
- * the page reads its canvas back and sends the bytes to the app
- * (mac/Sources/ChromaGlassNative/MetalProjector.swift). In the Electron app
- * the projector's page must be the window the show opened itself (it draws from its opener's canvas), and Electron makes
- * such a window's offscreen view from the *opener's* settings, not the
- * child's: `useSharedTexture` and `deviceScaleFactor` asked for the child are
- * dropped, and its `paint` carries a bitmap at scale 1 and never a texture
- * (electron_api_web_contents.cc, `MaybeOverrideCreateParamsForNewWindow`, read
- * at v44.10.0 and at main, 2026-11-28; found when GitHub's Mac presented 0
- * frames of 0). So the frame makes one trip through memory on its way here.
- * What that trip costs is what `npm run metalbench` prints as the wall's
- * latency and the show's frame time; the pool is why it is one copy here and
- * not an allocation a frame.
+ * of its own and goes through the same door. The native Mac app (mac/, PLAN
+ * 13-native-1b) uses it, and not by choice: the system's web engine draws the
+ * plate and hands no surface out of the page, so the page reads its canvas back
+ * and sends the bytes to the app (mac/Sources/ChromaGlassNative/MetalProjector.swift),
+ * one trip through memory on the way here. The pool is why that is one copy
+ * here and not an allocation a frame. (The Electron app's binding pushes
+ * surfaces only, and has no projector on this road: its projector's page must
+ * be the window the show opened itself, and Electron makes such a window's
+ * offscreen view from the *opener's* settings, so `useSharedTexture` asked for
+ * the child is dropped; electron_api_web_contents.cc,
+ * `MaybeOverrideCreateParamsForNewWindow`, read at v44.10.0, 2026-11-28.)
  *
  * Why a display link on its own thread, and not "draw when a frame arrives".
  * A frame that is presented when it arrives is presented on the browser's

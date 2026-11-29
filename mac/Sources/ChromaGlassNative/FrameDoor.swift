@@ -105,7 +105,7 @@ final class FrameDoor: NSObject, WKURLSchemeHandler {
     }
 
     /// A body the engine hands over as a stream (it does for large ones) read whole.
-    private static func drain(_ stream: InputStream?) -> Data? {
+    nonisolated private static func drain(_ stream: InputStream?) -> Data? {
         guard let stream else { return nil }
         stream.open()
         defer { stream.close() }

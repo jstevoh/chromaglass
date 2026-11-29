@@ -588,8 +588,9 @@ async function litInTheApp() {
   show drawing: the frames the page drew, the frames it sent, the frames the
   app took into the wall's surfaces, the frames the wall presented, and what
   the wall last drew, read back from the wall itself, not from the page. A
-  wall that opened and presented black, or presented the same frame, or a page
-  that sent while the app took nothing, is red; so is a show that lost more
+  wall that opened and presented black, or presented nothing new (the wall
+  counts a present only for a frame it had not shown), or a page that sent
+  while the app took nothing, is red; so is a show that lost more
   than a sixth of its rate to the copy. Then the wall closed from the page,
   and the page's hook gone with it.
 */

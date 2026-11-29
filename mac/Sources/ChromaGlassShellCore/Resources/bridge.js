@@ -117,8 +117,8 @@
     bringToFront: () => invoke('bring-to-front'),
     fillProjector: () => invoke('fill-projector'),
     // The projector drawn by Metal (PLAN.md 13-native-1b, src/lib/metalProjector.ts):
-    // this app's alone, so Electron's preload has no such member and the check lets a
-    // member only this side has pass. The frames themselves do not come this way; they
+    // this app's alone. Electron's preload has the member too, answering that there is
+    // none, so the two stay one contract. The frames themselves do not come this way; they
     // are POSTed to `cgframe://frame/projector` (FrameDoor.swift), as bytes.
     metalProjector: Object.freeze({
       state: () => invoke('metal-projector', { op: 'state' }),

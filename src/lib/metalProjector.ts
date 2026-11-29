@@ -150,6 +150,8 @@ interface Slot { buffer: GPUBuffer; busy: boolean; t: number }
 
 let pool: Slot[] = [];
 let poolKey = '';
+/** The device the pool's buffers belong to: a device lost and made again comes back at the same size, and its old buffers are dead. */
+let poolDevice: GPUDevice | null = null;
 let seq = 0;
 let pending = false;
 let waiting: Uint8Array | null = null;
@@ -167,10 +169,11 @@ function freshStats(): MetalTapStats & { mapSum: number; sendSum: number; mapped
 
 function slotFor(device: GPUDevice, w: number, h: number, bytesPerRow: number): Slot | null {
   const key = `${w}x${h}`;
-  if (key !== poolKey) {
+  if (key !== poolKey || device !== poolDevice) {
     for (const s of pool) { try { s.buffer.destroy(); } catch { /* gone */ } }
     pool = [];
     poolKey = key;
+    poolDevice = device;
     for (let i = 0; i < METAL_POOL; i++) {
       pool.push({ buffer: device.createBuffer({ size: bytesPerRow * h, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), busy: false, t: 0 });
     }
@@ -185,6 +188,10 @@ function send(body: Uint8Array): void {
   // Not copied again: the bytes were copied out of the mapped buffer into this
   // array for this one request, and nothing else holds it.
   fetch(METAL_ROUTE, { method: 'POST', body: body as unknown as BodyInit, mode: 'no-cors', cache: 'no-store' })
+    // Answered is counted as sent. A no-cors answer hides its status, so a frame the
+    // app turned away (all four of the wall's surfaces still busy, counted there as
+    // `refused`) counts here too: the warning below can read a stalled wall as one
+    // keeping up. `npm run macshell` holds the page's count to the app's own.
     .then(() => { tapStats.sent += 1; windowSent += 1; tapStats.sendSum += performance.now() - t; })
     .catch(() => { tapStats.errors += 1; })
     .finally(() => {
@@ -277,6 +284,7 @@ function unhook(): void {
   for (const s of pool) { try { s.buffer.destroy(); } catch { /* gone */ } }
   pool = [];
   poolKey = '';
+  poolDevice = null;
 }
 
 /**
@@ -297,15 +305,17 @@ export async function openMetalProjector(trouble: (message: string) => void): Pr
   tapStats = freshStats();
   windowAt = 0; windowDrawn = 0; windowSent = 0; behindWindows = 0; said = false;
   (window as MirrorHost).__chromaglassMirror = tap;
-  const fills = s.fills === true;
   const wall = {
     get closed() { return !open; },
     close() { open = false; unhook(); void b.close().then(take).catch(() => { /* the app is going */ }); },
     focus() { /* the app's window, not the page's to raise */ },
     postMessage() { /* nothing reads messages there: the frames are its whole feed */ },
-    // A window over its whole screen is a projector with no frame; one on this screen is not.
-    document: { fullscreenElement: fills ? {} : null },
-    innerWidth: 0, innerHeight: 0, screen: { width: 1, height: 1 },
+    // Read as filling its screen either way, so the laptop's "make it full screen"
+    // chip never asks for it: that chip's press fills the web-view projector
+    // (`fill-projector` acts on the last window the page opened), which is not this.
+    // The app places this window itself, over the projector or as a rehearsal window.
+    document: { fullscreenElement: {} },
+    innerWidth: 0, innerHeight: 0, screen: { width: 0, height: 0 },
   };
   metalWalls.add(wall);
   return { wall: wall as unknown as Window, stage: { width: s.width, height: s.height } };
