@@ -73,6 +73,7 @@ const UNITS: Record<string, (v: number) => string> = {
   plateCurve: v => `${Math.round(v * 100)}%`,
   tiltDirection: v => `${Math.round(v)}°`,
   cometAngle: v => `${Math.round(v)}°`,
+  glassSmearAngle: v => `${Math.round(v)}°`,
   faradayHz:  v => (v > 0 ? `${Math.round(v)} Hz` : 'Off'),
   faraday:    v => `${v.toFixed(2)} g`,
   faradayHz2: v => (v > 0 ? `${Math.round(v)} Hz` : 'Off'),

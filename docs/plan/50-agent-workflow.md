@@ -29,7 +29,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   2026-11-27); **46h** a MIDI fader or a Go
   fade renders every desk panel, ten to thirty times a second; **46p** the remote's whole
   snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
-  garbage. Each already names its check or the check Claude writes first. The cheapest
+  garbage (46j first three sites shipped, `eargc` 14/14). Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
   the seam, Antigravity moves the pieces). 19ai-10 done as a programme, not when a PR happens
@@ -165,7 +165,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     live pass found GitHub's echo of a step's script (`fail-on-cache-miss: false`, an `echo
     "... failed"`) fingerprinted as failures, which would have made every red Mac app job one
     failure; the stub skips those lines now, and 50j-2 must too.
-  - **50j-2** *`scripts/fingerprints.mjs` on main* (S, Antigravity). The foreman runs a stub
+  - **50j-2** *`scripts/fingerprints.mjs` on main* (S, Antigravity; **shipped** 2026-11-27,
+    `npm run fingerprints`). The foreman runs a stub
     until main has this file, then runs main's copy (read hourly) and falls back to the stub
     if it is missing or prints the wrong shape. The interface it must keep:
     `failureShape(line)` returns the line with everything that changes between runs taken
@@ -174,9 +175,15 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `fingerprint(shape)` returns 12 hex characters of its sha1; `groupFailures(log, { check })`
     returns `[{ fp, shape, check, count, sample }]`; the CLI is
     `node scripts/fingerprints.mjs [--json] [file ...]`, reading stdin when given no file,
-    `--json` printing the `groupFailures` array. Its check: a node harness that feeds it real
-    `gh run view --log-failed` text from two runs of one failure (different times, shas and
-    durations) and two different failures, and requires one and two fingerprints.
+    `--json` printing the `groupFailures` array, plus `--run <id>` (pulls every failed
+    job's log for a run and groups by check script, stripped line, named look/liquid, and
+    job) and `--since <sha>` (first main commit whose deploy each group went red on). Its
+    check in `logic` **shipped** 2026-11-29: `npm run fingerprints -- --selftest`, fed
+    `gh run view --log-failed` lines, one group from two runs of one failure, two from two
+    failures, none from a quarantined check, the shape asserted word for word and one pair of
+    lines per normaliser, each with a control (the raw lines differ; the quarantined log
+    without its notes is one group); each normaliser, both quarantine filters and a constant
+    `failureShape` taken out in turn turns a line red. Open: the foreman's wiring to main's copy (on the owner's Mac).
 - **50k** *The foreman checks `Measured:` receipts before it merges* (shipped 2026-11-27, the
   foreman on the owner's Mac). A green Antigravity PR used to merge on CI alone, which checks
   that the `Measured:` section is well formed (`scripts/measured.mjs`), not that the command
@@ -215,6 +222,15 @@ more gates: a check that can no longer fail is worse than none, because it reads
   that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
   printing no names, emails or account figures. Open: **50m-1** weekly run beside the
   mutation report writing `scorecard.md` if still wanted.
+- **50q** *A second reviewer from another model* (S, Claude; parked, built once). #202
+  (branch `claude/project-thread-wij041`, closed unmerged 2026-09-27; found by the
+  closed-PR sweep of 2026-11-29) added `.claude/agents/gemini-reviewer.md` and
+  `npm run gemini-review`: the diff, its commit messages and `CLAUDE.md` sent to Gemini's
+  API, and every finding checked against the code before it is reported. Parked because it
+  is a paid API and the owner's rule is no cloud costs; Antigravity already runs a Gemini
+  model on the owner's Mac, so the same agent through Antigravity's queue would cost
+  nothing. *Measure:* on the last ten PRs that a red check or the owner sent back, what it
+  finds that `prepush-reviewer` did not.
 - **50p** *No PR rots* (rule, the foreman and a weekly task, Claude; open). The owner does
   not want finished work left unused. A sweep of every unmerged PR on 2026-11-29 found 34
   open, 19 of them worth landing, some three weeks old. Why they stood: the foreman (on the
@@ -228,7 +244,22 @@ more gates: a check that can no longer fail is worse than none, because it reads
   `docs/handoff.md` ("When a PR stops moving") says: land it, close it citing what replaced
   it, or write its plan item naming the branch and then close it. The sweep itself was
   sorted that way, and the PRs too big to land now became plan items (13.2-1, 19ak-24c,
-  19ak-3 (b), 36a-2, 33i). **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
+  19ak-3 (b), 36a-2, 33i). A second sweep the same day read the last thousand *closed*
+  PRs: 107 closed unmerged, about 70 landed under another number, and the rest were closed
+  with nothing in their place. Each of those now lands or is a plan item naming its branch
+  (30a-3, 38h-13, 18a-13f, 23.17k, 19m-3, 50q; #888 stays closed for the reason in 46s; #898
+  and #874 were answered on main another way, in `src/gpu/prepare.ts`'s comments). Why
+  they were lost: a re-carry opened a new PR and left the old one open, to be closed later
+  by hand, and when the new one stalled the old one was closed as stale with the work in
+  neither; Antigravity's PRs passed between it, the foreman and several Claude threads
+  with no one holding them; and a draft left idle had nowhere to go but closed. Three rules
+  since (the ship skill, `docs/handoff.md` "When a PR stops moving", the foreman, and the
+  Monday salvage task): **a re-carry** pushes onto the old PR's branch when it can, and
+  otherwise closes the old PR in the same step that opens the new one, naming it, so there
+  is one PR for the work at any time; **Antigravity's PRs** are landed by Antigravity, or
+  handed whole to one Claude thread named in the PR, never shared; **a draft idle a week**
+  goes back to its plan item, the item naming the branch and what is left, and the PR is
+  closed citing that item, so closing never loses the work. **Open:** the `PLAN.md` hot spot. Each PR's edits to its rows in
   `PLAN.md` make every other open PR conflict there on the next merge; how to take those
   edits out of the one shared file is not yet chosen, and whatever is chosen is measured
   as the conflicts one merge leaves on the open PRs, before and after.

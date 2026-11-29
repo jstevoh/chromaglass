@@ -350,7 +350,8 @@ const SECTIONS: Section[] = [
         <H>Squish Plate</H>
         <Rows items={[
           ['Plate Pressure', <>A standing radial spread from the middle, as if the glass were slightly bowed.</>],
-          ['Glass Smear', <>Slow wandering of the whole field, the way a plate on a warm projector drifts.</>],
+          ['Glass Smear', <>Slides the cover glass at a chosen speed, dragging the liquid in the gap along with it.</>],
+          ['Glass Direction', <>Which way the cover glass slides when <Em>Glass Smear</Em> or a cord moves it, in degrees.</>],
           ['Rain Drip', <>Heavy colour runs downhill in streaks, as far as the plate is tipped (Gravity). Flat, nothing runs.</>],
           ['Fingering', <>Settings → Look → Show (or the <Em>Press</Em> tool's options chip). With it up, a press does not thin evenly: the film thins more along a ring of spokes and the outflow follows them, so the front breaks into radial fingers instead of a smooth ring. The physics is Saffman–Taylor — thin liquid shooting through thick.</>],
         ]} />

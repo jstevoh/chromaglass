@@ -19,15 +19,27 @@
   the way", with no dates. When an item ships or a gate moves (src/lib/tierGates.ts),
   this page changes in the same PR. The look follows the landing page's tokens
   (src/index.css @theme): the same black, greys, violet focus ring and Geist.
+
+  Checked again on 2026-11-29 (PLAN.md 34a-7b), after a review read the page
+  from a buyer's seat and found it a month behind the app: it had no way to
+  pay, and it still put NDI out, Ableton Link, OSC out, notes as voices and
+  going live "on the way" when each had shipped (docs/guide.md, the gates in
+  src/lib/tierGates.ts and server/remote-server.js's proLinks). It now sells
+  them, keeps "on the way" for what is still only planned (Syphon, several
+  projector outputs, patch inputs, the Bridge plugin as a signed download),
+  and has Buy buttons. The two checkout addresses are written out here, not
+  imported, because this page is a static file with no build step; they are
+  CHECKOUT_HOME_URL and CHECKOUT_PRO_URL in src/lib/checkoutLinks.ts, and
+  `npm run presskit` fails if the two ever differ.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ChromaGlass for pros: sync, projectors, recording, spec</title>
-<meta name="description" content="What ChromaGlass connects to and puts out, for VJs, synth players, producers and artists: MIDI clock and timecode, OSC, Art-Net, projector mapping, system audio, 4K renders, and exactly what ships today.">
+<meta name="description" content="What ChromaGlass connects to and puts out, for VJs, synth players, producers and artists: MIDI clock, timecode and Ableton Link, OSC, Art-Net, NDI out, projector mapping, system audio, streaming, 4K renders, and exactly what ships today.">
 <meta property="og:title" content="ChromaGlass for pros">
-<meta property="og:description" content="MIDI clock and timecode, OSC, Art-Net, projector mapping, system audio and 4K renders, for VJs, synth players, producers and artists.">
+<meta property="og:description" content="MIDI clock, Ableton Link, OSC, Art-Net, NDI out, projector mapping, system audio and 4K renders, for VJs, synth players, producers and artists.">
 <meta property="og:image" content="https://chromaglass.art/og-card.png">
 <meta property="og:url" content="https://chromaglass.art/pro">
 <meta name="theme-color" content="#0A0A0B">
@@ -165,8 +177,8 @@
       <h1>A liquid light show that plugs into your rig.</h1>
       <p class="lede">What ChromaGlass listens to, what it syncs with, how it goes on a projector and what it records. Everything on this page ships today unless it says <em>on the way</em>.</p>
       <div class="ctas">
-        <a class="btn primary" href="/show">Try it free in Chrome</a>
-        <a class="btn ghost" href="#spec">Read the spec</a>
+        <a class="btn primary" href="https://chromaglass.lemonsqueezy.com/checkout/buy/39f941ed-fc84-45b4-b188-2049f14def50" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="pro">Buy Pro, $199</a>
+        <a class="btn ghost" href="/show">Try it free in Chrome</a>
       </div>
       <ul class="jump" aria-label="On this page">
         <li><a href="#sync">Sync and control</a></li>
@@ -175,6 +187,7 @@
         <li><a href="#walls">Projectors</a></li>
         <li><a href="#lights">Lights</a></li>
         <li><a href="#record">Recording</a></li>
+        <li><a href="#spec">The spec</a></li>
         <li><a href="#tiers">Free, Home, Pro</a></li>
         <li><a href="#faq">Questions</a></li>
       </ul>
@@ -195,6 +208,7 @@
           <li><strong>MIDI clock</strong> in: the beat clock follows the tempo; Start, Continue and Stop start and stop the show.</li>
           <li><strong>MIDI Time Code</strong> at 24, 25, 29.97 and 30 fps, full-frame and quarter-frame, for a show locked to a timeline.</li>
           <li>No clock? A phase-locked beat tracker hears the kick, or tap the tempo, or type the BPM.</li>
+          <li><strong>MIDI notes as voices</strong>: each note or pad pours its own drop of dye, placed by its pitch.</li>
         </ul>
       </div>
       <div class="card">
@@ -206,7 +220,7 @@
         </ul>
       </div>
       <div class="card">
-        <h3>OSC in <span class="tag pro">Pro · Mac app</span></h3>
+        <h3>OSC in and out <span class="tag pro">Pro · Mac app</span></h3>
         <p>The Mac app listens on <strong>UDP 9000</strong> once you turn on <em>Show → OSC input</em>, for this Mac only or for the whole network. Send it from Resolume, TouchDesigner, Max, Ableton's Connection Kit, TouchOSC, VCV Rack or a norns script.</p>
 <pre>/chromaglass/setting/&lt;key&gt; 0.8
 /chromaglass/action/&lt;name&gt;      seq-next, blackout-toggle, …
@@ -225,11 +239,15 @@
           <li>Press Esc, then move the slider: Sound Drive follows it.</li>
         </ol>
         <p>Send a number from 0 to 1. Sound Drive, Dimmer, Bloom, Turbulence and Plate Rock are 0 to 1 already. A setting with another range (Speed runs 0 to 0.3) takes the number as it is and stops at its own top, so put those on MIDI learn. Steps are from <a href="https://resolume.com/support/en/osc#custom-osc-messages">Resolume's OSC manual</a>.</p>
+        <p><strong>OSC out</strong> goes the other way: the plate's colour, the sound's levels and bands, the tempo and each beat the plate presses on, sent under <code>/chromaglass/out/</code> to Resolume's input on this Mac (<code>127.0.0.1:7000</code>) or any address you type, so a layer's hue can follow the dye and a strobe land on the plate's kick.</p>
+      </div>
+      <div class="card">
+        <h3>Ableton Link <span class="tag pro">Pro · Mac app</span></h3>
+        <p>Switch on <strong>Link</strong> and the show joins the Link session on the network (Live, Bitwig, Traktor, Resolume, AUM, Loopy Pro, Drambo) and takes its tempo and its bar, with no cable. Live's downbeat is the plate's downbeat from the first bar. It only follows: it never sets the room's tempo. A stop in Live can pause a running sequence, and the next play resume it.</p>
       </div>
       <div class="card">
         <h3>Your phone as the remote <span class="tag">Home · Pro</span></h3>
         <p>The Mac app runs its own show server. Any phone or iPad on the venue's Wi-Fi opens the remote in its browser with the show's key: looks, dyes and the mixer, with nothing to install and nothing going through the cloud.</p>
-        <p class="soon"><b>On the way:</b> MIDI notes as voices (each note pours its own dye) and OSC out.</p>
       </div>
     </div>
   </div>
@@ -238,11 +256,11 @@
 <section class="block alt" id="daw">
   <div class="wrap">
     <h2>With Ableton Live and other DAWs</h2>
-    <p class="sub">There is no plugin yet, so here is the honest route today. It uses nothing but standard MIDI and audio, which every DAW speaks.</p>
+    <p class="sub">The route today uses Ableton Link and standard MIDI and audio, which every DAW speaks. Our own plugin is not a download yet.</p>
     <div class="grid three">
       <div class="card">
         <h3>Tempo and transport</h3>
-        <p>Turn on <strong>MIDI clock</strong> (and MTC if you like) to the Mac's <strong>IAC Driver</strong> bus in your DAW. ChromaGlass follows the tempo, and Play and Stop in the DAW start and stop the show.</p>
+        <p>With Pro, switch on <strong>Ableton Link</strong> in the Mac app and it follows Live's (or Bitwig's) tempo and bar. On any tier, send <strong>MIDI clock</strong> (and MTC if you like) to the Mac's <strong>IAC Driver</strong> bus: ChromaGlass follows the tempo, and Play and Stop in the DAW start and stop the show.</p>
       </div>
       <div class="card">
         <h3>Automation</h3>
@@ -253,7 +271,7 @@
         <p>The Mac app hears <strong>system audio</strong> straight from macOS, so it hears whatever Live is playing with no loopback driver. In the browser, route the master into an input (an interface's line in, or a loopback device) and pick it.</p>
       </div>
     </div>
-    <p class="soon"><b>On the way:</b> an AU / VST3 bridge plugin that sends the host's transport, automatable slots and the track's audio to the app, and Ableton Link. Both are in the public plan with no date yet.</p>
+    <p class="soon"><b>On the way:</b> the ChromaGlass Bridge, an AU / VST3 plugin for Live and Logic that sends the host's transport, 32 automatable slots and the track's audio to the Mac app, as a signed download for Home and Pro. The app's side of it is in the app now; the plugin is in the public plan with no date yet.</p>
   </div>
 </section>
 
@@ -304,9 +322,10 @@
         <p>A built-in limiter reads what actually reached the screen and holds sustained flashing under three a second, the photosensitive-seizure guideline, while a single hard hit on a kick is left alone. It is on by default. If the GPU is lost (a projector plugged in mid-set, a driver reset), the show recovers by itself without losing the cue list.</p>
       </div>
       <div class="card">
-        <h3>Into someone else's rig</h3>
-        <p>Today, capture the projector window in OBS and send it on with OBS's NDI or Syphon plugin into Resolume, MadMapper, HeavyM or TouchDesigner.</p>
-        <p class="soon"><b>On the way:</b> Syphon and NDI straight out of the Mac app, and several projector outputs from one Mac, each with its own corner pin and a blended span between them.</p>
+        <h3>NDI® out <span class="tag pro">Pro · Mac app</span></h3>
+        <p><em>Show → NDI® Out</em> puts the plate on the venue's network as an NDI source that Resolume, VDMX, vMix, TouchDesigner and OBS list beside their cameras: the picture the wall shows, keystone and all, at up to 1920×1080 and 30 frames a second. The phone remote has the same switch, for when the VJ across the room asks for the feed. NDI's library comes inside the app.</p>
+        <p>From the browser, capture the projector window in OBS and send it on with OBS's NDI or Syphon plugin.</p>
+        <p class="soon"><b>On the way:</b> Syphon out of the Mac app, and several projector outputs from one Mac, each with its own corner pin and a blended span between them.</p>
       </div>
     </div>
   </div>
@@ -348,7 +367,10 @@
       <div class="card">
         <h3>Your name on it <span class="tag">Home · Pro</span></h3>
         <p>Your own logo or SVG on the glass instead of the ChromaGlass mark. What you record and render is yours to post, sell and screen.</p>
-        <p class="soon"><b>On the way:</b> going live to YouTube straight from the Mac app.</p>
+      </div>
+      <div class="card">
+        <h3>Go live <span class="tag">Home · Pro · Mac app</span></h3>
+        <p>The <strong>Live Show</strong> panel streams the plate and its sound to YouTube, Twitch, Facebook, Kick, X or your own RTMP server, several at once, at 1080p and 60 fps, with a portrait feed of the plate's middle for Instagram and TikTok. Each destination reconnects on its own, and a test stream to an unlisted destination lets you rehearse first.</p>
       </div>
     </div>
   </div>
@@ -362,8 +384,8 @@
         <tr class="group"><th colspan="2" scope="colgroup">Runs on</th></tr>
         <tr><th scope="row">Mac app</th><td>Apple silicon Macs (M1 and later). Signed and notarised by Apple, updates itself. One key works on two Macs.</td></tr>
         <tr><th scope="row">Browser</th><td>Current Chrome or Edge on a Mac, with WebGPU. MIDI needs Chrome, Edge or Opera. Safari and Firefox are not supported yet.</td></tr>
-        <tr><th scope="row">Windows</th><td>Not tested yet. A Windows app is planned.</td></tr>
-        <tr><th scope="row">Phone, iPad</th><td>The remote, in the browser, on the same Wi-Fi as the Mac app.</td></tr>
+        <tr><th scope="row">Windows</th><td>No Windows app, and none is scheduled. We have not tested the browser version on a Windows PC.</td></tr>
+        <tr><th scope="row">Phone, iPad</th><td>The remote, in the browser, on the same Wi-Fi as the Mac app. A phone or tablet with WebGPU plays the plate itself too.</td></tr>
         <tr class="group"><th colspan="2" scope="colgroup">The simulation</th></tr>
         <tr><th scope="row">Solver</th><td>A real fluid simulation on the GPU: dye, oil, soap film and ferrofluid with their own physics (diffusion, surface tension, immiscibility, a magnet's field).</td></tr>
         <tr><th scope="row">Grid</th><td>256² to 768², or automatic from the GPU's measured frame cost; <strong>1024²</strong> with Pro.</td></tr>
@@ -371,14 +393,16 @@
         <tr><th scope="row">Mixer</th><td>Seven layers (LED ring, gel wheel, lumia, front plate, back plate, film, logo), each with level, grade and a blend (own, screen, add, multiply, key), and fades timed in bars.</td></tr>
         <tr><th scope="row">Running order</th><td>Show sequencer, set lists, cue bar.</td></tr>
         <tr class="group"><th colspan="2" scope="colgroup">In and out</th></tr>
-        <tr><th scope="row">MIDI in</th><td>Clock, Start / Continue / Stop, MTC (24, 25, 29.97, 30), CC and notes by learn; maps for APC mini mk2, APC40 mkII, Launch Control XL, Launchpad Mini mk3 / X, nanoKONTROL2.</td></tr>
+        <tr><th scope="row">MIDI in</th><td>Clock, Start / Continue / Stop, MTC (24, 25, 29.97, 30), CC and notes by learn, notes as voices; maps for APC mini mk2, APC40 mkII, Launch Control XL, Launchpad Mini mk3 / X, nanoKONTROL2.</td></tr>
+        <tr><th scope="row">Ableton Link</th><td>Follows a session's tempo and bar, Mac app, Pro.</td></tr>
         <tr><th scope="row">MIDI out</th><td>LED feedback to the controller.</td></tr>
-        <tr><th scope="row">OSC</th><td>In, UDP 9000, Mac app, Pro.</td></tr>
+        <tr><th scope="row">OSC</th><td>In on UDP 9000; out to any address (127.0.0.1:7000 by default); Mac app, Pro.</td></tr>
         <tr><th scope="row">Art-Net</th><td>Out and in, UDP 6454, any universe, up to 44 fps, Mac app, Pro.</td></tr>
         <tr><th scope="row">Audio in</th><td>System audio (Mac app); one mono input from an interface or mic; a browser tab's audio.</td></tr>
-        <tr><th scope="row">Video out</th><td>One projector output at its native resolution; up to 16 mapped surfaces.</td></tr>
+        <tr><th scope="row">Video out</th><td>One projector output at its native resolution; up to 16 mapped surfaces; NDI® out up to 1920×1080 at 30 fps (Mac app, Pro).</td></tr>
         <tr><th scope="row">Record</th><td>WebM (VP9 + Opus) or MP4 (H.264), canvas size, 60 fps, 5 / 12 / 30 Mbps.</td></tr>
         <tr><th scope="row">Render</th><td>H.264 or VP9 with audio; 720p, 1080p, 4K, square and vertical 1080; 24 / 30 / 60 fps.</td></tr>
+        <tr><th scope="row">Stream</th><td>RTMPS to YouTube, Twitch, Facebook, Kick, X or your own server, several at once; 1080p60 or 720p; a portrait feed too (Mac app, Home and Pro).</td></tr>
       </tbody>
     </table>
   </div>
@@ -404,13 +428,20 @@
         <tr><td>Phone remote</td><td class="n">–</td><td class="y">✓</td><td class="y pro">✓</td></tr>
         <tr><td>Your own logo</td><td class="n">–</td><td class="y">✓</td><td class="y pro">✓</td></tr>
         <tr><td>Live Show: stream to YouTube, Twitch, Facebook and the rest at once</td><td class="n">–</td><td class="y">✓</td><td class="y pro">✓</td></tr>
-        <tr><td>OSC in</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
+        <tr><td>OSC in and out</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
+        <tr><td>Ableton Link</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
+        <tr><td>NDI® out</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
         <tr><td>Art-Net / DMX out and in</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
         <tr><td>1024² grid</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
         <tr><td>Cloud sync of looks, sets and MIDI maps</td><td class="n">–</td><td class="n">–</td><td class="y pro">✓</td></tr>
       </tbody>
     </table>
-    <p class="note">Pro is where the rig features go as they ship: Syphon and NDI out, several projector outputs with edge blending, patch inputs. The DAW bridge (a plugin for Live and Logic) comes to Home and Pro. They are in the public plan without dates, so buy for what is in this table today. Refunds within 14 days.</p>
+    <div class="ctas">
+      <a class="btn primary" href="https://chromaglass.lemonsqueezy.com/checkout/buy/39f941ed-fc84-45b4-b188-2049f14def50" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="pro">Buy Pro, $199</a>
+      <a class="btn ghost" href="https://chromaglass.lemonsqueezy.com/checkout/buy/87144c33-66fc-4a34-bb34-d85cd023901d" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="home">Buy Home, $29</a>
+    </div>
+    <p class="note">The store opens in a new tab. Buy with the email you will sign in with, so the app finds your licence; the Mac app's download is on the front page and in Profile &amp; Store. Already on Home? Move to Pro for $170 from Profile &amp; Store. Refunds within 14 days.</p>
+    <p class="note">Still to come, in the public plan without dates, so buy for what is in this table today: Syphon out and several projector outputs with edge blending for Pro, patch inputs, and the Bridge plugin for Live and Logic as a signed download for Home and Pro.</p>
   </div>
 </section>
 
@@ -420,11 +451,11 @@
     <div class="faq">
       <details>
         <summary>Does it work with Ableton Live?</summary>
-        <p>Through MIDI and audio, yes, with no plugin: send MIDI clock and CC automation to the IAC bus, MIDI-learn the lanes, and let the Mac app hear Live through system audio. We have not yet published a Live set tested end to end with it; that, Ableton Link and an AU / VST3 bridge plugin are on the way. <a href="#daw">The route in full.</a></p>
+        <p>Yes. With Pro, the Mac app joins Ableton Link and follows Live's tempo and bar. On any tier, send MIDI clock and CC automation to the IAC bus and MIDI-learn the lanes; with Home or Pro, the Mac app hears Live through system audio. Our own AU / VST3 plugin is on the way as a signed download. <a href="#daw">The route in full.</a></p>
       </details>
       <details>
         <summary>Can I feed it into Resolume, MadMapper or TouchDesigner?</summary>
-        <p>Not directly yet: there is no Syphon or NDI output today. Capture the projector window in OBS and send it on with OBS's NDI or Syphon plugin. Going the other way, Resolume, TouchDesigner and Max can drive ChromaGlass over OSC (Pro).</p>
+        <p>Yes, with Pro: the Mac app sends the plate as an NDI® source, and OSC out sends its colour, levels and beats to a VJ app. Going the other way, Resolume, TouchDesigner and Max drive ChromaGlass over OSC. There is no Syphon output yet; for Syphon, capture the projector window in OBS and send it on with OBS's Syphon plugin.</p>
       </details>
       <details>
         <summary>How many projectors can it drive?</summary>
@@ -452,7 +483,7 @@
       </details>
       <details>
         <summary>Windows?</summary>
-        <p>Not yet. Nothing has been tested on a Windows PC, so we don't sell it there. A Windows app is in the plan.</p>
+        <p>No. Nothing has been tested on a Windows PC, so we don't sell it there, and no Windows app is scheduled. Write to us if you need one; it helps us decide.</p>
       </details>
       <details>
         <summary>Something isn't here.</summary>
@@ -466,7 +497,7 @@
   <h2>Open it and pour something.</h2>
   <div class="ctas">
     <a class="btn primary" href="/show">Try it free in Chrome</a>
-    <a class="btn ghost" href="/#looks">See the looks</a>
+    <a class="btn ghost" href="https://chromaglass.lemonsqueezy.com/checkout/buy/39f941ed-fc84-45b4-b188-2049f14def50" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="pro">Buy Pro, $199</a>
   </div>
 </div>
 
@@ -475,7 +506,8 @@
 <div class="wrap">
   <footer>
     Refunds within 14 days of buying: write to <a href="mailto:support@chromaglass.art">support@chromaglass.art</a> or ask the store.
-    <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · <a href="https://omnibrains.org">Part of OmniBrains</a>
+    <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · <a href="https://omnibrains.org">Part of OmniBrains</a><br>
+    NDI® is a registered trademark of Vizrt NDI AB.
   </footer>
 </div>
 
