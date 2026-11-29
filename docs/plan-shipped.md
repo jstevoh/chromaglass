@@ -577,7 +577,7 @@ In the app:
 - `src/lib/dawBridge.ts` holds the protocol constants (`DAW_PORT = 9024`, `DAW_SLOTS = 32`,
   `DAW_PROTOCOL = 1`), `decodeDawPcm` for the `CGPC` header + float32 PCM payload,
   `dawSlotNames` and `dawSlotSettings` (bank-exclusive via `liveBindings`), and
-  `startDawTap` / `feedDawPcm` (an `AudioWorkletNode` ring with overflow clamping and
+  `startDawTap`, whose `DawAudioTap` owns its state and takes frames through `feed` (an `AudioWorkletNode` ring with overflow clamping and
   fractional resampling to `context.sampleRate` so 44.1 / 48 / 96 kHz projects keep true
   band frequencies).
 - `src/lib/midi.ts` adds `{ kind: 'slot', channel: 0, number: 0..31 }` to `MidiSource`:

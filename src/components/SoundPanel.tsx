@@ -136,7 +136,7 @@ export function SoundPanel({
               >
                 <Icon size={16} />
                 <span className="text-[12px] font-bold uppercase tracking-wider">{s.label}</span>
-                {locked && <span className="text-[10px] text-amber-200/80">Home</span>}
+                {locked && <span className="text-[11px] text-amber-200/80">Home</span>}
               </button>
             );
           })}

@@ -729,7 +729,9 @@ wss.on('connection', (socket, req) => {
           // And OSC out's state, which offers its switch the same way.
           socket.send(oscOutMessage());
           const dawState = dawBridge?.state();
-          if (dawState && (dawState.on || dawState.error)) socket.send(JSON.stringify(dawState));
+          // Locked too: a display joining a Free show heard nothing until the plugin's
+          // next hello, so its DAW switch read as off rather than locked (review of #694).
+          if (dawState && (dawState.on || dawState.error || dawState.locked)) socket.send(JSON.stringify(dawState));
           // And the TVs asking to pair, and how many are paired.
           socket.send(JSON.stringify(pairingMessage()));
         }

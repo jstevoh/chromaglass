@@ -13,6 +13,10 @@ export const DAW_BRIDGE_PORT = 9024;
 export const DAW_PROTOCOL = 1;
 export const DAW_SLOTS = 32;
 const DAW_QUIET_MS = 3000;
+/** The fastest tempo the bridge passes on (Live's own ceiling is 999 BPM). */
+const DAW_MAX_BPM = 999;
+/** The longest slot name sent back to the plugin, in characters. */
+const DAW_NAME_MAX = 64;
 
 function readBridgeString(buf, offset) {
   const end = buf.indexOf(0, offset);
@@ -114,7 +118,13 @@ export function startDawBridge({
 
   const setNames = (next) => {
     if (!Array.isArray(next)) return;
-    names = Array.from({ length: DAW_SLOTS }, (_, i) => (typeof next[i] === 'string' ? next[i] : ''));
+    /*
+      Each name is cut to DAW_NAME_MAX characters. The page sends what the slots are
+      learned to, which is short, but nothing held it short: 32 long strings could
+      outgrow one UDP datagram, the send failed without a word and the plugin never
+      learned its names (review of #694).
+    */
+    names = Array.from({ length: DAW_SLOTS }, (_, i) => (typeof next[i] === 'string' ? next[i].slice(0, DAW_NAME_MAX) : ''));
     sendNames();
   };
 
@@ -179,7 +189,7 @@ export function startDawBridge({
           version !== DAW_PROTOCOL ||
           typeof instance !== 'string' || !instance ||
           typeof host !== 'string' ||
-          typeof sampleRate !== 'number' || !(sampleRate > 0) ||
+          typeof sampleRate !== 'number' || !Number.isFinite(sampleRate) || !(sampleRate > 0) ||
           typeof latency !== 'number' || !(latency >= 0)
         ) continue;
 
@@ -221,7 +231,9 @@ export function startDawBridge({
         const [playing, bpm, whole, frac, barBeat, num, den, ahead] = args;
         if (
           typeof playing !== 'number' ||
-          typeof bpm !== 'number' || !(bpm > 0) ||
+          // Finite and under 1000: Infinity passed a bare bpm > 0, made the
+          // page's beat period 0 and its beat position NaN (review of #694).
+          typeof bpm !== 'number' || !Number.isFinite(bpm) || !(bpm > 0) || bpm > DAW_MAX_BPM ||
           typeof whole !== 'number' ||
           typeof frac !== 'number' ||
           typeof barBeat !== 'number' ||
@@ -243,7 +255,7 @@ export function startDawBridge({
         const [channels, sampleRate, seq, blob] = args;
         if (
           (channels !== 1 && channels !== 2) ||
-          typeof sampleRate !== 'number' || !(sampleRate > 0) ||
+          typeof sampleRate !== 'number' || !Number.isFinite(sampleRate) || !(sampleRate > 0) ||
           typeof seq !== 'number' ||
           !Buffer.isBuffer(blob) || blob.length === 0 || blob.length % (4 * channels) !== 0
         ) continue;

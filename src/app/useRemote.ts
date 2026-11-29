@@ -37,7 +37,7 @@ import { songLabel } from '../lib/songRef';
 import { useSongsNow, askSongs } from './songShowNow';
 import { livePresetId } from '../presets';
 import { assistantLook } from '../lib/assistantLook';
-import { feedDawPcm, type DawBridgeStatus } from '../lib/dawBridge';
+import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
 import { parseSongAction } from '../lib/songShows';
 import { addSongCue } from './songCue';
 import { rowsCaption, takePourText } from '../lib/pourText';
@@ -56,6 +56,8 @@ import { tvAtHome } from '../components/CastNetworkItems';
  */
 interface RemoteDeps {
   settings: VisualizerSettings;
+  /** The DAW bridge's audio tap, owned by useSoundSource; null unless Source is DAW (PLAN 13.7a). */
+  dawTapRef: RefObject<DawAudioTap | null>;
   activePresetId: string | null;
   isActive: boolean;
   isAutomated: boolean;
@@ -122,7 +124,7 @@ export function useRemote({
   settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
   allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
   updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
-  cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId,
+  cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
   setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
   hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording, togglePerformance,
   goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName, runActionRef, runAction,
@@ -344,7 +346,7 @@ export function useRemote({
     role: 'display',
     state: remoteState,
     onBinary: (data) => {
-      if (canUseHomeFeature()) feedDawPcm(data);
+      if (canUseHomeFeature()) dawTapRef.current?.feed(data);
     },
     onMessage: (message) => {
       switch (message.type) {

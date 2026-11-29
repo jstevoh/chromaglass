@@ -321,6 +321,41 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
     m ? JSON.stringify({ playing: m.playing, bpm: m.bpm, beat: m.beat, barBeat: m.barBeat, num: m.num, den: m.den, ahead: m.ahead }) : 'no daw-transport');
 }
 {
+  /*
+    A tempo the beat clock cannot hold goes no further than the server. The first cut
+    asked only bpm > 0, which Infinity passes: the page's period came out 0 and every
+    beat position NaN (review of #694). Infinity and 5000 BPM are each sent between
+    two good packets; the display must see the two good ones and nothing between.
+    The server relays the transport at most every 10 ms, newest wins, so each send
+    waits for the relay to have gone (the good one arriving, or 60 ms for a bad one):
+    sent back to back, the last good packet would cover the bad ones and this would
+    pass with no bound at all.
+  */
+  const at = display.inbox.length;
+  await pa.transport({ playing: 1, bpm: 121, beat: 4 });
+  await waitFor(display.inbox, (x) => x.type === 'daw-transport' && x.bpm === 121, 300, at);
+  await pa.transport({ playing: 1, bpm: Infinity, beat: 5 });
+  await new Promise((r) => setTimeout(r, 60));
+  await pa.transport({ playing: 1, bpm: 5000, beat: 6 });
+  await new Promise((r) => setTimeout(r, 60));
+  await pa.transport({ playing: 1, bpm: 122, beat: 7 });
+  await waitFor(display.inbox, (x) => x.type === 'daw-transport' && x.bpm === 122, 300, at);
+  const seen = display.inbox.slice(at).filter((x) => x.type === 'daw-transport').map((x) => x.bpm);
+  line('app', 'an infinite or a 5000 BPM transport is dropped at the server, the good ones either side pass',
+    seen.length === 2 && seen[0] === 121 && seen[1] === 122, `display saw ${JSON.stringify(seen)}`);
+}
+{
+  // Names longer than 64 characters are cut, so 32 of them still fit one datagram.
+  const long = 'x'.repeat(400);
+  const names = Array.from({ length: SLOTS }, (_, k) => (k === 0 ? 'Sound Drive' : long));
+  const at = pa.heard.length;
+  display.ws.send(JSON.stringify({ type: 'daw-names', names }));
+  const n = await waitFor(pa.heard, (x) => x.address === A('names') && x.args?.[0] === 'Sound Drive', 500, at);
+  line('app', 'slot names over 64 characters are cut to 64 and still reach the plugin',
+    n && n.args?.slice(1).every((v) => v === long.slice(0, 64)),
+    n ? `slot 2 is ${n.args?.[1]?.length} characters` : 'nothing came back (32 names of 400 characters outgrew the datagram)');
+}
+{
   // Two seconds of stereo at 48 kHz in 512-frame packets, paced as a DAW plays them:
   // a 60 Hz kick on each beat at 120 bpm, so the samples are not all the same number.
   const frames = 512, total = 48000 * 2;
@@ -550,6 +585,13 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
     line('app', 'the DAW ranks under Link and over a tap; quiet or stopped, it hands back',
       back === 'tap' && withLink === 'link' && stopped === 'tap', `quiet 600 ms → ${back}; with Link → ${withLink}; stopped → ${stopped}`);
   } else line('app', 'the DAW ranks under Link and over a tap; quiet or stopped, it hands back', false, 'no TempoSource.dawReading');
+  if (hasDaw) {
+    // The page holds the same bound as the server, for a packet that comes another way.
+    t.dawReading(16000, { type: 'daw-transport', playing: true, bpm: Infinity, beat: 0, barBeat: 0, num: 4, den: 4, ahead: 0 });
+    const inf = t.read(16005);
+    line('app', 'an infinite DAW tempo never becomes the show\'s', inf?.source !== 'daw' && Number.isFinite(inf?.period ?? 0),
+      `source ${inf?.source}, period ${inf?.period} ms`);
+  }
   const shared = readFileSync('src/app/shared.ts', 'utf8').match(/export type AudioSource =([^;]*);/)?.[1] ?? '';
   line('app', 'the ear has a source named DAW', /'daw'/.test(shared), shared.trim());
 }

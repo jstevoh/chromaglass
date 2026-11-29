@@ -453,6 +453,6 @@ export function useSoundSource({
 
   return {
     handleSourceChange, toggleDrone, changeDrone, chooseAudioInput, toggleMusic, playMusicFile,
-    playTrack, closeMusicFile, earContext,
+    playTrack, closeMusicFile, earContext, dawTapRef,
   };
 }

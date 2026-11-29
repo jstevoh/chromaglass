@@ -138,10 +138,6 @@ export interface DawBridgeStatus {
 
 // ── The DAW audio tap (CGPC frames -> AudioWorklet -> ear's AnalyserNode) ─
 
-const pcmRing = new Float32Array(ANALYSER_FFT_SIZE);
-const pcmWindow = new Float32Array(ANALYSER_FFT_SIZE);
-let pcmWrite = 0;
-let lastPcmAt = -Infinity;
 
 const WORKLET_CODE = `
 class CgDawPcmProcessor extends AudioWorkletProcessor {
@@ -199,24 +195,40 @@ class CgDawPcmProcessor extends AudioWorkletProcessor {
 registerProcessor('cg-daw-pcm', CgDawPcmProcessor);
 `;
 
-interface ActiveDawTap {
+/*
+  Everything the tap remembers lives in the tap. The first cut kept the ring, the
+  active tap and the resampler's seven numbers at module scope, and fed frames
+  through that hidden tap rather than the one useSoundSource holds in its ref: two
+  owners of one piece of state, against the rule in CLAUDE.md ("one owner per piece
+  of state"). Now startDawTap makes one TapState, the returned tap's feed() writes
+  only into it, and a stopped tap is simply dropped with everything it held, so a
+  second tap can never inherit the first one's phase or half-filled ring.
+*/
+interface Resampler {
+  srcRate: number;
+  dstRate: number;
+  channels: number;
+  expectedSeq: number;
+  phase: number;
+  prevL: number;
+  prevR: number;
+}
+
+interface TapState {
   context: AudioContext;
   dest: MediaStreamAudioDestinationNode;
   worklet: AudioWorkletNode | null;
   nextTime: number;
+  stopped: boolean;
+  ring: Float32Array;
+  window: Float32Array;
+  write: number;
+  lastPcmAt: number;
+  rs: Resampler;
 }
 
-let activeTap: ActiveDawTap | null = null;
-
-let resampleSrcRate = 0;
-let resampleDstRate = 0;
-let resampleChannels = 0;
-let resampleExpectedSeq = -1;
-let resamplePhase = 0;
-let resamplePrevL = 0;
-let resamplePrevR = 0;
-
 function resampleToRate(
+  rs: Resampler,
   samples: Float32Array,
   channels: 1 | 2,
   srcRate: number,
@@ -225,34 +237,34 @@ function resampleToRate(
 ): Float32Array {
   const frames = channels === 2 ? (samples.length >> 1) : samples.length;
   if (frames === 0 || srcRate === dstRate) {
-    resampleSrcRate = srcRate;
-    resampleDstRate = dstRate;
-    resampleChannels = channels;
-    resampleExpectedSeq = (seq + frames) >>> 0;
-    resamplePhase = 0;
+    rs.srcRate = srcRate;
+    rs.dstRate = dstRate;
+    rs.channels = channels;
+    rs.expectedSeq = (seq + frames) >>> 0;
+    rs.phase = 0;
     if (frames > 0) {
-      resamplePrevL = channels === 2 ? samples[(frames - 1) * 2] : samples[frames - 1];
-      resamplePrevR = channels === 2 ? samples[(frames - 1) * 2 + 1] : resamplePrevL;
+      rs.prevL = channels === 2 ? samples[(frames - 1) * 2] : samples[frames - 1];
+      rs.prevR = channels === 2 ? samples[(frames - 1) * 2 + 1] : rs.prevL;
     }
     return samples;
   }
   const reset =
-    resampleSrcRate !== srcRate ||
-    resampleDstRate !== dstRate ||
-    resampleChannels !== channels ||
-    (resampleExpectedSeq !== -1 && (seq >>> 0) !== resampleExpectedSeq);
+    rs.srcRate !== srcRate ||
+    rs.dstRate !== dstRate ||
+    rs.channels !== channels ||
+    (rs.expectedSeq !== -1 && (seq >>> 0) !== rs.expectedSeq);
   if (reset) {
-    resampleSrcRate = srcRate;
-    resampleDstRate = dstRate;
-    resampleChannels = channels;
-    resamplePhase = 0;
-    resamplePrevL = samples[0];
-    resamplePrevR = channels === 2 ? samples[1] : samples[0];
+    rs.srcRate = srcRate;
+    rs.dstRate = dstRate;
+    rs.channels = channels;
+    rs.phase = 0;
+    rs.prevL = samples[0];
+    rs.prevR = channels === 2 ? samples[1] : samples[0];
   }
   const step = srcRate / dstRate;
   const maxOut = Math.ceil((frames + 1) / step) + 2;
   const out = new Float32Array(maxOut * channels);
-  let pos = resamplePhase;
+  let pos = rs.phase;
   let outFrames = 0;
   while (pos < frames - 1) {
     if (pos < 0) {
@@ -261,10 +273,10 @@ function resampleToRate(
       const s0L = samples[0];
       const s0R = channels === 2 ? samples[1] : s0L;
       if (channels === 2) {
-        out[outFrames * 2] = resamplePrevL * inv + s0L * frac;
-        out[outFrames * 2 + 1] = resamplePrevR * inv + s0R * frac;
+        out[outFrames * 2] = rs.prevL * inv + s0L * frac;
+        out[outFrames * 2 + 1] = rs.prevR * inv + s0R * frac;
       } else {
-        out[outFrames] = resamplePrevL * inv + s0L * frac;
+        out[outFrames] = rs.prevL * inv + s0L * frac;
       }
     } else {
       const idx = Math.floor(pos);
@@ -282,57 +294,53 @@ function resampleToRate(
     outFrames++;
     pos += step;
   }
-  resamplePhase = pos - frames;
-  resampleExpectedSeq = (seq + frames) >>> 0;
-  resamplePrevL = channels === 2 ? samples[(frames - 1) * 2] : samples[frames - 1];
-  resamplePrevR = channels === 2 ? samples[(frames - 1) * 2 + 1] : resamplePrevL;
+  rs.phase = pos - frames;
+  rs.expectedSeq = (seq + frames) >>> 0;
+  rs.prevL = channels === 2 ? samples[(frames - 1) * 2] : samples[frames - 1];
+  rs.prevR = channels === 2 ? samples[(frames - 1) * 2 + 1] : rs.prevL;
   return out.subarray(0, outFrames * channels);
 }
 
-/**
- * Feed a binary `CGPC` WebSocket frame into the DAW audio tap and ring buffer.
- */
-export function feedDawPcm(raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
+/** Feed a binary `CGPC` WebSocket frame into one tap's ring and worklet. */
+function feedTap(tap: TapState, raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
+  if (tap.stopped) return null;
   const frame = decodeDawPcm(raw);
   if (!frame) return null;
-  const tap = activeTap;
-  const targetRate = tap?.context.sampleRate ?? frame.sampleRate;
+  const targetRate = tap.context.sampleRate;
   const { channels, sampleRate, seq, samples: rawSamples } = frame;
-  const samples = resampleToRate(rawSamples, channels, sampleRate, targetRate, seq);
+  const samples = resampleToRate(tap.rs, rawSamples, channels, sampleRate, targetRate, seq);
   const frames = channels === 2 ? (samples.length >> 1) : samples.length;
   for (let i = 0; i < frames; i++) {
     const mono = channels === 2 ? 0.5 * (samples[2 * i] + samples[2 * i + 1]) : samples[i];
-    pcmRing[pcmWrite] = mono;
-    pcmWrite = (pcmWrite + 1) & (ANALYSER_FFT_SIZE - 1);
+    tap.ring[tap.write] = mono;
+    tap.write = (tap.write + 1) & (ANALYSER_FFT_SIZE - 1);
   }
   if (typeof performance !== 'undefined') {
-    lastPcmAt = performance.now();
+    tap.lastPcmAt = performance.now();
   }
-  if (tap) {
-    if (tap.context.state === 'suspended') {
-      void tap.context.resume().catch(() => {});
-    }
-    if (tap.worklet) {
-      tap.worklet.port.postMessage({ samples, channels });
-    } else if (tap.context.state === 'running' && frames > 0) {
-      const buf = tap.context.createBuffer(channels, frames, targetRate);
-      if (channels === 2) {
-        const l = buf.getChannelData(0);
-        const r = buf.getChannelData(1);
-        for (let i = 0; i < frames; i++) {
-          l[i] = samples[2 * i];
-          r[i] = samples[2 * i + 1];
-        }
-      } else {
-        buf.getChannelData(0).set(samples);
+  if (tap.context.state === 'suspended') {
+    void tap.context.resume().catch(() => {});
+  }
+  if (tap.worklet) {
+    tap.worklet.port.postMessage({ samples, channels });
+  } else if (tap.context.state === 'running' && frames > 0) {
+    const buf = tap.context.createBuffer(channels, frames, targetRate);
+    if (channels === 2) {
+      const l = buf.getChannelData(0);
+      const r = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        l[i] = samples[2 * i];
+        r[i] = samples[2 * i + 1];
       }
-      const src = tap.context.createBufferSource();
-      src.buffer = buf;
-      src.connect(tap.dest);
-      const startAt = Math.max(tap.context.currentTime, tap.nextTime);
-      src.start(startAt);
-      tap.nextTime = startAt + frames / targetRate;
+    } else {
+      buf.getChannelData(0).set(samples);
     }
+    const src = tap.context.createBufferSource();
+    src.buffer = buf;
+    src.connect(tap.dest);
+    const startAt = Math.max(tap.context.currentTime, tap.nextTime);
+    src.start(startAt);
+    tap.nextTime = startAt + frames / targetRate;
   }
   return frame;
 }
@@ -340,6 +348,8 @@ export function feedDawPcm(raw: ArrayBuffer | Uint8Array): DawPcmFrame | null {
 export interface DawAudioTap {
   stream: MediaStream;
   context: AudioContext;
+  /** Feed one binary `CGPC` frame from the show server; null when it does not decode or the tap is stopped. */
+  feed: (raw: ArrayBuffer | Uint8Array) => DawPcmFrame | null;
   stop: () => void;
 }
 
@@ -351,7 +361,6 @@ export interface DawAudioTap {
  * audible gain, because the DAW itself is already playing to the room).
  */
 export function startDawTap(): DawAudioTap {
-  activeTap?.context.close().catch(() => {});
   const AudioCtor: typeof AudioContext =
     window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const context = new AudioCtor();
@@ -360,8 +369,14 @@ export function startDawTap(): DawAudioTap {
   silent.gain.value = 0;
   silent.connect(context.destination);
 
-  const tap: ActiveDawTap = { context, dest, worklet: null, nextTime: 0 };
-  activeTap = tap;
+  const tap: TapState = {
+    context, dest, worklet: null, nextTime: 0, stopped: false,
+    ring: new Float32Array(ANALYSER_FFT_SIZE),
+    window: new Float32Array(ANALYSER_FFT_SIZE),
+    write: 0,
+    lastPcmAt: -Infinity,
+    rs: { srcRate: 0, dstRate: 0, channels: 0, expectedSeq: -1, phase: 0, prevL: 0, prevR: 0 },
+  };
 
   const nativeCreateAnalyser = context.createAnalyser.bind(context);
   context.createAnalyser = () => {
@@ -376,16 +391,16 @@ export function startDawTap(): DawAudioTap {
       const now = typeof performance !== 'undefined' ? performance.now() : lastStepAt + 16;
       const dtSec = Math.max(0.001, Math.min(0.25, (now - lastStepAt) / 1000));
       lastStepAt = now;
-      const fresh = now - lastPcmAt < 180;
+      const fresh = now - tap.lastPcmAt < 180;
       if (fresh) {
         const mask = ANALYSER_FFT_SIZE - 1;
         for (let i = 0; i < ANALYSER_FFT_SIZE; i++) {
-          pcmWindow[i] = pcmRing[(pcmWrite + i) & mask];
+          tap.window[i] = tap.ring[(tap.write + i) & mask];
         }
       } else {
-        pcmWindow.fill(0);
+        tap.window.fill(0);
       }
-      lastFrame = emulator.frame(pcmWindow, ANALYSER_FFT_SIZE, dtSec);
+      lastFrame = emulator.frame(tap.window, ANALYSER_FFT_SIZE, dtSec);
       return lastFrame;
     };
     analyser.getFloatFrequencyData = (array: Float32Array<ArrayBuffer>) => {
@@ -411,7 +426,7 @@ export function startDawTap(): DawAudioTap {
       .addModule(url)
       .then(() => {
         URL.revokeObjectURL(url);
-        if (activeTap !== tap) return;
+        if (tap.stopped) return;
         const node = new AudioWorkletNode(context, 'cg-daw-pcm', {
           numberOfInputs: 0,
           numberOfOutputs: 1,
@@ -431,8 +446,9 @@ export function startDawTap(): DawAudioTap {
   return {
     stream: dest.stream,
     context,
+    feed: (raw) => feedTap(tap, raw),
     stop: () => {
-      if (activeTap === tap) activeTap = null;
+      tap.stopped = true;
       try { tap.worklet?.disconnect(); } catch { /* ignore */ }
       dest.stream.getTracks().forEach((t) => t.stop());
       void context.close().catch(() => {});

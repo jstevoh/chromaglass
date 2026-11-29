@@ -292,7 +292,9 @@ export class TempoSource {
    * and a typed number; stopping the DAW or 500 ms of silence hands back.
    */
   dawReading(now: number, m: DawTransportMessage): void {
-    if (!m || !m.playing || !(m.bpm > 0) || !Number.isFinite(m.beat)) {
+    // Finite and under 1000 BPM, as the show server holds it: an infinite tempo
+    // made the period 0 and every beat position NaN (review of #694).
+    if (!m || !m.playing || !Number.isFinite(m.bpm) || !(m.bpm > 0) || m.bpm > 999 || !Number.isFinite(m.beat)) {
       this.daw = null;
       this.dawFresh = false;
       return;

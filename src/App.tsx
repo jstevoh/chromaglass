@@ -407,7 +407,7 @@ export default function App() {
 
   const {
     handleSourceChange, toggleDrone, changeDrone, chooseAudioInput, toggleMusic, playMusicFile,
-    playTrack, closeMusicFile, earContext,
+    playTrack, closeMusicFile, earContext, dawTapRef,
   } = useSoundSource({
     audioStream, audioInputId, setAudioStream, simulatedRef, stopDrone,
     setAudioSource, musicElRef, wallRef, droneParams, droneRef, setDroneRunning, refreshAudioInputs,
@@ -1718,7 +1718,7 @@ export default function App() {
     settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
-    cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId,
+    cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
     setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky: luckyPlate, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
     hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording,
     togglePerformance, goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName,
