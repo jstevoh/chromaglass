@@ -46,7 +46,8 @@
 // back by the web engine and, where ffprobe is installed, read by it.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { startRtmpListener, summarize } from './rtmpListener.mjs';
@@ -143,14 +144,31 @@ const endsWith = (body, data) => body.length >= data.length && Buffer.compare(bo
   and must meet its row's rule; a site in no row is red until it is given one. Part 3
   then proves the stream's own encoders put frames out in the real engine.
 */
+/** Each call of `.configure(…)`, `VideoEncoder.isConfigSupported(…)` or `new MediaRecorder(…)` in `t`: what it is called on and its argument, read to the paren that closes it. */
+function callsIn(t) {
+  const out = [];
+  for (const m of t.matchAll(/(?:([\w.]+)\.configure|(Video|Audio)Encoder\.isConfigSupported|new (MediaRecorder))\(/g)) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    const from = i;
+    for (; i < t.length && depth > 0; i++) { if (t[i] === '(') depth++; else if (t[i] === ')') depth--; }
+    out.push({ on: m[1] ?? (m[2] ? `${m[2]}Encoder` : 'MediaRecorder'), arg: t.slice(from, i - 1).trim(), at: t.slice(0, m.index).split('\n').length });
+  }
+  return out;
+}
+/** A call that sets up sound, not pictures: AudioEncoder's question, or a receiver made as an AudioEncoder or AudioDecoder in the file. */
+const isSound = (t, c) => c.on === 'AudioEncoder' || new RegExp(`${c.on.replace(/\./g, '\\.')}\\s*=\\s*(?:\\w+\\s*=\\s*)?new Audio(?:En|De)coder\\(`).test(t);
+/** Every picture call in the file meets `ok`, and there is at least one. */
+const everyVideo = (t, ok) => { const v = callsIn(t).filter((c) => c.on !== 'MediaRecorder' && !isSound(t, c)); return v.length > 0 && v.every((c) => ok(c.arg)); };
 const ENCODER_SITES = [
   { file: 'src/lib/liveRate.ts', what: 'the stream\'s configuration (liveVideoConfig)', rule: (t) => /export function liveVideoConfig[\s\S]{0,400}framerate: fps, bitrate/.test(t) },
-  { file: 'src/lib/liveStream.ts', what: 'the stream\'s encoders and their probe, from liveVideoConfig only', rule: (t) => [...t.matchAll(/\b(cfg|o\.cfg)\b\s*[:=]\s*([A-Za-z]+)\(/g)].every((m) => m[2] === 'liveVideoConfig') && [...t.matchAll(/(?:isConfigSupported|\.configure)\(([^)]*)\)/g)].filter((m) => !/sampleRate|codec:/.test(m[1])).every((m) => /^(cfg|o\.cfg)$/.test(m[1].trim())) },
-  { file: 'src/lib/render.ts', what: 'a render\'s encoder (videoConfig)', rule: (t) => /function videoConfig[\s\S]{0,200}bitrate, framerate: fps/.test(t) && !/VideoEncoder\.isConfigSupported\((?!videoConfig\()/.test(t) },
-  { file: 'src/app/loopRender.ts', what: 'a loop render\'s encoder', rule: (t) => /const cfg: VideoEncoderConfig = \{[\s\S]{0,200}bitrate: vb,[\s\S]{0,40}framerate: fps/.test(t) },
-  { file: 'src/hooks/useRecorder.ts', what: 'a take (MediaRecorder on the plate)', rule: (t) => /new MediaRecorder\(stream, \{ mimeType: mime, \.\.\.recorderBitrates\(/.test(t) && /captureStream\(fps\)/.test(t) },
+  { file: 'src/lib/liveStream.ts', what: 'the stream\'s encoders and their probe, from liveVideoConfig only',
+    rule: (t) => [...t.matchAll(/\b(cfg|o\.cfg)\b\s*[:=]\s*([A-Za-z]+)\(/g)].every((m) => m[2] === 'liveVideoConfig') && everyVideo(t, (a) => a === 'cfg' || a === 'o.cfg') },
+  { file: 'src/lib/render.ts', what: 'a render\'s encoder (videoConfig)', rule: (t) => /function videoConfig[\s\S]{0,200}bitrate, framerate: fps/.test(t) && everyVideo(t, (a) => a.startsWith('videoConfig(')) },
+  { file: 'src/app/loopRender.ts', what: 'a loop render\'s encoder', rule: (t) => /const cfg: VideoEncoderConfig = \{[\s\S]{0,200}bitrate: vb,[\s\S]{0,40}framerate: fps/.test(t) && everyVideo(t, (a) => a === 'cfg') },
+  { file: 'src/hooks/useRecorder.ts', what: 'a take (MediaRecorder on the plate)', rule: (t) => { const r = callsIn(t).filter((c) => c.on === 'MediaRecorder'); return r.length > 0 && r.every((c) => /\.\.\.recorderBitrates\(/.test(c.arg)) && /captureStream\(fps\)/.test(t) && !/captureStream\(\)/.test(t); } },
   { file: 'src/lib/tvFeed.ts', what: 'the TV feed (WebRTC sender)', rule: (t) => /maxBitrate = TV_MAX_BITRATE/.test(t) && /maxFramerate = TV_FPS/.test(t) && /captureStream\(TV_FPS\)/.test(t) },
-  { file: 'src/lib/songMap.ts', what: 'sound only (no video encoder)', rule: (t) => /new MediaRecorder\(audioOnly/.test(t) },
+  { file: 'src/lib/songMap.ts', what: 'sound only (no video encoder)', rule: (t) => { const r = callsIn(t).filter((c) => c.on === 'MediaRecorder'); return r.length > 0 && r.every((c) => c.arg.startsWith('audioOnly')); } },
   { file: 'src/components/TvDisplay.tsx', what: 'a TV, receiving only', rule: (t) => !/addTrack|addTransceiver\([^)]*sendonly|captureStream/.test(t) },
 ];
 function encoderSites(root) {
@@ -192,7 +210,7 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
     const input = cases.map(([, b]) => `wire ${b.toString('base64')}`).join('\n') + '\n';
     const said = spawnSync(PROBE, ['live', '--root', join(root, 'desktop')], { input, encoding: 'utf8', timeout: 30_000 }).stdout.split('\n')
       .filter((l) => l.startsWith('records ')).map((l) => JSON.parse(l.slice(8)).n);
-    const wrong = cases.filter(([, , want], i) => said[i] !== want).map(([name], i) => `${name}: ${said[i]}`);
+    const wrong = cases.map(([name, , want], i) => [name, want, said[i]]).filter(([, want, got]) => got !== want).map(([name, , got]) => `${name}: ${got}`);
     check('the stream\'s wire: a body of the page\'s own records is counted, and one with the app\'s control record, a record cut short or past its end, or a kind nobody wrote is refused whole',
       said.length === cases.length && wrong.length === 0, wrong.length ? wrong.join('; ') : `${cases.length} bodies`);
   }
@@ -323,7 +341,9 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
     }
     const keyAsks = probe.lines.filter((l) => l.kind === 'key');
     check('a key kept by name is asked of the app once, by the helper, and the page never holds it',
-      keyAsks.length === 1 && keyAsks[0].body?.name === 'named' && pubs.get('check-named-key')?.key === 'check-named-key' && !JSON.stringify(state ?? {}).includes('check-named-key'),
+      keyAsks.length === 1 && keyAsks[0].body?.name === 'named' && pubs.get('check-named-key')?.key === 'check-named-key'
+        // Everything that came back to the page: answers, states, events, and every line the probe printed but the key ask itself.
+        && ![started, state, stopped, events, probe.lines.filter((l) => l.kind !== 'key').map((l) => l.body)].some((x) => JSON.stringify(x ?? null).includes('check-named-key')),
       `${keyAsks.length} asks (${keyAsks.map((l) => l.body?.name).join(', ')})`);
     const sentFrames = (n) => state?.destinations?.find((d) => d.name === n)?.videoFrames;
     check('the page reads the stream\'s health through the app, as from the Electron app, and its stop is answered by the stream closing',
@@ -397,8 +417,8 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
     const st = await stalled.state();
     const audioKept = second.filter((k) => k === 'a').length;
     check('the bridge\'s queue, with the app taking nothing: past its limit the video waiting is let go to the next keyframe and counted, the sound and the configurations kept',
-      bodies.length === 2 && audioKept === 20 && second.includes('V') && second.filter((k) => k.startsWith('v')).join() === 'vK' && (await configured) === true && st?.bridgeDropped >= 17,
-      `next body: ${second.length} records (${audioKept} sound, video ${second.filter((k) => k.startsWith('v')).join(' ') || 'none'}, config ${second.includes('V')}); ${st?.bridgeDropped} let go`);
+      bodies.length === 2 && audioKept === 20 && second.includes('V') && second.filter((k) => k.startsWith('v')).join() === 'vK' && (await configured) === true && st?.bridgeDropped === 21,
+      `next body: ${second.length} records (${audioKept} sound, video ${second.filter((k) => k.startsWith('v')).join(' ') || 'none'}, config ${second.includes('V')}); ${st?.bridgeDropped} let go of 21 (17 queued past the limit, 4 waiting for a key)`);
   }
   note('the stream through the real page and the Mac\'s web engine, and a recorded take, are part 3\'s (the app)');
 }
@@ -413,10 +433,14 @@ export const liveQuestion = (url, seconds) => `
   const live = window.__cgLive;
   const wire = window.webkit.messageHandlers.chromaglass;
   if (!live) return JSON.stringify({ error: 'no __cgLive on the page' });
-  for (let i = 0; i < 240; i++) { const d = window.chromaglassDebug && window.chromaglassDebug(); if (d && d.webgpu && d.webgpu.frames > 60) break; await sleep(250); }
+  // The plate must be drawing before anything is recorded or streamed from it: a plate
+  // nobody drew would be measured as a black stream. How far it got is judged first.
+  for (let i = 0; i < 240; i++) { const d = window.chromaglassDebug && window.chromaglassDebug(); out.plateFrames = (d && d.webgpu && d.webgpu.frames) || 0; if (out.plateFrames > 60) break; await sleep(250); }
 
   // 54n-3: every encoder the page makes, made here the page's own way, must put frames out.
+  // At the stream's own two sizes (the landscape and the portrait encode below).
   out.probes = await live.probe({ width: 1280, height: 720, fps: 30 }).catch((e) => [{ error: String(e) }]);
+  out.probesTall = await live.probe({ width: 720, height: 1280, fps: 30 }).catch((e) => [{ error: String(e) }]);
 
   // A take, by the page's own Record key, as a performer presses it.
   const made = [];
@@ -439,6 +463,16 @@ export const liveQuestion = (url, seconds) => `
     out.take.played = await v.play().then(() => true, (e) => String(e));
     await sleep(2000);
     out.take.shown = shown; out.take.at = v.currentTime;
+    // What the take shows, read from the playing video: the lit plate's bars (macshell's
+    // part 3, scripts/desktop.mjs), so a black or one-colour take cannot pass for one.
+    try {
+      const c = document.createElement('canvas'); c.width = 160; c.height = Math.max(1, Math.round(160 * (v.videoHeight || 90) / (v.videoWidth || 160)));
+      const g = c.getContext('2d'); g.drawImage(v, 0, 0, c.width, c.height);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      let max = 0, lit = 0, sum = 0, sum2 = 0; const n = px.length / 4;
+      for (let i = 0; i < px.length; i += 4) { const y = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; const hi = Math.max(px[i], px[i + 1], px[i + 2]); if (hi > max) max = hi; if (hi > 8) lit++; sum += y; sum2 += y * y; }
+      out.take.look = { max, lit: lit / n, spread: Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2)) };
+    } catch (e) { out.take.look = { error: String(e) }; }
     v.pause();
   }
   for (let i = 0; i < 25; i++) { out.saved = await wire.postMessage({ name: 'check-saved', body: null }); if (out.saved && out.saved.length) break; await sleep(200); }
@@ -478,31 +512,46 @@ export async function liveInTheApp({ ask, check, note, seconds }) {
     await listener.close();
   }
   const a = got?.answer;
-  check('the stream and the take: the app opens the show and answers', got?.code === 0 && !!a && !a.error, a?.error ?? `exit ${got?.code}; the app said: ${got?.said}`);
-  if (!a || a.error) return;
+  check('the stream and the take: the app opens the show, the plate draws, and the app answers', got?.code === 0 && !!a && !a.error && a.plateFrames > 60, a?.error ?? (a ? `${a.plateFrames} frames drawn before the stream and the take` : `exit ${got?.code}; the app said: ${got?.said}`));
+  if (!a || a.error || !(a.plateFrames > 60)) { got?.cleanup?.(); return; }
 
   // 54n-3.
-  const probes = a.probes ?? [];
-  const silent = probes.filter((p) => p.supported !== false && (p.msAFrame === null || p.msAFrame === undefined || p.error));
-  check('54n-3: every encoder the page makes puts frames out in the Mac\'s web engine (one set up without a rate and frame rate there says nothing and makes nothing)',
-    probes.length >= 3 && probes.some((p) => p.msAFrame > 0) && silent.length === 0,
-    probes.map((p) => `${p.acceleration}${p.source === 'buffer' ? ' on buffer frames' : ''}: ${p.supported === false ? 'unsupported' : p.msAFrame == null ? `no frame out${p.error ? ` (${p.error})` : ''}` : `${p.msAFrame.toFixed(1)} ms a frame`}`).join('; '));
+  // The stream's own configurations must each be supported and put frames out: the
+  // default hint (what the stream runs on unless it is too slow, chooseAcceleration) at
+  // both sizes, and the hint the stream itself chose. Another hint may be unsupported on
+  // this Mac; one that is supported and says nothing is the bug.
+  const said = (p) => `${p.acceleration}${p.source === 'buffer' ? ' on buffer frames' : ''}: ${p.supported === false ? 'unsupported' : p.msAFrame == null ? `no frame out${p.error ? ` (${p.error})` : ''}` : `${p.msAFrame.toFixed(1)} ms a frame`}`;
+  const both = [...(a.probes ?? []).map((p) => ({ ...p, size: 'landscape' })), ...(a.probesTall ?? []).map((p) => ({ ...p, size: 'portrait' }))];
+  const silent = both.filter((p) => p.supported !== false && !(p.msAFrame > 0));
+  const chosen = a.stopped?.acceleration ?? 'no-preference';
+  const own = both.filter((p) => p.source !== 'buffer' && (p.acceleration === 'no-preference' || p.acceleration === chosen));
+  check('54n-3: every encoder the page makes puts frames out in the Mac\'s web engine, the stream\'s own at both its sizes (one set up there without a rate and frame rate says nothing and makes nothing)',
+    both.length >= 6 && own.length >= 2 && own.every((p) => p.supported !== false && p.msAFrame > 0) && silent.length === 0,
+    `stream chose ${chosen}; ${both.map((p) => `${p.size} ${said(p)}`).join('; ')}`);
 
   // The take.
   const t = a.take;
   const saved = (a.saved ?? []).find((s) => s.path && /\.(mp4|webm|mov)$/.test(s.path) && s.bytes > 0);
-  check('a take recorded by the page\'s own Record key is saved by the app and plays in its web engine',
-    !!t && t.size > 20_000 && t.loaded === true && t.duration > 3 && t.width > 0 && t.played === true && t.shown > 10 && t.at > 1 && !!saved && saved.bytes === t.size,
-    t ? `${t.type}, ${(t.size / 1e6).toFixed(2)} MB, ${Number(t.duration).toFixed(1)} s at ${t.width}x${t.height}; loaded ${t.loaded}, played ${t.played}: ${t.shown} frames shown in 2 s, at ${Number(t.at).toFixed(1)} s; saved ${saved ? `${saved.path.split('/').pop()} (${saved.bytes} bytes)` : JSON.stringify(a.saved)}` : 'no take was made');
-  if (saved && spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status === 0 && existsSync(saved.path)) {
-    const p = spawnSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames:format=duration', '-of', 'json', saved.path], { encoding: 'utf8', timeout: 60_000 });
+  const look = t?.look ?? {};
+  check('a take recorded by the page\'s own Record key is saved by the app and plays in its web engine, showing the lit plate (brightest over 64, over half lit, not flat)',
+    !!t && t.size > 100_000 && t.loaded === true && t.duration > 3 && t.width > 0 && t.played === true && t.shown > 10 && t.at > 1 && !!saved && saved.bytes === t.size
+    && look.max > 64 && look.lit > 0.5 && look.spread > 4,
+    t ? `${t.type}, ${(t.size / 1e6).toFixed(2)} MB; a frame playing: brightest ${look.max}, ${((look.lit ?? 0) * 100).toFixed(0)}% lit, luma spread ${Number(look.spread).toFixed(1)}${look.error ? ` (${look.error})` : ''}; ${Number(t.duration).toFixed(1)} s at ${t.width}x${t.height}; loaded ${t.loaded}, played ${t.played}: ${t.shown} frames shown in 2 s, at ${Number(t.at).toFixed(1)} s; saved ${saved ? `${saved.path.split('/').pop()} (${saved.bytes} bytes)` : JSON.stringify(a.saved)}` : 'no take was made');
+  const hasFfmpeg = spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status === 0 && spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
+  check('ffmpeg and ffprobe are installed (the take and the stream are read with them, as a player would)', hasFfmpeg);
+  if (hasFfmpeg) {
+    const there = !!saved && existsSync(saved.path);
+    const p = there ? spawnSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames:format=duration', '-of', 'json', saved.path], { encoding: 'utf8', timeout: 60_000 }) : null;
     let info = null;
-    try { info = JSON.parse(p.stdout); } catch { /* judged below */ }
+    try { info = JSON.parse(p?.stdout ?? ''); } catch { /* judged below */ }
     const s = info?.streams?.[0];
     const frames = Number(s?.nb_read_frames ?? 0);
-    check('the saved take is a whole video to ffprobe: every frame decodes', p.status === 0 && !p.stderr.trim() && frames > 60 && s?.width > 0, s ? `${s.codec_name} ${s.width}x${s.height}, ${frames} frames, ${Number(info.format?.duration).toFixed(1)} s${p.stderr.trim() ? `; ${p.stderr.trim().split('\n')[0]}` : ''}` : p.stderr.trim().split('\n')[0]);
-  } else {
-    note(`ffprobe ${saved ? 'is not installed here' : 'had no file'}: the take is judged by the web engine's playback alone`);
+    const duration = Number(info?.format?.duration ?? 0);
+    // Every frame decodes, and there are the frames a take of that length holds: at least
+    // four in five of thirty a second (the recorder takes the canvas as it is drawn).
+    check('the saved take is on disk and a whole video to ffprobe: every frame decodes, about thirty a second',
+      there && p.status === 0 && !p.stderr.trim() && s?.width > 0 && duration > 3 && frames >= 0.8 * duration * 30,
+      !there ? `no file at ${saved?.path ?? 'the path the app gave'}` : s ? `${s.codec_name} ${s.width}x${s.height}, ${frames} frames in ${duration.toFixed(1)} s${p.stderr.trim() ? `; ${p.stderr.trim().split('\n')[0]}` : ''}` : (p.stderr.trim().split('\n')[0] || 'no video stream'));
   }
   got.cleanup?.();
 
@@ -515,12 +564,47 @@ export async function liveInTheApp({ ask, check, note, seconds }) {
   // Half the frames the rate asks for, as scripts/desktop.mjs's line asks of the Electron
   // app: two encodes at once on a cold start. What arrived must be all the client sent.
   const want = Math.floor(seconds * fps / 2);
+  // The sound is one encode for both: nine tenths of what the slowest rate the page makes
+  // gives (AAC at 44.1 kHz, 43 packets a second; 48 kHz is 46.9, Opus 50), at each one.
+  const sound = Math.floor(0.9 * seconds * 43);
   const ok = a.keychain === 'kept' && a.names?.includes('check') && a.removed === true && !a.startError
-    && !!wide && wide.video.header && wide.video.frames >= want && wide.video.frames === dest('check')?.videoFrames
+    && !!wide && wide.video.header && wide.video.frames >= want && wide.meta?.width === 1280 && wide.meta?.height === 720 && wide.video.frames === dest('check')?.videoFrames
     && !!tall && tall.video.header && tall.video.frames >= want && tall.meta?.width === 720 && tall.meta?.height === 1280 && tall.video.frames === dest('tall')?.videoFrames
-    && wide.audio.packets > 0 && a.app?.helper?.refused === 0 && a.app?.helper?.bodies > 0;
+    && wide.audio.packets >= sound && tall?.audio.packets >= sound && a.app?.helper?.refused === 0 && a.app?.helper?.bodies > 0;
   const rate = (s) => (s ? `${s.video.frames} frames (${s.video.keyframes} key, ${(s.video.frames / seconds).toFixed(1)} a second), ${s.audio.packets} sound packets (${s.audio.codec})` : 'never published');
   check(`the native app streams the plate for ${seconds} s to a landscape and a portrait destination, on keys kept in the Keychain, everything the client sent arriving`, ok,
     a.startError ?? `landscape ${rate(wide)}, ${dest('check')?.videoDropped ?? '?'} dropped; portrait ${tall?.meta?.width}x${tall?.meta?.height} ${rate(tall)}, ${dest('tall')?.videoDropped ?? '?'} dropped; page took ${a.stopped?.frames ?? '?'} frames, skipped ${a.stopped?.skipped ?? '?'}; key ${a.keychain} ${JSON.stringify(a.names)}, removed ${a.removed}; app: ${JSON.stringify(a.app?.helper)}`);
+
+  // What the stream shows: a frame from the middle of each, as a player decodes it from the
+  // .flv the server kept, held to the lit plate's bars. Frames that arrive black pass every
+  // count above.
+  if (hasFfmpeg) {
+    const dir = mkdtempSync(join(tmpdir(), 'cg-native-live-'));
+    try {
+      const looks = ['native-check-key', 'native-check-tall'].map((key) => {
+        const pub = pubs.get(key);
+        if (!pub) return { key, error: 'never published' };
+        const flv = join(dir, `${key}.flv`);
+        writeFileSync(flv, listener.toFlv(pub));
+        const g = spawnSync('ffmpeg', ['-v', 'error', '-ss', String(Math.max(1, seconds / 2)), '-i', flv, '-frames:v', '1', '-vf', 'scale=160:90,format=rgb24', '-f', 'rawvideo', '-'], { timeout: 60_000, maxBuffer: 1 << 22 });
+        const px = g.stdout ?? Buffer.alloc(0);
+        if (g.status !== 0 || px.length !== 160 * 90 * 3) return { key, error: String(g.stderr).trim().split('\n')[0] || `${px.length} bytes` };
+        let max = 0, lit = 0, sum = 0, sum2 = 0;
+        for (let i = 0; i < px.length; i += 3) { const hi = Math.max(px[i], px[i + 1], px[i + 2]); const y = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; if (hi > max) max = hi; if (hi > 8) lit++; sum += y; sum2 += y * y; }
+        const n = px.length / 3;
+        return { key, max, lit: lit / n, spread: Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2)) };
+      });
+      check('what the stream shows, decoded from what the server kept: the lit plate at both destinations (brightest over 64, over half lit, not flat)',
+        looks.every((l) => !l.error && l.max > 64 && l.lit > 0.5 && l.spread > 4),
+        looks.map((l) => (l.error ? `${l.key}: ${l.error}` : `${l.key}: brightest ${l.max}, ${(l.lit * 100).toFixed(0)}% lit, spread ${l.spread.toFixed(1)}`)).join('; '));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  // The sound against the picture, by the client's own reading (desktop/live.js), at every
+  // sample: within a quarter second, which is where a viewer starts to see the lips go.
+  const skews = (a.samples ?? []).flatMap((x) => x.dests.map((d) => d.avSkewSeconds)).filter((v) => typeof v === 'number');
+  check('the sound stays with the picture through the stream: every reading of the skew within a quarter second',
+    skews.length > 0 && skews.every((v) => Math.abs(v) <= 0.25), skews.length ? `${skews.length} readings, the widest ${Math.max(...skews.map(Math.abs)).toFixed(3)} s` : 'no reading of the skew');
   for (const s of a.samples ?? []) note(`at ${s.s} s: page ${s.frames} taken, ${s.skipped} skipped; ${s.dests.map((d) => `${d.name} ${d.phase} ${d.kbps} kb/s, ${d.videoFrames} sent, ${d.videoDropped} dropped in ${d.dropRuns} runs, skew ${d.avSkewSeconds ?? '?'} s, ${d.secondsBehind} s behind, ${d.reconnects} reconnects`).join('; ')}`);
 }
