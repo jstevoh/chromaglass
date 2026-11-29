@@ -69,3 +69,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and no paint in 12 s; on GitHub's Mac the first cut presented 0 frames of 0). A window
   the app makes itself paints textures, but is another process, and a `VideoFrame` sent
   to it does not arrive (333 `messageerror` of 333). Next: 13.8f, in the native shell.
+- ~~**13-native-2a**~~ **shipped** (with 13-native-3, one PR): the Show menu and the licence
+  door. The menu is the Electron app's item for item (Ambient TV mode, the server's
+  details, OSC, Link, Learn More About Pro), drawn from the helper's own word on what the
+  key allows, which the helper now says each time it changes; the menu's one question to
+  the server (OSC) goes down the pipe the helper already watches. The door: a packed app
+  asks for a key always and hands the server no signing key, no sign-in emulator, and
+  (which Electron gets for nothing) no other server, site or Node from its environment.
+  `npm run macshell` signs a Pro key of its own and proves the real server takes it from
+  the repository and stays on Free as a packed app.
+- ~~**13-native-3**~~ **shipped** (with 13-native-2a): sound and MIDI. A CoreAudio tap on
+  the system mix (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback,
+  speaking on the bridge's `onSystemAudioPcm` and running only while a page listens;
+  CoreMIDI behind a `navigator.requestMIDIAccess` the app provides (`Resources/midi.js`),
+  so `useMidi.ts` does not change, every port by a stable id, with the driver's
+  timestamps moved onto the page's clock. The app's Info.plist is written into its binary
+  so macOS has the sentences to ask for the microphone, the camera and the system's sound.

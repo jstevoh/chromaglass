@@ -3328,3 +3328,17 @@ Border from 0 to 1.
    and a small multigrid each frame).
 3. Still missing, named: the films' moving colour bands (47b-13), the layer below seen
    bent through the cells (47b-14), and the satellite specks drawn on the foam's surface (47b-15).
+
+## 162. Thin lines, not tubes: one macro lens for both layers (PLAN 47b-16)
+
+After Foam Optics (161), judged "more better": better, and the walls still magenta tubes
+where the owner's film has thin azure lines. The striped rose tubes were the foam a layer down
+lit for the projector's wide lens; it is now seen by the macro lens, and that lens's cone is
+the one it has at 1:1 (half what 47b-12 took). Foam Light's borders are at 0.6. On the Mac
+with a band, Foam Light against the take from 161.
+
+1. Good: the front's borders thin pale lines with rose where they meet; the layer below soft
+   thin lines through the clear domes, not broad striped bands; nothing flickers frame to frame.
+2. Bad: borders gone dark or broken, the layer below vanished, or the domes darker.
+3. Still missing, named: the layer below as azure hairlines (47b-17), the films' colour bands
+   (47b-13), the layer below bent through the cells (47b-14), satellites as caps (47b-15).

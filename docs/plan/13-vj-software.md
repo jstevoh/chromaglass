@@ -236,15 +236,6 @@ can run; the last Electron build stays for older systems. This is not step 8 abo
 renderer stays WGSL and the desks stay the web app, so nothing forks from the web and the
 phone. In this order, one PR each:
 
-- ~~**13-native-2a**~~ **shipped** (with 13-native-3, one PR): the Show menu and the licence
-  door. The menu is the Electron app's item for item (Ambient TV mode, the server's
-  details, OSC, Link, Learn More About Pro), drawn from the helper's own word on what the
-  key allows, which the helper now says each time it changes; the menu's one question to
-  the server (OSC) goes down the pipe the helper already watches. The door: a packed app
-  asks for a key always and hands the server no signing key, no sign-in emulator, and
-  (which Electron gets for nothing) no other server, site or Node from its environment.
-  `npm run macshell` signs a Pro key of its own and proves the real server takes it from
-  the repository and stays on Free as a packed app.
 - **13-native-2b**: windows and projector. Displays followed as macOS reports them (`NSApplication.didChangeScreenParameters`), the
   projector window placed and filled by the app, since the web engine has no
   `getScreenDetails` for `useProjector` to ask; the licence door asked for by a packed
@@ -259,13 +250,6 @@ phone. In this order, one PR each:
   picture. Until this item ships, that check's frame line (more than 120 frames) can go
   red on a busy Mac for this reason: bring the window forward in the check or have it
   say it was covered, never lower the bar.
-- ~~**13-native-3**~~ **shipped** (with 13-native-2a): sound and MIDI. A CoreAudio tap on
-  the system mix (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback,
-  speaking on the bridge's `onSystemAudioPcm` and running only while a page listens;
-  CoreMIDI behind a `navigator.requestMIDIAccess` the app provides (`Resources/midi.js`),
-  so `useMidi.ts` does not change, every port by a stable id, with the driver's
-  timestamps moved onto the page's clock. The app's Info.plist is written into its binary
-  so macOS has the sentences to ask for the microphone, the camera and the system's sound.
 - **13-native-4**: updates and release. Sparkle, never during a show (`desktop/updates.js`'s
   rules and its check, `npm run updates`, on the new updater); signed and notarized in
   `desktop.yml` on a macOS 26 runner, with Node and the site packed inside; a second

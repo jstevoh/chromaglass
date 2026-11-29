@@ -400,3 +400,16 @@ blur.
   ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
   edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
   off the flow beside the drops rather than at them.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-16. Thin lines, not tubes: one macro lens for both layers.**~~ Shipped 2026-11-29.
+  The owner on Foam Optics' Mac film: "more better", and the walls still read as broad magenta
+  tubes where their film has thin azure lines. Two causes, both the lens. (1) The foam a layer
+  down (47b-11) was still judged by the projector's head lens, DROP_NA 0.25, so every back
+  border drew the projector's broad striped rose band across the clear cells; under Foam
+  Optics it is seen by the macro lens through the front's caps (backRingLight mixes to FOAM_NA
+  by Foam Optics). (2) FOAM_NA was f/4's cone focused far away, 0.12; at 1:1 the working
+  f-number doubles (the bellows factor), 1/16 rad, which halves the lit band of each meniscus
+  and moves it to the border's level middle. `npm run foamoptics`, `npm run backfoam`; Metal
+  twitch read in the PR (three redraws identical to the byte; per-step flicker 0.02% of pixels).
