@@ -29,11 +29,38 @@ const FAST_MS = 18.5;
 const HOLD_MS = 20;
 const WORK_BUDGET_MS = 9;
 /**
- * A frame interval past one and a half 60 Hz refreshes is a refresh the plate
- * missed, and with sixty steps a second the next frame takes two steps to
- * catch up: the liquid stops and then jumps (PLAN.md 14aa-3).
+ * A frame interval past a step and a quarter is a step the plate missed: the
+ * image was held past its step's time, and the next frame takes two steps to
+ * catch up, the liquid stopping and then jumping (PLAN.md 14aa-3).
+ *
+ * This was `MISSED_MS = 25`, one and a half 60 Hz refreshes, and on a 60 Hz
+ * screen the two lines are the same line: its intervals are whole refreshes,
+ * 16.7 or 33.3 ms, and both fall the same side of 20.8 as of 25. On a 120 Hz
+ * screen (the owner's ProMotion laptop, most phones, an iPad) they are not.
+ * Sixty steps land every other refresh, and a frame that holds the loop past
+ * two refreshes comes back after three, exactly 25.0 ms, a step and a half
+ * owed: the stutter itself, and `frameMs > 25` never counted it, because
+ * vsync is regular to microseconds and Chrome's stamps read 25.0 every time.
+ * So the share of missed frames that gives the step rate up built only from
+ * the rarer four-refresh frames, and Poster, 1969's measured costs at one
+ * miss in eight gave sixty up after 13.5 s, 60 s or never, 1135 steps drawn
+ * two to a frame in three minutes, where 60 Hz gives it up at 4.0 s
+ * (`npm run rungs`, 46e, `scripts/rungs-120.mjs`).
+ *
+ * Why the step's own time and not the line drawn in refreshes, or `>= 25`.
+ * What the eye sees is an image held for longer than a step, whatever the
+ * screen: a refresh-length line would call every on-time 120 Hz frame of two
+ * refreshes a miss, give up the step rate and then the grid on a plate whose
+ * steps land evenly (the replay's controls hold every machine to its 60 Hz
+ * rung). `>= 25` is right for 120 Hz alone: at 144 Hz sixty steps land every
+ * 2.4 refreshes, frames of two and three refreshes alternate on time, and a
+ * miss is four, 27.8 ms, which a step and a quarter (20.8) counts and three
+ * (20.8, exactly on the line, so not over it) correctly does not (46e-3).
+ * And at thirty steps the line is 41.7 ms, a frame that again owes a step
+ * and a half, where 25 counted every 60 Hz frame of two refreshes as a miss
+ * of a step it had not missed.
  */
-const MISSED_MS = 25;
+const MISS_STEPS = 1.25;
 /**
  * How much of the last second's frames may miss a refresh before a GPU over
  * budget gives up the step rate, and how fast that share follows: about forty
@@ -163,7 +190,7 @@ export class QualityGovernor {
   private emaDraw = 0;
   /** The rung those two were measured on: a move scales them to the new one before it measures again. */
   private costRung: QualityRung;
-  /** The share of recent frames that missed a refresh (`MISSED_MS`). */
+  /** The share of recent frames that held an image past a step and a quarter (`MISS_STEPS`). */
   private missShare = 0;
   private slowSince: number | null = null;
   private droppingSince: number | null = null;
@@ -493,7 +520,7 @@ export class QualityGovernor {
     this.emaFrame += (frameMs - this.emaFrame) * k;
     this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
     this.costs(gpuMs, stepMs, steps);
-    this.missShare += ((frameMs > MISSED_MS ? 1 : 0) - this.missShare) * MISS_K;
+    this.missShare += ((frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;
 
     if (now < this.settleUntil) return false;
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();

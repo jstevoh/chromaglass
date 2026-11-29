@@ -1,0 +1,298 @@
+/**
+ * The plate's frame on its own thread, measured before it is built (PLAN.md
+ * 50d-0, 52-12): `npm run offthread`.
+ *
+ * What was asked. The owner wants the plate drawn off the page's thread at the
+ * display's own rate (120 Hz on the coming ProMotion laptop). Today every frame
+ * is a `requestAnimationFrame` on the page, in line with React, the desk, the
+ * remote and the page's garbage: the 2026-11-13 audit measured one desk render
+ * at 14.3 ms and 636 KB of garbage a frame, and at 120 Hz a frame has 8.3 ms.
+ * 50d moves the engine into a worker on an `OffscreenCanvas`; before the weeks
+ * of moves it takes (50c-3 onward), two things have to be true, and this says
+ * whether they are, on whatever browser it is run in:
+ *
+ *   1. WebGPU runs in a dedicated worker on a canvas the page transferred to
+ *      it (`transferControlToOffscreen`), and the worker has its own
+ *      `requestAnimationFrame`. Chrome and Electron say they do; Safari's
+ *      WebGPU in a worker is the unknown the plan names, so the line reports
+ *      what the browser has rather than assuming it.
+ *   2. A worker's frames do not wait for the page. The same draw, a full-plate
+ *      pass of a few hundred ALU operations a pixel (not free, not the
+ *      plate: what moves is where the frame waits, not what it costs), is run
+ *      first on the page's thread and then in a worker, each for the same
+ *      seconds, while the page is loaded as the audit measured it: a 14.3 ms
+ *      task (the desk's render) ten times a second, and 636 KB of fresh
+ *      arrays on every page frame. A frame interval past one and a half of
+ *      the run's own median refresh is a frame the eye sees held.
+ *
+ * Why a probe of its own and not the app. The app's frame loop is still one
+ * React effect (19ai-10); it cannot be put in a worker to be measured until it
+ * is a module (50c). The question here is only the platform's, and it is the
+ * one the move's design depends on, so it is asked first and asked cheaply.
+ *
+ * Lines (ok/FAIL, exit 1 on a FAIL):
+ *   - the worker got a WebGPU adapter on a transferred canvas and drew frames
+ *     on its own animation clock;
+ *   - the control: under that load the page's own frames start late (at
+ *     least 3 ms at the 95th percentile), so the load is real and a green
+ *     last line is not two idle loops agreeing;
+ *   - with the page loaded, the worker's frames start at most a quarter as
+ *     late at the 95th: the move buys what it is for, on this machine, or
+ *     the design is wrong. How many images that holds at this screen's rate
+ *     is printed beside it.
+ *
+ * On a machine with no GPU run it as `PW_WEBGPU=1 npm run offthread` (headed
+ * under an Xvfb that `scripts/chromium.mjs` starts; software WebGPU draws
+ * slowly, so the refresh there is whatever SwiftShader holds, and the line is
+ * judged against the run's own median). On the Mac it runs on Metal.
+ * `--seconds N` sets each phase's length (default 8); `--json` prints the
+ * numbers as one JSON line too.
+ */
+import { chromium } from 'playwright';
+import { launchChromium } from './chromium.mjs';
+
+const arg = (name, dflt) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : dflt;
+};
+const SECONDS = Number(arg('seconds', 8));
+const JSON_OUT = process.argv.includes('--json');
+/*
+  The draw's size and work. On a GPU, the plate's 1280×800 and 48 rounds of
+  trigonometry a pixel. On software WebGPU the GPU process is one CPU thread
+  shared by both runs, and a full plate there takes 100 ms a frame on either
+  thread (measured: 10 frames a second on the page and in the worker alike),
+  so what would be measured is SwiftShader, not where the frame waits; there
+  the draw is a postage stamp with four rounds, light enough that the
+  display's clock, not the rasteriser, sets the pace.
+*/
+const SOFTWARE = process.platform !== 'darwin' && !!process.env.PW_WEBGPU;
+const W = SOFTWARE ? 256 : 1280, H = SOFTWARE ? 160 : 800, ROUNDS = SOFTWARE ? 4 : 48;
+
+/** The page's load, as measured on the owner's Mac on 2026-11-13 (PLAN.md §46, the audit). */
+const DESK_RENDER_MS = 14.3;
+const DESK_RENDERS_A_SECOND = 10;
+const GARBAGE_KB_A_FRAME = 636;
+/*
+  And the frame's own script. The audit measured the page's thread busy
+  7.75 ms a frame with the band playing, and did not split the frame loop's
+  share from React's; the probe gives all of it to the frame, on whichever
+  thread draws, which is the hard case for the worker (it carries the whole
+  cost with it) and what makes the page's case honest: with the frame free,
+  a 14.3 ms task fits inside a 16.7 ms refresh and nothing is held (measured
+  so here first: 0 of 298 frames held on the page).
+*/
+const FRAME_JS_MS = 7.75;
+
+/*
+  The draw, the same text on both threads. A full-screen triangle whose
+  fragment shader runs a short loop of trigonometry a pixel, so the GPU has
+  real work and the draw's own cost shows in the intervals, and a uniform
+  of the frame's time so no two frames are the same. It is written as a
+  function's source so the page and the worker run one copy: the page calls
+  it, the worker is a Blob made of its text.
+*/
+function drawLoop(canvas, post, raf, ROUNDS, FRAME_JS_MS) {
+  const WGSL = `
+    @group(0) @binding(0) var<uniform> t: vec4f;
+    @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+      let p = array(vec2f(-1, -3), vec2f(3, 1), vec2f(-1, 1));
+      return vec4f(p[i], 0, 1);
+    }
+    @fragment fn fs(@builtin(position) q: vec4f) -> @location(0) vec4f {
+      var c = vec3f(0);
+      var u = q.xy * 0.01;
+      for (var k = 0; k < ${ROUNDS}; k++) {
+        u = vec2f(sin(u.y + t.x), cos(u.x - t.x * 0.7)) + u * 0.5;
+        c += 0.02 * vec3f(sin(u.x), cos(u.y), sin(u.x + u.y));
+      }
+      return vec4f(abs(c), 1);
+    }`;
+  return (async () => {
+    if (!navigator.gpu) { post({ error: 'no navigator.gpu here' }); return; }
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) { post({ error: 'no adapter here' }); return; }
+    const device = await adapter.requestDevice();
+    const ctx = canvas.getContext('webgpu');
+    if (!ctx) { post({ error: 'no webgpu context on this canvas' }); return; }
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    ctx.configure({ device, format, alphaMode: 'opaque' });
+    const module = device.createShaderModule({ code: WGSL });
+    const pipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module, entryPoint: 'vs' },
+      fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+    });
+    const ubuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
+    const tbuf = new Float32Array(4);
+    let running = true;
+    /*
+      Each frame is stamped twice: the time \`requestAnimationFrame\` hands it,
+      which is the vsync it was meant for, and the time its callback actually
+      ran. The first alone sees nothing: a callback the page's thread ran
+      14 ms late still carries its own vsync's time (measured here first, the
+      page's loop under the load read 300 frames at 16.7 ms and none held).
+      An interval between run times sees it only by phase: one run read 31
+      of 300 held, the next 0 of 419, as the desk's task landed early or late
+      in a refresh. What decides whether an image is held is whether the
+      frame can finish before the next refresh, so that is what is counted
+      (\`read\` below).
+    */
+    const stamps = [];
+    const frame = (now) => {
+      if (!running) return;
+      stamps.push(now, performance.now());
+      const busy = performance.now() + FRAME_JS_MS;
+      while (performance.now() < busy) { /* the frame's own script */ }
+      tbuf[0] = now / 1000;
+      device.queue.writeBuffer(ubuf, 0, tbuf);
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bind);
+      pass.draw(3);
+      pass.end();
+      device.queue.submit([enc.finish()]);
+      raf(frame);
+    };
+    post({ ready: true, adapter: [adapter.info?.vendor, adapter.info?.architecture, adapter.info?.description].filter(Boolean).join(' ') || 'an adapter' });
+    raf(frame);
+    return { stop: () => { running = false; post({ stamps }); } };
+  })();
+}
+
+const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script>
+const drawLoop = ${drawLoop.toString()};
+let loadTimer = null, garbage = null;
+/* The page's load: the desk's render ten times a second, and the frame's garbage. */
+let tasks = 0;
+function loadOn() {
+  tasks = 0;
+  loadTimer = setInterval(() => { tasks++; const end = performance.now() + ${DESK_RENDER_MS}; while (performance.now() < end) {} }, ${1000 / DESK_RENDERS_A_SECOND});
+  const pageFrame = () => { garbage = new Float32Array(${GARBAGE_KB_A_FRAME * 256}); if (loadTimer) requestAnimationFrame(pageFrame); };
+  requestAnimationFrame(pageFrame);
+}
+function loadOff() { clearInterval(loadTimer); loadTimer = null; }
+window.onPage = (ms) => new Promise((resolve) => {
+  const c = document.createElement('canvas'); c.width = ${W}; c.height = ${H};
+  document.body.replaceChildren(c);
+  let ctl;
+  drawLoop(c, (m) => {
+    if (m.error) resolve({ error: m.error });
+    if (m.ready) { loadOn(); setTimeout(() => { loadOff(); ctl.stop(); }, ms); }
+    if (m.stamps) resolve({ stamps: m.stamps, tasks });
+  }, requestAnimationFrame, ${ROUNDS}, ${FRAME_JS_MS}).then((x) => { ctl = x; });
+});
+window.inWorker = (ms) => new Promise((resolve) => {
+  const c = document.createElement('canvas'); c.width = ${W}; c.height = ${H};
+  document.body.replaceChildren(c);
+  if (!c.transferControlToOffscreen) { resolve({ error: 'no transferControlToOffscreen' }); return; }
+  const off = c.transferControlToOffscreen();
+  const src = 'const drawLoop = ' + drawLoop.toString() + ';\\n' +
+    'onmessage = async (e) => {' +
+    '  if (e.data.canvas) {' +
+    '    if (typeof requestAnimationFrame !== "function") { postMessage({ error: "no requestAnimationFrame in a worker" }); return; }' +
+    '    self.ctl = await drawLoop(e.data.canvas, (m) => postMessage(m), (f) => requestAnimationFrame(f), ${ROUNDS}, ${FRAME_JS_MS});' +
+    '  }' +
+    '  if (e.data.stop) self.ctl.stop();' +
+    '};';
+  const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  w.onerror = (e) => resolve({ error: 'worker: ' + e.message });
+  w.onmessage = (e) => {
+    const m = e.data;
+    if (m.error) resolve({ error: m.error });
+    if (m.ready) { window.workerAdapter = m.adapter; loadOn(); setTimeout(() => { loadOff(); w.postMessage({ stop: true }); }, ms); }
+    if (m.stamps) { w.terminate(); resolve({ stamps: m.stamps, adapter: window.workerAdapter, tasks }); }
+  };
+  w.postMessage({ canvas: off }, [off]);
+});
+</script>`;
+
+/**
+ * The run's frames after its first second (the device warms). A frame is held
+ * when its callback started so late after its own vsync that its script
+ * (\`FRAME_JS_MS\`) cannot finish before the next one: it presents a refresh
+ * late and the image before it stays up twice. The refresh is the run's own
+ * median interval of vsync stamps. It is printed, not judged (see the lines).
+ */
+function read(pairs) {
+  const vs = [], late = [];
+  for (let i = 0; i < pairs.length; i += 2) { vs.push(pairs[i]); late.push(pairs[i + 1] - pairs[i]); }
+  const t0 = vs[0] ?? 0;
+  const from = vs.findIndex((v) => v - t0 >= 1000);
+  const ivs = [];
+  for (let i = Math.max(1, from); i < vs.length; i++) ivs.push(vs[i] - vs[i - 1]);
+  const sorted = [...ivs].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  const lates = from < 0 ? [] : late.slice(from);
+  const slack = Math.max(0, median - FRAME_JS_MS);
+  const held = lates.filter((d) => d > slack).length;
+  const sortedLate = [...lates].sort((a, b) => a - b);
+  return {
+    frames: lates.length, median, held, heldShare: lates.length ? held / lates.length : 1,
+    longest: sortedLate.at(-1) ?? 0, p95: sortedLate[Math.floor(0.95 * (sortedLate.length - 1))] ?? 0,
+    fps: median ? 1000 / median : 0,
+  };
+}
+
+const fmt = (r) => `${r.frames} frames at ${r.fps.toFixed(0)}/s, started late by ${r.p95.toFixed(1)} ms at the 95th, ${r.longest.toFixed(1)} at worst; ${r.held} held at this screen's rate`;
+
+let failed = 0;
+const line = (ok, what, detail) => {
+  if (!ok) failed++;
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${what} — ${detail}`);
+};
+
+const browser = await launchChromium(chromium, {
+  present: true,
+  args: process.platform === 'darwin' ? ['--enable-unsafe-webgpu'] : [],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('pageerror', (e) => console.log(`  page error: ${e.message}`));
+  /*
+    WebGPU is for secure contexts only, and a page set with \`setContent\` is
+    about:blank's; localhost is secure, so the page is served there from
+    memory, with no server to start or port to take.
+  */
+  await page.route('http://localhost/offthread', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
+  await page.goto('http://localhost/offthread');
+  const ms = SECONDS * 1000;
+  const onPage = await page.evaluate((m) => window.onPage(m), ms);
+  const inWorker = await page.evaluate((m) => window.inWorker(m), ms);
+  console.log(`\n  ${SECONDS} s each (${onPage.tasks ?? 0} and ${inWorker.tasks ?? 0} page tasks), a ${W}×${H} draw of ${ROUNDS} rounds, the page loaded with a ${DESK_RENDER_MS} ms task ${DESK_RENDERS_A_SECOND} times a second and ${GARBAGE_KB_A_FRAME} KB a page frame\n`);
+  if (onPage.error) {
+    line(false, 'the page itself has WebGPU on a canvas', onPage.error);
+  } else if (inWorker.error) {
+    line(false, 'a worker gets WebGPU on a transferred canvas and draws on its own animation clock', inWorker.error);
+  } else {
+    const a = read(onPage.stamps);
+    const b = read(inWorker.stamps);
+    console.log(`  on the page's thread: ${fmt(a)}`);
+    console.log(`  in a worker:          ${fmt(b)}\n`);
+    line(b.frames > 0, 'a worker gets WebGPU on a transferred canvas and draws on its own animation clock', `${inWorker.adapter}, ${b.frames} frames`);
+    /*
+      Judged on how late frames start, at the 95th percentile, not on the
+      held count: whether a late start holds an image depends on the screen
+      (here, at 60 Hz, a frame 7 ms late still has 9 ms for its 7.75 ms of
+      script; at 120 Hz it has 0.6), and this probe runs on whichever screen
+      the machine has. Measured first on software WebGPU at 60 Hz, 8 s twice:
+      the page's frames 6.8 and 6.9 ms late at the 95th, the worker's 1.2 and
+      1.2, none held at 60 Hz either way. The 95th and not the worst, because
+      one collection pause in the worker's own heap (5.9 ms once) is the
+      worker's and not the page's.
+    */
+    line(a.p95 >= 3, 'control: under the page\'s load the page\'s own frames start late (at least 3 ms at the 95th), so the load is real',
+      `${a.p95.toFixed(1)} ms late at the 95th, ${a.longest.toFixed(1)} at worst`);
+    line(b.p95 <= a.p95 / 4,
+      'the worker\'s frames do not wait for the page: at most a quarter as late at the 95th',
+      `${a.p95.toFixed(1)} → ${b.p95.toFixed(1)} ms late at the 95th`);
+    if (JSON_OUT) console.log(JSON.stringify({ onPage: a, inWorker: b }));
+  }
+} finally {
+  await browser.close();
+}
+console.log(failed ? `\n${failed} line(s) FAIL` : '\nall lines ok');
+process.exit(failed ? 1 : 0);

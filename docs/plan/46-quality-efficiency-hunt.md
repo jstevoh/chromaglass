@@ -68,8 +68,13 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 - **46d · The hunt's report** (Antigravity, no code): every look through `npm run stages` on
   the owner's Mac, and the slowest compiles of `openingtime`, written up as new items here,
   each with its measured share of a frame or of the opening. Claude writes their checks.
-- **46e · 120 Hz frames** (check **written**, `npm run rungs -- --owed=120hz`,
-  `scripts/rungs-120.mjs`; the build is Antigravity's): 14aa-5. The real step clock and
+- **46e · 120 Hz frames** (**shipped** 2026-11-28 with 52-12: the governor's missed frame is an
+  interval past a step and a quarter, `MISS_STEPS` in `src/lib/governor.ts`, not 25 ms; `120hz`
+  out of `--owed`, `npm run rungs` 151/151, was 149 and two owed. Poster at 120 Hz, the 18
+  replays: steps skipped after the opening 1135, 31, 362, 20, 37 and 18 on six of them → 0 on
+  all; sixty given up at 4.0 s on every one, was 4.0 to 60.0 s or never. Every control the
+  same, so nothing is spent from the picture. Not yet seen on a real 120 Hz screen: the owner's
+  ProMotion laptop arrives in December, 46e-2 records its stamps): 14aa-5. The real step clock and
   governor (and the draw gate, one clock) replayed on a 120 Hz screen with the 60 Hz
   replay's machines, at two stamp scatters (none, ±0.05 ms). On main, Poster's costs at one
   miss in eight give sixty up after 13.5 s, 60 s or never with regular stamps (1135 steps
@@ -96,6 +101,16 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   field a dispatch of the earlier write reads, and watch `sim` the same way if one does.
 - **46e-3 · Found:** other refresh rates are not replayed: at 144 Hz three refreshes are
   20.8 ms, under any 25 ms line, and the step clock does not snap (not a whole ratio).
+  The line 46e shipped is drawn in steps, so at 144 Hz a frame of four refreshes (27.8 ms, a
+  step and two thirds) is a miss and one of three (20.8 ms, the on-time half of sixty steps'
+  2.4-refresh cadence) is not; the replay at 144 Hz is still owed, with the step clock's snap.
+- **46e-4 · Found (52-12, 2026-11-28): sixty steps on a 120 Hz screen is sixty images.** The
+  plate draws every refresh and shows each step twice, so a 120 Hz screen buys smoother
+  pointer and timing, not smoother liquid. Real 120 Hz motion is a step rate of 120 where the
+  GPU has the room (`STEP_RATES` today `[60, 30]`), which also halves the solver's time step,
+  the more accurate physics; or the display drawn between two steps' fields. Owed: the step
+  clock and governor replayed with a 120 rung (`rungs-120.mjs`), and the solver's per-step
+  constants read for any that assume sixty. 50f's to spend once 50d frees the frame.
 - **46-1 · Found:** 19d-lazy (the first load's script, 527 KB gzipped) waits on 14h's precache
   and its offline line, so it is not in this hunt yet.
 

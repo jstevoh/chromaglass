@@ -926,7 +926,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
-      "run": "npm run rungs -- --owed=120hz",
+      "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
         "step down gives something up, and that a rung asking for fewer device",
@@ -935,8 +935,8 @@
         "(scripts/rungs-owed.mjs): 14c-4k, 14c-governor, 14b-120, 14c-readout and",
         "H2c-10, all shipped. And the plate on a 120 Hz screen (46e / 14aa-5,",
         "scripts/rungs-120.mjs): the real draw gate, step clock and governor",
-        "replayed at 120 Hz; Poster's two lines owed until the build, which",
-        "takes 120hz out of --owed, and the controls green throughout."
+        "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
+        "(2026-11-28, the miss judged in steps), and the controls green throughout."
       ]
     },
     {
@@ -4812,6 +4812,21 @@
         "8-draw-a): the laptop's own frames reach the pad, the plate's colour,",
         "and a drop near the wall's corner lands under the finger, where the",
         "plate's point (the old pad) does not. About a minute."
+      ]
+    },
+    {
+      "name": "The plate's frame on its own thread",
+      "shard": "show",
+      "run": "npm run offthread",
+      "why": [
+        "Whether the plate can be drawn off the page's thread (PLAN.md 50d-0,",
+        "52-12, scripts/offthread.mjs): WebGPU in a worker on a transferred",
+        "OffscreenCanvas with its own animation clock, and the same frame's",
+        "start lateness on the page's thread and in the worker while the page",
+        "is loaded as the 2026-11-13 audit measured it (a 14.3 ms desk render",
+        "ten times a second, 636 KB of garbage a frame). About 20 s, on Metal;",
+        "a cloud session runs it with PW_WEBGPU=1. Linux CI has no display",
+        "for a worker's canvas to present into, so it is the Mac's."
       ]
     },
     {

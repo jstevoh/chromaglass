@@ -64,9 +64,35 @@ Changing a piece is a later PR, never the same one.
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
 
+## In a worker (50d, proposed 2026-11-28, the owner's OK owed)
+
+Measured first (`npm run offthread`, 50d-0): WebGPU runs in a dedicated worker on a
+transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under the page's
+measured load the same frame starts 1.2 ms late there at the 95th percentile, against 6.8 to
+10.1 ms on the page's thread. The shape the seam above becomes, once the frame is a module:
+
+| Direction | Message | What it carries | Today |
+|---|---|---|---|
+| page → engine | `init` | the transferred canvas, its pixel size and ratio | the canvas element |
+| page → engine | `settings` | a patch of the keys that changed, at most one a page frame | refs filled from props |
+| page → engine | `hands` | the fingers, mapped to the plate on the page with the last `shot` (50c-1a) | `pointer.ts` writing the frame's refs |
+| page → engine | `command` | pour, drop, clear, a look's load | the gesture appliers |
+| page → engine | `resize` | the canvas's new size and ratio | the resize observer |
+| page → engine | `ask` | a debug report's key and an id (50c-2b) | `chromaglassDebug()` reading live objects |
+| ear → engine | a message channel of its own | the sound's reading, each ear tick, never through the page | the plate asks the ear's store |
+| engine → page | `shot` | each frame: the drawn rect, the plate point, the macro camera | shared refs |
+| engine → page | `status`, `phase` | the engine's status and the look's phase | callbacks |
+| engine → page | `governor` | the rung and the step rate, ten times a second | the desk reads the governor |
+| engine → page | `digest`, `answer`, `crash` | what the checks read, a debug answer by id, a crash report | `window` hooks |
+
+No shared memory (a shared array buffer) at first: it needs cross-origin isolation headers that the hosting,
+the Mac app and the phone's relay would all have to carry. Where a worker has no WebGPU (Safari
+until it is measured) the same engine runs on the page and each message is a call.
+
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
+- (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin
   tool's hands, the closeup's Alt-drag and two-finger camera; publishes `drawnRectRef`,
   `plateAtRef`, `wallPointRef`. Returns `detach`.
