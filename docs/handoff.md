@@ -49,7 +49,7 @@ A Claude Code session can reach the Mac's GPU too, through a Remote Control sess
 that Mac, but that spends Claude's quota and holds the one GPU, so it is for when
 Antigravity is out of credit or the GPU run is part of a root cause Claude Code is
 already chasing. Either tool takes the other's kind of work when the other is out of
-credit, in Order of work order. A cloud session that reaches a GPU-only step says so in
+credit, in the order of `PLAN.md`'s "Now" list. A cloud session that reaches a GPU-only step says so in
 its PR and leaves the pixels to the Mac CI or to Antigravity.
 
 **Guards.** Antigravity never writes, loosens or moves a check. **Two rounds, then it
@@ -64,7 +64,8 @@ either tool, until a deploy is green.
 ## Claiming
 
 - Before starting, run `gh pr list` and `git log origin/main -10`, then take the first
-  open step of `PLAN.md`'s Order of work in a lane that no open PR touches. To see a PR's
+  open line of `PLAN.md`'s "Now" list (then the next step of its stage in "The order from
+  here") that no open PR touches. To see a PR's
   lane, look at its files: `gh pr view <n> --json files`.
 - **The draft PR is the claim.** Push the branch and open the draft PR before the work is
   done, with the plan item's number at the start of the title (`0-tap: …`). A step with an

@@ -8,11 +8,13 @@ Generated from .claude/rules/plan.md by npm run rules; edit that file, not this 
 # reading and updating the plan
 
 Before starting anything that is not a bug fix, read `PLAN.md`: it is the plan's index
-(about 80 KB): **This week** first (the ranked list the owner set, 2026-11-21: beautiful
-visuals and real physics), then the **Order of work** (the standing order, which lanes are
-parked this week), the running order, and a table of the sections. Then read only the file
+(about 140 KB, so read its first 185 lines and grep the rest): the **Summary** and the
+**Principles**, then **Now** (the ranked list, 2026-11-29: what is worked on, in order) and
+**The order from here** (the stages, each naming its section file). Below them is the
+ledger: the sprint list of 2026-11-21, the **Order of work**'s waves (every item and where
+it stands), the running order, and a table of the sections. Then read only the file
 your step names: each section is a file under `docs/plan/` (`00-dye-tools.md` to
-`48-ideas-visuals.md`, a big one cut between items into parts of about 30 KB), and
+`54-gig-instrument-product.md`, a big one cut between items into parts of about 30 KB), and
 `grep -rn '14ab-4' docs/plan/` finds an item from its id. Never read every section: the open
 plan is about 900 KB in all, and see "Keeping a session small" in `CLAUDE.md` for why that
 matters. The section files hold only open work. Closed items are in `docs/plan/archive/` under

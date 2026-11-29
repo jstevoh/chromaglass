@@ -1,7 +1,8 @@
 # ChromaGlass plan
 
-This file is the index of the plan: this week's list, the order of work, where each section
-stands, and the rules. Each section is a file of its own under [`docs/plan/`](docs/plan/),
+This file is the index of the plan: a summary and the principles, "Now" (the ranked list), the
+order from here, the ledger of every item (the waves, the running order, where each section
+stands), and the rules. Each section is a file of its own under [`docs/plan/`](docs/plan/),
 listed in "Sections" below, so a session reads this file and the one section its step names,
 never the whole plan. The section files hold **only open work**: since 2026-11-21 every
 closed item lives, whole and with its id unchanged, in
@@ -19,7 +20,172 @@ here. (The split into files is 19m, 2026-10-29; [`docs/plan/README.md`](docs/pla
 maps the old line ranges for a branch that still edits the old file, and says how a branch
 from before the 2026-11-21 sweep takes it in.)
 
-## This week: beautiful visuals, real physics (2026-11-21 to 11-28)
+## Summary
+
+ChromaGlass is a liquid light show you play: a real-time GPU simulation of coloured oils,
+water, soap, ferrofluid and light between two glasses, projected on a wall, driven by
+music, hands, MIDI and a phone. It is live on the web, sold as a Mac app, and being rebuilt
+as a native Mac app. About 1,030 pull requests have merged; the open plan is about 900 KB
+in the section files below.
+
+This plan was rebuilt on 2026-11-29 from the plan as it stood, the frontier survey of new
+research, the performance tier plan, the speed-and-visuals execution plan with its two red
+teams, the red team and research of everything that is not the picture, a check of every
+time estimate against the merge history, and the owner's word on ray tracing. Then it was
+red-teamed once more against the code and rebuilt from what that found. What it says:
+
+- **The show cannot stop comes first again.** The picture got nearly every merge for two
+  weeks and Wave 1 (nothing at a gig can stop the show) got none; every item of it sized on
+  2026-10-03 is still open. The Mac app's engine is WebKit, so faults once filed as
+  "Safari only" now ship to every buyer; the likeliest is that every song after the first
+  plays as silence. §54 orders this work.
+- **The first speed steps are fixes and measurements, not builds.** Since 2026-11-27 the
+  dish's flow is about 12 times faster, which took the solver's carry passes at 768² from 3
+  to as many as 33. If that is a force counted twice, fixing it is the largest saving there
+  is. Beside it sit two live bugs (colour that falls behind its liquid at the pass cap, and
+  oil that ripens at a rate set by the machine) and a target that was never real: the
+  governor refuses 60 steps a second above 9 ms of work a frame, and 512² costs 30. §53
+  orders this work.
+- **Timing is mostly scheduling.** An instrument is judged by jitter before delay. Stamping
+  each input where it starts, hearing onsets on the audio clock and taking the bar from
+  whatever already knows it are small pieces of work that fix what a performer feels.
+- **The picture then goes in one order**, by what a person watching the wall would see:
+  real pace and form size, more folding, drops that survive, real dye colour, each liquid
+  family, the photograph's light, liquid open to air, and on the studio Mac rays, developed
+  until they are clearly better than the plate before they are released.
+- **Estimates are in two numbers.** An S is one PR and a day or two; the calendar goes to
+  the one Mac that films and measures, to the owner's eyes, and to work that never enters
+  the ranked list. So the ranked list, "Now", is short and is the plan.
+- **Money has a date.** The store's payment provider stops on 2027-03-31; the move to
+  Stripe is a 3 to 4 week project and starts by mid-December.
+
+Every item the plan held is still here under its own id with its status unchanged. The
+waves, the running order and the sections below are the ledger; "Now" and "The order from
+here" say what is worked on, in what order.
+
+## Principles
+
+**What we build**
+
+1. **An instrument for a real show.** A performer plays it in front of people, so nothing
+   at a gig may stop the show or hand it to a stranger, and the wall is never black. Gig
+   reliability ranks above speed, and speed above a new look.
+2. **Real physics at the core, dials that ramp past real.** Before building how a liquid,
+   tool or light behaves, look at the phenomenon (flow, surface tension, diffusion,
+   immiscibility, magnetism, optics) and simulate that, not a shortcut that imitates its
+   result. Every dial runs from barely there to past nature, with the physics at the core
+   either way. A shortcut taken for speed is named in its PR and gets an item to replace it.
+3. **Physics writes, rendering reads.** The plate's shader draws only what the solver made,
+   and nothing on the plate makes its own light. Sound moves the liquid through real forces
+   (a press, a shake, a cord on a control), never by moving the whole frame.
+4. **Build better first, back off later.** Assume a viewer can see the difference. A
+   viewing test decides where to back off once the better version exists; it never gates
+   building it.
+5. **It keeps the plate's identity.** No kaleidoscopes, tunnels or other warps of a
+   picture (see Not doing).
+6. **Every feature ships its phone version in the same PR.** Every setting is
+   MIDI-learnable, reachable from the phone and the desks, and defaults to today's look.
+7. **It runs on the machines in the room.** No cloud costs: building, testing, filming and
+   the show itself run on the owner's own computers, and a show needs no internet.
+8. **The public site is about the art.** chromaglass.art never mentions AI; a feature is
+   named by what it does.
+9. **Sales first.** The Mac app and the web before anything else: Windows and Linux builds
+   are parked, phones are the controller, TVs are receivers.
+
+**How we build**
+
+1. **Every claim has a check**, with numbers before and after in the commit. A check is
+   never loosened, skipped or deleted to get green.
+2. **Every number is labelled** measured, counted, paper, vendor or guess, and a speed
+   number names its engine and its run length. A target is written in the terms of the code
+   that enforces it, and proved warm, in the shipping engine, at the projector's size.
+3. **One PR per piece of work, one thread per PR**, a draft until green, merged when
+   green, the deploy confirmed. Ship fast and fix what breaks.
+4. **No unused work.** A stale PR is landed or salvaged, never dropped; an item leaves
+   this plan only by shipping or by a reason written beside it.
+5. **The owner judges from a page**, filmed before and after on the Mac, never from a
+   setup the owner has to make.
+6. **An estimate is two numbers**, PRs and calendar, with Mac-hours and an owner flag, on
+   the scale measured from the merge history (§53). A size means nothing until the item is
+   in "Now".
+7. **The Air does one job at a time.** Work that needs it is queued in order, under the lock.
+8. **Short code, long reasons.** Edges between domains are typed and written down, each
+   piece of state has one owner, and comments say why in prose (`CLAUDE.md`).
+9. **Licences are checked before code or a model is used**: nothing non-commercial or
+   copyleft ships.
+10. **The repository names no one.** The plan is kept current by every PR.
+
+## Now
+
+The ranked list. Each line is its own thread and PR; the Air-bound ones run in this order,
+since the Air does one job at a time. When a line closes, the next step of its stage in
+"The order from here" takes its place. Only the owner reorders it. Sizes are §53's scale.
+
+1. **14s: the second song in WebKit.** Confirm with one run in the Mac app, then fix (S). §54r.
+2. **53-1: is the 12 times faster flow right?** The paused slowdown thread's runs, finished
+   (S, 3 Mac-h). Everything in §53 waits on its answer.
+3. **53-2 and 53-3: never clamp a carry; the oil's mix paced in real time.** Two live bugs
+   (S each, 3 Mac-h), then **53-2b**, the governor's cost model (14aa-4; M, engine).
+4. **The show tag** (0.8: 19o with 14p), before any paid gig is played from the web (S, then M).
+5. **54r-1: the gig soak**, three hours in the Mac app (S to M; headless first, then the
+   owner's projector), with **S8-on** and **54r-2**, crash reports on and crash-free show
+   sessions counted (S; the owner's five-minute switch).
+6. **54r-5: Flash Limit off by default with a warning at the start of a show**, and the
+   public safety claim replaced (S, after PR #1151).
+7. **54p-1: Lemon Squeezy to Stripe** (L, 3 to 4 weeks; starts by mid-December; the owner's
+   account and merchant-of-record call first).
+8. **53-5, 53-5b, 53-5c: the probes, the governor's real budget and a step-time gate**
+   (S each, about 10 Mac-h), then **53-4**, **53-6** and **53-7**: the smear measured,
+   today's baseline per look, the judging tools (S each; 53-7 with the owner). Gate 1.
+9. **54i-1 and 54i-2: hand-to-light measured per path, and every input stamped where it
+   starts** (M each; the measuring needs the owner's camera and projector), then **54i-3**,
+   the ear in an AudioWorklet (S to M).
+10. **Gate A written as a parity list** (S), then **13-native-4** (Sparkle), **13-native-5**
+    (record and stream), **13.3-7** (NDI in the Mac app) and **54n-1** (the version gate).
+11. **14h: the site works offline** (M), and **54r-3**, the seconds of dark after a GPU
+    loss, measured (S).
+12. **What is built, landed** (no unused work): the open PRs of the physics queue and the
+    salvage list, and any red on main that blocks a merge.
+
+**Waiting on the owner** (each short; none blocks the list above from starting): this
+plan's review; the S8-on switch; the Stripe account and the merchant-of-record call; a
+projector session for the soak, the latency film and probe P3; a session to design the
+judging tools (53-7); the ruling on the in-between image (53-9b); the picks on the rays
+review sheet (52-13s); the bar on PR #1138; and four proposals to say yes or no to: a cap
+on judging owed (54h-2), a reliability bar before charging (54p-2), TV stores beyond Google
+Play and Apple TV parked (§54), and §53's order taking the not-yet-started batches of the
+2026-11-27 physics queue.
+
+## The order from here
+
+Stages run side by side where they touch different code; the Air is shared by all of them.
+Dates are when a stage starts. A stage's steps and their sizes are in the file named.
+
+| Stage | What | Where | Carries | Starts |
+|---|---|---|---|---|
+| **R** | The show cannot stop | §54r | Wave 1 (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing | now |
+| **A** | Fix the flow, and see where we are | §53 steps 1 to 7 | 18a-13h, 14aa-4, 46d, 52-13a-5, 47a-4 | now; Gate 1 about 2026-12-03 to 12-06 |
+| **I** | The instrument's timing | §54i | Wave 5's lane D and B heads: 14e, 14k, 10-go, 17g, 36c; §30 | week 1 |
+| **B** | The step cheap and right | §53 steps 8 to 11 | Wave 4: H2c-1b, H2c-2, 46s, 52-13a-2, -5, -6, 46e-7 | after Gate 1; Gate 2 one to nine weeks later |
+| **C** | Every machine at the grid it can hold, without jitter | §53 steps 12 to 13b | 14j, H3a, 50e, 50f, 46h, 46j, 46n, 46p, Wave 3 as 50c, 50d = 52-12 | beside B |
+| **M** | The Mac app to Gate A, and the store's move | §54n, §54p | §13 (13-native-4 to -8, 13.3-7), 23's payments, §12's phone apps | now, to January |
+| **D** | What every viewer sees | §53 steps 14 to 19 | 48q, 38w, 47f, 47g, 38e, 47z, 48u, 18l, 47c | week 2 |
+| **E** | Each liquid family | §53 steps 20 to 23 | §32, §33, 47b, §09, §29, 38d | week 3 |
+| **F** | Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | week 2, as the frame has room |
+| **G** | Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
+| **H** | The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival, 2026-12-04 to 12-11 |
+| **L** | Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7 | after Gate A, the soak and the store's move |
+
+Running beside the stages, as before: the physics queue of 2026-11-27 (its built PRs land
+first; a batch not yet started takes its place from §53 where a step carries it, if the
+owner agrees), the music-driven ideas in the owner's order (§48), the owner's judging
+queue (Wave 2), and of Wave 0 only what stops a PR from merging.
+
+## The sprint of 2026-11-21 to 11-28: beautiful visuals, real physics (ended)
+
+*Kept as the record of what that week shipped and left. Its open lines are carried by the
+stages above: lines 1 to 9 by §53's stages D to F, the physics queue as it stands beside
+them, and main's slow checks by "Now" line 12. Nothing here is the order of work any more.*
 
 The owner, 2026-11-21: "lets reprioritize the remaining work to focus on beautiful
 visualizations/physics for this week", and then "lets rank order them by how big of a
@@ -119,14 +285,10 @@ in linear light (shipped 2026-11-27, `npm run linearlight`); **22l** the middle 
 **33q-4** air bubbles are on by default only in looks made for them. The other open questions
 wait on their themes.
 
-**Parked this week, kept in the plan.** The launch, the stores and the money (§12, §23,
-§37, §39, §43), the VJ software and the gig's plumbing (§13, §14, §16, §17, §24), the
-assistant (§44), the controls' polish (§35), and the efficiency hunt (§46) wait until the
-list above is through, unless something breaks a show or a sale. The checks and the build
-(§19) keep only what stops a PR from merging: a red that blocks this week's merges is fixed
-first, because every line above lands through it. The order of work below is unchanged and
-is the order again after this week; this week draws from its Wave 6 (the physics) and §47
-(the closeup), and its Waves 0, 1, 3, 4, 5 and 7 are parked.
+**What was parked that week** (the launch, the stores and the money, the VJ software and the
+gig's plumbing, the assistant, the controls' polish, the efficiency hunt) is un-parked: the
+sprint ended on 2026-11-28, and "Now" and "The order from here" above are the order again.
+The waves below are unchanged as the ledger of every item.
 
 **Main's slow checks after the 2026-11-26 merge sweep (19ak-22).** Fifteen PRs merged
 that day; deploy 967 (main at f3414ffd) went live green, and its slow checks came back red
@@ -146,7 +308,15 @@ handed the wax's thickness, Oil Weight 0.5; with `lampzero`'s Classical Vibe and
 driving the desk, deploy 1053's three reds). `holeline` on lab4 was red
 before the sweep.
 
-## Order of work
+## Order of work: the waves (the ledger of every item)
+
+*The waves are the standing ledger: every item, its lane and size as first written, and
+where it stands. A PR still marks its item here. The order to work in is "Now" and "The
+order from here" above, which carry the waves like this: Wave 0, only what stops a PR from
+merging, plus §53's step-time gate; Wave 1, stage R, first; Wave 2, the owner's queue, with
+a cap proposed (54h-2); Wave 3, 50c and stage C; Wave 4, stages A to C; Wave 5, stage I and
+then its own order; Wave 6, stages D to G in §53's order; Wave 7, stages M and L. Sizes
+written here before 2026-11-29 are effort only; §53 has the measured scale.*
 
 *Ids with no text of their own before 2026-11-01 (H2c-2 to H2c-10, 10.2-*, 10.3-*, 16a-*, 14a-timers and the rest) are written, each with a pass mark and its check, in §40 and §41; the table at the end of §41 says where every other thin id's text lives.*
 
@@ -515,6 +685,14 @@ and to mark shipped, and the others now point to it.
 | The checks red on trees they do not measure | Wave 0's list | §0, §11, 19h |
 | Press dye on the GPU | 18a-3 | 15d |
 | An input per channel | 24.1 | 5-channels |
+| The camera's lens and depth of field | 38q | 47d, 52-9 |
+| Heated cells (Bénard-Marangoni) | 18f-2 | 48h |
+| Real dye spectra | 18l-1 | 52-7 |
+| The plate on its own thread | 50d | 52-12 |
+| MetalFX fed the solver's motion | 52-13b | its step 13.8b |
+| Precache and offline; Record to disk | 14h, 13-recmem | §13's "Found along the way" |
+| A knocked cable; the second song | 14g, 14s | 24.2 |
+| The governor: heat-aware, its cost model, where a machine settled | §53 steps 2b, 12, 12b | 14j, 14aa-4, H3a, 50f |
 
 ## Running order
 
@@ -638,6 +816,8 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 51 | Projectors that blend on the wall, and focus that moves (asked 2026-11-27) | [`51-layers-and-focus.md`](docs/plan/51-layers-and-focus.md) | 51a on two plates, 51b, 51c, 51c-2 and 51c-7 shipped; 51a-2 to 51a-6, 51b-2, 51b-3, 51c-3 to 51c-6, 51d–51h proposed; 51c-8 decided (the held lamp is the operator’s) | 15 |
 | 52 | Light and lens as a photograph sees them (asked 2026-11-28) | [`52-photoreal-light.md`](docs/plan/52-photoreal-light.md) | **52-1** (the shared optics, `npm run optics`) and **52-2** (Light, a dial from Classic to unclipped light and one filmic finish, `npm run hdr`; 52-2e, the dither's hash in integers) and **52-2a** (Milk Marbling, Cyberpunk Neon, Soapy Mess and Crowd Plate rest at Light 1, `LOOKS_AB=lightModel npm run looks`) shipped, 52-2f (Foam Light's Light) open; ****52-3** (HDR and P3 on screens that have them, `npm run hdrscreen`, `npm run screenrange`) shipped, 52-3a to 52-3e open; 52-4 with 52-6** (one surface per layer, rays through it, `npm run surface`) shipped under Light = Physical, 52-4a to 52-4e found; 52-12 in threads; **52-11** (half precision and subgroups, `npm run gpufeat`) shipped, 52-11b and 52-11c open; the 52-13 spike done (52-13a, 52-13b found); **52-13a-1** (the carries read each face once a step), **52-13a-3**, **52-13a-4** (`npm run substeps`) shipped, 52-13a-2 and 52-13a-5 open; **52-13c** the Mac ray tracer and MetalFX denoiser built as a library (`npm run raytrace`) and **52-13d** it live in the Mac app as an opt-in (Rays and Rays Lamp, bright field by default, on the projector drawn by Metal), 52-13e to 52-13w open (52-13v the road to rays clearly better than the plate, then released); 52-2b, 52-2c, 52-5, 52-7 to 52-10 next | 19 |
 | | QA list: what the owner found playing it | [`qa.md`](docs/plan/qa.md) | ~~QA-33b-1~~ (Lens gating & Tank help) **shipped (this PR)**; QA-33b-2 **shipped (#1040)** | 3 |
+| 53 | Speed, then visuals: one order for the solver and the picture (asked 2026-11-29) | [`53-speed-then-visuals.md`](docs/plan/53-speed-then-visuals.md) | 29 steps in stages A to H, each carrying the ids that do its work; steps 53-1 to 53-7 (fix the flow, measure) first; none started | 30 |
+| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r (Wave 1 back on top), 54i (timing), 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 22 |
 
 ## Not doing
 
@@ -653,12 +833,22 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 - **A built-in drum machine.** Reacting to a synthesized beat is fine for rehearsal,
   but you perform with a band, and the music file player already covers practice.
 
+- **From the 2026-11-29 research, with reasons** (§53 and §54 have each in full): a learned
+  closure for fine detail, tears of wine, a true 3D tank, APIC and impulse PIC, lattice
+  Boltzmann, neural pressure solvers, a full Metal port of the solver, a megakernel of
+  persistent threads, a WebGL port of a lighter solver, live source separation, a hot-spare
+  second laptop, camera hand tracking as a percussive input, WebTransport for the remote, and
+  any model or code under a non-commercial or copyleft licence (madmom, Essentia, MERT,
+  FluidX3D, Splash).
+- **Further flash-guard work, for now** (the owner, 2026-11-29): the guard lands as built
+  and a warning at the start of a show stands in for a safety claim (54r-5); 14r-2, 14r-3,
+  14r-5 and 14r-6 (written into §14 by PR #1151) stay, parked.
+
 ## What comes next
 
-The order of work at the top of this file (2026-10-04). It replaces the list that
-stood here, written on 2026-09-26, whose every step has since shipped or moved into
-it. The shipped batches are in `docs/plan-shipped.md`, and 19m is the rest of this
-file's split.
+"Now" and "The order from here" at the top of this file (2026-11-29). They replace the
+sprint list of 2026-11-21 and stand over the waves of 2026-10-04, which stay as the ledger.
+The shipped batches are in `docs/plan-shipped.md` and `docs/plan/archive/`.
 
 ## Operating rules
 
