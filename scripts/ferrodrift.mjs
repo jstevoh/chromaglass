@@ -292,14 +292,17 @@ const poured = (r) => r?.first && r.first.total > 0.15 && r.first.r > 0.28 && r.
   line passed on the wreck. `poured` above and `steady` asked the first
   reading's shape and every reading's settings, never every reading's
   numbers. So each one has to be there, on the first one's grid, with its
-  ferrofluid a share of the plate within a quarter of the first reading's
-  and of the disc 0 to 1, and its mean distance on the plate (above 0, to
-  the corner's 0.707). Within a quarter, not only 0 to 1, because every
-  phase kernel writes 0 where its value is not finite (phase.ts, finite1):
-  a solve that overflows reads back as an empty plate, total, disc and
-  mean distance all 0, which 0 to 1 would pass. The ferrofluid is carried
-  as a volume and kept by every pass, so a healthy page's share moves only
-  as the gap under it does, a few hundredths at a kick. And each top-up
+  ferrofluid's share of the plate within half to twice the first
+  reading's and the disc's 0 to 1, and its mean distance on the plate
+  (above 0, to the corner's 0.707). Held to the first reading, not only 0
+  to 1, because every phase kernel writes 0 where its value is not finite
+  (phase.ts, finite1): a solve that overflows reads back as an empty
+  plate, total, disc and mean distance all 0, which 0 to 1 would pass. As
+  wide as half to twice because a healthy page's share does move: on the
+  cloud's software GPU, where the pour is still settling at the first
+  reading, the band page went 26.3% → 20.5% of the plate and the old plate
+  21.1% → 13.8% in its first 3 s, and a wreck is out by orders of
+  magnitude (76,233,944%) or to nothing, not by a share. And each top-up
   after a reading sets down at most half the eight spots: a bubble can
   drift off its spot or split and be set down again, one or two, but the
   wreck set down every spot at every reading. The count on the plate is
@@ -307,7 +310,7 @@ const poured = (r) => r?.first && r.first.total > 0.15 && r.first.r > 0.28 && r.
   has one within 0.05.
 */
 const inBounds = (r) => !!r?.first && r.first.total > 0 && r.series.every((s) => s && s.n === r.first.n &&
-  Number.isFinite(s.total) && s.total > 0.75 * r.first.total && s.total < 1.25 * r.first.total && s.total <= 1 &&
+  Number.isFinite(s.total) && s.total > 0.5 * r.first.total && s.total < 2 * r.first.total && s.total <= 1 &&
   Number.isFinite(s.disc) && s.disc >= 0 && s.disc <= 1 &&
   Number.isFinite(s.r) && s.r > 0 && s.r <= Math.SQRT1_2 &&
   s.laid >= 0 && s.laid <= SPOTS.length / 2);
