@@ -74,9 +74,11 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   const main = readFileSync(join(root, 'desktop', 'main.js'), 'utf8');
 
   // ── the licence door ────────────────────────────────────────────────────
-  const TRUST = ['LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'FIREBASE_AUTH_EMULATOR'];
-  const ELSEWHERE = ['CHROMAGLASS_REPO', 'CHROMAGLASS_NODE', 'CHROMAGLASS_SERVER_ROOT', 'REMOTE_DIST', 'NODE_OPTIONS', 'NODE_PATH'];
-  const KEPT = ['CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'SHOW_KEY', 'CHROMAGLASS_OFFLINE'];
+  const TRUST = ['LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'FIREBASE_AUTH_EMULATOR', 'GOOGLE_JWKS', 'FIREBASE_PROJECT_ID'];
+  // Where the server, the site and Node are, and everything Node or the loader reads for itself (by prefix: the list
+  // grows with every Node, so three are named here that the code does not name).
+  const ELSEWHERE = ['CHROMAGLASS_REPO', 'CHROMAGLASS_NODE', 'CHROMAGLASS_SERVER_ROOT', 'REMOTE_DIST', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_USE_ENV_PROXY', 'DYLD_INSERT_LIBRARIES'];
+  const KEPT = ['CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'SHOW_KEY', 'CHROMAGLASS_OFFLINE', 'NODES', 'PATH'];
   const pairs = [...TRUST, ...ELSEWHERE, ...KEPT].map((n) => `${n}=x`);
   const appPath = '/Applications/ChromaGlass.app/Contents/MacOS/ChromaGlassNative';
   const packed = say('door', 'packed', appPath, ...pairs);
@@ -94,16 +96,20 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   const asked = say('door', 'repo', 'x', 'CHROMAGLASS_REQUIRE_SIGNIN=');
   check('from the repository the door shuts when asked, even by an empty word', asked?.requireSignIn === true && asked?.environment.CHROMAGLASS_REQUIRE_SIGNIN === '1');
   const paths = [
-    [appPath, true], ['/Users/x/Desktop/ChromaGlass Native.app/Contents/MacOS/ChromaGlassNative', true],
+    [appPath, true], ['/Users/x/Desktop/ChromaGlass Native.app/Contents/MacOS/ChromaGlassNative', true], ['/Applications/ChromaGlass.APP/Contents/MacOS/ChromaGlassNative', true],
     [join(root, 'mac/.build/arm64-apple-macosx/debug/ChromaGlassNative'), false], ['/tmp/Contents/MacOS/ChromaGlassNative', false],
     ['/Applications/ChromaGlass.app/Contents/Resources/ChromaGlassNative', false], ['/Applications/ChromaGlass.app/ChromaGlassNative', false],
   ];
   const wrongPaths = paths.filter(([p, want]) => say('door', 'repo', p)?.pathIsPacked !== want).map(([p]) => p);
-  check('packed means inside an .app\'s Contents/MacOS, and nothing else does', wrongPaths.length === 0, wrongPaths.join(', '));
+  check('to a debug build, packed means inside an .app\'s Contents/MacOS and nothing else does', wrongPaths.length === 0, wrongPaths.join(', '));
+  // A release build never asks the path at all: it is packed wherever it runs. That is one `#if` in the app's
+  // Launch.swift, which no Linux build compiles, so it is held here by reading it.
+  const launch = readFileSync(join(root, 'mac/Sources/ChromaGlassNative/Launch.swift'), 'utf8').replace(/\s+/g, ' ');
+  check('a release build is packed wherever it is run from, so copying the binary out of its app opens nothing', /#if DEBUG let packed = LicenceDoor\.isPacked\([^#]*\) #else let packed = true #endif/.test(launch) && (launch.match(/let packed =/g) ?? []).length === 2);
   // Electron's packed app deletes these by name (desktop/main.js `start`). Each must be dropped here too.
   const electronDeletes = [...main.matchAll(/delete process\.env\.([A-Z_]+);/g)].map((m) => m[1]);
   const notDropped = electronDeletes.filter((n) => !(packed?.dropped ?? []).includes(n));
-  check('every variable the Electron app\'s packed build deletes, this one drops', electronDeletes.length >= 3 && notDropped.length === 0, `Electron deletes ${electronDeletes.join(', ')}; not dropped here: ${notDropped.join(', ') || 'none'}`);
+  check('every variable the Electron app\'s packed build deletes, this one drops', electronDeletes.length >= 5 && notDropped.length === 0, `Electron deletes ${electronDeletes.join(', ')}; not dropped here: ${notDropped.join(', ') || 'none'}`);
 
   // The forgery, against the real server.
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
@@ -243,8 +249,9 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
       const before = page.posted.length;
       out.send([0x90, 5, 127]);
       out.send(new Uint8Array([0xb0, 16, 3]), pageNow + 250);
+      out.send([0x80, 5, 0], Infinity);
       const sends = page.posted.slice(before).filter((m) => m.name === 'midi-send').map((m) => m.body);
-      check('send reaches the app with the port and the bytes, now or at a time moved onto the Mac\'s clock', same(sends, [{ id: '201', bytes: [0x90, 5, 127], at: 0 }, { id: '201', bytes: [0xb0, 16, 3], at: hostNow() + 250 }]), JSON.stringify(sends));
+      check('send reaches the app with the port and the bytes, now or at a time moved onto the Mac\'s clock, and a time that is no time is now', same(sends, [{ id: '201', bytes: [0x90, 5, 127], at: 0 }, { id: '201', bytes: [0xb0, 16, 3], at: hostNow() + 250 }, { id: '201', bytes: [0x80, 5, 0], at: 0 }]), JSON.stringify(sends));
       // The shim and the core must refuse the same bytes: a message the shim lets through and the app drops would vanish in silence.
       const verdicts = [...refused.filter((b) => b.length), [0x90, 60, 127], [0xf8], [0x90, 60, 127, 0x80, 60, 0]].map((b) => {
         let threw = null;

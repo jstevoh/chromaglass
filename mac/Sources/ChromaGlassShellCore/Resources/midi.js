@@ -127,7 +127,7 @@
       if (wrong) throw new TypeError('Not whole MIDI messages.');
       if (this.state !== 'connected') throw named('InvalidStateError', 'The port is not connected.');
       // A time on the page's clock, moved to the Mac's; none, or one already past, is now.
-      const at = typeof timestamp === 'number' && timestamp > now() && offset !== null ? timestamp - offset : 0;
+      const at = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > now() && offset !== null ? timestamp - offset : 0;
       invoke('midi-send', { id: this.id, bytes, at }).catch(() => { /* the app's to log */ });
     }
     clear() { /* nothing is queued on this side */ }

@@ -284,7 +284,11 @@ Found on the way:
   waits for the packing to fill it: the server, the site and Node inside the app's
   Resources (`Launch.swift`), the build's own check key under `ChromaGlassCheckKey` in a
   real Info.plist that replaces the one written into the binary today, and the app's
-  final bundle id in place of `art.chromaglass.native.dev`.
+  final bundle id in place of `art.chromaglass.native.dev`. From the review of the door
+  (2026-11-28): the Node inside the app is signed with the hardened runtime and without
+  the entitlements that let a loader variable or an unsigned library in; and the packed
+  check tries the door on the real packed app (a forged key, a copied-out binary), which
+  today is tried on the core and read in `Launch.swift`.
 - **13-native-node**: the helper needs a Node runtime inside the app. Measure what a
   stripped one adds to the download against the Electron app's size before 13-native-4
   picks how it is packed.

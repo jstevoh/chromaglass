@@ -58,8 +58,9 @@ unplugging. System exclusive is refused, as a browser refuses it unasked.
 
 ## The licence door
 
-`LicenceDoor.decide` is the whole rule and `Launch.swift` is its only caller. Packed
-means the binary is inside an `.app`'s `Contents/MacOS`. A packed app looks for its
+`LicenceDoor.decide` is the whole rule and `Launch.swift` is its only caller. A
+release build is packed wherever it runs; a debug build is packed when its binary is
+inside an `.app`'s `Contents/MacOS`. A packed app looks for its
 server, site and Node only inside itself (13-native-4 puts them there; until then a
 packed copy finds no show and says so). `npm run macshell` holds the rule to the
 Electron app's and tries it with a Pro key it signs itself.
