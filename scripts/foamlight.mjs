@@ -107,7 +107,17 @@ const scene = async ({ N, NK, SECONDS, full, cords }) => {
     const seeds = lab.foamSeeds(7, dyes.length, n);
     lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
     lab.flush();
-    return s;
+    /*
+      Foam Light draws its foam by Foam Optics since 47b-12, which replaces
+      the dark-field picture this check measures (the meniscus's lit wall).
+      The wall still ships under it (Foam Optics 0 brings it back, and Foam
+      Cells' plate draws it), so it is measured with the optics off; the
+      optics have their own check, `npm run foamoptics`. The look's bloom and
+      fringe came up with the optics; this check's black-share band was set
+      on Foam Cells' finish, so that finish is put back with them.
+    */
+    const cells = lab.look('foam-cells').settings;
+    return { ...s, foamOptics: 0, bloom: cells.bloom, chromaticAberration: cells.chromaticAberration };
   };
   const over = (s, extra = {}) => ({ thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
     platePressure: s.platePressure, oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate, filmHold: s.filmHold, meniscus: s.meniscus, ...extra });

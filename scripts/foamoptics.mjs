@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+/**
+ * Foam Optics: the foam drawn from its own surface by the optics.
+ *
+ *   npm run foamoptics      (any adapter that computes: scripts/lab.mjs)
+ *
+ * PLAN 47b-12. The owner judged both foam looks against a macro film of soap
+ * foam (2026-11-28): "a cartoon vs. a photograph". Both shaded a profile
+ * across each border by its distance to the outline. Foam Optics builds the
+ * foam's surface instead (gpu/foamSurface.ts: the outline, the bubbles'
+ * sizes and each cap relaxed to Laplace's law) and lights it
+ * (wgsl/plateFoam.ts: light bent through the borders' liquid, the ring light
+ * mirrored in the caps, the films' interference). Asked, each against an
+ * answer known without the GPU:
+ *
+ *   A. The surface on one round bubble, laid as a disc of radius RHO: each
+ *      cell's signed distance within a cell of the disc's exact distance;
+ *      the bubble's size (its inradius) within 1.5 cells of the disc's
+ *      radius everywhere inside; the cap is Laplace's paraboloid, its fall
+ *      from the top h(0) - h(r) = CAP_RISE r^2 / R, fitted over the middle
+ *      four fifths, within 8% of that law; flat (0) outside.
+ *   B. The ring light's reflection on that bubble sits where the law puts it
+ *      (ringAt(), the CPU twin: tan(RING_POLAR / 2) / (2 CAP_RISE) of the
+ *      radius), within 15%, read off the picture: the brightest radius
+ *      inside the cap over the radius of the dark ring at the outline (the
+ *      wall past the critical angle, which sends no light up).
+ *   C. Foam Optics 0 is the plate to the byte against a control with the
+ *      optics cut out of the build (the call in coversOver and the surface's
+ *      build, both removed), on Foam Light's laid foam; and the control is
+ *      real: Foam Optics 1 differs in our build and not in the control's; the
+      dial back at 0 after a frame at 1 is still the plate to the byte; and
+      the same plate at 1 drawn three more times is the same to the byte
+      (the surface is rebuilt each frame; an in-place radius pass once made
+      one frame in four differ).
+ *   D. Foam Light as it ships, the foam laid and stepped two seconds at the
+ *      app's 384: its cells are clear azure glass, as the owner's film's
+ *      structure read finds them (interiors hue 210), at least AZURE of the
+ *      frame lit azure where the same plate with the optics off has under a
+ *      fifth; the near-black share under BLACK (it was over half: the cells
+ *      were black); and rose borders still drawn, ROSE_LO to ROSE_HI of the
+ *      frame.
+ *
+ * What this cannot show: how it moves at sixty frames a second, and whether
+ * it reads as a photograph. That is the Mac film's, judged by the owner
+ * (docs/judging.md).
+ */
+import { openLab } from './lab.mjs';
+import { build } from 'esbuild';
+import { pathToFileURL } from 'node:url';
+
+// The test bubble off the middle, so a surface read flipped or transposed against the oil lands on its mirror, not on itself.
+const N = 384, NDISC = 256, SIZE = 512, RHO = 0.16, CX = 0.6, CY = 0.45;
+const AZURE = 0.4, BLACK = 0.2, ROSE_LO = 0.015, ROSE_HI = 0.25;
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+const lawsOut = 'node_modules/.cache/foamoptics-laws.mjs';
+await build({
+  stdin: { contents: "export { ringAt, RING_POLAR } from './src/gpu/wgsl/plateFoam.ts'; export { CAP_RISE, FOAM_MAGIC } from './src/gpu/wgsl/foamSurface.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning',
+});
+const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
+
+// The control: the build with the optics cut out, so dial 0 can be held to the byte against the plate without them.
+const BEFORE = {
+  name: 'before-foamoptics',
+  setup(b) {
+    const swap = (filter, swaps) => b.onLoad({ filter }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      let src = readFileSync(a.path, 'utf8');
+      for (const [from, to] of swaps) {
+        const n = src.split(from).length - 1;
+        if (n < 1) throw new Error(`foamoptics: the control found none of "${from.trim()}"`);
+        src = src.split(from).join(to);
+      }
+      return { contents: src, loader: 'ts' };
+    });
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]plateThinFilm\.ts$/, [['if (U.foamOptics > 0.001) { o = foamOver(o, fuv, pxUv); }', '']]);
+    swap(/src[\\/]gpu[\\/]plate\.ts$/, [["this.pack.get('foamOptics')[0] > 0.001 ? fields[0].mix : null", 'null']]);
+  },
+};
+
+const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
+  const over = (s) => ({ thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
+    oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate, filmHold: s.filmHold, meniscus: s.meniscus });
+  const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
+  const px = async (set, cam = plain) => new Uint8ClampedArray(await lab.render(SIZE, set, cam));
+  const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
+  // C, D: Foam Light's own laid foam, two seconds on.
+  await lab.create(N, N);
+  const { settings: look, dyes } = lab.look('foam-light');
+  // Satellites (47b-8) are a population stepped on every draw, so two draws of one plate hold them in two places; the optics are held to the byte without them (`npm run satellites` measures them).
+  const s = { ...look, satellites: 0 };
+  const seeds = lab.foamSeeds(7, dyes.length, N);
+  lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
+  lab.flush();
+  await lab.step(1, over(s), true); await lab.step(119, over(s));
+  const off = await px({ ...s, foamOptics: 0 }), on = await px({ ...s });
+  // The dial turned back down after a frame with it up, as a show turns it live.
+  const back = await px({ ...s, foamOptics: 0 });
+  // The same plate drawn again three times: the surface is built afresh each frame, and a build that hung on the GPU's order (the radius's jumps once did) twitches with nothing moving.
+  const again = [];
+  for (let k = 0; k < 3; k++) again.push(hash(await px({ ...s })));
+  const base = { offHash: hash(off), onHash: hash(on), backHash: hash(back), again };
+  if (!full) return base;
+  const shares = (p) => {
+    let azure = 0, rose = 0, black = 0;
+    const n = p.length / 4;
+    for (let i = 0; i < p.length; i += 4) {
+      const r = p[i] / 255, g = p[i + 1] / 255, b = p[i + 2] / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), luma = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+      if (luma < 16) { black++; continue; }
+      if (luma < 40 || mx - mn < 0.12 * mx) continue;
+      let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+      h = (h * 60 + 360) % 360;
+      if (h >= 180 && h < 240) azure++;
+      else if (h >= 290 && h < 350) rose++;
+    }
+    return { azure: azure / n, rose: rose / n, black: black / n };
+  };
+  // A, B: one round bubble.
+  await lab.create(NDISC, NDISC);
+  lab.solver().layOil((x, y, n) => Math.max(0, Math.min(1, (RHO - Math.hypot(x - CX, y - CY)) * n + 0.5)));
+  lab.flush();
+  await lab.step(1, over(s), true);
+  const disc = await px({ ...s, foamOptics: 1, bloom: 0, chromaticAberration: 0, layerCount: 1 }, { ...plain, readFoam: true });
+  // The bubble's centre in the picture: the middle of the dark ring its wall draws, the only near-black inside the frame's circle (its corners show past the dish).
+  let mx = 0, my = 0, m = 0;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const i = 4 * (y * SIZE + x);
+    if (Math.hypot(x + 0.5 - SIZE / 2, y + 0.5 - SIZE / 2) > SIZE / 2) continue;
+    if (0.299 * disc[i] + 0.587 * disc[i + 1] + 0.114 * disc[i + 2] < 30) { mx += x + 0.5; my += y + 0.5; m++; }
+  }
+  mx /= Math.max(1, m); my /= Math.max(1, m);
+  // The same bubble as the plate draws it without the optics (Dark Field: the wall's lit ring, all else black), so the optics are held to the plate's own picture, its y as the plate's.
+  const plateOnly = await px({ ...s, foamOptics: 0, bloom: 0, chromaticAberration: 0, layerCount: 1 });
+  let px0 = 0, py0 = 0, m0 = 0;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const i = 4 * (y * SIZE + x);
+    if (Math.hypot(x + 0.5 - SIZE / 2, y + 0.5 - SIZE / 2) > SIZE / 2) continue;
+    if (0.299 * plateOnly[i] + 0.587 * plateOnly[i + 1] + 0.114 * plateOnly[i + 2] > 40) { px0 += x + 0.5; py0 += y + 0.5; m0++; }
+  }
+  px0 /= Math.max(1, m0); py0 /= Math.max(1, m0);
+  const prof = new Float64Array(SIZE / 2), cnt = new Float64Array(SIZE / 2);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const d = Math.round(Math.hypot(x + 0.5 - mx, y + 0.5 - my));
+    if (d >= SIZE / 2) continue;
+    const i = 4 * (y * SIZE + x);
+    prof[d] += 0.299 * disc[i] + 0.587 * disc[i + 1] + 0.114 * disc[i + 2]; cnt[d]++;
+  }
+  const dark = m;
+  return { ...base, on: shares(on), off: shares(off), foam: lab.foam(), centre: [mx, my], dark, plateCentre: [px0, py0], plateLit: m0, prof: Array.from(prof, (v, i) => (cnt[i] >= 5.5 * Math.max(i, 1) ? v / cnt[i] : null)) };
+};
+
+const { page, close } = await openLab();
+let out;
+try { out = await page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, full: true }); } finally { await close(); }
+const ctl = await openLab({ plugins: [BEFORE], tag: 'before-foamoptics' });
+let before;
+try { before = await ctl.page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, full: false }); } finally { await ctl.close(); }
+
+// ── A. The surface on one round bubble ─────────────────────────────
+{
+  const f = out.foam;
+  const ok = Array.isArray(f) && f[0] === L.FOAM_MAGIC;
+  const n = ok ? f[1] : 0, r0 = RHO * n, cx = CX * n - 0.5, cy = CY * n - 0.5;
+  let sdErr = 0, rErr = 0, outside = 0, outCells = 0, inside = 0, peak = -1, pi = 0, pj = 0;
+  const fall = [];
+  for (let j = 0; ok && j < n; j++) for (let i = 0; i < n; i++) {
+    const k = 4 + 3 * (j * n + i), d = Math.hypot(i - cx, j - cy), exact = r0 - d;
+    if (exact > 1) { inside++; sdErr = Math.max(sdErr, Math.abs(f[k] - exact)); rErr = Math.max(rErr, Math.abs(f[k + 1] - r0)); }
+    if (exact < -3) { outCells++; if (f[k + 2] !== 0) outside++; }
+    if (f[k + 2] > peak) { peak = f[k + 2]; pi = i; pj = j; }
+  }
+  // The cap's fall from its top along the four axes from the centre, against CAP_RISE r^2 / R: a least-squares slope through the origin.
+  // The cap's top is the disc's middle, not one of its mirrors (a buffer read across or upside down puts it 2 (CX - 0.5) n cells away).
+  const topOff = Math.hypot(pi - cx, pj - cy);
+  const ci = pi, cj = pj, top = ok ? peak : 0, R = ok ? f[4 + 3 * (cj * n + ci) + 1] : 1;
+  let sxy = 0, sxx = 0;
+  for (let t = 2; ok && t <= 0.8 * r0; t++) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const k = 4 + 3 * ((cj + dj * t) * n + ci + di * t), r = Math.hypot(ci + di * t - cx, cj + dj * t - cy);
+    const r0c = Math.hypot(ci - cx, cj - cy), x = r * r - r0c * r0c, y = top - f[k + 2];
+    sxy += x * y; sxx += x * x; fall.push(y);
+  }
+  const k = sxx ? sxy / sxx : 0, law = L.CAP_RISE / R;
+  check('the surface reads back, its header the foam\'s', ok, ok ? `n ${n}, Plateau radius ${f[2].toFixed(2)} cells` : `${f ? f.slice(0, 4) : f}`);
+  check('the signed distance is the disc\'s exact distance within a cell, inside', ok && inside > 1000 && sdErr <= 1, `worst ${sdErr.toFixed(2)} cells over ${inside} cells`);
+  check('the cap\'s top is the disc\'s middle, within 1.5 cells', ok && topOff <= 1.5, `top at (${pi}, ${pj}), the disc's middle (${cx.toFixed(1)}, ${cy.toFixed(1)})`);
+  check('each cell\'s bubble size is the disc\'s radius within 1.5 cells', ok && inside > 1000 && rErr <= 1.5, `worst ${rErr.toFixed(2)} cells off ${r0.toFixed(1)}`);
+  check('the cap is Laplace\'s paraboloid: its fall from the top CAP_RISE r² / R within 8%', ok && fall.length > 40 && Math.abs(k / law - 1) <= 0.08,
+    `${k.toFixed(5)} per cell² against ${law.toFixed(5)} (${(100 * (k / law - 1)).toFixed(1)}%), top ${top.toFixed(1)} cells`);
+  check('and flat outside it', ok && outCells > 10000 && outside === 0, `${outside} of ${outCells} cells raised beyond 3 cells out`);
+}
+
+// ── B. The ring's reflection ───────────────────────────────────────
+{
+  const p = out.prof, half = p.length;
+  // The outline: the darkest radius past half the frame's middle, where the wall turns the light back.
+  let edge = 1;
+  // Only radii whose whole circle is in the frame (the others come back null).
+  for (let d = 8; d < half - 4 && p[d] !== null; d++) if (p[d] < p[edge] || edge < 8) edge = d;
+  let ring = 2;
+  for (let d = 2; d < 0.6 * edge; d++) if (p[d] > p[ring]) ring = d;
+  const want = L.ringAt(), got = ring / edge, ground = p[Math.round(0.4 * edge)];
+  // Where the plate itself draws the bubble (the lit wall's middle with the optics off), and off the frame's middle as it was laid (the plate's y runs up the picture).
+  const [mx, my] = out.centre, [qx, qy] = out.plateCentre, off = Math.hypot(mx - qx, my - qy);
+  const mirror = Math.min(Math.hypot(mx - qx, my - (SIZE - qy)), Math.hypot(mx - (SIZE - qx), my - qy), Math.hypot(mx - qy, my - qx));
+  check('the optics draw the bubble where the plate does, within 3 px, and off the frame\'s middle (not on a mirror)', out.dark > 200 && out.plateLit > 200 && edge > 40 && off <= 3 && mirror > 30,
+    `centre (${mx.toFixed(1)}, ${my.toFixed(1)}) against the plate's (${qx.toFixed(1)}, ${qy.toFixed(1)}); the nearest mirror ${mirror.toFixed(0)} px off`);
+  check(`the ring light's reflection sits at ${want.toFixed(3)} of the radius (the law), within 15%`, edge > 40 && p[ring] > ground + 20 && Math.abs(got / want - 1) <= 0.15,
+    `${ring} px over an outline at ${edge} px: ${got.toFixed(3)}; luma ${p[ring].toFixed(0)} on a ground of ${ground.toFixed(0)}, ${p[edge].toFixed(0)} at the wall`);
+}
+
+// ── C. Dial 0 to the byte ──────────────────────────────────────────
+check('Foam Optics 0 is the plate to the byte against the build without the optics', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
+check('and turned back down after a frame at 1, still to the byte', out.backHash === before.offHash, `${out.backHash}`);
+check('the same plate draws the same foam frame after frame: three more draws at 1, each to the byte', out.again.every((h) => h === out.onHash), `${out.onHash}; again ${out.again.join(', ')}`);
+check('and the control is real: Foam Optics 1 changes our plate and not the control\'s', out.onHash !== out.offHash && before.onHash === before.offHash,
+  `ours ${out.offHash} → ${out.onHash}; control ${before.offHash} → ${before.onHash}`);
+
+// ── D. Foam Light as it ships ──────────────────────────────────────
+{
+  const a = out.on, b = out.off, pc = (v) => `${(100 * v).toFixed(1)}%`;
+  check(`the cells are clear azure glass: at least ${pc(AZURE)} of the frame lit azure, under a fifth with the optics off`, a.azure >= AZURE && b.azure < 0.2, `${pc(b.azure)} → ${pc(a.azure)}`);
+  check(`the near-black share under ${pc(BLACK)}`, a.black < BLACK, `${pc(b.black)} → ${pc(a.black)}`);
+  check(`rose borders drawn: ${pc(ROSE_LO)} to ${pc(ROSE_HI)} of the frame`, a.rose >= ROSE_LO && a.rose <= ROSE_HI, `${pc(b.rose)} → ${pc(a.rose)}`);
+}
+
+const failed = results.filter((r) => !r.ok).length;
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);

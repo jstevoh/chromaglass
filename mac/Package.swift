@@ -43,14 +43,33 @@ let package = Package(
     targets: [
         .target(
             name: "ChromaGlassShellCore",
-            resources: [.copy("Resources/bridge.js"), .copy("Resources/serve.mjs")]
+            resources: [.copy("Resources/bridge.js"), .copy("Resources/midi.js"), .copy("Resources/serve.mjs")]
         ),
         .executableTarget(name: "cgshell-probe", dependencies: ["ChromaGlassShellCore"]),
+<<<<<<< HEAD
         .executableTarget(name: "ChromaGlassNative", dependencies: ["ChromaGlassShellCore"]),
         .target(
             name: "ChromaGlassRay",
             resources: [.copy("Resources/optics.msl"), .copy("Resources/trace.msl")]
         ),
         .executableTarget(name: "cgray-probe", dependencies: ["ChromaGlassRay"]),
+=======
+        .executableTarget(
+            name: "ChromaGlassNative",
+            dependencies: ["ChromaGlassShellCore"],
+            exclude: ["Info.plist"],
+            // The app's Info.plist, written into the binary itself. Until step 4 packs
+            // a real ChromaGlass.app the app is one file run from the repository, and
+            // macOS reads from an app's Info.plist the sentence it shows when the app
+            // first asks for the microphone, the camera or the system's sound; an
+            // app with no such sentence is not asked about, it is refused (the
+            // system's sound, 13-native-3) or ended (the microphone). A Mac only: the
+            // linker elsewhere has no such section, and no such app.
+            linkerSettings: [.unsafeFlags(
+                ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "\(Context.packageDirectory)/Sources/ChromaGlassNative/Info.plist"],
+                .when(platforms: [.macOS])
+            )]
+        ),
+>>>>>>> origin/main
     ]
 )

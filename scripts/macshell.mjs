@@ -55,6 +55,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -66,7 +67,7 @@ const isMac = process.platform === 'darwin';
 const QUERY = '?debug&look=classic';
 
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)' };
+const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)', ndi: '13.3-7 (NDI Out in the native app)' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -259,11 +260,15 @@ writeFileSync(join(standIn, 'index.html'), '<!doctype html><title>stand-in</titl
 const probes = new Set();
 
 /** Start `cgshell-probe serve` and collect what it says, line by line. */
-function serve({ data, port, node }) {
+function serve({ data, port, node, packed = false, extra = {} }) {
   const args = ['serve', '--server', join(root, 'server'), '--dist', standIn, '--data', data, '--port', String(port)];
   if (node) args.push('--node', node);
+  if (packed) args.push('--packed');
   const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
   delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
+  // The licence door's own names never leak in from whoever runs the check.
+  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND']) delete env[name];
+  Object.assign(env, extra);
   const child = spawn(PROBE, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
   probes.add(child);
   const events = [];
@@ -379,6 +384,16 @@ try {
   for (const child of probes) child.kill('SIGKILL');
 }
 
+// ── 2b. the Show menu, the licence door, the controller and the system's sound ──
+// (scripts/macshell-host.mjs says what each line proves and how.)
+try {
+  await hostCore({ check, note, probeSays, serve, stopProbe, root, scratch, freeBase, until, sleep });
+} catch (err) {
+  check('the menu, door, MIDI and sound part ran to its end', false, String(err?.stack ?? err));
+} finally {
+  for (const child of probes) child.kill('SIGKILL');
+}
+
 // ── 3. the show, lit, in the app ────────────────────────────────────────────
 
 if (isMac && !CORE_ONLY) {
@@ -478,6 +493,7 @@ async function litInTheApp() {
     out.opened = !!child;
     await sleep(300);
     if (child) child.close();
+    ${hostQuestion}
     // The guard: this Mac's own server answers, and the listener beyond localhost is not reached.
     out.own = await fetch('/remote-info.json', { cache: 'no-store' }).then((r) => r.ok, () => false);
     out.lan = ${reach};
@@ -514,8 +530,10 @@ async function litInTheApp() {
   let guarded = null;
   let open = null;
   let knocksGuarded = 0;
+  // A quiet tone for the system's sound to be heard in (macshell-host.mjs), for the guarded run only.
+  const quiet = playTone(scratch);
   try {
-    guarded = await ask(question, { offline: true });
+    guarded = await ask(question, { offline: true }).finally(quiet);
     knocksGuarded = knocks;
     open = await ask(control, { offline: false });
   } finally {
@@ -540,6 +558,7 @@ async function litInTheApp() {
     said.fill === false && said.outsideOpen === false && said.unknown === 'refused' && said.front === true && said.ambient === 'taken' && said.opened === true, JSON.stringify(said));
   check('guarded, the page reaches this Mac\'s server and not the listener beyond localhost', answer.own === true && answer.lan === 'blocked' && knocksGuarded === 0, `own ${answer.own}, beyond ${answer.lan}, ${knocksGuarded} knocks heard`);
   check('control: unguarded, the same request arrives, so the guard is what stopped it', open.answer?.lan === 'reached' && knocks > knocksGuarded, `beyond ${open.answer?.lan ?? `no answer (${open.said})`}, ${knocks - knocksGuarded} knocks heard`);
+  judgeHost(answer, { check, note });
   if (answer.status) note(`the engine said: ${JSON.stringify(answer.status)}`);
 }
 
