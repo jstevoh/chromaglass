@@ -1091,6 +1091,7 @@ export interface VisualizerSettings {
   glowShear: number;          // the shear rate, per second, the organisms fire at: lower and a gentle stir lights, higher and only a hard stroke does (48c)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
   glitter: number;            // glitter suspended in the liquid, 0 (none) to 1: flakes that ride the gap's flow, flip in its shear and glint (PLAN 47e)
+  satellites: number;         // satellite bubbles, 0 (none) to 1: specks of air a foam holds in its borders, pushed out of the cells by surface energy, carried by the flow, slowly dissolving, each drawn as the small lens it is (PLAN 47b-8)
   lensStop: number;           // the lens's f-number, 1.4 to 22: wide open the glitter off the focal plane is big discs; stopped down, small discs and long star spikes (47d)
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
@@ -1428,6 +1429,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   glowShear: 30,
   glowRecharge: 8,
   glitter: 0,               // no glitter, and with Side Light 0 the lens pass does not run: every look as it was
+  satellites: 0,            // none: with Glitter and Side Light 0 too the lens pass does not run
   lensStop: 4,
   sideLight: 0,
   sideLightHue: 30,

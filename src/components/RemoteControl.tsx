@@ -14,6 +14,7 @@ import type { VisualizerSettings } from '../types';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
+import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { Slider } from './RemoteSlider';
@@ -1021,6 +1022,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           )}
           {/* Meniscus (PLAN 47b-7): each drop's edge the half-round wall it is in the gap, as on the desk. */}
           <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
+          {/* Satellites (PLAN 47b-8): the foam's tiny air bubbles, as on the desk. */}
+          <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
           {/* And Oil Weight, how heavy that oil is: a lava lamp's wax on a standing plate (PLAN 27f-9c). */}
           {(settings?.oilTension ?? 0) > 0.001 && (
             <Slider label="Oil Weight" field="oilWeight" step={0.05} value={value('oilWeight') as number | undefined} {...sliderProps} connected={connected} />
@@ -1229,6 +1232,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         {state?.live && (
           <div className="mx-auto mb-3 flex max-w-6xl">
             <LiveRemoteChip live={state.live} action={action} className="flex-1" />
+          </div>
+        )}
+        {state?.outputs?.ndi && (
+          <div className="mx-auto mb-3 max-w-6xl">
+            <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>
         )}
         <div className="mx-auto flex max-w-6xl items-center gap-3">

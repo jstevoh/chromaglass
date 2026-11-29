@@ -148,6 +148,8 @@ const NOT_THE_LOOK = new Set([
   'filmHold',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
+  'satellites',
   // Oil Weight (PLAN 27f-9c): a lava lamp's wax runs its cycle only while it
   // is heavier than the liquid cold and lighter warm; a wander would float it
   // to the top of the bottle or sink it for good with nobody touching it. The
