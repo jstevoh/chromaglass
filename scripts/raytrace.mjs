@@ -33,9 +33,21 @@
  *   5. A bubble's dome mirrors a lamp in the colour Airy's sum gives its film: the
  *      picture's brightest patch against the CPU's filmRgb at that angle, at two
  *      thicknesses of different colours.
- *   6. The denoiser earns its milliseconds: one path a pixel through MetalFX is
- *      nearer the long-averaged reference than one path a pixel alone, by half.
- *      Not run, and said so, on a Mac whose GPU has no denoiser.
+ *   6. The denoiser earns its milliseconds: 32 frames of one path a pixel through
+ *      MetalFX are nearer the long-averaged reference than one raw frame, by half,
+ *      and its very first frame, with no history to lean on, is already nearer
+ *      than the raw frame it was given. A Mac with no denoiser fails this line
+ *      unless it is told so (`-- --no-denoiser`): a line that quietly does not
+ *      run reads as green.
+ *
+ * What a first review found this check would have let through (2026-11-28), each
+ * now closed: a NaN among Metal's answers was forgotten by the next finite one;
+ * a run with no Mac under it printed "all 1 ok"; a Mac with no denoiser skipped
+ * line 6 and still summed to green; line 6 set 32 denoised frames against one
+ * raw frame and so could not tell a denoiser from a running mean (the first
+ * frame is asked now, and the plain mean of the same 32 frames is printed
+ * beside it for scale); a law's name the kernel did not know came back as 0;
+ * and line 5 never said its two films ask for two colours.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
@@ -48,10 +60,12 @@ const done = () => { const bad = checks.filter((c) => !c.ok).length; console.log
 const p3 = (v) => v.toPrecision(3);
 
 check('0. optics.msl is the shared optics, rewritten and not retyped', readFileSync(MSL_PATH, 'utf8') === await mslSource(), MSL_PATH);
-if (process.argv.includes('--core') || process.platform !== 'darwin') {
+if (process.argv.includes('--core')) {
   console.log(' note lines 1 to 6 need Metal ray tracing: run `npm run raytrace` on a Mac');
   done();
 }
+// Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
+if (process.platform !== 'darwin') { check('lines 1 to 6 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
 
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
 await build({ stdin: { contents: "export * from './src/lib/optics.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
@@ -79,15 +93,33 @@ const lampBelow = (r, x = 0) => [x, 0, -0.1, 0, 0, 0, 1, 0, 1, 1, 1, r];
 
 // 1. the laws, on Metal
 {
-  const FN = ['fresnel', 'refract', 'cauchy', 'filmReflect', 'filmRgb', 'bandRgb', 'bandNm', 'lightAlong'];
+  // The kernel (rayOpticsCases in trace.msl) switches on a law's place in this list, and answers a place it
+  // does not know with -1e30, so a law added here and not there fails and does not read as a quiet zero.
+  // optAiryBand and optFilmBandRgb are asked through filmReflect and filmRgb, which are sums of them;
+  // optSpecular is lightAlong times filmRgb or fresnel, each asked here, and the tracer never calls it.
+  const FN = ['fresnel', 'refract', 'cauchy', 'filmReflect', 'filmRgb', 'bandRgb', 'bandNm', 'lightAlong', 'beer'];
   const cs = await cases();
   const flat = new Float32Array(cs.length * 24);
-  cs.forEach((c, i) => { flat[i * 24] = FN.indexOf(c.fn); c.args.forEach((a, j) => { flat[i * 24 + 1 + j] = a; }); });
+  cs.forEach((c, i) => {
+    const k = FN.indexOf(c.fn);
+    if (k < 0 || c.args.length > 23) throw new Error(`raytrace: the case ${c.fn} has no place in the kernel's list, or more arguments than a case holds`);
+    flat[i * 24] = k; c.args.forEach((a, j) => { flat[i * 24 + 1 + j] = a; });
+  });
   writeFileSync(`${tmp}/cases.f32`, Buffer.from(flat.buffer));
   const got = probe('optics', `${tmp}/cases.f32`);
-  let worst = 0, at = '';
-  cs.forEach((c, i) => c.want.forEach((w, j) => { const e = Math.abs(got.out[i * 4 + j] - w) / Math.max(1, Math.abs(w)); if (!(e <= worst)) { worst = e; at = `${c.fn}(${c.args.map(p3).join(', ')})`; } }));
-  check(`1. Metal's answers are the CPU's for all ${cs.length} cases of the shared laws`, worst < 1e-4, `worst ${worst.toExponential(1)} at ${at}, on ${got.device}`);
+  // An answer that is not a number is counted, not compared: a comparison with NaN is false either way round,
+  // which is how the first form of this line let one through.
+  let worst = 0, at = '', notNumbers = 0;
+  const name = (c) => `${c.fn}(${c.args.map(p3).join(', ')})`;
+  cs.forEach((c, i) => c.want.forEach((w, j) => {
+    const g = got.out[i * 4 + j];
+    if (!Number.isFinite(g) || !Number.isFinite(w)) { if (!notNumbers++) at = name(c); return; }
+    const e = Math.abs(g - w) / Math.max(1, Math.abs(w)); if (e > worst && !notNumbers) { worst = e; at = name(c); } else if (e > worst) worst = e;
+  }));
+  const asked = new Set(cs.map((c) => c.fn));
+  check(`1. Metal's answers are the CPU's for all ${cs.length} cases of the shared laws`,
+    cs.length > 0 && FN.every((f) => asked.has(f)) && got.out.length === cs.length * 4 && notNumbers === 0 && worst < 1e-4,
+    `worst ${worst.toExponential(1)} at ${at}, ${notNumbers} answers not numbers, ${asked.size} of ${FN.length} laws asked, ${got.out.length} answers for ${cs.length} cases, on ${got.device}`);
 }
 
 // 2. still water over the lamp
@@ -157,6 +189,13 @@ const coreAt = (nm) => { let lo = 0, hi = R * 0.74; for (let i = 0; i < 50; i++)
 }
 
 // 5. the dome's mirror image of a lamp, in its film's colour
+{
+  // The two thicknesses are worth asking only if they ask for two colours: apart by more than twice the bar
+  // each is held to, so no one colour can pass for both.
+  const a = O.filmRgb(150, Math.cos(20 * Math.PI / 180), 1, 1.33, 1), b = O.filmRgb(320, Math.cos(20 * Math.PI / 180), 1, 1.33, 1);
+  const apart = Math.max(...a.map((v, c) => Math.abs(v - b[c]))) / Math.max(...a, ...b);
+  check('5. the two films ask for two colours', apart > 0.1, `${a.map(p3)} against ${b.map(p3)} (apart ${p3(apart)} of the brightest, bar 0.1: twice the 0.05 each is held to)`);
+}
 for (const nm of [150, 320]) {
   const tilt = 20 * Math.PI / 180, DOME = 0.005, H = 0.2;
   const im = picture(`film${nm}`, { ...base, layers: [], spheres: [[0, 0, 0, DOME, nm, nm, 1.33, 0]], lights: [[H * Math.tan(2 * tilt), 0, H, 0, 0, 0, 1, 0, 1, 1, 1, 0.02]], eye: [0, 0, 0.3], target: [0, 0, 0], fovY: 0.04 }, { frames: 32 });
@@ -179,9 +218,22 @@ for (const nm of [150, 320]) {
   const ref = picture('den-ref', scene, { frames: 256 });
   const one = picture('den-one', scene, { tier: 'still', frames: 1, mean: false });
   const den = picture('den-low', scene, { tier: 'low', frames: 32, mean: false });
+  // Two more pictures say what the first line cannot. 32 frames against one would be passed by anything that
+  // only averages, so the denoiser's first frame is asked too: it has no history, and what it gains over the
+  // raw frame is its own work. And the plain running mean of the same 32 frames (the `still` tier) is printed
+  // for scale and not held to: on a plate that does not move nothing beats averaging, which is why that tier
+  // exists; the denoiser is for the plate that moves, where there is nothing to average (its check, with
+  // motion vectors, is 52-13d's).
+  const first = picture('den-first', scene, { tier: 'low', frames: 1, mean: false });
+  const plain = picture('den-mean', scene, { tier: 'still', frames: 32, mean: false });
   const rmse = (a) => { let s = 0; for (let i = 0; i < a.px.length; i++) if (i % 4 < 3) s += (Math.min(a.px[i], 4) - Math.min(ref.px[i], 4)) ** 2; return Math.sqrt(s / (a.px.length * 0.75)); };
-  if (!den.denoiser) console.log(` note 6. not run: ${den.device} has no MetalFX denoiser`);
-  else check('6. one path a pixel through the denoiser is nearer the reference than one path alone, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, alone ${p3(rmse(one))} (root mean square from 256 averaged reference frames)`);
+  if (!den.denoiser) {
+    if (process.argv.includes('--no-denoiser')) console.log(` note 6. not run, as asked: ${den.device} has no MetalFX denoiser`);
+    else check('6. the denoiser ran', false, `${den.device} has no MetalFX denoiser (macOS 26 and Apple silicon): say so with -- --no-denoiser to run the rest without it`);
+  } else {
+    check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, a plain running mean of the same 32 frames ${p3(rmse(plain))})`);
+    check('6. the denoiser\'s first frame, with no history, is nearer the reference than the raw frame', first.denoiser && rmse(first) < rmse(one), `first denoised frame ${p3(rmse(first))}, raw ${p3(rmse(one))}`);
+  }
   if (process.argv.includes('--bench')) {
     const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');
     console.log(`\n each tier on ${b.device}, shown at ${b.shown} (GPU ms, medians of 60 frames):`);

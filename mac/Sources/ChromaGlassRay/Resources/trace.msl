@@ -194,6 +194,10 @@ kernel void rayOpticsCases(device const float* in [[buffer(0)]], device float* o
     case 6: r.x = optBandNm(uint(a[0])); break;
     case 7: { OpticsLight L; L.pos = float3(a[0], a[1], a[2]); L.kind = a[3]; L.axis = float3(a[4], a[5], a[6]); L.rIn = a[7]; L.radiance = float3(a[8], a[9], a[10]); L.rOut = a[11];
               r.xyz = optLightAlong(L, float3(a[12], a[13], a[14]), float3(a[15], a[16], a[17]), a[18]); break; }
+    case 8: r.xyz = optBeer(float3(a[0], a[1], a[2]), a[3]); break;
+    // A law this kernel does not know is answered with a number no law gives, so the check fails on it
+    // (a zero would pass wherever the CPU's answer is zero too; a NaN is not trusted to survive fast maths).
+    default: r = float4(-1e30); break;
   }
   out[id * 4] = r.x; out[id * 4 + 1] = r.y; out[id * 4 + 2] = r.z; out[id * 4 + 3] = r.w;
 }

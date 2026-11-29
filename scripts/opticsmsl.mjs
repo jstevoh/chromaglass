@@ -61,8 +61,20 @@ export function wgslToMsl(wgsl) {
   s = s.replace(/\bfor \(var (\w+) = (\d+)u;/g, 'for (uint $1 = $2u;');
   s = s.replace(/\b(let|var) (\w+) = /g, 'auto $2 = ');
   s = ty(s);
-  const left = s.match(/\b(fn|let|var|vec\df|f32|u32|i32)\b|->|array<|: (float|uint)\b/);
+  // What must not be left. Beside the spellings above: a typed vector or matrix (`vec3<f32>`, `mat3x3f`), an
+  // argument still written name-colon-type (the number on `float3` once hid one from this test), and the few
+  // things WGSL and MSL spell alike but mean differently or that MSL does not have: `%` on floats (MSL's is
+  // fmod), inverseSqrt (rsqrt), bitcast (as_type). `select(a, b, c)` is not here: Metal's is the same.
+  const left = s.match(/\b(fn|let|var|vec\df|f32|u32|i32|inverseSqrt|bitcast)\b|->|array<|\bvec\d<|\bmat\dx\d|: (float\d?|uint)\b| % /);
   if (left) throw new Error(`opticsmsl: a WGSL spelling is left in the MSL: "${left[0]}" near "${s.slice(Math.max(0, left.index - 40), left.index + 40)}"`);
+  // And nothing may be lost on the way: every function, struct and constant the WGSL declares is declared
+  // in the MSL under the same name. Without this a pattern that swallowed a function would swallow it from
+  // both sides of `--check`, which only asks that the file is what this function gives.
+  const names = (text, re) => [...text.matchAll(re)].map((m) => m[1]).sort().join(' ');
+  for (const [what, from, to] of [['function', /\bfn (\w+)\(/g, /\bstatic [\w<>]+ (\w+)\(/g], ['struct', /\bstruct (\w+) \{/g, /\bstruct (\w+) \{/g], ['constant', /\bconst (\w+)\b/g, /\bconstant \w+ (\w+) = /g]]) {
+    const a = names(wgsl, from), b = names(s, to);
+    if (a !== b || (what === 'function' && !a)) throw new Error(`opticsmsl: the MSL's ${what}s are not the WGSL's: "${b}" against "${a}"`);
+  }
   return s;
 }
 
@@ -97,6 +109,9 @@ export async function cases() {
     add('filmReflect', [1, 1.33, 1, d, 550, c, 25], O.filmReflectance(1, 1.33, 1, d, 550, c, 25));
     add('filmRgb', [d, c, 1, 1.33, 1], O.filmRgb(d, c, 1, 1.33, 1));
   }
+  // Beer's law, on a medium that absorbs, one that does not, and the two things it must not do: amplify
+  // through a negative coefficient or a negative length.
+  for (const [sg, m] of [[[0, 150, 900], 0.002], [[40, 400, 4000], 0.0005], [[-50, 300, 0], 0.002], [[200, 200, 200], -0.001]]) add('beer', [...sg, m], sg.map((x) => O.beer(x, m)));
   const b = O.bands(BANDS);
   for (let i = 0; i < BANDS; i++) { add('bandRgb', [i], b.rgb[i]); add('bandNm', [i], b.nm[i]); }
   const disc = { pos: [0, 0, -0.1], kind: 0, axis: [0, 0, 1], rIn: 0, radiance: [3, 2, 1], rOut: 0.02 };
