@@ -198,6 +198,13 @@ the code's entry points, the checks to add and the scenes to match, in
     carry, which read the body's mean velocity and so ratcheted under the press's radial flow:
     *shipped* in this item's PR, the carry reads the body's fitted velocity field at the rim
     (`npm run ferrokick`, one kick, 256²: the pool back 0.00079 in → 0.00037; unkicked 0.00009).
+    The fit alone broke `ferropress` check 3 (worst ring 0.032, main 0.008): under a press the rim's
+    v falls short of the body's field and the carry's lead/trail asymmetry ratchets. So the carry
+    also keeps the old guard on the body's mean (it stands aside where the rim already outruns the
+    body's translation, as a squeezed pool's rim does), and the fitted speed is clamped to the
+    fastest body cell's: ferropress 7/7 (worst ring 0.011), ferrokick 0.00024. Scaling the carry by
+    the drop's speed relative to the oil instead left ferropress at 0.030 (the oil is off the body's
+    plane under a press that is not linear past the pool).
     What is left (lab, one kick, the fit on): it comes only with the ferrofluid's viscosity unlike
     the oil's (set to the oil's: 0.00012 in at 256², 0.00009 at 512²), it turns round when the
     ferrofluid is the thicker (4.5 times the oil's: 0.00029 *out*), it does not shrink with a half

@@ -515,6 +515,36 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       0.968 → 0.981, worst ring 0.012). It stays, and with um now the fitted
       field at the cell rather than the mean (above), it is true of a squeeze
       centred anywhere, not only on the pool's own middle.
+    - The same press, read against the body's mean as well as the fitted
+      field: with the fit alone, a pressed and lifted pool came back packed in
+      the middle (ferropress check 3, worst ring 0.032 against a bar of 0.03;
+      main 0.008; pressed middle 1.00 against 0.97 never pressed). Under a
+      press the rim cells, mostly oil, answer the glass faster than the
+      ferrofluid inside (its drag time is far longer than the oil's), so the
+      rim's v falls a little short of the body's field there, the first guard
+      no longer holds, and the carry's lead/trail asymmetry (a toe of 0.72
+      leading, the whole carry trailing) takes the outer rim in on the lift
+      more than it let it out on the press. What tells a drop being dragged
+      through the oil from a drop being squeezed with it is whether the rim
+      is left behind the body's own translation: a dragged drop's trailing
+      rim moves slower along um0, the body's mean, than um0 itself; a
+      squeezed pool's outer rim, which the deformation carries further than
+      the centre of mass, already outruns um0 whichever way the glass goes.
+      So the carry also stands aside when dot(v, um0) >= |um0|², the old
+      mean guard, kept beside the fitted one: ferropress 7/7 (worst ring
+      0.011), ferrokick 0.00024 (bar 0.0005; main 0.00067). Tried first, as
+      the earlier handoff proposed, scaling the carry by the drop's speed
+      relative to the oil in the same window (the body's plane read at the
+      oil cells' centre against their mean) and turning the asymmetry with
+      it: ferrokick 0.00030 but ferropress still 0.030, because a press that
+      is not linear past the pool leaves the oil off the body's plane, so
+      the "relative" speed is never near nought under a squeeze; on top of
+      the mean guard it changed nothing (0.010, 0.00028), so it is not here.
+    - The fitted speed is held to the fastest body cell's in the window: a
+      plane fitted through a few cells at a thin edge and read outside them
+      can extrapolate past any speed the liquid has (the Mac's ferrodrift
+      page at the earlier head blew up 1.5 s in, its plate coverage in the
+      millions), and the rim is never carried faster than the body moves.
     - Two-liquid Darcy speed (\`npm run magnetgain\`) and the momentum and
       compression controls (\`npm run ferrohold\`): inside a diffuse drop the
       centre cells (φ ≈ 0.98) move ~30% faster than the drop's Taylor–Saffman
@@ -571,6 +601,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mx = vec2f(0.0);
   var mxx = vec3f(0.0);
   var mux = vec4f(0.0);
+  var vmax = 0.0;
   let reach = min(phaseReach, n - 1);
   for (var j = -reach; j <= reach; j++) {
     for (var i = -reach; i <= reach; i++) {
@@ -582,6 +613,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       let b = (pq - phaseBody) / (1.0 - phaseBody);
       let w = b * exp(-r2 / 64.0);
       let uq = textureLoad(vel, q, 0).xy;
+      vmax = max(vmax, length(uq));
       s += w;
       mu += w * uq;
       let xq = vec2f(f32(i), f32(j));
@@ -612,8 +644,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let gy = vec2f(cux.z * ix.x + cux.w * ix.y, cux.z * ix.y + cux.w * ix.z);
     um = um0 - vec2f(dot(gx, xm), dot(gy, xm));
   }
+  let sp = length(um);
+  if (sp > vmax) { um *= vmax / sp; }
   let u2 = dot(um, um);
-  if (u2 <= 1e-12 || dot(v.xy, um) >= u2) { textureStore(dst, p, v); return; }
+  if (u2 <= 1e-12 || dot(v.xy, um) >= u2 || dot(v.xy, um0) >= dot(um0, um0)) { textureStore(dst, p, v); return; }
   let along = dot(xm, um) / sqrt(u2);
   let front = 0.72 * (1.0 - smoothstep(0.28, 0.49, own));
   let back = 1.0 - smoothstep(0.88, phaseFull, own);
