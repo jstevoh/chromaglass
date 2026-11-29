@@ -25,10 +25,12 @@
  */
 
 import { chromium } from 'playwright';
-import { launchChromium } from './chromium.mjs';
+import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 
-const PORT = 4337;
+// Its own port (gpufeat serves on 4337), asked for through port() so it moves
+// with the runner's HARNESS_PORT_SHIFT (scripts/ports.mjs, PLAN.md 19ah-6).
+const PORT = port(4335);
 const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: ['ignore', 'ignore', 'inherit'] });
 const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
 process.on('exit', stop);

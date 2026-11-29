@@ -528,7 +528,7 @@ still keeps up with wall-clock time, and `?debug` exposes
 
 ### Which GPU pass the time is in — `?debug`
 
-On a `?debug` page, Settings → Simulation shows, under the grid's frame rate, what
+On a `?debug` page, Settings → Stage → Simulation shows, under the grid's frame rate, what
 the GPU spent on a frame and on which pass, costliest first: the plate, the camera,
 the finish, the solver's step, each in milliseconds a frame and as a share of the
 whole. The solver's passes run once a step, so they are counted as many times as a
@@ -537,7 +537,7 @@ frame takes steps. Add `&stages` to split the solver's step into its own stages
 little and makes the total read slightly high: read the order and the shares. The
 numbers are the GPU's own timestamps, so a browser or GPU that gives none says so;
 Chrome rounds them to a tenth of a millisecond, which the smoothing averages out.
-The desk's Simulation panel and the phone's More → Settings → Simulation show the same list.
+The desk's Simulation panel shows the same list, and so does the phone's Settings, in the same Stage group.
 
 ### What a frame costs on your machine — `?bench`
 
