@@ -108,21 +108,60 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   their 60 Hz moves, and a governor fed on-time 144 Hz frames of two and three refreshes keeping
   sixty. Found by it: on main's 25 ms line, 165 Hz kept sixty for Classic and Poster while drawing
   1275 and 535 steps two to a frame in three minutes; now 0 (they give sixty up at 4.0 s).
-- **46e-5 · Found and owed (`--owed=144hz`): Poster at 144 Hz still skips 43 to 44 steps in three
-  minutes**, as on main. Its misses are three-refresh frames, 20.8 ms, the length of an on-time
+- **46e-5 · Shipped 2026-11-29: Poster at 144 Hz skips no step** (`npm run rungs` 159/159, `144hz`
+  out of `--owed`). Skipped steps after the opening on the 18 replays: 43–44 at one miss in
+  eight, 0/17/23 at one in five, → 0 on all. Not the governor: a frame owing two steps on a plate
+  that draws faster than it steps (a frame in the last 16 shorter than a step) draws one and
+  carries the other to the next frame, which would have shown the same image again
+  (`StepClock`, `CARRY_MAX` at most two carried), and the governor still counts it a miss through
+  the clock's `late`. Never at 60 Hz or wherever every frame takes its step (checked: 0 carried
+  at 60 Hz on every machine). Giving sixty up instead was rejected: the governor cannot tell
+  those 20.8 ms frames from an on-time slower plate's (the 46e-3 line), and thirty is half the
+  motion to save a jump every four seconds. Found first: its misses are three-refresh frames, 20.8 ms, the length of an on-time
   frame of a plate one refresh slower, so no duration tells them apart, and its two-step frames
   are too rare for the miss share. Wants a miss read against the step's own schedule (an image
   held a refresh past its step), not the interval.
 - **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
   refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
   a miss counted in the opening. Costs no picture and no step; find which frame it is.
-- **46e-4 · Found (52-12, 2026-11-28): sixty steps on a 120 Hz screen is sixty images.** The
+- **46e-4 · Shipped 2026-11-29: 120 steps a second on a 120 Hz screen.** `STEP_RATES` is
+  `[120, 60, 30]`, every show starts at sixty (`SIXTY`), and 120 is offered last: only on a plate
+  drawing every refresh of a 120 (or 240) Hz screen (the governor judges the plate's cadence with
+  the step clock's own `Cadence`), only with nothing visible given up and no rung left that
+  fits, and only if a frame of one step and the drawing fits 4.5 ms, the 60 Hz budget's share
+  of a 120 Hz refresh. Let go at once (as a failure of the rate, with its retry clock) when the
+  plate stops drawing every refresh, and on any run of misses whatever the GPU. Replayed
+  (`npm run rungs`): feather climbs to 120 at 31.5 s after its rungs and stays even; light,
+  Classic and Poster never do; no plate at 60, 90, 144 or 165 Hz ever does; feather loaded to
+  three times its work at 60 s is back at sixty at 60.3 s and stays. The physics at the half
+  step (`npm run halfstep`, 6/6, main 2/6): the read of every per-step constant found the old
+  plate's damping, the current's damping, confinement, Vibration and Rain Drip, the dt ceiling
+  (a fast look ran faster at 120) and the regulator's evaporation, all in the step's params,
+  now held per second above sixty (`perSecond`, `fineShare` in `src/sim/stepping.ts`) and byte
+  for byte at 60 and 30; and outside it the room and film stir (`roomStir.ts`), a stream off a
+  thin gap (`layStream`) and the press's bright rim (counted in sixtieths). Not yet seen on a
+  real 120 Hz screen (46e-2, the owner's ProMotion laptop in December). Found first (52-12,
+  2026-11-28): sixty steps on a 120 Hz screen is sixty images. The
   plate draws every refresh and shows each step twice, so a 120 Hz screen buys smoother
   pointer and timing, not smoother liquid. Real 120 Hz motion is a step rate of 120 where the
   GPU has the room (`STEP_RATES` today `[60, 30]`), which also halves the solver's time step,
   the more accurate physics; or the display drawn between two steps' fields. Owed: the step
   clock and governor replayed with a 120 rung (`rungs-120.mjs`), and the solver's per-step
   constants read for any that assume sixty. 50f's to spend once 50d frees the frame.
+- **46e-7 · Found (46e-4's read, 2026-11-29): what the frame loop does a step, tuned at sixty.**
+  In `LiquidVisualizer.tsx`'s step loop, which a change first moves to its own module
+  (`.claude/rules/gpu.md`), so a PR of its own after the move: the Spray, Splatter, Pour and
+  Streak tools' dye and push (fixed amounts a step, twice a second at 120; their liquid,
+  `layBottle`, is already per second); the held dropper's `DROP_EVERY` (ten steps, so twice the
+  drops); Evolve's drop and blow dice, the thin-patch and auto-stroke dice and the stroke's
+  1.6 cells a step, the held air's bubble dice (all rolled a step); `chemDt` and `evolveDt`
+  (`af.dt / 0.05`, read a frame); the gesture readout's `% 4` (~15 Hz). In the solver: the old
+  plate's turbulence push and `GRID_DAMP`, the dye sharpen (a step, against advection's
+  softening, also a step: likely right, to be judged), `liquid.stir` under a finger. And every
+  one of these, and the ones `perSecond` holds above sixty, at thirty, the other way (twice a
+  step's share of a second), never fixed when thirty came in (H2b): judged separately, since a
+  larger factor a step is a stability question. A 120 Hz screen reaches 120 only on a light
+  plate (4.5 ms), so these show first on the owner's ProMotion laptop with a hand tool held.
 - **46-1 · Found:** 19d-lazy (the first load's script, 527 KB gzipped) waits on 14h's precache
   and its offline line, so it is not in this hunt yet.
 

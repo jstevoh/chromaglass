@@ -205,7 +205,8 @@ export function layStream(sim: FluidSimulation, x: number, y: number, R: number,
       const nx = x + dx, ny = y + dy;
       if (nx < 1 || nx >= N - 1 || ny < 1 || ny >= N - 1) continue;
       const d2 = dx * dx + dy * dy, w = R > 0 && d2 <= R * R ? (1 - Math.sqrt(d2) / R) ** 2 : 0;
-      const a = pours ? per * Math.max(0, 1 - d2 / (rc * rc)) : amount * w;
+      // Off a thin gap `amount` is a step's at sixty, so above sixty a step lays its share of it (46e-4).
+      const a = pours ? per * Math.max(0, 1 - d2 / (rc * rc)) : amount * w * Math.min(1, sim.dtSeconds * 60);
       if (a > 0) { laid += a; sim.addDensity(nx, ny, a, cr, cg, cb); }
       if (heat > 0 && w > 0) sim.addTemp(nx, ny, heat * w);
     }
