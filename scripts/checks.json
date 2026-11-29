@@ -1410,6 +1410,28 @@
       ]
     },
     {
+      "name": "The native Mac app's bridge and its show server helper",
+      "shard": "logic",
+      "run": "npm run macshell -- --core",
+      "timeout": 12,
+      "why": [
+        "The native Mac app's core (mac/, PLAN.md 13-native-1), built with Swift.",
+        "First the bridge: desktop/preload.cjs and the native app's bridge.js (as",
+        "the app injects it) are both run and compared member by member, so the",
+        "page never has to ask which Mac app it is in; a member only one has is",
+        "red unless the check's OWED list names the step that brings it. Then the",
+        "show server as the app's helper, the real server/remote-server.js: it",
+        "answers with the kept key, is killed and waits for its own port (held from",
+        "it for a second) to come back on, leaves by its pipe when the app stops,",
+        "follows the app when the app is killed,",
+        "moves up when its port is taken, and gives up once with no Node. The",
+        "script judges each from outside (its own request, its own kill, its own",
+        "bind), never by the probe's word. `--core` because the app itself",
+        "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
+        "`npm run macshell` by hand there until 13-native-4 packs the app."
+      ]
+    },
+    {
       "name": "The Mac app's updates",
       "shard": "logic",
       "run": "npm run updates",
