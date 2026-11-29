@@ -223,3 +223,63 @@ written first. Line numbers are as read on main at d07ac31.
   the light through it, cp·(1 − 0.55·k·filmC) (`projectorFilm`, bubbleFilm.ts), a
   transmittance in 0.67..1 per channel, never over the lamp: 54 levels over to 0.
   `npm run nolight` line 16. Story in `docs/plan-shipped.md` §38.
+- ~~**38d-1. The period from the Bond number, for the coil**~~ — **Shipped** (`npm run
+  bondmaze`; story in `docs/plan-shipped.md`). Labyrinth is the coil's field (7.5 mT at 1)
+  and the maze's period is λ/h = 1.906·e^{4π/N} − 0.5 from the stripe energy, read from the
+  field's mean square over 4 s; the frame loop swings the coil about the setting (0.75 +
+  music, was 0.55 +). The physics shipped; the first cut's look retune did not: it moved
+  Ferro Paint and Magnet Garden toward the onset (0.65 and 0.58, periods 0.15 and 0.27),
+  and the owner, seeing it (2026-11-13): "The reference images have much thinner and more
+  complex fingers." Both looks ship at Labyrinth 1 (N 14, period 0.042, Ferro Paint over
+  √3 by Maze Detail 0.5) with their magnets as before: no wider than on main.
+- ~~**38e-2b**~~ The force at the pressure solve's faces, and no cap on a wide body:
+  shipped 2026-11-28 (`npm run droplaw`, `wgsl/fluid/capFace.ts`). On the open thin gap a
+  wide body's σκ is laid at each face of the thin solve, ½(σκ_a+σκ_b)(c̃_b−c̃_a) − ΔΦ through
+  the face's harmonic mobility, as the pressure's gradient is (Francois 2006): with κ held
+  at one number a round drop's current read 2e-5. κ is carried to the edge's middle
+  (1/(R+d) back to 1/R) and averaged by |∇c̃|². What was left was not a current but the
+  explicit step overshooting the edge's short waves (λ = Mσk³ past 2/Δt for every wave
+  under about sixteen cells; halving the step changed nothing), so κ is spread along the
+  edge by the narrowest Gaussian that holds every wave's λΔt under 1.5 (`capSpreadFor`,
+  about 2.7 cells in the lab), the implicit step's answer drawn locally. OIL_WIDE_CELLS is
+  gone. Round drops R 8/16/32 after forty steps: the fastest flow 0.47 → 0.002 round R 32
+  and 0.01 at worst (R 8, three gaps across, whose band's tails partly read as a thread's),
+  the edge's cells 352 → 291, the halo 1,697 → 597 (541 with κ held at one number). Each edge is
+  told wide or thread from a gap in from its middle, not from the cell, so one band reads
+  one kind (from the cell, R 8 read 0.06). Ovals at rest: 0.77, 0.83 and 0.86 of the law at R 10, 20 and 40 (38e-2: 0.93, 0.79, 0.60), as R^−2.93;
+  `droplaw`'s bar tightens to 0.7–1.3 (0.6 at R 10) and gains check 5 (round drops sit
+  still, with the spread taken out and no tension as its controls). `pinch` 6/6, beads 4.41
+  widths (law 4.7).
+
+## Smaller, each worth doing when its area is open
+
+- **38k-7. The plate on the real onset (shipped, #662, with 9t-2).** `SPIKE_ONSET`
+  is the liquid's 4.0 mT; the owner's films of Magnet Garden, Ferro Paint and a dragged
+  Magnet are `docs/judging.md` §154. Story in `docs/plan-shipped.md` §9t-2 + 38k-7.
+- ~~**38r-14. `encode`'s H2c-1 "still main's" test is the whole step's dispatch count**~~ Moot 2026-11-29: H2c-1 shipped and its line is no longer owed, so it has no "still main's" test (main had drifted to 329 against the base's 334 and the owed line read red). (S; check
+  change, for the check's author). At 2 mm the slump runs 1 substep, not 4, and the warm start's
+  fit adds 3, so the total matches main's 365 by chance; any physics that moves an adaptive
+  substep count reads as "H2c-1 built and misses". Count the multigrid's own kernels instead.
+
+## The top picks
+
+- ~~**38e-2c. A thread and its beads at the faces too.**~~ (**shipped**, this PR, 2026-11-29,
+  with 47z-2d.) Every pull on the open thin gap is at the faces on the semi-implicit step
+  (`capFace.ts`), unclipped: `npm run pinch` 6/6 at Oil Tension 0.9 (beads 4.34 widths, the
+  long waves within 8 to 11% of the law), each law spread among its own cells at its own
+  width (one spread over a thread's slowed pull and a body's whole one broke two noisy
+  threads into 5 and 8 beads). THREAD_PULL stays, measured now as the grid's time
+  resolution and not the step's limit: at the solver's own σ a thread's fastest wave grows
+  0.93 a step, and pinch at σ 4 reads the law, at σ 20 6 to 36% slow, at 45 worse; it now
+  slows a thread's beads too (every open-gap cell that is not a wide body's), where they
+  were clipped. Its two loose ends are 38e-2d. As it was: They keep their pull at the
+  cells, slowed by THREAD_PULL and clipped at OIL_CELLS (`capillaryAt`, `atFaces`): laid at
+  the faces, `pinch` read the right spacing (4.38 widths) but the fastest wave at kr 0.85
+  against the law's 0.70, and with the spread on them too the long waves came out slow. A
+  thread's pull is its own sum of two curvatures (THREAD), and the spread along one edge
+  does not see the other; this goes with the implicit capillary (27f-9s), which also takes
+  out the spread (an explicit step's stand-in for 1/(1+λΔt)). With them: the rim's Φ
+  (rimLaplace) still integrates the cells' raw pull, not the faces' carried and spread one,
+  so a body at the rim is answered by a slightly different force than the solve lays; and
+  Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
+  *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.

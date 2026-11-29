@@ -88,6 +88,10 @@ How to work:
 let socket = null;
 let linking = null;
 let mode = 'off';
+/** Why the show said it went off, when it was the licence and not the switch (PLAN 44l-1): said again when the link closes. */
+let offWhy = null;
+/** The show's words for a show whose key is below Home (server/assistantLicence.js), as the assistant says them. */
+const NEEDS_LICENCE = 'ChromaGlass lets an assistant join only with a Home or Pro licence: open ChromaGlass, then Account, to add one';
 let lastState = null;
 let nextId = 1;
 const pending = new Map();
@@ -123,11 +127,12 @@ function link() {
         try { m = JSON.parse(String(event.data)); } catch { return; }
         if (m.type === 'denied') {
           done(new Error(m.reason === 'assistant-off'
-            ? 'the assistant is switched off on this show (the owner turns it on)'
+            ? 'the assistant is switched off on this show (turn it on in ChromaGlass: the Show menu, Assistant Control)'
+            : m.reason === 'assistant-needs-licence' ? NEEDS_LICENCE
             : m.reason === 'not-laptop' ? 'the show takes an assistant only from its own Mac' : `the show refused: ${m.reason}`));
           return;
         }
-        if (m.type === 'assistant-mode') { mode = m.mode; socket = ws; done(); return; }
+        if (m.type === 'assistant-mode') { mode = m.mode; offWhy = m.reason === 'assistant-needs-licence' ? NEEDS_LICENCE : null; socket = ws; done(); return; }
         if (m.type === 'state') { lastState = m.state; while (stateWaiters.length) stateWaiters.shift()(); return; }
         // A still answers only the waiters that asked for one, and the pad's
         // stream only the rest: a large look must not settle for a 480.
@@ -150,7 +155,7 @@ function link() {
         if (socket === ws) socket = null;
         mode = 'off';
         lastState = null;   // a show that restarts is a new show
-        for (const [id, p] of pending) { pending.delete(id); p({ ok: false, reason: 'the show closed the link (the assistant was switched off, or the show quit)' }); }
+        for (const [id, p] of pending) { pending.delete(id); p({ ok: false, reason: offWhy ?? 'the show closed the link (the assistant was switched off, or the show quit)' }); }
         for (const [id, w] of answers) { answers.delete(id); w(null); }
         done(new Error('the show closed the link'));
       };

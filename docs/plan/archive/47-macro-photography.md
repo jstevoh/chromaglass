@@ -203,3 +203,235 @@ blur.
   page, the refit and the notes' themes (handoff "Ratings for everyone"): `scripts/watchshots.mjs`,
   `watchbatch.mjs`, `watchrate.mjs`, `watchfit.mjs`, `watchnotes.mjs`; checks `npm run watchshots`,
   `npm run watchbatch`, `npm run ratepage`.
+
+## 47x. Watching in words, and what changed between two films (S–M)
+
+- ~~**47x-15**~~ refit the card's bands from the owner's ratings (shipped, this PR, with 47p-5f). The
+  owner rated 19 clips 1 to 5 on the phone page (12 of our takes, 7 cuts of real shows; two more
+  lost their marks to a page bug, fixed on the page). The real-show card already agrees with those
+  marks, rho 0.59 over 19 (a shuffled-marks test beats it about 1 time in 100), so it is kept. The
+  fit does not: its bands come from the three clips rated 4, all real shows, and on clips left out
+  it agrees only 0.17 (needs 0.3), so `card-fit.json` says `used: false` and later cards grade as
+  before. What the 0.59 hides is 47x-18.
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-5f**~~ the owner's own ratings into a refit (shipped, this PR): the phone page's rows,
+  each with its film's read inline, merged into the library's ratings.json and fitted with
+  `npm run watch -- --refit`; the result is 47x-15.
+- ~~**47p-6**~~ the release build (shipped, this PR). reelreader's public repository is a build
+  of this one, never edited by hand: `scripts/reelreaderpack.mjs --out DIR [--demo] [--zip]
+  [--test]` copies every watch module but the settings map (and every file they import, so
+  watchreadtest.mjs goes too), the tests that need only node and ffmpeg, the skill as
+  `skills/reelreader/` with its helper again as `agents/`, and `reelreader/release/` (README,
+  package.json, MIT licence, `.claude-plugin/` plugin + marketplace, the `/reelreader` command, CI
+  and a tag-driven release workflow that puts the skill zip on the GitHub release and the
+  package on npm). `npm run reelpack` (14 checks, each shown failing on a wrong build) holds that
+  every import resolves, npm packs no test, clip or demo, one version everywhere, no home
+  folder, address or model name, and the command runs through a bin link as npx runs it.
+- ~~**47p-7**~~ reelreader is made in its own repository (shipped, this PR; the owner,
+  2026-11-28: "stand up a new project for reelreader so we can continue to improve it").
+  jstevoh/reelreader became the source of truth (its PR #1: a plan, a contributor guide, and
+  `scripts/repotest.mjs`, the old `npm run reelpack` points held on the repository itself in its
+  own CI), and this repository installs the npm package at an exact pin: the in-repo copy of the
+  modules, `reelreader/`, the pack script and the six tests that now run there (watchwords,
+  watchreport, watchshots, watchbatch, reelset, reelpack) went; the config moved to the root;
+  watchcard, watchconfig, watchmode and ratepage stay here and read the installed package.
+  docs/watch.md says how a change to the tool lands (a PR there, a release, a pin bump here).
+
+## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
+
+- ~~**47q-1**~~ the read (shipped, this PR): `scripts/watchstructure.mjs` (cells and borders by
+  a search over edge and brightness segmentations scored on convex cells; sides, μ2, junction
+  angles against 120°, border thickness; edge profiles classed step, line, double line, halo;
+  dark-field index, light on borders, hue of interiors, border flanks, cores and nodes,
+  speculars, lateral fringe; a speck census by octave with satellites, Clark–Evans and chains;
+  the illustrated index and its parts), `scripts/watchdepth.mjs` (focus layers from the fine
+  over coarse gradient ratio; motion layers from the flow with wild vectors dropped: own motion,
+  glide, glide with parallax, zoom, a turn or a steady turn under own motion with its period and
+  centre), `scripts/watchimage.mjs` (the plumbing). In every watch summary and design.json,
+  `structure.png` the overlay, and alone on stills (`node scripts/watchstructure.mjs`). The
+  physics read's rotation line says "no turn" when the motion layers find a glide.
+  `npm run watchstructure` holds 55 known answers. ChromaGlass's layer, not shipped:
+  `npm run structuretargets -- <reference read> <our read>` turns each gap into the phenomenon
+  behind it and the control or plan item that gives the plate the same.
+  First reads (2026-11-28, the owner's foam film against Foam Cells and the clock-glass look,
+  cropped to the picture): dark-field index 0.64 against 0.17 and -0.26; double-line borders
+  65% against 19% and 2%; 82 speculars a frame against 2; 396 satellite specks against 0; 54%
+  of edges sharp against 5% and 0%; illustrated 0.18 against 0.61 and 0.62. The film's motion
+  is a steady clockwise turn about (0.48, 0.78) of the frame, one turn in about 33 s, not a
+  glide: the old read's "turning" was right, and the new one says a dish and a camera's roll
+  read alike.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-6. A Foam Light look.**~~ *Shipped 2026-11-28* (`npm run foamlight`): Foam Light,
+  Foam Cells' pressed crowd laid by the same lay but clear (Pure White lays no dye at all),
+  under Dark Field 1, Meniscus 1 and Ring Colour 0.7, the gels the way round the owner's film
+  has them (inner azure 205 on the flanks, outer rose 330 where the walls are steep), its own
+  palette and the foam looks' quiet music (47z-9). `src/presetsFoam.ts`.
+- ~~**47b-7. Thick, glassy Plateau borders.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
+  the Meniscus dial (`meniscus`, desk Chemistry and phone beside Film Hold, MIDI). A drop the
+  glass does not wet has a half-round edge of radius half the gap, so the share of the column
+  it fills at a distance s inside its outline is sqrt(1 − (1 − s/R)²); a pass before packView
+  writes that share from the phase field's outline (`gpu/wgsl/fluid/meniscus.ts`, the distance
+  the least |k| + d_k over the wall's oil-side taps, d_k read from the tanh), so the path, and
+  the dark field it lights, curves across the whole wall and two cells pressed together are
+  two lenses back to back with the film's clear core. Lab, Foam Light at 384²: the plate lit
+  under Dark Field 27.8% at Meniscus 0, 33.5% at 1 (the borders lit across their width);
+  Meniscus 0 the plate to the byte. The derive pass's tap test reads every cell's taps while
+  the dial is up (`plateView.ts` says why: the wall's water is 0 to the bit, and the film drew
+  a staircase). The cells per frame (20 to 30 in the films) stay 47z-8's.
+- ~~**47b-8. Satellite bubbles.**~~ *Shipped 2026-11-28* (`npm run satellites`): the
+  Satellites dial (Chemistry, under Meniscus; phone, MIDI), Foam Light at 0.5 (4096 in the
+  plate, about fifteen a cell as the owner's film holds). A population of its own, not oil (150 tiny oil drops laid in the films were gone in
+  three seconds at 384², the double well dissolving a drop under its critical size), run in the
+  glitter's lens pass (gpu/satellites.ts, wgsl/satellites.ts, laws in lib/satellites.ts):
+  spheres of air 0.4 to 1.4 mm across resting on the top glass, rolling with the flow at
+  6 · 0.48 · a/H of it (Goldman, Cox and Brenner), pushed out of the oil by surface energy
+  (σ a |∇φ| / 3μ, far faster than a cell moves, so they sit in the films and nodes and a moving
+  cell shoves them ahead), dissolving by Epstein–Plesset free and by Ostwald ripening through
+  the film where they press on a cell (the smallest in about eleven minutes), taken by a cell that
+  sweeps over them. Each drawn as the lens a sphere of air is: sixteen rays a pixel through it,
+  judged by the plate's own pupil (bright field's bulb, dark field's ring), so under Dark Field
+  lit nearly to the middle and brightest near half the radius, a dark band at three quarters,
+  and a rim lit by total internal reflection.
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- ~~**47z-1a. Lava Lamp and the other lays.**~~ (**done** 2026-11-28) `lava-lamp` (`layLavaLamp`)
+  and `foam-cells` (`layFoamCells` oil bodies `k > 0`) now lay each oil body's dye via
+  `addOilDensity`, leaving `foam-cells` water borders (`k === 0`) on `addDensity`; `npm run
+  lavawax` `3/3`, `npm run foam` water dye per cell `0.563` borders / `0.001` middles, `npm run oillaid -- --node` `11/11`.
+- ~~**47z-1b. The averaging's path and the cells between.**~~ (**done** 2026-11-28) Merged
+  `airDiscs` + `airRims` into interleaved `airGeo` at `@binding(20)` (`src/gpu/air.ts`,
+  `src/gpu/wgsl/bubbleShape.ts`; `npm run bubbleround` `4/4`), freeing slot 21 for
+  `oilDyeBuf`; `packOil` (`src/gpu/wgsl/pack.ts`) packs each cell's `oilDye` and `oilFrac`,
+  and `decodeFluidBodies` (`OIL_DECODE_WGSL` in `src/gpu/wgsl/plateInterface.ts`) splits
+  whole dye per pixel at each pixel's own `gapScale` and mixes `dyeThrough` via `mixLight`:
+  `npm run dropcolour` off-line error halved (`0.102 → 0.055`, `4/4`).
+- ~~**47z-1c. A rebuilt solver forgets whose colour is whose.**~~ (**done** 2026-11-28)
+  `handOver`/`takeOver` carry `oilDye` across grid moves via `carryArea` (`src/gpu/fluid/inputs.ts`;
+  `384² → 256² → 384²` `oilSum` `17798 → 17798`), and `keepSeed`/`restoreSeed` preserve
+  `seedOil` across `dropGpu(true)` (`36864 → 36864`).
+- ~~**47z-9. The foam holds through the music.**~~ *Shipped 2026-11-28* (`npm run foamlight`):
+  Foam Cells on the Mac with a band merged from about 13 s and had no polygons by 20 s
+  (2026-11-13), the lab without sound kept every cell. The house cords a look gets from its
+  wiring (lib/musicCords.ts) pour a bloom of eight drops a kick, a pulse on the bass, a stream
+  on the mids and a swell on the energy (the last two whatever the routes say) and press the
+  glass on the bass; each drives cells into each other until the films give. Foam Cells and
+  Foam Light now hold every one of them silent (Sound Drive 0, Kick Bloom 0, no routes) and keep
+  two cords of their own (the shelf's floor, `npm run soundpatch`): the kick on Plate Pressure
+  by 0.2 (the gain on a hand's or a sheet's press, so it pushes nothing where none presses),
+  and the mids tightening the films (Oil Tension +0.1), which rounds each cell where it stands;
+  the snare's stir they had before set the cells swimming into each other. The lab drives both
+  at full depth (a kick twice a second, the mids half of every second) for six seconds at 256²,
+  counts the cells kept and asks that the cords moved the oil; it lays no press, so only the
+  mids' cord is measured there. The Mac film with a band is the judge.
+
+## 47q. The structure and light read: what a frame is made of (the owner's ask, 2026-11-28) (M)
+
+- ~~**47q-10**~~ a still read on a long clip (shipped, this PR): each still asked ffmpeg for a
+  seek and no frame count, so it decoded to the clip's end into the pipe, and a 60 s Metal take
+  read with `--from 2` lost its stills past spawnSync's 1 GB buffer ("no still at a size the read
+  needs", found filming Foam Light with a band). Now `-frames:v 1`; a made 24 s 1280×720 clip
+  read from 2 s gives 2 of 2 stills (1 of 2 before), `npm run watchstructure`. The same fix is
+  reelreader's R-45 (0.2.3), which the 47p-7 pin takes up.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-11. A defocused second foam behind.**~~ *Shipped 2026-11-28* (`npm run backfoam`): the
+  back plate as the next layer of liquid down under the same lamp (lib/backDepth.ts). Under the
+  ring each layer's bent light reaches the wall by its own path, so the back's (backRingLight,
+  wgsl/plateDarkField.ts, its own derive pass) is added to the front's as B's share and the focus
+  pass blurs it by the projector lens's own law at its depth (Back Depth, 0 to the rack's 75 mm;
+  backBoxPx). Focus A racked Down by the depth brings the back sharp and the front soft. Foam
+  Light: two plates, Back Depth 0.6 (45 mm), and it lays its own back plate (LAYS_BACK, each plate
+  on its own dice). Two projectors were the first idea and not used: their focus knobs and
+  crossfade are the operator's (RIG_KEYS), so a look cannot set them, and two lamps halve the
+  front's light. The measure as written (reelreader focus layers 2) does not separate the layers:
+  the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
+  wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
+  measures the law against the two shortcuts instead.
+
+- ~~**47b-12. Foam Optics: the foam lit from its own surface.**~~ *Shipped 2026-11-29*
+  (`npm run foamoptics`): the owner judged both foam looks "a cartoon vs. a photograph" against
+  their macro film; both shaded a profile by the distance to the outline. Now the foam has a
+  surface (gpu/foamSurface.ts, wgsl/foamSurface.ts): the outline from the oil by two jump floods,
+  opened by the Plateau radius (Foam Border), each bubble's size by a line-of-sight jump walk, and
+  each cap relaxed to Laplace's law (∇²h = −4 CAP_RISE / R, multigrid V-cycles), held in the soap
+  film's buffer slot. The plate lights it (wgsl/plateFoam.ts): light up through the borders'
+  meniscus bent by Snell's law into the ring's gels (a macro lens's aperture, FOAM_NA), clear
+  caps over the lamp's azure ground, the ring light's LEDs mirrored in each cap where the law
+  puts them, the lit foam mirrored by a screen-space walk, the caps' films tinted by their
+  thickness (soapLut). Foam Light sets Foam Optics 1 and Foam Border 1, a wet foam (the
+  structure read's drawn-look index 0.27 on the lab, 0.42 at Foam Border 0.5, the film 0.18). A first build let the liquid climb inside
+  every outline: its bent light drew a broad neon band round each cell, removed. On the lab:
+  the frame lit azure 10% → 90%, near black 47% → 0.7%, the reflection at 0.152 of the radius
+  against the law's 0.160.
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
+  (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
+  copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
+  watchdog off too), so every lab check drawing it lost its device, Classic included
+  (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
+  loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
+  decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
+  pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
+  `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
+- ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+  2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+  47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+  on the thin gap), so oil and water were set to one speed and the oil went at the one
+  step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+  and each step the top-up took back the capillary flow that ran against the push. Laid
+  as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+  app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+  drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+  too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+  decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+  asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
+  γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
+  over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
+  the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
+  (2026-11-28, the current round a still drop 0.47 → 0.01 at worst): R 40's rounding is the law's again (0.86,
+  and the three sizes together), but the sheared R 12 still holds at 2.08 times the law's
+  ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
+  edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
+  off the flow beside the drops rather than at them.
+- ~~**47z-2d. The pull's static stiffness under a shear**~~ (**shipped**, this PR, 2026-11-29,
+  with 38e-2c: the pull on a semi-implicit step, P = P' + G(2σκ − σκ' − P'), so the spread
+  calms the edge's waves and no longer filters the steady pull; κ read at the edge's middle;
+  `capFace.ts` says it all). `npm run droplaw` (512², software WebGPU): sheared R 12 holds at
+  1.28 times the law's ε and R 16 at 1.19 (1.49, 1.32), steady; at rest R 10, 20, 40 at
+  0.85, 0.90, 0.91 of the law (0.77, 0.83, 0.86); 3a's bar 1.8 → 1.35. What is left is
+  mostly the push's own 7% and the shear's 4% at the drop. Found doing it: a step exact at
+  rest keeps whatever per-cell error it is given (the diffuse edge's κ across the band, and
+  along it), so κ is read at the middle and the pull leans by `CAP_LEAK` toward the
+  spread's G·σκ. As it was: (found doing 47z-2b). With the push a
+  body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+  apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+  0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+  one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+  its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+  same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+  0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+  implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+  exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+  38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+  across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-16. Thin lines, not tubes: one macro lens for both layers.**~~ Shipped 2026-11-29.
+  The owner on Foam Optics' Mac film: "more better", and the walls still read as broad magenta
+  tubes where their film has thin azure lines. Two causes, both the lens. (1) The foam a layer
+  down (47b-11) was still judged by the projector's head lens, DROP_NA 0.25, so every back
+  border drew the projector's broad striped rose band across the clear cells; under Foam
+  Optics it is seen by the macro lens through the front's caps (backRingLight mixes to FOAM_NA
+  by Foam Optics). (2) FOAM_NA was f/4's cone focused far away, 0.12; at 1:1 the working
+  f-number doubles (the bellows factor), 1/16 rad, which halves the lit band of each meniscus
+  and moves it to the border's level middle. `npm run foamoptics`, `npm run backfoam`; Metal
+  twitch read in the PR (three redraws identical to the byte; per-step flicker 0.02% of pixels).

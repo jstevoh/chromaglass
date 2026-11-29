@@ -39,6 +39,7 @@
  *     kick through (the review of 38v-1).
  */
 import { readFileSync } from 'node:fs';
+import { frameLoopSource } from './frameloop-source.mjs';
 import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
 import { isMusicCord, setMasters, withMusicCordsOnce, musicCordsFor, NEW_LOOK } from '../src/lib/musicCords.ts';
@@ -98,7 +99,7 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
 
 // ── 1. The block is gone ──
 {
-  const vis = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const vis = frameLoopSource();   // the music's hands are in src/engine/frame/step.ts since PLAN 50c-7b
   const gone = ['throwKickBloom(', 'musicHands(', 'bassPressFor(', 'audioMappings.density', 'audioMappings.velocity', 'audioMappings.color', 'treble01 * 1.1'];
   const left = gone.filter(s => vis.includes(s));
   check('the frame loop has none of the music\'s own hands (bloom, scale, press depth, the three routes, sparks)', left.length === 0, left.join(', ') || 'none left');
@@ -251,8 +252,14 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
   const fresh = play(cords, { seconds: 2 }).trace;
   const carried = play(cords, { hands, seconds: 2 }).trace;
   const steps = (a, b) => a.reduce((n, v, i) => n + (v !== b[i] ? 1 : 0), 0);
-  const vis = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
-  const clocks = vis.slice(vis.indexOf('const resetPlateClocks'), vis.indexOf('renderApiRef.current = {'));
+  // resetPlateClocks moved to src/engine/clocks.ts (PLAN 50c-5), so this reads the loop's
+  // source wherever it lives (frameloop-source.mjs) and slices the function from its
+  // declaration to the line that hands it back, the end it has there. A marker not found
+  // leaves the slice empty, and the check red, rather than reading the whole file.
+  const vis = frameLoopSource();
+  const from = vis.indexOf('const resetPlateClocks');
+  const to = vis.indexOf('return { resetStamps, resetPlateClocks }', from);
+  const clocks = from >= 0 && to > from ? vis.slice(from, to) : '';
   const forgets = clocks.includes('areaHandsRef.current.forget()');
   check('a render forgets the hands: the same song twice lays the same, step for step, and the show\'s gates left on would not',
     steps(first, second) === 0 && steps(first, fresh) === 0 && steps(first, carried) > 0 && forgets,

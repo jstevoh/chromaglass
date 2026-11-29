@@ -123,6 +123,14 @@ export interface LiquidBehaviour {
   anise?: number;
   /** Bioluminescent dinoflagellates (PLAN 48c-1): seawater carrying plankton that glow when sheared. */
   plankton?: number;
+  /**
+   * A metal salt (cobalt, copper, iron, nickel) and sodium silicate, each a
+   * share of the shelf bottle's strength (PLAN 48t, lib/garden.ts). Where
+   * the two meet in the dish they precipitate at once as a solid wall that
+   * the flow then has to go round: a chemical garden.
+   */
+  metal?: number;
+  silicate?: number;
 }
 
 export interface LiquidType {
@@ -689,6 +697,8 @@ export interface VisualizerSettings {
   bzReaction: number;
   /** A reagent diffusing into a gel precipitates in rings spaced ever wider (the Jablczynski law). */
   liesegang: number;
+  /** Water Glass: the dish's water holds sodium silicate, and a metal salt poured in grows a chemical garden, a solid wall where the two meet that the flow then goes round (PLAN 48t). 0 is plain water. */
+  waterGlass: number;
   /** Colour depth follows the gap between the glasses (Beer–Lambert): a press pales the dye under the palm, a deep pool saturates. */
   thicknessOptics: number;
   /** Dyes mixed across six bands of the spectrum rather than three: cleaner mixtures, and hue that shifts with depth. */
@@ -1085,6 +1095,7 @@ export interface VisualizerSettings {
   microDroplets: number;      // satellite droplets on the glass, hundreds of tiny lenses
   thinFilm: number;           // interference colour where the dye runs thinnest
   filmPhysics: number;        // film colour, rainbow (0) to a soap film's own colours (1): Thin Film and bubble film
+  lightModel: number;         // Light, 0..1: 0 Classic, the picture in display values, clamped at the lamp's white; above it Physical, unclipped light to one filmic finish, with that much of the screen kept above the lamp's white (lib/lightModel.ts, PLAN 52-2)
   soapFilm: number;           // the frame's draining soap film over the plate, its reflection 0 (off) to 1 (PLAN 32d)
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
@@ -1093,10 +1104,19 @@ export interface VisualizerSettings {
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
   glitter: number;            // glitter suspended in the liquid, 0 (none) to 1: flakes that ride the gap's flow, flip in its shear and glint (PLAN 47e)
+  satellites: number;         // satellite bubbles, 0 (none) to 1: specks of air a foam holds in its borders, pushed out of the cells by surface energy, carried by the flow, slowly dissolving, each drawn as the small lens it is (PLAN 47b-8)
   lensStop: number;           // the lens's f-number, 1.4 to 22: wide open the glitter off the focal plane is big discs; stopped down, small discs and long star spikes (47d)
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
+  darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
+  foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
+  foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
+  backDepth: number;          // the back plate as the next layer down, 0 (level with the front) to 1 (75 mm below): under Dark Field its bent light adds to the front's, soft by the projector lens's own defocus at that depth; Focus A racked Down by it brings the back sharp (47b-11, lib/backDepth.ts)
+  rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
+  rheinbergInner: number;     // the ring's inner gel as a hue, degrees: the colour a gentle bend turns in (330 pink)
+  rheinbergOuter: number;     // the ring's outer gel as a hue, degrees: the colour only a steep bend reaches (205 blue)
   polariser: number;          // polarising sheets under the plate and at the projector's head, 0 (out) to 1 (in): the stretched liquid shows Michel-Levy colours (PLAN 31p-1)
   analyserAngle: number;      // the analyser's turn against the polariser, degrees: 90 crossed (dark field), 0 parallel (white field, complementary colours)
   quarterWave: number;        // quarter-wave plates with the sheets, 0 (plane: dark pinwheel arms where the stretch lines up with a sheet) to 1 (circular: colour bands only)
@@ -1275,6 +1295,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   phIndicator: 0,
   bzReaction: 0,
   liesegang: 0,
+  waterGlass: 0,            // the dish's water is water: no silicate, no garden (PLAN 48t)
   thicknessOptics: 0,
   spectralOptics: 0,
   // The cover glass is still until a hand or a cord slides it (PLAN 38u-11, 2026-11-14): the looks
@@ -1415,6 +1436,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   microDroplets: 0,
   thinFilm: 0,
   filmPhysics: 0,           // the rainbow: the film every look was made with
+  lightModel: 0,            // Classic: the picture every look was made with
   soapFilm: 0,              // no film in the frame: every look but Soap Film
   soapFilmRate: 1,
   soapFilmAngle: 0,
@@ -1423,10 +1445,19 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   glowShear: 30,
   glowRecharge: 8,
   glitter: 0,               // no glitter, and with Side Light 0 the lens pass does not run: every look as it was
+  satellites: 0,            // none: with Glitter and Side Light 0 too the lens pass does not run
   lensStop: 4,
   sideLight: 0,
   sideLightHue: 30,
   sideLightAngle: 160,
+  darkField: 0,
+  meniscus: 0,
+  foamOptics: 0,
+  foamBorder: 0.5,
+  backDepth: 0,
+  rheinberg: 0,
+  rheinbergInner: 330,
+  rheinbergOuter: 205,
   polariser: 0,             // no sheets in the beam: every look as it was, to the bit (the shader's branch)
   analyserAngle: 90,        // crossed, the classic: dark until the liquid moves
   quarterWave: 1,           // circular: the bands with no black lines through them (the owner dislikes thick black outlines)

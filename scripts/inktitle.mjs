@@ -275,8 +275,17 @@ if (!THIN) {
   // A method call on the solver (`fluid.pourInk(`, `gpu?.pourInk?.(`), not a signature in a type.
   const pourCalls = app.filter((p) => /\?*\.pourInk\??\.?\s*\(/.test(text(p)));
   const shaders = files.filter((p) => p.startsWith(join('src', 'gpu', 'wgsl')) && /inkTitle/.test(text(p)));
-  const phone = files.filter((p) => (p.startsWith(join('src', 'components', 'phone')) || p.endsWith('LiveRemoteChip.tsx'))
-    && /\binkTitle\b/.test(text(p)) && /\bTitle\b/.test(text(p).replace(/inkTitle\w*/g, '')));
+  /*
+    The phone's switch carries the desk's own name for it. Until 49d (#1006,
+    "one name for one thing") both said "Title"; 49d named the desk's toggle
+    and the phone's switch "Song titles", and this read, which asked for the
+    bare word "Title" outside comments, found no phone file from then on (red
+    on every deploy since). It now asks for the desk's name, read from the
+    desk's own Toggle, so the two cannot drift apart again unseen.
+  */
+  const deskName = /<Toggle\s+label="([^"]+)"\s+on=\{!!settings\.inkTitle\}/.exec(text(join('src', 'components', 'settings', 'StageSections.tsx')))?.[1] ?? null;
+  const phone = !deskName ? [] : files.filter((p) => (p.startsWith(join('src', 'components', 'phone')) || p.endsWith('LiveRemoteChip.tsx'))
+    && /\binkTitle\b/.test(text(p)) && text(p).includes(`>${deskName}<`));
   const bad = [];
   if (!cueCalls.length) bad.push('nothing outside the module calls inkTitleCue');
   if (!pourCalls.length) bad.push('nothing in the app calls the solver\'s pourInk');
@@ -285,7 +294,8 @@ if (!THIN) {
   if (!padCalls.length) bad.push('nothing in the app calls inkTitlePad (the title\'s ink is not made up thick)');
   if (!rinseCalls.length) bad.push('nothing in the app calls inkTitleRinse (a thick title has nothing to take it away)');
   if (shaders.length) bad.push(`a shader names inkTitle: ${shaders.join(', ')} (the plate draws the dye, never the title)`);
-  if (!phone.length) bad.push('no phone file binds inkTitle beside the word Title');
+  if (!deskName) bad.push('the desk has no Toggle bound to inkTitle to take the name from');
+  else if (!phone.length) bad.push(`no phone file binds inkTitle beside the desk's name for it, "${deskName}"`);
   line('wired', LINES.wired, bad.length === 0,
     bad.length ? bad.join('; ') : `cue in ${cueCalls.join(', ')}; pour in ${pourCalls.join(', ')}; wash in ${washCalls.join(', ')}; phone ${phone.join(', ')}`,
     !cueCalls.length);

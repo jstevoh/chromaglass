@@ -6,6 +6,7 @@ import { SwitchPill, Toggle, LIT } from '../ui';
 import { TapPad } from '../ui/Playful';
 import { OscOutRow } from '../ui/OscOutRow';
 import { linkLine, tempoSourceName } from '../../lib/tempo';
+import { canUseHomeFeature } from '../../lib/tierGates';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 import type { AudioData } from '../../hooks/useAudioAnalyzer';
@@ -61,8 +62,8 @@ function RoomReadout({ view }: { view: EarView }) {
 export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
   const {
     settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate,
-    audioInputs, audioInputId, onAudioInput, tempo, onTap, readTempo, onTempoClear,
-    onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked, timecode, focusSection, midi, soundSources, keep, shown, goTo, listens,
+    audioSource, onAudioSource, audioInputs, audioInputId, onAudioInput, tempo, onTap, readTempo, onTempoClear,
+    onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked, timecode, focusSection, midi, dawStatus, soundSources, keep, shown, goTo, listens,
     CARD, GRID, TITLE,
   } = c;
   /* The input: a USB interface fed from the desk, not the laptop's own microphone.
@@ -265,6 +266,33 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
                 )}
               </div>
             )}
+            {/* DAW bridge (PLAN.md 13.7a): the plugin's status and its ear switch when a show server or plugin is present. */}
+            {(tempo?.link?.available || dawStatus?.on || dawStatus?.locked || audioSource === 'daw') && onAudioSource && (() => {
+              const dawLocked = !!(dawStatus?.locked || !canUseHomeFeature());
+              return (
+              <div className="flex items-center gap-2" data-testid="daw-bridge-row">
+                <button
+                  onClick={() => onAudioSource(audioSource === 'daw' ? 'none' : 'daw')}
+                  aria-pressed={audioSource === 'daw'}
+                  disabled={dawLocked && audioSource !== 'daw'}
+                  data-testid="daw-bridge-source"
+                  title="Listen to the ChromaGlass Bridge plugin on a track in Logic or Ableton Live"
+                  className={`min-h-9 flex-none rounded-lg border px-3 text-[13px] font-medium transition-all disabled:opacity-45 ${audioSource === 'daw' ? LIT : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
+                >
+                  DAW
+                </button>
+                <span className="text-[12px] opacity-50" data-testid="daw-bridge-says">
+                  {dawLocked
+                    ? 'part of Home'
+                    : dawStatus?.error
+                      ? dawStatus.error
+                      : dawStatus?.on
+                        ? `${dawStatus.host ?? 'plugin'}${dawStatus.sampleRate ? ` · ${dawStatus.sampleRate} Hz` : ''}`
+                        : 'waiting for the plugin on 127.0.0.1:9024'}
+                </span>
+              </div>
+              );
+            })()}
             {/* OSC out (PLAN.md 13.5-osc): offered, like Link, only where a show server is there to send it. */}
             {oscOut && onOscOut && <OscOutRow oscOut={oscOut} onOscOut={onOscOut} />}
             <Info>

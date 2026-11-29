@@ -16,6 +16,8 @@
 
 import { OPEN_RIM } from '../../lib/turntable';
 
+import { FOLD_LANE_WGSL, foldWgsl } from './fold';
+
 const HEAD = /* wgsl */ `
 struct StatsArgs {
   n: f32,              // the grid
@@ -26,22 +28,8 @@ struct StatsArgs {
 @group(0) @binding(0) var<uniform> A: StatsArgs;
 
 const GROUP = 256u;
-var<workgroup> sSum: array<vec4f, 256>;
-var<workgroup> sPeak: array<vec4f, 256>;
-
-/** The tree reduction both passes end with. */
-fn fold(lid: u32) {
-  var s = GROUP / 2u;
-  loop {
-    if (s == 0u) { break; }
-    if (lid < s) {
-      sSum[lid] += sSum[lid + s];
-      sPeak[lid] = max(sPeak[lid], sPeak[lid + s]);
-    }
-    workgroupBarrier();
-    s = s / 2u;
-  }
-}
+${FOLD_LANE_WGSL}
+${foldWgsl('fold', 256, [{ name: 'sum', type: 'vec4f', op: 'add' }, { name: 'peak', type: 'vec4f', op: 'max' }])}
 `;
 
 export const STATS_KERNELS: Record<string, string> = {
@@ -51,7 +39,7 @@ export const STATS_KERNELS: Record<string, string> = {
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var<storage, read_write> partials: array<vec4f>;
 @compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(workgroup_id) wid: vec3u) {
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(workgroup_id) wid: vec3u, lane: FoldLane) {
   let n = u32(A.n);
   let total = n * n;
   let stride = GROUP * A.groups;
@@ -69,13 +57,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
     peak = max(peak, vec4f(d.a, abs(v.x), abs(v.y), length(v.xy)));
     i += stride;
   }
-  sSum[lid.x] = sum;
-  sPeak[lid.x] = peak;
-  workgroupBarrier();
-  fold(lid.x);
+  let all = fold(lane, sum, peak);
   if (lid.x == 0u) {
-    partials[wid.x * 2u] = sSum[0];
-    partials[wid.x * 2u + 1u] = sPeak[0];
+    partials[wid.x * 2u] = all.sum;
+    partials[wid.x * 2u + 1u] = all.peak;
   }
 }`,
 
@@ -84,7 +69,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
 @group(0) @binding(1) var<storage, read> partials: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> result: array<vec4f>;
 @compute @workgroup_size(256)
-fn main(@builtin(local_invocation_id) lid: vec3u) {
+fn main(@builtin(local_invocation_id) lid: vec3u, lane: FoldLane) {
   var sum = vec4f(0.0);
   var peak = vec4f(0.0);
   var i = lid.x;
@@ -94,13 +79,10 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
     peak = max(peak, partials[i * 2u + 1u]);
     i += GROUP;
   }
-  sSum[lid.x] = sum;
-  sPeak[lid.x] = peak;
-  workgroupBarrier();
-  fold(lid.x);
+  let all = fold(lane, sum, peak);
   if (lid.x == 0u) {
-    result[0] = sSum[0];
-    result[1] = sPeak[0];
+    result[0] = all.sum;
+    result[1] = all.peak;
   }
 }`,
 };

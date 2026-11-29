@@ -90,7 +90,9 @@ import { HAND_GRIP } from '../../lib/handSolid';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { WATER_NU } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
+import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
+import { CAP_FACE_FLUX } from './fluid/capFace';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -220,6 +222,8 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32) -> vec2f {
   return {
     // The warm start fitted to this step (PLAN 38r-12): see wgsl/thinWarm.ts.
     ...thinWarmKernels(HEAD, COMMON, ROWS0),
+    // The coarse levels of 48² or less in one dispatch (PLAN H2c-1): see wgsl/thinCoarse.ts.
+    ...thinCoarseKernels(HEAD, COMMON),
     /*
       Two of the look's own forces as the forces they are, on a thin gap
       only (PLAN 18a-2). The old plate keeps forcesB's versions, and every
@@ -933,7 +937,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(9) var<storage, read_write> poured: array<f32>;
 @group(0) @binding(10) var<storage, read> flow: array<vec4f>;
 @group(0) @binding(11) var<storage, read_write> flowStar: array<vec2f>;
+@group(0) @binding(12) var capF: texture_2d<f32>;
 ${FACE_STAR}
+${CAP_FACE_FLUX}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -948,12 +954,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     to answer it, and the air's pressure rose without bound; so the dry
     cell's own equation is p = anything, b = 0. The grid's wall carries
     nothing either. This cell's east and north faces are kept for
-    hsGradient, which takes the solve's correction from them.
+    hsGradient, which takes the solve's correction from them. And the oil's
+    capillary flux, laid at the faces with the pressure's own weights so a
+    round drop's force is exactly a gradient (capFace, PLAN 38e-2b).
   */
-  let east = starFace(p, 0, n);
-  let north = starFace(p, 1, n);
+  let east = starFace(p, 0, n) + capFlux(p, 0, n);
+  let north = starFace(p, 1, n) + capFlux(p, 1, n);
   flowStar[p.x + p.y * n] = vec2f(east, north);
-  let div = east - starFace(p - vec2i(1, 0), 0, n) + north - starFace(p - vec2i(0, 1), 1, n);
+  let west = vec2i(1, 0);
+  let south = vec2i(0, 1);
+  let div = east - starFace(p - west, 0, n) - capFlux(p - west, 0, n) + north - starFace(p - south, 1, n) - capFlux(p - south, 1, n);
   let dry = mob[p.x + p.y * n] == 0.0;
   let now = clamp(textureLoad(air, p, 0).r, 0.0, 1.0);
   let was = clamp(textureLoad(airPrev, p, 0).r, 0.0, 1.0);

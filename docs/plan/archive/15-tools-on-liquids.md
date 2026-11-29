@@ -134,3 +134,30 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   repel), so the measure is `npm run regrid` line 7: an oil's drop (−0.9) keeps over nine tenths
   of its sign through five thin-gap steps, where every carry floored all of it to zero. An
   open-plate scene of two bottles of opposite polarity against the stand-in is still owed.
+
+## 15b. A tool's push lasts one step (why Blow and Finger barely move anything)
+
+- ~~**15b-blow.**~~ **Shipped** (`pq-hands`): on a thin gap (`airsFilm`), `blowWind` lays `breathDimple` via `pressBowl` and never runs `blowAir`, `blowOil`, or `blowDye`; `blowPhase` skips `carryPhase` whenever `airsFilm` is true (`npm run straw` 11/11).
+- ~~**15b-remote.**~~ **Shipped** (`pq-hands`): remote and pointer-rate Finger moves
+  carry per-step velocity smoothly across solver steps between events until the next
+  event or stop (`src/lib/remoteHands.ts`: `holdRemoteFinger`, `smoothPointerFinger`,
+  `stepRemoteHands`).
+
+## 15g. Blow as air on a thin film, not a carry (replaces 15c's shortcut)
+
+- ~~**15g-2 The jet's dimple.**~~ **Shipped** (`pq-hands`): on a thin gap (`airsFilm`),
+  `blowWind` presses `breathDimple` (`breathPressure`) into the gap field via `pressBowl`
+  without calling `blowAir`, `blowOil`, or `blowDye`, and `blowPhase` skips `carryPhase`
+  whenever `airsFilm` is true (`npm run straw` 11/11).
+- ~~**15g-9 The press and stir on every pointer event, for the tools that still take them.**~~
+  **Shipped** (`pq-hands`): removed `stirAlongMove` from `src/sim/tools.ts` and `src/engine/pointer.ts` (`0` pressed hand cells on dragged `spray`/`streak`; `node scripts/bottles.mjs` 45/45).
+
+## 15e. The liquids' own forces on the GPU plate
+
+- ~~**15e-6. A remote Finger is half as strong as the mouse's.**~~ **Shipped** (`pq-hands`):
+  `holdRemoteFinger` (`src/lib/remoteHands.ts`) uses `Math.min(0.25, 0.09 * amt)`, matching
+  the mouse.
+- ~~**15e-7. A remote Blow never makes a straw bubble.**~~ **Shipped** (`pq-hands`):
+  `RemoteControl.tsx` keeps resending held `blow` every 50 ms and `holdRemoteBlow` /
+  `stepRemoteHands` (`src/lib/remoteHands.ts`) run `blowStep`/`blowHeld` +
+  `bubbles.blow(..., strawFlow(amt))` after `BLOW_DIR_HOLD_MS` / `BLOW_STRAW_FRAMES`.

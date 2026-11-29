@@ -121,4 +121,40 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
       return () => ipcRenderer.removeListener('chromaglass:update', listener);
     },
   },
+  /*
+    NDI® Out (PLAN.md 13.3, desktop/ndi.js). The frames do not cross this
+    bridge: the main process hands the page one end of a MessagePort whose
+    other end is in the NDI helper process, and the port is passed on to the
+    page's world with window.postMessage (a port cannot cross contextBridge),
+    tagged so src/lib/ndiOut.ts knows it. Switching and the state are plain
+    calls, the Show menu's own switch.
+  */
+  /*
+    The projector drawn by Metal (PLAN.md 13-native-1b) is the native Mac
+    app's (mac/, MetalProjector.swift): this app cannot give a projector the
+    show's frames by Metal (PLAN 13.8a found why, and the owner chose the
+    native app for it, 2026-11-28). The member is here so the two bridges stay
+    one contract (`npm run macshell`), and it answers what is true here: none.
+    src/lib/metalProjector.ts then opens the web-view projector, as always.
+  */
+  metalProjector: {
+    state: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    open: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    close: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    choose: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    stats: () => Promise.resolve(null),
+    onChange: () => () => {},
+  },
+  ndi: {
+    set: (on) => ipcRenderer.invoke('chromaglass:ndi-set', on === true),
+    state: () => ipcRenderer.invoke('chromaglass:ndi-state'),
+    onState: (fn) => {
+      const listener = (_e, state) => { try { fn(state); } catch { /* the page's own error */ } };
+      ipcRenderer.on('chromaglass:ndi-state', listener);
+      return () => ipcRenderer.removeListener('chromaglass:ndi-state', listener);
+    },
+  },
 });
+
+ipcRenderer.on('chromaglass:ndi-port', (e) => { window.postMessage({ chromaglassNdi: 'port' }, '*', e.ports); });
+ipcRenderer.on('chromaglass:ndi-port-closed', () => { window.postMessage({ chromaglassNdi: 'closed' }, '*'); });

@@ -61,8 +61,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openLab } from './lab.mjs';
-import { physicsAcc, physicsFrame, physicsSummary, REAL_SHOWS } from './watchphysics.mjs';
-import { designFrame, designSummary, paletteAcc } from './watchdesign.mjs';
+import { physicsAcc, physicsFrame, physicsSummary, REAL_SHOWS } from 'reelreader/scripts/watchphysics.mjs';
+import { designFrame, designSummary, paletteAcc } from 'reelreader/scripts/watchdesign.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const args = process.argv.slice(2);
 const flag = (k) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1];
@@ -255,7 +256,7 @@ const r = (x, d = 2) => (x == null || !Number.isFinite(x) ? '-' : x.toFixed(d));
 const plate = { size: GRID, gpu: { coverMetres: 0.002 }, thinGap: true, pressLift: new app.PressLifts(), sheet: new app.RhythmSheet(), glassPress: new app.GlassPress(), kickRelease: new app.KickRelease(), pressedCells: { hand: 0, kick: 0, bubble: 0 }, pressedDepth: { hand: 0, kick: 0, bubble: 0 }, dishKicks: [], applySquish() {} };
 const kp = app.kickPress(app.thinGapViscosity(shipped.gapThickness), shipped.frameSway ?? 0, undefined, shipped.kickGlass);
 app.layKick(plate, GRID / 2, GRID / 2, app.kickDepth(shipped.beatSqueeze, 0.8, 1) * kp.share, 0, kp.radii, 1e-6, 0);
-const frameLoop = readFileSync(join(root, 'src/components/LiquidVisualizer.tsx'), 'utf8');
+const frameLoop = frameLoopSource();   // the steps are src/engine/frame/step.ts since PLAN 50c-7b
 const passes = /kickPress\(nu, currentSettings\.frameSway \?\? 0, [^)]*currentSettings\.kickGlass\)/.test(frameLoop);
 check('1. Lava Pop presses the whole glass on the kick, rocked at a real hand\'s lean, and the app routes it to the glass',
   shipped.kickGlass === true && shipped.beatSqueeze > 0 && (shipped.plateRock ?? 0) > 0 && shipped.plateRock <= ROCK_REAL

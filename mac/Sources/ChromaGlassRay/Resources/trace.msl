@@ -1,0 +1,206 @@
+// The ray tracer's kernels (PLAN 52-13c). Compiled at run time after optics.msl,
+// which is pasted in front of this text: every law of light used below (optFresnel,
+// optRefract, optCauchy, optFilmReflect, optBeer, optLightAlong, the bands) is the
+// shared module's, and nothing here restates one. RayRenderer.swift says what the
+// scene is and why it is drawn this way; this file is only the frame's work.
+
+struct RayScene {
+  float4 eye;        // xyz the pupil's centre (m), w its radius (m)
+  float4 right;      // xyz the image's half width at unit distance, w the focus distance (m)
+  float4 up;         // xyz the image's half height at unit distance, w the plate's width (m)
+  float4 fwd;        // xyz the view direction, w the plate's height (m)
+  float4 media[4];   // x, y Cauchy's a and b; z how much of the dye this medium carries
+  uint4 dims;        // traced width, height; frame number; camera samples a pixel
+  uint4 counts;      // bounces, layers, grid side, lights
+  uint4 layerMedia;  // x, y: each layer's medium above | (below << 8); z spectral strata; w spheres
+  float4 misc;       // x, y the frame's sub-pixel jitter; z the lights' edge blur; w unused
+  float4x4 viewProj;
+  OpticsLight lights[4];
+};
+struct RaySphere { float4 cr; float4 film; };  // centre and radius (m); film nm at the top, at the waterline, its index, medium inside (0 a bubble)
+struct BoxHit { bool accept [[accept_intersection]]; float distance [[distance]]; };
+
+// A sphere is a sphere: the box the accelerator sorts is only where to look, and the
+// surface the ray meets is the quadratic's root, so a bubble's outline and its
+// refraction are exact at any zoom with no triangles to see.
+[[intersection(bounding_box, triangle_data, instancing)]]
+BoxHit raySphereHit(float3 o [[origin]], float3 d [[direction]], float tmin [[min_distance]], float tmax [[max_distance]],
+                    uint pid [[primitive_id]], device const RaySphere* sph [[buffer(0)]]) {
+  // The quadratic as b² − c loses the sphere when the ray starts far off: from a camera a quarter metre
+  // above a millimetre bubble the two terms agree to five figures and a float keeps seven. So the miss
+  // distance is taken from the point of closest approach, where the numbers are the sphere's own size.
+  float4 s = sph[pid].cr; float3 oc = o - s.xyz;
+  float tc = -dot(oc, d); float3 l = oc + tc * d; float disc = s.w * s.w - dot(l, l);
+  BoxHit r; r.accept = false; r.distance = 0;
+  if (disc < 0 || s.w <= 0) return r;
+  float q = sqrt(disc), t = tc - q;
+  if (t <= tmin) t = tc + q;
+  r.accept = t > tmin && t < tmax; r.distance = t;
+  return r;
+}
+
+// A layer's heights as the mesh the accelerator refits each frame, with a normal at
+// every vertex from the heights' own slope: the triangles are where the ray lands,
+// the normals are what bends it, and a faceted normal would draw the grid in every
+// caustic.
+kernel void rayMesh(texture2d<float> h [[texture(0)]], device packed_float3* pos [[buffer(0)]], device packed_float3* nrm [[buffer(1)]],
+                    constant RayScene& S [[buffer(2)]], constant uint& layer [[buffer(3)]], uint2 g [[thread_position_in_grid]]) {
+  uint G = S.counts.z; if (g.x >= G || g.y >= G) return;
+  constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
+  float2 uv = float2(g) / float(G - 1), e = 1.0 / float(G - 1), plate = float2(S.up.w, S.fwd.w);
+  float dx = (h.sample(lin, uv + float2(e.x, 0), level(0)).r - h.sample(lin, uv - float2(e.x, 0), level(0)).r) / (2.0 * e.x * plate.x);
+  float dy = (h.sample(lin, uv + float2(0, e.y), level(0)).r - h.sample(lin, uv - float2(0, e.y), level(0)).r) / (2.0 * e.y * plate.y);
+  pos[g.y * G + g.x] = packed_float3((uv.x - 0.5) * plate.x, (uv.y - 0.5) * plate.y, h.sample(lin, uv, level(0)).r);
+  nrm[layer * G * G + g.y * G + g.x] = packed_float3(normalize(float3(-dx, -dy, 1.0)));
+}
+
+static uint rayHash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+static float rayRand(thread uint& s) { s = rayHash(s + 0x9e3779b9u); return float(s >> 8) / 16777216.0; }
+static float rayIor(constant RayScene& S, uint m, float nm) { return m == 0 ? 1.0 : optCauchy(S.media[m].x, S.media[m].y, nm); }
+static float3 rayLights(constant RayScene& S, float3 o, float3 d, bool below) {
+  float3 L = 0;
+  for (uint i = 0; i < S.counts.w; i++) { OpticsLight l = S.lights[i]; if ((l.pos.z < 0) == below) L += optLightAlong(l, o, d, S.misc.z); }
+  return L;
+}
+
+kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersection_function_table<triangle_data, instancing> ift [[buffer(1)]],
+                     constant RayScene& S [[buffer(2)]], device const packed_float3* nrm [[buffer(3)]], device const uint* idx [[buffer(4)]],
+                     device const RaySphere* sph [[buffer(5)]],
+                     texture2d<float> h0 [[texture(0)]], texture2d<float> h1 [[texture(1)]], texture2d<float> dye [[texture(2)]],
+                     texture2d<float, access::write> oColor [[texture(3)]], texture2d<float, access::write> oDepth [[texture(4)]],
+                     texture2d<float, access::write> oNormal [[texture(5)]], texture2d<float, access::write> oAlbedo [[texture(6)]],
+                     uint2 g [[thread_position_in_grid]]) {
+  if (g.x >= S.dims.x || g.y >= S.dims.y) return;
+  constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
+  float2 plate = float2(S.up.w, S.fwd.w);
+  uint G = S.counts.z, layers = S.counts.y, strata = max(S.layerMedia.z, 1u), per = OPTICS_BANDS / strata;
+  intersector<triangle_data, instancing> isect;
+  float3 fwdN = normalize(S.fwd.xyz), rightN = normalize(S.right.xyz), upN = normalize(S.up.xyz);
+  float3 acc = 0, gN = float3(0, 0, 1), gTint = 1; float gDepth = 1;
+  for (uint s = 0; s < S.dims.w; s++) {
+    for (uint k = 0; k < strata; k++) {
+      // Every stratum's path draws the same numbers, so where colours do not part the
+      // paths are one path and the pixel is white with no colour noise; where the
+      // glass splits them, each stratum's ray goes its own way and the fringe is real.
+      uint seed = rayHash(g.x + 8192u * g.y) ^ rayHash(S.dims.z * 131u + s);
+      uint band = k * per + min(uint(rayRand(seed) * float(per)), per - 1);
+      float nm = optBandNm(band);
+      float3 W = 0; for (uint j = 0; j < per; j++) W += optBandRgb(k * per + j);
+      float2 px = (float2(g) + 0.5 + S.misc.xy + (s == 0 ? float2(0) : float2(rayRand(seed), rayRand(seed)) - 0.5)) / float2(S.dims.xy) * 2.0 - 1.0;
+      float3 dir = normalize(S.fwd.xyz + px.x * S.right.xyz - px.y * S.up.xyz);
+      float3 focus = S.eye.xyz + dir * (S.right.w / dot(dir, fwdN));
+      float la = 6.2831853 * rayRand(seed), lr = S.eye.w * sqrt(rayRand(seed));
+      float3 o = S.eye.xyz + lr * (cos(la) * rightN + sin(la) * upN), d = normalize(focus - o);
+      float3 T = 1, L = 0; uint medium = 0; int inside = -1;
+      for (uint bounce = 0; bounce < S.counts.x; bounce++) {
+        float tPlate = d.z < 0 ? -o.z / d.z : 1e3;
+        ray r(o, d, 2e-7, tPlate);
+        auto hit = isect.intersect(r, as, 0xFFu, ift);
+        float t = hit.type == intersection_type::none ? tPlate : hit.distance;
+        float3 p = o + t * d;
+        if (S.media[medium].z > 0) T *= optBeer(dye.sample(lin, (o.xy + p.xy) * 0.5 / plate + 0.5, level(0)).rgb * S.media[medium].z, t);
+        float u = rayRand(seed);
+        if (hit.type == intersection_type::none) {
+          // Added to L and not put in its place: L already holds the first surface's mirror image
+          // of the lamps (below), and a path that ended here used to wipe it, so no dome ever
+          // showed a lamp. Line 5 of `npm run raytrace` is what saw it.
+          if (d.z >= 0) { L += T * rayLights(S, o, d, false); break; }
+          // The dish's floor: liquid, glass, air. Two flat faces a hair apart bend the
+          // ray as one would, and each takes its Fresnel share; past the critical
+          // angle nothing leaves and the light goes back up into the liquid.
+          float n1 = rayIor(S, medium, nm), ng = optCauchy(CAUCHY_GLASS.x, CAUCHY_GLASS.y, nm);
+          float4 out = optRefract(d, float3(0, 0, 1), n1, 1.0);
+          float4 inGlass = optRefract(d, float3(0, 0, 1), n1, ng);
+          float pass = out.w * inGlass.w * (1.0 - optFresnel(-d.z, n1, ng)) * (1.0 - optFresnel(-inGlass.z, ng, 1.0));
+          if (bounce == 0 && s == 0 && k == 0) { gDepth = t; }
+          if (u < pass) { L += T * rayLights(S, p, out.xyz, true); break; }
+          o = p; d.z = -d.z; continue;
+        }
+        float3 n; float n1, n2; float film = 0; uint next = medium; int nextInside = inside;
+        if (hit.type == intersection_type::triangle) {
+          if (inside >= 0) { o = p; continue; }   // inside a bubble there is no liquid surface: the bubble's own wall is it
+          uint layer = hit.geometry_id, q = hit.primitive_id * 3; float2 bc = hit.triangle_barycentric_coord;
+          n = normalize((1.0 - bc.x - bc.y) * float3(nrm[layer * G * G + idx[q]]) + bc.x * float3(nrm[layer * G * G + idx[q + 1]]) + bc.y * float3(nrm[layer * G * G + idx[q + 2]]));
+          uint lm = layer == 0 ? S.layerMedia.x : S.layerMedia.y, above = lm & 255u, below = lm >> 8;
+          next = dot(n, d) < 0 ? below : above;
+        } else {
+          RaySphere b = sph[hit.primitive_id];
+          n = normalize(p - b.cr.xyz); p = b.cr.xyz + b.cr.w * n;   // the hit put back on the sphere: what is left of the ray's rounding would else leave it a hair inside or out
+          bool entering = dot(n, d) < 0;
+          float2 uv = p.xy / plate + 0.5;
+          float z0 = layers > 0 ? h0.sample(lin, uv, level(0)).r : 0.0, z1 = layers > 1 ? h1.sample(lin, uv, level(0)).r : -1.0;
+          uint outside = p.z >= z0 ? 0u : (p.z >= z1 ? (S.layerMedia.x >> 8) : (S.layerMedia.y >> 8));
+          uint in = uint(b.film.w);
+          if (in == 0 && outside == 0) {
+            // A bubble's dome, above the waterline: soap film with air on both sides, thick at
+            // the waterline where it drains to and thin at the crown. Too thin to shift the
+            // ray; what it does is reflect by Airy's sum, a colour for each thickness.
+            float top = b.cr.z + b.cr.w, span = max(top - z0, 1e-9);
+            film = mix(b.film.y, b.film.x, saturate((p.z - z0) / span));
+            nextInside = entering ? int(hit.primitive_id) : -1;
+          } else {
+            next = entering ? in : outside;
+            if (in == 0) nextInside = entering ? int(hit.primitive_id) : -1;
+          }
+        }
+        if (dot(n, d) > 0) n = -n;
+        float cosI = -dot(n, d);
+        n1 = rayIor(S, medium, nm); n2 = rayIor(S, next, nm);
+        float F = film > 0 ? optFilmReflect(1.0, max(sph[hit.primitive_id].film.z, 1.0), 1.0, film, nm, cosI, OPTICS_BAND_WIDTH) : optFresnel(cosI, n1, n2);
+        float4 bent = film > 0 ? float4(d, 1.0) : optRefract(d, n, n1, n2);
+        if (bent.w == 0) F = 1.0;
+        if (bounce == 0) {
+          if (s == 0 && k == 0) { gN = n; gDepth = t; gTint = film > 0 ? float3(1) : optBeer(dye.sample(lin, p.xy / plate + 0.5, level(0)).rgb, 0.002); }
+          // The first surface the camera sees is split, not gambled on: its mirror image of a
+          // lamp is a small bright thing a one-in-fifty coin would draw as sparks.
+          float3 m = reflect(d, n);
+          ray back(p + 1e-6 * n, m, 2e-7, 1e3);
+          if (F < 1.0 && isect.intersect(back, as, 0xFFu, ift).type == intersection_type::none && m.z > 0) L += T * F * rayLights(S, p, m, false);
+          if (F < 1.0) { T *= 1.0 - F; u = 2.0; }
+        }
+        if (u < F) { d = reflect(d, n); }
+        else { d = bent.xyz; medium = next; inside = nextInside; }
+        o = p;
+      }
+      acc += W * L;
+    }
+  }
+  acc /= float(S.dims.w);
+  float4 clip = S.viewProj * float4(S.eye.xyz + gDepth * normalize(S.fwd.xyz), 1.0);
+  oColor.write(float4(acc, 1.0), g);
+  oDepth.write(float4(saturate(clip.z / clip.w)), g);
+  oNormal.write(float4(gN, 0.0), g);
+  oAlbedo.write(float4(gTint, 1.0), g);
+}
+
+// Without the denoiser (a Mac that has none, or a tier that leaves it off) the frames
+// are averaged where they stand: honest for a still plate, a smear on a moving one,
+// which is why it is the fallback and not the plan.
+kernel void rayAverage(texture2d<float> now [[texture(0)]], texture2d<float> was [[texture(1)]], texture2d<float, access::write> out [[texture(2)]],
+                       constant float& keep [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {
+  if (g.x >= out.get_width() || g.y >= out.get_height()) return;
+  constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
+  float2 uv = (float2(g) + 0.5) / float2(out.get_width(), out.get_height());
+  out.write(mix(now.sample(lin, uv, level(0)), was.read(g), keep), g);
+}
+
+// The probe's line 1: every shared law asked of Metal, one case a thread.
+kernel void rayOpticsCases(device const float* in [[buffer(0)]], device float* out [[buffer(1)]], uint id [[thread_position_in_grid]]) {
+  const device float* a = in + id * 24 + 1; float4 r = 0;
+  switch (uint(in[id * 24])) {
+    case 0: r.x = optFresnel(a[0], a[1], a[2]); break;
+    case 1: r = optRefract(float3(a[0], a[1], a[2]), float3(a[3], a[4], a[5]), a[6], a[7]); break;
+    case 2: r.x = optCauchy(a[0], a[1], a[2]); break;
+    case 3: r.x = optFilmReflect(a[0], a[1], a[2], a[3], a[4], a[5], a[6]); break;
+    case 4: r.xyz = optFilmRgb(a[0], a[1], a[2], a[3], a[4]); break;
+    case 5: r.xyz = optBandRgb(uint(a[0])); break;
+    case 6: r.x = optBandNm(uint(a[0])); break;
+    case 7: { OpticsLight L; L.pos = float3(a[0], a[1], a[2]); L.kind = a[3]; L.axis = float3(a[4], a[5], a[6]); L.rIn = a[7]; L.radiance = float3(a[8], a[9], a[10]); L.rOut = a[11];
+              r.xyz = optLightAlong(L, float3(a[12], a[13], a[14]), float3(a[15], a[16], a[17]), a[18]); break; }
+    case 8: r.xyz = optBeer(float3(a[0], a[1], a[2]), a[3]); break;
+    // A law this kernel does not know is answered with a number no law gives, so the check fails on it
+    // (a zero would pass wherever the CPU's answer is zero too; a NaN is not trusted to survive fast maths).
+    default: r = float4(-1e30); break;
+  }
+  out[id * 4] = r.x; out[id * 4 + 1] = r.y; out[id * 4 + 2] = r.z; out[id * 4 + 3] = r.w;
+}

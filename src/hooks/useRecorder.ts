@@ -5,6 +5,7 @@ import {
   isFreeTierGated,
 } from '../lib/tierGates';
 import { clipContainer, coverCrop, isPortrait, type ClipShape } from '../lib/clipFrame';
+import { holdSdr } from '../lib/screenRange';
 
 /**
  * Record the show to a video file, straight from the canvas.
@@ -178,6 +179,10 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [lastTake, setLastTake] = useState<LastTake | null>(null);
+  // A recording copies the canvas into 8 bits, which an HDR screen's
+  // extended canvas is clamped flat on the way into: the wall is finished
+  // in standard range while it runs, so the film keeps the shoulder (52-3).
+  useEffect(() => { holdSdr('recording', recording); return () => holdSdr('recording', false); }, [recording]);
 
   // `defaults` is what this device starts with when it has never chosen: a
   // phone opens on the portrait clip its screen is nearly the shape of.
