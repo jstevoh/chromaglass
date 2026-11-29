@@ -1,6 +1,7 @@
 /**
  * Whether the ear's onset detectors decide as they did, and stop making
- * garbage every frame (PLAN.md 14ab-7).
+ * garbage every frame (PLAN.md 14ab-7), with the other per-frame callers 46j
+ * cleared (the bubbles, the bass press, the bar grid and the beat clock).
  *
  *   npm run eargc
  *
@@ -35,6 +36,13 @@
  * (`npm run eargc` does); a collection inside a window fails its line.
  */
 import { AudioFeatures, AnalyserEmulator, OnsetDetector } from '../src/lib/audioFeatures.ts';
+import { build } from 'esbuild';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BassPress, squishDisc } from '../src/lib/squish.ts';
+import { BarGrid } from '../src/lib/barGrid.ts';
+import { BeatClock } from '../src/lib/beatClock.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -149,18 +157,40 @@ for (const hz of [60, 144, 400]) {
 */
 const gc = globalThis.gc;
 const heap = () => process.memoryUsage().heapUsed;
-const { PerformanceObserver } = await import('node:perf_hooks');
-const collections = [];
-new PerformanceObserver((list) => { for (const e of list.getEntries()) collections.push(e.startTime); }).observe({ entryTypes: ['gc'] });
+/*
+  Collections are counted by v8's GCProfiler, started and stopped round the
+  window itself. They were counted by a PerformanceObserver on 'gc' read one
+  setImmediate later, and that observer delivers its entries later still: with
+  a 1 MB young generation it saw 0 of the 12 to 18 scavenges in each window
+  (the check-skeptic's control, 2026-11-29), so a window a collection had
+  emptied read as a small number and passed. The profiler's statistics are
+  filled synchronously by stop().
+*/
+const { GCProfiler } = await import('node:v8');
 const tick = () => new Promise((r) => setImmediate(r));
 async function kbPerFrame(frames, step) {
   gc(); await tick();
-  const t0 = performance.now(), before = heap();
+  const prof = new GCProfiler();
+  prof.start();
+  const before = heap();
   for (let i = 0; i < frames.length; i++) step(frames[i], i);
-  const grew = heap() - before, t1 = performance.now();
-  await tick();
-  const during = collections.filter((t) => t >= t0 && t <= t1).length;
+  const grew = heap() - before;
+  const during = prof.stop().statistics.length;
   return { kb: grew / frames.length / 1024, during };
+}
+/*
+  A busy machine (load 8 on four cores) sometimes reaches a line before V8 has
+  finished optimizing the code it measures, and a cold window reads boxed
+  doubles as garbage: over eleven runs the bar grid once read 174 KB a frame
+  and the idle clock 75 B a tick on code that reads 289 B and 11 B warm, with
+  no collection in the window. Each 46j line is measured over three windows,
+  each from fresh state, and holds the least of them (the code's own cost; late
+  optimization only ever adds), along with that window's collections and work.
+*/
+async function leastOf3(once) {
+  let best = null;
+  for (let k = 0; k < 3; k++) { const r = await once(); if (!best || r.kb < best.kb) best = r; }
+  return best;
 }
 if (!gc) {
   check('run with node --expose-gc (npm run eargc does): the garbage lines cannot be measured without it', false);
@@ -194,6 +224,146 @@ if (!gc) {
   frames.slice(0, 300).forEach(upd);
   const u = await kbPerFrame(frames.slice(300), upd);
   check('a whole reading costs only its own object', u.during === 0 && u.kb < 8, `${u.kb.toFixed(2)} KB an update, ${u.during} collections in the window`);
+
+  /*
+    PLAN 46j: three more of the show's per-frame callers stopped making garbage
+    (#1045): the bubbles' step, the bass's press on the glass, and the bar and
+    beat clocks the ear feeds. Each is measured the same way as the ear above,
+    in bytes of heap a call over a window with no collection in it, and each has
+    a control that the call did its work in that window (bubbles moved, cells
+    were pressed, a tempo was found, kicks fired): a call that returned early
+    would make no garbage too, and would pass a garbage bar while measuring
+    nothing. Each bar sits between what this harness measures, warm, on 46j's
+    code and on main's just before it (2026-11-29: 1382 against 1955 B a bubble
+    a step, 32 against 224 B a press, 280 B against 23 KB a bar-grid frame, 11
+    against 51 B an idle clock tick and 21 against 61 on the beats), so the old code, put back, fails all
+    four. #1045's own figures (2388, 32, 621, 12 B) were read another way and
+    are not these.
+  */
+  {
+    // bubbles.ts declares parameter properties, which node's type stripping
+    // refuses, so it is bundled first (as lift.mjs does squish.ts).
+    // Bundled to the system's temp folder under this run's pid: node_modules
+    // may be shared between checkouts, and two runs at once would import each
+    // other's bubbles.
+    const out = join(tmpdir(), `eargc-bubbles-${process.pid}.mjs`);
+    await build({ entryPoints: [fileURLToPath(new URL('../src/lib/bubbles.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
+    const { BubbleField } = await import(pathToFileURL(out).href);
+    const N = 192;
+    // The plate's own sampler, as speciesPoll's samplePlateVelocity: the field
+    // read into the caller's pair (main's step took a returned pair, so that
+    // too), a slow swirl about the middle that keeps the bubbles on the plate.
+    const vx = new Float32Array(N * N), vy = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { vx[x + y * N] = -(y - N / 2) * 0.002; vy[x + y * N] = (x - N / 2) * 0.002; }
+    const pair = [0, 0];
+    const sample = (bx, by, out) => {
+      const idx = Math.max(0, Math.min(N - 1, Math.round(bx))) + Math.max(0, Math.min(N - 1, Math.round(by))) * N;
+      const o = out ?? pair;
+      o[0] = vx[idx]; o[1] = vy[idx];
+      return o;
+    };
+    /*
+      Garbage is measured on optimized code: in V8's interpreter every
+      intermediate double is a boxed number on the heap, so a cold function
+      "makes" kilobytes the running show never does (cold, this line read
+      10 KB a step on either side of 46j). The ear's lines above warm their
+      detectors for ten seconds for that reason; here the class is warmed on
+      forty fields of its own, and a fresh field of twelve bubbles, far enough
+      apart that none merges, is measured over a hundred steps.
+
+      Measured 2026-11-29 warm: 46j's step 16.6 KB a step for twelve bubbles
+      (1.38 KB a bubble), main's before it 23.9 KB (2.0 KB). Most of what is
+      left is the rest of the step (the bubbles' shapes and the liquid's
+      reads), not 46j's two call sites; the bar sits between the two so the
+      old sampler put back fails it, and a later 46j that clears the rest can
+      lower it.
+    */
+    const seed = (fl) => { for (let i = 0; i < 12; i++) fl.spawn(50 + (i % 4) * 30, 50 + Math.floor(i / 4) * 40, 4, 1, 0); };
+    const go = (fl, n) => { for (let i = 0; i < n; i++) fl.step(1 / 60, sample, 0, 0); };
+    for (let k = 0; k < 40; k++) { const w = new BubbleField(N); seed(w); go(w, 120); }
+    let n0 = 0, moved = false, left = 0;
+    const s = await leastOf3(async () => {
+      const field = new BubbleField(N);
+      seed(field); go(field, 5);
+      const n = field.bubbles.length, x0 = field.bubbles.map((q) => q.x);
+      const r = await kbPerFrame([0], () => go(field, 100));
+      return { ...r, n, left: field.bubbles.length, moved: field.bubbles.length === n && field.bubbles.some((q, i) => Math.abs(q.x - x0[i]) > 0.5) };
+    });
+    ({ n: n0, moved, left } = s);
+    const perBubble = (s.kb * 1024) / 100 / Math.max(1, n0);
+    check('46j: the bubbles\' step makes under 1.7 KB a bubble a step (2.0 KB before 46j), and every bubble was there and moved', s.during === 0 && perBubble < 1700 && moved,
+      `${perBubble.toFixed(0)} B a bubble a step over ${n0} bubbles (${(s.kb * 1024 / 100 / 1024).toFixed(1)} KB a step), ${s.during} collections; ${left} left, moved ${moved}`);
+  }
+  {
+    const S = 192, gaps = new Float32Array(S * S);
+    // The bass's press and the fingered disc each count their own cells, so a
+    // follow() that did nothing cannot pass on the disc's cells alone. One
+    // callback with a switch, as the app hands one: two closures at the one
+    // call site in squishDisc make it polymorphic, V8 stops inlining the
+    // callback, and every double passed to it is boxed (21 KB a frame, read
+    // once that way).
+    let byFollow = 0, byDisc = 0, intoDisc = false;
+    const cell = (idx, gap) => { gaps[idx] += gap; if (intoDisc) byDisc++; else byFollow++; };
+    const press = new BassPress();
+    const depths = Array.from({ length: 600 }, (_, i) => 0.3 + 0.25 * Math.sin(i / 7));
+    const frame = (d) => { intoDisc = false; press.follow(S, 96, 96, 18, d, false, cell); intoDisc = true; squishDisc(S, 60, 70, 10, d, 0.5, 'press', 0, cell); };
+    for (let k = 0; k < 10; k++) depths.forEach(frame);
+    const p = await leastOf3(async () => {
+      byFollow = 0; byDisc = 0;
+      const r = await kbPerFrame(depths.slice(60), frame);
+      return { ...r, byFollow, byDisc };
+    });
+    check('46j: the bass\'s press and a fingered disc make under 100 B a frame (232 B before 46j), and each pressed its cells', p.during === 0 && p.kb * 1024 < 100 && p.byFollow > 1000 && p.byDisc > 1000,
+      `${(p.kb * 1024).toFixed(0)} B a frame, ${p.during} collections, ${p.byFollow} cells by the bass's press and ${p.byDisc} by the disc`);
+  }
+  {
+    const fx = new AudioFeatures(), readings = frames.map((fr) => fx.update({ bins: fr.bins, timeDomainData: fr.timeDomainData, scale: 'db', sampleRate: sr, fftSize: em.fftSize }, fr.i / fps));
+    for (let k = 0; k < 6; k++) { const w = new BarGrid(); readings.forEach((r) => w.update(r, r.time)); }
+    const g = await leastOf3(async () => {
+      const grid = new BarGrid();
+      readings.slice(0, 300).forEach((r) => grid.update(r, r.time));
+      const r = await kbPerFrame(readings.slice(300), (q) => grid.update(q, q.time));
+      return { ...r, period: grid.now.period, estimates: grid.estimates };
+    });
+    // The kicks above are every half second: 120 bpm, a period of 0.5 s.
+    const period = g.period;
+    check('46j: the bar grid makes under 4 KB a frame (23 KB before 46j), and it found the 120 bpm kick', g.during === 0 && g.kb < 4 && Math.abs(period - 0.5) < 0.02,
+      `${(g.kb * 1024).toFixed(0)} B a frame, ${g.during} collections, ${g.estimates} estimates, period ${period.toFixed(3)} s`);
+
+    /*
+      The clock is warmed and measured through one function, so what is
+      measured is the clock's optimized code and not a cold arrow round it.
+      Measured 2026-11-29: idle (nothing heard) 11 B a tick against main's
+      51; on a kick every half second (the onset ring and the sorted intervals
+      46j reused) 21 B against 61, barred at 40.
+    */
+    const ticks = Array.from({ length: 3600 }, (_, i) => i * 1000 / 60);
+    const play = (c, from, to, beats) => {
+      let k = 0;
+      for (let i = from; i < to; i++) {
+        const now = ticks[i];
+        const heard = beats && now % 500 < 1000 / 60 ? now - (now % 500) : null;
+        if (c.update(now, heard, 0.8, 0).kick) k++;
+      }
+      return k;
+    };
+    for (let k = 0; k < 8; k++) { play(new BeatClock(), 0, 3600, true); play(new BeatClock(), 0, 3600, false); }
+    const ci = await leastOf3(async () => {
+      const idle = new BeatClock();
+      play(idle, 0, 600, false);
+      return kbPerFrame([0], () => play(idle, 600, 3600, false));
+    });
+    const cb = await leastOf3(async () => {
+      const beating = new BeatClock();
+      play(beating, 0, 600, true);
+      let kicks = 0;
+      const r = await kbPerFrame([0], () => { kicks = play(beating, 600, 3600, true); });
+      return { ...r, kicks };
+    });
+    const idleB = ci.kb * 1024 / 3000, beatB = cb.kb * 1024 / 3000;
+    check('46j: the beat clock makes under 30 B a tick with nothing heard (51 B before 46j) and under 40 B on a 120 bpm kick (61 B before), firing on the beats', ci.during === 0 && cb.during === 0 && idleB < 30 && beatB < 40 && cb.kicks >= 90,
+      `${idleB.toFixed(1)} B a tick idle, ${beatB.toFixed(1)} B on the beats, ${ci.during + cb.during} collections, ${cb.kicks} kicks in 50 s`);
+  }
 }
 
 const failed = checks.filter((c) => !c.ok);
