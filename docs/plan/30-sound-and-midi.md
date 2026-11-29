@@ -186,3 +186,12 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   48f's surface (binding 25): the eight every device gives without asking (`gpu/device.ts`
   asks for no more). The next field the plate draws must pack into a buffer already bound
   (the glow's light and the Faraday surface fit one array) or be a texture.
+- **48c-9. The five checks 48c-1, 48c-2, 48c-3, 48c-7 and 48c-8 shipped without** (S–M,
+  found 2026-11-29 landing PR #1080). Each was measured by a throwaway probe (the numbers are
+  in the PR) and `npm run glow` holds the old behaviour, but nothing holds the new: add to
+  `scripts/glow.mjs` (1) a Plankton pour lays a patch that the water carries and a Water pour
+  thins, and none survives past the open rim; (2) the same stroke lights brighter in syrup or
+  glycerine than in seawater, by the ratio of their viscosities' stresses; (3) a dye over the
+  glow dims it by Beer–Lambert at each channel's own absorbance (red dims the blue most); (4)
+  wave and flow strain together light more than the larger alone, as one tensor; (5) a held
+  standing wave gathers plankton under its nodes (the probe's 22× nodes over antinodes).
