@@ -191,6 +191,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'birefringence', type: 'f32', note: "retardation, nm, per unit of the solver's principal strain rate" },
   { name: 'dishStress', type: 'f32', note: "the moulded dish's frozen stress, a share of DISH_STRESS_NM at half its radius (PLAN 31p-3); 0 takes no branch" },
   { name: 'lensFinish', type: 'i32', note: "what finishInMain was: the lens pass lays the display's finish when it runs" },
+  { name: 'lightModel', type: 'f32', note: 'Light: 0 Classic, the picture in display values and clamped; above it Physical, unclipped light handed to the finish, the dial placing the curve\'s knee (physicalLight.ts, PLAN 52-2)' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

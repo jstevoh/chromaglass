@@ -4168,6 +4168,23 @@
       ]
     },
     {
+      "name": "Unclipped light to one finish",
+      "shard": "open",
+      "run": "npm run hdr",
+      "why": [
+        "PLAN 52-2: with Light above 0 the passes hand on unclipped light in",
+        "half floats and the finish alone turns it into a picture",
+        "(wgsl/physicalLight.ts). The curve runs in a compute shader on the",
+        "adapter against its CPU twin: Classic bit for bit, the light itself",
+        "under the knee, a dye's hue and saturation kept, white at eight lamps,",
+        "and the dial placing the knee (the lamp's white from 254 down to 224).",
+        "Then the real plate and the passes after it in the lab: the body of a",
+        "look within a level of Classic, a cut highlight given a shape, the",
+        "camera's bloom and the film stock's shoulder fed light past the lamp.",
+        "About a minute on a software adapter."
+      ]
+    },
+    {
       "name": "The lamp through the dye",
       "shard": "open",
       "run": "npm run lamp",

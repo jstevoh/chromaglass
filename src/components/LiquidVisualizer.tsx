@@ -28,7 +28,8 @@ import { WebGPUCamera, fillCameraUniforms } from '../gpu/camera';
 import { WebGPUOutput, fillOutputUniforms } from '../gpu/output';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import { WebGPUPadGrab } from '../gpu/padGrab';
-import { WebGPUPostChain, type PostTest } from '../gpu/post';
+import { WebGPUPostChain, stockOf, type PostTest } from '../gpu/post';
+import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../lib/lightModel';
 import { isGpuFailure, type GpuFailure } from '../gpu/device';
 import { kitSelfTest, pressureSelfTest } from '../gpu/selftest';
 import { prepareShow } from '../gpu/prepare';
@@ -5720,6 +5721,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // frame it would do anything and dropped when it would not, so
             // a show without a camera never pays for the second target.
             const camAmt = c01(view.settings.camera ?? 0);
+            const physical = physicalLight(view.settings), light = physical ? lightAmount(view.settings) : 0;
             if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeSoon = 2; }
             else if (camAmt <= 0.001 && camera) { camera.dispose(); camera = null; }
             const cam = camera;
@@ -5732,7 +5734,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // A look asking for film stock is what builds the chain, the same
             // as the harness's test effect is (F1).
             const wantStock = (view.settings.stock ?? 0) > 0.001;
-            const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
+            // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
+            const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock || cameraNeedsChain(physical, camAmt);
             if (wantPost && !chain) {
               chain = new WebGPUPostChain(s.device, s.format);
               scopeSoon = 2;
@@ -5745,6 +5748,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               }
             } else if (!wantPost && chain) { chain.dispose(); chain = null; }
             const post = chain;
+            if (post) post.light = light;
 
             // The projector, last: flip, corner pin, blanking and grade (or
             // the Mixer stack stream's square pass while one is on air).
@@ -5813,6 +5817,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                 focus: view.settings.focus ?? 0.5,
                 aperture: view.settings.aperture ?? 0,
                 bloom: view.settings.bloom ?? 0,
+                light,
                 // Into the chain's half floats, nothing: its finish
                 // dithers once, at the end.
                 dither: post ? 0 : 1,
@@ -5865,7 +5870,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               // picture is half float where the canvas and the projector's
               // texture are not.
               const stageFormat = s.format;
-              const plateFormat = cam ? stageFormat : post ? post.pictureFormat : stageFormat;
+              const plateFormat = sceneFormat(physical, !!cam, stageFormat, post?.pictureFormat);
               /*
                 The particles are drawn here, once, rather than in the solver
                 step that moves them (H1).
@@ -5883,7 +5888,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               }
               plate.draw(
                 encoder,
-                cam ? cam.sceneView(size.width, size.height) : afterEffects,
+                cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects,
                 size, live,
                 stage?.profiler.renderPass('plate'),
                 !!cam || !!post || !!out,
@@ -5906,18 +5911,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                   ran after the stock would be a digital thing on top of
                   film, which is the look this is here to avoid.
                 */
-                post.stock(encoder, view.fxSeed, {
-                  stock: view.settings.stock ?? 0,
-                  stockType: view.settings.stockType ?? 0,
-                  grain: view.settings.stockGrain ?? 0,
-                  grainSize: view.settings.stockGrainSize ?? 2,
-                  weave: view.settings.stockWeave ?? 0,
-                  gate: view.settings.stockGate ?? 0,
-                  // The film's own rate, not the display's: at 60 fps a
-                  // 24 fps film holds each frame for two or three, which is
-                  // what makes grain crawl rather than fizz.
-                  filmFrame: Math.floor(view.fxFrame * (24 / 60)),
-                });
+                post.stock(encoder, view.fxSeed, stockOf(view.settings, view.fxFrame));
                 post.finish(encoder, screen, {
                   dimmer: dimmerNow,
                   markOn: markOnNow,

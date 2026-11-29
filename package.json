@@ -431,6 +431,8 @@
     "tvvideo": "node scripts/tvvideo.mjs",
     "glow": "PW_WEBGPU=1 node scripts/glow.mjs",
     "linearlight": "node scripts/linearlight.mjs",
+    "hdr": "node scripts/hdr.mjs",
+    "lightlooks": "node scripts/lightlooks.mjs",
     "watchconfig": "node scripts/watchconfigtest.mjs",
     "watchmode": "node scripts/watchmodetest.mjs",
     "watchreport": "node scripts/watchreporttest.mjs",

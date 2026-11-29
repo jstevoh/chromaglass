@@ -43,6 +43,7 @@ import { FILM_FRAME_WGSL } from './plateFilm';
 import { LAMP_MIX_WGSL } from './plateLamp';
 import { PROJECTOR_WGSL } from './projectors';
 import { LIGHT_WGSL } from './plateLight';
+import { DISPLAY_LIGHT_WGSL, PICTURE_OUT_WGSL } from './physicalLight';
 import { BENDAY_OUTLINE_WGSL } from './plateBenDay';
 import { FINE_WINDOW_WGSL } from './fineWindow';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from './plateView';
@@ -275,23 +276,23 @@ fn throughScaled(through: vec3f, k: f32) -> vec3f {
   tops lit against 16 tops, where the old clamp read 0.5. With the second
   push it reads 0.5 again (the hue still kept).
 */
-fn saturate3(c: vec3f, s: f32) -> vec3f {
+fn saturate3(c: vec3f, s: f32, top: f32) -> vec3f {
   // The old push, clamped: what the grade gave before, and still gives at 1 or under.
   let lu = dot(c, vec3f(0.299, 0.587, 0.114));
-  let asked = clamp(vec3f(lu) + (c - vec3f(lu)) * s, vec3f(0.0), vec3f(1.0));
+  let asked = clamp(vec3f(lu) + (c - vec3f(lu)) * s, vec3f(0.0), vec3f(top));
   if (s <= 1.0) { return asked; }
-  let l = clamp(lu, 0.0, 1.0);
+  let l = clamp(lu, 0.0, top);
   let d = c - vec3f(l);
-  // The largest push that keeps every channel inside 0..1.
+  // The largest push that keeps every channel inside 0..top.
   var room = 1e6;
   for (var i = 0; i < 3; i++) {
-    if (d[i] > 1e-5) { room = min(room, (1.0 - l) / d[i]); }
+    if (d[i] > 1e-5) { room = min(room, (top - l) / d[i]); }
     if (d[i] < -1e-5) { room = min(room, l / -d[i]); }
   }
   // A smooth minimum of the push asked and the room, never under no push.
   let k = max(1.0, s / pow(1.0 + pow(s / room, 6.0), 1.0 / 6.0));
-  // On the screen's range: a highlight lifted past 1 is white there already.
-  let g = clamp(vec3f(l) + d * k, vec3f(0.0), vec3f(1.0));
+  // On the screen's range: a highlight lifted past top is white there already.
+  let g = clamp(vec3f(l) + d * k, vec3f(0.0), vec3f(top));
   // The rest of the push, about the brightest channel, as far as the dimmest
   // allows: to the spread the old clamped push gave (asked), no further.
   let hi = max(g.r, max(g.g, g.b));
@@ -301,7 +302,7 @@ fn saturate3(c: vec3f, s: f32) -> vec3f {
   let rest = max(1.0, want / spread);
   let room2 = hi / spread;
   let k2 = max(1.0, rest / pow(1.0 + pow(rest / room2, 6.0), 1.0 / 6.0));
-  return clamp(vec3f(hi) + (g - vec3f(hi)) * k2, vec3f(0.0), vec3f(1.0));
+  return clamp(vec3f(hi) + (g - vec3f(hi)) * k2, vec3f(0.0), vec3f(top));
 }
 
 /*
@@ -1287,7 +1288,7 @@ export function plateWgsl(main: string, bindings = DISPLAY_BINDINGS): string {
   const oil = bindings === DISPLAY_BINDINGS ? OIL_DECODE_WGSL : '';
   const particles = bindings === DISPLAY_BINDINGS ? FINE_WINDOW_WGSL + PARTICLE_FOLD : '';
   const view = bindings === DISPLAY_BINDINGS ? VIEW + FERRO_DROP_WGSL : '';
-  return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${oil}${particles}${view}${FINISH_WGSL}${VERT}${main}`;
+  return `${HEAD}${bindings}${SAMPLING}${DECODE}${NOISE}${CELLS}${GEOMETRY}${LIGHTING}${MACRO}${oil}${particles}${view}${DISPLAY_LIGHT_WGSL}${FINISH_WGSL}${VERT}${main}`;
 }
 
 /** The pieces, for the slices still being ported to build on. */
@@ -1410,7 +1411,7 @@ fn ditherOut(outColor: vec3f, fragGl: vec2f) -> vec4f {
 fn finishFrame(outColor: vec3f, uvScreen: vec2f, fragGl: vec2f, markTex: texture_2d<f32>) -> vec4f {
   return ditherOut(finishLight(outColor, uvScreen, markTex), fragGl);
 }
-`;
+${PICTURE_OUT_WGSL}`;
 
 /** The textures the display pass reads, in the order the harness binds them. */
 export const DISPLAY_BINDINGS = /* wgsl */ `
@@ -3279,7 +3280,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
   }
 
   // ── Saturation grade ──────────────────────────────────────────────
-  outColor = saturate3(outColor, U.saturation);
+  outColor = gradeOut(outColor, U.saturation);
 
   // ── Ben-Day dots: the finished picture, printed as a comic (benDay) ──
   if (U.benDay > 0.001) {
@@ -3295,9 +3296,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
   */
 
   var result: FsOut;
-  if (U.finishInMain == 1) { result.color = finishFrame(outColor, uvScreen, fragGl, markTex); }
-  else if (U.finishInMain == 2) { result.color = ditherOut(outColor, fragGl); }
-  else { result.color = vec4f(outColor, 1.0); }
+  result.color = pictureOut(sceneOf(outColor), U.finishInMain, uvScreen, fragGl, markTex);
   result.aux = vec4f(clamp(auxN, vec2f(-1.0), vec2f(1.0)) * 0.5 + 0.5, auxH, auxB);
   result.share = vec4f(wallShare, 1.0);
   return result;

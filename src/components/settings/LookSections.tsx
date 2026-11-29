@@ -2,6 +2,7 @@ import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lu
 import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
+import { physicalLight } from '../../lib/lightModel';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -461,6 +462,24 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
             ))}
           </div>
         )}
+        {/*
+          Light (PLAN 52-2): which path the picture takes to the screen, and
+          on the Physical one how far under the screen's white the lamp's own
+          white is shown, which is the room left for anything brighter. A
+          dial and not a switch because the first look drawn both ways showed
+          what a switch costs: a plate that is mostly bare lamp went 31 levels
+          grey to make room for highlights it did not have. At 0 it is
+          Classic, the picture every look was made with, and that stays the
+          default until the owner has judged films of both.
+        */}
+        <Slider label="Light" value={settings.lightModel ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ lightModel: v })}
+          settingKey="lightModel"
+        />
+        <p className="-mt-2 mb-3 text-[12px] text-muted" data-light-model={physicalLight(settings) ? 'physical' : 'classic'}>
+          {physicalLight(settings)
+            ? 'Physical: light brighter than the lamp keeps its shape and colour. Further right the lamp\'s white sits lower, leaving more room above it.'
+            : 'Classic: the picture every look was made with, cut flat at the lamp\'s white.'}
+        </p>
         {/*
           "Lens", not "Camera": the section is called Camera, the room has a
           camera and the film has one too, and this is none of them — it is

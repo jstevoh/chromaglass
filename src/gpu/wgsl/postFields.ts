@@ -27,6 +27,7 @@ export const POST_FIELDS: Field[] = [
   { name: 'layer', type: 'f32', note: 'which layer of the history ring mode 2 reads' },
   { name: 'frame', type: 'u32', note: 'the effect chain’s own frame counter' },
   { name: 'seed', type: 'u32' },
+  { name: 'lightModel', type: 'f32', note: 'Light: the dial when the picture is unclipped light (Physical), which the stock reads as light and the finish turns into a picture; negative once the stock has taken the curve (physicalLight.ts, PLAN 52-2)' },
   /*
     Film (F1, docs/filters-plan.md E6).
 
