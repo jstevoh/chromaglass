@@ -185,7 +185,7 @@ export class FluidPasses extends FluidFields {
     const last = this.groupAt(at, air[0]);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.hsFlow!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], planned ? this.carryFaces! : this.hsFlow!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -997,13 +997,18 @@ export class FluidPasses extends FluidFields {
   /**
    * How many substeps this step's carries take on a thin gap, decided on the
    * GPU (carryCourant, carryPlan in wgsl/fluid.ts): after the velocity the
-   * carries ride is final, before the first of them.
+   * carries ride is final, before the first of them. carryCourant also keeps
+   * every face it built in carryFaces, which each planned carry and airGive
+   * read in place of the solve's faces (PREBUILT_FACE in wgsl/fluid/shared.ts,
+   * PLAN 52-13a-1): the ride, hsFlow, the squeeze and the mobility do not
+   * change between here and the step's last carry, so the faces would come
+   * out the same every substep, and building them was most of a carry's cost.
    */
   protected planCarry(pass: GPUComputePassEncoder, disp: number): void {
     this.ensureThinGap();
     const ride = this.ride();
     this.hsRun(pass, 'carryCourant', `carryCourant:${ride.label}:${this.squeeze.read.label}`, this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
-      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!]);
+      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
     this.hsRun(pass, 'carryPlan', 'carryPlan', this.arg('carry plan', [CARRY_COURANT, CARRY_SUBSTEPS, Math.ceil(this.N / 8), CARRY_PAIRS]),
       [this.carryMost!, this.carryInd!, this.carrySub!], 1);
   }
@@ -1018,6 +1023,8 @@ export class FluidPasses extends FluidFields {
    */
   /** How many steps carried the oil's colour in the air's room (bodyAdvectSharpSubAir): `npm run oilride -- --plate=air` asks it ran, not only that there was air. */
   sharpAirCarries = 0;
+  /** How many carries ran in the step's planned substeps, ever (carrySubsteps): `npm run substeps` reads it a step, with the substeps, to see what the carries cost. */
+  carryRuns = 0;
 
   protected splitReady(sharp: string, od: PingPong): boolean {
     const f = od.read.format;
@@ -1055,6 +1062,7 @@ export class FluidPasses extends FluidFields {
     if (!pipe) return;
     const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;
     if (!onPipe) return;
+    this.carryRuns++;
     if (!airPipe) argsAt = undefined;
     else if (name === 'bodyAdvectSharp' || split) this.sharpAirCarries++;
     const ride = this.ride();
@@ -1068,7 +1076,7 @@ export class FluidPasses extends FluidFields {
       if (air) at = this.groupAt(at, air[0]);
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.hsFlow!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
         at.group = g;
       }
       return g;
@@ -1098,7 +1106,8 @@ export class FluidPasses extends FluidFields {
         pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
       }
     }
-    if (split) field.swap();
+    // The joined dye once, from the shares the last substep left (splitJoin, PLAN 52-13a-3).
+    if (split) { this.run(pass, 'splitJoin', field.write, [on.read, also!.read], args); field.swap(); }
     // What a dry core still holds above its film, to the liquid at its rim (airShed in wgsl/fluid.ts).
     if (gives && this.air && split) {
       // Each share its own (airShedSplit, PLAN 38w-33): the shed floors what a dry cell keeps.
@@ -1151,7 +1160,7 @@ export class FluidPasses extends FluidFields {
     // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds); the shed's with air, built behind as the air's carries are.
     if (this.fuseSplit && (!argsAt || this.pipeline('airShedSplit', f))) {
       this.lastShareCarry = 'one pass';
-      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f)) {
+      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f) && this.pipeline('splitJoin', f)) {
         this.carrySubsteps(pass, 'bodyAdvectSplit', this.dye, args, od, argsAt);
         return false;
       }

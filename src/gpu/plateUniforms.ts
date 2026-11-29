@@ -27,12 +27,12 @@ import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
-import { lightAmount, physicalLight } from '../lib/lightModel';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
 import { BIREF_NM_PER_STRAIN } from '../lib/polar';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
+import { lightAmount, physicalLight } from '../lib/lightModel';
 
 /** The grid the look was tuned on: `GRID_SIZE` in sim/constants.ts. */
 export const LOGICAL_GRID = 192;
@@ -435,8 +435,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
       keeps it as B's share and the pass blurs it by its own distance from
       the plane A's head is focused on, the same lens law as a knob's.
     */
-    // Light (PLAN 52-1): Physical runs each layer's surface and refracts the rays through it (52-4, 52-6); the back plate lies backDz below.
-    pack.set('lightModel', physicalLight(s) ? lightAmount(s) : 0);
+    // Under Light = Physical the rays refracted by the front surface land on the back plate backDz below (PLAN 52-6, wgsl/plateSurface.ts).
     pack.set('backDz', backDz(s.backDepth));
     const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
     pack.set('backRing', backRing ? 1 : 0);
@@ -612,8 +611,12 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('grainScale', clamp(s.grainScale ?? 320, 20, 1200));
   pack.set('cameraOn', ctx.cameraOn ? 1 : 0);
 
+  // Light (PLAN 52-2): on Physical the display hands on light, and whichever pass finishes the frame takes the curve.
+  pack.set('lightModel', physicalLight(s) ? lightAmount(s) : 0);
   // Into the chain's half floats nothing; into the camera's 8-bit texture
-  // still a dither, or a dark ramp bands before the camera sees it.
+  // still a dither, or a dark ramp bands before the camera sees it (Classic:
+  // on Physical the camera's scene is half floats too, and pictureOut lays
+  // no dither into it).
   const finishInMain = !ctx.postChain ? 1 : ctx.cameraOn ? 2 : 0;
   pack.set('finishInMain', finishInMain);
   // The lens pass lays this finish instead when it runs (gpu/glint.ts; WebGPUPlate.draw sets finishInMain to 0 for the display then).

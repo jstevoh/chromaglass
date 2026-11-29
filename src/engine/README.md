@@ -1,7 +1,7 @@
 # src/engine
 
 The frame loop, on its way out of React (PLAN 50c, 19ai-10). Today the loop is one
-`useEffect` in `components/LiquidVisualizer.tsx` (about 3,130 lines after the sixth move);
+`useEffect` in `components/LiquidVisualizer.tsx` (about 2,090 lines after the step loop's move, 50c-7b);
 this folder is where it goes, a piece at a time, each piece a pure move in its own PR.
 
 ## The seam (what the engine becomes)
@@ -63,7 +63,8 @@ Changing a piece is a later PR, never the same one.
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
-| The frame itself, by stage | `renderFrame` (about 2,700 lines): the hands' step, the sound's cords, the look, the readbacks the loop folds in | `frame/*.ts` | 50c-7b onward, one stage a PR |
+| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments |
+| The rest of the frame, by stage | `renderFrame` (about 1,700 lines left): the sound's cords and the fold before the steps, the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -145,6 +146,13 @@ until it is measured) the same engine runs on the page and each message is a cal
   the settings ask and let go when not, the plate's and each projector source's uniforms,
   the stage's painter, the bubbles to the solver, the submit, then the pad's picture and
   the flash probe's luminance (its return).
+- `frame/step.ts`: `makeStep(refs)` (`StepRefs`): the solver's steps for one frame, the
+  loop `renderFrame` ran once per step (the ink title, the room's and the film's stirs, a
+  look's handover, the tools in the hand, the remote and extra hands, the music's hands,
+  Evolve, the rock and cover glass, beads, bubbles, Keep Full, then each layer's `step`).
+  Made once per effect run; returns the arrow the frame calls with its own fifteen values
+  (the step count and length, the clocks, the settings and sound, the patch bay, the
+  magnet's walk, the room's and the film's readings). 75 KB: to be split by part (50c-7c).
 
 ## Contracts
 

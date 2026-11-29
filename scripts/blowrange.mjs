@@ -47,6 +47,7 @@
  */
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -232,10 +233,12 @@ const deg = (r) => r * 180 / Math.PI;
 
 // ── 7. The app calls them so ────────────────────────────────────────
 {
-  const src = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  // The frame loop wherever it lives: the hands' loop is src/engine/frame/step.ts since PLAN 50c-7b,
+  // four spaces further left, so its `finger` branch closes at ten spaces there, not fourteen.
+  const src = frameLoopSource();
   // The two places a Blow is played: a remote's (performGesture's case) and the pointer's and fingers' (the hands' loop).
   const remote = src.match(/case 'blow':[\s\S]*?\n {6}case 'drop':/)?.[0] ?? '';
-  const hands = src.match(/\} else if \(tool === 'blow'\) \{[\s\S]*?\n {14}\} else if \(tool === 'finger'\) \{/)?.[0] ?? '';
+  const hands = src.match(/\} else if \(tool === 'blow'\) \{[\s\S]*?\n {10}\} else if \(tool === 'finger'\) \{/)?.[0] ?? '';
   const spawns = (remote + hands).match(/\.spawn\(/g)?.length ?? 0;
   const aims = /blowStep\(hand\.blowDir,/.test(hands) && /blowAim\(dir,/.test(hands) && /blowHeld\(dir,/.test(hands);
   const straw = /bubblesRef\.current\.blow\([^)]*strawFlow\(k\)\)/.test(hands);

@@ -39,6 +39,7 @@ import { readFileSync } from 'node:fs';
 import { keepFullDose, KEEP_FULL_LOW, KEEP_FULL_HIGH, KEEP_FULL_FAST_S, KEEP_FULL_SLOW_S } from '../src/sim/keepFull.ts';
 import { RIG_KEYS } from '../src/lib/lookFade.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -88,7 +89,7 @@ const always = holds(() => 1), never = holds(() => 0);
 check('control: a dose that always pours, and one that never does, both fail', always.length > 0 && never.length > 0, `${always.length} and ${never.length} failures`);
 
 // 5. The wiring.
-const viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+const viz = frameLoopSource();   // Keep Full's call is in src/engine/frame/step.ts since PLAN 50c-7b
 const gate = /if \(isActiveRef\.current && drainFrameRef\.current === 0\) \{[^}]*\}\s*if \(currentSettings\.keepFull\) autoEventsRef\.current\.kept \+= stepKeepFull\(/;
 check('the visualizer steps it only with Keep Full on, playing and not draining', gate.test(viz) && (viz.match(/stepKeepFull\(/g) ?? []).length === 1);
 const mod = readFileSync('src/sim/keepFull.ts', 'utf8');

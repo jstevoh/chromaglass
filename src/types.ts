@@ -1083,6 +1083,7 @@ export interface VisualizerSettings {
   microDroplets: number;      // satellite droplets on the glass, hundreds of tiny lenses
   thinFilm: number;           // interference colour where the dye runs thinnest
   filmPhysics: number;        // film colour, rainbow (0) to a soap film's own colours (1): Thin Film and bubble film
+  lightModel: number;         // Light, 0..1: 0 Classic, the picture in display values, clamped at the lamp's white; above it Physical, unclipped light to one filmic finish, with that much of the screen kept above the lamp's white (lib/lightModel.ts, PLAN 52-2)
   soapFilm: number;           // the frame's draining soap film over the plate, its reflection 0 (off) to 1 (PLAN 32d)
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
@@ -1101,7 +1102,6 @@ export interface VisualizerSettings {
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
   foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
   backDepth: number;          // the back plate as the next layer down, 0 (level with the front) to 1 (75 mm below): under Dark Field its bent light adds to the front's, soft by the projector lens's own defocus at that depth; Focus A racked Down by it brings the back sharp (47b-11, lib/backDepth.ts)
-  lightModel: number;         // Light (PLAN 52-1, lib/lightModel.ts): 0 Classic, today's picture; above 0 Physical, a dial (each layer's real surface, the lens's rays refracted through it, 52-2's tone curve)
   rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
   rheinbergInner: number;     // the ring's inner gel as a hue, degrees: the colour a gentle bend turns in (330 pink)
   rheinbergOuter: number;     // the ring's outer gel as a hue, degrees: the colour only a steep bend reaches (205 blue)
@@ -1423,6 +1423,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   microDroplets: 0,
   thinFilm: 0,
   filmPhysics: 0,           // the rainbow: the film every look was made with
+  lightModel: 0,            // Classic: the picture every look was made with
   soapFilm: 0,              // no film in the frame: every look but Soap Film
   soapFilmRate: 1,
   soapFilmAngle: 0,
@@ -1441,7 +1442,6 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   foamOptics: 0,
   foamBorder: 0.5,
   backDepth: 0,
-  lightModel: 0,
   rheinberg: 0,
   rheinbergInner: 330,
   rheinbergOuter: 205,

@@ -128,6 +128,7 @@ const SECTION_OF: Record<string, string> = {
   focus: 'camera',
   aperture: 'camera',
   bloom: 'camera',
+  lightModel: 'camera',
   markMix: 'mark',
   markX: 'mark',
   markY: 'mark',

@@ -70,7 +70,7 @@ import { settingsSource, isSettingsPart } from './settingsSource.mjs';
 // the cache directory rather than at the source it is here to read.
 const root = process.env.INIT_CWD ?? process.cwd();
 const panel = settingsSource();
-const panel0 = readFileSync(join(root, 'src/components/LiquidVisualizer.tsx'), 'utf8');
+const panel0 = (await import('./frameloop-source.mjs')).frameLoopSource();
 const panel0app = appSource();
 const sim = readFileSync(join(root, 'src/sim/fluidSimulation.ts'), 'utf8');
 
@@ -1222,8 +1222,6 @@ check('and neither starts over the limit',
     // The shelved ink title's dials (37x-10m): read only by the ink's run,
     // their controls gone with the ink; removing them is 37x-10n.
     'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
-    // Light (PLAN 52): 52-2 brings its controls and drops this.
-    'lightModel',
   ]);
   const panelSrc = settingsSource();
   const drawn = new Set([

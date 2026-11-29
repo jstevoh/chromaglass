@@ -267,6 +267,8 @@ export class FluidCore {
   protected carryMost: GPUBuffer | null = null;
   protected carryInd: GPUBuffer | null = null;
   protected carrySub: GPUBuffer | null = null;
+  /** Each cell's east and north face as the carries cross them, and the solve's P, kept by carryCourant for the step's planned carries (PREBUILT_FACE, PLAN 52-13a-1). */
+  protected carryFaces: GPUBuffer | null = null;
   /*
     The glass's drift (PLAN 27a-1, 27a-4). A glass sliding over the film
     (Plate Rock's cover, Glass Smear) drags the whole of it toward half its
