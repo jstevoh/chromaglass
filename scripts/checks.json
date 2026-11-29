@@ -1922,6 +1922,21 @@
       ]
     },
     {
+      "name": "Satellite bubbles",
+      "shard": "lab9",
+      "run": "npm run satellites",
+      "timeout": 25,
+      "why": [
+        "PLAN 47b-8 (lib/satellites.ts, gpu/satellites.ts, gpu/wgsl/satellites.ts), after the owner's",
+        "macro foam films: the laws (rise, roll on the glass, surface energy's push, Epstein-Plesset and",
+        "Ostwald dissolving, the ray through a sphere of air); Satellites under its threshold is the plate",
+        "to the byte, with Glitter up too; on Foam Light at 384 every speck lives, keeps out of the cells",
+        "(against a control with the push out) and presses on them; a cell laid over them takes them;",
+        "they ride the flow at their roll share; each is a lens on the screen, under Dark Field a lit",
+        "annulus, a dark band and a rim lit by total internal reflection (against a control without it)."
+      ]
+    },
+    {
       "name": "The back foam a layer down",
       "shard": "lab9",
       "run": "npm run backfoam",
