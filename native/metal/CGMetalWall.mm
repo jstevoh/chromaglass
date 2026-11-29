@@ -1,5 +1,5 @@
 /*
- * The projector drawn by Metal (PLAN 52-13a): a native window on the projector's
+ * The projector drawn by Metal (PLAN 13.8a): a native window on the projector's
  * screen, a CAMetalLayer in it, and the show's frames handed to it as the
  * IOSurfaces Electron's offscreen rendering paints into.
  *

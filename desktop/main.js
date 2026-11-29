@@ -469,7 +469,7 @@ function projectorWindowOptions(features) {
     webPreferences: webPreferences(),
   };
   /*
-    Through Metal (PLAN 52-13a, desktop/metalWall.js): the same window and the
+    Through Metal (PLAN 13.8a, desktop/metalWall.js): the same window and the
     same page, but never shown. It renders offscreen at a share of the screen's
     pixels into a texture the native wall on that screen upscales and presents.
     `begin` answers null whenever that is switched off or cannot be had, and
@@ -811,7 +811,7 @@ function buildMenu() {
           },
         },
         /*
-          The projector through Metal (PLAN 52-13a). A tick the performer sets
+          The projector through Metal (PLAN 13.8a). A tick the performer sets
           before the projector opens: a window cannot change how it renders
           once it exists, so the label says when it applies. Greyed, with the
           reason in the label, where the add-on or macOS 14's display link is

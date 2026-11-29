@@ -1,5 +1,5 @@
 /*
- * The wall drawn by Metal (PLAN 52-13a): frames in as IOSurfaces, a
+ * The wall drawn by Metal (PLAN 13.8a): frames in as IOSurfaces, a
  * CAMetalLayer out, scaled by MetalFX and presented on the layer's own display
  * link. CGMetalWall.mm says why it is built the way it is.
  *

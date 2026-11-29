@@ -1,5 +1,5 @@
 /**
- * The projector drawn by Metal: the app's side of desktop/native/metal (PLAN 52-13a).
+ * The projector drawn by Metal: the app's side of desktop/native/metal (PLAN 13.8a).
  *
  * What it is for. The solver and the plate are WGSL and stay WGSL (one engine
  * for the website, the phone and this app, and the spike of 2026-11-28 found
@@ -97,13 +97,17 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
   const begun = [];
   /** webContents id → the wall it feeds. */
   const live = new Map();
-  const report = { available: !why, why, wanted, share: shareAsked(), walls: [] };
-  globalThis.__chromaglassMetalWall = report;
-  const refresh = () => {
+  const report = { available: !why, why, supported, wanted, share: shareAsked(), walls: [] };
+  /** `reset` starts the add-on's counts again after this read, so a check or a bench reads one stretch of time. */
+  const refresh = (reset = false) => {
     report.wanted = wanted;
-    report.walls = [...live.values()].map((w) => ({ id: w.id, display: w.displayId, held: w.held.size, released: w.released, paints: w.paints, refusedFrames: w.refused, pixels: w.pixels, ...(addon.state(w.id) ?? {}) }));
+    report.walls = [...live.values()].map((w) => ({ id: w.id, display: w.displayId, held: w.held.size, released: w.released, paints: w.paints, refusedFrames: w.refused, pixels: w.pixels, ...(addon.state(w.id, reset === true) ?? {}) }));
     return report;
   };
+  // For scripts/desktop-metal.mjs, as the other outputs leave their state on globalThis for theirs.
+  globalThis.__chromaglassMetalWallState = refresh;
+  globalThis.__chromaglassMetalWallSnapshot = () => { const wall = [...live.values()][0]; return wall ? addon.snapshot(wall.id) : null; };
+  globalThis.__chromaglassMetalWallMode = (mode) => { const wall = [...live.values()][0]; return wall ? addon.mode(wall.id, mode) : false; };
 
   function close(wall) {
     for (const t of wall.held.values()) { try { t.release(); } catch { /* gone with its window */ } }
@@ -140,7 +144,7 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
       const size = windowed ?? { width: display.bounds.width, height: display.bounds.height };
       return {
         window: { ...size, show: false, useContentSize: true },
-        offscreen: { useSharedTexture: true, deviceScaleFactor: (windowed ? 1 : display.scaleFactor) * share },
+        offscreen: { useSharedTexture: true, deviceScaleFactor: display.scaleFactor * share },
       };
     },
     /** Called with the window `begin`'s options made: its paints become the wall's frames. */
@@ -179,9 +183,6 @@ export function createMetalWall({ readShowFile, writeShowFile, onChange }) {
     /** Whether this window is a wall's hidden source: main.js's full-screen calls leave those alone. */
     covers: (win) => !win.isDestroyed() && live.has(win.webContents.id),
     state: refresh,
-    /** For a check: the wall's picture as it was last drawn (null until a frame after the ask has been). */
-    snapshot: (index = 0) => { const wall = [...live.values()][index]; return wall ? addon.snapshot(wall.id) : null; },
-    mode: (mode, index = 0) => { const wall = [...live.values()][index]; return wall ? addon.mode(wall.id, mode) : false; },
     closeAll() { for (const wall of [...live.values(), ...begun.splice(0)]) close(wall); live.clear(); },
   };
 }

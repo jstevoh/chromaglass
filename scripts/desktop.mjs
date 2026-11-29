@@ -101,6 +101,7 @@ import { fileURLToPath } from 'node:url';
 import { signLicenseKey } from '../server/license-key.js';
 import { systemAudioLine } from './desktop-audio.mjs';
 import { syphonLine } from './desktop-syphon.mjs';
+import { metalLine } from './desktop-metal.mjs';
 import { startRtmpListener, summarize } from './rtmpListener.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1294,6 +1295,15 @@ if (!PACKAGED) {
     !single.served && single.quit && single.exit?.code === 1,
     `plain: ${plain.served ? 'served' : 'NEVER SERVED'}; --remote-debugging-port: ${debugged.served ? 'SERVED' : debugged.quit ? `quit (${debugged.exit?.code})` : 'still running'}; -pipe: ${piped.served ? 'SERVED' : piped.quit ? `quit (${piped.exit?.code})` : 'still running'}; -remote-debugging-port: ${single.served ? 'SERVED' : single.quit ? `quit (${single.exit?.code})` : 'still running'}`);
 }
+
+/*
+  ── the projector through Metal (PLAN 13.8a) ────────────────────────
+  A launch of its own, in its own profile, like the two above: the tick has to
+  be set before the projector opens, and the first app's projector line has
+  already had its window as the browser's. scripts/desktop-metal.mjs says what
+  the line holds the road to.
+*/
+await metalLine({ electron, app, env, freePort, check, skip, sleep });
 
 /*
   ── the hardened runtime's exceptions are the three it needs ─────────

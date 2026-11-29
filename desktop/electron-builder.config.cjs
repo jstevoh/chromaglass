@@ -59,7 +59,7 @@ module.exports = {
   // and imports the server (an ES module) from inside it. `npm run desktop --
   // --packaged` is what says so.
   asar: true,
-  // But not the Metal wall's add-on (PLAN 52-13a): macOS loads a .node as a
+  // But not the Metal wall's add-on (PLAN 13.8a): macOS loads a .node as a
   // library, from a real file, so it sits unpacked beside the archive, where
   // desktop/metalWall.js looks for it and electron-builder signs it with the app.
   asarUnpack: ['native/metal/build/*.node'],

@@ -1,5 +1,5 @@
 /*
- * The Node-API binding over native/metal/CGMetalWall (PLAN 52-13a): what
+ * The Node-API binding over native/metal/CGMetalWall (PLAN 13.8a): what
  * desktop/metalWall.js calls. Nothing is decided here. It turns JavaScript
  * values into the library's calls and back, keeps the walls by a number, and
  * reads the IOSurfaceRef out of the Buffer Electron's offscreen `paint` hands
