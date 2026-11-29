@@ -131,12 +131,14 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
   let k = 0, lastDrawn = -Infinity, lastImage = -Infinity, lastImageRate = 0;
   let skipped = 0, uneven = 0, holds = 0;
   const moves = [];
+  const frameS = [];
   while (stamp(k) < seconds * 1000) {
     const t = stamp(k);
     // A frame the gate turns away costs nothing and the loop asks again next refresh.
     if (!gate.offer('frame', t)) { k += 1; continue; }
     const dtS = Number.isFinite(lastDrawn) ? (t - lastDrawn) / 1000 : R / 1000;
     lastDrawn = t;
+    frameS.push(dtS);
     // LiquidVisualizer's catch-up cap (the GPU path, where a step's JavaScript is a submission).
     const catchUp = g.frameMs > 40 ? 1 : g.frameMs > 24 ? 2 : 4;
     const rate = g.stepRate;
@@ -160,7 +162,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     if (g.sample(dtS, 1, t / 1000, false, cost, m.step, steps)) moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
     k += held;
   }
-  return { g, skipped, uneven, holds, moves };
+  return { g, skipped, uneven, holds, moves, frameS };
 }
 
 export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
@@ -248,6 +250,91 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     at120.every((r, i) => undone(r.moves) === 0
       && (isPoster(r) ? lowest(r) <= lowest(at60[i]) : sameMoves(r.moves, at60[i].moves))),
     at120.map((r, i) => `${r.name}: ${movesText(r)} (60 Hz ${movesText(at60[i])})`).join('; '));
+
+  /*
+    And the screens that are not a whole multiple of 60 (46e-3): 90 Hz
+    (sixty steps every 1.5 refreshes), 144 Hz (every 2.4) and 165 Hz (every
+    2.75). Each has on-time frames longer than one step: 22.2 ms at 90, 20.8
+    at 144, 24.2 at 165. The check-skeptic showed the first version of 46e's
+    line (a step and a quarter, 20.83 ms, exactly three 144 Hz refreshes)
+    giving up sixty on a plate whose every frame was on time. Measured here
+    before these lines were written, main's 25 ms line at 165 Hz kept sixty
+    for Classic and Poster while drawing 1275 and 535 steps two to a frame in
+    three minutes; at 144 Hz Poster kept sixty and drew 44, as it still does
+    (46e-5, owed below). So what is judged is the feature, not a move: no
+    step skipped after the opening, and no machine on a lower rung than at
+    60 Hz (a screen may cost a plate its step rate where it skips, never its
+    grid or pixels). And the light and feather plates, which skip nothing on
+    any screen, make the moves they make at 60 Hz, and Classic keeps sixty at
+    144 Hz with no move, where its two- and three-refresh frames are on time:
+    a line that reads a duration as a miss gives it up there. The evenness
+    lines are not asked at these rates: with 2.4 refreshes a step no hold is
+    one step's time, by construction.
+  */
+  const src144 = readFileSync('src/lib/governor.ts', 'utf8');
+  const odd = [90, 144, 165].map((hz) => ({ hz, runs: at(hz) }));
+  /*
+    And the check-skeptic's case, which none of the machines above makes:
+    on-time frames at 144 Hz of two and three refreshes, 13.9 and 20.8 ms,
+    one step each. Classic's frames there are one and two refreshes and never
+    meet a 20.8 ms line, so without this the first version of 46e's line (a
+    step and a quarter, exactly 20.83) passed every line here. Fed to the
+    governor directly, as the skeptic fed it (12 ms of GPU, over the climb
+    budget, so only the miss share decides), stamps rounded as Chrome's for
+    sixty seconds: it keeps sixty. With the first version it gave sixty up
+    at 4.0 s.
+  */
+  const fed144 = new QualityGovernor(ladder, start, 0);
+  {
+    const R144 = 1000 / 144, cadence = [2, 3, 2, 3, 2];
+    let refresh = 0, last = 0;
+    for (let n = 0; refresh * R144 < 60_000; n++) {
+      refresh += cadence[n % cadence.length];
+      const t = Math.round(refresh * R144 * 10) / 10;
+      fed144.sample((t - last) / 1000, 1, t / 1000, false, 12, 8, 1);
+      last = t;
+    }
+  }
+  check('46e-3: the governor fed sixty seconds of on-time 144 Hz frames of two and three refreshes, one step each, keeps sixty',
+    fed144.stepRate === 60 && fed144.moveLog.every((m) => m.stepRate === 60),
+    `${fed144.stepRate}/s, ${fed144.moveLog.length ? fed144.moveLog.map((m) => `${m.at.toFixed(1)} s ${m.why} → ${m.stepRate}/s`).join(', ') : 'no moves'}`);
+  /*
+    The same frames through the loop (a plate drawing 8 ms and stepping 7 at
+    512² and one pixel, the rung it starts on) give sixty up at 4.0 s,
+    "dropping", on main's 25 ms line as on this one: a miss counted in the
+    opening, not the line. That is 46e-6, found here and owed; what is held
+    here is that the screen costs it no step and no picture.
+  */
+  const dense = (rung) => ({ draw: 8.0 * rung.dpr ** 2, step: 7.0 * (rung.grid / 512) ** 2 });
+  const denseAt = (hz) => JITTERS.map((jitter) => ({ name: `dense ±${jitter} ms`,
+    ...replayAt({ QualityGovernor, DrawGate, ladder, start, machine: dense, hz, seed: 1, jitter }) }));
+  const dense60 = denseAt(60), dense144 = denseAt(144);
+  check('46e-3: and through the loop that plate skips no step at 144 Hz and ends on no lower rung than at 60 Hz',
+    dense144.every((r, i) => r.skipped === 0 && lowest(r) <= lowest(dense60[i])),
+    dense144.map((r, i) => `${r.name}: ${movesText(r)}, ${r.skipped} skipped (60 Hz ${movesText(dense60[i])})`).join('; '));
+  const named = (runs, name) => runs.filter((r) => r.name.startsWith(name));
+  check('46e-3: at 90, 144 and 165 Hz no plate ends on a lower rung than at 60 Hz, light and feather make their 60 Hz moves, and Classic keeps sixty at 144 Hz',
+    odd.every(({ hz, runs }) => runs.every((r, i) => lowest(r) <= lowest(at60[i]) && undone(r.moves) === 0
+      && (!/^(light|feather)/.test(r.name) || sameMoves(r.moves, at60[i].moves))))
+      && named(odd[1].runs, 'Classic').every((r) => r.moves.length === 0 && r.g.stepRate === 60),
+    odd.map(({ hz, runs }) => `${hz} Hz: ` + runs.filter((r) => !isPoster(r)).map((r) => `${r.name}: ${movesText(r)}`).join('; ')).join(' | '));
+  check('46e-3: at 90 and 165 Hz no plate skips a step after the opening',
+    odd.filter(({ hz }) => hz !== 144).every(({ runs }) => runs.every((r) => r.skipped === 0)),
+    odd.filter(({ hz }) => hz !== 144).map(({ hz, runs }) => `${hz} Hz: ` + runs.map((r) => `${r.name.replace(' ms', '')} ${r.skipped}`).join(', ')).join(' | '));
+  /*
+    Owed (46e-5): Poster at 144 Hz. Its on-time frame is two refreshes and
+    its misses are three, 20.8 ms, the same length as an on-time frame of a
+    plate one refresh slower, so no duration tells them apart; the step
+    clock does, by drawing two steps in a frame, but only 44 times in three
+    minutes, too rarely for the miss share to give the rate up. Main's state
+    is the share fed by durations and two-step frames alone (no count of
+    images held long against the step's own schedule), read from the source.
+  */
+  const p144 = named(odd[1].runs, 'Poster');
+  line('144hz', '46e-5: Poster at 144 Hz skips no step after the opening',
+    p144.every((r) => r.skipped === 0),
+    p144.map((r) => `${r.name}: ${r.skipped} skipped, ${movesText(r)}`).join('; '),
+    src144.includes('steps >= 2 || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps]'));
 
   /*
     The replay retypes the visualizer's catch-up cap (the GPU path's, where

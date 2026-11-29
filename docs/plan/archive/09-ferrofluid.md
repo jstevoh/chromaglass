@@ -11,3 +11,59 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   two-phase Hele-Shaw Darcy rounding on `thinGap` at `σ = (ρ_ff − ρ_w) g l_c²` on Paterson's
   `2(μ_in + μ_out)R³/(b²σ)` timescale (`1.62 s` at 256²/60, `1.74 s` at 256²/30, `1.58 s`
   at 384²/60 vs `1.93 s`). 38e points here. (38v, from RS-23.)
+- **9t-2. No pull under the film (shipped, #662, with 38k-7).** The plate's pull
+  acts under the standing film's window on each cell's own share. Story in
+  `docs/plan-shipped.md` §9t-2 + 38k-7. Landed 2026-11-28 (thread "Re-measure the
+  ferrofluid pair") with three checks re-read at the real 2 mm gap on the owner's Mac:
+  `standing`'s spacing bar now from the film's own fastest-growing wavelength (0.49 of
+  the pitch at the Magnet's G 3.0) and asked to widen as the domes merge; `ferrohold`'s
+  compression differential reads the body, as its absolute bar does, since a cone's
+  core is past three quarters with or without the pass; `ferropour`'s ring arm is a
+  plate by its pour and its mass, not by how much stays black once its drops stand up.
+- **9e-2. A dome's top light is a light the size of the sky** (**shipped** 2026-11-28, `npm run ringlight`, `npm run spikes` line 3b; judging §157) (S; Medium). The white dot
+  `plate.ts` draws on each dome (the top light, beside the key's glint) is full where the
+  surface's lean is under 0.1 and fades out by 0.35: the reflection of an overhead light
+  about 75° across in the water, at a reflectance of 0.9, where a black gloss under water
+  reflects 0.45% (`ferroDrop.ts`, N_FERRO / N_WATER). At the real onset the domes are flat
+  crests on a heap and the dot covers 27% of the ferrofluid past 1.5 full: the ridges draw
+  silver, not black with a point (`/mnt/project-files/ferro-spikes-9e1/ring-light-before-after.png`).
+  A ring light round a macro lens (12 cm across at 30 cm, 4.2° of normal tilt in the water,
+  lean 0.074) drawn at the same brightness (full under 0.074, out by 0.11) covers 8%, and the
+  ridges go black with white lines along their crests and points on their peaks, as the
+  references. Cloud lab: spikes line 3 reads 11 lit against 2.0 at the feet with it. A look
+  change: film it on the Mac for the owner (Magnet Garden, Ferro Paint) before it ships, and
+  run `ferrodrop`, `domes`, `ferrolook` and `spikes` with it.
+  **Built 2026-11-28** (thread "Add the ring-light top light to ferrofluid",
+  `gpu/wgsl/ringLight.ts`): a ring of LEDs 12 cm across round a 6.5 cm lens barrel at 30 cm,
+  through the water, reflects up the axis at leans 0.0405 to 0.0740 (traced, `npm run ringlight`);
+  inside that the surface shows the lens, black. Each pixel takes the share of its own normals
+  (spread by the layer's curvature over the pixel's width) that land on the annulus, the
+  pupil's circle overlap again, clipped at 2.5x as a ring's catchlight clips. Cloud lab, the
+  spikes check's heap: 17.1% of the 4063 heap pixels past 182 with the sky-sized light, 5.4%
+  with the ring (bar 8.5%); line 3 reads 10 lit tops against 1.5 at their feet (was 11
+  against 2.5). The owner judges it on the Mac (judging §157).
+- **9e-1. The magnet's domes come up short on some Mac runs** (**shipped** 2026-11-28: the Mac on Metal read line 3 10 of 10 lit against 1.0 at the feet, 7/7, and the quarantine came out with 9e-2's PR) (S; Medium). `npm run spikes`
+  on main's deploy of 2026-11-22 (f825ee6b, WebGPU plate shard): "held close under a pool,
+  the magnet parts it into domes" read 21 domes in 7 pieces (the bar wants 8 pieces), and "the
+  plate lights a point on the domes" 7 of the 21 lit (it wants 8, and half). Deploys 869 and
+  872 read 28 domes and 16 pieces; 871 (2026-11-21, before #932's Cahn–Hilliard pacing) read
+  21 and 6, so it predates #932 but now repeats. Find whether the pool parts later on a busy
+  runner (the check's settle counted in frames or in seconds), or whether the Rosensweig
+  wavelength the solver resolves sits near the grid's pitch so a pool either breaks into
+  pieces or stays joined by thin necks. Don't lower the bar: those two lines are quarantined on
+  PRs and main's deploys 2026-11-22 to 2026-12-06 (19ak-18); the fix takes them out.
+  At the real onset (9t-2 + 38k-7, 2026-11-28, Mac at b9595e82) the first line passes and
+  the lighting line reads 8 of 8 domes lit against 3.0 bright points half a pitch off (the
+  bar wants three times as many; main read 16 of 27 against 0.5): the pool now gathers
+  into a heap and stands 8 full domes in 4 pieces where main stood 27 in 18, so the few
+  domes leave the off-pitch control with a third of their points. The lighting line's
+  control wants a ratio over domes of this size (the off-pitch points per dome, not a
+  count), read from the optics, before the quarantine ends.
+  **Control rebuilt 2026-11-28** (thread "Fix the ferrofluid spikes lighting check"): the
+  control is each dome's foot, half the domes' own measured spacing off its top, the two
+  ways it falls away fastest (across its crest, from the top's Hessian), and at least half
+  those feet must lie over ferrofluid so it reads something. Measured in the cloud lab at the
+  real onset (12 domes, 0.0297 apart, 0.74 pitch): of the old control's 13 lit places, 2 were
+  the next dome's top and 8 the crest of the ridge joining two domes, which real optics
+  lights along its length (9e-2); the new control reads 2.5 against 11 lit tops (bar 3x).
+  Same bar, same detector. The line comes out of quarantine when the Mac agrees.

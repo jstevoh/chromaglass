@@ -59,10 +59,6 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   could in principle cost more to compile than the two it replaced; the 46a PR quotes
   startup's first step on CI's Mac before and after, and startup's "no later than the old
   way" line comes back from quarantine on 2026-11-15.
-- **46b · The frame budget's written items** (Antigravity): H2c-7, H2c-labels, ~~H2c-6~~ (shipped, 2026-11-13), H2c-9
-  (briefs of 2026-11-07), ~~H2c-8 and H2c-5~~ (**shipped**: `encode` cleared `h2c5` and `h2c8`, `samelook` passed), then H2c-2 once H2c-3 and H2c-1 merge. Each
-  takes its id out of its owed line and carries `same-look`; H2c-5 (first-order velocity) is
-  a physics trade and ships only if `samelook` stays green.
 - **46c · Smooth on every look, on the owner's Mac** (Antigravity, by hand): `npm run stutter`
   on every look at 60 s each, main and the branch, bars as in stutter.mjs (at most two missed
   refreshes caught up in any ten seconds, no on-time two-step frame, no climb undone within
@@ -72,8 +68,15 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 - **46d · The hunt's report** (Antigravity, no code): every look through `npm run stages` on
   the owner's Mac, and the slowest compiles of `openingtime`, written up as new items here,
   each with its measured share of a frame or of the opening. Claude writes their checks.
-- **46e · 120 Hz frames** (check **written**, `npm run rungs -- --owed=120hz`,
-  `scripts/rungs-120.mjs`; the build is Antigravity's): 14aa-5. The real step clock and
+- **46e · 120 Hz frames** (**shipped** 2026-11-28 with 52-12: the governor's missed step is a
+  frame interval owing a step and a half (`MISS_STEPS` 1.45 in `src/lib/governor.ts`) or a frame
+  that drew two steps, not 25 ms; `120hz` out of `--owed`, `npm run rungs` 155/155 with 46e-5
+  owed, was 149 and two owed. The check-skeptic's first read found the first line, a step and a
+  quarter, gave sixty up on an on-time 144 Hz plate; the 46e-3 lines below hold it. Poster at 120 Hz, the 18
+  replays: steps skipped after the opening 1135, 31, 362, 20, 37 and 18 on six of them → 0 on
+  all; sixty given up at 4.0 s on every one, was 4.0 to 60.0 s or never. Every control the
+  same, so nothing is spent from the picture. Not yet seen on a real 120 Hz screen: the owner's
+  ProMotion laptop arrives in December, 46e-2 records its stamps): 14aa-5. The real step clock and
   governor (and the draw gate, one clock) replayed on a 120 Hz screen with the 60 Hz
   replay's machines, at two stamp scatters (none, ±0.05 ms). On main, Poster's costs at one
   miss in eight give sixty up after 13.5 s, 60 s or never with regular stamps (1135 steps
@@ -100,6 +103,26 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   field a dispatch of the earlier write reads, and watch `sim` the same way if one does.
 - **46e-3 · Found:** other refresh rates are not replayed: at 144 Hz three refreshes are
   20.8 ms, under any 25 ms line, and the step clock does not snap (not a whole ratio).
+  **Replayed** 2026-11-28 with 46e (`rungs-120.mjs`, 90, 144 and 165 Hz): no plate on a lower
+  rung than at 60 Hz, none skipping a step at 90 or 165 Hz, the light and feather plates making
+  their 60 Hz moves, and a governor fed on-time 144 Hz frames of two and three refreshes keeping
+  sixty. Found by it: on main's 25 ms line, 165 Hz kept sixty for Classic and Poster while drawing
+  1275 and 535 steps two to a frame in three minutes; now 0 (they give sixty up at 4.0 s).
+- **46e-5 · Found and owed (`--owed=144hz`): Poster at 144 Hz still skips 43 to 44 steps in three
+  minutes**, as on main. Its misses are three-refresh frames, 20.8 ms, the length of an on-time
+  frame of a plate one refresh slower, so no duration tells them apart, and its two-step frames
+  are too rare for the miss share. Wants a miss read against the step's own schedule (an image
+  held a refresh past its step), not the interval.
+- **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
+  refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
+  a miss counted in the opening. Costs no picture and no step; find which frame it is.
+- **46e-4 · Found (52-12, 2026-11-28): sixty steps on a 120 Hz screen is sixty images.** The
+  plate draws every refresh and shows each step twice, so a 120 Hz screen buys smoother
+  pointer and timing, not smoother liquid. Real 120 Hz motion is a step rate of 120 where the
+  GPU has the room (`STEP_RATES` today `[60, 30]`), which also halves the solver's time step,
+  the more accurate physics; or the display drawn between two steps' fields. Owed: the step
+  clock and governor replayed with a 120 rung (`rungs-120.mjs`), and the solver's per-step
+  constants read for any that assume sixty. 50f's to spend once 50d frees the frame.
 - **46-1 · Found:** 19d-lazy (the first load's script, 527 KB gzipped) waits on 14h's precache
   and its offline line, so it is not in this hunt yet.
 
@@ -131,10 +154,10 @@ again ten times a second for three meters and a percentage.
   through one ref'd table), so a setting that moved renders the control that shows it.
   Check to write first (Claude): `renders`' fader phase holds `work` (components rendered a
   second) to a bar an order under main's, as 46f's lines do for the band.
-- **46i · State nobody reads, set many times a second** (S): `useFilmSense` sets
-  `{energy, ms}` every 150 ms though the App reads only its ref; `useSceneCamera` sets its
-  readout every 120 ms though only Settings' Room section shows it; `ControllerSurface`
-  forces a render every 120 ms while open with nothing lit. Seven to fifteen renders of the
+- **46i · State nobody reads, set many times a second** (S, partly shipped in 50g): ~~`useFilmSense` sets
+  `{energy, ms}` every 150 ms though the App reads only its ref~~ (shipped, 50g); `useSceneCamera` sets its
+  readout every 120 ms though only Settings' Room section shows it; ~~`ControllerSurface`
+  forces a render every 120 ms while open with nothing lit~~ (shipped, 50g: replaced by a `[lit]` expiry timeout). Seven to fifteen renders of the
   shell a second while a film or the room camera is on. Check: a film phase and a
   fake-camera phase in `renders`, the App still.
 - **46j · The frame's own garbage** (S each, M in all; the profile's top allocators with the
@@ -156,23 +179,16 @@ again ten times a second for three meters and a percentage.
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
   when the surface is not the wall. `samelook`, `lamp`, `spikes`, `ferrolook`, `wall`.
-- **46m · Tank and the lamp's boil compile on the frame that turns them on** (S): eleven and
-  two pipelines in no `prepare` list, a stop of two to six seconds at the Mac's compile
-  pace. Built behind the show as glint's are. Check to write first (Claude): a
-  `startup`-style line that turns each on after the opening and counts none built on a frame.
+- ~~**46m · Tank and the lamp's boil compile on the frame that turns them on** (S):~~ **shipped** (`TankPlate.prepare` in `src/gpu/tankPlate.ts`, `prepareTankDraw` in `src/gpu/tankDraw.ts` + `src/gpu/plate.ts`, `preparePlateBoil` in `src/gpu/lampBoil.ts`, `air boil` in `src/gpu/air.ts`, and `prepareAirCarry` (`bodyAdvectSubAir`/`bodyAdvectPairSubAir`/`bodyAdvectThinAir`/`airShed`) in `src/gpu/prepare.ts`, all with `later = true` so Classic's opening count stays unchanged; cold-cache 3 s Tank/boil frame gaps dropped to `16.8 ms` (`builtOnFrame=0`), `samelook` 0.00 %, `wgsl` 224/224, `tankgpu` 24/24). **Open:** check owed — `startup`-style line turning Tank then boil on after the opening and counting none built on a frame.
 - **46n · Device calls a frame can lose** (S each): up to eight `queue.submit` a frame (the
   readback's and the probe's into the frame's encoder; the deltas' needs its own copy of
   `sim`); the flash guard's probe encoding both dispatches with every ring slot busy and
   making its args and groups again each frame; the post chain writing its uniforms up to
   three times before one submit; `readbackAsync` rewriting the 224-byte `sim` (with H2c-7);
-  `activeMat` (two grids, never read or written) and `chem` allocated with chemistry off;
+  ~~`activeMat` (two grids, never read or written) and `chem` allocated with chemistry off~~ (shipped, 50g: 10 MB per solver layer at 512²);
   the aux target stored where nothing reads it (`storeOp: 'discard'`, an interim to H2c-6);
   derive drawn on frames H2c-9 skips the pack; `packDye` and `packVel` as one kernel.
   `framereads`, `framegroups`, `encode`, `samelook`.
-- **46o · Song ID listens and matches on the page's thread** (M): every six seconds with a
-  local library, a new AudioContext and a ScriptProcessor for four seconds, then the match
-  (a 192k-sample resample, about 86 FFTs) in one block. Into the ear's context by a worklet
-  and the index's worker. Check: long tasks over 8 ms in 30 s with the band and one track.
 - **46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):
   `useRemote` rebuilds it (every preset with it) on any settings change and
   `useRemoteLink` stringifies it whether or not anything is connected. Send to somebody,

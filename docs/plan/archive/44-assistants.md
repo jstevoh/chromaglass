@@ -134,3 +134,17 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**44k-16a. Set lists' and sequences' own editing, from the assistant.**~~ **Shipped**
   2026-11-12: `set_list_edit`, `sequence_edit` (`npm run assistant`, `edit-*`, `phone-edit`). Story in
   `docs/plan-shipped.md` §44.
+- **44i-2c-2.** **Done 2026-11-28** (a pure move: the server 97,833 bytes before, 85,243
+  after; `mcp/youtube/manifest.js` 8,510 and `release.js` 7,081; `npm run youtube` unchanged).
+  `mcp/youtube-mcp.js` was about 96 KB of the 100 KB ceiling. 44i-2d's analytics
+  cannot land in it: first a pure move (the manifest, or the release plan, into
+  `youtube/`), then 2d beside it.
+- **44i-2i. ChromaGlass runs the published package.** **Shipped 2026-11-29**
+  (`npm run youtube`): `sendreel` is a devDependency pinned exactly (0.1.1);
+  `mcp/youtube-mcp.js` is one import of it, kept because the owner's Mac names that path (the
+  assistant's server entry, the drain's LaunchAgent, the setup notes); `mcp/youtube/` and the
+  long harness (`scripts/youtube.mjs` and its five modules, 228 KB) are gone, the harness
+  living on as sendreel's `test/youtube.mjs` in its CI. `npm run youtube` now holds the seam:
+  the pin, the server and its tools through the old path, a call and a command through, the
+  owner's `~/.chromaglass/youtube/` and its settings read. A change to the uploader is a
+  sendreel release and a new pin here, the reelreader pattern (47p-7).

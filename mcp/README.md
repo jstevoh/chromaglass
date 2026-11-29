@@ -34,62 +34,26 @@ Mac app, and not named on any page a visitor or customer reads.
   with it. The relay's address: `~/.chromaglass/tunnel/relay` or `CHROMAGLASS_RELAY`,
   https only (http on 127.0.0.1 for the check). Uses the repo's `ws`, for the header.
 
-- `youtube-mcp.js`: the channel, with no show running. The YouTube Data API v3 signed in
-  as a desktop app (`login` once: loopback, PKCE, the refresh key at 600 in
-  `~/.chromaglass/youtube/`, `CHROMAGLASS_YOUTUBE_DIR`, beside the Google client file
-  the owner saves there). Tools: `channel`, `list_videos`, `upload_video` (resumable
-  8 MiB chunks; resumes a dropped connection, an expired key, and a closed app from
-  `uploads.json`; emits MCP `notifications/progress` when `progressToken` is sent;
-  queues the job with `notBefore` on `uploadLimitExceeded` or `quotaExceeded` instead of
-  failing), `queue_upload` (saves a job in state `queued` with optional `key` and
-  `replaces` without uploading yet), `replace_video` (reads an old video's snippet,
-  status and playlists via manifest playlist memory or paged `playlists`/`playlistItems`
-  search, then queues a private replacement upload via `queue_upload` carrying the old
-  metadata, playlists/positions, `replaces` and manifest `key`; never deletes or edits
-  the old video), `upload_status` (lists queued jobs with `not_before` in Pacific time),
-  `update_video` (only the fields named change), `release_plan` (schedules live private
-  videos via `publishAt` — 50 quota units each — and queued jobs at a Pacific clock time,
-  with `dry_run` and DST-safe slot spacing; only run when the owner asked for that
-  release), `set_thumbnail`, `list_playlists`, `create_playlist`, `add_to_playlist`,
-  `manifest` (reads `~/.chromaglass/youtube/manifest.json` and optionally syncs all
-  upload pages including `views` and `likes` from `videos.list` `statistics`, keeping
-  local fields), `mark_video` (sets local manifest fields on one video or a list of
-  `video_ids`). No delete. Command-line modes: `login`, `whoami`, `logout`, `drain`
-  (uploads queued jobs whose `notBefore` has passed, one at a time, using
-  `busyElsewhere` so two drains never push the same job, and posts a macOS notification
-  via `osascript` after each finished or failed job unless
-  `CHROMAGLASS_YOUTUBE_NO_LAUNCHCTL=1` or `CHROMAGLASS_YOUTUBE_NO_NOTIFY=1`),
-  `install-agent` / `uninstall-agent` (writes/removes the hourly LaunchAgent plist for
-  `drain`), `manifest [--sync] [--md <file>]` (prints or writes the manifest as Markdown).
-
-  ### Upload sidecar card (`<file without extension>.youtube.json`)
-
-  `upload_video`, `queue_upload` and `replace_video` check for a JSON sidecar strictly
-  beside the video file (`<file without extension>.youtube.json`, never elsewhere). Any
-  field omitted by the tool call is read from the card; the call wins. Unknown fields are
-  refused, naming them. Allowed fields:
-
-  ```json
-  {
-    "title": "Slow Dawn",
-    "description": "Recorded 2026-11-20. Music by Scott Buckley (CC BY 4.0).",
-    "tags": ["liquid light", "ambient"],
-    "playlist": "PL1234567890",
-    "thumbnail": "slow-dawn.jpg",
-    "key": "slow-dawn",
-    "replaces": "oldVideoId123",
-    "publish_at": "2026-12-01T18:00:00Z",
-    "privacy": "private"
-  }
-  ```
+- `youtube-mcp.js`: the owner's YouTube channel, with no show running: one line that runs
+  the published `sendreel` package (MIT, `jstevoh/sendreel`, pinned exactly in package.json,
+  PLAN 44i-2i). Until 2026-11-29 the whole server and its `youtube/` modules lived here; they
+  were released as sendreel and that repository is now the source of truth, so every change
+  to the uploader (its tools, the sign-in, the queue and hourly drain, captions, chapters,
+  credits, Shorts, folders, analytics, comments, Vimeo) lands there, is tested there, and
+  reaches this repository as a new pin. Its README is the reference for the tools, commands
+  and upload cards. The file stays because the owner's Mac names this path: the assistant's
+  server entry, the drain's LaunchAgent (`art.chromaglass.youtube-drain`, which runs it with
+  `drain`), and the setup notes (`node mcp/youtube-mcp.js login`, `whoami`, `vimeo-login`).
+  The command is `process.argv[2]` either way, and the folder of keys, queue and settings is
+  found as before (`~/.chromaglass/youtube/` while it exists, else `~/.config/sendreel/youtube/`,
+  or `SENDREEL_DIR` / `CHROMAGLASS_YOUTUBE_DIR`). The package names its own drain job
+  `org.omnibrains.sendreel-drain`: do not run `install-agent` again while the old agent is
+  loaded, or the Mac has two (44i-2i-1).
 
 ## Contracts
 
-- `youtube-mcp.js` imports nothing from the repo (it may move to a repository of its
-  own, 44i-2), uploads private unless told otherwise (Google's own default is public
-  since 2026-11-02), and never puts a key, the client secret or an upload session's
-  address in a reply or the log. `CHROMAGLASS_YOUTUBE_GOOGLE` points it at a stand-in
-  for the check, and only on `http://127.0.0.1`.
+- `youtube-mcp.js` imports only the `sendreel` package. To change the uploader, change
+  sendreel, release it, and raise the exact pin here; never copy its files back.
 
 - Decides nothing: every rule is the show server's guard (`server/assistant.js`), and a
   refusal is passed on in the guard's words.
@@ -105,8 +69,10 @@ Mac app, and not named on any page a visitor or customer reads.
 
 ## Checks
 
-`npm run youtube` (scripts/youtube.mjs): the YouTube server over stdio against a stand-in
-Google on loopback, every rule with a mutant that must fail.
+`npm run youtube` (scripts/youtube.mjs): the seam to sendreel. The pin is exact and at least
+0.1.1, `youtube-mcp.js` answers as the server at that version with every tool the assistant
+uses, a call and a command go through, and the owner's old folder and its settings are read.
+The uploader's own harness (a stand-in Google, every rule with a mutant) runs in sendreel's CI.
 
 `npm run assistant` (scripts/assistant.mjs): this server over stdio against the real show
 server, every rule with a mutant that must fail.

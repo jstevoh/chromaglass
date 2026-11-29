@@ -38,6 +38,7 @@
  */
 
 import { PingPong, PipelineCache, bindGroup, type Prep } from './kit';
+import { startLaterPrepare } from './prepare';
 import type { Opening } from './opening';
 import { kernel } from './wgsl/fluid';
 import { SPIKE_ONSET, fieldOnAxis, spikesOnAxis } from './wgsl/spikes';
@@ -48,13 +49,14 @@ import type { GpuStepParams } from './solverTypes';
 import { stepDisplacement } from '../lib/detailFlow';
 import { SLOSH_N } from '../lib/slosh';
 import { WebGPUAir } from './air';
-import { DYE_FLOOR } from '../lib/dye';
-import { FILM_FROM, StandingFilm, type FilmMagnet } from './standing';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, OIL_TENSION, OIL_TENSION_GAP, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, SLUMP_FACE, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { FILM_FROM, StandingFilm, filmBuilds, type FilmMagnet } from './standing';
+import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { FluidCover } from './fluid/cover';
 import { phaseCHPlan, phaseCapillaryPull } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
+import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
@@ -118,13 +120,10 @@ export class WebGPUFluid extends FluidCover {
       ['gapReshape', [RGBA32], false],
       ['deltaFold', [dye], true],
       ['squeezeUpdate', [RGBA32], true],
-      ['scaleDye', [dye], false],
+      // disperseDye copies oilDye into scratchB via scaleDye:dye when Oil Bodies runs.
+      ['scaleDye', [dye], open.oilBodies],
       // The slosh's flow over the dye's (18a-13): waited for when the look tips its dish.
       ['addSlosh', [VEL], open.slosh],
-      // The dye's grid pattern, in every look its diffusion does not reach (dampGrid).
-      ['dampGridCurv', [dye], true],
-      ['dampGridLimit', [dye], true],
-      ['dampGrid', [dye], true],
       // Viscosity diffuses velocity only; no caller diffuses dye via jacobi.
       ['jacobi', [VEL], true],
       ['dyeDisperse', [dye], true],
@@ -139,7 +138,11 @@ export class WebGPUFluid extends FluidCover {
       ['decay', [dye], true],
       ['packView', ['rgba32uint'], true],
       ['downsample', [RGBA32], true],
-      ...(opts.float32Filterable ? [['grainStep', [RGBA32], true] as [string, GPUTextureFormat[], boolean]] : []),
+      // Pigment coordinates ride along via advect:rgba32float (counted by encode) and reseed via seedGrain.
+      ...(opts.float32Filterable ? [
+        ['advect', [RGBA32], true] as [string, GPUTextureFormat[], boolean],
+        ['seedGrain', [RGBA32], true] as [string, GPUTextureFormat[], boolean],
+      ] : []),
       // Vorticity (galaxy): the curl into a single-channel scratch.
       ['curl', [R32], open.vorticity],
       ['confine', [VEL], open.vorticity],
@@ -169,6 +172,9 @@ export class WebGPUFluid extends FluidCover {
         opening steps do.
       */
       ['speciesSplat', [RGBA32], false],
+      // The ouzo's phase change and its cloud for the plate (PLAN 48s), behind the show as the species' are.
+      ['ouzoCloud', [RGBA32], false],
+      ['ouzoView', [RGBA32], false],
       // A title's ink carrier (PLAN 37x-10g), only for a show with titles on.
       ['inkSpecies', [RGBA32], false],
       // The layered seed's oil share (38w-15, `layShare`): waited for when oil waits (Lava Pop).
@@ -189,18 +195,20 @@ export class WebGPUFluid extends FluidCover {
       ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
       ['bodyLay', [dye], open.oilBodies],
-      ['bodyWater', [dye], open.oilBodies && open.thinGap],
-      ['bodyJoin', [dye], open.oilBodies && open.thinGap],
+      // The dye's two shares in one pass (PLAN 38w-33); the split and join apart only for `npm run splitcarry`.
+      ['bodyAdvectSplit', [dye], open.oilBodies && !open.thinGap],
+      ['bodyWater', [dye], false],
+      ['bodyJoin', [dye], false],
+      ['bodyAdvectSharp', [dye], false],
       ['mixCarry', [RGBA32], false],
+      ['dyePress', [dye], !open.thinGap],
       // A hand's carry of the ferrofluid (PLAN.md §9n): no look runs it in
       // its first steps, only a Finger or a Blow does, so like mixCarry it is
       // built behind the show; waited for at the open, `npm run startup`
       // fails it as asked for by none.
       ['phaseCarry', [R32], false],
-      // The ferrofluid and the mix carried onto a new grid (takeOver, PLAN
-      // 9w): only when the governor moves the grid, a few seconds into a
-      // show at the earliest, so built behind it.
-      ['carryArea', [R32, RGBA32], false],
+      // Fields carried across a grid change (takeOver, PLAN 9w, 9z): built behind the show.
+      ['carryArea', [R32, RGBA32, VEL], false],
       // The clear film (§20b), if a look lays one (Opening.film).
       ['filmAdvect', [RGBA32], open.film],
       ['filmMu', [R32], open.film],
@@ -246,6 +254,9 @@ export class WebGPUFluid extends FluidCover {
       // reaction's own looks included, but each is one setting away, and a
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
+      ['capCurve', [RGBA32], open.capFaces],
+      ['capSpread', [RGBA32], open.capFaces],
+      ['capFace', [RGBA32], open.capFaces],
       // Film Hold's push, inside the mix force: waited for where that runs at once with it on (Opening.filmHold).
       ['mixFilm', [VEL], open.filmHold],
       ['sharpenDye', [dye], false],
@@ -271,6 +282,7 @@ export class WebGPUFluid extends FluidCover {
       The mix's carry in substeps waits only where the look opens with the
       mix, as the mix's own carry does, and is built behind otherwise.
     */
+    if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
       for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, true);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
@@ -279,11 +291,18 @@ export class WebGPUFluid extends FluidCover {
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
       add(`bodyAdvectPairSub:${dye}`, kernel('bodyAdvectPairSub', dye), false);
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
-      add(`bodyAdvectSharpSub:${dye}`, kernel('bodyAdvectSharpSub', dye), open.oilBodies);
+      add(`bodyAdvectSplitSub:${dye}`, kernel('bodyAdvectSplitSub', dye), open.oilBodies);
+      add(`bodyAdvectSplitOnSub:${dye}`, kernel('bodyAdvectSplitOnSub', dye), open.oilBodies);
+      add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
+      add(`bodyAdvectSplitOnSubAir:${dye}`, kernel('bodyAdvectSplitOnSubAir', dye), false);
+      add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);
+      // The split carried apart (38w-29's way), built behind: only `npm run splitcarry` runs it.
+      add(`bodyAdvectSharpSub:${dye}`, kernel('bodyAdvectSharpSub', dye), false);
+      add(`bodyAdvectSharpSubAir:${dye}`, kernel('bodyAdvectSharpSubAir', dye), false);
       // A pour's volume (PLAN 18c): behind the show, as the species' are; nothing pours in an opening's first steps.
       add('pourVolume:thin', kernel('pourVolume', 'rgba16float'), false);
       // The oil's lift up a rocked plate (PLAN 27f-5): waited for where a look's own oil opens on one (Opening.oilLift), else behind the show.
-      for (const name of LIFT_KERNELS) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.oilLift && name.startsWith('hs'));
+      for (const name of LIFT_KERNELS) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.oilLift && (name === 'hsLiftSource' || name === 'hsLiftRelaxOil'));
       // The sealed bottle's (PLAN 27f-9): waited for where the look opens stood up, whose first step is sealed (opening.ts).
       for (const name of SEAL_KERNEL_NAMES) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.sealed);
       // The glass's drift (driftCells): behind the show; until built, the carries take it in substeps.
@@ -302,9 +321,9 @@ export class WebGPUFluid extends FluidCover {
       */
       for (const [key, code] of WebGPUFluid.oldPlateBuilds(dye)) add(key, code, true);
     }
-    // Dye and velocity deltas brought up to the grid every step; cpuMulTex samples directly via deltaFold until bodyLand needs deltaMulTex.
+    // Dye and velocity deltas brought up to the grid every step; cpuMulTex also upsamples when bodyMul is needed (Oil Bodies).
     add(`upsampleDelta:${RGBA32}`, splatKernel('upsampleDelta', RGBA32), true);
-    add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), false);
+    add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), open.oilBodies);
     // A tool, a pour: the splats, always into the full-float deltas. And the
     // plate measured (`measure`), keyed by name as `statsRun` asks. Neither
     // was asked for in any look's first forty steps, nor in the classic
@@ -343,8 +362,9 @@ export class WebGPUFluid extends FluidCover {
       [`bodyAdvectSub:${VEL}`, kernel('bodyAdvectSub', VEL)],
       [`dyeDisperse:${dye}`, kernel('dyeDisperse', dye)],
       // The dye's slump (PLAN 18m), which runs on every thin step of a liquid thin enough to let it.
-      [`slumpRate:${R32}`, kernel('slumpRate', R32)],
-      [`slump:${dye}`, kernel('slump', dye)],
+      [`slumpFaces:${R32}`, kernel('slumpFaces', R32)],
+      [`slumpSmooth:${R32}`, kernel('slumpSmooth', R32)],
+      [`slumpApply:${dye}`, kernel('slumpApply', dye)],
     ];
   }
 
@@ -364,6 +384,8 @@ export class WebGPUFluid extends FluidCover {
       // The dye's backtrace and the velocity's self-advection (one key when the dye is half float).
       ...[...new Set([dye, VEL])].map((f): [string, string] => [`advect:${f}`, kernel('advect', f)]),
       ...[...new Set([dye, VEL])].map((f): [string, string] => [`macCormack:${f}`, kernel('macCormack', f)]),
+      // The grid filter's, the old plate's alone (PLAN 18a-8c; dampGrids says why).
+      ...WebGPUFluid.gridBuilds(dye),
     ];
   }
 
@@ -434,6 +456,7 @@ export class WebGPUFluid extends FluidCover {
     const N = this.N;
     // Set by the thin gap's stage, when the glass drifts the film (driftCells).
     this.riding = false;
+    this.lastShareCarry = null;
     const disp = stepDisplacement(p.dt, p.advection, N);
     // The hands laid for this step, and for no other (applyDeltas).
     const hands = this.handLive ? this.handTex : null;
@@ -453,7 +476,7 @@ export class WebGPUFluid extends FluidCover {
       a hand is down.
     */
     const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(CARRY_SUBSTEPS, Math.ceil(handCells / CARRY_COURANT)));
-    // The ferrofluid maze: how strong the field is, and its constants on this grid (MAZE_PERIOD).
+    // The ferrofluid maze: how strong the coil's field is, and its constants on this grid.
     const maze = this.phaseLive ? Math.max(0, Math.min(1, p.ferroLabyrinth ?? 0)) : 0;
     /*
       Whether a magnet is close enough under the glass to stand the
@@ -471,10 +494,8 @@ export class WebGPUFluid extends FluidCover {
       phone's other fingers (at the hand's height and strength, as writeSim
       gives them), once the film's kernels are built. Once on, it stays on
       as the field is turned down until it is under FILM_FROM of the onset,
-      so the film lowers the domes it raised (standing.ts, FILM_FROM). Not
-      started below the onset: a
-      look's own magnet (Magnet Garden's is at 0.14, the onset 0.18) keeps
-      its maze, which the film does not model.
+      so the film lowers the domes it raised (standing.ts). Not
+      started below the onset: Ferro Maze's magnet keeps its maze.
     */
     const onAxis = this.phaseLive && p.magnetStrength > 0.0001 ? fieldOnAxis(p.magnetStrength, p.magnetHeight, p.magnetRadius) : 0;
     if (spikes) this.filmHeld = true;
@@ -489,19 +510,24 @@ export class WebGPUFluid extends FluidCover {
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
     const field = maze > 0.001 ? Math.max(maze, spikeAmt) : 0;
-    // Never under twelve cells a period: the edge is three or four wide, and
-    // on 192² (8.6 cells) the stripes washed out to grey. Maze Detail divides
-    // the period by up to three (MAZE_FINEST), and that floor is why it is
-    // a setting and not a new constant: see MAZE_FINEST. (Finer still under
-    // the hand was tried for thinner fingers: at 384² they came out at the
-    // floor, grey and too thin to draw.)
-    const period = MAZE_PERIOD / Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
+    // The period from the coil's field as the maze feels it, by the Bond number
+    // (mazeBond.ts); Maze Detail divides it by up to three. Never under
+    // twelve cells: on 192² (8.6 cells) the stripes washed out to grey.
+    this.mazeMean = maze > 0.001 ? mazeFelt(this.mazeMean, maze, p.magnetSeconds ?? 1 / 60) : 0;
+    const period = (maze > 0.001 ? mazePeriodOf(this.mazeMean) : MAZE_PERIOD) / Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
     const kk = (2 * Math.PI / Math.max(period * N, 12)) ** 2;
     const m2f = 0.16 + (HAND_SCREEN - 0.16) * spikeAmt;
     const mazeK = { m2: m2f * kk, alpha: ((1 + m2f) * kk) ** 2 };
     if (maze <= 0.001 && !spikes) this.mazeReady = false;
     const thin = this.thinGapOn(p);
     if (!thin) this.hsPrimed = false;
+    /*
+      The thin solve's faces are its flow's state (PLAN 18a-8): a plate coming
+      back to Thin Gap starts them from its cells, not from whatever flowed
+      when it was last on (the faces' own part, which no cell shows, would
+      come back with them).
+    */
+    const flowStale = thin && !this.thinLive && !!this.hsFlow;
     if (!this.phaseLive) this.phaseGapPrimed = false;
     this.thinLive = thin;
     this.coverAdvance(p);
@@ -511,6 +537,7 @@ export class WebGPUFluid extends FluidCover {
       this.device.queue.writeBuffer(this.sim, 0, this.simData);
     }
     const enc = this.device.createCommandEncoder({ label: 'step' });
+    if (flowStale) enc.clearBuffer(this.hsFlow!);
 
     this.stepAhead(enc, p);
     // Air render pass before compute passes: lazy-allocated, cleared on pop, freed after 60s quiet (H2c-8).
@@ -714,8 +741,9 @@ export class WebGPUFluid extends FluidCover {
     const perSecond = (p.magnetSeconds ?? 1 / 60) / Math.max(disp, 1e-7);
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
-    const pull = oil * (thin ? OIL_TENSION_GAP * this.coverH2 * (sealed ? SEALED_TENSION : 1) : OIL_TENSION) * perSecond * N * N;
-    const cells = (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
+    const pull = oil * oilTensionOf(this.oilSigma, thin) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
+    // The cap; negative on the open thin gap, a wide body's pull laid at the faces unclipped (capFace).
+    const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
     const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
     stage('phase capillary', (pass) => {
       const smooth = this.scratch();
@@ -743,23 +771,17 @@ export class WebGPUFluid extends FluidCover {
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
       const wax = buoy * DYE_WEIGHT * perSecond, heatLift = buoy * HEAT_LIFT * perSecond;
       const args = this.arg('mix force', [pull, cells, lamp, Math.max(0.05, Math.min(0.5, p.gravityReach ?? 0.3)), gx, gy, sealed ? 0 : wax, sealed ? 0 : heatLift]);
-      /*
-        The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY in
-        wgsl/fluid.ts): φ round the ring, from this step's oil, for the
-        force to take its gradient off near the rim. Run with every mix
-        force, with oil or without (it is then zero), so what mixForce
-        reads is never an earlier oil's. One workgroup.
-      */
+      // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none), one workgroup.
       const rim = this.rimRing();
-      if (thin) this.run(pass, 'rimLaplace', rim, [smooth], args, 1);
-      this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim], args);
+      if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read], args, 1);
+      const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
+      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
+      this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, gx, gy, wax, heatLift);
-      // Film Hold's push: the film between two drops holds them apart (mixFilm).
-      const hold = Math.max(0, Math.min(1, p.filmHold ?? 0));
-      if (hold > 0.001 && oil > 0.001) {
-        this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth],
-          this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));
+      // Film Hold's push between two drops (mixFilm).
+      if (film) {
+        this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth], this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));
         this.vel.swap();
       }
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
@@ -772,7 +794,7 @@ export class WebGPUFluid extends FluidCover {
       before the forces, and their share is zero.
     */
     const mixOn = !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001);
-    const rockOn = thin && Math.hypot(p.rockX, p.rockY) > 1e-5;
+    const rockOn = thin && Math.hypot(p.rockX, p.rockY, p.cometX || 0, p.cometY || 0) > 1e-5;
     const rockGain = p.rockGain ?? 1;
     const thinBody = thin && (dripOf(p) > 0.01 || p.air > 0.1 || !!breath || rockOn);
     if (thinBody) {
@@ -798,13 +820,12 @@ export class WebGPUFluid extends FluidCover {
       */
       const lifting = rockOn && !!mix && this.mixLive && oil > 0.001;
       /*
-        With no oil the colour's own weight (Plate Rock's, and Rain Drip's on
-        a standing plate) goes through the same closed circulation (PLAN
-        18a-17; hsBody says why): laid straight into the gap's solve, whose
-        rim is open, the heavy colour left over the downhill rim, Rain Drip
-        0.5 keeping 1.8% of its dish (\`npm run draught\`). Rain Drip's pull is
-        down S.up, and hsBody adds it to the tilt's as one in-plane weight
-        (A.b.w 2). With oil, Rain Drip stays laid directly (27f-6).
+        With no oil the colour's own weight (Plate Rock's, the comet's,
+        Rain Drip's on a standing plate) goes through the same closed
+        circulation (18a-17, 18a-25; hsBody says why): laid into the
+        open-rim solve, the heavy colour left over the downhill rim
+        (\`npm run draught\`). hsBody adds Rain Drip's pull, down S.up, to
+        the tilt's as one weight (A.b.w 2). With oil it is laid directly.
       */
       const closing = thin && !(!!mix && this.mixLive && oil > 0.001) && (rockOn || (dripWeightOf(p) > 0 && upright > 0.001));
       const mixTex = lifting ? mix!.read : this.blank('rgba');
@@ -900,14 +921,16 @@ export class WebGPUFluid extends FluidCover {
     */
     if (thin) {
       /*
-        The lasting current before forcesB: on the old plate the current is laid
-        over the flow after both projections; here it goes into the same
-        velocity the solve makes conserve liquid with everything else.
+        No current of its own (PLAN 18a-4): forcesB takes what drives it at
+        this solver's cells, into the same velocity the solve makes conserve
+        liquid with everything else (CURRENT_DRIVE_WGSL, wgsl/fluid/forces.ts).
+        On the old plate the current is still laid over the flow after both
+        projections, from its own field on the M grid. A.a.x 2 is the boil.
       */
-      stage('current', (pass) => this.stepCurrent(pass));
       stage('forces', (pass) => {
-        this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)], this.arg('current grid thin', [1, this.M, 0, swirlScale]));
+        this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)], this.arg('current grid thin', [this.boilLive ? 2 : 1, this.M, 0, swirlScale]));
         this.vel.swap();
+        this.stirClosed(pass, p);
       });
       stage('thin gap', (pass) => {
         this.thinProject(pass, p, disp, hands);
@@ -1081,13 +1104,14 @@ export class WebGPUFluid extends FluidCover {
             print it had made moved off.
           */
           if (this.chemLive) {
-            if (thin) this.runThinFaced(pass, 'bodyAdvectThin', this.chem.write, this.chem.read, sixth);
-            else this.runPressed(pass, 'bodyAdvect', this.chem.write, [this.chem.read, this.velForced], flux);
-            this.chem.swap();
+            const chem = this.ensureChem();
+            if (thin) this.runThinFaced(pass, 'bodyAdvectThin', chem.write, chem.read, sixth);
+            else this.runPressed(pass, 'bodyAdvect', chem.write, [chem.read, this.velForced], flux);
+            chem.swap();
           }
         }
         this.shiftCarried(pass, this.dye);
-        if (this.chemLive) this.shiftCarried(pass, this.chem);
+        if (this.chemLive) this.shiftCarried(pass, this.ensureChem());
         return;
       }
       if (!bodiesOn && thin) {
@@ -1095,13 +1119,14 @@ export class WebGPUFluid extends FluidCover {
         this.carrySubsteps(pass, 'bodyAdvect', this.dye, thinAdv, rider, thinAt);
         speciesCarried = !!rider;
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
-        if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.chem, thinAdv, undefined, thinAt);
+        if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);
+        this.carrySolvent(pass, thinAdv, thinAt);
         return;
       }
       if (!bodiesOn) { 
         this.macCormack(pass, this.dye, this.velForced, disp, 'dye'); 
         this.carryLiquids(pass, 'mac', null, disp);
-        if (this.chemLive) this.macCormack(pass, this.chem, this.velForced, disp, 'dye'); 
+        if (this.chemLive) this.macCormack(pass, this.ensureChem(), this.velForced, disp, 'dye'); 
         return; 
       }
       /*
@@ -1128,55 +1153,34 @@ export class WebGPUFluid extends FluidCover {
       if (thin) {
         const thinAdv = this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
         /*
-          The oil's colour is carried as the oil is (PLAN 38w-29): the dye
-          split into the water's share and the oil's, each through the faces
-          with its own liquid's limiter, then joined (bodyAdvectSharp says
-          why). Not yet while there is air: the air's carries are built for
-          the one limiter (PLAN 38w-32).
+          The oil's colour is carried as the oil is (PLAN 38w-29): the dye as
+          the water's share and the oil's, each through the faces with its
+          own liquid's limiter (bodyAdvectSharp says why), with a bubble on
+          the plate too, in the air's room (PLAN 38w-32), both in one pass
+          (PLAN 38w-33, wgsl/fluid/split.ts; carryShares).
         */
-        const split = !thinAt && !!this.pipeline('bodyWater', od.read.format) && !!this.pipeline('bodyJoin', od.read.format);
-        if (split) { this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], none); this.dye.swap(); }
-        this.carrySubsteps(pass, 'bodyAdvect', this.dye, thinAdv, rider, thinAt);
-        speciesCarried = !!rider;
-        this.carrySubsteps(pass, split ? 'bodyAdvectSharp' : 'bodyAdvect', od, thinAdv, undefined, split ? undefined : thinAt);
-        if (split) { this.run(pass, 'bodyJoin', this.dye.write, [this.dye.read, od.read], none); this.dye.swap(); }
+        speciesCarried = this.carryShares(pass, od, true, thinAdv, rider, thinAt);
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
-        if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.chem, thinAdv, undefined, thinAt);
+        if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);
+        this.carrySolvent(pass, thinAdv, thinAt);
         return;
       }
       const adv = this.arg('body advect', [0, 0, 0, 0, 0, disp, 1, 0]);
-      this.runPressed(pass, 'bodyAdvect', this.dye.write, [this.dye.read, this.velForced], adv);
-      this.dye.swap();
-      this.runPressed(pass, 'bodyAdvect', od.write, [od.read, this.velForced], adv);
-      od.swap();
+      // The old plate's the same way (PLAN 38w-32): its oil rides mixAdvect's superbee too.
+      this.carryShares(pass, od, false, adv);
       this.carryLiquids(pass, 'pressed', adv);
       if (this.chemLive) {
-        this.runPressed(pass, 'bodyAdvect', this.chem.write, [this.chem.read, this.velForced], adv);
-        this.chem.swap();
+        const chem = this.ensureChem();
+        this.runPressed(pass, 'bodyAdvect', chem.write, [chem.read, this.velForced], adv);
+        chem.swap();
       }
     });
     // The lamp's heat, carried with the colour (PLAN 38f, carryHeat).
     stage('carry heat', (pass) => this.carryHeat(pass, disp, thinAt), thin && !this.boilLive);
-    /*
-      The grid's checkerboard out of the dye (dampGrid, and why), topped up to
-      GRID_DAMP a step in every look. Jacobi diffusion took 8a/(1+8a) of it a
-      step; at molecular diffusion (dm ≈ 0) gridDiff is ~0, so the damping
-      runs at full GRID_DAMP in every look.
-    */
+    // The grid's checkerboard out of the dye, the old plate's alone (dampGrids, PLAN 18a-8b/8c).
     const gridDiff = (8 * dm) / (1 + 8 * dm);
-    const gridTop = ((p.gridDamp ?? GRID_DAMP) - gridDiff) / (1 - gridDiff);
-    stage('dye grid', (pass) => {
-      const k = this.arg('dye grid', [gridTop, 0, 0, 0]);
-      const damp = (field: PingPong) => {
-        this.run(pass, 'dampGridCurv', this.scratchA, [field.read, field.write], k);
-        this.run(pass, 'dampGridLimit', this.scratchB, [field.read, this.scratchA], k);
-        this.run(pass, 'dampGrid', field.write, [field.read, this.scratchA, this.scratchB], k);
-        field.swap();
-      };
-      damp(this.dye);
-      // The oil's share has the same grid in it, from the same faces.
-      if (bodiesOn) damp(this.oilDye!);
-    }, gridTop > 0.002);
+    const gridTop = ((p.gridDamp ?? (thin ? 0 : GRID_DAMP)) - gridDiff) / (1 - gridDiff);
+    stage('dye grid', (pass) => this.dampGrids(pass, gridTop, bodiesOn), gridTop > 0.002);
     /*
       Marangoni flow (see marangoniFlux): the dye, and the mix itself, carried
       away from soap along the surface, conservatively. The mix goes second,
@@ -1591,13 +1595,17 @@ export class WebGPUFluid extends FluidCover {
     // 9.6. Pigment coordinates ride along with the dye
     if (this.grain) {
       stage('grain', (pass) => {
+        this.run(pass, 'advect', this.grain!.write, [this.grain!.read, this.velForced, this.sampler], this.arg('advect grain', [disp, 0, 0, 0]));
+        this.grain!.swap();
         const before = this.grainAge;
         this.grainAge = (this.grainAge + p.dt) % GRAIN_PERIOD;
         const crossed = (from: number, to: number, at: number) => (from < at && to >= at) || to < from;
         const keepA = crossed(before, this.grainAge, 0) && this.grainAge < GRAIN_PERIOD * 0.5 ? 0 : 1;
         const keepB = before < GRAIN_PERIOD * 0.5 && this.grainAge >= GRAIN_PERIOD * 0.5 ? 0 : 1;
-        this.run(pass, 'grainStep', this.grain!.write, [this.grain!.read, this.velForced, this.sampler], this.arg('grain step', [disp, keepA, keepB, 0]));
-        this.grain!.swap();
+        if (keepA === 0 || keepB === 0) {
+          this.run(pass, 'seedGrain', this.grain!.write, [this.grain!.read], this.arg('grain keep', [keepA, keepB, 0, 0]));
+          this.grain!.swap();
+        }
       });
     }
 
@@ -1607,21 +1615,8 @@ export class WebGPUFluid extends FluidCover {
       liquid. Its own pass, apart from 'dye diffuse' (the blur 18h replaces
       with the real rates), so the two can change apart.
     */
-    const slump = thin ? this.slumpPlan(p) : null;
-    stage('slump', (pass) => {
-      // run() skips a pipeline that failed to build, and a swap after a skipped
-      // pass would hand the plate the other buffer's stale dye: no pass, no slump.
-      if (!this.pipeline('slumpRate', R32) || !this.pipeline('slump', this.dye.write.format)) return;
-      const rate = this.ensureSlump();
-      const oilMix = mix && this.mixLive ? mix.read : this.blank('rgba');
-      this.run(pass, 'slumpRate', rate, [this.dye.read, this.squeeze.read, oilMix],
-        this.arg('slump rate', [slump!.rate, DYE_LAYER, GAP_METRES, 1 / -Math.log(DYE_FLOOR), slump!.inertRate, 0, 0, 0]));
-      const args = this.arg('slump', [SLUMP_FACE, 0, 0, 0]);
-      for (let k = 0; k < slump!.substeps; k++) {
-        this.run(pass, 'slump', this.dye.write, [this.dye.read, rate], args);
-        this.dye.swap();
-      }
-    }, !!slump);
+    const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright }, this.N, this.coverGap) : null;
+    stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba')), !!slump);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
     stage('decay', (pass) => {
@@ -1631,7 +1626,7 @@ export class WebGPUFluid extends FluidCover {
     });
 
     // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => this.packView(pass));
+    stage('view', (pass) => this.packView(pass, p.meniscus));
 
     shared?.end();
 
@@ -1647,6 +1642,7 @@ export class WebGPUFluid extends FluidCover {
     this.profiler.resolveInto(enc);
     this.submit(enc);
     this.profiler.afterSubmit();
+    startLaterPrepare(this.device);
   }
 
   /**
@@ -1718,6 +1714,7 @@ export class WebGPUFluid extends FluidCover {
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));
         this.hsReady = true;
         for (const [key, code] of WebGPUFluid.driftBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
+        await this.buildStir();
       })();
     }
     return this.hsBuilding;
@@ -1756,6 +1753,8 @@ export class WebGPUFluid extends FluidCover {
     return [
       [`driftOff:${VEL}`, kernel('driftOff', VEL)],
       ...[...new Set([dye, 'rgba16float', RGBA32, R32] as GPUTextureFormat[])].map((f): [string, string] => [`driftShift:${f}`, kernel('driftShift', f)]),
+      // Both of the dye's shares at once (PLAN 38w-33, shiftShares), with Oil Bodies.
+      [`driftShiftSplit:${dye}`, kernel('driftShiftSplit', dye)],
     ];
   }
   private driftIsReady(): boolean {

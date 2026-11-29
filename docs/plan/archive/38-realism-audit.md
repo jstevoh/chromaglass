@@ -177,6 +177,14 @@ build and what it adds to the frame. S is under a day, M a few days, L a week or
 Every item here keeps today's look reachable until the Mac has judged the new one (the
 operating rules), and each ships from its own thread with the check that measures it
 written first. Line numbers are as read on main at d07ac31.
+- ~~**38u-10. The dye's refractive index is three times a stand-in**~~ — **Shipped, this PR**
+  (the owner's call, 2026-11-14: "real strength (measured dn/dc), plus a dial named as a
+  boost", in every look). The dye raises the path by tartrazine's measured dn/dc over its
+  summed absorbance (`wgsl/dyeIndex.ts`, 2e-5 for a dye that takes 96% of a channel), and
+  **Dye Index Boost** (×1 real to ×1000) is the dial that says it is past real; Boundary
+  Contrast no longer scales it. `npm run derive`'s 38u-10 line. Left: **38u-19**.
+- ~~**38u-20. The derived path is stored in half floats, so a real dye's step rounds away**~~ shipped
+  2026-11-14 with 38u-10: `.w` holds the path less clear water's. `npm run derive`'s 38u-20 line.
 - ~~**38u-8. Granulation is value noise**~~ — **Shipped** (the story is in
   `docs/plan-shipped.md`). The owner's call: default 0 in every look, the dial kept;
   `npm run glassstill`. The real grain (a concentration carried below the grid) stays 47a's.
@@ -187,3 +195,64 @@ written first. Line numbers are as read on main at d07ac31.
   "a bubble dial for them to melt away"): a factor on air's diffusivity in the Henry's-law
   shrink, 1 at 0, then 10^(6 + 5v), very gentle to very extreme (`meltFactor`, `lib/bubbles.ts`); Settings → Look, desks,
   MIDI, patches, the phone. `npm run bubblephysics` 28/28. Story in `docs/plan-shipped.md` §38b-2.
+- ~~**38e-1**~~ σ in N/m from each bottle: shipped 2026-11-27 (from PR #624, ported onto
+  38r's gap and the sealed bottle). The thin gap's pull is `oilMobility(σ)`, Darcy's
+  h₀²σ/12μ_ref, times the cover's (h/h₀)² as before; σ is each pour's own against water
+  (`interfacialTension`: the bottle's `interfacial`, sunflower 27 mN/m, silicone 37, or
+  Antonow's |γ_w − γ_o| for a Designer oil), averaged over the plate by what each covers
+  (`oilSigma`, carried and snapshotted with the oil). The dial keeps its 0–1 and is the share
+  of the oil's own. The old `OIL_TENSION_GAP` was σ = 0.0239 by the same law, so oil looks
+  round 13% faster with sunflower and 55% with silicone. `npm run gap` part 4 holds it.
+  Oil a look lays with no bottle (its bodies, a lava lamp's wax) stays at 0.0239, the
+  tension the looks were tuned at: with sunflower's 27 for it, `lavacycle`'s no-cool-glass
+  control fell 0.88 to 0.71 by 40 s on the Mac (main holds it), so only poured bottles change.
+- ~~**38e-2**~~ The cap on a wide body, on the open thin gap: shipped 2026-11-28 (47z-2,
+  `npm run droplaw`). At the Mac's 512² the half-cell cap bound on every drop under about
+  45 cells' radius (a drop rounded at 2% of the law at R 10); a wide body (no thread
+  curvature) on the open thin gap is now capped at six times it (`OIL_WIDE_CELLS`, three
+  cells a step), at 0.93, 0.79 and 0.60 of Darcy's rounding at R 10, 20, 40 (bar 0.5–1.3) and as R^−3.3. Film
+  Hold takes the blur's waist pull back out in a film (from PR #624): `filmhold` 35 → 33
+  held. Only a body two gaps across along its edge's normal and as broad a gap in takes it
+  (`WIDE_ACROSS`): with every non-thread body at six caps a thread's beads outpulled the
+  slowed neck and `pinch` read 8.18 widths a bead; the normal's width alone 6.70; both
+  4.40 (the law 4.7). A curvature gate stretched ovals (capped tips, free flanks). A thread and its beads keep OIL_CELLS and THREAD_PULL, the sealed bottle SEALED_CELLS (27f-9q),
+  the old plate OIL_CELLS. Not none: with no cap the edge read half again as wide (cells
+  0.1–0.45 oil 890 against the cap's 590) and a faint halo grew three times as fast, the
+  spurious current the cap had clipped; six caps 710 and a halo under two thirds of none's.
+- ~~**38h-14**~~ *shipped 2026-11-08.* The projector's bubble film at Film Physics 0 is
+  the light through it, cp·(1 − 0.55·k·filmC) (`projectorFilm`, bubbleFilm.ts), a
+  transmittance in 0.67..1 per channel, never over the lamp: 54 levels over to 0.
+  `npm run nolight` line 16. Story in `docs/plan-shipped.md` §38.
+- ~~**38d-1. The period from the Bond number, for the coil**~~ — **Shipped** (`npm run
+  bondmaze`; story in `docs/plan-shipped.md`). Labyrinth is the coil's field (7.5 mT at 1)
+  and the maze's period is λ/h = 1.906·e^{4π/N} − 0.5 from the stripe energy, read from the
+  field's mean square over 4 s; the frame loop swings the coil about the setting (0.75 +
+  music, was 0.55 +). The physics shipped; the first cut's look retune did not: it moved
+  Ferro Paint and Magnet Garden toward the onset (0.65 and 0.58, periods 0.15 and 0.27),
+  and the owner, seeing it (2026-11-13): "The reference images have much thinner and more
+  complex fingers." Both looks ship at Labyrinth 1 (N 14, period 0.042, Ferro Paint over
+  √3 by Maze Detail 0.5) with their magnets as before: no wider than on main.
+- ~~**38e-2b**~~ The force at the pressure solve's faces, and no cap on a wide body:
+  shipped 2026-11-28 (`npm run droplaw`, `wgsl/fluid/capFace.ts`). On the open thin gap a
+  wide body's σκ is laid at each face of the thin solve, ½(σκ_a+σκ_b)(c̃_b−c̃_a) − ΔΦ through
+  the face's harmonic mobility, as the pressure's gradient is (Francois 2006): with κ held
+  at one number a round drop's current read 2e-5. κ is carried to the edge's middle
+  (1/(R+d) back to 1/R) and averaged by |∇c̃|². What was left was not a current but the
+  explicit step overshooting the edge's short waves (λ = Mσk³ past 2/Δt for every wave
+  under about sixteen cells; halving the step changed nothing), so κ is spread along the
+  edge by the narrowest Gaussian that holds every wave's λΔt under 1.5 (`capSpreadFor`,
+  about 2.7 cells in the lab), the implicit step's answer drawn locally. OIL_WIDE_CELLS is
+  gone. Round drops R 8/16/32 after forty steps: the fastest flow 0.47 → 0.002 round R 32
+  and 0.01 at worst (R 8, three gaps across, whose band's tails partly read as a thread's),
+  the edge's cells 352 → 291, the halo 1,697 → 597 (541 with κ held at one number). Each edge is
+  told wide or thread from a gap in from its middle, not from the cell, so one band reads
+  one kind (from the cell, R 8 read 0.06). Ovals at rest: 0.77, 0.83 and 0.86 of the law at R 10, 20 and 40 (38e-2: 0.93, 0.79, 0.60), as R^−2.93;
+  `droplaw`'s bar tightens to 0.7–1.3 (0.6 at R 10) and gains check 5 (round drops sit
+  still, with the spread taken out and no tension as its controls). `pinch` 6/6, beads 4.41
+  widths (law 4.7).
+
+## Smaller, each worth doing when its area is open
+
+- **38k-7. The plate on the real onset (shipped, #662, with 9t-2).** `SPIKE_ONSET`
+  is the liquid's 4.0 mT; the owner's films of Magnet Garden, Ferro Paint and a dragged
+  Magnet are `docs/judging.md` §154. Story in `docs/plan-shipped.md` §9t-2 + 38k-7.

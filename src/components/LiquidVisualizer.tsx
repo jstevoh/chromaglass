@@ -1,8 +1,11 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeGuards } from '../engine/guards';
+import { makeGovernor } from '../engine/governor';
 import { strawFlow } from '../lib/breath';
 import { BLOW_LEASH, blowStep, blowGoing, blowHeld, blowAim, type BlowDir } from '../lib/blowAim';
+import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, smoothPointerFinger, stepRemoteHands } from '../lib/remoteHands';
 import { BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
 import { createNoise2D } from 'simplex-noise';
 import { AudioData } from '../hooks/useAudioAnalyzer';
@@ -11,7 +14,7 @@ import { DrawGate, refreshStamp } from '../lib/drawGate';
 import { StepClock } from '../lib/stepClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate } from '../presetPlate';
+import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
 import { plateAreas, areaForBand, areaCentre, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
 import { magnetRadiusAt } from '../lib/magnetSize';
@@ -43,12 +46,12 @@ import { sourceSettings } from '../lib/plateSources';
 import { BeatClock } from '../lib/beatClock';
 import { AutoSpin, GRIP_SECONDS, SpinHand, dishFollow, dishFrame, lookMotor, lookMotorRate } from '../lib/turntable';
 import { pointerOnPlate } from '../lib/pointerPlate';
-import { stageClocks, turnClocks } from '../lib/stageClocks';
+import { rackDeck, rackStage, stageClocks, turnClocks } from '../lib/stageClocks';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
 import { levelHandTilt, makeHandTilt, stepHandTilt, tipPlate } from '../lib/handTilt';
 import { kickRock, stepRock, rockSwing, swayAt, restingHand, type RockHand, stepCover, coverDrag, coverRoom, frameSway, lampRock, plateSin, rockPast, HOLD_TILT, type CoverGlass } from '../lib/plateRock';
-import { canvasPixelsFor, detectTier, effectiveLadderTier, qualityLadder, renderScale, type EngineStatus } from '../lib/platform';
+import { canvasPixelsFor, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
@@ -68,6 +71,7 @@ import { MelodyWalk, melodyLine, type MelodyDrop, type MelodyLine } from '../lib
 import { makeNoteVoices, readNoteFeature, resetNoteVoices, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
 import { BarGrid, Accent, tellBar } from '../lib/barGrid';
 import { kickPress, kickDepth } from '../lib/squish';
+import { handPress } from '../sim/pressLay';
 import { ROOM_STALE_MS, RoomStir } from '../lib/roomStir';
 import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
 import { Phrasing, type Phrase } from '../lib/phrasing';
@@ -84,8 +88,8 @@ import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SEC
 import { dropBottle, layStream } from '../sim/dropSplash';
 import { keepFullState, stepKeepFull } from '../sim/keepFull';
 import { hueJourneyTurns } from '../sim/hueJourney';
-import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, stirAlongMove, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
-import { STAGE_TIMINGS, PREPARE_OFF, PINNED_RUNG, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, DROP_EVERY, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleReach, bottleDye, doseLiquid, pourLiquid, areaSink, type RemoteHoldMap, recordRemoteHold, syncBoilHolds, kickCenter } from '../sim/tools';
+import { STAGE_TIMINGS, PREPARE_OFF, engineLabel, RECOVERY_TRIES, SELF_HEAL_FRAMES, HANDOFF_KEEP, HANDOFF_POURS, EVOLVE_FLOODS, ERROR_STORM, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { stepPlateBubbles, syncBubblesGpu } from '../sim/speciesPoll';
 import { handleNoteVoiceEvent, queueMelodyDrops, stepMelodyAndVoices } from '../sim/noteVoicesStep';
@@ -285,7 +289,7 @@ const c01 = (v: number) => Math.max(0, Math.min(1, v));
 export type { LiquidVisualizerHandle };
 
 
-// ─── React Component ─────────────────────────────────────────────────
+// ─── React Component ────────────────────────────────────────
 
 
 export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps>(({
@@ -392,21 +396,14 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const paletteWindowRef = useRef<{ size: number | null; lead: number }>({ size: null, lead: 0 });
   const journeyRef = useRef({ lead: 0, lastAt: -1 });
   /*
-    The back plate's own look (PLAN.md §16a; the why is in lib/backLook.ts).
-
-    Two halves. How it moves is `backLookRef`, which the patch bay folds in as
-    the back plate's base, so the solver for layer 1 steps with the look's
-    settings and every patch still rides them. What it pours is
-    `backDyesRef`: the look's dyes, pour styles and liquids, which every pour
-    aimed at plate 1 reads through `harmonyOf` and its two siblings instead
-    of the front's refs. Null is the back plate following the front, which is
-    every show until someone presses Go to Back Plate, so nothing here changes
-    a plate that never asks for it.
-
-    While the back plate has dyes of its own a front Go is the front's: its
-    handoff thins and lays plate 0 only. It thinned every plate before, which
-    was right for twins and would wipe a back plate that had just been given
-    a look of its own.
+    The back plate's own look (PLAN.md §16a, lib/backLook.ts). How it moves
+    is `backLookRef`, the patch bay's base for layer 1, so every patch still
+    rides it. What it pours is `backDyesRef` (dyes, pour styles, liquids),
+    read by every pour aimed at plate 1 through `harmonyOf` and its siblings.
+    Null follows the front, as every show does until a Go to Back Plate or
+    a deck Go (51c-2, which pins what the back shows: `pinBack`). With dyes
+    of its own, a front Go's handoff lays plate 0 only (thinning both wiped
+    a back plate just given a look), and a focus dissolve racks A alone.
   */
   const backLookRef = useRef(new BackLook());
   const backDyesRef = useRef<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[] } | null>(null);
@@ -883,6 +880,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
    * whether the wind lost its direction or waited on readings.
    */
   const blowStepsRef = useRef({ straw: 0, wind: 0, carried: 0, strawFirst: 0, directed: 0, carries: 0, aired: 0 });
+  const remoteHandsRef = useRef(createRemoteHands());
   /**
    * Every finger on the glass after the first (the phone).
    *
@@ -1211,9 +1209,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // between this hand's messages (blowWind, PLAN.md 15g-5), and the
         // carries off one. A puff with no direction keeps the carries (15g-2).
         if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
+          clearRemoteBlow(remoteHandsRef.current, layer, g.id);
           af.blowWind(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy, true);
           af.blowPhase(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy);
         } else {
+          holdRemoteBlow(remoteHandsRef.current, layer, g.id, x, y, amt, BLOW_LEASH * GRID_SCALE);
           af.blowWind(x, y, remoteBlowRadius(amt, false), BLOW_STRENGTH * amt, 0, 0);
           af.blowPhase(x, y, remoteBlowRadius(amt, false), BLOW_STRENGTH * amt, 0, 0);
         }
@@ -1252,19 +1252,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         break;
       }
       case 'finger': {
-        /*
-          A finger from any hand but the mouse.
-
-          It was only ever wired to the local pointer, so a finger arriving
-          from the phone pad, a pen, the gamepad, OSC, a replayed performance
-          or the room camera fell through to `default` and *dropped dye* —
-          the opposite of mixing, and it added colour to a plate the performer
-          was trying to blend. The direction is the gesture's own, the same
-          one a directed blow uses; with no direction there is no drag, which
-          is right, because you mix by moving.
-        */
+        // Remote finger at mouse strength, smoothed across steps between messages (lib/remoteHands.ts).
         if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
-          af.fingerDrag(x, y, 7, 0.09 * amt * 0.5, g.dx, g.dy, true, { x: g.dx * S, y: g.dy * S });
+          holdRemoteFinger(remoteHandsRef.current, af, layer, g.id, x, y, S, g.dx, g.dy, amt, af.dtSeconds);
         }
         break;
       }
@@ -1418,29 +1408,24 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     */
     {
       /*
-        A look that says nothing about ferrofluid leaves it alone.
-
-        This cleared the field first and poured afterwards, so laying *any*
-        look — and every shipped look asks for none — binned whatever was on
-        the plate. For an instrument that is the wrong instinct: a thing
-        somebody poured by hand should not disappear because the look changed
-        underneath it. It also made the field unmeasurable, because a harness
-        pouring by hand was racing a seed that wiped it, which read as a
-        physics fault and was not one.
-
-        So the phase is only touched when a look actually asks for some.
+        A look that says nothing about ferrofluid leaves it alone. This
+        cleared the field and then poured, so laying any look (every shipped
+        look asks for none) binned what was on the plate: wrong for an
+        instrument, where what a hand poured stays when the look changes, and
+        it made the field unmeasurable (a harness pouring by hand raced a seed
+        that wiped it, which read as a physics fault). So the phase is touched
+        only when a look asks for some.
       */
       // A look laid before the GPU solver exists (the opening look, laid on
       // mount) owes its phase to the solver when it attaches: laid here it
       // went nowhere, and Magnet Garden opened as a bare gold pool.
       /*
         By the amount this look asks for (`phase`, from the app), not the
-        one in the settings: the app calls this before its new settings
-        have reached the plate, so the settings still held the last look's
-        amount, or the 0.6 that picking the Ferrofluid bottle used to set.
-        Laid by that, a look with no ferrofluid in it cleared what the hand
-        had poured and laid its own ring in its place: a big black chunk
-        from pressing Go (the owner's "deposits a huge chunk", 2026-10-04).
+        settings': the app calls this before its settings reach the plate,
+        so they held the last look's amount (or the 0.6 the Ferrofluid
+        bottle set), and a look with no ferrofluid cleared the hand's pour
+        and laid its own ring: a big black chunk from pressing Go (the
+        owner's "deposits a huge chunk", 2026-10-04).
       */
       const asked = phase?.phaseAmount ?? settingsRef.current.phaseAmount ?? 0;
       phasePendingRef.current = asked > 0.002 && !fluidsRef.current[0]?.gpu?.addPhase;
@@ -1448,7 +1433,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     }
     for (const later of laid.slice(1)) {
       // Laid again with a look of its own: from that look, and its handover,
-      // if one was running, is over (the plate it was rising into is gone).
+      // if running, is over (the plate it rose into is gone).
       const own = backDyesRef.current;
       if (own) {
         backHandoffRef.current = null;
@@ -1457,7 +1442,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const ownAreas = plateAreas(own.id);
         if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
         else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-      }
+      } else if (LAYS_BACK.has(presetId)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
     }
     injectStyleRef.current = PRESET_INJECT_STYLES[presetId] || ['drop'];
     plateLiquidsRef.current = PRESET_LIQUIDS[presetId] ?? [];
@@ -1699,16 +1684,21 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       const now = showNow();
       handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
     },
+    rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
+    deck: (seconds, to) => rackDeck(clocks, seconds, to),
+    pinBack: (id, name) => {
+      if (stageRef.current || backLookRef.current.active) return false;
+      backDyesRef.current = { id, contract: presetContractRef.current, harmony: harmonyRef.current.slice(), styles: injectStyleRef.current, liquids: plateLiquidsRef.current };
+      backLookRef.current.send({ ...settingsRef.current }, settingsRef.current, showNow(), 0, id, name);
+      return true;
+    },
     sendBack: (presetId, look, seconds, name = null, extras) => {
-      // Not while a render has the plate (a pad pressed mid-render): the
-      // render owns both plates until it hands back (see `resetStamps`).
+      // Not while a render owns both plates (see `resetStamps`).
       if (stageRef.current) { onBackLookClearedRef.current?.(); return; }
       const now = showNow();
       if (presetId === null || !look) {
-        // Following the front again: the solver settings fade back to the
-        // front's, and from now the back plate pours the front's dyes. What
-        // is on it stays; the front's pours take it over the way a stage
-        // change does, rather than a wipe.
+        // Following the front again: its settings fade back to the front's and
+        // it pours the front's dyes; what is on it stays, taken over, not wiped.
         backLookRef.current.send(null, settingsRef.current, now, seconds);
         backDyesRef.current = null;
         backHandoffRef.current = null;
@@ -1731,8 +1721,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         liquids: PRESET_LIQUIDS[presetId] ?? [],
       };
       backLookRef.current.send(look, settingsRef.current, now, seconds, presetId, name);
-      // The same handover a Go gives the front, over at least a second: a
-      // cut to a look on a plate full of the last one reads as a glitch.
+      // A Go's handover, at least a second: a cut onto a full plate reads as a glitch.
       backHandoffRef.current = { start: now, dur: Math.max(1, seconds) * 1000, last: now, poured: 0, seed: null };
     },
     setPaletteWindow: (size: number | null, lead: number) => {
@@ -2019,9 +2008,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
           }
         }
-        // A back plate built for a look of its own is built by a Go to Back
-        // Plate on a one-plate look (App keeps it on the stage for as long as
-        // it has the look), and that Go's handover lays it.
+        // A back plate for a look of its own is built by a Go to Back Plate on
+        // a one-plate look (App keeps it staged while it has the look), whose
+        // handover lays it; one a look lays itself (47b-11) is laid here.
+        else if (LAYS_BACK.has(laidPresetRef.current ?? '')) fluid.seedPreset(laidPresetRef.current!, noise2D, harmonyLockRef.current);
         fluidsRef.current.push(fluid);
         rotationAnglesRef.current.push(DICE.lay.angle());
         spinVelRef.current.push(0);
@@ -2060,7 +2050,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // ── The show's own frame loop ─────────────────────────────────────
+    // ── The show's own frame loop ────────────────────────────
     // Engine-free: it decides what a frame is and hands it to whichever
     // renderer started (docs/webgpu-plan.md, P3). Both branches below build
     // one and call `startWith`.
@@ -2323,8 +2313,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           loud it is and steps up on a kick, and a stronger field makes the
           labyrinth finer and busier while a weaker one lets the fingers
           fatten and round (Zakinyan et al.; the ferrofluid speakers that
-          drive a coil from the audio do the same). Slewed, so the maze
-          breathes rather than flickers.
+          drive a coil from the audio do the same). Slewed; about the
+          setting on average (38d-1).
         */
         const lab = look.ferroLabyrinth ?? 0;
         let field = lab;
@@ -2334,7 +2324,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           k.at = now;
           k.env = kickRef.current?.kick ? 1 : k.env * Math.exp(-dtS / 0.8);
           const energy = Math.min(1, currentAudioData.energy);
-          field = Math.min(1, lab * (0.55 + 0.35 * energy + 0.45 * k.env));
+          field = Math.min(1, lab * (0.75 + 0.35 * energy + 0.45 * k.env));
         }
         /*
           A hand bringing a magnet to a look that has none: the look takes
@@ -2714,7 +2704,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           stepsPerSecRef.current += (simSteps / realDt - stepsPerSecRef.current) * k;
         }
 
-        // ── Drain animation ────────────────────────────────────
+        // ── Drain animation ───────────────────────────
         if (drainTriggerRef.current > lastDrainTrigger.current) {
           lastDrainTrigger.current = drainTriggerRef.current;
           drainFrameRef.current = 1;
@@ -2741,7 +2731,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           }
         }
 
-        // ── Clear trigger ──────────────────────────────────────
+        // ── Clear trigger ─────────────────────────────
         if (clearTriggerRef.current > lastClearTrigger.current) {
           lastClearTrigger.current = clearTriggerRef.current;
           const af = fluidsRef.current[activeLayerRef.current];
@@ -2749,7 +2739,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           if (activeLayerRef.current === 0) bubblesRef.current.clear();
         }
 
-        // ── Solver engine ──────────────────────────────────────
+        // ── Solver engine ─────────────────────────────
         // The GPU solver runs the same scheme at 2-4x the grid; the CPU solver
         // stays as the fallback for contexts without float render targets.
         const governor = governorRef.current!;
@@ -3196,16 +3186,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                 if (primary) magnetHandRef.current = { x: x / GRID_SIZE, y: y / GRID_SIZE, at: showNow() };
                 else hand.magnetAt = showNow();
               } else if (tool === 'press') {
-                // A hand on the top glass: the film thins under the palm and
-                // the dye spreads out in a ring, the rhythm plate worked by hand.
-                const fg = currentSettings.fingering ?? 0;
-                const pa = 0.004 * k;
-                af.applySquish(x, y, 30, pa, fg, true);
-                af.applySquish(x, y, 18, pa, fg);
-                af.applySquish(x, y, 8, pa, fg);
-                // And the liquid goes where a squeezed film sends it.
-                const prR = 30;
-                af.squeezeOut(x, y, prR * GRID_SCALE, pa);
+                // A hand on the top glass, its rate laid as this step's share (PLAN 18a-5).
+                handPress(af, x, y, k, currentSettings.fingering ?? 0, simStepS, GRID_SCALE);
 
                 /*
                   That is the whole press. It used to add a twist on top: a
@@ -3260,15 +3242,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                 }
 
               } else if (tool === 'finger') {
-                /*
-                  A finger through the liquid: it carries what it touches and
-                  loosens it.
-
-                  The direction is the pointer's own motion since last frame,
-                  the same way the directed blow takes its. A finger standing
-                  still does nothing, which is right — you mix by moving.
-                */
-                af.fingerDrag(x, y, 7, Math.min(0.25, 0.09 * k), strokeDx, strokeDy);
+                // Moving pointer finger carried smoothly between events (lib/remoteHands.ts).
+                smoothPointerFinger(remoteHandsRef.current, af, primary ? mousePosRef : hand, x, y, k, strokeDx, strokeDy, simStepS);
 
               } else if (tool === 'spray') {
                 // Wide cone of fine mist — many small random particles in a radius
@@ -3391,7 +3366,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             hand.clock++;
             if (primary) { strokeLastRef.current = hand.stroke; blowDirRef.current = hand.blowDir; dropClockRef.current = hand.clock; }
           }
-          for (const f of fluidsRef.current) f?.bankHand();
+          fluidsRef.current.forEach((f, li) => {
+            if (!f) return;
+            stepRemoteHands(remoteHandsRef.current, li, simStepS, f, li === 0 ? bubblesRef.current : null, simStep === 0, GRID_SCALE);
+            f.bankHand();
+          });
 
           // ── Automation logic ───────────────────────────────────
           if (isAutomatedRef.current && isActiveRef.current && drainFrameRef.current === 0) {
@@ -3926,13 +3905,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
                 const sqArea = sqAreas ? areaForBand(sqAreas, 'bass', areaKicksRef.current) : null;
                 /*
                   The press is the rhythm sheet's dent, as wide as the sheet bends
-                  over this liquid, or the glass's across the dish where the look
-                  may move the frame (lib/squish.ts kickPress, PLAN 27f-3). The
-                  dent lands anywhere in the middle half of the dish, a finger
-                  finding the glass where it falls; the glass about the middle.
+                  over this liquid, or the whole glass (lib/squish.ts kickPress,
+                  PLAN 27f-3, 38w-28). The dent lands anywhere in the middle
+                  half, a finger finding the glass where it falls; the glass
+                  about the middle.
                 */
                 const nu = thinGapViscosity(currentSettings.gapThickness ?? THIN_GAP_THICKNESS);
-                const press = kickPress(nu, currentSettings.frameSway ?? 0, leadPlate.gpu?.coverMetres);
+                const press = kickPress(nu, currentSettings.frameSway ?? 0, leadPlate.gpu?.coverMetres, currentSettings.kickGlass);
                 const sheet = press.radii.length === 1;
                 const { x: cx, y: cy } = kickCenter(sqArea, sheet, DICE.music);
                 // Twice what it was: at full it showed on 6 looks of 24 with the band playing.
@@ -4723,7 +4702,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           harmony: harmonyRef.current,
           lamp: lampRef.current,
           magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
-          gelAngle: clocks.gel, moireTurn: clocks.moire, shutters: clocks.shutters,
+          gelAngle: clocks.gel, moireTurn: clocks.moire, shutters: clocks.shutters, rack: clocks.rack.share,
           kaleidoPhase: kaleidoPhaseRef.current,
           layer1: layer1ViewRef.current,
           bubbles: bubbleDebugRef.current,
@@ -5229,145 +5208,25 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       setStormFrames: (n) => { stormFrames = n; },
     });
 
-    /**
-     * Rebuild the stage from nothing: destroy the device, and the loss
-     * handler does the rest — a new device, every pass built again, the look
-     * laid again. The one cure for GPU objects that have gone invalid, which
-     * nothing else can repair. Three in a minute and it stops, because
-     * whatever it is is not something a rebuild fixes.
-     */
-    const healStage = (why: string): boolean => {
-      const now = performance.now();
-      const heals = selfHealsRef.current.filter((t) => now - t < 60_000);
-      selfHealsRef.current = heals;
-      if (heals.length >= 3) {
-        crashLog.record('fatal', 'heal', `${why} — and ${heals.length} rebuilds in the last minute did not cure it`);
-        return false;
-      }
-      if (!stage || glLostRef.current) return false;
-      heals.push(now);
-      console.error(`ChromaGlass: ${why}; rebuilding the stage.`);
-      stage.device.destroy();
-      return true;
-    };
+    // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
+    // they were (src/engine/guards.ts, PLAN 50c). They read the effect's own lets through getters;
+    // `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
+    const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
+      selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
+      // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
+      govern: (r, fresh) => govern(r, fresh),
+    }, {
+      getStage: () => stage,
+      getRenderer: () => renderer,
+      getCancelled: () => cancelled,
+      getCamera: () => camera,
+      getChain: () => chain,
+      getProjector: () => projector,
+    });
 
-    /**
-     * The GPU ran out of memory at this grid. Remember it across rebuilds,
-     * and step down: in place when the governor has a rung to spare, by a
-     * rebuild when it does not.
-     */
-    let lastOutOfMemory = -Infinity;
-    const outOfMemory = (grid: number, detail: string) => {
-      // One shortage reports once per object that failed — a dozen textures
-      // in a solver — and it is one step down, not a dozen.
-      const at = performance.now();
-      if (at - lastOutOfMemory < 2000) return;
-      lastOutOfMemory = at;
-      gridCapRef.current = Math.min(gridCapRef.current, grid - 1);
-      const governor = governorRef.current;
-      console.warn(`ChromaGlass: out of GPU memory at ${grid}² (${detail}); capping the grid below it.`);
-      /*
-        On a projector the ladder is rebuilt under the cap instead: its rungs
-        below the opening grid are all at half the stage, so stepping down
-        from a grid that ran out of memory would give up the wall's pixels
-        for good along with the grid (`stageLadder`). The new ladder opens
-        at the largest grid that fits, on the whole stage.
-      */
-      if (governor && stageRef.current && renderer && !cancelled) {
-        govern(renderer, true);
-        return;
-      }
-      if (governor && governor.failRung(performance.now() * 0.001)) return;
-      if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-        setGpuFailure({ failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
-      }
-    };
-
-    /*
-      Error scopes on the frame (docs/stability-plan.md, S2).
-
-      The uncaptured-error listener can count GPU errors but cannot say which
-      frame, or which of the things built that frame, produced them. So one
-      frame in sixty is drawn inside a validation scope and an out-of-memory
-      scope, and so are the two frames after anything that allocates at the
-      canvas's size — a resize, the camera, the post chain, the projector pass
-      — which is where running out of memory happens that is not the solver's.
-      A caught error is logged with the frame it came from and what had just
-      been built, and out of memory steps the grid down like any other.
-    */
-    const SCOPE_EVERY = 60;
-    let scopeCount = 0;
-    let scopeSoon = 0;
-    const scopedFrame = <T,>(device: GPUDevice, draw: () => T): T => {
-      const soon = scopeSoon > 0;
-      if (soon) scopeSoon--;
-      const scoped = soon || ++scopeCount % SCOPE_EVERY === 0;
-      if (!scoped) return draw();
-      const built = [camera && 'camera', chain && 'post chain', projector && 'projector'].filter(Boolean).join(', ') || 'plate only';
-      device.pushErrorScope('out-of-memory');
-      device.pushErrorScope('validation');
-      try {
-        return draw();
-      } finally {
-        const where = `${soon ? 'the frame after a resize or a new pass' : 'a sampled frame'} (${built})`;
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) console.error(`WebGPU validation error in ${where}: ${err.message.slice(0, 300)}`);
-        }, () => { /* the device went; the loss handler has it */ });
-        void device.popErrorScope().then((err) => {
-          if (err && !cancelled) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
-        }, () => { /* as above */ });
-      }
-    };
-
-    /** A picture upload that may throw, logged once per kind rather than every frame. */
-    const uploadFailed = new Set<string>();
-    const upload = (what: string, fn: () => void) => {
-      try {
-        fn();
-        uploadFailed.delete(what);
-      } catch (err) {
-        if (!uploadFailed.has(what)) console.warn(`ChromaGlass: the ${what} picture would not upload; leaving it out.`, err);
-        uploadFailed.add(what);
-      }
-    };
-
-    /*
-      The governor, on the ladder for what the canvas is drawn for: the
-      laptop's screen, or a projector's own pixels when one is attached
-      (PLAN.md §14c, `stageLadder` in lib/platform.ts).
-
-      A stage comes and goes during a show, so this runs again when it does
-      (`setStage`), and not only when the renderer starts. It used to run
-      only here, which was harmless while a stage's rungs were the laptop's
-      rungs anyway. Now they are not: a governor left holding the laptop's
-      ladder under a stage would read its rungs as shares of the projector.
-      The wall window announces its size on every resize and fullscreen
-      change, and most of those change nothing the ladder depends on, so a
-      new governor is built only when the rungs differ: a new one starts its
-      settling period again and forgets a step rate it had given up.
-
-      And when the rungs do differ but the one it is on is still among them,
-      it stays on it. A wall window dragged across 1920×1200, or opened on a
-      Retina screen and then fullscreened on the projector, gains or loses
-      the 1024² rung and nothing else; opening the new ladder at its start
-      would drop a plate that had climbed to 768² back to 512² and rebuild
-      the solver mid-show (the pre-push review). Attaching or detaching a
-      wall changes every rung, so those still open at the start.
-    */
-    let ladderKey = '';
-    const govern = (r: PlateRenderer, fresh: boolean) => {
-      const ladderTier = effectiveLadderTier(tier);
-      const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
-      const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
-      if (!fresh && key === ladderKey && governorRef.current) return;
-      ladderKey = key;
-      const was = fresh ? null : governorRef.current?.rung;
-      const keep = was ? ladder.rungs.findIndex((x) => x.grid === was.grid && x.dpr === was.dpr) : -1;
-      governorRef.current = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
-      // Below whatever ran out of memory before.
-      const g = governorRef.current;
-      while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
-    };
+    // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
+    // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
+    const { govern } = makeGovernor({ governorRef, stageRef, gridCapRef, tier });
     reladderRef.current = () => { if (renderer && !cancelled) govern(renderer, false); };
 
     /** The renderer is up: size it, give the governor its ladder, and go. */
@@ -5399,7 +5258,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // one: a CI runner's display rate says nothing about the stage.
     let cpuMs = 0;
     const size = () => {
-      scopeSoon = 2;   // the canvas's own targets are about to be reallocated
+      scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
       const px = renderingRef.current ?? canvasPixelsFor(
         dpr, stageRef.current, stage?.device.limits.maxTextureDimension2D ?? 8192,
@@ -5743,7 +5602,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // frame it would do anything and dropped when it would not, so
             // a show without a camera never pays for the second target.
             const camAmt = c01(view.settings.camera ?? 0);
-            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeSoon = 2; }
+            if (camAmt > 0.001 && !camera) { camera = new WebGPUCamera(s.device, s.format); scopeNext(2); }
             else if (camAmt <= 0.001 && camera) { camera.dispose(); camera = null; }
             const cam = camera;
 
@@ -5758,7 +5617,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock;
             if (wantPost && !chain) {
               chain = new WebGPUPostChain(s.device, s.format);
-              scopeSoon = 2;
+              scopeNext(2);
               // A mark that arrived before the chain did: it is uploaded on
               // the frame it arrives and never again, so a chain built
               // later would finish every frame without it.
@@ -5773,7 +5632,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // the Mixer stack stream's square pass while one is on air).
             const stackSize = isDraftRef.current ? null : liveFrameSize('stack');
             const wantOut = !outputIsIdentity(view.outputCfg) || !!stackSize;
-            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeSoon = 2; }
+            if (wantOut && !projector) { projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
             else if (!wantOut && projector) { projector.dispose(); projector = null; }
             const out = projector;
             const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
@@ -5805,7 +5664,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             // memory there steps the governor down rather than blacking every
             // projector with a bind group that fails each frame.
             const sourcesKey = sourcesNow.join(' ');
-            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeSoon = 2; sourcesBefore = sourcesKey; }
+            if (sourcesKey !== sourcesBefore) { if (sourcesNow.some(k => !sourcesBefore.split(' ').includes(k))) scopeNext(2); sourcesBefore = sourcesKey; }
             plate.keepSources(sourcesNow);
             out?.keepSources(sourcesNow);
             for (const kind of sourcesNow) {

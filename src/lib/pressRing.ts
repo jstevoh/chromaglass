@@ -151,3 +151,31 @@ export interface OilPress {
 export function pressOil(gpu: OilPress, cx: number, cy: number, R: number, N: number, take: number): void {
   gpu.pressMix?.((cx + 0.5) / N, (cy + 0.5) / N, R / N, (R * PRESS_RING) / N, take);
 }
+
+export interface DyePress extends OilPress {
+  readonly rbDyeLanded: number;
+  readonly rbDyeIssued: number;
+  readonly rbDyeView: ArrayLike<number>;
+  pressDye?(x: number, y: number, radius: number, outer: number, take: number): boolean;
+}
+
+/** GPU half of squeezeOut (PLAN §15d): moves live GPU dye onto the ring without reading stale CPU mirrors. */
+export function pressGpuDye(gpu: DyePress, cx: number, cy: number, R: number, N: number, take: number): boolean {
+  return !!gpu.pressDye?.((cx + 0.5) / N, (cy + 0.5) / N, R / N, (R * PRESS_RING) / N, take);
+}
+
+/** One squeezeOut step across oil and dye (PLAN §15d), preferring live GPU dye over the CPU readback fallback. */
+export function squeezeStep(
+  gpu: DyePress, N: number, cx: number, cy: number, radius: number, amount: number,
+  oilBodies: number, oilPressAfter: number, out: DyeOut,
+): { oilIssued: number | null; cpuMoved: boolean; gpuMoved: boolean } {
+  const R = Math.max(2, radius), take = pressTake(amount);
+  let oilIssued: number | null = null;
+  if (oilBodies > 0.001 && gpu.rbDyeLanded >= oilPressAfter) {
+    pressOil(gpu, cx, cy, R, N, take);
+    oilIssued = gpu.rbDyeIssued + 1;
+  }
+  if (pressGpuDye(gpu, cx, cy, R, N, take)) return { oilIssued, cpuMoved: false, gpuMoved: true };
+  const cpuMoved = pressDye(gpu.rbDyeView, N, cx, cy, R, take, out) > 1e-4;
+  return { oilIssued, cpuMoved, gpuMoved: false };
+}

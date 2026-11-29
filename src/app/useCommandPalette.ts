@@ -82,6 +82,8 @@ interface CommandPaletteDeps {
   designing: boolean;
   cuesRef: RefObject<Cue[]>;
   cueAny: (id: string) => void;
+  /** The track panel (what is playing, the tag by hand, the listens, the takes). */
+  setShowTrackPanel: Dispatch<SetStateAction<boolean>>;
 }
 
 export function useCommandPalette({
@@ -92,7 +94,7 @@ export function useCommandPalette({
   setShowRecordPanel, triggerLucky, hideOverlays, setSettingsSection, setShowSettings, setShowHelp,
   openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity, setShowSongs,
   startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef, setActiveTool,
-  designing, cuesRef, cueAny,
+  designing, cuesRef, cueAny, setShowTrackPanel,
 }: CommandPaletteDeps) {
   // ── ⌘K, and the keys a hand finds in the dark ───────────────────
   /*
@@ -146,7 +148,7 @@ export function useCommandPalette({
       return {
         id: `look-${pr.id}`,
         name: pr.name,
-        kind: 'Preset palettes',
+        kind: 'Looks',
         look: true,
         hint: (contract ?? []).map(i => PALETTE[i]?.name ?? '').join(' '),
         swatch: `linear-gradient(135deg, ${a}, ${b})`,
@@ -163,13 +165,13 @@ export function useCommandPalette({
       { id: 'back',      name: 'Back — undo the last look', kind: 'Actions', kbd: SHORTCUT_KBD.back,     run: () => revertLook() },
       { id: 'blackout',  name: blackout ? 'Lights up' : 'Blackout', kind: 'Actions', kbd: SHORTCUT_KBD.blackout, run: toggleBlackout },
       { id: 'new',       name: 'New — an empty plate',      kind: 'Actions', run: newLook },
-      { id: 'save',      name: 'Save as a new preset…',     kind: 'Actions', kbd: SHORTCUT_KBD.save,     run: saveLook },
+      { id: 'save',      name: 'Save as a new look…',       kind: 'Actions', kbd: SHORTCUT_KBD.save,     run: saveLook },
       ...(docId ? [{ id: 'save-over', name: `Save over “${docName}”`, kind: 'Actions' as const, run: replaceLook }] : []),
       { id: 'seed',      name: 'Seed the plate',            kind: 'Actions', run: () => setSeedCount(v => v + 1) },
       { id: 'clear',     name: 'Clear the plate',           kind: 'Actions', run: () => (clearPlate ?? (() => setClearTrigger(v => v + 1)))() },
       { id: 'drain',     name: 'Drain the plate',           kind: 'Actions', run: () => (drainPlate ?? (() => setDrainTrigger(v => v + 1)))() },
       { id: 'freeze',    name: isActive ? 'Freeze the liquid' : 'Thaw the liquid', kind: 'Actions', kbd: SHORTCUT_KBD.freeze, run: () => setIsActive(v => !v) },
-      { id: 'evolve',    name: isAutomated ? 'Stop evolving' : 'Evolve on its own', kind: 'Actions', run: () => setIsAutomated(v => !v) },
+      { id: 'evolve',    name: isAutomated ? 'Stop Evolve' : 'Evolve — wander the look on its own', kind: 'Actions', run: () => setIsAutomated(v => !v) },
       { id: 'record-video',       name: recordingAny ? `Stop recording (${runningWhat})` : `Record: ${makesText(recordChoice)}`, kind: 'Actions', kbd: SHORTCUT_KBD.record, run: toggleRecording },
       // Opening "Record a take" from the palette opens the Record panel so the performer sees what is captured instead of starting live at once (H5-02).
       { id: 'record-performance', name: perfLive ? 'Stop the take' : 'Record a take (your strokes and drops, replayable)', kind: 'Actions', run: perfLive ? togglePerformance : () => setShowRecordPanel(true) },
@@ -221,6 +223,16 @@ export function useCommandPalette({
       { id: 'midi-activity',  name: showActivity ? 'Hide what the controller is doing' : 'Show what the controller is doing',
         kind: 'Open', run: () => setShowActivity(v => !v) },
       { id: 'open-songs',     name: 'Songs',           kind: 'Open', terms: 'songs tracks music setlist shows', run: () => { setShowSongs(true); setShowMidi(false); } },
+      /*
+        The track panel: the song heard and how sure the follow is, a tag by
+        hand, the last listens and the takes. Its only opener was the old
+        overlay's music button, unreachable once the desk folded at every
+        width (49b) and deleted with the overlay (49c-2, #1040), so from then
+        on nothing opened it (followview's laptop half timed out on every
+        deploy waiting for that button). The palette is where the folded desk
+        keeps what is not a ride or a cue.
+      */
+      { id: 'open-track',     name: 'The track',       kind: 'Open', terms: 'track song playing follow tag listen identify music', run: () => { setShowTrackPanel(true); setShowSequencer(false); } },
       { id: 'open-seq',       name: 'Stage sequences', kind: 'Open', hint: 'Sequencer', terms: 'sequencer sequence stages cues timeline', run: () => { setShowSequencer(true); setShowMidi(false); } },
       { id: 'open-guide',     name: 'Guide',           kind: 'Open', terms: 'manual guide documentation help', run: () => { setShowHelp(true); setShowSettings(false); } },
       { id: 'open-shortcuts', name: 'Keyboard shortcuts', kind: 'Open', kbd: SHORTCUT_KBD.shortcuts, terms: 'shortcuts keyboard keys cheatsheet hotkeys help', run: () => setShowShortcuts(true) },

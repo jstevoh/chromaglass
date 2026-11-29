@@ -12,6 +12,40 @@ import { HEAD, W } from './shared';
 import { OPEN_RIM } from '../../../lib/turntable';
 
 export const DYE_KERNELS: Record<string, string> = {
+  /** Press ring move on live dye (PLAN §15d): same area-preserving ring map as mixCarry, reading and writing live dye directly. */
+  dyePress: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<DYE_FORMAT, write>;
+fn dpStretch() -> f32 { return (A.b.z * A.b.z - A.a.z * A.a.z) / (A.a.z * A.a.z); }
+fn dpTook(uv: vec2f) -> f32 {
+  let rel = uv - A.a.xy;
+  let d = length(rel);
+  if (d >= A.a.z) { return 0.0; }
+  let to = A.a.xy + rel * sqrt(A.a.z * A.a.z + d * d * dpStretch()) / max(d, 1e-6);
+  if (any(to < vec2f(0.0)) || any(to >= vec2f(1.0))) { return 0.0; }
+  return A.a.w;
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let uv = uvOf(id);
+  let d = textureLoad(src, p, 0);
+  let rel = uv - A.a.xy;
+  let r = length(rel);
+  let R = A.a.z;
+  var got = vec4f(0.0);
+  if (r >= R && r < A.b.z) {
+    let back = A.a.xy + rel * sqrt(max(0.0, r * r - R * R) / dpStretch()) / r;
+    let q = vec2i(floor(back * S.n));
+    if (q.x >= 0 && q.y >= 0 && q.x < i32(S.n) && q.y < i32(S.n)) {
+      let k = select(1.0 / dpStretch(), A.b.x, A.b.x > 0.0);
+      got = textureLoad(src, q, 0) * dpTook((vec2f(q) + 0.5) / S.n) * k;
+    }
+  }
+  let out = max(d * (1.0 - dpTook(uv)) + got, vec4f(0.0));
+  textureStore(dst, p, capDye(select(vec4f(0.0), out, finite4(out))));
+}`,
+
   /*
     18h. Dye spreads along the flow (pre-asymptotic shear dispersion) plus molecular diffusion:
     In a Hele-Shaw cell on show timescales (t ≪ h²/Dm ≈ 25 hours), flow has not reached
@@ -129,23 +163,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
 
-  // Pigment coordinates: advects `src` by A.a.x (disp), then keeps/reseeds phases (A.a.yz).
-  grainStep: `${HEAD}
+  // Pigment coordinates: A.a.xy says which phase to keep and which to reseed.
+  seedGrain: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var vel: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(5) var lin: sampler;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let uv = uvOf(id);
-  var g = vec4f(0.0);
-  if (A.a.y > 0.5 || A.a.z > 0.5) {
-    let v = textureSampleLevel(vel, lin, uv, 0.0).xy;
-    let pos = clamp(uv - v * A.a.x, vec2f(1.0 / S.n), vec2f(1.0 - 1.0 / S.n));
-    let o = textureSampleLevel(src, lin, pos, 0.0);
-    g = select(vec4f(0.0), o, finite4(o));
-  }
-  textureStore(dst, vec2i(id.xy), vec4f(select(uv, g.rg, A.a.y > 0.5), select(uv, vec2f(g.b, g.a), A.a.z > 0.5)));
+  let g = textureLoad(src, vec2i(id.xy), 0);
+  textureStore(dst, vec2i(id.xy), vec4f(mix(uv, g.rg, A.a.x), mix(uv, vec2f(g.b, g.a), A.a.y)));
 }`,
 
   sharpenDye: `${HEAD}

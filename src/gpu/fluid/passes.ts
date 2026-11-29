@@ -5,15 +5,18 @@
  * the solver's class chain; the map is at the top of `gpu/fluid.ts`.
  */
 
-import { PingPong, bindGroup } from '../kit';
+import { FIELD_USAGE, PingPong, bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import { stepDisplacement } from '../../lib/detailFlow';
 import { WebGPUSlosh } from '../slosh';
-import { OPEN_RIM, dyeDensityContrast } from '../../lib/turntable';
+import { OPEN_RIM } from '../../lib/turntable';
+import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, SLUMP_FACE, SLUMP_SUBSTEPS, FROUDE_FRONT, DYE_CAP, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
+import { capSpreadFor } from '../wgsl/fluid/capFace';
+import type { SlumpPlan } from './slump';
 import { WARM_GROUPS } from '../wgsl/thinWarm';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
@@ -39,6 +42,10 @@ export class FluidPasses extends FluidFields {
   private airInTex: GPUTexture | null = null;
   /** Whether the amounts' carries take the air's room this step (set in `step`, PLAN 15g-8b). */
   protected airCarry = false;
+  /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
+  private capK: GPUTexture | null = null;
+  private capS: GPUTexture | null = null;
+  private capFLive = false;
   /** airPair's answers, kept so a step allocates nothing for them: the air's four, or four blanks. */
   private readonly airTex: GPUTexture[] = [];
   private readonly noAirTex: GPUTexture[] = [];
@@ -48,8 +55,8 @@ export class FluidPasses extends FluidFields {
 
   /**
    * A carry on a thin gap through the solve's own faces (THIN_FACE in
-   * wgsl/fluid.ts), in one pass: runPressed's bindings with the solve's P in
-   * place of the pressure, then the gap and the mobility.
+   * wgsl/fluid.ts), in one pass: runPressed's bindings with the solve's faces
+   * (hsFlow, PLAN 18a-8) in place of the pressure, then the gap and the mobility.
    */
   protected runThinFaced(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, src: GPUTexture, args: GPUBuffer): void {
     // bodyAdvectThin carries amounts, so while there is air it takes it (airLiquid in wgsl/fluid.ts, PLAN 15g-8b);
@@ -65,7 +72,7 @@ export class FluidPasses extends FluidFields {
     const last = this.groupAt(at, ride);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, src, ride, dst, this.hsP!, this.squeeze.read, this.hsMob!, ...(air ?? [])]);
+      group = bindGroup(this.device, pipe, [this.sim, args, src, ride, dst, this.hsFlow!, this.squeeze.read, this.hsMob!, ...(air ?? [])]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -178,7 +185,7 @@ export class FluidPasses extends FluidFields {
     const last = this.groupAt(at, air[0]);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.hsP!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.hsFlow!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -196,7 +203,7 @@ export class FluidPasses extends FluidFields {
 
   /**
    * phaseAdvect: runPressed's bindings, then the gap, the gap the phase last
-   * saw, and the thin solve's pressure and mobility (a stand-in for each until
+   * saw, and the thin solve's faces (hsFlow, PLAN 18a-8) and mobility (a stand-in for each until
    * Thin Gap has run: the kernel reads them only under it).
    */
   protected runPhaseAdvect(pass: GPUComputePassEncoder, args: GPUBuffer): void {
@@ -216,7 +223,7 @@ export class FluidPasses extends FluidFields {
     if (!group) {
       const gap = this.ensurePhaseGap();
       group = bindGroup(this.device, pipe, [this.sim, args, this.phase.read, ride, this.phase.write, this.press, this.squeeze.read, gap,
-        thin ? this.hsP! : gap, thin ? this.hsMob! : gap, this.ensureStand()]);
+        thin ? this.hsFlow! : gap, thin ? this.hsMob! : gap, this.ensureStand()]);
       this.groups.set(key, group);
     }
     pass.setPipeline(pipe);
@@ -276,7 +283,7 @@ export class FluidPasses extends FluidFields {
       const ka = `phaseAdvectPlan:${there.label}:${this.squeeze.read.label}:${a.label}:${stand.label}:${ride.label}`;
       let ga = this.groups.get(ka);
       if (!ga) {
-        ga = bindGroup(this.device, adv, [this.sim, a, there, ride, back, this.press, this.squeeze.read, gap, this.hsP!, this.hsMob!, stand, this.phaseSub!]);
+        ga = bindGroup(this.device, adv, [this.sim, a, there, ride, back, this.press, this.squeeze.read, gap, this.hsFlow!, this.hsMob!, stand, this.phaseSub!]);
         this.groups.set(ka, ga);
       }
       pass.setPipeline(adv);
@@ -607,6 +614,45 @@ export class FluidPasses extends FluidFields {
     if (carry) this.carrySubsteps(pass, 'bodyAdvect', sp, this.arg('species advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
     this.run(pass, 'speciesSplat', sp.write, [sp.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
     sp.swap();
+    if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent);
+  }
+
+  /**
+   * The ouzo's solvent carried with the colour (PLAN 48s), beside the
+   * chemistry's carry and by the same call: the colour's arguments and, while
+   * there is air, the air's, so the ethanol and the oil cross the same faces
+   * in the same substeps as the dye and the species they were poured with,
+   * and leave a bubble's hole as those do. Nothing with no ouzo on the plate.
+   */
+  protected carrySolvent(pass: GPUComputePassEncoder, args: GPUBuffer, argsAt?: GPUBuffer[]): void {
+    if (!this.solventLive || !this.solvent) return;
+    this.carrySubsteps(pass, 'bodyAdvect', this.solvent, args, undefined, argsAt);
+    this.solventCarried = true;
+  }
+  private solventCarried = false;
+
+  /**
+   * The ouzo's stage (PLAN 48s; lib/ouzo.ts, wgsl/fluid/ouzo.ts), after the
+   * species' and only while there is anise oil on the plate. Where the colour
+   * was carried some other way and the species alone (the maze's sixths),
+   * the solvent is carried here as the species just was; then the phase
+   * change and the rim in one pass (`ouzoCloud`), then the droplets'
+   * scattering onto the species for the plate.
+   */
+  private stepOuzo(pass: GPUComputePassEncoder, v: PingPong): void {
+    if (!this.solventCarried) this.carrySubsteps(pass, 'bodyAdvect', v, this.arg('solvent advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    this.solventCarried = false;
+    this.run(pass, 'ouzoCloud', v.write, [v.read, this.squeeze.read], this.arg('none', [0, 0, 0, 0]));
+    v.swap();
+    this.writeCloudView(pass);
+  }
+
+  /** The species with the droplets' scattering added (`ouzoView`), for the plate: after a step, and after an Undo has put both fields back. */
+  protected writeCloudView(pass: GPUComputePassEncoder): void {
+    if (!this.species || !this.solvent) return;
+    this.cloudView ??= this.disposer.track(this.device.createTexture({ label: 'cloud view', size: [this.N, this.N], format: 'rgba32float', usage: FIELD_USAGE }));
+    this.run(pass, 'ouzoView', this.cloudView, [this.species.read, this.solvent.read], this.arg('none', [0, 0, 0, 0]));
+    this.cloudFresh = true;
   }
 
   /** The heat carried with the liquid on a thin gap (PLAN 38f): h·T and h, made on the first thin step. */
@@ -645,7 +691,7 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
-  protected packView(pass: GPUComputePassEncoder): void {
+  protected packView(pass: GPUComputePassEncoder, meniscus = 0): void {
     if (!this.viewTex) {
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
       this.viewTex = this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage }));
@@ -660,50 +706,70 @@ export class FluidPasses extends FluidFields {
       has[3] ? this.lies!.read : this.blankRGBA!,
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
+      this.oilMeniscus(pass, meniscus, has[1]) ?? this.blankR!,
     ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
   }
 
   /**
-   * How the dye's slump runs this step (PLAN 18m, wgsl/slump.ts), or null when
-   * it would move nothing a person could see.
-   *
-   * `rate` is g′Δt/(3νΔx²) for one substep, in 1/m³: K Δt/Δx² is it times
-   * η³(1 − η/b)³ and the dye's strength, cell by cell, on the GPU. The
-   * substeps are as many as the deepest layer the plate can hold asks for
-   * (the dye's cap), up to SLUMP_SUBSTEPS. Not the plate's own thickest cell
-   * from the measure: that lands a frame or two late, whenever its readback
-   * does, so the substeps (and the plate) would differ between two renders of
-   * the same seed (`node scripts/render-app.mjs`: 221 of 240 frames differed
-   * from frame 20 when they were planned from it). On a thick liquid nothing moves (the rate goes as 1/ν: in
-   * glycerine a pool takes minutes to spread a millimetre), and the pass is
-   * skipped.
+   * The oil's column share at its wall, a half-round meniscus half the gap
+   * wide (PLAN 47b-7, wgsl/fluid/meniscus.ts says why), for packView to put in
+   * the view's oil. Only with the Meniscus dial up and oil on the plate: at 0
+   * packView reads the phase field's outline exactly as before.
    */
-  protected slumpPlan(p: GpuStepParams): { rate: number; substeps: number; inertRate: number } | null {
-    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
-    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
-    // Stood up by θ (Gravity, 0 flat to 1 upright), only cos θ of g is through the glass.
-    const upright = Math.max(0, Math.min(1, p.plateUpright ?? 0));
-    const gPrime = 9.81 * dyeDensityContrast(p.solutalBuoyancy) * Math.cos(upright * Math.PI / 2);
-    const dx = PLATE_METRES / this.N;
-    const perStep = gPrime * seconds / (3 * nu * dx * dx);
-    if (!(perStep > 0) || !Number.isFinite(perStep)) return null;
-    const eta = DYE_CAP * DYE_LAYER;
-    const b = this.coverGap * GAP_METRES;
-    // η³(1 − η/b)³ rises to its peak at half the gap.
-    const e = Math.min(eta, b / 2);
-    const open = 1 - e / b;
-    const mostVisc = perStep * e * e * e * open * open * open;
-    // The inertial Froude current's maximum speed √(g′e(1 - e/b)) (Huppert and Simpson 1980).
-    const mostInert = FROUDE_FRONT * (seconds / dx) * Math.sqrt(gPrime * e * open);
-    const most = Math.min(mostVisc, mostInert);
-    if (most < 1e-4) return null;
-    const substeps = Math.max(1, Math.min(SLUMP_SUBSTEPS, Math.ceil(most / SLUMP_FACE)));
-    const dtSub = seconds / substeps;
-    const inertRate = FROUDE_FRONT * (dtSub / dx) * Math.sqrt(gPrime);
-    return { rate: perStep / substeps, substeps, inertRate };
+  protected oilMeniscus(pass: GPUComputePassEncoder, dial: number, oil: boolean): GPUTexture | null {
+    if (!(dial > 0.001) || !oil) return null;
+    if (!this.meniscusTex) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+      this.meniscusTex = this.disposer.track(this.device.createTexture({ label: 'oil meniscus', size: [this.N, this.N], format: R32, usage }));
+    }
+    this.run(pass, 'oilMeniscus', this.meniscusTex, [this.mix!.read, this.squeeze.read], this.arg('meniscus', [Math.min(1, dial), 0, 0, 0]));
+    return this.meniscusTex;
+  }
+
+  /**
+   * The dye's slump (PLAN 18m, 18m-1a; wgsl/slump.ts), a backward-Euler step
+   * in `plan.substeps` substeps: each works out its faces from the plate as
+   * it is, sweeps the implicit system `plan.sweeps` times, and moves the dye
+   * by the fluxes the sweeps reached. The plan is fluid/slump.ts's.
+   */
+  protected stepSlump(pass: GPUComputePassEncoder, plan: SlumpPlan, oilMix: GPUTexture): void {
+    // A pipeline that failed to build is skipped by a dispatch, and a swap after a
+    // skipped apply would hand the plate the other buffer's stale dye: all three, or no slump.
+    if (!this.pipeline('slumpFaces', R32) || !this.pipeline('slumpSmooth', R32) || !this.pipeline('slumpApply', this.dye.write.format)) return;
+    const { x, faces } = this.ensureSlump();
+    const half = Math.ceil(Math.ceil(this.N / 2) / 8), w = Math.ceil(this.N / 8);
+    const rates = this.arg('slump rate', [plan.visc, DYE_LAYER, GAP_METRES, 1 / -Math.log(DYE_FLOOR), plan.courant, 0, 0, 0]);
+    const red = this.arg('slump sweep 0', [0, 0, 0, 0]), black = this.arg('slump sweep 1', [1, 0, 0, 0]), last = this.arg('slump sweep last', [1, 1, 0, 0]);
+    const none = this.arg('none', [0, 0, 0, 0]);
+    for (let k = 0; k < plan.substeps; k++) {
+      this.runSlump(pass, 'slumpFaces', R32, [this.dye.read, this.squeeze.read, oilMix], [faces, x], rates, w, w);
+      for (let s = 0; s < plan.sweeps; s++) {
+        this.runSlump(pass, 'slumpSmooth', R32, [this.dye.read], [faces, x], red, half, w);
+        this.runSlump(pass, 'slumpSmooth', R32, [this.dye.read], [faces, x], s === plan.sweeps - 1 ? last : black, half, w);
+      }
+      this.runSlump(pass, 'slumpApply', this.dye.write.format, [this.dye.read, this.dye.write], [faces, x], none, w, w);
+      this.dye.swap();
+    }
+  }
+
+  /** A slump dispatch: textures (read, then any written) and then the slump's buffers, its group found by the objects it binds. */
+  private runSlump(pass: GPUComputePassEncoder, name: string, format: GPUTextureFormat, textures: GPUTexture[], bufs: GPUBuffer[], args: GPUBuffer, wx: number, wy: number): void {
+    const pipe = this.pipeline(name, format);
+    if (!pipe) return;
+    let at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'slump'), pipe), args);
+    for (const t of textures) at = this.groupAt(at, t);
+    let group = at.group;
+    if (!group) {
+      group = bindGroup(this.device, pipe, [this.sim, args, ...textures, ...bufs]);
+      at.group = group;
+    }
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    pass.dispatchWorkgroups(wx, wy);
   }
 
   protected stepParticles(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    this.stepSurfaceHeight(enc, p);
     // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, fineDye.ts).
     this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt);
     const want = Math.max(0, Math.min(1, p.particles ?? 0));
@@ -723,6 +789,27 @@ export class FluidPasses extends FluidFields {
       dt: p.dt,
       seed: 0x9e3779b9,
     }, this.stageTimings ? (label) => this.profiler.pass(label) : undefined);
+  }
+
+  /** Step free-surface and oil-layer height h in metres (PLAN 31s-1). */
+  protected stepSurfaceHeight(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    const sh = this.surfaceHeight;
+    if (!sh || !sh.live) return;
+    const thin = this.thinLive && !!this.hsP && !!this.hsMob && !!this.carrySub && !!this.carryInd;
+    const disp = stepDisplacement(p.dt, p.advection, this.N);
+    const vel = thin ? this.ride() : this.velForced;
+    const mix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
+    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
+    const maxCells = Math.max(1, Math.ceil(this.statsLatest.maxSpeed * disp * this.N / 0.4));
+    sh.step(enc, {
+      seconds,
+      disp,
+      vel,
+      mix,
+      gapThickness: p.gapThickness,
+      thin: thin ? { pr: this.hsP!, sq: this.squeeze.read, mob: this.hsMob!, sub: this.carrySub!, ind: this.carryInd! } : null,
+      advectSubsteps: maxCells,
+    }, this.profiler.pass('surfaceHeight'));
   }
 
   protected jacobi(pass: GPUComputePassEncoder, field: PingPong, a: [number, number, number, number], iters: number, label: string): void {
@@ -916,77 +1003,180 @@ export class FluidPasses extends FluidFields {
     this.ensureThinGap();
     const ride = this.ride();
     this.hsRun(pass, 'carryCourant', `carryCourant:${ride.label}:${this.squeeze.read.label}`, this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
-      [ride, this.hsP!, this.carryMost!, this.squeeze.read, this.hsMob!]);
+      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!]);
     this.hsRun(pass, 'carryPlan', 'carryPlan', this.arg('carry plan', [CARRY_COURANT, CARRY_SUBSTEPS, Math.ceil(this.N / 8), CARRY_PAIRS]),
       [this.carryMost!, this.carryInd!, this.carrySub!], 1);
   }
 
   /**
-   * One carry (`bodyAdvect` or `mixAdvect`) of `field` along the step's
+   * Whether the dye can be carried as its two liquids' shares this step
+   * (PLAN 38w-29, 38w-32; the advect dye stage in fluid.ts): the split, the
+   * join and the oil's own carry (`sharp`, the thin gap's with or without
+   * the air, or the old plate's) all built. Asking builds the ones that are
+   * not, so the step after a bubble first lands or Thin Gap is first turned
+   * off carries the old way only until they are in.
+   */
+  /** How many steps carried the oil's colour in the air's room (bodyAdvectSharpSubAir): `npm run oilride -- --plate=air` asks it ran, not only that there was air. */
+  sharpAirCarries = 0;
+
+  protected splitReady(sharp: string, od: PingPong): boolean {
+    const f = od.read.format;
+    return !!this.pipeline('bodyWater', f) && !!this.pipeline('bodyJoin', f) && !!this.pipeline(sharp, f);
+  }
+
+  /**
+   * One carry (`bodyAdvect`, `bodyAdvectSharp` or `mixAdvect`) of `field` along the step's
    * velocity, in the substeps planCarry chose: the first as always, the rest
    * in pairs that go to the write field and back, each pair dispatched
    * indirectly so one this step does not need runs no workgroups. The field
    * ends swapped once, as a single carry leaves it.
    */
-  protected carrySubsteps(pass: GPUComputePassEncoder, name: 'bodyAdvect' | 'bodyAdvectSharp' | 'mixAdvect', field: PingPong, args: GPUBuffer, also?: PingPong, argsAt?: GPUBuffer[]): void {
-    // With `also` (the species, always rgba32float), bodyAdvect's pair: both fields through the same faces in one pass.
-    const kernelName = also ? 'bodyAdvectPairSub' : `${name}Sub`;
+  protected carrySubsteps(pass: GPUComputePassEncoder, name: 'bodyAdvect' | 'bodyAdvectSharp' | 'bodyAdvectSplit' | 'mixAdvect', field: PingPong, args: GPUBuffer, also?: PingPong, argsAt?: GPUBuffer[]): void {
+    /*
+      With `also`, two fields through the same faces in one pass: the
+      species (always rgba32float) on bodyAdvect's pair, or, for
+      bodyAdvectSplit, the oil's share of the dye beside the dye (PLAN
+      38w-33, carryShares, wgsl/fluid/split.ts). The split's first substep
+      reads the whole dye and writes the water's share to a texture of its
+      own (`water`), which the rest carry on; every substep writes the
+      joined dye to the dye's next texture, so the last that runs leaves it
+      there, and the dye swaps once at the end.
+    */
+    const split = name === 'bodyAdvectSplit';
+    if (split && !also) return;
+    const kernelName = split ? 'bodyAdvectSplitSub' : also ? 'bodyAdvectPairSub' : `${name}Sub`;
     /*
       The amounts' carries take the air while there is any (`argsAt`, from
       airArgs; airLiquid in wgsl/fluid.ts, PLAN 15g-8b), in their Air kernels;
       until one is built, the plain carry, which keeps every amount too.
     */
-    const airPipe = argsAt && name === 'bodyAdvect' ? this.pipeline(`${kernelName}Air`, field.format) : null;
+    const airPipe = argsAt && name !== 'mixAdvect' ? this.pipeline(`${kernelName}Air`, field.format) : null;
     const pipe = airPipe ?? this.pipeline(kernelName, field.format);
     if (!pipe) return;
+    const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;
+    if (!onPipe) return;
     if (!airPipe) argsAt = undefined;
+    else if (name === 'bodyAdvectSharp' || split) this.sharpAirCarries++;
     const ride = this.ride();
     const air = airPipe ? this.airPair() : null;
-    const group = (a: GPUBuffer, src: GPUTexture, dst: GPUTexture, src2?: GPUTexture, dst2?: GPUTexture) => {
-      let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry'), pipe), a), src), dst);
+    const whole = split ? field.write : undefined;
+    const group = (p: GPUComputePipeline, a: GPUBuffer, src: GPUTexture, dst: GPUTexture, src2?: GPUTexture, dst2?: GPUTexture) => {
+      let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry'), p), a), src), dst);
       if (src2) at = this.groupAt(at, src2);
+      if (whole) at = this.groupAt(at, whole);
       at = this.groupAt(this.groupAt(at, this.squeeze.read), ride);
       if (air) at = this.groupAt(at, air[0]);
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, pipe, [this.sim, a, src, ride, dst, this.hsP!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(air ?? [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.hsFlow!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
         at.group = g;
       }
       return g;
     };
+    // The split's water's share rides its own texture after the first substep; anything else, the field itself.
+    const on = split ? this.ensureWaterShare() : field;
     // Taking the air, each substep its own arguments, which carry its index, and airGive before each, through the same dispatch.
     const gives = !!air;
     const w = Math.ceil(this.N / 8);
     const a0 = argsAt ? argsAt[0] : args;
     if (gives) this.airGive(pass, true, a0);
     pass.setPipeline(pipe);
-    pass.setBindGroup(0, group(a0, field.read, field.write, also?.read, also?.write));
+    pass.setBindGroup(0, group(pipe, a0, field.read, on.write, also?.read, also?.write));
     pass.dispatchWorkgroups(w, w);
-    field.swap();
+    on.swap();
     also?.swap();
-    const there = argsAt ? null : group(args, field.read, field.write, also?.read, also?.write);
-    const back = argsAt ? null : group(args, field.write, field.read, also?.write, also?.read);
+    const there = argsAt ? null : group(onPipe, args, on.read, on.write, also?.read, also?.write);
+    const back = argsAt ? null : group(onPipe, args, on.write, on.read, also?.write, also?.read);
     for (let k = 0; k < CARRY_PAIRS; k++) {
       for (let half = 1; half <= 2; half++) {
         const a = argsAt ? argsAt[half + 2 * k] : args;
         if (gives) this.airGive(pass, true, a, 12 * k);
-        pass.setPipeline(pipe);
+        pass.setPipeline(onPipe);
         pass.setBindGroup(0, half === 1
-          ? there ?? group(a, field.read, field.write, also?.read, also?.write)
-          : back ?? group(a, field.write, field.read, also?.write, also?.read));
+          ? there ?? group(onPipe, a, on.read, on.write, also?.read, also?.write)
+          : back ?? group(onPipe, a, on.write, on.read, also?.write, also?.read));
         pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
       }
     }
+    if (split) field.swap();
     // What a dry core still holds above its film, to the liquid at its rim (airShed in wgsl/fluid.ts).
-    if (gives && this.air) {
+    if (gives && this.air && split) {
+      // Each share its own (airShedSplit, PLAN 38w-33): the shed floors what a dry cell keeps.
+      this.run2(pass, 'airShedSplit', field.write, also!.write, [field.read, also!.read, this.air.prev, this.air.field], a0);
+      field.swap();
+      also!.swap();
+    } else if (gives && this.air) {
       for (const f of also ? [field, also] : [field]) {
         this.run(pass, 'airShed', f.write, [f.read, this.air.prev, this.air.field], a0);
         f.swap();
       }
     }
     // And the rest of the way with the glass's drift.
+    if (split) { this.shiftShares(pass, field, also!); return; }
     this.shiftCarried(pass, field, name === 'mixAdvect' ? 'mix' : 'amount');
     if (also) this.shiftCarried(pass, also);
+  }
+
+  /*
+    The glass's drift of the dye and the oil's share of it together
+    (driftShiftSplit, PLAN 38w-33): each share drifted with its own
+    neighbours, the dye written as their sum, as shiftCarried drifted them
+    apart before the join.
+  */
+  protected shiftShares(pass: GPUComputePassEncoder, dye: PingPong, od: PingPong): void {
+    if (!this.riding) return;
+    this.sharesDrifted++;
+    this.run2(pass, 'driftShiftSplit', dye.write, od.write, [dye.read, od.read, this.squeeze.read], this.arg('drift shift amount', [...this.driftCells, 0, 0, 0, 0]));
+    dye.swap();
+    od.swap();
+  }
+
+  /**
+   * The plate's dye carried as its two liquids' shares (PLAN 38w-29, 38w-32,
+   * 38w-33; the advect dye stage in fluid.ts): on a thin gap through `args`
+   * (and `argsAt` while there is air), on the old plate (`thin` false) in
+   * bodyAdvect's one step. One pass of both shares where its kernels are
+   * built and `fuseSplit` is on; else the split, the two carries and the
+   * join apart, as 38w-29 shipped them (`npm run splitcarry` asks both give
+   * the same fields); else, until those are built too, the whole dye and the
+   * oil's share both the dye's way. Returns whether `rider` (the species)
+   * rode the dye's carry; the fused pass carries no third field, so the
+   * species then takes its own stage.
+   */
+  protected carryShares(pass: GPUComputePassEncoder, od: PingPong, thin: boolean, args: GPUBuffer, rider?: PingPong, argsAt?: GPUBuffer[]): boolean {
+    const f = od.read.format;
+    this.sharesThin = thin;
+    this.sharesArgs = args;
+    this.sharesAt = argsAt;
+    // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds); the shed's with air, built behind as the air's carries are.
+    if (this.fuseSplit && (!argsAt || this.pipeline('airShedSplit', f))) {
+      this.lastShareCarry = 'one pass';
+      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f)) {
+        this.carrySubsteps(pass, 'bodyAdvectSplit', this.dye, args, od, argsAt);
+        return false;
+      }
+      if (!thin && this.pipeline('bodyAdvectSplit', f)) {
+        this.runPressed2(pass, 'bodyAdvectSplit', this.dye.write, od.write, [this.dye.read, od.read, this.velForced], args);
+        this.dye.swap();
+        od.swap();
+        return false;
+      }
+    }
+    const none = this.arg('none', [0, 0, 0, 0]);
+    const split = this.splitReady(thin ? (argsAt ? 'bodyAdvectSharpSubAir' : 'bodyAdvectSharpSub') : 'bodyAdvectSharp', od);
+    this.lastShareCarry = split ? 'apart' : 'whole';
+    if (split) { this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], none); this.dye.swap(); }
+    if (thin) {
+      this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, rider, argsAt);
+      this.carrySubsteps(pass, split ? 'bodyAdvectSharp' : 'bodyAdvect', od, args, undefined, argsAt);
+    } else {
+      this.runPressed(pass, 'bodyAdvect', this.dye.write, [this.dye.read, this.velForced], args);
+      this.dye.swap();
+      this.runPressed(pass, split ? 'bodyAdvectSharp' : 'bodyAdvect', od.write, [od.read, this.velForced], args);
+      od.swap();
+    }
+    if (split) { this.run(pass, 'bodyJoin', this.dye.write, [this.dye.read, od.read], none); this.dye.swap(); }
+    return thin && !!rider;
   }
 
   /**
@@ -1039,6 +1229,50 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
   }
 
+  /**
+   * Turbulence's stir on the thin gap, as the closed dish lets it turn
+   * (PLAN 18a-25, wgsl/fluid/stir.ts has the physics): Φ with −∇²Φ = −∇²ψ
+   * inside the rim and Φ = 0 on it, ψ the curl noise forcesB lays on the old
+   * plate, relaxed LIFT_SWEEPS sweeps a step from where the last left it, and
+   * ∇⊥Φ added to the velocity before the gap's solve. Laid open, as forcesB
+   * laid it until then, the lab's dish kept 7% of its dye in 600 steps at
+   * Turbulence 0.5. Until the kernels are built (behind the show, or asked
+   * for here once, off the frame) the thin gap is not stirred at all.
+   */
+  protected stirClosed(pass: GPUComputePassEncoder, p: GpuStepParams): void {
+    if (!((p.turbScale ?? 0) > 0.005) || !this.stirReady()) return;
+    this.ensureThinGap();
+    const m = this.liftN;
+    this.hsRun(pass, 'stirSource', 'stirSource', this.arg('stir source', [m, 0, 0, 0]), [this.hsStirSrc!], m * m);
+    const omega = 2 / (1 + Math.sin(Math.PI / m));
+    for (let k = 0; k < LIFT_SWEEPS; k++) {
+      for (const parity of [0, 1]) {
+        this.hsRun(pass, 'hsLiftRelax', `stirRelax:${parity}`, this.arg(`stir relax ${parity}`, [m, parity, omega, 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
+      }
+    }
+    this.hsRun(pass, 'stirFlow', `stirFlow:${this.vel.read.label}`, this.arg('stir flow', [m, 0, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.vel.swap();
+  }
+
+  /** The stir's kernels, built behind the thin gap's own (prepareThinGap): a lab that awaits that build has them from its first step. */
+  protected async buildStir(): Promise<void> {
+    for (const name of STIR_KERNEL_NAMES) await this.pipelines.prepareCompute(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
+  }
+
+  /** Whether the stir's kernels are built, as sealReady asks for the seal's. */
+  protected stirReady(): boolean {
+    let ready = true;
+    for (const name of STIR_KERNEL_NAMES) {
+      const key = this.pipelineKey(name, 'thin'), code = kernel(name, 'rgba16float');
+      if (this.pipelines.hasCompute(key, code)) continue;
+      ready = false;
+      if (!this.stirAsked) void this.pipelines.prepareCompute(key, code);
+    }
+    if (!ready) this.stirAsked = true;
+    return ready;
+  }
+  private stirAsked = false;
+
   /** A dispatch over textures and buffers in binding order, its group cached under `key`: 2D over the grid, or 1D over `count`. */
   protected hsRun(pass: GPUComputePassEncoder, name: string, key: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
     const pipe = this.pipelines.computePipeline(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
@@ -1056,6 +1290,40 @@ export class FluidPasses extends FluidFields {
     } else {
       pass.dispatchWorkgroups(Math.ceil(count / 64));
     }
+  }
+
+  /**
+   * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b): each
+   * cell's σκ, its blur and the rim's held pressure, which hsDivergence lays
+   * through every face with the pressure's own weights, unclipped
+   * (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
+   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 0).
+   */
+  protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
+    // Two fields: capFace writes the faces' field over capCurve's, which capSpread has read by then.
+    if (!this.capK) { this.capK = this.capField('capillary curvature, then at the faces'); this.capS = this.capField('capillary spread'); }
+    /*
+      The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
+      reference liquid's mobility being σ times the cap's disp·N; an edge's
+      waves relax at the pair's reduced mobility, M_oil·M_clear/(M_oil +
+      M_clear), which in the reference's units is (ν_ref/ν)/(1 + B), B the
+      oil's drag over the clear liquid's (oilBodyLn, hsPrep's oilBody): a
+      third on the lab's plate, nearer one for a thin wax in a thick liquid,
+      whose waves are three times as fast. (A thread's pull, slowed by
+      THREAD_PULL and clipped, stays at the cells: atFaces.)
+    */
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    const pair = NU_REF / nu / (1 + Math.exp(oilBodyLn(nu, p.oilThickness)));
+    const spread = capSpreadFor(Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair);
+    const args = this.arg('cap face', [a[0], a[1], a[2], spread]);
+    this.run(pass, 'capCurve', this.capK, [soft, gap, oil], args);
+    this.run(pass, 'capSpread', this.capS!, [this.capK], args);
+    this.run(pass, 'capFace', this.capK, [this.capS!, soft, rim], args);
+    this.capFLive = true;
+  }
+
+  private capField(label: string): GPUTexture {
+    return this.disposer.track(this.device.createTexture({ label, size: [this.N, this.N], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
   }
 
   /**
@@ -1118,9 +1386,16 @@ export class FluidPasses extends FluidFields {
         NU_REF / nu, glassX, glassY]),
       [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
     this.vel.swap();
-    this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}`,
-      this.arg('thin divergence', [this.airPush, 0, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
-      [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!]);
+    /*
+      The oil's capillary flux at the faces (capFaces, PLAN 38e-2b), driven as
+      hsPrep drives a body force: (ν_ref/ν)·(12ν/G²)·Δt, over the cover's (h/h₀)² in the kernel.
+    */
+    const capF = this.capFLive && this.capK ? this.capK : this.blank('rgba');
+    const capDrive = this.capFLive ? 12 * NU_REF / (GAP_METRES * GAP_METRES) * seconds : 0;
+    this.capFLive = false;
+    this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}`,
+      this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
+      [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!, capF]);
     this.hsPrimed = true;
     // Each coarse level's faces and rim, from the level above it.
     for (let l = 0; l < this.mg.length; l++) {
@@ -1176,7 +1451,7 @@ export class FluidPasses extends FluidFields {
     if (this.airSettle > 0) this.airSettle--;
     for (let c = 0; c < this.hsCycles + (settle ? this.hsCycles : this.airPush > 0 ? 1 : 0); c++) this.hsCycle(pass, 0);
     this.hsRun(pass, 'hsGradient', `hsGradient:${this.vel.read.label}:${this.squeeze.read.label}`, this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
-      [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press]);
+      [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!]);
     this.vel.swap();
   }
 

@@ -33,7 +33,7 @@ import type { SpinHand } from '../lib/turntable';
 import { pointerOnPlate } from '../lib/pointerPlate';
 import { showNow } from '../lib/showClock';
 import { macroZoomOf, macroAmountOf, GRID_SIZE } from '../sim/constants';
-import { type DropLaid, freshLaid, LAYING_TOOLS, stirAlongMove } from '../sim/tools';
+import { type DropLaid, freshLaid, LAYING_TOOLS } from '../sim/tools';
 
 // As the component's own module-level helper (LiquidVisualizer.tsx).
 const c01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -205,35 +205,8 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
     const { x, y } = getTransformedMousePos(e.clientX, e.clientY, rect);
     lastMousePosRef.current = { ...mousePosRef.current };
     mousePosRef.current = { x, y };
-    const activeFluid = fluidsRef.current[activeLayerRef.current];
-    if (!activeFluid) return;
-    /*
-      The magnet in the hand moves no liquid itself: the pull does. This
-      pressed the glass under the pointer and stirred along its path on
-      every move, whatever the tool, and under the magnet that press spread
-      the ferrofluid into a ring round the hand and the stir swept it on.
-      Measured by npm run magnet on the app's own step replayed in the lab:
-      the magnet alone gathers 46 to 275 at the hand, and in the app the
-      hand's spot emptied (187 to 108) while a ring 0.15-0.2 out filled.
-    */
-    if (activeToolRef.current === 'magnet') return;
-    // The Spin tool turns the dish under the pointer and touches no liquid.
-    if (activeToolRef.current === 'spin') {
-      if (isMouseDownRef.current) spinHand('mouse', e.clientX, e.clientY, false);
-      return;
-    }
-    /*
-      And only while the button is down. This ran on every move, so moving
-      the mouse across the plate to reach a control pressed and stirred the
-      picture on the wall without anything having been clicked.
-    */
-    if (!isMouseDownRef.current) return;
-    const angle = rotationAnglesRef.current[activeLayerRef.current] || 0;
-    const scale = Math.max(rect.width, rect.height) * 1.5 / GRID_SIZE * Math.max(0.0001, macroShotRef.current.zoom);
-    // The plate's uv counts up and CSS counts down (getTransformedMousePos):
-    // unflipped, a stroke up the screen shoved the liquid down it.
-    const sx = e.movementX, sy = -e.movementY;
-    stirAlongMove(activeFluid, activeToolRef.current, x, y, (sx * Math.cos(-angle) - sy * Math.sin(-angle)) / scale, (sx * Math.sin(-angle) + sy * Math.cos(-angle)) / scale);
+    // The Spin tool turns the dish under the pointer and touches no liquid; other tools act per step (PLAN 15g-9).
+    if (activeToolRef.current === 'spin' && isMouseDownRef.current) spinHand('mouse', e.clientX, e.clientY, false);
   };
 
   const handleMouseDown = (e: MouseEvent) => {
@@ -384,7 +357,6 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
       return;
     }
     if (coverPinch.active()) return;
-    const activeFluid = fluidsRef.current[activeLayerRef.current];
     for (const t of Array.from(e.changedTouches)) {
       const { x, y } = touchCell(t);
       if (activeToolRef.current === 'spin') { spinHand(`touch${t.identifier}`, t.clientX, t.clientY, false); continue; }
@@ -396,8 +368,6 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
         if (!h) continue;
         h.x = x; h.y = y;
       }
-      // The press as for the mouse above, and no stir, which a touch never had (stirAlongMove: not under the finger, the drop or the blow).
-      if (activeFluid && activeToolRef.current !== 'magnet') stirAlongMove(activeFluid, activeToolRef.current, x, y, 0, 0);
     }
   };
 

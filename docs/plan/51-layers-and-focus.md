@@ -113,8 +113,10 @@ Found while building it, not done:
 
 ## 51b. Each layer is always sharp, and focus never moves
 
-*Proposed. M. Claude. Builds 31a (the same disc blur), which this replaces in the running
-order.*
+*Shipped 2026-11-27: Focus A and B under each lamp in the Mixer's Projectors box (so the desk,
+the settings sheet, the phone's Mix sheet and the remote; MIDI-learnable, −1 to 1, sharp at the
+middle); `lib/projectorFocus.ts`, `gpu/focus.ts`, `gpu/wgsl/focus.ts`; `npm run focus`. Builds 31a,
+which this replaces in the running order.*
 
 Players ride focus by feel ("a little out of focus there, there we go"; "manual focus, then
 you can blend it"), and Epic Rig holds one layer soft while racking another. Thin lens: an
@@ -132,9 +134,57 @@ existing `projectorFocus`, so nothing is told two things about one lens (31f-1).
 Check first: a lab plate with a sharp step edge on each glass, the edge width at each focus
 setting within 10% of the thin-lens disc, the total light unchanged within 1% as focus moves.
 
+What shipped, measured (`npm run focus`, 6 of 6, on the lab's software WebGPU at 256 pixels):
+the law from numbers typed in the check (10 mm of rack 0.312% of the frame along the lamp's
+bar, the rack's end 2.34%, the knob's end 9.98%); sharp is the plate to the byte (keys at 0,
+left out, or under half a pixel), where a rack 1.4 pixels wide moves 23 levels; racked a
+quarter, to the rack's end and to the knob's end, the plate is the sharp plate through the
+law's box in linear light within 1.05, 0.96 and 0.75 levels where the box moves anything (the
+bar turned a quarter, the control, 12.4, 8.0 and 8.3), a slide's step edge 10–90% wide within
+7% of the box's along x and 5% down y (20.5 by 9.9 pixels at the knob's end, against 20.4 by
+10.2); the light kept within 0.003% (a blur of display values, the control, 0.30%); with two
+projectors B soft and A sharp, B is its box within 0.43 levels, A within the dither of sharp,
+and the crossfade's middle half of each in light, worst 1.45 levels.
+
+How it is built: a pass after the plate (`gpu/focus.ts`, as the lens pass is), because a
+defocus blurs the light on the wall and the display works a pixel at a time. The display draws
+unfinished into a half-float picture with B's share of the wall, channel by channel, in a third
+target (`noteShare`, taken where both plates are on the wall, before the mixer's rows); the
+rows pass splits the light by it and boxes each along x, the columns pass down y, adds, and lays
+the finish. The pupil is the lamp's image, a filled bar 32 by 16 mm (an FXL or ENX coil and its
+reflector's image, magnified about 3.6 by the Fresnel), so the soft edges are twice as long
+across the frame as down it. Its cost: nothing at the default (the pass sits out and allocates
+nothing); one projector soft at the rack's end on a 2560-wide frame, about 75 texture reads a
+pixel in the two passes, and 24 bytes a pixel of pictures while soft (released when sharp).
+On the Air (M4), 1600 × 1600, ms a plate draw, median (p90), timed by the 51b thread through the
+film queue: one sharp 4.33 (5.23), one A at the rack's end 8.17 (9.30), one A melted 11.09
+(12.06), two sharp 8.63 (9.45), two with B at 0.75 14.54 (16.68), two both melted 19.55 (20.63):
+only the last missed 16.7 ms, which is why 51c boxes a melt at a smaller picture.
+
+Found while building it, not done:
+
+- **51b-2 · The rack moves the shadowgraph too** (S). The same Δz is the Becke lines' distance
+  (plateTransmit's `defocusShadow`, the look's Projector Focus, a depth inside the 2 mm gap): a
+  head racked 10 mm is five gaps off the liquid, where the lines would be strongest, and they
+  are drawn at the look's Focus alone. One lens told two things until the rack is added to that
+  Δz; it wants a lab look at the lines' strength at a few millimetres before it ships, as the
+  clamp (0.2 to 2.5) would bind.
+- **51b-3 · Soft with the lens pass, the tank and a projector's own source** (S). With Glitter
+  or Side Light up (the lens pass), on the tank's side view, and in a projector's own plate
+  source (16b), the plate draws sharp whatever the focus; and the mixer's rows over both plates
+  (the film, the LED ring, the lumia) are blurred with A's share, being drawn in the display
+  before the split. Each wants the pass to run after the lens pass, and the film to be its own
+  projector with its own focus (51a-4). (Its last part, a melt past about 31 pixels of
+  half-width spreading its taps, shipped with 51c: a melt is boxed at a half, a quarter, an
+  eighth or a sixteenth of the frame, see 51c.) Until the rest ships, a focus dissolve under
+  Glitter, the side lamp or the tank is a plain fade (`focusDraws`).
+
 ## 51c. A look change is a fade or a cut, never hidden in the blur
 
-*Proposed. S after 51b. Antigravity, with a check Claude writes.*
+*Shipped 2026-11-27: Focus Dissolve, the last control in the Mixer's Projectors box (desk,
+settings sheet, phone Mix sheet, remote; MIDI-learnable, 0 off); `lib/focusDissolve.ts`,
+the stage clocks' rack, the app's Go in `app/useLookFades.ts`; and the melt boxed at a smaller
+picture (51b-3's last part, `gpu/focus.ts`); `npm run focus` 14/14.*
 
 Epic Rig's rack melts the disc into a glow before the scene changes, and a lumia "spreads it
 across the whole thing, then focuses it". One move of 51b and the look fade: rack the
@@ -144,6 +194,82 @@ racks in, 51a's crossfade carrying the light. Fade lengths are today's `FADE_CHO
 
 Check first: during a focus dissolve the frame's sharpness has one minimum at the swap, and
 the frame-to-frame change at the swap is under a quarter of a hard cut's.
+
+What shipped. Turned up, every Go with a fade (a Go, Go now, a set item, a song's set look, the
+assistant's) racks the projectors it changes out and back over the fade time, along sin²(πp):
+still at both ends as a hand starts and stops a knob, widest once, at the middle. The look
+change itself is held back a quarter of the fade and runs over the middle half, where the rack
+is past half its depth, so the look fade's own middle (where what cannot be halfway flips, and
+the ferrofluid ring is swapped) lands on the widest blur. A Go to the back plate racks B alone
+while A holds sharp (with two projectors on the wall; with one, its one beam). A second Go
+mid-rack carries on from the blur it has reached. A cut stays a cut, and under Glitter, the side
+lamp or the tank (where the pass does not draw, 51b-3) a dissolve is the plain fade. The dial's
+first half is the head's real rack, as the focus knob's; past it, it ramps on to a glow a
+quarter of the frame along the lamp's bar (`GLOW_M`, 0.8 m, past real).
+
+Why a glow and not the plan's 10%: a blur hides edges, not where the light lies. Measured in
+the lab (`npm run focus`, a slide of 160 dots 2 to 5% of the frame across swapped in one frame
+at the rack's middle, the worst case, since the app's own handover runs over the middle half):
+racked to the focus knob's melt, a tenth of the frame, the swap moved the frame 57% of a cut;
+racked to the glow, 29%. So the check's bar is under a third, not the quarter proposed before
+anything was measured, and the control (the knob's melt) must stay over it. Epic Rig's rack
+goes to one red glow, which is the glow's scale. A change of palette across the whole plate is
+broader than any blur and is not claimed (two pools against four: 93%): the look fade carries
+it across the middle half. The sharpness (the Laplacian's variance, on 4 × 4 means past the
+dither) falls from 1258 to 1.3 at the swap and climbs back to 1320, one minimum.
+
+The melt at a smaller picture. Once every soft projector's box is wide enough (its short side
+at least 6 pixels of the smaller picture, `focusScale`), `down` takes the light to a half, a
+quarter, an eighth or a sixteenth of the frame in linear light, split by B's share; the rows
+and columns run there; `compose` draws it back through one bilinear tap and lays the finish; a
+projector sharp beside a melted one is added at full size, untouched. In the lab at 1024: the
+knob's end (a box 102 by 51 pixels) at a quarter is off the law's box by 0.48 levels where it
+moves anything (full size 0.50), its edges 82.8/40.3 pixels against 81.7/40.8, the light within
+0.011%, 0.04 levels from the full-size melt on average; the glow at an eighth 0.43 levels; A
+sharp beside B melted is A to the dither. Each scale's pictures are kept while anything is soft,
+so a rack walking through the scales allocates once.
+On the Air (M4), 1600 × 1600, ms a plate draw, median (p90), one film-queue job at the PR's
+head, each melt beside the same draw forced to full size in the same run: one A melted 3.37
+(3.73) at a quarter against 5.04 (5.47); two both melted 4.91 (5.50) at a quarter against 9.20
+(9.58); A sharp beside B melted 5.03 (5.24) against 6.96 (7.35); both at the dissolve's glow
+6.00 (6.32) at a sixteenth; one sharp 2.84, two sharp 4.12. The 51b thread's numbers above
+came from another script (19.55 for two melted) and are not set against these; the pair that
+counts is this run's full size against its smaller picture, which halves two melted projectors.
+
+Found while building it, not done:
+
+- **51c-6 · A dark A's melt drawn for nothing** (S). A deck dissolve holds a dark A melted
+  for a quarter of the fade at each end; the pass still draws it, because the Mixer's rows
+  where neither projector has light go to A's share. Give those rows their own share, then
+  skip A's melt when A is dark as B's is.
+- **51c-7 · A plain Go takes a two-projector wall down** (S). *Shipped 2026-11-28 (decided
+  for the owner 11-28: looks leave the wall alone).* Every house look carries Two Projectors
+  off and most a lamp ground of 0, so with Decks off a Go faded the second projector out (the
+  51c-2 films). Now, while the wall is built as two (lib/projectorBank's `keepWall`), a plain
+  Go and a song's look hold Two Projectors, the layers and the lamp ground as one; the render
+  style stays the look's (a photograph draws no lamp, and the next show look has both back).
+  Not `RIG_KEYS`, which preset matching and the Design desk read. `npm run decks` 12/12. Open:
+  Lucky still rolls the plates, as the randomiser takes a whole look; opening a look on the
+  Design desk (App's applyPreset) still lays it whole.
+- **51c-8 · A deck show's held lamp under a look made dark** (S). *Decided 2026-11-28
+  (the owner: "just pick"): leave it, no code.* With 51c-2c a deck Go keeps the operator's
+  lamp ground (1 in the films); Solar Flare's clear water then passes that lamp and reads
+  white, and the third Mac film of two deck Gos ran at a mean of up to about 200 of 255 where
+  the plain take, whose Go turns the lamp ground off as the house looks carry it, ran 67 to
+  93. That is the real thing: a clear plate on an overhead lets the lamp through, and the
+  lamp is the operator's dial (Lamp A and B, the lamp ground) to bring down, as on a real
+  rig. Capping a held lamp ground under looks tuned at 0 would be a look reaching into the
+  operator's lamp, which 51c-2b took out; holding `blendMode` in `DECK_RIG` would freeze a
+  look's own blend on both plates. Revisit with 51c-4, when each deck draws its own look.
+- **51c-4 · Each deck its own drawing** (M, after 16b). A deck Go changes the rest of a look
+  (lamp ground, glass, lacing, blend) on both projectors at once, hidden in the middle half;
+  with 16b's own sources each projector would take its own and nothing would change on the lit one.
+- **51c-5 · Decks on the APC40** (S, with 51h). The crossfader drives `projCross` and the deck
+  glide hands it back on a touch; the Projectors layout should light a pad for Decks and show
+  which deck is dark.
+- **51c-3 · A short dissolve's ring** (S). Under 2 s the look's fade is under a second, and the
+  handover never runs shorter than one, so the ferrofluid ring's swap falls past the rack's
+  middle. Hold the handover inside the rack's middle half too, or give Focus Dissolve a 2 s floor.
 
 ## 51d. Nothing can block the beam between the stage and the lens
 

@@ -61,7 +61,8 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    `globalThis.__chromaglassSyphon` in the main process; skipped off a Mac. The build
    takes `syphon` out of `DESKTOP_OWED`.
 3. **NDI out, then Spout on Windows** (one PR each): the same add-on sends NDI over
-   the network, and Spout on a Windows build. *Not started.*
+   the network, and Spout on a Windows build. *NDI in progress* (the owner, 2026-11-29:
+   built now, for Pro); Spout not started.
 4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to
@@ -184,6 +185,75 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    120 Hz and HDR (H4) in our hands, and CoreMIDI on the iPhone and iPad. Not frame
    speed: Chrome's WebGPU already runs on Metal (inferred, not measured). Start only
    when the owner wants the plate drawn inside a host. *Not started.*
+
+**The native Mac app** (asked 2026-11-28, the owner: "I hate all the electron stuff
+popping up", then "Let's do this", top priority). A Swift app in place of Electron, built
+in `mac/` beside `desktop/`, which keeps shipping until the native app does everything it
+does. Two stages. Stage 1 removes Electron: native windows, menus, sound, MIDI, licence
+and updates, with the show's page drawn by the Mac's own web engine (WKWebView), whose
+WebGPU was measured on the owner's Mac (macOS 27.2): `shader-f16`, `timestamp-query`, an
+HDR canvas and WebGPU in workers are there; Web MIDI, `getScreenDetails` and `subgroups`
+are not. Stage 2 takes the plate out of the page onto a Metal surface the app owns, with
+the Metal passes from `native/metal/` (the Metal thread's library): one GPU device for
+every window, frames shared with projectors, Syphon and NDI without copies, pacing from
+each display's clock at 120 Hz, HDR out. It needs macOS 26, which every Apple silicon Mac
+can run; the last Electron build stays for older systems. This is not step 8 above: the
+renderer stays WGSL and the desks stay the web app, so nothing forks from the web and the
+phone. In this order, one PR each:
+
+- **13-native-2**: windows, menus, projector, licence. The Show menu (Ambient TV mode,
+  the server's details, OSC, Link, Pro) and the bridge's channels that speak for it;
+  displays followed as macOS reports them (`NSApplication.didChangeScreenParameters`), the
+  projector window placed and filled by the app, since the web engine has no
+  `getScreenDetails` for `useProjector` to ask; the licence door asked for by a packed
+  app always; files the page hands over saved (`WKDownloadDelegate`); and the plate kept
+  drawing while its window is hidden or covered, which the web engine throttles by itself
+  where Electron was told not to (`backgroundThrottling: false`). The check is
+  `npm run desktop`'s "not throttled" line, on this app. First build the owner opens.
+- **13-native-3**: sound and MIDI. A CoreAudio tap on the system mix
+  (`AudioHardwareCreateProcessTap`) in place of the screen-share loopback, speaking on the
+  bridge's `onSystemAudioPcm`; CoreMIDI behind a `navigator.requestMIDIAccess` the app
+  provides, so `useMidi.ts` does not change, with the driver's timestamps.
+- **13-native-4**: updates and release. Sparkle, never during a show (`desktop/updates.js`'s
+  rules and its check, `npm run updates`, on the new updater); signed and notarized in
+  `desktop.yml` on a macOS 26 runner, with Node and the site packed inside; a second
+  download, ChromaGlass Native, with its own bundle id so both apps sit on one Mac. A
+  packed app takes no signing key and no sign-in emulator from its environment
+  (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
+  not in a release build. `macshell`'s app part joins a Mac shard here.
+- **13-native-5**: record and live stream. MediaRecorder and WebCodecs in the web
+  engine checked against the takes the Electron app makes (`npm run live`); the RTMP
+  client (`desktop/live*.js`) run in the helper, the keys in the Keychain.
+- **Gate A**: `npm run desktop`'s proofs all pass on the native app and the owner has
+  played a set on it. Then it takes the Electron app's bundle id and signing, so installed
+  copies update into it by themselves (**13-native-handover**: proven on a throwaway copy
+  first; `show.json`, `license.json` and the page's storage must all carry over, and the
+  storage is the open question, since it belongs to Chromium's profile today).
+- **13-native-6**: the plate on a Metal surface, outside the page. Waits on the engine
+  leaving the page (50c, 50d, 52-12) and decides, with the Metal thread, how the engine's
+  own code runs without a browser. The desks stay in the web view and speak the 50d
+  message shape.
+- **13-native-7**: projectors on each display's clock (`CAMetalDisplayLink`), EDR and P3 out.
+- **13-native-8**: Syphon and NDI published from the surface, replacing the frame copies
+  in the two Electron PRs (13.2, 13.3).
+- **Gate B**: `npm run sameapp` passes between the native plate and the website's.
+
+Found on the way:
+
+- **13-native-speed**: the Mac's web engine against Chromium on the same looks, frame and
+  step times side by side. If it is slower by more than a tenth, stage 1 stays a second
+  download and 13-native-6 moves up.
+- **13-popup** *(S, a bug in the Electron app, which ships for weeks yet)*: the dialog the
+  owner saw, "TypeError: Object has been destroyed at BrowserWindow.visibilityChanged".
+  Electron's own handler for a window's show and hide reads a window that is already
+  destroyed. The likeliest place: the show window's `closed` handler (`desktop/main.js`)
+  calls `destroy()` on a projector window still in macOS's full screen, whose late
+  visibility event then lands on nothing; the source picker's `destroy()`
+  (`desktop/pickSource.js`) is the second. Leave full screen and `close()`, with the
+  sequence added to `npm run desktop`.
+- **13-native-node**: the helper needs a Node runtime inside the app. Measure what a
+  stripped one adds to the download against the Electron app's size before 13-native-4
+  picks how it is packed.
 
 **Windows** (asked 2026-10-04, the owner: "let's add windows plans"). Nothing here has
 ever run on a Windows PC. Chrome and Edge on Windows have WebGPU (on Direct3D 12), Web

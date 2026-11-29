@@ -276,12 +276,54 @@ is in the project's files).
   2,360 to about 5,070. Eight Cahn–Hilliard substeps gained a little more but were left out
   (less of the oil's colour kept, and a half-built 15g-8e mix line in `npm run bubbleair`).
   Still open: threads that pinch into beads (Rayleigh–Plateau) want a sharper interface.
+  *Beads part shipped 2026-11-27 (`npm run beads`):* not a sharper interface after all. A strip
+  whose tension is only its outline in the plane cannot bead in any model (a varicose wave
+  lengthens the outline), so the edge's curvature now gains the thread's own across the gap,
+  2/w − 2/h, where the oil is narrower than the gap (w read across the oil along the edge's
+  normal; a ribbon wider than the gap is flat against both glasses and gains nothing, which is
+  confinement holding it, Humphry et al. 2009). THREAD in `wgsl/fluid/capillary.ts`, the local
+  gap from the squeeze, so a pressed ribbon holds and beads as the glass lets it go. Lab, 512²
+  (the gap 5.1 cells), a thread 3.5 cells wide with a 2.5% wobble, the plate level, 120 steps:
+  main one body, its width ± 10% (36% by 360 steps, the ends drawing in); now 11 bodies,
+  ± 59% (12–14 by 360 steps, 6.6 widths a bead); a ribbon 8 cells wide stays one at 180. No
+  effect at 192² (the 2 mm gap is 1.9 cells, under the narrowest thread the field draws,
+  THREAD_CELLS). Still open: Classic under a hand in the app at 512² judged (judging 151), and
+  the band's width against the strain rate, which a press thins into threads only once 38w-28
+  gives the water its shear.
 - **38w-28. Classic's water moves at the 1969 speed** (M; High, after 38w-27). The round-five
   motion read (`npm run watch`): flow median 0.7 %/s against Liquid Loops' 6.9, turnover 10.7 s
   against 1.8, curl ±0.01 against ±0.13, and 80% of the motion is the whole picture sliding
   (17% in the reference). Liquids only interact where the water shears; ours barely does, so
   cells never stretch or meet. The period hand drives it: a pressed second glass (radial
   squeeze-out) and a deep rock. Give Classic that hand once 38w-27 keeps the edges.
+  *Part shipped 2026-11-28 (`npm run classichand`, the owner chose the whole glass):* Lava Pop's
+  kick presses the whole clock glass (Press the Whole Glass, lib/glassPress.ts) at Beat Squeeze
+  1, and Plate Rock is a real hand's 0.3 (it was 0.8, 4.5x past real, sliding every cell
+  together). In the lab at 256², 6 s at 120 bpm, read as `npm run watch` reads a film: own
+  motion 0.42 → 0.79 %/s, turnover 7.78 → 4.22 s, the whole picture's slide 0.77 → 0.22 of what
+  moves; the oil in the middle third 65.6 → 63.9%, colourfulness 137 → 134. The rest of the
+  way to the real shows is 38w-36. *Failed:* a quicker press (down in 0.05 s): 0.97 %/s and
+  3.5 s but twice the oil's drift outward (−3.6 points in 5 s); less rock (0.15) changed
+  nothing (0.95, 3.56 s); thinner water and the rhythm sheet at full (the handoff's).
+- **38w-36. Lava Pop at the real shows' pace** (M; High, after 38w-28). The rigid glass and a
+  real rock reach 0.79 %/s own and 4.2 s turnover against the real shows' 1.96–8.0 and 1.5–2.4
+  (`npm run classichand`, whose bars are this PR's). A reciprocal press brings the liquid back,
+  so its shear is the breathing and little stays; the 1969 hand also slid and turned the second
+  glass, not only pressed it. Find what the period hand did besides (the films), model that,
+  and raise the check's bars to the real shows'.
+- **38w-37. The oil still drifts outward under the rigid glass** (S; High). With the gap back
+  at rest to five places after every kick, Lava Pop's oil in the middle third still loses about
+  0.3 points a second at full Beat Squeeze (none under the rock alone), an eighth of the old
+  discs' pump, and it had not settled in 20 s (65.6 → 59.7%, `node scripts/classichand.mjs
+  --hand=look --oil` with SECS=20). Stokes flow round a reciprocal stroke should return it: find
+  whether it is mixing toward an even dish (the lay starts two thirds of its oil in the middle
+  third), the solver's inertia (the drag time h²/12ν is 0.3 s in 2 mm of water, as long as a
+  kick), the advection's diffusion or Cahn–Hilliard.
+- **38w-38. oilride's hand is 60x the app's** (S; Low, a note from 38w-28's probe). oilride.mjs
+  passes Beat Squeeze's dial (0.6) as lab.sheetPress's amount; the app passes kickDepth × share
+  (about 0.01). Hand it the app's amount and re-read its numbers. Red on main meanwhile
+  (2026-11-28, software WebGPU, 9e226c1 and 38e-2b alike): "the oil's colour stays in the
+  oil" reads 99.0% against its 99.0% bar (96.1% of the share at the start); start here.
 - **38w-29. The oil's colour rides the oil's own flux** (M; High, the owner's round five: "the
   colors seem to get washed out"). A shortcut named in PR #946: the dye and the oil's dye are
   carried on their own (minmod) and the Cahn–Hilliard step moves the oil fraction `c` but not
@@ -301,10 +343,9 @@ is in the project's files).
   loss (and bodyPartition's own note records the same direction in its drift). CH in a
   diffuse band is the profile restoring itself, not oil going anywhere, so the colour is
   left to bodyPartition there.
-- **38w-32. The oil's colour rides the oil with air on the plate and on the old plate** (S–M;
-  Medium, after 38w-29). The split carry runs only on a thin gap with no air: the air's
-  carries (bodyAdvectSubAir, airLiquid) are built for the one MC limiter, and the old
-  plate's single carry (bodyAdvect, runPressed) still carries the oil's share with MC. Give
-  bodyAdvectSharp an Air variant and the pressed path the same split, and run oilride with
-  a bubble down and with Thin Gap off. Fusing bodyWater into the dye's first substep and
-  bodyJoin into its last would also save the two passes.
+- **38w-34. The poured liquids' species rides the split carry too** (S; Low, after 38w-33).
+  With Oil Bodies and a pour on the plate the species is carried in its own stage again
+  (bodyAdvectPairSub could no longer take it: the dye's carry is now the split's one pass).
+  A third field in the split kernels (three storage targets and the species' rgba32float
+  fits the four allowed) would put it back on the same faces; `npm run thick` with Oil
+  Bodies on says what it saves.
