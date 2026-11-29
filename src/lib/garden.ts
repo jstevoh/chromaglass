@@ -1,0 +1,169 @@
+/**
+ * Chemical gardens in the gap (PLAN 48t): a metal salt poured into water
+ * glass grows a solid wall where the two meet, and the liquid then has to
+ * flow round what it grew.
+ *
+ * What it is. Water glass is sodium silicate dissolved in water: clear,
+ * a little syrupy, and alkaline. A solution of a metal salt (cobalt
+ * chloride, copper sulphate, iron chloride, nickel sulphate) meeting it
+ * precipitates the metal's silicate at once, as a gel membrane right at the
+ * line where the two liquids touch. Dropped as a crystal into a jar it grows
+ * the tubes and towers of a school chemistry set. Pushed into water glass
+ * between two plates of glass it grows flat: a confined chemical garden
+ * (Haudin, Cartwright, Brau and De Wit, PNAS 2014, "Spiral precipitation
+ * patterns in confined chemical gardens"; Haudin, Cartwright and De Wit,
+ * J. Phys. Chem. C 2015, the phase diagram of the patterns). What makes the
+ * picture is that the precipitate is a solid: where it has grown the liquid
+ * can no longer pass, so the salt still coming in has to find its way round
+ * what it already built, and the wall grows wherever it finds silicate
+ * next. A precipitate that only clogs the gap partly, and so raises the
+ * drag there, is enough on its own to make the front finger (Nagatsu,
+ * Ishii, Matsuda and De Wit, Phys. Rev. Lett. 2014, "Hydrodynamic fingering
+ * instability induced by a precipitation reaction").
+ *
+ * What the solver carries (src/gpu/fluid/core.ts, `garden`). One field,
+ * carried with the colour by the same conserving face carry as every poured
+ * liquid, so its numbers are amounts a column holds (moles a litre times the
+ * share of the column):
+ *
+ *   r  the share of the column poured from a bottle that carries either
+ *      (the pour writes it; nothing reads it)
+ *   g  the metal ion
+ *   b  the silicate
+ *   a  the precipitate
+ *
+ * The precipitate is carried too, and that was measured, not assumed. The
+ * first build kept it in a field of its own that nothing moved, since a
+ * solid does not flow: and a salt held pouring into one place grew a filled
+ * disc, perfectly round, because the wall it built could only thicken where
+ * it stood. A fresh precipitate in a gap is a gel, not a rock, and the
+ * liquid behind it pushes it on (Nagatsu's fingering is that: the gel the
+ * front makes is carried and piles up where the flow slows). Carried, the
+ * wall is shoved hardest where it is thinnest, the salt breaks through
+ * there, and the same pour grows lobes that branch inward into an
+ * eight-petalled flower in twelve seconds of show (`npm run garden`). The
+ * thousandfold drag still holds it nearly still where it has sealed the
+ * gap, so a grown garden stays where it grew.
+ *
+ * Once a step (`gardenReact` in src/gpu/wgsl/fluid/garden.ts, the same rule
+ * as `gardenStep` below) the metal and the silicate a cell holds react one
+ * for one into precipitate, at a rate that is effectively instant: a
+ * precipitation like this one is over in milliseconds where the two meet,
+ * far inside a step, and is limited by what meets, so the step takes
+ * 1 − e^(−k Δt) of the lesser of the two. What is taken from each is
+ * exactly what the precipitate gains, so metal plus precipitate and
+ * silicate plus precipitate are each kept to the float until either crosses
+ * the open rim.
+ *
+ * What the precipitate does. Three things, each from its own number, each given
+ * to the solver and the plate through the species' own channels
+ * (`gardenView`), so neither the thin solve nor the plate has a new read:
+ *
+ *  - the drag. A precipitate membrane is a gel whose permeability is
+ *    nothing beside the gap's own h²/12 (a few times 10⁻⁷ m² at 2 mm): to
+ *    the flow a sealed cell is a wall. Darcy's law in the column, then,
+ *    with the column's drag raised by GARDEN_LN_DRAG in ln once it holds
+ *    GARDEN_SEAL of precipitate (± its grain, GARDEN_GRAIN) and in proportion below that, added to
+ *    the poured liquids' ln viscosity, which is what the thin solve's
+ *    drag and its mobility already read (hsPrep): so the pressure carries
+ *    the flow round what grew, as it carries it round a pool of glycerine.
+ *    A thousand times the drag, not the solve's whole headroom (its ln is
+ *    clamped at 9): the coarse levels of the multigrid take a jump of a
+ *    thousand between neighbours (`npm run garden` measures the flow
+ *    through a grown wall), and nothing a wall lets through at a thousandth
+ *    is seen.
+ *  - the index. The membrane is a silica gel, about n 1.40 against water's
+ *    1.333 where it fills the gap; a column it seals has its index raised
+ *    by GARDEN_DN, on the species' index channel, so its walls bend the
+ *    lamp's light at their edges as any step of index does (the derive
+ *    pass, the traced caustics).
+ *  - the scattering. The gel is turbid, not clear: GARDEN_SCATTER, a
+ *    reduced scattering coefficient in 1/mm on milk's channel (PLAN 18j),
+ *    half of whole milk's, so a sealed wall reads as a translucent film of
+ *    its own over the colour the salt brought, not as white paint.
+ *
+ * The colour is the salt's own: the dye a metal salt is poured with stays
+ * where its precipitate has stopped the flow, and a garden of several salts
+ * is several colours, as a real one is (cobalt blue, copper teal, iron
+ * rust, nickel green). The precipitate's own colour against its solution's
+ * (cobalt chloride is pink, its silicate blue) is owed (PLAN 48t-3).
+ *
+ * What is left out, and owed. The membrane's rupture: a real one breaks
+ * where the pressure behind it passes its strength, and the break, healed
+ * at once by fresh precipitate, is what curls a front into Haudin's spirals
+ * and flowers (PLAN 48t-2). Here a wall thickens and is pushed as a gel,
+ * never breaks, so the patterns are the drag's own (fingers, lobes and
+ * branches, Nagatsu's). And a single
+ * stoichiometry for every metal (one silicate for one metal ion: CoSiO₃),
+ * and no buoyancy of its own.
+ */
+
+/** The silicate a full column of the Water Glass bottle holds, mol/L: water glass diluted for a garden (Haudin 2014 used 0.5 to 6.25 M). */
+export const SILICATE_MOLAR = 1.25;
+
+/** The metal ion a full column of a Metal Salt bottle holds, mol/L (Haudin 2014 used 0.05 to 1 M cobalt chloride). */
+export const METAL_MOLAR = 0.5;
+
+/** How fast the meeting metal and silicate become precipitate, 1/s: a step takes 1 − e^(−k Δt) of the lesser (instant at the scale of a step). */
+export const GARDEN_RATE = 10;
+
+/** The precipitate a column holds once it is sealed, mol/L times the share: a tenth of the salt's own strength. */
+export const GARDEN_SEAL = 0.05;
+
+/*
+  How much precipitate a column needs before it seals varies cell to cell,
+  ± this share of GARDEN_SEAL, fixed per cell for the life of the plate (a
+  hash of the cell, `gardenGrain`). A real membrane is a gel of grains and
+  pores, never even, and the walls grow out of its weak places. Without it
+  the lab's four gardens came out square: a thousandfold jump in drag across
+  a square grid's faces favours the grid's own axes, the lattice anisotropy
+  every grown pattern on a grid shows (DLA's diamonds), and four salts
+  dropped at once grew four rounded squares with four-lobed hearts. With
+  ±60% the same drops grow ragged stars whose walls branch inward, as Haudin's
+  do. Fixed in place, so it never flickers: the same cell is as weak on
+  every frame.
+*/
+export const GARDEN_GRAIN = 0.6;
+
+/** The seal's grain at a cell, 1 ± GARDEN_GRAIN: the GPU's `gardenView` hashes the cell the same way, to the bit. */
+export function gardenGrain(x: number, y: number): number {
+  let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return 1 + GARDEN_GRAIN * (((h & 0xffffff) / 16777216) * 2 - 1);
+}
+
+/** ln of a sealed column's drag over the liquid's: a thousand times. */
+export const GARDEN_LN_DRAG = Math.log(1000);
+
+/** The rise of a sealed column's index over the liquid's: a silica gel's n 1.40 or so against water's 1.333, over part of the gap. */
+export const GARDEN_DN = 0.04;
+
+/** A sealed column's reduced scattering, 1/mm: a turbid gel, half of whole milk's. */
+export const GARDEN_SCATTER = 1.0;
+
+/** How sealed a column is, 0 to 1, from the precipitate it holds and its grain (gardenGrain; 1, the mean, when not given). */
+export function gardenSealed(precipitate: number, grain = 1): number {
+  return Math.min(1, Math.max(0, precipitate) / (GARDEN_SEAL * grain));
+}
+
+/**
+ * One step of the reaction in a column that holds `metal` and `silicate`
+ * (amounts, mol/L times the share of the column) over `seconds`: what each
+ * loses, which is what the column's precipitate gains. The GPU's
+ * `gardenReact` is this, line for line.
+ */
+export function gardenStep(metal: number, silicate: number, seconds: number, rate = GARDEN_RATE): number {
+  const m = Math.max(0, metal), s = Math.max(0, silicate);
+  return Math.min(m, s) * (1 - Math.exp(-rate * Math.max(0, seconds)));
+}
+
+/**
+ * The step's settings for the garden: Water Glass, the dish's own water as
+ * that share of the bottle's silicate (0, none, on every look but the
+ * garden's, so a plate with no garden on it carries nothing).
+ */
+export function gardenWater(waterGlass: number | undefined): number {
+  return Number.isFinite(waterGlass) ? Math.min(1, Math.max(0, waterGlass as number)) : 0;
+}

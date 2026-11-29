@@ -241,6 +241,7 @@ export const CONTROL_HELP: Record<string, string> = {
   phIndicator: 'The dye changes colour with acidity, like red cabbage: pink in acid, green in base.',
   bzReaction: 'The Belousov-Zhabotinsky reaction in a gel: waves that curl into spirals, in red and blue.',
   liesegang: 'A reagent diffusing into a gel precipitates in rings spaced ever wider apart.',
+  waterGlass: 'From the next Clear the dish\'s water holds sodium silicate, so a Metal Salt poured in grows walls the flow must go round.',
   thicknessOptics: 'Colour depth follows the gap between the glasses: a press pales the dye, a deep pool saturates (Beer-Lambert).',
   spectralOptics: 'Mixes dyes across six bands of the spectrum rather than three, for cleaner mixtures.',
   evaporationRate: 'How fast the liquid dries off the plate.',

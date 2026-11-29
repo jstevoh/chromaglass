@@ -386,6 +386,24 @@ export class FluidCore {
   protected solventLive = false;
   protected cloudView: GPUTexture | null = null;
   protected cloudFresh = false;
+  /*
+    The chemical garden (PLAN 48t; src/lib/garden.ts for the physics,
+    wgsl/fluid/garden.ts for its kernels): `garden` the metal ion, the
+    silicate and the precipitate they made a column holds, laid at each
+    pour (gardenSplat) and moved by the species' carry. Made at the first pour that brings either
+    (a dish whose own water holds silicate, Water Glass, is filled with it
+    then), live until the plate is cleared. `gardenView` is the species with
+    the precipitate's drag, index and scattering added, which the thin solve and
+    the plate are handed in the species' place once a step has written it
+    (`gardenFresh`). `gardenWater` and `gardenSeconds` are the last
+    step's Water Glass and seconds (stepBeside).
+  */
+  protected garden: PingPong | null = null;
+  protected gardenLive = false;
+  protected gardenView: GPUTexture | null = null;
+  protected gardenFresh = false;
+  protected gardenWater = 0;
+  protected gardenSeconds = 1 / 60;
   /** The thin solve's volume source (PLAN 18c): the share of each column poured since the last step, which hsDivergence takes and empties. */
   protected hsPour: GPUBuffer | null = null;
   /** The last thin step's displacement scale, which the species' carry was given (benchSpecies repeats it). */
@@ -893,6 +911,7 @@ export class FluidCore {
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.speciesLive = false;
     this.solventLive = this.cloudFresh = false;
+    this.gardenLive = this.gardenFresh = false;
     this.speciesClears++;
     this.speciesPoured = null;
     this.speciesSnap = null;

@@ -3608,6 +3608,19 @@
       ]
     },
     {
+      "name": "The chemical garden grows fingered walls and keeps its metal",
+      "shard": "lab",
+      "run": "npm run garden",
+      "timeout": 15,
+      "why": [
+        "PLAN 48t: metal salt meeting water glass precipitates one for one,",
+        "metal + precipitate and silicate + precipitate kept, none where the",
+        "two did not meet; the plate handed the seal's drag, scatter and index;",
+        "sealed walls hold the flow; a held pour grows a fingered ring, not a",
+        "disc (two control builds: extra precipitate, no drag)."
+      ]
+    },
+    {
       "name": "Lava Pop's colour stays in its dish",
       "shard": "lab",
       "run": "npm run rimdye",

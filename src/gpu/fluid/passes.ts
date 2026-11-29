@@ -29,6 +29,7 @@ import { TankPlate } from '../tankPlate';
 import { FaradayPlate } from '../faraday';
 import { GlowPlate, GLOW_SHEAR, GLOW_RECHARGE } from '../glow';
 import { SOAP_FRAME_SPAN } from '../soapFrame';
+import { GARDEN_RATE, gardenWater } from '../../lib/garden';
 
 /**
  * How much of the plate the air's cover has to change in a step (a bubble of
@@ -340,6 +341,9 @@ export class FluidPasses extends FluidFields {
     this.stepTankPlate(enc, p);
     this.stepFaradayPlate(enc, p);
     this.stepGlowPlate(enc, p);
+    // The garden's dish and clock for its pour and its step (PLAN 48t): the front plate's only (besidePlate.ts).
+    this.gardenWater = gardenWater(p.waterGlass);
+    this.gardenSeconds = Number.isFinite(p.magnetSeconds) ? Math.max(0, Math.min(0.1, p.magnetSeconds as number)) : 1 / 60;
   }
 
   /**
@@ -626,6 +630,7 @@ export class FluidPasses extends FluidFields {
     this.run(pass, 'speciesSplat', sp.write, [sp.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
     sp.swap();
     if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent);
+    if (this.gardenLive && this.garden) this.stepGarden(pass, this.garden);
   }
 
   /**
@@ -636,11 +641,42 @@ export class FluidPasses extends FluidFields {
    * and leave a bubble's hole as those do. Nothing with no ouzo on the plate.
    */
   protected carrySolvent(pass: GPUComputePassEncoder, args: GPUBuffer, argsAt?: GPUBuffer[]): void {
+    // And the garden's metal, silicate and precipitate (PLAN 48t), by the same call.
+    if (this.gardenLive && this.garden) {
+      this.carrySubsteps(pass, 'bodyAdvect', this.garden, args, undefined, argsAt);
+      this.gardenCarried = true;
+    }
     if (!this.solventLive || !this.solvent) return;
     this.carrySubsteps(pass, 'bodyAdvect', this.solvent, args, undefined, argsAt);
     this.solventCarried = true;
   }
   private solventCarried = false;
+  private gardenCarried = false;
+
+  /**
+   * The garden's stage (PLAN 48t; lib/garden.ts, wgsl/fluid/garden.ts), after
+   * the species' and only while there is a garden on the plate. Carried here
+   * as the species just was where the colour's carry did not take it along;
+   * then the reaction (`gardenReact`); then the view the thin solve and the
+   * plate are handed in the species' place.
+   */
+  private stepGarden(pass: GPUComputePassEncoder, g: PingPong): void {
+    if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    this.gardenCarried = false;
+    this.run(pass, 'gardenReact', g.write, [g.read], this.arg('garden react', [this.gardenSeconds * GARDEN_RATE, 0, 0, 0]));
+    g.swap();
+    this.writeGardenView(pass);
+  }
+
+  /** The species with the garden's precipitate added (`gardenView`), for the thin solve and the plate: after a step and after a pour. */
+  protected writeGardenView(pass: GPUComputePassEncoder): void {
+    if (!this.garden) return;
+    this.gardenView ??= this.disposer.track(this.device.createTexture({ label: 'garden view', size: [this.N, this.N], format: 'rgba32float', usage: FIELD_USAGE }));
+    // On the ouzo's view when there is one, so a garden and a cloud on one plate are both drawn (both add to the species, on different channels but the scatter, which they share as two hazes do).
+    const species = this.solventLive && this.cloudFresh && this.cloudView ? this.cloudView : this.species && this.speciesLive ? this.species.read : this.blank('rgba');
+    this.run(pass, 'gardenView', this.gardenView, [species, this.garden.read], this.arg('none', [0, 0, 0, 0]));
+    this.gardenFresh = true;
+  }
 
   /**
    * The ouzo's stage (PLAN 48s; lib/ouzo.ts, wgsl/fluid/ouzo.ts), after the
@@ -1417,7 +1453,8 @@ export class FluidPasses extends FluidFields {
     this.driftCells = on ? [wx, wy, frac(this.glassCells[0], wx), frac(this.glassCells[1], wy)] : [0, 0, 0, 0];
     const hand = hands ?? this.blankPhase();
     // The poured liquids' viscosities (PLAN 18d), or nothing poured.
-    const species = this.species && this.speciesLive && this.readsSpecies ? this.species.read : this.blank('rgba');
+    const species = this.gardenLive && this.gardenFresh && this.gardenView && this.readsSpecies ? this.gardenView
+      : this.species && this.speciesLive && this.readsSpecies ? this.species.read : this.blank('rgba');
     const film = this.filmLaid > 0 && !!this.film ? this.film.read : this.blank('rgba');
     const airCur = this.air ? this.air.field : this.blank('rgba');
     const airPrev = this.air ? this.air.prev : this.blank('rgba');

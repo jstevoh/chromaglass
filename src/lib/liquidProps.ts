@@ -33,7 +33,7 @@ import type { LiquidBehaviour } from '../types';
 import { DISH_METRES, DISH_GAP_METRES } from './turntable.ts';
 
 /** What speciesOf reads of a bottle: its behaviour, or the deposit made from it (lib/liquidPhase.ts). */
-type Poured = Pick<LiquidBehaviour, 'magnetic' | 'polarity' | 'body' | 'weight' | 'viscosity' | 'density' | 'tension' | 'index' | 'scatter' | 'ethanol' | 'anise'>;
+type Poured = Pick<LiquidBehaviour, 'magnetic' | 'polarity' | 'body' | 'weight' | 'viscosity' | 'density' | 'tension' | 'index' | 'scatter' | 'ethanol' | 'anise' | 'metal' | 'silicate'>;
 
 /** Water's kinematic viscosity, m²/s: Thickness 0 (thinGapViscosity). */
 export const WATER_NU = 1e-6;
@@ -73,6 +73,9 @@ export interface Species {
   /** The bottle's ethanol and anise oil, volume fractions of it (when it holds any): the ouzo's solvent field, PLAN 48s, lib/ouzo.ts. */
   ethanol?: number;
   anise?: number;
+  /** The bottle's metal salt and silicate, shares of the shelf bottles' strength (when it holds any): the chemical garden's field, PLAN 48t, lib/garden.ts. */
+  metal?: number;
+  silicate?: number;
 }
 
 /**
@@ -104,6 +107,8 @@ export function speciesOf(what: Poured | undefined): Species | null {
     ...(what.tension && what.tension > 0 ? { tension: what.tension } : {}),
     ...(what.ethanol && what.ethanol > 0 ? { ethanol: Math.min(1, what.ethanol) } : {}),
     ...(what.anise && what.anise > 0 ? { anise: Math.min(1, what.anise) } : {}),
+    ...(what.metal && what.metal > 0 ? { metal: Math.min(1, what.metal) } : {}),
+    ...(what.silicate && what.silicate > 0 ? { silicate: Math.min(1, what.silicate) } : {}),
   };
 }
 
