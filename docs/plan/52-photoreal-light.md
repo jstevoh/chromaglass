@@ -148,6 +148,52 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   in the handoff, several fields packed into one page frame, a Mac look the web lacks, a
   native build to sign.
 
+- **52-13c. The plate drawn by rays on the Mac, as a library** (asked by the owner
+  2026-11-28: hardware ray tracing and the MetalFX denoiser in the native app, bubbles, drops
+  and foam walls as real shapes; thread "Ray-trace bubbles and drops with MetalFX
+  denoising"). **Built, not yet shown by the app:** `mac/Sources/ChromaGlassRay`
+  (`RayRenderer.swift` says what a frame is), driven by `cgray-probe` and held by
+  `npm run raytrace`. A bubble is an exact sphere (an intersection function): soap film
+  above the waterline, liquid against air below; the liquid's surfaces are meshes refitted
+  from grids of heights in metres; the glass floor and the lamp under it are in the scene.
+  Every law is 52-1's: `scripts/opticsmsl.mjs` rewrites the WGSL twin into Metal's language,
+  so there is no third copy. A path follows one wavelength; the 16 bands are traced in
+  strata that share their random numbers, so flat colour has no colour noise and a fringe
+  is real. Web and phone are untouched. Measured on the M4 (10 GPU cores), shown at
+  2560×1600, GPU ms a frame, medians of 60: `still` (half size, one path, frames averaged,
+  no denoiser) 19.5; `low` (the same through the denoiser) 38.5, of which the trace 20.0 and
+  the denoiser 17.3; `high` 188; `max` 615. So on this Mac `low` is 26 frames a second and
+  `still` 51: an opt-in there, as planned, and the M5 Max decides the default (52-13b).
+  Found by its own check on the first run and fixed: a running mean kept in half floats
+  sticks low (0.923 for 0.934), a sphere met from a far camera lost its surface to
+  rounding, and Metal will not hold triangles and boxes in one structure.
+- **52-13d. The ray tracer live in the app.** The page's fields to the app each frame (the
+  solver's SurfaceHeight, the dye, the bubble list, the satellites, the velocity as the
+  denoiser's motion), the picture out through the Metal projector's surface
+  (13-native-1b), a **Rays** setting beside Light with its tier, on the desk, the phone and
+  MIDI. Needs: the frame path 13-native-1b is measuring; the dye's strength matched to the
+  plate's own (the scene file's dye is the solver's absorbance through the depth, and the
+  plate draws it stronger, by its own packing and `lampGround`); motion vectors, without
+  which the denoiser smears a moving plate (it has only been run on a still one).
+- **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
+  under the Mac lock; CI holds only that the generated optics are current.
+- **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
+  far and meets a bubble at a crease. The real surface climbs the bubble over a capillary
+  length (2.7 mm), finer than the solver's grid: a finer mesh near each bubble, from the
+  Young–Laplace profile, not from the grid.
+- **52-13g. Foam cells as clipped spheres.** Bubbles pressed together are not spheres: each
+  cell is its sphere cut by the planes it shares with its neighbours, with a film on each
+  plane and a Plateau border of liquid where three meet (the double lines of the owner's
+  foam film). The intersection function takes the neighbours' planes; "Rebuild the foam
+  from real optics" has the borders' shape for the plate shader.
+- **52-13h. One traversal for the strata that agree.** Each stratum's path is traced whole
+  even where all of them go the same way, which is most pixels: follow one ray and split
+  only where the indices part them. The trace is half of `low`'s frame on the M4.
+- **52-13i. The denoiser's cost at the higher tiers.** In the bench it read 17 ms at `low`
+  and 102 ms at `high` for the same traced size, which the denoiser alone does not explain
+  (heat, or memory under the bigger meshes). Measure it alone, warm and cold, before the
+  tiers above `low` are trusted on any Mac.
+
 **Quality tiers** (on the page): Max, High, Phone, Low, chosen by a short GPU test at opening
 and moved by the governor; every tier draws the same physics with fewer samples, never a
 different look. The film keeps its 16 bands on every tier: `npm run optics` measured 8 bands
