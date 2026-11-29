@@ -54,6 +54,7 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - 'native/**'
       - 'server/**'
       - 'src/**'
       - 'public/**'
