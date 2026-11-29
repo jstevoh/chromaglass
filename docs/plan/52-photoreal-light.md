@@ -430,7 +430,9 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   one to show.
 - **52-13q. The rays' exposure against the plate's light** (found by 52-13d): the finish
   takes a fixed exposure (0.9 in bright field, 0.2 in dark, the probe's numbers), not the
-  plate's Brightness, Light dial or flash guard. The wall drawn by rays should answer the
+  plate's Brightness, Light dial or flash guard. The first film read bright field washed
+  out at it (mean luminance 0.91, reelreader "a washed-out light"): the lamp's white is
+  most of the picture, so the dye's colour is squeezed into the finish's shoulder. The wall drawn by rays should answer the
   same dials: the flash guard above all, since a lamp's ring mirrored in a dome is the
   brightest thing either path draws.
 - **52-13r. Rays without the Metal projector, and on the show's own screen** (found by
@@ -439,5 +441,23 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   on the laptop stays the plate shader. Whether the performer wants the rays there too
   (a preview of the wall) is the owner's to say once the wall is judged.
 - **52-13s. The owner's three questions, still open** (from 52-13c's page): bright or
-  dark field for the live default (52-13d took dark field), is the fast tier (`still`)
-  showable, and does it beat Foam Light. Judged now on films of the live rays.
+  dark field for the live default (52-13d took bright field, after its film lost the dye
+  under dark field), is the fast tier (`still`) showable, and does it beat Foam Light.
+  Judged now on films of the live rays (`node scripts/rayfilm.mjs`).
+- **52-13t. A dark field that keeps the dye** (found by 52-13d's film): under the rays'
+  dark field the dye's wash is gone (colourfulness 3 to the plate's 62), because level
+  liquid turns no ray into the lens; the plate shader's Dark Field keeps the dye by a
+  fill under it. The real microscope's answer is the same: a dim bright-field fill beside
+  the ring (or a diffuser's halo spilling inside the cone), so the dye reads as a dim
+  colour and the rims ride over it. The same film's dark field also drew a wide grey ring
+  of grain at the dish's edge (most of its 3680 specks a frame): the dish's wall bending
+  the ring's light into the lens, traced at one path a pixel with the denoiser off on
+  `still`. Line 7 of `npm run raytrace` reads dark field only for "lit, but little":
+  a line for the dye under it, and one for the edge, come with this.
+- **52-13u. A film of the rays that moves** (found by 52-13d's film): `scripts/rayfilm.mjs`
+  stirs the lab's dye with a ring of twelve pushes and twenty steps, and reelreader read
+  the plate film as frozen after 0.4 s and the ray films at a flow speed of 0.2 against
+  real shows' 2 to 8. Its motion and the denoiser's (52-13p) cannot be judged on it: the
+  scene wants a steady stir each frame (the lab's `vel` every step, as a pour holds one)
+  and the 6 s at a show's pace. The same film read no glints in either ray film (121 a
+  frame on the plate): the specks are 52-13o.

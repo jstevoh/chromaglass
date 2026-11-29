@@ -8,8 +8,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   all the follow up items to the plan"; thread "Ship ray-traced bubbles in the Mac app").
   A **Rays** setting beside Light (Off, Still, Low, High, Max: the tracer's tiers; on the
   desk's Camera section, the phone and MIDI) and **Rays Lamp** (bright field, dark field,
-  gels). Off by default, so no look changes; the lamp defaults to **dark field**, the
-  foam work's choice and the one reelreader found draws the film's double-line edges.
+  gels). Off by default, so no look changes; the lamp defaults to **bright field**. Dark field
+  was the first default (the foam work's choice, and reelreader found it draws a film's
+  double-line edges), but the first film of the live rays (`node scripts/rayfilm.mjs`, on
+  the Mac) lost the dye under it: level liquid bends no light, so the wash sent none to
+  the lens (colourfulness 3 against the plate's 62; bright field 27, the bubbles lenses in
+  the dye). Dark field is one step away on Rays Lamp.
   With Rays above Off, in the native Mac app, with View → Projector Drawn by Metal and
   the wall open, the page stops sending the plate's picture to that wall and sends the
   solver's state instead (`src/engine/frame/rays.ts`, the bytes `src/lib/rays.ts`): the
@@ -28,6 +32,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   height) and line 7 (a Mac: the page's encoder read by the app's reader, every bubble
   back, motion in the denoiser's pixels, bright field lit and dark field lit only at
   rims). The owner's three questions on the 52-13c page (bright or dark field, is the
-  fast tier showable, does it beat Foam Light) were not answered; this takes dark field
-  and leaves the tier to the performer. What it found, each an item below: 52-13k to
-  52-13s.
+  fast tier showable, does it beat Foam Light) were not answered; the film above
+  chose bright field and the tier is left to the performer. What it found, each an item
+  in the open file: 52-13k to 52-13u.

@@ -318,9 +318,22 @@ for (const nm of [150, 320]) {
       `centre ${d.centreMotion.map(p3).join(', ')} px for ${want.map(p3).join(', ')}; ${d.motionPixels} of ${tw * th} traced pixels moving`);
     check('7. bright field lights most of the picture and dark field little of it, but not none', l.lit > 0.6 && d.lit < 0.5 * l.lit && d.lit > 0.002 && l.mean > d.mean,
       `lit ${p3(l.lit)} bright, ${p3(d.lit)} dark; mean ${p3(l.mean)} and ${p3(d.mean)} of 255 (${tmp}/fields-*.png)`);
-    // The wash absorbs red most (0.4, 0.2, 0.05 through the depth), so the lamp seen through it is blue: a finish that
-    // swapped its bytes, or a dye left out, reads red as much as blue or more.
-    check('7. bright field through the wash is bluer than it is red (the dye, and the bytes in their order)', l.meanB > 1.15 * l.meanR, `mean red ${p3(l.meanR)}, blue ${p3(l.meanB)} of 255`);
+    // The wash absorbs red most (0.4, 0.2, 0.05 through the depth), so the lamp seen through it is blue. How blue is
+    // predicted here, not guessed: in the dish (the picture's height, so 400 of its 640 columns) the lamp passes what
+    // Fresnel leaves after three faces (line 2's 0.935) times Beer's exp(-absorbance); past the dish it passes whole.
+    // Each is then finished as rayTone does (exposure 0.9, the shoulder above 0.8, sRGB). That says red 214 and blue
+    // 235 of 255, blue 1.10 times red: the undyed margin and the finish's shoulder squeeze Beer's 1.42 down to that.
+    // (The first bar, blue above 1.15 times red, was set without this sum and failed on the M4 at 1.09, 2026-11-29.)
+    // A finish that swapped its bytes reads 0.91; a dye left out reads 1.00; so the measured ratio must be within
+    // 0.03 of the prediction, and each channel within 3% of its own.
+    {
+      const tone = (x) => { x *= 0.9; if (x > 0.8) x = 0.8 + 0.2 * (1 - Math.exp(-(x - 0.8) / 0.2)); return 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055); };
+      const share = 400 / 640, seen = (a) => share * tone(0.935 * Math.exp(-a)) + (1 - share) * tone(1);
+      const wantR = seen(0.4), wantB = seen(0.05), ratio = l.meanB / l.meanR;
+      check('7. bright field through the wash is as blue as Beer and the finish say (the dye, and the bytes in their order)',
+        Math.abs(ratio - wantB / wantR) < 0.03 && Math.abs(l.meanR / wantR - 1) < 0.03 && Math.abs(l.meanB / wantB - 1) < 0.03,
+        `mean red ${p3(l.meanR)}, blue ${p3(l.meanB)} of 255 (predicted ${p3(wantR)} and ${p3(wantB)}); blue ${p3(ratio)} times red, predicted ${p3(wantB / wantR)}`);
+    }
   }
   if (process.argv.includes('--bench')) {
     const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');

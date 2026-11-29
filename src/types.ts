@@ -1451,7 +1451,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   sideLightHue: 30,
   sideLightAngle: 160,
   rays: 0,                  // Off: the plate shader draws every projector, as before 52-13d
-  raysLamp: 1,              // dark field, as the foam work chose (lib/rays.ts)
+  raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
   meniscus: 0,
   foamOptics: 0,

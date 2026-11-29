@@ -41,11 +41,17 @@ export type RayTierName = (typeof RAY_TIERS)[number];
 export const RAY_LAMPS = ['bright', 'dark', 'gels'] as const;
 export type RayLampName = (typeof RAY_LAMPS)[number];
 /**
- * Dark field by default: the foam work chose it (the owner picked azure walls
- * on Foam Optics, 2026-11-29), and reelreader found the rays' dark field drew
- * the film's double-line edges (66% for its 65%) where bright field did not.
+ * Bright field by default. Dark field was the first choice (the foam work's,
+ * and reelreader found it drew a film's double-line edges), but the first film
+ * of the live rays (`node scripts/rayfilm.mjs`, the Mac, 2026-11-29) showed
+ * what dark field does to dye: level liquid bends no light, so a wash of dye
+ * over it sends none to the lens, and the plate's three colours were gone,
+ * the picture black but for bubble rims and the dish's edge (colourfulness 3
+ * to the plate's 62). Under bright field the same film kept the dye and showed
+ * the bubbles as lenses in it (colourfulness 27). Dark field stays one step
+ * away on the Rays Lamp, and a dark field that keeps the dye is PLAN 52-13t.
  */
-export const RAY_LAMP_DEFAULT = 1;
+export const RAY_LAMP_DEFAULT = 0;
 
 const pick = (v: number | undefined, n: number, d = 0) => {
   const k = Math.round(Number.isFinite(v) ? (v as number) : d);

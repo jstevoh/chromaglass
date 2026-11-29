@@ -4,7 +4,7 @@ import { VisualizerSettings } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
-import { raysLamp, raysTier } from '../../lib/rays';
+import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
 import { metalProjectorState, subscribeMetalProjector } from '../../lib/metalProjector';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
@@ -497,7 +497,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Rays" value={settings.rays ?? 0} min={0} max={4} step={1} onChange={(v: number) => onUpdate({ rays: v })}
           settingKey="rays"
         />
-        <Slider disabled={raysTier(settings) === 'off' && 'needs Rays above Off'} label="Rays Lamp" value={settings.raysLamp ?? 1} min={0} max={2} step={1} onChange={(v: number) => onUpdate({ raysLamp: v })}
+        <Slider disabled={raysTier(settings) === 'off' && 'needs Rays above Off'} label="Rays Lamp" value={settings.raysLamp ?? RAY_LAMP_DEFAULT} min={0} max={2} step={1} onChange={(v: number) => onUpdate({ raysLamp: v })}
           settingKey="raysLamp"
         />
         <p className="-mt-2 mb-3 text-[12px] text-muted" data-rays={raysTier(settings)}>
