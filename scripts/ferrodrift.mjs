@@ -278,8 +278,36 @@ try {
   and #238's run, 0.310 → 0.298 on the old plate.
 */
 const poured = (r) => r?.first && r.first.total > 0.15 && r.first.r > 0.28 && r.first.r < 0.34 && r.first.disc > 0.03 && r.first.disc < 0.2;
+/*
+  Every reading, not the first alone, held to the plate (PLAN 29c-14). Main's
+  thin-gap band page blew up 1.5 s in on two of two Mac runs on 2026-11-29:
+  the plate read 76,233,944% ferrofluid and the disc 4.1e6, its bubbles went
+  15 → 88 and 37 → 128 (the spots read empty as the bubbles' places went
+  wrong, so each reading set eight more down), and the mean distance fell
+  0.304 → 0.178 and back to 0.267, so the pull read −0.0207 and the band's
+  line passed on the wreck. `poured` above and `steady` asked the first
+  reading's shape and every reading's settings, never every reading's
+  numbers. So each one has to be there, on the first one's grid, with the
+  ferrofluid a share of the plate and of the disc (0 to 1: the phase is a
+  fraction of each cell, and a blown-up solve leaves that at once), its mean
+  distance on the plate (0 to the corner's 0.707), and no more bubbles than
+  the eight spots this sets down (none on silence). The bubble line counts
+  what lasted from the last top-up, so it is at most eight on a whole plate;
+  more is the music's air, which its own line asks, or a top-up into spots
+  whose bubbles have gone wrong.
+*/
+const inBounds = (r) => !!r?.first && r.series.every((s) => s && s.n === r.first.n &&
+  Number.isFinite(s.total) && s.total >= 0 && s.total <= 1 &&
+  Number.isFinite(s.disc) && s.disc >= 0 && s.disc <= 1 &&
+  Number.isFinite(s.r) && s.r >= 0 && s.r <= Math.SQRT1_2 &&
+  s.bubbles >= 0 && s.bubbles <= (r.pg.bubbles ? SPOTS.length : 0));
+const outOfBounds = (r) => {
+  if (!r?.first) return 'unread';
+  const bad = r.series.find((s) => !inBounds({ ...r, series: [s] }));
+  return bad ? `t=${bad.t.toFixed(1)} s ${bad.n === undefined ? 'no reading' : `grid ${bad.n}, plate ${(bad.total * 100).toFixed(2)}%, disc ${bad.disc.toFixed(3)}, r ${bad.r.toFixed(3)}, bubbles ${bad.bubbles}`}` : 'every reading in bounds';
+};
 const pull = (r) => {
-  if (!r?.first || !r?.last || r.poured !== 1 || r.first.n !== r.last.n || !r.plateOk || !r.steady || !poured(r)) return null;
+  if (!r?.first || !r?.last || r.poured !== 1 || r.first.n !== r.last.n || !r.plateOk || !r.steady || !poured(r) || !inBounds(r)) return null;
   const S = r.series;
   return (S[0].r + S[1].r) / 2 - (S[S.length - 1].r + S[S.length - 2].r) / 2;
 };
@@ -301,6 +329,9 @@ const BAR = 0.004;
 check('the ring was poured round the middle on every page, once, and stayed the ring the pages watched',
   [quiet, band, old].every((r) => r && poured(r) && r.poured === 1 && r.steady && r.plateOk),
   [quiet, band, old].map((r, i) => `${PAGES[i].name}: ${r?.first ? `${(r.first.total * 100).toFixed(1)}% of the plate, ${r.first.r.toFixed(3)} out, the disc ${r.first.disc.toFixed(3)}; poured ${r.poured}, ${r.steady ? 'held' : 'not held'}, ${r.plateOk ? 'on its plate' : 'on the wrong plate'}` : 'unread'}`).join('; '));
+check('every reading on every page held the plate: on its grid, the ferrofluid a share of the plate and the disc, no more bubbles than were set down',
+  [quiet, band, old].every((r) => inBounds(r)),
+  [quiet, band, old].map((r, i) => `${PAGES[i].name}: ${outOfBounds(r)}`).join('; '));
 check('silence was silent and still: no band, no kicks, no bubbles, the ring where it was poured',
   !!quiet?.last && !quiet.last.band && kicksIn(quiet) === 0 && quiet.series.every((s) => s && s.bubbles === 0) && pq !== null && Math.abs(pq) < BAR,
   `${quiet?.last?.band ? 'a band playing' : 'no band'}, ${kicksIn(quiet)} kicks while watched; ${said(quiet)}`);

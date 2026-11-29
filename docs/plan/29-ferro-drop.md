@@ -225,6 +225,10 @@ the code's entry points, the checks to add and the scenes to match, in
     2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
     outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
     to the plate's bounds and a fixed bubble count, so a blown-up page fails rather than passes.
+    *Shipped* (2026-11-29): a new line holds every reading on every page to its first reading's
+    grid, the ferrofluid a share of the plate and of the disc (0 to 1), its mean distance on the
+    plate, and no more bubbles than the eight spots set down (none on silence), and the pull is
+    unread (so the band's and the old plate's lines fail) on a page that leaves them.
 - **29d. The drop's wake: the dye folding behind it, and the drop's own ripples.** In the
   gap the flow round a moving drop is the potential flow round a cylinder, so the dye
   parts at the bow, wraps the sides and closes behind as folds; and a drop jerked by the
