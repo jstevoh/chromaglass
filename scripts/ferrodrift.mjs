@@ -81,7 +81,7 @@ const HELD = {
 };
 const PAGES = [
   { name: 'silence', band: false, bubbles: false, oldPlate: false },
-  { name: 'the band and its bubbles', band: true, bubbles: true, oldPlate: false },
+  { name: 'the band and its bubbles', band: true, bubbles: !process.env.FD_NOBUB, oldPlate: false },
   { name: 'the band and its bubbles, old plate', band: true, bubbles: true, oldPlate: true },
 ];
 /*
@@ -200,6 +200,9 @@ try {
       held 2.5 s after the pour, below, as #238 held them.
     */
     await page.evaluate(() => window.chromaglassSettings({ audioImpact: 0 }));
+    // Scratch variant (not for main): settings laid before the first click on the band's pages.
+    if (process.env.FD_PRE && pg.band) await page.evaluate((s) => window.chromaglassSettings(s), JSON.parse(process.env.FD_PRE));
+    if (process.env.FD_PRE && pg.band) console.log('  pre:', JSON.stringify(await page.evaluate(() => { const s = window.chromaglassDebug().settings; return { beatSqueeze: s.beatSqueeze, kickGlass: s.kickGlass }; })));
     for (let k = 0; k < 40 && (await page.evaluate(() => window.chromaglassDebug().settings.audioImpact !== 0)); k++) await page.waitForTimeout(50);
     const music = () => page.evaluate(() => window.chromaglassDebug().musicBubbles?.() ?? null);
     const airBefore = await music();
