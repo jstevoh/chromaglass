@@ -285,7 +285,8 @@ const OIL_N_589: f32 = 1.47;
 // The green ray's shift of the back plate (xy, plate-0 uv) and the red and blue rays' own (zw: as a multiple of the green's).
 var<private> surfRay: vec4f = vec4f(0.0);
 
-fn surfOn() -> bool { return U.lightModel > 0.5 && U.photo <= 0.5 && U.macroOn <= 0.001; }
+// Physical light (any amount of the Light dial, lib/lightModel.ts) on the projected plate; the camera's views keep their own optics for now (PLAN 52-4c).
+fn surfOn() -> bool { return U.lightModel > 0.001 && U.photo <= 0.5 && U.macroOn <= 0.001; }
 
 // The surface shares binding 27 with the traced light (wgsl/caustic.ts), which Physical does not trace: its header says which it holds.
 fn surfSide() -> i32 {

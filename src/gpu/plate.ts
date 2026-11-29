@@ -637,7 +637,7 @@ export class WebGPUPlate {
     // ── Surface ─────────────────────────────────────────────────────
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
     this.surfaceBuf = null;
-    if (derive && this.pack.get('lightModel')[0] > 0.5) {
+    if (derive && this.pack.get('lightModel')[0] > 0.001) {
       const n = Math.min(2, fields.length);
       for (let i = 0; i < n; i++) {
         const s = this.surface.sources[i], f = fields[i];

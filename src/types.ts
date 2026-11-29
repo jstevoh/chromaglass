@@ -1098,7 +1098,7 @@ export interface VisualizerSettings {
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   backDepth: number;          // the back plate as the next layer down, 0 (level with the front) to 1 (75 mm below): under Dark Field its bent light adds to the front's, soft by the projector lens's own defocus at that depth; Focus A racked Down by it brings the back sharp (47b-11, lib/backDepth.ts)
-  lightModel: number;         // Light (PLAN 52-1): 0 Classic, today's picture; 1 Physical, each layer's real surface and the lens's rays refracted through it
+  lightModel: number;         // Light (PLAN 52-1, lib/lightModel.ts): 0 Classic, today's picture; above 0 Physical, a dial (each layer's real surface, the lens's rays refracted through it, 52-2's tone curve)
   rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
   rheinbergInner: number;     // the ring's inner gel as a hue, degrees: the colour a gentle bend turns in (330 pink)
   rheinbergOuter: number;     // the ring's outer gel as a hue, degrees: the colour only a steep bend reaches (205 blue)

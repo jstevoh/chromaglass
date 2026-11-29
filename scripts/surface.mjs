@@ -114,7 +114,7 @@ try {
     };
     lab.surfaceLevelling(false);
     const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0, keepPlate: true };
-    const phys = { lightModel: 1 };
+    const phys = { lightModel: 1 };   // the Light dial at its top (any amount above 0 is Physical, lib/lightModel.ts)
     const g0 = lab.DISH_GAP_METRES;
     // (a) the cap, on the 2 mm rest gap
     const capTop = Math.sqrt(R * R - BASE * BASE);
