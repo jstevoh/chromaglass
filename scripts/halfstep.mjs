@@ -34,7 +34,13 @@
  * And outside the step, the room's and the film's stir (lib/roomStir.ts), a
  * push a step at sixty: a second of a steady flow at 120 adds what a second
  * at sixty does, within 2 % (the baseline creeps a step at a time, so the
- * two differ by that discretisation, not by a factor).
+ * two differ by that discretisation, not by a factor), and with a room so
+ * strong that every cell is at `ROOM_MAX` the cap is a step's share too; a
+ * press held for half a second counts the same sixtieths toward the rim's
+ * 45; and a stream off a thin gap (`layStream`) lays the same colour and heat
+ * a second. The check-skeptic's pass found the room's cap and the stream's
+ * heat still a step's at sixty (120/60 = 1.59 and 2.0); both lines are red
+ * on that build.
  *
  * On main (before 46e-4) the second line fails on every look for the
  * damping and on the fast looks for `dt`, and the room adds twice as much a
@@ -59,18 +65,20 @@ await build({
       "export { PRESETS } from './src/presets';",
       "export { DEFAULT_SETTINGS } from './src/types';",
       "export { RoomStir } from './src/lib/roomStir';",
+      "export { layStream } from './src/sim/dropSplash';",
     ].join('\n'),
     resolveDir: process.cwd(), loader: 'ts',
   },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { FluidSimulation, PRESETS, DEFAULT_SETTINGS, RoomStir } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { FluidSimulation, PRESETS, DEFAULT_SETTINGS, RoomStir, layStream } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 const noise = (x, y) => Math.sin(x * 1.7 + 0.3) * Math.cos(y * 1.3 - 0.8) + 0.5 * Math.sin(x * 0.61 - y * 0.93);
 
 /** The parameters one step derives from a look at `rate` steps a second. */
-function derived(settings, rate) {
+function derived(settings, rate, seedMean = null) {
   const sim = new FluidSimulation(48, 0, 0, 0.1);
   sim.dtSeconds = 1 / rate;
+  sim.seedMean = seedMean;
   sim.step({ ...settings, layerCount: 1 }, 0, noise);
   return sim.lastStep;
 }
@@ -83,6 +91,8 @@ const PUSHES = ['vorticity', 'vibIntensity', 'drip'];
 const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
 const at = looks.map(({ id, s }) => ({ id, p60: derived(s, 60), p30: derived(s, 30), p120: derived(s, 120) }));
+// The dye regulator evaporates only on a seeded look (`seedMean`, what the look laid); unseeded its factor is 1 at every rate and says nothing.
+const seeded = looks.map(({ id, s }) => ({ id, p60: derived(s, 60, 0.2), p120: derived(s, 120, 0.2) }));
 check('every look derived a step at 30, 60 and 120 steps a second', at.length > 10 && at.every((r) => r.p60 && r.p30 && r.p120), `${at.length} looks`);
 
 {
@@ -97,9 +107,11 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
     for (const k of FACTORS) if (!near(r.p120[k] ** 2, r.p60[k])) off.push(`${r.id}: ${k} ${r.p120[k]}² against ${r.p60[k]}`);
     for (const k of PUSHES) if (!near(r.p120[k] * 2, r.p60[k])) off.push(`${r.id}: ${k} 2×${r.p120[k]} against ${r.p60[k]}`);
   }
-  const used = at.filter((r) => PUSHES.some((k) => r.p60[k] > 0)).length;
+  // Each push must be on in some look, or its line holds 0 = 2 × 0 and measures nothing; a factor of 1 likewise.
+  const idle = [...PUSHES.filter((k) => !at.some((r) => r.p60[k] > 0)), ...FACTORS.filter((k) => !at.some((r) => r.p60[k] < 1))];
   check('at 120 two steps\' damping is one step\'s at sixty, and two steps\' confinement, Vibration and Rain Drip one step\'s',
-    off.length === 0 && used > 0, off.slice(0, 4).join('; ') || `every look; ${used} with a push on`);
+    off.length === 0 && idle.length === 0, off.slice(0, 4).join('; ') || (idle.length ? `never on in any look: ${idle.join(', ')}`
+      : `every look; on in ${[...FACTORS, ...PUSHES].map((k) => `${k} ${at.filter((r) => k in r.p60 && (FACTORS.includes(k) ? r.p60[k] < 1 : r.p60[k] > 0)).length}`).join(', ')}`));
 }
 {
   const off = at.filter((r) => !near(r.p120.dt * 2, r.p60.dt)).map((r) => `${r.id}: 2×${r.p120.dt} against ${r.p60.dt}`);
@@ -108,8 +120,37 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
     off.length === 0 && capped.length > 0, off.slice(0, 4).join('; ') || `every look; at the ceiling at sixty: ${capped.join(', ')}`);
 }
 {
-  const off = at.filter((r) => !near(r.p120.evapFactor ** 2, r.p60.evapFactor)).map((r) => `${r.id}: ${r.p120.evapFactor}² against ${r.p60.evapFactor}`);
-  check('at 120 two steps\' evaporation is one step\'s at sixty', off.length === 0, off.slice(0, 4).join('; ') || 'every look');
+  const off = seeded.filter((r) => !near(r.p120.evapFactor ** 2, r.p60.evapFactor)).map((r) => `${r.id}: ${r.p120.evapFactor}² against ${r.p60.evapFactor}`);
+  const on = seeded.filter((r) => r.p60.evapFactor < 1).sort((a, b) => a.p60.evapFactor - b.p60.evapFactor);
+  check('at 120 two steps\' evaporation is one step\'s at sixty, on a seeded look',
+    off.length === 0 && on.length > 0, off.slice(0, 4).join('; ') || `every look seeded at 0.2; evaporating in ${on.length} (e.g. ${on[0]?.id} ${on[0]?.p60.evapFactor.toFixed(6)} at 60, ${on[0]?.p120.evapFactor.toFixed(6)} at 120)`);
+}
+{
+  // A press held for half a second: the rim piles for its first 45 steps at sixty (`squishSteps`), so it counts sixtieths, not steps.
+  const counted = (rate) => {
+    const sim = new FluidSimulation(48, 0, 0, 0.1);
+    sim.dtSeconds = 1 / rate;
+    for (let k = 0; k < rate / 2; k++) { sim.stepIndex = k + 1; sim.applySquish(24, 24, 4, 0.01, 1, true, 'press', 'hand'); }
+    return sim.squishSteps;
+  };
+  const c60 = counted(60), c120 = counted(120), c30 = counted(30);
+  check('half a second of a press counts the same sixtieths at 120 as at sixty (the rim\'s 45)', c60 === 30 && near(c120, c60),
+    `60: ${c60}, 120: ${c120}, 30: ${c30} (thirty is 46e-7's)`);
+}
+{
+  // A stream held off a thin gap for a second: the colour and heat it lays a second.
+  const second = (rate) => {
+    const sim = new FluidSimulation(48, 0, 0, 0.1);
+    sim.dtSeconds = 1 / rate;
+    let laid = 0;
+    for (let k = 0; k < rate; k++) laid += layStream(sim, 24, 24, 4, 0.02, 1, 1, 0.5, 0.2, 0.05, undefined, 0);
+    let heat = 0; for (let i = 0; i < sim.temp.length; i++) heat += sim.temp[i];
+    return { laid, heat };
+  };
+  const s60 = second(60), s120 = second(120);
+  check('a second of a stream off a thin gap lays the same colour and heat at 120 as at sixty',
+    s60.laid > 0 && s60.heat > 0 && near(s120.laid, s60.laid) && Math.abs(s120.heat / s60.heat - 1) < 1e-6,
+    `colour ${s60.laid.toFixed(4)} at 60, ${s120.laid.toFixed(4)} at 120; heat ${s60.heat.toFixed(4)} at 60, ${s120.heat.toFixed(4)} at 120`);
 }
 {
   // A steady room: one direction everywhere, the stir's lattice at its own size.
@@ -125,6 +166,11 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
   const s60 = second(60), s120 = second(120), s30 = second(30);
   check('a second of the room\'s stir at 120 adds what a second at sixty does (within 2 %), and a nonzero amount',
     s60 > 0 && Math.abs(s120 / s60 - 1) < 0.02, `120/60 = ${(s120 / s60).toFixed(4)}, 30/60 = ${(s30 / s60).toFixed(4)} (thirty is 46e-7's)`);
+  // And a strong room, 0.5 a cell (0.45 a step at full drive, over `ROOM_MAX`'s 0.25): every cell at the cap, which must be a step's share too.
+  reading.flowX.fill(0.5); reading.flowY.fill(0);
+  const c60 = second(60), c120 = second(120);
+  check('a strong room, every cell at its cap, adds as much a second at 120 as at sixty (within 2 %)',
+    c60 > 0 && Math.abs(c120 / c60 - 1) < 0.02, `120/60 = ${(c120 / c60).toFixed(4)}`);
 }
 
 const passed = checks.filter(Boolean).length;

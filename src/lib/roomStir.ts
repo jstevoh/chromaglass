@@ -101,7 +101,7 @@ export class RoomStir {
       sixty and thirty are as they were (thirty's is 46e-7).
     */
     const share = Math.min(1, dt * 60);
-    const gain = strength * ROOM_VELOCITY * share, cap = ROOM_MAX;
+    const gain = strength * ROOM_VELOCITY * share, cap = ROOM_MAX * share;
     if (gain <= 0) return;
 
     for (let j = 1; j < size - 1; j++) {

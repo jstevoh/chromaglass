@@ -165,8 +165,18 @@ export const STEP_RATES = [120, 60, 30];
  * (two steps an image on 60 Hz).
  */
 const SIXTY = 1;
-/** How near a whole ratio of 120 the plate's judged refresh must be (1 %: Chrome's stamps are rounded to 0.1 ms, 8.3 or 8.4 for 8.33). */
-const FAST_SLACK = 0.01;
+/**
+ * How near a whole ratio of 120 the plate's judged refresh must be, in
+ * seconds. Chrome's stamps are rounded to 0.1 ms, so a 120 Hz refresh reads
+ * 8.3 or 8.4 and a 240 Hz one 4.1 or 4.2. The first version held it to 1 %
+ * of the ratio, which passed 8.3 and 8.4 but turned 240 Hz away whenever its
+ * median read 4.1 (2.4 % short; the check-skeptic's light plate, `npm run
+ * rungs`). The rounding is a fixed 0.05 ms either way whatever the screen,
+ * so the slack is a fixed time too: 0.15 ms, three roundings' worth, and
+ * 144 Hz (6.94 ms, 1.39 ms from 120's 8.33) and 165 Hz (6.06 ms, 2.1 ms from
+ * 240's 4.17) are nowhere near it.
+ */
+const FAST_SLACK_S = 0.00015;
 
 /**
  * The post chain's own level, spent before any rung while a heavy effect is
@@ -604,17 +614,21 @@ export class QualityGovernor {
       started over by the other never reach a second and a half.
     */
     /*
-      Above sixty the GPU's budget does not come into it: 120 steps a second
-      is spent only on a plate drawing every refresh, a missed refresh there
-      is a held image and two steps every time, and sixty has the same
-      picture at half the work (46e-4).
+      Above sixty the GPU's budget does not come into it, and neither does
+      the second and a half: 120 steps a second is spent only on a plate
+      drawing every refresh, a missed refresh there is a held image and two
+      steps every time (no frame is empty to carry one into), and sixty has
+      the same picture at half the work, so the share over its line is
+      enough (46e-4). The check-skeptic's load of one miss in eight at 4.9 ms
+      a frame let go at 1.7 s with 23 steps drawn two to a frame while the
+      verdict waited; the share crosses its line in about a fifth of that.
     */
     const missing = this.droppingSince === null ? this.missShare > MISS_SHARE : this.missShare > MISS_SHARE / 2;
     if (missing && (this.emaWork > WORK_BUDGET_MS || this.steps < SIXTY) && this.steps < STEP_RATES.length - 1) {
       this.fastSince = null;
       this.slowSince ??= now;
       this.droppingSince ??= now;
-      if (now - this.droppingSince >= DOWN_AFTER_S) {
+      if (now - this.droppingSince >= DOWN_AFTER_S || this.steps < SIXTY) {
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
         this.steps += 1;
@@ -757,8 +771,8 @@ export class QualityGovernor {
   private fastScreen(): boolean {
     const r = this.cadence.refreshS;
     if (!(r > 0)) return false;
-    const per = 1 / (r * STEP_RATES[0]), n = Math.round(per);
-    return n >= 1 && Math.abs(per - n) <= FAST_SLACK * n;
+    const n = Math.round(1 / (r * STEP_RATES[0]));
+    return n >= 1 && Math.abs(r - 1 / (n * STEP_RATES[0])) <= FAST_SLACK_S;
   }
 
   /**

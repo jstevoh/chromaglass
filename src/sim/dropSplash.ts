@@ -199,16 +199,17 @@ export function layStream(sim: FluidSimulation, x: number, y: number, R: number,
   const per = pours ? dropColumnDye(N) * dye * pourShare(rc / N, k, sim.dtSeconds, g!.coverMetres) : 0;
   if (pours) g!.pour!((x + 0.5) / N, (y + 0.5) / N, rc / N, pourShare(rc / N, k, sim.dtSeconds, g!.coverMetres), what ? speciesOf(what) : null, true, what);
   let laid = 0;
+  // Off a thin gap `amount` and `heat` are a step's at sixty, so above sixty a step lays its share of them (46e-4).
+  const share = Math.min(1, sim.dtSeconds * 60);
   const E = Math.ceil(Math.max(R, rc));
   for (let dy = -E; dy <= E; dy++)
     for (let dx = -E; dx <= E; dx++) {
       const nx = x + dx, ny = y + dy;
       if (nx < 1 || nx >= N - 1 || ny < 1 || ny >= N - 1) continue;
       const d2 = dx * dx + dy * dy, w = R > 0 && d2 <= R * R ? (1 - Math.sqrt(d2) / R) ** 2 : 0;
-      // Off a thin gap `amount` is a step's at sixty, so above sixty a step lays its share of it (46e-4).
-      const a = pours ? per * Math.max(0, 1 - d2 / (rc * rc)) : amount * w * Math.min(1, sim.dtSeconds * 60);
+      const a = pours ? per * Math.max(0, 1 - d2 / (rc * rc)) : amount * w * share;
       if (a > 0) { laid += a; sim.addDensity(nx, ny, a, cr, cg, cb); }
-      if (heat > 0 && w > 0) sim.addTemp(nx, ny, heat * w);
+      if (heat > 0 && w > 0) sim.addTemp(nx, ny, heat * w * share);
     }
   if (what) sim.liquid.deposit(x, y, R, what, k, sim.dtSeconds, !pours);
   return laid;

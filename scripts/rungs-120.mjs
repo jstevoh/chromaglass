@@ -389,6 +389,50 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     spike.map((r) => `${r.name}: ${movesText(r)}`).join('; '));
 
   /*
+    The check-skeptic's cases. First the screen, apart from the budget: no
+    plate above is light enough that only the screen keeps it off 120 at 144
+    and 165 Hz (feather's 4.2 ms is over their shares of the budget anyway).
+    wisp is (0.2 ms of drawing at one pixel, 0.25 ms a step at 512²: 1.4 ms
+    at 768²@2, under even 240 Hz's 2.25 ms), so at 144 and 165 Hz only
+    `fastScreen` holds it at sixty; and at 240 Hz, a whole multiple of 120,
+    where 120 steps is one step every second refresh, it climbs. Then the
+    budget, apart from the screen: mid (0.75 ms and 1.5 ms, 6.4 ms at
+    768²@2) draws every refresh of a 120 Hz screen but is over 4.5 ms, so it
+    never climbs; a governor that judged 120 against the 60 Hz budget's 9 ms
+    passes every line above and fails this one.
+  */
+  const wisp = (rung) => ({ draw: 0.2 * rung.dpr ** 2, step: 0.25 * (rung.grid / 512) ** 2 });
+  const mid = (rung) => ({ draw: 0.75 * rung.dpr ** 2, step: 1.5 * (rung.grid / 512) ** 2 });
+  const runsOf = (name, machine, hz) => JITTERS.map((jitter) => ({ name: `${name} at ${hz} Hz ±${jitter} ms`, hz,
+    ...replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seed: 1, jitter }) }));
+  const wispOff = [60, 90, 144, 165].flatMap((hz) => runsOf('wisp', wisp, hz));
+  const wispOn = [120, 240].flatMap((hz) => runsOf('wisp', wisp, hz));
+  const midAt = [120, 240].flatMap((hz) => runsOf('mid', mid, hz));
+  check('46e-4: a plate light enough for any screen is at 120 steps only on a whole multiple of 120 Hz (120, 240), and one over 4.5 ms never is, though it draws every refresh',
+    wispOff.every((r) => !at120Rate(r)) && wispOn.every((r) => r.g.stepRate === 120) && midAt.every((r) => !at120Rate(r))
+      && midAt.some((r) => r.hz === 120 && r.g.rung.grid === 768 && r.g.rung.dpr === 2),
+    [...wispOff, ...wispOn, ...midAt].map((r) => `${r.name.replace(' ms', '')}: ${where(r)}`).join('; '));
+  /*
+    And a load that misses only now and then: feather from 60 s at 4.9 ms a
+    frame, in the miss zone of a 120 Hz refresh, missing one frame in eight.
+    The skeptic found the first version waited the 1.5 s of `DOWN_AFTER_S`
+    for it and skipped 23 steps on the way, while sixty had the same picture
+    at half the work; now a miss at 120 lets it go at once. Back at sixty
+    within half a second, at most 4 steps skipped after the load came, and no
+    climb back while it stays.
+  */
+  const nibble = (rung, rate, t) => (t > 60_000 ? { draw: 4.9 - 0.8 * (rung.grid / 512) ** 2, step: 0.8 * (rung.grid / 512) ** 2, share: 1 / 8 } : feather(rung));
+  const nibbled = JITTERS.map((jitter) => {
+    const whole = replayAt({ QualityGovernor, DrawGate, ladder, start, machine: nibble, hz: 120, seconds: 240, seed: 1, jitter });
+    const before = replayAt({ QualityGovernor, DrawGate, ladder, start, machine: nibble, hz: 120, seconds: 60, seed: 1, jitter });
+    return { name: `feather missing 1 in 8 from 60 s ±${jitter} ms`, ...whole, since: whole.skipped - before.skipped };
+  });
+  check('46e-4: a plate at 120 steps that misses one frame in eight is back at sixty within half a second, skipping at most 4 steps',
+    nibbled.every((r) => r.moves.some((m) => m.at < 60 && m.stepRate === 120) && letGo(r) && letGo(r).at <= 60.5 && r.since <= 4
+      && !r.moves.some((m) => m.at > letGo(r).at && m.stepRate === 120)),
+    nibbled.map((r) => `${r.name}: let go ${letGo(r) ? letGo(r).at.toFixed(2) + ' s' : 'never'}, ${r.since} skipped since 60 s`).join('; '));
+
+  /*
     The replay retypes the visualizer's catch-up cap (the GPU path's, where
     the frame interval caps it); if the loop's cap changes, this replay is no
     longer the loop, so the cap is read from the source and the replay must
