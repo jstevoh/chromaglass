@@ -239,8 +239,90 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   in the handoff, several fields packed into one page frame, a Mac look the web lacks, a
   native build to sign.
 
-**Quality tiers** (on the page): Max, High, Phone, Low, chosen by a short GPU test at opening
-and moved by the governor; every tier draws the same physics with fewer samples, never a
-different look. The film keeps its 16 bands on every tier: `npm run optics` measured 8 bands
-under the anti-aliasing window 0.022 of the lamp off soap's colours, past its 0.016 bar, and
-4 bands 0.046.
+- **52-13c. The plate drawn by rays on the Mac, as a library** (asked by the owner
+  2026-11-28: hardware ray tracing and the MetalFX denoiser in the native app, bubbles, drops
+  and foam walls as real shapes; thread "Ray-trace bubbles and drops with MetalFX
+  denoising"). **Built, not yet shown by the app:** `mac/Sources/ChromaGlassRay`
+  (`RayRenderer.swift` says what a frame is), driven by `cgray-probe` and held by
+  `npm run raytrace`. A bubble is an exact sphere (an intersection function): soap film
+  above the waterline, liquid against air below; the liquid's surfaces are meshes refitted
+  from grids of heights in metres; the glass floor and the lamp under it are in the scene.
+  Every law is 52-1's: `scripts/opticsmsl.mjs` rewrites the WGSL twin into Metal's language,
+  so there is no third copy. A path follows one wavelength; the 16 bands are traced in
+  strata that share their random numbers, so flat colour has no colour noise and a fringe
+  is real. Web and phone are untouched. Measured on the M4 (10 GPU cores), shown at
+  2560×1600, GPU ms a frame, medians of 60, over four runs with other threads' jobs waiting
+  on the same Mac: `still` (half size, one path, frames averaged, no denoiser) 18 to 20;
+  `low` (the same through the denoiser) 28 to 51, of which the trace 17 to 20 and the
+  denoiser 9 to 33; `high` 85 to 188; `max` 274 to 615; `reference` 1100 to 1300. The trace
+  holds steady from run to run and the denoiser does not (52-13i). So on this Mac `still`
+  is 51 frames a second and `low` 20 to 36: an opt-in there, as planned, and the M5 Max
+  decides the default (52-13b). All eleven lines of `npm run raytrace` pass on the M4. `scripts/rayscene.mjs` writes a
+  solver's plate out as a scene (67 bubbles, stirred dye) lit for bright field, for dark
+  field (only the lamp's place differs) and for dark field under gels, with the plate
+  shader's close-up of the same square beside it.
+  What its own check found, each fixed: a running mean kept in half floats sticks low
+  (0.923 for 0.934); a sphere met from a far camera lost its surface to rounding; Metal
+  will not hold triangles and boxes in one structure; and, by line 5 staying red through
+  two runs, a path's end was put in place of the first surface's mirror image and not
+  added to it, so no dome had ever shown a lamp and the picture was still a pretty bubble
+  (after the fix the dome's colour is Airy's to 4e-4 of the brightest). What a review of
+  the check found, each closed: a NaN among Metal's answers forgotten by the next finite
+  one, a run with no Mac under it reading green, a Mac with no denoiser skipping line 6
+  into green, a denoiser line that could not tell a denoiser from a running mean, Beer's
+  law never asked of Metal, and a generator that could lose a function from both sides.
+  **Judged with reelreader against the owner's foam film, and it does not win yet:** the
+  illustrated index reads 0.41 on the bright-field reference picture and 0.40 on the
+  dark-field one, where the plate's Foam Light close-up of the same square reads 0.21 and
+  the film 0.18. The parts say why: no specks (0 and 3 a frame for the film's 449), one
+  size of detail, flat fills in bright field. Dark field does match the film's edges (66%
+  double lines for its 65%) and most of its glints (64 for 82). The rays draw exactly the
+  scene they are given, and that scene is perfect spheres on level liquid: 52-13j, 52-13f
+  and 52-13g are what the numbers ask for, in that order.
+- **52-13d. The ray tracer live in the app.** The page's fields to the app each frame (the
+  solver's SurfaceHeight, the dye, the bubble list, the satellites, the velocity as the
+  denoiser's motion), the picture out through the Metal projector's surface
+  (13-native-1b), a **Rays** setting beside Light with its tier and its lamp (bright field,
+  dark field, gels: in the scene these are only where the lamps are and what colour), on
+  the desk, the phone and MIDI. The way in is built: the Metal projector's frame door
+  (`mac/Sources/ChromaGlassNative/FrameDoor.swift`, a WKURLSchemeHandler for
+  `cgframe://frame/<route>`) routes by path, so the fields are a sibling route
+  (`frames.route("fields", …)`), the page POSTs an ArrayBuffer to it with fetch, and the
+  204 that comes back only when the closure returns is the page's backpressure; measured
+  by that thread at 2 to 3 ms for 3.7 MB, and the fields are a tenth of that. Needs:
+  the dye's depth settled (the plate's Classic light shows exp(-absorbance) as a display
+  value, which in linear light is Beer's law with 2.2 times the dye; `rayscene.mjs --dye`
+  says why, and 1 is what 52-2's Physical light should agree with); motion vectors, without
+  which the denoiser cannot be judged on a moving plate (it has only been run on a still
+  one).
+- **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
+  under the Mac lock; CI holds only that the generated optics are current.
+- **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
+  far and meets a bubble at a crease. The real surface climbs the bubble over a capillary
+  length (2.7 mm), finer than the solver's grid: a finer mesh near each bubble, from the
+  Young–Laplace profile, not from the grid.
+- **52-13g. Foam cells as clipped spheres.** Bubbles pressed together are not spheres: each
+  cell is its sphere cut by the planes it shares with its neighbours, with a film on each
+  plane and a Plateau border of liquid where three meet (the double lines of the owner's
+  foam film). The intersection function takes the neighbours' planes; "Rebuild the foam
+  from real optics" has the borders' shape for the plate shader.
+- **52-13h. One traversal for the strata that agree.** Each stratum's path is traced whole
+  even where all of them go the same way, which is most pixels: follow one ray and split
+  only where the indices part them. The trace is half of `low`'s frame on the M4.
+- **52-13i. The denoiser softens what the rays drew.** On the solver's scene the denoised
+  tiers are smooth and soft: rims lose their edge and the lamp's small mirror image in each
+  dome is gone, at `low`, `high` and `max` alike. The check's numbers say the history is
+  the suspect and not the filter: root mean square from the reference 0.127 for one raw
+  frame, 0.041 for the denoiser's first frame, 0.063 after 32 frames of it, 0.034 for a
+  plain running mean of the same 32. A temporal denoiser that gets worse with frames on a
+  still plate is being handed something wrong: look first at the jitter's sign and units,
+  then at the guides (depth, normal and albedo are the first surface's only, and most of
+  this picture is seen through a refracting one). Its cost also moved between runs with the
+  Mac under other threads' load (9 to 33 ms at `low`, 9 to 102 at `high`, 14 to 320 at
+  `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
+  frame time is trusted on any Mac.
+- **52-13j. The solver's satellites as spheres.** The scene has the bubble list's 67 and
+  none of the satellite specks (`SATELLITE_MAX` 8192, a GPU buffer), and reelreader's read
+  is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
+  holds 16384 spheres and a speck is only a small one: read the buffer back in
+  `rayscene.mjs` and hand it over, then in 52-13d's fields.

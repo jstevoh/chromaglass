@@ -2,7 +2,7 @@
 //
 // The native Mac app (PLAN.md 13-native): the show in a Swift app, in place of Electron.
 //
-// Three targets, split the way tvos/ is and for the same reason, that what can be
+// Five targets, the first three split the way tvos/ is and for the same reason, that what can be
 // proven without a screen should be:
 //
 //  - `ChromaGlassShellCore`: everything the app does that is not a window. Starting
@@ -26,6 +26,13 @@
 //    MetalFX is linked weakly so a Mac without it still opens, and the wall falls
 //    back to bilinear (CGMetalWall.mm says how).
 //
+//  - `ChromaGlassRay`: the plate drawn by rays (PLAN 52-13c), Metal's hardware ray
+//    tracing and the MetalFX denoiser. A library with no window and no app in it,
+//    so the app links it later and a terminal can drive it now; its shaders are
+//    text compiled when it starts, one of them written by scripts/opticsmsl.mjs
+//    from the shared optics. Empty off a Mac.
+//  - `cgray-probe`: that library from a terminal, for `npm run raytrace`.
+//
 // No dependencies. The package's floor is macOS 14 so the core and the probe build
 // on any current Mac; the app itself asks for macOS 26 when it starts, which is
 // where the system's web engine draws WebGPU (mac/README.md says what was measured).
@@ -39,6 +46,8 @@ let package = Package(
         .library(name: "ChromaGlassShellCore", targets: ["ChromaGlassShellCore"]),
         .executable(name: "cgshell-probe", targets: ["cgshell-probe"]),
         .executable(name: "ChromaGlassNative", targets: ["ChromaGlassNative"]),
+        .library(name: "ChromaGlassRay", targets: ["ChromaGlassRay"]),
+        .executable(name: "cgray-probe", targets: ["cgray-probe"]),
     ],
     targets: [
         .target(
@@ -78,5 +87,10 @@ let package = Package(
                 .when(platforms: [.macOS])
             )]
         ),
+        .target(
+            name: "ChromaGlassRay",
+            resources: [.copy("Resources/optics.msl"), .copy("Resources/trace.msl")]
+        ),
+        .executableTarget(name: "cgray-probe", dependencies: ["ChromaGlassRay"]),
     ]
 )
