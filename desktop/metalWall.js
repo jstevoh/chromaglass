@@ -39,9 +39,9 @@
  * textures and left as 1920x1080 through MetalFX in 2.2 ms of GPU a frame (M4).
  * But such a window is another process with no opener, and a frame does not
  * cross: a `VideoFrame` posted over a port arrives as `messageerror` (333 of
- * 333). What is left to try is in the plan (13.8h): the wall's window made
- * first and the show opened *from* it, so the two share a process and the
- * show's `window.open` by name lands in a window that can hand textures over.
+ * 333). The one arrangement left in Electron is written down in the plan (13.8h) and
+ * was not taken: the owner chose the native Mac shell as the way round (13.8f),
+ * which links the same library.
  *
  * Releasing textures. Chromium reuses a surface as soon as `texture.release()`
  * is called, and the GPU reads it a moment after `present` returns. So each

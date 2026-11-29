@@ -189,7 +189,8 @@ download, once more, and update in place from then on.
   IOSurface it was painted into, to a native window on that screen, where MetalFX
   enlarges it and a display link presents it on the screen's vsync. Nothing in the menu
   opens one yet: the projector's own page cannot take this road while it is a window the
-  show opens (the file's head says what was read and measured, PLAN 13.8h what is next).
+  show opens (the file's head says what was read and measured; PLAN 13.8f is the way round, in
+  the native Mac shell).
   The Metal is a plain library in `native/metal/` (its README), bound for Node by
   `native/metal/binding.mm` here and built by `native/metal/build.mjs` (`npm --prefix
   desktop run native`, which `start`, `pack` and `dist` run first). `npm run desktop`'s

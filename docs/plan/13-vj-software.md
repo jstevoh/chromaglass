@@ -326,21 +326,17 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   v44.10.0 and at main; on the owner's Mac the page ran at 60 Hz with a 0 by 0 screen
   and no paint in 12 s; on GitHub's Mac the first cut presented 0 frames of 0). A window
   the app makes itself paints textures, but is another process, and a `VideoFrame` sent
-  to it does not arrive (333 `messageerror` of 333). Next: 13.8h.
-- **13.8h The projector's page on the road.** The one arrangement left in Electron: the
-  wall's hidden window is made first, by the app, and the show's window is opened *from*
-  it, so the two share a process; the show then opens its projector by name into the
-  window that already exists, which sets that window's opener to the show, and
-  `CastDisplay`'s mirror draws from it as it always has. To find out first, in a harness
-  on the Mac before any of the app is moved: that a window opened from an offscreen one
-  is an ordinary window, that `window.open(url, name)` from it lands in the offscreen one
-  and gives it an opener, and that its paints still carry textures. It changes how the
-  app starts (only when the wall is wanted), which display is chosen and how the
-  projector closes. If any of the three fails, the road waits for the plate to be drawn
-  outside the page (13.8f). Then the switch (Show → Projector Through Metal), the phone
-  untouched, and `metalbench` (written with 13.8a's first cut, set aside until there is a projector to time):
-  the show's frame time and the wall's repeats and drops, the browser's window against
-  Metal at two thirds and at a half.
+  to it does not arrive (333 `messageerror` of 333). Next: 13.8f, in the native shell.
+- **13.8h The projector's page on the road, in Electron: not taken** (the owner, 2026-11-28:
+  the native Mac app is the way round, 13.8f). Kept here so nobody rebuilds it blind. The
+  one arrangement left in Electron was the wall's hidden window made first, by the app,
+  and the show's window opened *from* it, so the two share a process; the show then opens
+  its projector by name into the window that already exists, which sets that window's
+  opener to the show, and `CastDisplay`'s mirror draws from it as it always has. It would
+  change how the app starts, which display is chosen and how the projector closes, all
+  for a shell that is being replaced. `metalbench` (the show's frame time and the wall's
+  repeats and drops, the browser's window against Metal at two thirds and at a half) was
+  written with 13.8a's first cut and is set aside until there is a projector to time.
 - **13.8b MetalFX's temporal scaler, fed the solver's own velocity.** The velocity field
   is a true motion-vector field, which is what the temporal scaler takes and what lets it
   hold fine dye threads the spatial one smears. Needs a second field out of the page: the
@@ -355,17 +351,22 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   tracing buys is what a march cannot do: bubbles and drops as real geometry, several
   layers of glass, bounces off any surface. Needs the surface height and the bubbles' list
   out of the page (PLAN 52).
-- **13.8d The projector's display link as the show's clock.** (After 13.8h.) The hidden
+- **13.8d The projector's display link as the show's clock.** (After 13.8f.) The hidden
   page's own timer asks the show for each frame, at the projector's rate but not on its
   vsync, so the two drift: `metalbench`'s `repeats` and `drops` are that drift, counted. If they are more
   than the browser's own window shows, let the wall's display link ask for the frame.
 - **13.8e The wall in linear half-float and P3.** The frame crosses as 8-bit sRGB. With
   PLAN 52-2's linear HDR scene the shared texture is `rgbaf16` and the layer is extended
   range, which is what an XDR screen or an HDR projector can show.
-- **13.8f The library in the native Mac shell.** `CGMetalWall initWithLayer:` takes the
-  shell's own layer; the handoff there waits on the plate being drawn outside the page
-  (the shell's step 6, after 50c and 50d).
-- **13.8g Change the wall while it is up.** (After 13.8h.) The tick applies when the projector next
+- **13.8f The projector through Metal in the native Mac shell. Next** (the owner,
+  2026-11-28). `CGMetalWall initWithLayer:` takes the shell's own layer on the projector's
+  screen, and `pushSurface:` takes each frame with no copy. The open question is the same
+  one Electron failed: how the plate's frame leaves the page as an IOSurface. A WKWebView
+  hands none over, so the road there is the plate drawn outside the page (the shell's
+  step 6, after 50c and 50d), or a surface the shell can get from the page's own process.
+  Then the switch, `metalbench`, and a film of MetalFX against native pixels for the owner
+  to judge (docs/judging.md).
+- **13.8g Change the wall while it is up.** (After 13.8f.) The tick applies when the projector next
   opens, because a window cannot change how it renders once it exists. Reopen the
   projector window from the app's side when the tick changes, with the wall held black
   for the swap.

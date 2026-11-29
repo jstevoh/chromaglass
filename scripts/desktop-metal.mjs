@@ -40,8 +40,8 @@
  * a fault between the drawable and the glass is not something this can see.
  *
  * What it does not test is the projector's own page on this road: that page
- * cannot take it yet (desktop/metalWall.js's head, PLAN 13.8h), and when it
- * can, this line is where the projector is opened instead of a written page.
+ * cannot take it in Electron (desktop/metalWall.js's head); the native Mac shell
+ * is where it will (PLAN 13.8f).
  *
  * MIN_FPS, as the NDI line has it: the owner's Mac is held to 25 presents a
  * second; GitHub's Mac is a VM with a paravirtual GPU, where the road only
