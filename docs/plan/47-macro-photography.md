@@ -221,6 +221,14 @@ stays open:
 - **47b-11e. The deeper layer smaller on the wall.** A dish Δz lower is Δz further from the lens,
   so it is drawn u/(u+Δz) the size (0.89 at 45 mm); the back plate is drawn at the front's size.
   Needs a layer zoom under 1 (layerZoom1 only zooms in).
+- **47b-17. The layer below as hairlines, in the ground's azure.** Found in 47b-16: judged by
+  the macro lens, the back foam's borders are thinner but still soft violet bands, both gels
+  lit across each one, because the back plate keeps the front's wet half-round meniscus
+  (Meniscus 1) and its slope stays under the ring's reach over a wide middle. The owner's film
+  shows the deeper bubbles' walls as pale azure hairlines. Needs the back layer's own Plateau
+  radius (a deeper layer drains toward its own liquid fraction, PLAN 47z-5) and its light read
+  through the front's caps (47b-14). *Measure:* the structure read's back-layer lines under a
+  third of the front borders' width, hue azure within 20 degrees of the cell interiors'.
 - **47b-13. The films' thickness carried, not a fixed drain.** Named shortcut in 47b-12: a cap's
   film thins from 1900 nm at its foot to 1100 nm at its top by a fixed law, where a real film
   drains by its own flow and marginal regeneration, which is where the film's swirling colour
