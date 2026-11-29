@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Foam Optics: the foam lit from its own surface (PLAN 47b-12)
+
+- **Foam Optics** (`foamOptics`, Settings → Look → Lamp after Dark Field, MIDI, the desks,
+  sequence steps and the phone): the foam drawn as a macro lens photographs soap foam, from a
+  surface built each frame (the outline, the Plateau borders, each bubble's cap relaxed to
+  Laplace's law): clear domed caps over the lamp's azure ground mirroring the ring light, thin
+  borders bending the light into the ring's two gels. 0 leaves the plate as it was.
+- **Foam Border** (`foamBorder`, shown while Foam Optics is up, default 0.5): the borders'
+  radius, a dry foam to a wet one, up to 6% of the plate.
+- Foam Light draws with Foam Optics 1; its description, Bloom (0.8) and Chromatic Aberration
+  (0.5) changed with it.
+
 ### Added — Press the Whole Glass, and Lava Pop's hand (PLAN 38w-28)
 
 - **Press the Whole Glass** (`kickGlass`, Settings → Look → Show under Beat Squeeze, on the

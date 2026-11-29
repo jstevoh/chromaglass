@@ -936,6 +936,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Back Depth" field="backDepth" step={0.05} value={value('backDepth') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
+          {/* Foam Optics (PLAN 47b-12), and while it is on the foam's Plateau radius, as on the desk. */}
+          <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
+          {(settings?.foamOptics ?? 0) > 0.001 && (
+            <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
+          )}
           <Slider label="Polarisers" field="polariser" step={0.05} value={value('polariser') as number | undefined} {...sliderProps} connected={connected} />
           {(settings?.polariser ?? 0) > 0.001 && (
             <>
