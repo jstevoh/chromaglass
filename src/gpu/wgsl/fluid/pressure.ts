@@ -11,17 +11,40 @@
 import { HEAD, PACKED, W } from './shared';
 
 export const PRESSURE_KERNELS: Record<string, string> = {
-  // x = (x0 + a Σ neighbours) / (1 + 4a), per channel. A.a is a, A.b is 1/(1+4a).
+  /*
+    x = (x0 + a Σ neighbours) / (1 + 4a), per channel. A.a is a, A.b is 1/(1+4a).
+
+    Rounded to the nearest half here when the field is a half float, not by
+    the store (PLAN 38f-3). The Mac's Metal converts a float32 to a half
+    toward zero on a store (heatUnpack's note in dye.ts), and on a smooth
+    field this pass's answer is the cell's own value a hair either way: the
+    heat's diffusion runs a few times a second on every plate (heatViscPlan),
+    four sweeps each, and each sweep took a step of the half float off any
+    cell its float32 put a hair under. Measured on the Air before this:
+    \`npm run heat\` line 11 cooled ten kelvin 30% faster than the law at
+    Heat Decay 0.995 and line 12's lamp warmed a 5 K pool by 0.015 K where
+    the law says 0.102, with SwiftShader, which rounds to the nearest, on
+    the law. storeRound is picked by the destination's format
+    (storeRound_DYE_FORMAT, named when the kernel is built for it).
+  */
   jacobi: `${HEAD}
 @group(0) @binding(2) var x: texture_2d<f32>;
 @group(0) @binding(3) var x0: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+fn storeRound_rgba32float(v: vec4f) -> vec4f { return v; }
+fn storeRound_rgba16float(v: vec4f) -> vec4f {
+  var r = quantizeToF16(v);
+  let ulp = exp2(floor(log2(max(abs(r), vec4f(6.103515625e-5)))) - 10.0);
+  let e = v - r;
+  r += select(vec4f(0.0), sign(e) * ulp, abs(e) > 0.5 * ulp);
+  return select(r, v, abs(v) > vec4f(6e4));
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let s = textureLoad(x, clampP(p - vec2i(1, 0), S.n), 0) + textureLoad(x, clampP(p + vec2i(1, 0), S.n), 0)
         + textureLoad(x, clampP(p - vec2i(0, 1), S.n), 0) + textureLoad(x, clampP(p + vec2i(0, 1), S.n), 0);
-  textureStore(dst, p, (textureLoad(x0, p, 0) + A.a * s) * A.b);
+  textureStore(dst, p, storeRound_DYE_FORMAT((textureLoad(x0, p, 0) + A.a * s) * A.b));
 }`,
 
   // The velocity's divergence, with the wall's ghost cells (velG in the GLSL).
