@@ -81,7 +81,7 @@ export const SURFACE_GROUP = 8;
 const f = (v: number) => v.toPrecision(9);
 
 /** One capillary length of the ferrofluid's layer, metres: the plate's LC (SPIKE_PITCH / 2π of a plate) on the 0.2 m dish. */
-const FERRO_LC_M = (SPIKE_PITCH / (2 * Math.PI)) * DISH_METRES;
+const FERRO_LC_M = DISH_METRES * SPIKE_PITCH / (2 * Math.PI);
 
 export const SURFACE_KERNEL = /* wgsl */ `
 struct SurfaceArgs { n: u32, layer: u32, pad0: u32, pad1: u32 };
