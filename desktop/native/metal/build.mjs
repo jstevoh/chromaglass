@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Builds the Metal wall add-on (`build/metalwall.node`) from `metalwall.mm`
- * with the Mac's own clang. Nothing is fetched: Node-API's header comes with
+ * Builds the Metal wall add-on (`build/metalwall.node`) with the Mac's own
+ * clang, from the library in native/metal/ (CGMetalWall.mm: the Metal, and
+ * nothing of Node) and the Node-API binding beside this file (binding.mm). Nothing is fetched: Node-API's header comes with
  * the Node that runs this, and Metal, MetalFX and QuartzCore come with macOS.
  * Off a Mac it does nothing, and the app runs without the add-on
  * (desktop/metalWall.js then says the Metal wall is not available).
@@ -18,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 if (process.platform !== 'darwin') process.exit(0);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const LIBRARY = resolve(HERE, '..', '..', '..', 'native', 'metal');
 const OUT = join(HERE, 'build', 'metalwall.node');
 
 function nodeInclude() {
@@ -42,9 +44,11 @@ const run = spawnSync('clang++', [
   '-Wall',
   '-mmacosx-version-min=12.0',
   `-I${nodeInclude()}`,
+  `-I${LIBRARY}`,
   '-bundle',
   '-undefined', 'dynamic_lookup',
-  join(HERE, 'metalwall.mm'),
+  join(LIBRARY, 'CGMetalWall.mm'),
+  join(HERE, 'binding.mm'),
   '-framework', 'Cocoa',
   '-framework', 'Metal',
   '-weak_framework', 'MetalFX',
