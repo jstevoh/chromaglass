@@ -435,3 +435,12 @@ blur.
   f-number doubles (the bellows factor), 1/16 rad, which halves the lit band of each meniscus
   and moves it to the border's level middle. `npm run foamoptics`, `npm run backfoam`; Metal
   twitch read in the PR (three redraws identical to the byte; per-step flicker 0.02% of pixels).
+- ~~**47b-18. Azure walls: the ring's outer gel blue.**~~ Shipped 2026-11-29. The owner chose
+  azure walls (decision card, 2026-11-29) on 47b-16's Mac film, where the borders' middles still
+  drew rose and the owner's film's thin lines are pale azure (structure read: flanks azure 65%,
+  cores azure 50% and rose 13%). Foam Light's outer Rheinberg gel 330 → 255: the wall's colour is
+  the gel its slope bends the lamp's light from, so this is the rig's filter changed, not a tint.
+  Lab, the pixels the outer gel lights: azure 53% / magenta 20% / rose 18% → azure 68% / blue
+  32%; the back layer violet 45% / magenta 17% → azure 92%. foamoptics D asks for azure borders
+  (the rose line it held changed by the owner's choice). The rose the film keeps in its nodes is
+  the films' interference colour, which is 47b-13's (carried thickness), not the gel's.
