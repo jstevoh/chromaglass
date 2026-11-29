@@ -60,6 +60,14 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
     assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
     `reladderRef` line beside it stayed with it.
+  - **50c-5. The render's stamps and the plate's clocks moved (shipped).** `resetStamps` and
+    `resetPlateClocks` went to `src/engine/clocks.ts` verbatim (`makeClocks(refs)`, 174 of
+    174 lines main's text, no getter: everything they reset is a ref or the stage's
+    `clocks`). `LiquidVisualizer.tsx` 352,671 -> 344,826 bytes. Three checks read the resets
+    in the component and would have gone red on the move: `musiccords` (a slice ending at
+    `renderApiRef.current = {`, which stays), `downbeat` and `backplate`. Each now reads
+    `frameLoopSource()`, same patterns, and each goes red again with its line taken out of
+    `clocks.ts`.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

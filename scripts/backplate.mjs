@@ -48,6 +48,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { appFiles } from './appSource.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = (p) => readFileSync(join(root, p), 'utf8');
@@ -307,7 +308,12 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
 {
   // A render lays its look on every plate from its seed, on its own clock:
   // the back look is let go of as it begins and ends, and App is told.
-  const reset = lv.slice(lv.indexOf('const resetStamps = () => {'), lv.indexOf('const resetStamps = () => {') + 2000);
+  // resetStamps moved to src/engine/clocks.ts (PLAN 50c-5): read from the loop's source
+  // wherever it lives (frameloop-source.mjs, comments out there too), the same window. Not
+  // found, the slice is empty and the check red.
+  const loop = frameLoopSource();
+  const at = loop.indexOf('const resetStamps = () => {');
+  const reset = at >= 0 ? loop.slice(at, at + 2000) : '';
   check('a render lets the back look go as it begins and ends, and tells App; a back Go during one is refused',
     /backLookRef\.current\.clear\(\);\s*backDyesRef\.current = null;\s*backHandoffRef\.current = null;\s*onBackLookClearedRef\.current\?\.\(\);/.test(reset)
     && /if \(stageRef\.current\) \{ onBackLookClearedRef\.current\?\.\(\); return; \}/.test(lv) && /onBackLookCleared=\{backLookCleared\}/.test(app));
