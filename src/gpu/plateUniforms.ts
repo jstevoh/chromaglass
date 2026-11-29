@@ -26,7 +26,7 @@ import { moireSheetIndex } from '../lib/moire';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
-import { backBoxPx, backRingOn } from '../lib/backDepth';
+import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
@@ -430,6 +430,9 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
       keeps it as B's share and the pass blurs it by its own distance from
       the plane A's head is focused on, the same lens law as a knob's.
     */
+    // Light (PLAN 52-1): Physical runs each layer's surface and refracts the rays through it (52-4, 52-6); the back plate lies backDz below.
+    pack.set('lightModel', s.lightModel > 0.5 ? 1 : 0);
+    pack.set('backDz', backDz(s.backDepth));
     const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
     pack.set('backRing', backRing ? 1 : 0);
     if (backRing) {

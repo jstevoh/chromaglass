@@ -184,6 +184,9 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'meniscus', type: 'f32', note: "a drop's edge drawn as the half-round wall it is in the gap (wgsl/fluid/meniscus.ts, PLAN 47b-7): above 0 the derive pass reads the view's oil between texels (plateView.ts)" },
   { name: 'backRing', type: 'f32', note: "1 when the back plate is a deeper layer of the front's beam under the ring, its bent light added as B's share for the focus pass to blur by its depth (lib/backDepth.ts, PLAN 47b-11); 0 otherwise" },
   { name: 'sideLight', type: 'f32', note: "the side lamp's radiance against the lamp ground's white, 0 off" },
+  /* Each layer's one real surface (PLAN 52-4, wgsl/plateSurface.ts) and the lens's rays through it (52-6). */
+  { name: 'lightModel', type: 'f32', note: "Light (PLAN 52-1's key): 0 Classic, today's picture; 1 Physical, the surface pass runs and the display takes each layer's normal from it and refracts the lens's rays through it by Snell's law" },
+  { name: 'backDz', type: 'f32', note: 'how far the back plate lies below the front, metres (lib/backDepth.ts backDz): where the rays refracted by the front surface land on it' },
   /* Polarised light (lib/polar.ts, wgsl/platePolar.ts; PLAN 31p-1). At polariser 0 the display takes a branch and is as it was. */
   { name: 'polariser', type: 'f32', note: 'how far the polarising sheets are in the beam, 0 out, 1 in' },
   { name: 'analyserAngle', type: 'f32', note: "the analyser's turn against the polariser, radians (pi/2 crossed)" },

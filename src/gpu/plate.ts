@@ -37,6 +37,7 @@ import { drawTank, prepareTankDraw } from './tankDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { PlateCaustics, causticDz } from './caustic';
+import { PlateSurface } from './surface';
 
 /** What a layer needs on the way from the solver to the screen. */
 interface LayerTargets {
@@ -241,6 +242,9 @@ export class WebGPUPlate {
   /** The lamp's light traced through the liquid to the wall (PLAN 31s-2), or null when this frame traced none. */
   private readonly caustics: PlateCaustics;
   private causticLight: GPUBuffer | null = null;
+  // Each layer's surface under Light = Physical (PLAN 52-4, surface.ts), null under Classic.
+  private readonly surface: PlateSurface;
+  private surfaceBuf: GPUBuffer | null = null;
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -276,6 +280,7 @@ export class WebGPUPlate {
       cache.computePrep('packOil', PACK_KERNELS.packOil, !open.oilBodies),
       cache.computePrep('packDyeBodies', PACK_KERNELS.packDyeBodies, true),
       ...PlateCaustics.prepare(cache, device),
+      ...PlateSurface.prepare(cache),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
       // The lens pass (glitter, the side lamp; PLAN 47e): behind the show,
@@ -356,6 +361,9 @@ export class WebGPUPlate {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     }));
     device.queue.writeTexture({ texture: this.blankSpecies }, new Float32Array(4), { bytesPerRow: 16 }, [1, 1]);
+    this.surface = new PlateSurface(device, this.pipelines, this.disposer, {
+      derived: this.blank, view: this.blankU, height: this.blankSpecies, air: this.blank, eta: this.blankStore, soap: this.blankStore,
+    });
   }
 
   // ── What the frame is drawn from ──────────────────────────────────
@@ -626,6 +634,22 @@ export class WebGPUPlate {
         pass.end();
       }
     }
+    // ── Surface ─────────────────────────────────────────────────────
+    // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
+    this.surfaceBuf = null;
+    if (derive && this.pack.get('lightModel')[0] > 0.5) {
+      const n = Math.min(2, fields.length);
+      for (let i = 0; i < n; i++) {
+        const s = this.surface.sources[i], f = fields[i];
+        s.derived = this.layers[i].derived;
+        s.view = f.view ?? this.blankU;
+        s.height = f.surfaceHeight ?? this.blankSpecies;
+        s.air = f.air ?? this.blank;
+        s.eta = (i === 0 && f.faraday?.eta) || this.blankStore;
+        s.soap = (i === 0 && f.soapFilm?.h) || this.blankStore;
+      }
+      this.surfaceBuf = this.surface.write(encoder, n);
+    }
 
     /*
       The light traced from the derived path to the wall (PLAN 31s-2,
@@ -633,7 +657,7 @@ export class WebGPUPlate {
       replaced 31s-1's whole-grid pack of the surface height into binding
       27, which nothing drew (31s-1a): a pack a frame for no picture.
     */
-    this.causticLight = derive ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.path), causticDz({
+    this.causticLight = derive && !this.surfaceBuf ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.path), causticDz({
       projectorFocus: this.pack.get('projectorFocus')[0],
       boundaryContrast: this.pack.get('boundaryContrast')[0],
       camera: this.pack.get('photo')[0] > 0.5 || this.pack.get('macroOn')[0] > 0.001,
@@ -809,7 +833,8 @@ export class WebGPUPlate {
       // The water's glow (48c), the lead plate's alone; a 4-float stand-in while it is off.
       fields[0].glow?.light ?? this.blankStore,
       // The lamp's light traced to the wall (PLAN 31s-2), a 4-float stand-in while none is.
-      this.causticLight ?? this.blankStore,
+      // Or, under Physical light, each layer's surface in its place (PLAN 52-4, wgsl/plateSurface.ts says why).
+      this.surfaceBuf ?? this.causticLight ?? this.blankStore,
     ]));
     pass.draw(6);
     pass.end();
