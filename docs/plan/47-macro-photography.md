@@ -614,6 +614,15 @@ The physics, in the order to build (each its own thread and PR):
     cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
     `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
     Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
+  - ~~**47z-1f. The whole display lost the lab's GPU device.**~~ (**done** 2026-11-29) From #1064
+    (47z-1b) `decodeFluidParts` called `decodeFluidBodies` at both of its returns, four inlined
+    copies across the two layers; SwiftShader segfaulted building the whole display (exit 11,
+    watchdog off too), so every lab check drawing it lost its device, Classic included
+    (`npm run leandisplay`, `npm run glint` on lab9). One call site and the defocus taps in a
+    loop, the same arithmetic: Classic's whole display builds again (18.1 s without the oil
+    decode, 20.7 s with it once per layer), and Oil and Water's and Classic's oil-bodies
+    pictures (lean display) are the same bytes as main's. Where SwiftShader's line is was not measured; lab9's
+    `leandisplay` and `glint` build the whole display on every deploy and are what catch it.
   - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
     drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
     at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`

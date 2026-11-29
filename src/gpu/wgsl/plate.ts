@@ -1703,27 +1703,26 @@ fn foldRaw(raw: vec4f, pt: texture_2d<f32>, uv: vec2f) -> vec4f {
 fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
   let fine = layer == 0 && U.fineWin.z > 0.0;
   let oilN = oilDyeBuf[u32(layer) * 2u + 1u];
-  if (U.particles <= 0.001 && !fine) {
-    if (oilN > 0u) { return decodeFluidBodies(t, fuv, dof, layer, vec4f(0.0)); }
+  var extra = vec4f(0.0);
+  if (U.particles > 0.001 || fine) {
+    var raw: vec4f;
+    let r = select(dof * 0.022 / (1.5 * U.camZoom), 0.0, dof < 0.02);
+    if (r == 0.0) {
+      raw = textureBicubic(t, fuv);
+      if (useBlur) { raw.a = blurAlpha(t, fuv, blurFluid); }
+    } else {
+      raw = (tex2(t, fuv)
+           + tex2(t, fuv + vec2f(r, 0.0)) + tex2(t, fuv - vec2f(r, 0.0))
+           + tex2(t, fuv + vec2f(0.0, r)) + tex2(t, fuv - vec2f(0.0, r))) * 0.2;
+    }
+    var folded: vec4f;
+    if (fine) { folded = fineRaw(raw, pt, fuv, r); } else { folded = foldRaw(raw, pt, fuv); }
+    if (oilN == 0u) { return decodeFluidRaw(folded); }
+    extra = max(folded * folded * DENSITY_SCALE - raw * raw * DENSITY_SCALE, vec4f(0.0));
+  } else if (oilN == 0u) {
     return decodeFluidDof(t, fuv, blurFluid, useBlur, dof);
   }
-  var raw: vec4f;
-  let r = select(dof * 0.022 / (1.5 * U.camZoom), 0.0, dof < 0.02);
-  if (r == 0.0) {
-    raw = textureBicubic(t, fuv);
-    if (useBlur) { raw.a = blurAlpha(t, fuv, blurFluid); }
-  } else {
-    raw = (tex2(t, fuv)
-         + tex2(t, fuv + vec2f(r, 0.0)) + tex2(t, fuv - vec2f(r, 0.0))
-         + tex2(t, fuv + vec2f(0.0, r)) + tex2(t, fuv - vec2f(0.0, r))) * 0.2;
-  }
-  var folded: vec4f;
-  if (fine) { folded = fineRaw(raw, pt, fuv, r); } else { folded = foldRaw(raw, pt, fuv); }
-  if (oilN > 0u) {
-    let extra = max(folded * folded * DENSITY_SCALE - raw * raw * DENSITY_SCALE, vec4f(0.0));
-    return decodeFluidBodies(t, fuv, dof, layer, extra);
-  }
-  return decodeFluidRaw(folded);
+  return decodeFluidBodies(t, fuv, dof, layer, extra);
 }
 
 /*
