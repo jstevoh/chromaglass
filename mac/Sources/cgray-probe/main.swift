@@ -17,6 +17,7 @@ import Foundation
 import Metal
 import ImageIO
 import UniformTypeIdentifiers
+import simd
 
 func fail(_ s: String) -> Never { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); exit(1) }
 func emit(_ o: Any) { print(String(data: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), encoding: .utf8)!) }

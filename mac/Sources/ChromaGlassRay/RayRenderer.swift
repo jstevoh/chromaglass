@@ -167,7 +167,7 @@ public final class RayRenderer {
 
         let td = MTLIntersectionFunctionTableDescriptor(); td.functionCount = 3
         table = tracePSO.makeIntersectionFunctionTable(descriptor: td)!
-        table.setOpaqueTriangleIntersectionFunction(signature: [.triangleData], range: 0..<2)
+        table.setOpaqueTriangleIntersectionFunction(signature: [.triangleData], range: NSRange(location: 0, length: 2))
         table.setFunction(tracePSO.functionHandle(function: hitFn), index: 2)
         table.setBuffer(sph, offset: 0, index: 0)
 
