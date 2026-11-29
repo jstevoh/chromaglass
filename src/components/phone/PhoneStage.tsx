@@ -457,7 +457,7 @@ export function PhoneStage(p: PhoneStageProps) {
   }, [moreOpen]);
   const signedIn = useSignedIn();
   const signedOut = ACCOUNTS_ON && !signedIn;
-  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule);
+  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.flashRule !== undefined ? p.flashRule : liveRule;
   const [amountOpen, setAmountOpen] = useState(false);
   // Whether the Looks sheet opened on a printed plate: its Ben-Day slider

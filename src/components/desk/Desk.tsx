@@ -99,7 +99,7 @@ export function Desk(p: DeskProps) {
   const [gesture, setGesture] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
   const browserButton = useRef<HTMLButtonElement | null>(null);
   const deckScroll = useScrollEdges('x', [l.deck.join('|'), l.deckCollapsed, windowW]);
-  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule);
+  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.status.flashRule !== undefined ? p.status.flashRule : liveRule;
 
   // ── Panels in their own windows (PLAN.md 8g) ────────────────────────

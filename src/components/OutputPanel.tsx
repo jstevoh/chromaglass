@@ -370,7 +370,7 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
 }) {
   const set = (patch: Partial<OutputConfig>) => onChange({ ...output, ...patch });
   const aspect = useFrameAspect();
-  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule);
+  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = flashRule !== undefined ? flashRule : liveRule;
   // Reset puts the guard back on as well as squaring the geometry, so it has
   // something to do even when the geometry is already square. It leaves the
