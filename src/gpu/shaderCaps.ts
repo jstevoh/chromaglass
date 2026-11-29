@@ -105,6 +105,7 @@ export function specialise(code: string, caps: ShaderCaps): string {
   const used = { subgroups: false, f16: false };
   const out = code.replace(MARK, (_all, what: 'subgroups' | 'f16', yes: string, no: string | undefined) => {
     if (yes.includes('/*#if ')) throw new Error('shaderCaps: a /*#if*/ inside another does not nest');
+    if (no?.includes('/*#else*/')) throw new Error('shaderCaps: an /*#if*/ with two /*#else*/');
     if (caps[what]) { used[what] = true; return yes; }
     return no ?? '';
   });

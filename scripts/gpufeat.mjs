@@ -26,10 +26,18 @@
  *   (d) The probe, both ways, reads the known mean of white rectangles on
  *       black to 1e-6 (the answer is known by construction, so a fold that
  *       drops a subgroup's total, or counts one twice, is a wrong number).
- *   (e) The plate's stats (`measureNow`), both ways, within 1e-5 of each
- *       other: the same sums added in another order (1e-7 on SwiftShader).
+ *   (e) The plate's stats (`measureNow`): a flat plate's known mean and peak
+ *       both ways to 1e-5 (every lane of every group holds dye there, so a
+ *       fold that drops the last subgroup is a wrong number: the seeded
+ *       plate's top lanes read only the rim's empty columns), and the seeded
+ *       plate's both ways within 1e-5 of each other: the same sums added in
+ *       another order (1e-7 on SwiftShader).
  *   (f) The plate drawn after 24 steps, both ways, within one level of 255
- *       in every channel of every pixel, and not a blank picture.
+ *       in every channel of every pixel, and not a blank picture. Today no
+ *       shader the plate draws carries a mark (the stats do not feed the
+ *       step, and the projection's mean keeps its tree), so this holds that
+ *       asking for the features changes nothing the plate draws; it starts
+ *       to measure a cut the day a plate shader carries one.
  *
  * `--timing` is the Air's before and after: the built app at a pinned grid
  * on the classic look, `?gpufeat=off` and as shipped alternated in pairs
@@ -71,13 +79,16 @@ function cutChecks() {
   const sub = specialise(marked, { f16: false, subgroups: true });
   check(!none.includes('enable') && !none.includes('subgroupAdd') && none.includes('alias h = f32;') && !none.includes('/*#'),
     '(a) withheld: the else sides, no enable line');
-  check(both.startsWith('enable f16;\nenable subgroups;\n') && both.includes('subgroupAdd') && both.includes('alias h = f16;'),
+  check(both.startsWith('enable f16;\nenable subgroups;\n') && both.includes('subgroupAdd') && both.includes('alias h = f16;')
+    && !both.includes('return 1.0') && !both.includes('alias h = f32'),
     '(a) granted: the if sides and both enable lines');
-  check(sub.startsWith('enable subgroups;\n') && !sub.includes('enable f16') && sub.includes('alias h = f32;'),
+  check(sub.startsWith('enable subgroups;\n') && !sub.includes('enable f16') && sub.includes('alias h = f32;')
+    && !sub.includes('alias h = f16') && !sub.includes('return 1.0'),
     '(a) subgroups alone: only its enable line');
   const throws = (code) => { try { specialise(code, { f16: true, subgroups: true }); return false; } catch { return true; } };
   check(throws('/*#if f16*/ /*#if subgroups*/ x /*#endif*/ /*#endif*/'), '(a) a nested mark is refused');
   check(throws('/*#if f16*/ x'), '(a) an unclosed mark is refused');
+  check(throws('/*#if f16*/ a /*#else*/ b /*#else*/ c /*#endif*/'), '(a) a second else is refused');
 }
 
 async function labChecks() {
@@ -90,6 +101,14 @@ async function labChecks() {
     const run = (features) => page.evaluate(async ({ features, W, H, rects }) => {
       await lab.create(256, 192, features);
       const caps = lab.caps();
+      // A flat plate first, whose stats are known by construction and where every lane of every group holds dye.
+      const L = 192;
+      const flatDye = new Array(L * L * 4);
+      for (let k = 0; k < L * L; k++) flatDye.splice(k * 4, 4, 0.3, 0.2, 0.1, 0.5);
+      lab.addDye(flatDye);
+      lab.flush();
+      const flat = await lab.solver().measureNow();
+      lab.solver().clear();
       let s = 4242;
       const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
       for (let k = 0; k < 6; k++) lab.dye(0.2 + 0.6 * r(), 0.2 + 0.6 * r(), 0.05 + 0.07 * r(), [1.5 * r(), 1.5 * r(), 1.5 * r()], 1.3);
@@ -99,7 +118,7 @@ async function labChecks() {
       const st = await lab.solver().measureNow();
       const px = await lab.render(256, {}, { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 });
       const mean = await gpufeat.probe(W, H, rects);
-      return { caps, cut: gpufeat.cut(), stats: st, px: Array.from(px), mean };
+      return { caps, cut: gpufeat.cut(), stats: st, flat, px: Array.from(px), mean };
     }, { features, W, H, rects });
 
     const off = await run(false);
@@ -112,15 +131,26 @@ async function labChecks() {
 
     check(!off.caps.f16 && !off.caps.subgroups, '(b) withheld: neither granted', JSON.stringify(off.caps));
     check(on.caps.f16 === offered.f16 && on.caps.subgroups === offered.subgroups, '(b) asked: what the adapter offers is granted', JSON.stringify(on.caps));
-    check(Object.values(off.cut).every((v) => !v), '(c) withheld: every reduction is the tree', JSON.stringify(off.cut));
-    if (on.caps.subgroups) {
-      check(Object.values(on.cut).every((v) => v), '(c) granted: every reduction folds by subgroup', JSON.stringify(on.cut));
+    check(Object.values(off.cut).every((v) => v === false), '(c) withheld: every reduction was compiled as the tree', JSON.stringify(off.cut));
+    /*
+      Both places this runs (SwiftShader, Metal) offer subgroups. An adapter
+      that does not would make (d) to (f) the old tree against itself, so it
+      is a FAIL unless asked for by name (the check-skeptic's second control).
+    */
+    if (on.caps.subgroups || !process.argv.includes('--no-subgroups-ok')) {
+      check(on.caps.subgroups, '(c) the adapter offers subgroups, so the folds are compared at all');
+      check(Object.values(on.cut).every((v) => v === true), '(c) granted: every reduction was compiled folding by subgroup', JSON.stringify(on.cut));
     } else {
-      console.log('  (c) this adapter has no subgroups: (d) to (f) compare the tree with itself');
+      console.log('  (c) --no-subgroups-ok: this adapter has no subgroups, (d) to (f) compare the tree with itself');
     }
     check(Math.abs(off.mean - lit) < 1e-6, '(d) probe, withheld: the known mean', `${off.mean} vs ${lit}`);
     check(Math.abs(on.mean - lit) < 1e-6, '(d) probe, granted: the known mean', `${on.mean} vs ${lit}`);
 
+    for (const [side, r] of [['withheld', off], ['granted', on]]) {
+      const f = r.flat;
+      const err = Math.max(Math.abs(f.meanDensity - 0.5) / 0.5, ...[0.3, 0.2, 0.1].map((v, c) => Math.abs(f.meanColor[c] - v) / v), Math.abs(f.maxDensity - 0.5) / 0.5);
+      check(err < 1e-5, `(e) stats of a flat plate, ${side}: its known mean and peak`, `density ${f.meanDensity}, colour ${f.meanColor.map((v) => v.toFixed(6)).join(' ')}, peak ${f.maxDensity}; worst ${err.toExponential(2)}`);
+    }
     const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-12);
     const keys = ['meanDensity', 'maxDensity', 'maxVx', 'maxVy', 'maxSpeed'];
     const worst = Math.max(...keys.map((k) => rel(off.stats[k], on.stats[k])), ...[0, 1, 2].map((c) => rel(off.stats.meanColor[c], on.stats.meanColor[c])));
@@ -135,7 +165,7 @@ async function labChecks() {
       if (i % 4 !== 3) { lo = Math.min(lo, off.px[i]); hi = Math.max(hi, off.px[i]); }
     }
     check(hi - lo > 40, '(f) the picture is not blank', `channels span ${lo}..${hi}`);
-    check(most <= 1, '(f) every pixel within one level, granted vs withheld', `most ${most}, ${differ} of ${off.px.length} channels differ`);
+    check(most <= 1, '(f) asking for the features changes nothing the plate draws: every pixel within one level', `most ${most}, ${differ} of ${off.px.length} channels differ`);
   } finally {
     await close();
   }
