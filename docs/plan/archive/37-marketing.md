@@ -152,3 +152,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   When 37x-10's `pourInk` and wash land, a `pour-text` message goes through them
   (rows as its two lines, the colour as `inkTitleColor`), and the live conductor's
   cue at 0 s of each track gets the sweep the owner asked for.
+- **37y. ChromaGlass links to omnibrains.org.** *(shipped 2026-11-29, asked by the owner.)*
+  omnibrains.org is the home of all the owner's computer art, ChromaGlass first, and its
+  ChromaGlass films now point here; this is the link back. One plain line, "Part of
+  OmniBrains", in the landing page's footer, the press page (its "Made by" row and footer),
+  `pro.html`, `privacy.html` and `terms.html`, and a line under the manual's last paragraph in
+  About ChromaGlass. The link names the art only: the AI tools on omnibrains.org (reelreader,
+  sendreel) are never named or linked from chromaglass.art.
