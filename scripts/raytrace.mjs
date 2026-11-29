@@ -31,8 +31,11 @@
  *      what Cauchy's index says. A tracer with one index for all light draws the
  *      same bubble and fails here.
  *   5. A bubble's dome mirrors a lamp in the colour Airy's sum gives its film: the
- *      picture's brightest patch against the CPU's filmRgb at that angle, at two
- *      thicknesses of different colours.
+ *      inside of the picture's brightest patch against the CPU's filmRgb at the
+ *      angle the CPU's own mirror finds, at two thicknesses of different colours,
+ *      and the patch as many pixels as that mirror says. This is the line that
+ *      found a path's end wiping the first surface's reflection: every dome was
+ *      drawn without its lamp, and the picture was still a pretty bubble.
  *   6. The denoiser earns its milliseconds: 32 frames of one path a pixel through
  *      MetalFX are nearer the long-averaged reference than one raw frame, by half,
  *      and its very first frame, with no history to lean on, is already nearer
@@ -190,24 +193,46 @@ const coreAt = (nm) => { let lo = 0, hi = R * 0.74; for (let i = 0; i < 50; i++)
 
 // 5. the dome's mirror image of a lamp, in its film's colour
 {
-  // The two thicknesses are worth asking only if they ask for two colours: apart by more than twice the bar
+  // The two thicknesses are worth asking only if they ask for two colours: apart by ten times the bar
   // each is held to, so no one colour can pass for both.
   const a = O.filmRgb(150, Math.cos(20 * Math.PI / 180), 1, 1.33, 1), b = O.filmRgb(320, Math.cos(20 * Math.PI / 180), 1, 1.33, 1);
   const apart = Math.max(...a.map((v, c) => Math.abs(v - b[c]))) / Math.max(...a, ...b);
-  check('5. the two films ask for two colours', apart > 0.1, `${a.map(p3)} against ${b.map(p3)} (apart ${p3(apart)} of the brightest, bar 0.1: twice the 0.05 each is held to)`);
+  check('5. the two films ask for two colours', apart > 0.1, `${a.map(p3)} against ${b.map(p3)} (apart ${p3(apart)} of the brightest, bar 0.1: ten times the 0.01 each is held to)`);
 }
 for (const nm of [150, 320]) {
-  const tilt = 20 * Math.PI / 180, DOME = 0.005, H = 0.2;
-  const im = picture(`film${nm}`, { ...base, layers: [], spheres: [[0, 0, 0, DOME, nm, nm, 1.33, 0]], lights: [[H * Math.tan(2 * tilt), 0, H, 0, 0, 0, 1, 0, 1, 1, 1, 0.02]], eye: [0, 0, 0.3], target: [0, 0, 0], fovY: 0.04 }, { frames: 32 });
-  // The lamp's image in the dome is a patch of one brightness (the film is one thickness and the angle
-  // hardly turns across it), so the patch is every pixel over half the brightest and its colour their mean.
+  const tilt = 20 * Math.PI / 180, DOME = 0.005, H = 0.2, EYE = 0.3, FOV = 0.04;
+  const lamp = { pos: [H * Math.tan(2 * tilt), 0, H], kind: 0, axis: [0, 0, 1], rIn: 0, radiance: [1, 1, 1], rOut: 0.02 };
+  const im = picture(`film${nm}`, { ...base, layers: [], spheres: [[0, 0, 0, DOME, nm, nm, 1.33, 0]], lights: [[...lamp.pos, 0, 0, 0, 1, 0, 1, 1, 1, lamp.rOut]], eye: [0, 0, EYE], target: [0, 0, 0], fovY: FOV }, { frames: 32 });
+  // Which pixels mirror the lamp, by the CPU: a ray through each pixel's middle to the sphere, turned about
+  // the sphere's normal, and asked of the shared lightAlong. This is the patch's size and the angle the film
+  // is met at, with nothing of the tracer's in it. The first form of this line guessed the size (over 200
+  // pixels) and guessed wrong: the lamp's image in a 5 mm dome is about a hundred of these pixels.
+  let cpuN = 0, cpuCos = 0;
+  const hh = Math.tan(FOV / 2), hw = hh * im.w / im.h;
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+    const d = [((x + 0.5) / im.w * 2 - 1) * hw, (1 - (y + 0.5) / im.h * 2) * hh, -1], l = Math.hypot(...d); for (let c = 0; c < 3; c++) d[c] /= l;
+    const tc = EYE * -d[2], miss2 = EYE * EYE - tc * tc; if (miss2 >= DOME * DOME) continue;
+    const t = tc - Math.sqrt(DOME * DOME - miss2), p = [t * d[0], t * d[1], EYE + t * d[2]], n = p.map((v) => v / DOME);
+    const cosI = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]), m = d.map((v, c) => v + 2 * cosI * n[c]);
+    if (m[2] > 0 && O.lightAlong(lamp, p, m, 0)[0] > 0.5) { cpuN++; cpuCos += cosI; }
+  }
+  // The patch in the picture is every pixel over half the brightest (the twentieth brightest: one stray
+  // pixel is not the patch). Its colour is read from its inside only, the pixels whose eight neighbours are
+  // in it too: a pixel on the lamp's edge is part lamp and part dark, and the mean with those in it read
+  // 6 to 9 percent low on a patch whose inside was right to a percent (the M4, 2026-11-28).
   const lum = (i) => im.px[i * 4] + im.px[i * 4 + 1] + im.px[i * 4 + 2], all = Array.from({ length: im.w * im.h }, (_, i) => lum(i)).sort((a, b) => b - a);
-  const best = all[20];   // the twentieth brightest: one stray pixel is not the patch
-  const s = [0, 0, 0]; let n = 0;
-  for (let i = 0; i < im.w * im.h; i++) if (lum(i) > best * 0.5) { for (let c = 0; c < 3; c++) s[c] += im.px[i * 4 + c]; n++; }
-  const got = s.map((v) => v / n), want = O.filmRgb(nm, Math.cos(tilt), 1, 1.33, 1);
+  const inPatch = (x, y) => x >= 0 && y >= 0 && x < im.w && y < im.h && lum(y * im.w + x) > all[20] * 0.5;
+  const s = [0, 0, 0]; let n = 0, inside = 0;
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+    if (!inPatch(x, y)) continue;
+    n++;
+    let whole = true; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) whole = whole && inPatch(x + dx, y + dy);
+    if (whole) { inside++; for (let c = 0; c < 3; c++) s[c] += im.px[(y * im.w + x) * 4 + c]; }
+  }
+  const got = s.map((v) => v / inside), want = O.filmRgb(nm, cpuCos / cpuN, 1, 1.33, 1);
   const err = Math.max(...got.map((v, c) => Math.abs(v - want[c]))) / Math.max(...want);
-  check(`5. a ${nm} nm dome mirrors the lamp in Airy's colour`, n > 200 && err < 0.05, `picture ${got.map(p3)} against ${want.map(p3)} over ${n} pixels (apart ${p3(err)} of the brightest, bar 0.05)`);
+  check(`5. a ${nm} nm dome mirrors the lamp in Airy's colour`, cpuN > 50 && inside > 20 && Math.abs(n - cpuN) < 0.15 * cpuN && err < 0.01,
+    `picture ${got.map(p3)} against ${want.map(p3)} inside the patch (${inside} pixels; apart ${p3(err)} of the brightest, bar 0.01); the patch is ${n} pixels, ${cpuN} by the CPU's mirror (bar: within 15%)`);
 }
 
 // 6. the denoiser against one path a pixel alone
