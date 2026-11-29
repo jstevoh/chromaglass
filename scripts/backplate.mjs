@@ -233,8 +233,10 @@ const key = bDiff.includes('turbulenceScale') ? 'turbulenceScale' : bDiff[0];
 // ── The wiring ───────────────────────────────────────────────────────
 console.log('\n The wiring');
 // Comments out, so a sentence about the wiring cannot stand in for it.
-const code = (p) => src(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-const lv = code('src/components/LiquidVisualizer.tsx');
+const uncomment = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+const code = (p) => uncomment(src(p));
+// The frame loop wherever it lives (PLAN 50c-7b: the steps are src/engine/frame/step.ts).
+const lv = uncomment(frameLoopSource());
 const app = appFiles().map(code).join('\n');
 const desk = code('src/components/desk/DeskPanels.tsx');
 const phone = code('src/components/phone/PhoneStage.tsx');

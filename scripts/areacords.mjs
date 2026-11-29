@@ -92,6 +92,7 @@ import { MAPPABLE_SOURCES } from '../src/lib/midi.ts';
 import { reagentArea, AREA_DROP } from '../src/lib/areaCords.ts';
 import { dyeAbsorbances } from '../src/lib/dye.ts';
 import { PALETTE_RGB } from '../src/constants.ts';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -442,7 +443,7 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
     would leave every line green (the check-skeptic). tools.ts needs the
     window, so the source is read, as the visualizer's is above.
   */
-  const tools = readFileSync('src/sim/tools.ts', 'utf8'), viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const tools = readFileSync('src/sim/tools.ts', 'utf8'), viz = frameLoopSource();
   if (!/export const areaSink = \(fluid: FluidSimulation\): AreaSink => fluidSink\(fluid, GRID_SCALE, pourLiquid\);/.test(tools)) wrongDrop.push('sim/tools.ts areaSink does not hand fluidSink pourLiquid');
   // Since 38v-1 the area sink is wrapped by the music's (its drops and doses), and still the one made by areaSink.
   if (!/hands\.lay\(sink,/.test(viz) || !/sink = (musicSink\(af, )?areaSink\(af\)/.test(viz)) wrongDrop.push('the visualizer does not lay the area cords through areaSink');
@@ -516,7 +517,7 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
     })();
     const heldCords = posterCords.map(m => (m.setting === 'areaPour' ? { ...m, threshold: undefined, attack: undefined, release: undefined } : m));
     const heldFree = laidAt(heldCords, 0), heldAt1 = laidAt(heldCords, 1);
-    const vizSrc = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+    const vizSrc = frameLoopSource();
     const handed = /const fill = af\.meanDensity \/ Math\.max\(0\.06, dyeLookTarget\(af\.seedMean, currentSettings\.dyeBudget \?\? 0\.85, af\.seedBudget\)\);/.test(vizSrc)
       // The call spans lines since 38v-1 (the whole plate's bottles, and its options last).
       && /hands\.lay\(sink, GRID_SIZE, simStepS, \([^)]*\) => [\s\S]{0,300}?, fill, opts\);/.test(vizSrc);

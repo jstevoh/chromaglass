@@ -1,7 +1,7 @@
 import { useMidi } from '../hooks/useMidi';
 import { isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { PRESET_CONTRACTS } from '../presetPlate';
-import { livePresetId } from '../presets';
+import { PRESETS, livePresetId } from '../presets';
 import { PALETTE_RGB } from '../constants';
 import { useCallback, useEffect, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { SoundBinding, MidiAction, MidiMap } from '../lib/midi';
@@ -63,6 +63,8 @@ interface ControllersDeps {
   /** The hand (useHand) and the bottle picker, for the grid's pads (PLAN 30c). */
   hand: ReturnType<typeof useHand>;
   setSelectedLiquidId: (id: string) => void;
+  dawOn?: boolean;
+  sendDawNames?: (names: string[]) => void;
 }
 
 export function useControllers({
@@ -70,7 +72,7 @@ export function useControllers({
   selectedDyeIndex, userPresetsRef, isActive, isAutomated, settings, overlaysVisible, sequencer,
   blackout, recorder, musicIntel, allPresetIds, tempoRef, timecodeRef, midiRef, colourDye,
   visualizerRef, activeLayer, selectedLiquid, setActiveLayer, stageLayers, startCast, stopCast, isCasting,
-  hand, setSelectedLiquidId,
+  hand, setSelectedLiquidId, dawOn = false, sendDawNames,
 }: ControllersDeps) {
   const pads = usePadHits({ visualizerRef, wallRef, activeLayer, selectedLiquid, hand, setSelectedLiquidId, selectDye });
   const midi = useMidi(
@@ -116,8 +118,13 @@ export function useControllers({
       if ('quarter' in message) r.quarter(message.quarter, at);
       else r.full(message.full, at);
     }, []),
+    dawOn,
+    useCallback((id: string) => PRESETS.find(p => p.id === livePresetId(id))?.name, []),
   );
   midiRef.current = midi as unknown as typeof midiRef.current;
+  useEffect(() => {
+    sendDawNames?.(midi.dawNames);
+  }, [midi.dawNames, sendDawNames]);
   /*
     MIDI for the owner's assistant (PLAN 44k-14, app/outputsNow.ts): read as
     the MIDI panel shows it, and switched through the panel's own calls.

@@ -10,6 +10,7 @@ import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
 import { layOwnerLooks } from './presetsOwner';
+import { layLightLooks } from './presetsLight';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -26,7 +27,11 @@ import { layOwnerLooks } from './presetsOwner';
   (lib/glassSlide.ts `laySlideCords`, PLAN 38u-11, from the old 0.3 default);
   then the music's hands as cords on every look, from its own wiring and areas
   (lib/musicCords.ts, PLAN 38v-1); last, the owner's saved looks, which carry
-  their cords already (presetsOwner.ts, PLAN 34b-7).
+  their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
+  the looks that clip at Classic laid on the Light dial's Physical end
+  (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
+  (Soapy Mess is one) and after the moiré pack, whose copies keep the Light
+  of the look they were made from until they are measured themselves.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -42,4 +47,5 @@ export function layLooks(presets: Preset[]): void {
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
   layOwnerLooks(presets);
+  layLightLooks(presets);
 }

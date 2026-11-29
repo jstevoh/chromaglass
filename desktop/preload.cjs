@@ -129,6 +129,22 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
     tagged so src/lib/ndiOut.ts knows it. Switching and the state are plain
     calls, the Show menu's own switch.
   */
+  /*
+    The projector drawn by Metal (PLAN.md 13-native-1b) is the native Mac
+    app's (mac/, MetalProjector.swift): this app cannot give a projector the
+    show's frames by Metal (PLAN 13.8a found why, and the owner chose the
+    native app for it, 2026-11-28). The member is here so the two bridges stay
+    one contract (`npm run macshell`), and it answers what is true here: none.
+    src/lib/metalProjector.ts then opens the web-view projector, as always.
+  */
+  metalProjector: {
+    state: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    open: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    close: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    choose: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    stats: () => Promise.resolve(null),
+    onChange: () => () => {},
+  },
   ndi: {
     set: (on) => ipcRenderer.invoke('chromaglass:ndi-set', on === true),
     state: () => ipcRenderer.invoke('chromaglass:ndi-state'),

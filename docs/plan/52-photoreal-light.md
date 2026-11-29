@@ -50,12 +50,75 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   with each band's fringes washed out by a Nyquist window, Beer–Lambert, and the
   `OpticsSurface` and `OpticsLight` types with a disc or ring light seen along a ray and a
   surface's mirror image of it. `npm run optics`. **Shipped** (this PR).
-- **52-2 with 52-3. The scene in linear HDR, and HDR and P3 out** (thread "Draw the scene in
-  linear HDR"): unclipped linear light in half-float (or `rg11b10ufloat`) between passes,
-  camera, stock, focus, glint, mixer and projector in linear, one Finish pass (exposure, a
-  filmic tone curve, encode, dither); an extended-range P3 canvas on HDR screens with the
-  projectors, stream and phones SDR through the same shoulder; the `lightModel` setting
-  (Classic or Physical) with its desk and phone controls.
+- **52-2. The scene in linear HDR.** The setting Light (`lightModel`, a dial 0 to 1, default
+  0, on the desk, the phone, the pins and MIDI): at 0 Classic, every pass's old arithmetic;
+  above 0 Physical, the display writing unclipped linear light into the chain's half floats,
+  the lens pass, the focus passes, the camera and the film stock working on that light, and
+  one finish (exposure, a filmic curve that keeps a dye's hue and saturation and meets white
+  at eight lamps, the encode, the dither). The dial places the curve's knee, so the lamp's
+  white is shown from 254 down to 224 of 255. `src/gpu/wgsl/physicalLight.ts`,
+  `src/lib/lightModel.ts`, `npm run hdr`; `npm run lightlooks` draws every look along the
+  dial. **Shipped** (this PR).
+- **52-2a. Where Light rests.** Decided (the owner left it to the project, 2026-11-28, after
+  the films of six looks at 0, 0.5 and 1, `docs/judging.md` 162): the default stays 0, so
+  Classic is untouched, and a look whose highlights clip in the app rests at 1, beginning with
+  Milk Marble and Cyberpunk (34.8% and 4.05% of the app's pixels clipped at 0, none at 1; 0.2%
+  and 0.15% at 0.5). Then every look measured in the app the same way (`scripts/looks.mjs`
+  now reads the clipped share of the app's frame at both ends of a setting: `LOOKS_AB=lightModel
+  npm run looks`, the Mac, 2026-11-29): at Light 1 every look clipped 0.00% but Foam Light
+  (0.04%). A look rests at 1 when more than 4% of its frame clips at 0 (Cyberpunk's 4.05% in the
+  films, the least yet called burning out) and the white cut is a highlight, not a ground meant
+  white: Milk Marbling (63.9%), Cyberpunk, Soapy Mess (4.34%) and Crowd Plate (4.27%)
+  (`src/presetsLight.ts`, laid last, after the owner's looks; `npm run plate` holds the list:
+  each name still a look, at 1, and no other look above 0). Left at 0: Roy (37.6%, its white is
+  the comic panel's paper), Foam Light (52-2f), and the looks under the line (Ferro Paint 2.14%,
+  Magnet Garden 1.11%, Galaxy 0.99%, the rest under 0.8%). **Shipped** (this PR). Still open:
+  52-4's surface reaches a look above 0 once it is on main, so these four then want their own
+  before and after pictures again. Asked with it: Light is a look's setting today (a Go to a
+  saved look sets it back to that look's own); if it should be the room's, it joins `RIG_KEYS`
+  (lib/lookFade.ts).
+- **52-2f. Foam Light's Light.** Found by 52-2a's sweep: Foam Light clips 17.4% of the app's
+  frame at Light 0 (the ring light's reflections in its bubbles) and 0.04% at 1, its colourful
+  share up from 81% to 87%. Its own checks (`npm run foamlight`, `npm run foamoptics`, `npm
+  run satellites`, `npm run backfoam`) draw its settings against the owner's macro foam film, so
+  it moves to Light 1 with the foam work, those checks run at both, not in 52-2a.
+- **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
+  camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
+  and a bright one are both exposed for.
+- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
+  half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
+  at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
+  added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
+  and one at the lamp almost none.
+- **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
+  Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
+  ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
+  film's sheen, a caustic's focus), which 52-4, 52-5 and 52-8 bring to the rest. The whole
+  survey (`npm run lightlooks` on the Mac, 47 looks at 0.25, 0.5 and 1, 2026-11-28): 28 looks
+  have more than 0.5% of the plate past the lamp at Light 1 (most: Home Movie, Chemical Clock,
+  Mushy Mushy, Cyberpunk, Poster 1969, Soapy Mess, Acid Trip, Velvet Underground, Comet,
+  Stardust Collapse), 7 are mostly bare lamp (Home Movie 85.5%, Roy 68.5, Classic 58.4, Milk
+  Marble 50.4, Saffron Lace 42.4, Clock Glass 36.4, Crowd Plate 34.9), the mean falls 0.5, 2.0
+  and 6.1 levels along the dial and the body of every look is 99.98% the same or more. Open:
+  the lab's order did not carry to the app, where of six looks filmed only Milk Marble and
+  Cyberpunk clipped; why, and the same measure taken in the app for every look.
+- **52-2e. The dither's hash in integers.** Found by 52-2's check on the Mac: one picture
+  finished by two shader programs (the lens pass's and the post chain's) was dithered
+  differently at 24% of its channels, two of 76,800 by two levels, because the float hash
+  (`fract(p * …)`) is chaotic in the last bit of a product a compiler may or may not fuse into
+  the fract. With the dither's amplitude at nothing for one run, 2.5% of channels differed and
+  none by two. `hashFinish` is now an integer hash (`src/gpu/wgsl/ditherHash.ts`, with a CPU
+  twin), the same number in every program on every adapter; `npm run hdr` holds a third
+  program to the twin bit for bit. Every look's dither is another pattern of the same noise.
+  **Shipped** (this PR). Still to read: whether `npm run leandisplay`'s one byte on the Mac
+  (red-cabbage's plate, classical-vibe's closeup, red on main 2026-11-28) was the same thing.
+- **52-3. HDR and P3 out** (its own thread, after 52-2a): an extended-range `rgba16float`
+  canvas in display-p3 where `(dynamic-range: high)` holds and the screen reports real
+  headroom, the projectors, the stream and the phones staying SDR through 52-2's shoulder.
+  Chosen by the headroom, not by whether `configure()` succeeds: the dev machine accepts
+  both configurations and its screen is P3 but not HDR. Changes the canvas format every
+  reader of the picture depends on (recording, the stream, the taps), and needs an HDR
+  screen to judge.
 - **52-4 with 52-6. One surface per layer, and refraction by rays** (thread "Give every
   layer one real surface"): height, normal, liquid and film thickness and index per layer
   from each look's own physics, replacing dye-as-height; two interfaces by Snell's law
@@ -115,7 +178,10 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - **Going native buys no speed.** The app already draws through Metal (Electron 44 is
     Chrome 152, whose WebGPU is Dawn on Metal). The same Jacobi chain costs 14.5 µs a
     dependent dispatch at 256² in Chromium, 15.1 in dawn.node, 14.1 to 14.3 with validation
-    and robustness off; at 768² all hosts cost 36 to 44 µs, bandwidth-bound. Only Metal's
+    and robustness off; at 768² all hosts cost 36 to 44 µs, the synthetic chain
+    bandwidth-bound (the solver's own step is not: counted by hand it moves about 7 to 13 KB
+    a cell, 15 to 50% of the Air's bandwidth, so its four heavy carries are bound by their
+    loads, the faces rebuilt in every substep; 52-13a-1). Only Metal's
     concurrent encoder with explicit barriers, which WebGPU cannot ask for, is cheaper:
     4.6 µs, about 3.7 ms off a 370-dispatch step.
   - **Four kernels are the step.** `npm run stages` at 768²: surfaceHeight 49 ms, advect dye
@@ -139,6 +205,45 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
+- **52-13a-1. The carries read each face once a step** (thread "Speed up the solver's
+  substeps"): carryCourant, which already built every cell's east and north face to find the
+  largest, keeps them with the solve's P in `carryFaces`, and every carry in the planned
+  substeps (the dye's shares, the mix, the heat, the liquids, the species, airGive) reads them
+  there (`PREBUILT_FACE`, `prebuiltFaces` in `src/gpu/wgsl/fluid/shared.ts`) instead of
+  rebuilding each from the ride, the solve's faces, the gap and the mobility in every substep:
+  four loads a cell where there were about thirty-six. The same numbers bit for bit (lab,
+  128², 40 steps of Classic pressed and rocked, plain and with a bubble: every field's bytes
+  equal to main's). The surface's height (surfaceHeight.ts), which carries through faces of its
+  own, the same way: its first substep keeps each face's Courant number and the rest read
+  them (`surfaceAdvectOn`), also equal to the bit. No dispatch added. **Shipped** (this PR).
+  `npm run substeps`.
+- **52-13a-2. The surface's height as one float, and its carry through the dye's faces**
+  (found by 52-13a-1): surfaceHeight's state is a vec4f for one scalar h, 64 B a cell a
+  substep where 16 would do, lossless; and its advect rebuilds each face from hsP and the
+  cells (`tfFace` in `src/gpu/wgsl/surfaceHeight.ts`, the recipe from before 18a-8, about 14
+  loads a face), not the conserving faces the dye rides. The first is a pure saving; the
+  second changes the surface's physics (it would ride the faces the liquid does), so it needs
+  its own before and after.
+- **52-13a-3. The split dye joined once** (thread "Speed up the solver's substeps"): the dye's
+  two shares' carry wrote the joined dye in every substep though only the last one's was read;
+  `splitJoin` writes it once after the last. **Shipped** (this PR).
+- **52-13a-4. A check on what a step carries** (thread "Speed up the solver's substeps"):
+  `npm run substeps` fails if a planned carry builds its faces again, or the lab's Classic
+  plate asks more substeps or more carries than today's bars. **Shipped** (this PR). Its bars
+  are today's, not a target: the thread on why the substeps rose lowers them.
+- **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
+  substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
+  whether the carries are bound by loads, bandwidth or latency before any fusion (B in the
+  research note) or half-float work.
+- **52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
+  52-13a-1): phaseAdvect and its planned substeps (phaseAdvectPlan) still build every face
+  in every substep, on their own rest gap (A.a.w), so they cannot read the carries'. A second
+  face buffer written once a step would do for them what 52-13a-1 did for the rest; only
+  looks with the ferrofluid pay it today.
+- **52-13a-7. The oil ride line sits on its bar on main** (found by 52-13a-1): `npm run
+  oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
+  fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
+  why the share fell to the bar.
 - **52-13b. The Metal side-car, decided on the M5 Max** (found by 52-13): rerun `all.sh`
   there first. Only if the numbers earn it: an N-API addon drawing the plate into its own
   CAMetalLayer from the page's fields over an IOSurface, in steps: (a) the addon, the layer
@@ -148,8 +253,90 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   in the handoff, several fields packed into one page frame, a Mac look the web lacks, a
   native build to sign.
 
-**Quality tiers** (on the page): Max, High, Phone, Low, chosen by a short GPU test at opening
-and moved by the governor; every tier draws the same physics with fewer samples, never a
-different look. The film keeps its 16 bands on every tier: `npm run optics` measured 8 bands
-under the anti-aliasing window 0.022 of the lamp off soap's colours, past its 0.016 bar, and
-4 bands 0.046.
+- **52-13c. The plate drawn by rays on the Mac, as a library** (asked by the owner
+  2026-11-28: hardware ray tracing and the MetalFX denoiser in the native app, bubbles, drops
+  and foam walls as real shapes; thread "Ray-trace bubbles and drops with MetalFX
+  denoising"). **Built, not yet shown by the app:** `mac/Sources/ChromaGlassRay`
+  (`RayRenderer.swift` says what a frame is), driven by `cgray-probe` and held by
+  `npm run raytrace`. A bubble is an exact sphere (an intersection function): soap film
+  above the waterline, liquid against air below; the liquid's surfaces are meshes refitted
+  from grids of heights in metres; the glass floor and the lamp under it are in the scene.
+  Every law is 52-1's: `scripts/opticsmsl.mjs` rewrites the WGSL twin into Metal's language,
+  so there is no third copy. A path follows one wavelength; the 16 bands are traced in
+  strata that share their random numbers, so flat colour has no colour noise and a fringe
+  is real. Web and phone are untouched. Measured on the M4 (10 GPU cores), shown at
+  2560×1600, GPU ms a frame, medians of 60, over four runs with other threads' jobs waiting
+  on the same Mac: `still` (half size, one path, frames averaged, no denoiser) 18 to 20;
+  `low` (the same through the denoiser) 28 to 51, of which the trace 17 to 20 and the
+  denoiser 9 to 33; `high` 85 to 188; `max` 274 to 615; `reference` 1100 to 1300. The trace
+  holds steady from run to run and the denoiser does not (52-13i). So on this Mac `still`
+  is 51 frames a second and `low` 20 to 36: an opt-in there, as planned, and the M5 Max
+  decides the default (52-13b). All eleven lines of `npm run raytrace` pass on the M4. `scripts/rayscene.mjs` writes a
+  solver's plate out as a scene (67 bubbles, stirred dye) lit for bright field, for dark
+  field (only the lamp's place differs) and for dark field under gels, with the plate
+  shader's close-up of the same square beside it.
+  What its own check found, each fixed: a running mean kept in half floats sticks low
+  (0.923 for 0.934); a sphere met from a far camera lost its surface to rounding; Metal
+  will not hold triangles and boxes in one structure; and, by line 5 staying red through
+  two runs, a path's end was put in place of the first surface's mirror image and not
+  added to it, so no dome had ever shown a lamp and the picture was still a pretty bubble
+  (after the fix the dome's colour is Airy's to 4e-4 of the brightest). What a review of
+  the check found, each closed: a NaN among Metal's answers forgotten by the next finite
+  one, a run with no Mac under it reading green, a Mac with no denoiser skipping line 6
+  into green, a denoiser line that could not tell a denoiser from a running mean, Beer's
+  law never asked of Metal, and a generator that could lose a function from both sides.
+  **Judged with reelreader against the owner's foam film, and it does not win yet:** the
+  illustrated index reads 0.41 on the bright-field reference picture and 0.40 on the
+  dark-field one, where the plate's Foam Light close-up of the same square reads 0.21 and
+  the film 0.18. The parts say why: no specks (0 and 3 a frame for the film's 449), one
+  size of detail, flat fills in bright field. Dark field does match the film's edges (66%
+  double lines for its 65%) and most of its glints (64 for 82). The rays draw exactly the
+  scene they are given, and that scene is perfect spheres on level liquid: 52-13j, 52-13f
+  and 52-13g are what the numbers ask for, in that order.
+- **52-13d. The ray tracer live in the app.** The page's fields to the app each frame (the
+  solver's SurfaceHeight, the dye, the bubble list, the satellites, the velocity as the
+  denoiser's motion), the picture out through the Metal projector's surface
+  (13-native-1b), a **Rays** setting beside Light with its tier and its lamp (bright field,
+  dark field, gels: in the scene these are only where the lamps are and what colour), on
+  the desk, the phone and MIDI. The way in is built: the Metal projector's frame door
+  (`mac/Sources/ChromaGlassNative/FrameDoor.swift`, a WKURLSchemeHandler for
+  `cgframe://frame/<route>`) routes by path, so the fields are a sibling route
+  (`frames.route("fields", …)`), the page POSTs an ArrayBuffer to it with fetch, and the
+  204 that comes back only when the closure returns is the page's backpressure; measured
+  by that thread at 2 to 3 ms for 3.7 MB, and the fields are a tenth of that. Needs:
+  the dye's depth settled (the plate's Classic light shows exp(-absorbance) as a display
+  value, which in linear light is Beer's law with 2.2 times the dye; `rayscene.mjs --dye`
+  says why, and 1 is what 52-2's Physical light should agree with); motion vectors, without
+  which the denoiser cannot be judged on a moving plate (it has only been run on a still
+  one).
+- **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
+  under the Mac lock; CI holds only that the generated optics are current.
+- **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
+  far and meets a bubble at a crease. The real surface climbs the bubble over a capillary
+  length (2.7 mm), finer than the solver's grid: a finer mesh near each bubble, from the
+  Young–Laplace profile, not from the grid.
+- **52-13g. Foam cells as clipped spheres.** Bubbles pressed together are not spheres: each
+  cell is its sphere cut by the planes it shares with its neighbours, with a film on each
+  plane and a Plateau border of liquid where three meet (the double lines of the owner's
+  foam film). The intersection function takes the neighbours' planes; "Rebuild the foam
+  from real optics" has the borders' shape for the plate shader.
+- **52-13h. One traversal for the strata that agree.** Each stratum's path is traced whole
+  even where all of them go the same way, which is most pixels: follow one ray and split
+  only where the indices part them. The trace is half of `low`'s frame on the M4.
+- **52-13i. The denoiser softens what the rays drew.** On the solver's scene the denoised
+  tiers are smooth and soft: rims lose their edge and the lamp's small mirror image in each
+  dome is gone, at `low`, `high` and `max` alike. The check's numbers say the history is
+  the suspect and not the filter: root mean square from the reference 0.127 for one raw
+  frame, 0.041 for the denoiser's first frame, 0.063 after 32 frames of it, 0.034 for a
+  plain running mean of the same 32. A temporal denoiser that gets worse with frames on a
+  still plate is being handed something wrong: look first at the jitter's sign and units,
+  then at the guides (depth, normal and albedo are the first surface's only, and most of
+  this picture is seen through a refracting one). Its cost also moved between runs with the
+  Mac under other threads' load (9 to 33 ms at `low`, 9 to 102 at `high`, 14 to 320 at
+  `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
+  frame time is trusted on any Mac.
+- **52-13j. The solver's satellites as spheres.** The scene has the bubble list's 67 and
+  none of the satellite specks (`SATELLITE_MAX` 8192, a GPU buffer), and reelreader's read
+  is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
+  holds 16384 spheres and a speck is only a small one: read the buffer back in
+  `rayscene.mjs` and hand it over, then in 52-13d's fields.
