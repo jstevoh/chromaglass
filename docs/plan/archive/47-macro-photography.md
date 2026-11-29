@@ -314,3 +314,63 @@ blur.
   needs", found filming Foam Light with a band). Now `-frames:v 1`; a made 24 s 1280×720 clip
   read from 2 s gives 2 of 2 stills (1 of 2 before), `npm run watchstructure`. The same fix is
   reelreader's R-45 (0.2.3), which the 47p-7 pin takes up.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- ~~**47b-11. A defocused second foam behind.**~~ *Shipped 2026-11-28* (`npm run backfoam`): the
+  back plate as the next layer of liquid down under the same lamp (lib/backDepth.ts). Under the
+  ring each layer's bent light reaches the wall by its own path, so the back's (backRingLight,
+  wgsl/plateDarkField.ts, its own derive pass) is added to the front's as B's share and the focus
+  pass blurs it by the projector lens's own law at its depth (Back Depth, 0 to the rack's 75 mm;
+  backBoxPx). Focus A racked Down by the depth brings the back sharp and the front soft. Foam
+  Light: two plates, Back Depth 0.6 (45 mm), and it lays its own back plate (LAYS_BACK, each plate
+  on its own dice). Two projectors were the first idea and not used: their focus knobs and
+  crossfade are the operator's (RIG_KEYS), so a look cannot set them, and two lamps halve the
+  front's light. The measure as written (reelreader focus layers 2) does not separate the layers:
+  the owner's film reads 1 layer (blur 1.0 px), our one-plate Foam Light already reads 2 (the
+  wall's soft flanks, 0.5 and 1.8 px), and the read's blur estimate tops out near 2 px; the check
+  measures the law against the two shortcuts instead.
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- ~~**47z-2b. Sheared small drops hold at about twice the law's ε**~~ (**shipped**, this PR,
+  2026-11-28: most of it was the check's own shear, `npm run droplaw` 3c; what is left is
+  47z-2d). The shear was laid as a stroke is, topped up to its speed every step (deltaFold
+  on the thin gap), so oil and water were set to one speed and the oil went at the one
+  step's drag-damped share, 0.66 of the water's, where a body force moves it at m = 0.51;
+  and each step the top-up took back the capillary flow that ran against the push. Laid
+  as a body force (the lab's `flush(dt, { add: true })`, `FluidInputs.deltasAdd`, never the
+  app's), R 12 holds at 1.49 times the law's ε and R 16 at 1.32 (γ̇ 3.5), the push inside a
+  drop is the law's within 5%, and 3a's bar tightens from four times to 1.8. Read on Metal
+  too (the Mac, under the film lock): droplaw 14/14 with the same numbers to the second
+  decimal (at rest 0.77, 0.83, 0.85, so R 10's bar tightens from 0.6 to 0.7, as 38e-2b
+  asked), and `npm run pinch` 6/6, beads 4.46 widths apart against the law's 4.72. Before, as written: (R 12: 2.1, R 16: 1.7 at
+  γ̇ 2.9 per plate width), and a big drop's rounding slows as it goes (R 40: 0.76 of the law
+  over its first fifteen steps, 0.67 over forty), where the at-rest rate of the small ones is
+  the law's. Both looked like the diffuse edge's spurious current. *After 38e-2b*
+  (2026-11-28, the current round a still drop 0.47 → 0.01 at worst): R 40's rounding is the law's again (0.86,
+  and the three sizes together), but the sheared R 12 still holds at 2.08 times the law's
+  ε and R 16 at 1.78, so the shear's fault is not the current. Next suspects: the drop's
+  edge spread by the shear's own blur (mixSmooth's width against R), and the shear read
+  off the flow beside the drops rather than at them.
+- ~~**47z-2d. The pull's static stiffness under a shear**~~ (**shipped**, this PR, 2026-11-29,
+  with 38e-2c: the pull on a semi-implicit step, P = P' + G(2σκ − σκ' − P'), so the spread
+  calms the edge's waves and no longer filters the steady pull; κ read at the edge's middle;
+  `capFace.ts` says it all). `npm run droplaw` (512², software WebGPU): sheared R 12 holds at
+  1.28 times the law's ε and R 16 at 1.19 (1.49, 1.32), steady; at rest R 10, 20, 40 at
+  0.85, 0.90, 0.91 of the law (0.77, 0.83, 0.86); 3a's bar 1.8 → 1.35. What is left is
+  mostly the push's own 7% and the shear's 4% at the drop. Found doing it: a step exact at
+  rest keeps whatever per-cell error it is given (the diffuse edge's κ across the band, and
+  along it), so κ is read at the middle and the pull leans by `CAP_LEAK` toward the
+  spread's G·σκ. As it was: (found doing 47z-2b). With the push a
+  body force, a sheared R 12 still holds at 1.5 times the law's ε and R 16 at 1.3. Measured
+  apart (512², software WebGPU, γ̇ 2.5, where they read 1.6 and 1.4): the push inside a drop with the tension off stretches it at
+  0.72 of the strain against the law's 0.675 (a diffuse edge is a softer drop than a sharp
+  one), the shear at the drop is about 4% over the line's median, and the rest is the pull:
+  its steady stiffness is 0.65 of the law at R 12 and about 0.75 at R 16, where at rest the
+  same sizes round at 0.77 and 0.83. The spread along the edge (capFace.ts, 38e-2b) keeps
+  0.90 and 0.95 of their mode's pull, and a spread filters the steady pull too, where the
+  implicit step it stands in for (Hysing's semi-implicit tension) leaves the steady state
+  exact and calms only the motion. So the route is 27f-9s, the implicit capillary, with
+  38e-2c; the rest (about 0.8 once the spread is out) wants a read of the pressure jump
+  across a still drop against σ/R. Done when 3a's bar is the 30% the rest bar is.

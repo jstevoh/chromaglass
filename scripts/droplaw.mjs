@@ -57,8 +57,8 @@
  *      zero and the shear largest), three drops on that line. R 12 and
  *      R 16, under the confined critical size, hold a steady shape (the
  *      last reads within 15% of each other), the bigger the more
- *      stretched, between 0.7 and 1.8 times ε = γ̇R³/(6Mσ) (they read 1.49
- *      and 1.32: 47z-2d says what is left). R 32, past it (the law's ε
+ *      stretched, between 0.7 and 1.35 times ε = γ̇R³/(6Mσ) (they read 1.28
+ *      and 1.19 since 47z-2d's step; 1.49 and 1.32 before). R 32, past it (the law's ε
  *      0.85, where the linear answer has no steady shape), keeps stretching:
  *      its length over its breadth up a fifth or more over the run's second
  *      half, past two. The same run with the old cap must fail 3a: there
@@ -425,9 +425,11 @@ RADII.forEach((R, i) => console.log(`   R ${R} cells: the law ${lawRest(R).toFix
   so its shortfall is that and not noise (it read 0.71 while an R 10's
   band's tails still read as a thread's), and its bar was 0.6 until Metal
   read it: 0.77, 0.83 and 0.85 there (PR #1098, the Mac under the film
-  lock), the same as software WebGPU, so R 10's bar is the others' 0.7. In
-  a shear the small drops hold at 1.5 and 1.3 times the law's ε since
-  47z-2b (3a). The old cap read 0.01 at R 10 and 0.18 at R 40, so the bar is
+  lock), the same as software WebGPU, so R 10's bar is the others' 0.7.
+  On 47z-2d's semi-implicit step, with κ read at the edge's middle, they
+  read 0.85, 0.90 and 0.91: the step's slow waves no longer pay the
+  spread. In a shear the small drops hold at 1.28 and 1.19 times the law's
+  ε since 47z-2d (3a; 1.5 and 1.3 after 47z-2b). The old cap read 0.01 at R 10 and 0.18 at R 40, so the bar is
   far from the fault it guards at every size.
 */
 const LO = [0.7, 0.7, 0.7], HI = 1.3;
@@ -457,7 +459,7 @@ for (const d of SHEARED) {
 }
 /*
   Held: the last three reads within 15% of their mean, the bigger drop the
-  more stretched, and between 0.7 and 1.8 times the law's ε. With the push
+  more stretched, and between 0.7 and 1.35 times the law's ε. With the push
   topped up (before 47z-2b) R 12 read 2.08 and R 16 1.78; added, a body
   force, R 12 reads 1.49 and R 16 1.32 (512², software WebGPU, γ̇ 3.5;
   1.6 and 1.4 at γ̇ 2.5). Of
@@ -469,8 +471,11 @@ for (const d of SHEARED) {
   the same drops round at 0.77 and 0.83: the spread along the edge
   (capFace.ts) keeps 0.90 and 0.95 of their mode's pull, and a spread
   filters the steady pull, where the implicit step it stands in for would
-  not (PLAN 47z-2d, with 27f-9s). So the bar is 1.8, under the top-up's
-  2.08, and not yet the 30% at rest. The old cap's control asks it too:
+  not (PLAN 47z-2d, with 27f-9s). So the bar was 1.8, under the top-up's
+  2.08. Since 47z-2d the pull is on a semi-implicit step that leaves the
+  steady pull the law's (capFace.ts), with κ read at the edge's middle:
+  R 12 holds at 1.28 and R 16 at 1.19, steady, so the bar is 1.35, the
+  push's own 7% and the shear's 4% at the drop most of what is left. The old cap's control asks it too:
   there every drop keeps stretching (under the added push, R 12 at 8.0
   times the law and R 16 at 3.5, each still 16% and 17% over its last three
   reads).
@@ -479,10 +484,10 @@ const heldOf = (reads, d) => {
   const e = reads.slice(-3).map((r) => r.shapes[d.i].eps), mean = e.reduce((a2, x) => a2 + x, 0) / 3;
   return { mean, spread: (Math.max(...e) - Math.min(...e)) / mean, ratio: mean / epsLaw(d.R) };
 };
-const holds = (reads) => held.length >= 2 && Number.isFinite(gamma) && held.every((d) => { const h = heldOf(reads, d); return h.spread < 0.15 && h.ratio > 0.7 && h.ratio < 1.8; })
+const holds = (reads) => held.length >= 2 && Number.isFinite(gamma) && held.every((d) => { const h = heldOf(reads, d); return h.spread < 0.15 && h.ratio > 0.7 && h.ratio < 1.35; })
   && held.slice().sort((p, q) => p.R - q.R).every((d, i, all) => i === 0 || heldOf(reads, d).mean > heldOf(reads, all[i - 1]).mean);
 const told = (reads) => held.map((d) => { const h = heldOf(reads, d); return `R ${d.R} ${h.mean.toFixed(3)} against ${epsLaw(d.R).toFixed(3)} (${h.ratio.toFixed(2)}), its last three within ${(100 * h.spread).toFixed(0)}%`; }).join('; ');
-check('3a. in a steady shear a drop under the confined critical size holds a steady shape, the bigger the more stretched, between 0.7 and 1.8 times ε = γ̇R³/(6Mσ)',
+check('3a. in a steady shear a drop under the confined critical size holds a steady shape, the bigger the more stretched, between 0.7 and 1.35 times ε = γ̇R³/(6Mσ)',
   holds(sh.reads), told(sh.reads));
 check('   and with the old cap it does not (so 3a sees the cap)', !holds(shCtl.reads), told(shCtl.reads));
 const mid = sh.reads[Math.round(sh.reads.length / 2)], end = sh.reads[sh.reads.length - 1];
