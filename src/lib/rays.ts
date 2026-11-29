@@ -93,6 +93,26 @@ export function bubbleCentreZ(r: number, depth: number): number {
   return Math.max(depth + r * (2 * above - 1), Math.min(r, depth));
 }
 
+/**
+ * The finish's tail after the spheres (PLAN 52-13q): `CGT1`, then the plate's
+ * dimmer and the tone curve's knee as f32, and one f32 kept for the screen's
+ * top (52-3a), 16 bytes. The wall drawn by rays is the plate's wall, so it
+ * answers the plate's dials: its Brightness (the dimmer, with the flash
+ * guard's gain already in it, as the plate's finish is handed it) and its
+ * Light dial (the knee where the tone curve starts to roll off, at the lamp's
+ * white under Classic, at half of it at Light 1). A tail and not two of the
+ * header's spare floats: those are the view's centre and span (52-13l), and a
+ * tail is skipped by an app that reads only as far as the spheres.
+ */
+export const RAY_FINISH_MAGIC = 0x31544743;
+export const RAY_FINISH_BYTES = 16;
+export interface RayFinishInput {
+  /** The plate's dimmer with the flash guard's gain folded in, 0 to 1 (plate.pack's 'dimmer'). */
+  dimmer: number;
+  /** Where the tone curve's shoulder starts, as a share of the lamp's white: physicalLight.ts `toneKnee` of the Light dial. */
+  knee: number;
+}
+
 /** Bytes before the fields; the app's RayFields.swift reads the same offsets. */
 export const RAY_FIELDS_HEADER = 64;
 /** "CGR1", little-endian. */
@@ -112,6 +132,8 @@ export interface RayFieldsInput {
   /** The bubble list as the plate is handed it: x, y in plate uv, r as a share of the dish, one spare, four floats a bubble. */
   bubbles: { packed: Float32Array; count: number };
   dyeStrength: number;
+  /** The finish's dials; left out, no tail is written and the app finishes at a dimmer of 1 and the knee at the lamp. */
+  finish?: RayFinishInput;
   dish?: number;
   depth?: number;
   sentAt?: number;
@@ -131,13 +153,15 @@ export interface RayFieldsInput {
  * metre), the motion (side² × 2 f32, plate uv the liquid there moved since
  * the last fields) and the spheres (8 f32 each: centre x, y, z and radius in
  * metres, the film at the crown and the waterline in nm, its index, and the
- * medium inside, 0 for air).
+ * medium inside, 0 for air), and, when `finish` is given, its tail
+ * (RAY_FINISH_MAGIC above).
  */
 export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   const dish = f.dish ?? DISH_METRES, depth = f.depth ?? DISH_GAP_METRES;
   const hs = f.heights ? f.heights.side : 0, ds = f.dye.side, ms = f.vel ? f.vel.side : 0, n = Math.max(0, f.bubbles.count);
   const floats = hs * hs + ds * ds * 4 + ms * ms * 2 + n * 8;
-  const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4);
+  const tail = f.finish ? RAY_FINISH_BYTES : 0;
+  const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4 + tail);
   const head = new DataView(out.buffer, 0, RAY_FIELDS_HEADER);
   head.setUint32(0, RAY_FIELDS_MAGIC, true);
   head.setUint32(4, f.frame >>> 0, true);
@@ -171,6 +195,14 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
     body[o++] = bubbleCentreZ(r, depth);
     body[o++] = r;
     body[o++] = FILM_TOP_NM; body[o++] = FILM_WATERLINE_NM; body[o++] = FILM_IOR; body[o++] = 0;
+  }
+  if (f.finish) {
+    const at = RAY_FIELDS_HEADER + floats * 4, t = new DataView(out.buffer, at, RAY_FINISH_BYTES);
+    const unit = (v: number, d: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d);
+    t.setUint32(0, RAY_FINISH_MAGIC, true);
+    t.setFloat32(4, unit(f.finish.dimmer, 1), true);
+    t.setFloat32(8, Math.max(1e-3, unit(f.finish.knee, 1)), true);
+    t.setFloat32(12, 1, true);
   }
   return out;
 }

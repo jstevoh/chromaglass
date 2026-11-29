@@ -55,8 +55,9 @@ holds its pictures to the physics.
 | `RaySphere` | A bubble (soap film above the waterline, liquid against air below it) or a drop of another liquid, exact |
 | `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
 | `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
-| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, exposure:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen |
-| `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp (`scene(aspect:)`, `lights(_:halfDiagonal:)`), with the exposure the finish takes and the denoiser's motion in traced pixels (`motionPixels(width:height:)`) |
+| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, finish:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen, by the plate's own finish (52-13q: metered exposure, the plate's tone curve, its encode and dimmer) |
+| `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp (`scene(aspect:)`, `lights(_:halfDiagonal:)`), with the finish it asks for (`finish`, a `RayFinish`: the exposure, metered in bright field, and the plate's dimmer and Light knee from the body's `CGT1` tail, `dimmer`, `knee`, `finishSent`) and the denoiser's motion in traced pixels (`motionPixels(width:height:)`) |
+| `RayFinish` | How a traced frame becomes a picture (52-13q): `exposure`, `knee` (the tone curve's, a share of the lamp), `dimmer`, `meter` (divide by what clear liquid passes, so the lamp through it is the white) |
 
 Its laws of light are not written here. `Resources/optics.msl` is
 `src/gpu/wgsl/optics.ts` rewritten for Metal by `node scripts/opticsmsl.mjs`, never

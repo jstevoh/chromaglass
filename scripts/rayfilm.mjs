@@ -20,7 +20,13 @@
  * between the page and the app is left out, and `npm run macshell` holds that.
  *
  * Beside it, the plate shader's own picture of every frame, from the same lab,
- * so the two can be judged side by side and read by reelreader.
+ * so the two can be judged side by side and read by reelreader: twice, as every
+ * look ships it (Lamp Ground 0, the dye glowing on black) and on the lamp
+ * (Lamp Ground 1, the lamp under the dish shining up through the dye, clear
+ * liquid the lamp's white). Bright field is the second, optically: a projector
+ * throws its lamp through the clear dish. The first films set the rays' bright
+ * field only against the first, and read its white ground as washed out against
+ * a black one (PLAN 52-13q); `plate-lamp` is the like-for-like.
  *
  * The plate: dye stirred into a slow turn by the lab's velocity, a raft of
  * bubbles laid through the solver's own bubble list and carried by the same
@@ -38,10 +44,11 @@
  * liquid's speed where it lands, it does not add to it). And four steps a
  * frame, not two: a show steps 120 times a second and films at 30.
  *
- * Writes: fields/*.bin, plate/frame-*.png, rays-bright/, rays-dark/, rays-gels/
- * (PNGs), plate.mp4, rays-bright.mp4, rays-dark.mp4, rays-gels.mp4,
- * side-by-side.mp4 (plate | bright), grid.mp4 (plate and bright over dark and
- * gels), and summary.json (the probe's timings).
+ * Writes: fields/*.bin, plate/frame-*.png, plate-lamp/, rays-bright/, rays-dark/,
+ * rays-gels/ (PNGs), plate.mp4, plate-lamp.mp4, rays-bright.mp4, rays-dark.mp4,
+ * rays-gels.mp4, side-by-side.mp4 (plate | bright), lamp-side-by-side.mp4
+ * (plate on the lamp | bright), grid.mp4 (plate and bright over dark and gels),
+ * and summary.json (the probe's timings).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readdirSync } from 'node:fs';
@@ -56,7 +63,7 @@ const N = 256, L = 192, STEPS = 4, DISH = 0.2;
 // The dye's travel per unit of velocity per step: the solver's `advect` at the lab's dt and Advection (lib/detailFlow.ts, stepDisplacement).
 const TRAVEL = STEPS * 0.004 * 1 * ((N - 2) / N);
 const LAMPS = ['bright', 'dark', 'gels'];
-for (const d of ['fields', 'plate', ...LAMPS.map((l) => `rays-${l}`)]) mkdirSync(`${out}/${d}`, { recursive: true });
+for (const d of ['fields', 'plate', 'plate-lamp', ...LAMPS.map((l) => `rays-${l}`)]) mkdirSync(`${out}/${d}`, { recursive: true });
 
 const raysLib = 'node_modules/.cache/rayfilm-rays.mjs';
 await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: raysLib, logLevel: 'warning' });
@@ -90,17 +97,21 @@ try {
       lab.solver().setBubbles(new Float32Array(list), raft.length, 0.25, new Float32Array(raft.length * 4));
       await lab.step(STEPS, { bubbleClear: 1 });
       const [dye, vel] = [await lab.field('dye'), await lab.field('vel')];
-      const px = new Uint8ClampedArray(await lab.render(SIZE, {}, { bubbles: 0.8 }));
-      const c = new OffscreenCanvas(SIZE, SIZE); c.getContext('2d').putImageData(new ImageData(px, SIZE, SIZE), 0, 0);
-      const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
-      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return { dye, vel, png: btoa(s) };
+      const shot = async (over) => {
+        const px = new Uint8ClampedArray(await lab.render(SIZE, over, { bubbles: 0.8 }));
+        const c = new OffscreenCanvas(SIZE, SIZE); c.getContext('2d').putImageData(new ImageData(px, SIZE, SIZE), 0, 0);
+        const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+        let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+        return btoa(s);
+      };
+      return { dye, vel, png: await shot({}), lampPng: await shot({ lampGround: 1 }) };
     }, { raft, STEPS, SIZE, STIR });
     const side = Math.round(Math.sqrt(got.dye.length / 4)), dye = new Float32Array(got.dye), vel = new Float32Array(got.vel);
     const packed = new Float32Array(raft.flatMap((b) => [b.x, b.y, b.r, 1]));
     const body = encodeRayFields({ frame: f + 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: TRAVEL, bubbles: { packed, count: raft.length }, dyeStrength: 2.2 });
     writeFileSync(`${out}/fields/${String(f).padStart(4, '0')}.bin`, body);
     writeFileSync(`${out}/plate/frame-${String(f).padStart(4, '0')}.png`, Buffer.from(got.png, 'base64'));
+    writeFileSync(`${out}/plate-lamp/frame-${String(f).padStart(4, '0')}.png`, Buffer.from(got.lampPng, 'base64'));
     // The raft rides the flow: each bubble moved by the velocity under it, by the travel the motion vectors use.
     for (const b of raft) {
       const i = (Math.min(side - 1, Math.floor(b.y * side)) * side + Math.min(side - 1, Math.floor(b.x * side))) * 4;
@@ -118,9 +129,10 @@ for (const lamp of LAMPS) {
   summary[lamp] = JSON.parse(r.stdout);
 }
 const mp4 = (dir, file) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/frame-%04d.png`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', file]);
-mp4(`${out}/plate`, `${out}/plate.mp4`); for (const l of LAMPS) mp4(`${out}/rays-${l}`, `${out}/rays-${l}.mp4`);
+mp4(`${out}/plate`, `${out}/plate.mp4`); mp4(`${out}/plate-lamp`, `${out}/plate-lamp.mp4`); for (const l of LAMPS) mp4(`${out}/rays-${l}`, `${out}/rays-${l}.mp4`);
 const enc = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18'];
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${out}/plate.mp4`, '-i', `${out}/rays-bright.mp4`, '-filter_complex', 'hstack=inputs=2', ...enc, `${out}/side-by-side.mp4`]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${out}/plate-lamp.mp4`, '-i', `${out}/rays-bright.mp4`, '-filter_complex', 'hstack=inputs=2', ...enc, `${out}/lamp-side-by-side.mp4`]);
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${out}/plate.mp4`, '-i', `${out}/rays-bright.mp4`, '-i', `${out}/rays-dark.mp4`, '-i', `${out}/rays-gels.mp4`, '-filter_complex', 'xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0', ...enc, `${out}/grid.mp4`]);
 writeFileSync(`${out}/summary.json`, JSON.stringify(summary, null, 2));
 console.log(`wrote ${out}: ${readdirSync(`${out}/fields`).length} fields, plate.mp4, ${LAMPS.map((l) => `rays-${l}.mp4`).join(', ')}, side-by-side.mp4, grid.mp4; ${JSON.stringify(summary)}`);

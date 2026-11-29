@@ -3,7 +3,7 @@
  * The ray tracer holds to the laws (PLAN 52-13c).
  *
  *   npm run raytrace              everything (a Mac with ray tracing; under the Mac lock on the owner's)
- *   npm run raytrace -- --core    line 0 only, what a machine with no Metal can hold
+ *   npm run raytrace -- --core    lines 0 and 0b only, what a machine with no Metal can hold
  *   npm run raytrace -- --bench   also print each tier's milliseconds on this Mac (a report, not a bar)
  *
  * The native Mac app's ray tracer (mac/Sources/ChromaGlassRay) draws bubbles and
@@ -52,7 +52,16 @@
  *      not none: the rims), and the lamp seen through a red-absorbing wash is blue
  *      (the dye is in, and the bytes are in their order). Line 0b, anywhere: the
  *      body is as long as its header says, its values are where the app reads them,
- *      and a bubble sits in the liquid by its size.
+ *      a bubble sits in the liquid by its size, and the finish's dials (52-13q) ride
+ *      after the spheres without moving a byte before them.
+ *   8. The finish is the plate's (PLAN 52-13q): over still, clear liquid in bright
+ *      field the lamp is metered to the white and shown as the plate shows its own
+ *      lamp, 255 under Classic, 224 at Light 1, scaled by the dimmer, the tail's
+ *      dials read by the app's reader. Line 1 holds the curve itself to the plate's
+ *      CPU twin (toneCurve), case for case.
+ *   9. Dark field over still, clear liquid is black: no lamp, and no lamp's mirror
+ *      image in the liquid, is in view (52-13w's ring was the ring over the dish,
+ *      mirrored).
  *
  * What a first review found this check would have let through (2026-11-28), each
  * now closed: a NaN among Metal's answers was forgotten by the next finite one;
@@ -80,12 +89,12 @@ await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDi
 const RAYS = await import(`../${raysLib}`);
 // Forty bubbles from 0.4 to 4 mm on a grid over the middle of the dish, a dye wash, and a slow stir:
 // what line 7 draws, written by the page's own encoder.
-const fieldsBody = () => {
-  const n = 40, packed = new Float32Array(n * 4), side = 64;
+const fieldsBody = ({ clear = false, finish } = {}) => {
+  const n = clear ? 0 : 40, packed = new Float32Array(n * 4), side = 64;
   for (let i = 0; i < n; i++) { const r = (0.0004 + 0.0036 * (i / (n - 1))) / RAYS_DISH; packed.set([0.3 + 0.4 * ((i % 8) / 7), 0.35 + 0.3 * (Math.floor(i / 8) / 4), r, 1], i * 4); }
   const dye = new Float32Array(side * side * 4), vel = new Float32Array(side * side * 4);
-  for (let i = 0; i < side * side; i++) { dye.set([0.4, 0.2, 0.05, 0], i * 4); vel.set([0.5, -0.25, 0, 0], i * 4); }
-  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0.002, bubbles: { packed, count: n }, dyeStrength: 1 });
+  for (let i = 0; i < side * side; i++) { dye.set(clear ? [0, 0, 0, 0] : [0.4, 0.2, 0.05, 0], i * 4); vel.set([0.5, -0.25, 0, 0], i * 4); }
+  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0.002, bubbles: { packed, count: n }, dyeStrength: 1, finish });
 };
 const RAYS_DISH = 0.2;
 {
@@ -104,15 +113,24 @@ const RAYS_DISH = 0.2;
     h.getUint32(0, true) === RAYS.RAY_FIELDS_MAGIC && b.byteLength === RAYS.RAY_FIELDS_HEADER + floats * 4 && small < depth && small + 0.0005 > depth && Math.abs(big - depth) < 1e-9,
     `${b.byteLength} bytes for ${floats} floats; a 0.5 mm bubble's centre ${(small * 1000).toFixed(2)} mm up in 2 mm of liquid (a cap above), a 4 mm one is half a dome, its centre on the waterline at ${(big * 1000).toFixed(1)} mm`);
 }
+{
+  // The finish's tail (52-13q): after the spheres, where RayFields.swift looks once the body is read, the magic,
+  // the dimmer and the knee as written; a body asked for none has none, so an older app's reading is unchanged.
+  const plain = fieldsBody(), b = fieldsBody({ finish: { dimmer: 0.6, knee: 0.75 } }), t = new DataView(b.buffer, plain.byteLength);
+  const wrote = b.byteLength === plain.byteLength + RAYS.RAY_FINISH_BYTES && t.getUint32(0, true) === RAYS.RAY_FINISH_MAGIC
+    && Math.abs(t.getFloat32(4, true) - 0.6) < 1e-7 && Math.abs(t.getFloat32(8, true) - 0.75) < 1e-7 && b.subarray(0, plain.byteLength).every((x, i) => x === plain[i]);
+  check('0b. the finish\'s dials ride after the spheres, and the body before them is the body without them', wrote,
+    `${b.byteLength - plain.byteLength} bytes more; dimmer ${p3(t.getFloat32(4, true))}, knee ${p3(t.getFloat32(8, true))} read back`);
+}
 if (process.argv.includes('--core')) {
-  console.log(' note lines 1 to 7 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  console.log(' note lines 1 to 9 need Metal ray tracing: run `npm run raytrace` on a Mac');
   done();
 }
 // Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
-if (process.platform !== 'darwin') { check('lines 1 to 6 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
+if (process.platform !== 'darwin') { check('lines 1 to 9 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
 
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
-await build({ stdin: { contents: "export * from './src/lib/optics.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
+await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
 const O = await import(`../${cpu}`);
 const B = O.bands(16);
 const nOf = (c, nm) => O.cauchy(c.a, c.b, nm);
@@ -141,7 +159,7 @@ const lampBelow = (r, x = 0) => [x, 0, -0.1, 0, 0, 0, 1, 0, 1, 1, 1, r];
   // does not know with -1e30, so a law added here and not there fails and does not read as a quiet zero.
   // optAiryBand and optFilmBandRgb are asked through filmReflect and filmRgb, which are sums of them;
   // optSpecular is lightAlong times filmRgb or fresnel, each asked here, and the tracer never calls it.
-  const FN = ['fresnel', 'refract', 'cauchy', 'filmReflect', 'filmRgb', 'bandRgb', 'bandNm', 'lightAlong', 'beer'];
+  const FN = ['fresnel', 'refract', 'cauchy', 'filmReflect', 'filmRgb', 'bandRgb', 'bandNm', 'lightAlong', 'beer', 'tone'];
   const cs = await cases();
   const flat = new Float32Array(cs.length * 24);
   cs.forEach((c, i) => {
@@ -319,21 +337,52 @@ for (const nm of [150, 320]) {
     check('7. bright field lights most of the picture and dark field little of it, but not none', l.lit > 0.6 && d.lit < 0.5 * l.lit && d.lit > 0.002 && l.mean > d.mean,
       `lit ${p3(l.lit)} bright, ${p3(d.lit)} dark; mean ${p3(l.mean)} and ${p3(d.mean)} of 255 (${tmp}/fields-*.png)`);
     // The wash absorbs red most (0.4, 0.2, 0.05 through the depth), so the lamp seen through it is blue. How blue is
-    // predicted here, not guessed: in the dish (the picture's height, so 400 of its 640 columns) the lamp passes what
-    // Fresnel leaves after three faces (line 2's 0.935) times Beer's exp(-absorbance); past the dish it passes whole.
-    // Each is then finished as rayTone does (exposure 0.9, the shoulder above 0.8, sRGB). That says red 214 and blue
-    // 235 of 255, blue 1.10 times red: the undyed margin and the finish's shoulder squeeze Beer's 1.42 down to that.
-    // (The first bar, blue above 1.15 times red, was set without this sum and failed on the M4 at 1.09, 2026-11-29.)
+    // predicted here, not guessed: in the dish (the picture's height, so 400 of its 640 columns) the finish is metered
+    // on the lamp through clear liquid (52-13q), so what Fresnel leaves at the three faces cancels and the lamp through
+    // the wash is Beer's exp(-absorbance) of the white; past the dish the lamp is seen whole, past the white, and the
+    // plate's curve holds it at the white. Each is then encoded as the plate encodes, a power of 1/2.2. That says red
+    // 229 and blue 251 of 255, blue 1.10 times red: the undyed margin squeezes Beer's 1.42 down to that. (Before
+    // 52-13q the finish was exposure 0.9, a shoulder above 0.8 and sRGB, and this predicted 214 and 235; the first
+    // bar, blue above 1.15 times red, was set without this sum and failed on the M4 at 1.09, 2026-11-29.)
     // A finish that swapped its bytes reads 0.91; a dye left out reads 1.00; so the measured ratio must be within
     // 0.03 of the prediction, and each channel within 3% of its own.
     {
-      const tone = (x) => { x *= 0.9; if (x > 0.8) x = 0.8 + 0.2 * (1 - Math.exp(-(x - 0.8) / 0.2)); return 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055); };
-      const share = 400 / 640, seen = (a) => share * tone(0.935 * Math.exp(-a)) + (1 - share) * tone(1);
+      const tone = (x) => 255 * Math.min(1, x) ** (1 / 2.2);
+      const share = 400 / 640, seen = (a) => share * tone(Math.exp(-a)) + (1 - share) * tone(1);
       const wantR = seen(0.4), wantB = seen(0.05), ratio = l.meanB / l.meanR;
       check('7. bright field through the wash is as blue as Beer and the finish say (the dye, and the bytes in their order)',
         Math.abs(ratio - wantB / wantR) < 0.03 && Math.abs(l.meanR / wantR - 1) < 0.03 && Math.abs(l.meanB / wantB - 1) < 0.03,
         `mean red ${p3(l.meanR)}, blue ${p3(l.meanB)} of 255 (predicted ${p3(wantR)} and ${p3(wantB)}); blue ${p3(ratio)} times red, predicted ${p3(wantB / wantR)}`);
     }
+  }
+  // 8. The finish is the plate's (52-13q), on still, clear liquid over the bright-field lamp, where the answer is known
+  // without a tracer: the lamp seen through clear liquid is the lamp's white, 1, once metered. The plate shows that
+  // white at 255 under Classic, at 224 at Light 1 (its curve's knee at half the lamp: toneCurve(1, 0.5) = 0.751,
+  // to the power 1/2.2), and its dimmer scales the display value. A finish still on its old exposure shows 236; one
+  // that skipped the meter 245 (0.935 of the white); sRGB's encode in place of the plate's moves 224 to 226 and the
+  // dimmed 112 to 125. The tail is sent once and read by the app's own reader (the knee and dimmer it reports),
+  // and the three others are the probe's overrides, which set the same two numbers the tail does.
+  {
+    const clearAt = `${tmp}/fields-clear.bin`, tailAt = `${tmp}/fields-clear-tail.bin`;
+    const lampOf = (body) => { const c = Buffer.from(body); new DataView(c.buffer, c.byteOffset).setUint32(24, 0, true); return c; };
+    writeFileSync(clearAt, lampOf(fieldsBody({ clear: true })));
+    writeFileSync(tailAt, lampOf(fieldsBody({ clear: true, finish: { dimmer: 0.5, knee: 0.5 } })));
+    const run = (at, ...o) => probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', ...o);
+    const classic = run(clearAt, '--png', `${tmp}/fields-clear.png`), light1 = run(clearAt, '--knee', '0.5'), dim = run(clearAt, '--dimmer', '0.5'), tail = run(tailAt);
+    const tone = (x, knee) => 255 * O.toneCurve([x, x, x], knee)[0] ** (1 / 2.2);
+    const rows = [['Classic', classic, tone(1, 1)], ['Light 1', light1, tone(1, 0.5)], ['dimmer 0.5', dim, 0.5 * tone(1, 1)], ['tail: dimmer 0.5 at Light 1', tail, 0.5 * tone(1, 0.5)]];
+    const off = (r) => Math.max(...r[1].middle.map((v) => Math.abs(v - r[2])));
+    check('8. the lamp through clear liquid is shown as the plate shows its lamp: metered to the white, the plate\'s curve and encode, its dimmer',
+      rows.every((r) => off(r) < 2) && tail.finish.tail && Math.abs(tail.finish.sentKnee - 0.5) < 1e-6 && Math.abs(tail.finish.sentDimmer - 0.5) < 1e-6 && !classic.finish.tail,
+      rows.map((r) => `${r[0]} ${r[1].middle.map((v) => v.toFixed(1)).join('/')} for ${r[2].toFixed(1)}`).join('; ') + ` (bar 2 levels); the tail read as dimmer ${tail.finish.sentDimmer}, knee ${tail.finish.sentKnee}`);
+    // 9. Dark field over still, clear liquid shows nothing: no surface bends the lamp's ring into the lens, and the
+    // ring over the dish is placed past its own mirror image in the liquid (52-13w). Before, that image filled a band
+    // half to seven tenths of the way to the view's corner with grain, most of the specks reelreader counted.
+    const darkAt = `${tmp}/fields-clear-dark.bin`;
+    writeFileSync(darkAt, fieldsBody({ clear: true }));
+    const dk = run(darkAt, '--png', `${tmp}/fields-clear-dark.png`);
+    check('9. dark field over still, clear liquid is black: neither the lamp\'s ring under the dish nor the one over it, nor its image in the liquid, is in view',
+      dk.lit < 0.001 && dk.mean < 0.5, `lit ${p3(dk.lit)} of the picture, mean ${p3(dk.mean)} of 255 (bar under 0.001 and 0.5; ${tmp}/fields-clear-dark.png)`);
   }
   if (process.argv.includes('--bench')) {
     const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');
