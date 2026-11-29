@@ -227,6 +227,7 @@
     "oilride": "node scripts/oilride.mjs",
     "classichand": "node scripts/classichand.mjs",
     "splitcarry": "node scripts/splitcarry.mjs",
+    "substeps": "node scripts/substeps.mjs",
     "beads": "node scripts/beads.mjs",
     "pinch": "node scripts/pinch.mjs",
     "droplaw": "node scripts/droplaw.mjs",

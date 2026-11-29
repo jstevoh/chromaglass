@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+/**
+ * What a thin step's carries cost, held (PLAN 52-13a-1, 52-13a-4).
+ *
+ *   npm run substeps                 the lab's Classic plate, 256², 60 steps
+ *   npm run substeps -- --grid 128   smaller and quicker
+ *
+ * On the Air at 768² four carries are about four fifths of a Classic step
+ * (the advect dye, mix, carry heat and surfaceHeight stages, `npm run
+ * stages`), and each costs what one substep costs times how many substeps
+ * carryPlan chose. Both of those grew without anyone seeing it: the step
+ * went from about 9 to 17 ms to 88 to 140 on the same machine between the
+ * table in docs/webgpu-plan.md and the native Metal spike (PLAN 52-13a),
+ * and the substeps from 3 to 13–33. Milliseconds on the Air swing ±10 a run
+ * and the lab's SwiftShader says nothing about Metal's, so this holds the
+ * two things that set the carries' cost and do not swing:
+ *
+ * 1. What a substep reads. Every carry in the plan reads each face from the
+ *    buffer carryCourant keeps (PREBUILT_FACE in src/gpu/wgsl/fluid/shared.ts),
+ *    four loads a cell, not THIN_FACE's rebuild of it from the ride, the
+ *    solve's faces, the gap and the mobility, about thirty-six. Read from the
+ *    kernels' own text: a carry that builds its faces again (a new kernel
+ *    written from THIN_FACE, an Air wrapper that brings the rebuild back)
+ *    fails here by name. carryCourant must still write the buffer, or the
+ *    carries read last step's faces.
+ *
+ * 2. How much carrying a step asks. The lab's Classic plate, pressed every
+ *    ten steps and rocked, as `npm run splitcarry` drives it: each step the
+ *    substeps carryPlan chose (readCarry) and how many carries ran in them
+ *    (carryRuns), so the carried cell-substeps a step, Σ n·N² over the
+ *    carries. A rise in either, a carry added to the plan or the plan asking
+ *    more substeps of the same plate, is the step's cost rising, and fails
+ *    past the bars below until the PR that raises it says why and moves them
+ *    (under `Check changes:`).
+ *
+ * The bars are today's (2026-11-29, main c594a3fc) with room for the
+ * plate's chaos, not a target: the thread "Find why the solver step got ten
+ * times slower" owns why n is what it is, and lowers them when it is fixed.
+ */
+import { openLab } from './lab.mjs';
+import { build } from 'esbuild';
+import { pathToFileURL } from 'node:url';
+import { mkdirSync } from 'node:fs';
+
+const argOf = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+};
+const N = Number(argOf('grid', 256)) || 256;
+const STEPS = 60;
+/*
+  Measured at 256² on SwiftShader, 2026-11-29, main c594a3fc and the branch
+  of 52-13a-1 alike (their fields are the same to the bit): substeps median
+  3, largest 11 (a press's first steps; Courant median 0.57, largest 4.38),
+  3 carries a step (the dye's shares in one pass, the heat, the mix; the
+  surface's height carries its own way, surfaceHeight.ts), 12.2 grids of
+  carried cell-substeps a step. The substeps' bars are those with two odd
+  counts of room (n is odd, and Metal's rounding moves a chaotic plate's
+  presses a little); the carries' is the count exactly: a carry more in the
+  plan is a design change, never weather. Other grids print only.
+*/
+const BARS = {
+  256: { medianN: 7, maxN: 15, carries: 3 },
+};
+/* Filled from the measurement: see the PR. */
+const MOVED = {};
+const MOVED_TOL = 0.01;
+const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries';
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok: !!ok });
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+// 1. The kernels' text.
+mkdirSync('node_modules/.cache', { recursive: true });
+const out = 'node_modules/.cache/substeps-kernels.mjs';
+await build({
+  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'warning',
+});
+const { KERNELS, THIN_FACE, PREBUILT_FACE } = await import(pathToFileURL(out).href);
+const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
+  'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub'];
+// What only the rebuild has: the cell's velocity from the solve's faces, and the ride read for the face.
+const REBUILDS = /fn tfCell\(|fn tfFlow\(/;
+/*
+  The kernels that still build their faces, and why each may: carryCourant
+  builds the ones the rest read; airGiveThin, bodyAdvectThin and its Air
+  kernel carry the hand's sixths and the Labyrinth's path, once a sixth,
+  outside the plan; phaseAdvect and phaseAdvectPlan carry the ferrofluid on
+  its own rest gap (A.a.w) and its own plan (PLAN 52-13a-6 would give them
+  faces of their own). Any other kernel that builds them fails here by name,
+  so a new carry written from THIN_FACE cannot slip past a hand-kept list.
+*/
+const REBUILD_OK = ['carryCourant', 'airGiveThin', 'bodyAdvectThin', 'bodyAdvectThinAir', 'phaseAdvect', 'phaseAdvectPlan'];
+const missing = PLANNED.filter((k) => typeof KERNELS[k] !== 'string');
+const rebuilt = PLANNED.filter((k) => typeof KERNELS[k] === 'string' && (REBUILDS.test(KERNELS[k]) || !KERNELS[k].includes(PREBUILT_FACE.trim())));
+check(`every carry in the step's plan reads the faces carryCourant kept (${PLANNED.length} kernels)`, !missing.length && !rebuilt.length && !REBUILDS.test(PREBUILT_FACE),
+  missing.length ? `no kernel ${missing.join(', ')}: a carry was renamed, name it here` : rebuilt.length ? `${rebuilt.join(', ')} build${rebuilt.length > 1 ? '' : 's'} its faces again` : 'none builds them again');
+const stray = Object.keys(KERNELS).filter((k) => typeof KERNELS[k] === 'string' && REBUILDS.test(KERNELS[k]) && !REBUILD_OK.includes(k));
+check(`no other kernel builds the thin faces again (${REBUILD_OK.length} may, each for its reason above)`, !stray.length && REBUILD_OK.every((k) => typeof KERNELS[k] === 'string'),
+  stray.length ? `${stray.join(', ')}: read the step's faces (prebuiltFaces), or say here why it may not` : `the ones that may: ${REBUILD_OK.join(', ')}`);
+const cc = KERNELS.carryCourant ?? '';
+check('carryCourant keeps every face it builds, with the solve\'s P', cc.includes(THIN_FACE) && /var<storage, read_write> faces: array<vec4f>/.test(cc) && /faces\[p\.x \+ p\.y \* n\] = vec4f\(east, north, flow\[p\.x \+ p\.y \* n\]\.z, 0\.0\);/.test(cc),
+  'the carries read the buffer it writes; without the write they would read the step before\'s faces');
+
+// 2. The lab's plate.
+const { page, close } = await openLab();
+const gpuErrors = [];
+page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
+page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 200)));
+try {
+  const r = await page.evaluate(async ({ N, STEPS, names }) => {
+    const s0 = lab.look('classic').settings;
+    const over = { ...s0, thinGap: 1, turbScale: 0 };
+    await lab.create(N, N);
+    const s = lab.solver();
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let k = 0; k < 10; k++) s.addMix(0.2 + 0.6 * rnd(), 0.2 + 0.6 * rnd(), 0.04 + 0.04 * rnd(), { oil: 1 });
+    await lab.step(1, over);
+    const d = new Array(N * N * 4);
+    for (let i = 0; i < N * N; i++) { d[i * 4] = (i % N) / N; d[i * 4 + 1] = ((i / N) | 0) / N; d[i * 4 + 2] = 0.5; d[i * 4 + 3] = 1; }
+    lab.addDye(d); lab.flush();
+    let seedA = 3; const rndA = () => (seedA = seedA * 16807 % 2147483647) / 2147483647;
+    const ns = [], carries = [], courants = [];
+    for (let k = 0; k < STEPS; k++) {
+      if (k % 10 === 0) lab.sheetPress(0.3 + 0.4 * rndA(), 0.3 + 0.4 * rndA(), 0.6, 1e-6);
+      lab.sheetStep(); lab.flush();
+      const t = k / 60;
+      const before = s.carryRuns;
+      await lab.step(1, { ...over, smearX: 8, rockX: 0.2 * Math.sin(2 * Math.PI * t / 3), rockY: 0.2 * Math.cos(2 * Math.PI * t / 3) }, true);
+      const c = await s.readCarry();
+      ns.push(c ? c.n : 0); courants.push(c ? c.courant : 0); carries.push(s.carryRuns - before);
+    }
+    // How far the colour moved, against where it was laid: what the faces carried it by.
+    const f = await s.readField('dye');
+    let moved = 0;
+    for (let i = 0; i < N * N; i++) moved += Math.abs(f[i * 4] - d[i * 4]);
+    const failed = names.filter((k) => lab.failed(k));
+    return { ns, carries, courants, thin: s.thinGapLive, how: s.lastShareCarry, moved: moved / (N * N), failed };
+  }, { N, STEPS, names: [...PLANNED, 'carryCourant', 'carryPlan', 'splitJoin'] });
+  const sorted = [...r.ns].sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1], max = sorted[sorted.length - 1];
+  const carries = Math.max(...r.carries);
+  const cellSubs = r.ns.reduce((a, n, i) => a + n * r.carries[i], 0) / r.ns.length;
+  const c = [...r.courants].sort((a, b) => a - b);
+  console.log(`  ${N}², ${STEPS} steps, Classic on a thin gap: substeps median ${median}, largest ${max} (Courant median ${c[c.length >> 1].toFixed(2)}, largest ${c[c.length - 1].toFixed(2)}); carries a step ${[...new Set(r.carries)].join('/')}; the dye's shares carried ${r.how}`);
+  console.log(`  carried cell-substeps a step: ${(cellSubs * N * N / 1e6).toFixed(2)} M (${cellSubs.toFixed(1)} grids)`);
+  const bar = BARS[N];
+  check('the plate is the one the bars were measured on (a thin gap, the dye carried as its two shares in one pass)', r.thin && r.how === 'one pass',
+    `thin ${r.thin}, the shares ${r.how}`);
+  /*
+    A pipeline that fails to build is recorded by the cache and not printed
+    (kit.ts, markFailed), and the pass that asked for it does nothing: with
+    carryCourant's new binding refused, no face would be written and the
+    plan would read nothing, and every line below could pass on zeros.
+  */
+  check('nothing went wrong on the GPU, and every kernel of the plan built', !gpuErrors.length && !r.failed.length, gpuErrors[0] ?? (r.failed.length ? `failed to build: ${r.failed.join(', ')}` : ''));
+  /*
+    The carries read the faces carryCourant wrote this step, not another
+    buffer bound in their place: the kernels' text cannot see which buffer
+    passes.ts binds. So the colour's own path, against what main's carries
+    (which built every face themselves) moved it on this plate.
+  */
+  const known = MOVED[N];
+  if (known) check(`the colour moved as the faces carry it: ${r.moved.toPrecision(5)} a cell, main's ${known} (within ${MOVED_TOL * 100}%)`, Math.abs(r.moved / known - 1) <= MOVED_TOL,
+    'a carry reading another buffer, last step\'s faces or zeros moves it otherwise');
+  else console.log(`  the colour moved ${r.moved.toPrecision(5)} a cell (no known answer at ${N}²)`);
+  if (!bar) {
+    console.log(`  no bars at ${N}² (bars at ${Object.keys(BARS).join(', ')}): printed only`);
+  } else {
+    check(`the carries' substeps did not jump: median ${median} ≤ ${bar.medianN}, largest ${max} ≤ ${bar.maxN}`, median >= 1 && median <= bar.medianN && max <= bar.maxN,
+      `bars from ${BARS_AT}; a rise is the step's cost rising`);
+    check(`no carry was added to the plan: ${carries} a step ≤ ${bar.carries}`, carries <= bar.carries && carries > 0,
+      carries ? 'each one costs its substeps again' : 'no carry ran in substeps: the plate is not the one measured');
+  }
+} finally {
+  await close();
+}
+const failed = checks.filter((c) => !c.ok).length;
+console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+process.exit(failed ? 1 : 0);
