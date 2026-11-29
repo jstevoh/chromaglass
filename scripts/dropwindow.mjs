@@ -90,6 +90,7 @@
  */
 import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -224,7 +225,7 @@ const WINDOW = 0.25, KEEP = 0.02, PUSH = [0.7, 1.3], CALM = 0.15, HOLD = 0.35, O
   };
   const syrup = bottle(SYRUP), ink = bottle(INK), coldB = bottle(SYRUP, false);
   const fs = await import('node:fs');
-  const lv = fs.readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const lv = frameLoopSource();   // the hand's drops are in src/engine/frame/step.ts since PLAN 50c-7b
   /*
     The hand's source, pinned whole rather than by the old line's exact text:
     three dropBottle calls, each handing its bottle's liquid on; the four

@@ -88,6 +88,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { arrange, SR } from './arrangement.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -210,7 +211,7 @@ check('FluidSimulation.step takes the settings, the time and the noise, and its 
     !inTypes && !inForces && !inCpu, `parameters ${inTypes ? 'have it' : 'clear'}, shader ${inForces ? 'reads it' : 'clear'}, CPU ${inCpu ? 'has it' : 'clear'}`);
 }
 {
-  const viz = text('src/components/LiquidVisualizer.tsx');
+  const viz = frameLoopSource();   // the layers' step is in src/engine/frame/step.ts since PLAN 50c-7b
   const calls = viz.split('\n').filter((l) => /fluidsRef\.current\[[^\]]+\]\.step\(/.test(l));
   const handed = calls.filter((l) => /audio/i.test(l));
   check('the frame loop steps each plate with its folded settings and no sound', calls.length >= 1 && handed.length === 0,
