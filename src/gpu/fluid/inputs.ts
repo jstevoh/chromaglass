@@ -1446,11 +1446,9 @@ export class FluidInputs extends FluidPasses {
     this.device.queue.writeBuffer(this.sim, 0, this.simData);
     const enc = this.device.createCommandEncoder({ label: 'drain' });
     const pass = enc.beginComputePass({ label: 'drain' });
-    this.run(pass, 'drainVel', this.vel.write, [], this.arg('drain', [pull, t, 0, 0]));
+    this.run(pass, 'drainVel', this.vel.write, [], this.arg('drain', [pull * 0.0012, 0.7, 0.03, 0]));
     this.vel.swap();
-    this.run(pass, 'advect', this.dye.write, [this.dye.read, this.vel.read, this.sampler], this.arg('drain advect', [0.3 / this.L, 0, 0, 0]));
-    this.dye.swap();
-    this.run(pass, 'scaleDye', this.dye.write, [this.dye.read], this.arg('drain fade', [1 - (0.03 + t * t * 0.35), 0, 0, 0]));
+    this.run(pass, 'drainAdvect', this.dye.write, [this.dye.read, this.vel.read, this.sampler], this.arg('drain advect', [0.03, 0, 0, 0]));
     this.dye.swap();
     pass.end();
     this.submit(enc);

@@ -310,17 +310,49 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, vec4f(v.xy, select(v.z, nearestHalf(t), c.z > 1e-3 && finite1(t)), v.w));
 }`,
 
-  // The drain's inward spiral. A.a.x is the pull, A.a.y how far through it is.
+  // Physical drain (PLAN 38u-15): point sink Q/(2πrh) + angular-momentum swirl Γ/(2πr), both ∝ 1/r outside the hole.
+  // A.a = (radial speed scale at unit r, swirl/radial ratio, hole radius R_HOLE, 0); stored in grid cells per step.
   drainVel: `${HEAD}
 @group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
-  let d = (vec2f(0.5) - uvOf(id)) * S.l;
-  let dist = max(length(d), 1.0);
-  let dir = d / dist;
-  let inward = A.a.x * (1.0 + dist / 50.0);
-  let swirl = A.a.x * 0.7 * (1.0 - A.a.y * 0.5);
+  let d = vec2f(0.5) - uvOf(id);
+  let r = length(d);
+  let rEff = max(r, A.a.z);
+  let dir = select(vec2f(0.0), d / r, r > 1e-6);
+  let inward = (A.a.x / rEff) * S.l;
+  let swirl = (A.a.y * A.a.x / rEff) * S.l;
   textureStore(dst, vec2i(id.xy), vec4f(dir.x * inward - dir.y * swirl, dir.y * inward + dir.x * swirl, 0.0, 0.0));
+}`,
+
+  // Traces backward along the divergence-free 1/r spiral velocity and clears dye inside the central hole (A.a.x = R_HOLE),
+  // flushing dye out the hole without fading the dish uniformly (PLAN 38u-15).
+  drainAdvect: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
+@group(0) @binding(4) var lin: sampler;
+@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  var pos = uvOf(id);
+  if (length(pos - vec2f(0.5)) < A.a.x) {
+    textureStore(dst, p, vec4f(0.0));
+    return;
+  }
+  let sub = 8;
+  let h = 1.0 / f32(sub);
+  for (var k = 0; k < sub; k++) {
+    let k1 = textureSampleLevel(vel, lin, clamp(pos, vec2f(0.0), vec2f(1.0)), 0.0).xy / S.l;
+    let mid = clamp(pos - 0.5 * h * k1, vec2f(0.0), vec2f(1.0));
+    let k2 = textureSampleLevel(vel, lin, mid, 0.0).xy / S.l;
+    pos -= h * k2;
+    if (pos.x <= 0.0 || pos.y <= 0.0 || pos.x >= 1.0 || pos.y >= 1.0 || (S.thinGap > 0.5 && length(pos - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)})) {
+      textureStore(dst, p, vec4f(0.0));
+      return;
+    }
+  }
+  textureStore(dst, p, textureSampleLevel(src, lin, pos, 0.0));
 }`,
 
   scaleDye: `${HEAD}

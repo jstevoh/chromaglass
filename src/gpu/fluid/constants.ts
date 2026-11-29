@@ -940,8 +940,10 @@ export const ROCK_FALL = 12 * (DISH_GAP_METRES / 0.006) ** 2;
   moves a few millimetres a lean: from cold, at the grid's best ω, about 200
   sweeps on a 192 plate, a third of a second of rocking. Short of converged
   it is still a closed circulation, a lens a little slow and never the frame.
+  Past LIFT_MOST Ψ's grid is coarser than the solver's; raised from 256 to 1024 (PLAN 18a-21d)
+  so 384² and 512² plates resolve Rain Drip's finest fingers on the solver's grid.
 */
-export const LIFT_MOST = 256;
+export const LIFT_MOST = 1024;
 export const LIFT_SWEEPS = 8;
 /*
   Built behind the show with them: the sealed bottle's source and flow

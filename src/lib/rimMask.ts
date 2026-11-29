@@ -23,7 +23,7 @@ function rim(n: number): { mask: Uint8Array; count: number } {
     let count = 0;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        if (Math.hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) < OPEN_RIM) { mask[i + j * n] = 1; count++; }
+        if (i > 0 && j > 0 && i < n - 1 && j < n - 1 && Math.hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) < OPEN_RIM) { mask[i + j * n] = 1; count++; }
       }
     }
     got = { mask, count };

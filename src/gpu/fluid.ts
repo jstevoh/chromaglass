@@ -50,7 +50,7 @@ import { stepDisplacement } from '../lib/detailFlow';
 import { SLOSH_N } from '../lib/slosh';
 import { WebGPUAir } from './air';
 import { FILM_FROM, StandingFilm, type FilmMagnet } from './standing';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, LAMP_HEATING, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIQUID_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { FluidCover } from './fluid/cover';
 import { phaseCHPlan, phaseCapillaryPull } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
@@ -263,6 +263,7 @@ export class WebGPUFluid extends FluidCover {
       ['addReagent', [dye], false],
       ['seedChem', [dye], open.chemistry],
       ['drainVel', [VEL], false],
+      ['drainAdvect', [dye], false],
     ];
     const byName: [string, GPUTextureFormat][] = [['mgZero', R32]];
     const keyed = new Map<string, [string, boolean]>();
@@ -297,8 +298,9 @@ export class WebGPUFluid extends FluidCover {
       add(`bodyAdvectSharpSubAir:${dye}`, kernel('bodyAdvectSharpSubAir', dye), false);
       // A pour's volume (PLAN 18c): behind the show, as the species' are; nothing pours in an opening's first steps.
       add('pourVolume:thin', kernel('pourVolume', 'rgba16float'), false);
-      // The oil's lift up a rocked plate (PLAN 27f-5): waited for where a look's own oil opens on one (Opening.oilLift), else behind the show.
-      for (const name of LIFT_KERNELS) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.oilLift && (name === 'hsLiftSource' || name === 'hsLiftRelaxOil'));
+      // The closed Ψ circulation (PLAN 27f-5, 18a-21e): waited for where an opening runs rock, standing Rain Drip, or Updraft.
+      for (const name of LIFT_KERNELS) add(`${name}:thin`, WebGPUFluid.liftCode(name),
+        open.closedLift && (name === 'hsLiftSource' || (open.oilLift ? name === 'hsLiftRelaxOil' : name === 'hsLiftRelax')));
       // The sealed bottle's (PLAN 27f-9): waited for where the look opens stood up, whose first step is sealed (opening.ts).
       for (const name of SEAL_KERNEL_NAMES) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.sealed);
       // The glass's drift (driftCells): behind the show; until built, the carries take it in substeps.
@@ -665,7 +667,6 @@ export class WebGPUFluid extends FluidCover {
     stage('thin gap keep', (pass) => {
       this.run(pass, 'scaleDye', this.ensureThinGap(), [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
     }, thin);
-    stage('liquid drive', (pass) => this.driveLiquids(pass, p, disp), thin && this.liquidsLive && Math.hypot(p.rockX, p.rockY) > 1e-5);
 
     // 4. Project, 5. advect velocity by itself, 6. project again
     /*
@@ -823,29 +824,27 @@ export class WebGPUFluid extends FluidCover {
         step with the oil's drag on its faces (hsLiftRelaxOil), the water's
         colour's weight in it too, κ the lift over that weight per unit.
       */
-      const lifting = rockOn && !!mix && this.mixLive && oil > 0.001;
-      /*
-        With no oil the colour's own weight (Plate Rock's, and Rain Drip's on
-        a standing plate) goes through the same closed circulation (PLAN
-        18a-17; hsBody says why): laid straight into the gap's solve, whose
-        rim is open, the heavy colour left over the downhill rim, Rain Drip
-        0.5 keeping 1.8% of its dish (\`npm run draught\`). Rain Drip's pull is
-        down S.up, and hsBody adds it to the tilt's as one in-plane weight
-        (A.b.w 2). With oil, Rain Drip stays laid directly (27f-6).
-      */
-      const closing = thin && !(!!mix && this.mixLive && oil > 0.001) && (rockOn || (dripWeightOf(p) > 0 && upright > 0.001));
-      const mixTex = lifting ? mix!.read : this.blank('rgba');
+      const oilOn = thin && !!mix && this.mixLive && oil > 0.001;
+      const needClosed = rockOn || (dripWeightOf(p) > 0 && upright > 0.001) || p.air > 0.1;
+      const lifting = oilOn && needClosed;
+      const closing = thin && !oilOn && needClosed;
+      const mixTex = oilOn ? mix!.read : this.blank('rgba');
       // The oil's own share of the colour, with Oil Bodies (WATER_DYE in wgsl/thinGap.ts).
-      const oilDyeTex = lifting && bodiesOn && this.oilDye ? this.oilDye.read : this.blank('rgba');
+      const oilDyeTex = oilOn && bodiesOn && this.oilDye ? this.oilDye.read : this.blank('rgba');
+      const liq0Tex = this.liquidsLive ? this.liquids0.read : this.blank('rgba');
+      const liq1Tex = this.liquidsLive ? this.liquids1.read : this.blank('rgba');
+      const kappaLiq = rockOn && this.liquidsLive ? LIQUID_FALL * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
+      const airShear = p.air > 0.1 ? AIR_SHEAR : 0;
       stage('thin body', (pass) => {
         this.ensureThinGap();
         let closed = [0, 0];
         if (lifting) {
           const m = this.liftN, lnB = oilBodyLn(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness);
           // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
-          const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL);
-          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${mixTex.label}:${this.dye.read.label}:${oilDyeTex.label}`, this.arg('lift source', [m, lnB, kappa, 0]),
-            [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex], m * m);
+          const kappa = rockOn ? -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
+          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${mixTex.label}:${this.dye.read.label}:${oilDyeTex.label}:${liq0Tex.label}:${liq1Tex.label}:${this.squeeze.read.label}`,
+            this.arg('lift source', [m, lnB, kappa, kappaLiq, dripWeightOf(p), airShear, REST_GAP, rockOn ? 1 : 0]),
+            [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0Tex, liq1Tex, this.squeeze.read], m * m);
           const omega = 2 / (1 + Math.sin(Math.PI / m));
           for (let k = 0; k < LIFT_SWEEPS; k++) {
             for (const parity of [0, 1]) {
@@ -857,8 +856,9 @@ export class WebGPUFluid extends FluidCover {
           if (built('hsLiftSource') && built('hsLiftRelaxOil')) closed = [lnB, 1];
         } else if (closing) {
           const m = this.liftN, blank = this.blank('rgba');
-          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${blank.label}:${this.dye.read.label}:${blank.label}`, this.arg('lift source', [m, 0, 0, 0]),
-            [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank], m * m);
+          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${blank.label}:${this.dye.read.label}:${blank.label}:${liq0Tex.label}:${liq1Tex.label}:${this.squeeze.read.label}`,
+            this.arg('lift source', [m, 0, 0, kappaLiq, dripWeightOf(p), airShear, REST_GAP, rockOn ? 1 : 0]),
+            [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0Tex, liq1Tex, this.squeeze.read], m * m);
           const omega = 2 / (1 + Math.sin(Math.PI / m));
           for (let k = 0; k < LIFT_SWEEPS; k++) {
             for (const parity of [0, 1]) {

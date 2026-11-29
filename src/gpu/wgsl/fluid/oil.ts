@@ -32,7 +32,8 @@ import { HEAD, W } from './shared';
 */
 export const RIM_SIDE = /* wgsl */ `
 fn rimSide(p: vec2i, n: f32) -> bool {
-  return S.thinGap > 0.5 && length((vec2f(p) + 0.5) / n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)};
+  let ni = i32(n);
+  return S.thinGap > 0.5 && (length((vec2f(p) + 0.5) / n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)} || p.x <= 0 || p.y <= 0 || p.x >= ni - 1 || p.y >= ni - 1);
 }`;
 
 export const OIL_KERNELS: Record<string, string> = {
@@ -461,7 +462,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var mix: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
 fn gm(p: vec2i, n: i32) -> f32 { return min(textureLoad(mix, clamp(p, vec2i(0), vec2i(n - 1)), 0).g, 1.0); }
-fn rimmed(q: vec2i) -> bool { return A.b.x > 0.0 && length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x; }
+fn rimmed(q: vec2i) -> bool { let n = i32(S.n); return A.b.x > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x || q.x <= 0 || q.y <= 0 || q.x >= n - 1 || q.y >= n - 1); }
 fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let b = a + e;
   if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec4f(0.0); }
@@ -536,7 +537,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // dish's oil packs against its lip too, unmeasured, so its guard is kept.
   let g = select(vec2f(-0.25, 1.25), vec2f(-8.0, 8.0), A.b.y > 0.5);
   let c = clamp(m.r + A.a.x * lap.a, g.x, g.y);
-  let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;
+  let rim = A.a.z > 0.0 && (length(uvOf(id) - vec2f(0.5)) >= A.a.z || p.x <= 0 || p.y <= 0 || p.x >= i32(n) - 1 || p.y >= i32(n) - 1);
   let s = select(clamp((m.g + A.a.y * lap.g) * A.b.x, 0.0, 64.0), 0.0, rim);
   let a = clamp(m.b + A.a.w * lap.b, -1.0, 1.0);
   let outVal = vec4f(c, s, a, m.a);

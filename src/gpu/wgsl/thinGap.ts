@@ -363,21 +363,21 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32) -> vec2f {
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(6) var breath: texture_2d<f32>;
 @group(0) @binding(7) var mixT: texture_2d<f32>;
-@group(0) @binding(8) var<storage, read> psi: array<vec2f>;
+@group(0) @binding(8) var<storage, read> psi: array<vec4f>;
 ${LIFT_GRID}
 // Ψ at a point of the plate, bilinear between its cell middles, zero past the rim.
-fn psiAt(uv: vec2f, m: i32) -> vec2f {
+fn psiAt(uv: vec2f, m: i32) -> vec4f {
   let g = uv * f32(m) - 0.5;
   let c0 = vec2i(floor(g));
   let f = g - vec2f(c0);
   return mix(mix(liftAt(c0, m), liftAt(c0 + vec2i(1, 0), m), f.x),
              mix(liftAt(c0 + vec2i(0, 1), m), liftAt(c0 + vec2i(1, 1), m), f.x), f.y);
 }
-fn liftAt(q: vec2i, m: i32) -> vec2f {
-  if (!liftIn(q, m)) { return vec2f(0.0); }
+fn liftAt(q: vec2i, m: i32) -> vec4f {
+  if (!liftIn(q, m)) { return vec4f(0.0); }
   return psi[q.x + q.y * m];
 }
-// The draught's stream function at a point (the air, below): its gusts drifting down the plate, nothing over the dish's outer tenth.
+// Fallback stream function before closed Ψ pipelines finish compiling.
 fn airChi(uv: vec2f) -> f32 {
   let p = uv * S.l;
   let r = length(uv - vec2f(0.5));
@@ -387,87 +387,42 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let q = vec2i(id.xy);
   var v = textureLoad(vel, q, 0);
-  // Rain Drip's heavy colour down a standing plate, and Plate Rock's tilt (A.b.xy, fluid.ts ROCK_FALL):
-  // both the dye's weight over the plate's mean, the second down whichever way the hand tips the glass.
-  // Comet flow adds an explicit, constant pull to the dye (S.cometX, S.cometY).
-  // With the oil (A.b.w), the water's colour and the oil's lift together as the closed circulation (above).
+  let md = vec2i(textureDimensions(mixT));
+  let oilB = exp(clamp(clamp(textureLoad(mixT, min(q * md / i32(S.n), md - 1), 0).r, 0.0, 1.0) * A.b.z, -9.0, 9.0));
+  let m = i32(round(sqrt(f32(arrayLength(&psi)))));
+  let e = 1.0 / f32(m);
+  let uv = uvOf(id);
+  // Closed-rim circulation Ψ: .xy = rock weight (water dye + oil lift + poured liquids), .z = air draught, .w = Rain Drip (PLAN 18a-21, 15e-12).
   if (A.a.x > 0.0 || any(A.b != vec4f(0.0)) || S.cometX != 0.0 || S.cometY != 0.0) {
-    let dRim = uvOf(id) - vec2f(0.5);
+    let dRim = uv - vec2f(0.5);
     let rRim = length(dRim);
     let rMax = ${OPEN_RIM.toFixed(2)} - 1.0 / S.n;
-    let qDish = select(q, clampP(vec2i((vec2f(0.5) + dRim * (rMax / max(rRim, 1e-6))) * S.n), S.n), rRim >= ${OPEN_RIM.toFixed(2)});
+    let qDish = select(q, clampP(vec2i((vec2f(0.5) + dRim * (rMax / max(rRim, 1e-6))) * S.n), S.n), pastOpenRim(q));
     let dq = textureLoad(dye, qDish, 0).a;
     let w = dq - S.meanD;
     var rock = A.b.xy * w;
-    // With no oil (A.b.w 2, PLAN 18a-17) Rain Drip's pull down the standing plate joins the tilt's in the circulation.
-    let dripClosed = A.b.w > 1.5;
-    let pull = A.b.xy - select(vec2f(0.0), S.up * A.a.x, dripClosed);
+    var drip = -S.up * (A.a.x * w);
     if (A.b.w > 0.0) {
-      // u = ∇⊥ψ = (∂ψ/∂y, −∂ψ/∂x), ψ = L_y Ψ_x − L_x Ψ_y with L the colour's pull, by differences a cell of Ψ's grid apart:
-      // on every cell, the rim's and past it too, so its divergence is zero on all of them (LIFT_GRID).
-      let m = i32(round(sqrt(f32(arrayLength(&psi)))));
-      let e = 1.0 / f32(m);
-      let uv = uvOf(id);
       let dx = (psiAt(uv + vec2f(e, 0.0), m) - psiAt(uv - vec2f(e, 0.0), m)) * (0.5 * f32(m));
       let dy = (psiAt(uv + vec2f(0.0, e), m) - psiAt(uv - vec2f(0.0, e), m)) * (0.5 * f32(m));
-      // Times B, which hsPrep's drag divides out again (above): the same oilBody, from the same oil.
-      let md = vec2i(textureDimensions(mixT));
-      let oilB = exp(clamp(clamp(textureLoad(mixT, min(q * md / i32(S.n), md - 1), 0).r, 0.0, 1.0) * A.b.z, -9.0, 9.0));
-      rock = oilB * vec2f(pull.y * dy.x - pull.x * dy.y, -pull.y * dx.x + pull.x * dx.y);
+      rock = oilB * vec2f(A.b.y * dy.x - A.b.x * dy.y, -A.b.y * dx.x + A.b.x * dx.y);
+      drip = select(vec2f(0.0), oilB * vec2f(dy.w, -dx.w), A.a.x > 0.0);
     }
-    v = vec4f(v.xy - S.up * (select(A.a.x, 0.0, dripClosed) * w) + vec2f(S.cometX, S.cometY) * w + rock, v.z, v.w);
+    v = vec4f(v.xy + drip + vec2f(S.cometX, S.cometY) * w + rock, v.z, v.w);
   }
   if (S.air > 0.1) {
-    /*
-      The draught's gusts as a closed circulation (PLAN 18a-16).
-
-      What was reported: Solar Flare, filmed to Hymn to the Dawn on main,
-      faded to an empty dish by about 2:40. What was measured, on the
-      owner's Mac (Metal, gpu=mid, no music): every build since 11-21
-      drains the dish to 5 to 7% of its opening dye in 150 s, the middle
-      first, then the rim. Before PLAN 38v-1 the treble's white sparks
-      poured 1200 to 3900 of dye a ten seconds back in and hid it; with
-      them gone (rightly: no projectionist has that hand) the leak showed.
-      On a thin gap the one place dye leaves is the open rim (decayDye),
-      so something was carrying the liquid out over it.
-
-      It was the draught. Its push was a uniform −y shear, S.air × 8 a
-      second, plus two noises, laid here straight into the gap's solve,
-      which holds p = 0 past the rim. Between two glasses whose rim is
-      open to the air that is a through-flow: the whole dish slides down
-      and out, and clear liquid comes in at the top. In the lab (128², dt
-      0.05, a disc of dye to r 0.44, 600 steps) Air 0.35 left 0% of the
-      dish's dye against 100% with it off.
-
-      A dish does not do that. Wind on a liquid in a basin piles it a
-      little against the downwind wall, and that set-up's pressure carries
-      the shear's mean back under it: the depth-averaged flow of a uniform
-      stress over an even layer in a closed basin is zero (Darcy's
-      u = (h²/12μ)(−∇p) + τh/2μ with no flux through the wall gives
-      ∇p = 6τ/h and u = 0). What a draught does move is its curl: gusts,
-      stronger here than there, turn the liquid in gyres that close inside
-      the rim. So the stress laid here is that part alone, made closed by
-      construction: τ = ∇⊥χ, χ a noise drifting down the plate as the old
-      gusts did (the draught still goes somewhere, its eddies travel with
-      it), held to zero over the outer tenth of the dish. ∇⊥χ has no
-      divergence, and with χ = 0 at the rim no flux through it, so the gap's
-      solve has nothing to push out. AIR_GUST sets the gusts as strong as the
-      old noises were (the lab: their rms flow 1.69e-2 against 1.73e-2,
-      \`npm run draught\`), and the dish now keeps 100% of its dye.
-
-      The shortcut named: χ is a new noise, not the Hodge projection of the
-      old field onto closed flows, which would need the Ψ solve the oil's
-      lift uses (hsLiftRelax); PLAN 18a-17 has it, with the colour's weight
-      on a rocked plate with no oil and Rain Drip on a standing plate, which
-      still go through the open rim the same way.
-    */
-    let e = 1.0 / S.n;
-    let uv = uvOf(id);
-    let cx = airChi(uv + vec2f(e, 0.0)) - airChi(uv - vec2f(e, 0.0));
-    let cy = airChi(uv + vec2f(0.0, e)) - airChi(uv - vec2f(0.0, e));
-    // ∇⊥χ in the plate's cells (S.l of them across), the differences 2e apart in uv.
-    let g = vec2f(cy, -cx) / (2.0 * e * S.l) * S.air * ${AIR_GUST.toFixed(1)} * S.dt;
-    v = vec4f(v.xy + g * A.a.y / hsGap(textureLoad(sq, q, 0).r, A.a.z), v.z, v.w);
+    if (A.b.w > 0.0) {
+      let cx = (psiAt(uv + vec2f(e, 0.0), m).z - psiAt(uv - vec2f(e, 0.0), m).z) * (0.5 * f32(m));
+      let cy = (psiAt(uv + vec2f(0.0, e), m).z - psiAt(uv - vec2f(0.0, e), m).z) * (0.5 * f32(m));
+      let g = vec2f(cy, -cx) * oilB;
+      v = vec4f(v.xy + g, v.z, v.w);
+    } else {
+      let eu = 1.0 / S.n;
+      let chiX = airChi(uv + vec2f(eu, 0.0)) - airChi(uv - vec2f(eu, 0.0));
+      let chiY = airChi(uv + vec2f(0.0, eu)) - airChi(uv - vec2f(0.0, eu));
+      let gust = vec2f(chiY, -chiX) / (2.0 * eu * S.l) * S.air * ${AIR_GUST.toFixed(1)} * S.dt;
+      v = vec4f(v.xy + gust * A.a.y / hsGap(textureLoad(sq, q, 0).r, A.a.z), v.z, v.w);
+    }
   }
   if (A.a.w > 0.0) {
     let tau = textureLoad(breath, min(q, vec2i(textureDimensions(breath)) - 1), 0).xy;
@@ -477,25 +432,24 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
     /*
-      The tipped dish's closed circulation (hsBody says why): the
-      right-hand side of −∇·(B∇Ψ_a) = ∂φ/∂a, φ = wd + κc, the water's colour
-      and the oil's lift over the colour's weight per unit (κ), on a grid of
-      its own, m on a side (the solver's, coarser past LIFT_MOST in fluid.ts,
-      which says why), each cell's c and wd the mean of the cells under it.
-      Written as h²·∂φ/∂a, h = 1/m, by central differences: h·(φ₊ − φ₋)/2,
-      the term the relaxation adds. And each cell's B, the oil's drag over
-      the clear liquid's at its c (hsPrep's oilBody), for hsLiftRelaxOil's
-      faces. A.a = (m, ln B per unit of oil, κ, 0).
+      Closed-rim circulation RHS on lift grid m (PLAN 18a-21, 15e-12):
+        .xy = ∇(wd + κ_oil * c + κ_liq * w_liq * (1 - c))
+        .z  = curl(F_air) (Hodge projection of draught stress, including 1/h gap variation)
+        .w  = curl(F_drip) = −S.up.y * ∂(A.b.x * d)/∂x + S.up.x * ∂(A.b.x * d)/∂y
+      A.a = (m, lnB, kappaOil, kappaLiq),
+      A.b = (dripWeight, airShear, REST_GAP, rockOn).
     */
-    hsLiftSource: `${HEAD}
+    hsLiftSource: `${HEAD}${NOISE}${COMMON}
 @group(0) @binding(2) var mixT: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read_write> src: array<vec2f>;
+@group(0) @binding(3) var<storage, read_write> src: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> liftB: array<f32>;
 @group(0) @binding(5) var dye: texture_2d<f32>;
 @group(0) @binding(6) var oilDye: texture_2d<f32>;
+@group(0) @binding(7) var liquids0: texture_2d<f32>;
+@group(0) @binding(8) var liquids1: texture_2d<f32>;
+@group(0) @binding(9) var sq: texture_2d<f32>;
 ${LIFT_GRID}
 ${WATER_DYE}
-// The block of a texture n on a side under lift cell q.
 fn block(q: vec2i, m: i32, n: vec2i) -> vec4i {
   let r = clamp(q, vec2i(0), vec2i(m - 1));
   let lo = r * n / m;
@@ -509,51 +463,83 @@ fn oilOf(q: vec2i, m: i32) -> f32 {
   } }
   return s / f32((b.z - b.x) * (b.w - b.y));
 }
-fn coarse(q: vec2i, m: i32) -> f32 {
-  let b = block(q, m, vec2i(textureDimensions(dye)));
-  var s = 0.0;
+// Returns (rockWeight, dripDye): averaged over solver cells under lift cell q.
+fn coarseWeights(q: vec2i, m: i32) -> vec2f {
+  let nd = vec2i(textureDimensions(dye));
+  let md = vec2i(textureDimensions(mixT));
+  let l0d = vec2i(textureDimensions(liquids0));
+  let l1d = vec2i(textureDimensions(liquids1));
+  let b = block(q, m, nd);
+  var sr = 0.0;
+  var sd = 0.0;
+  let needRock = A.b.w > 0.5;
+  let needDrip = A.b.x > 0.0;
   for (var j = b.y; j < b.w; j++) { for (var i = b.x; i < b.z; i++) {
-    s += waterDye(vec2i(i, j), textureLoad(dye, vec2i(i, j), 0).a);
+    let c = vec2i(i, j);
+    let d = textureLoad(dye, c, 0).a;
+    if (needDrip) { sd += d; }
+    if (needRock) {
+      let oil = clamp(textureLoad(mixT, min(c * md / nd, md - 1), 0).r, 0.0, 1.0);
+      let wLiq = (textureLoad(liquids0, min(c * l0d / nd, l0d - 1), 0).a - textureLoad(liquids1, min(c * l1d / nd, l1d - 1), 0).g) * (1.0 - oil);
+      sr += waterDye(c, d) + A.a.z * oil + A.a.w * wLiq;
+    }
   } }
-  return s / f32((b.z - b.x) * (b.w - b.y)) + A.a.z * oilOf(q, m);
+  let inv = 1.0 / f32((b.z - b.x) * (b.w - b.y));
+  return vec2f(sr, sd) * inv;
 }
-/*
-  A neighbour past the rim is read as this cell: the force is the liquid
-  inside the dish, and its curl is the interior's. The rim's own jump, oil
-  or colour against the wall, is the wall's to hold, which Ψ = 0 there does.
-*/
-fn inside(q: vec2i, here: f32, m: i32) -> f32 {
+fn insideW(q: vec2i, here: vec2f, m: i32) -> vec2f {
   if (!liftIn(q, m)) { return here; }
-  return coarse(q, m);
+  return coarseWeights(q, m);
+}
+fn airForce(q: vec2i, m: i32) -> vec2f {
+  let b = block(q, m, vec2i(textureDimensions(sq)));
+  var hs = 0.0;
+  for (var j = b.y; j < b.w; j++) { for (var i = b.x; i < b.z; i++) {
+    hs += hsGap(textureLoad(sq, vec2i(i, j), 0).r, A.b.z);
+  } }
+  let h = hs / f32((b.z - b.x) * (b.w - b.y));
+  let p = ((vec2f(q) + 0.5) / f32(m)) * S.l;
+  let fx = snoise(vec2f(p.x * 0.05, p.y * 0.05 - S.time)) * S.air * 4.0 * S.dt;
+  let fy = -S.air * 8.0 * S.dt + snoise(vec2f(p.y * 0.05, p.x * 0.05 + S.time)) * S.air * 4.0 * S.dt;
+  return vec2f(fx, fy) * (A.b.y / h);
+}
+fn insideAir(q: vec2i, here: vec2f, m: i32) -> vec2f {
+  if (!liftIn(q, m)) { return here; }
+  return airForce(q, m);
 }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(A.a.x);
   let k = i32(id.x);
   if (k >= m * m) { return; }
   let q = vec2i(k % m, k / m);
-  if (!liftIn(q, m)) { src[k] = vec2f(0.0); liftB[k] = 1.0; return; }
-  let c = coarse(q, m);
+  if (!liftIn(q, m)) { src[k] = vec4f(0.0); liftB[k] = 1.0; return; }
   liftB[k] = exp(clamp(oilOf(q, m) * A.a.y, -9.0, 9.0));
-  src[k] = 0.5 / f32(m) * vec2f(inside(q + vec2i(1, 0), c, m) - inside(q - vec2i(1, 0), c, m),
-                                inside(q + vec2i(0, 1), c, m) - inside(q - vec2i(0, 1), c, m));
+  let halfInvM = 0.5 / f32(m);
+  var gxy = vec2f(0.0);
+  var cw = 0.0;
+  if (A.b.w > 0.5 || A.b.x > 0.0) {
+    let c = coarseWeights(q, m);
+    let gx = (insideW(q + vec2i(1, 0), c, m) - insideW(q - vec2i(1, 0), c, m)) * halfInvM;
+    let gy = (insideW(q + vec2i(0, 1), c, m) - insideW(q - vec2i(0, 1), c, m)) * halfInvM;
+    gxy = vec2f(gx.x, gy.x);
+    cw = A.b.x * (-S.up.y * gx.y + S.up.x * gy.y);
+  }
+  var cz = 0.0;
+  if (A.b.y > 0.0 && S.air > 0.1) {
+    let f = airForce(q, m);
+    let dfx = insideAir(q + vec2i(1, 0), f, m) - insideAir(q - vec2i(1, 0), f, m);
+    let dfy = insideAir(q + vec2i(0, 1), f, m) - insideAir(q - vec2i(0, 1), f, m);
+    cz = halfInvM * (dfx.y - dfy.x);
+  }
+  src[k] = vec4f(gxy, cz, cw);
 }`,
 
-    /*
-      One red-black sweep of over-relaxed Gauss–Seidel on −∇²Ψ = s, both Ψ
-      at once, Ψ = 0 past the rim (a cell there counts as zero). Warm: Ψ is
-      kept from step to step, because it is the oil's shape and not the
-      tilt's (the tilt multiplies it in hsBody), and the oil changes shape
-      slowly; a few sweeps a step keep up with it. And Ψ anywhere short of
-      converged is still a circulation with nothing through the rim, so a
-      lag is a lens a little slow, never the frame moving.
-      A.a = (m, the colour, the over-relaxation ω, 0).
-    */
     hsLiftRelax: `${HEAD}
-@group(0) @binding(2) var<storage, read> src: array<vec2f>;
-@group(0) @binding(3) var<storage, read_write> psi: array<vec2f>;
+@group(0) @binding(2) var<storage, read> src: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> psi: array<vec4f>;
 ${LIFT_GRID}
-fn at(q: vec2i, m: i32) -> vec2f {
-  if (!liftIn(q, m)) { return vec2f(0.0); }
+fn at(q: vec2i, m: i32) -> vec4f {
+  if (!liftIn(q, m)) { return vec4f(0.0); }
   return psi[q.x + q.y * m];
 }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -565,7 +551,7 @@ fn at(q: vec2i, m: i32) -> vec2f {
   let x = 2 * (k % half) + ((y + i32(A.a.y)) & 1);
   let q = vec2i(x, y);
   let i = x + y * m;
-  if (!liftIn(q, m)) { psi[i] = vec2f(0.0); return; }
+  if (!liftIn(q, m)) { psi[i] = vec4f(0.0); return; }
   let gs = 0.25 * (at(q + vec2i(1, 0), m) + at(q - vec2i(1, 0), m) + at(q + vec2i(0, 1), m) + at(q - vec2i(0, 1), m) + src[i]);
   psi[i] = psi[i] + A.a.z * (gs - psi[i]);
 }`,
@@ -577,12 +563,12 @@ fn at(q: vec2i, m: i32) -> vec2f {
       no oil thicker than the water B is 1 and this is hsLiftRelax.
     */
     hsLiftRelaxOil: `${HEAD}
-@group(0) @binding(2) var<storage, read> src: array<vec2f>;
-@group(0) @binding(3) var<storage, read_write> psi: array<vec2f>;
+@group(0) @binding(2) var<storage, read> src: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> psi: array<vec4f>;
 @group(0) @binding(4) var<storage, read> liftB: array<f32>;
 ${LIFT_GRID}
-fn at(q: vec2i, m: i32) -> vec2f {
-  if (!liftIn(q, m)) { return vec2f(0.0); }
+fn at(q: vec2i, m: i32) -> vec4f {
+  if (!liftIn(q, m)) { return vec4f(0.0); }
   return psi[q.x + q.y * m];
 }
 fn face(q: vec2i, b: f32, m: i32) -> f32 {
@@ -598,7 +584,7 @@ fn face(q: vec2i, b: f32, m: i32) -> f32 {
   let x = 2 * (k % half) + ((y + i32(A.a.y)) & 1);
   let q = vec2i(x, y);
   let i = x + y * m;
-  if (!liftIn(q, m)) { psi[i] = vec2f(0.0); return; }
+  if (!liftIn(q, m)) { psi[i] = vec4f(0.0); return; }
   let b = liftB[i];
   let e = face(q + vec2i(1, 0), b, m); let w = face(q - vec2i(1, 0), b, m);
   let nn = face(q + vec2i(0, 1), b, m); let ss = face(q - vec2i(0, 1), b, m);

@@ -189,8 +189,10 @@ export interface Opening {
   oilBodies: boolean;
   /** Film Hold's push between two drops, on over oil that pulls or under a standing plate's weight. */
   filmHold: boolean;
-  /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, Plate Rock above zero and oil that pulls. */
+  /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, closed circulation active and oil that pulls. */
   oilLift: boolean;
+  /** Closed Ψ circulation built ahead (PLAN 18a-21e): thin gap with rock, Rain Drip on a standing plate, or Updraft. */
+  closedLift: boolean;
 }
 
 /**
@@ -231,6 +233,9 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
   const thin = (s.thinGap ?? DEFAULT_SETTINGS.thinGap) > 0.5;
   const gravity = on(s.plateUpright) || on(s.solutalBuoyancy);
   const oilPull = oilWaiting && on(s.oilTension);
+  const closedLift = thin && (on(s.plateRock ?? DEFAULT_SETTINGS.plateRock)
+    || ((s.rainDrip ?? DEFAULT_SETTINGS.rainDrip) > 0.01 && on(s.plateUpright))
+    || (s.airVelocity ?? DEFAULT_SETTINGS.airVelocity) > 0.1);
   return {
     vorticity: on(s.vorticityConfinement),
     mix: on(s.surfactantFlow),
@@ -262,6 +267,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     oilPull,
     oilBodies: oilPull && on(s.oilBodies),
     filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
-    oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),
+    oilLift: oilPull && closedLift,
+    closedLift,
   };
 }

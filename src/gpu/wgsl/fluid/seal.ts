@@ -83,7 +83,7 @@ export const SEAL_KERNELS: Record<string, string> = {
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var mixT: texture_2d<f32>;
 @group(0) @binding(4) var vel: texture_2d<f32>;
-@group(0) @binding(5) var<storage, read_write> src: array<vec2f>;
+@group(0) @binding(5) var<storage, read_write> src: array<vec4f>;
 ${LIFT_GRID}
 fn coarse(q: vec2i, m: i32) -> f32 {
   let n = vec2i(textureDimensions(dye));
@@ -110,10 +110,10 @@ fn inside(q: vec2i, here: f32, m: i32) -> f32 {
   let k = i32(id.x);
   if (k >= m * m) { return; }
   let q = vec2i(k % m, k / m);
-  if (!liftIn(q, m)) { src[k] = vec2f(0.0); return; }
+  if (!liftIn(q, m)) { src[k] = vec4f(0.0); return; }
   let c = coarse(q, m);
-  src[k] = 0.5 / f32(m) * vec2f(inside(q + vec2i(1, 0), c, m) - inside(q - vec2i(1, 0), c, m),
-                                inside(q + vec2i(0, 1), c, m) - inside(q - vec2i(0, 1), c, m));
+  src[k] = vec4f(0.5 / f32(m) * vec2f(inside(q + vec2i(1, 0), c, m) - inside(q - vec2i(1, 0), c, m),
+                                      inside(q + vec2i(0, 1), c, m) - inside(q - vec2i(0, 1), c, m)), 0.0, 0.0);
 }`,
 
   /*
@@ -126,12 +126,12 @@ fn inside(q: vec2i, here: f32, m: i32) -> f32 {
   */
   sealFlow: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read> psi: array<vec2f>;
+@group(0) @binding(3) var<storage, read> psi: array<vec4f>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
 ${LIFT_GRID}
 fn psiAtCell(q: vec2i, m: i32) -> vec2f {
   if (!liftIn(q, m)) { return vec2f(0.0); }
-  return psi[q.x + q.y * m];
+  return psi[q.x + q.y * m].xy;
 }
 // Ψ at a point of the plate, bilinear between its cell middles, zero past the rim.
 fn psiAt(uv: vec2f, m: i32) -> vec2f {
