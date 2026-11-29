@@ -160,11 +160,13 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   so there is no third copy. A path follows one wavelength; the 16 bands are traced in
   strata that share their random numbers, so flat colour has no colour noise and a fringe
   is real. Web and phone are untouched. Measured on the M4 (10 GPU cores), shown at
-  2560×1600, GPU ms a frame, medians of 60, over three runs: `still` (half size, one path,
-  frames averaged, no denoiser) 18 to 20; `low` (the same through the denoiser) 39 to 51, of
-  which the trace 17 to 20 and the denoiser 17 to 33; `high` 86; `max` 274; `reference`
-  1100. So on this Mac `still` is 51 frames a second and `low` 20 to 26: an opt-in there, as
-  planned, and the M5 Max decides the default (52-13b). `scripts/rayscene.mjs` writes a
+  2560×1600, GPU ms a frame, medians of 60, over four runs with other threads' jobs waiting
+  on the same Mac: `still` (half size, one path, frames averaged, no denoiser) 18 to 20;
+  `low` (the same through the denoiser) 28 to 51, of which the trace 17 to 20 and the
+  denoiser 9 to 33; `high` 85 to 188; `max` 274 to 615; `reference` 1100 to 1300. The trace
+  holds steady from run to run and the denoiser does not (52-13i). So on this Mac `still`
+  is 51 frames a second and `low` 20 to 36: an opt-in there, as planned, and the M5 Max
+  decides the default (52-13b). All eleven lines of `npm run raytrace` pass on the M4. `scripts/rayscene.mjs` writes a
   solver's plate out as a scene (67 bubbles, stirred dye) lit for bright field, for dark
   field (only the lamp's place differs) and for dark field under gels, with the plate
   shader's close-up of the same square beside it.
@@ -225,8 +227,9 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   still plate is being handed something wrong: look first at the jitter's sign and units,
   then at the guides (depth, normal and albedo are the first surface's only, and most of
   this picture is seen through a refracting one). Its cost also moved between runs with the
-  Mac under other threads' load (17 to 33 ms at `low`, 9 to 102 at `high`): measure it
-  alone before the tiers above `low` are trusted on any Mac.
+  Mac under other threads' load (9 to 33 ms at `low`, 9 to 102 at `high`, 14 to 320 at
+  `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
+  frame time is trusted on any Mac.
 - **52-13j. The solver's satellites as spheres.** The scene has the bubble list's 67 and
   none of the satellite specks (`SATELLITE_MAX` 8192, a GPU buffer), and reelreader's read
   is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
