@@ -39,9 +39,16 @@
  *      app's 384: its cells are clear azure glass, as the owner's film's
  *      structure read finds them (interiors hue 210), at least AZURE of the
  *      frame lit azure where the same plate with the optics off has under a
- *      fifth; the near-black share under BLACK (it was over half: the cells
- *      were black); and rose borders still drawn, ROSE_LO to ROSE_HI of the
- *      frame.
+ *      fifth (that control drawn with the outer gel at PROBE_HUE, so the
+ *      borders it lights never count as cells now the gel is blue); the near-black share under BLACK (it was over half: the cells
+ *      were black); and the borders drawn azure (PLAN 47b-18: the owner chose
+ *      azure walls on the card of 2026-11-29). The borders are the pixels the
+ *      ring's outer gel lights, found by turning that gel to PROBE_HUE
+ *      (yellow-green, far from every blue and rose) and seeing which pixels
+ *      change: BORDER_LO to BORDER_HI of the frame, at least BLUE of them
+ *      azure or blue (hue 180 to 270) and under ROSE of them rose (290 to
+ *      350). And the read is real: the same foam with the outer gel back at
+ *      rose 330, as it shipped until 47b-18, fails it.
  *
  * What this cannot show: how it moves at sixty frames a second, and whether
  * it reads as a photograph. That is the Mac film's, judged by the owner
@@ -53,7 +60,9 @@ import { pathToFileURL } from 'node:url';
 
 // The test bubble off the middle, so a surface read flipped or transposed against the oil lands on its mirror, not on itself.
 const N = 384, NDISC = 256, SIZE = 512, RHO = 0.16, CX = 0.6, CY = 0.45;
-const AZURE = 0.4, BLACK = 0.2, ROSE_LO = 0.015, ROSE_HI = 0.25;
+const AZURE = 0.4, BLACK = 0.2, BORDER_LO = 0.015, BORDER_HI = 0.25, BLUE = 0.8, ROSE = 0.05;
+// The outer gel's test hue (D) and the rose it shipped at until 47b-18, the read's control.
+const PROBE_HUE = 90, ROSE_HUE = 330;
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 
@@ -83,7 +92,7 @@ const BEFORE = {
   },
 };
 
-const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
+const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full, PROBE_HUE, ROSE_HUE }) => {
   const over = (s) => ({ thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
     oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate, filmHold: s.filmHold, meniscus: s.meniscus });
   const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
@@ -106,6 +115,16 @@ const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
   for (let k = 0; k < 3; k++) again.push(hash(await px({ ...s })));
   const base = { offHash: hash(off), onHash: hash(on), backHash: hash(back), again };
   if (!full) return base;
+  // D: the outer gel turned to a hue no part of the plate holds, so the pixels that change are the ones that gel lights; and the foam with the gel at its old rose, the read's control.
+  const probe = await px({ ...s, rheinbergOuter: PROBE_HUE }), rose = await px({ ...s, rheinbergOuter: ROSE_HUE });
+  /*
+    The cells' control, the plate with the optics off, drawn with the outer gel at the probe: the
+    question there is whether the cells are lit azure without the optics, and with the outer gel
+    blue the borders it lights (the back layer's broad ones above all, judged by the projector's
+    lens with the optics off) would count as azure cells. At rose 330 they never counted; at the
+    probe's yellow-green they do not either, so this is the same read it was before 47b-18.
+  */
+  const offCells = await px({ ...s, foamOptics: 0, rheinbergOuter: PROBE_HUE });
   const shares = (p) => {
     let azure = 0, rose = 0, black = 0;
     const n = p.length / 4;
@@ -121,6 +140,23 @@ const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
     }
     return { azure: azure / n, rose: rose / n, black: black / n };
   };
+  // The borders: the pixels the outer gel lights (they change when it turns to the probe), lit and coloured; then the share of them each hue holds.
+  const walls = (p, q) => {
+    let lit = 0, blue = 0, rosy = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) <= 24) continue;
+      const r = p[i] / 255, g = p[i + 1] / 255, b = p[i + 2] / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), luma = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+      if (luma < 30 || mx - mn < 0.08 * mx) continue;
+      lit++;
+      let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+      h = (h * 60 + 360) % 360;
+      if (h >= 180 && h < 270) blue++;
+      else if (h >= 290 && h < 350) rosy++;
+    }
+    return { share: lit / (p.length / 4), blue: blue / Math.max(1, lit), rose: rosy / Math.max(1, lit) };
+  };
+  const borders = walls(on, probe), roseBorders = walls(rose, probe);
   // A, B: one round bubble.
   await lab.create(NDISC, NDISC);
   lab.solver().layOil((x, y, n) => Math.max(0, Math.min(1, (RHO - Math.hypot(x - CX, y - CY)) * n + 0.5)));
@@ -160,15 +196,15 @@ const scene = async ({ N, NDISC, SIZE, RHO, CX, CY, full }) => {
     pprof[d] += 0.299 * plateOnly[i] + 0.587 * plateOnly[i + 1] + 0.114 * plateOnly[i + 2]; pcnt[d]++;
   }
   const dark = m;
-  return { ...base, on: shares(on), off: shares(off), foam: lab.foam(), centre: [mx, my], dark, plateCentre: [px0, py0], plateLit: m0, plateProf: Array.from(pprof, (v, i) => (pcnt[i] >= 5.5 * Math.max(i, 1) ? v / pcnt[i] : null)), prof: Array.from(prof, (v, i) => (cnt[i] >= 5.5 * Math.max(i, 1) ? v / cnt[i] : null)) };
+  return { ...base, on: shares(on), off: shares(offCells), borders, roseBorders, foam: lab.foam(), centre: [mx, my], dark, plateCentre: [px0, py0], plateLit: m0, plateProf: Array.from(pprof, (v, i) => (pcnt[i] >= 5.5 * Math.max(i, 1) ? v / pcnt[i] : null)), prof: Array.from(prof, (v, i) => (cnt[i] >= 5.5 * Math.max(i, 1) ? v / cnt[i] : null)) };
 };
 
 const { page, close } = await openLab();
 let out;
-try { out = await page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, full: true }); } finally { await close(); }
+try { out = await page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, full: true, PROBE_HUE, ROSE_HUE }); } finally { await close(); }
 const ctl = await openLab({ plugins: [BEFORE], tag: 'before-foamoptics' });
 let before;
-try { before = await ctl.page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, full: false }); } finally { await ctl.close(); }
+try { before = await ctl.page.evaluate(scene, { N, NDISC, SIZE, RHO, CX, CY, full: false, PROBE_HUE, ROSE_HUE }); } finally { await ctl.close(); }
 
 // ── A. The surface on one round bubble ─────────────────────────────
 {
@@ -268,7 +304,11 @@ check('and the control is real: Foam Optics 1 changes our plate and not the cont
   const a = out.on, b = out.off, pc = (v) => `${(100 * v).toFixed(1)}%`;
   check(`the cells are clear azure glass: at least ${pc(AZURE)} of the frame lit azure, under a fifth with the optics off`, a.azure >= AZURE && b.azure < 0.2, `${pc(b.azure)} → ${pc(a.azure)}`);
   check(`the near-black share under ${pc(BLACK)}`, a.black < BLACK, `${pc(b.black)} → ${pc(a.black)}`);
-  check(`rose borders drawn: ${pc(ROSE_LO)} to ${pc(ROSE_HI)} of the frame`, a.rose >= ROSE_LO && a.rose <= ROSE_HI, `${pc(b.rose)} → ${pc(a.rose)}`);
+  const w = out.borders, old = out.roseBorders;
+  const azureWalls = (v) => v.share >= BORDER_LO && v.share <= BORDER_HI && v.blue >= BLUE && v.rose < ROSE;
+  check(`azure borders drawn: ${pc(BORDER_LO)} to ${pc(BORDER_HI)} of the frame lit by the outer gel, at least ${pc(BLUE)} of it azure or blue and under ${pc(ROSE)} rose`, azureWalls(w),
+    `${pc(w.share)} of the frame; ${pc(w.blue)} blue, ${pc(w.rose)} rose`);
+  check(`and the read is real: the same foam with the outer gel at its old rose ${ROSE_HUE} fails it`, !azureWalls(old), `${pc(old.share)}; ${pc(old.blue)} blue, ${pc(old.rose)} rose`);
 }
 
 const failed = results.filter((r) => !r.ok).length;
