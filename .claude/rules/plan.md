@@ -7,7 +7,7 @@ paths:
 # reading and updating the plan
 
 Before starting anything that is not a bug fix, read `PLAN.md`: it is the plan's index
-(about 140 KB, so read its first 222 lines and grep the rest): the **Summary** and the
+(about 140 KB, so read its first 233 lines and grep the rest): the **Summary** and the
 **Principles**, then **Now** (the ranked list, 2026-11-29: what is worked on, in order) and
 **The order from here** (the stages, each naming its section file). Below them is the
 ledger: the sprint list of 2026-11-21, the **Order of work**'s waves (every item and where
