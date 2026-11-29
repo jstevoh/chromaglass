@@ -98,7 +98,10 @@ const BEFORE = {
 };
 const scene = async ({ N, SIZE, RACK_KNOB, full }) => {
   await lab.create(N, N);
-  const { settings: s, dyes } = lab.look('foam-light');
+  const { settings: look, dyes } = lab.look('foam-light');
+  // The back foam glows through the dark-field picture's black cells; Foam Optics (47b-12) draws over that picture, so it is off here (`npm run foamoptics` checks the optics), with Foam Cells' bloom and fringe, the finish this check's black-cell bars were set on.
+  const cells = lab.look('foam-cells').settings;
+  const s = { ...look, foamOptics: 0, bloom: cells.bloom, chromaticAberration: cells.chromaticAberration };
   const seeds = lab.foamSeeds(7, dyes.length, N);
   lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
   lab.flush();

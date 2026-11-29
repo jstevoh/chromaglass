@@ -67,3 +67,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the next dome's top and 8 the crest of the ridge joining two domes, which real optics
   lights along its length (9e-2); the new control reads 2.5 against 11 lit tops (bar 3x).
   Same bar, same detector. The line comes out of quarantine when the Mac agrees.
+- ~~**9z. The dye at its own grid across a new solver.**~~ (**done** 2026-11-28) `handOver`
+  and `takeOver` (`src/gpu/fluid/inputs.ts`, `src/gpu/fluid/constants.ts`, `src/gpu/fluid.ts`)
+  now carry `dye` (`carryArea`) and `vel` (`carryArea` + `project` + copy to `velForced`) on
+  the GPU at each solver's native resolution, zeroing CPU dye/flow arrays via
+  `clearCarriedArrays` (`src/sim/solverLay.ts`) unless the solver fell back to the CPU (`dropGpu`).
+  Measured across `384² → 256² → 384²`: `dyeSum` `18266 → 18266` (exact), `ke` `294.10 → 293.20`
+  (`maxDiv` `0.00386`), 1-cell dye thread peak `3.4947 → 2.8299`, and `npm run regrid` `7/7`.

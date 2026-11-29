@@ -1922,6 +1922,19 @@
       ]
     },
     {
+      "name": "Foam Optics",
+      "shard": "lab9",
+      "run": "npm run foamoptics",
+      "timeout": 15,
+      "why": [
+        "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
+        "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
+        "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
+        "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
+      ]
+    },
+    {
       "name": "The back foam a layer down",
       "shard": "lab9",
       "run": "npm run backfoam",

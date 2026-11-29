@@ -81,3 +81,8 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   354,784 bytes. Of the block's 101 lines, 98 are main's text unchanged; three read
   `camera`, `chain`, `projector` and `cancelled` through getters, and two added lines read
   `stage`, `renderer` and `cancelled` into consts of the same names.
+- **50c-4. The governor's feed moved (shipped).** `govern` and its `ladderKey` went to
+  `src/engine/governor.ts` verbatim (`makeGovernor(refs)`, 35 of 35 lines main's text,
+  no getter). `LiquidVisualizer.tsx` 354,784 -> 352,671 bytes. `startWith` stayed: it
+  assigns the effect's `renderer`, so it goes with the device's start (50c-6), and the
+  `reladderRef` line beside it stayed with it.

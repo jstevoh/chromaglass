@@ -304,6 +304,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   */
   pack.set('darkField', Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
   pack.set('meniscus', Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
+  pack.set('foamOptics', Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
+  pack.set('foamBorder', Number.isFinite(s.foamBorder) ? clamp01(s.foamBorder) : 0.5);
   const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
   pack.set('ringInner', ...ringGel(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel));
   pack.set('ringOuter', ...ringGel(Number.isFinite(s.rheinbergOuter) ? s.rheinbergOuter : RING_OUTER_HUE, gel));

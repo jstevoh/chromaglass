@@ -278,6 +278,7 @@
     "polar": "node scripts/polar.mjs",
     "darkfield": "node scripts/darkfield.mjs",
     "foamlight": "node scripts/foamlight.mjs",
+    "foamoptics": "node scripts/foamoptics.mjs",
     "ringlight": "node scripts/ringlight.mjs",
     "backfoam": "node scripts/backfoam.mjs",
     "finite": "node scripts/finite.mjs",
