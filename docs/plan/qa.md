@@ -67,7 +67,11 @@ area, each fix striking its own line here.
   - **QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
     phone's More "Drop" does nothing; pick-one rows carry `aria-pressed` (a switch's
     role) where a radio's `aria-checked` is meant.
-  - **QA-33b-6** Simulation: the finest grid drops the plate from 62 to 14 fps on the
+  - ~~**QA-33b-6**~~ **Shipped** 2026-11-29 (re-carried #1034): the finest grid is the cost it
+    names, not a bug: 1024² solves four times the cells of 512². Fluid Grid now says so beside the
+    menu when 1024² is chosen and in its note, and the phone layout leaves 1024² out (shown greyed
+    only when a laptop's saved look already asks for it), taking `phone` from `App()`'s
+    `usePhoneLayout`. Was: Simulation: the finest grid drops the plate from 62 to 14 fps on the
     owner's laptop.
 - **QA-33d** The sweep's own mistakes in the 2026-11-26 run. Rides' Drain emptied the
   plate and every later control on its tab was judged against the drained plate (about

@@ -19,7 +19,7 @@
  *   (b) Withheld, nothing is granted; asked, the device gets what the
  *       adapter offers (SwiftShader offers subgroups and not f16).
  *   (c) Where subgroups were granted, every reduction this PR folds by
- *       subgroup (the probe's two passes and the stats' two; the
+ *       subgroup (the probe's one pass and the stats' two; the
  *       projection's plate mean stays on the tree, `wgsl/fold.ts` says
  *       why) is compiled with `subgroupAdd`: otherwise (d) to (f)
  *       would compare the old tree with itself and pass on nothing.
@@ -118,7 +118,19 @@ async function labChecks() {
       const st = await lab.solver().measureNow();
       const px = await lab.render(256, {}, { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 });
       const mean = await gpufeat.probe(W, H, rects);
-      return { caps, cut: gpufeat.cut(), stats: st, flat, px: Array.from(px), mean };
+      const tiles = await gpufeat.probeTiles(W, H, [80, 112, 40, 23]);
+      const light = {
+        hdr: await gpufeat.probeLight(64, 64, [1.5, 1.5, 1.5], 0, 4),
+        overTop: await gpufeat.probeLight(64, 64, [2, 2, 2], 0, 4),
+        clipped: await gpufeat.probeLight(64, 64, [1.5, 1.5, 1.5], 0, 1),
+        red709: await gpufeat.probeLight(64, 64, [1, 0, 0], 0, 1),
+        redP3: await gpufeat.probeLight(64, 64, [1, 0, 0], 1, 1),
+        greenP3: await gpufeat.probeLight(64, 64, [0, 1, 0], 1, 1),
+        blueP3: await gpufeat.probeLight(64, 64, [0, 0, 1], 1, 1),
+        greyP3: await gpufeat.probeLight(64, 64, [0.5, 0.5, 0.5], 1, 1),
+      };
+      const live = await gpufeat.probeLive([[0, 0, 160, 180]], [[0, 0, 40, 90]]);
+      return { caps, cut: gpufeat.cut(), stats: st, flat, px: Array.from(px), mean, tiles, light, live };
     }, { features, W, H, rects });
 
     const off = await run(false);
@@ -145,6 +157,61 @@ async function labChecks() {
     }
     check(Math.abs(off.mean - lit) < 1e-6, '(d) probe, withheld: the known mean', `${off.mean} vs ${lit}`);
     check(Math.abs(on.mean - lit) < 1e-6, '(d) probe, granted: the known mean', `${on.mean} vs ${lit}`);
+    /*
+      (d) by tiles (14r): one white rectangle exactly over tile (2, 5) of the
+      8×8 grid on a 320×180 frame (x 80 to 120, y 112 to 135, edges by
+      integer division, so the rows are 22 and 23 pixels tall and this one
+      is 23). Its light lands in that tile and no other, and the pixel
+      counts add to the frame: a tile mapping that was transposed, off by a
+      row, or that counted a pixel twice is a wrong number here.
+      (d) in light (14i-guard, 52-3), on the half-float canvas an HDR screen
+      gets: an encoded 1.5 is linear ((1.5 + 0.055) / 1.055)^2.4 = 2.53
+      under a top of 4, and SDR white (1) when the screen tops out at 1; a
+      decode clamped to [0, 1] reads both as 1. Encoded 1.0 red is Rec.
+      709's red weight, 0.2126, on an sRGB canvas, and P3's, 0.2290, on a
+      P3 one; a grey reads the same (0.2140) on either.
+    */
+    const hdrWant = ((1.5 + 0.055) / 1.055) ** 2.4, grey = ((0.5 + 0.055) / 1.055) ** 2.4;
+    for (const [side, r] of [['withheld', off], ['granted', on]]) {
+      const t = r.tiles, at = 5 * 8 + 2;
+      const stray = t.r.reduce((a, v, i) => (i === at ? a : a + Math.abs(v)), 0);
+      const total = t.pixels.reduce((a, v) => a + v, 0);
+      check(Math.abs(t.r[at] - 40 * 23) < 1e-3 && stray === 0 && t.pixels[at] === 40 * 23 && total === W * H,
+        `(d) probe tiles, ${side}: the light lands in its own tile, and every pixel is counted once`,
+        `tile (2, 5) ${t.r[at]} of ${40 * 23} pixels lit (count ${t.pixels[at]}); elsewhere ${stray}; counted ${total} of ${W * H}`);
+      const l = r.light;
+      check(Math.abs(l.hdr.mean - hdrWant) < 2e-3 && Math.abs(l.overTop.mean - 4) < 2e-3 && Math.abs(l.clipped.mean - 1) < 1e-3,
+        `(d) probe in light, ${side}: past SDR white on an HDR screen, clipped in light where the screen clips`,
+        `encoded 1.5 reads ${l.hdr.mean.toFixed(4)} under a top of 4 (wants ${hdrWant.toFixed(4)}); encoded 2 (light 4.95) ${l.overTop.mean.toFixed(4)} under 4 (wants 4); 1.5 ${l.clipped.mean.toFixed(4)} under 1 (wants 1)`);
+      /*
+        Each P3 primary's light in Rec. 709's primaries is a column of the
+        matrix, and its luminance P3's own weight: so the three primaries
+        hold all nine numbers, which a grey (white is kept by any matrix
+        that keeps luminance) and a red's luminance alone do not.
+      */
+      const COLS = [[1.2249402, -0.042057, -0.0196376], [-0.2249402, 1.042057, -0.078636], [0, 0, 1.0982736]];
+      const P3W = [0.2289746, 0.6917385, 0.0792869];
+      const prims = [l.redP3, l.greenP3, l.blueP3];
+      const off = Math.max(...prims.flatMap((p, k) => [Math.abs(p.mean - P3W[k]), ...p.rgb.map((v, c) => Math.abs(v - COLS[k][c]))]));
+      check(Math.abs(l.red709.mean - 0.2126) < 1e-3 && off < 1e-3 && Math.abs(l.greyP3.mean - grey) < 1e-3,
+        `(d) probe in light, ${side}: each P3 primary lands where the matrix puts it in Rec. 709, at P3's own weight; an sRGB red at 709's`,
+        `red on sRGB ${l.red709.mean.toFixed(4)} (wants 0.2126); P3 red ${l.redP3.rgb.map((v) => v.toFixed(4)).join(' ')}, green ${l.greenP3.rgb.map((v) => v.toFixed(4)).join(' ')}, blue ${l.blueP3.rgb.map((v) => v.toFixed(4)).join(' ')}; worst ${off.toExponential(2)}; grey on P3 ${l.greyP3.mean.toFixed(4)} (wants ${grey.toFixed(4)})`);
+      /*
+        The live path through the readback ring (14r's rung, PLAN 14r-4): a
+        320×180 frame half lit (mean 0.5), then a 160×90 one a quarter lit
+        (0.25). A reading that lands late and is divided by the newer frame's
+        size reads 0.5 × 4 = 2: every reading must be one frame's own mean,
+        and both must be seen. The first reading after the resize is the
+        big frame's, landed late (the ring hands back what has landed, and
+        the small frame's map has not yet), so the late case is in the run
+        and not left to timing.
+      */
+      const got = r.live.filter((x) => x.lum !== null).map((x) => x.lum);
+      const own = got.every((v) => Math.abs(v - 0.5) < 1e-6 || Math.abs(v - 0.25) < 1e-6);
+      check(own && got.some((v) => Math.abs(v - 0.5) < 1e-6) && got.some((v) => Math.abs(v - 0.25) < 1e-6),
+        `(d) probe live, ${side}: across a resize, through the ring, every reading is its own frame's mean`,
+        `${got.length} readings: ${got.map((v) => v.toFixed(3)).join(' ')}`);
+    }
 
     for (const [side, r] of [['withheld', off], ['granted', on]]) {
       const f = r.flat;

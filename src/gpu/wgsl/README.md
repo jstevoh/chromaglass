@@ -64,7 +64,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `particles.ts`: particle dye.
 - `fineDye.ts`: the closeup's fine dye (PLAN 47a): `FINE_ADVECT_WGSL`, `FINE_REDUCE_WGSL`, `FINE_DETAIL_WGSL`, `FINE_LAYOUT`, `FINE_EPS`, `FINE_MOST`. `fineWindow.ts`: `FINE_WINDOW_WGSL`, how the plate multiplies the grid's dye by it (`fineRaw`, read through `U.fineWin`/`U.fineTurn`).
 - `post.ts`, `postFields.ts`: post chain.
-- `probe.ts`: brightness probe.
+- `probe.ts`: the flash guard's probe, one kernel `probeTiles`: 8×8 tiles of linear light, decoded on the sRGB curve to the screen's top, P3 taken to Rec. 709.
 - `fold.ts`: `foldWgsl(fn, group, values)` and `FOLD_LANE_WGSL`, a workgroup's sums and peaks folded by subgroup where the device has them and by the old shared-memory tree where not (PLAN 52-11); the probe and `stats.ts` use it. The projection's plate mean does not, on purpose: the file says why.
 - `slosh.ts`, `soapFilm.ts`, `lampBoil.ts`, `slump.ts`: slosh, soap film, lamp-boiling dish, ink slump. `soapFilm.ts`'s setup reads an `ext` face push (binding 8), zero unless written.
 - `faraday.ts`: `FARADAY_KERNELS` (`faradayFft`, `faradayHeight`, `faradayForce`, `faradayStream`, `faradayCubic`, `faradayAdvance`) and `FARADAY_N`: the shaken dish's standing wave stepped as an amplitude equation, its Mathieu growth exact in Fourier space and two-frequency Lifshitz–Petrich triad coupling for quasi-crystals when Second Tone and Second Shake are active (PLAN 48f, 48f-5; `npm run faraday`). `plateFaraday.ts`: `FARADAY_PLATE_WGSL`, the lamp's light through it (`faradayOver`, display binding 25, a storage buffer like the soap film's).
