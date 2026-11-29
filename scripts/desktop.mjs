@@ -1297,11 +1297,9 @@ if (!PACKAGED) {
 }
 
 /*
-  ── the projector through Metal (PLAN 13.8a) ────────────────────────
-  A launch of its own, in its own profile, like the two above: the tick has to
-  be set before the projector opens, and the first app's projector line has
-  already had its window as the browser's. scripts/desktop-metal.mjs says what
-  the line holds the road to.
+  ── a wall drawn by Metal (PLAN 13.8a) ──────────────────────────────
+  A launch of its own, in its own profile, like the two above.
+  scripts/desktop-metal.mjs says what the line holds the road to.
 */
 await metalLine({ electron, app, env, freePort, check, skip, sleep });
 

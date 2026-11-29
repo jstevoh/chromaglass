@@ -174,7 +174,6 @@
     "stages": "npm run build && node scripts/stages.mjs",
     "ab": "npm run build && node scripts/ab.mjs",
     "ladder": "npm run build && node scripts/ladder.mjs",
-    "metalbench": "npm run build && npm --prefix desktop run native && node scripts/metalbench.mjs",
     "cadence": "esbuild scripts/cadence.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/cadence.mjs && node node_modules/.cache/cadence.mjs",
     "rungs": "esbuild scripts/rungs.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/rungs.mjs && node node_modules/.cache/rungs.mjs",
     "spin": "npm run build && node scripts/spin.mjs",

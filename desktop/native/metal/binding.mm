@@ -2,9 +2,9 @@
  * The Node-API binding over native/metal/CGMetalWall (PLAN 13.8a): what
  * desktop/metalWall.js calls. Nothing is decided here. It turns JavaScript
  * values into the library's calls and back, keeps the walls by a number, and
- * hands the bytes of an offscreen `paint` to the library's `pushPixels:`. The
- * Metal is all in the library, which knows nothing of Node, so a native Mac
- * shell links the same code.
+ * reads the IOSurfaceRef out of the Buffer Electron's offscreen `paint` hands
+ * over. The Metal is all in the library, which knows nothing of Node, so a
+ * native Mac shell links the same code.
  *
  * Node-API in plain C (`node_api.h`): it is ABI-stable across Node and
  * Electron, so nothing is fetched to build it.
@@ -120,36 +120,47 @@ static napi_value Open(napi_env env, napi_callback_info info) {
   return number(env, 0);
 }
 
-/*
-  present(id, pixels, width, height) → the frame's number, or 0
-
-  `pixels` is the Buffer of an offscreen `paint`'s bitmap: BGRA, `height` rows.
-  The rows' spacing is read from the Buffer's own length, not assumed to be
-  four bytes a pixel, so a bitmap whose rows are padded still lands straight.
-  The library copies it before this returns (`pushPixels:`), so the Buffer is
-  garbage as soon as JavaScript lets go of it.
-*/
+/* present(id, ioSurface, visibleWidth, visibleHeight) → the frame's number, or 0 */
 static napi_value Present(napi_env env, napi_callback_info info) {
   size_t argc = 4;
   napi_value argv[4];
   napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
-  if (argc < 4) return number(env, 0);
+  if (argc < 2) return number(env, 0);
   if (@available(macOS 14.0, *)) {
     CGMetalWall *wall = wallOf(env, argv[0]);
     void *data = NULL;
     size_t length = 0;
     bool isBuffer = false;
-    double w = 0, h = 0;
     if (!wall || napi_is_buffer(env, argv[1], &isBuffer) != napi_ok || !isBuffer) return number(env, 0);
-    if (napi_get_buffer_info(env, argv[1], &data, &length) != napi_ok || !data) return number(env, 0);
-    if (napi_get_value_double(env, argv[2], &w) != napi_ok || napi_get_value_double(env, argv[3], &h) != napi_ok) return number(env, 0);
-    const int width = (int)w, height = (int)h;
-    if (width <= 0 || height <= 0 || width > 16384 || height > 16384) return number(env, 0);
-    const size_t stride = length / (size_t)height;
-    if (stride < (size_t)width * 4 || stride * (size_t)height != length) return number(env, 0);
-    return number(env, [wall pushPixels:(const uint8_t *)data width:width height:height bytesPerRow:(int)stride]);
+    if (napi_get_buffer_info(env, argv[1], &data, &length) != napi_ok || !data || length < sizeof(uintptr_t)) return number(env, 0);
+    // Electron's handle is the IOSurfaceRef itself, as the bytes of a pointer in this process.
+    uintptr_t raw = 0;
+    memcpy(&raw, data, sizeof(raw));
+    IOSurfaceRef surface = (IOSurfaceRef)raw;
+    if (!surface || CFGetTypeID(surface) != IOSurfaceGetTypeID()) return number(env, 0);
+    if (IOSurfaceGetPixelFormat(surface) != 'BGRA') return number(env, 0);
+    double vw = 0, vh = 0;
+    if (argc >= 4) { napi_get_value_double(env, argv[2], &vw); napi_get_value_double(env, argv[3], &vh); }
+    return number(env, [wall pushSurface:surface visibleWidth:(int)vw visibleHeight:(int)vh]);
   }
   return number(env, 0);
+}
+
+/* busy(id) → the numbers of the frames still pending or on the GPU */
+static napi_value Busy(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value argv[1];
+  napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
+  napi_value list;
+  napi_create_array(env, &list);
+  if (argc < 1) return list;
+  if (@available(macOS 14.0, *)) {
+    CGMetalWall *wall = wallOf(env, argv[0]);
+    if (!wall) return list;
+    NSArray<NSNumber *> *seqs = [wall busy];
+    for (uint32_t i = 0; i < seqs.count; i++) napi_set_element(env, list, i, number(env, seqs[i].doubleValue));
+  }
+  return list;
 }
 
 /* mode(id, 'metalfx' | 'bilinear') */
@@ -222,6 +233,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     {"supported", NULL, Supported, NULL, NULL, NULL, napi_default, NULL},
     {"open", NULL, Open, NULL, NULL, NULL, napi_default, NULL},
     {"present", NULL, Present, NULL, NULL, NULL, napi_default, NULL},
+    {"busy", NULL, Busy, NULL, NULL, NULL, napi_default, NULL},
     {"mode", NULL, Mode, NULL, NULL, NULL, napi_default, NULL},
     {"state", NULL, State, NULL, NULL, NULL, napi_default, NULL},
     {"snapshot", NULL, Snapshot, NULL, NULL, NULL, napi_default, NULL},

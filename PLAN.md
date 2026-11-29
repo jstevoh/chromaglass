@@ -436,7 +436,7 @@ style (§31).
   **13-port**, **13-intel**, **13-exit**, ~~**13-update-signed**~~ (shipped, 1.3.692), then **13.2**
   Syphon, **13.3** NDI and Spout, **13.6** video in, **13.7** the DAW bridge plugin (~~13.7-check~~ the contract and
   its check shipped 2026-11-07; then 13.7a the app's half, ~~13.7b~~ the plugin (shipped 2026-11-07), 13.7c signing; its
-  MIDI route written up with 13.4); **13.8** the native renderer, asked 2026-11-28 (WGSL stays the engine, Metal finishes the frame): **13.8a** the projector through Metal and MetalFX in progress, then 13.8b to 13.8g (`docs/plan/13-vj-software.md`).
+  MIDI route written up with 13.4); **13.8** the native renderer, asked 2026-11-28 (WGSL stays the engine, Metal finishes the frame): ~~**13.8a**~~ the wall drawn by Metal with MetalFX shipped as a library and a checked road (`npm run desktop`), without a switch: the projector's page cannot take the road in Electron as it is opened today; **13.8h** (the wall's window opens the show) is what lets it, then 13.8b to 13.8g (`docs/plan/13-vj-software.md`).
 - **7.3** Many plates (§16): **16d** (after 2.3), **16e**, then **R2**, **R5**, **R4**.
 - **7.4** **§17** hear the set ahead (after 1.7): **17a–17f** shipped (2026-11-14; `npm run hearahead`, no `--owed`; `17e`'s Web Audio player waits with **17g**), then **17g** (its desk and phone check first), **17h**. **R6** watching a real rig. **H4**, **H5**.
 - **7.5** Accounts first (the owner, 2026-10-11, ahead of Wave 1): **23.9** and **23.13**

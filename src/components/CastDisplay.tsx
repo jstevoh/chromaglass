@@ -7,7 +7,6 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
-import { isDesktopApp } from '../lib/platform';
 
 /**
  * The cast receiver: the show on the second screen.
@@ -60,31 +59,16 @@ function goFullscreen() {
   el.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ });
 }
 
-/*
-  Whether this window fills its screen. In a browser only the page's own full
-  screen does. In the Mac app a page that covers its whole screen fills it
-  whatever put it there: the rule the show already reads this window by
-  (useCastSession's `readWindowFullscreen`, and why). It is also the only way
-  the projector drawn through Metal can be full (desktop/metalWall.js): that
-  window is never shown, so the app cannot ask full screen of it, and its page
-  is exactly its screen from the first frame. Read by `fullscreenElement`
-  alone, that page painted the click hint onto the wall (`npm run desktop`'s
-  Metal line on GitHub's Mac, 2026-11-28: "click hint on the wall true").
-*/
-const fillsItsScreen = (): boolean => !!document.fullscreenElement
-  || (isDesktopApp() && window.innerWidth >= window.screen.width - 1 && window.innerHeight >= window.screen.height - 1);
-
 function useFullscreen() {
-  const [isFullscreen, setIsFullscreen] = useState(fillsItsScreen);
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
   useEffect(() => {
-    const change = () => setIsFullscreen(fillsItsScreen());
+    const change = () => setIsFullscreen(!!document.fullscreenElement);
     const key = (e: KeyboardEvent) => { if (e.key === 'f' || e.key === 'F' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goFullscreen(); } };
     const message = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
       if ((e.data as { chromaglass?: string } | null)?.chromaglass === 'fullscreen') goFullscreen();
     };
     document.addEventListener('fullscreenchange', change);
-    window.addEventListener('resize', change);
     window.addEventListener('keydown', key);
     window.addEventListener('message', message);
     // Full screen may have come between the first render and this listener:
@@ -95,7 +79,6 @@ function useFullscreen() {
     change();
     return () => {
       document.removeEventListener('fullscreenchange', change);
-      window.removeEventListener('resize', change);
       window.removeEventListener('keydown', key);
       window.removeEventListener('message', message);
     };

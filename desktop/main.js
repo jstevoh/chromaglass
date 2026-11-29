@@ -136,6 +136,8 @@ if (!app.requestSingleInstanceLock()) {
 
 /** The laptop's window: the desks and the plate. */
 let showWindow = null;
+/** Walls drawn by Metal (desktop/metalWall.js), made in `start`. */
+let metalWall = null;
 /** Local UDP loopback tap for another process on this machine feeding PCM into System audio (23.8). */
 let loopbackAudioSocket = null;
 /** The show server's module, once it is running: the menu moves its OSC socket (`setOsc`). */
@@ -461,23 +463,13 @@ function projectorWindowOptions(features) {
   const f = Object.fromEntries(String(features).split(',').map((s) => s.trim().split('=')));
   const want = { x: Number(f.left) || 0, y: Number(f.top) || 0, width: Number(f.width) || 1280, height: Number(f.height) || 720 };
   const display = screen.getDisplayMatching(want);
-  const options = {
+  return {
     ...display.bounds,
     backgroundColor: '#000000',
     title: 'ChromaGlass — projector',
     autoHideMenuBar: true,
     webPreferences: webPreferences(),
   };
-  /*
-    Through Metal (PLAN 13.8a, desktop/metalWall.js): the same window and the
-    same page, but never shown. It renders offscreen at a share of the screen's
-    pixels, and the native wall on that screen enlarges and presents each
-    frame. `begin` answers null whenever that is switched off or cannot be
-    had, and the window is the browser's own, as above.
-  */
-  const metal = metalWall?.begin(display) ?? null;
-  if (!metal) return options;
-  return { ...options, ...metal.window, webPreferences: { ...options.webPreferences, offscreen: metal.offscreen } };
 }
 
 /*
@@ -490,8 +482,6 @@ function projectorWindowOptions(features) {
 */
 async function fillProjector(win) {
   if (win.isDestroyed()) return false;
-  // A Metal wall's source is a hidden window: the native wall fills the screen, and this one must not make a Space.
-  if (metalWall?.covers(win)) return true;
   const page = await win.webContents.executeJavaScript(
     "document.fullscreenElement ? true : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => true, () => false)",
     true,
@@ -536,7 +526,6 @@ function wireWindow(win) {
   });
   win.webContents.on('did-create-window', (child) => {
     wireWindow(child);
-    metalWall?.attach(child);
     fillOnLoad(child);
     const id = win.webContents.id;
     if (!projectorsOf.has(id)) projectorsOf.set(id, new Set());
@@ -685,8 +674,6 @@ function startUpdater() {
  * was, so a restart, like the switch going off (remote-server.js `assistantOpenedOsc`), puts back the owner's own choice.
  */
 let oscTemporary = false;
-/** The projector through Metal (desktop/metalWall.js), made in `start` once the show's file can be read. */
-let metalWall = null;
 let lastMenuPro = null;
 async function setOscMode(mode, quiet = false, keep = true) {
   if (!quiet && mode !== 'off' && !isProTier()) {
@@ -810,22 +797,6 @@ function buildMenu() {
             else buildMenu();
           },
         },
-        /*
-          The projector through Metal (PLAN 13.8a). A tick the performer sets
-          before the projector opens: a window cannot change how it renders
-          once it exists, so the label says when it applies. Greyed, with the
-          reason in the label, where the add-on or macOS 14's display link is
-          missing.
-        */
-        { type: 'separator' },
-        {
-          id: 'metal-wall',
-          label: metalWall?.available() ? 'Projector Through Metal (MetalFX, from the next time it opens)' : `Projector Through Metal (${metalWall?.why() ?? 'not in this build'})`,
-          type: 'checkbox',
-          enabled: !!metalWall?.available(),
-          checked: !!metalWall?.wanted(),
-          click: (item) => metalWall?.set(item.checked),
-        },
         ...(!pro ? [{
           id: 'pro-learn-more',
           label: 'Learn More About Pro (OSC & Link)…',
@@ -857,7 +828,13 @@ async function start() {
   offlineGuard();
   grantPermissions();
   startUpdater();
-  metalWall = createMetalWall({ readShowFile, writeShowFile, onChange: buildMenu });
+  /*
+    The wall drawn by Metal (PLAN 13.8a, desktop/metalWall.js). Made here so
+    the add-on is loaded, and found missing, in the app as it ships; nothing in
+    the menu opens one yet, and that file's head says why. `npm run desktop`'s
+    Metal wall line reaches it through the global it leaves.
+  */
+  metalWall = createMetalWall();
   buildMenu();
   if (process.env.CHROMAGLASS_AUDIO_TAP) await startLoopbackAudioTap();
 
@@ -1031,6 +1008,7 @@ function fail(title, err) {
 }
 
 app.on('will-quit', () => {
+  metalWall?.closeAll();
   // The Bonjour goodbye (PLAN 12-tv-2): a TV's list drops this Mac now, not in two minutes.
   try { showServer?.stopBonjour?.(); } catch { /* quitting */ }
   if (loopbackAudioSocket) {
