@@ -29,38 +29,42 @@ const FAST_MS = 18.5;
 const HOLD_MS = 20;
 const WORK_BUDGET_MS = 9;
 /**
- * A frame interval past a step and a quarter is a step the plate missed: the
- * image was held past its step's time, and the next frame takes two steps to
- * catch up, the liquid stopping and then jumping (PLAN.md 14aa-3).
+ * A missed step: a frame interval that owes a step and a half or more, or a
+ * frame that drew two steps (one the audience never saw). Either way the
+ * liquid stops and then jumps (PLAN.md 14aa-3).
  *
  * This was `MISSED_MS = 25`, one and a half 60 Hz refreshes, and on a 60 Hz
- * screen the two lines are the same line: its intervals are whole refreshes,
- * 16.7 or 33.3 ms, and both fall the same side of 20.8 as of 25. On a 120 Hz
- * screen (the owner's ProMotion laptop, most phones, an iPad) they are not.
- * Sixty steps land every other refresh, and a frame that holds the loop past
- * two refreshes comes back after three, exactly 25.0 ms, a step and a half
- * owed: the stutter itself, and `frameMs > 25` never counted it, because
- * vsync is regular to microseconds and Chrome's stamps read 25.0 every time.
- * So the share of missed frames that gives the step rate up built only from
- * the rarer four-refresh frames, and Poster, 1969's measured costs at one
- * miss in eight gave sixty up after 13.5 s, 60 s or never, 1135 steps drawn
- * two to a frame in three minutes, where 60 Hz gives it up at 4.0 s
- * (`npm run rungs`, 46e, `scripts/rungs-120.mjs`).
+ * screen all three are one line: its intervals are 16.7 or 33.3 ms, and the
+ * 33 ms frame is the one that takes two steps. On other screens no line in
+ * milliseconds is right, because one screen's on-time frame is another's
+ * miss (`npm run rungs`, 46e, 46e-3, the replays of Poster, 1969 and
+ * Classic's measured costs):
  *
- * Why the step's own time and not the line drawn in refreshes, or `>= 25`.
- * What the eye sees is an image held for longer than a step, whatever the
- * screen: a refresh-length line would call every on-time 120 Hz frame of two
- * refreshes a miss, give up the step rate and then the grid on a plate whose
- * steps land evenly (the replay's controls hold every machine to its 60 Hz
- * rung). `>= 25` is right for 120 Hz alone: at 144 Hz sixty steps land every
- * 2.4 refreshes, frames of two and three refreshes alternate on time, and a
- * miss is four, 27.8 ms, which a step and a quarter (20.8) counts and three
- * (20.8, exactly on the line, so not over it) correctly does not (46e-3).
- * And at thirty steps the line is 41.7 ms, a frame that again owes a step
- * and a half, where 25 counted every 60 Hz frame of two refreshes as a miss
- * of a step it had not missed.
+ * - 120 Hz: sixty steps land every other refresh, and a frame that runs long
+ *   comes back after three, exactly 25.0 ms, a step and a half owed. Vsync is
+ *   regular to microseconds and Chrome's stamps read 25.0 every time, so
+ *   `> 25` never counted it: Poster at one miss in eight gave sixty up after
+ *   13.5 s, 60 s or never, 1135 steps drawn two to a frame in three minutes,
+ *   where 60 Hz gives it up at 4.0 s. Hence a step and a half, drawn at 1.45
+ *   so that a stamp rounded to exactly 25.0 is over it.
+ * - 144 Hz: sixty steps land every 2.4 refreshes, so a plate on time has
+ *   frames of two and three refreshes, 13.9 and 20.8 ms, and three is only a
+ *   step and a quarter. The first version of this fix drew the line there,
+ *   at 1.25 steps, exactly 20.83 ms: Chrome's rounding read 20.9 a third of
+ *   the time and an on-time plate gave sixty up at 4.0 s (the check-skeptic's
+ *   replay). But Poster's misses at 144 Hz are those same 20.8 ms frames (its
+ *   on-time frame is two refreshes), so a duration cannot tell them apart;
+ *   what tells them apart is the step clock, which falls behind and draws two
+ *   steps in a frame. Hence the second half of the test, read from the count
+ *   the loop passes (`stepsThisFrame`). At 144 Hz it is rare (Poster: 44 such
+ *   frames in three minutes, the same as main), too rare to move the share,
+ *   and that is 46e-5, owed, not fixed here.
+ * - 165 Hz: frames of three and four refreshes, 18.2 and 24.2 ms. Four is
+ *   1.45 steps, over the line, and so Classic gives sixty up there, as it
+ *   should: with main's 25 ms line it kept sixty and drew 1275 steps two to a
+ *   frame in three minutes, Poster 535.
  */
-const MISS_STEPS = 1.25;
+const MISS_STEPS = 1.45;
 /**
  * How much of the last second's frames may miss a refresh before a GPU over
  * budget gives up the step rate, and how fast that share follows: about forty
@@ -190,7 +194,7 @@ export class QualityGovernor {
   private emaDraw = 0;
   /** The rung those two were measured on: a move scales them to the new one before it measures again. */
   private costRung: QualityRung;
-  /** The share of recent frames that held an image past a step and a quarter (`MISS_STEPS`). */
+  /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   private slowSince: number | null = null;
   private droppingSince: number | null = null;
@@ -520,7 +524,7 @@ export class QualityGovernor {
     this.emaFrame += (frameMs - this.emaFrame) * k;
     this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
     this.costs(gpuMs, stepMs, steps);
-    this.missShare += ((frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;
+    this.missShare += ((steps >= 2 || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;
 
     if (now < this.settleUntil) return false;
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();

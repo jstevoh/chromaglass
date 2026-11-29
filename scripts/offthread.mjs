@@ -30,9 +30,13 @@
  * is a module (50c). The question here is only the platform's, and it is the
  * one the move's design depends on, so it is asked first and asked cheaply.
  *
- * Lines (ok/FAIL, exit 1 on a FAIL):
- *   - the worker got a WebGPU adapter on a transferred canvas and drew frames
- *     on its own animation clock;
+ * Lines (ok/FAIL, exit 1 on a FAIL; a phase that cannot measure fails with
+ * its error, within its seconds and half a minute, never waits):
+ *   - the worker got a WebGPU adapter on a transferred canvas and drew at
+ *     least nine in ten of the frames its refresh allows, with no GPU error
+ *     (and, on a Mac, not on a software adapter);
+ *   - the page carried its load in both phases;
+ *   - no frame reads as starting before its own vsync (one clock a thread);
  *   - the control: under that load the page's own frames start late (at
  *     least 3 ms at the 95th percentile), so the load is real and a green
  *     last line is not two idle loops agreeing;
@@ -113,10 +117,18 @@ function drawLoop(canvas, post, raf, ROUNDS, FRAME_JS_MS) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) { post({ error: 'no adapter here' }); return; }
     const device = await adapter.requestDevice();
+    /*
+      A draw the GPU refuses still ticks the animation clock, so frames alone
+      prove nothing was drawn (the check-skeptic's control: an invalid shader,
+      every submit rejected, read "ok, 180 frames"). Any error the device
+      raises is posted and fails the run.
+    */
+    device.addEventListener('uncapturederror', (e) => post({ error: `GPU error: ${e.error?.message ?? e}` }));
     const ctx = canvas.getContext('webgpu');
     if (!ctx) { post({ error: 'no webgpu context on this canvas' }); return; }
     const format = navigator.gpu.getPreferredCanvasFormat();
     ctx.configure({ device, format, alphaMode: 'opaque' });
+    device.pushErrorScope('validation');
     const module = device.createShaderModule({ code: WGSL });
     const pipeline = device.createRenderPipeline({
       layout: 'auto',
@@ -125,6 +137,8 @@ function drawLoop(canvas, post, raf, ROUNDS, FRAME_JS_MS) {
     });
     const ubuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
+    const setupError = await device.popErrorScope();
+    if (setupError) { post({ error: `GPU setup: ${setupError.message}` }); return; }
     const tbuf = new Float32Array(4);
     let running = true;
     /*
@@ -169,13 +183,13 @@ let loadTimer = null, garbage = null;
 /* The page's load: the desk's render ten times a second, and the frame's garbage. */
 let tasks = 0;
 function loadOn() {
-  tasks = 0;
   loadTimer = setInterval(() => { tasks++; const end = performance.now() + ${DESK_RENDER_MS}; while (performance.now() < end) {} }, ${1000 / DESK_RENDERS_A_SECOND});
   const pageFrame = () => { garbage = new Float32Array(${GARBAGE_KB_A_FRAME * 256}); if (loadTimer) requestAnimationFrame(pageFrame); };
   requestAnimationFrame(pageFrame);
 }
 function loadOff() { clearInterval(loadTimer); loadTimer = null; }
 window.onPage = (ms) => new Promise((resolve) => {
+  tasks = 0;
   const c = document.createElement('canvas'); c.width = ${W}; c.height = ${H};
   document.body.replaceChildren(c);
   let ctl;
@@ -183,9 +197,10 @@ window.onPage = (ms) => new Promise((resolve) => {
     if (m.error) resolve({ error: m.error });
     if (m.ready) { loadOn(); setTimeout(() => { loadOff(); ctl.stop(); }, ms); }
     if (m.stamps) resolve({ stamps: m.stamps, tasks });
-  }, requestAnimationFrame, ${ROUNDS}, ${FRAME_JS_MS}).then((x) => { ctl = x; });
+  }, requestAnimationFrame, ${ROUNDS}, ${FRAME_JS_MS}).then((x) => { ctl = x; }, (e) => resolve({ error: 'page: ' + e }));
 });
 window.inWorker = (ms) => new Promise((resolve) => {
+  tasks = 0;
   const c = document.createElement('canvas'); c.width = ${W}; c.height = ${H};
   document.body.replaceChildren(c);
   if (!c.transferControlToOffscreen) { resolve({ error: 'no transferControlToOffscreen' }); return; }
@@ -194,7 +209,8 @@ window.inWorker = (ms) => new Promise((resolve) => {
     'onmessage = async (e) => {' +
     '  if (e.data.canvas) {' +
     '    if (typeof requestAnimationFrame !== "function") { postMessage({ error: "no requestAnimationFrame in a worker" }); return; }' +
-    '    self.ctl = await drawLoop(e.data.canvas, (m) => postMessage(m), (f) => requestAnimationFrame(f), ${ROUNDS}, ${FRAME_JS_MS});' +
+    '    try { self.ctl = await drawLoop(e.data.canvas, (m) => postMessage(m), (f) => requestAnimationFrame(f), ${ROUNDS}, ${FRAME_JS_MS}); }' +
+    '    catch (err) { postMessage({ error: "worker: " + err }); }' +
     '  }' +
     '  if (e.data.stop) self.ctl.stop();' +
     '};';
@@ -232,7 +248,7 @@ function read(pairs) {
   const sortedLate = [...lates].sort((a, b) => a - b);
   return {
     frames: lates.length, median, held, heldShare: lates.length ? held / lates.length : 1,
-    longest: sortedLate.at(-1) ?? 0, p95: sortedLate[Math.floor(0.95 * (sortedLate.length - 1))] ?? 0,
+    longest: sortedLate.at(-1) ?? 0, earliest: sortedLate[0] ?? 0, p95: sortedLate[Math.floor(0.95 * (sortedLate.length - 1))] ?? 0,
     fps: median ? 1000 / median : 0,
   };
 }
@@ -260,8 +276,17 @@ try {
   await page.route('http://localhost/offthread', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
   await page.goto('http://localhost/offthread');
   const ms = SECONDS * 1000;
-  const onPage = await page.evaluate((m) => window.onPage(m), ms);
-  const inWorker = await page.evaluate((m) => window.inWorker(m), ms);
+  /*
+    A phase that cannot measure ends in an error, not a wait: each is given
+    its seconds and half a minute for the device, then the run fails (the
+    check-skeptic's control, a setup that threw, waited until it was killed).
+  */
+  const phase = (name) => Promise.race([
+    page.evaluate(([n, m]) => window[n](m), [name, ms]),
+    new Promise((resolve) => setTimeout(() => resolve({ error: `${name} did not finish in ${SECONDS + 30} s` }), ms + 30_000)),
+  ]);
+  const onPage = await phase('onPage');
+  const inWorker = await phase('inWorker');
   console.log(`\n  ${SECONDS} s each (${onPage.tasks ?? 0} and ${inWorker.tasks ?? 0} page tasks), a ${W}×${H} draw of ${ROUNDS} rounds, the page loaded with a ${DESK_RENDER_MS} ms task ${DESK_RENDERS_A_SECOND} times a second and ${GARBAGE_KB_A_FRAME} KB a page frame\n`);
   if (onPage.error) {
     line(false, 'the page itself has WebGPU on a canvas', onPage.error);
@@ -272,7 +297,32 @@ try {
     const b = read(inWorker.stamps);
     console.log(`  on the page's thread: ${fmt(a)}`);
     console.log(`  in a worker:          ${fmt(b)}\n`);
-    line(b.frames > 0, 'a worker gets WebGPU on a transferred canvas and draws on its own animation clock', `${inWorker.adapter}, ${b.frames} frames`);
+    /*
+      Drew, and drew all along: at least nine in ten of the frames its own
+      refresh allows after the first second, with no GPU error (above). On a
+      Mac the adapter must be the GPU's: a software fallback there measures
+      the rasteriser, not the thread.
+    */
+    const expected = (r) => 0.9 * (SECONDS - 1) * r.fps;
+    const softOnMac = process.platform === 'darwin' && /swiftshader/i.test(inWorker.adapter ?? '');
+    line(b.frames >= expected(b) && a.frames >= expected(a) && !softOnMac,
+      'a worker gets WebGPU on a transferred canvas and draws every refresh on its own animation clock',
+      `${inWorker.adapter}, ${b.frames} frames in the worker and ${a.frames} on the page, of ${Math.round((SECONDS - 1) * b.fps)} its refresh allows${softOnMac ? '; software on a Mac' : ''}`);
+    /*
+      The load ran in both phases, or the comparison is of a loaded page and
+      an idle one (the check-skeptic's control: the load off in the worker's
+      phase alone, and the last line passed).
+    */
+    const want = 0.9 * SECONDS * DESK_RENDERS_A_SECOND;
+    line(onPage.tasks >= want && inWorker.tasks >= want, 'the page carried its load in both phases',
+      `${onPage.tasks} and ${inWorker.tasks} desk renders of the ${SECONDS * DESK_RENDERS_A_SECOND} asked`);
+    /*
+      Lateness is the frame's run time less its own vsync, on one clock. A
+      browser whose worker stamps on another origin would read early frames;
+      that is a broken instrument, not a fast thread.
+    */
+    line(a.earliest >= -1 && b.earliest >= -1, 'no frame reads as starting before its own vsync (one clock on each thread)',
+      `earliest ${a.earliest.toFixed(1)} and ${b.earliest.toFixed(1)} ms`);
     /*
       Judged on how late frames start, at the 95th percentile, not on the
       held count: whether a late start holds an image depends on the screen
