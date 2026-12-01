@@ -283,7 +283,7 @@ try {
     // Each tool picks up; the one in hand opens its Amount.
     // Drop starts in hand, so it goes last: counted first, it was in hand
     // before its tap, and the tap opened its Amount instead.
-    const pressed = async (t) => (await page.getByTestId(`phone-tool-${t}`).getAttribute('aria-pressed')) === 'true';
+    const pressed = async (t) => (await page.getByTestId(`phone-tool-${t}`).getAttribute('aria-checked')) === 'true';
     let picked = 0;
     const missed = [];
     for (const t of [...TOOLS.slice(1), TOOLS[0]]) {
@@ -1186,8 +1186,8 @@ try {
     const picked = await dyes.evaluateAll(els => els.findIndex(e => e.getAttribute('aria-checked') === 'true'));
     check(`${label}: a dye tapped is the dye the plate pours`, picked === 5, `ring on dye ${picked}`);
     await tap(page, 'play-tool-blow');
-    check(`${label}: a hand tapped is the one picked`, (await page.getByTestId('play-tool-blow').getAttribute('aria-pressed')) === 'true'
-      && (await page.getByTestId('play-tool-dropper').getAttribute('aria-pressed')) === 'false');
+    check(`${label}: a hand tapped is the one picked`, (await page.getByTestId('play-tool-blow').getAttribute('aria-checked')) === 'true'
+      && (await page.getByTestId('play-tool-dropper').getAttribute('aria-checked')) === 'false');
     await tap(page, 'play-tool-dropper');
 
     if (label === 'Play, portrait') {
@@ -1383,7 +1383,7 @@ try {
       }
       // A look from the strip comes in, named on the pill.
       // One that is not up already, or the pill would read right with nothing done.
-      const other = page.locator('[data-testid="play-look-tile"][aria-pressed="false"]').nth(1);
+      const other = page.locator('[data-testid="play-look-tile"][aria-checked="false"]').nth(1);
       const name = (await other.locator('span').last().textContent())?.trim();
       const trayAt = () => page.getByTestId('play-screen').locator('[data-testid="slide-tray"]').getAttribute('data-clicks').then(Number);
       const trayBefore = await trayAt();

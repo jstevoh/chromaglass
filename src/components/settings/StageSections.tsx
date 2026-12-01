@@ -48,10 +48,11 @@ export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
         {onProjectorMode && (
           <div className="flex flex-col gap-2 mb-5">
             <div className="text-[13px] font-medium text-text">Second Screen</div>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Second Screen">
               {([['ask', 'Ask'], ['auto', 'Automatic'], ['off', 'Off']] as const).map(([m, label]) => (
                 <button
-                  aria-pressed={projectorMode === m}
+                  role="radio"
+                  aria-checked={projectorMode === m}
                   key={m}
                   onClick={() => onProjectorMode(m)}
                   className={`py-1.5 rounded-lg text-[13px] font-medium border transition-all ${projectorMode === m ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
