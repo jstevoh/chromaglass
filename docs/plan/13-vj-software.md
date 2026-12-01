@@ -89,7 +89,7 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    helper process, which sends with libndi bound through koffi (desktop/ndi.js has the
    road). Checks: `npm run ndiout` (a stand-in libndi in CI; NDI's own where
    `CHROMAGLASS_LIBNDI` names it) and `npm run desktop`'s NDI line (the packed app's own
-   libndi, a receiver in the check). **Owed:** the owner's sitting, `docs/judging.md` §160.
+   libndi, a receiver in the check). The owner's sitting, `docs/judging.md` §160: judging skipped 2026-11-29, 54h-2.
    Spout not started.
    - **13.3-1.** Sixty frames a second, and the colour turned into NDI's own UYVY on the
      GPU before the readback (half the bytes between the processes, and NDI's own
@@ -115,14 +115,14 @@ picks it up in its next build. `detectTier()` already reads Electron as the
      line): written down as owed to this item in `scripts/macshell-host.mjs`
      (`MENU_OWED`), which is red for any other item the Electron menu has and the native
      one lacks.
-4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
+4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. The maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93: not judged, taken as shipped 2026-11-29 (54h-2).
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to
      Chrome as a Web MIDI port; AUM's MIDI matrix then sends clock, notes, CC and Program
      Change (14t-pc) to the show; the audio arrives on the interface's line in; Link
      joins once 13.5-link ships. The network MIDI path is inferred, not tested: then
      *(owner)* tried once on the Mac with an iPad, a `docs/judging.md` entry (next free
-     number at merge).
+     number at merge; judging skipped 2026-11-29, 54h-2).
 5. **ChromaGlass talks back and keeps time**, now two PRs in the show server, Link
    first (§30, 2026-10-11: Link is the shared clock of the iPad's music apps, AUM, Loopy
    Pro, Drambo, Koala, as well as of Resolume, VDMX and TouchDesigner, and VS offers it
@@ -203,7 +203,7 @@ picks it up in its next build. `detectTier()` already reads Electron as the
      `docs/dawbridge.md`.
    - **13.7c** (Claude: signing): the macOS runner builds the AU and VST3, signs and
      notarises them with the Mac app's Developer ID, and a Mac shard runs the check
-     without `plugin` owed. Then the owner's sitting in Logic and Live.
+     without `plugin` owed. The owner's sitting in Logic and Live: judging skipped 2026-11-29, 54h-2.
    - **13.7-ipad** (later, from §30; after step 7 and §12's iPad app): the iPad sibling.
      An AUv3 that draws nothing, sits on an AUM (or Loopy Pro, Drambo) channel, and
      sends that channel's readings, its notes and the host's transport to the show over

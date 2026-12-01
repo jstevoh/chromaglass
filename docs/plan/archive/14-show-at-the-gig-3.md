@@ -46,3 +46,8 @@ and `pour_file` take `loaded` (the video loaded) in place of `cartoon`; `show_st
 which video is loaded; the framing is `set`. Check: `npm run myvideo`.
 
 Open, found building it:
+- ~~**14ag-5**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (S) *How far under the liquid the picture is.* `VIDEO_LAMP_DEPTH_M` (2 cm, in
+  `wgsl/plateLamp.ts`) sets how strongly the liquid's lenses bend the video under it: a drop's
+  power over the picture grows with the gap. A constant today; a Lamp Depth slider (0 to 10 cm,
+  MIDI, desk and phone, a default that keeps 2 cm) if the owner wants the lenses stronger or calmer
+  after judging (`docs/judging.md` §141).

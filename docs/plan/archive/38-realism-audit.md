@@ -326,3 +326,23 @@ written first. Line numbers are as read on main at d07ac31.
   `AreaHands.lay` (`src/lib/areaCords.ts`) and the area hands in `src/engine/frame/step.ts` (deprecated optional `LayOptions.pace`
   retained for caller compatibility). Droppers pour by real volume rate across gels and let the gap viscosity
   control spread.
+
+## The top picks
+
+- ~~**38f-3d. Judge the heated looks after 38f-3**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (S, owner). Every look under the lamp is
+  warmer than it was (its heat no longer stops at the rounding) and cools at its Heat
+  Decay's real rate: on a thin gap the water under dark dye is up to 12% runnier at 6 K
+  (tempVisc), and an upright look's plumes lift harder. A before/after film of two heated
+  looks for the owner (`docs/judging.md` §38f-3), and a preset's Heat Decay retuned only
+  if the owner wants the old look.
+
+## Smaller, each worth doing when its area is open
+
+- ~~**38m. Film Physics is built and on in no look**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) — *pictures taken 2026-10-30: six looks at 0 and
+  at 1 in the project's shared files (`film-physics-38m/`), for the owner to pick; judging §101.* (S, judging only; Medium for the soap and
+  bubble looks). Airy's thin-film colour through the CIE functions (`src/lib/filmTable.ts`,
+  #163) is gated by `filmPhysics`, default 0 and set by no preset (`types.ts:1093`). The
+  research's item 8 shipped, and nothing shows it. Photograph the looks with iridescence at
+  0 and 1 for the owner to pick, as 18b-1 did for the lamp.
+  38v (2026-11-21): on a backlit plate the film gains up to 1.8 from the reflection table
+  (`plateThinFilm.ts:128-137`): 38v-7.

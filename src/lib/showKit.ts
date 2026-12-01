@@ -219,6 +219,8 @@ function keysOfV1(raw: Record<string, unknown>): Record<string, string> {
     if (read.sequences.length) keys['chromaglass-sequences'] = JSON.stringify(read.sequences);
   }
   if (isObj(raw.midiMap)) keys['chromaglass-midi-map'] = JSON.stringify(raw.midiMap, null, 2) + '\n';
+  // As written, stamp and all: loadOutput's outputFromStore reads a kit made before
+  // 2026-11-29 (no `v`) with its Flash Limit off, the same as any stored config (14r-7).
   if (isObj(raw.outputConfig)) keys['chromaglass-output'] = JSON.stringify(raw.outputConfig);
   // v1 wrote LiquidType objects; the store keeps each one's file spec (liquidFile.ts saveCustomLiquids).
   const liquids = listOf<LiquidType>(raw.liquids).filter(l => typeof l.id === 'string' && isCustomLiquid(l));

@@ -199,6 +199,11 @@ const r1 = restoreInto(readBackup(JSON.stringify(v1)), D);
 const ids = loadUserPresets().map(p => p.id);
 check('a first kit merges: the look here stays, the file\'s is added', ids.includes(looks[0].id) && ids.includes(other.id), ids.join(', '));
 check('a first kit clears nothing', r1.cleared.length === 0 && D.getItem('chromaglass-palette-lock') === '5');
+const D2 = memory();
+globalThis.localStorage = D2;
+restoreInto(readBackup(JSON.stringify({ format: SHOW_KIT_FORMAT, version: 1, outputConfig: { ...DEFAULT_OUTPUT, flashGuard: true } })), D2);
+check('a first kit made before 14r-7 brings its Flash Limit back off, as a stored config does', loadOutput().flashGuard === false);
+globalThis.localStorage = D;
 check('a first kit\'s set and MIDI map arrive', loadSetList().name === 'Dec 13' && loadMidiMap()?.bindings.length === apc40Mk2Map([]).bindings.length);
 globalThis.localStorage = A;
 

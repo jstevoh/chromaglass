@@ -853,6 +853,30 @@
       ]
     },
     {
+      "name": "The GPU pass readout",
+      "shard": "logic",
+      "run": "npm run passtimes",
+      "why": [
+        "What ?debug shows under the grid, pass by pass, from the timestamp",
+        "queries (scripts/passtimes.mjs, PLAN.md 14ab-17): the solver's passes",
+        "scaled to a frame by the steps it takes so the order is the frame's,",
+        "stopped passes left out, and no timestamps said in words, not shown",
+        "as a frame that cost nothing."
+      ]
+    },
+    {
+      "name": "The GPU pass readout, in the app",
+      "shard": "lab2",
+      "run": "npm run passtimesapp",
+      "why": [
+        "The wiring npm run passtimes cannot reach (scripts/passtimesapp.mjs,",
+        "PLAN.md 14ab-17): on software WebGPU at a phone's size, a ?debug page's",
+        "engine status carries the pass list and Settings -> Simulation draws",
+        "it, saying what the status says, inside the screen. Lab2 for the",
+        "software WebGPU the page needs."
+      ]
+    },
+    {
       "name": "The liquids",
       "shard": "logic",
       "run": "npm run liquids",
@@ -1737,6 +1761,22 @@
         "decoded, the card in the landscape's and the portrait's own bottom-left only",
         "while it is up; and the wiring (the screen's layer, song-title, the song show's",
         "and the ear's titles, the MCP, the assistant, the phone). About ten seconds."
+      ]
+    },
+    {
+      "name": "Flash Limit off by default, a photosensitivity warning at the show's start",
+      "shard": "browser",
+      "run": "npm run showwarning",
+      "why": [
+        "PLAN 14r-7: the owner turned the flash guard off by default on 2026-11-29 and",
+        "asked for a warning at the start of shows instead. In node: the guard off in a",
+        "fresh config and in one that does not say; a stored config from before (no version",
+        "or version 1, all of which say true because it was the default) read with it off",
+        "once, a version-2 one keeping its switch, storage and show kits through the same",
+        "doors; showWarning on by default and the show's key; its cue on the stream going",
+        "live or a take starting. In Chromium: the card drawn centred in the top third, 4.5:1",
+        "or better over cream and white, nothing at alpha 0. And the wiring (the app hook, the",
+        "screen's layer, the stream's stage, the desk's and the phone's switch). Seconds."
       ]
     },
     {

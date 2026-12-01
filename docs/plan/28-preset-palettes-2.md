@@ -270,9 +270,7 @@ Part 2 of 2 of §28; it begins at 28i. The section starts in `28-preset-palettes
     frame; the field cannot hold a drop of under about three cells (Cahn–Hilliard dissolves
     it), so the look lays nothing under a sixtieth of the plate. The beads (`beads.ts`,
     `beadDrops`) are the drops under the grid; give the look a scatter of them in the oil's
-    colours once 28k-1 is judged.
-  - **28k-4. Judged on the Mac** (`docs/judging.md` §79): the look beside the photograph at
-    the app's own grid, and whether a kick (Plate Pressure) breaks a few films and no more.
+    colours once 28k-1 is judged (judging skipped 2026-11-29, 54h-2).
 - **28l. Saffron Lace: yellow lace over lavender, cobalt and coral** (the owner, 2026-11-07,
   from a still of another show: yellow veins and cells of lace, fine spatter, a lavender
   wash, cobalt and coral; "can we create a preset that looks like this?"). Built on Clear

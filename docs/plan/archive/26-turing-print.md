@@ -16,3 +16,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   Shortcuts named: three plane waves, not a noise field; the saddle-node line, not
   Pearson's full regime boundaries; a fixed-rate clock that follows no music.
 - **26-colour-b. The coral as soft blurred rings (fixed with 26d).** Story in `docs/plan-shipped.md` §26-colour-b (moved 2026-10-29, 19m-2).
+- ~~**26d-3b. The print over a pour is multiplied, not mixed.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). Under the print,
+  a pour of red and a green ink print dark where both are, because the plate
+  multiplies. Right for dye on a lamp; the owner may want the print to win (judging §46).
