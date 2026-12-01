@@ -723,7 +723,7 @@ style (§31).
   native Mac app in place of Electron (asked 2026-11-28, top priority): ~~**13-native-1**~~ the show lit in a Swift
   app (shipped), ~~**13-native-1b**~~ the projector drawn by Metal, a choice in the View menu, with ~~**13-native-2e**~~ its window on the projector list (shipped; 13-native-1c, -1d, -1e found), ~~**13-native-2a**~~ the Show menu and the licence door and ~~**13-native-3**~~ CoreAudio and CoreMIDI
   (shipped together), ~~**13-native-2b**~~ displays followed, the projector placed and parked, files saved and a covered plate kept drawing (shipped; 13-native-2c the minimised show's wall, 13-native-2d a real second display), then
-  **13-native-4** Sparkle and the release, **13-native-5** record and stream, gate A (the hand-over), then with the
+  **13-native-4** Sparkle and the release, **13-native-5** record and stream (built, PR #1178; 13-native-5a the Electron app's keys at the hand-over), gate A (the hand-over), then with the
   Metal work **13-native-6** the plate on a Metal surface, **13-native-7** display-clock pacing and HDR, **13-native-8**
   Syphon and NDI from the surface; **13-popup** the Electron dialog the owner saw.
 - **7.3** Many plates (§16): **16d** (after 2.3), **16e**, then **R2**, **R5**, **R4**.
