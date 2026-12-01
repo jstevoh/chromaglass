@@ -94,15 +94,10 @@ do not, Chrome stops at two. That item is now 24.1's audio half; its home is her
     round it (a note beside a snare onset must have moved the pitch), but the beat
     clock's and 10.2-snare's snares are read from the same onset; 10.2-snare should
     test the harmonic-to-percussive balance before it believes one.
-  - **24.3-place-4. Colour still follows the bin's class.** `pitchClass` (True
-    Synesthesia, the music's colour) is read from a 43 Hz bin and so is off by up to two
-    semitones at middle C; `pitchFine` is within a semitone from A3 up. Moving the
-    colour to it changes every look's colours with sound, so it waits for the owner's
-    say (a judging item) rather than going in with the melody.
   - **24.3-place-5. Two more looks, and a line you draw.** The two named looks have lines
     of their own; every other look takes a straight line across the middle if Melody
     Walk is turned up. Which looks next, and a way to drag the line on the desk (the
-    way an area is placed), wait for the owner's eyes on these two (judging §94).
+    way an area is placed), waited for the owner's eyes on these two (judging §94; judging skipped 2026-11-29, 54h-2).
   - **24.3-place-6. `npm run shelf` is red on main, found while checking this.**
     It clicks a desk button whose text is "Sound" and finds none ("there is a
     Sound tab on the desk"), the same on an unmodified main at a68de68. It is

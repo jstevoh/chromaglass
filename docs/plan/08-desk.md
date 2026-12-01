@@ -115,7 +115,7 @@ Open from Desk v2, each its own thread (the UI lane):
   - **8b-5** (S) The projector window's pixels. `draftwall --frames` (Mac) shows the
     window is painted from the wall's canvas and never the copy's, and which settings
     each engine was handed; a picture of the window against a look changed in Preview
-    would be the last word (`docs/judging.md` §49 for the owner's eye meanwhile).
+    would be the last word (`docs/judging.md` §49 for the owner's eye meanwhile: judging skipped 2026-11-29, 54h-2).
 - ~~**8e** Load-in's Wall panel: the test pattern and Identify, and Output's Gain and Gamma
   as knobs~~ (shipped; checks `npm run wallpattern`, `npm run map`, `npm run layout`).
   - **8e-1** (S) The wall test from the phone. The remote has no Load-in at all (no

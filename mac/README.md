@@ -80,6 +80,10 @@ other, or lists it in the check's `OWED` with the step that brings it. Owed toda
 
 - `live` (the stream): 13-native-5
 - `updates`: 13-native-4
+- `ndi` (NDI Out): 13.3-7
+
+The whole list of what the Electron download has and this app owes, bridge or not, is
+Gate A's parity list, PLAN.md 54n-A (`docs/plan/54-gig-instrument-product-2.md`).
 
 And the other way: `metalProjector` is this app's alone (13-native-1b), so Electron's
 preload has it too, answering what is true there, that there is none.
