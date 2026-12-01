@@ -179,7 +179,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    show), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
    rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
 3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
-   run), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
+   run; the script shipped 2026-11-29 as `npm run soak`, its first Air run owed), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
    longest stream seen on the service is 42 minutes. 37x-4g-1 (sound drifting from picture)
    is fixed only if a rehearsal shows it. Then, in the same thread: **54r-3 with a stream
    on, the crash drill timed, and 54r-6 as the go or no-go check** (S each); S8-on with
