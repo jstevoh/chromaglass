@@ -421,6 +421,30 @@ try {
   const clear = await until(remote, () => document.querySelector('[data-testid="remote-live"]')?.textContent?.includes('!') === false);
   check('and the phone marks it while it lasts', !!trouble && !!clear, `marked ${!!trouble}, cleared after ${!!clear}`);
 
+  /*
+    Stand by from the phone (PLAN 54r-0c): one tap puts the stand-by card on
+    the Mac's stream and the next brings the show back. Read on both ends:
+    the desk's own Stand by lit and unlit, the phone's pill following the
+    state the display sends back (not its own tap), and the encoder's sound
+    moved to the card's track and back, two switches (`npm run live`'s
+    "stand-by on air" lines hold what those switches put on the stream).
+  */
+  const switches = () => page.evaluate(() => window.__cgLive.state().then((s) => s?.audioSwitches ?? null));
+  const sw0 = await switches();
+  const sbPill = remote.getByTestId('remote-standby');
+  const sbShown = await until(remote, () => !!document.querySelector('[data-testid="remote-standby"]'));
+  await sbPill.tap();
+  const sbDesk = await until(page, () => document.querySelector('[data-testid="live-standby"]')?.getAttribute('aria-pressed') === 'true');
+  const sbPhone = await until(remote, () => document.querySelector('[data-testid="remote-standby"]')?.getAttribute('aria-pressed') === 'true');
+  const sw1 = await switches();
+  check('the phone\'s Stand by puts the card on the Mac\'s stream: the desk lights, the phone says so, the sound moves to the card',
+    !!sbShown && !!sbDesk && !!sbPhone && sw1 === sw0 + 1, `pill shown ${!!sbShown}, desk lit ${!!sbDesk}, phone lit ${!!sbPhone}; ${sw0} then ${sw1} switches${await page.evaluate(() => document.querySelector('[data-testid="live-standby-error"]')?.textContent ?? '')}`);
+  await sbPill.tap();
+  const sbDeskOff = await until(page, () => document.querySelector('[data-testid="live-standby"]')?.getAttribute('aria-pressed') === 'false');
+  const sbPhoneOff = await until(remote, () => document.querySelector('[data-testid="remote-standby"]')?.getAttribute('aria-pressed') === 'false');
+  const sw2 = await switches();
+  check('and its next tap brings the show back, on both, the sound with it', !!sbDeskOff && !!sbPhoneOff && sw2 === sw0 + 2, `desk unlit ${!!sbDeskOff}, phone unlit ${!!sbPhoneOff}; ${sw2} switches`);
+
   await remote.getByTestId('draw-controls').tap();
   const chip = remote.getByTestId('remote-live');
   await until(remote, () => !!document.querySelector('[data-testid="remote-transport"] [data-testid="remote-live"]'));

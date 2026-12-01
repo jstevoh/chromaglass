@@ -3,12 +3,13 @@ import { Button } from './ui';
 import {
   LIVE_SERVICES, serviceById, keyNameFor, keyProblem, validUrl, newDestinationId,
   loadDestinations, saveDestinations, loadFormat, saveFormat, loadUpload, chosenFor, liveOptionsFor,
-  needKbps, uploadAdvice, nativeLive, liveAvailable, liveAllowed, useLiveShow, onAir, startLive, stopLive,
+  needKbps, uploadAdvice, nativeLive, liveAvailable, liveAllowed, useLiveShow, onAir, startLive, stopLive, setLiveStandby,
   type LiveDestination, type LiveFormat, type LiveOrientation, type LiveServiceId,
 } from '../lib/liveShow';
 import { probeVideoEncoders } from '../lib/liveStream';
 import { liveRates, type LiveEncodeRate } from '../lib/liveRate';
 import { TierLockBanner } from './TierLock';
+import { useStandby } from '../lib/liveStandby';
 
 /**
  * The Live Show panel (PLAN.md 37x-4d): the Mac app streaming the show to
@@ -48,6 +49,7 @@ const chip = (on: boolean) => `h-6 shrink-0 whitespace-nowrap rounded-sm border 
 
 export function LiveShowPanel() {
   const live = useLiveShow();
+  const standby = useStandby();
   const [list, setList] = useState<LiveDestination[]>(() => loadDestinations());
   const [format, setFormat] = useState<LiveFormat>(() => loadFormat());
   const [kept, setKept] = useState<Map<string, string | null>>(new Map());
@@ -209,6 +211,19 @@ export function LiveShowPanel() {
       {advice.text && (
         <p className={`text-[12px] ${advice.level === 'short' ? 'text-warn' : 'text-text-2'}`} data-testid="live-upload" data-level={advice.level} data-need={need}>{advice.text}</p>
       )}
+
+      {/*
+        Stand by (PLAN 54r-0c, lib/liveStandby.ts): the stream shows the
+        looping card and its organ instead of the plate and the show's sound,
+        until pressed again. Before Go too, so a stream opens on the card.
+        One press, not two like Go: it is undone by the next press, and a
+        viewer meets a card that says the show is coming, not a stream gone.
+      */}
+      <Button height={32} full pressed={standby.on} onClick={() => { void setLiveStandby(!standby.on); }} testId="live-standby"
+        title={standby.on ? 'Back to the plate and the show\'s sound' : 'Show the stand-by card and its music on the stream, until pressed again'}>
+        {standby.on ? 'On stand-by · back to the show' : 'Stand by'}
+      </Button>
+      {standby.error && <p className="text-[12px] text-warn" data-testid="live-standby-error">{standby.error}</p>}
 
       <div className="flex items-center gap-1.5">
         {streaming ? (
