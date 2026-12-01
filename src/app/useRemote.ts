@@ -47,6 +47,7 @@ import { setSongTitleSink } from './songTitle';
 import { parseSongCaption, showSongCaption } from '../lib/songCaption';
 import { mountSongCaptionLayer } from '../components/songCaptionLayer';
 import { useLogoMelt } from './useLogoMelt';
+import { useShowWarning } from './useShowWarning';
 import { tvAtHome } from '../components/CastNetworkItems';
 import { setNdiOut } from '../lib/ndiOut';
 
@@ -170,6 +171,8 @@ export function useRemote({
   }, []);
   // The logo poured and melted as a film starts (PLAN 37x-11): the stream on air, or a Record take.
   useLogoMelt(wallRef, { live: liveShow.phase === 'live', recording: recorder.recording }, !!settings.logoMelt);
+  // And the photosensitivity warning on the same two edges (PLAN 14r-7): on unless switched off, so a look saved before it keeps the card.
+  useShowWarning({ live: liveShow.phase === 'live', recording: recorder.recording }, settings.showWarning !== false);
   // Each destination's health too (PLAN 44j), rounded to what a reader acts
   // on, so the key turns over with the clock's second and not with each byte.
   const liveKey = onAir(liveShow)

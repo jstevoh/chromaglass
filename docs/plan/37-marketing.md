@@ -552,7 +552,7 @@ rest is routine and the owner's calls.
   - **37x-11d. Two inks for the two words.** *(S.)* The wordmark is "Chroma" in teal and
     "Glass" in white; a dye is an absorbance, so white is no dye, and the logo pours in
     one teal. "Glass" could pour as a pale tint of the look's own dye beside it.
-  - *Owed:* the owner judges it on the Mac's film (docs/judging.md §119).
+  - *Owed:* nothing. The owner's look at the Mac's film (docs/judging.md §119): not judged, taken as shipped 2026-11-29 (54h-2).
 
 ## Who does what
 

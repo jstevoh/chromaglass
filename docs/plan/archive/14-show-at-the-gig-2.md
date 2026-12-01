@@ -95,3 +95,7 @@ Open, found doing it:
   frame (the solver's scaled by the steps a frame takes), on the laptop, the desk and the phone;
   `&stages` splits the step. The renderer's sums moved from `engine/start.ts` to `gpu/gpuTimes.ts`
   over `lib/gpuPasses.ts`.
+
+## 14aa. The plate stutters in bursts on a machine with room to spare (shipped, asked 2026-10-24)
+- ~~**14aa-1**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (it was the owner's eyes): on the owner's 120 Hz laptop and on the wall, does
+  the plate still stutter now and then? `docs/judging.md` §88.

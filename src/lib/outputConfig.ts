@@ -168,10 +168,16 @@ export interface OutputConfig {
   /**
    * Hold the whole field below three flashes a second (`lib/flashGuard.ts`).
    *
-   * On unless somebody turns it off, and here rather than in the settings for
-   * the same reason as everything else in this file plus one more: a preset
-   * must not be able to switch off a safety, and a fader must not be able to
-   * knock it off in the dark.
+   * Off unless somebody turns it on (PLAN 14r-7). It was on by default from
+   * the day it shipped until the owner's call of 2026-11-29: the guard dims
+   * the whole wall whenever the music asks for a strobe, which is a look the
+   * performer chose taken away from them in front of the room, and the
+   * owner's answer to the risk it guards against is the one a broadcaster
+   * gives, a photosensitivity warning at the start of the show
+   * (`lib/showWarning.ts`, on by default). Here rather than in the settings
+   * for the same reason as everything else in this file plus one more: a
+   * preset must not be able to switch it on or off behind the operator's
+   * back, and a fader must not be able to knock it in the dark.
    */
   flashGuard: boolean;
   /**
@@ -237,7 +243,7 @@ export const DEFAULT_OUTPUT: OutputConfig = {
   maskFeather: 0.02,
   gain: 1,
   gamma: 1,
-  flashGuard: true,
+  flashGuard: false,
   surfaces: [],
 };
 
@@ -294,7 +300,8 @@ export function normalizeOutput(raw: unknown): OutputConfig {
     maskFeather: clamp(o.maskFeather === undefined ? DEFAULT_OUTPUT.maskFeather : Number(o.maskFeather) || 0, 0, 0.25),
     gain: clamp(o.gain === undefined ? 1 : Number(o.gain) || 1, 0.2, 3),
     gamma: clamp(o.gamma === undefined ? 1 : Number(o.gamma) || 1, 0.5, 2.5),
-    flashGuard: o.flashGuard !== false,
+    // Only a stated yes: a config from a URL, a cast message or a patch that does not say is the default, off.
+    flashGuard: o.flashGuard === true,
     surfaces: normalizeSurfaces((o as { surfaces?: unknown }).surfaces),
   };
 }
@@ -394,19 +401,48 @@ export function makeCube(cx = 0.5, cy = 0.5, r = 0.18): Surface[] {
   ].map((s, i) => ({ ...s, id: newId(), corners: s.corners as Surface['corners'], src: [i / 3, 0, 1 / 3, 1] as Surface['src'] }));
 }
 
+/**
+ * The stored config's version (PLAN 14r-7). 1, or no `v` at all, is every
+ * config written before the Flash Limit's default turned off on 2026-11-29;
+ * 2 is every one written since.
+ *
+ * Why a version and not just the new default: the whole config is written
+ * on any change at load-in (`app/useOutput.ts`), so a machine that ever
+ * dragged a corner or touched the gain has `flashGuard: true` stored, not
+ * because anyone chose it but because it was the default when they saved.
+ * Read as it stands, the default's change would reach only machines that
+ * never set up a wall, which is the opposite of the machines that put a
+ * show in front of a room. Nothing in a version-1 config can tell a chosen
+ * yes from the old default, so a version-1 config is read with the guard
+ * off, once; the next save writes version 2, and from then on the switch
+ * stays where the operator puts it.
+ */
+export const OUTPUT_STORE_VERSION = 2;
+
+/** A config as it is written to storage or a show kit: never the wall test (see `OutputConfig.test`), and stamped with its version. */
+export function outputForStore(o: OutputConfig): Omit<OutputConfig, 'test'> & { v: number } {
+  const { test: _test, ...kept } = o;
+  return { ...kept, v: OUTPUT_STORE_VERSION };
+}
+
+/** A config read back from storage or a show kit: a version-1 one has its Flash Limit read as off (see `OUTPUT_STORE_VERSION`). */
+export function outputFromStore(raw: unknown): OutputConfig {
+  const o = normalizeOutput(raw);
+  const v = Number((raw as { v?: unknown } | null | undefined)?.v);
+  return v >= OUTPUT_STORE_VERSION ? o : { ...o, flashGuard: false };
+}
+
 export function loadOutput(): OutputConfig {
   try {
     const raw = localStorage.getItem(OUTPUT_KEY);
-    return raw ? normalizeOutput(JSON.parse(raw)) : { ...DEFAULT_OUTPUT };
+    return raw ? outputFromStore(JSON.parse(raw)) : { ...DEFAULT_OUTPUT };
   } catch {
     return { ...DEFAULT_OUTPUT };
   }
 }
 
 export function saveOutput(o: OutputConfig): void {
-  // Never the wall test: see `OutputConfig.test`.
-  const { test: _test, ...kept } = o;
-  try { localStorage.setItem(OUTPUT_KEY, JSON.stringify(kept)); } catch { /* private browsing */ }
+  try { localStorage.setItem(OUTPUT_KEY, JSON.stringify(outputForStore(o))); } catch { /* private browsing */ }
 }
 
 /**

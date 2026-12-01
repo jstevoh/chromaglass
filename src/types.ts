@@ -410,6 +410,15 @@ export interface VisualizerSettings {
   */
   logoMelt: boolean;
   /*
+    The photosensitivity warning at the start of a show (PLAN 14r-7,
+    lib/showWarning.ts): when the Live Show goes on air or the Record button
+    starts a take, a short card over the top of the picture, on the screen
+    and burned into the stream, for nine seconds. On by default: it is what
+    stands in for the Flash Limit, which is off by default since the owner's
+    call of 2026-11-29 (lib/outputConfig.ts). The show's, not a look's.
+  */
+  showWarning: boolean;
+  /*
     Keep the dish full when it is left running (PLAN 18a-22, sim/keepFull.ts):
     when the dish runs below the amount its look is made with, a hand tops it
     up with the dropper, a real drop of the look's own bottle at a time where
@@ -1220,6 +1229,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   inkTitleY: 0.5,
   inkTitleSweep: 0.5,
   logoMelt: false,
+  showWarning: true,
   keepFull: false,
   beatPrediction: 0.7,
   beatLead: 80,
