@@ -14,7 +14,8 @@
  *
  *   1. `tapNdiFrame`, from the frame task (lib/frameTaps.ts), at most
  *      `NDI_FPS` times a second and only while NDI Out is on: the wall's
- *      canvas drawn into a stage no bigger than 1920 x 1080. A presented
+ *      canvas drawn into a stage at the wall's own size (not the rung's),
+ *      no bigger than 1920 x 1080. A presented
  *      WebGPU canvas read outside that task answers black, the trap the Live
  *      Show met (lib/liveFrame.ts); the blit is on the GPU and costs the
  *      frame nothing it can feel.
@@ -41,6 +42,7 @@
  * button honest before they ask.
  */
 import { canUseProFeature } from './tierGates';
+import { wallPixelsOf } from './platform';
 
 export const NDI_FPS = 30;
 export const NDI_MAX_WIDTH = 1920;
@@ -166,7 +168,7 @@ export async function setNdiOut(on: boolean): Promise<string | null> {
   return r.error;
 }
 
-/** The stage's size: the canvas's own, fitted inside 1920 x 1080, even on both sides (NDI's 4:2:2 wants an even width). */
+/** The stage's size: the wall's own (`wallPixelsOf`), fitted inside 1920 x 1080, even on both sides (NDI's 4:2:2 wants an even width). */
 export function ndiStageSize(width: number, height: number): { width: number; height: number } {
   const k = Math.min(1, NDI_MAX_WIDTH / width, NDI_MAX_HEIGHT / height);
   const even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2);
@@ -225,7 +227,15 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   nextDue = t - nextDue > 2 * period ? t + period : nextDue + period;
   if (inFlight >= NDI_IN_FLIGHT) { skipped += 1; return; }
   try {
-    const { width, height } = ndiStageSize(canvas.width, canvas.height);
+    // The wall's own size, not the canvas's. The canvas is the governor's: a
+    // lower rung shrinks it (GitHub's Mac VM drew 768 x 576 in a 1024 x 768
+    // window and NDI sent that, PLAN 13.3-8), and a receiver would see the
+    // source change resolution mid-show, which a vision mixer or a Resolume
+    // layer takes as a new input. The wall's size moves only when the wall
+    // does (a window resized, a projector attached), and drawImage below
+    // draws a lower rung up into it as the wall itself shows it.
+    const wall = wallPixelsOf(canvas) ?? { width: canvas.width, height: canvas.height };
+    const { width, height } = ndiStageSize(wall.width, wall.height);
     // A stage read by pixels is made for it (willReadFrequently: kept in memory,
     // so getImageData is a copy and not a read back from the GPU each time).
     if (!stage || stageByPixels !== byPixels) {

@@ -4,7 +4,7 @@ Plain TypeScript shared by the app, the lab and the node harnesses. No component
 
 ## Start here
 
-- `platform.ts`: `detectTier`, `GpuClass`, `QualityRung`.
+- `platform.ts`: `detectTier`, `GpuClass`, `QualityRung`; `sizeCanvas` sizes a plate's canvas for a rung and keeps its wall's pixels, `wallPixelsOf(canvas)` reads them (the window at the screen's ratio, or the stage, whatever the rung; NDI Out sends at that size, PLAN 13.3-8) and `wallPixelsFor` is the same rule, pure.
 - `lookFade.ts`: `lookOf`, `lookStep`: changing look without a cut.
 - `sceneMap.ts`: the patch bay, `PATCH_TARGETS`, `cordReading`.
 - `audioFeatures.ts`: named bands and onsets, `SOUND_SOURCES`; it re-exports `analyserEmulator`.
