@@ -28,7 +28,7 @@
  *   clean screen  hides everything, and a still finger brings it back
  *   tilt          the phone's lean read into Gravity and Tilt Direction, from
  *                 where it was held, the same for the same turn whichever
- *                 way it goes (lib/phone.ts, run directly)
+ *                 way it goes
  *   fingers       two fingers on the plate are two hands, each where it is,
  *                 and lifting the first leaves the second painting; on the
  *                 closeup two fingers are the camera and pinch the zoom
@@ -51,6 +51,7 @@ import { playHand, DRAG_PX, HOLD_MS } from '../src/lib/playGesture.ts';
 import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
 import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
+import { lateReadLines, slowPageDrag } from './phoneSlowDrag.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -92,6 +93,7 @@ const check = (name, ok, detail = '') => {
   check('two fingers blow', playHand('dropper', 'dropper', [f(0, 30), f(0, 0)]) === 'blow');
   check('a still hold presses', playHand('dropper', 'dropper', [f(3, HOLD_MS)]) === 'press' && playHand('dropper', 'dropper', [f(3, HOLD_MS - 50)]) === 'dropper');
   check('a press that drifts stays a press', playHand('dropper', 'press', [f(60, 900)]) === 'press');
+  lateReadLines(check);
   check('one of two blowing fingers lifted still blows', playHand('dropper', 'blow', [f(0, 400)]) === 'blow');
   check('a second finger on a streak blows', playHand('dropper', 'streak', [f(80, 400), f(0, 0)]) === 'blow');
   check('every finger off is a dropper again', playHand('dropper', 'press', []) === 'dropper');
@@ -1410,18 +1412,14 @@ try {
       await page.waitForTimeout(1500);
       check('which is then what it opens on', await visible(page, 'play-screen'));
 
-      /*
-        The touch picks the hand (lib/playGesture.ts), read from the tool the
-        plate's loop holds, so it needs the plate running: as the fingers
-        below, not asked where there is no WebGPU.
-      */
+      // The hand (lib/playGesture.ts) is the plate loop's tool, so it needs WebGPU.
       const running = await page.evaluate(() => !document.querySelector('[data-testid="needs-webgpu"]') && typeof window.chromaglassDebug?.()?.tool === 'function');
       if (!running) {
         if (NEED_GPU) check('Play: the plate runs, so its hands can be asked about', false, 'no WebGPU here, and PHONE_GPU asked for it');
         else console.log(' --   the plate has no WebGPU here: Play\'s hands are not asked (PHONE_GPU=1 on the Mac shard asks them)');
       } else {
         const cdp = await ctx.newCDPSession(page);
-        const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i })) });
+        const touch = (type, pts, at) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: at, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i })) });
         const tool = () => page.evaluate(() => window.chromaglassDebug().tool());
         const hands = () => page.evaluate(() => window.chromaglassDebug().hands());
         const A = { x: 150, y: 360 }, B = { x: 250, y: 420 };
@@ -1452,6 +1450,7 @@ try {
         const dragTool = await tool();
         await touch('touchEnd', []); await page.waitForTimeout(150);
         check('Play: a drag streaks', dragTool === 'streak', dragTool);
+        await slowPageDrag(page, touch, tool, check);
         await touch('touchStart', [A, { ...B, id: 1 }]); await page.waitForTimeout(150);
         const twoTool = await tool();
         const twoHands = await hands();

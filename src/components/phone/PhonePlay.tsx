@@ -6,7 +6,7 @@ import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { useEscape } from '../../hooks/useEscape';
 import type { VisualizerSettings } from '../../types';
 import type { PhoneLook, PhoneTool } from './PhoneStage';
-import { playHand, HOLD_MS, type PlayHand, type PlayTool } from '../../lib/playGesture';
+import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../lib/playGesture';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
@@ -182,8 +182,19 @@ export function PhonePlay(p: PhonePlayProps) {
     well as on moves, since a finger held still sends no moves.
   */
   useEffect(() => {
-    const down = new Map<number, { x0: number; y0: number; x: number; y: number; t0: number; travel: number }>();
+    const down = new Map<number, { x0: number; y0: number; x: number; y: number; t0: number; travel: number; dragAt?: number }>();
     let hand: PlayHand = pickedRef.current;
+    /*
+      Times are the events' own stamps (`Event.timeStamp`, the same clock as
+      `performance.now()`), not when the handler ran: a page late drawing a
+      frame runs the hold's timer before the moves queued behind it, and the
+      stamps are what say the finger went first (`Finger.dragMs`). A stamp
+      off that clock (none, or ahead of now) falls back to now.
+    */
+    const stamp = (e: Event) => {
+      const now = performance.now();
+      return e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now;
+    };
     let d0 = 0;
     let timer = 0;
     const apply = () => {
@@ -194,12 +205,12 @@ export function PhonePlay(p: PhonePlayProps) {
         if (d0 === 0) d0 = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
         span = Math.hypot(a.x - b.x, a.y - b.y) / d0;
       }
-      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0 })), pinchesRef.current, span);
+      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span);
       if (next !== hand) { hand = next; onToolRef.current(next === 'pinch' ? pickedRef.current : next); }
     };
     const onStart = (e: TouchEvent) => {
       if (!(e.target instanceof Element) || e.target.id !== 'liquid-canvas') return;
-      const now = performance.now();
+      const now = stamp(e);
       // A new touch starts from the tray's hand, which is the app's at rest.
       if (down.size === 0) hand = pickedRef.current;
       for (const t of Array.from(e.changedTouches)) down.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: now, travel: 0 });
@@ -216,6 +227,7 @@ export function PhonePlay(p: PhonePlayProps) {
         f.x = t.clientX;
         f.y = t.clientY;
         f.travel = Math.max(f.travel, Math.hypot(t.clientX - f.x0, t.clientY - f.y0));
+        if (f.dragAt === undefined && f.travel >= DRAG_PX) f.dragAt = stamp(e);
         any = true;
       }
       if (any) apply();
