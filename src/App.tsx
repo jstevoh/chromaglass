@@ -1945,6 +1945,7 @@ export default function App() {
 
   const settingsPanel = (over: Partial<ComponentProps<typeof SettingsPanel>> & { onClose: () => void }) => (
     <SettingsPanel
+      phone={phone}
       mixTakes={mixTakes}
       backLook={backLookName}
       lookId={activePresetId}
@@ -1986,10 +1987,9 @@ export default function App() {
       focusSection={settingsSection}
       liquids={{ shelf: liquidTypes, onShelve: shelveLiquids, onRemove: removeLiquid, onPick: setSelectedLiquidId }}
       /*
-        The panel can put any of its controls on either desk, so it needs
-        to know what is already on them. One list per surface, shared with
-        the desks themselves, so a chip's filled state and the strip it
-        refers to cannot disagree.
+        The panel can put any control on either desk, so it needs to know
+        what is on them. One list per surface, shared with the desks, so a
+        chip's filled state and the strip it refers to cannot disagree.
       */
       pins={{ perform: rideKeys, design: recipeKeys, onPin: pinSetting }}
       midi={midi}

@@ -9,6 +9,7 @@
  * (`governor.ts`) measures the real frame rate and moves from there.
  */
 
+import type { GpuPassTime } from './gpuPasses';
 import { isPhoneApp } from './appLink';
 import { canUseProFeature } from './tierGates';
 
@@ -510,7 +511,17 @@ export interface EngineStatus {
   /**
    * Frame time that is not the solver — renderer, readback, React, the bead
    * camera, everything else. The number that says whether a finer grid is
-   * what is costing you, or whether the grid was never the problem.
+   * what is costing you, or whether the grid was never the problem. The
+   * visualizer takes the solver's share of a frame as one step's cost times
+   * the steps that frame owed; what is left is everything that is not the
+   * solver, and does not fall when the grid does.
    */
   otherMs: number;
+  /**
+   * Under `?debug` only: every GPU pass, costliest first, in ms a frame
+   * (`gpuPasses.ts`, PLAN.md 14ab-17). Absent when the page is not asking (the show never
+   * builds the list) or there is no GPU renderer yet, null when this GPU gives
+   * no timestamps at all, empty until the first ones land.
+   */
+  gpuPasses?: GpuPassTime[] | null;
 }

@@ -169,3 +169,52 @@ and a stream held on the plate, lay their colour with their own volume; story in
   cooking oil's tension (0.025 N/m) across a sharp unit step at 1, read from a blurred 32-bit
   copy of the dye on a grid of its own (half a logical cell) so it is the same on every solver
   grid and leaves a straight edge alone at any angle. `npm run forces` line 6.
+
+## 18c. A pour adds liquid, not only colour
+
+- ~~**18c-11** The held stream's strength.~~ (shipped 2026-11-28): `layStream` (`src/sim/dropSplash.ts`)
+  computes concentration × pour rate (`conc = poured.dose * (bottleDye(liq) / 0.8)` for `pour`), scaled
+  by `toolPourFactor` (`18c-5`).
+- ~~**18c-13b** The trickle's mass and the crater's size~~ (shipped 2026-11-28): `dropImpact.ts` &
+  `dropSplash.ts` hold trickle volume and dye on the tip until `tateDropAmount` falls (`consumeTrickleDye`),
+  and `craterProfile` scales `applySquish` crater depth and radius with impact energy `ρ·V·H` and `We`/`Oh`.
+- ~~**18c-5** The held pour's rate~~ (shipped 2026-11-28): `TOOL_POUR_FACTORS` / `toolPourFactor`
+  (`src/lib/liquidProps.ts`: `dropper: 1, pour: 4, splatter: 2.5, streak: 1.5, spray: 0.6`); Dropper keeps
+  fixed nozzle radius so `Amount` sets the volume flow rate.
+
+## 18d. Each liquid has its real properties (replaces the property scalars)
+
+- ~~**18d-12a** The automation's pours of a bottle (`pourLiquid`)~~ (shipped 2026-11-28): `pourLiquid`
+  (`src/sim/tools.ts`) lays the bottle's natural colour (`pourTint`, e.g. `#debf45` syrup, `#faf6cc`
+  gold oil, white milk unless `sparseDarkLook`) alongside real volume, leaving clear/reagent liquids
+  (`acid`, `base`, `activator`) at `0` dye; ready to judge on the Mac.
+- ~~**18d-2a**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). An automated look that pours glycerine keeps it until something pushes it
+  out: its headroom stops it at 0.3 of the dish, and only a bottle held or the
+  automation's own pours of water and soap flush it (Velvet Underground pours no water),
+  until 18c-2 makes the colour's drops volume (shipped 2026-11-14: the automation's colour
+  drops are volume now, its pours not yet, 18c-3b). Judge Glycerine Drift, Deep Ocean, Aurora
+  Borealis, Velvet Underground and Lumia over ten minutes on the Mac (judging §43).
+- ~~**18d-6c**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). The five looks that set Polarity highest (Macro Bead, Roy 1963, Poster 1969, Milk
+  Marbling, Lens Pools) open with Hold Apart 0 like the rest, and so does the owner's own Soapy
+  Mess, saved with Polarity 0.83 (its old push 0.036, between the default look's 0.015 and Macro
+  Bead's 0.051, which moved a stirred plate by 0.39% and 1.34% in ten seconds). None was given
+  Hold Apart to stand for it: the old push was that small and no tension, and the dial's 1 rounds
+  a pool from 2.50 to 1.99 in five seconds, so it would add a force these looks never had. Judge
+  them on the Mac when filming is allowed again (judging §149) and give `holdApart` to any that
+  should keep its colours to bodies. (S; the owner's eyes.)
+- ~~**18d-11**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). The cost on the Mac. ~~**18d-11a**~~ shipped: the species rides the colour's
+  own carry (`bodyAdvectPairSub`, `npm run thick`; story in `docs/plan-shipped.md`).
+  On CI's Mac it halved: 6.73 ms a step at 768² against 13.54 alone, half the colour's
+  carry where it was all of it. The other half is the species' own texels (rgba32f, nine
+  reads and a write a cell a substep). Left: read the owner's Mac with `?debug` (judging
+  §43) against 18d's budget of 0.5 to 0.7 ms; if it is still over, the next halves are
+  the species' bytes (its density and index channels are carried but read by nothing
+  yet, 18d-3 and 18d-9: hold them until those land, or pack them) or carrying it at
+  half the grid (its own carry again, and hsPrep reading it up a level).
+
+## 18l. A dye has more than one colour (replaces the perfect filters and the three-dye rule)
+
+- ~~**18l-4. Three widened looks read fewer colours on the survey's plate.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2): Acid Trip
+  (146 → 138; its exclusion blend inverts where dyes overlap), Fractal Dream (42 → 38)
+  and Sunny Side Up (92 → 79). Look at them on the Mac (judging §37) and reorder or
+  trim their families if they read muddier.

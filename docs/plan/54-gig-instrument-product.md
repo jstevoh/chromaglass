@@ -1,0 +1,155 @@
+# 54. The show cannot stop: the gig, the instrument, the Mac app and selling
+
+Asked by the owner on 2026-11-29: red team everything in the plan that is not the picture
+(the engine, the tiers, the performer's controls, sound and MIDI, the Mac app, phones and
+TVs, release and product), research what the state of the art would add, and check the
+plan's time estimates against the merge history. This file is what came back, in order.
+§53 holds the engine's half (the governor, the tiers, the frame off the main thread); this
+file holds the rest. Sizes are §53's measured scale (S, M, P, L, with PRs and calendar);
+**owner** marks a step that needs the owner's eyes, rig or word and has no date until one
+is booked; a step that takes the Air says for how long under Needs. Labels on evidence: measured, counted, code, paper, vendor, guess.
+
+**What the red team found, in one paragraph.** The plan measured well and ranked badly.
+In the week of 2026-11-23, of 219 merges 111 were for the picture, 44 for the instrument,
+13 for engine speed, 11 for the Mac app, 3 for sound, 2 for the gig and 1 for release
+(measured). Every item still open in Wave 1 ("nothing at a gig can stop the show") has
+been open since 2026-10-03. Meanwhile the native Mac app changes whose bugs
+these are: it shows the page in WebKit where the Electron download carries Chromium, so a
+"Safari-only" fault reaches every Mac buyer the day it takes the download (Gate A; the
+native app is not released yet). And the
+instrument was never measured as an instrument: nothing in the plan or the scripts timed
+a hand's press to the light on the wall. So the order here is: the show cannot stop, then
+the instrument's timing, then the Mac app's hand-over and the store, then the ideas.
+
+## 54r. The show cannot stop (Wave 1, back on top)
+
+### 54r-0. The online live show, about 2026-12-13 (the owner, 2026-11-29)
+
+The first show on the owner's new Mac, streamed, with no room. Since the owner's choice of
+2026-11-29 it is played unlisted, at full length, as the rehearsal for the launch show
+(54r-0b); nothing below is relaxed for that, since a rehearsal that is easier than the
+show teaches nothing. Everything here is from a
+pre-mortem of 2026-11-29 that assumed the show had failed and worked backward through the
+code. The calls it settles:
+
+- **It plays in the Electron app.** Only it can stream: the RTMPS client is
+  `desktop/live.js`, and the native app still owes `live` (13-native-5). It takes system
+  audio without a picker, holds updates while live (`desktop/updates.js`), keeps drawing
+  when covered, and serves its own frozen copy of the site, so a deploy cannot change it.
+  The native app is not on this show's rig; its Gate A is worked beside it (54r-0b).
+- **One destination, one encode,** from the Live Show panel over RTMPS, first to the
+  unlisted test destination. 1080p60 at 14 Mb/s only if rehearsal 1 holds it (never seen
+  on the service, 37x-4h-3), else 1080p30. Music played from files in the app where the
+  licence allows, which needs no system grant. The Stack source or a neutral Wall, since
+  the Plate source carries the wall's keystone, mirror and masks (`src/lib/liveFrame.ts`).
+- **One release candidate,** cut 2026-12-04, soaked, and nothing released after it. The
+  Air, on the same candidate, is the rehearsed fallback rig.
+- **The fallback path:** OBS on the same Mac capturing the wall window and system audio,
+  tried once.
+
+| When | What | Who | Evidence |
+|---|---|---|---|
+| by 11-30 | The streaming service chosen; the music and its licence (37x-1); live switched on for the channel (a day's wait) | owner | 37x-1, 37x-6: a claimed track mutes or cuts the stream |
+| 12-01 | Rehearsal 1 on the Air: full length, unlisted, real music, reading `avSkewSeconds` and `audioQueue` | threads, the Air | The longest run seen is 42 min at 1080p30 (37x-4h); 37x-4g-1, 37x-4h-2, 37x-4c-3 open |
+| 12-02 to 12-03 | What rehearsal 1 found, fixed (37x-4g-1 only if skew showed); 53-2, 53-3 and 54r-5 merged (its guard, PR #1151, already has); 54n-2 started | threads | 53-3: the oil's pace is set by the machine, so the look would change on the new Mac |
+| 12-04 | The candidate cut. 54r-1a's soak on it: three hours, the stream on, to the local listener (`scripts/rtmpListener.mjs`) | threads, the Air | 54r-1: nothing today runs longer than 14 s a rung |
+| 12-05 | Rehearsal 2 on the candidate to the service; the owner judges it on a phone and a TV. Freeze | owner, the Air | The service's second compression flattens swirls and dark gradients (37x-4h) |
+| 12-06 | The bring-up card written, the set exported (54n-2), OBS tried, 54r-3 measured with a stream on, the crash drill timed ("quit, reopen, Go live"). The selling pages live ("Now" line 4) | threads | A GPU loss mid-stream has never been watched (guess); `desktop/keys.js`: stream keys open only with that Mac's Keychain |
+| 12-07 to 12-09 | The owner practises on the Air. If the new Mac is here: the card on day one, then an hour for the governor to settle at 60 Hz with the stream on, the grid then fixed by hand, and a three-hour soak on mains | owner | `WORK_BUDGET_MS`, `src/lib/governor.ts`: the governor has never seen this machine |
+| 12-10 | Dress rehearsal on the Air, whatever has arrived | owner | It is the fallback rig |
+| 12-11 to 12-12 | Dress rehearsal on the new Mac; full dress at show hour on the show's own link, unlisted. Config fixes only | owner | A sagging uplink stalls for up to 7.5 s, then sends keyframes only (37x-4c) |
+| 12-13 | Go or no-go by 54r-6's check, then the show. Mains, lid open, Ethernet, auto-update off | owner | |
+| 12-14 | What the rehearsal taught, written as items; a short cut of it for the owner's eyes (37f's video is cut from the launch show, 54r-0b); the crash-free count read (54r-2) | threads | |
+
+**If the new Mac arrives on 12-11:** the card and an overnight soak that day, the dress
+rehearsal on 12-12. Any reload, any grid move after settling, any skew or drop there means
+the Air plays the show.
+
+**Not before the show:** no switch to the native app; no solver or frame-loop change in the
+candidate after 12-03 (53-1b and 50c's moves go on main only); no release after the
+candidate; no runner, agent lanes or rays work on the new Mac; no system or Electron
+upgrade after bring-up; no second destination on the night; no change to the live store or
+the licence Worker that week; Record is not used beside the stream until 13-recmem lands
+(the service's archive is the recording).
+
+### 54r-0b. The launch show, about 2027-01-10: the first show in the native Mac app (the owner, 2026-11-29)
+
+Asked whether the public launch should wait for a better app, the owner chose: the launch
+show plays in the native Mac app, with Electron gone, and the show of 2026-12-13 becomes
+its rehearsal. The two other choices were a public show in Electron on 2026-12-13, and
+waiting for the plate on the app's own Metal surface (13-native-6 to Gate B: late February
+at the earliest, more likely March, since it waits on about ten engine moves and a design
+nobody has written). So the date follows Gate A, and Gate A enters "Now".
+
+What a viewer of a stream gains from it is small: the solver is the same WGSL in either
+app, and the service's compression hides most of the rest. What it buys is one app to
+launch, sell and support: the download a buyer gets after the show is the app the show
+was played in.
+
+| When | What | Who | Evidence |
+|---|---|---|---|
+| ~~by 12-06~~ **done 11-29** | Gate A's parity list written (54n's row 1, now 54n-A in part 2): every thing a Pro buyer has in the Electron download, each with the check that proves it in the native app. 36 rows, 22 owed; four new items (54n-8 to 54n-11); the 01-03 estimate held | threads | NDI, OSC, Art-Net, Link, record and stream, system audio, updates and 14s are known rows; four native PRs wrote twelve new items, so the list will grow |
+| 12-01 to 12-24 | 13-native-5 first (record and stream: `desktop/live*.js` run in the helper, the keys in the Keychain), then 13-native-4 (updates, never during a show), 13.3-7 (NDI), 14s (the second song in WebKit), 54n-1 (a version gate on the hand-over). On main, in the Mac app's own code, outside the rehearsal's candidate | threads; the Air after the rehearsals' calls | `mac/README.md`: the native app owes `live` and `updates`; 13-native-speed: its engine against Chromium on the same looks |
+| 12-14 to 12-20 | What the rehearsal show taught, fixed where both apps share it; the same soak script (54r-1a) run on the native app with the stream on | threads | Nothing has streamed from the native app yet (guess: its first long run finds something) |
+| by 01-03 | Gate A: `npm run desktop`'s proofs pass on the native app and the owner has played a set on it; the hand-over proven on a throwaway copy (13-native-handover: `show.json`, `license.json` and the page's storage carry over), then the download changes | threads, owner | The page's storage belongs to Chromium's profile today: the open question of the hand-over |
+| 01-03 to 01-08 | Two full-length unlisted rehearsals in the native app on the new Mac; one candidate cut, soaked and frozen, as 54r-0 did | owner | |
+| about 01-10 | Go or no-go by 54r-6's check, then the launch show. The cut for 37f comes from this show | owner | |
+
+**If the gate is not passed by 01-03,** the date moves a week at a time, to 01-17 and on,
+and the owner is told the day it is known. The gate does not move: the choice was the
+app, not the day. The rehearsal show's Electron candidate stays installed on both Macs
+until the launch show is played, as a way back for a rehearsal, never for the launch.
+
+**Not before the launch show:** 13-native-6 (it follows Gate A and the show); the runner
+and agent lanes on the new Mac until its rehearsals are done; a change to how the solver
+runs in the Mac app.
+
+Rows are in order. An existing id keeps its text in its own section; new work is 54r-N.
+
+| # | Step | Why (evidence) | Size | Needs |
+|---|---|---|---|---|
+| 1 | **14s, renamed: the second song in WebKit** (the Mac app, iPhone, iPad). Its song-ID half is dropped (Song ID is retired). | Where `captureStream` is missing (WebKit), the sound source falls back to a cached destination whose tracks are stopped when the next file loads (code, `useSoundSource.ts`). A set played from files in the Mac app likely goes deaf at song two. Confirm with one run, then fix. | S to confirm; M to fix (the ledger's size) | a WebKit run: in a cloud session, or the Mac app (Air 0.5 h) |
+| 2 | **0.8, the show tag** (19o with 14p), before any paid gig is played from the web. | Main deploys within minutes; `npm run show` pulls main; a service worker swaps code under a live page; thirteen lazy chunks could 404 after a mid-show deploy (code). | S then M | none |
+| 3 | **54r-1. A gig soak with pass marks.** Three hours in the Mac app, playing files (catches 14s), a phone linked, MIDI clock in, Record on for an hour (catches 13-recmem), Wi-Fi off for ten minutes. Marks: 99th-percentile frame time flat (under 1% slope an hour), memory under 50 MB an hour, no reloads, no deaf seconds, temperature logged. **54r-1a**, now: the script and a headless run on the Air that reports every mark, red ones included. **The script shipped 2026-11-29** (`npm run soak`, `scripts/soak.mjs`: the app from the repo or packed, songs in turn, a look every six minutes by Go, 1080p30 to the local listener, a line a minute to `minutes.jsonl`; the marks' sums in `scripts/soakmarks.mjs`, held by `npm run soakmarks`; the stream held is a sixth mark: no gap over 2 s, 95% of the frames, no reconnect, sound within the panel's 0.5 s). A 3-minute cloud run printed every mark (software WebGPU: the GPU process restarted twice and 3.6% of the frames reached the listener, the cloud's numbers, not a Mac's). The first Air run is owed. **54r-1c**, open: a page that does not answer for 20 s counts as a reload in the soak; a mark of its own if the Air shows one. **54r-1b**, the pass: on a real projector, after 13-recmem and 13-native-5 (Record in the Mac app). Every release runs it headless; Gate A runs it once on the projector. S7 (an hour on a CI runner with no screen) stays, but is not a gig test. | Nothing today runs longer than 14 s a rung, cold, in Chromium. | 54r-1a S; 54r-1b S | Air 3 h a run; 54r-1b: owner (the projector), 13-recmem, 13-native-5 |
+| 4 | **S8-on and 54r-2: crash reports on, and crash-free show sessions counted.** Sessions opened, played over ten minutes and ended cleanly, no personal data. | The live build's chunks lack the report sender's error string, which suggests the report address was unset at build (measured by inference). It is the only reliability number a buyer would feel. | S | owner (a five-minute switch) |
+| 5 | **14h, the site works offline**, scoped to the web (the Mac app serves itself). | The service worker precaches nothing; a chunk failure clears every cache without checking the connection; a font import is dropped by the browser; lyrics have no timeout (code). | M | none |
+| 6 | **54r-3. Seconds of dark after a GPU loss, measured**, warm and after a GPU-process restart; then shortened: the Mac app's wall holds its last frame, the plate's opening pipelines build first. | Recovery exists and is checked to return within about 30 s, but it recompiles every pipeline (3.4 to 15.5 s cold) and nobody has timed the dark. The one failure an audience is sure to see. | S to measure; M to L to shorten | Air 1 h; 53-12d for the compile |
+| 7 | **54r-4. Recovery that keeps the liquid.** Every 2 to 5 s the chemistry fields are read back small into a ring in memory; on a loss a fresh adapter, upload, fade in; three tries, then a loop. Tested with `device.destroy()` and the browser's GPU-crash page. | Today a rebuild keeps the dye and drops the chemistry (27f-9n). The promise a one-laptop artist can be made: never black for more than a second, back as the same liquid. | M to L, after 50c | S16, 27f-9n |
+| 8 | **54r-5. Flash Limit off by default, with a warning at the start of a show**, on the desk and the phone, and the public pages' seizure-safety claim replaced by the same warning. | The owner, 2026-11-29: a warning is enough; and on the guard's own card the same day, "Ship it, default off, add a warning". The guard that reads the wall by quarters with the red rule lands as built (14i-guard, 14r, PR #1151); its further work (14r-2, 14r-3, 14r-5 and 14r-6, which that PR writes into §14) is parked. `/pro` and the guide claim more than a guard nobody must switch on can promise. | S | #1151 |
+| 9 | **54r-6. A "ready for the show" check**: 14k's pre-show panel given its own id and merged with R4-card, the load-in card. | No ready panel exists (code); the Output panel covers geometry only. | S | none |
+| 10 | **14g, split:** the knocked audio cable (both apps) and the web wall; the Mac app's wall half is built and owes a real check (13-native-2d). | The sound source goes to none when its track ends (code). | S each | none |
+| 11 | **13-recmem** (Record streams to disk; in "Now"), **S15-b** (a reloaded show resumes the set), **S20**, **S21**, **S7**. | Wave 1's remaining items, unchanged. The S items' text is in `docs/stability-plan.md`. | as written | none |
+
+## 54i. The instrument: timing a performer can trust
+
+The research's plainest lesson: for a stroke locked to the beat, **uneven** delay hurts
+more than delay. A percussive instrument was fine at 10 ms with no jitter and "significantly
+degraded" at 20 ms or at 10 ± 3 ms (Jack et al. 2016, paper). So most of this list is
+scheduling, not speed. Rows 2 to 5 are in the estimate red team's order of impact for the
+cost: the ear, the bar, the pointer, then the stamps.
+
+| # | Step | Why (evidence) | Size | Needs |
+|---|---|---|---|---|
+| 1 | **54i-1. Measure hand-to-light, per path** (`npm run latency`): an APC40 pad, the trackpad, a phone's touch, an iPad's touch and a MIDI clock tick, each to the projector, filmed at 240 frames a second, in Chromium and the Mac app; median, 95th percentile and jitter. Then budgets by gesture. | Nothing in the plan or scripts times it. Dragging under direct touch is the strictest case: differences of 6 to 11 ms are felt (paper). | M | owner (camera, projector); Air 2 h |
+| 2 | **54i-3. The ear in an AudioWorklet**, posting onset times on the audio clock every 5 to 10 ms. First the "before" number: a click track and each onset's error. | The ear is read 60 times a second on the main thread; 30 ms hats at 30 frames a second fall between reads (measured, 14d). | S to M | a WebKit check on the Mac |
+| 3 | **14t and 54i-4: the bar from what already knows it.** 14t already holds Continue and Song Position Pointer. 54i-4 adds the rest: MIDI time code (ask for SysEx; Chrome prompts for any MIDI now), 14-bit and NRPN controls, Link's phase in the bar, a file analysed ahead. The microphone last. | No published live tracker finds the downbeat better than about 47% of the time (paper); ours is 49% sure at 90 bpm (measured). | S a source; M for all | 13-native-3c (SysEx across the bridge) |
+| 4 | **14k's first two fixes:** the remote sends its first change at once and one trailing send (today at least 100 ms passes before anything moves and a flick loses its end); the plate takes coalesced pointer events, with prediction only for the fingertip ring, never for dye or push (a fluid keeps an overshoot as a wrong swirl). | Code; and when commands are lost people feel less in control, beyond the delay itself (paper). | S each | none |
+| 5 | **54i-2. Stamp every input where it starts, apply it at a fixed delay**: MIDI's own `timeStamp` (the Mac app's bridge already delivers CoreMIDI's driver time in it; the page ignores it), the pointer's `timeStamp`, the phone's clock offset. | MIDI clock is timed when the handler runs, pad hits are sampled 30 times a second (code): up to ±16 ms of jitter (guess). A constant lag is one a performer adapts to. | M | none |
+| 6 | **10-go: Go on the bar, and a T-bar with soft takeover**, ahead of 27d-c1 to -c3 and the lens sweep. With a mark on the desk when the clock helped. | Launch quantisation is the core gesture of the VJ and DAW tools: it hands the performer's timing error to the clock. Lens controls that move 1 to 5 px are invisible by the plan's own measure. | M | 54i-4 |
+| 7 | **14e, with 54i-5 and 54i-6.** 14e already splits the one Beat Lead by source: microphone and system audio need the 60 to 150 ms pipeline lead; MIDI, Link, decks and files need only the rig's display lag. **54i-5** adds the room: the sound's travel (2.9 ms a metre) and the right sign, since a late picture is caught at about 45 ms and an early one only at about 125 (ITU-R BT.1359). **54i-6** calibrates a rig with one flash and one click (the projector flashes at a known audio time, a camera sees it, the microphone hears the PA), stored per rig. | Matters most for Bluetooth and AirPlay speakers and long throws. | 14e M; 54i-5 S; 54i-6 M | 54i-6: owner (phone, projector, room) |
+| 8 | **54i-7. Per-hit events only below about 4 Hz; hats and sixteenths become texture.** | Above about 4 Hz people cannot judge whether a sound and a flash are in step (Fujisaki and Nishida 2005). It matches the owner's "less twitch". | S | none |
+| 9 | **17g, the door to hear-ahead**; 17a to 17f are a library nothing calls yet (code). Then **54i-8**, Beat This! (small, MIT) run on every file ahead, in the worker on WASM so it never shares the solver's GPU (beat 88.8%, downbeat 77.2%, paper; speed a song unmeasured; its training on copyrighted audio noted in NOTICE), and **54i-9**, the DJ's own prep read through 17f's tags (Serato, Traktor, Rekordbox, Engine: a hand-checked grid and the cue at the drop, with no recognition; each parser library's licence checked first). | Attacks the two measured weak spots, half tempo above 148 bpm and the unsure downbeat, on files. | 17g M; 54i-8 M to L; 54i-9 M | none |
+| 10 | **54i-10. The first five minutes**, timed from landing to the first plate that answers sound, each step counted without personal data; one optional "Play to music" button. | No first run exists (code); Source opens at None (the owner's call, kept); a cold Mac can compile for 8.75 s. | S to M | owner's word on the count |
+| 11 | **54i-11. Stage mode and one status strip**, desk and phone: a dark desk that does not light the performer's face or shrink the pupil, and one fixed strip for live, armed, what the ear hears, what the wall shows, anything lost. Live against next told by shape or place, not red against violet alone. | 49i set a size floor; nothing limits the desk's light. | M | none |
+| 12 | **36c, the practice plate, built with guidance that fades** (guide, then outcome only, then nothing, and a pass the next day without it). | Feedback on every trial helps practice and harms retention (Winstein and Schmidt 1990). | M (as 36c) | none |
+| 13 | **54i-12. A performer's guide apart from the developer's:** a two-page gig card and a symptom-to-fix page, both offline in the app. And 49i-guard-3 takes in the Track panel's 9 to 10 px labels. | The guide's "On stage" ends in an `npm run` command. | S | none |
+
+**Rules, not builds.** No madmom, Essentia or MERT models, no RMBG-2.0, nothing under the
+S-Lab licence, no separation weights trained only on MUSDB18, and no Splash code
+(non-commercial or copyleft licences); spectral flux in their place, DINOv2 before DINOv3.
+A model's weights ship inside the app, pinned by commit, never fetched at run time. A drop
+predictor stays out of presets: at most a song show's "when", with a confidence floor.
+
+The Mac app, phones and TVs (54n), selling (54p), the plan itself (54h), the ideas, the
+owner's tests, what is not being done and the sources are in
+`54-gig-instrument-product-2.md`.

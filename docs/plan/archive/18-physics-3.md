@@ -26,3 +26,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `src/gpu/fluid/slump.ts`. Not the thin gap's multigrid: the solve's reach is a few cells a step,
   and sweeps match a two-cycle V-cycle's front to 0.01 mm at 512² (wgsl/slump.ts says why). Open
   after it: **18m-1b**.
+- ~~**18m-2. Coloured water in oil is a puddle, not a current.**~~ (shipped 2026-11-28):
+  `slumpPlan` (`src/gpu/fluid/slump.ts`), `stepSlump`, `fluid.ts`, and `wgsl/slump.ts` stop immiscible
+  water-in-oil slumping at the capillary puddle height `√(σ / (ρ g′))` when `oilTension > 0`.

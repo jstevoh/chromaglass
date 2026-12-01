@@ -121,6 +121,8 @@ export interface LiquidBehaviour {
    */
   ethanol?: number;
   anise?: number;
+  /** Bioluminescent dinoflagellates (PLAN 48c-1): seawater carrying plankton that glow when sheared. */
+  plankton?: number;
   /**
    * A metal salt (cobalt, copper, iron, nickel) and sodium silicate, each a
    * share of the shelf bottle's strength (PLAN 48t, lib/garden.ts). Where
@@ -407,6 +409,15 @@ export interface VisualizerSettings {
     until it melts into the show's first colour. Off keeps today's films.
   */
   logoMelt: boolean;
+  /*
+    The photosensitivity warning at the start of a show (PLAN 14r-7,
+    lib/showWarning.ts): when the Live Show goes on air or the Record button
+    starts a take, a short card over the top of the picture, on the screen
+    and burned into the stream, for nine seconds. On by default: it is what
+    stands in for the Flash Limit, which is off by default since the owner's
+    call of 2026-11-29 (lib/outputConfig.ts). The show's, not a look's.
+  */
+  showWarning: boolean;
   /*
     Keep the dish full when it is left running (PLAN 18a-22, sim/keepFull.ts):
     when the dish runs below the amount its look is made with, a hand tops it
@@ -702,6 +713,8 @@ export interface VisualizerSettings {
   /** Dyes mixed across six bands of the spectrum rather than three: cleaner mixtures, and hue that shifts with depth. */
   spectralOptics: number;
   glassSmear: number;
+  /** Direction the cover glass slides when Glass Smear moves it, degrees from +x counter-clockwise (PLAN 38u-17). */
+  glassSmearAngle: number;
   rainDrip: number;
   viscosity: ViscosityMode;
   /*
@@ -1099,7 +1112,7 @@ export interface VisualizerSettings {
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
-  glowShear: number;          // the shear rate, per second, the organisms fire at: lower and a gentle stir lights, higher and only a hard stroke does (48c)
+  glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
   glitter: number;            // glitter suspended in the liquid, 0 (none) to 1: flakes that ride the gap's flow, flip in its shear and glint (PLAN 47e)
   satellites: number;         // satellite bubbles, 0 (none) to 1: specks of air a foam holds in its borders, pushed out of the cells by surface energy, carried by the flow, slowly dissolving, each drawn as the small lens it is (PLAN 47b-8)
@@ -1107,6 +1120,8 @@ export interface VisualizerSettings {
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
+  rays: number;               // the projector drawn by rays in the native Mac app (PLAN 52-13d, lib/rays.ts): 0 Off (the plate shader, everywhere else too), 1 Still, 2 Low, 3 High, 4 Max, the ray tracer's tiers cheapest first; needs a GPU that traces rays (M3 on) and the projector drawn by Metal
+  raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
@@ -1214,6 +1229,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   inkTitleY: 0.5,
   inkTitleSweep: 0.5,
   logoMelt: false,
+  showWarning: true,
   keepFull: false,
   beatPrediction: 0.7,
   beatLead: 80,
@@ -1301,6 +1317,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // The cover glass is still until a hand or a cord slides it (PLAN 38u-11, 2026-11-14): the looks
   // that slid it carry the slide as a cord now (lib/glassSlide.ts), so 0 here is a still plate.
   glassSmear: 0,
+  glassSmearAngle: 0,
   rainDrip: 0.0,
   viscosity: 'thick',
   holdApart: 0,             // real: two dyes in one water mix (PLAN 18d-6)
@@ -1450,6 +1467,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   sideLight: 0,
   sideLightHue: 30,
   sideLightAngle: 160,
+  rays: 0,                  // Off: the plate shader draws every projector, as before 52-13d
+  raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
   meniscus: 0,
   foamOptics: 0,

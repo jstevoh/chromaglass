@@ -444,3 +444,23 @@ blur.
   32%; the back layer violet 45% / magenta 17% → azure 92%. foamoptics D asks for azure borders
   (the rose line it held changed by the owner's choice). The rose the film keeps in its nodes is
   the films' interference colour, which is 47b-13's (carried thickness), not the gel's.
+
+## 47a. Detail at the closeup's own scale: a fine window, with the dye finer than the flow (L)
+
+- ~~**47a-7, closed by PR 842 and PR 807, not built here. Scalloped drop edges in macro**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (M, reported by the owner 2026-11-13: "the drops in
+  macro still have jagged edges"). Not the fine window's: photographed on the owner's Mac (Macro
+  Bead, 6x, the same frame drawn four ways in one page), the bead outline is scalloped with Fine
+  Detail at 0 as at 1, a regular row of bumps about 12 to 13 screen pixels apart with a dark dot
+  in each. Edge Detail (`macroEdge`, `macroWarpOffset` in `wgsl/plate.ts`) adds an fbm
+  "silhouette crinkle" on top, visibly rougher at 0.75 than at 0. Two parts. (a) Retire the
+  crinkle: surface tension makes a drop's edge a smooth curve at this scale, so a drawn wobble
+  breaks the physics rule; whatever real roughness an edge has (capillary ripples, 47a-3's carried
+  interface) should come from the solver. It is a setting four presets lean on (0.75, 0.9), so
+  it needs the setting auditor and a film. (b) Find what draws the scallops at Edge Detail 0:
+  check whether their spacing is the grid's cell at 6x (a bilinear read of the phase or the
+  bead mask, `wgsl/beadMask.ts`, kinks at each cell), and read that field through the plate's
+  bicubic or carry it as a level set.
+  Closed 2026-11-13: PR 842 (38u) deletes Edge Detail, which is part (a), and PR 807
+  (38h-15, 38h-17) draws bubbles and beads at the screen's resolution rather than the bead
+  mask's grid, which is part (b). Judge the bead rims on the owner's Mac once both are on main;
+  if scallops remain, reopen this with the spacing measured.

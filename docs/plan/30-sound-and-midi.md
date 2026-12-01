@@ -103,6 +103,17 @@ analyzer look; Chladni figures, real physics). Pricing was left out at the owner
   the window no longer opens on a plate still climbing; the bar is unchanged. With #541 in, #550's
   run on 2026-10-30 read 194 at 0.8 against 331 at 0 (bar 200), so the warm-up was not the cause;
   the quarter is, and the line stays red about half the time until it is found.
+  **Built once, never landed (#546, branch `claude/project-thread-1sntph`, closed
+  2026-11-07 with nothing in its place; found by the closed-PR sweep of 2026-11-29).** It
+  found half the quarter: a kick is laid only on a frame's first solver step (`simStep ===
+  0`, now in `src/engine/frame/step.ts`), so a frame that takes no step drops its kick
+  without a word, and on the runner 16 of 41 kicks in the squeeze's window pressed. Its
+  `src/lib/plateKick.ts` holds a kick, with the song time and lead it was decided at, until
+  the next frame that steps, and lets it go after `KICK_OWED_MS` (a tenth of a second);
+  its other half drew the patch bay's spectrum strips (`BandStrip`) only while on screen.
+  Main still lays kicks on the first step only. *Re-carry:* its two checks first
+  (`npm run platekick`, `npm run stripdraw`, both on the branch), red on main, then
+  `plateKick.ts` as it stands and its `LiquidVisualizer.tsx` hunks ported to `step.ts`.
 
 ## ~~30b. The LFOs and envelopes are fixed~~ (shipped 2026-11-08)
 - **30b-loop. A recorded song's onsets driving `Modulators.trigger`.** In `soundowed.mjs` the drum loop is written out; the ear's kick and snare onsets call `trigger('kick')` and `trigger('snare')` in `Modulators.step`, and a check line feeding a recorded song's analysed onsets through the ear to `trigger` remains open here.
@@ -161,8 +172,8 @@ story is in `docs/plan-shipped.md` under 48f. Open:
 - **48f-6. The strobe's phase** (S). *Shipped 2026-11-21 as Rock; story in `docs/plan-shipped.md` under 48f-6.*
 - **48f-7. A look that opens shaken** (S). No look sits on the shaker yet, so every look
   opens as it did; a look built for it (Shaker on, Music Shake set) would show the
-  feature without a hand on the desk. Needs the owner's judging first (docs/judging.md
-  §140).
+  feature without a hand on the desk. It needed the owner's judging first (docs/judging.md
+  §140; judging skipped 2026-11-29, 54h-2).
 - **48f-8. The mean flow, derived** (M). The waves' own mean flow (wgsl/faraday.ts,
   faradayForce) is the streaming push −Γ ∇²u ∇u, projected and held by the floor's friction,
   with Γ a scale set so a wave's push matches ω k u² at the critical ring: the shape is the
@@ -197,36 +208,17 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   this. Sum the folded sheets' light instead of zeroing it.
 
 ## ~~48c. Bioluminescent trails: the water glows where it is sheared~~ (shipped 2026-11-21)
-- **48c-1. The plankton are spread evenly.** Every cell of the plate's water holds the same
-  population, so a stroke anywhere lights the same. A real bloom is patchy and is carried: a
-  concentration field over the plate, carried and diffused with the water as the dye is,
-  poured from a bottle (a "Plankton" liquid on the bench) and thinned where the water is
-  flushed, would scale both the light and the charge. Its cost: one more field on the glow's
-  256² grid and its carry.
-- **48c-2. The threshold is a shear rate at seawater's viscosity.** The cells answer the
-  stress on them (Latz et al. measure it in pascals), μ·S. The step compares the strain rate
-  with Glow Shear as if every liquid were seawater (1 mPa·s), so a stroke through glycerine
-  or syrup, which stresses the cells hundreds of times harder at the same rate, lights no
-  more than water. The fix reads the local liquid's viscosity (the mix's, 18d-1) and
-  compares the stress with a threshold in pascals.
-- **48c-3. The light is not filtered by the dye.** The emission is added over the plate's
-  colour, so a glow under a thick dye shows as brightly as one in bare water. Real light from
-  the water passes through the dye on its way to the lens and is absorbed by it as the
-  lamp's is (18b): attenuate it by the dye's absorbance over the path, Beer–Lambert, with
-  the blue's own extinction per dye.
 - **48c-4. The display's fragment stage is at its storage-buffer limit.** The glow's light
   (binding 26) is the display's eighth read-only storage buffer in its fragment stage, after
   48f's surface (binding 25): the eight every device gives without asking (`gpu/device.ts`
   asks for no more). The next field the plate draws must pack into a buffer already bound
   (the glow's light and the Faraday surface fit one array) or be a texture.
-- **48c-7. The wave's strain and the flow's are two, taken as the larger** (S). The stroke's
-  shear is the gap's (two glasses 2 mm apart) and the wave's the open layer's (48f's 3 mm of
-  water with a free surface), and a cell's share is the larger of the two rather than one
-  strain from both flows together. One geometry for both (the open dish's layer with the
-  stroke's flow in it, or the wave in the gap, 48f-3) would let them add as one tensor.
-- **48c-8. The wave does not carry the plankton** (S–M). A standing Faraday wave drives a
-  steady streaming (Stokes drift and the boundary layers' own), which over seconds gathers
-  floating matter under the lattice's nodes; the glow's state is carried by the plate's flow
-  alone. Add the streaming velocity of the amplitude field to the carry, so a long bass note
-  herds the bloom into the lattice.
-
+- **48c-9. The five checks 48c-1, 48c-2, 48c-3, 48c-7 and 48c-8 shipped without** (S–M,
+  found 2026-11-29 landing PR #1080). Each was measured by a throwaway probe (the numbers are
+  in the PR) and `npm run glow` holds the old behaviour, but nothing holds the new: add to
+  `scripts/glow.mjs` (1) a Plankton pour lays a patch that the water carries and a Water pour
+  thins, and none survives past the open rim; (2) the same stroke lights brighter in syrup or
+  glycerine than in seawater, by the ratio of their viscosities' stresses; (3) a dye over the
+  glow dims it by Beer–Lambert at each channel's own absorbance (red dims the blue most); (4)
+  wave and flow strain together light more than the larger alone, as one tensor; (5) a held
+  standing wave gathers plankton under its nodes (the probe's 22× nodes over antinodes).

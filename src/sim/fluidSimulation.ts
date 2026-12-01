@@ -20,7 +20,7 @@ import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH 
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { findPreset } from '../presets';
-import { plateLook, plainSeed } from '../presetPlate';
+import { plateLook } from '../presetPlate';
 import { layCrowd, layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
@@ -29,7 +29,8 @@ import { THIN_GAP_THICKNESS, thinGapViscosity, NU_REF } from '../gpu/fluid';
 import { SloshClock, sloshAccel, rockAccel, sloshDrag, sloshNu, glassHeld, SloshSpin, type SloshPress } from '../lib/slosh';
 import { OPEN_RIM, dyeDensityContrast, layerSpinDrag } from '../lib/turntable';
 import { DT_FLOOR, advanceCellClock, stepDisplacement } from '../lib/detailFlow';
-import { stirOf } from '../lib/stir';
+import { stirOf, stirStickPsi } from '../lib/stir';
+import { glassSmearVec } from '../lib/glassSlide';
 import { frameSway, rockStep } from '../lib/plateRock';
 import type { GpuStepParams, PlateSolver, SolverCarry } from '../gpu/solverTypes';
 import { pourPictureCpu } from '../lib/videoFlow';
@@ -50,9 +51,11 @@ import { dyeAbsorbances } from '../lib/dye';
 import { macroAmountOf, GRID_SIZE, GRID_SCALE, TURB_SPEED, CUR_BUOY, CUR_GRAV, BLOW_SWIRL, FINGER_SWIRL, FILM_POUR, BODY_DROP, BODY_COVER, GRID_AREA, SHARP_FLOOR } from './constants';
 import { SIM_STEP, stepCurrentCpu, pressSheetKick, perSecond, fineShare } from './stepping';
 import { SpeciesPoller } from './speciesPoll';
+import { DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
 import { layDrop, stepPlateDrops } from './dropSplash';
+import { laySpray, laySplatter, layStreak, layVolumeDisc } from './spraySplatter';
 import { layLift, layPress, type SpokesLay } from './pressLay';
-import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, OwedLay, dishMean } from './solverLay';
+import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, OwedLay, dishMean, layPlainPreset } from './solverLay';
 import { makeDropQueue, dropsLive } from '../lib/dropImpact';
 import { besideStep } from '../gpu/besidePlate';
 import { mixWait } from './mixWait';
@@ -1945,14 +1948,9 @@ export class FluidSimulation {
         break;
       }
 
-      default: {
-        const [n, rad, amt] = plainSeed(presetId);
-        for (let i = 0; i < n; i++) {
-          const c = col(i);
-          this.splatBlob(10 + this.rng.float() * (S - 20), 10 + this.rng.float() * (S - 20), rad, amt, c.r, c.g, c.b);
-        }
+      default:
+        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), (x, y, r, a, cr, cg, cb) => this.splatBlob(x, y, r, a, cr, cg, cb));
         break;
-      }
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
@@ -2380,81 +2378,34 @@ export class FluidSimulation {
   autoInject(style: string, x: number, y: number, amount: number, r: number, g: number, b: number, energy: number, outward = false, dye = 1, volume = true) {
     const S = this.size;
     const k = GRID_SCALE;
-    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     switch (style) {
-      case 'spray': {
-        const sprayR = Math.round((12 + energy * 8) * k);
-        for (let ddy = -sprayR; ddy <= sprayR; ddy++) {
-          for (let ddx = -sprayR; ddx <= sprayR; ddx++) {
-            const dd = Math.sqrt(ddx*ddx + ddy*ddy);
-            if (dd > sprayR) continue;
-            const px = Math.floor(x + ddx);
-            const py = Math.floor(y + ddy);
-            if (px < 1 || px >= S - 1 || py < 1 || py >= S - 1) continue;
-            const noise = this.rng.float();
-            if (noise > 0.4) continue;
-            const w = Math.pow(1 - dd / sprayR, 2) * 0.25 * (1 - noise);
-            this.addDensity(px, py, amount * dye * w, r, g, b);
-          }
-        }
+      case 'spray':
+        laySpray(this, x, y, Math.round((12 + energy * 8) * k), amount * 0.25, dye, r, g, b, Math.round(16 + energy * 16), () => this.rng.float(), volume, undefined, 2 * k, 1, Math.max(0.4, amount / 5));
         break;
-      }
-      case 'splatter': {
-        const splatCount = 4 + Math.floor(energy * 6);
-        for (let p = 0; p < splatCount; p++) {
-          const a = this.rng.angle();
-          const sprayR = (12 + this.rng.float() * 20) * k;
-          const px = Math.floor(x + Math.cos(a) * sprayR);
-          const py = Math.floor(y + Math.sin(a) * sprayR);
-          if (px < 1 || px >= S - 1 || py < 1 || py >= S - 1) continue;
-
-          const dropR = Math.round((1 + this.rng.float() * 2) * k);
-          for (let ddy = -dropR; ddy <= dropR; ddy++) {
-            for (let ddx = -dropR; ddx <= dropR; ddx++) {
-              const dd = Math.sqrt(ddx * ddx + ddy * ddy);
-              if (dd > dropR) continue;
-              const nx = clamp(px + ddx, 1, S - 2), ny = clamp(py + ddy, 1, S - 2);
-              this.addDensity(nx, ny, amount * dye * (1 - dd / dropR) * 0.6, r, g, b);
-            }
-          }
-          this.addVelocity(px, py, Math.cos(a) * (0.3 + energy * 0.5), Math.sin(a) * (0.3 + energy * 0.5));
-        }
+      case 'splatter':
+        laySplatter(this, x, y, 4 + Math.floor(energy * 6), 12, 20, amount * 0.6, dye, r, g, b, () => this.rng.float(), volume, undefined, 3 * k, 1, Math.max(0.4, amount / 4));
         break;
-      }
       case 'pour': {
         const pourR = Math.round((3 + Math.floor(energy * 2)) * k);
-        for (let ddy = -pourR; ddy <= pourR; ddy++)
-          for (let ddx = -pourR; ddx <= pourR; ddx++) {
-            const dd = Math.sqrt(ddx * ddx + ddy * ddy);
-            if (dd > pourR) continue;
-            const nx = clamp(x + ddx, 1, S - 2), ny = clamp(y + ddy, 1, S - 2);
-            const w = Math.pow(1 - dd / pourR, 1.5);
-            this.addDensity(nx, ny, amount * dye * 1.3 * w, r, g, b);
-            /*
-              `outward` is a hand's Pour from anywhere but the mouse, which
-              spreads from where it lands as the mouse's does (see the hand
-              loop's Pour: the camera looks straight down, and any downhill is
-              Gravity's). Without it this is the show's own pour, for Evolve,
-              the music, Seed and a score of looks' inject styles, which has
-              always run toward +y and which the lyric theme `earth` leans on
-              to settle low; those are left as they were.
-            */
-            if (outward) { if (dd > 0) this.addVelocity(nx, ny, (ddx / dd) * 0.1 * w, (ddy / dd) * 0.1 * w); }
-            else this.addVelocity(nx, ny, 0, 0.1 * w);
+        const W = (Math.max(0, amount) / DROP_AMOUNT) * DROP_DISC * DROP_DISC;
+        const share = Math.min(1, W / ((pourR / S) * (pourR / S)));
+        const poured = layVolumeDisc(this, x, y, pourR, share, amount * 1.3, dye, r, g, b, volume);
+        if (!poured && !outward) {
+          for (let ddy = -pourR; ddy <= pourR; ddy++) {
+            for (let ddx = -pourR; ddx <= pourR; ddx++) {
+              const dd = Math.sqrt(ddx * ddx + ddy * ddy);
+              if (dd > pourR) continue;
+              const nx = Math.max(1, Math.min(S - 2, x + ddx)), ny = Math.max(1, Math.min(S - 2, y + ddy));
+              this.addVelocity(nx, ny, 0, 0.1 * Math.pow(1 - dd / pourR, 1.5));
+            }
           }
+        }
         break;
       }
       case 'streak': {
         const a = this.rng.angle();
         const len = (5 + Math.floor(energy * 10)) * k;
-        const dx = Math.cos(a), dy = Math.sin(a);
-        for (let t = -len; t <= len; t += 0.8) {
-          const sx = Math.floor(x + dx * t), sy = Math.floor(y + dy * t);
-          if (sx < 1 || sx >= S - 1 || sy < 1 || sy >= S - 1) continue;
-          const w = 1.0 - Math.abs(t) / len;
-          this.addDensity(sx, sy, amount * dye * 0.35 * w, r, g, b);
-          this.addVelocity(sx, sy, dx * 0.2 * w, dy * 0.2 * w);
-        }
+        layStreak(this, x, y, Math.cos(a), Math.sin(a), len, amount * 0.35, dye, r, g, b, volume, undefined, 2 * k, 1, Math.max(0.4, amount / 4));
         break;
       }
       default: // drop (PLAN 18c-2, 18c-3): sim/dropSplash.ts
@@ -2815,9 +2766,7 @@ export class FluidSimulation {
 
     let smearX = 0, smearY = 0;
     if (settings.glassSmear > 0) {
-      const t = time * 0.3;
-      smearX = noise2D(t, 100) * settings.glassSmear * 12.0 * dt;
-      smearY = noise2D(100, t) * settings.glassSmear * 12.0 * dt;
+      [smearX, smearY] = glassSmearVec(settings.glassSmear, settings.glassSmearAngle ?? 0, dt);
     }
 
     // Self-regulating dye budget: as the plate fills toward saturation,
@@ -3294,24 +3243,17 @@ export class FluidSimulation {
     }
   }
 
-  applyCurlTurbulence(scale: number, octaves: number, time: number, noise2D: Noise2D) {
+  applyCurlTurbulence(scale: number, octaves: number, time: number, _noise2D?: Noise2D) {
     if (scale <= 0.005) return;
-    const step = 2;
-    const eps = 0.75;
-    const k = scale * (TURB_SPEED / 3);
-    for (let o = 0; o < octaves; o++) {
-      const freq = (0.012 / GRID_SCALE) * (1 << o);
-      const amp = k * Math.pow(0.55, o) / (2 * eps * freq);
-      const tOff = time * (0.06 + o * 0.05) + o * 37.7;
-      for (let j = 1; j < this.size - 2; j += step) {
-        for (let i = 1; i < this.size - 2; i += step) {
-          const idx = i + j * this.size;
-          const dn_dx = noise2D((i + eps) * freq, j * freq + tOff) - noise2D((i - eps) * freq, j * freq + tOff);
-          const dn_dy = noise2D(i * freq, (j + eps) * freq + tOff) - noise2D(i * freq, (j - eps) * freq + tOff);
-          const ux = dn_dy * amp, uy = -dn_dx * amp;
-          this.vx[idx] += ux; this.vx[idx + 1] += ux; this.vx[idx + this.size] += ux; this.vx[idx + this.size + 1] += ux;
-          this.vy[idx] += uy; this.vy[idx + 1] += uy; this.vy[idx + this.size] += uy; this.vy[idx + this.size + 1] += uy;
-        }
+    const step = 2, inv = 1 / this.size, eps = 0.75 * inv, k = scale * (TURB_SPEED / 3) / (2 * eps);
+    for (let j = 1; j < this.size - 2; j += step) {
+      const uy = (j + 0.5) * inv - 0.5;
+      for (let i = 1; i < this.size - 2; i += step) {
+        const ux = (i + 0.5) * inv - 0.5, idx = i + j * this.size;
+        const uxV = (stirStickPsi(ux, uy + eps, time, octaves) - stirStickPsi(ux, uy - eps, time, octaves)) * k;
+        const uyV = (stirStickPsi(ux - eps, uy, time, octaves) - stirStickPsi(ux + eps, uy, time, octaves)) * k;
+        this.vx[idx] += uxV; this.vx[idx + 1] += uxV; this.vx[idx + this.size] += uxV; this.vx[idx + this.size + 1] += uxV;
+        this.vy[idx] += uyV; this.vy[idx + 1] += uyV; this.vy[idx + this.size] += uyV; this.vy[idx + this.size + 1] += uyV;
       }
     }
   }

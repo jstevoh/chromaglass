@@ -120,11 +120,13 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   hand's choice: a fifth of their travel is seventy degrees, a turn and not a
   mood.
 */
-const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle']);
+const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle', 'glassSmearAngle']);
 const NOT_THE_LOOK = new Set([
   'markMix', 'markScale', 'markX', 'markY',
   // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.
   'lightModel',
+  // Rays (PLAN 52-13d): which renderer draws the projector, and its lamp. A wander would start and stop the ray tracer mid-song.
+  'rays', 'raysLamp',
   // The projector bank (PLAN 51a): the operator's lamps, shutters and crossfade; a wandered lamp is the wall amber or overdriven.
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   // Where the video sits on the plate (PLAN 14ag): a hand frames it, nothing wanders it.

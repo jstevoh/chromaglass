@@ -32,18 +32,22 @@ the display's own clock at 120 Hz, and HDR out.
 | Saved files | `SavedFiles.swift` | The name and folder a file the page hands over is saved under |
 | The probe | `Sources/cgshell-probe/` | The core driven from a terminal, for the check |
 | The Metal wall | `Sources/CGMetalWall/` | Symbolic links to `native/metal`'s `CGMetalWall.mm` and `.h`, the one library the Electron app's binding wraps too (SwiftPM takes no source from outside the package). The app's alone, a Mac's alone; `npm run macshell -- --core` fails if either stops being a link |
+| The projector drawn by rays | `RayShow.swift` | Rays above Off on a Mac that traces rays, with the Metal projector open: the `fields` route's bodies drawn by `ChromaGlassRay` and pushed to that wall (`MetalProjector.raysDraw`, `push`), the page's own frames let go while it does. The bridge's `metal-projector` op `rays` (tier, lamp) and `rays-stats` |
 | The projector drawn by Metal | `MetalProjector.swift`, `FrameDoor.swift` | View → Projector Drawn by Metal (off by default). The page's frames arrive as bytes POSTed to `cgframe://frame/projector`, the app's own URL scheme, routed by path for whatever else leaves the page this way; the wall presents them through MetalFX on the projector screen's display link. Its window is `Projectors`' (`makeOnWall`), placed and parked as the web-view projector's. The page's side is `src/lib/metalProjector.ts` |
 | The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing |
 
-## The plate drawn by rays (52-13c)
+## The plate drawn by rays (52-13c, 52-13d)
 
 `Sources/ChromaGlassRay/` is a library with no window in it: bubbles, drops and the
 liquid's surfaces as real shapes in Metal's hardware ray tracing (Apple silicon from the
 M3), finished by the MetalFX denoiser. `RayRenderer.swift` opens with what a frame is and
-why. The app does not link it yet: the live step (52-13d) hands it the page's fields each
-frame and shows its picture through the Metal projector (13-native-1b). Today
-`cgray-probe` drives it from a terminal, and `npm run raytrace` holds its pictures to the
-physics.
+why. The app links it to draw the Metal projector (13-native-1b) when the show's Rays
+setting is above Off (52-13d): the page POSTs the solver's fields to
+`cgframe://frame/fields` (`src/engine/frame/rays.ts`, bytes by `src/lib/rays.ts`),
+`RayFields.swift` reads them into a scene and `Sources/ChromaGlassNative/RayShow.swift`
+draws each one and pushes it to the wall in the page's frames' place. `cgray-probe` drives
+it from a terminal (`live <fields.bin>` is the app's own path), and `npm run raytrace`
+holds its pictures to the physics.
 
 | Export | What it is |
 |---|---|
@@ -51,7 +55,8 @@ physics.
 | `RaySphere` | A bubble (soap film above the waterline, liquid against air below it) or a drop of another liquid, exact |
 | `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
 | `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
-| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part |
+| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, exposure:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen |
+| `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp (`scene(aspect:)`, `lights(_:halfDiagonal:)`), with the exposure the finish takes and the denoiser's motion in traced pixels (`motionPixels(width:height:)`) |
 
 Its laws of light are not written here. `Resources/optics.msl` is
 `src/gpu/wgsl/optics.ts` rewritten for Metal by `node scripts/opticsmsl.mjs`, never
@@ -74,6 +79,10 @@ other, or lists it in the check's `OWED` with the step that brings it. Owed toda
 
 - `live` (the stream): 13-native-5
 - `updates`: 13-native-4
+- `ndi` (NDI Out): 13.3-7
+
+The whole list of what the Electron download has and this app owes, bridge or not, is
+Gate A's parity list, PLAN.md 54n-A (`docs/plan/54-gig-instrument-product-2.md`).
 
 And the other way: `metalProjector` is this app's alone (13-native-1b), so Electron's
 preload has it too, answering what is true there, that there is none.

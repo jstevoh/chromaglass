@@ -50,14 +50,12 @@ area, each fix striking its own line here.
   - **QA-33b-3** Ferrofluid: Phase Edge, Magnet Strength, Height, Across, Up, Walk and
     Labyrinth flatten Magnet Garden from 37% to 85–93% one colour. A ferrofluid under a
     stronger field spikes and gathers; it does not spread into a sheet.
-  - **QA-33b-4** Light Show Look (Sharpness, Glossiness, Post Blur, Boundary Glow, Particle
-    Colour, Turbulence Detail, Grain Fineness, Blob Surface Tension, Layer Scale Variety)
-    and Film Stock (Grain, Gate Weave) move their settings and nothing shows on Classic.
+  - **QA-33b-4a** Glossiness still moves nothing on Classic, and a gate on settings alone cannot say
+    when it does (Dark Field, a loaded film, Edge Relief, the camera). A gate fed the film's state
+    from `App()`, or a help line naming the four, is open (found re-carrying #1017).
   - **QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
     phone's More "Drop" does nothing; pick-one rows carry `aria-pressed` (a switch's
     role) where a radio's `aria-checked` is meant.
-  - **QA-33b-6** Simulation: the finest grid drops the plate from 62 to 14 fps on the
-    owner's laptop.
 - **QA-33d** The sweep's own mistakes in the 2026-11-26 run. Rides' Drain emptied the
   plate and every later control on its tab was judged against the drained plate (about
   fifty "flat 19%→97%" findings, one number); and a row of `aria-pressed` buttons with

@@ -22,3 +22,5 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (**shipped** 2026-11-11, `npm run panel`; story in `docs/plan-shipped.md`).
 - ~~**45a-14. Randomise lays a pair of sheets now and then**~~ (**shipped** 2026-11-11 with
   45a-13, `npm run panel`; story in `docs/plan-shipped.md`).
+- ~~**45a-7. Judging on the wall.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). How the seven looks and the defocus read at 60 fps on a real
+  projector (`docs/judging.md`).

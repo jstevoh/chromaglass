@@ -1,6 +1,7 @@
 import { PhonePads } from './PhonePads';
 import { PhoneDawBridge } from './PhoneDawBridge';
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
 import { linkLine, tempoSourceName, type TempoLabel, type TempoReading } from '../../lib/tempo';
 import type { MixTakes } from '../../lib/mixFade';
 import {
@@ -382,6 +383,8 @@ export interface PhoneStageProps {
   onAmbientMode?: (on: boolean) => void;
   /** Desk MIDI & Learn props rendered inside the phone's MIDI sub-sheet (H4-12). */
   midiProps?: Omit<MidiPanelProps, 'onClose' | 'embed'>;
+  /** Which flash-guard rule is currently holding the wall back ('flash' or 'red'), or null while it is not (14r: status line only, no control on the phone). */
+  flashRule?: 'flash' | 'red' | null;
 }
 
 /** A sheet from the bottom: over the lower part of the plate, gone with a tap above it. */
@@ -454,6 +457,8 @@ export function PhoneStage(p: PhoneStageProps) {
   }, [moreOpen]);
   const signedIn = useSignedIn();
   const signedOut = ACCOUNTS_ON && !signedIn;
+  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
+  const heldRule = p.flashRule !== undefined ? p.flashRule : liveRule;
   const [amountOpen, setAmountOpen] = useState(false);
   // Whether the Looks sheet opened on a printed plate: its Ben-Day slider
   // stays for as long as the sheet is up, so taking it to 0 does not take
@@ -598,6 +603,16 @@ export function PhoneStage(p: PhoneStageProps) {
               Pinch to zoom · two fingers move the camera
             </span>
           )}
+        </div>
+      )}
+
+      {heldRule && (
+        <div
+          className="pointer-events-none mx-auto mt-1.5 rounded-full bg-black/60 px-3 py-1 text-[12px] text-text-2 backdrop-blur-xl"
+          role="status"
+          data-testid="phone-flash-guard-state"
+        >
+          {`Flash Limit holding (${heldRule})`}
         </div>
       )}
 
@@ -1258,6 +1273,13 @@ export function PhoneStage(p: PhoneStageProps) {
               <Slider label="Glass Slide" value={glassSlideOf(p.mixer.settings.sceneMappings)} min={0} max={1} step={0.01}
                 onChange={(v) => p.mixer!.onSetting({ sceneMappings: withGlassSlide(p.mixer!.settings.sceneMappings, v) })}
                 display={`${Math.round(glassSlideOf(p.mixer.settings.sceneMappings) * 100)}%`} touch testId="phone-glass-slide" />
+            </div>
+          )}
+          {p.mixer && (glassSlideOf(p.mixer.settings.sceneMappings) > 0 || (p.mixer.settings.glassSmear ?? 0) > 0) && (
+            <div className="mt-3">
+              <Slider label="Glass Direction" value={p.mixer.settings.glassSmearAngle ?? 0}
+                {...pinSlider('glassSmearAngle', p.mixer.settings.glassSmearAngle ?? 0)} step={5}
+                onChange={(v) => p.mixer!.onSetting({ glassSmearAngle: v })} touch testId="phone-glass-direction" />
             </div>
           )}
           {/*

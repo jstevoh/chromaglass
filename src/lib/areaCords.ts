@@ -163,12 +163,15 @@ export function masterGain(m: SceneMapping, gains: MasterGains | undefined): num
 /*
   The hand's numbers, at a cord at full depth and full reading.
 
-  Heat: 1.5 K/s. The lamp heats dark dye at 0.24 K/s (18f's LAMP_HEATING, from
-  a kilowatt a square metre into a millimetre of water); a hot-air gun a hand
-  holds under a dish puts several times that into a spot. With Newton cooling
-  at about 12 s a held full cord settles some 18 K up, 36% runnier water in
-  18f's mobility, and a kick's envelope of a few tenths of a second adds a
-  few tenths of a kelvin that a run of kicks builds on.
+  Heat: 1.5 K/s. The lamp heats dark dye at 0.06 K/s (PLAN 38f-3, heatSlots:
+  a kilowatt a square metre into the 2 mm sandwich of water and two glasses);
+  a hot-air gun a hand holds under a dish puts many times that into a spot.
+  The plate loses it to the air at Heat Decay's time constant (38f-3: about
+  a minute and a half at 0.99, under a minute at 0.98), so a held full cord
+  climbs toward 1.5 K/s times that, past the 50 K the heat's readers clamp at
+  (18f's mobility is 36% runnier water at 18 K), and a kick's envelope of a
+  few tenths of a second adds a few tenths of a kelvin that a run of kicks
+  builds on.
 
   Stir: one turn of the paddle in 1.2 s, round a circle 0.45 of the area's
   radius, the paddle 0.3 of it: a hand folding a pool, not whisking it. On
@@ -574,7 +577,6 @@ export class AreaHands {
    */
   lay(sink: AreaSink, size: number, dt: number, colour: (area: PlateArea, k: number) => { r: number; g: number; b: number }, fill = 0, opts: LayOptions = {}): void {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
-    const pace = Number.isFinite(opts.pace) ? Math.max(0, opts.pace as number) : 1;
     let press: PressAt | null = null;
     const pressOut = this.press;
     for (const a of this.acts) {
@@ -635,14 +637,14 @@ export class AreaHands {
         if (gated(a.cord)) {
           const h = a.hit ?? a.drop;
           if (!(h > 0)) continue;
-          const total = DROP_AMOUNT * vol * h * pace * hit;
+          const total = DROP_AMOUNT * vol * h * hit;
           if (!(total > 0)) continue;
           const n = Math.max(1, Math.min(16, Math.round(Number.isFinite(a.cord.drops) ? a.cord.drops as number : 1)));
           const dice = opts.dice ?? walkDice(st);
           scatterBloom((x, y, amt) => sink.drop!(clampCell(x, size), clampCell(y, size), amt, rgb, true), dice, cx, cy, R, total, n);
           sink.dose?.(cx, cy, Math.min(1, 2 * h), area === opts.plate ? null : area);
         } else {
-          const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * pace * held;
+          const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * held;
           if (!(k > 0)) continue;
           sink.drop(cx, cy, k, rgb, false);
         }

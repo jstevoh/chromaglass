@@ -9,6 +9,7 @@ import { isProLicenseUnlocked } from '../../lib/platform';
 import { isFreeTierGated, isTierGatingEnforced } from '../../lib/tierGates';
 import { TierLockBanner } from '../TierLock';
 import { Slider, PinChips } from './controls';
+import { GpuPassReadout } from './GpuPassReadout';
 import type { SectionCtx } from './props';
 
 /*
@@ -211,6 +212,9 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
           {/* The logo melted at the start of a film (PLAN 37x-11, lib/logoMelt.ts): the same ink and rinse as a title. */}
           <Toggle label="Logo melt" on={!!settings.logoMelt} onChange={(v) => onUpdate({ logoMelt: v })} testId="logo-melt-switch"
             title="When the Live Show goes on air or a recording starts, the ChromaGlass logo is poured big across the plate as ink, then melts into the show" />
+          {/* The photosensitivity warning at a show's start (PLAN 14r-7, lib/showWarning.ts): on the same two edges as the logo. */}
+          <Toggle label="Show warning" on={settings.showWarning !== false} onChange={(v) => onUpdate({ showWarning: v })} testId="show-warning-switch"
+            title="When the Live Show goes on air or a recording starts, a photosensitivity warning goes up across the top of the picture for nine seconds, on the screen and in the stream" />
         </div>
       </section>
       )}
@@ -221,8 +225,22 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
 export const SimulationSection = ({ c }: { c: SectionCtx }) => {
   const {
     settings, onUpdate, engineStatus, focusSection, live, showFrameSplit, keep, shown, CARD, GRID,
-    TITLE,
+    TITLE, phone,
   } = c;
+  /*
+    The 1024² grid (QA-33b-6). It solves four times the cells of 512², every
+    pass of the step four times the work, so it is the grid for a render or a
+    still setup, not for holding 60 frames a second live: the owner found it
+    offered on the phone with nothing saying what it costs. A phone's GPU
+    cannot hold it at all, so the phone layout leaves it out of the list,
+    unless it is already the saved grid (a look saved on the laptop), when it
+    stays in the list, shown as chosen and greyed, so the menu never claims a
+    grid that is not the one asked for. No millisecond figures here: they
+    move with every speed PR and the machine, and the readout above (on a
+    `?debug` visit) gives the live ones.
+  */
+  const grid = settings.simResolution ?? 'auto';
+  const gridLocked = isTierGatingEnforced() && !isProLicenseUnlocked();
   return (
     <>
 
@@ -261,11 +279,12 @@ export const SimulationSection = ({ c }: { c: SectionCtx }) => {
               {' · '}{Math.round((live ?? engineStatus).stepsPerSec)} of {Math.round((live ?? engineStatus).stepRate || 60)} steps/s
             </div>
           )}
+          {showFrameSplit && engineStatus && <GpuPassReadout passes={(live ?? engineStatus).gpuPasses} />}
           <select
-            value={String(settings.simResolution ?? 'auto')}
+            value={String(grid)}
             onChange={(e) => {
               const v = e.target.value;
-              if (v === '1024' && isTierGatingEnforced() && !isProLicenseUnlocked()) return;
+              if (v === '1024' && (phone || gridLocked)) return;
               onUpdate({ simResolution: (v === 'auto' ? v : Number(v)) as SimResolution });
             }}
             className="bg-white/10 border border-white/20 rounded px-2 py-1 text-sm focus:outline-none focus:border-white/50"
@@ -276,15 +295,25 @@ export const SimulationSection = ({ c }: { c: SectionCtx }) => {
             <option value="384">GPU · 384²</option>
             <option value="512">GPU · 512²</option>
             <option value="768">GPU · 768² (heavy)</option>
-            <option value="1024" disabled={isTierGatingEnforced() && !isProLicenseUnlocked()}>GPU · 1024² (Pro · ultra)</option>
+            {(!phone || grid === 1024) && (
+              <option value="1024" disabled={phone || gridLocked}>{phone ? 'GPU · 1024² (not on a phone)' : 'GPU · 1024² (Pro · 4× the cells, slow live)'}</option>
+            )}
           </select>
+          {!phone && grid === 1024 && (
+            <p className="text-[12px] leading-snug text-amber-300/90" data-testid="sim-1024-cost">
+              1024² solves four times the cells of 512². Use Auto or 512² for a live show at 60 fps; keep 1024² for song renders and still setups.
+            </p>
+          )}
           <Info>
             Finer grids let the physics form the filaments and cells itself instead of the closeup synthesising them.
             Auto measures the frame rate and picks the largest grid this machine holds at 60 fps
             {engineStatus?.governed && engineStatus.steppedDown ? ' — it has stepped down on this machine.' : '.'}
+            {phone
+              ? ' 1024² is left out on a phone, whose GPU cannot hold it live.'
+              : ' 1024² solves four times the cells of 512²: it is for song renders and still setups more than a live show at 60 fps.'}
             {engineStatus && ` Running ${engineStatus.tier === 'hosted' ? 'from the web' : engineStatus.tier === 'native' ? 'natively' : 'locally'}; ${engineStatus.gpu === 'software' ? 'software GL' : `${engineStatus.gpu} GPU`}.`}
           </Info>
-          {((engineStatus?.governed && engineStatus.steppedDown) || engineStatus?.gpuUnavailable) && !isProLicenseUnlocked() && (
+          {!phone && ((engineStatus?.governed && engineStatus.steppedDown) || engineStatus?.gpuUnavailable) && !isProLicenseUnlocked() && (
             <TierLockBanner
               feature="grid-1024"
               className="mt-1"

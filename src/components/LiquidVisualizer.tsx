@@ -72,9 +72,10 @@ import { newInkTitleRun, queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
 import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SECOND, TURING_ITERATIONS_PER_SECOND, particleFlowScale, GRID_AREA, FILM_BINS, FILM_BIN_SCALE } from '../sim/constants';
 import { dropBottle } from '../sim/dropSplash';
+import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
-import { engineLabel, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender, type SongShapeReport } from '../sim/frameTypes';
@@ -595,7 +596,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   /** A slug's scatter, drawn from the plate's music stream as the kick's bloom was. */
   const musicDice = useCallback(() => DICE.music.float(), []);
   /** The hands' lay options, refilled each step (no object a frame). */
-  const layOptsRef = useRef<LayOptions>({ pace: 1, dice: musicDice, plate: null });
+  const layOptsRef = useRef<LayOptions>({ dice: musicDice, plate: null });
   /*
     A plate's sink for the music's cords (PLAN 38v-1): the area cords' own
     (sim/tools.ts areaSink) with a dropper and a dose. A dropper's drop is laid
@@ -1210,19 +1211,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         break;
       }
       case 'streak': {
-        // Directional smear along the recorded movement
         const dx = g.dx ?? 1, dy = g.dy ?? 0;
-        const len = 8 * GRID_SCALE;
         const liq = liqH;
-        const tint = dyeOf(liq);
-        for (let t = -len; t <= len; t += 0.8) {
-          const sx = Math.floor(x + dx * t), sy = Math.floor(y + dy * t);
-          if (sx < 1 || sx >= S - 1 || sy < 1 || sy >= S - 1) continue;
-          const w = 1.0 - Math.abs(t) / len;
-          af.addDensity(sx, sy, 0.6 * w * tint, rgb.r, rgb.g, rgb.b);
-          af.addVelocity(sx, sy, dx * 0.3 * w, dy * 0.3 * w);
-        }
-        layBottle(af, x, y, 2 * GRID_SCALE, liq, kTool);
+        layStreak(af, x, y, dx, dy, 8 * GRID_SCALE, 0.6 * kTool, dyeOf(liq), rgb.r, rgb.g, rgb.b, true, liq?.behaviour, 2 * GRID_SCALE, kTool, kTool);
         break;
       }
       case 'press': {
@@ -1256,21 +1247,17 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       */
       case 'spray': {
         const liq = liqH;
-        const tint = dyeOf(liq);
-        af.autoInject('spray', x, y, 5 * kTool * tint, rgb.r, rgb.g, rgb.b, 0.5);
-        layBottle(af, x, y, 6 * GRID_SCALE, liq, kTool * 0.5);
+        laySpray(af, x, y, 10 * GRID_SCALE, 5 * kTool * 0.2, dyeOf(liq), rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, 6 * GRID_SCALE, kTool * 0.5, kTool);
         break;
       }
       case 'splatter': {
         const liq = liqH;
-        af.autoInject('splatter', x, y, 4 * kTool * dyeOf(liq), rgb.r, rgb.g, rgb.b, 0.5);
-        layBottle(af, x, y, 3 * GRID_SCALE, liq, kTool);
+        laySplatter(af, x, y, Math.max(2, Math.round(5 * kTool)), 2, 11, 4 * kTool * 0.25, dyeOf(liq), rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, 3 * GRID_SCALE, kTool, kTool);
         break;
       }
       case 'pour': {
         const liq = liqH;
-        af.autoInject('pour', x, y, 4 * kTool * dyeOf(liq), rgb.r, rgb.g, rgb.b, 0.5, true);
-        layBottle(af, x, y, 4 * GRID_SCALE, liq, kTool);
+        layPour(af, x, y, liq?.injectRadius, liq?.injectAmount, dyeOf(liq) / 0.8, rgb.r, rgb.g, rgb.b, 0, liq?.behaviour, kTool, settingsRef.current.dropHeight ?? 0, g.dx ?? 0, g.dy ?? 0, undefined, false, true);
         break;
       }
       default: { // dropper
@@ -1849,7 +1836,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           const c = pick([15, 0]);
           const x = Math.floor(S / 2), y = Math.floor(S / 2);
           af.autoInject('drop', x, y, amt, c.r, c.g, c.b, energy);
-          af.applyRadialImpulse(x, y, Math.round(20 * GRID_SCALE), 0.3 + energy * 0.4);
+          af.applySquish(x, y, 22 * GRID_SCALE, 0.002 * (0.5 + energy), af.dropFingering, !af.thinGap, af.thinGap ? 'press' : 'splash');
           af.addTemp(x, y, 2 + energy * 2);
           break;
         }
@@ -2859,14 +2846,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             layers: fluidsRef.current.length,
             stepsPerSec: stepsPerSecRef.current,
             stepRate,
-            // The solver's share of a frame is one step's cost times the steps
-            // that frame owed; what is left is everything that is not the
-            // solver, and does not fall when the grid does.
+            // What is not the solver (platform.ts says how).
             otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
           };
           const prev = engineStatusRef.current;
           // The label changes rarely; the frame time ticks over once a second.
           if (!prev || prev.label !== status.label || prev.steppedDown !== status.steppedDown || now - engineStatusAtRef.current > 1) {
+            if (DEBUG_PAGE) status.gpuPasses = gpu.renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs);
             engineStatusRef.current = status;
             engineStatusAtRef.current = now;
             onEngineStatusRef.current?.(status);
@@ -3638,7 +3624,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             fxFrame: fxFrameRef.current,
           };
         }
-        const lum = gpu.renderer?.drawFrame({
+        const seen = gpu.renderer?.drawFrame({
           settings: currentSettings, time, shot,
           macroOn, macroAmount, isDarkBlend,
           flowRate, cellClock,
@@ -3693,9 +3679,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // The remote's Draw and the Live Show, in this task (lib/frameTaps.ts).
         if (!isDraftRef.current) tapFrameCopies(canvas, gpu.stage?.painted ? gpu.projector?.streamCanvas ?? null : null);
 
-        // The flash guard: what the frame just read, folded into the gain the
-        // next one is drawn with.
-        if (lum !== null) flashGainRef.current = flashRef.current.sample(showNow(), lum);
+        // The flash guard: the tiles the frame just read, folded into the
+        // next frame's gain.
+        if (seen !== null) flashGainRef.current = flashRef.current.sampleTiles(showNow(), seen);
         else if (flashGainRef.current !== 1) { flashRef.current.reset(); flashGainRef.current = 1; }
       }
 
