@@ -47,9 +47,22 @@ area, each fix striking its own line here.
       `Cover Weight` End 1000 g + `evaporationRate: 0.003`) drains ~97% of the plate's dye
       (`stats.mean 5.036 -> 0.167`) before `Oil & Soap` and `Ferrofluid` run, leaving
       `Magnet Up` hitting `luma 0.015`. Found in `QA-33b-2`.
-  - **QA-33b-3** Ferrofluid: Phase Edge, Magnet Strength, Height, Across, Up, Walk and
+  - ~~**QA-33b-3**~~ **Shipped** 2026-11-29 (re-carried #1119 onto main): Ferrofluid: Phase Edge, Magnet Strength, Height, Across, Up, Walk and
     Labyrinth flatten Magnet Garden from 37% to 85–93% one colour. A ferrofluid under a
-    stronger field spikes and gathers; it does not spread into a sheet.
+    stronger field spikes and gathers; it does not spread into a sheet. Fixed three ways:
+    on a thin gap no phase flux or ferro force crosses the dish's open rim, where the
+    pressure is not solved (`phaseOut`), and a cell past full takes no more in (`packDamp`);
+    the music's pulse on Magnet Strength is capped at the dial, not at 1 (`magnetPulse`), so
+    3 reaches past the Rosensweig onset; and Phase Edge sets the double well's height W
+    (`phaseWellOf`, Sim slot 57), W = 1 from 0.3 to 0.75 where every saved look sits.
+    `npm run ferroedge`.
+    - **QA-33b-3b** `packDamp` is a soft throttle: a cell may still reach 5% past its
+      ceiling before inflow stops. The real rule is that a volume fraction never passes
+      full; replace it with a bounded flux-corrected transport (Zalesak's limiter on the
+      phase's fluxes), so c stays inside 0..its ceiling exactly and the throttle goes.
+    - **QA-33b-3c** The bug bash's Magnet Garden sweep (`BUGBASH_PART=desk
+      BUGBASH_LOOKS=magnet-garden BUGBASH_TABS=5`) was not rerun on the branch; rerun on the
+      Mac and compare against main's 0 flat / 5 LOW unseen.
   - ~~**QA-33b-4**~~ **Shipped** 2026-11-29 (re-carried #1017, rebuilt): the children of a parent
     that is off on Classic are greyed with the parent's name (`settingDisabledReason`): Particle
     Colour, Grain Fineness (also off at Film Stock 1), Layer Scale Variety, Background Loop, Boundary

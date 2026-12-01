@@ -935,6 +935,19 @@
       ]
     },
     {
+      "name": "Phase Edge sets the ferrofluid's edge, and a strong magnet reaches its field",
+      "shard": "logic",
+      "run": "npm run ferroedge",
+      "why": [
+        "PLAN QA-33b-3: the double well's height W follows Phase Edge (phaseWellOf),",
+        "so the edge relaxed with the solver's own operator rests at 2 ln 9 / sqrt(2W)",
+        "cells, twice as wide at 0 as at 1; every saved look keeps W = 1 and its old",
+        "Cahn-Hilliard plan; each substep stays under the explicit limit; and",
+        "magnetPulse is the old pulse up to Magnet Strength 1, capped at the dial",
+        "past it. Node, float64, a second."
+      ]
+    },
+    {
       "name": "The tank seen through its side",
       "shard": "logic",
       "run": "npm run tank",
