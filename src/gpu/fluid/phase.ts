@@ -90,6 +90,68 @@ export function phaseCHPlan(
   return out;
 }
 
+/*
+  The oil's Cahn-Hilliard step paced in real seconds and cell size (PLAN 53-3).
+
+  What was wrong. The oil and the water un-mix by Cahn-Hilliard (mixMu and
+  mixUpdate, wgsl/fluid/capillary.ts and oil.ts), which the 'mix' stage in
+  fluid.ts ran as four substeps of a fixed M·dt = 0.012 in cell units a solver
+  step, the ferrofluid's own bug before 9ae. Per step, not per second: at 30
+  steps a second the oil un-mixed half as fast as at 60, at 120 twice as fast,
+  and the governor moves the rate in a show. And in cells, not metres: the
+  same plate on a coarser grid un-mixed faster in metres. Everything Cahn-
+  Hilliard does to the drops moved with the machine: how fast a smeared edge
+  sharpens back, how fast a haze clears into the bodies, how fast small drops
+  feed big ones (ripening).
+
+  What it should be. Real oil and water barely dissolve in each other, so real
+  drops in a dish do not ripen at all on a show's time; the interface is a
+  fraction of a micron, not the few cells the phase field gives it. The phase
+  field is a model of a sharp interface, and the literature on when such a
+  model behaves as the sharp interface does says how its mobility must scale
+  with its width ε: Jacqmin (1999, J. Comput. Phys. 155) M ∝ ε^α with α in
+  (1, 2], and Magaletti et al. (2013, J. Fluid Mech. 714) found the sharp limit
+  for M ∝ ε². Here ε is a cell (the stencil's −∇²c with unit weight), so with
+  the free energy's height σ/ε the dimensionless M·dt a second in cell units
+  is M σ / dx³, and M ∝ dx² makes it 1/dx: per second, in cell units, the
+  phase field relaxes in proportion to how many cells the plate has across.
+  That is also what the job asks: the carry smears the edge at the flow's
+  speed in cells a second, which on a finer grid is more cells for the same
+  liquid, and the separation has to win the edge back as fast. Ripening in
+  metres then falls with the cell (as dx², the drops' own radius cubed growing
+  as dx³ times M a second), toward the none of real oil as the grid refines;
+  it never agrees across grids, because the model's width is a cell
+  (a metric width is PLAN 53 step 16's), but it no longer depends on the rate.
+
+  So: 0.048 a step (four of 0.012) at the grid and rate the looks were made at,
+  384² and 60 steps a second (PHASE_CH_GRID, as 9ae), scaled by the step's real
+  seconds times 60 and by n / 384, in as many substeps of at most 0.012 as that
+  needs (the explicit limit is 0.0147 with the deep well, constants.ts
+  OIL_WELL, so 0.012 keeps today's margin). 384² at 60 is today's to the bit;
+  768² at 60 takes 8, 512² 6, 256² 3, and 384² at 30 takes 8.
+  MIX_CH_SUBSTEPS caps it past any rung's grid at 30 steps a second (1024²
+  asks 22); past the cap the mix runs slower than real time, said by
+  `out[2]` (the share of the step's due it got), never unstable.
+*/
+/** M·dt in cell units a solver step at 384² and 60 steps a second: today's four substeps of 0.012. */
+export const MIX_CH_STEP = CH_SUBSTEPS * 0.012;
+/** The most M·dt one substep takes: today's, under the explicit limit 0.0147 (constants.ts, OIL_WELL). */
+export const MIX_CH_MAX_M = 0.012;
+/** Cap on the oil's Cahn-Hilliard substeps a step: past 1024² at 30 steps a second (22). */
+export const MIX_CH_SUBSTEPS = 24;
+
+/** The oil's Cahn-Hilliard substeps `[0]`, M·dt each `[1]` and the share of real time it keeps `[2]`, into `out` (no allocation). */
+export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Array): Float64Array {
+  const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
+  const due = MIX_CH_STEP * (s * 60) * (Math.max(1, n) / PHASE_CH_GRID);
+  const subs = due > 0 ? Math.max(1, Math.min(MIX_CH_SUBSTEPS, Math.ceil(due / MIX_CH_MAX_M - 1e-9))) : 0;
+  const m = subs > 0 ? Math.min(MIX_CH_MAX_M, due / subs) : 0;
+  out[0] = subs;
+  out[1] = m;
+  out[2] = due > 0 ? (subs * m) / due : 1;
+  return out;
+}
+
 /** Pull scalar `A.a.x` passed to `phaseCapillary` on a thin gap. */
 export function phaseCapillaryPull(coverH2: number, perSecond: number, n: number): number {
   return FERRO_TENSION_GAP * coverH2 * perSecond * n * n;

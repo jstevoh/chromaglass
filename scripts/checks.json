@@ -824,6 +824,19 @@
       ]
     },
     {
+      "name": "The governor and a carry at the substeps' cap",
+      "shard": "logic",
+      "run": "npm run carrycap",
+      "why": [
+        "PLAN 53-2: at the 33-substep cap colour travels only 30 to 90% as far as",
+        "its liquid (768² under Lava Pop's press). The real governor replayed: a",
+        "capped step steps the grid down at once and keeps sixty steps a second;",
+        "slow or missing frames give up the rung, not the rate, where half the",
+        "rate would cap the carries; a climb into a grid that would cap waits for",
+        "the press's peak to fade; and with nothing heard every move is main's."
+      ]
+    },
+    {
       "name": "The ladder's shape",
       "shard": "logic",
       "run": "npm run rungs",
@@ -4258,7 +4271,24 @@
         "thirty-six), read from the kernels' text; and on the lab's Classic plate",
         "at 256² the substeps carryPlan chooses and the carries that run in them",
         "stay under today's bars, so a jump in what a step carries fails here",
-        "instead of showing up weeks later as a slower step on the Air."
+        "instead of showing up weeks later as a slower step on the Air.",
+        "PLAN 53-2: no carry capped or clamped on that plate, and one step forced",
+        "past the cap counted once as capped and once as clamped, both by readCarry",
+        "and by the readback the governor hears every frame (carryHeard)."
+      ]
+    },
+    {
+      "name": "The oil un-mixes in real seconds",
+      "shard": "lab7",
+      "run": "npm run oilpace",
+      "timeout": 25,
+      "why": [
+        "PLAN 53-3: the oil's Cahn-Hilliard step ran four substeps of a fixed",
+        "0.012 a solver step, so drops ripened at a rate set by the machine's step",
+        "rate and grid. mixCHPlan's numbers (today's at 384² and 60, the whole due",
+        "at every rung and rate), small drops ripening the same at 60 and 30 steps",
+        "a second, a finer grid ripening less by the sharp-interface law, and the",
+        "oil kept."
       ]
     },
     {
