@@ -53,12 +53,6 @@ area, each fix striking its own line here.
   - **QA-33b-4a** Glossiness still moves nothing on Classic, and a gate on settings alone cannot say
     when it does (Dark Field, a loaded film, Edge Relief, the camera). A gate fed the film's state
     from `App()`, or a help line naming the four, is open (found re-carrying #1017).
-  - ~~**QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
-    phone's More "Drop" does nothing; pick-one rows carry `aria-pressed` (a switch's
-    role) where a radio's `aria-checked` is meant.~~ **Shipped (this PR):**
-    - `Patches`: `Mode` (`Follow` / `Gate`) in `src/components/settings/PatchesSection.tsx` (shared across Desk, Settings, and Phone `More → Settings` / `More → Tabs`) now uses `role="radiogroup"` with `role="radio"` and `aria-checked`, no-ops when clicking the already-active mode, and strips `threshold`, `attack`, `release` (and `mode`, restoring `mode: 'follow'` on `isMusicCord` hands) when returning from `Gate` to `Follow` so `sceneMappings` returns to its starting shape.
-    - `Phone` `"Drop"` under `"More controls"`: traced to `TRAY_TOOLS` in `src/components/phone/PhonePlay.tsx` (`play-handle` has `aria-label="More controls"`), where `Drop` (`dropper`) is already the active tool in hand; gave Play's hand row and `PhoneStage`'s dock tool row `role="radiogroup"` + `role="radio"` + `aria-checked`.
-    - Pick-one button rows across Desk, Settings, and Phone (`LookSections`, `SoundSection`, `ChemistrySections`, `MotionSections`, `StageSections`, `MidiSection`, `RoomFilmSections`, `SoundPanel`, `DeskPanels`, `LookChip`, `Swatch`, `PhoneStage`, `PhonePlay`, `PhonePads`, `OutputPanel`, `SongScore`, `RenderPanel`, `LiveShowPanel`, `SongsPanel`, `CloudSyncCard`, and `App` macro camera) now expose `role="radiogroup"` + `role="radio"` + `aria-checked`, keeping look and shortcuts unchanged.
   - **QA-33b-5b** The phone's looks sheet as a radiogroup (found re-carrying QA-33b-5,
     2026-11-29). Made radios, its chips failed `npm run switches`' "lights" line
     (the chosen chip told from the others only by the live ring's red, contrast
