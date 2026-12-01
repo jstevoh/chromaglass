@@ -125,14 +125,10 @@ import { soapScene, glycerineScene, milkScene, siliconeScene } from './liquidSta
 
 /** Lines measured and owed by a PLAN item: printed, never failing, until they pass. */
 const OWED = {
-  'soap, a still plate: as strong as the stand-in at half a second': '15e-2',
   'soap, a still plate: moves the dye rather than erasing it': '15e-5',
   'milk, a still plate: as strong as the stand-in': '15e-4',
-  'silicone, a still plate: as strong as the stand-in': '15e-2',
   'silicone, a still plate: moves the dye rather than erasing it': '15e-5',
-  'soap, every step: as strong as the stand-in at half a second': '15e-2',
   'soap, every step: moves the dye rather than erasing it': '15e-5',
-  'silicone, every step: as strong as the stand-in': '15e-2',
   'silicone, every step: moves the dye rather than erasing it': '15e-5',
   'milk, every step: as strong as the stand-in': '15e-4',
   /*
@@ -145,10 +141,14 @@ const OWED = {
     pool's edge, and the projection puts most of it back), and milk is a
     miscible emulsion that holds no edge at all (18d-7): what these lines are
     owed is 15e-4, milk's edge as a real one.
+
+    Gating again since 2026-11-29 (PLAN 15e-2, #1100 re-carried): the liquids'
+    passes now step by the step's real seconds, not Speed's dt, and soap at
+    half a second reads 0.291 (bar: the stand-in's 0.560 over two, passing),
+    silicone 0.827, and milk's pool 0.962 of bare dye's spread, on both the
+    still plate and the stepped one. Their four 15e-2 lines and milk's three
+    printed "passes now", so they came out of OWED and gate.
   */
-  'milk, a still plate: keeps its pool tighter than bare dye': '15e-4',
-  'milk, every step: keeps its pool tighter than bare dye': '15e-4',
-  'milk, a still plate: holds its pool as much as with a fold every step': '15e-4',
   'glycerine on the old plate, every step: crawls where the plate flows': '15e-3',
 };
 

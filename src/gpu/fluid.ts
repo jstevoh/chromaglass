@@ -674,7 +674,8 @@ export class WebGPUFluid extends FluidCover {
     stage('thin gap keep', (pass) => {
       this.run(pass, 'scaleDye', this.ensureThinGap(), [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
     }, thin);
-    stage('liquid drive', (pass) => this.driveLiquids(pass, p, disp), thin && this.liquidsLive && Math.hypot(p.rockX, p.rockY) > 1e-5);
+    const liquidDriveOn = thin && this.liquidsLive && Math.hypot(p.rockX, p.rockY) > 1e-5;
+    stage('liquid drive', (pass) => this.driveLiquids(pass, p, disp), liquidDriveOn);
 
     // 4. Project, 5. advect velocity by itself, 6. project again
     /*
@@ -795,12 +796,8 @@ export class WebGPUFluid extends FluidCover {
       }
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
     /*
-      On a thin gap, Rain Drip's dye, Plate Rock's tilt, Updraft's shear and
-      a Blow's breath (PLAN 15g) are body forces (hsBody), and the velocity
-      is kept after them and before the stirring, so hsPrep reads the two
-      apart: a body force moves a liquid as its viscosity says, a stir as the
-      dial says (PLAN 18a-2). With none, hsPrep reads the velocity from
-      before the forces, and their share is zero.
+      Every body force after 'thin gap keep' (liquidDrive, magnet, maze, phase
+      capillary, mix and hsBody) keeps hsMid for hsPrep (PLAN 18a-2, 15e-14).
     */
     const mixOn = !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001);
     const rockOn = thin && Math.hypot(p.rockX, p.rockY, p.cometX || 0, p.cometY || 0) > 1e-5;
@@ -879,7 +876,7 @@ export class WebGPUFluid extends FluidCover {
       });
     }
     if (thin) {
-      const body = magnetOn || mazeFlow || mixOn || thinBody || phaseCapOn;
+      const body = liquidDriveOn || magnetOn || mazeFlow || mixOn || thinBody || phaseCapOn;
       const prev = this.ensureThinGap();
       this.hsMidNow = body ? this.hsMid! : prev;
       stage('thin gap mid', (pass) => {

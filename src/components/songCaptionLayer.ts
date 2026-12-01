@@ -1,4 +1,5 @@
 import { drawSongCaption, onSongCaption, songCaptionNow } from '../lib/songCaption';
+import { drawShowWarning, onShowWarning, showWarningNow } from '../lib/showWarning';
 
 /**
  * The song's caption on the screen (PLAN 37x-10j, lib/songCaption.ts): a
@@ -16,6 +17,11 @@ import { drawSongCaption, onSongCaption, songCaptionNow } from '../lib/songCapti
  * this on the page while it is mounted. Fixed to the window, at z-index 5:
  * above the plate's canvas (no z-index of its own) and below every chip and
  * desk (z-10 and up), on the phone's layout as on the Mac's.
+ *
+ * The photosensitivity warning at a show's start (PLAN 14r-7,
+ * lib/showWarning.ts) is drawn here too, for the same reasons and by the
+ * function the stream's stage calls: one layer for both cards, idle unless
+ * one of them is up.
  */
 export function mountSongCaptionLayer(): () => void {
   const canvas = document.createElement('canvas');
@@ -34,14 +40,17 @@ export function mountSongCaptionLayer(): () => void {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     ctx.clearRect(0, 0, w, h);
     const cap = songCaptionNow();
+    const warn = showWarningNow();
     // Hidden between cards, so the compositor is not blending an empty window-sized layer over the plate all show.
-    canvas.style.visibility = cap ? 'visible' : 'hidden';
-    if (!cap) return;
-    drawSongCaption(ctx, w, h, cap.lines, cap.alpha);
+    canvas.style.visibility = cap || warn ? 'visible' : 'hidden';
+    if (!cap && !warn) return;
+    if (cap) drawSongCaption(ctx, w, h, cap.lines, cap.alpha);
+    if (warn) drawShowWarning(ctx, w, h, warn.lines, warn.alpha);
     raf = requestAnimationFrame(frame);
   };
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const off = onSongCaption(kick);
+  const offWarn = onShowWarning(kick);
   kick();
-  return () => { off(); if (raf) cancelAnimationFrame(raf); canvas.remove(); };
+  return () => { off(); offWarn(); if (raf) cancelAnimationFrame(raf); canvas.remove(); };
 }

@@ -120,7 +120,7 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   hand's choice: a fifth of their travel is seventy degrees, a turn and not a
   mood.
 */
-const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle']);
+const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle', 'glassSmearAngle']);
 const NOT_THE_LOOK = new Set([
   'markMix', 'markScale', 'markX', 'markY',
   // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.

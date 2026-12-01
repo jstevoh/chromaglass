@@ -2,7 +2,7 @@ import { type SetList, writeSetListFile, readSetListFile } from './setList';
 import { type UserPreset } from './userPresets';
 import { type ShowSequence } from './sequencer';
 import { type MidiMap, loadMidiMap, saveMidiMap } from './midi';
-import { type OutputConfig, loadOutput, saveOutput } from './outputConfig';
+import { type OutputConfig, loadOutput, saveOutput, outputForStore, outputFromStore } from './outputConfig';
 import { loadCustomLiquids, saveCustomLiquids } from './liquidFile';
 import { type LiquidType } from '../types';
 import {
@@ -53,7 +53,8 @@ export async function exportShowKit(
     version: SHOW_KIT_VERSION,
     setList: setListJson,
     midiMap,
-    outputConfig,
+    // Stamped with the store's version, so a kit made today brings its Flash Limit back as it was (outputConfig.ts `OUTPUT_STORE_VERSION`).
+    outputConfig: outputForStore(outputConfig),
     liquids,
     musicDb: { songMaps, tracks, performances, fingerprints }
   };
@@ -76,7 +77,8 @@ export async function importShowKit(
     saveMidiMap(parsed.midiMap);
   }
   if (parsed.outputConfig) {
-    saveOutput(parsed.outputConfig);
+    // A kit made before 2026-11-29 carries the old default's Flash Limit, read as off the way a stored config is.
+    saveOutput(outputFromStore(parsed.outputConfig));
   }
   if (parsed.liquids && Array.isArray(parsed.liquids)) {
     saveCustomLiquids(parsed.liquids);

@@ -20,6 +20,40 @@ export function stirOf(dial: number): number {
   return t * (1 + 3 * t * t * t);
 }
 
+/**
+ * Stream function ψ / L of the stirring stick and its shed Kármán wake eddies
+ * at normalised dish offset `(ux, uy) = uv − 0.5` (PLAN 38u-4; matches STIR_PSI
+ * in `gpu/wgsl/fluid/stir.ts`). Detail 1 is the moving rod's dipole alone; 2..4
+ * add successively finer counter-rotating wake eddies along its trailing path.
+ */
+export function stirStickPsi(ux: number, uy: number, time: number, detail: number): number {
+  const nOct = Math.max(0, Math.min(4, Math.floor(detail)));
+  let s = 0;
+  for (let o = 0; o < nOct; o++) {
+    const tau = time - 6.5 * o;
+    const a1 = 0.16 * tau + 0.4, a2 = 0.26 * tau + 1.7;
+    const px = 0.23 * Math.cos(a1) + 0.13 * Math.cos(a2);
+    const py = 0.23 * Math.sin(a1) - 0.13 * Math.sin(a2);
+    const vx = -0.0368 * Math.sin(a1) - 0.0338 * Math.sin(a2);
+    const vy = 0.0368 * Math.cos(a1) - 0.0338 * Math.cos(a2);
+    const sp = Math.max(1e-5, Math.hypot(vx, vy));
+    const tx = vx / sp, ty = vy / sp;
+    const nx = -ty, ny = tx;
+    const sign = o % 2 === 0 ? 1 : -1;
+    const side = o > 0 ? sign * 0.035 : 0;
+    let dxDir = tx, dyDir = ty;
+    if (o > 0) {
+      const rx = -tx + nx * sign * 0.35, ry = -ty + ny * sign * 0.35;
+      const rl = Math.max(1e-5, Math.hypot(rx, ry));
+      dxDir = rx / rl; dyDir = ry / rl;
+    }
+    const a = 0.14 * Math.pow(0.78, o), r2 = a * a;
+    const dx = ux - (px + nx * side), dy = uy - (py + ny * side);
+    s += 9.5 * Math.pow(0.72, o) * (r2 * (dxDir * dy - dyDir * dx) / (dx * dx + dy * dy + r2));
+  }
+  return s;
+}
+
 /** The same, as it was until PLAN 27c: the dial was the speed, and the music held it to the larger of the dial and 1.2. */
 export function stirBefore(dial: number, energy: number | null, impact: number): number {
   const t = dial ?? 0;

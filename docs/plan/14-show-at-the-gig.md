@@ -504,3 +504,24 @@ floor at any movement passed the three alone.
   (a negative blue, kept); a trace with tiles above 1 would hold this one. The check's
   review found a clamp to 1 barely changes the luminance rule here, since the closed loop
   dims the peak under 1, so it bears on the gain's first estimate more than the count.
+- *14r-7. Flash Limit off by default, and a photosensitivity warning at the show's start.*
+  **Shipped 2026-11-29.** The owner's call that morning, after the guard went live on by
+  default: "we can put a warning at the beginning of shows". `DEFAULT_OUTPUT.flashGuard` is
+  false, and a stored wall config carries a version (`OUTPUT_STORE_VERSION`, 2): every config
+  saved before says `true` because it was the default when it was saved, so a version-1 one
+  is read with the guard off once, and the switch stays where it is put from then on; show
+  kits go through the same doors. The warning (`lib/showWarning.ts`, the `showWarning`
+  setting, on by default, a show key in `RIG_KEYS`) is a card across the top of the
+  title-safe frame for nine seconds as the Live Show goes on air or a take starts (the logo
+  melt's edges), white on an 85% black band, drawn by the screen's caption layer and burned
+  into the stream's stage. Switches: Settings → Stage → Logo & Titles and the phone's Title
+  card. `npm run showwarning`; `npm run wall`'s default line now asks for off at load and on
+  once asked. The public claim on pro.html and in the guide says what ships.
+- *14r-8. The warning where the stream's stage does not reach.* (Open.) Found shipping 14r-7.
+  A take from the Record button is the plate's canvas (`hooks/useRecorder.ts`), which neither
+  the caption nor the warning is drawn into, so a film made with Record does not open on the
+  card (the screen shows it while the take starts); the projector's own window (a cast or
+  second-screen wall) has no caption layer, so a room show with no stream sees it only on
+  the desk's screen; and a room show that never goes on air has no edge to put it up at all.
+  A Warn button on the desk and the phone, and the card drawn into the recorder's frames and
+  the wall window, would close all three.

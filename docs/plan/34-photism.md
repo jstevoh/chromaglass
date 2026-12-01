@@ -142,23 +142,10 @@ a grid of generic stock thumbnails: ours are the plate itself.
     variables when the show server starts, which a Finder launch never sets, though
     `desktop/README.md` says it works "with no terminal". A Show menu item or a Settings → Wall
     card for host, universe, fixtures, order and the in-map, kept in the app's settings.
-  - **34a-7d. Network displays cannot start over the Wi-Fi.** The show server now serves them over
-    https (14m-https, shipped); "more screens on other computers" can be sold once the owner has seen
-    a TV or a second computer take it (judging §136).
   - **34a-7e. The Ableton route, tried end to end on the owner's Mac.** The page tells a Live user
     to send clock and CC over the IAC bus and let the app hear system audio; nobody has run that
     whole route (§13 step 7's note). Build a small Live set that does it, film a minute, and put
     the set beside the page as a download.
-  - **34a-7g. Resolume sends its own OSC addresses.** **Page half shipped** (`/pro`'s "OSC in" card and
-    `docs/guide.md` § OSC, "From Resolume"). Resolume's manual allows what was needed: its OSC output
-    mirrors its own address space (`/composition/layers/1/video/opacity`), and a custom output address per
-    control is set in Shortcuts → Edit OSC ("Custom OSC Messages",
-    <https://resolume.com/support/en/osc#custom-osc-messages>), with the destination (Localhost, outgoing
-    port 9000) in Preferences → OSC. No bridge is needed. Both texts give the five steps and one address,
-    `/chromaglass/setting/audioImpact`. Ranges (`src/lib/deskPins.ts`, which the sanitizer clamps to): a
-    slider's 0 to 1 is one to one for `audioImpact`, `dimmer`, `bloom`, `turbulenceScale`, `plateRock`,
-    `automateRate`; `globalSpeed` (0 to 0.3) tops out at 30% of the slider and `macroZoom` (1 to 16) stays at 1.
-    Not yet tried in Resolume itself (`docs/judging.md` §93 step 2).
   - **34a-7i. Let the server take another program's addresses and ranges.** The server hands a
     `/chromaglass/setting/<key>` number to the setting as it is, so a setting that does not run 0 to 1
     gets the wrong value from a Resolume slider. A small map in the server, as `ARTNET_IN` is for channels:
@@ -204,7 +191,7 @@ a grid of generic stock thumbnails: ours are the plate itself.
   laid last in `presetsLay.ts` since they carry their cords), read from the Mac app's show server as
   each played. Changed from the saved look: Soapy Mess's trapped air off (33q-4) and its two music
   hands wired to nothing taken out; Mushy Mushy's Turbulence 0.99 to 0.8 so its music stir has
-  room to move (`npm run soundpatch` found both), its name capitalised. All three keep the house rules as they are laid (`houseRules`): no sound on the frame's rotation (`framesway`), Glass Smear and Granulation at rest (`glassstill`), the stir cord at its Turbulence's depth (`musicstir`). Their dyes are picks (44k-19 says why); the owner judges them.
+  room to move (`npm run soundpatch` found both), its name capitalised. All three keep the house rules as they are laid (`houseRules`): no sound on the frame's rotation (`framesway`), Glass Smear and Granulation at rest (`glassstill`), the stir cord at its Turbulence's depth (`musicstir`). Their dyes are picks (44k-19 says why); the owner's judging of them skipped 2026-11-29, 54h-2.
 - **34c. An analyzer look.** *(M.)* Producers like to see the sound itself: spectrum,
   scope, spectrogram and a stereo goniometer, as a Mixer row (§11) over the plate or
   alone. Built from the same bands the plate already hears. Fast readings only (the
@@ -239,9 +226,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34f-4.** *(S.)* The clip on the phone is the same slice (a phone screen is nearly 9:16, so it
     loses about 18% of its height). Where a phone is held in landscape it is the 16:9 case:
     tell it to turn the phone, or draw the stage at 9:16 as the desk does.
-  - **34f-5.** *(S; the owner's Mac.)* Instagram and TikTok take the MP4 from the share sheet:
-    whether they accept Chromium's and Safari's own H.264 mux is judged by posting one
-    (`docs/judging.md` §133), not by a check.
 - **34g. Legible reactions, named on the page.** *(S, copy.)* Kicks that stir the dye,
   a hit that seeds a bubble: these already exist in the sound patches (§28i-3). Name each
   look's reaction on its card in 34a and 34b ("kicks stir the ink") so a viewer sees that
