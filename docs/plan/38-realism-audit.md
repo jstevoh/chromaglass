@@ -192,13 +192,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     the lamp on (the lab's dimmer is 1) over a dyed spot, whose warmth now lands; the line
     wants Dimmer 0 as well, named when this is built. *Measure:* that line, and a Heat cord
     held at a tenth of its depth on a 10 K plate warms by the law's amount.
-  - **38f-3d. Judge the heated looks after 38f-3** (S, owner). Every look under the lamp is
-    warmer than it was (its heat no longer stops at the rounding) and cools at its Heat
-    Decay's real rate: on a thin gap the water under dark dye is up to 12% runnier at 6 K
-    (tempVisc), and an upright look's plumes lift harder. A before/after film of two heated
-    looks for the owner (`docs/judging.md` §38f-3), and a preset's Heat Decay retuned only
-    if the owner wants the old look.
-
 - **38g-2. Facets and Plateau borders drawn** (M, GPU; Medium-High for the straw's rafts).
   The air field still draws every pocket as a disc (`gpu/wgsl/air.ts`), so two big ones
   pressed together overlap rather than meet in a wall, and a stretched one is drawn round
@@ -437,16 +430,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     (0.02 a step), 16% off: that line has to read the rate at the step's middle, and the
     sheet and its check take the same step. Found building 38l-4.
 
-- **38m. Film Physics is built and on in no look** — *pictures taken 2026-10-30: six looks at 0 and
-  at 1 in the project's shared files (`film-physics-38m/`), for the owner to pick; judging §101.* (S, judging only; Medium for the soap and
-  bubble looks). Airy's thin-film colour through the CIE functions (`src/lib/filmTable.ts`,
-  #163) is gated by `filmPhysics`, default 0 and set by no preset (`types.ts:1093`). The
-  research's item 8 shipped, and nothing shows it. Photograph the looks with iridescence at
-  0 and 1 for the owner to pick, as 18b-1 did for the lamp.
-  38v (2026-11-21): on a backlit plate the film gains up to 1.8 from the reflection table
-  (`plateThinFilm.ts:128-137`): 38v-7.
-
-- **38n-2. The film's colour at its real thickness** (S, GPU; Medium, the owner's eyes). A
+- **38n-2. The film's colour at its real thickness** (S, GPU; Medium, the owner's eyes; judging skipped 2026-11-29, 54h-2, so the PR that builds it chooses). A
   pocket moving at a millimetre a second in the default oil lays a film of tens of microns,
   far past interference (the table ends at 1.26 µm), so a real pocket between glasses shows
   no thin-film colour. The plate still maps the film's log thickness onto the old 0.35–1
@@ -643,7 +627,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       (`milkTransmission`, `plate.ts:634-641`), where `DISH_GAP_METRES` is 0.002; and the
       glint's `GAP_METRES` (`src/lib/glint.ts:95`). Through the real gap Kubelka–Munk gives R
       = Sd/(1 + Sd), 0.80 at sc 2. Pass `coverMetres` to each. Check: R + T + A = 1 within 2%.
-      The owner judges the milk. (S; Medium; from RS-30, RS-28.)
+      The owner's judging of the milk: judging skipped 2026-11-29, 54h-2. (S; Medium; from RS-30, RS-28.)
     - **38r-18. The gap field's ceiling is a cap a floating glass does not have** (S). Past
       4 mm (`DISH_GAP_RANGE[1]`, a weightless glass on more than 125 mL) the ledger overflows
       over the rim (`lib/cover.ts` coverSettleTop), because raising the ceiling moves the spun

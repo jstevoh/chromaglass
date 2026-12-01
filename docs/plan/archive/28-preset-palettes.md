@@ -33,3 +33,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   story is in `docs/plan-shipped.md` §28h-9). The map and its fingerprint are moved
   by where the clock put the recording's first sample (`lib/songMapLead.ts`,
   `npm run listen`).
+- ~~**28h-10.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). Judge Listen on the owner's Mac (docs/judging.md): press it over a
+  record, watch the song fill in, play it through, and judge the designed stages and
+  cues on the second play. Then decide whether a heard song should be designed from
+  its live song shape (28h-3) before the map exists, so its first play has a show.

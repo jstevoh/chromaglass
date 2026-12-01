@@ -124,9 +124,6 @@ nothing. A loop that needs less of a crossfade (a periodic stir locked to the ba
     seeding from the look's own dyes. Delete it, or route it through `seedDyes` if a caller
     is planned. *Measure:* `grep -rn seedPresetScaled src` finds nothing, or finds a caller
     that passes the lock.
-  - **43d-5. Judge it on the Mac.** A Mac film of a look before and after a cover's palette
-    (`docs/judging.md`), whether four dyes read as the cover's on both a lamp look and a
-    dark one.
 - **43e. Apple Music motion art.** *(S, after 43c.)* A square and a 3:4 loop of equal
   length from the same render. Before building, settle the codec with the distributors'
   current pages (H.264 versus ProRes, which WebCodecs cannot write).

@@ -219,7 +219,3 @@ Turing Print" work (#331), which also made the reaction grow at all.
     (forget its map and fingerprint so the next play maps it afresh), or re-anchor an
     old map from its fingerprint the next time the song is matched locally (the match's
     offset against the API's says the lead).
-  - **28h-10.** Judge Listen on the owner's Mac (docs/judging.md): press it over a
-    record, watch the song fill in, play it through, and judge the designed stages and
-    cues on the second play. Then decide whether a heard song should be designed from
-    its live song shape (28h-3) before the map exists, so its first play has a show.
