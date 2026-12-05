@@ -101,7 +101,8 @@ export function makeStep(refs: StepRefs) {
     fluidsRef, noise2D, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, journeyRef,
     harmonyOf, keepFullRef, harmonyFromContract, bubblesRef, roomStirRef, filmStirRef, inkTitleRef,
     rotationAnglesRef, livePresetRef, isActiveRef, kickRef, beatClockRef, songClockRef,
-    autoEventsRef, simMsRef, magnetHandRef
+    autoEventsRef, simMsRef, magnetHandRef,
+    activeToolRef, activeLayerRef, isMouseDownRef, mousePosRef, extraHandsRef
   } = refs;
   // The loop's parts, made once here with the same refs and called below where each stood (PLAN 50c-7c).
   const handsStep = makeStepHands(refs);
@@ -180,6 +181,21 @@ export function makeStep(refs: StepRefs) {
       dishStep(simStep, simStepS, time, currentSettings, currentAudioData, kickNow, plateKick);
 
       // ── Advance the solver ───────────────────────────────
+      // Keep the held magnet synced to the latest pointer/touch positions even
+      // on frames with 0 steps or while frozen/draining (PLAN 9x).
+      const syncMagnetHands = () => {
+        if (activeToolRef.current !== 'magnet' || !fluidsRef.current[activeLayerRef.current]) return;
+        const tNow = showNow();
+        if (isMouseDownRef.current) {
+          const mp = mousePosRef.current;
+          if (mp.x > 0 && mp.x < GRID_SIZE - 1 && mp.y > 0 && mp.y < GRID_SIZE - 1) {
+            magnetHandRef.current = { x: mp.x / GRID_SIZE, y: mp.y / GRID_SIZE, at: tNow };
+          }
+        }
+        for (const h of extraHandsRef.current.values()) {
+          if (h.x > 0 && h.x < GRID_SIZE - 1 && h.y > 0 && h.y < GRID_SIZE - 1) h.magnetAt = tNow;
+        }
+      };
       if (isActiveRef.current && drainFrameRef.current === 0) {
         const t0 = performance.now();
         // What liquid is where acts first, so the forces it adds are in
@@ -193,6 +209,7 @@ export function makeStep(refs: StepRefs) {
         const adv = currentSettings.advection ?? 0.45;
         for (const fluid of fluidsRef.current) fluid.stepLiquid(simStepS, fluid.dt * adv * (GRID_SIZE - 2));
         syncBubblesGpu(fluidsRef.current[0], bubblesRef.current);
+        syncMagnetHands();
         // Each plate takes its own fold: a patch aimed at layer 1 changes
         // how layer 1 moves and leaves the others exactly as they were.
         for (let li = 0; li < fluidsRef.current.length; li++) {
@@ -217,6 +234,7 @@ export function makeStep(refs: StepRefs) {
           has moved its magnet since the hand let go, which forgets the
           hand and walks one step, as the solver's step would).
         */
+        syncMagnetHands();
         if (magnetHandRef.current) magnetFor(patch.layer(0));
       }
     }

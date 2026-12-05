@@ -187,15 +187,21 @@ fn magnetVec(p: vec2f, m: vec4f) -> vec3f {
   if (m.w <= 0.001) { return vec3f(0.0); }
   return m.w * magnetDiscFieldVec(p, m, magnetRadius()) / SPIKE_B_REF;
 }
-// All the magnets' field at p, |m's + each of mags'|, on magnetShare's scale:
-// the one sum the solver's pull (magnetsEnergy) and the drop's take, and
-// what \`npm run disc\` holds to Biot–Savart's vector sum (PLAN 38k).
-fn magnetsShare(p: vec2f, m: vec4f, mags: array<vec4f, 3>) -> f32 {
+// All the magnets' field vector at p, m's + each of mags', on magnetShare's scale,
+// so the lift and labyrinth read the normal component B_z and tangential |B_xy|
+// (PLAN 9ad, 9t-11) while magnetsShare takes its length for the Kelvin pull.
+fn magnetsVec(p: vec2f, m: vec4f, mags: array<vec4f, 3>) -> vec3f {
   var b = magnetVec(p, m);
   for (var k = 0; k < 3; k++) {
     if (mags[k].w > 0.0) { b += magnetVec(p, mags[k]); }
   }
-  return length(b);
+  return b;
+}
+// All the magnets' field at p, |m's + each of mags'|, on magnetShare's scale:
+// the one sum the solver's pull (magnetsEnergy) and the drop's take, and
+// what \`npm run disc\` holds to Biot–Savart's vector sum (PLAN 38k).
+fn magnetsShare(p: vec2f, m: vec4f, mags: array<vec4f, 3>) -> f32 {
+  return length(magnetsVec(p, m, mags));
 }
 // How far into spikes the field of magnet m is at p: 0 flat, 1 full. The
 // plate asks this of every pixel, so past twice the rim and the gap, where

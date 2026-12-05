@@ -7,7 +7,8 @@
 import { Disposer, PipelineCache, bindGroup } from './kit';
 import { SPIKES_WGSL, SPIKE_PITCH, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY } from './wgsl/spikes';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
-import { FILM_H0, LIFT_ONSET, STAND_WINDOW, standingKernels } from './wgsl/standing';
+import { FILM_FROM, FILM_H0, LIFT_ONSET, STAND_WINDOW, standingKernels } from './wgsl/standing';
+import { DISH_GAP_FIELD_UV } from '../lib/turntable';
 
 /*
   The layer, in the capillary length l_c = √(σ / Δρ g), which the plate
@@ -167,15 +168,27 @@ const WIN_NONE_PLATE = 1 / 8;
   they were gone. Real domes stay a few per cent under the field that
   raised them (the hysteresis); these do not (PLAN 9t).
 */
-export const FILM_FROM = 0.5;
+export { FILM_FROM };
 
-export interface FilmMagnet { x: number; y: number; height: number; strength: number; radius?: number }
+export interface FilmMagnet {
+  x: number;
+  y: number;
+  height: number;
+  strength: number;
+  radius?: number;
+  /** Optional patch centre when an overlap patch spans two close magnets (PLAN 9t-11). */
+  cx?: number;
+  cy?: number;
+  /** The other active magnets on the plate, summed as vectors in `lift` (PLAN 38k-3, 9t-11). */
+  others?: readonly { x: number; y: number; height: number; strength: number }[];
+}
 
 export class StandingFilm {
   readonly P: number;
   private readonly logP: number;
   private readonly h: GPUBuffer;
   private readonly z: GPUBuffer;
+  private readonly gap: GPUBuffer;
   private readonly pr: GPUBuffer;
   private readonly sh: GPUBuffer;
   private readonly tot: GPUBuffer;
@@ -196,11 +209,12 @@ export class StandingFilm {
     const buf = (label: string, bytes: number) => disposer.track(device.createBuffer({ label, size: bytes, usage: GPUBufferUsage.STORAGE }));
     this.h = buf('film h', P2 * 4);
     this.z = buf('film z', P2 * 8);
+    this.gap = buf('film gap', P2 * 4);
     this.pr = buf('film p', P2 * 4);
     this.sh = buf('film short', P2 * 16);
     this.tot = buf('film total', 16);
     for (let k = 0; k < 4; k++) {
-      this.films.push(disposer.track(device.createBuffer({ label: `film ${k}`, size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })));
+      this.films.push(disposer.track(device.createBuffer({ label: `film ${k}`, size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })));
     }
     const fft = (label: string, axis: number, sign: number, mode: number) => {
       const b = disposer.track(device.createBuffer({ label: `fft ${label}`, size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
@@ -243,9 +257,9 @@ export class StandingFilm {
     return [Math.min(WIN_FULL_PLATE * this.N, (WIN_FULL * this.P) / 2), Math.min(WIN_NONE_PLATE * this.N, (WIN_NONE * this.P) / 2)];
   }
 
-  /** The patch's first plate cell for a magnet at (x, y): its middle on the magnet's cell. */
+  /** The patch's first plate cell for a magnet (or overlap centre): its middle on that cell. */
   private origin(m: FilmMagnet): [number, number] {
-    return [Math.floor(m.x * this.N) - this.P / 2, Math.floor(m.y * this.N) - this.P / 2];
+    return [Math.floor((m.cx ?? m.x) * this.N) - this.P / 2, Math.floor((m.cy ?? m.y) * this.N) - this.P / 2];
   }
 
   /** The window the plate's own passes step aside by, over the whole plate. */
@@ -269,9 +283,9 @@ export class StandingFilm {
   /**
    * One step of the layer round magnet `slot` (0 to 3), from `src` into
    * `dst` (the plate's phase, read and written whole). `seconds` is the
-   * step's real time.
+   * step's real time; `sq` is the live squeeze gap field when `thin` is on.
    */
-  step(pass: GPUComputePassEncoder, slot: number, m: FilmMagnet, seconds: number, src: GPUTexture, dst: GPUTexture, carrierRho = WATER_DENSITY): void {
+  step(pass: GPUComputePassEncoder, slot: number, m: FilmMagnet, seconds: number, src: GPUTexture, dst: GPUTexture, sq: GPUTexture, thin = true, carrierRho = WATER_DENSITY): void {
     const total = seconds / filmSecondFor(carrierRho);
     const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(total / FILM_DT)));
     const dt = Math.min(FILM_DT, total / subs);
@@ -279,13 +293,17 @@ export class StandingFilm {
     const dx = 1 / this.N / LC;
     const kappa = ((1 - Math.cos(THETA)) * 8 * 2) / (6 * EPS);
     const film = this.films[slot];
+    const o0 = m.others?.[0], o1 = m.others?.[1], o2 = m.others?.[2];
     this.device.queue.writeBuffer(film, 0, new Float32Array([
       m.x, m.y, m.height, m.strength,
       ox, oy, this.P, this.logP,
       this.N, dx, dt, H0,
       EPS, kappa, HS, LANGEVIN,
       ...this.win(), PULL, this.count++ % 16777216,
-      m.radius ?? MAGNET_RADIUS, 0, 0, 0,
+      m.radius ?? MAGNET_RADIUS, 1 / (2 * (1 + CHI0)), DISH_GAP_FIELD_UV / LC, thin ? 1 : 0,
+      o0?.x ?? 0, o0?.y ?? 0, o0?.height ?? 0.05, o0?.strength ?? 0,
+      o1?.x ?? 0, o1?.y ?? 0, o1?.height ?? 0.05, o1?.strength ?? 0,
+      o2?.x ?? 0, o2?.y ?? 0, o2?.height ?? 0.05, o2?.strength ?? 0,
     ]));
     const k = `${slot}`;
     const patch = Math.ceil(this.P / 8);
@@ -303,20 +321,20 @@ export class StandingFilm {
       pass.setBindGroup(0, this.group(`fft:${k}:${cfg.label}`, pipe, [film, cfg, this.z, this.tot]));
       pass.dispatchWorkgroups(this.P);
     };
-    run8('filmGather', [src, this.h, this.z, this.sh]);
+    run8('filmGather', [src, sq, this.h, this.z, this.gap, this.sh]);
     run8('filmSum', [this.sh, this.tot], 1);
     for (let s = 0; s < subs; s++) {
       // The lift: |k| of √G S(h).
       fft(this.ffts.rowF); fft(this.ffts.colLift); fft(this.ffts.rowB); fft(this.ffts.colB);
-      run8('filmPressure', [this.h, this.z, this.pr]);
+      run8('filmPressure', [this.h, this.z, this.gap, this.pr]);
       run8('filmFlux', [this.h, this.pr, this.z]);
       // The change, smoothed by 1 / (1 + dt k⁴).
       fft(this.ffts.rowF); fft(this.ffts.colStab); fft(this.ffts.rowB); fft(this.ffts.colB);
-      run8('filmApply', [this.h, this.z, this.sh]);
+      run8('filmApply', [this.h, this.z, this.gap, this.sh]);
       run8('filmSum', [this.sh, this.tot], 1);
       run8('filmTake', [this.h, this.sh, this.tot, this.z]);
     }
-    run8('filmScatter', [src, this.h, dst], Math.ceil(this.N / 8));
+    run8('filmScatter', [src, this.h, this.gap, dst], Math.ceil(this.N / 8));
   }
 
   private group(key: string, pipe: GPUComputePipeline, res: (GPUBuffer | GPUTexture)[]): GPUBindGroup {

@@ -806,7 +806,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     \`mixT\` is 1×1 and empty with no oil laid.
   */
   let mixDims = vec2i(textureDimensions(mixT));
-  let oilC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0);
+  let oilC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0) * (1.0 - share);
   let oilBody = exp(clamp(oilC * (S.oilVisc - lnClear), -9.0, 9.0));
   // Two layers stacked across a pressure-driven Poiseuille gap (oil thickness fm against one
   // wall, water depth a = 1 - fm against the other, continuous velocity and shear stress at
