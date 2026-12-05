@@ -517,7 +517,8 @@ export class FluidPasses extends FluidFields {
     // The cover's gap over the rest gap, squared (cover.ts coverH2, a class above this one): Darcy's h².
     const k = LIQUID_FALL * (this.coverGap / REST_GAP) ** 2 * (p.rockGain ?? 1) * seconds / (PLATE_METRES * Math.max(disp, 1e-9));
     const oil = this.mix && this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.mix.read : this.blank('rgba');
-    this.run(pass, 'liquidDrive', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read, oil], this.arg('liquid drive', [k * p.rockX, k * p.rockY, 0, 0]));
+    const ph = this.phaseLive ? this.phase.read : this.blankPhase();
+    this.run(pass, 'liquidDrive', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read, oil, ph], this.arg('liquid drive', [k * p.rockX, k * p.rockY, 0, 0]));
     this.vel.swap();
   }
 

@@ -53,6 +53,7 @@ import { WebGPUFrameProbe } from '../../gpu/probe';
 import { WebGPUPadGrab } from '../../gpu/padGrab';
 import { WebGPUPostChain, stockOf } from '../../gpu/post';
 import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
+import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
 import { liveFrameSize } from '../../lib/liveFrame';
 import { frameCopiesWanted } from '../../lib/frameTaps';
 import { screenDirect } from '../../lib/screenRange';
@@ -394,6 +395,21 @@ export function makeDraw(
       if (gpu.padGrab && gpu.padGrab.device !== s.device) { gpu.padGrab.dispose(); gpu.padGrab = null; }
       const grab = gpu.padGrab ??= new WebGPUPadGrab(s.device);
       grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
+    }
+
+    // ── What NDI® Out sends ──────────────────────────────
+    // The same frame, read the same way, while the Mac app's NDI is on
+    // (PLAN 13.3-9): the canvas's VideoFrame read held the frame task for
+    // the whole readback (lib/ndiOut.ts says what it cost).
+    if (frame && !isDraftRef.current && ndiWanted()) {
+      if (gpu.ndiGrab && gpu.ndiGrab.device !== s.device) { gpu.ndiGrab.dispose(); gpu.ndiGrab = null; }
+      const grab = gpu.ndiGrab ??= new WebGPUPadGrab(s.device, { label: 'ndi frame', slots: NDI_GPU_IN_FLIGHT });
+      grabNdiFrame((w, h) => grab.grab(frame, w, h), canvas);
+    } else if (gpu.ndiGrab && !ndiWanted()) {
+      // NDI off: its stages (up to 33 MB at 1080p) go now, not at the
+      // visualizer's teardown (engine/gpuState.ts releaseGrabs).
+      gpu.ndiGrab.dispose();
+      gpu.ndiGrab = null;
     }
 
     // The fields to the Mac app's ray tracer, when it draws the projector (PLAN 52-13d, ./rays.ts).

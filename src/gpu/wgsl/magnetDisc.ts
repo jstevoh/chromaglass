@@ -102,6 +102,48 @@ export function discOnAxis(g: number, a: number): number {
   return 0.5 * ((g + t) / Math.hypot(g + t, a) - g / Math.hypot(g, a));
 }
 
+function cel(kc: number, p: number, c: number, s: number): number {
+  let k = Math.abs(kc), pp = p, cc = c, ss = s, em = 1;
+  if (pp > 0) {
+    pp = Math.sqrt(pp); ss /= pp;
+  } else {
+    let f = kc * kc, q = 1 - f;
+    const g = 1 - pp;
+    f -= pp; q *= ss - c * pp;
+    pp = Math.sqrt(f / g); cc = (c - ss) / g; ss = -q / (g * g * pp) + cc * pp;
+  }
+  let f = cc; cc += ss / pp; let g = k / pp; ss = 2 * (ss + f * g); pp += g; em += k;
+  let kk = k;
+  for (let i = 0; i < 4; i++) {
+    k = 2 * Math.sqrt(kk); kk = k * em; f = cc; cc += ss / pp; g = kk / pp;
+    ss = 2 * (ss + f * g); pp += g; em += k;
+  }
+  return (Math.PI / 2) * (ss + cc * em) / (em * (em + pp));
+}
+
+/** (B_ρ, B_z) at radial offset `rho` for a magnet held at `h`, in units of its remanence (matches `magnetDiscFieldVec`). */
+export function discFieldVec(rho: number, h: number, a = MAGNET_RADIUS): [number, number] {
+  const half = 0.5 * MAGNET_THICKNESS * a;
+  const z = discGap(h) + half;
+  const size2 = a * a + half * half;
+  const r2 = rho * rho + z * z;
+  const t0 = Math.max(0, Math.min(1, (r2 - 36 * size2) / (28 * size2)));
+  const far = t0 * t0 * (3 - 2 * t0);
+  const c = (0.25 * MAGNET_THICKNESS * a * a * a) / (r2 * r2 * Math.sqrt(r2));
+  const fbr = 3 * rho * z * c, fbz = (2 * z * z - rho * rho) * c;
+  if (far >= 1) return [fbr, fbz];
+  const zp = z + half, zm = z - half, s = rho + a, d = a - rho;
+  const np = Math.hypot(zp, s), nm = Math.hypot(zm, s), gam = d / s;
+  const kp = Math.hypot(zp, d) / np, km = Math.hypot(zm, d) / nm;
+  const ebr = ((a / np) * cel(kp, 1, 1, -1) - (a / nm) * cel(km, 1, 1, -1)) / Math.PI;
+  const ebz = (a / s) * ((zp / np) * cel(kp, gam * gam, 1, gam) - (zm / nm) * cel(km, gam * gam, 1, gam)) / Math.PI;
+  if (far <= 0) return [ebr, ebz];
+  const vbr = ebr + (fbr - ebr) * far, vbz = ebz + (fbz - ebz) * far;
+  const len = Math.hypot(ebr, ebz) * (1 - far) + Math.hypot(fbr, fbz) * far;
+  const vlen = Math.max(Math.hypot(vbr, vbz), 1e-12);
+  return [(vbr * len) / vlen, (vbz * len) / vlen];
+}
+
 export const MAGNET_DISC_WGSL = /* wgsl */ `
 const MAGNET_FACE = ${MAGNET_FACE};
 const MAGNET_MIN_GAP = ${MAGNET_MIN_GAP};

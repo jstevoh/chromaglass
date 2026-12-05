@@ -12,20 +12,26 @@
  *
  * The frame's road (desktop/ndi.js has the whole of it):
  *
- *   1. `tapNdiFrame`, from the frame task (lib/frameTaps.ts), at most
- *      `NDI_FPS` times a second and only while NDI Out is on: the wall's
- *      canvas drawn into a stage at the wall's own size (not the rung's),
- *      no bigger than 1920 x 1080. A presented
- *      WebGPU canvas read outside that task answers black, the trap the Live
- *      Show met (lib/liveFrame.ts); the blit is on the GPU and costs the
- *      frame nothing it can feel.
- *   2. A VideoFrame of the stage, and its `copyTo` into a buffer: Chromium
- *      reads the GPU back on its own thread and settles the promise later, so
- *      the frame task never waits for the pixels. `getImageData` would read
- *      back there and then, inside the frame.
- *   3. The buffer posted, transferred, on the port the main process handed
+ *   1. On WebGPU, `grabNdiFrame`, from the engine's draw (engine/frame/
+ *      draw.ts), at most `NDI_FPS` times a second and only while NDI Out is
+ *      on: the frame the wall just got, sampled into a texture at the
+ *      wall's own size (not the rung's, PLAN 13.3-8), no bigger than
+ *      1920 x 1080 and copied into a buffer that maps when the GPU has
+ *      done it (gpu/padGrab.ts, the pad picture's read; PLAN 13.3-9). The
+ *      frame task never waits for the pixels.
+ *   2. Otherwise (the WebGL engine, or a check that names the canvas's read),
+ *      `tapNdiFrame`, from the frame task (lib/frameTaps.ts): the wall's
+ *      canvas drawn into a stage of that size, then a VideoFrame of the stage
+ *      and its `copyTo` into a buffer. A presented WebGPU canvas read outside
+ *      that task answers black, the trap the Live Show met (lib/liveFrame.ts).
+ *      This was the only road until 13.3-9, written as if Chromium read the
+ *      GPU back on its own thread; measured, the readback of a GPU-backed
+ *      frame is inside the call (501 of 507 ms a frame in the frame task on
+ *      GitHub's Mac VM), which is why WebGPU no longer takes it.
+ *      `getImageData` (`byPixels`) reads back there and then too.
+ *   3. The buffer posted, copied, on the port the main process handed
  *      the page; the helper answers each frame with an ack. At most
- *      `NDI_IN_FLIGHT` frames are in the post: a helper that falls behind
+ *      `NDI_IN_FLIGHT` frames (`NDI_GPU_IN_FLIGHT` read on the GPU) are in the post: a helper that falls behind
  *      (a slow compress) makes the page skip frames, counted, rather than
  *      queue seconds of them.
  *
@@ -137,6 +143,10 @@ function takePort(p: MessagePort): void {
   p.start();
   posted = 0;
   readMs = 0;
+  offered = 0;
+  firstMs = 0;
+  tapMs = 0;
+  lastPath = null;
 }
 
 function dropPort(): void {
@@ -148,8 +158,9 @@ function dropPort(): void {
 if (typeof window !== 'undefined') {
   wire();
   if (bridge()) window.__cgNdi = (prefer) => {
-    if (prefer) byPixels = prefer === 'pixels';
-    return { path: byPixels ? 'pixels' : 'frame', readMs: Math.round(readMs * 10) / 10, posted, skipped };
+    if (prefer) { byGpu = prefer === 'gpu'; byPixels = prefer === 'pixels'; }
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    return { path: lastPath, readMs: r1(readMs), firstMs: r1(firstMs), tapMs: r1(tapMs), offered, posted, skipped };
   };
 }
 
@@ -184,7 +195,20 @@ let stageByPixels = false;
 /** Frames posted since the port came, and the mean time from the tap to the post (an average over the last ~10). */
 let posted = 0;
 let readMs = 0;
-const timed = (t0: number) => { const ms = performance.now() - t0; readMs = readMs ? readMs * 0.9 + ms * 0.1 : ms; posted += 1; };
+/**
+ * What the check needs to tell a slow read from a slow plate (PLAN 13.3-9):
+ * the frames the frame task offered while the port was up (`offered`), the
+ * first read's own time (`firstMs`, which the running mean above starts
+ * from and so leans on for its first ten frames), and the mean time spent
+ * inside `tapNdiFrame` itself, in the frame task (`tapMs`): the stage's blit,
+ * the VideoFrame and the start of its copy. A read that is async in name but
+ * holds the frame task shows here and not in `readMs`.
+ */
+let offered = 0;
+let firstMs = 0;
+let tapMs = 0;
+const timed = (t0: number) => { const ms = performance.now() - t0; if (!posted) firstMs = ms; readMs = readMs ? readMs * 0.9 + ms * 0.1 : ms; posted += 1; };
+const held = (t0: number) => { const ms = performance.now() - t0; tapMs = tapMs ? tapMs * 0.9 + ms * 0.1 : ms; };
 
 function post(p: MessagePort, msg: { width: number; height: number; stride: number; format: Rgb8; fps: number; data: ArrayBuffer }): void {
   // Copied, never transferred. The port's other end is the helper, a Node
@@ -204,27 +228,112 @@ function sendPixels(p: MessagePort, width: number, height: number, t0: number): 
   const img = stageCtx.getImageData(0, 0, width, height);
   inFlight += 1;
   post(p, { width, height, stride: width * 4, format: 'RGBA', fps: NDI_FPS, data: img.data.buffer as ArrayBuffer });
+  lastPath = 'pixels';
   timed(t0);
 }
 
 /** Whether NDI Out is on now (frameTaps.frameCopiesWanted). */
 export function ndiWanted(): boolean { return port !== null; }
+/**
+ * Whether a frame is due at `t`, and the clock moved on if it is.
+ *
+ * Due on a 30-a-second clock, not "33 ms since the last one". With a minimum
+ * gap, a plate drawing about 48 frames a second (20.8 ms a frame) sends
+ * every second frame, 41.6 ms apart: 24 a second, which is what the owner's
+ * Air measured at 2940 x 1846 (its plate's rate there inferred from that). On
+ * a clock, a frame is sent when the next one falls due, so the gaps alternate
+ * one and two of the plate's frames and average 30. Half a plate frame early
+ * is on time (a 60 Hz plate lands 16.7 ms apart), and a clock that fell more
+ * than two frames behind (a stall, a hidden window) starts again from now
+ * rather than sending a burst to catch up.
+ */
+function due(t: number): boolean {
+  const period = 1000 / NDI_FPS;
+  if (t < nextDue - 8) return false;
+  nextDue = t - nextDue > 2 * period ? t + period : nextDue + period;
+  return true;
+}
+
+/** A read of the frame on the GPU at `w` x `h`: RGBA rows from the top, packed; null when it cannot be had this frame. */
+export type NdiGrab = (w: number, h: number) => Promise<Uint8ClampedArray | null> | null;
+
+/**
+ * The most frames read on the GPU and not yet acknowledged by the helper.
+ * The read lands when the GPU reaches it, behind whatever the plate has
+ * queued: a frame or two on the owner's Mac, and on a starved GPU most of a
+ * second (the pad's same read measured seven frames a trip on a Mac runner
+ * at 14 frames a second, lib/padPicture.ts). Two in the post, as the canvas
+ * read keeps, would hold NDI to two frames a trip there; four is 33 MB of
+ * stages at 1080p at the very most, and a fast Mac never has more than one
+ * or two out.
+ */
+export const NDI_GPU_IN_FLIGHT = 4;
+
+/** When the engine last read the frame on the GPU: the frame task's canvas tap then leaves it alone. */
+let grabbedAt = -Infinity;
+/** False only while a check asks for the canvas's reads by name (`__cgNdi('frame' | 'pixels')`). */
+let byGpu = true;
+/** The road the last frame posted took: 'gpu', 'frame' (a VideoFrame's copy) or 'pixels' (getImageData). */
+let lastPath: 'gpu' | 'frame' | 'pixels' | null = null;
+
+/**
+ * The WebGPU engine's frame, read on the GPU (PLAN 13.3-9): called from the
+ * engine's draw (engine/frame/draw.ts) with the frame the wall just got,
+ * while NDI Out is on. Nothing here waits for the GPU: the pass and the copy
+ * are queued behind the frame, and the pixels are posted when the buffer
+ * maps. Never throws into the frame.
+ *
+ * Why not the canvas's VideoFrame any more. Its `copyTo` reads a GPU-backed
+ * frame back inside the call that starts it: on GitHub's Mac VM 501 of its
+ * 507 ms a frame were spent in the frame task, and the plate fell from 17.1
+ * frames a second with NDI off to 2.6 with it on, so NDI sent 2 a second
+ * (#1172's first run; 0 to 2.3 on six PRs before it). The owner's Air paid
+ * the same toll at its own speed: 17 to 24 a second against NDI's 30.
+ */
+export function grabNdiFrame(grab: NdiGrab, canvas: HTMLCanvasElement): void {
+  const p = port;
+  if (!p || !byGpu) return;
+  try {
+    const t = performance.now();
+    // `grabbedAt` is set only while this road is working (a frame not due,
+    // the post full, or a read queued), never when the read could not be
+    // had (no pipeline, no slot, a throw): then the canvas's read takes over
+    // a second later rather than NDI sending nothing.
+    offered += 1;
+    if (!due(t)) { grabbedAt = t; return; }
+    if (inFlight >= NDI_GPU_IN_FLIGHT) { grabbedAt = t; skipped += 1; return; }
+    // The wall's own size, not the frame's (the governor's rung), as the
+    // canvas's road below does (PLAN 13.3-8): the pass samples a lower rung
+    // up into it, bilinear, as the wall shows it.
+    const wall = wallPixelsOf(canvas) ?? { width: canvas.width, height: canvas.height };
+    const { width, height } = ndiStageSize(wall.width, wall.height);
+    const read = grab(width, height);
+    held(t);
+    if (!read) { skipped += 1; return; }
+    grabbedAt = t;
+    inFlight += 1;
+    read.then((pixels) => {
+      if (port !== p || !pixels) { inFlight = Math.max(0, inFlight - 1); if (!pixels) skipped += 1; return; }
+      // The pass writes alpha 1 everywhere: RGBX, which NDI takes as opaque.
+      post(p, { width, height, stride: width * 4, format: 'RGBX', fps: NDI_FPS, data: pixels.buffer as ArrayBuffer });
+      lastPath = 'gpu';
+      timed(t);
+    }, () => { inFlight = Math.max(0, inFlight - 1); skipped += 1; });
+  } catch {
+    // A device lost under the pass: the next frame tries again, or the canvas's read takes over a second later.
+  }
+}
+
 /** Called by the frame task with the wall's canvas it just drew. Cheap when NDI is off; never throws into the frame. */
 export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   const p = port;
   if (!p || typeof VideoFrame === 'undefined') return;
   const t = performance.now();
-  // Due on a 30-a-second clock, not "33 ms since the last one". With a minimum
-  // gap, a plate drawing about 48 frames a second (20.8 ms a frame) sends
-  // every second frame, 41.6 ms apart: 24 a second, which is what the owner's
-  // Air measured at 2940 x 1846 (its plate's rate there inferred from that). On a clock, a frame is sent when the next one falls due, so the
-  // gaps alternate one and two of the plate's frames and average 30. Half a
-  // plate frame early is on time (a 60 Hz plate lands 16.7 ms apart), and a
-  // clock that fell more than two frames behind (a stall, a hidden window)
-  // starts again from now rather than sending a burst to catch up.
-  const period = 1000 / NDI_FPS;
-  if (t < nextDue - 8) return;
-  nextDue = t - nextDue > 2 * period ? t + period : nextDue + period;
+  // The engine read this frame on the GPU (above); the canvas's read is the
+  // WebGL engine's, and the one a check names.
+  if (byGpu && t - grabbedAt < 1000) return;
+  offered += 1;
+  if (!due(t)) return;
   if (inFlight >= NDI_IN_FLIGHT) { skipped += 1; return; }
   try {
     // The wall's own size, not the canvas's. The canvas is the governor's: a
@@ -246,7 +355,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
     if (!stageCtx) return;
     if (stage.width !== width || stage.height !== height) { stage.width = width; stage.height = height; }
     stageCtx.drawImage(canvas, 0, 0, width, height);
-    if (byPixels) { sendPixels(p, width, height, t); return; }
+    if (byPixels) { sendPixels(p, width, height, t); held(t); return; }
     const frame = new VideoFrame(stage, { timestamp: Math.round(t * 1000) });
     const native = frame.format && RGB8.has(frame.format) ? frame.format as Rgb8 : null;
     const format: Rgb8 = native ?? 'BGRA';
@@ -258,6 +367,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
       frame.close();
       if (port !== p) { inFlight = Math.max(0, inFlight - 1); return; }
       post(p, { width, height, stride: layout[0]?.stride ?? width * 4, format, fps: NDI_FPS, data: buf });
+      lastPath = 'frame';
       timed(t);
     }).catch(() => {
       // A Chromium that will not convert this frame to an RGB layout (a canvas
@@ -269,6 +379,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
       skipped += 1;
       byPixels = true;
     });
+    held(t);
   } catch {
     // The same refusal, said at once (no VideoFrame from a canvas, or no size
     // for an RGB layout): read by pixels from the next frame on.

@@ -2644,6 +2644,24 @@
       ]
     },
     {
+      "name": "NDI Out's frame read on the GPU is the plate's own pixels",
+      "shard": "lab6",
+      "run": "npm run ndigrab",
+      "timeout": 5,
+      "why": [
+        "PLAN 13.3-9 (scripts/ndigrab.mjs). The WebGPU engine reads NDI's frame the way the",
+        "pad's picture is read (gpu/padGrab.ts), since the canvas's VideoFrame read held the",
+        "frame task for the whole readback (the plate down from 17.1 frames a second to 2.6",
+        "on GitHub's Mac VM while NDI was on). That read had only shrunk frames two to eight",
+        "times for a pad; NDI's stage is the frame or a little under it. On a known frame:",
+        "every pixel back exactly at one to one from rgba8unorm and bgra8unorm, shrunk 1.71",
+        "times each pixel the place its centre falls, the pad's read as it was, and each",
+        "instance's slots. `-- --control` (the spread at a quarter pixel whatever the shrink,",
+        "the read before 13.3-9) is red on the one-to-one lines. In lab6, the lightest lab",
+        "part: about half a minute on SwiftShader."
+      ]
+    },
+    {
       "name": "A bubble's middle is the plate",
       "shard": "lab2",
       "run": "npm run bubblelook",
