@@ -4,12 +4,12 @@
  * chain; the map is at the top of `gpu/fluid.ts`.
  */
 
-import { PingPong, bindGroup } from '../kit';
+import { PingPong, ReadbackRing, bindGroup } from '../kit';
 import { STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
 import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
-import { REST_GAP, RGBA32, type FieldStats } from './constants';
+import { CARRY_CLAMP, CARRY_COURANT, CARRY_SUBSTEPS, REST_GAP, RGBA32, type FieldStats } from './constants';
 import type { SurfaceProps } from '../surfaceHeight';
 import { FluidInputs } from './inputs';
 
@@ -353,18 +353,72 @@ export class FluidReads extends FluidInputs {
    * number that asked for them, and the whole cells of the glass's drift
    * taken out of them (driftCells): for a check. Null off a thin gap.
    */
-  async readCarry(): Promise<{ n: number; courant: number; drift: [number, number]; glass: [number, number] } | null> {
+  async readCarry(): Promise<{ n: number; courant: number; capped: number; clamped: number; drift: [number, number]; glass: [number, number] } | null> {
     if (!this.carrySub) return null;
     const drift: [number, number] = this.riding ? [this.driftCells[0] + this.driftCells[2], this.driftCells[1] + this.driftCells[3]] : [0, 0];
-    const buf = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const buf = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = this.device.createCommandEncoder({ label: 'read carry' });
-    enc.copyBufferToBuffer(this.carrySub, 0, buf, 0, 16);
+    enc.copyBufferToBuffer(this.carrySub, 0, buf, 0, 32);
     this.submitRead(enc);
     await buf.mapAsync(GPUMapMode.READ);
     const f = new Float32Array(buf.getMappedRange().slice(0));
     buf.unmap();
     buf.destroy();
-    return { n: f[1], courant: f[2], drift, glass: [this.glassCells[0], this.glassCells[1]] };
+    // capped and clamped: the steps since the plan's buffer was made (carryPlan, PLAN 53-2).
+    return { n: f[1], courant: f[2], capped: f[3], clamped: f[4], drift, glass: [this.glassCells[0], this.glassCells[1]] };
+  }
+
+  /*
+    What the carries' plan said, heard every frame without waiting (PLAN 53-2).
+
+    At the substeps' cap (CARRY_SUBSTEPS of CARRY_COURANT, 13.2 cells a step)
+    the colour stops keeping up with its liquid: each substep carries more
+    than its share, and past CARRY_CLAMP of a cell the flux step holds it
+    back. Under Lava Pop's press at 768² the plan sat at 33 and the colour
+    went 30 to 90% as far as its liquid (PLAN 53 stage A). Only the governor
+    can do anything about that, by giving up grid (fewer cells a step at the
+    same speed), so it has to hear it: carryPlan counts capped and clamped
+    steps on the GPU, and this copies the plan's 32 bytes into a ring of
+    three after each step's commands, takes whatever copy has landed, and
+    adds what the counts rose by to `carryHeard`. A count, not a flag, so a
+    frame whose copy found no free slot loses nothing. The plan's buffer is
+    made once a solver and a new grid is a new solver, so the counts only
+    rise. `speed` is the fastest face in grids a second: what the governor
+    scales by a rung's grid and rate to ask whether that rung would cap the
+    carry. It is divided by the seconds of the step the landed copy was
+    taken after, kept by the copy's number, not this step's: the first
+    copies after a change of rate are of steps at the old rate.
+  */
+  readonly carryHeard = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * CARRY_SUBSTEPS, clamp: CARRY_CLAMP * CARRY_SUBSTEPS };
+  private carryRing: ReadbackRing | null = null;
+  private carryAsked: GPUBuffer | null = null;
+  private carryLanded = -1;
+  private readonly carryCounts = [0, 0];
+  /** Each copy's step's real seconds, by its number in the ring (three in flight at most). */
+  private readonly carrySeconds = new Float64Array(4);
+
+  /** In the step's encoder, after its commands: the plan's copy asked for (PLAN 53-2). */
+  protected askCarry(enc: GPUCommandEncoder, seconds: number | undefined): void {
+    if (!this.carrySub || !this.thinGapLive) return;
+    this.carryRing ??= new ReadbackRing(this.device, this.disposer, 32, 3, 'carry plan');
+    this.carryAsked = this.carryRing.copyFrom(enc, this.carrySub);
+    if (this.carryAsked) this.carrySeconds[this.carryRing.issued % 4] = seconds ?? 1 / 60;
+  }
+
+  /** After the step's submit: the copy's read started, and what has landed heard. */
+  protected hearCarry(): void {
+    const ring = this.carryRing;
+    if (!ring) return;
+    if (this.carryAsked) { ring.collect(this.carryAsked); this.carryAsked = null; }
+    const data = ring.latest;
+    if (!data || ring.landed === this.carryLanded) return;
+    this.carryLanded = ring.landed;
+    const f = new Float32Array(data, 0, 5);
+    const h = this.carryHeard, c = this.carryCounts;
+    h.capped += f[3] - c[0];
+    h.clamped += f[4] - c[1];
+    c[0] = f[3]; c[1] = f[4];
+    h.speed = f[2] / (this.N * Math.max(this.carrySeconds[ring.landed % 4], 1e-6));
   }
 
   // ── What the CPU reads ────────────────────────────────────────────

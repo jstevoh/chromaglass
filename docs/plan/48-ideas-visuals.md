@@ -68,20 +68,6 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   at the size of the wall. Check: a drop of known curvature focuses at the distance a thin
   lens of that curvature does, and a flat layer throws no caustic at all.
 
-- **48c. Bioluminescent trails: the dark plate glows where the liquid is sheared** (S–M;
-  builds on the velocity field, a dye channel as the organisms' charge). Dinoflagellates
-  (Noctiluca, Pyrocystis) flash blue when the water round them is sheared past a threshold,
-  then need seconds to recharge: a hand drawn through dark water leaves a glowing wake, and
-  the same stroke a second later glows less. Model it as that: a light source per cell
-  where the shear rate |∇u| passes a threshold, spending a charge that refills with a time
-  constant, the light emitted. §38h's rule (nothing on a lit plate makes light) is about
-  light the shader invents; this light is a real emitter's, so it belongs to looks with the
-  lamp low or off, and the owner says whether it fits the rule. Why it looks
-  great: in the dark sections of a set (real shows are 30–60% near-black) the performer's
-  hands and the music's cords draw in light that fades, and an audience understands it at
-  once. Check: no glow on a still plate, glow along a stroke and only there, and a second
-  stroke on the same path within the recharge time glows less than the first.
-
 - **48d. Lift the glass: air fingers branch into ferns** (M–L; after **38r-16** the pinch
   and the air edge; builds on the thin gap, 18a). The liquid light shows' oldest trick: two
   glasses pressed together with oil between, then lifted, and air invades the thinning
@@ -236,7 +222,7 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   drops' own motion (more drops, a gentler tilt that lets them slide) rather than a harder
   push. Check: `npm run pace -- --film` with it back in `PACE`, the same bars.
 
-- **48r. Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
+- ~~**48r**~~ **Shipped (#1145); its owed check is 48f-13 (§30).** **Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
   "what music aspects can we send through cords? ... like melody, timbre?"). *Built 2026-11-28
   (`antigravity/pq-cords`): `lib/harmony.ts` (`HarmonyEar`, `timbreFromHz`, `chordChromaFromDb`,
   `majorMinorOf`), `HIT_FEATURES` (`timbre`, `harmony`, `majorMinor` in `lib/hitSource.ts`),
@@ -368,6 +354,78 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   wall only thickens and is pushed. A strength per column (the pressure jump across a
   sealed cell against a threshold) that drops the seal for a step would give it. *Check:*
   the paper's two regimes by injection rate.
+  **Built (2026-11-29, with 48t-5).** A sealed column tears where the pressure across it
+  passes GARDEN_TEAR_PA (100 Pa): the pressure is the thin solve's own, its Darcy flow
+  through the column times the column's drag (12μ·drag·|u|·Δx/h²), so no field was added;
+  a torn membrane's precipitate moves to the garden's r channel (carried on, no wall), the
+  salt breaks through, and a new membrane forms on the silicate beyond that same step.
+  Only on the front (a column with silicate beside it), against a strength with a flaw
+  drawn fresh each step (the front's membrane is new each time it forms). In the lab
+  (128², the look's pump, 20 s) the round eight-lobed flower breaks out into ragged
+  branching arms, over a third of its precipitate torn on the way (62 of 168). *Check:*
+  `npm run garden` 12 and 12b (the pump breaks out past 1.35 of its sealed disc's radius;
+  nothing torn, it does not). Still owed: the paper's two regimes by injection rate, and
+  48t-6. The strength is set by the pattern, not measured.
+- **48t-6. The torn branches follow the grid's axes** (M). A torn column opens a canal one
+  cell wide, and on the thin solve's five-point Darcy stencil the jet through it runs
+  straight along the axis it entered by, so the salt's canals inside a broken-out garden
+  are straight lines and right angles (fixed flaws, flaws fresh each step and tearing
+  only on the front each left them). Tearing by each face's own pressure drop, or a
+  jet that spreads over its neighbours as a real one does, would take the lattice out.
+- **48t-7. A long show fills the dish** (S). The pump's sunflower has 13 needles (about six
+  minutes) before it comes round to the middle again, and nothing but the open rim takes a
+  garden away. Film an hour on the Mac; if the dish is full, grow the next round only
+  where silicate is left, or let the reverse runs clear an old garden.
+- **48t-8. The plate breaks after a minute or two of the pump** (M). **Fixed (2026-11-29, with 48t-5).**
+  Filmed on the Mac (2026-11-29, build 8e02678, seed 1, the band simulated, no hands): the
+  gardens grow and break out into arms (black 75% at 5 s, 16% at 150 s; coloured about 20%
+  throughout, where main with Evolve on stays 90 to 99% black), but with the tear off (B) the
+  plate turned flat grey in one sample at 80.5 s and stayed so, and a 600 s take (C) flipped
+  to a near-white negative at 159 s, then jumps of 8 to 26% of the frame at once until the
+  end, the broken frames showing dot lattices and square dark blocks on the grid. No console
+  error and no lost device. Not the tear (B has none); main without the pump did not break in
+  150 s. First suspects: the pump's volume, 0.25 mL/s into an 80 mL dish, 14 mL by 80 s, and
+  what the thin gap's pressure or cover does with it; a NaN in the garden or species field.
+  Reproduce in the lab first (a pump at the look's flow for 160 s, every field read for
+  NaN and range each 10 s), then fix the cause, and a line in `npm run garden` that pumps
+  that long. Films: the owner's Air, ~/chromaglass-films/chemical-garden-pump-2026-11-29/.
+  **The cause.** Not a NaN and not the volume: in the lab (the look's pump, 128²) the salt
+  piled past what a column holds, 4.7 columns in one column at 10 s, where the same pump into
+  a dish with no walls held every column at its height. The thin solve lost liquid in the
+  pockets between walls of a thousandfold drag (net flow out of a walled-in open cell −0.22 a
+  step, a sink, against −0.002 with no walls). **The fix:** GARDEN_LN_DRAG ln 1000 → ln 400,
+  where the solve conserves under the pump (`npm run gardenpump` worst column 1.030 of its
+  height; 500 read 1.055, 700 piled 1.88 by 40 s) and the walls are still walls (`npm run
+  garden` 4: 0.195 of the salt's speed against the bar 0.2; 500 read 0.211 after #1153). Tried and failed, in the solve: more V-cycles (78 → 23
+  piled cells at eight, thirty dispatches each); eight extra fine sweeps (clean in one run,
+  3.3 columns in the next); a wall-aware prolongation (2.9 columns). Check: `npm run
+  gardenpump` (the pump 30 s, no column past its height, nothing not finite; control: the
+  old drag piles). `npm run garden` 8's no-tear half reads 0.254 at 400 (0.238 at 500) against its old 0.2;
+  the owner set it at 0.3 (2026-12-05). Line 5's ring is now fitted over only the directions it
+  reaches (a circle with a gap read lobed before), and its inner edge must reach 0.3 of the outer,
+  not 0.4 (the owner, 2026-12-05): at 400 the walls grow a little thicker inward, 0.37, and the
+  filled-disc control reads 0.17. Both bars go back with 48t-9. Not refilmed on the Mac: the owner asked to skip judging and ship
+  (2026-11-29).
+- **48t-9. The thin solve carries a thousandfold jump** (M). The garden's walls are held at
+  four hundred times the liquid's drag (48t-8) because the thin multigrid loses liquid in a
+  pocket walled in a thousand times tighter. More cycles, more fine sweeps and a simple
+  wall-aware prolongation did not fix it; try a Krylov solve with the V-cycle as its
+  preconditioner, or de Zeeuw's matrix-dependent transfers on every level. Measure with
+  `npm run gardenpump`'s control (the old drag), `npm run thingap` and `npm run bubbledye`.
+  When it lands, put the drag back to a thousand and `npm run garden`'s two bars back where they
+  were: 8's WHOLE_SLOW 0.3 → 0.2 and 5's RING_INNER 0.3 → 0.4.
+- **48t-5. The look grows by itself** (S). **Built (2026-11-29), with 48t-8 fixed.** Filmed on the Mac,
+  Chemical Garden left alone stayed 96% black for 92 s: Evolve's drops were its only hand,
+  and the salt of a small pour never landed (a dome of a whole column √(2QΔt/πh) across,
+  under a cell, reached no cell's middle: 0.1 mL/s laid nothing in the lab). `layGarden`
+  now lays a dome at least GARDEN_DOME_CELLS wide with a share of the column (0 → 335
+  sealed cells at 0.1 mL/s, 51 → 88 of precipitate at 0.25), and the look has a syringe
+  pump (`sim/pump.ts`, LOOK_PUMPS): the salt at 0.25 mL/s for 20 s, 8 s rest, needle to
+  needle on a sunflower from the middle out, each salt the next working colour, every
+  fourth run Water Glass into the last garden's heart (the reverse garden of Haudin,
+  Cartwright and De Wit 2015), with Evolve on or off (a fresh page opens with it off, which
+  is how the film harness shot the black take). Evolve at 0.12 (was 0.3). *Check:* `npm run garden` 11,
+  11b, 13.
 - **48t-3. The precipitate's own colour** (S). Cobalt chloride is pink and its silicate
   blue; copper's is a paler teal. The precipitate could carry a tint of its own on the
   plate instead of only the dye the salt was poured with.

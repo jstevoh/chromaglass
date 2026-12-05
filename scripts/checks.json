@@ -839,6 +839,19 @@
       ]
     },
     {
+      "name": "The governor and a carry at the substeps' cap",
+      "shard": "logic",
+      "run": "npm run carrycap",
+      "why": [
+        "PLAN 53-2: at the 33-substep cap colour travels only 30 to 90% as far as",
+        "its liquid (768² under Lava Pop's press). The real governor replayed: a",
+        "capped step steps the grid down at once and keeps sixty steps a second;",
+        "slow or missing frames give up the rung, not the rate, where half the",
+        "rate would cap the carries; a climb into a grid that would cap waits for",
+        "the press's peak to fade; and with nothing heard every move is main's."
+      ]
+    },
+    {
       "name": "The ladder's shape",
       "shard": "logic",
       "run": "npm run rungs",
@@ -1366,6 +1379,18 @@
       ]
     },
     {
+      "name": "The plate takes every kick",
+      "shard": "logic",
+      "run": "npm run platekick",
+      "why": [
+        "A kick decided on a frame with no solver step is laid on the next step",
+        "(lib/plateKick.ts, PLAN 30a-3): every kick laid at thirty steps on a",
+        "120 Hz screen, none dropped by a slow frame, one let go only by a stall,",
+        "and the engine's step loop reading the hold. Until it, 16 of 41 kicks",
+        "pressed in the squeeze check's window on the Mac runner."
+      ]
+    },
+    {
       "name": "The sound cords",
       "shard": "logic",
       "run": "npm run soundcords",
@@ -1554,8 +1579,14 @@
         "for byte and in order, the wire refuses a smuggled control record, a",
         "packed app refuses a page's key, a helper killed on air is told to the",
         "page; and 54n-3, every encoder site in src/ listed with its bitrate and",
-        "frame rate rule. `--core` because the app itself",
-        "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
+        "frame rate rule. Before any of it (54n-8), every usage sentence",
+        "Electron's build declares (the microphone, a camera, the system's sound,",
+        "the local network) must be in the native Info.plist naming ChromaGlass,",
+        "read from both files, the reader proven on a copy with one cut out.",
+        "`--core` because the app itself",
+        "(WebKit, AppKit, the lit plate, and 54n-9's rig played at it: OSC,",
+        "Art-Net out and in, MIDI through CoreMIDI and a Link session, in",
+        "scripts/macshell-rig.mjs) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
     },
@@ -2821,6 +2852,20 @@
       ]
     },
     {
+      "name": "The spectrum strips draw only on screen",
+      "shard": "browser",
+      "run": "node scripts/stripdraw.mjs",
+      "why": [
+        "The patch bay's spectrum strip on a band cord (PLAN 30a-3): off screen,",
+        "as the desk mounts it, it draws nothing while the page animates; on",
+        "screen it draws live; off again, it stops. Each strip ran its own",
+        "animation loop from mount, and Bass Drop's two, off to the side of the",
+        "window, cost its plate about a quarter of its steps under Beat Squeeze",
+        "on the Mac runner. Needs no GPU: the loop and the observer are the",
+        "browser's."
+      ]
+    },
+    {
       "name": "Preview's copy",
       "shard": "browser",
       "run": "node scripts/draftwall.mjs",
@@ -3776,15 +3821,34 @@
     },
     {
       "name": "The chemical garden grows fingered walls and keeps its metal",
-      "shard": "lab",
+      "shard": "lab6",
       "run": "npm run garden",
-      "timeout": 15,
+      "timeout": 25,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
         "two did not meet; the plate handed the seal's drag, scatter and index;",
         "sealed walls hold the flow; a held pour grows a fingered ring, not a",
-        "disc (two control builds: extra precipitate, no drag)."
+        "disc (two control builds: extra precipitate, no drag). PLAN 48t-5 and",
+        "48t-2: a slow pour lands its salt (control: the old lay lands none), the",
+        "membrane tears and the garden runs out past the disc it pumped (control:",
+        "nothing torn stays inside), and the look's own pump driven on node.",
+        "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab."
+      ]
+    },
+    {
+      "name": "Chemical Garden's pump left running keeps the liquid",
+      "shard": "lab5",
+      "run": "npm run gardenpump",
+      "timeout": 12,
+      "why": [
+        "PLAN 48t-8: the look's pump broke the plate on the Mac after 80 to 160 s",
+        "(grey, or a white negative with grid lattices): its salt piled past what",
+        "a column holds, the thin solve losing liquid between walls of a",
+        "thousandfold drag. The pump run 30 s, no column past its height and",
+        "nothing not finite; control: the old thousandfold drag piles it.",
+        "Its own script,",
+        "not a line of garden, whose shard is full; lab5 has three checks."
       ]
     },
     {
@@ -4330,7 +4394,24 @@
         "thirty-six), read from the kernels' text; and on the lab's Classic plate",
         "at 256² the substeps carryPlan chooses and the carries that run in them",
         "stay under today's bars, so a jump in what a step carries fails here",
-        "instead of showing up weeks later as a slower step on the Air."
+        "instead of showing up weeks later as a slower step on the Air.",
+        "PLAN 53-2: no carry capped or clamped on that plate, and one step forced",
+        "past the cap counted once as capped and once as clamped, both by readCarry",
+        "and by the readback the governor hears every frame (carryHeard)."
+      ]
+    },
+    {
+      "name": "The oil un-mixes in real seconds",
+      "shard": "lab7",
+      "run": "npm run oilpace",
+      "timeout": 25,
+      "why": [
+        "PLAN 53-3: the oil's Cahn-Hilliard step ran four substeps of a fixed",
+        "0.012 a solver step, so drops ripened at a rate set by the machine's step",
+        "rate and grid. mixCHPlan's numbers (today's at 384² and 60, the whole due",
+        "at every rung and rate), small drops ripening the same at 60 and 30 steps",
+        "a second, a finer grid ripening less by the sharp-interface law, and the",
+        "oil kept."
       ]
     },
     {

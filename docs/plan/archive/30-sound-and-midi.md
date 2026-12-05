@@ -86,3 +86,52 @@ named in the code and each is an item:
   floating matter under the lattice's nodes; the glow's state is carried by the plate's flow
   alone. Add the streaming velocity of the amplitude field to the carry, so a long bass note
   herds the bloom into the lattice.
+
+## ~~30a. A sound cord has only a depth~~ (shipped 2026-10-26)
+
+- ~~**30a-3. The plate at Beat Squeeze 0.8 stepped a quarter slower on the Mac runner from
+  the first runs carrying #511 (found 2026-10-28, #541).**~~ (shipped 2026-12-05, the
+  re-carry of #546.) **Shipped:** both halves of #546 on today's engine. The kick is held
+  for the plate's next step: `PlateKick` (`src/lib/plateKick.ts`, as #546 left it) lives on
+  the beat clock as `BeatClock.plate`, so a render's new clock (`resetStamps`) starts a new
+  hold rather than reading a render's 2^20 ms as a stall; the step loop
+  (`src/engine/frame/step.ts`) tells it the clock's kick with the song time and lead, asks it
+  once a frame before its loop, and the area move, the accent, Plate Rock's lean, the press
+  and the kick's air all read its answer (`kickNow`), the accent at the beat the kick was
+  decided for (`meant`). `BandStrip` draws only while an IntersectionObserver says it is on
+  screen, and only when the ear hands over a new reading. Checks: `npm run platekick`
+  (logic, 14/14; six of its lines red on main), `npm run stripdraw` (browser: 0 draws off
+  screen against 180 frames, 181 of 181 on screen; red on main), `npm run squeeze`'s new line
+  "every kick reaches the plate on its next step, or is let go only in a stall" (the Mac's
+  fifth shard: it needs the GPU, a cloud run steps too little to ask), `downbeat`'s accent
+  wiring reads the hold (90/90). Not measured yet: whether the window at 0.8 is back near
+  the window at 0 on the runner; read it on main's next fifth-shard run. The story below is
+  as it stood. `npm run squeeze`'s fifth-shard
+  log on 42 runs: the window at 0.8 read 220–309 steps in 12 s on every base without
+  864b4e2 and 170–217 on every base with it, two of them before the governor (#474)
+  merged; the window at 0 right after read the same throughout (208–354, then 302–359).
+  One branch whose own diff did not move read 299 on f85afa6 and 210 on a24bf12. #541's
+  timeline: warm, 241 steps at 0.8 against 326 at 0, the frames halving (about 25 a second
+  against 50) while the squeeze is up. Not seen on the owner's M4 (360 steps in every
+  window either side of #511, 2026-10-28). Nothing #511 changed is on the press's path
+  that reading finds (`pressKick`, `KickRelease`, `flushDeltas`, the slosh dish's
+  presses); its per-reading `spectrum` copy (`AudioFeatures.update`) and the patch bay's
+  per-cord state are what it adds every frame. *Measure:* the squeeze's cost on the
+  runner, a frame's CPU and GPU time with the squeeze up and down (`timestamp-query`), on
+  7230f0c and on 864b4e2; then make the dear part cheaper, and the window at 0.8 back
+  near the window at 0. #541 made the check's warm-up wait for the rate over three
+  seconds of the page's clock (it took one second of the harness's, which ran long), so
+  the window no longer opens on a plate still climbing; the bar is unchanged. With #541 in, #550's
+  run on 2026-10-30 read 194 at 0.8 against 331 at 0 (bar 200), so the warm-up was not the cause;
+  the quarter is, and the line stays red about half the time until it is found.
+  **Built once, never landed (#546, branch `claude/project-thread-1sntph`, closed
+  2026-11-07 with nothing in its place; found by the closed-PR sweep of 2026-11-29).** It
+  found half the quarter: a kick is laid only on a frame's first solver step (`simStep ===
+  0`, now in `src/engine/frame/step.ts`), so a frame that takes no step drops its kick
+  without a word, and on the runner 16 of 41 kicks in the squeeze's window pressed. Its
+  `src/lib/plateKick.ts` holds a kick, with the song time and lead it was decided at, until
+  the next frame that steps, and lets it go after `KICK_OWED_MS` (a tenth of a second);
+  its other half drew the patch bay's spectrum strips (`BandStrip`) only while on screen.
+  Main still lays kicks on the first step only. *Re-carry:* its two checks first
+  (`npm run platekick`, `npm run stripdraw`, both on the branch), red on main, then
+  `plateKick.ts` as it stands and its `LiquidVisualizer.tsx` hunks ported to `step.ts`.

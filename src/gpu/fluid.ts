@@ -51,9 +51,9 @@ import { SLOSH_N } from '../lib/slosh';
 import { WebGPUAir } from './air';
 import { FILM_FROM, StandingFilm, filmBuilds, type FilmMagnet } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, AIR_EDGE_KERNELS, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, AIR_EDGE_KERNELS, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { FluidCover } from './fluid/cover';
-import { phaseCHPlan, phaseCapillaryPull, phaseWellOf } from './fluid/phase';
+import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, mixCHPlan } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
@@ -75,6 +75,8 @@ export class WebGPUFluid extends FluidCover {
   private readonly soapNums = new Float64Array(6);
   /** The step's ferrofluid Cahn-Hilliard numbers (phaseCHPlan), kept so a frame makes none. */
   private readonly phaseNums = new Float64Array(2);
+  /** And the oil's (mixCHPlan, PLAN 53-3). */
+  private readonly mixNums = new Float64Array(3);
   private readonly heatNums = new Float64Array(2);
 
   /**
@@ -1439,22 +1441,24 @@ export class WebGPUFluid extends FluidCover {
           m.swap();
         }
         /*
-          M dt under the explicit limit (0.0147 with the deep well, OIL_WELL), in several
-          substeps: the flow smears the oil's edge every step and the
-          separation has to win it back as fast. Surfactant diffuses at its
-          own molecular rate and is kept (soapPlan, PLAN 38c); acidity
-          diffuses slowly. Only the first substep diffuses those two, so
-          their rates do not depend on how many the oil takes.
+          M dt under the explicit limit (0.0147 with the deep well, OIL_WELL),
+          in real seconds and cells (mixCHPlan, PLAN 53-3: in as many substeps
+          as the step's seconds and the grid need): the flow smears the oil's
+          edge every step and the separation has to win it back as fast.
+          Surfactant diffuses at its own molecular rate and is kept (soapPlan,
+          PLAN 38c); acidity diffuses slowly. Only the first substep diffuses
+          those two, so their rates do not depend on how many the oil takes.
         */
-        const subs = oil > 0 ? CH_SUBSTEPS : 1;
+        const ch = mixCHPlan(p.magnetSeconds, N, this.mixNums);
+        const subs = oil > 0 ? Math.max(1, ch[0]) : 1;
         // Film Hold: the water film between two drops pushes back (FILM_WGSL).
         const film = oil > 0 ? this.arg('mix mu', [FILM_MU * Math.max(0, Math.min(1, p.filmHold ?? 0)), 0, 0, 0]) : none;
         for (let k = 0; k < subs; k++) {
           this.run(pass, 'mixMu', m.write, [m.read], film);
           m.swap();
           this.run(pass, 'mixUpdate', m.write, [m.read], k === 0
-            ? this.arg('mix update', [0.012 * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
-            : this.arg('mix update oil', [0.012, 0, 0, 0, 1, +sealed]));
+            ? this.arg('mix update', [ch[1] * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
+            : this.arg('mix update oil', [ch[1], 0, 0, 0, 1, +sealed]));
           m.swap();
         }
       }
@@ -1651,9 +1655,12 @@ export class WebGPUFluid extends FluidCover {
     */
     this.stepParticles(enc, p);
 
+    // What the carries' plan said, for the governor (reads.ts, PLAN 53-2).
+    this.askCarry(enc, p.magnetSeconds);
     this.profiler.resolveInto(enc);
     this.submit(enc);
     this.profiler.afterSubmit();
+    this.hearCarry();
     startLaterPrepare(this.device);
   }
 

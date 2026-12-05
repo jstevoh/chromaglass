@@ -137,6 +137,14 @@ export const CARRY_COURANT = 0.4;
 export const CARRY_SUBSTEPS = 33;
 export const CARRY_PAIRS = (CARRY_SUBSTEPS - 1) / 2;
 /*
+  The most of a cell one substep's flux step carries across a face (the
+  `clamp(ve * k, -0.45, 0.45)` in bodyAdvect and its kin, wgsl/fluid/carry.ts):
+  past it the colour stays behind its liquid. carryPlan counts the steps
+  whose fastest face asks more of the cap's substeps than this (PLAN 53-2),
+  and `npm run substeps` holds the kernels' literal to it.
+*/
+export const CARRY_CLAMP = 0.45;
+/*
   The most whole cells a step the glass's drift is taken out of the carries
   by (driftCells): driftShift gathers that many cells into the one against
   the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past 8
