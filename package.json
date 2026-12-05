@@ -417,6 +417,7 @@
     "domes": "node scripts/domes.mjs",
     "ferropress": "node scripts/ferropress.mjs",
     "ferrokick": "node scripts/ferrokick.mjs",
+    "ferroedge": "node scripts/ferroedge.mjs",
     "desktop": "npm run build && node scripts/desktop.mjs",
     "soak": "npm run build && node scripts/soak.mjs",
     "soakmarks": "node scripts/soakmarkstest.mjs",

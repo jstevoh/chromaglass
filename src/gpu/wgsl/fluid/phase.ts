@@ -7,7 +7,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, PACKED, PHASE_MEAN3, STAND_ASIDE, W, thinFaceWith } from './shared';
+import { HEAD, PACKED, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, thinFaceWith } from './shared';
 
 export const PHASE_KERNELS: Record<string, string> = {
   /*
@@ -119,6 +119,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(10) var stand: texture_2d<f32>;
 ${PACKED}
 ${STAND_ASIDE}
+${PHASE_TOP}
+fn packDamp(a: vec2i, b: vec2i, dir: f32) -> f32 {
+  let dst = select(a, b, dir >= 0.0);
+  return clamp(1.0 - max(ph(dst, i32(S.n)) - phaseTop(dst), 0.0) / 0.05, 0.0, 1.0);
+}
 fn ph(p: vec2i, n: i32) -> f32 { return textureLoad(src, clamp(p, vec2i(0), vec2i(n - 1)), 0).r; }
 fn minmod(a: f32, b: f32) -> f32 { return select(0.0, select(max(a, b), min(a, b), a > 0.0), a * b > 0.0); }
 fn inside(a: vec2i, n: i32) -> bool { return a.x >= 0 && a.y >= 0 && a.x < n && a.y < n; }
@@ -192,7 +197,7 @@ const BOX_OWN = 0.5;
 // The flux across the face between cell a and cell a + e, in the +e direction.
 fn flux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let b = a + e;
-  if (!inside(a, n) || !inside(b, n)) { return 0.0; }
+  if (!inside(a, n) || !inside(b, n) || phaseOut(a) != phaseOut(b)) { return 0.0; }
   // The face's velocity, filtered [1 2 1] along the face: the collocated
   // projection leaves the flow a mode that alternates cell to cell, which the
   // two cells' plain mean passes across the other axis, and where the magnet
@@ -219,7 +224,7 @@ fn flux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let s = 1.0 - aside(a, b, S.n);
   if (s > 0.0) { ve = mix(ve, boxVel(a, e, ve, n), s); }
   let c = clamp(ve * A.b.y * f32(n), -0.45, 0.45);
-  return c * upwind(a, e, c, n);
+  return packDamp(a, b, c) * c * upwind(a, e, c, n);
 }
 
 // Under Thin Gap: the gap at cell p in rest gaps, a share t of the way through the step.
@@ -251,7 +256,7 @@ fn boxFlux(a: vec2i, e: vec2i, own: f32, n: i32) -> f32 {
 // The volume across the face a → a + e this substep, in rest gaps of a cell.
 fn volumeFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let b = a + e;
-  if (!inside(a, n) || !inside(b, n)) { return 0.0; }
+  if (!inside(a, n) || !inside(b, n) || phaseOut(a) != phaseOut(b)) { return 0.0; }
   // The solve's volume flux through the face (THIN_FACE), in rest gaps: its velocity over the face's gap now.
   var face = thinFaceVel(a, e, n) * 0.5 * (tfGap(a) + tfGap(b));
   let s = 1.0 - aside(a, b, S.n);
@@ -259,7 +264,7 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   // As a Courant number, bounded as the flux form's is, then back to a volume.
   let h = 0.5 * (gapAt(a, n, A.a.y) + gapAt(b, n, A.a.y));
   let c = clamp(face * A.b.y * f32(n) / h, -0.45, 0.45);
-  return h * c * upwind(a, e, c, n);
+  return packDamp(a, b, c) * h * c * upwind(a, e, c, n);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -698,11 +703,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = raw(p);
   let sp = mean3(p, n);
   let hp = gapAt(p, n);
+  let po = phaseOut(p);
   var d = 0.0;
   for (var k = 0; k < 4; k++) {
     let e = select(vec2i(0, 1 - 2 * (k & 1)), vec2i(1 - 2 * (k & 1), 0), k < 2);
     let q = p + e;
-    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { continue; }
+    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || po != phaseOut(q)) { continue; }
     d += aside(p, q, S.n) * 0.125 * ((raw(q) - c) - (mean3(q, n) - sp)) * min(hp, gapAt(q, n));
   }
   let outVal = c + d / hp;
