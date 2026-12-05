@@ -143,6 +143,7 @@
     "feedbackpane": "npm run build && node scripts/feedbackpane.mjs",
     "tippad": "npm run build && node --experimental-strip-types scripts/tippad.mjs",
     "license-worker": "node scripts/license-worker.mjs",
+    "stripe-webhook": "node scripts/stripe-webhook.mjs",
     "tvcode": "node scripts/tvcode.mjs",
     "tvlink": "node scripts/tvlink.mjs",
     "tvswift": "node scripts/tvswift.mjs",

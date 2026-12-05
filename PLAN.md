@@ -201,7 +201,9 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 7. **54p-1: the move to Stripe's Managed Payments.** Prepared 2026-11-29 (the events and
    signatures mapped, the build cut into 54p-1a to 54p-1h in §54p); the build (L) starts the day
    the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
-   store and the licence Worker until the show is played.
+   store and the licence Worker until the show is played. The owner chose on 2026-12-05 to
+   build 54p-1b to 54p-1d now and deploy nothing before the show; 54p-1b (the Stripe door,
+   `server/stripe-webhook.js`) built 2026-12-05.
 
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
 stays out of the show's candidate): the UI red team's first nine (55-1, 55-2, 55-3, 55-4, 55-5, 55-6, 55-7,

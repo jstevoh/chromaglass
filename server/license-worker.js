@@ -1,7 +1,8 @@
 // Cloudflare Worker — licence keys and machine activations for ChromaGlass (PLAN.md 23.4, 23.12).
 //
 // The merchant of record (Paddle or Lemon Squeezy) POSTs checkout, upgrade and
-// refund events to `/webhook`, signed with `WEBHOOK_SECRET`. Each key is an
+// refund events to `/webhook`, signed with `WEBHOOK_SECRET`; Stripe posts to
+// `/stripe/webhook` (`server/stripe-webhook.js`, PLAN 54p-1). Each key is an
 // Ed25519-signed token (`server/license-key.js`) filed in Workers KV (`LICENSE_KV`)
 // under the buyer's email (`keys:<email>`) and by key id (`key:<id>`).
 //
@@ -26,6 +27,7 @@ import { SYNC_PATH, handleSync } from './cloud-sync.js';
 import { TV_PREFIX, handleTv } from './tv-code.js';
 import { addPack, packFields, packForProduct, removePack } from './license-packs.js';
 import { ipKey, takeMemoryTurn } from './turns.js';
+import { STRIPE_WEBHOOK_PATH, handleStripeWebhook } from './stripe-webhook.js';
 
 const ALLOWED_ORIGINS = [
   /^https:\/\/(www\.)?chromaglass\.art$/,
@@ -66,6 +68,11 @@ export default {
       if (url.pathname === '/webhook') {
         if (request.method !== 'POST') return json({ error: 'POST only' }, 405, cors);
         return await handleWebhook(request, env, cors);
+      }
+      if (url.pathname === STRIPE_WEBHOOK_PATH) {
+        // Stripe's door (server/stripe-webhook.js, PLAN 54p-1b), beside Lemon Squeezy's until 2027-03-31.
+        if (request.method !== 'POST') return json({ error: 'POST only' }, 405, cors);
+        return await handleStripeWebhook(request, env, cors, { json, readCapped, maxBytes: MAX_BYTES });
       }
       if (url.pathname === SYNC_PATH) {
         return await handleSync(request, env, cors, verifyFirebaseIdToken);
