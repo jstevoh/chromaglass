@@ -114,9 +114,47 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   and `FluidSimulation.visc` (829 B trimmed across `src/`, fields set and never read 42 → 33).
   Open: **50g-2** weekly follow-up tidies on the remaining 37 dead exports and 33 unread fields
   once their in-flight callers settle (`hearAheadWorker.ts` waits on 17g).
-- **50h** *The new MacBook Pro as the agents' box* (rank 8, S, Claude over Remote Control once
-  it arrives, 2026-12-04 to 12-11). Two Antigravity lanes in separate worktrees, 50b's table
-  nightly on the machine that is not deploying; the Air keeps the deploy runner. No cloud cost.
+- **50h** *The owner's new Mac as the agents' box* (rank 8, S, Claude over Remote Control once
+  it arrives; lanes live from 2026-12-10). Re-scoped 2026-12-05: between rehearsals the new
+  Mac's hours go to the Mac-GPU queue, where the Air is the bottleneck (about 325 plan items
+  need a real Mac and the Air's maclock runs them one at a time). What the repository owes
+  is below. No cloud cost.
+  - **50h-1** *One runner on the second Mac, one on the Air.* `bash scripts/macrunner-setup.sh
+    <name>` (a second machine on the same `owner-mac` label, one runner, never `--runners 2`
+    there), so a deploy's shards go to whichever Mac is idle; then the Air's second runner
+    (`~/actions-runner-2`) stopped. Why one each: two shards at once on one Mac share its GPU
+    and gave false timing reds (19ak-27); two Macs with one runner each keep the same two at
+    once, each on its own GPU. Done when a deploy runs a shard on each Mac green and the
+    probe (`scripts/macrunner.mjs`) lists two idle runners. Nothing in the hook changes: it
+    still refuses everything but `main`'s `deploy.yml` while the repository is public.
+  - **50h-2** *A maclock lane per Mac.* `scripts/maclock.mjs` already locks per machine
+    (`~/cg-scratch/film.lock`), so each Mac runs one GPU job at a time on its own. The plan
+    runs give every Mac-needing thread a Mac (the new Mac by default for picture and timing
+    work, since it is the show rig; the Air for its own readings, the foreman and
+    Antigravity) and start at most one GPU thread per Mac. Open: a brief header (`mac:`)
+    the picker and the pump read, and maclock's `status --json` naming the machine so a
+    thread can tell which lane it waits in.
+  - **50h-3** *One pause switch.* Today a pause is three steps by hand (stop the runner's
+    service, a hold file, the plan runs' hold), and the only automatic pauses are maclock
+    itself (a film holds its Mac) and `scripts/macbusy.sh` (a shard hands itself back when
+    it finds the app running, at its start only). Wanted: `npm run machold -- on|off|--until
+    <time>` doing all three, maclock starting no new job while held, and the app opened by
+    hand (not under a harness) holding both lanes until ten minutes after it closes, so a
+    rehearsal never meets a check on the GPU. A `--selftest` with known answers.
+  - **50h-4** *A light runner for builds, after the repository goes private.* A second
+    runner on the new Mac labelled `owner-mac-light` (its own port block and npm cache, as
+    19ah-6), for typecheck, build and node harnesses that never open a GPU page, so it can
+    run beside the GPU lane. Waits for private: while public the hook must refuse pull
+    requests' jobs. After launch.
+  - **50h-5** *Mac results say which Mac.* The timing bars were set on the Air; a faster
+    Mac can pass a frame-rate floor the Air fails, and looks paced by the machine (53-3's
+    oil before its fix) move. Every Mac shard's and maclock run's report names the machine
+    class, the first GPU jobs on the new Mac re-shoot the baselines stage H's day-one
+    protocol names (§53), and a bar that differs by Mac is written per Mac, by the owner's
+    answer (a bar is the owner's call).
+  - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
+    not the machine, so a second lane in a separate worktree would not build more. Revisit
+    if the Air is held for days.
 
 - ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:
