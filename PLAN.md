@@ -203,7 +203,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
    store and the licence Worker until the show is played. The owner chose on 2026-12-05 to
    build 54p-1b to 54p-1d now and deploy nothing before the show; 54p-1b (the Stripe door,
-   `server/stripe-webhook.js`) built 2026-12-05.
+   `server/stripe-webhook.js`) built 2026-12-05; 54p-1c (paid checkouts filed, the filing
+   shared by both stores, `server/stripe-checkout.js`, `license-filing.js`) built 2026-12-05.
 
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
 stays out of the show's candidate): the UI red team's first nine (55-1, 55-2, 55-3, 55-4, 55-5, 55-6, 55-7,

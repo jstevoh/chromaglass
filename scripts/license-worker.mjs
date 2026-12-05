@@ -1054,6 +1054,21 @@ let bobProToken = '';
     `take ${wins.join(',')}, keep ${keeps.map((v) => !v).join(',')}`,
   );
 
+  // 13r. The Home's order_created sent again after a pack and an Upgrade (a resend from the
+  // store's dashboard) used to sign the Home back over the Pro key under the same id, packs
+  // gone; the filing shared with Stripe (server/license-filing.js, 54p-1c) answers the key filed.
+  await postWebhook(envP, lsOrder('bea@example.com', 'ord_bea_1', { productId: 777000 }));
+  await postWebhook(envP, moire('bea@example.com', 'ord_bea_m'));
+  await postWebhook(envP, lsOrder('bea@example.com', 'ord_bea_up', { productId: 777002, name: 'ChromaGlass Upgrade' }));
+  const beaBefore = (await keysOf(envP, 'bea@example.com'))[0];
+  const beaResent = await (await postWebhook(envP, lsOrder('bea@example.com', 'ord_bea_1', { productId: 777000 }))).json();
+  const beaAfter = await keysOf(envP, 'bea@example.com');
+  check(
+    '13r. a Home order_created sent again after a pack and an Upgrade leaves the Pro key and its pack as they were',
+    beaResent.ok && beaAfter.length === 1 && beaAfter[0].tier === 'pro' && beaAfter[0].token === beaBefore?.token && (await tokenPacks(beaAfter[0])) === 'moire',
+    `keys ${beaAfter.map((k) => k.tier).join('+')}, same token ${beaAfter[0]?.token === beaBefore?.token}, packs ${await tokenPacks(beaAfter[0])}`,
+  );
+
   // 13m. A pack product on no list is an unknown product, as any other: held, nothing signed.
   const unlisted = await (await postWebhook(envP, lsOrder('xia@example.com', 'ord_xia_x', { productId: 777099, name: 'Moiré Pack' }))).json();
   check(
