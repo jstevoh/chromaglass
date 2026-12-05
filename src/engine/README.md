@@ -157,8 +157,10 @@ until it is measured) the same engine runs on the page and each message is a cal
   room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
   part (the ink title, the room's and the film's stirs, the hue journey, Keep Full and a
   look's syringe pump, each layer's `step` and its clock) and calls the five parts below where each stood, once a
-  step, with the frame values that part reads as positional arguments. 12 KB, from 70.
-- `frame/stepRefs.ts`: `StepRefs`, the 89 refs and helpers and `c01` the component hands
+  step, with the frame values that part reads as positional arguments; the kick a frame
+  owes its first step is taken from the beat clock here, before the loop, and handed to
+  the music and the dish. 14 KB, from 71.
+- `frame/stepRefs.ts`: `StepRefs`, the 90 refs and helpers and `c01` the component hands
   `makeStep`, each under its own name there; one shape for the loop and all its parts, in
   a module of its own so they do not import each other.
 - `frame/stepHands.ts`: `makeStepHands(refs)` returns `(simStep, simStepS, currentSettings)`:
@@ -171,10 +173,10 @@ until it is measured) the same engine runs on the page and each message is a cal
 - `frame/stepHandover.ts`: `makeStepHandover(refs)` returns `()`: a look handing over on
   the front plate, the back plate taking a look of its own, and the seed trigger. 11 KB.
 - `frame/stepMusic.ts`: `makeStepMusic(refs)` returns `(simStep, simStepS, currentSettings,
-  currentAudioData, patchCtx, patchNow)`: the music's hands: the kick moving the bass to
+  currentAudioData, patchCtx, patchNow, kickNow)`: the music's hands: the kick moving the bass to
   its next area, the area cords, the melody and the voices. 8 KB.
 - `frame/stepDish.ts`: `makeStepDish(refs)` returns `(simStep, simStepS, time,
-  currentSettings, currentAudioData)`: the dish itself: the rock, Beat Squeeze's press, the
+  currentSettings, currentAudioData, kickNow, plateKick)`: the dish itself: the rock, Beat Squeeze's press, the
   hand's tilt, the cover glass, the oil beads and the bubbles. 14 KB.
 
 ## Contracts

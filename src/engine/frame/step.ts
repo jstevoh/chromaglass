@@ -33,7 +33,7 @@
  * move as a function with nothing handed back.
  *
  * Split by part (PLAN 50c-7c). The loop arrived as one arrow in a 75 KB file
- * (70,794 bytes on the day it was split): over the 40 KB line, where a
+ * (71,326 bytes on the day it was split): over the 40 KB line, where a
  * session that came to change what the straw does pays to read Evolve, the
  * handover and the bubbles first, and 46e-7 is about to edit every part that
  * lays an amount. Five of its sections are now a module each beside this
@@ -43,15 +43,18 @@
  * over, front and back, and the seed trigger), `stepMusic.ts` (the music's
  * hands) and `stepDish.ts` (the rock, the squeeze, the tilt, the cover
  * glass, the beads and the bubbles). What stays is the loop and what belongs
- * to no part: the ink title, the room's and the film's stirs, the hue journey,
- * Keep Full and a look's syringe pump, and the solver's own advance with its
- * clock.
+ * to no part: the kick a frame owes its first step, taken from the beat
+ * clock before the loop (PLAN 30a-3), the ink title, the room's and the
+ * film's stirs, the hue journey, Keep Full and a look's syringe pump, and the
+ * solver's own advance with its clock.
  *
  * The cuts are where the loop's own top-level statements end, and that is
  * the whole reason it could be a move and not a rewrite: the type checker
  * was asked, for every name in each section, where it is declared, and no
  * section reads a local another declares. Each reads refs, imports and the
- * frame's values and nothing else; none assigns to a frame value, and none
+ * frame's values and nothing else (the arrow's arguments and, for the music
+ * and the dish, the kick the frame took before the loop: `kickNow` and the
+ * clock's `plateKick`); none assigns to a frame value, and none
  * has a `return`, `break` or `continue` that leaves it. A part's lines are
  * the loop's with two spaces off the left (six in under the `for` here,
  * four in as the body of the part's arrow there); the lines that stay were
@@ -60,8 +63,8 @@
  * exported from here.
  *
  * Frame-path cost: one call a frame with fifteen arguments, and five calls a
- * step, each handed the frame values that part reads (none to six of them)
- * as positional arguments. No object, nothing allocated. The refs are
+ * step, each handed the frame values that part reads (none to seven of
+ * them) as positional arguments. No object, nothing allocated. The refs are
  * destructured once when a step or a part is made, once per effect run, so
  * inside the loop each is the same closure local it was in the effect. A
  * per-frame object of the arguments was the obvious shape and is what was
@@ -97,7 +100,8 @@ export function makeStep(refs: StepRefs) {
   const {
     fluidsRef, noise2D, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, journeyRef,
     harmonyOf, keepFullRef, harmonyFromContract, bubblesRef, roomStirRef, filmStirRef, inkTitleRef,
-    rotationAnglesRef, livePresetRef, isActiveRef, autoEventsRef, simMsRef, magnetHandRef
+    rotationAnglesRef, livePresetRef, isActiveRef, kickRef, beatClockRef, songClockRef,
+    autoEventsRef, simMsRef, magnetHandRef
   } = refs;
   // The loop's parts, made once here with the same refs and called below where each stood (PLAN 50c-7c).
   const handsStep = makeStepHands(refs);
@@ -114,6 +118,21 @@ export function makeStep(refs: StepRefs) {
     magnetFor: <T extends Partial<VisualizerSettings>>(look: T) => T,
     roomDrive: number, roomReading: SceneReading | null, filmDrive: number, filmReading: SceneReading | null,
   ): void => {
+    /*
+      The kick this frame's first step lays, if it has one (lib/plateKick.ts,
+      PLAN 30a-3). The clock decided this frame's beat before the steps (in
+      LiquidVisualizer.tsx, with the song clock read just after it), and every
+      kick reaction below is laid on a frame's first step. A frame with no step
+      has no first step, so until this its kick was dropped: 16 of 41 kicks
+      pressed in the squeeze check's window on the Mac runner. Held here with
+      the song time and lead it was decided at, it lands on the next frame that
+      steps, or is let go after KICK_OWED_MS on a stalled plate. Asked once a
+      frame, here, whether the frame steps or not, since the hold also counts
+      the stalls a kick can be let go in.
+    */
+    const plateKick = beatClockRef.current.plate;
+    if (kickRef.current.kick) plateKick.decide(songClockRef.current, kickRef.current.predicted, showNow());
+    const kickNow = plateKick.take(simSteps > 0, showNow());
     for (let simStep = 0; simStep < simSteps; simStep++) {
       // A title poured as ink, then its wash, on the lead plate (PLAN 37x-10).
       stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0);
@@ -154,11 +173,11 @@ export function makeStep(refs: StepRefs) {
       handoverStep();
 
       // The music's hands: the kick's area, the area cords, the melody and the voices (`stepMusic.ts`).
-      musicStep(simStep, simStepS, currentSettings, currentAudioData, patchCtx, patchNow);
+      musicStep(simStep, simStepS, currentSettings, currentAudioData, patchCtx, patchNow, kickNow);
 
 
       // The dish itself: the rock, the squeeze, the tilt, the cover glass, the beads and the bubbles (`stepDish.ts`).
-      dishStep(simStep, simStepS, time, currentSettings, currentAudioData);
+      dishStep(simStep, simStepS, time, currentSettings, currentAudioData, kickNow, plateKick);
 
       // ── Advance the solver ───────────────────────────────
       if (isActiveRef.current && drainFrameRef.current === 0) {

@@ -15,10 +15,12 @@
  *
  * Why here. This is where a cord becomes a hand on the plate, the part a
  * session reads for "the music does nothing in this area", and it is 6 KB
- * that had the tools above it and the rock below. It reads six of the
- * frame's values: the frame's sound and which step of the frame this is
- * (for the kick), the settings, the patch bay's context and its clock (for
- * the cords' readings), and the step's length.
+ * that had the tools above it and the rock below. It reads seven of the
+ * frame's values: which step of the frame this is, the step's length, the
+ * settings, the frame's sound, the patch bay's context and its clock (for
+ * the cords' readings), and whether this frame's first step carries a kick
+ * (`kickNow`, which `step.ts` takes from the beat clock once a frame, before
+ * the loop: PLAN 30a-3).
  *
  * The lines are the loop's, two spaces to the left: they were six in under
  * the `for` and are four in as this arrow's body. Nothing was renamed,
@@ -43,10 +45,9 @@ export function makeStepMusic(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
-    activeLayerRef, isActiveRef, kickRef, melodyQueueRef, melodyLineRef, noteVoicesRef,
-    voiceDropsRef
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef
   } = refs;
-  return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number): void => {
+  return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
     if (isActiveRef.current && drainFrameRef.current === 0) {
       /*
         There used to be "ambient seeding" here: three Lissajous orbits
@@ -75,7 +76,7 @@ export function makeStepMusic(refs: StepRefs) {
         moving the bass on to its next area, which Beat Squeeze's press
         lands in.
       */
-      if (currentAudioData && kickRef.current.kick && simStep === 0 && areasOf(activeLayerRef.current)) areaKicksRef.current++;
+      if (currentAudioData && kickNow && simStep === 0 && areasOf(activeLayerRef.current)) areaKicksRef.current++;
       // Where the music's Press cords hold the glass this step (lib/areaCords.ts, the hands below); null lets it up.
       let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;
       /*

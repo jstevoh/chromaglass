@@ -32,6 +32,7 @@ import type { RemoteHandsState } from '../../lib/remoteHands';
 import type { Rng } from '../../lib/rng';
 import type { RoomStir } from '../../lib/roomStir';
 import type { PaceSample } from '../../lib/scenePacing';
+import type { BeatClock } from '../../lib/beatClock';
 import type { SongShape } from '../../lib/songShape';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { LookPhase } from '../../sim/frameTypes';
@@ -110,6 +111,8 @@ export interface StepRefs {
   extraHandsRef: Box<Map<number, { x: number; y: number; stroke: { x: number; y: number; } | null; clock: number; laid: DropLaid; magnetAt?: number | undefined; blowDir?: BlowDir | undefined; }>>;
   evolveLoudRef: Box<number>;
   kickRef: Box<{ kick: boolean; predicted: boolean; }>;
+  /** The beat clock, for the kick it holds for the plate's next step (`plate`, lib/plateKick.ts, PLAN 30a-3). */
+  beatClockRef: Box<BeatClock>;
   musicBubblesRef: Box<{ chances: number; kicks: number; held: number; impact: number; drive: number; amount: number; }>;
   songShapeRef: Box<SongShape>;
   melodyQueueRef: Box<MelodyDrop[]>;

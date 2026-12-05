@@ -15,9 +15,11 @@
  * Why here. It is the glass and what rides on the glass, 12 KB that is
  * neither a hand nor the solver, and it was the last thing before the
  * layers' step with a block scope of its own, so it lifts out whole. It
- * reads five of the frame's values: the settings, the frame's sound, which
- * step of the frame this is, the step's length, and the frame's time (for
- * the sway between leans).
+ * reads seven of the frame's values: which step of the frame this is, the
+ * step's length, the frame's time (for the sway between leans), the
+ * settings, the frame's sound, and the frame's kick: whether its first step
+ * carries one (`kickNow`) and the clock's `plateKick` that says which beat
+ * it meant, both taken in `step.ts` before the loop (PLAN 30a-3).
  *
  * The lines are the loop's, two spaces to the left: they were six in under
  * the `for` and are four in as this arrow's body. Nothing was renamed,
@@ -37,6 +39,7 @@ import { DICE } from '../../sim/dice';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
 import { kickCenter } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
+import type { PlateKick } from '../../lib/plateKick';
 
 /**
  * The dish's step: made once in `makeStep`, called once a solver step, last before the solver advances.
@@ -45,10 +48,10 @@ import type { VisualizerSettings } from '../../types';
 export function makeStepDish(refs: StepRefs) {
   const {
     c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, areasOf, bubblesRef, beadsRef, rockRef,
-    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, kickRef, musicBubblesRef,
-    songClockRef, barGridRef, accentRef, beadFrameRef
+    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, barGridRef,
+    accentRef, beadFrameRef
   } = refs;
-  return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null): void => {
+  return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, kickNow: boolean, plateKick: PlateKick): void => {
     // ── Rock the plate ─────────────────────────────────────
     // A hand on the clock face: on the one and on three it tips the
     // dish to its other side, and the colour runs downhill through the
@@ -58,24 +61,16 @@ export function makeStepDish(refs: StepRefs) {
       const rock = rockRef.current;
       const R = Math.max(0, Math.min(3, currentSettings.plateRock ?? 0));
       const bass01 = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
-      const kickStep = kickRef.current.kick && simStep === 0;
+      const kickStep = kickNow && simStep === 0;
       /*
         Accent the One (lib/barGrid.ts): this kick's weight by where it
         falls in the bar, the one pressed hardest, two and four let go.
         Asked of every kick, whatever the setting, so the one after a
         fill is known when the setting comes up; at 0 it is exactly 1,
-        and so are kicks the bar grid is unsure of. A *predicted* kick
-        fires beatLead ahead of what is heard, so the beat it means is
-        that far on along the readings' clock the grid keeps; a kick
-        fired from a heard onset (all of them with Beat Prediction at 0,
-        and those before the clock locks or after it loses the lock)
-        fires as it is heard and means the beat now. Shifting those too
-        put them 80 ms past their beat at the default lead: at 140 bpm
-        103 of 109 kicks fell off the beat and weighed 0 at full accent,
-        so turning Accent up in detection-only mode all but stopped the
-        squeeze (measured with the real grid on the club songs).
+        and so are kicks the bar grid is unsure of. At the beat the kick
+        means, from the song time it was decided at (lib/plateKick.ts `meant`).
       */
-      const accentAt = songClockRef.current + (kickRef.current.predicted ? Math.max(0, currentSettings.beatLead ?? 0) / 1000 : 0);
+      const accentAt = plateKick.meant(currentSettings.beatLead);
       const accent = kickStep ? accentRef.current.kick(barGridRef.current, accentAt, currentSettings.beatAccent ?? 0) : 1;
       /*
         The hand's lean and sway, the slider applied once (lib/plateRock.ts,
