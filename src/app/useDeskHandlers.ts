@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { PALETTE, DROPPER_COLORS } from '../constants';
-import { followLine } from '../lib/followedPlace';
 import { formatTimecode, type TimecodePosition } from '../lib/timecode';
 import { clockText } from '../lib/performanceTake';
 import { songLabel, type SongRef } from '../lib/songRef';
@@ -171,7 +170,7 @@ export interface DeskHandlersDeps {
   livePhoneCount: number;
   audioSource: AudioSource;
   handleSourceChange: (src: AudioSource) => Promise<void>;
-  musicFollow: unknown;
+  songFollowLine: string | null;
   musicTrackTitle?: string | null;
   musicFile: { name: string; track?: Track | null } | null;
   musicPlaying: boolean;
@@ -415,18 +414,14 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     ? `${d.sequencerStatus.name ?? 'sequence'}${d.sequencerStatus.stageName ? ` · ${d.sequencerStatus.stageName}` : ''}`
     : null;
   const recClock = d.recordingAny ? clockText(d.recordSeconds) : null;
-  const songFollowLine = useMemo(
-    () => (d.audioSource === 'none' ? null : followLine(d.musicFollow as Parameters<typeof followLine>[0], d.musicTrackTitle)),
-    [d.audioSource, d.musicFollow, d.musicTrackTitle],
-  );
   const status = useMemo(() => ({
     audio: d.deskAudio,
     engine: d.engineStatus,
     sequence: sequenceLine,
     phone: d.livePhoneCount,
     rec: recClock,
-    song: songFollowLine,
-  }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, songFollowLine]);
+    song: d.songFollowLine,
+  }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine]);
 
   const savedLooks = useMemo(
     () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description })),

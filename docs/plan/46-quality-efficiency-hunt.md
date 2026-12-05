@@ -124,12 +124,12 @@ again ten times a second for three meters and a percentage.
   can bail out. The build: the desk's panels behind `memo` with stable props (the handlers
   through one ref'd table), so a setting that moved renders the control that shows it.
   Check to write first (Claude): `renders`' fader phase holds `work` (components rendered a
-  second) to a bar an order under main's, as 46f's lines do for the band.~~ **shipped**
+  second) to a bar an order under main's, as 46f's lines do for the band.~~ **shipped (#1203)**
   (`src/app/useDeskHandlers.ts`, `src/components/desk/deskEqual.ts`, `React.memo` across
   `src/components/desk/`, `src/components/phone/`, `src/components/ui/`,
   `src/components/SettingsPanel.tsx`, `MixerPanel.tsx`, `VideoShelf.tsx`,
   `settings/controls.tsx`, and stable hook outputs in `useFilm`/`useListen`/`useRecording`/
-  `useRowFades`/`useCommandPalette`/`useWakeLock`; `App.tsx` `151,826 → 150,004` B). Measured
+  `useRowFades`/`useCommandPalette`/`useWakeLock`; `App.tsx` `151,826 → 150,077` B). Measured
   on Mac GPU against `origin/main` (`add8af585`): `npm run renders` 10 Hz fader laptop `work`
   `7755.0 / 7759.1 → 449.1 / 449.6 components/s` (`reactMs` `83.36 → 27.50 ms/s`), phone
   `work` `679.4 / 679.6 → 270.5 / 279.6 components/s` (`reactMs` `16.11 → 12.29 ms/s`); 4 s

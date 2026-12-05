@@ -1657,6 +1657,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
   onPlay: () => void;
   onHide: () => void;
 }) {
+  const { signedOut } = p;
   return (
     <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
       <button
@@ -1675,13 +1676,13 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           <button
             type="button"
             onClick={p.onOpenAccount}
-            aria-label={p.signedOut ? 'Sign in' : 'Account'}
+            aria-label={signedOut ? 'Sign in' : 'Account'}
             data-cg-account-open=""
-            data-cg-account-signin={p.signedOut ? '' : undefined}
-            className={`flex h-12 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${p.signedOut ? 'bg-primary text-on-primary' : 'text-text-2 active:bg-active'}`}
+            data-cg-account-signin={signedOut ? '' : undefined}
+            className={`flex h-12 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${signedOut ? 'bg-primary text-on-primary' : 'text-text-2 active:bg-active'}`}
           >
-            {p.signedOut ? <LogIn size={15} className="shrink-0" /> : <User size={15} className="shrink-0 text-muted" />}
-            <span>{p.signedOut ? 'Sign in' : 'Account'}</span>
+            {signedOut ? <LogIn size={15} className="shrink-0" /> : <User size={15} className="shrink-0 text-muted" />}
+            <span>{signedOut ? 'Sign in' : 'Account'}</span>
           </button>
         )}
         <button
