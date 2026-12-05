@@ -2348,8 +2348,9 @@
         "the rim's bead draws air in at the rim only once the bead is empty, the",
         "field's air is the ledger's A - wet, and the front fingers as",
         "Saffman-Taylor in a lifted cell (n_max from the pull, not the viscosity).",
-        "All lines binding since the ghost-fluid faces and the rim's held",
-        "meniscus (2026-12-05): about eleven minutes on SwiftShader."
+        "All lines binding since the curvature from height columns, the",
+        "ghost-fluid faces and the rim's held meniscus (2026-12-05): about",
+        "fifteen minutes on SwiftShader."
       ]
     },
     {
