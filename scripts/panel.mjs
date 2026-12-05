@@ -71,6 +71,7 @@ import { settingsSource, isSettingsPart } from './settingsSource.mjs';
 const root = process.env.INIT_CWD ?? process.cwd();
 const panel = settingsSource();
 const panel0 = (await import('./frameloop-source.mjs')).frameLoopSource();
+const plateSrc = (await import('./plateSource.mjs')).plateSource(f => readFileSync(join(root, f), 'utf8'));
 const panel0app = appSource();
 const sim = readFileSync(join(root, 'src/sim/fluidSimulation.ts'), 'utf8');
 
@@ -1170,8 +1171,7 @@ check('and only one thing decides that', !/const lookEdited =/.test(app));
 // The rig is half in the component and half in the shader — the phase is
 // integrated on the CPU and spent in the shader, which is WGSL since the
 // cutover (docs/webgpu-plan.md, P7) — so both are read.
-const vis = panel0 + readFileSync(join(root, 'src/gpu/wgsl/plate.ts'), 'utf8')
-  + readFileSync(join(root, 'src/gpu/wgsl/plateFields.ts'), 'utf8');
+const vis = panel0 + plateSrc + readFileSync(join(root, 'src/gpu/wgsl/plateFields.ts'), 'utf8');
 check('the mirror rig turns at a rate somebody can set',
   /name: 'kaleidoPhase'/.test(vis) && !/a \+= U\.time \* 0\.02/.test(vis));
 check('and its phase is integrated, not multiplied out of elapsed time',
@@ -1820,7 +1820,6 @@ check('and neither starts over the limit',
 // held to the number it says, so a drawing that drifted from the thing it
 // reads fails here and not in a screenshot.
 {
-  const plateWgsl = readFileSync(join(root, 'src/gpu/wgsl/plate.ts'), 'utf8');
   const ui = readFileSync(join(root, 'src/components/ui/Playful.tsx'), 'utf8');
   const css = readFileSync(join(root, 'src/index.css'), 'utf8');
   const deskPanels = readFileSync(join(root, 'src/components/desk/DeskPanels.tsx'), 'utf8');
@@ -1830,7 +1829,7 @@ check('and neither starts over the limit',
   // the slider names, so the shader has to take that tint from the uniforms the packer fills from the library.
   const uniformsSrc = readFileSync(join(root, 'src/gpu/plateUniforms.ts'), 'utf8');
   check("the plate's shader multiplies by the lamp's tint from the uniforms, and the packer fills them from lampTint",
-    /vec3f\(U\.lampTintR, U\.lampTintG, U\.lampTintB\)/.test(plateWgsl) &&
+    /vec3f\(U\.lampTintR, U\.lampTintG, U\.lampTintB\)/.test(plateSrc) &&
     /const tint = lampTint\(warmth\);[\s\S]{0,200}'lampTintR', tint\[0\][\s\S]{0,60}'lampTintG', tint\[1\][\s\S]{0,60}'lampTintB', tint\[2\]/.test(uniformsSrc),
     'plate.ts lamp line and plateUniforms.ts');
 
@@ -1867,7 +1866,7 @@ check('and neither starts over the limit',
   check('past the old end of the travel the lamp keeps the picture\'s brightness, so the halogen end is not a third dimmer',
     worstHold < 1e-9 && lum(lampTint(LAMP_WARMTH_MAX)) > 0.9, `luminance ${lum(lampTint(1)).toFixed(3)} at 1, ${lum(lampTint(2)).toFixed(3)} at 2, ${lum(lampTint(LAMP_WARMTH_MAX)).toFixed(3)} at ${LAMP_WARMTH_MAX}, worst drift ${worstHold.toExponential(1)}`);
   // The vignette blends as it always did (1 - w + w*g*vig), not tint times a second blend: the review found 6% in the corners.
-  const shaderForm = /tint - \(tint - vec3f\(1\.0 - min\(U\.lampWarmth, 1\.0\)\)\) \* \(1\.0 - vig\)/.test(plateWgsl);
+  const shaderForm = /tint - \(tint - vec3f\(1\.0 - min\(U\.lampWarmth, 1\.0\)\)\) \* \(1\.0 - vig\)/.test(plateSrc);
   let worstCorner = 0;
   for (let i = 0; i <= 20; i++) for (const vig of [0.55, 0.8, 1]) {
     const w = i / 20, t = lampTint(w);

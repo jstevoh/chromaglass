@@ -31,43 +31,50 @@ function args(src, open) {
 export const BEFORE_LAMP = {
   name: 'before-lamp',
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/ }, (a) => {
+    const rewriteCalls = (s, fn, n, to, file) => {
+      let at = 0, done = 0;
+      const call = new RegExp(`(?<![\\w])${fn}\\(`, 'g');
+      for (;;) {
+        call.lastIndex = at;
+        const m = call.exec(s);
+        if (!m) break;
+        // Not the declaration.
+        if (s.slice(Math.max(0, m.index - 3), m.index) === 'fn ') { at = m.index + 1; continue; }
+        const { close, out } = args(s, m.index + fn.length);
+        const rep = to(out);
+        s = s.slice(0, m.index) + rep + s.slice(close + 1);
+        at = m.index + rep.length;
+        done++;
+      }
+      if (done !== n) throw new Error(`lamp: the before-lamp control rewrote ${done} of ${n} ${fn} calls in ${file}`);
+      return s;
+    };
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/][^\\/]+\.ts$/ }, (a) => {
+      const file = a.path.replaceAll('\\', '/').split('/').slice(-2).join('/');
       let s = readFileSync(a.path, 'utf8');
       const edit = (what, re, to, n) => {
         const found = s.match(re)?.length ?? 0;
-        if (found !== n) throw new Error(`lamp: the before-lamp control found ${found} of ${n} ${what} in wgsl/plate.ts`);
+        if (found !== n) throw new Error(`lamp: the before-lamp control found ${found} of ${n} ${what} in wgsl/${file}`);
         s = s.replace(re, to);
       };
-      edit('lamp grounds', /\n[ \t]*if \(U\.lampGround > 0\.001\) \{ lampBg = [^\n]*\}/g, '', 1);
-      edit('front plate levels', /mixLevelled\(groundOf\(bgColor\)/g, 'mixLevelled(bgColor', 1);
-      edit('decodes through the lamp', /\n[ \t]*if \(U\.lampGround > 0\.001\) \{ dyeThrough = [^\n]*\}/g, '', 2);
-      // A dyed drop's own glow fades as the ground turns to the lamp (PLAN 38h-2): before the lamp, it was whole.
-      edit('dyed drops through the lamp', / \* \(1\.0 - U\.lampGround\)/g, '', 1);
-      edit('back plates through the lamp', /if \(U\.lampGround > 0\.001\) \{[\s\S]*?\} else \{\n\s*outColor = painted1;\n\s*\}/g, 'outColor = painted1;', 1);
-      // Each call site of the two composites back to the mix it was.
-      for (const [fn, n, to] of [
-        ['chemOnGround', 3, (x) => x[1]],
-        // 3 since 38h-7: the closeup bubble's window reads the liquid through onGround too.
-        ['onGround', 3, (x) => `mix(${x[0]}, ${x[1]}.rgb, ${x[1]}.a)`],
-      ]) {
-        let at = 0, done = 0;
-        const call = new RegExp(`(?<![\\w])${fn}\\(`, 'g');
-        for (;;) {
-          call.lastIndex = at;
-          const m = call.exec(s);
-          if (!m) break;
-          // Not the declaration.
-          if (s.slice(Math.max(0, m.index - 3), m.index) === 'fn ') { at = m.index + 1; continue; }
-          const { close, out } = args(s, m.index + fn.length);
-          const rep = to(out);
-          s = s.slice(0, m.index) + rep + s.slice(close + 1);
-          at = m.index + rep.length;
-          done++;
-        }
-        if (done !== n) throw new Error(`lamp: the before-lamp control rewrote ${done} of ${n} ${fn} calls in wgsl/plate.ts`);
+      if (file === 'plate/layer0.ts') {
+        edit('lamp grounds', /\n[ \t]*if \(U\.lampGround > 0\.001\) \{ lampBg = [^\n]*\}/g, '', 1);
+        s = rewriteCalls(s, 'onGround', 1, (x) => `mix(${x[0]}, ${x[1]}.rgb, ${x[1]}.a)`, file);
+      } else if (file === 'plate/phaseChem.ts') {
+        edit('front plate levels', /mixLevelled\(groundOf\(bgColor\)/g, 'mixLevelled(bgColor', 1);
+        s = rewriteCalls(s, 'chemOnGround', 3, (x) => x[1], file);
+      } else if (file === 'plate/shared.ts' || file === 'plate/detail.ts') {
+        edit('decodes through the lamp', /\n[ \t]*if \(U\.lampGround > 0\.001\) \{ dyeThrough = [^\n]*\}/g, '', 1);
+      } else if (file === 'plate/bubblesDrops.ts') {
+        // A dyed drop's own glow fades as the ground turns to the lamp (PLAN 38h-2): before the lamp, it was whole.
+        edit('dyed drops through the lamp', / \* \(1\.0 - U\.lampGround\)/g, '', 1);
+        // 3 total since 38h-7 (1 in layer0.ts, 2 here): the closeup bubble's window reads the liquid through onGround too.
+        s = rewriteCalls(s, 'onGround', 2, (x) => `mix(${x[0]}, ${x[1]}.rgb, ${x[1]}.a)`, file);
+      } else if (file === 'plate/layer1.ts') {
+        edit('back plates through the lamp', /if \(U\.lampGround > 0\.001\) \{[\s\S]*?\} else \{\n\s*outColor = painted1;\n\s*\}/g, 'outColor = painted1;', 1);
       }
       if (/U\.lampGround/.test(s.replace(/fn (?:onGround|chemOnGround|groundOf)\([\s\S]*?\n\}/g, ''))) {
-        throw new Error('lamp: the before-lamp control left a read of U.lampGround outside the two composites');
+        throw new Error(`lamp: the before-lamp control left a read of U.lampGround outside the two composites in ${file}`);
       }
       return { contents: s, loader: 'ts' };
     });

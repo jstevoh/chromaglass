@@ -60,13 +60,13 @@ const check = (name, ok, detail = '') => {
 const RAINBOW_ONLY = {
   name: 'rainbow-only',
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/ }, (args) => {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]lighting\.ts$/ }, (args) => {
       let src = readFileSync(args.path, 'utf8');
       // The whole mix, replaced by the rainbow as the film was drawn before
       // (so a change inside the mix, at 0 or not, shows against it), and the
       // projector's tint never drawn.
       const mixFn = /fn filmColourAt\(tR: f32, tP: f32\) -> vec3f \{[\s\S]*?\n\}/;
-      if (!mixFn.test(src)) throw new Error('filmlook: the rainbow-only control could not find filmColourAt in plate.ts');
+      if (!mixFn.test(src)) throw new Error('filmlook: the rainbow-only control could not find filmColourAt in plate/lighting.ts');
       src = src.replace(mixFn, 'fn filmColourAt(tR: f32, tP: f32) -> vec3f {\n  return thinFilmColour(tR);\n}');
       return { contents: src, loader: 'ts' };
     });

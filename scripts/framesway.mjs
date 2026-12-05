@@ -49,6 +49,7 @@
 import { build } from 'esbuild';
 import { readFileSync, readdirSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -242,16 +243,20 @@ check('a Frame Sway that is not a number is off', L.frameSway(NaN) === 0 && L.co
 
 // ── 3. The frame loop uses these ────────────────────────────────────────
 const lv = frameLoopSource();   // the cover's step is in src/engine/frame/step.ts since PLAN 50c-7b
-const plate = readFileSync('src/gpu/wgsl/plate.ts', 'utf8');
+const plate = plateSource();
 check('the frame loop steps the cover in coverRoom(Frame Sway), moves the lamp by lampRock and hands the plate beatSway',
   /stepCover\([^;]*coverRoom\(currentSettings\.frameSway\)\)/s.test(lv) && /lampRock\(rock, currentSettings\.plateRock, currentSettings\.frameSway\)/.test(lv)
   && /beatSway: frameSway\(currentSettings\.frameSway\)/.test(lv));
 // Every shader source the plate is assembled from (plate.ts splices a dozen
-// modules in), comments out, so a pulse in another file, or the phase read
-// under another name, is seen, and a comment that names it is not.
+// modules in, and plate/ and fluid/ hold its split modules), comments out, so
+// a pulse in another file, or the phase read under another name, is seen, and
+// a comment that names it is not.
 const wgslDir = 'src/gpu/wgsl';
-const shaders = readdirSync(wgslDir).filter((f) => f.endsWith('.ts') && !/Fields\.ts$/.test(f))
-  .map((f) => readFileSync(`${wgslDir}/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')).join('\n');
+const wgslFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? wgslFiles(`${dir}/${e.name}`)
+    : e.name.endsWith('.ts') && !/Fields\.ts$/.test(e.name) ? [`${dir}/${e.name}`] : []);
+const shaders = wgslFiles(wgslDir)
+  .map((f) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')).join('\n');
 const allPulses = shaders.match(/let beatPulse = [^;]*;/g) ?? [];
 const phaseReads = (shaders.match(/\bbeatPhase\b/g) ?? []).length;
 const readsInPulses = (allPulses.join('\n').match(/\bbeatPhase\b/g) ?? []).length;
