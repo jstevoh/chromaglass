@@ -232,7 +232,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   (`node scripts/rayfilm.mjs`, the plate shader and the rays from the same fields), read
   by reelreader with `--liquid`, the rays under the default lamp at the `still` tier:
   colourfulness at least the plate's (53 on the 2026-11-29 film, the plate's dye glowing on
-  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q), glints a
+  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q, 38 after 52-13l), glints a
   frame at least half the plate's (192; the rays 0), specks a frame from grain under 100
   (dark field 3,686, 301 after 52-13w), the illustrated index no higher than the plate's, and in dark
   field a dark-field index above 0.5 (-0.86 today). Then the owner's own pick on a review
@@ -251,6 +251,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   and its margin, the plate its own view. 52-13l (follow the plate's framing) is the step;
   measured after it on the same film, against `plate-lamp.mp4` (`node scripts/rayfilm.mjs`
   now films the plate on the lamp beside the plate as every look ships it).
+  **Measured after 52-13l (Air M4, 2026-12-05, 360 frames, reelreader 0.2.4 `--liquid`):**
+  bright field's colourfulness 25 → 38 (36 to 42) against the plate on the lamp's 51 (49 to
+  53); mean luminance 0.92 against 0.84; specular highlights 0 a frame against 225; dark
+  specks about 10 against 75; illustrated index 0.33 against 0.22. The framing closed half
+  the gap. What is left is a picture brighter than the plate's (0.92 to 0.84) with no
+  glints or fine specks: 52-13o/52-13j (glitter and satellites as small mirrors and
+  spheres) and the dye's depth in the rays against the plate's Lamp Ground (one still frame
+  of each, the same texel's colour, says which) are the next steps. Open until 51.
 - **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
   under the Mac lock; CI holds only that the generated optics are current.
 - **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
