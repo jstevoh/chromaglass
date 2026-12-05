@@ -1076,6 +1076,17 @@
       ]
     },
     {
+      "name": "The whole show in one file",
+      "shard": "logic",
+      "run": "npm run showkit",
+      "why": [
+        "The one-file backup (PLAN 54n-2, scripts/showkit.mjs): every store in src/",
+        "carried or left out with a reason, a round trip byte-identical onto a wiped",
+        "machine and onto one with its own show, no secret or device id in the file,",
+        "bad files refused before a write, a first kit merged. Node only, so `logic`."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",
@@ -2846,6 +2857,17 @@
         "too; a grab with Slosh off puts it at half; let go, Gravity and Tilt",
         "Direction are the look's own exactly (Lava Lamp's 1/180 too); and the",
         "phone's Motion sheet has it at 128 px, pouring the same way."
+      ]
+    },
+    {
+      "name": "The whole show in one file, in the app",
+      "shard": "browser",
+      "run": "npm run showkitapp",
+      "why": [
+        "The backup through the app (PLAN 54n-2, scripts/showkitapp.mjs): the phone's",
+        "More sheet backs up, a wiped page restores from a real file chooser after one",
+        "question (a no writes nothing), and after the reload every store is the file's;",
+        "the desk's Set menu makes the same file. A built page in Chromium, so `browser`."
       ]
     },
     {

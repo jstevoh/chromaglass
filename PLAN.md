@@ -193,7 +193,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    way to buy and says what ships today (34a-7); the Terms' Pro line promises only what
    ships (34a-7b); the share card and its price (34a-5); a line for the launch
    show (54r-0b) and its replay; a tagged link so that show's sales can be counted (37l).
-6. **54n-2, everything backed up to one file, and the new Mac's show bring-up** (S to M):
+6. **54n-2, everything backed up to one file, and the new Mac's show bring-up** (S to M; the file shipped 2026-11-29, 54n-2b's Air round trip and the card left):
    the set, the maps and the room reach the new Mac from a file, and a one-page card covers
    the licence key, the stream keys, the screen-recording grant, the phone's link and MIDI.
    This is 50h's first half; its runner and agent lanes wait until after the show.
