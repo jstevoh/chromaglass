@@ -22,7 +22,7 @@ import { UniformPack } from './uniforms';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { DERIVE_WGSL, DISPLAY_MAIN, plateWgsl } from './wgsl/plate';
 import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl } from './displayLean';
-import { PACK_KERNELS, PACKED_VEL_FORMAT } from './wgsl/pack';
+import { PACK_KERNELS, PACKED_VEL_FORMAT, OIL_PACK_WORDS } from './wgsl/pack';
 import { FerroDrop } from './ferroDrop';
 import { groupOf, viewOf } from './groupCache';
 import { DROP_KERNELS, GAP_LC } from './wgsl/ferroDrop';
@@ -564,7 +564,7 @@ export class WebGPUPlate {
       if (!bodiesOf[i]) continue;
       oilOffs[i] = oilWords;
       oilNs[i] = fields[i].dye.width;
-      oilWords += 2 * oilNs[i] * oilNs[i];
+      oilWords += OIL_PACK_WORDS * oilNs[i] * oilNs[i];
     }
     const oilKey = bodiesOf.some(Boolean) ? `${oilOffs[0]}:${oilNs[0]}:${oilOffs[1]}:${oilNs[1]}` : '';
     const oilBytes = oilWords * 4;
@@ -610,8 +610,9 @@ export class WebGPUPlate {
         }
         /*
           Where Oil Bodies keeps oil and water separate, packOil stores each
-          cell's oil dye and oil share for display to decode side-by-side at
-          the pixel's own gap (PLAN 47z-1b). Whole dye remains in layers[i].dye.
+          cell's oil dye, water dye and oil share for display to decode
+          side-by-side at the pixel's own gap (PLAN 47z-1b; the water's own
+          word, 53-3f). Whole dye remains in layers[i].dye.
         */
         const bodies = bodiesOf[i];
         let pipeOil: GPUComputePipeline | null = null;
