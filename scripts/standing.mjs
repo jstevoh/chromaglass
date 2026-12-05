@@ -247,10 +247,26 @@ try {
     41316296486: 271 cells past 1.05 in 1 top, 0.003 from the axis): a
     dome held up off the axis is not the heap. Nothing past 1.2 and no top
     past 2 stay as they were.
+
+    PLAN 19ak-29c: GitHub's macOS runner then read 1.06 in 115 cells and
+    two tops, both on the axis (at most 0.012 from it; runs at 9506e6fc and
+    ff42fb8b, identical), and the line went red on the count alone. On the
+    Air's Metal the same run passes (1.03, no top), but moving the magnet
+    by about one cell (0.36,0.6526; 0.3587,0.6474; 0.3626,0.6513) gives
+    that red exactly: 1.08 in 324 to 430 cells, two tops 0.003 to 0.011
+    from the axis, one connected region past 1.05, and the least depth on
+    the line between the two tops only 0.002 to 0.003 below them. That is
+    one flat heap whose crown has two maxima in the third decimal, where
+    which cell wins depends on the GPU's rounding and the magnet's place
+    within a cell; it is still sinking (under 1.02 by 240 steps on, about
+    0.92 by 480 more, at all four places). So the count goes and the axis
+    stays: every top past 1.05 within 0.02 of the axis, however many the
+    heap's crown splits into. A dome held up off the axis still fails it,
+    as does anything past 1.2 or any top past 2.
   */
   check('turned down under the onset, they lie back down',
-    e.ran + d.ran === DOWN && e.peak > 1.1 && d.domes === 0 && d.peak < 1.2 && d.bumps <= 1 && (d.bumps === 0 || d.bumpOff <= 0.02) && d.cover > h2.cover + 0.3 && h2.domes >= 8,
-    `${h2.domes} domes at the Magnet's field; at 0.8 of the onset's, peak ${e.peak.toFixed(2)} half a second in, ${d.domes} domes and peak ${d.peak.toFixed(2)} after as long as the Magnet held them (past 1.05 near it: ${e.over} cells, then ${d.over} in ${d.bumps} top${d.bumps === 1 ? '' : 's'}, at most ${d.bumpOff.toFixed(3)} from the axis, limit one top, on the axis within 0.02; the same field on a pool that never stood domes: ${u.over} cells past 1.05 in ${u.bumps}, peak ${u.peak.toFixed(2)}), the plate near it ${d.cover.toFixed(2)} covered (${h2.cover.toFixed(2)} under the Magnet); the film running ${e.ran + d.ran} of ${DOWN} steps`);
+    e.ran + d.ran === DOWN && e.peak > 1.1 && d.domes === 0 && d.peak < 1.2 && (d.bumps === 0 || d.bumpOff <= 0.02) && d.cover > h2.cover + 0.3 && h2.domes >= 8,
+    `${h2.domes} domes at the Magnet's field; at 0.8 of the onset's, peak ${e.peak.toFixed(2)} half a second in, ${d.domes} domes and peak ${d.peak.toFixed(2)} after as long as the Magnet held them (past 1.05 near it: ${e.over} cells, then ${d.over} in ${d.bumps} top${d.bumps === 1 ? '' : 's'}, at most ${d.bumpOff.toFixed(3)} from the axis, limit every top on the axis within 0.02; the same field on a pool that never stood domes: ${u.over} cells past 1.05 in ${u.bumps}, peak ${u.peak.toFixed(2)}), the plate near it ${d.cover.toFixed(2)} covered (${h2.cover.toFixed(2)} under the Magnet); the film running ${e.ran + d.ran} of ${DOWN} steps`);
   const drift = Math.max(...[hand, weak, under].map((r) => Math.abs(r[r.length - 1].mass / r[0].mass - 1)));
   check('and none of the ferrofluid is made or lost', drift < 0.001,
     `the most any run changed it: ${(drift * 100).toFixed(3)}%`);
