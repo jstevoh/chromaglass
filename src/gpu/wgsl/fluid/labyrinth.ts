@@ -109,8 +109,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     and pulled the fingers back in.
   */
   let close = spikesClose(A.a);
-  let wellNeed = mix(1.0, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
-  let well = min(max(1.0, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
+  let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
+  let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
+  let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
   let repel = A.b.y * chi * w;
   let outVal = vec4f(local + repel, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
@@ -157,8 +158,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let v = textureLoad(vel, p, 0);
   let c = cb(p, n);
   let g = vec2f(uu(p + vec2i(1, 0), n) - uu(p - vec2i(1, 0), n), uu(p + vec2i(0, 1), n) - uu(p - vec2i(0, 1), n)) * 0.5;
-  // None under a standing layer: the film moves the liquid there (STAND_ASIDE).
-  var f = -c * g * A.a.x * (1.0 - textureLoad(stand, p, 0).r);
+  // None under a standing layer or outside the thin-gap dish rim (unprojected P = 0).
+  var f = select(0.0, 1.0, !phaseOut(p)) * -c * g * A.a.x * (1.0 - textureLoad(stand, p, 0).r);
   let fl = length(f);
   if (fl > A.a.y) { f = f * (A.a.y / fl); }
   textureStore(dst, p, safeVel(vec4f(v.xy + f, v.z, v.w)));
@@ -171,17 +172,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 fn uu(p: vec2i, n: f32) -> f32 { return textureLoad(mu, clampP(p, n), 0).g; }
 ${STAND_ASIDE}
-// The flux from q into p, less where a standing layer's film steps it (see STAND_ASIDE).
-fn face(p: vec2i, q: vec2i, n: f32) -> f32 { return aside(p, q, n) * (uu(q, n) - uu(p, n)); }
+// The flux from q into p, less where a standing layer's film steps it (see STAND_ASIDE) or across the thin-gap rim.
+fn face(p: vec2i, q: vec2i, n: f32) -> f32 {
+  let ni = i32(n);
+  if (q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni) { return 0.0; }
+  if (phaseOut(p) != phaseOut(q)) { return 0.0; }
+  return aside(p, q, n) * (uu(q, n) - uu(p, n));
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
   var lap = uu(p + vec2i(1, 0), n) + uu(p - vec2i(1, 0), n) + uu(p + vec2i(0, 1), n) + uu(p - vec2i(0, 1), n) - 4.0 * uu(p, n);
-  // Face by face only near a film, so everywhere else sums as it always did.
+  // Face by face near a film or on a thin gap so no phase crosses the unprojected dish rim.
   let st = max(max(textureLoad(stand, clampP(p + vec2i(1, 0), n), 0).r, textureLoad(stand, clampP(p - vec2i(1, 0), n), 0).r),
                max(max(textureLoad(stand, clampP(p + vec2i(0, 1), n), 0).r, textureLoad(stand, clampP(p - vec2i(0, 1), n), 0).r), textureLoad(stand, p, 0).r));
-  if (st > 0.0) {
+  if (st > 0.0 || S.thinGap > 0.5) {
     lap = face(p, p + vec2i(1, 0), n) + face(p, p - vec2i(1, 0), n) + face(p, p + vec2i(0, 1), n) + face(p, p - vec2i(0, 1), n);
   }
   // Not clamped: Cahn–Hilliard dips a little either side of an edge and
@@ -246,9 +252,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let hp = hh(p, n);
   let up = uu(p, n);
   let cp = cc(p, n);
+  let ni = i32(n);
+  let po = phaseOut(p);
   var flow = 0.0;
   for (var k = 0; k < 4; k++) {
     let q = p + select(vec2i(0, 1 - 2 * (k & 1)), vec2i(1 - 2 * (k & 1), 0), k < 2);
+    if (q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni || po != phaseOut(q)) { continue; }
     flow += aside(p, q, n) * mob(cp, cc(q, n)) * (uu(q, n) - up) * min(hp, hh(q, n));
   }
   let outVal = textureLoad(src, p, 0).r + A.b.x * flow / hp;

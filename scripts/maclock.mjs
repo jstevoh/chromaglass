@@ -80,6 +80,18 @@ try {
   // Standalone copy (e.g. ~/cg-scratch/bin/maclock.mjs): skip deploy check.
 }
 
+// The free-space floor and the prune of idle scratch (PLAN.md 19ap). Every
+// film, harness and `maclock run` comes through acquireFilmLock, so this is
+// the one place that sees each run start and end on the owner's Mac. Loaded
+// lazily for the same reason as macdeploy: a standalone copy of this file
+// still locks, it just does not prune.
+let diskfloor = null;
+try {
+  diskfloor = await import('./diskfloor.mjs');
+} catch {
+  // Standalone copy: no floor check.
+}
+
 const DEFAULT_TIMEOUT_SEC = 5400;
 const STALE_GRACE_SEC = 60;
 const DEFAULT_MAX_WAIT_EXIT = 75;
@@ -400,6 +412,12 @@ export async function acquireFilmLock({
     }
   }
 
+  // Before the run (and only for the outermost lock, so a nested harness does
+  // not check twice): warn under the floor, after pruning once. It never
+  // throws and never stops the run; a film that fails half-way for want of a
+  // warning's worth of disk is worse than the warning.
+  try { diskfloor?.isEnabled() && diskfloor.checkBeforeRun({ label }); } catch { /* never block a run */ }
+
   // Serialize concurrent calls within the same Node process so only one queues.
   if (inFlightAcquire) {
     await inFlightAcquire;
@@ -461,6 +479,10 @@ export async function acquireFilmLock({
     const release = () => {
       cleanupAll();
       detach();
+      // After an explicit release only, never from the exit or signal
+      // handlers: a run that crashed or was killed may have left the scratch
+      // folder half-written, and an exit handler cannot wait for git.
+      try { diskfloor?.isEnabled() && diskfloor.pruneAfterRun(); } catch { /* never fail a release */ }
     };
 
     const t0 = Date.now();
@@ -738,8 +760,12 @@ async function selftest() {
     CG_FILM_LOCK: lock,
     MAC_DEPLOY_MARKS: marks,
     CG_FILM_LOCK_POLL_MS: '40',
+    // The selftest's many short locks must not prune the real ~/cg-scratch
+    // (diskfloor has its own selftest on a temporary root).
+    CG_DISK_PRUNE: '0',
   };
   delete baseEnv.CG_FILM_LOCK_HELD;
+  process.env.CG_DISK_PRUNE = '0';
 
   const spawnMaclock = (args, env = baseEnv) => {
     const child = spawn(process.execPath, [selfFile, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });

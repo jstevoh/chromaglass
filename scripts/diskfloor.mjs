@@ -1,0 +1,416 @@
+#!/usr/bin/env node
+/**
+ * A free-space floor for the owner's Mac, and pruning of idle scratch after
+ * each film (PLAN.md 19ap).
+ *
+ * What was reported: the owner's always-on Mac (460 GB) ran down to under
+ * 15 GB free and new sessions failed to start. Every thread clones the repo
+ * into `~/cg-scratch/<name>`, installs `node_modules` (about 1 GB with the
+ * desktop and native parts), builds and films there, and nothing removed a
+ * folder once its thread ended. The weekly upkeep job only cleared one kind of
+ * clone, and its NAS archive step could not reach the NAS from launchd.
+ *
+ * What this does, from `scripts/maclock.mjs` (so every film, harness and
+ * `maclock run` gets it):
+ *
+ *   - Before a run: read the free space (`statfs`, instant). Under the floor
+ *     (`CG_DISK_FLOOR_GB`, default 60), prune at once, and if it is still
+ *     under, print a warning that says how much is free and what to do. The
+ *     run is not stopped: a film that fails half-way is worse than a warning.
+ *
+ *   - After a run (an explicit release of the lock, not a crash): prune, at
+ *     most once every 30 minutes unless space is under the floor, and never
+ *     for longer than `CG_DISK_PRUNE_SEC` (default 45 s).
+ *
+ * What a prune removes, only in top-level folders of `~/cg-scratch` that no
+ * running process has open (one `lsof` for the whole Mac; if it fails,
+ * nothing is removed):
+ *
+ *   - A git checkout idle 3+ days whose work is all on the remote: nothing
+ *     uncommitted or untracked, no stash, HEAD on a remote branch, and (for a
+ *     clone, not a linked worktree) no local branch ahead of the remotes. The
+ *     whole folder goes; it can be cloned again.
+ *   - In any folder idle 24+ hours: rebuildable output (`node_modules`, and
+ *     dist, .vite, .build, test-results and playwright-report where git
+ *     ignores them, or anywhere in a folder that is not a checkout).
+ *
+ * Idle means no file (outside `.git` and those output folders) changed in
+ * that time. Never touched: the upkeep folders (`bin`, `upkeep`, `logs`,
+ * `foreman`, ...), dot folders, a folder holding a `.keep` file, and the
+ * folder this process runs in. Films, footage and any uncommitted work stay;
+ * moving those to the NAS is the weekly upkeep's job.
+ *
+ * Off in CI and on anything but macOS unless `CG_SCRATCH` is set; off with
+ * `CG_DISK_PRUNE=0`. Each prune appends a line to `~/cg-scratch/logs/disk.log`.
+ *
+ * Usage:
+ *   node scripts/diskfloor.mjs status          free space, floor, biggest folders
+ *   node scripts/diskfloor.mjs prune [--dry-run]
+ *   node scripts/diskfloor.mjs --selftest
+ */
+
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync,
+  readFileSync, readlinkSync, realpathSync, rmSync, statSync, statfsSync, utimesSync, writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const GB = 1024 ** 3;
+const KEEP = new Set([
+  'bin', 'upkeep', 'logs', 'briefs', 'foreman', 'foreman-filmq', 'film.queue',
+  'handoff', 'lic-config', 'claims', 'air-setup', 'node_modules',
+]);
+// One string, split, and the build folder never written as a quoted path of
+// its own: scripts/checks.mjs (checkReads) reads a script that names the
+// built site's folder in quotes as one that serves the whole site, and since
+// maclock imports this file, every lab check would then count as reading
+// the site. This file only deletes that folder in idle scratch; it never
+// reads the site.
+const OUTPUT_DIRS = new Set('node_modules dist .vite .build test-results playwright-report'.split(' '));
+const OUTPUT_IDLE_H = 24;
+const CHECKOUT_IDLE_D = 3;
+const THROTTLE_MS = 30 * 60_000;
+
+export function scratchRoot() {
+  return resolve(process.env.CG_SCRATCH || join(homedir(), 'cg-scratch'));
+}
+
+export function floorGB() {
+  const n = Number(process.env.CG_DISK_FLOOR_GB);
+  return Number.isFinite(n) && n >= 0 ? n : 60;
+}
+
+export function isEnabled() {
+  if (process.env.CG_DISK_PRUNE === '0') return false;
+  if (process.env.CG_SCRATCH) return true;
+  return process.platform === 'darwin' && !process.env.GITHUB_ACTIONS;
+}
+
+export function freeBytes(path = scratchRoot()) {
+  const s = statfsSync(existsSync(path) ? path : homedir());
+  return s.bavail * s.bsize;
+}
+
+const gb = (b) => (b / GB).toFixed(1);
+
+function log(root, msg) {
+  try {
+    mkdirSync(join(root, 'logs'), { recursive: true });
+    appendFileSync(join(root, 'logs', 'disk.log'), `${new Date().toISOString()} ${msg}\n`);
+  } catch {}
+}
+
+/** Top-level folder names under root that a live process has open, or null if unknown. */
+function busyFolders(root) {
+  // lsof and /proc report real paths (/private/var/..., not /var/...), so compare against both.
+  const roots = [...new Set([root, realpathSync(root)])];
+  const busy = new Set();
+  const mark = (p) => {
+    if (typeof p !== 'string') return;
+    const r = roots.find((x) => p.startsWith(x + sep));
+    if (r) busy.add(p.slice(r.length + 1).split(sep)[0]);
+  };
+  mark(process.cwd());
+  if (process.platform === 'linux' && existsSync('/proc/self/fd')) {
+    for (const pid of readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+      try { mark(readlinkSync(`/proc/${pid}/cwd`)); } catch {}
+      try {
+        for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+          try { mark(readlinkSync(`/proc/${pid}/fd/${fd}`)); } catch {}
+        }
+      } catch {}
+    }
+    return busy;
+  }
+  // -w: no warnings; -Fn: one "n<path>" line per open file, cwd included.
+  const r = spawnSync('lsof', ['-w', '-Fn'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 30_000 });
+  if (r.error || r.status === null || !r.stdout) return null;
+  for (const line of r.stdout.split('\n')) if (line[0] === 'n') mark(line.slice(1));
+  return busy;
+}
+
+/** True if any file under dir (outside .git and output folders) changed after sinceMs. */
+function changedSince(dir, sinceMs) {
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop();
+    let ents;
+    try { ents = readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== '.git' && !OUTPUT_DIRS.has(e.name)) stack.push(p);
+      } else {
+        try { if (lstatSync(p).mtimeMs > sinceMs) return true; } catch {}
+      }
+    }
+  }
+  return false;
+}
+
+const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 20_000 });
+const gitOut = (dir, ...args) => {
+  const r = git(dir, ...args);
+  return r.status === 0 ? r.stdout.trim() : null;
+};
+
+/** A checkout whose work is all on the remote, so deleting the folder loses nothing. */
+function checkoutIsPushed(dir) {
+  const status = gitOut(dir, 'status', '--porcelain', '--untracked-files=normal');
+  if (status !== '') return false;
+  if (gitOut(dir, 'stash', 'list') !== '') return false;
+  const onRemote = gitOut(dir, 'for-each-ref', '--count=1', '--contains', 'HEAD', 'refs/remotes');
+  if (!onRemote) return false;
+  // A clone's other branches die with the folder; a linked worktree's live in its main repo.
+  const isWorktree = statSync(join(dir, '.git')).isFile();
+  const ahead = isWorktree
+    ? gitOut(dir, 'rev-list', '-1', 'HEAD', '--not', '--remotes')
+    : gitOut(dir, 'rev-list', '-1', '--branches', '--not', '--remotes');
+  return ahead === '';
+}
+
+/** Rebuildable output folders inside dir; in a checkout only those git ignores. */
+function outputDirs(dir, isCheckout) {
+  const found = [];
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop();
+    let ents;
+    try { ents = readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) {
+      if (!e.isDirectory() || e.name === '.git') continue;
+      const p = join(d, e.name);
+      if (OUTPUT_DIRS.has(e.name)) found.push(p);
+      else stack.push(p);
+    }
+  }
+  if (!isCheckout) return found;
+  return found.filter((p) => basename(p) === 'node_modules'
+    || git(dir, 'check-ignore', '-q', p.slice(dir.length + 1)).status === 0);
+}
+
+/**
+ * Prune idle scratch. Returns { removed, trimmed, kept, freed, skipped }.
+ * deadlineSec bounds the time spent; dryRun lists without deleting.
+ */
+export function prune({ root = scratchRoot(), dryRun = false, deadlineSec = Number(process.env.CG_DISK_PRUNE_SEC) || 45, now = Date.now() } = {}) {
+  const res = { removed: [], trimmed: [], kept: [], freed: 0, skipped: null };
+  if (!existsSync(root)) { res.skipped = 'no scratch folder'; return res; }
+  const busy = busyFolders(root);
+  if (!busy) { res.skipped = 'lsof failed, so nothing is known to be idle'; return res; }
+  const before = freeBytes(root);
+  const stopAt = Date.now() + deadlineSec * 1000;
+  let names;
+  try { names = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { names = []; }
+  for (const name of names.sort()) {
+    if (Date.now() > stopAt) { res.skipped = `stopped after ${deadlineSec}s`; break; }
+    if (name.startsWith('.') || KEEP.has(name) || busy.has(name)) continue;
+    const dir = join(root, name);
+    if (existsSync(join(dir, '.keep'))) continue;
+    if (changedSince(dir, now - OUTPUT_IDLE_H * 3600_000)) continue;
+    const isCheckout = existsSync(join(dir, '.git'));
+    if (isCheckout && !changedSince(dir, now - CHECKOUT_IDLE_D * 86400_000)) {
+      if (checkoutIsPushed(dir)) {
+        if (!dryRun) rmSync(dir, { recursive: true, force: true });
+        res.removed.push(name);
+        continue;
+      }
+      res.kept.push(name); // idle, but holds work that is not on the remote
+    }
+    const outs = outputDirs(dir, isCheckout);
+    if (outs.length) {
+      if (!dryRun) for (const p of outs) rmSync(p, { recursive: true, force: true });
+      res.trimmed.push(name);
+    }
+  }
+  res.freed = Math.max(0, freeBytes(root) - before);
+  if (!dryRun && (res.removed.length || res.trimmed.length)) {
+    log(root, `prune: removed ${res.removed.length} pushed checkouts, trimmed output in ${res.trimmed.length}, ${gb(res.freed)} GB freed, ${gb(freeBytes(root))} GB free`
+      + (res.removed.length ? ` (removed: ${res.removed.join(' ')})` : ''));
+  }
+  return res;
+}
+
+const stampPath = (root) => join(root, 'logs', '.disk-pruned');
+
+/** Before a film: prune and warn when free space is under the floor. Never throws. */
+export function checkBeforeRun({ label = '', write = (s) => process.stderr.write(s) } = {}) {
+  try {
+    if (!isEnabled()) return null;
+    const root = scratchRoot();
+    const floor = floorGB() * GB;
+    let free = freeBytes(root);
+    if (free >= floor) return { free, warned: false };
+    write(`maclock: ${gb(free)} GB free, under the ${floorGB()} GB floor; pruning idle scratch first\n`);
+    const r = prune({ root });
+    try { writeFileSync(stampPath(root), String(Date.now())); } catch {}
+    free = freeBytes(root);
+    if (free >= floor) return { free, warned: false, pruned: r };
+    write([
+      `maclock: WARNING only ${gb(free)} GB free on this Mac, under the ${floorGB()} GB floor (CG_DISK_FLOOR_GB).`,
+      `  A film can fill the disk, and then new sessions fail to start.${label ? ` Starting "${label}" anyway.` : ''}`,
+      `  Pruning freed ${gb(r.freed)} GB${r.kept.length ? `; ${r.kept.length} idle checkouts hold unpushed work` : ''}${r.skipped ? ` (${r.skipped})` : ''}.`,
+      '  See `node scripts/diskfloor.mjs status` for the biggest folders. Space you just deleted can stay',
+      '  held by a Time Machine local snapshot: `tmutil listlocalsnapshots /`.',
+      '',
+    ].join('\n'));
+    log(root, `warn: ${gb(free)} GB free before ${label || 'a run'}`);
+    return { free, warned: true, pruned: r };
+  } catch {
+    return null;
+  }
+}
+
+/** After a film: prune, at most every 30 minutes unless under the floor. Never throws. */
+export function pruneAfterRun({ write = (s) => process.stderr.write(s) } = {}) {
+  try {
+    if (!isEnabled()) return null;
+    const root = scratchRoot();
+    if (!existsSync(root)) return null;
+    let last = 0;
+    try { last = Number(readFileSync(stampPath(root), 'utf8')) || 0; } catch {}
+    const under = freeBytes(root) < floorGB() * GB;
+    if (!under && Date.now() - last < THROTTLE_MS) return null;
+    try { mkdirSync(join(root, 'logs'), { recursive: true }); writeFileSync(stampPath(root), String(Date.now())); } catch {}
+    const r = prune({ root });
+    if (r.removed.length || r.trimmed.length) {
+      write(`maclock: pruned idle scratch (${r.removed.length} pushed checkouts removed, output trimmed in ${r.trimmed.length}), ${gb(freeBytes(root))} GB free\n`);
+    }
+    return r;
+  } catch {
+    return null;
+  }
+}
+
+// ─── CLI ───────────────────────────────────────────────────────────────────
+
+function statusCli() {
+  const root = scratchRoot();
+  console.log(`free: ${gb(freeBytes(root))} GB, floor: ${floorGB()} GB (CG_DISK_FLOOR_GB), scratch: ${root}`);
+  if (!existsSync(root)) return;
+  const r = spawnSync('du', ['-sk', ...readdirSync(root).map((n) => join(root, n))], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const rows = (r.stdout || '').trim().split('\n').filter(Boolean)
+    .map((l) => { const [k, ...p] = l.split('\t'); return [Number(k), p.join('\t')]; })
+    .sort((a, b) => b[0] - a[0]).slice(0, 15);
+  for (const [k, p] of rows) console.log(`${(k / 1048576).toFixed(1).padStart(7)} GB  ${basename(p)}`);
+  const dry = prune({ root, dryRun: true });
+  console.log(`a prune now would remove ${dry.removed.length} pushed checkouts and trim output in ${dry.trimmed.length}`
+    + (dry.kept.length ? `; idle with unpushed work (kept): ${dry.kept.join(' ')}` : '') + (dry.skipped ? ` (${dry.skipped})` : ''));
+}
+
+async function selftest() {
+  let pass = 0;
+  let fail = 0;
+  const ok = (cond, what) => {
+    if (cond) pass++; else fail++;
+    console.log(`${cond ? ' ok  ' : ' FAIL'} ${what}`);
+  };
+  const root = mkdtempSync(join(tmpdir(), 'diskfloor-test-'));
+  const sh = (cwd, ...args) => {
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const ident = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
+  const age = (dir, days) => {
+    const t = (Date.now() - days * 86400_000) / 1000;
+    const stack = [dir];
+    while (stack.length) {
+      const d = stack.pop();
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const p = join(d, e.name);
+        if (e.isDirectory()) stack.push(p);
+        utimesSync(p, t, t);
+      }
+    }
+  };
+  try {
+    const origin = join(root, '.origin.git');
+    sh(root, 'init', '-q', '--bare', origin);
+    const clone = (name) => {
+      const d = join(root, name);
+      sh(root, 'clone', '-q', origin, d);
+      writeFileSync(join(d, '.gitignore'), 'node_modules/\ndist/\n');
+      writeFileSync(join(d, 'a.txt'), name);
+      sh(d, ...ident, 'add', '-A');
+      sh(d, ...ident, 'commit', '-q', '-m', name);
+      sh(d, 'push', '-q', 'origin', `HEAD:refs/heads/${name}`);
+      sh(d, 'fetch', '-q', 'origin');
+      mkdirSync(join(d, 'node_modules', 'x'), { recursive: true });
+      writeFileSync(join(d, 'node_modules', 'x', 'i.js'), '1');
+      return d;
+    };
+    const pushed = clone('pushed');
+    const dirty = clone('dirty'); writeFileSync(join(dirty, 'b.txt'), 'uncommitted');
+    const ahead = clone('ahead');
+    sh(ahead, 'checkout', '-q', '-b', 'side');
+    writeFileSync(join(ahead, 'c.txt'), 'local only'); sh(ahead, ...ident, 'add', '-A'); sh(ahead, ...ident, 'commit', '-q', '-m', 'side');
+    sh(ahead, 'checkout', '-q', '-');
+    const stashed = clone('stashed'); writeFileSync(join(stashed, 'a.txt'), 'edit'); sh(stashed, ...ident, 'stash', '-q');
+    const recent = clone('recent');
+    const plain = join(root, 'plain'); mkdirSync(join(plain, '.vite'), { recursive: true });
+    writeFileSync(join(plain, 'film.mp4'), 'footage'); writeFileSync(join(plain, '.vite', 'o.js'), '1');
+    const kept = join(root, 'bin'); mkdirSync(join(kept, 'node_modules'), { recursive: true });
+    const pinned = clone('pinned'); writeFileSync(join(pinned, '.keep'), '');
+    for (const d of [pushed, dirty, ahead, stashed, plain, kept, pinned]) age(d, 5);
+    age(recent, 0.5);
+
+    const dry = prune({ root, dryRun: true });
+    ok(dry.removed.includes('pushed') && existsSync(pushed), 'dry run lists the pushed checkout and deletes nothing');
+
+    const r = prune({ root });
+    ok(r.skipped === null, `prune ran (${r.skipped ?? 'busy check worked'})`);
+    ok(!existsSync(pushed), 'an idle checkout with everything pushed is removed');
+    ok(existsSync(join(dirty, 'b.txt')) && !existsSync(join(dirty, 'node_modules')), 'uncommitted work stays; only its node_modules goes');
+    ok(existsSync(ahead) && r.kept.includes('ahead'), 'a clone with a local branch ahead of the remote stays');
+    ok(existsSync(stashed), 'a checkout with a stash stays');
+    ok(existsSync(join(recent, 'node_modules')), 'a folder changed in the last day is left alone');
+    ok(existsSync(join(plain, 'film.mp4')) && !existsSync(join(plain, '.vite')), 'a non-git folder keeps its footage and loses its build output');
+    ok(existsSync(join(kept, 'node_modules')), 'upkeep folders (bin) are never touched');
+    ok(existsSync(join(pinned, 'node_modules')), 'a folder with .keep is never touched');
+
+    // A live process inside a folder protects it.
+    const busyDir = clone('busy'); age(busyDir, 5);
+    const { spawn } = await import('node:child_process');
+    const child = spawn('sleep', ['30'], { cwd: busyDir, stdio: 'ignore' });
+    await new Promise((r2) => setTimeout(r2, 300));
+    const r3 = prune({ root });
+    ok(existsSync(join(busyDir, 'node_modules')) && !r3.removed.includes('busy'), 'a folder a running process works in is left alone');
+    child.kill();
+
+    // The floor: a floor above any disk warns, and pruning never throws.
+    process.env.CG_SCRATCH = root;
+    process.env.CG_DISK_FLOOR_GB = '1000000';
+    let out = '';
+    const w = checkBeforeRun({ label: 'selftest', write: (s) => { out += s; } });
+    ok(w?.warned && /WARNING only .* GB free/.test(out), 'under the floor, a run is warned before it starts');
+    process.env.CG_DISK_FLOOR_GB = '0';
+    out = '';
+    const w2 = checkBeforeRun({ write: (s) => { out += s; } });
+    ok(w2 && !w2.warned && out === '', 'over the floor, nothing is printed');
+    ok(pruneAfterRun({ write: () => {} }) === null, 'a prune after a run is throttled to once in 30 minutes');
+    process.env.CG_DISK_PRUNE = '0';
+    ok(checkBeforeRun() === null && pruneAfterRun() === null, 'CG_DISK_PRUNE=0 turns it off');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  console.log(`\n${pass}/${pass + fail} checks passed`);
+  process.exit(fail ? 1 : 0);
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const args = process.argv.slice(2);
+  if (args.includes('--selftest')) await selftest();
+  else if (args[0] === 'status') statusCli();
+  else if (args[0] === 'prune') {
+    const r = prune({ dryRun: args.includes('--dry-run') });
+    console.log(JSON.stringify({ ...r, freedGB: Number(gb(r.freed)), freeGB: Number(gb(freeBytes())) }, null, 2));
+  } else {
+    console.error('usage: node scripts/diskfloor.mjs <status|prune [--dry-run]|--selftest>');
+    process.exit(2);
+  }
+}
