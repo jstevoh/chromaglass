@@ -68,20 +68,6 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   at the size of the wall. Check: a drop of known curvature focuses at the distance a thin
   lens of that curvature does, and a flat layer throws no caustic at all.
 
-- **48c. Bioluminescent trails: the dark plate glows where the liquid is sheared** (S–M;
-  builds on the velocity field, a dye channel as the organisms' charge). Dinoflagellates
-  (Noctiluca, Pyrocystis) flash blue when the water round them is sheared past a threshold,
-  then need seconds to recharge: a hand drawn through dark water leaves a glowing wake, and
-  the same stroke a second later glows less. Model it as that: a light source per cell
-  where the shear rate |∇u| passes a threshold, spending a charge that refills with a time
-  constant, the light emitted. §38h's rule (nothing on a lit plate makes light) is about
-  light the shader invents; this light is a real emitter's, so it belongs to looks with the
-  lamp low or off, and the owner says whether it fits the rule. Why it looks
-  great: in the dark sections of a set (real shows are 30–60% near-black) the performer's
-  hands and the music's cords draw in light that fades, and an audience understands it at
-  once. Check: no glow on a still plate, glow along a stroke and only there, and a second
-  stroke on the same path within the recharge time glows less than the first.
-
 - **48d. Lift the glass: air fingers branch into ferns** (M–L; after **38r-16** the pinch
   and the air edge; builds on the thin gap, 18a). The liquid light shows' oldest trick: two
   glasses pressed together with oil between, then lifted, and air invades the thinning
@@ -236,7 +222,7 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   drops' own motion (more drops, a gentler tilt that lets them slide) rather than a harder
   push. Check: `npm run pace -- --film` with it back in `PACE`, the same bars.
 
-- **48r. Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
+- ~~**48r**~~ **Shipped (#1145); its owed check is 48f-13 (§30).** **Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
   "what music aspects can we send through cords? ... like melody, timbre?"). *Built 2026-11-28
   (`antigravity/pq-cords`): `lib/harmony.ts` (`HarmonyEar`, `timbreFromHz`, `chordChromaFromDb`,
   `majorMinorOf`), `HIT_FEATURES` (`timbre`, `harmony`, `majorMinor` in `lib/hitSource.ts`),

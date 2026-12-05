@@ -19,3 +19,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   The drop's reflection is worked in light and encoded as a camera records it, so a dome's
   steep sides show the lit liquid round them as a dark gloss. Story in
   `docs/plan-shipped.md` §29a-13.
+- ~~**29c-14**~~ **Shipped (#1169).** **`npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
+  2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
+  outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
+  to the plate's bounds and a fixed bubble count, so a blown-up page fails rather than passes.
+  *Shipped* (2026-11-29): a new line holds every reading on every page to its first reading's
+  grid, its ferrofluid within half to twice the first reading's share (a blown-up solve reads back
+  as 0, since the phase kernels zero what is not finite), the disc 0 to 1, its mean distance on
+  the plate, and each top-up of the bubbles setting down at most half the eight spots; the pull
+  is unread (so the band's and the old plate's lines fail) on a page that leaves them.
