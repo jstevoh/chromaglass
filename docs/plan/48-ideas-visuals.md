@@ -263,7 +263,7 @@ sub-cell droplets. Ranked by what a person watching the wall would see against w
 | 4 | 48v electric field on the oil | a voltage pulls drops into needles that spray fine jets | medium: one potential solve, reuses the magnet's stress | Claude |
 | 5 | 48w Marangoni bursting | an alcohol drop explodes into a firework of droplets | medium, short bursts | Claude |
 | 6 | 48x dancing droplets | food-colour drops on dry glass chase and flee each other | low: one coarse vapour field | Claude |
-| 7 | 48y thermocapillary drift | drops creep slowly into the lamp's hot spot | low: a term in a force pass | Claude's check, then AG |
+| 7 | ~~48y thermocapillary drift~~ | drops creep slowly into the lamp's hot spot | low: a term in a force pass | **shipped** (`antigravity/pq-heat`); check owed |
 | 8 | 48z partial coalescence | a drop merges in steps, shrinking by half each time (closeup) | medium, closeup only | Claude |
 
 Looked at and left out, so a later pass does not raise them again: von Kármán vortex streets
@@ -399,13 +399,6 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   without any noise, and calm enough for a quiet look. *Check:* two drops of equal mix
   attract, two of unequal mix chase in the direction the paper measured, and with the
   vapour turned off nothing moves.
-- **48y. Drops drift towards the lamp's heat** (S; sharpens **18f-2** and **38f**). A drop
-  in a temperature gradient moves to the hot side, because the surface tension is lower
-  there and its surface flows to the cold (Young, Goldstein and Block 1959). 18f-2 puts the
-  thermal Marangoni stress inside a layer; this is the same stress on every oil drop's rim,
-  so drops gather slowly round the lamp's hot spot and wander as it moves. A term in a force
-  pass the plate already runs. *Check:* a drop's drift speed against the Young–Goldstein–Block
-  law at two gradients, and none on a uniform plate.
 - **48z. Partial coalescence: a drop merges in steps** (M; closeup and tank only, **§47**,
   builds on **33f** and **38r**). A drop resting on a layer of its own liquid across a thin
   film of the other merges only partly: the neck pinches and a daughter about half its size

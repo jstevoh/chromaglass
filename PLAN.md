@@ -355,7 +355,7 @@ as cord sources, which every one of them can use.
 item held, ranked for the wall against GPU cost and jitter, all waiting on the owner's pick:
 **48s** ouzo clouding (built, #1007: the Ouzo bottle and its look, Louche; its check 48s-1 and Louche's retune so the cloud leads, 48s-6, shipped together; Louche's middle version 48s-7 shipped; its swells back, 48s-8, shipped; `npm run ouzo` passes 16/16 on Metal, #1111, `docs/judging.md` §150), **48t** chemical gardens in the gap (built: the Water Glass and Metal Salt bottles, the Water Glass setting and the look Chemical Garden, where a held pour grows a fingered flower of precipitate walls; `npm run garden`; spirals from the membrane's rupture, 48t-2, owed), **48u** a shear-thinning gum whose
 fingers crack, **48v** an electric field on the oil, **48w** Marangoni bursting, **48x** dancing
-droplets, **48y** drops drifting to the lamp's heat, **48z** partial coalescence in the closeup.
+droplets, ~~**48y**~~ drops drifting to the lamp's heat (shipped, `antigravity/pq-heat`), **48z** partial coalescence in the closeup.
 
 **The physics queue (the owner's picks, 2026-11-27).** The owner rated every open
 liquid-physics theme on one board (about 230 items in 25 themes) and said "Queue it all up.
@@ -365,7 +365,7 @@ built PRs (#838, #662, #935, #882, #735, #664; #624 and #614 checked against mai
 (~~31s-2, 48b~~ shipped, 47j's closeup half); a clean grid with less jitter (18a-8 and the grid-size items); the music's
 physics (48f, 48c, 48r, the cord-only honesty items); real dye colour (18l, 38p); oil that breaks
 up (38w-27 and the bead and foam items); the ferrofluid (9aa, 9t, 38j); the new phenomena
-(48s–48z); heat (18f-2, 18e-3); tools that move liquid (18a-3, 15b, 15e); drops and pours (18c,
+(48s–48z); heat (18f-2, ~~18e-3, 18f-1, 18f-3, 18f-4~~ shipped `antigravity/pq-heat`); tools that move liquid (18a-3, 15b, 15e); drops and pours (18c,
 18a-19); edges and glow from real optics (18b-3, 18e, 38i); each liquid by its own numbers
 (38s, RM-D); and the closeup (47a–47d, 29a–29d). Antigravity has fourteen of the batches
 (briefs in the project's files, `antigravity/physics-queue-2026-11-27/`); Claude threads take

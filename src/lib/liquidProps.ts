@@ -56,7 +56,55 @@ export const SPECIES_SECONDS = 22;
   order as the shelf's own syrup (body 0.5, 111 times water by its real
   numbers).
 */
-const GLYCERINE_LN_NU = Math.log((1412 / 1.261) * 1e-6 / WATER_NU);
+/**
+ * Log kinematic viscosity ratio of pure glycerine (1412 mPa·s at 1.261 g/cm³) to water,
+ * used as `body = 1` in `speciesOf` and to interpolate thermal thinning slopes across
+ * aqueous mixtures in `thinGap.ts` (PLAN 18d, 18f-4).
+ */
+export const GLYCERINE_LN_NU = Math.log((1412 / 1.261) * 1e-6 / WATER_NU);
+
+/** Reference room temperature (°C) for thermal viscosity ratios (`HEAT_ROOM`). */
+export const THERMAL_ROOM_C = 20;
+/** Glycerine Vogel-law B constant (K) fitted to Segur & Oberstar (1951), 20–100 °C. */
+export const THERMAL_GLYCERINE_B = 2250;
+/** Glycerine Vogel-law T0 offset (K). */
+export const THERMAL_GLYCERINE_T0 = 130;
+/** Light mineral oil Arrhenius activation temperature E_a/R (K) (~2× water's room-temp slope). */
+export const THERMAL_OIL_E = 3600;
+/** Interfacial tension temperature slope −dσ/dT (N/(m·K)) for mineral/vegetable oil against water (PLAN 48y). */
+export const OIL_THERMAL_DSIGMA = 6e-5;
+
+/**
+ * Water dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Vogel's equation,
+ * μ = 2.414e-5 · 10^(247.8 / (T_K − 140)) (PLAN 18f-4 / 38v, 0.2785 at ΔT = 80 K).
+ */
+export function waterThermalViscRatio(dT: number): number {
+  const dt = Math.max(-15, Math.min(130, Number.isFinite(dT) ? dT : 0));
+  const tK = THERMAL_ROOM_C + 273.15 + dt;
+  return Math.pow(10, 247.8 / (tK - 140) - 247.8 / (THERMAL_ROOM_C + 273.15 - 140));
+}
+
+/**
+ * Glycerine dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Vogel's equation
+ * (~4× steeper than water near room temperature, ~95× thinner at 100 °C; PLAN 18f-4).
+ */
+export function glycerineThermalViscRatio(dT: number): number {
+  const dt = Math.max(-15, Math.min(130, Number.isFinite(dT) ? dT : 0));
+  const tK = THERMAL_ROOM_C + 273.15 + dt;
+  const refK = THERMAL_ROOM_C + 273.15;
+  return Math.exp(THERMAL_GLYCERINE_B / (tK - THERMAL_GLYCERINE_T0) - THERMAL_GLYCERINE_B / (refK - THERMAL_GLYCERINE_T0));
+}
+
+/**
+ * Light mineral oil dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Arrhenius law
+ * (~2× steeper than water near room temperature; PLAN 18f-4).
+ */
+export function oilThermalViscRatio(dT: number): number {
+  const dt = Math.max(-15, Math.min(130, Number.isFinite(dT) ? dT : 0));
+  const tK = THERMAL_ROOM_C + 273.15 + dt;
+  const refK = THERMAL_ROOM_C + 273.15;
+  return Math.exp(THERMAL_OIL_E / tK - THERMAL_OIL_E / refK);
+}
 
 /** What a bottle puts into the species field, or null when it is not a liquid of its own that mixes with the plate's. */
 export interface Species {

@@ -11,7 +11,7 @@
 import { OPEN_RIM, DISH_GAP_FIELD_UV } from '../../../lib/turntable';
 import { HEAD, W } from './shared';
 import { RIM_SIDE } from './oil';
-import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS } from '../../fluid/constants';
+import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS, OIL_THERMAL_DSIGMA, OIL_TENSION_SIGMA, SEALED_TENSION } from '../../fluid/constants';
 
 /*
   How far inside the rim the rim's pressure is laid in (CAPILLARY, below), in
@@ -659,7 +659,29 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let cold = 1.0 - exp(-max(${(0.5 - LAMP_COOL_FROM).toFixed(3)} - down, 0.0) / ${GLASS_FIN.toFixed(5)});
     heat *= exp(-across * cold);
   }
-  v = vec4f(v.xy + capillary + buoy, heat, v.w);
+  /*
+    Thermal Marangoni drift on every oil drop's rim (Young, Goldstein & Block 1959, PLAN 48y):
+    since σ falls with temperature (−dσ/dT > 0), the lower surface tension on the hot side
+    produces an unbalanced tangential thermocapillary stress γ_T (I − n̂n̂)∇T |∇c̃| driving the
+    drop toward the hot side. Zero wherever ∇T = 0.
+  */
+  var thermo = vec2f(0.0);
+  let thermoPull = select(A.a.w, A.a.x * ${(OIL_THERMAL_DSIGMA / OIL_TENSION_SIGMA).toFixed(6)} / select(1.0, ${SEALED_TENSION.toFixed(6)}, S.thinGap > 0.5 && A.a.y > 0.0), A.a.z > 0.0);
+  if (A.a.x > 0.0 && thermoPull > 0.0 && !(S.thinGap > 0.5 && rimSide(p, n))) {
+    let g = grad(p, n);
+    let gl = length(g);
+    if (gl > 0.004) {
+      let nhat = g / sqrt(gl * gl + 0.0004);
+      let tE = textureLoad(vel, clampP(p + vec2i(1, 0), n), 0).z;
+      let tW = textureLoad(vel, clampP(p - vec2i(1, 0), n), 0).z;
+      let tN = textureLoad(vel, clampP(p + vec2i(0, 1), n), 0).z;
+      let tS = textureLoad(vel, clampP(p - vec2i(0, 1), n), 0).z;
+      let tGrad = 0.5 * vec2f(tE - tW, tN - tS);
+      let tang = tGrad - nhat * dot(nhat, tGrad);
+      thermo = thermoPull * gl * tang;
+    }
+  }
+  v = vec4f(v.xy + capillary + thermo + buoy, heat, v.w);
   textureStore(dst, p, safeVel(v));
 }`,
 
