@@ -16,6 +16,7 @@ import { GRID_FILTER_KERNELS } from './fluid/gridFilter';
 import { REACTION_KERNELS } from './fluid/reactions';
 import { FIELD_KERNELS } from './fluid/fields';
 import { SEAL_KERNELS } from './fluid/seal';
+import { AIR_EDGE_WGSL_KERNELS } from './fluid/airEdge';
 import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
@@ -50,6 +51,8 @@ export const KERNELS: Record<string, string> = {
   ...FIELD_KERNELS,
   // A standing plate's weight inside a sealed bottle (PLAN 27f-9): see wgsl/fluid/seal.ts.
   ...SEAL_KERNELS,
+  // The air edge in the thin-gap solve (PLAN 38r-16): see wgsl/fluid/airEdge.ts.
+  ...AIR_EDGE_WGSL_KERNELS,
   // Turbulence on the thin gap as the closed dish's stir (PLAN 18a-25): see wgsl/fluid/stir.ts.
   ...STIR_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.

@@ -556,13 +556,36 @@ export class FluidFields extends FluidCore {
       this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * CARRY_PAIRS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
-      this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
       this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * CARRY_SUBSTEPS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
     return this.hsPrev;
   }
+
+  /**
+   * The air edge's buffer (PLAN 38r-16): the capillary jump p_Γ at each liquid
+   * cell on the front in its first half and each cell's PLIC distance to the
+   * edge in its second (written by wetPrep, from FluidCover's wetPrepPass), or
+   * a 16-byte zero buffer while no air stands under the glass, which the
+   * kernels read as "no air edge" (arrayLength under n²): the old solve, bit
+   * for bit.
+   */
+  protected wetJumpBuf(): GPUBuffer {
+    return this.wetDirty && this.wetJump ? this.wetJump : this.wetJumpZero;
+  }
+
+  /*
+    Which jump buffer level 0's smoother, residual and warm start are bound
+    to, for their groups' keys: hsRun caches a group by its key alone, and
+    those three now read the jump buffer (the faces' levels, wgsl/thinFace.ts).
+    Keyed without it, a plate that solved before air reached its rim kept
+    the zero buffer's harmonic faces in the smoother while the divergence
+    and the gradient (keyed by the buffer's label) took the ghost faces, and
+    a plate cleared after a lift kept the ghost faces with no air.
+  */
+  protected jumpKey(): number { return this.wetJumpBuf() === this.wetJump ? 1 : 0; }
 
   /** The flow the thin carries ride: the forced flow, less the glass's drift when it has one (driftCells). */
   protected ride(): GPUTexture {
@@ -621,8 +644,8 @@ export class FluidFields extends FluidCore {
       grain: this.grain?.read ?? null,
       /** The particle splat, or in the closeup the fine detail in its place (PLAN 47a-1); null with neither. */
       particles: this.fineDetail ?? (this.particles && !this.particles.idle ? this.particles.target : null),
-      /** The air field (H6), or null when no bubble is on this plate. */
-      air: this.air?.any ? this.air.field : null,
+      /** The air field (H6), or null when no bubble or air edge is on this plate. */
+      air: this.airOutLive && this.airOutTex ? this.airOutTex : this.air?.any ? this.air.field : null,
       /** The bubbles as that field was stamped from them, for the plate to draw each from its own disc (38h-15). */
       airGeo: this.air?.any ? this.air.geo : null,
       /** The second phase (H7), or null when none has been poured. */
@@ -655,7 +678,7 @@ export class FluidFields extends FluidCore {
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
       /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
-      wet: this.wetLive && this.wet ? this.wet.read : null,
+      wet: this.carrierWetLive && this.carrierWet ? this.carrierWet.read : null,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
     };

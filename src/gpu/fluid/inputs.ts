@@ -16,7 +16,7 @@ import { pouredOf } from '../../lib/bubbleLiquid';
 import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
-import { METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
+import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
 import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, R32, RG32, RGBA32, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
@@ -887,9 +887,28 @@ export class FluidInputs extends FluidPasses {
       one place the garden's silicate is not conserved (`npm run garden`
       holds the metal's and the solid's sums, and the silicate's between
       pours).
+
+      But never narrower than a cell (PLAN 48t-5). A held pour puts down
+      Q Δt a step, so its dome of a whole column is √(2QΔt/πh) across
+      whatever the pour's radius: about a millimetre at sixty steps a
+      second, under a cell of this grid, and at a hundred and twenty
+      smaller again. Laid on the grid, a dome narrower than the distance
+      to the nearest cell's middle lays nothing: in the lab a steady
+      0.1 mL/s into Chemical Garden's dish (a dome of 0.47 cells) laid no
+      salt in thirty seconds and grew no wall, and 0.25 mL/s (0.74 cells)
+      a tenth of what it poured, and Evolve's drops, a third of a column,
+      lost most of theirs. So a dome under GARDEN_DOME_CELLS is laid that
+      wide with a share of the column at its middle instead of all of it,
+      the same salt either way (a dome's volume is its height times
+      πρ²/2). Mixing the share with what the column held is what the
+      whole column was there to stop, and at a cell it is harmless: under
+      a held pour the column already holds the salt the steps before it
+      laid, and a drop that small is a cell of salt either way.
     */
     const whole = Math.min(1, take);
-    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, radius * Math.sqrt(whole), 1, metal, silicate, 0, 0]));
+    const dome = radius * Math.sqrt(whole), least = GARDEN_DOME_CELLS / this.N;
+    const wide = Math.max(dome, least), share = dome >= least ? 1 : (dome / least) ** 2;
+    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, wide, share, metal, silicate, 0, 0]));
     g.swap();
     this.gardenLive = true;
     this.writeGardenView(pass);
@@ -1199,8 +1218,8 @@ export class FluidInputs extends FluidPasses {
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;
     this.oilRhoPoured = null;
-    if (this.wet) for (const t of [this.wet.a, this.wet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
-    this.wetLive = false;
+    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+    this.carrierWetLive = false;
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     // Gray–Scott too: it was left out, so a look's coral kept growing, and
@@ -1290,7 +1309,7 @@ export class FluidInputs extends FluidPasses {
       garden: copy(this.garden, this.gardenLive),
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
-      wet: copy(this.wet, this.wetLive),
+      carrierWet: copy(this.carrierWet, this.carrierWetLive),
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
     this.submit(enc);
@@ -1440,11 +1459,11 @@ export class FluidInputs extends FluidPasses {
       this.chemLive = true;
       this.reagentLive = carry.reagentLive;
     }
-    if (carry.wet) {
-      const w = (this.wet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'wet'));
-      this.run(pass, 'carryArea', w.write, [carry.wet], this.arg('carry wet', [carry.n, this.N, 0, 0]));
+    if (carry.carrierWet) {
+      const w = (this.carrierWet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet'));
+      this.run(pass, 'carryArea', w.write, [carry.carrierWet], this.arg('carry carrier wet', [carry.n, this.N, 0, 0]));
       w.swap();
-      this.wetLive = true;
+      this.carrierWetLive = true;
     }
     pass.end();
     const same = (from: GPUTexture | null, to: PingPong) => {
@@ -1488,8 +1507,8 @@ export class FluidInputs extends FluidPasses {
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
       garden: this.garden,
       ensureGarden: () => (this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden')),
-      wet: this.wet,
-      ensureWet: () => (this.wet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'wet')),
+      carrierWet: this.carrierWet,
+      ensureCarrierWet: () => (this.carrierWet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet')),
       chem: this.chem,
       ensureChem: () => this.ensureChem(),
       rxn: this.rxn,
@@ -1519,7 +1538,7 @@ export class FluidInputs extends FluidPasses {
         speciesLive: this.speciesLive,
         solventLive: this.solventLive,
         gardenLive: this.gardenLive,
-        wetLive: this.wetLive,
+        carrierWetLive: this.carrierWetLive,
         speciesClears: this.speciesClears,
         speciesPoured: this.speciesPoured,
         speciesSnap: this.speciesSnap,
@@ -1574,7 +1593,7 @@ export class FluidInputs extends FluidPasses {
     this.oilLayPending = s.oilLayPending;
     this.liquidsLive = s.liquidsLive;
     this.speciesLive = s.speciesLive;
-    this.wetLive = s.wetLive;
+    this.carrierWetLive = s.carrierWetLive;
     this.speciesClears = s.speciesClears;
     this.speciesPoured = s.speciesPoured ? { ...s.speciesPoured } : null;
     this.speciesSnap = s.speciesSnap

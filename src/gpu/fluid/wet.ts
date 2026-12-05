@@ -3,19 +3,20 @@
  * and pairwise Flory–Huggins multicomponent mixing (PLAN RM-D, RM-F).
  *
  * Sits between `FluidCover` and `WebGPUFluid` so `gpu/fluid.ts` stays well below
- * its 100 KB file-size ceiling (`npm run sizes`). Inert (`wetWanted(p) === false`)
+ * its 100 KB file-size ceiling (`npm run sizes`). Inert (`carrierWetWanted(p) === false`)
  * on every look that leaves `dryTime` at 0 and has not poured onto the spreading
  * or multicomponent fields, so every existing check and preset runs unchanged.
  */
 
 import { PingPong } from '../kit';
+import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import type { LiquidBehaviour } from '../../types';
 import { OPEN_RIM } from '../../lib/turntable';
 import { carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
 import { fourPhaseChi } from '../../lib/miscibility';
 import { WATER_DENSITY } from '../wgsl/spikes';
-import { GAP_METRES, OIL_LIFT, PLATE_METRES, R32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { GAP_METRES, OIL_LIFT, PLATE_METRES, R32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
 import { FluidCover } from './cover';
 
 /** Drying rate numerator so `wet = 1` reaches `wet < 0.1` at `(1 - 0.1) / 0.95 = 0.947 * dryTime` (within ±10% of `dryTime`). */
@@ -35,26 +36,26 @@ export class FluidWet extends FluidCover {
   protected multiPhaseChi: [number, number, number, number, number, number] = fourPhaseChi();
 
   /** Allocate and fill the clear carrier `wet` mask to `1` (full clear liquid) on first use. */
-  protected ensureWetField(pass?: GPUComputePassEncoder): PingPong {
-    if (!this.wet) {
-      this.wet = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'wet');
+  protected ensureCarrierWetField(pass?: GPUComputePassEncoder): PingPong {
+    if (!this.carrierWet) {
+      this.carrierWet = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet');
     }
-    if (!this.wetLive) {
+    if (!this.carrierWetLive) {
       if (pass) {
-        for (const t of [this.wet.a, this.wet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+        for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
       } else {
-        const enc = this.device.createCommandEncoder({ label: 'wet init' });
-        const own = enc.beginComputePass({ label: 'wet init' });
+        const enc = this.device.createCommandEncoder({ label: 'carrier wet init' });
+        const own = enc.beginComputePass({ label: 'carrier wet init' });
         this.simF[0] = this.N;
         this.simF[1] = this.L;
         this.device.queue.writeBuffer(this.sim, 0, this.simData);
-        for (const t of [this.wet.a, this.wet.b]) this.fill(own, t, [1, 0, 0, 1], this.N);
+        for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(own, t, [1, 0, 0, 1], this.N);
         own.end();
         this.submit(enc);
       }
-      this.wetLive = true;
+      this.carrierWetLive = true;
     }
-    return this.wet;
+    return this.carrierWet;
   }
 
   /**
@@ -62,7 +63,7 @@ export class FluidWet extends FluidCover {
    * either uniformly or cell-by-cell in normalized `[0, 1]` plate coordinates (PLAN RM-F).
    */
   setCarrierWet(fill: number | ((x: number, y: number, n: number) => number)): void {
-    const w = this.wet ?? (this.wet = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'wet'));
+    const w = this.carrierWet ?? (this.carrierWet = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet'));
     const n = this.N;
     const data = new Float32Array(n * n);
     if (typeof fill === 'number') {
@@ -79,18 +80,18 @@ export class FluidWet extends FluidCover {
     for (const tex of [w.a, w.b]) {
       this.device.queue.writeTexture({ texture: tex }, data, { bytesPerRow: n * 4 }, [n, n]);
     }
-    this.wetLive = true;
+    this.carrierWetLive = true;
     this.reads.wroteOne();
   }
 
   /** Read back the `N × N` clear carrier wetness field (`1` everywhere when untouched). */
   async readCarrierWet(): Promise<{ n: number; data: Float32Array }> {
-    if (!this.wetLive || !this.wet) {
+    if (!this.carrierWetLive || !this.carrierWet) {
       const data = new Float32Array(this.N * this.N);
       data.fill(1);
       return { n: this.N, data };
     }
-    const data = await this.readTexR32(this.wet.read);
+    const data = await this.readTexR32(this.carrierWet.read);
     return { n: this.N, data };
   }
 
@@ -219,14 +220,14 @@ export class FluidWet extends FluidCover {
     plateSigma?: Parameters<FluidCover['pour']>[7],
   ): void {
     super.pour(x, y, radius, take, sp, volume, what, plateSigma);
-    if (this.wetLive && this.wet && radius > 0 && take > 0) {
-      const enc = this.device.createCommandEncoder({ label: 'wet pour' });
-      const pass = enc.beginComputePass({ label: 'wet pour' });
+    if (this.carrierWetLive && this.carrierWet && radius > 0 && take > 0) {
+      const enc = this.device.createCommandEncoder({ label: 'carrier wet pour' });
+      const pass = enc.beginComputePass({ label: 'carrier wet pour' });
       this.simF[0] = this.N;
       this.simF[1] = this.L;
       this.device.queue.writeBuffer(this.sim, 0, this.simData);
-      this.run(pass, 'wetSplat', this.wet.write, [this.wet.read], this.arg('wet splat', [x, y, radius, take]));
-      this.wet.swap();
+      this.run(pass, 'wetSplat', this.carrierWet.write, [this.carrierWet.read], this.arg('wet splat', [x, y, radius, take]));
+      this.carrierWet.swap();
       pass.end();
       this.submit(enc);
     }
@@ -261,6 +262,27 @@ export class FluidWet extends FluidCover {
     ];
   }
 
+  /*
+    The drift's two kernels in every format a carried field comes in (the
+    colour's, the poured liquids' half floats, the mix's and the species'
+    full floats, the ferrofluid's one channel), built behind the show
+    (prepare, prepareThinGap) and never on a frame: until they are ready the
+    carries ride the whole flow in substeps, as they did, so the first kick
+    that slides the glass does not stop the frame to compile them.
+  */
+  protected static driftBuilds(dye: GPUTextureFormat): [string, string][] {
+    return [
+      [`driftOff:${VEL}`, kernel('driftOff', VEL)],
+      ...[...new Set([dye, 'rgba16float', RGBA32, R32] as GPUTextureFormat[])].map((f): [string, string] => [`driftShift:${f}`, kernel('driftShift', f)]),
+      // Both of the dye's shares at once (PLAN 38w-33, shiftShares), with Oil Bodies.
+      [`driftShiftSplit:${dye}`, kernel('driftShiftSplit', dye)],
+    ];
+  }
+  protected driftIsReady(): boolean {
+    if (!this.driftReady) this.driftReady = FluidWet.driftBuilds(this.dyeFormat).every(([key, code]) => this.pipelines.hasCompute(key, code));
+    return this.driftReady;
+  }
+
   /** Effective oil-body buoyancy `kappa` when a poured shelf oil carries its own density (PLAN 38s). */
   protected liftKappaFor(p: GpuStepParams, fallback: number, seconds: number, disp: number): number {
     if (this.oilRhoPoured === null) return fallback;
@@ -278,15 +300,15 @@ export class FluidWet extends FluidCover {
     return gt !== undefined && gt >= 0.95 ? carrierDensity(gt) : WATER_DENSITY;
   }
 
-  protected wetWanted(p: GpuStepParams): boolean {
+  protected carrierWetWanted(p: GpuStepParams): boolean {
     return ((p.dryTime ?? 0) > 0) || this.oilSpreadLive || this.multiPhaseLive;
   }
 
-  protected stepWet(pass: GPUComputePassEncoder, p: GpuStepParams, thin: boolean): void {
+  protected stepCarrierWet(pass: GPUComputePassEncoder, p: GpuStepParams, thin: boolean): void {
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const dryTime = Number.isFinite(p.dryTime) ? (p.dryTime as number) : 0;
     if (dryTime > 0 && seconds > 0) {
-      const w = this.ensureWetField(pass);
+      const w = this.ensureCarrierWetField(pass);
       const delta = (WET_DRY_SPAN * seconds) / dryTime;
       this.run(pass, 'wetDry', w.write, [w.read], this.arg('wet dry', [delta, 0, 0, 0]));
       w.swap();
@@ -301,7 +323,7 @@ export class FluidWet extends FluidCover {
       const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
       const kSub = kStep / subs;
       const rim = thin ? OPEN_RIM : 0;
-      const wetTex = this.wetLive && this.wet ? this.wet.read : this.blank('r');
+      const wetTex = this.carrierWetLive && this.carrierWet ? this.carrierWet.read : this.blank('r');
       const kDye = this.arg('oil spread dye', [kSub, 0, 0, 0, rim, 0, 0, 0]);
       const kCov = this.arg('oil spread cov', [kSub, 1, 0, 0, rim, 0, 0, 0]);
       const sp = this.oilSpread;

@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * The governor and a carry at the substeps' cap (PLAN 53-2), replayed.
+ *
+ *   npm run carrycap
+ *
+ * What was reported. The thin gap's carries take as many substeps of 0.4 of a
+ * cell as the step's fastest face needs, up to 33 (13.2 cells a step); past
+ * that each substep carries more than its share, and past 0.45 of a cell the
+ * flux step clamps, so the colour stays behind its liquid. Since the
+ * whole-glass press (38w-28), Lava Pop's press asks the cap at 768², where the
+ * colour went 30 to 90% as far as its liquid (PLAN 53, stage A). The governor
+ * read only frame times. It would climb into 768² on a quiet plate, and the
+ * first thing it gives up when frames run slow is half the step rate, which
+ * makes each step twice as long and so asks the carries twice the cells.
+ *
+ * What is held here, on the real governor (src/lib/governor.ts) and its
+ * carry watch (src/lib/carryWatch.ts), fed frames as LiquidVisualizer feeds
+ * them and readings as the renderer's `carry` hands them (the solver's
+ * readback, carryHeard in src/gpu/fluid/reads.ts, which `npm run substeps`
+ * holds on the GPU):
+ *
+ * 1. A capped step at 768² steps the grid down to 512², at once, with the
+ *    frames on time, and the step rate stays sixty. Main's governor, fed the
+ *    same frames with nothing to hear, stays at 768² (printed, the before).
+ * 2. Slow frames at 512² with a press that fits at sixty and would cap at
+ *    thirty: the rung goes, not the rate. With no press heard, the same
+ *    frames halve the rate first, as before (the control).
+ * 3. Frames missing their step with the GPU over budget (the share's verdict,
+ *    which only ever gives up the rate): with a press that would cap at
+ *    thirty, the grid goes instead.
+ * 4. A climb from 512² to 768² is refused while a press heard every half
+ *    second would cap there; after the presses stop the peak fades and the
+ *    climb comes, within the fade and the climb clock.
+ * 5. Off a thin gap (WebGL, or nothing heard) every move is main's: a long
+ *    replay of slow, missing and fast stretches fed `hearCarry(null)` makes
+ *    the same moves at the same times as one never fed it.
+ * 6. The watch's counts: a reading whose sum falls (a layer gone, its Thin
+ *    Gap off) is a new baseline, not capped steps; counts that do not rise
+ *    move nothing. And a look without Thin Gap after a pressed one (5b) is
+ *    governed as main governs it.
+ * 7. The wiring: the visualizer hears the renderer's reading before it
+ *    samples, the renderer hands every layer's carries, and the kernel
+ *    counts both (read from the source, so a line goes red the day one is
+ *    cut).
+ *
+ * Node only (the governor is plain TypeScript), run in the logic shard.
+ */
+import { readFileSync } from 'node:fs';
+import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
+import { CarryWatch, CARRY_FIT, PEAK_HALF_S } from '../src/lib/carryWatch';
+import { CARRY_COURANT, CARRY_SUBSTEPS } from '../src/gpu/fluid/constants';
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push(!!ok);
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const CAP = CARRY_COURANT * CARRY_SUBSTEPS;
+// A Mac's laptop ladder (lib/platform.ts, a Retina screen): 768² at two pixels, then 512² at two and at one.
+const LADDER = [{ grid: 768, dpr: 2 }, { grid: 512, dpr: 2 }, { grid: 512, dpr: 1 }, { grid: 384, dpr: 1 }, { grid: 256, dpr: 1 }];
+const HZ = 60;
+
+/** The speed, in grids a second, at which a face moves `cells` a step on `grid` at `rate` (the solver's `speed`: Courant over N and the step's seconds). */
+const speedFor = (cells, grid, rate) => (cells * rate) / grid;
+
+/**
+ * Feed `g` frames for `seconds` from `t0`, one a 60 Hz refresh. `frame(t)`
+ * gives that frame's interval (s), GPU ms and whether it drew two steps;
+ * `reading(t)` the carries' reading or undefined to hear nothing at all.
+ */
+function run(g, t0, seconds, frame, reading) {
+  let t = t0;
+  const end = t0 + seconds;
+  while (t < end - 1e-9) {
+    const f = frame(t);
+    t += f.s;
+    const r = reading ? reading(t) : undefined;
+    if (r !== undefined) g.hearCarry(r);
+    g.sample(f.s, 0.5, t, false, f.gpu, f.step ?? f.gpu * 0.7, f.steps ?? 1, false);
+  }
+  return t;
+}
+const onTime = () => ({ s: 1 / HZ, gpu: 5 });
+// A light plate, whose 768² the climb's cost model allows (workAt): the climb is the carries' to refuse.
+const light = () => ({ s: 1 / HZ, gpu: 2 });
+const slow = () => ({ s: 0.028, gpu: 14 });
+// One frame in five drawn late with the GPU over budget: the share's verdict (governor.ts, MISS_SHARE).
+let k = 0;
+const missing = () => (++k % 5 === 0 ? { s: 2 / HZ, gpu: 12, steps: 2 } : { s: 1 / HZ, gpu: 12 });
+
+/** A reading as the renderer hands it: counts that only rise, the fastest face's speed. */
+function reader() {
+  const r = { speed: 0, capped: 0, clamped: 0, cap: CAP };
+  return r;
+}
+
+// 1. A capped step at 768².
+{
+  const g = new QualityGovernor(LADDER, 0, 0);
+  const r = reader();
+  let t = run(g, 0, 4, onTime, () => r);
+  // A press: six steps at 20 cells a step on 768² (over the cap), each counted.
+  t = run(g, t, 0.1, onTime, () => { r.speed = speedFor(20, 768, 60); r.capped += 1; r.clamped += 1; return r; });
+  const m = g.moveLog.find((x) => x.why === 'carry');
+  const main = new QualityGovernor(LADDER, 0, 0);
+  run(main, 0, 4.1, onTime);
+  check('a capped step at 768² steps the grid down to 512² at once, the step rate kept at sixty (PLAN 53-2)',
+    m && g.rung.grid === 512 && g.stepRate === 60 && m.at - 4 < 0.1,
+    m ? `moved at ${m.at.toFixed(2)} s to ${g.rung.grid}² at ${g.stepRate} steps a second; main's governor, fed the same frames, stays at ${main.rung.grid}² (moves: ${main.moveLog.length})` : `no move: ${g.rung.grid}² at ${g.stepRate}`);
+  // And it does not climb back while the same press keeps coming (every half second at 512²: 13.3 cells at 768²).
+  t = run(g, t, 40, onTime, (u) => { r.speed = (u % 0.5) < 0.05 ? speedFor(20, 768, 60) : 0; return r; });
+  check('and stays at 512² for forty seconds of the same press every half second, the frames on time throughout',
+    g.rung.grid === 512 && g.stepRate === 60, `${g.rung.grid}² at ${g.stepRate}; peak ${g.carries.peak.toFixed(2)} grids a second, ${g.carries.cellsAt(768, 60).toFixed(1)} cells a step at 768² against ${(CARRY_FIT * CAP).toFixed(2)}`);
+}
+
+// 2. Slow frames at 512²: the rung, not the rate.
+{
+  const press = speedFor(8, 512, 60);   // 8 cells a step at 512² and sixty: 16 at thirty, past the cap
+  const g = new QualityGovernor(LADDER, 1, 0);
+  const r = reader();
+  run(g, 0, 3, onTime, () => { r.speed = press; return r; });
+  run(g, 3, 3, slow, () => { r.speed = press; return r; });
+  const first = g.moveLog[0];
+  const ctl = new QualityGovernor(LADDER, 1, 0);
+  run(ctl, 0, 3, onTime);
+  run(ctl, 3, 3, slow);
+  const cFirst = ctl.moveLog[0];
+  check('slow frames at 512² with a press that would cap at thirty steps a second give up the rung, not the rate',
+    first && first.stepRate === 60 && first.rung > 1,
+    first ? `first move ${first.why} to rung ${first.rung} (${LADDER[first.rung].grid}² at ${LADDER[first.rung].dpr}x) at ${first.stepRate} steps` : 'no move');
+  check('and with nothing heard the same frames halve the rate first, as main does (the control)',
+    cFirst && cFirst.stepRate === 30 && cFirst.rung === 1, cFirst ? `first move ${cFirst.why}: rung ${cFirst.rung} at ${cFirst.stepRate}` : 'no move');
+}
+
+// 3. Missing steps with the GPU over budget: the grid, not the rate.
+{
+  const press = speedFor(8, 512, 60);
+  k = 0;
+  const g = new QualityGovernor(LADDER, 1, 0);
+  const r = reader();
+  run(g, 0, 3, onTime, () => { r.speed = press; return r; });
+  run(g, 3, 4, missing, () => { r.speed = press; return r; });
+  const first = g.moveLog[0];
+  k = 0;
+  const ctl = new QualityGovernor(LADDER, 1, 0);
+  run(ctl, 0, 3, onTime);
+  run(ctl, 3, 4, missing);
+  const cFirst = ctl.moveLog[0];
+  check('frames missing their step at 512², with a press that would cap at thirty, step the grid down and keep sixty',
+    first && first.why === 'carry' && first.stepRate === 60 && first.rung > 1 && cFirst && cFirst.why === 'dropping' && cFirst.stepRate === 30,
+    `${first ? `${first.why} to rung ${first.rung} at ${first.stepRate}` : 'no move'}; nothing heard: ${cFirst ? `${cFirst.why} to ${cFirst.stepRate} steps` : 'no move'}`);
+}
+
+// 4. The climb.
+{
+  const press = speedFor(9, 512, 60);   // 9 cells at 512²: 13.5 at 768², past the fit
+  const g = new QualityGovernor(LADDER, 1, 0);
+  const r = reader();
+  let t = run(g, 0, 60, light, (u) => { r.speed = (u % 0.5) < 0.05 ? press : 0; return r; });
+  const held = g.rung.grid === 512;
+  const ctl = new QualityGovernor(LADDER, 1, 0);
+  run(ctl, 0, 60, light);
+  const stoppedAt = t;
+  t = run(g, t, 120, light, () => { r.speed = 0; return r; });
+  const climb = g.moveLog.find((x) => x.why === 'fast' && LADDER[x.rung].grid === 768);
+  // The peak fades by half every PEAK_HALF_S: from 13.5 to the fit's 11.88 takes log2(13.5 / 11.88) halvings, then the climb clock.
+  const fade = PEAK_HALF_S * Math.log2((9 * 768 / 512) / (CARRY_FIT * CAP));
+  check('a climb to 768² is refused for a minute of presses that would cap there, and comes once they stop and the peak fades',
+    held && climb && climb.at - stoppedAt >= fade - 0.5 && climb.at - stoppedAt <= fade + 8 + 2.5 + 1,
+    `${held ? 'held 512²' : `at ${g.rung.grid}²`} through the presses (main's governor climbed to ${ctl.rung.grid}² at ${ctl.moveLog[0]?.at.toFixed(1) ?? '-'} s); climbed ${climb ? `${(climb.at - stoppedAt).toFixed(1)} s after the last press (the fade ${fade.toFixed(1)} s, then the climb clock)` : 'never'}`);
+}
+
+// 5. Off a thin gap, every move is main's.
+{
+  const script = (t) => (t < 10 ? onTime() : t < 20 ? slow() : t < 30 ? missing() : onTime());
+  k = 0;
+  const a = new QualityGovernor(LADDER, 1, 0);
+  run(a, 0, 120, script, () => null);
+  k = 0;
+  const b = new QualityGovernor(LADDER, 1, 0);
+  run(b, 0, 120, script);
+  const same = JSON.stringify(a.moveLog) === JSON.stringify(b.moveLog);
+  check('off a thin gap (nothing heard, or null) the governor makes main\'s moves: the same rungs, rates and times over two minutes',
+    same && a.moveLog.length > 1, `${a.moveLog.length} moves: ${a.moveLog.map((m) => `${m.why}@${m.at.toFixed(1)}`).join(', ')}`);
+}
+
+// 5b. A thin gap left after a press: from then on, main's moves.
+{
+  const press = speedFor(8, 512, 60);
+  const script = (t) => (t < 5 ? onTime() : t < 20 ? slow() : onTime());
+  k = 0;
+  const a = new QualityGovernor(LADDER, 1, 0);
+  run(a, 0, 60, script, (t) => (t < 5 ? { speed: press, capped: 0, clamped: 0, cap: CAP } : null));
+  k = 0;
+  const b = new QualityGovernor(LADDER, 1, 0);
+  run(b, 0, 60, script);
+  check('a look without Thin Gap after a pressed one is governed as main governs it: the peak goes with the thin gap',
+    JSON.stringify(a.moveLog) === JSON.stringify(b.moveLog) && a.moveLog.length > 0 && a.carries.peak === 0,
+    `${a.moveLog.map((m) => `${m.why}@${m.at.toFixed(1)}→${m.stepRate}`).join(', ')}; main ${b.moveLog.map((m) => `${m.why}@${m.at.toFixed(1)}→${m.stepRate}`).join(', ')}`);
+}
+
+// 6. The watch's counts.
+{
+  const w = new CarryWatch();
+  w.hear({ speed: 1, capped: 5, clamped: 2, cap: CAP }, 0);
+  const a = w.takeCapped();
+  w.hear({ speed: 1, capped: 5, clamped: 2, cap: CAP }, 0.1);
+  const b = w.takeCapped();
+  w.hear({ speed: 1, capped: 0, clamped: 0, cap: CAP }, 0.2);
+  const c = w.takeCapped();
+  w.hear({ speed: 1, capped: 2, clamped: 0, cap: CAP }, 0.3);
+  const d = w.takeCapped();
+  w.hear({ speed: 1, capped: 9, clamped: 0, cap: CAP }, 0.5);
+  const e = w.takeCapped();
+  check('the watch counts only what rose: a fall is a layer gone and the new baseline, a repeat is nothing, a rise is what rose',
+    a === 5 && b === 0 && c === 0 && d === 2 && e === 7 && w.capped === 14 && w.clamped === 2, `took ${a}, ${b}, ${c}, ${d}, ${e}; ${w.capped} capped, ${w.clamped} clamped in all`);
+  const p0 = w.peak;
+  w.hear({ speed: 0, capped: 9, clamped: 0, cap: CAP }, 0.5 + PEAK_HALF_S);
+  check(`the peak halves in ${PEAK_HALF_S} s with nothing as fast`, Math.abs(w.peak / p0 - 0.5) < 1e-9, `${p0} → ${w.peak}`);
+}
+
+// 6b. A governor rebuilt for a new ladder (a wall coming) keeps what it heard.
+{
+  const g = new QualityGovernor(LADDER, 1, 0);
+  g.hearCarry({ speed: 0.3, capped: 12, clamped: 3, cap: CAP });
+  g.sample(1 / HZ, 0.5, 1, false, 5, 3.5, 1, false);
+  const n = QualityGovernor.carry(g, LADDER, 1, 2);
+  n.hearCarry({ speed: 0, capped: 12, clamped: 3, cap: CAP });
+  n.sample(1 / HZ, 0.5, 2, false, 5, 3.5, 1, false);
+  check('a governor rebuilt for a new ladder keeps the carries\' peak and counts, and hears no old capped step as new',
+    n.carries.capped === 12 && n.carries.clamped === 3 && n.carries.peak > 0.29 && n.carries.takeCapped() === 0, `capped ${n.carries.capped}, clamped ${n.carries.clamped}, peak ${n.carries.peak.toFixed(3)}`);
+}
+
+// 7. The wiring, from the source.
+{
+  const viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const hear = viz.indexOf('governorRef.current.hearCarry(gpu.renderer?.carry?.());');
+  const sample = viz.indexOf('governorRef.current.sample(', hear);
+  const start = readFileSync('src/engine/start.ts', 'utf8');
+  const carryTs = readFileSync('src/gpu/wgsl/fluid/carry.ts', 'utf8');
+  const step = readFileSync('src/gpu/fluid.ts', 'utf8');
+  check('the visualizer hears the carries before it samples, the renderer hands every layer\'s, the step asks and hears the readback, and carryPlan counts both',
+    hear > 0 && sample > hear && sample - hear < 1200 && /carry: \(\) => carryOf\(fluidsRef\.current\)/.test(start)
+      && /this\.askCarry\(enc, p\.magnetSeconds\);[^]{0,200}this\.submit\(enc\);[^]{0,80}this\.hearCarry\(\);/.test(step)
+      && carryTs.includes('sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);') && carryTs.includes('sub[4] += select(0.0, 1.0, c > A.b.x * A.a.y);'),
+    `hear at ${hear}, sample ${sample - hear} characters after`);
+}
+
+console.log(`  the cap ${CAP.toFixed(1)} cells a step, a move taken under ${CARRY_FIT} of it; rates ${STEP_RATES.join('/')}`);
+const failed = checks.filter((x) => !x).length;
+console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
+process.exit(failed ? 1 : 0);

@@ -316,17 +316,12 @@ phone. In this order, one PR each:
   packed app takes no signing key and no sign-in emulator from its environment
   (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
   not in a release build. `macshell`'s app part joins a Mac shard here.
-- **13-native-5** *(built 2026-11-29, PR #1178; the Mac's own run owed before it is
-  marked shipped)*: record and live stream. The bridge's `live` is the Electron preload's,
-  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
-  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
-  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
-  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
-  cloud, known packets through the real bridge, helper and client arrive byte for byte at
-  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
-  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
-  destination on Keychain keys, and a take recorded by the Record key, saved and played.
-  `-- --live-seconds 600` is the ten-minute run.
+- **13-native-5c** *(S)*: a WebM take has its length now, but still no Cues, so a player
+  seeks in it by reading from the start (fine for a show's take in an editor, slow for an
+  hour's in a browser). Write Cues at the end from the walk `withTakeDuration` already
+  does (each Cluster's place and time), with a SeekHead in a Void placed before the
+  first Cluster; or prefer MP4 where the recorder offers it (Chromium's MP4 take carries
+  its length and an index already).
 - **13-native-5a** *(S, with 13-native-handover)*: the Electron app keeps the stream keys in
   `live-keys.json` under Chromium's Safe Storage key, which this app cannot read without
   macOS asking the person. At the hand-over the Live panel asks for each key once (the
