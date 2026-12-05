@@ -114,7 +114,7 @@ export const CAUSTIC_BORDER = 4;
 export const CAUSTIC_SPLAT_FROM = 1.0;
 export const CAUSTIC_SPLAT_FULL = 2.0;
 
-/** The params every caustic kernel reads: one 32-byte uniform. */
+/** The params every caustic kernel reads: one 48-byte uniform. */
 const PARAMS = /* wgsl */ `
 struct CausticParams {
   /* mesh cells across the plate; the wall's texels are the same */
@@ -131,7 +131,10 @@ struct CausticParams {
   sigma: f32,
   /* the dz the light was traced at (metres times Boundary Contrast's gain); kept in the header */
   dz: f32,
-  _pad: f32,
+  /* word offset for packed RGB caustic (0 = scalar only) */
+  rgbOffset: u32,
+  /* spectral CIE weights for the band (.rgb) and base scalar (.a) */
+  weight: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: CausticParams;
 `;
@@ -216,19 +219,19 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   causticBlurX: /* wgsl */ `
 ${PARAMS}
 @group(0) @binding(1) var lit: texture_2d<f32>;
-@group(0) @binding(2) var<storage, read_write> rows: array<f32>;
+@group(0) @binding(2) var<storage, read_write> rows: array<vec4f>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(P.m);
   if (i32(id.x) >= m || i32(id.y) >= m) { return; }
   let r = i32(P.reach);
-  var sum = 0.0;
+  var sum = vec4f(0.0);
   var wsum = 0.0;
   for (var d = -r; d <= r; d++) {
     let x = clamp(i32(id.x) + d, 0, m - 1);
     let w = select(1.0, exp(-0.5 * f32(d * d) / (P.sigma * P.sigma)), r > 0);
-    sum += w * textureLoad(lit, vec2i(x, i32(id.y)), 0).r;
+    sum += w * textureLoad(lit, vec2i(x, i32(id.y)), 0);
     wsum += w;
   }
   rows[id.y * P.m + id.x] = sum / wsum;
@@ -238,19 +241,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   /* The lamp's disc, columns, into the light buffer the display reads (binding 27). */
   causticBlurY: /* wgsl */ `
 ${PARAMS}
-@group(0) @binding(1) var<storage, read> rows: array<f32>;
-@group(0) @binding(2) var<storage, read_write> light: array<f32>;
+@group(0) @binding(1) var<storage, read> rows: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> light: array<u32>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(P.m);
   if (i32(id.x) >= m || i32(id.y) >= m) { return; }
   if (id.x == 0u && id.y == 0u && P.offset == 4u) {
-    light[0] = P.dz;
-    light[1] = f32(P.m);
+    light[0] = bitcast<u32>(P.dz);
+    light[1] = bitcast<u32>(f32(P.m));
+    light[2] = bitcast<u32>(select(0.0, 1.0, P.rgbOffset > 0u));
   }
   let r = i32(P.reach);
-  var sum = 0.0;
+  var sum = vec4f(0.0);
   var wsum = 0.0;
   for (var d = -r; d <= r; d++) {
     let y = clamp(i32(id.y) + d, 0, m - 1);
@@ -258,7 +262,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     sum += w * rows[u32(y) * P.m + id.x];
     wsum += w;
   }
-  light[P.offset + id.y * P.m + id.x] = sum / wsum;
+  let val = sum / wsum;
+  let idx = id.y * P.m + id.x;
+  light[P.offset + idx] = bitcast<u32>(val.a);
+  if (P.rgbOffset > 0u) {
+    light[P.rgbOffset + 2u * idx] = pack2x16float(val.xy);
+    light[P.rgbOffset + 2u * idx + 1u] = pack2x16float(vec2f(val.z, 1.0));
+  }
 }
 `,
 } as const;
@@ -443,12 +453,12 @@ fn inside(p0: vec2f, p1: vec2f, p: vec2f, turn: f32) -> bool {
   let turn = sign(area);
   let p = in.pos.xy;
   if (!(inside(in.a, in.b, p, turn) && inside(in.b, in.d, p, turn) && inside(in.d, in.a, p, turn))) { discard; }
-  return vec4f(in.gain, 0.0, 0.0, 1.0);
+  return P.weight * in.gain;
 }
 
 @fragment fn fsSplat(in: MeshOut) -> @location(0) vec4f {
   let w = max(vec2f(0.0), vec2f(1.0) - abs(in.pos.xy - in.centre));
-  return vec4f(in.gain * w.x * w.y, 0.0, 0.0, 1.0);
+  return P.weight * (in.gain * w.x * w.y);
 }
 `;
 
@@ -474,13 +484,18 @@ export const CAUSTIC_PLATE_WGSL = /* wgsl */ `
 @group(0) @binding(27) var<storage, read> causticLight: array<u32>;
 fn causticAt(i: u32) -> f32 { return bitcast<f32>(causticLight[i]); }
 
-fn tracedLight(layer: u32, uv: vec2f) -> f32 {
+fn causticRgb(base: u32, i: u32) -> vec3f {
+  let xy = unpack2x16float(causticLight[base + 2u * i]);
+  let z = unpack2x16float(causticLight[base + 2u * i + 1u]).x;
+  return vec3f(xy, z);
+}
+
+fn tracedLight(layer: u32, uv: vec2f) -> vec3f {
   let dz = (U.projectorFocus - 0.5) * 1.5;
-  if (abs(dz) <= 0.001) { return 1.0; }
-  if (arrayLength(&causticLight) < 8u) { return -1.0; }
-  if (abs(causticAt(0u) - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return -1.0; }
+  if (abs(dz) <= 0.001) { return vec3f(1.0); }
+  if (arrayLength(&causticLight) < 8u) { return vec3f(-1.0); }
+  if (abs(causticAt(0u) - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return vec3f(-1.0); }
   let m = i32(causticAt(1u));
-  let base = 4u + layer * u32(m * m);
   let p = clamp(uv, vec2f(0.0), vec2f(1.0)) * f32(m) - 0.5;
   let b = vec2i(floor(p));
   let f = p - floor(p);
@@ -488,22 +503,31 @@ fn tracedLight(layer: u32, uv: vec2f) -> f32 {
   let x1 = clamp(b.x + 1, 0, m - 1);
   let y0 = clamp(b.y, 0, m - 1);
   let y1 = clamp(b.y + 1, 0, m - 1);
+  if (causticAt(2u) > 0.5 && arrayLength(&causticLight) >= 4u + 6u * u32(m * m)) {
+    let base = 4u + 2u * u32(m * m) + layer * 2u * u32(m * m);
+    let l00 = causticRgb(base, u32(y0 * m + x0));
+    let l10 = causticRgb(base, u32(y0 * m + x1));
+    let l01 = causticRgb(base, u32(y1 * m + x0));
+    let l11 = causticRgb(base, u32(y1 * m + x1));
+    return mix(mix(l00, l10, f.x), mix(l01, l11, f.x), f.y);
+  }
+  let base = 4u + layer * u32(m * m);
   let l00 = causticAt(base + u32(y0 * m + x0));
   let l10 = causticAt(base + u32(y0 * m + x1));
   let l01 = causticAt(base + u32(y1 * m + x0));
   let l11 = causticAt(base + u32(y1 * m + x1));
-  return mix(mix(l00, l10, f.x), mix(l01, l11, f.x), f.y);
+  return vec3f(mix(mix(l00, l10, f.x), mix(l01, l11, f.x), f.y));
 }
 
 /* The front plate's and the back plate's light on the wall: traced, or the first order. */
-fn wallLight0(uv: vec2f) -> f32 {
+fn wallLight0(uv: vec2f) -> vec3f {
   let l = tracedLight(0u, uv);
-  if (l < 0.0) { return defocusShadow(derived0, uv); }
+  if (l.r < 0.0) { return defocusShadow(derived0, uv); }
   return l;
 }
-fn wallLight1(uv: vec2f) -> f32 {
+fn wallLight1(uv: vec2f) -> vec3f {
   let l = tracedLight(1u, uv);
-  if (l < 0.0) { return defocusShadow(derived1, uv); }
+  if (l.r < 0.0) { return defocusShadow(derived1, uv); }
   return l;
 }
 `;

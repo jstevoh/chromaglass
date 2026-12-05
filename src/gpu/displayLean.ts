@@ -73,7 +73,6 @@ const GATES: readonly Gate[] = [
   { test: 'U.layerCount > 1', may: (s) => Math.round(Number(val(s, 'layerCount') ?? 1)) > 1, corded: ['layerCount'] },
   { test: 'U.lacing > 0.005', may: above('lacing'), corded: ['lacing'] },
   { test: 'U.lumia > 0.001', may: above('lumia'), corded: ['lumia'] },
-  { test: 'U.boundaryContrast > 0.005', may: above('boundaryContrast'), corded: ['boundaryContrast'] },
   { test: 'U.phaseAmount > 0.002', may: above('phaseAmount'), corded: ['phaseAmount'] },
   { test: 'U.ledPlatform != 0', may: (s) => !!val(s, 'ledPlatform'), corded: [] },
   { test: 'U.macroCells > 0.005', may: above('macroCells'), corded: ['macroCells'] },
@@ -88,7 +87,7 @@ const GATES: readonly Gate[] = [
   { test: 'U.benDay > 0.001', may: above('benDay'), corded: ['benDay'] },
   { test: 'U.thinFilm > 0.001', may: above('thinFilm'), corded: ['thinFilm'] },
   { test: 'U.droplets > 0.001', may: above('microDroplets'), corded: ['microDroplets'] },
-  { test: 'U.kaleido >= 2.0', may: (s) => Math.round(Number(val(s, 'kaleidoscope') ?? 0)) >= 2, corded: ['kaleidoscope'] },
+  // U.kaleido >= 2.0 left out of GATES: 15 ALU lines, and folding `uv` across `if (false)` shifts 1 ULP on ferro looks (`leandisplay`).
   { test: 'U.dish > 0.001', may: above('dishVignette'), corded: ['dishVignette'] },
   { test: 'U.lampGround > 0.001', may: (s) => val(s, 'renderStyle') !== 'photo' && above('lampGround')(s), corded: ['lampGround'] },
   { test: 'U.liesShow > 0.001', may: above('liesegang'), corded: ['liesegang'] },

@@ -36,7 +36,7 @@ cost, then Low.
 | 14 | 9t-11 | The domes' film has no upper wall; two magnets start nothing (RS-24) | `09-ferrofluid.md` | S | Medium | new |
 | 15 | ~~18e-9~~ | A thin film's optical path steps the wrong way (RS-26) | `18-physics-2.md` | S | Medium | shipped |
 | 16 | 32d-6 | Soap film on the plate takes out 8× the light Airy allows (RS-29) | `32-soap-film.md` | S | Medium | shipped #928 |
-| 17 | 38r-17 | The milk scatters through 6 mm, not the cover's gap (RS-30, RS-28) | `38-realism-audit.md` | S | Medium | updates |
+| 17 | ~~38r-17~~ | ~~The milk scatters through 6 mm, not the cover's gap (RS-30, RS-28)~~ | `38-realism-audit.md` | S | Medium | **shipped** (`layerGapM` / `Step.gapMetres`) |
 | 18 | 15g-18 | A press twists the liquid it squeezes (RS-36) | `15-tools-on-liquids.md` | S | Medium | new |
 | 19 | 15g-2 | A still breath carries the ferrofluid out (RS-40; plan text corrected) | `15-tools-on-liquids.md` | S | Medium | updates |
 | 20 | 9af | The magnet's strength and walk ride the music outside the cords (RS-44) | `09-ferrofluid.md` | S | Medium | new |
@@ -44,13 +44,13 @@ cost, then Low.
 | 22 | 38v-3 | The kick pours soap and seeds the reaction (RS-46) | here | S | Medium | new |
 | 23 | ~~38v-4~~ | ~~The spin and the cover read one viscosity and one gap for every layer (RS-50)~~ | here | S | Medium | **shipped** (`spinDrag`, `npm run turntable`) |
 | 24 | 32g-2b | A ruptured cell thins on below Newton black (RS-12) | `32-soap-film.md` | S–M | Medium | new |
-| 25 | 38h-6 | The ferro glint's nine-arm star lights projected looks (RS-27) | `38-realism-audit.md` | S–M | Medium | updates |
+| 25 | ~~38h-6~~ | ~~The ferro glint's nine-arm star lights projected looks (RS-27)~~ | `38-realism-audit.md` | S–M | Medium | **shipped** (`dropCam` gate, Schlick n=1.6) |
 | 26 | 38l-5 | Bass Press lets go in one step (RS-42) | `38-realism-audit.md` | S–M | Medium | updates |
 | 27 | 38v-5 | The chorus turns the look's dials outside the cords (RS-47) | here | S–M | Medium | new |
 | 28 | 36e-4 | The boil carries heat at the steam's speed (RS-1) | `36-analog-operators.md` | M | Medium | updates |
 | 29 | 38v-6 | Cords that drive noise dials, not actuators (RS-49) | here | M | Medium | new |
 | 30 | 18l-8 | The gap and the dye's depth are not Beer–Lambert on most looks (RS-51) | `18-physics-3.md` | M | Medium | new |
-| 31 | 38v-7 | Thin film and bead cores brighten a backlit plate (RS-33) | here | S | Low–Medium | new |
+| 31 | ~~38v-7~~ | ~~Thin film and bead cores brighten a backlit plate (RS-33)~~ | here | S | Low–Medium | **shipped** (`filmTableAt` ≤ 1, `defocusShadow` core) |
 | 32 | 18d-13 | A dye has no partition coefficient between liquids (RS-14; plan text corrected) | `18-physics-2.md` | M | Low–Medium | new |
 | 33 | 1b | Liesegang steps by frames and grid cells (RS-4) | `01-sharp-liquid.md` | S | Low | updates |
 | 34 | 22g, 22r | The spin's viscosity misses the glycerine; tanh on the weight (RS-5) | `22-spin.md` | S | Low | updates, 22r spin half shipped |
@@ -127,14 +127,7 @@ water, so it never does.
   that lists every cord whose target is not an actuator and fails on a new one; the dead
   cord goes. (38v, from RS-49.)
 
-- **38v-7. Thin film and bead cores brighten a backlit plate** (S; Low–Medium).
-  `plateThinFilm.ts:128-137` multiplies the light by up to 1.8 using the reflection table
-  on a plate lit from behind (`filmColourAt`, `plate.ts:579-583`), and the beads' cores add
-  30% at any focus (`plate.ts:3376`, `plateTransmit.ts:123`). A film or a bead in
-  transmission can only take light away (T ≤ 1); a bead's bright core is its lens focusing,
-  which depends on the focus. Use `filmTableAt(t, true)` capped at 1, and drive the core
-  from `defocusShadow`. Check: add thin film and beads to `scripts/nolight.mjs`, so no pixel
-  passes the lamp's level. Updates 38m and 38u-9. (38v, from RS-33.)
+- ~~**38v-7. Thin film and bead cores brighten a backlit plate**~~ — **Shipped** (branch `antigravity/pq-edges`): `thinFilmOver` (`plateThinFilm.ts`) transmits via `min(filmTableAt(filmThick, true), vec3f(1.0))` on backlit ground; bead (`plate.ts`) and droplet (`plateTransmit.ts`) lens cores driven from `defocusShadow` (0 brightening in focus; `nolight` line 9 `Beads` passes).
 
 - **38v-8. The room stir, the video flow and the splat step per frame** (S; Low).
   `roomStir.ts:97-131` pushes each step with no dt (capped at `ROOM_MAX` 0.25), as do

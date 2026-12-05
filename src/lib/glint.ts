@@ -141,8 +141,8 @@ export function gapSpeed(z: number): number {
 }
 
 /** The shear across the gap at depth z, per metre the liquid travels: γ̇ t over ū t. Signed: the top half turns flakes the other way. */
-export function gapShearPerMetre(z: number): number {
-  return 6 * (1 - 2 * clamp01(z)) / GAP_METRES;
+export function gapShearPerMetre(z: number, gapMetres = GAP_METRES): number {
+  return 6 * (1 - 2 * clamp01(z)) / gapMetres;
 }
 
 /** How far the orbit's phase advances for a shear strain γ̇t, aspect r (Jeffery). */
@@ -168,11 +168,11 @@ export function settlingSpeed(a: number, r: number, viscosity = WATER_VISCOSITY)
 }
 
 /** Upward shear resuspension rate on the floor glass, gap widths/s, for depth-averaged speed uBar (m/s). Zero at or below viscous Shields threshold. */
-export function floorLiftRate(uBar: number, a: number, r: number, viscosity = WATER_VISCOSITY): number {
-  const tauW = viscosity * (6 * Math.max(0, uBar) / GAP_METRES);
+export function floorLiftRate(uBar: number, a: number, r: number, viscosity = WATER_VISCOSITY, gapMetres = GAP_METRES): number {
+  const tauW = viscosity * (6 * Math.max(0, uBar) / gapMetres);
   const tauCrit = FLAKE_SHIELDS * FLAKE_DENSITY_EXCESS * 1000 * G * (2 * r * a);
   if (tauW <= tauCrit) return 0;
-  return ((tauW - tauCrit) / tauCrit) * settlingSpeed(a, r, viscosity) / GAP_METRES;
+  return ((tauW - tauCrit) / tauCrit) * settlingSpeed(a, r, viscosity) / gapMetres;
 }
 
 /** The camera's magnification for a zoom (the screen's long side shows the plate's 1 / (1.5 zoom), as uvToFluid has it). */
@@ -186,9 +186,9 @@ export function pixelsPerMetre(maxRes: number, zoom: number): number {
 }
 
 /** The defocus disc's radius on screen, pixels: a point at depth z, the lens focused at zf, at f-number n. */
-export function defocusRadiusPx(z: number, zf: number, n: number, zoom: number, maxRes: number): number {
+export function defocusRadiusPx(z: number, zf: number, n: number, zoom: number, maxRes: number, gapMetres = GAP_METRES): number {
   const m = lensMagnification(zoom);
-  const diameter = Math.abs(z - zf) * GAP_METRES * m / (Math.max(0.5, n) * (1 + m));
+  const diameter = Math.abs(z - zf) * gapMetres * m / (Math.max(0.5, n) * (1 + m));
   return 0.5 * diameter * pixelsPerMetre(maxRes, zoom);
 }
 

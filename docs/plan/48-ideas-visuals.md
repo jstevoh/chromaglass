@@ -148,12 +148,7 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   knows frost on a window. Check: tip speed and branch spacing follow the model's
   undercooling, and the symmetry is the one chosen.
 
-- **48n. The Tyndall colours of a milky liquid** (S; builds on **18j** milk's scattering).
-  Fine particles scatter blue more than red (Rayleigh), so a faintly milky liquid looks blue
-  from the side and casts an orange light through it: an opal glass. Make 18j's scattering
-  depend on wavelength by the particle size, so a thin milky veil turns the wall amber and
-  its edges blue. Check: the transmitted colour's ratio of red to blue follows λ⁻⁴ for
-  particles much smaller than the light, and goes grey for large ones.
+- ~~**48n. The Tyndall colours of a milky liquid**~~ — **Shipped** (branch `antigravity/pq-edges`, `plateMilk.ts`, `particleUm` field in `plateFields.ts` & solver): scattering scales as λ⁻⁴ for fine Rayleigh sub-micron particles (blue backscatter, warm amber transmission) and flattens to Mie grey for large particles.
 
 - **48o. Kelvin–Helmholtz billows where two layers slide** (S to look, M to build). When
   the plate spins or the top glass is pushed, two liquids sliding over each other roll their

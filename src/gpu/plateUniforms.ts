@@ -27,6 +27,7 @@ import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
+import { DISH_GAP_METRES } from '../lib/turntable';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
@@ -129,6 +130,9 @@ export interface PlateFluid {
     /** The window the fine detail is in now, and how much of it the plate adds. */
     readonly fineWindow?: CloseupWindow | null;
     readonly fineStrength?: number;
+    /** Live cover gap (metres) and scatterer size (μm) if exposed by the solver/fields. */
+    readonly coverMetres?: number;
+    readonly particleUm?: number;
   } | null;
 }
 
@@ -604,6 +608,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   const fw = front?.fineWindow ?? null;
   pack.set('fineWin', fw?.cx ?? 0, fw?.cy ?? 0, fw?.hx ?? 0, fw?.hy ?? 0);
   pack.set('fineTurn', fw?.c ?? 1, fw?.s ?? 0, fw ? front?.fineStrength ?? 0 : 0, 0);
+  pack.set('layerGapM', front?.coverMetres ?? DISH_GAP_METRES, back?.coverMetres ?? DISH_GAP_METRES);
+  pack.set('particleUm', front?.particleUm ?? 0, back?.particleUm ?? 0);
 
   pack.set('grainOn', grainOn);
   pack.set('grainMix', fluids[0]?.gpu?.grainMix ?? 0);
