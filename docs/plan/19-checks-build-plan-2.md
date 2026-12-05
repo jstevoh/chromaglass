@@ -103,6 +103,13 @@ moved to `docs/plan-shipped.md` (its third pass). Story, and the plan as first w
   whose waves still list struck ids beside open ones; and the running order's rows for
   batches long shipped. Each wants one reading pass by hand, after the open PRs that write
   in those lines have merged (a pass now would conflict with most of them).
+- **19m-7. The sweep takes the numbered line after a sub-item with it** (F, S, found
+  2026-11-29 in 13.3-8). A shipped sub-item (`   - **13.3-8.** **Shipped**`) that is the
+  last under a numbered step is followed by the next step's own line (`4. ~~**Control,
+  written up**~~`), and `node scripts/planarchive.mjs` read that line as the sub-item's
+  wrapped text: it moved step 4's line to the archive and left 4's open sub-item
+  (13.4-ipad) under step 3. A block should end at a line that opens a numbered step at a
+  shallower indent; 13.3-8 was archived by hand meanwhile.
 
 ## 19n. A shorter deploy
 

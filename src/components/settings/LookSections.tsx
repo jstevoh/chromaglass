@@ -438,10 +438,11 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         </Info>
         <div className="flex flex-col gap-2 mb-4">
           <div className="text-[13px] font-medium text-text">Render Style</div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Render Style">
             {(['show', 'photo'] as const).map((style) => (
               <button
-                aria-pressed={(settings.renderStyle ?? 'show') === style}
+                role="radio"
+                aria-checked={(settings.renderStyle ?? 'show') === style}
                 key={style}
                 onClick={() => onUpdate({ renderStyle: style })}
                 className={`py-1.5 rounded-lg text-[13px] font-medium border transition-all ${
@@ -668,10 +669,11 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
               <span className="text-[12px] text-text-2" data-disabled-reason="">needs Film Stock above 0</span>
             )}
           </div>
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Stock">
             {['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'].map((name, i) => (
               <button
-                aria-pressed={(settings.stockType ?? 0) === i}
+                role="radio"
+                aria-checked={(settings.stockType ?? 0) === i}
                 disabled={stockOff}
                 key={name}
                 onClick={() => onUpdate({ stockType: i })}

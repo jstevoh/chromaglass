@@ -108,3 +108,9 @@ run. The Stage sheet's Esc and the Magnet's drag are another thread's (#349).
   only when a laptop's saved look already asks for it), taking `phone` from `App()`'s
   `usePhoneLayout`. Was: Simulation: the finest grid drops the plate from 62 to 14 fps on the
   owner's laptop.
+- ~~**QA-33b-5** Switches: Patches' Gate pressed twice leaves `sceneMappings` changed; the
+  phone's More "Drop" does nothing; pick-one rows carry `aria-pressed` (a switch's
+  role) where a radio's `aria-checked` is meant.~~ **Shipped (this PR):**
+  - `Patches`: `Mode` (`Follow` / `Gate`) in `src/components/settings/PatchesSection.tsx` (shared across Desk, Settings, and Phone `More → Settings` / `More → Tabs`) now uses `role="radiogroup"` with `role="radio"` and `aria-checked`, no-ops when clicking the already-active mode, and strips `threshold`, `attack`, `release` (and `mode`, restoring `mode: 'follow'` on `isMusicCord` hands) when returning from `Gate` to `Follow` so `sceneMappings` returns to its starting shape.
+  - `Phone` `"Drop"` under `"More controls"`: traced to `TRAY_TOOLS` in `src/components/phone/PhonePlay.tsx` (`play-handle` has `aria-label="More controls"`), where `Drop` (`dropper`) is already the active tool in hand; gave Play's hand row and `PhoneStage`'s dock tool row `role="radiogroup"` + `role="radio"` + `aria-checked`.
+  - Pick-one button rows across Desk, Settings, and Phone (`LookSections`, `SoundSection`, `ChemistrySections`, `MotionSections`, `StageSections`, `MidiSection`, `RoomFilmSections`, `SoundPanel`, `DeskPanels`, `LookChip`, `Swatch`, `PhoneStage`, `PhonePlay`, `PhonePads`, `OutputPanel`, `SongScore`, `RenderPanel`, `LiveShowPanel`, `SongsPanel`, `CloudSyncCard`, and `App` macro camera) now expose `role="radiogroup"` + `role="radio"` + `aria-checked`, keeping look and shortcuts unchanged.
