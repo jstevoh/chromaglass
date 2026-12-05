@@ -114,11 +114,11 @@ const WALL_SLOW = 0.2;
   walls, never torn, take the whole push of the pour, and are carried faster
   than 4's. At the old thousandfold drag it read under WALL_SLOW; at five
   hundred (lib/garden.ts GARDEN_LN_DRAG, PLAN 48t-8) 0.238, and 0.207 at
-  seven hundred, with 4 itself at 0.177. The owner chose, 2026-12-05, to hold
-  it at a quarter of the salt's speed: still a wall, and still far from the
-  no-drag build's 2.98.
+  seven hundred, with 4 itself at 0.177; 0.254 at four hundred, the drag
+  that shipped. The owner chose, 2026-12-05, to hold it at 0.3 of the salt's
+  speed: still a wall, and still a tenth of the no-drag build's 2.98.
 */
-const WHOLE_SLOW = 0.25;
+const WHOLE_SLOW = 0.3;
 /** The ring's inner radius round the pour, its spread over its mean: four times a round ring's. */
 const LOBED = 0.12;
 
@@ -353,13 +353,31 @@ const K = kept(main), KM = kept(more), KS = kept(thirsty);
   share of its mean: what is left is the lobes, mode 2 and up. Only
   directions the ring reaches count, and fewer than 28 reads as none.
 */
+/*
+  The fit is taken over the directions the ring reaches, as the comment
+  above says. It was taken over all 32 and read 0 when one was missing: at
+  four hundred times the drag (PLAN 48t-8) the tear opened one direction of
+  the ring (31 of 32), and a ring fingered all round read as round. With
+  fewer than 32 the circle is fitted by least squares on the directions
+  there are (the owner's choice, 2026-12-05); with all 32 it is the same
+  fit as before.
+*/
 const spread = (e) => {
-  const n = e.length, th = e.map((_, k) => ((k + 0.5) / n) * 2 * Math.PI - Math.PI);
-  const ok = e.every((r) => r > 0 && r < 1);
-  const a = e.reduce((s, r) => s + r, 0) / n;
-  const b = (2 / n) * e.reduce((s, r, k) => s + r * Math.cos(th[k]), 0), c = (2 / n) * e.reduce((s, r, k) => s + r * Math.sin(th[k]), 0);
-  const left = Math.sqrt(e.reduce((s, r, k) => s + (r - a - b * Math.cos(th[k]) - c * Math.sin(th[k])) ** 2, 0) / n);
-  return { cv: ok ? left / Math.max(1e-9, a) : 0, m: a, n: e.filter((r) => r > 0 && r < 1).length };
+  const n = e.length;
+  const q = e.map((r, k) => ({ r, t: ((k + 0.5) / n) * 2 * Math.PI - Math.PI })).filter((p) => p.r > 0 && p.r < 1);
+  const m = q.length;
+  if (m < 3) return { cv: 0, m: 0, n: m };
+  // Least squares for r ≈ a + b cos θ + c sin θ: the 3×3 normal equations, by Cramer's rule.
+  const S = (f) => q.reduce((s, p) => s + f(p), 0);
+  const cs = (p) => Math.cos(p.t), sn = (p) => Math.sin(p.t);
+  const M = [[m, S(cs), S(sn)], [S(cs), S((p) => cs(p) ** 2), S((p) => cs(p) * sn(p))], [S(sn), S((p) => cs(p) * sn(p)), S((p) => sn(p) ** 2)]];
+  const v = [S((p) => p.r), S((p) => p.r * cs(p)), S((p) => p.r * sn(p))];
+  const det = (A) => A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+  const D = det(M);
+  const col = (j) => det(M.map((row, i) => row.map((x, k) => (k === j ? v[i] : x)))) / D;
+  const a = col(0), b = col(1), c = col(2);
+  const left = Math.sqrt(S((p) => (p.r - a - b * cs(p) - c * sn(p)) ** 2) / m);
+  return { cv: left / Math.max(1e-9, a), m: a, n: m };
 };
 /** The same two edges of a ring of sealed cells drawn on node at the check's grid: centre, inner and outer radius, and a radius rule. */
 const drawn = (cx, cy, rule) => {
@@ -382,7 +400,12 @@ const E = spread(main.edge), I = spread(main.inner);
 const ROUND = drawn(0.5, 0.5, (r) => r > 0.09 && r < 0.128);
 const OFF = drawn(0.5 + 2 / N, 0.5 - 1 / N, (r) => r > 0.09 && r < 0.128);
 const DISC = drawn(0.5, 0.5, (r) => r < 0.128);
-const fingered = (x) => x.I.n >= 28 && x.I.cv > LOBED && x.I.m > 0.4 * x.E.m;
+// The inner edge must sit at least RING_INNER of the way out to the outer edge, or the shape is a
+// disc with a lumpy rim rather than a ring of walls. The bar was 0.4; the owner chose 0.3 on
+// 2026-12-05, when the walls at four hundred times the drag (48t-8) grew a little thicker inward
+// and the garden read 0.37. The filled-disc control reads 0.17, so 0.3 still tells a ring from a disc.
+const RING_INNER = 0.3;
+const fingered = (x) => x.I.n >= 28 && x.I.cv > LOBED && x.I.m > RING_INNER * x.E.m;
 
 const grains = consts.grain.reduce((g, v) => ({ lo: Math.min(g.lo, v), hi: Math.max(g.hi, v), mean: g.mean + v / consts.grain.length }), { lo: Infinity, hi: 0, mean: 0 });
 const salt = app.DEFAULT_LIQUID_TYPES.find((l) => l.id === 'metalsalt'), glass = app.DEFAULT_LIQUID_TYPES.find((l) => l.id === 'waterglass');

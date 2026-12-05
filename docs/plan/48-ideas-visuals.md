@@ -415,7 +415,10 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   3.3 columns in the next); a wall-aware prolongation (2.9 columns). Check: `npm run
   gardenpump` (the pump 30 s, no column past its height, nothing not finite; control: the
   old drag piles). `npm run garden` 8's no-tear half reads 0.254 at 400 (0.238 at 500) against its old 0.2;
-  the owner held it at 0.25 (2026-12-05). Not refilmed on the Mac: the owner asked to skip judging and ship
+  the owner set it at 0.3 (2026-12-05). Line 5's ring is now fitted over only the directions it
+  reaches (a circle with a gap read lobed before), and its inner edge must reach 0.3 of the outer,
+  not 0.4 (the owner, 2026-12-05): at 400 the walls grow a little thicker inward, 0.37, and the
+  filled-disc control reads 0.17. Both bars go back with 48t-9. Not refilmed on the Mac: the owner asked to skip judging and ship
   (2026-11-29).
 - **48t-9. The thin solve carries a thousandfold jump** (M). The garden's walls are held at
   four hundred times the liquid's drag (48t-8) because the thin multigrid loses liquid in a
@@ -423,6 +426,8 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   wall-aware prolongation did not fix it; try a Krylov solve with the V-cycle as its
   preconditioner, or de Zeeuw's matrix-dependent transfers on every level. Measure with
   `npm run gardenpump`'s control (the old drag), `npm run thingap` and `npm run bubbledye`.
+  When it lands, put the drag back to a thousand and `npm run garden`'s two bars back where they
+  were: 8's WHOLE_SLOW 0.3 → 0.2 and 5's RING_INNER 0.3 → 0.4.
 - **48t-5. The look grows by itself** (S). **Built (2026-11-29), with 48t-8 fixed.** Filmed on the Mac,
   Chemical Garden left alone stayed 96% black for 92 s: Evolve's drops were its only hand,
   and the salt of a small pour never landed (a dome of a whole column √(2QΔt/πh) across,
