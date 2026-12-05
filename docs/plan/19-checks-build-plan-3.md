@@ -808,3 +808,29 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     (0.13, green, all lines ok); in CI beside a second shard 12.9 -> 7.9 and 9.7 -> 5.9. The worker
     is a quarter as late on a quiet Air about half the time. The owner's call: whether the line
     reads the median of several windows, the bar moves, or the show shard runs alone on the Mac.
+- **19ak-28. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
+  grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes,
+  none of them the 12-05 merge the other two were.
+  - ~~19ak-28a `npm run encode -- --grids`, "A pinned grid solves as well as the ladder's": every
+    residual 0 and every ratio NaN~~ **shipped**: the check reads its residual by dispatching the
+    solver's own `hsRestrict0` once more after a step, and 38r-16 (#1195) gave that kernel a fifth
+    buffer (the air edge's jumps) and an open-rim argument without this caller. One bind group entry
+    short, WebGPU refused the pass and the read came back zero; the solver was never wrong.
+    `scripts/encode-solve.mjs` binds it as `hsCycle` does (`wetJumpBuf`, the flag, the buffer in the
+    group's key): 0/2 to 2/2, worst 1.43x at 992², the number the entry has carried since 2026-11-07.
+    The same read is `npm run encode`'s own residual lines (lab), red the same way.
+  - ~~19ak-28b `npm run sheet`, "the sheet leaves every other press its memory"~~ **shipped**: red on
+    every Mac run since 18a-5 (#1063, 2026-11-28), a week unseen because main's Mac shards are nearly
+    always cancelled by the next merge. Its 2% held throughout (0.21%); the clause beside it asked
+    that a hand press alone still close its disc after the hand, which was `gapMemory`'s tail
+    (−4.4e2 a step), and 18a-5 took the memory off the thin gap on purpose (a Stokes film stops with
+    its hand; the rate is the gap's own change). The sheet runs only on a thin gap. The clause now
+    asks what 18a-5 says the press does: the disc opening, at the rate its own gap changes by, to 1%
+    (5e-9 apart); the 2% is as it was, and with the suction skipped wherever the sheet lays a change
+    it reads 95% off, so the line still has its fault to catch.
+  - 19ak-28d, open (found on the way): a check that dispatches one of the solver's kernels itself
+    (`encode-solve.mjs`'s `hsRestrict0`, and any other `s.hsRun(` or `s.dispatchBuf(` under
+    `scripts/`) breaks without a word in the PR that changes the kernel's bindings, because a pull
+    request runs no lab shard (19ak-20). Either the solver exports the bound call (one
+    `restrictResidual(pass, pressure, out)` the V-cycle and the check both use), or `npm run wgsl`
+    counts each such caller's resources against the kernel's bindings in node, where a PR does run.
