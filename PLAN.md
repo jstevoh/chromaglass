@@ -174,8 +174,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    2027-01-10** (L; the owner, 2026-11-29). The parity list is written (54n-A, 2026-11-29):
    36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed,
    and the gate's date of about 01-03 rechecked against it and held, with two risks named
-   there (the page's storage at the hand-over, and signing on macOS 26). Then 13-native-5 (record and stream, the one
-   thing the native app cannot do for a show today), 13-native-4 (updates, never during a
+   there (the page's storage at the hand-over, and signing on macOS 26). Then ~~13-native-5~~ (record and stream: shipped 2026-12-05,
+   the take's length the last of it), 13-native-4 (updates, never during a
    show), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
    rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
 3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
@@ -723,7 +723,7 @@ style (§31).
   native Mac app in place of Electron (asked 2026-11-28, top priority): ~~**13-native-1**~~ the show lit in a Swift
   app (shipped), ~~**13-native-1b**~~ the projector drawn by Metal, a choice in the View menu, with ~~**13-native-2e**~~ its window on the projector list (shipped; 13-native-1c, -1d, -1e found), ~~**13-native-2a**~~ the Show menu and the licence door and ~~**13-native-3**~~ CoreAudio and CoreMIDI
   (shipped together), ~~**13-native-2b**~~ displays followed, the projector placed and parked, files saved and a covered plate kept drawing (shipped; 13-native-2c the minimised show's wall, 13-native-2d a real second display), then
-  **13-native-4** Sparkle and the release, **13-native-5** record and stream (built, PR #1178; 13-native-5a the Electron app's keys at the hand-over), gate A (the hand-over), then with the
+  **13-native-4** Sparkle and the release, ~~**13-native-5**~~ record and stream (shipped: the stream measured on the Air, the take's length 2026-12-05; 13-native-5a the Electron app's keys at the hand-over, 13-native-5c a take's Cues), gate A (the hand-over), then with the
   Metal work **13-native-6** the plate on a Metal surface, **13-native-7** display-clock pacing and HDR, **13-native-8**
   Syphon and NDI from the surface; **13-popup** the Electron dialog the owner saw.
 - **7.3** Many plates (§16): **16d** (after 2.3), **16e**, then **R2**, **R5**, **R4**.
