@@ -207,6 +207,13 @@ is in the project's files).
   against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
   should push nothing; Classic is back at 0.25 until both are found, and the fix runs
   heldpress at 0.4 flat as well.
+  - **38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
+    session, on main.** `npm run heldpress` at d4eda2c on a cloud machine: 11 of 12, the
+    red line "control: a turning is seen when there is one", vortex alone 0.016 to 1.000
+    where it asks over 0.9 at every circle (press + 2% vortex reads 0.0200 on both gaps,
+    which passes). The same on a branch that only moved the step loop, so it is main's or
+    the machine's. It is a Mac `plate` check, so a pull request never runs it; find whether
+    the Mac reads the same, and if not what the cloud's solver path does to a lone vortex. (S)
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection

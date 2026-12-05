@@ -319,6 +319,8 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       }),
       /** Kicks heard since the plate started: whether the beat is reaching the rides that follow it. */
       kicks: () => kickCountRef.current,
+      /** Of those, the ones the plate took on a step and the ones let go untaken, and the stalls (lib/plateKick.ts, PLAN 30a-3). */
+      plateKicks: () => beatClockRef.current.plate.counts(),
       /** Kick onsets the ear handed the beat clock, each once: what it heard, before the clock's own beats. */
       heardKicks: () => heardKicksRef.current.n,
       /** The music's chances to release air and what it did with them (see `musicBubblesRef`): none released at Audio Impact 0. */

@@ -1,0 +1,146 @@
+/**
+ * The music's hands, for one solver step (PLAN 50c-7c): the section of the
+ * step loop that runs while the show is running and not draining, between
+ * the seed trigger and the rock, moved here from `step.ts` as it was
+ * written.
+ *
+ * It keeps two accounts of what used to be here and is not (the ambient
+ * seeding, PLAN 18c-14, and the music's own hands, which became cords, PLAN
+ * 38v-1), and then does what is left: a kick on a frame's first step moves
+ * the bass on to its next area; the area cords play their hands on the
+ * plate the music plays, each area warmed, stirred, poured into or pressed
+ * as its cords ask; the melody's walk and the note voices lay their drops;
+ * and last the bass's press is put on the plate the music plays and let up
+ * on every other.
+ *
+ * Why here. This is where a cord becomes a hand on the plate, the part a
+ * session reads for "the music does nothing in this area", and it is 6 KB
+ * that had the tools above it and the rock below. It reads seven of the
+ * frame's values: which step of the frame this is, the step's length, the
+ * settings, the frame's sound, the patch bay's context and its clock (for
+ * the cords' readings), and whether this frame's first step carries a kick
+ * (`kickNow`, which `step.ts` takes from the beat clock once a frame, before
+ * the loop: PLAN 30a-3).
+ *
+ * The lines are the loop's, two spaces to the left: they were six in under
+ * the `for` and are four in as this arrow's body. Nothing was renamed,
+ * copied or reordered.
+ */
+import type { StepRefs } from './stepRefs';
+import { PALETTE_RGB } from '../../constants';
+import { plateArea } from '../../lib/areaCords';
+import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
+import { cordReading, type PatchContext } from '../../lib/sceneMap';
+import { showNow } from '../../lib/showClock';
+import { GRID_SIZE } from '../../sim/constants';
+import { stepMelodyAndVoices } from '../../sim/noteVoicesStep';
+import { areaSink } from '../../sim/tools';
+import type { VisualizerSettings } from '../../types';
+
+/**
+ * The music's step: made once in `makeStep`, called once a solver step after the handover.
+ * `currentAudioData` is the audio hook's `AudioData` by the part read (the engine may not import from hooks/).
+ */
+export function makeStepMusic(refs: StepRefs) {
+  const {
+    fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
+    areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef
+  } = refs;
+  return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
+    if (isActiveRef.current && drainFrameRef.current === 0) {
+      /*
+        There used to be "ambient seeding" here: three Lissajous orbits
+        that laid 0.05 of dye and 0.02 of heat a frame each, every frame
+        on every look, a quarter to a third of the plate out from its
+        middle. No real plate has a hidden hand pouring into it, and it
+        meant a quiet passage never settled: the plate's colour grew 6%
+        in three seconds with nothing touching it (the tools check,
+        2026-10), and every check that read where a hand's colour went
+        had to switch it off first. A plate left alone now keeps what is
+        on it and lets it spread, diffuse and drain the way the liquids
+        do (PLAN 18c-14). The one seed left is the emergency seed below,
+        which wakes a plate that is entirely empty.
+      */
+      /*
+        The music's own hands are gone from here (PLAN 38v-1). This was
+        a block of its own: a pulse of dye and heat at the middle on the
+        Density route, the glass pressed on the Velocity route, a bloom
+        of droplets and a dose on every kick, a stream on the mids,
+        sparks on the treble and a swell on the energy, all under Sound
+        Drive, on 33 of the built-in looks and on no patch bay, so the
+        plate answered the music with every cord pulled out. Each is a
+        cord now (lib/musicCords.ts), laid on every look and played by
+        the hands below with every other cord, riding Sound Drive as its
+        master; the sparks went with it. What stays here is the kick
+        moving the bass on to its next area, which Beat Squeeze's press
+        lands in.
+      */
+      if (currentAudioData && kickNow && simStep === 0 && areasOf(activeLayerRef.current)) areaKicksRef.current++;
+      // Where the music's Press cords hold the glass this step (lib/areaCords.ts, the hands below); null lets it up.
+      let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;
+      /*
+        The area cords (PLAN 25h, lib/areaCords.ts): a cord aimed at one
+        area of the dish is a hand there, warming it, stirring it with a
+        paddle, pouring its bottles or picking which bottle pours. On the
+        plate the music plays, in its areas, every running step, read
+        from the same sources the patch bay folds this frame. Apart from
+        the music's hands above because a cord need not be on the sound
+        at all (the room, a film, an LFO). The regulator on its pours
+        is AreaHands.lay's, by how full the plate is (28d-A).
+      */
+      if (isActiveRef.current && drainFrameRef.current === 0) {
+        musicDropsRef.current.length = 0;
+        const hands = areaHandsRef.current;
+        /*
+          Not on a back plate with a look of its own (PLAN 25h-3): the
+          front look's cords name the front look's areas, and that look's
+          areas are others, which index alone would match them to.
+        */
+        const own = activeLayerRef.current >= 1 && backDyesRef.current;
+        /*
+          The whole plate as an area (PLAN 38v-1): a hand with no area
+          works it, its bottles the look's working dyes. One per count of
+          dyes, made once, so a frame makes none.
+        */
+        const plateDyes = harmonyOf(activeLayerRef.current);
+        const plate = platesAreaRef.current[plateDyes.length] ??= plateArea(plateDyes.length);
+        const acts = hands.step(currentSettings.sceneMappings, own ? null : areasOf(activeLayerRef.current), (m, band) => cordReading(patchCtx, m, patchNow, band), simStepS, plate, cordMastersRef.current);
+        const af = fluidsRef.current[activeLayerRef.current];
+        if (af && acts.length > 0) {
+          const fill = af.meanDensity / Math.max(0.06, dyeLookTarget(af.seedMean, currentSettings.dyeBudget ?? 0.85, af.seedBudget));
+          let sink = areaSinksRef.current.get(af);
+          if (!sink) { sink = musicSink(af, areaSink(af)); areaSinksRef.current.set(af, sink); }
+          // 38x-5: dropper pours by volume/s regardless of gel pace.
+          const opts = layOptsRef.current;
+          opts.plate = plate;
+          hands.lay(sink, GRID_SIZE, simStepS, (a, k) => (a === plate
+            ? PALETTE_RGB[plateDyes[k % plateDyes.length] ?? 0]
+            : PALETTE_RGB[areaDyeOf(activeLayerRef.current, a, 0, k)]), fill, opts);
+          bassPressAt = hands.pressAt;
+        }
+      }
+      stepMelodyAndVoices(
+        fluidsRef.current[activeLayerRef.current], currentSettings,
+        isActiveRef.current && drainFrameRef.current === 0,
+        melodyQueueRef.current, noteVoicesRef.current, voiceDropsRef.current,
+        showNow() * 0.001, simStepS,
+        (mf, d, gain, room, liq, tool) => layMelodyDrop(mf, activeLayerRef.current, d, melodyLineRef.current, gain, room, liq, tool),
+      );
+      /*
+        The bass's hand on the glass, on the plate the music plays (the
+        active one), every running step: let up on every other plate,
+        and on this one when the music is quiet, off or Sound Drive is
+        0, so nothing is left pressed when the bass stops. Stopped or
+        draining, the plate does not step, so a held press moves
+        nothing; the first running step after lets it up if the music
+        has gone, and a drain's clear forgets it.
+      */
+      fluidsRef.current.forEach((pl, li) => {
+        if (!pl) return;
+        const on = bassPressAt && li === activeLayerRef.current;
+        pl.pressBass(on ? bassPressAt!.x : 0, on ? bassPressAt!.y : 0, on ? bassPressAt!.r : 1, on ? bassPressAt!.depth : 0);
+      });
+    }
+  };
+}
