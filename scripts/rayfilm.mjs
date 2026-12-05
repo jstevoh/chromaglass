@@ -2,7 +2,7 @@
 /**
  * A film of the plate drawn by rays, made by the app's own path (PLAN 52-13d).
  *
- *   node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n] [--stir k]
+ *   node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n] [--stir k] [--whole]
  *
  * A Mac with ray tracing, under the Mac lock on the owner's (`maclock.mjs run`).
  *
@@ -44,6 +44,12 @@
  * liquid's speed where it lands, it does not add to it). And four steps a
  * frame, not two: a show steps 120 times a second and films at 30.
  *
+ * The framing (PLAN 52-13l). The fields carry the plate's own view, as the
+ * show's page sends it: the lab's render is the plate at rest (Macro Zoom 1,
+ * centred, unturned) on a square, so two thirds of the dish each way, and the
+ * rays frame the same. `--whole` films the rays' old framing, the whole dish
+ * and its margin, for a before.
+ *
  * Writes: fields/*.bin, plate/frame-*.png, plate-lamp/, rays-bright/, rays-dark/,
  * rays-gels/ (PNGs), plate.mp4, plate-lamp.mp4, rays-bright.mp4, rays-dark.mp4,
  * rays-gels.mp4, side-by-side.mp4 (plate | bright), lamp-side-by-side.mp4
@@ -56,7 +62,7 @@ import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
 
 const out = process.argv[2];
-if (!out) { console.error('usage: node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n]'); process.exit(1); }
+if (!out) { console.error('usage: node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n] [--stir k] [--whole]'); process.exit(1); }
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
 const FRAMES = Number(arg('--frames', 180)), STIR = Number(arg('--stir', 1)), SIZE = Number(arg('--size', 720)), TIER = arg('--tier', 'still'), SEED = Number(arg('--seed', 11));
 const N = 256, L = 192, STEPS = 4, DISH = 0.2;
@@ -67,7 +73,9 @@ for (const d of ['fields', 'plate', 'plate-lamp', ...LAMPS.map((l) => `rays-${l}
 
 const raysLib = 'node_modules/.cache/rayfilm-rays.mjs';
 await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: raysLib, logLevel: 'warning' });
-const { encodeRayFields } = await import(`../${raysLib}`);
+const { encodeRayFields, rayView } = await import(`../${raysLib}`);
+// The lab's plate at rest on its square (lab-entry.ts render: shot centred, zoom 1, no turn), as the page's draw reads it.
+const VIEW = process.argv.includes('--whole') ? undefined : rayView({ width: SIZE, height: SIZE, cx: 0.5, cy: 0.5, zoom: 1, rotation: 0 });
 
 // A raft, as scripts/rayscene.mjs lays one, over the middle of the dish: discs dropped at random, kept where they touch no other.
 let seed = SEED >>> 0;
@@ -108,7 +116,7 @@ try {
     }, { raft, STEPS, SIZE, STIR });
     const side = Math.round(Math.sqrt(got.dye.length / 4)), dye = new Float32Array(got.dye), vel = new Float32Array(got.vel);
     const packed = new Float32Array(raft.flatMap((b) => [b.x, b.y, b.r, 1]));
-    const body = encodeRayFields({ frame: f + 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: TRAVEL, bubbles: { packed, count: raft.length }, dyeStrength: 2.2 });
+    const body = encodeRayFields({ frame: f + 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: TRAVEL, bubbles: { packed, count: raft.length }, dyeStrength: 2.2, view: VIEW });
     writeFileSync(`${out}/fields/${String(f).padStart(4, '0')}.bin`, body);
     writeFileSync(`${out}/plate/frame-${String(f).padStart(4, '0')}.png`, Buffer.from(got.png, 'base64'));
     writeFileSync(`${out}/plate-lamp/frame-${String(f).padStart(4, '0')}.png`, Buffer.from(got.lampPng, 'base64'));
@@ -122,7 +130,7 @@ try {
 } finally { await close(); }
 
 execFileSync('swift', ['build', '--product', 'cgray-probe'], { cwd: 'mac', stdio: ['ignore', 'ignore', 'inherit'] });
-const summary = { frames: FRAMES, size: SIZE, tier: TIER, bubbles: raft.length, stir: STIR };
+const summary = { frames: FRAMES, size: SIZE, tier: TIER, bubbles: raft.length, stir: STIR, view: VIEW ?? 'whole dish' };
 for (const lamp of LAMPS) {
   const r = spawnSync('mac/.build/debug/cgray-probe', ['livefilm', `${out}/fields`, '--tier', TIER, '--size', `${SIZE}x${SIZE}`, '--lamp', lamp, '--out', `${out}/rays-${lamp}`], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (r.status !== 0) { console.error(r.stderr); process.exit(1); }

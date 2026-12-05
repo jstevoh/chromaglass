@@ -900,7 +900,10 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     `createComputePipeline` after the opening list was done; about 3 s of frozen first frame on a
     cold Mac at 14v-10's 0.36 s a compile). They are in the opening when `Opening.oil`: ledger
     76 → 86, built on the frame 10 → 0, asked before the first step 88 → 88.
-  - 19ak-30c, open, the owner's call: `openingtime --bar`, 88 asked against `OPENING_MOST = 52`.
+  - ~~19ak-30c the owner's call on `openingtime --bar`~~ **decided 2026-12-05, the owner: keep 52, owed**.
+    The run line in `scripts/checks.json` carries `--owed=count` until the kernel fusion of
+    [53's 12d](53-speed-then-visuals.md) ships; that PR takes the id out (the line goes red the day
+    it passes with the id still listed). The question as it stood: `openingtime --bar`, 88 asked against `OPENING_MOST = 52`.
     46a met 52 on Classic's ledger (#862, 2026-11-26, 54 asked); Classic has been Lava Pop since
     38w-1 / 27f-9m, and its opening now runs the mix, the bodies, the cap faces, the slump, the
     split carry and the height field (86 in the ledger, each asked in the first steps, 19ak-24a),
@@ -943,3 +946,54 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     since 11-28 on its own lines 2 and 4. And the wider window costs more loads per ferrofluid rim
     cell at 512² (45² against 23², about 4×) and 1024² (89², about 15×): read phaseVelocity on
     ?debug's pass table (14ab-17), worst on a wide soft pour at 1024².
+- **19ak-32. Main's long-red fifth, lab2 and show lines, unowned since 11-28 or earlier** (the
+  plan run of 2026-12-05). Read back over every main deploy's Mac and lab2 jobs to 11-22: each
+  was red on every run that got that far, long before the 12-01 the brief guessed (main's Mac
+  shards are nearly always cancelled, so a week passes unseen).
+  - ~~19ak-32a lab2 `lampzero` "Lamp Ground 0 is the plate before the lamp", red since #1148
+    (11-29)~~ **shipped**: the check never drew. Its control (`scripts/lampcontrol.mjs`, today's
+    `plate.ts` with the lamp's lines taken out) throws when a line has moved, and the plankton
+    glow (48c-3) had moved two: both decodes now run for `U.lampGround > 0.001 || U.glow > 0.001`
+    (the dye filters the glow's blue too), and the lamp's select left the `onGround` call for its
+    own `let glowT0`. The control takes out the lamp's half of the guard and keeps the glow's, and
+    turns `select(a, b, U.lampGround > 0.001)` to `a`. The control builds (it threw "found 0 of
+    2 decodes through the lamp" on every lab2 run since).
+  - ~~19ak-32b fifth `squeeze` "every kick's gap given back", red since #1044 (11-28)~~
+    **shipped**: one kick a run pressed the old plate's discs on Bass Drop's thin gap ("discs:
+    1 kicks"). A solver just attached (the opening's, a new grid's, a new device's) reads
+    `thinGapLive` false until its first step, and a step lays its hands ahead of the solver's
+    step, so on that step a kick pressed discs and a held glass or sheet was forgotten
+    (`liftStep`). `FluidSimulation.thinGap` (`src/sim/thinGapNow.ts`) answers with the look's Thin Gap
+    until the attached solver has stepped. In the cloud app (software WebGPU, its device lost and rebuilt every few
+    seconds) disc kicks went from 5 of 7 to 2 of 8; the two left were steps the new device really
+    ran on the old plate while its thin pipelines built (19ak-32f).
+  - 19ak-32c, the owner's call (card 2026-12-05): fifth `videolamp` "a glycerine pool bends the
+    picture under its rim" (17.37 rim, 5.04 middle, 4.59 away) and its flat-film control (8.68).
+    Bisected in the cloud (it reads the same numbers there): first red at 6d11ce6 (#755, 18e-2,
+    the in-focus rim's pupil loss from |∇OPL|, real optics), 3abbf5b and b9c4f19 green. The
+    rim now loses light out of the lens under any picture, which the control was written to
+    rule out. With Edge Relief 0 in the shots (as the check already lifts the glass's other
+    effects) it reads 19.57 / 3.56 / 3.91 and 0.00, the pre-#755 numbers: the bend itself is
+    unchanged. Whether to lift it is the owner's (a check input).
+  - 19ak-32d, open, not a steady red: fifth `kickbubbles` "laptop, Audio Impact 0.55: a kick
+    releases air as often as it did" failed on 14 of the 28 fifth runs read (11-28 to 12-05)
+    and passed on the rest (12-05 19:22Z: 58 of 122 kicks, 48% against 45% odds). Read its
+    odds window against a run's kick count before calling it a flake or a fault.
+  - 19ak-32e, open, Mac only: show `render-app` "the same seed twice draws the same frames"
+    (232 of 240 differ, every show run since 1f4bd08, 11-28; green at e0821e3 and before but for
+    one red at ee3020e). The only app change between is a6f4651 (#1053, 31s-2 caustics; it also
+    gave the derive pass the surface height at binding 6). The log says where: A and B part at
+    frame 8 in pixels and at frame 9 in the readback's density (meanDensity 0.82119049 /
+    0.82119030), every CPU input in the digest equal; R (a fresh device after the loss) draws
+    A's first 60 frames exactly; E1 and E2 (both after earlier renders) are one film. So a
+    render on a solver or stage that has rendered before starts from GPU state a fresh one does
+    not have, not from any dice. The cloud cannot run it: the software device is lost during
+    the render ("the plate is not up yet"). A Mac thread: render A, B on a2a0604^ and a6f4651
+    with `FR=16` (the scratch `seedprobe.mjs` in the handoff), then name the state.
+  - 19ak-32f, open (found on the way): a new device's first steps run the old plate while its
+    thin gap's pipelines build (`thinGapOn`, `prepareThinGap`), so a show that loses its GPU
+    plays a few steps of the wrong physics on a thin-gap look. The opening's list exists to
+    prevent it; the rebuilt stage's should build them before its first step too.
+  - 19ak-32g, open (found on the way): `npm run lampzero` dies in a cloud session after its
+    first lab ("Execution context was destroyed") handing ~200 pictures back from the page as
+    arrays; the same check returning them as base64 runs. CI's runner has the room.

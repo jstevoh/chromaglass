@@ -41,6 +41,7 @@ import type { WebGPUFrameProbe } from '../gpu/probe';
 import type { WebGPUPadGrab } from '../gpu/padGrab';
 import type { WebGPUPostChain } from '../gpu/post';
 import type { WebGPUPlate } from '../gpu/plate';
+import type { GpuFailure } from '../gpu/device';
 import type { PlateRenderer } from '../sim/frameTypes';
 
 export interface GpuState {
@@ -88,6 +89,13 @@ export interface GpuState {
    * next effect's.
    */
   preparing: GPUDevice | null;
+  /**
+   * Why there is no GPU to draw with, once the stage or solver fails. Kept on
+   * `gpu` alongside React's failure screen state so `chromaglassDebug()` and
+   * `gpuRenderer.debug()` read the live failure rather than the value captured
+   * when the `[noise2D, glEpoch]` effect first ran (PLAN 50c-6b).
+   */
+  failure: GpuFailure | null;
 }
 
 /** A device's life of GPU state, empty: what the effect's `let`s started as. */
@@ -108,7 +116,22 @@ export function makeGpuState(): GpuState {
     retryTimer: null,
     healthyTimer: null,
     preparing: null,
+    failure: null,
   };
+}
+
+/**
+ * Record a fatal GPU failure on `gpu` before telling React's failure screen.
+ *
+ * The frame loop's `useEffect` only reruns on `[noise2D, glEpoch]`, so a
+ * failure set after the effect started never updates a closure snapshot of the
+ * `gpuFailure` React state. Writing `gpu.failure` here keeps `debugState` and
+ * `gpuRenderer.debug()` current, including when `WebGPUStage.start` fails
+ * before a renderer exists (PLAN 50c-6b).
+ */
+export function failGpu(gpu: GpuState, setGpuFailure: (failure: GpuFailure | null) => void, failure: GpuFailure): void {
+  gpu.failure = failure;
+  setGpuFailure(failure);
 }
 
 /**

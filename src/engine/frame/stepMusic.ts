@@ -33,7 +33,7 @@ import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { cordReading, type PatchContext } from '../../lib/sceneMap';
 import { showNow } from '../../lib/showClock';
 import { GRID_SIZE } from '../../sim/constants';
-import { stepMelodyAndVoices } from '../../sim/noteVoicesStep';
+import { stepMelodyAndVoices, type LayMelodyDropFn } from '../../sim/noteVoicesStep';
 import { areaSink } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 
@@ -47,6 +47,10 @@ export function makeStepMusic(refs: StepRefs) {
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
     activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef
   } = refs;
+  // Made once per stepMusic instance (PLAN 50c-7c-2): it reads only refs,
+  // so building it inside the step arrow allocated a closure every solver step.
+  const layMelody: LayMelodyDropFn = (mf, d, gain, room, liq, tool) =>
+    layMelodyDrop(mf, activeLayerRef.current, d, melodyLineRef.current, gain, room, liq, tool);
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
     if (isActiveRef.current && drainFrameRef.current === 0) {
       /*
@@ -124,7 +128,7 @@ export function makeStepMusic(refs: StepRefs) {
         isActiveRef.current && drainFrameRef.current === 0,
         melodyQueueRef.current, noteVoicesRef.current, voiceDropsRef.current,
         showNow() * 0.001, simStepS,
-        (mf, d, gain, room, liq, tool) => layMelodyDrop(mf, activeLayerRef.current, d, melodyLineRef.current, gain, room, liq, tool),
+        layMelody,
       );
       /*
         The bass's hand on the glass, on the plate the music plays (the

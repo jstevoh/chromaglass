@@ -65,6 +65,7 @@ import { syncBubblesGpu } from '../../sim/speciesPoll';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
 import { raysFrame } from './rays';
+import { rayView } from '../../lib/rays';
 
 /** What the draw reads and calls from the component and the effect, each under its own name there. */
 export interface DrawRefs {
@@ -413,8 +414,15 @@ export function makeDraw(
     }
 
     // The fields to the Mac app's ray tracer, when it draws the projector (PLAN 52-13d, ./rays.ts).
-    // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q).
-    if (!isDraftRef.current) raysFrame(view, fluids, plate.pack.get('dimmer')[0]);
+    // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q), and framed by
+    // the plate's own view of its lead layer (PLAN 52-13l), both read from the uniforms the plate was given.
+    if (!isDraftRef.current) {
+      const u = (k: string) => plate.pack.get(k);
+      raysFrame(view, fluids, u('dimmer')[0], () => rayView({
+        width: u('resolution')[0], height: u('resolution')[1], cx: u('camCenter')[0], cy: u('camCenter')[1],
+        zoom: u('camZoom')[0], rotation: u('rotation0')[0], dishSpread: u('dishSpread')[0],
+      }));
+    }
 
     // ── What the audience just saw ───────────────────────
     // The delivered frame, reduced on the GPU to an 8×8 grid of tiles of
