@@ -53,8 +53,10 @@
  *       gap's mean over the dish is back to rest within 1% of a dent's depth;
  *       and on the domes (Plate Shape −1 and −0.5), read against their own
  *       rest, the gap the solve's cell for cell kicking and every cell back.
- *   13. The sheet leaves every other press its memory: a hand press's push
- *       after it is the same with a kick's sheet live elsewhere.
+ *   13. The sheet leaves every other press its return: what a hand press's
+ *       disc does after the hand (the glass coming back up by the film's
+ *       suction, the rate being the gap's own change) is the same with a
+ *       kick's sheet live elsewhere.
  *   12. The far plate's liquid stays quieter: under an off-centre kick held, the liquid's
  *       speed far from the dent (past 4ℓ) is under half what the stamped
  *       bowl drives there, the same liquid pushed out, which the stamp sent
@@ -501,10 +503,25 @@ if (!process.env.SHEET_NODE) {
       res.dozen = { flat: await dozen(0), domed: await dozen(-1), domedFull: await dozen(-1, { amount: AMOUNT.full }), half: await dozen(-0.5, { amount: AMOUNT.full }) };
       res.kicksWorst = res.dozen.flat.kicksWorst; res.afterWorst = res.dozen.flat.afterWorst; res.ratchet = res.dozen.flat.ratchet;
       /*
-        13: the sheet leaves every other press its memory. A hand press (the Press tool's, 12 cells
-        at 0.004) on the default oil with the app's gapMemory, its disc's summed dh/dt read for the
-        eleven steps after it; again with a kick's sheet live across the plate (at 0.85, 0.85),
-        less what that sheet alone does on the same disc. The two must be the same press.
+        13: the sheet leaves every other press what it does after its hand. A hand press (the
+        Press tool's, 12 cells at 0.004) on the default oil with the app's gapMemory, its disc's
+        summed dh/dt read for the eleven steps after it; again with a kick's sheet live across
+        the plate (at 0.85, 0.85), less what that sheet alone does on the same disc. The two must
+        be the same press.
+
+        What a press does after its hand changed under this line (PLAN 18a-5, 2026-11-28). It
+        was written when a press left a quarter of a second of remembered closing behind it
+        (gapMemory), so the disc's rate read −4.4e2 a step and the line asked for it below zero.
+        A thin gap runs no memory now: the film is a Stokes flow, the glass stops closing with
+        the hand, and the rate the texel reports is the gap's own change (squeezeUpdate, wgsl/
+        fluid/gap.ts), which after a press is the glass coming back up by the film's suction,
+        +4.7 summed over the disc. The line stayed asking for a closing and was red on main from
+        that merge on, with its 2% holding at 0.21% all the while. So what is asked of the press
+        alone is what 18a-5 says it does: its disc opening, at the rate the disc's own gap changes
+        by from one step to the next (to 1%; they are the same number to 5e-9). The gap is read
+        with the rate for that. The 2% is as it was, and it still has something to catch: with
+        the suction skipped wherever the sheet lays a change (every cell while a kick is live;
+        the 27% of squeezeUpdate's comment), the press's return beside a kick reads 95% off.
       */
       {
         const mem = { ...app, gapMemory: Math.pow(0.5, app.dt / 0.22) };
@@ -516,19 +533,19 @@ if (!process.env.SHEET_NODE) {
           lab.sheetStep(1 / 60, mem.gapSpring);
           if (hand) lab.squish(px, py, pr, 0.004, 0, 'press', 0, true);
           lab.flush(mem.dt); await lab.step(1, mem, true);
-          const rows = [];
+          const disc = (f) => { let s = 0; for (let j = py - pr; j <= py + pr; j++) for (let i = px - pr; i <= px + pr; i++) if ((i - px) ** 2 + (j - py) ** 2 <= pr * pr) s += f[i + j * N]; return s; };
+          const rows = [], gaps = [disc(await gapNow())];
           for (let k = 0; k < 11; k++) {
             lab.sheetStep(1 / 60, mem.gapSpring);
             lab.flush(mem.dt); await lab.step(1, mem, true);
-            const { rate } = await lab.squeeze();
-            let s = 0;
-            for (let j = py - pr; j <= py + pr; j++) for (let i = px - pr; i <= px + pr; i++) if ((i - px) ** 2 + (j - py) ** 2 <= pr * pr) s += rate[i + j * N];
-            rows.push(s);
+            const { rate, gap } = await lab.squeeze();
+            rows.push(disc(rate)); gaps.push(disc(gap));
           }
-          return rows;
+          // The disc's own gap change a step, in the rate's units, beside the rate.
+          return { rows, own: rows.map((_, k) => (gaps[k + 1] - gaps[k]) / mem.dt) };
         };
         const alone = await after(true, false), sheetOnly = await after(false, true), both = await after(true, true);
-        res.memory = { alone, withSheet: both.map((v, k) => v - sheetOnly[k]), sheetOnly };
+        res.memory = { alone: alone.rows, own: alone.own, withSheet: both.rows.map((v, k) => v - sheetOnly.rows[k]), sheetOnly: sheetOnly.rows };
       }
       // 12: the far field under an off-centre kick, held: the solved sheet against the stamped bowl at the same depth.
       {
@@ -579,9 +596,10 @@ if (!process.env.SHEET_NODE) {
     {
       const m = r.memory;
       const worst = Math.max(...m.alone.map((v, k) => Math.abs(m.withSheet[k] - v) / Math.abs(v)));
-      check('the sheet leaves every other press its memory: a hand press\'s push after it, step by step over eleven steps, within 2% of the same press\'s with no sheet, with a kick\'s sheet live elsewhere on the plate',
-        m.alone.every((v) => v < 0) && worst < 0.02,
-        `alone ${m.alone.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} …; with the sheet, less its own ${m.withSheet.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … (worst ${(100 * worst).toFixed(2)}%; the sheet alone there ${m.sheetOnly[0].toExponential(1)})`);
+      const ownWorst = Math.max(...m.alone.map((v, k) => Math.abs(m.own[k] - v) / Math.abs(v)));
+      check('the sheet leaves every other press its return: what a hand press\'s disc does after it (opening, at the rate its own gap changes by, to 1%), step by step over eleven steps, within 2% of the same press\'s with no sheet, with a kick\'s sheet live elsewhere on the plate',
+        m.alone.every((v) => v > 0) && ownWorst < 0.01 && worst < 0.02,
+        `alone ${m.alone.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … (its gap's own change ${m.own.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} …, ${(100 * ownWorst).toExponential(1)}% apart); with the sheet, less its own ${m.withSheet.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … (worst ${(100 * worst).toFixed(2)}%; the sheet alone there ${m.sheetOnly[0].toExponential(1)})`);
     }
     /*
       The stamp laid its whole bowl in the kick's first step and sent it all out through the film
