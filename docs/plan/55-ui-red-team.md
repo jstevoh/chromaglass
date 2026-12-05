@@ -32,17 +32,20 @@ panel, Source None when the web app opens, a free site behind a sign-in (2026-10
 Send to wall button on the plate bar (2026-10-29). 55-10 and 55-34 ask about the last two
 again with new evidence, as the owner's call.
 
+**Where the items sit in the plan's order** (the owner, 2026-12-05: "added to the plan in
+reasonable places so they can be picked up as relevant", not as a block at the front). Each
+id is named beside the work it belongs with, in PLAN.md's "Next in" and "The order from here",
+and the section it touches points here: show safety in stage R (§54r), the Mac apps in stage M
+(§54n), the first visit beside 54i-10, the tier locks and the assistant in stage L, and the
+desk and phone polish in the line that runs beside the stages, taken by whichever thread or
+Antigravity job next touches that desk or phone file. The full text stays in this file.
+
 ## Show safety and what the performer sees (ranked)
 
-- **55-1** *(S, Claude; 32)* *Command-R reloads the show in the Electron app.* The
-  Electron menu takes Electron's stock View menu (`desktop/main.js:781`), which brings Reload
-  (⌘R), Force Reload (⇧⌘R), zoom (⌘0, ⌘=, ⌘−) and a Toggle Developer Tools that does nothing in
-  the packed app. On the desk, R alone starts and stops a recording (`src/lib/shortcuts.ts:29`):
-  one slipped ⌘ reloads the show in front of the room. The native app's View menu has none of
-  these, so the two apps also teach different habits. **Fix:** an explicit View menu with no
-  reload, zoom or developer tools; a reload, if kept, behind a confirm while live, recording or
-  on a wall. Until it ships, the show's run card says "never ⌘R". Done when `npm run desktop`
-  reads the menu and finds no accelerator for reload or zoom.
+- ~~**55-1**~~ *Command-R reloads the show in the Electron app.* **Not doing (the owner,
+  2026-12-05: not worth a fix).** Electron's stock View menu (`desktop/main.js:781`) brings
+  Reload (⌘R) and zoom, and R alone records on the desk; the owner judged the risk too small
+  for the work, and Electron leaves at the launch show. Not to be re-proposed.
 - **55-2** *(S, Antigravity; 32)* *An on-air light in the desk's header, and "Live" means
   one thing.* The header's dots show Rec but never the broadcast (`DeskHeader.tsx:196-256`); the
   broadcast's state is only inside the Live Show panel, which may be docked off screen (55-5).
