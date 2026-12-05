@@ -116,7 +116,7 @@ and the raw list are in the project's shared files, `perf-2026-11-13/`):
 So the largest single cost on a page with music was not the plate: it was the shell drawn
 again ten times a second for three meters and a percentage.
 
-- **46h · A ride and a fade still render the whole shell** (M; 14u names the fade). A MIDI
+- ~~**46h · A ride and a fade still render the whole shell** (M; 14u names the fade). A MIDI
   fader tells React ten times a second and a Go fade thirty, each a render of every desk
   panel: 14.3 ms on the owner's Mac, more than half of it the commit (React 19 updates every
   DOM element under a component that rendered). No component under `src/components` is
@@ -124,7 +124,18 @@ again ten times a second for three meters and a percentage.
   can bail out. The build: the desk's panels behind `memo` with stable props (the handlers
   through one ref'd table), so a setting that moved renders the control that shows it.
   Check to write first (Claude): `renders`' fader phase holds `work` (components rendered a
-  second) to a bar an order under main's, as 46f's lines do for the band.
+  second) to a bar an order under main's, as 46f's lines do for the band.~~ **shipped (#1203)**
+  (`src/app/useDeskHandlers.ts`, `src/components/desk/deskEqual.ts`, `React.memo` across
+  `src/components/desk/`, `src/components/phone/`, `src/components/ui/`,
+  `src/components/SettingsPanel.tsx`, `MixerPanel.tsx`, `VideoShelf.tsx`,
+  `settings/controls.tsx`, and stable hook outputs in `useFilm`/`useListen`/`useRecording`/
+  `useRowFades`/`useCommandPalette`/`useWakeLock`; `App.tsx` `151,826 → 150,077` B). Measured
+  on Mac GPU against `origin/main` (`add8af585`): `npm run renders` 10 Hz fader laptop `work`
+  `7755.0 / 7759.1 → 449.1 / 449.6 components/s` (`reactMs` `83.36 → 27.50 ms/s`), phone
+  `work` `679.4 / 679.6 → 270.5 / 279.6 components/s` (`reactMs` `16.11 → 12.29 ms/s`); 4 s
+  Go crossfade `work` `24623.5 → 6509.5 components/s` (`reactMs` `172.64 → 103.26 ms/s`).
+  **Open:** check owed — tighten `renders`' fader bar and add a Go fade phase in
+  `scripts/renders.mjs`.
 - **46i · State nobody reads, set many times a second** (S, partly shipped in 50g): ~~`useFilmSense` sets
   `{energy, ms}` every 150 ms though the App reads only its ref~~ (shipped, 50g); `useSceneCamera` sets its
   readout every 120 ms though only Settings' Room section shows it; ~~`ControllerSurface`
