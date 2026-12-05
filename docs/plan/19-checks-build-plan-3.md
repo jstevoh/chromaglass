@@ -657,7 +657,8 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   fifteen-PR merge sweep: 27 lines red, 21 of them green at deploy 931 (d8949fe).** Sorted
   by the PR that broke each and briefed to Antigravity in six PRs (labelled `fixes-main`):
   - 19ak-24a (partial — `startup` 0 built on a frame across 33 looks, `framereads` 18/18 with H2c-9 shipped and `h2c9` out of `--owed`, `encode` grain carry restored to 19/19; `openingtime --bar` still 74 asked / ledger 72 against `OPENING_MOST = 52`, left for the owner because Classic became Lava Pop under 38w-1 / 27f-9m and executes all 72 in its opening steps): the opening and the step's counts after 46a (#862, be69025).
-  - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913).
+  - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913;
+    **`benday` shipped in 19ak-28a**: it was red before 43d-6 too, a check-setup drift, not the PR).
   - 19ak-24c, `tools` (Press on the old plate "and keeps it", 225 → 173), `drawwall --app`,
     `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955). **Open, with a fix in
     flight:** PR #1027 (closed 2026-11-29 in the sweep of unmerged PRs, work in progress;
@@ -808,3 +809,30 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     (0.13, green, all lines ok); in CI beside a second shard 12.9 -> 7.9 and 9.7 -> 5.9. The worker
     is a quarter as late on a quiet Air about half the time. The owner's call: whether the line
     reads the median of several windows, the bar moves, or the show shard runs alone on the Mac.
+- **19ak-28. Main's red print, edge and lava lines on the deploys of 2026-12-05 (06d75b4 to
+  6721907), all on GitHub's macOS VMs.** Each read the same numbers on every run, so none is the
+  runner's noise; each was reproduced or bisected in the cloud lab (SwiftShader), worktrees with
+  their own `node_modules/.cache` (the lab's bundle is cached there, so worktrees sharing a
+  symlinked `node_modules` race and give mixed answers).
+  - ~~19ak-28a `benday` "the dots cover the lattice's share of the tint"~~ **shipped**: red on
+    every deploy back to 2026-11-27 at least, and at 43d-6's parent too, so not 43d-6. The check's
+    deeper wash (0.11) had come to read 255,107,107 unprinted, a coverage of 0.58, past the
+    0.22-0.55 band the check declares, onto the print's solid ramp (0.55-0.70), which tints the
+    paper between the dots (252,232,232): 33.0% red ink against the dots' 28.1%. The washes are
+    laid thinner (0.088 and 0.096, reading 0.35 and 0.42), as 1a's drift was met before, and a new
+    line asks both washes are in the band, so the next drift fails as the setup. 28.1% and 28.1%
+    now, against 28.3%; the bar and the print are untouched.
+  - 19ak-28b, open, the owner's call: `dropcolour` "the edge passes between the two colours",
+    0.052 -> 0.138 (bar 0.1), bisected to 53-3 (#1186, 90818a0; a40d172 before it green). The
+    check lays 128² plates; 53-3 paces the oil's Cahn-Hilliard by the grid over 384 (M ∝ ε²), so a
+    128² plate un-mixes a third as fast in cells as before while the other smears of its edge are
+    still paced per step in cells (53-3c), and a smeared edge prints red over cobalt as a third
+    colour. At 256² it is 0.002 before and after. Options: the check lays its plates at a rung's
+    grid (an input change), or 53-3c paces the other smears so the edge holds at every grid.
+  - 19ak-28c, open: `lavacycle` "it is the wax's swelling that the warmth lifts it by" (from 40 s
+    0.27 against 0.25) and `lavaround` "the wax holds round" (0.673 against 0.72). Green on
+    GitHub's VM at c459bba (12-01) and on the Air at 8d56fd6 (12-04, roundness 0.784); red at
+    9506e6f, ff42fb8 and 6721907 (the show shard was cancelled at 06d75b4). Not bisected: on
+    SwiftShader `lavacycle` runs past 30 minutes. Suspects, in order: 53-3 (#1186; the wax is the
+    oil phase, and `lavaround`'s 256² gets two thirds of its old mix, `lavacycle`'s 128² a third),
+    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisect on the Air under maclock.
