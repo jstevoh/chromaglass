@@ -21,30 +21,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: base
+          - name: base-ferro
             ref: ''
             patch: ''
-            checks: 'filmhold droplaw pinch ferrokick ferropress'
-          - name: pr1215
-            ref: 'beb8b0ac612deaa05257487aec484ebb10115a8f'
+            checks: 'npm run ferrorest;npm run ferrokick;npm run ferropress;npm run ferrodrop;npm run ferrohold;npm run magnet;npm run domes;npm run fingers;npm run ferrohands;npm run ferrodye;npm run ferropour;npm run ferrodrag -- --thinoff;node scripts/ferro.mjs;node scripts/ferrodrift.mjs'
+          - name: ferro-c
+            ref: ''
+            patch: 'ferro-c'
+            checks: 'npm run ferrorest;npm run ferrokick;npm run ferropress;npm run ferrodrop;npm run ferrohold;npm run magnet;npm run domes;npm run fingers;npm run ferrohands;npm run ferrodye;npm run ferropour;npm run ferrodrag -- --thinoff;node scripts/ferro.mjs;node scripts/ferrodrift.mjs'
+          - name: base-cap
+            ref: ''
             patch: ''
-            checks: 'classicdish'
+            checks: 'npm run beads;npm run bodies;npm run rimstir;npm run foam'
           - name: held-a
             ref: ''
             patch: 'held-a'
-            checks: 'classicdish filmhold droplaw pinch'
-          - name: held-b
+            checks: 'npm run classicdish;npm run beads;npm run bodies;npm run rimstir;npm run foam'
+          - name: halo-a
             ref: ''
-            patch: 'held-b'
-            checks: 'classicdish filmhold droplaw pinch'
-          - name: ferro-a
-            ref: ''
-            patch: 'ferro-a'
-            checks: 'ferrorest ferrokick ferropress'
-          - name: ferro-b
-            ref: ''
-            patch: 'ferro-b'
-            checks: 'ferrorest ferrokick ferropress'
+            patch: 'halo-a'
+            checks: 'npm run classicdish'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,8 +69,9 @@ jobs:
           NAME: ${{ matrix.name }}
         run: |
           set +e
-          for c in $CHECKS; do
-            npm run "$c" > /tmp/out.log 2>&1; code=$?
+          IFS=';' read -ra ALL <<< "$CHECKS"
+          for c in "${ALL[@]}"; do
+            bash -c "$c" > /tmp/out.log 2>&1; code=$?
             echo "=== EXP $NAME $c exit $code"
             grep -E "drops held|^ *(ok|FAIL|owed)|passed" /tmp/out.log | sed "s/^/EXP $NAME $c /" | cut -c1-1200
           done

@@ -1,0 +1,32 @@
+diff --git a/src/gpu/wgsl/fluid/phase.ts b/src/gpu/wgsl/fluid/phase.ts
+index b0a949b..ab9e8c8 100644
+--- a/src/gpu/wgsl/fluid/phase.ts
++++ b/src/gpu/wgsl/fluid/phase.ts
+@@ -611,7 +611,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+   var mxx = vec3f(0.0);
+   var mux = vec4f(0.0);
+   var vmax = 0.0;
+-  let reach = min(phaseReach, n - 1);
++  let sc = max(1.0, f32(n) / 256.0);
++  let reach = min(i32(ceil(f32(phaseReach) * sc)), n - 1);
+   for (var j = -reach; j <= reach; j++) {
+     for (var i = -reach; i <= reach; i++) {
+       let q = p + vec2i(i, j);
+@@ -620,7 +621,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+       if (pq < phaseBody) { continue; }
+       let r2 = f32(i * i + j * j);
+       let b = (pq - phaseBody) / (1.0 - phaseBody);
+-      let w = b * exp(-r2 / 64.0);
++      let w = b * exp(-r2 / (64.0 * sc * sc));
+       let uq = textureLoad(vel, q, 0).xy;
+       vmax = max(vmax, length(uq));
+       s += w;
+@@ -644,7 +645,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+   let um0 = mu / s;
+   let xm = mx / s;
+   var um = um0;
+-  let cxx = mxx / s - vec3f(xm.x * xm.x, xm.x * xm.y, xm.y * xm.y) + vec3f(phaseFitFloor, 0.0, phaseFitFloor);
++  let cxx = mxx / s - vec3f(xm.x * xm.x, xm.x * xm.y, xm.y * xm.y) + vec3f(phaseFitFloor, 0.0, phaseFitFloor) * sc * sc;
+   let cux = mux / s - vec4f(um0.x * xm.x, um0.x * xm.y, um0.y * xm.x, um0.y * xm.y);
+   let det = cxx.x * cxx.z - cxx.y * cxx.y;
+   if (det > 1e-6) {
