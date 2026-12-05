@@ -1169,6 +1169,20 @@
       ]
     },
     {
+      "name": "A recorded take has a length",
+      "shard": "logic",
+      "run": "npm run takeduration",
+      "why": [
+        "MediaRecorder's WebM has no Duration, so the native app's take read 0 s and",
+        "Chromium's N/A (PLAN 13-native-5, lib/webmDuration.ts). WebMs built as",
+        "MediaRecorder writes them, with block times whose end is known (3.003 s, not",
+        "the 3.4 s of the wall clock): the Duration written from the blocks, every byte",
+        "after the Info unchanged, the same end in any slicing, a stall before the last",
+        "frame not added, and the files left as they were (a SeekHead, a length already",
+        "kept, an MP4, a byte the walk cannot read). Node, under a second."
+      ]
+    },
+    {
       "name": "The 9:16 share clip",
       "shard": "logic",
       "run": "npm run clip",
@@ -3161,6 +3175,20 @@
         "the display's settings. No GPU: the display's socket, settings and",
         "fades run on its \"needs WebGPU\" screen. The phone's step above built",
         "dist/, which the show server serves, so this runs the script alone."
+      ]
+    },
+    {
+      "name": "A recorded take has a length, in Chromium",
+      "shard": "browser2",
+      "run": "npm run takeduration -- --browser",
+      "timeout": 3,
+      "why": [
+        "The bug itself (PLAN 13-native-5): Chromium records a 2D canvas and a tone",
+        "for three seconds; the WebM as MediaRecorder wrote it reads Infinity in the",
+        "player and N/A in ffprobe, the same take through lib/webmDuration.ts reads",
+        "its own length with every block still there and seeks to its end, and an MP4",
+        "take already has one. ffprobe's line runs where ffprobe is (a cloud session,",
+        "the Mac; not this shard's runner). No GPU."
       ]
     },
     {

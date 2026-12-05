@@ -156,6 +156,23 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the window at the screen's ratio, or the whole stage), and `npm run desktop`'s NDI line
   reads the wall from the window, not from the largest canvas; `npm run rungs` holds the
   wall's pixels still across every rung.
+- ~~**13-native-5**~~ **Shipped** *(built 2026-11-29, PR #1178; the stream measured on the
+  Air 2026-12-04: 600 s, landscape and portrait, 0 dropped, widest skew 0.044 s; the take's
+  length fixed 2026-12-05, below)*: record and live stream. The bridge's `live` is the Electron preload's,
+  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
+  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
+  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
+  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
+  cloud, known packets through the real bridge, helper and client arrive byte for byte at
+  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
+  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
+  destination on Keychain keys, and a take recorded by the Record key, saved and played.
+  `-- --live-seconds 600` is the ten-minute run. The take on the Air played, lit, and read
+  0 s in the page and in ffprobe: MediaRecorder writes a WebM with no Duration (Chromium's
+  does the same, N/A in ffprobe, Infinity in its player). `lib/webmDuration.ts` writes the
+  length into the Info from the file's own block times when Record stops, before the file
+  is saved or shown (`npm run takeduration`: 3.029 s for a 3 s Chromium take, every frame
+  kept), on the desk, the phone and both Mac apps, which share the recorder.
 - ~~**13-native-1f**~~ *(S)* **shipped**: the wall stayed empty on a screen with
   headroom. The Air's run of 2026-12-04 (main 8d56fd6d): Send to wall opened the
   projector, then "drawn  rgba16float" with no size, 596 frames drawn, 0 sent, 0
