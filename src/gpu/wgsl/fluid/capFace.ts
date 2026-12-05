@@ -205,8 +205,9 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   curvature at the middle being the blur's, not the films', and Film
   Hold's share was measured against the cell's.
 
-  And along the edge κ still wanders from cell to cell by a percent or so, which the step also walks toward, a wave the spread nearly zeroes
-  at g a step: the current round three still drops crept up from step 20 to
+  And along the edge κ still wanders from cell to cell by a percent or so,
+  which the step also walks toward, a wave the spread nearly zeroes at g a
+  step: the current round three still drops crept up from step 20 to
   40 (R 16 0.009 → 0.015). So the pull leans by CAP_LEAK a step toward the
   spread's own G·K, which is a wave's g/(g + ε(1 − g)) of its law at rest:
   0.98 for R 12's mode 2, a twentieth for the cell-to-cell waves. With both
@@ -371,7 +372,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, tw.x == 0.0 && tw.y > 0.5)));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
