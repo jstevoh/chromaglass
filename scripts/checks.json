@@ -471,6 +471,21 @@
       ]
     },
     {
+      "name": "A free-space floor on the owner's Mac",
+      "shard": "logic",
+      "run": "npm run diskfloor -- --selftest",
+      "why": [
+        "The free-space floor and the scratch prune maclock runs around every film",
+        "(scripts/diskfloor.mjs, PLAN.md 19ap-1), on a temporary root with a bare",
+        "origin: an idle fully pushed checkout is removed; uncommitted work, a stash,",
+        "a local branch ahead of the remote, a folder changed in the last day, a",
+        "folder a running process works in, the upkeep folders and a .keep folder",
+        "all stay; footage stays where build output goes; under the floor a run is warned,",
+        "over it nothing prints; the after-run prune is throttled; CG_DISK_PRUNE=0",
+        "turns it off."
+      ]
+    },
+    {
       "name": "The parity run compares numbers, not noise",
       "shard": "logic",
       "run": "npm run sameapp -- --selftest",
@@ -971,6 +986,19 @@
         "A draining vertical soap film seen in reflection (PLAN 32a): 2D Darcy",
         "buoyancy convection, conservative minmod advection, evaporation to Newton",
         "black, and Airy's reflectance at an angle."
+      ]
+    },
+    {
+      "name": "Phase Edge sets the ferrofluid's edge, and a strong magnet reaches its field",
+      "shard": "logic",
+      "run": "npm run ferroedge",
+      "why": [
+        "PLAN QA-33b-3: the double well's height W follows Phase Edge (phaseWellOf),",
+        "so the edge relaxed with the solver's own operator rests at 2 ln 9 / sqrt(2W)",
+        "cells, twice as wide at 0 as at 1; every saved look keeps W = 1 and its old",
+        "Cahn-Hilliard plan; each substep stays under the explicit limit; and",
+        "magnetPulse is the old pulse up to Magnet Strength 1, capped at the dial",
+        "past it. Node, float64, a second."
       ]
     },
     {
@@ -4394,7 +4422,9 @@
         "from the primaries, highlights above white and Classic cut at white. Then",
         "the stage on a canvas in the lab's page: this standard-range screen gets",
         "SDR though the browser keeps an extended canvas; asked for HDR, extended",
-        "while direct, standard while copied. Under a minute on a software adapter."
+        "while direct, standard while copied. And the native app's Metal projector",
+        "draws a half-float frame into the wall's BGRA bytes, clamped at white,",
+        "texel by texel (13-native-1f). Under a minute on a software adapter."
       ]
     },
     {

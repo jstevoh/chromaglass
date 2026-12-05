@@ -281,6 +281,18 @@ phone. In this order, one PR each:
     frames arrive faster than the display link presents them, not too slowly: find whether
     the link runs at the display's 60 or slower, and whether two frames landing inside one
     refresh (the page posts as each map resolves, not on the display's clock) is the cause.
+  - ~~**13-native-1f**~~ *(S)* **shipped**: the wall stayed empty on a screen with
+    headroom. The Air's run of 2026-12-04 (main 8d56fd6d): Send to wall opened the
+    projector, then "drawn  rgba16float" with no size, 596 frames drawn, 0 sent, 0
+    presented. The HDR, P3 canvas (52-3, #1141, three hours after 1b) makes the stage's
+    canvas half float for life on such a screen, and the copy refused every frame not in
+    the wall's BGRA. Now a canvas in another format is drawn into a pooled `bgra8unorm`
+    texture first (`src/lib/metalBgra.ts`, one full-screen pass of `textureLoad`), the
+    same clamp at white an 8-bit canvas makes: while the wall is open the show is a cast
+    and held SDR, so the half floats are the 8-bit picture's levels. `npm run hdrscreen`
+    line 7 holds the bytes to the CPU's clamp texel by texel at two sizes; `npm run
+    macshell` part 3b says the canvas's format and requires a half-float canvas's frames
+    drawn into BGRA. Carrying the half floats to the wall is 13.8e.
 - **13-native-2c** *(S)*: a show window minimised to the Dock stops drawing in this web
   engine whatever it is told (a page not on any screen is stopped, as in a browser);
   `npm run macshell` writes the reading beside a bare web view and judges only the

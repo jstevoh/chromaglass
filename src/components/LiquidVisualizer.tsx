@@ -20,7 +20,7 @@ import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } fr
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
 import { plateAreas, areaCentre, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
-import { magnetRadiusAt } from '../lib/magnetSize';
+import { magnetPulse, magnetRadiusAt } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
 import { PALETTE, PALETTE_RGB, hexToRgb, getAudioValue, type AudioFeatureKey, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
 import { PipelineCache, forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
@@ -2364,8 +2364,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           if (ms > 0 && isActiveRef.current && currentAudioData) {
             const energy = Math.min(1, currentAudioData.energy);
             const env = mazeKickRef.current.env ?? 0;
-            // The magnetic field pulses violently with the kick and energy, causing spikes to jump
-            ms = Math.min(1.0, ms * (0.4 + 0.4 * energy + 0.8 * env));
+            ms = magnetPulse(ms, energy, env);
           }
         }
         /*
