@@ -25,7 +25,7 @@ the instrument's timing, then the Mac app's hand-over and the store, then the id
 
 *From the UI red team (§55, 2026-12-05), show safety that belongs here: 55-2 (an on-air
 light), 55-9 (quitting asks while the show is out), 55-6 (no upgrade card mid-show), 55-20 (a
-long GPU loss talks to the performer), 55-22 (an unplugged projector in Electron).*
+long GPU loss talks to the performer), 55-22 (an unplugged projector in Electron), 55-40 (the show's actions in one group).*
 
 ### 54r-0. The online live show, about 2026-12-13 (the owner, 2026-11-29)
 
