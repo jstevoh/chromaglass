@@ -883,3 +883,31 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     request runs no lab shard (19ak-20). Either the solver exports the bound call (one
     `restrictResidual(pass, pressure, out)` the V-cycle and the check both use), or `npm run wgsl`
     counts each such caller's resources against the kernel's bindings in node, where a PR does run.
+- **19ak-30. Main's `qa` Silent line and `openingtime` count, red in the weekly crash-report
+  check of 2026-12-05.**
+  - ~~19ak-30a `qa` "choosing Silent stops the band" (volume 35.8 before, Silent not lit, volume
+    null after)~~ **shipped**: the app was right, the read was not. QA-33b-5 (#1176) made the
+    sound sources a radiogroup (`aria-checked`, no `aria-pressed`) and `qaDesk.mjs`'s
+    `chooseSourceOn` read `aria-pressed`, null on every source, so Silent and the Band both read
+    "not lit" while the volume went 21.6 → null. It reads `aria-checked` now: Silent lit, volume
+    null after; Band lit, volume 28.8 (`scratch` run on the built app, software WebGPU).
+  - ~~19ak-30b the height field's kernels built on Classic's first frame~~ **shipped**: since
+    27f-9m a look's own oil is laid on the solver's first step (`layOil`), which sets the height
+    field (31s-1, 29c-13) live, and `SurfaceHeight.prepare` built all its kernels `later`, so the
+    first step built ten on the frame (`openingtime`'s per-pipeline log: surfaceSeedMix,
+    surfaceAdvect, surfaceAdvectOn, surfacePrepLevel, surfaceCoarsenProp, surfaceTail,
+    surfaceSmooth, surfaceRestrict, surfaceProlong, surfaceFluxFinish, all by
+    `createComputePipeline` after the opening list was done; about 3 s of frozen first frame on a
+    cold Mac at 14v-10's 0.36 s a compile). They are in the opening when `Opening.oil`: ledger
+    76 → 86, built on the frame 10 → 0, asked before the first step 88 → 88.
+  - 19ak-30c, open, the owner's call: `openingtime --bar`, 88 asked against `OPENING_MOST = 52`.
+    46a met 52 on Classic's ledger (#862, 2026-11-26, 54 asked); Classic has been Lava Pop since
+    38w-1 / 27f-9m, and its opening now runs the mix, the bodies, the cap faces, the slump, the
+    split carry and the height field (86 in the ledger, each asked in the first steps, 19ak-24a),
+    plus two `later` builds that start before the first step (`display rgba8unorm`,
+    `gapReshape`). 52 is a fifth under the old Classic's 65, so on this Classic it is the kernel
+    fusion of 53's 12d, not a fix. Whether the bar follows the look (a fifth under 86) or stays
+    owed until 12d is the owner's.
+  - 19ak-30d, open (found on the way): `npm run startup`'s "no pipeline built on a frame" exists
+    for exactly 19ak-30b and did not name it on main. Read whether its open shard reached Classic's
+    first step with the height field live (the oil is laid on step 1), and if not, why.
