@@ -21,6 +21,9 @@
  *     black (a presented WebGPU canvas read outside its frame task answers
  *     black, the trap lib/frameTaps.ts exists for: of 64 points across the
  *     frame, at least one brighter than 8 in some channel);
+ *   - on the WebGPU engine, the page read the frames on the GPU (`grabNdiFrame`, PLAN
+ *     13.3-9), not through the canvas's VideoFrame, whose readback held the
+ *     frame task (`CHROMAGLASS_NDI_READ` names another road by hand);
  *   - the app counts the receiver;
  *   - clicked off, not serving.
  *
@@ -63,6 +66,18 @@ const stageFor = (w, h) => {
   const k = Math.min(1, 1920 / w, 1080 / h);
   const even = (n) => Math.max(2, Math.round((n * k) / 2) * 2);
   return { width: even(w), height: even(h) };
+};
+
+/** The frames the page's frame loop drew a second over `ms` (chromaglassDebug's count), or null where it has none. */
+const framesIn = async (page, ms) => {
+  const read = () => page?.evaluate(() => {
+    const f = window.chromaglassDebug?.()?.frames;
+    return typeof f === 'number' ? { f, t: performance.now() } : null;
+  }).catch(() => null) ?? null;
+  const a = await read();
+  await new Promise((r) => setTimeout(r, ms));
+  const b = await read();
+  return a && b && b.t > a.t ? Math.round(((b.f - a.f) * 1000) / (b.t - a.t) * 10) / 10 : null;
 };
 
 /** An 8 x 8 grid of a frame's colours, quantised to 16 levels a channel. */
@@ -110,16 +125,34 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
   } else {
     const startOff = at.out.checked === false;
     const terms = /registered trademark of Vizrt NDI AB/.test(at.mark?.label ?? '') && /ndi\.video/.test(at.about?.label ?? '');
-    // CHROMAGLASS_NDI_READ=pixels measures the page's other read (getImageData
-    // of a stage kept in memory) against its first (a VideoFrame's copy), by hand.
-    const prefer = process.env.CHROMAGLASS_NDI_READ === 'pixels' ? 'pixels' : process.env.CHROMAGLASS_NDI_READ === 'frame' ? 'frame' : undefined;
+    // CHROMAGLASS_NDI_READ=frame or =pixels measures the canvas's reads (a
+    // VideoFrame's copy, getImageData of a stage kept in memory) in place of
+    // the engine's GPU read, by hand.
+    const prefer = ['gpu', 'frame', 'pixels'].includes(process.env.CHROMAGLASS_NDI_READ) ? process.env.CHROMAGLASS_NDI_READ : undefined;
+    // The road the frames must take. On the WebGPU engine (every Mac's, on
+    // Metal) its frames are read on the GPU since 13.3-9, off the frame task:
+    // the canvas's VideoFrame read held the task for the whole readback (501
+    // of 507 ms a frame on GitHub's Mac VM, the plate down from 17.1 frames a
+    // second to 2.6). A WebGPU page whose frames came the canvas's way has
+    // lost that fix, whatever its rate. The engine is the page's own word
+    // (chromaglassDebug's label, "WebGPU · 256² · 1.0x"), not the platform's:
+    // a page on the WebGL engine has only the canvas's road.
+    const engine = await page?.evaluate(() => window.chromaglassDebug?.()?.engine ?? null).catch(() => null) ?? null;
+    const road = prefer ?? (/webgpu/i.test(engine ?? '') ? 'gpu' : null);
     if (prefer) await page?.evaluate((pr) => window.__cgNdi?.(pr), prefer).catch(() => null);
+    // The plate's own rate, NDI off and then during the take (PLAN 13.3-9).
+    // On GitHub's Mac VM the take came in at 0 to 10 a second while the same
+    // page drew 23 to 59 a second in the ambient line moments later, and the
+    // page skipped almost no frame for the two already in the post: so the
+    // frame task itself ran slower while NDI was on, and these two numbers say
+    // by how much, in the same run.
+    const drawnBefore = await framesIn(page, 1000);
     await click();
     let on = await state();
     for (let t = 0; t < 50 && !(on?.serving && on?.source) && !on?.error; t++) { await sleep(100); on = await state(); }
     const base = on?.receivers ?? 0;
     const rx = openNdiReceiver({ libPath: lib, extraIps: '127.0.0.1' });
-    let frames = 0, last = null, src = null, counted = 0, mid = null, first = null, wall = null, wallBefore = null, pageSide = null;
+    let frames = 0, last = null, src = null, counted = 0, mid = null, first = null, wall = null, wallBefore = null, pageSide = null, drawnDuring = null;
     // The wall, read here from the windows and not from the plate's canvas,
     // whose size is the governor's rung (PLAN 13.3-8: GitHub's Mac VM drew
     // the plate at 768x576 for a 1024x768 wall, and NDI sent the canvas's
@@ -165,7 +198,9 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
             await sleep(250);
           }
         })();
+        const during = framesIn(page, 3000);
         frames = await rx.take(src, 3000, (f) => { if (!first) first = grid(f); last = f; });
+        drawnDuring = await during;
         // One more of the helper's once-a-second counts while still connected.
         await sleep(1100);
         sampling = false;
@@ -193,12 +228,14 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
     const fps = frames / 3;
     const kept = (mid?.sent ?? 0) > 0 && (mid?.dropped ?? 0) < (mid?.received ?? 0) / 2;
     ok = startOff && terms && on?.serving === true && on.from === from && !!src && fps >= MIN_FPS
+      && (!road || pageSide?.path === road)
       && !!want && last?.width === want.width && last?.height === want.height && lit && kept && counted >= base + 1 && off?.serving === false && gone;
     detail = `off at start ${startOff}; terms beside it ${terms}; on: serving ${on?.serving} from ${on?.from} (${on?.version ?? on?.error}); `
       + `${src ? `found ${masked(src.p_ndi_name)}` : 'no source found'}; ${frames} frames in 3 s (${fps.toFixed(1)}/s)`
       + `${last ? ` at ${last.width}x${last.height}, the wall ${[wallBefore, wall].filter(Boolean).map((w) => `${w.width}x${w.height} by the ${w.by} (plate drawn ${w.drawn})`).join(' then ') || 'not read'} fits to ${wants.map((w) => `${w.width}x${w.height}`).join(' or ') || '-'}, ${mid?.format ?? '-'}, ${mid?.sendMs ?? '-'} ms a send` : ''}; `
       + `${lit ? 'lit' : 'not a picture'} (commonest colour ${Math.round(commonest * 100)}% of 64, ${moved} of 64 moved, ${bright ? 'bright' : 'black'}); `
-      + `the page read by ${pageSide?.path ?? '-'} at ${pageSide?.readMs ?? '-'} ms a frame, posted ${pageSide?.posted ?? '-'}, skipped ${pageSide?.skipped ?? '-'}; `
+      + `the page (${engine ?? 'no engine said'}) read by ${pageSide?.path ?? '-'}${road ? ` (${road} wanted)` : ''} at ${pageSide?.readMs ?? '-'} ms a frame (the first ${pageSide?.firstMs ?? '-'} ms), ${pageSide?.tapMs ?? '-'} ms of it in the frame task, offered ${pageSide?.offered ?? '-'}, posted ${pageSide?.posted ?? '-'}, skipped ${pageSide?.skipped ?? '-'}; `
+      + `the plate drew ${drawnBefore ?? '-'}/s with NDI off, ${drawnDuring ?? '-'}/s during the take; `
       + `receivers ${base} before, ${counted} during; the helper took ${mid?.received ?? '-'} frames from the page, sent ${mid?.sent ?? '-'}, dropped ${mid?.dropped ?? '-'}`
       + `${mid?.refused && Object.keys(mid.refused).length ? ` (${Object.entries(mid.refused).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}${mid?.error ? ` "${mid.error}"` : ''}; `
       + `off: serving ${off?.serving}, source ${gone ? 'gone' : 'still listed'}`;
