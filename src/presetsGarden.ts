@@ -22,10 +22,17 @@ import type { Preset } from './presets';
  * thicker one, which is the Saffman–Taylor case: its front fingers on its
  * own, and the walls the fingers grow keep their shape.
  *
- * The drops are the salt five times in six and Water Glass once (PLAN
- * presetPlate.ts PRESET_LIQUIDS), so the silicate a garden has used up is
- * brought back now and then and the dish keeps growing. Drops, not a
- * stream (a stream would flood the dish with salt before the walls held it).
+ * The garden is grown by a syringe pump (sim/pump.ts, PLAN 48t-5), as a
+ * real confined garden is: the salt pushed in steadily at one point for
+ * twenty seconds, then the needle moved to fresh silicate, every fourth run
+ * Water Glass pushed back into the last garden's heart. Filmed on the Mac
+ * before it, the look grew nothing by itself (96% black for 92 s): Evolve's
+ * drops were all it had, and their salt was cut by the grid (the pump's
+ * notes say how). Evolve still lets a drop fall now and then, the salt five
+ * times in six and Water Glass once (presetPlate.ts PRESET_LIQUIDS), at the
+ * app's default rate (0.12; it was 0.3, when the drops were the only hand),
+ * so the pump's gardens lead and the drops are small walls between them.
+ * The pump runs with Evolve off too: it is the look's own apparatus.
  * No beads and no bubbles, no turbulence, no glass sliding: nothing moves
  * on this plate that the drops do not move, so what grows stays where it
  * grew, as it does between two real glasses. The music presses the glass
@@ -37,7 +44,7 @@ import type { Preset } from './presets';
 export const CHEMICAL_GARDEN: Preset = {
   id: 'chemical-garden',
   name: 'Chemical Garden',
-  description: 'Metal salts dropped into water glass between two glasses: wherever a salt meets the silicate a solid wall grows at once, and every drop after it has to find its way round what the last one built, so the garden branches in cobalt, copper, iron and nickel.',
+  description: 'Metal salts pumped into water glass between two glasses: wherever a salt meets the silicate a skin of solid grows at once, the salt still coming breaks through it where it pushes hardest and grows a new skin beyond, so the garden branches out in cobalt, copper, iron and nickel.',
   settings: {
     globalSpeed: 0.0126,
     surge: 0.2,
@@ -60,7 +67,7 @@ export const CHEMICAL_GARDEN: Preset = {
     advection: 0.4,
     damping: 0.99,
     heatDecay: 0.995,
-    automateRate: 0.3,
+    automateRate: 0.12,        // the pump grows the gardens; Evolve's drops are the small ones between (PLAN 48t-5)
     kickBloom: 0,
     platePressure: 0.15,
     glassSmear: 0,

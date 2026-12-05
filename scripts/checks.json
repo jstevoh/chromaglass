@@ -3782,15 +3782,34 @@
     },
     {
       "name": "The chemical garden grows fingered walls and keeps its metal",
-      "shard": "lab",
+      "shard": "lab6",
       "run": "npm run garden",
-      "timeout": 15,
+      "timeout": 25,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
         "two did not meet; the plate handed the seal's drag, scatter and index;",
         "sealed walls hold the flow; a held pour grows a fingered ring, not a",
-        "disc (two control builds: extra precipitate, no drag)."
+        "disc (two control builds: extra precipitate, no drag). PLAN 48t-5 and",
+        "48t-2: a slow pour lands its salt (control: the old lay lands none), the",
+        "membrane tears and the garden runs out past the disc it pumped (control:",
+        "nothing torn stays inside), and the look's own pump driven on node.",
+        "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab."
+      ]
+    },
+    {
+      "name": "Chemical Garden's pump left running keeps the liquid",
+      "shard": "lab5",
+      "run": "npm run gardenpump",
+      "timeout": 12,
+      "why": [
+        "PLAN 48t-8: the look's pump broke the plate on the Mac after 80 to 160 s",
+        "(grey, or a white negative with grid lattices): its salt piled past what",
+        "a column holds, the thin solve losing liquid between walls of a",
+        "thousandfold drag. The pump run 30 s, no column past its height and",
+        "nothing not finite; control: the old thousandfold drag piles it.",
+        "Its own script,",
+        "not a line of garden, whose shard is full; lab5 has three checks."
       ]
     },
     {

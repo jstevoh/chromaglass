@@ -165,6 +165,7 @@
     "rimstir": "node scripts/rimstir.mjs",
     "ouzo": "node scripts/ouzo.mjs",
     "garden": "node scripts/garden.mjs",
+    "gardenpump": "node scripts/gardenpump.mjs",
     "edgepour": "node scripts/edgepour.mjs",
     "dye": "npm run build && node scripts/dye.mjs",
     "sw": "npm run build && node scripts/sw.mjs",

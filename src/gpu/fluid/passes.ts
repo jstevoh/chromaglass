@@ -10,7 +10,7 @@ import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import { stepDisplacement } from '../../lib/detailFlow';
 import { WebGPUSlosh } from '../slosh';
-import { OPEN_RIM, WATER_NU } from '../../lib/turntable';
+import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
@@ -29,7 +29,7 @@ import { TankPlate } from '../tankPlate';
 import { FaradayPlate } from '../faraday';
 import { GlowPlate, GLOW_SHEAR, GLOW_RECHARGE } from '../glow';
 import { SOAP_FRAME_SPAN } from '../soapFrame';
-import { GARDEN_RATE, gardenWater } from '../../lib/garden';
+import { GARDEN_RATE, GARDEN_TEAR_PA, gardenWater } from '../../lib/garden';
 
 /**
  * How much of the plate the air's cover has to change in a step (a bubble of
@@ -343,6 +343,7 @@ export class FluidPasses extends FluidFields {
     this.stepGlowPlate(enc, p);
     // The garden's dish and clock for its pour and its step (PLAN 48t): the front plate's only (besidePlate.ts).
     this.gardenWater = gardenWater(p.waterGlass);
+    this.gardenNu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     this.gardenSeconds = Number.isFinite(p.magnetSeconds) ? Math.max(0, Math.min(0.1, p.magnetSeconds as number)) : 1 / 60;
   }
 
@@ -663,6 +664,7 @@ export class FluidPasses extends FluidFields {
   }
   private solventCarried = false;
   private gardenCarried = false;
+  private gardenSteps = 0;
 
   /**
    * The garden's stage (PLAN 48t; lib/garden.ts, wgsl/fluid/garden.ts), after
@@ -674,7 +676,19 @@ export class FluidPasses extends FluidFields {
   private stepGarden(pass: GPUComputePassEncoder, g: PingPong): void {
     if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
     this.gardenCarried = false;
-    this.run(pass, 'gardenReact', g.write, [g.read], this.arg('garden react', [this.gardenSeconds * GARDEN_RATE, 0, 0, 0]));
+    /*
+      The pascals one unit of drag·|u| makes across a cell, for the
+      membrane's rupture (gardenReact; lib/garden.ts GARDEN_TEAR_PA): Darcy's
+      12μ/h², μ the clear liquid's (ρ 1000 times the step's ν) and h the
+      dish's two millimetres (not GAP_METRES, the gap field's own scale,
+      thirty-three times that: the first build used it and tore nothing,
+      a thousandth of the pressure), times the
+      metres a second one unit of the solve's velocity is (its displacement
+      a step, speciesDisp, in plates, over the step's seconds) and the
+      cell's width.
+    */
+    const pa = 1000 * 12 * this.gardenNu / (DISH_GAP_METRES * DISH_GAP_METRES) * (this.speciesDisp * PLATE_METRES / Math.max(1e-6, this.gardenSeconds)) * (PLATE_METRES / this.N);
+    this.run(pass, 'gardenReact', g.write, [g.read, this.velForced], this.arg('garden react', [this.gardenSeconds * GARDEN_RATE, pa, GARDEN_TEAR_PA, (this.gardenSteps = (this.gardenSteps + 1) % 4096)]));
     g.swap();
     this.writeGardenView(pass);
   }
