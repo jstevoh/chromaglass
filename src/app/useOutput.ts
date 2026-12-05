@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { type OutputConfig, loadOutput, saveOutput, DEFAULT_OUTPUT, type WallTest, wallTestOn, normalizeOutput } from '../lib/outputConfig';
+import { type OutputConfig, loadOutput, saveOutput, DEFAULT_OUTPUT, type WallTest, wallTestOn, normalizeOutput, outputForTier } from '../lib/outputConfig';
 import { publishWall, setWallDoor } from './projectorNow';
+import { useEffectiveTier } from '../components/ProMaker';
 
 /**
  * The projector's geometry and grade, and the wall's test card.
@@ -48,9 +49,19 @@ export function useOutput() {
     const t = window.setTimeout(() => setWallTest(w => ({ ...w, identifyUntil: 0 })), left + 50);
     return () => window.clearTimeout(t);
   }, [wallTest.identifyUntil]);
+  /*
+    What the tier draws of it (PLAN 23.22): the mapped shapes on Pro, the
+    projector's setup on Home and Pro, the flash guard and the test card on
+    every tier. Cut here, where the plate, the projector window, NDI and the
+    stream all take their one copy of the wall from, and never in `output`,
+    so what was saved survives a lapsed key and returns on the right one. The
+    tier is read again on the licence events, so typing a key in the Account
+    sheet puts the corners back on the wall without a reload.
+  */
+  const tier = useEffectiveTier();
   const shownOutput = useMemo<OutputConfig>(
-    () => (wallTestOn(wallTest) ? { ...output, test: wallTest } : output),
-    [output, wallTest]);
+    () => outputForTier(wallTestOn(wallTest) ? { ...output, test: wallTest } : output, tier),
+    [output, wallTest, tier]);
 
   // Load-in is geometry, and geometry can be checked exactly. `npm run wall`
   // drives this to set a corner pin or a mask on a plate that is already
