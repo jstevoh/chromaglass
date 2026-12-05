@@ -25,6 +25,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch and slot bindings (PLAN 13.7a).
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch and its Sweep (PLAN 37x-10), on the More sheet and the remote's Controls.
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
+- `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).
 - `PhoneSaveForm.tsx`: `PhoneSaveForm`, shared mobile save form for `PhoneStage` and `PhonePlay` (overwrite, description, song binding, duplicate warning).
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).
 - `PhoneTabsBody.tsx`: `PhoneTabsBody`, `PhoneTabs`, `PhoneSheetKey`, the desk's tabs stack inside More › Tabs.
