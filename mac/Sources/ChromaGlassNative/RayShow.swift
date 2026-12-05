@@ -69,7 +69,7 @@ final class RayShow {
         let reset = !history || abs(fields.spheres.count - stats.spheres) > max(8, stats.spheres / 4)
         let picture = renderer.draw(reset: reset)
         history = true
-        stats.toneMs += renderer.tone(picture, exposure: fields.exposure, into: out, bytesPerRow: row)
+        stats.toneMs += renderer.tone(picture, finish: fields.finish, into: out, bytesPerRow: row)
         stats.traceMs += renderer.ms["trace"] ?? 0
         stats.finishMs += renderer.ms["finish"] ?? 0
         stats.spheres = fields.spheres.count

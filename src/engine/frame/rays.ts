@@ -29,6 +29,8 @@ import { WebGPUFluid } from '../../gpu/fluid';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from '../../lib/detailFlow';
 import { RAY_FIELDS_ROUTE, encodeRayFields, raysDyeStrength, raysLamp, raysTier } from '../../lib/rays';
 import { askMetalRays, metalProjectorState, metalRaysDrawing } from '../../lib/metalProjector';
+import { lightAmount, physicalLight } from '../../lib/lightModel';
+import { toneKnee } from '../../gpu/wgsl/physicalLight';
 
 let busy = false;
 let frame = 0;
@@ -50,7 +52,14 @@ function travel(clock: number): number {
   return d < 0 || d > CELL_CLOCK_WRAP * 0.25 ? 0 : d * CELL_TRAVEL;
 }
 
-export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[]): void {
+/**
+ * `dimmer` is the plate's own, read from the uniforms it was just given (the
+ * Brightness with the flash guard's gain in it), so the wall drawn by rays is
+ * dimmed by the one number the plate is, never a second working-out of it
+ * (PLAN 52-13q). The knee is the Light dial's, as the plate's finish takes it:
+ * at the lamp under Classic, toward half of it on Physical.
+ */
+export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], dimmer: number): void {
   if (!metalProjectorState().open) { lastClock = null; return; }
   const s = view.settings;
   askMetalRays(raysTier(s), raysLamp(s));
@@ -62,6 +71,7 @@ export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[]): 
   busy = true;
   const t0 = performance.now();
   const lamp = raysLamp(s), dyeStrength = raysDyeStrength(s), k = travel(view.cellClock);
+  const finish = { dimmer, knee: physicalLight(s) ? toneKnee(lightAmount(s)) : 1 };
   const count = Math.max(0, Math.min(view.bubbles.count, Math.floor(view.bubblePack.packed.length / 4)));
   const packed = view.bubblePack.packed.slice(0, count * 4);
   void Promise.all([solver.readField('dye'), solver.readField('vel'), solver.readSurfaceHeight()])
@@ -71,7 +81,7 @@ export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[]): 
       // A solver with no surface field hands back zeros: that is level liquid, not liquid at the glass.
       const live = sh && sh.data.some((h) => h > 0);
       const body = encodeRayFields({
-        frame: ++frame, lamp, dyeStrength, travel: k,
+        frame: ++frame, lamp, dyeStrength, travel: k, finish,
         heights: live ? { side: sh.n, data: sh.data } : null,
         dye: { side: side(dye, 4), data: dye },
         vel: { side: side(vel, 4), data: vel },
