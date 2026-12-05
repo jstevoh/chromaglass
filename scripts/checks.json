@@ -1534,6 +1534,21 @@
       ]
     },
     {
+      "name": "A paid Stripe checkout files its licence",
+      "shard": "logic",
+      "run": "npm run stripe-checkout",
+      "why": [
+        "server/stripe-checkout.js and the filing both stores share (server/license-filing.js,",
+        "PLAN 54p-1c), through the Worker's own fetch with Stripe's signature and a real",
+        "Ed25519 pair, each key read back from its signed token: Home and Pro file key_<pi>;",
+        "an unlisted or missing link, unpaid, no payment, a subscription, no email are held;",
+        "a payment that clears later is held then filed; an Upgrade turns a Home from either",
+        "store into Pro and keeps it in replaces; the pack goes onto a Home, never a Pro; a",
+        "second delivery, or the Home's event after an Upgrade, writes nothing; a refunded",
+        "payment files nothing. Payments code: what it holds matters as much as what it files."
+      ]
+    },
+    {
       "name": "A TV's sign-in by a short code",
       "shard": "logic",
       "run": "npm run tvcode",

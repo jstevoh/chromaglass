@@ -28,7 +28,7 @@ import { signLicenseKey, normalizePacks } from './license-key.js';
   across the two modes, so the test one is not near Home's 1450525).
 */
 export const PACK_PRODUCTS = {
-  moire: { setting: 'LS_MOIRE_PRODUCT_IDS', builtIn: [1509032, 1509029] },
+  moire: { setting: 'LS_MOIRE_PRODUCT_IDS', builtIn: [1509032, 1509029], stripeSetting: 'STRIPE_MOIRE_LINKS', stripeBuiltIn: [] },
 };
 
 function listed(list, id, builtIn) {
@@ -43,6 +43,27 @@ function listed(list, id, builtIn) {
 export function packForProduct(env, productId) {
   for (const [name, p] of Object.entries(PACK_PRODUCTS)) {
     if (listed(env[p.setting], productId, p.builtIn)) return name;
+  }
+  return null;
+}
+
+/*
+  On Stripe (PLAN 54p-1c) a product is named by the Payment Link that sold it (`plink_…`), read
+  from the checkout session, because that needs no API key. `stripeSetting` lists the links as a
+  Worker setting (comma separated); `stripeBuiltIn` stays empty until the live links exist and
+  are built in at the switch (54p-1g), as the live Lemon Squeezy ids are above.
+*/
+
+/** The pack a Stripe Payment Link sells, or null when it sells none. */
+export function packForStripeLink(env, link) {
+  if (!link) return null;
+  for (const [name, p] of Object.entries(PACK_PRODUCTS)) {
+    if (!p.stripeSetting) continue;
+    if ((p.stripeBuiltIn || []).includes(link)) return name;
+    const listedHere = String(env[p.stripeSetting] || '')
+      .split(',')
+      .some((v) => v.trim() === link);
+    if (listedHere) return name;
   }
   return null;
 }
