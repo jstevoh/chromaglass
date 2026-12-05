@@ -81,13 +81,54 @@ check('the Flash Limit is off in a fresh config and in one that does not say',
   check('a stored config from before 2026-11-29 reads with the guard off once; one saved since keeps its switch', bad.length === 0 && out.OUTPUT_STORE_VERSION === 2,
     bad.join('; ') || `${cases.length} cases`);
   const load = src('src/lib/outputConfig.ts');
-  const kit = src('src/lib/showKit.ts');
   const wired = [];
   if (!/return raw \? outputFromStore\(JSON\.parse\(raw\)\)/.test(load)) wired.push('loadOutput does not read through outputFromStore');
   if (!/localStorage\.setItem\(OUTPUT_KEY, JSON\.stringify\(outputForStore\(o\)\)\)/.test(load)) wired.push('saveOutput does not write through outputForStore');
-  if (!/outputConfig: outputForStore\(outputConfig\)/.test(kit)) wired.push('a show kit is not exported with its version');
-  if (!/saveOutput\(outputFromStore\(parsed\.outputConfig\)\)/.test(kit)) wired.push('a show kit is not imported through outputFromStore');
-  check('storage and show kits both go through the migration', wired.length === 0, wired.join('; ') || 'loadOutput, saveOutput, kit export and import');
+  /*
+    The show kit's half, by running it, not by grepping it. Until 2026-12-04
+    the kit read and wrote the output config itself, so this line grepped its
+    source for outputForStore on the way out and outputFromStore on the way
+    in. The whole-show backup (54n-2, #1175) rewrote the kit as a copy of the
+    stores' own strings: the projector's layout leaves as the string saveOutput
+    stored (stamped, so its version travels) and comes back as that string
+    into the same key, where loadOutput's outputFromStore reads it like any
+    other. The migration still holds on that path, but the grep no longer
+    matched anything, and main's browser shard read red from #1175 on.
+    So the kit is driven here as the desk drives it: a machine's store with
+    the layout as each era saved it, backed up to text, read back and restored
+    into an empty store, then read the way loadOutput reads. A config from
+    before the change must come back with its guard off, one chosen since must
+    keep it on, and a first kit (#1114, values not strings) must migrate too.
+    A kit that dropped the key, or wrote a parsed config without its stamp,
+    or skipped outputFromStore on the way back, fails one of the three.
+  */
+  const kit = await bundle('src/lib/showKit.ts');
+  const memStore = (init = {}) => {
+    const m = new Map(Object.entries(init));
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  };
+  const throughKit = (stored) => {
+    const from = memStore({ [out.OUTPUT_KEY]: stored });
+    const text = JSON.stringify(kit.backupOf(from, null, new Date(0), 'check'));
+    const to = memStore();
+    kit.restoreInto(kit.readBackup(text), to);
+    const raw = to.getItem(out.OUTPUT_KEY);
+    return raw ? out.outputFromStore(JSON.parse(raw)) : null;
+  };
+  const firstKit = (() => {
+    const to = memStore();
+    kit.restoreInto(kit.readBackup(JSON.stringify({ format: kit.SHOW_KIT_FORMAT, version: 1, outputConfig: old })), to);
+    const raw = to.getItem(out.OUTPUT_KEY);
+    return raw ? out.outputFromStore(JSON.parse(raw)) : null;
+  })();
+  const oldBack = throughKit(JSON.stringify(old));
+  const chosenBack = throughKit(JSON.stringify(out.outputForStore(old)));
+  if (!kit.BACKUP_KEYS.some((k) => k.key === out.OUTPUT_KEY)) wired.push('a show kit does not carry the projector\'s layout');
+  if (oldBack?.flashGuard !== false || oldBack?.gain !== 1.4) wired.push(`a pre-change layout through a kit reads guard ${oldBack?.flashGuard}, gain ${oldBack?.gain}, want false, 1.4`);
+  if (chosenBack?.flashGuard !== true) wired.push(`a layout saved since through a kit reads guard ${chosenBack?.flashGuard}, want true`);
+  if (firstKit?.flashGuard !== false) wired.push(`a first kit's layout reads guard ${firstKit?.flashGuard}, want false`);
+  check('storage and show kits both go through the migration', wired.length === 0,
+    wired.join('; ') || 'loadOutput, saveOutput; through a kit: pre-change guard off, chosen since kept on, first kit off');
 }
 
 // ── setting ──
