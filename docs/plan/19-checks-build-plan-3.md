@@ -911,3 +911,30 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-30d, open (found on the way): `npm run startup`'s "no pipeline built on a frame" exists
     for exactly 19ak-30b and did not name it on main. Read whether its open shard reached Classic's
     first step with the height field live (the oil is laid on step 1), and if not, why.
+- **19ak-31. Classic's cells and the ferrofluid's rounding, red on Metal since 11-29** (the `open`
+  shard: classicdish's held drops, crisp rims and dark halo; ferrorest's 9ae rounding). The brief
+  blamed 38r-16 (#1195); main's old Mac logs show every line already red on 12-01, gone red on
+  11-28 and 11-29 while main's Mac shards were cancelled on every deploy. A bisect over main's
+  commits on GitHub's Mac (each commit's own check, PR #1228) found three causes:
+  - ~~19ak-31a held drops (10 of 18, 13 of 16; bar 75%)~~ **shipped**: first red at 38e-2c (#1126,
+    18/18 → 11/18). Film Hold's cells read κ at the edge's middle, inside the other edge's band,
+    while Film Hold took back the cell's own κ. Films now read κ at the cell, as threads do:
+    15 of 18, 15 of 16; droplaw 14/14, pinch 6/6, beads 5/5, bodies 17/17, rimstir 8/8, filmhold and
+    foam green, as on main (capFace.ts says why).
+  - ~~19ak-31b ferrorest 9ae (τ 21.5% apart at 256²/384², bar 10%)~~ **shipped**: first red at
+    29c-13 (#1142, 2.1% → 16.9%). The rim carry's fitted plane read a window of fixed cells; it is
+    now a stretch of the plate from 256² up (width, reach and floor × n/256): 2.0% apart, ferrokick
+    0.00024 as on main. Scaled down at 128² it broke ferropress's water arm, so not below 256²
+    (phase.ts says why). Thirteen other ferrofluid checks read the same on GitHub's Mac with it
+    as without (ferrohold, domes, fingers, ferrohands, ferrodye, ferropour, ferrodrag, ferro.mjs,
+    ferropress 7/7; ferrodrop's two dome-light lines, magnet's "GPU solver" line and ferrodrift red
+    on both, so not this change's).
+  - 19ak-31c, open: the dark halo (89.1% against 92%) and crisp rims (Crisp Edges off: 154 rims
+    found within 3 px of the oil's half, against about 2,000) first red at #1064 (4a-clock-fade,
+    47z-1, 9z: ring 95.1% → 88.0%), which moved Oil Bodies' display from packDyeBodies to
+    packOil + decodeFluidBodies. #1215 (53-3f) does not change these numbers.
+  - 19ak-31d, open (found on the way): ferrorest's 9ae went from 16.9% to 21.5% apart between
+    88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
+    Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that
+    since 11-28 on its own lines 2 and 4. And the wider window costs more loads per ferrofluid rim
+    cell at 512² (45² against 23²): read phaseVelocity on ?debug's pass table (14ab-17).
