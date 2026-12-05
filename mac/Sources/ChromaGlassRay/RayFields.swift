@@ -14,8 +14,20 @@
 // metre and not the 25 cm of the close-up scenes (scripts/rayscene.mjs): there the
 // square was 3 cm, here it is 20, and from 25 cm the corners would be seen at 30
 // degrees, through every surface at a slant the plate shader never draws. From a
-// metre they are under 8. Following the plate's own framing (its zoom and the macro
-// close-up) is 52-13l.
+// metre they are under 8.
+//
+// Following the plate's own framing (PLAN 52-13l). The page sends what of the plate its
+// own shader frames (src/lib/rays.ts, `rayView`): the plate uv at the picture's middle,
+// how much of the plate the picture's height covers, and the turntable's turn. The
+// camera stands a metre over that middle with its picture's height that span, turned
+// so the picture's up is the plate's (sin, cos) of the turn, as the plate's `uvToFluid`
+// turns the screen. A narrower span from the same metre is a narrower cone, so the
+// slant through the surfaces only falls: the plate shader never draws one. A body with
+// span 0 (an older page, a film's fields before 52-13l) is the whole dish, as before.
+// The rest zoom of the plate frames two thirds of the dish across the screen's longer
+// side, and the first rays framed all of it and the margin: the dye's share of the
+// frame, not the finish, was what kept bright field at colourfulness 25 against the
+// plate's 51 on the same film (52-13y).
 //
 // The lamps, from that geometry rather than numbers copied from the close-up. A lamp
 // under the dish fills the lens in bright field when it covers every ray the lens can
@@ -38,6 +50,17 @@
 // a dome whose normal is 15 to 20 degrees off upright (atan(r / z) halved over the
 // ring's span on the square film's dish), as the close-up's did.
 //
+// The lamps for a framed view (52-13l). A dark-field ring is set by its angles (a
+// condenser's numerical aperture), not by its size: what decides which slopes it lights
+// is the angle at which its light meets the liquid. So for a view a fraction k of the
+// dish high, the whole arrangement above is scaled by k about the view's middle: the
+// view's half diagonal is k times, the lamp under the dish k times as deep, the ring
+// over it k times as high, each radius from the same sums. Every angle from the view to
+// a lamp is then what it was over the whole dish (to the camera's own slant, under 8
+// degrees and falling), so a zoomed dark field lights the same rims and not, as a lamp
+// left where it stood would, every gentle slope a few degrees off upright. Bright field
+// is unchanged by it: a lamp that fills the lens's cone is the same white at any size.
+//
 // The finish (PLAN 52-13q): after the spheres the page may send a tail, `CGT1` and the
 // plate's dimmer (its Brightness with the flash guard's gain in it) and the tone curve's
 // knee (its Light dial), so the wall drawn by rays answers the dials the plate answers.
@@ -58,6 +81,33 @@ public struct RayFinish: Equatable {
     }
 }
 
+/// What of the plate the picture frames (PLAN 52-13l; src/lib/rays.ts `RayView`): the plate uv at its middle, the
+/// plate uv its height covers (0: the whole dish) and the plate's turn in radians, plate = centre + R(-turn) offset × span.
+public struct RayView: Equatable {
+    public var cx: Float = 0.5, cy: Float = 0.5, span: Float = 0, turn: Float = 0
+    public init(cx: Float = 0.5, cy: Float = 0.5, span: Float = 0, turn: Float = 0) { self.cx = cx; self.cy = cy; self.span = span; self.turn = turn }
+    public static let whole = RayView()
+    /// The span drawn: a body with none frames the whole dish's height.
+    public var height: Float { span > 0 ? span : 1 }
+    public var centre: SIMD2<Float> { span > 0 ? SIMD2(cx, cy) : SIMD2(0.5, 0.5) }
+    public var turned: Float { span > 0 ? turn : 0 }
+    /// The plate uv at a point of the picture, given in picture heights from its middle with +y up.
+    public func plate(_ o: SIMD2<Float>) -> SIMD2<Float> {
+        let c = cos(turned), s = sin(turned)
+        return centre + SIMD2(c * o.x + s * o.y, -s * o.x + c * o.y) * height
+    }
+    /// Where a plate uv is in the picture, in heights from its middle, +y up: `plate`'s inverse.
+    public func picture(_ p: SIMD2<Float>) -> SIMD2<Float> {
+        let c = cos(turned), s = sin(turned), d = (p - centre) / height
+        return SIMD2(c * d.x - s * d.y, s * d.x + c * d.y)
+    }
+    /// A cut, not a move: the denoiser's history is a different picture after one (RayShow lets it go).
+    public func cut(from b: RayView) -> Bool {
+        let h = max(height, b.height)
+        return abs(height - b.height) > 0.25 * h || simd_length(centre - b.centre) > 0.5 * h || abs(turned - b.turned) > 0.5
+    }
+}
+
 public struct RayFields {
     public static let headerBytes = 64
     public static let magic: UInt32 = 0x3152_4743 // "CGR1"
@@ -73,6 +123,8 @@ public struct RayFields {
     public var motion: (side: Int, data: [Float])? = nil
     public var spheres: [RaySphere] = []
     public var sentMs: Double = 0
+    /// What of the plate the page's plate frames (52-13l); the whole dish when the body carries none.
+    public var view = RayView.whole
     /// The plate's dimmer with the flash guard folded in (0 to 1), and the tone curve's knee as a share of the lamp's white.
     public var dimmer: Float = 1, knee: Float = 1
     /// Whether the body carried the finish's tail (a check asks, so a tail written and never read is a failure).
@@ -94,6 +146,12 @@ public struct RayFields {
             dish = f32(32); depth = f32(36); dyeStrength = f32(40)
             sentMs = Double(bitPattern: raw.loadUnaligned(fromByteOffset: 56, as: UInt64.self).littleEndian)
             guard dish > 0.01, dish < 10, depth > 0, depth < 0.1, dyeStrength >= 0, dyeStrength < 100 else { ok = false; return }
+            // The view (52-13l). Zeros (an older page) are the whole dish. A span outside (0, 4] or a centre far off the
+            // plate is not a framing the plate draws: the whole dish rather than a camera pointed at nothing.
+            let (turn, vx, vy, span) = (f32(28), f32(44), f32(48), f32(52))
+            if span.isFinite, span > 0, span <= 4, vx.isFinite, vy.isFinite, abs(vx - 0.5) < 2, abs(vy - 0.5) < 2, turn.isFinite {
+                view = RayView(cx: vx, cy: vy, span: span, turn: turn)
+            }
             var at = Self.headerBytes
             func take(_ count: Int) -> [Float] {
                 var out = [Float](repeating: 0, count: count)
@@ -138,23 +196,27 @@ public struct RayFields {
         s.spheres = spheres
         let H = Self.eyeHeight, a = Self.pupil
         // The plate's +v up the picture: scripts/rayscene.mjs measured it, framing the plate shader's own close-up
-        // on the bubbles' pupils both ways up, and the lab's answer was "y up" (scene.json's up [0, 1, 0]).
-        s.eye = SIMD3(0, 0, H); s.target = SIMD3(0, 0, depth); s.up = SIMD3(0, 1, 0)
-        s.fovY = 2 * atan(dish / 2 / (H - depth)); s.aperture = a; s.focus = H - depth
+        // on the bubbles' pupils both ways up, and the lab's answer was "y up" (scene.json's up [0, 1, 0]). Turned
+        // with the plate (52-13l): the picture's up is the plate's direction R(-turn) (0, 1) = (sin, cos) of the turn.
+        let k = view.height, mid = (view.centre - 0.5) * dish, t = view.turned
+        s.eye = SIMD3(mid.x, mid.y, H); s.target = SIMD3(mid.x, mid.y, depth); s.up = SIMD3(sin(t), cos(t), 0)
+        s.fovY = 2 * atan(k * dish / 2 / (H - depth)); s.aperture = a; s.focus = H - depth
         s.lightBlur = 0.004
-        s.lights = Self.lights(lamp, halfDiagonal: simd_length(SIMD2(dish / 2 * aspect, dish / 2)))
+        s.lights = Self.lights(lamp, halfDiagonal: simd_length(SIMD2(k * dish / 2 * aspect, k * dish / 2)), scale: k, at: mid)
         return s
     }
 
-    public static func lights(_ lamp: Lamp, halfDiagonal c: Float) -> [RayLight] {
-        let H = eyeHeight, a = pupil, D = lampDepth
+    /// The lamps for a view whose half diagonal is `c` metres, `scale` of the dish high, its middle `at` (metres
+    /// from the dish's centre): the whole-dish arrangement scaled by `scale` about the view's middle (head of the file).
+    public static func lights(_ lamp: Lamp, halfDiagonal c: Float, scale: Float = 1, at mid: SIMD2<Float> = .zero) -> [RayLight] {
+        let H = eyeHeight, a = pupil, D = lampDepth * scale
         let cone = c + D * (c + a) / H                   // every ray the lens takes through the view, at the lamp's depth
-        let zOver = 0.4 * H, over = 1.15 * (c + (c + a) * zOver / H)   // past the ring's mirror image in the liquid too (head of the file)
+        let zOver = 0.4 * H * scale, over = 1.15 * (c + (c + a) * zOver / H)   // past the ring's mirror image in the liquid too (head of the file)
         let up = SIMD3<Float>(0, 0, 1)
-        func ring(_ z: Float, _ rIn: Float, _ rOut: Float, _ rgb: SIMD3<Float>) -> RayLight { RayLight(pos: SIMD3(0, 0, z), kind: 1, axis: up, rIn: rIn, radiance: rgb, rOut: rOut) }
+        func ring(_ z: Float, _ rIn: Float, _ rOut: Float, _ rgb: SIMD3<Float>) -> RayLight { RayLight(pos: SIMD3(mid.x, mid.y, z), kind: 1, axis: up, rIn: rIn, radiance: rgb, rOut: rOut) }
         switch lamp {
         case .bright:
-            return [RayLight(pos: SIMD3(0, 0, -D), kind: 0, axis: up, rIn: 0, radiance: SIMD3(1, 1, 1), rOut: 1.1 * cone),
+            return [RayLight(pos: SIMD3(mid.x, mid.y, -D), kind: 0, axis: up, rIn: 0, radiance: SIMD3(1, 1, 1), rOut: 1.1 * cone),
                     ring(zOver, over, over * 1.43, SIMD3(5, 5, 5))]
         case .dark:
             return [ring(-D, 1.35 * cone, 1.35 * cone * 2.2, SIMD3(6, 6, 6)), ring(zOver, over, over * 1.43, SIMD3(5, 5, 5))]
@@ -174,22 +236,28 @@ public struct RayFields {
     }
 
     /// The denoiser's motion for a traced picture `w` by `h`: for each pixel, where what it shows was last
-    /// frame, in pixels, previous minus now (MetalFX's sense, scaled by 1). The liquid's own travel only:
-    /// the camera stands still, and a bubble rides the liquid it sits in.
-    public func motionPixels(width w: Int, height h: Int) -> [Float]? {
-        guard let m = motion, m.side > 0 else { return nil }
-        let aspect = Float(w) / Float(h), n = m.side
+    /// frame, in pixels, previous minus now (MetalFX's sense, scaled by 1). The liquid's travel, and the camera's
+    /// own move when `previous` (the last fields' view) framed the plate elsewhere (52-13l): a bubble rides the
+    /// liquid it sits in, and the plate under a camera that panned, zoomed or turned was where the last view put it.
+    /// With no liquid motion and no previous view there is nothing to say: nil.
+    public func motionPixels(width w: Int, height h: Int, previous: RayView? = nil) -> [Float]? {
+        let m = motion.flatMap { $0.side > 0 ? $0 : nil }, was = previous ?? view
+        guard m != nil || was != view else { return nil }
+        let aspect = Float(w) / Float(h), n = m?.side ?? 0
         var out = [Float](repeating: 0, count: w * h * 2)
         for y in 0..<h {
-            let v = 1 - (Float(y) + 0.5) / Float(h) // the picture's top row is the dish's far +y edge (up = +y)
             for x in 0..<w {
-                let u = ((Float(x) + 0.5) / Float(w) - 0.5) * aspect + 0.5
-                guard u >= 0, u < 1, v >= 0, v < 1 else { continue }
-                let i = (min(n - 1, Int(v * Float(n))) * n + min(n - 1, Int(u * Float(n)))) * 2
-                // Moved +du in u since the last frame: it was du to the left, which is du / aspect of the width.
-                out[(y * w + x) * 2] = -m.data[i] / aspect * Float(w)
-                // Moved +dv in v (up the picture): it was lower, which is down the rows.
-                out[(y * w + x) * 2 + 1] = m.data[i + 1] * Float(h)
+                // The pixel in picture heights from the middle, +y up (the picture's top row is +v when unturned).
+                let o = SIMD2(((Float(x) + 0.5) / Float(w) - 0.5) * aspect, 0.5 - (Float(y) + 0.5) / Float(h))
+                var p = view.plate(o)
+                if let m, p.x >= 0, p.x < 1, p.y >= 0, p.y < 1 {
+                    let i = (min(n - 1, Int(p.y * Float(n))) * n + min(n - 1, Int(p.x * Float(n)))) * 2
+                    p -= SIMD2(m.data[i], m.data[i + 1])   // where the liquid here was, on the plate
+                } else if was == view { continue }
+                // Where that place was in the last picture, in heights; then previous minus now in pixels (+x right, +y down the rows).
+                let q = was.picture(p) - o
+                out[(y * w + x) * 2] = q.x * Float(h)
+                out[(y * w + x) * 2 + 1] = -q.y * Float(h)
             }
         }
         return out

@@ -3,7 +3,7 @@
  * The ray tracer holds to the laws (PLAN 52-13c).
  *
  *   npm run raytrace              everything (a Mac with ray tracing; under the Mac lock on the owner's)
- *   npm run raytrace -- --core    lines 0 and 0b only, what a machine with no Metal can hold
+ *   npm run raytrace -- --core    lines 0 and 0b only (with 10's page half), what a machine with no Metal can hold
  *   npm run raytrace -- --bench   also print each tier's milliseconds on this Mac (a report, not a bar)
  *
  * The native Mac app's ray tracer (mac/Sources/ChromaGlassRay) draws bubbles and
@@ -63,6 +63,17 @@
  *   9. Dark field over still, clear liquid is black: no lamp, and no lamp's mirror
  *      image in the liquid, is in view (52-13w's ring was the ring over the dish,
  *      mirrored).
+ *  10. The rays frame what the plate frames (PLAN 52-13l). Line 0b, anywhere: the
+ *      view the page sends (`rayView`) is the plate shader's own map from the screen
+ *      to the plate, `uvToFluid` (its camera: centre, Macro Zoom, turn) and
+ *      `dishToPlate` (a spread dish), worked out here from the WGSL's text at points
+ *      over the screen, and it rides in the header's four spare words, which a body
+ *      without one leaves zero. On the Mac: a wash over the plate's upper part only,
+ *      framed on its edge, fills the picture's top half and not its bottom; turned a
+ *      quarter on the turntable it fills the side the plate shader's own sums say;
+ *      the liquid's travel is turned and scaled into pixels by the same view; a
+ *      camera that panned is motion of its own; and a framed view keeps its lamps,
+ *      the bright field's white and dark field's black over clear liquid.
  *
  * What a first review found this check would have let through (2026-11-28), each
  * now closed: a NaN among Metal's answers was forgotten by the next finite one;
@@ -90,12 +101,16 @@ await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDi
 const RAYS = await import(`../${raysLib}`);
 // Forty bubbles from 0.4 to 4 mm on a grid over the middle of the dish, a dye wash, and a slow stir:
 // what line 7 draws, written by the page's own encoder.
-const fieldsBody = ({ clear = false, finish } = {}) => {
-  const n = clear ? 0 : 40, packed = new Float32Array(n * 4), side = 64;
+// `wash(u, v)` says where the wash lies (line 10 lays it over part of the plate only), `bubbles` false leaves them out.
+const fieldsBody = ({ clear = false, finish, view, wash = () => true, bubbles = !clear, travel = 0.002 } = {}) => {
+  const n = bubbles ? 40 : 0, packed = new Float32Array(n * 4), side = 64;
   for (let i = 0; i < n; i++) { const r = (0.0004 + 0.0036 * (i / (n - 1))) / RAYS_DISH; packed.set([0.3 + 0.4 * ((i % 8) / 7), 0.35 + 0.3 * (Math.floor(i / 8) / 4), r, 1], i * 4); }
   const dye = new Float32Array(side * side * 4), vel = new Float32Array(side * side * 4);
-  for (let i = 0; i < side * side; i++) { dye.set(clear ? [0, 0, 0, 0] : [0.4, 0.2, 0.05, 0], i * 4); vel.set([0.5, -0.25, 0, 0], i * 4); }
-  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0.002, bubbles: { packed, count: n }, dyeStrength: 1, finish });
+  for (let i = 0; i < side * side; i++) {
+    const u = ((i % side) + 0.5) / side, v = (Math.floor(i / side) + 0.5) / side;
+    dye.set(clear || !wash(u, v) ? [0, 0, 0, 0] : [0.4, 0.2, 0.05, 0], i * 4); vel.set([0.5, -0.25, 0, 0], i * 4);
+  }
+  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel, bubbles: { packed, count: n }, dyeStrength: 1, finish, view });
 };
 const RAYS_DISH = 0.2;
 {
@@ -123,12 +138,60 @@ const RAYS_DISH = 0.2;
   check('0b. the finish\'s dials ride after the spheres, and the body before them is the body without them', wrote,
     `${b.byteLength - plain.byteLength} bytes more; dimmer ${p3(t.getFloat32(4, true))}, knee ${p3(t.getFloat32(8, true))} read back`);
 }
+{
+  // 10, the page's half (52-13l). The plate shader's own maps from the screen to layer 0's plate, read off
+  // wgsl/plate.ts's text and written out here, not imported from rays.ts: `uvToFluid` (a screen pixel's offset from
+  // the middle, turned by -rotation0, over 1.5 times the longer side over camZoom, plus camCenter) and, with the
+  // dishes spread, `dishToPlate` (the lead dish's disc, its centre right of the middle, its radius opening from the
+  // frame's diagonal to 0.98..0.66 of its height). `rayView` must give the same plate uv at every screen point as
+  // centre + R(-turn) (offset in heights) × span, which is what the app's camera draws (RayView.plate).
+  const plateText = readFileSync('src/gpu/wgsl/plate.ts', 'utf8');
+  const sawShader = /p \/ \(scale \* 128\.0 \* U\.camZoom\) \+ U\.camCenter/.test(plateText) && /let scale = max\(U\.resolution\.x, U\.resolution\.y\) \* 1\.5 \/ 128\.0;/.test(plateText)
+    && /vec2f\(0\.5 \+ 0\.144 \* sp \/ aspect, 0\.5 - 0\.02 \* sp\)/.test(plateText) && /mix\(0\.98, 0\.66, sp\)/.test(plateText);
+  const turnBy = (t, x, y) => [Math.cos(-t) * x - Math.sin(-t) * y, Math.sin(-t) * x + Math.cos(-t) * y];
+  const uvToFluid = (U, sx, sy) => {
+    const [px, py] = turnBy(U.rotation, (sx - 0.5) * U.width, (sy - 0.5) * U.height), k = Math.max(U.width, U.height) * 1.5 * U.zoom;
+    return [px / k + U.cx, py / k + U.cy];
+  };
+  const dishToPlate = (U, sx, sy) => {
+    const sp = U.dishSpread, a = U.width / U.height, cen = [0.5 + 0.144 * sp / a, 0.5 - 0.02 * sp];
+    const cover = Math.sqrt(a * a + 1) * 1.02, t = Math.min(1, sp / 0.1), open = t * t * (3 - 2 * t);
+    const rad = cover + ((0.98 + (0.66 - 0.98) * sp) - cover) * open;
+    const [dx, dy] = turnBy(U.rotation, (sx - cen[0]) * a / (rad * 0.5), (sy - cen[1]) / (rad * 0.5));
+    return [0.5 + dx * 0.5, 0.5 + dy * 0.5];
+  };
+  const cases = [
+    { width: 1920, height: 1080, cx: 0.5, cy: 0.5, zoom: 1, rotation: 0 },
+    { width: 1920, height: 1080, cx: 0.37, cy: 0.61, zoom: 6.5, rotation: 0.83 },
+    { width: 800, height: 1280, cx: 0.55, cy: 0.45, zoom: 2, rotation: -2.4 },
+    { width: 1920, height: 1080, cx: 0.5, cy: 0.5, zoom: 1, rotation: 0.4, dishSpread: 0.05 },
+    { width: 1600, height: 1000, cx: 0.5, cy: 0.5, zoom: 1, rotation: 1.9, dishSpread: 0.6 },
+  ];
+  let worst = 0;
+  for (const U of cases) {
+    const v = RAYS.rayView(U), a = U.width / U.height, shader = (U.dishSpread ?? 0) > 0.001 ? dishToPlate : uvToFluid;
+    for (const [sx, sy] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1], [0.3, 0.8]]) {
+      const want = shader(U, sx, sy), [ox, oy] = turnBy(v.turn, (sx - 0.5) * a * v.span, (sy - 0.5) * v.span);
+      worst = Math.max(worst, Math.hypot(v.cx + ox - want[0], v.cy + oy - want[1]));
+    }
+  }
+  const rest = RAYS.rayView(cases[0]);
+  check('0b. the view sent is the plate shader\'s own map from the screen to the plate (its camera, its turn, a spread dish)', sawShader && worst < 1e-6 && Math.abs(rest.span - 1080 / (1920 * 1.5)) < 1e-9,
+    `${cases.length} framings at 6 screen points each, worst ${worst.toExponential(1)} plate uv apart (bar 1e-6); at rest on 16:9 the picture's height is ${p3(rest.span)} of the dish${sawShader ? '' : '; the WGSL no longer reads as written here: rewrite this line from it'}`);
+  // The four words: 28 the turn, 44 and 48 the centre, 52 the span; zero in a body with none, so an older reading is the whole dish.
+  const view = { cx: 0.37, cy: 0.61, span: 0.25, turn: 0.83 }, b = fieldsBody({ view }), h = new DataView(b.buffer), plain = new DataView(fieldsBody().buffer);
+  const near = (x, y) => Math.abs(x - y) < 1e-6;
+  check('0b. the view rides in the header\'s four spare words, zero in a body without one',
+    near(h.getFloat32(28, true), 0.83) && near(h.getFloat32(44, true), 0.37) && near(h.getFloat32(48, true), 0.61) && near(h.getFloat32(52, true), 0.25)
+      && [28, 44, 48, 52].every((o) => plain.getUint32(o, true) === 0) && b.byteLength === plain.byteLength,
+    `turn ${p3(h.getFloat32(28, true))}, centre ${p3(h.getFloat32(44, true))}, ${p3(h.getFloat32(48, true))}, span ${p3(h.getFloat32(52, true))}`);
+}
 if (process.argv.includes('--core')) {
-  console.log(' note lines 1 to 9 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  console.log(' note lines 1 to 10 need Metal ray tracing: run `npm run raytrace` on a Mac');
   done();
 }
 // Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
-if (process.platform !== 'darwin') { check('lines 1 to 9 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
+if (process.platform !== 'darwin') { check('lines 1 to 10 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
 
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
 await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
@@ -397,6 +460,43 @@ for (const nm of [150, 320]) {
     const dk = run(darkAt, '--png', `${tmp}/fields-clear-dark.png`);
     check('9. dark field over still, clear liquid is black: neither the lamp\'s ring under the dish nor the one over it, nor its image in the liquid, is in view',
       dk.lit < 0.001 && dk.mean < 0.5, `lit ${p3(dk.lit)} of the picture, mean ${p3(dk.mean)} of 255 (bar under 0.001 and 0.5; ${tmp}/fields-clear-dark.png)`);
+  }
+  // 10. The rays frame what the plate frames (52-13l), on the app's own path. A wash over the plate's upper part only
+  // (v above 0.6, the same red-absorbing wash as line 7), bright field, no bubbles, framed on the wash's edge a
+  // quarter of the dish high. Unturned, the picture's top half is the wash and its bottom the clear lamp: the top's
+  // red is Beer's exp(-0.4) of the white through the plate's encode, the bottom's the white, and left and right agree.
+  // Turned a quarter, the wash is on the side the plate shader's own uvToFluid puts plate +v at rotation0 = pi/2
+  // (the screen's left: p' = (cos p.x + sin p.y, -sin p.x + cos p.y) at -pi/2 takes (-1, 0) to (0, 1)), and top and
+  // bottom agree. The liquid's travel (du, dv) = (0.001, -0.0005) at the middle is turned by the view and over its
+  // span: previous minus now in traced pixels is R(turn)(-du, -dv) / span heights, +y down the rows.
+  {
+    const wash = (u, v) => v > 0.6, lampOf = (body) => { const c = Buffer.from(body); new DataView(c.buffer, c.byteOffset).setUint32(24, 0, true); return c; };
+    const framed = (name, view, o = {}) => { const at = `${tmp}/fields-${name}.bin`; writeFileSync(at, lampOf(fieldsBody({ wash, bubbles: false, view, ...o }))); return at; };
+    const run = (at, ...o) => probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', ...o);
+    const upright = run(framed('framed', { cx: 0.5, cy: 0.6, span: 0.25, turn: 0 }), '--png', `${tmp}/fields-framed.png`);
+    const turned = run(framed('framed-turned', { cx: 0.5, cy: 0.6, span: 0.25, turn: Math.PI / 2 }), '--png', `${tmp}/fields-framed-turned.png`);
+    const tone = (x) => 255 * Math.min(1, x) ** (1 / 2.2), dyed = tone(Math.exp(-0.4));
+    const [L, R, T, B] = upright.halvesR, [tl, tr, tt, tb] = turned.halvesR;
+    const within = (x, y, f) => Math.abs(x / y - 1) < f;
+    check('10. a wash over the plate\'s upper part, framed on its edge, fills the picture\'s top half; turned a quarter, the side the plate\'s turn puts it',
+      within(T, dyed, 0.03) && B >= 245 && Math.abs(L - R) < 3 && within(tl, dyed, 0.03) && tr >= 245 && Math.abs(tt - tb) < 3,
+      `unturned: top ${p3(T)}, bottom ${p3(B)}, left ${p3(L)}, right ${p3(R)} red of 255; turned: left ${p3(tl)}, right ${p3(tr)}, top ${p3(tt)}, bottom ${p3(tb)} (the wash ${p3(dyed)} by Beer and the encode, the clear lamp from 245; ${tmp}/fields-framed*.png)`);
+    const [tw, th] = upright.traced, motionWant = (t) => { const [x, y] = [-0.001, 0.0005], c = Math.cos(t), s = Math.sin(t); return [(c * x - s * y) / 0.25 * th, -(s * x + c * y) / 0.25 * th]; };
+    const close = (got, want) => got.every((g, i) => Math.abs(g - want[i]) < 1e-3 * Math.abs(want[i]) + 1e-4);
+    check('10. the liquid\'s travel is turned and scaled into pixels by the same view', close(upright.centreMotion, motionWant(0)) && close(turned.centreMotion, motionWant(Math.PI / 2)),
+      `centre ${upright.centreMotion.map(p3).join(', ')} px for ${motionWant(0).map(p3).join(', ')} unturned; ${turned.centreMotion.map(p3).join(', ')} for ${motionWant(Math.PI / 2).map(p3).join(', ')} turned (traced ${tw}x${th})`);
+    // A camera that panned +0.02 of the dish across, over still liquid: what is at the middle now was 0.02 / 0.25
+    // of a height right of it in the last picture, so previous minus now is +0.08 traced heights across, none down.
+    const panned = run(framed('framed-pan', { cx: 0.52, cy: 0.6, span: 0.25, turn: 0 }, { travel: 0 }), '--previous', framed('framed-still', { cx: 0.5, cy: 0.6, span: 0.25, turn: 0 }, { travel: 0 }));
+    check('10. a camera that panned is motion of its own', close(panned.centreMotion, [0.08 * th, 0]), `centre ${panned.centreMotion.map(p3).join(', ')} px for ${p3(0.08 * th)}, 0`);
+    // The lamps follow the view (RayFields.lights, scaled about its middle): framed a tenth of the dish high and off
+    // the middle, clear liquid in bright field is still the metered white (as line 8, from below to 250), and dark
+    // field is still black (as line 9): no ring, nor its image in the liquid, has come into the narrower view.
+    const tight = { cx: 0.3, cy: 0.62, span: 0.1, turn: 0.7 };
+    const clearBright = run(framed('framed-clear', tight, { clear: true })), clearDark = probe('live', (() => { const at = `${tmp}/fields-framed-dark.bin`; writeFileSync(at, fieldsBody({ clear: true, view: tight })); return at; })(), '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-framed-dark.png`);
+    check('10. a framed view keeps its lamps: clear liquid is the white in bright field and black in dark field',
+      Math.min(...clearBright.middle) >= 250 && clearBright.lit > 0.99 && clearDark.lit < 0.001 && clearDark.mean < 0.5 && Math.abs(clearDark.view[2] - 0.1) < 1e-6,
+      `bright middle ${clearBright.middle.map((v) => v.toFixed(1)).join('/')}, lit ${p3(clearBright.lit)}; dark lit ${p3(clearDark.lit)}, mean ${p3(clearDark.mean)} of 255 (bars 250, 0.99, 0.001, 0.5)`);
   }
   if (process.argv.includes('--bench')) {
     const b = probe('bench', `${tmp}/den-ref.json`, '--size', '2560x1600');

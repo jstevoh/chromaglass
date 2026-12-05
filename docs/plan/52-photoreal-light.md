@@ -232,7 +232,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   (`node scripts/rayfilm.mjs`, the plate shader and the rays from the same fields), read
   by reelreader with `--liquid`, the rays under the default lamp at the `still` tier:
   colourfulness at least the plate's (53 on the 2026-11-29 film, the plate's dye glowing on
-  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q), glints a
+  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q, 38 after 52-13l), glints a
   frame at least half the plate's (192; the rays 0), specks a frame from grain under 100
   (dark field 3,686, 301 after 52-13w), the illustrated index no higher than the plate's, and in dark
   field a dark-field index above 0.5 (-0.86 today). Then the owner's own pick on a review
@@ -251,6 +251,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   and its margin, the plate its own view. 52-13l (follow the plate's framing) is the step;
   measured after it on the same film, against `plate-lamp.mp4` (`node scripts/rayfilm.mjs`
   now films the plate on the lamp beside the plate as every look ships it).
+  **Measured after 52-13l (Air M4, 2026-12-05, 360 frames, reelreader 0.2.4 `--liquid`):**
+  bright field's colourfulness 25 → 38 (36 to 42) against the plate on the lamp's 51 (49 to
+  53); mean luminance 0.92 against 0.84; specular highlights 0 a frame against 225; dark
+  specks about 10 against 75; illustrated index 0.33 against 0.22. The framing closed half
+  the gap. What is left is a picture brighter than the plate's (0.92 to 0.84) with no
+  glints or fine specks: 52-13o/52-13j (glitter and satellites as small mirrors and
+  spheres) and the dye's depth in the rays against the plate's Lamp Ground (one still frame
+  of each, the same texel's colour, says which) are the next steps. Open until 51.
 - **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
   under the Mac lock; CI holds only that the generated optics are current.
 - **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
@@ -289,13 +297,22 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the show's readbacks are done: a pooled read like the Metal projector's
   (`src/lib/metalProjector.ts`), the three fields copied in one encoder, and the velocity
   sent as two channels on the GPU side rather than four cut to two on the CPU.
-- **52-13l. The rays follow the plate's framing** (found by 52-13d): the rays show the
-  whole dish from straight above (`RayFields.swift`, a camera a metre up), whatever the
-  plate is showing: its zoom, the macro close-up, the turntable's spin, a second plate's
-  throw. The header has three floats kept for it (the view's centre and span); fill them
-  from the frame's view and frame the camera on them, with the lamps resized from the same
-  geometry. Until then the close-up looks (Foam Light) show their foam smaller on the rays'
-  wall than on the plate's.
+- **52-13l. The rays follow the plate's framing** (found by 52-13d). **Shipped (2026-12-05):**
+  the page sends the plate's own view of its lead layer, read from the uniforms the plate
+  was just given (`rayView` in `src/lib/rays.ts`: `uvToFluid`'s centre, Macro Zoom and
+  closeup, the turntable's turn, and `dishToPlate` when the dishes are spread) in the
+  header's four spare words; the app stands its camera a metre over that middle with the
+  picture's height that span, turned with the plate (`RayView`, `RayFields.scene`), and
+  scales the lamps about it so a dark-field ring keeps its angles; the denoiser's motion
+  carries the camera's own move and a cut lets its history go (RayShow). `npm run raytrace`
+  line 0b (the view is the shader's map, anywhere) and line 10 (the Mac: a wash framed on
+  its edge, turned a quarter, the travel and a pan in pixels, the lamps of a framed view).
+  Not followed: the kaleidoscope's fold (a camera cannot fold) and the second plate's
+  throw (the rays draw the lead plate only).
+  - **52-13l-2. A spread dish's disc in the rays.** Under Dish Spread the plate draws the
+    lead dish as a disc and the stage round it; the rays frame the same view but draw the
+    plate's margin past the disc. The disc's edge as the dish's real wall (52-13t's ring of
+    grain is the same wall) is the step.
 - **52-13m. The rays' picture onto the wall as a texture** (found by 52-13d): each frame
   is finished to BGRA bytes in shared memory and pushed through `pushPixels:` (one copy,
   about a millisecond at 1280 × 720), because that is the wall's tested way in. An
