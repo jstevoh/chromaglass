@@ -104,7 +104,13 @@ const check = (name, ok, detail = '') => {
   asked once a frame before the loop, and every kick reaction in the loop reads
   its answer, none the frame's own kick.
 */
-const step = readFileSync(new URL('../src/engine/frame/step.ts', import.meta.url), 'utf8');
+// The step loop and, since it was split by part (PLAN 50c-7c), its parts: step.ts first, so what is asked of
+// the loop's own text (the hold told, then asked, before the loop) is found there as it was, then the part
+// modules, where the kick's reactions went as they were (the bass's next area in stepMusic.ts; the rock, the
+// squeeze and the accent in stepDish.ts). One text, so "none reads the frame's own kick" is asked of them all.
+const FRAME = new URL('../src/engine/frame/', import.meta.url);
+const step = ['step.ts', 'stepHands.ts', 'stepEvolve.ts', 'stepHandover.ts', 'stepMusic.ts', 'stepDish.ts']
+  .map((f) => readFileSync(new URL(f, FRAME), 'utf8')).join('\n');
 const clock = readFileSync(new URL('../src/lib/beatClock.ts', import.meta.url), 'utf8');
 const debug = readFileSync(new URL('../src/engine/debug.ts', import.meta.url), 'utf8');
 const ASK = 'const kickNow = plateKick.take(simSteps > 0, showNow());';
