@@ -321,21 +321,23 @@ const envFor = (over) => {
     `unlisted ${JSON.stringify(rS.json)}, no flag ${JSON.stringify(rN.json)}`,
   );
 
+  // A partial refund, so the refund module (54p-1d) reads it and changes nothing: these lines are
+  // the door's rule, and the refunds that act are `npm run stripe-refund`'s.
   const refund = makeEvent({
     type: 'charge.refunded',
     livemode: false,
-    data: { object: { id: 'ch_test_1', object: 'charge', refunded: true, payment_intent: 'pi_owner_1' } },
+    data: { object: { id: 'ch_test_1', object: 'charge', refunded: false, amount_refunded: 500, amount_captured: 2900, payment_intent: 'pi_testOwner1' } },
   });
   const rBody = JSON.stringify(refund);
   const rBefore = await post(env, rBody, await sign(rBody));
   // What 54p-1c's paid checkout will file for a sandbox order the owner made.
-  await env.LICENSE_KV.put('stripe-order:pi_owner_1', JSON.stringify({ email: OWNER, keyId: 'key_pi_owner_1' }));
+  await env.LICENSE_KV.put('stripe-order:pi_testOwner1', JSON.stringify({ email: OWNER, keyId: 'key_pi_testOwner1' }));
   const refund2 = { ...refund, id: `${refund.id}b` };
   const r2Body = JSON.stringify(refund2);
   const rAfter = await post(env, r2Body, await sign(r2Body));
   check(
     '7b. a sandbox refund with no email of its own: ignored while no order names it, through once the order its payment filed names a listed email',
-    rBefore.json?.ignored === 'test mode' && rAfter.status === 200 && rAfter.json?.event === 'charge.refunded',
+    rBefore.json?.ignored === 'test mode' && rAfter.status === 200 && rAfter.json?.event === 'charge.refunded' && rAfter.json?.ignored === 'not a full refund',
     `before ${JSON.stringify(rBefore.json)}, after ${JSON.stringify(rAfter.json)}`,
   );
 }
