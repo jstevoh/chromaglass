@@ -151,9 +151,53 @@ Mac app replaces the Electron one as the download.
     run time.
 11. **The repository names no one.** The plan is kept current by every PR.
 
+## Launch focus (the owner, 2026-12-05)
+
+"Let's focus on launch critical items for now. I want to especially focus on the visual
+quality of the visuals (no latency/jitter, and really realistic visuals). Other important
+fixes can happen as well, but the visuals are the most important thing." Until the launch
+show (54r-0b, about 2027-01-10) is played, the plan is worked from the set below and nothing
+else. Why: the plan held about 980 open items, about ten closed a day and about 135 were added
+in eight days, so working it whole would never reach the launch; this cuts it to what the
+launch is judged on.
+
+- **Picked first: the picture.** Tiers V1 to V3 below, in that order: frames that arrive on
+  time with nothing between a hand or a beat and the light (V1), then a step that is cheap and
+  right (V2), then light and liquid that read as a photograph (V3). The physics stays real (the
+  owner's standing rule): a tier is never met by a shortcut that only imitates the look; a
+  shortcut taken for speed is named in its PR with an item to replace it.
+- **Kept to their dates:** the rehearsal show (54r-0, about 2026-12-13), Gate A for the launch
+  show (54r-0b: the gate by about 2027-01-03), the move to Stripe (54p-1, the switch about
+  2027-01-12) and the show's reliability. Tiers S, G and P are picked after the picture, except
+  that an item whose date needs a thread this week takes one first. A rehearsal's candidate is
+  frozen, so picture work lands on main and reaches the launch show, not the rehearsal.
+- **Always allowed: important fixes.** A red on main, a crash, a regression, anything a
+  rehearsal or a film shows broken, and a realism fault seen in a look the shows play (a PR that
+  fixes one adds its id to V3 below).
+- **Everything else is after launch.** It stays in its section, unchanged and not deleted, and
+  is picked again once the launch show is played. That covers stages G, H (but §52's rays) and
+  L of "The order from here", stage E but its four §53 steps, stage I but its latency items,
+  the work that ran beside the stages (the 2026-11-27 physics queue where §53 does not carry
+  it, §48's music ideas, §55's desk and phone polish), and every section not named below. A new
+  item found on the way is written as before; it is after launch unless it belongs to a tier.
+
+The set itself, read by the plan's picker and the Antigravity feed (one tier a line; an id in
+backticks covers its own sub-items, `53-1` covers `53-1b` but not `53-12`; a `§` covers a
+section's files; the ledger's numbered rows count by the ids they name). Change the launch set
+here, in a PR, and nowhere else:
+
+<!-- launch-set -->
+- **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k`
+- **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `38w-28` `18a-13h` `52-13a` `47a-4`
+- **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q`
+- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40`
+- **G** Gate A, so the launch show plays in the native app: `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7`
+- **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l`
+<!-- /launch-set -->
+
 ## Now
 
-**Standing, ahead of the list:** a red on main that blocks a merge is fixed first, and
+**Standing, ahead of the list:** the launch focus above decides what is picked; a red on main that blocks a merge is fixed first, and
 work already built is landed before new work starts (50p's list of open PRs, one thread
 at a time). **Until the rehearsal show (about 2026-12-13):** the Air's first call is the show's
 rehearsals and soaks; main keeps merging, but no Mac app release is cut after the show's
@@ -261,20 +305,20 @@ are in the file named.
 
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
-| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
-| **M** | The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
-| **A** | Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
-| **I** | The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor if the owner picks it) | as "Next in" reaches it |
-| **B** | The step cheap and right | §53 steps 8 to 11 | Wave 4's H2c-1b and H2c-2; §46's 46s and 46e-7; 52-13a-2, -6 | after Gate 1 |
-| **C** | Every machine at the grid it can hold, without jitter | §53 steps 12 to 13b | 14j, 50e, 46h, 46j, 46n, 46p, Wave 3 as 50c, 50d = 52-12 | beside B |
-| **D** | What every viewer sees | §53 steps 14 to 19 | 48q, 38w, 47f, 47g, 38e, 47z, 48u, 18l, 47c | after step 6's baseline |
-| **E** | Each liquid family | §53 steps 20 to 23 | §32, §33, 47b, §09, §29, 38d | as threads free |
-| **F** | Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | as threads free; filmed on the M5 Max |
-| **G** | Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
-| **H** | The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 50h (the M5 Max's bring-up), 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival |
-| **L** | Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show about 2027-01-10 (54r-0b) |
+| **R** | *Launch: S.* The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
+| **M** | *Launch: G (Gate A) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
+| **A** | *Launch: V2.* Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
+| **I** | *Launch: V1 for 54i-1, 54i-2, 54i-3 and 14k; the rest after launch.* The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor if the owner picks it) | as "Next in" reaches it |
+| **B** | *Launch: V2.* The step cheap and right | §53 steps 8 to 11 | Wave 4's H2c-1b and H2c-2; §46's 46s and 46e-7; 52-13a-2, -6 | after Gate 1 |
+| **C** | *Launch: V1.* Every machine at the grid it can hold, without jitter | §53 steps 12 to 13b | 14j, 50e, 46h, 46j, 46n, 46p, Wave 3 as 50c, 50d = 52-12 | beside B |
+| **D** | *Launch: V3.* What every viewer sees | §53 steps 14 to 19 | 48q, 38w, 47f, 47g, 38e, 47z, 48u, 18l, 47c | after step 6's baseline |
+| **E** | *Launch: its four steps (V3); the family items after launch.* Each liquid family | §53 steps 20 to 23 | §32, §33, 47b, §09, §29, 38d | as threads free |
+| **F** | *Launch: V3.* Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | as threads free; filmed on the M5 Max |
+| **G** | *After launch.* Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
+| **H** | *After launch, but §52's rays (V3) and 50h (S).* The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 50h (the M5 Max's bring-up), 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival |
+| **L** | *After launch (the owner's go).* Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show about 2027-01-10 (54r-0b) |
 
-Running beside the stages, as before: the owner's physics queue of 2026-11-27 in its own
+Running beside the stages, as before, and after launch unless a tier of the launch focus names the item: the owner's physics queue of 2026-11-27 in its own
 order (its built PRs land first; §53 has the table of which batches a step also carries),
 the music-driven ideas in the owner's order (§48), the UI red team's desk and phone polish
 (§55: 55-3 the phone's Looks sheet opens on its looks, 55-5 a docked panel lands on screen,
