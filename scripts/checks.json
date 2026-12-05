@@ -471,6 +471,21 @@
       ]
     },
     {
+      "name": "A free-space floor on the owner's Mac",
+      "shard": "logic",
+      "run": "npm run diskfloor -- --selftest",
+      "why": [
+        "The free-space floor and the scratch prune maclock runs around every film",
+        "(scripts/diskfloor.mjs, PLAN.md 19ap-1), on a temporary root with a bare",
+        "origin: an idle fully pushed checkout is removed; uncommitted work, a stash,",
+        "a local branch ahead of the remote, a folder changed in the last day, a",
+        "folder a running process works in, the upkeep folders and a .keep folder",
+        "all stay; footage stays where build output goes; under the floor a run is warned,",
+        "over it nothing prints; the after-run prune is throttled; CG_DISK_PRUNE=0",
+        "turns it off."
+      ]
+    },
+    {
       "name": "The parity run compares numbers, not noise",
       "shard": "logic",
       "run": "npm run sameapp -- --selftest",
