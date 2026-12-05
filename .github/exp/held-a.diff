@@ -1,0 +1,13 @@
+diff --git a/src/gpu/wgsl/fluid/capFace.ts b/src/gpu/wgsl/fluid/capFace.ts
+index 8baf644..e44b694 100644
+--- a/src/gpu/wgsl/fluid/capFace.ts
++++ b/src/gpu/wgsl/fluid/capFace.ts
+@@ -333,7 +333,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+   // A wide body's curvature read at its edge's middle (c̃ ½) along the normal from here (curvMid; the step,
+   // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
+   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
+-  let wide = tw.x == 0.0 && tw.y > 0.5;
++  let wide = tw.x == 0.0 && tw.y > 0.5 && !(A.a.z > 0.0 && filmSqueeze(p, n) > 0.01);
+   let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
+   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
+   var k = capPull(tw, k0);
