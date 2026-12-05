@@ -797,15 +797,14 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     same page still a press. The old unstamped line stays as it was: CDP stamps each move when it
     is sent, after the page took the last, so on a slow page it still reads the page's speed.
     Stamping it changes a red check's input, the owner's call.
-  - 19ak-27b, open: `lavacycle` line 5 (the no-cool-glass control falls 0.47 at about 70 s and
-    rises 0.40; GitHub's Macs 0.02 and 0.03) and `lavaround`'s leak meter (lip open, lost 1.64%
-    against 2%; GitHub's Macs 10 to 25%) read the same numbers on every one of the owner's runs,
-    so this is Metal's arithmetic, not load. Every one of those runs was before 38f-3 (#1134),
-    which found Metal's f16 store truncating toward zero (the lamp's heat lost a little every
-    step, so the control with no cool glass cooled anyway) and rounds it now; its own Air run
-    of `lavacycle` was 7/7. Owed: both on the Air on main after #1134, under maclock. No owner's
-    show run has finished since: every deploy from 1207 on was cancelled by a newer merge.
-  - 19ak-27c, open: `offthread`'s "at most a quarter as late at the 95th" has never been green
-    in CI (Air 12.9 -> 7.9 and 9.7 -> 5.9 ms; GitHub's Macs about 20 -> 15) against 7.4 -> 1.1
-    when the Air ran it alone (50d-0). Owed: the Air alone under maclock, then the owner's
-    choice whether the show shard runs alone on the Mac or the line moves to a shard that does.
+  - ~~19ak-27b `lavacycle` line 5 and `lavaround`'s leak meter~~ **closed, nothing to fix**: on the
+    Air alone under maclock (no runner job), main at 15a9c9d (2026-12-01) and 8d56fd6 (2026-12-04)
+    both passed, `lavacycle` 7/7 (no cool glass now stays over 0.57 after its peak, where the
+    Air's CI runs fell to 0.40) and `lavaround` 5/5 (lip open loses 20%, roundness 0.784). Both runs
+    are after 38f-3 (#1134), whose Metal f16 rounding is what changed; the series are the same
+    number for number on the two days, so it is not load.
+  - 19ak-27c, open: `offthread`'s "at most a quarter as late at the 95th" sits on what the Air
+    measures. Alone under maclock: 7.7 -> 2.2 ms on 2026-12-01 (0.29, red), 8.9 -> 1.2 on 2026-12-04
+    (0.13, green, all lines ok); in CI beside a second shard 12.9 -> 7.9 and 9.7 -> 5.9. The worker
+    is a quarter as late on a quiet Air about half the time. The owner's call: whether the line
+    reads the median of several windows, the bar moves, or the show shard runs alone on the Mac.

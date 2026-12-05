@@ -373,21 +373,40 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   **The bar, measured before release:** the same stirred dish filmed both ways
   (`node scripts/rayfilm.mjs`, the plate shader and the rays from the same fields), read
   by reelreader with `--liquid`, the rays under the default lamp at the `still` tier:
-  colourfulness at least the plate's (53 on the 2026-11-29 film; the rays 23), glints a
+  colourfulness at least the plate's (53 on the 2026-11-29 film, the plate's dye glowing on
+  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q), glints a
   frame at least half the plate's (192; the rays 0), specks a frame from grain under 100
-  (dark field 3,686 today), the illustrated index no higher than the plate's, and in dark
+  (dark field 3,686, 301 after 52-13w), the illustrated index no higher than the plate's, and in dark
   field a dark-field index above 0.5 (-0.86 today). Then the owner's own pick on a review
   sheet of the two side by side, and his answers to 52-13s. A rays film that passes the
   numbers but not his eye does not ship.
 - **52-13w. The grain ring at the dish's edge** (found by 52-13d's films): under dark field
-  and gels a wide grey ring of grain fills the frame's edge, the brightest thing in it
-  (most of the 3,686 and 4,011 specks a frame reelreader counts, and why its dark-field
-  index reads -0.86, the wrong way round). It is the dish's wall bending the ring lamp's
-  light into the lens, traced at one path a pixel with the denoiser off on `still`. Either
-  the wall as the plate draws it (a dark rim with one bright edge), or the rays framed
-  inside it (52-13l), and the `still` tier's paths averaged over a few frames where the
-  plate stands still (52-13i's running mean). A line in `npm run raytrace` that holds the
-  edge's share of the picture's light comes with it.
+  and gels a wide grey ring of grain filled the frame, the brightest thing in it (most of
+  the 3,686 and 4,011 specks a frame reelreader counted, and why its dark-field index read
+  -0.86), and in bright field a brighter band in the same place. It was not the dish's
+  wall: it was the ring lamp over the dish mirrored in the level liquid. The ring had been
+  placed outside what the camera sees at its own height, but its mirror image stands as far
+  under the glass as the ring is over it and so is seen through a narrower cone: it filled
+  the band from half to seven tenths of the way to the view's corner. **Shipped** (with
+  52-13q, this PR): the ring is placed past its image too (RayFields.lights, 1.15 (c + (c +
+  a) z / H)); it still shows in a dome whose normal is 15 to 20 degrees off upright.
+  `npm run raytrace` line 9 (dark field over clear liquid is black: lit 0.00). The film:
+  dark-field specks 3,686 to 301 a frame, mean luminance 0.11 to 0.00, 99% of the frame
+  black but the bubbles' rims. The dark field's index still reads -0.98 and colourfulness
+  2: the dye is gone under it, which is 52-13t.
+- **52-13x. The flash guard reads the plate's picture, not the rays'** (found by 52-13q):
+  with Rays on, the wall shows the rays' picture, but the guard's probe measures the
+  plate's frame; the rays take the guard's gain (it is in the dimmer they are sent) but a
+  strobe only the rays drew would not be counted. The app reports its picture's mean
+  luminance over the bridge and the guard reads that while the rays draw. Parked with the
+  rest of the guard's work (the owner, 2026-11-29: a show-start warning in place of a
+  safety claim).
+- **52-13y. Bright field's dye filling the frame as the plate's does** (found by 52-13q):
+  with the finish the plate's, bright field's colourfulness (25) against the plate on the
+  lamp (51) is the share of the frame the dye covers: the rays frame the whole 20 cm dish
+  and its margin, the plate its own view. 52-13l (follow the plate's framing) is the step;
+  measured after it on the same film, against `plate-lamp.mp4` (`node scripts/rayfilm.mjs`
+  now films the plate on the lamp beside the plate as every look ships it).
 - **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
   under the Mac lock; CI holds only that the generated optics are current.
 - **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
@@ -456,12 +475,23 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   right; until it passes, the `low`, `high` and `max` tiers are on trust and `still` is the
   one to show.
 - **52-13q. The rays' exposure against the plate's light** (found by 52-13d): the finish
-  takes a fixed exposure (0.9 in bright field, 0.2 in dark, the probe's numbers), not the
-  plate's Brightness, Light dial or flash guard. The first film read bright field washed
-  out at it (mean luminance 0.91, reelreader "a washed-out light"): the lamp's white is
-  most of the picture, so the dye's colour is squeezed into the finish's shoulder. The wall drawn by rays should answer the
-  same dials: the flash guard above all, since a lamp's ring mirrored in a dome is the
-  brightest thing either path draws.
+  took a fixed exposure (0.9 in bright field, 0.2 in dark), a shoulder of its own on each
+  channel above 0.8 and the sRGB curve, and none of the plate's dials. The first film read
+  bright field washed out (mean luminance 0.91, colourfulness 23 to the plate's 53).
+  **Shipped** (this PR): the rays' finish is the plate's. Bright field is metered (the lamp
+  seen through still, clear liquid is the white, as the plate's Lamp Ground draws it and a
+  projector throws it), the curve is the plate's own toneCurve cut from physicalLight.ts's
+  text into optics.msl with the Light dial's knee as an argument (`npm run raytrace` line 1
+  holds Metal to the CPU twin on 21 colours), the encode is the plate's power of 1/2.2, and
+  the plate's dimmer, the flash guard's gain folded in, rides to the app in a 16-byte tail
+  after the spheres (`encodeRayFields` `finish`). Lines 7 and 8 hold it on the Air. What it
+  measured on the 360-frame film (reelreader 0.2.4 `--liquid`): bright field colourfulness
+  23 to 25, glints 0 to 1, mean luminance 0.91 to 0.96 (the ground now at the plate's lamp
+  white: the plate itself on the lamp reads 0.84, colourfulness 51). So the wash that is
+  left is not the finish: bright field is a white ground by its physics, and the rays show
+  the whole dish where the plate is framed closer, so the dye is about half the share of
+  the frame (52-13l). The bar's colourfulness of 53 is the plate's dye glowing on black
+  (Lamp Ground 0); bright field's like-for-like is the plate on the lamp, 51.
 - **52-13r. Rays without the Metal projector, and on the show's own screen** (found by
   52-13d): the rays draw only on the projector drawn by Metal. A rehearsal with no wall
   plugged in opens that window on the laptop's screen, which works; the show's own plate

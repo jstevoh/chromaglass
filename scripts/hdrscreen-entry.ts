@@ -10,6 +10,7 @@ import { ditherHash } from '../src/gpu/wgsl/ditherHash';
 import { FINISH_WGSL } from '../src/gpu/wgsl/plate';
 import { WebGPUStage } from '../src/gpu/stage';
 import { halfPixels, holdSdr, P3_FROM_SRGB, SCREEN_TOP_MAX } from '../src/lib/screenRange';
+import { encodeBgraCopy } from '../src/lib/metalBgra';
 
 /*
   The struct stands in for a pass's uniforms: the fields the finish reads.
@@ -106,6 +107,43 @@ const kernelOf = () => (kernel ??= (async () => {
     read.unmap();
     for (const b of [inBuf, uBuf, outBuf, read]) b.destroy();
     return cases.map((_, i) => [f[i * 4], f[i * 4 + 1], f[i * 4 + 2]]);
+  },
+
+  /**
+   * The Metal projector's copy of a half-float frame (13-native-1f,
+   * lib/metalBgra.ts): an 8x4 rgba16float texture made as the stage's canvas
+   * is (TEXTURE_BINDING, COPY_SRC), each texel a known set of half floats
+   * (`halves`, rows from the top, four per texel), drawn into BGRA by the
+   * app's own pass and copied out as tap copies it, twice, the second time
+   * at another size, so the pooled target is remade. Returns the bytes and
+   * the texture's half floats read back, so the check holds the conversion
+   * to the texture's real contents.
+   */
+  async metalBgra(halves: number[], width: number, height: number) {
+    const { device } = await kernelOf();
+    const once = async (w: number, h: number, data: Uint16Array) => {
+      const src = device.createTexture({ size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+      device.queue.writeTexture({ texture: src }, data, { bytesPerRow: w * 8 }, [w, h]);
+      const row = 256;
+      const buf = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      const texture = encodeBgraCopy(device, enc, src);
+      enc.copyTextureToBuffer({ texture }, { buffer: buf, bytesPerRow: row, rowsPerImage: h }, { width: w, height: h });
+      device.queue.submit([enc.finish()]);
+      await buf.mapAsync(GPUMapMode.READ);
+      const padded = new Uint8Array(buf.getMappedRange().slice(0));
+      buf.unmap(); buf.destroy(); src.destroy();
+      const bytes: number[] = [];
+      for (let y = 0; y < h; y++) bytes.push(...padded.slice(y * row, y * row + w * 4));
+      return { format: texture.format, width: texture.width, height: texture.height, bytes };
+    };
+    const data = new Uint16Array(halves);
+    const first = await once(width, height, data);
+    // The same texels, a column narrower: rows re-cut, the pooled target remade at the new size.
+    const narrow = new Uint16Array((width - 1) * height * 4);
+    for (let y = 0; y < height; y++) narrow.set(data.subarray(y * width * 4, y * width * 4 + (width - 1) * 4), y * (width - 1) * 4);
+    const second = await once(width - 1, height, narrow);
+    return { first, second };
   },
 
   /**

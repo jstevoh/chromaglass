@@ -40,6 +40,7 @@ import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneInkTitle } from './PhoneInkTitle';
+import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
 import { findPreset } from '../../presets';
@@ -1689,6 +1690,7 @@ export function PhoneStage(p: PhoneStageProps) {
             midi={p.midiProps?.midi}
             presets={p.midiProps?.presets ?? []}
           />
+          <PhoneBackup />
           {/* The website's free visuals, in the apps only (SiteLink.tsx renders nothing on the site). */}
           <div className="mt-3"><SiteLink look="sheet" /></div>
           {accountShows.length > 0 && (

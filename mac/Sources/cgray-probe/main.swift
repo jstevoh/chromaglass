@@ -7,7 +7,7 @@
 //   cgray-probe render <scene.json> --tier <name> --frames <n> [--mean] [--size WxH] [--f32 file] [--png file] [--exposure x]
 //   cgray-probe bench <scene.json> [--size WxH]    each tier's GPU milliseconds, medians of 60 frames after 30
 //   cgray-probe livefilm <dir of .bin> --tier <name> [--size WxH] [--lamp bright|dark|gels] [--out dir]   numbered PNGs of the app's path
-//   cgray-probe live <fields.bin> --tier <name> [--frames n] [--size WxH] [--png file]   the app's path for the page's fields (52-13d)
+//   cgray-probe live <fields.bin> --tier <name> [--frames n] [--size WxH] [--png file] [--dimmer d] [--knee k]   the app's path for the page's fields (52-13d), the finish's dials overridden (52-13q)
 //
 // A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
 // [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
@@ -105,7 +105,12 @@ do {
         // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
         // GPU's tone into the BGRA bytes the projector would be handed. Reports what a check needs to
         // know those bytes are a picture of the fields: how many spheres were read, how much is lit.
-        guard let d = FileManager.default.contents(atPath: args[2]), let fields = RayFields(d) else { fail("not fields: \(args[2])") }
+        guard let d = FileManager.default.contents(atPath: args[2]), var fields = RayFields(d) else { fail("not fields: \(args[2])") }
+        // The finish's dials, as a page's tail would set them (52-13q): a check asks for the plate's dimmer and knee
+        // without writing a body for each.
+        let sent = (dimmer: fields.dimmer, knee: fields.knee, tail: fields.finishSent)
+        if let v = opt("--dimmer").flatMap(Float.init) { fields.dimmer = v }
+        if let v = opt("--knee").flatMap(Float.init) { fields.knee = v }
         let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0], n = Int(opt("--frames") ?? "8") ?? 8
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
         r.load(fields.scene(aspect: Float(w) / Float(h)))
@@ -119,11 +124,15 @@ do {
             }
             t = r.draw(reset: i == 0)
         }
-        toneMs = r.tone(t, exposure: fields.exposure, into: buf, bytesPerRow: row)
+        toneMs = r.tone(t, finish: fields.finish, into: buf, bytesPerRow: row)
         let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)
         var lit = 0, sum = 0.0, red = 0.0, blue = 0.0, rgba = [UInt8](repeating: 255, count: w * h * 4)
+        // The middle of the picture (its central quarter each way, inside the dish), as RGB of 255: what the finish
+        // made of the light there, for the lines that ask what a known scene is shown at.
+        var mid = [0.0, 0.0, 0.0], midN = 0
         for y in 0..<h { for x in 0..<w {
             let o = y * row + x * 4, hi = max(b[o], b[o + 1], b[o + 2])
+            if x >= w * 3 / 8, x < w * 5 / 8, y >= h * 3 / 8, y < h * 5 / 8 { mid[0] += Double(b[o + 2]); mid[1] += Double(b[o + 1]); mid[2] += Double(b[o]); midN += 1 }
             if hi > 8 { lit += 1 }; sum += Double(b[o]) + Double(b[o + 1]) + Double(b[o + 2])
             red += Double(b[o + 2]); blue += Double(b[o])   // BGRA: red is the third byte, blue the first
             for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
@@ -131,7 +140,8 @@ do {
         if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
         emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
-              "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
+              "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
+              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
         // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from
@@ -151,7 +161,7 @@ do {
             if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) { r.setMotion(m) }
             let t = r.draw(reset: i == 0)
             trace.append(r.ms["trace"] ?? 0); finish.append(r.ms["finish"] ?? 0)
-            tone.append(r.tone(t, exposure: fields.exposure, into: buf, bytesPerRow: row))
+            tone.append(r.tone(t, finish: fields.finish, into: buf, bytesPerRow: row))
             let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)
             var rgba = [UInt8](repeating: 255, count: w * h * 4)
             for y in 0..<h { for x in 0..<w { let o = y * row + x * 4; rgba[(y * w + x) * 4] = b[o + 2]; rgba[(y * w + x) * 4 + 1] = b[o + 1]; rgba[(y * w + x) * 4 + 2] = b[o] } }
