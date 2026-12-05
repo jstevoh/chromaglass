@@ -285,6 +285,8 @@ export const CAP_LEAK = 0.1;
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
+// A film's (PLAN 19ak-31): its own law, spread only among films, at the body's σ width.
+const KIND_FILM = '0.8';
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -372,7 +374,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, tw.x == 0.0 && tw.y > 0.5)));
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM}, film && tw.x == 0.0 && tw.y > 0.5)));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*

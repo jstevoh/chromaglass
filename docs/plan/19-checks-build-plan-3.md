@@ -937,4 +937,5 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
     Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that
     since 11-28 on its own lines 2 and 4. And the wider window costs more loads per ferrofluid rim
-    cell at 512² (45² against 23²): read phaseVelocity on ?debug's pass table (14ab-17).
+    cell at 512² (45² against 23², about 4×) and 1024² (89², about 15×): read phaseVelocity on
+    ?debug's pass table (14ab-17), worst on a wide soft pour at 1024².
