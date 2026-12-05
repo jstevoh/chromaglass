@@ -33,7 +33,7 @@
  * move as a function with nothing handed back.
  *
  * Split by part (PLAN 50c-7c). The loop arrived as one arrow in a 75 KB file
- * (70,467 bytes on the day it was split): over the 40 KB line, where a
+ * (70,794 bytes on the day it was split): over the 40 KB line, where a
  * session that came to change what the straw does pays to read Evolve, the
  * handover and the bubbles first, and 46e-7 is about to edit every part that
  * lays an amount. Five of its sections are now a module each beside this
@@ -43,8 +43,9 @@
  * over, front and back, and the seed trigger), `stepMusic.ts` (the music's
  * hands) and `stepDish.ts` (the rock, the squeeze, the tilt, the cover
  * glass, the beads and the bubbles). What stays is the loop and what belongs
- * to no part: the ink title, the room's and the film's stirs, the hue journey
- * and Keep Full, and the solver's own advance with its clock.
+ * to no part: the ink title, the room's and the film's stirs, the hue journey,
+ * Keep Full and a look's syringe pump, and the solver's own advance with its
+ * clock.
  *
  * The cuts are where the loop's own top-level statements end, and that is
  * the whole reason it could be a move and not a rewrite: the type checker
@@ -75,6 +76,7 @@ import { showNow } from '../../lib/showClock';
 import { GRID_SIZE } from '../../sim/constants';
 import { hueJourneyTurns } from '../../sim/hueJourney';
 import { stepKeepFull } from '../../sim/keepFull';
+import { stepPump } from '../../sim/pump';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import type { VisualizerSettings } from '../../types';
 import type { StepRefs } from './stepRefs';
@@ -94,8 +96,8 @@ export type { StepRefs } from './stepRefs';
 export function makeStep(refs: StepRefs) {
   const {
     fluidsRef, noise2D, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, journeyRef,
-    keepFullRef, harmonyFromContract, bubblesRef, roomStirRef, filmStirRef, inkTitleRef,
-    rotationAnglesRef, isActiveRef, autoEventsRef, simMsRef, magnetHandRef
+    harmonyOf, keepFullRef, harmonyFromContract, bubblesRef, roomStirRef, filmStirRef, inkTitleRef,
+    rotationAnglesRef, livePresetRef, isActiveRef, autoEventsRef, simMsRef, magnetHandRef
   } = refs;
   // The loop's parts, made once here with the same refs and called below where each stood (PLAN 50c-7c).
   const handsStep = makeStepHands(refs);
@@ -144,6 +146,8 @@ export function makeStep(refs: StepRefs) {
           harmonyRef.current = contract ? harmonyFromContract(contract, true) : pickHarmony();
         }
         if (currentSettings.keepFull) autoEventsRef.current.kept += stepKeepFull(keepFullRef.current, fluidsRef.current, now, currentSettings);
+        // A look grown by a syringe pump pumps on its lead plate whether or not Evolve is on: the pump is the look's apparatus, as its lamp is (sim/pump.ts, PLAN 48t-5).
+        if (fluidsRef.current[0]) stepPump(fluidsRef.current[0], livePresetRef.current, harmonyOf(0), simStepS);
       }
 
       // A look handing over on the front plate and on the back one, and the seed trigger (`stepHandover.ts`).

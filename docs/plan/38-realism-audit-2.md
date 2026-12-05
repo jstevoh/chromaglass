@@ -331,25 +331,6 @@ is in the project's files).
   (about 0.01). Hand it the app's amount and re-read its numbers. Red on main meanwhile
   (2026-11-28, software WebGPU, 9e226c1 and 38e-2b alike): "the oil's colour stays in the
   oil" reads 99.0% against its 99.0% bar (96.1% of the share at the start); start here.
-- **38w-29. The oil's colour rides the oil's own flux** (M; High, the owner's round five: "the
-  colors seem to get washed out"). A shortcut named in PR #946: the dye and the oil's dye are
-  carried on their own (minmod) and the Cahn–Hilliard step moves the oil fraction `c` but not
-  what is dissolved in it, so a sharper edge leaves the oil's colour behind the oil, and
-  `bodyPartition` hands that stray colour to the water. Measured on Classic under a hand: the
-  oil's dye falls 10,070 to 9,250 in 41 s (8% washes to the water); putting superbee on the
-  colour made it four times worse (9,200 to 5,300). In the real dish a dye dissolved in oil
-  moves with the oil, so the fix is to carry the oil's dye as its concentration times the
-  oil's own flux, in the carry and in the Cahn–Hilliard flux alike, so no colour is stranded.
-  *Shipped 2026-11-27 (`npm run oilride`):* on a thin gap the dye is carried as its two
-  liquids' shares, the water's (dye less the oil's) with MC and the corner as before, the
-  oil's with the oil's own superbee and no corner (bodyWater, bodyAdvectSharp, bodyJoin).
-  Classic's liquid at 192² under Beat Squeeze kicks and Plate Rock, 300 steps: the oil's
-  share 5193.2 → 5164.9 before (0.54% to the water), 5193.1 → 5193.4 after. *Failed:* the
-  oil's colour riding Cahn–Hilliard's flux as well (each mixUpdate substep's face flux
-  M(μa − μb) times the colour's concentration in the oil, conservative): 5132.5, twice the
-  loss (and bodyPartition's own note records the same direction in its drift). CH in a
-  diffuse band is the profile restoring itself, not oil going anywhere, so the colour is
-  left to bodyPartition there.
 - **38w-34. The poured liquids' species rides the split carry too** (S; Low, after 38w-33).
   With Oil Bodies and a pour on the plate the species is carried in its own stage again
   (bodyAdvectPairSub could no longer take it: the dye's carry is now the split's one pass).

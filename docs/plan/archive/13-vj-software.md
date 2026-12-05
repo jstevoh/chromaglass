@@ -156,3 +156,15 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the window at the screen's ratio, or the whole stage), and `npm run desktop`'s NDI line
   reads the wall from the window, not from the largest canvas; `npm run rungs` holds the
   wall's pixels still across every rung.
+- ~~**13-native-1f**~~ *(S)* **shipped**: the wall stayed empty on a screen with
+  headroom. The Air's run of 2026-12-04 (main 8d56fd6d): Send to wall opened the
+  projector, then "drawn  rgba16float" with no size, 596 frames drawn, 0 sent, 0
+  presented. The HDR, P3 canvas (52-3, #1141, three hours after 1b) makes the stage's
+  canvas half float for life on such a screen, and the copy refused every frame not in
+  the wall's BGRA. Now a canvas in another format is drawn into a pooled `bgra8unorm`
+  texture first (`src/lib/metalBgra.ts`, one full-screen pass of `textureLoad`), the
+  same clamp at white an 8-bit canvas makes: while the wall is open the show is a cast
+  and held SDR, so the half floats are the 8-bit picture's levels. `npm run hdrscreen`
+  line 7 holds the bytes to the CPU's clamp texel by texel at two sizes; `npm run
+  macshell` part 3b says the canvas's format and requires a half-float canvas's frames
+  drawn into BGRA. Carrying the half floats to the wall is 13.8e.

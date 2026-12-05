@@ -155,8 +155,8 @@ until it is measured) the same engine runs on the page and each message is a cal
   effect run; returns the arrow the frame calls with its own fifteen values (the step count
   and length, the clocks, the settings and sound, the patch bay, the magnet's walk, the
   room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
-  part (the ink title, the room's and the film's stirs, the hue journey and Keep Full, each
-  layer's `step` and its clock) and calls the five parts below where each stood, once a
+  part (the ink title, the room's and the film's stirs, the hue journey, Keep Full and a
+  look's syringe pump, each layer's `step` and its clock) and calls the five parts below where each stood, once a
   step, with the frame values that part reads as positional arguments. 12 KB, from 70.
 - `frame/stepRefs.ts`: `StepRefs`, the 89 refs and helpers and `c01` the component hands
   `makeStep`, each under its own name there; one shape for the loop and all its parts, in

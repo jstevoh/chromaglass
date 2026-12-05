@@ -55,6 +55,7 @@ import * as crashLog from '../lib/crashLog';
 import { introQuiet } from '../lib/intro';
 import type { FlashGuard } from '../lib/flashGuard';
 import type { QualityGovernor } from '../lib/governor';
+import type { CarryReading } from '../lib/carryWatch';
 import { GRID_SIZE } from '../sim/constants';
 import { STAGE_TIMINGS, PREPARE_OFF, RECOVERY_TRIES, ERROR_STORM } from '../sim/stepping';
 import type { FluidSimulation } from '../sim/fluidSimulation';
@@ -317,6 +318,26 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
      */
     const plate = new WebGPUPlate(s.device, s.format);
     gpu.platePass = plate;
+    /*
+      Every layer's carries as one reading (PLAN 53-2, lib/carryWatch.ts): the
+      fastest face of any, and the capped steps of all. One object for the
+      life of the renderer, refilled each frame.
+    */
+    const carryNow: CarryReading = { speed: 0, capped: 0, clamped: 0, cap: 0 };
+    const carryOf = (fluids: readonly FluidSimulation[]): CarryReading | null => {
+      let any = false;
+      carryNow.speed = 0; carryNow.capped = 0; carryNow.clamped = 0;
+      for (const f of fluids) {
+        if (!(f.gpu instanceof WebGPUFluid) || !f.gpu.thinGapLive) continue;
+        const h = f.gpu.carryHeard;
+        any = true;
+        carryNow.speed = Math.max(carryNow.speed, h.speed);
+        carryNow.capped += h.capped;
+        carryNow.clamped += h.clamped;
+        carryNow.cap = h.cap;
+      }
+      return any ? carryNow : null;
+    };
     const gpuRenderer: PlateRenderer = {
       info: { renderer: s.gpu.label, gpuClass: s.gpu.gpuClass },
       maxTexture: s.device.limits.maxTextureDimension2D,
@@ -410,7 +431,10 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       gpuFrameMs: (steps: number) => frameGpuMs(gpu.stage, fluidsRef.current, steps),
       gpuStepMs: () => (gpu.stage ? solverStepMs(fluidsRef.current) : 0),
       gpuPasses: (sps: number, frameMs: number) => framePasses(gpu.stage, fluidsRef.current, sps, frameMs),
+      carry: () => carryOf(fluidsRef.current),
       debug: () => ({
+        // The carries' fastest face and capped steps (PLAN 53-2), for 53-2c's Mac check and 54r-1a's soak.
+        carry: carryOf(fluidsRef.current) && { ...carryNow },
         webgpu: gpu.stage && {
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
           timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
