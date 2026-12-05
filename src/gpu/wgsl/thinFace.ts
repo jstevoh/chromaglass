@@ -78,8 +78,11 @@ fn hsEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   let a = wetJump[nn + k];
   let b = wetJump[nn + kq];
   if (b > 0.75) { return hsHarm(mi, abs(mn)); }
-  let ko = clamp(2 * k - kq, 0, nn - 1);
-  let o = wetJump[nn + ko];
+  // The cell behind the liquid one, opposite the held one, by its coordinates: past the grid's edge, the old face.
+  let ox = 2 * (k % n) - kq % n;
+  let oy = 2 * (k / n) - kq / n;
+  if (ox < 0 || oy < 0 || ox >= n || oy >= n) { return hsHarm(mi, abs(mn)); }
+  let o = wetJump[nn + ox + oy * n];
   let wa = a + 0.5;
   let wb = max(b + 0.5, 0.0);
   let th = select(0.5 * wa + wb, wa - 0.5 + wb, o >= 0.0);

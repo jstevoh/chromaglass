@@ -1549,7 +1549,7 @@ export class FluidPasses extends FluidFields {
       last step's P alone was a worse first guess than zero.
     */
     const warmRes = this.hsLevelsOf()[0].warm;
-    this.hsRun(pass, 'hsWarmDot', 'hsWarmDot', this.arg4('warm dot', openEdge), warmRes[0], WARM_GROUPS * 64);
+    this.hsRun(pass, 'hsWarmDot', this.nameOf('hsWarmDot jump ', this.jumpKey()), this.arg4('warm dot', openEdge), warmRes[0], WARM_GROUPS * 64);
     this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg4('none', 0), warmRes[1], 64);
     this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg4('none', 0), warmRes[2], this.N * this.N);
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
@@ -1589,6 +1589,17 @@ export class FluidPasses extends FluidFields {
    */
   private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: (GPUBuffer | GPUTexture)[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[][] }[] = [];
 
+  /*
+    Which jump buffer level 0's smoother, residual and warm start are bound
+    to, for their groups' keys: hsRun caches a group by its key alone, and
+    those three now read the jump buffer (the faces' levels, wgsl/thinFace.ts).
+    Keyed without it, a plate that solved before air reached its rim kept
+    the zero buffer's harmonic faces in the smoother while the divergence
+    and the gradient (keyed by the buffer's label) took the ghost faces, and
+    a plate cleared after a lift kept the ghost faces with no air.
+  */
+  private jumpKey(): number { return this.wetJumpBuf() === this.wetJump ? 1 : 0; }
+
   private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!;
     const jump = this.wetJumpBuf();
@@ -1622,7 +1633,7 @@ export class FluidPasses extends FluidFields {
     for (let k = 0; k < sweeps; k++) {
       for (let parity = 0; parity < 2; parity++) {
         if (level === 0) {
-          this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0:', parity), this.arg4(this.nameOf('thin pressure ', parity), parity, openEdge), res, this.N * (this.N / 2));
+          this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0 jump ', this.jumpKey(), ':', parity), this.arg4(this.nameOf('thin pressure ', parity), parity, openEdge), res, this.N * (this.N / 2));
         } else {
           const lv = this.mg[level - 1];
           // A coarse level's first red half reads its black neighbours as the zero guess (H2c-3, wgsl/thinGap.ts hsSmooth).
@@ -1642,7 +1653,7 @@ export class FluidPasses extends FluidFields {
     const below = this.mg[l];
     const tail = this.onePass && l === this.tailLevel;
     if (l === 0) {
-      this.hsRun(pass, 'hsRestrict0', 'hsRestrict0', this.arg4('hs restrict 0', this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
+      this.hsRun(pass, 'hsRestrict0', this.nameOf('hsRestrict0 jump ', this.jumpKey()), this.arg4('hs restrict 0', this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
     } else {
       this.hsRun(pass, 'hsRestrict', this.nameOf('hsRestrict:', l), this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
     }
