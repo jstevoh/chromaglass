@@ -109,7 +109,7 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
   building it:
   - **25i-1. The note picks a bottle on Poster alone.** The `noteClass` reading is in the patch
     bay for any look, and the looks with a clear lead and an area family of three (Velvet's
-    pools, Lumia's veils) should be tried with it once the owner has seen Poster (judging §96).
+    pools, Lumia's veils) should be tried with it once the owner has seen Poster (judging §96; judging skipped 2026-11-29, 54h-2).
   - **25i-2. Chemical Clock's touches are the kick's own hand, which only the Mac reaches.**
     Its three activator places are all on the bass, so the beat dose (`doseArea` in the
     visualizer's loop) touches them in turn; the lab holds what one drop does to the gel and
@@ -147,7 +147,7 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
     its colours are the ferroin's red and blue and the gel's own. Either the seed lays them as a
     second indicator in the gel (one a real chemistry draws, as Red Cabbage's 25i-7 asks of its
     painted zones), or the look keeps them as a print under the dish and they fade as a print
-    does. Film a full set on the Mac (judging §122) before choosing; measure the 28i-2 hue count.
+    does. Film a full set on the Mac (judging §122; judging skipped 2026-11-29, 54h-2) before choosing; measure the 28i-2 hue count.
 - **25j. A lamp under each area** (direction D, 2026-10-24; after 25i). Each area sits over
   its own lamp whose brightness and warmth follow its band, and a gel can turn a step on a
   hit, as the old shows ran several projectors and colour wheels. Since 18f the plate's

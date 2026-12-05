@@ -10,7 +10,7 @@ import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import { stepDisplacement } from '../../lib/detailFlow';
 import { WebGPUSlosh } from '../slosh';
-import { DISH_GAP_METRES, OPEN_RIM } from '../../lib/turntable';
+import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
@@ -360,11 +360,20 @@ export class FluidPasses extends FluidFields {
       if (this.glowPlate) { this.glowPlate.dispose(); this.glowPlate = null; }
       return;
     }
-    if (!this.glowPlate) this.glowPlate = new GlowPlate(this.device);
+    if (!this.glowPlate) {
+      this.glowPlate = new GlowPlate(this.device);
+      if (this.pendingPlankton.length > 0) {
+        for (const q of this.pendingPlankton) this.glowPlate.pour(q.x, q.y, q.r, q.take, q.plankton, q.push, this.squeeze.read);
+        this.pendingPlankton.length = 0;
+      }
+    }
     // The uv a unit of velocity moves the dye this step (lib/detailFlow.ts stepDisplacement).
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
-    // The shaken dish's wave too, stepped just before (stepBeside), so its strain lights the cells (48c-6).
-    this.glowPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.ride(), this.squeeze.read, travel, p.glowShear ?? GLOW_SHEAR, p.glowRecharge ?? GLOW_RECHARGE, this.faradayPlate?.field ?? null, p.faradayHz ?? 0);
+    const thin = this.thinLive;
+    const species = this.species && this.speciesLive && this.readsSpecies ? this.species.read : null;
+    const lnClear = thin ? Math.log(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / WATER_NU) : 0;
+    // The shaken dish's wave too, stepped just before (stepBeside), so its strain lights and streams the cells (48c-6, 48c-7, 48c-8).
+    this.glowPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.ride(), this.squeeze.read, travel, p.glowShear ?? GLOW_SHEAR, p.glowRecharge ?? GLOW_RECHARGE, this.faradayPlate?.field ?? null, p.faradayHz ?? 0, species, lnClear, thin);
   }
 
   /**
@@ -439,13 +448,13 @@ export class FluidPasses extends FluidFields {
    * called the boil alone.
    */
   protected stepAhead(enc: GPUCommandEncoder, p: GpuStepParams): void {
-    this.stepLiquids(enc);
+    this.stepLiquids(enc, p);
     this.stepPlateBoil(enc, p);
   }
 
   /**
    * What a bottle's liquid does to the plate, once a step, every step it is
-   * on the plate (PLAN 15e-1; 14ab-16 is the same fault met again).
+   * on the plate (PLAN 15e-1; 14ab-17 is the same fault met again).
    *
    * The soap thins the dye it lies on (`soapThin`) and the liquids push the
    * flow (`liquidForces`: the soap's pull down its own gradient, a thick
@@ -475,12 +484,14 @@ export class FluidPasses extends FluidFields {
    *
    * Nothing runs on a plate no bottle was poured on (`liquidsLive`).
    */
-  protected stepLiquids(enc: GPUCommandEncoder): void {
+  protected stepLiquids(enc: GPUCommandEncoder, p: GpuStepParams): void {
     if (!this.liquidsLive) return;
+    // Real step seconds (PLAN 15e-2), not Speed's S.dt, so a bottle's thinning and drags match per-second physics.
+    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const pass = enc.beginComputePass({ label: 'liquids', timestampWrites: this.profiler.pass('liquids') });
-    this.run(pass, 'soapThin', this.dye.write, [this.dye.read, this.liquids0.read], this.arg('none', [0, 0, 0, 0]));
+    this.run(pass, 'soapThin', this.dye.write, [this.dye.read, this.liquids0.read], this.arg('soap thin', [seconds, 0, 0, 0]));
     this.dye.swap();
-    this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [1.1, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, 0]));
+    this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [1.1, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, seconds]));
     this.vel.swap();
     pass.end();
   }

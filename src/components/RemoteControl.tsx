@@ -898,11 +898,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           )}
           {/* Light (PLAN 52-2): Classic at 0; above it Physical, the dial giving highlights more of the screen. */}
           <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
-          {/* Rays (PLAN 52-13d): the Mac app's projector drawn by rays, Off to Max; its lamp only while it is on, as Maze Detail is only there with a maze. */}
-          <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.rays ?? 0) >= 0.5 && (
+          {/*
+            Rays (PLAN 52-13d): the Mac app's projector drawn by rays, Off to Max, with its lamp. Still in
+            development (the owner, 2026-11-29; PLAN 52-13v): the phone cannot tell whether the show's Mac can
+            draw them, so it shows them only once they are on there, as Maze Detail is only there with a maze.
+          */}
+          {(settings?.rays ?? 0) >= 0.5 && (<>
+            <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Rays Lamp" field="raysLamp" step={1} value={value('raysLamp') as number | undefined} {...sliderProps} connected={connected} />
-          )}
+          </>)}
           {/*
             Only while there is a film to colour (Thin Film on the dye, or the
             bubbles' Iridescence), as Maze Detail is only there with a maze:
@@ -1038,6 +1042,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {/* The liquid under the cover and the glass on it (PLAN 38r-5), as on the desk. */}
           <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
+          <Slider label="Glass Smear" field="glassSmear" step={0.05} value={value('glassSmear') as number | undefined} {...sliderProps} connected={connected} />
+          {(settings?.glassSmear ?? 0) > 0.001 && (
+            <Slider label="Glass Direction" field="glassSmearAngle" step={5} value={value('glassSmearAngle') as number | undefined} {...sliderProps} connected={connected} />
+          )}
           {/*
             The clear film that tears into lace (PLAN §20b), always: laying it
             and thickening it is a pour, worth a thumb from across the room.

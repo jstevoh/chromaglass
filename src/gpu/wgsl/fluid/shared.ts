@@ -30,7 +30,7 @@ struct Sim {
   air: f32,
   smear: vec2f,
   damping: f32,
-  heatDecay: f32,
+  heatAir: f32,        // the air's loss of the heat over the step, 2·h_air·s/C (heatSlots, PLAN 38f-3); kept exp(−that)
   maxSpeed: f32,
   evap: f32,
   sharp: f32,
@@ -73,7 +73,7 @@ struct Sim {
   magRadius: f32,
   // 1 where decayDye clears thin mist first (sparse dark looks only; lib/dyeTarget.ts).
   surfaceClear: f32,
-  // Lamp intensity scaled by heating rate (PLAN 18f).
+  // The lamp's warming over the step for dye that takes all of it, I·dimmer·s/C in kelvin (heatSlots, PLAN 38f-3).
   lampHeat: f32,
   // The cover glass's gap on its liquid, in gap units, 0.03 at 2 mm (PLAN 38r-5, lib/cover.ts): the dome's mean.
   cover: f32,
@@ -93,6 +93,8 @@ struct Sim {
   lampCool: f32,
   // ln of the oil's drag over water's, ρν against ν_water (Oil Thickness, constants.ts oilBodyLn, PLAN 38w-31): hsPrep's oilBody.
   oilVisc: f32,
+  // The two faces' radiation over the step, 2εσ·s/C per K⁴ (heatSlots, PLAN 38f-3).
+  heatRad: f32,
 };
 @group(0) @binding(0) var<uniform> S: Sim;
 

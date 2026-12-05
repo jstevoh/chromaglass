@@ -40,7 +40,7 @@ import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
 import { makeHandTilt } from '../lib/handTilt';
 import { restingHand, type RockHand, frameSway, lampRock, type CoverGlass } from '../lib/plateRock';
-import { canvasPixelsFor, detectTier, renderScale, type EngineStatus } from '../lib/platform';
+import { sizeCanvas, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
@@ -75,7 +75,7 @@ import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
-import { engineLabel, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender, type SongShapeReport } from '../sim/frameTypes';
@@ -2846,14 +2846,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             layers: fluidsRef.current.length,
             stepsPerSec: stepsPerSecRef.current,
             stepRate,
-            // The solver's share of a frame is one step's cost times the steps
-            // that frame owed; what is left is everything that is not the
-            // solver, and does not fall when the grid does.
+            // What is not the solver (platform.ts says how).
             otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
           };
           const prev = engineStatusRef.current;
           // The label changes rarely; the frame time ticks over once a second.
           if (!prev || prev.label !== status.label || prev.steppedDown !== status.steppedDown || now - engineStatusAtRef.current > 1) {
+            if (DEBUG_PAGE) status.gpuPasses = gpu.renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs);
             engineStatusRef.current = status;
             engineStatusAtRef.current = now;
             onEngineStatusRef.current?.(status);
@@ -3625,7 +3624,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             fxFrame: fxFrameRef.current,
           };
         }
-        const lum = gpu.renderer?.drawFrame({
+        const seen = gpu.renderer?.drawFrame({
           settings: currentSettings, time, shot,
           macroOn, macroAmount, isDarkBlend,
           flowRate, cellClock,
@@ -3680,9 +3679,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // The remote's Draw and the Live Show, in this task (lib/frameTaps.ts).
         if (!isDraftRef.current) tapFrameCopies(canvas, gpu.stage?.painted ? gpu.projector?.streamCanvas ?? null : null);
 
-        // The flash guard: what the frame just read, folded into the gain the
-        // next one is drawn with.
-        if (lum !== null) flashGainRef.current = flashRef.current.sample(showNow(), lum);
+        // The flash guard: the tiles the frame just read, folded into the
+        // next frame's gain.
+        if (seen !== null) flashGainRef.current = flashRef.current.sampleTiles(showNow(), seen);
         else if (flashGainRef.current !== 1) { flashRef.current.reset(); flashGainRef.current = 1; }
       }
 
@@ -4026,12 +4025,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const size = () => {
       scopeNext(2);   // the canvas's own targets are about to be reallocated
       const dpr = dprRef.current;
-      const px = renderingRef.current ?? canvasPixelsFor(
-        dpr, stageRef.current, gpu.stage?.device.limits.maxTextureDimension2D ?? 8192,
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      canvas.width = px.width;
-      canvas.height = px.height;
+      sizeCanvas(canvas, dpr, stageRef.current, gpu.stage?.device.limits.maxTextureDimension2D ?? 8192, renderingRef.current);
       return dpr;
     };
     // The device's start, moved to the engine as it was (src/engine/start.ts, PLAN 50c-6):
@@ -4056,14 +4050,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       did nothing — and it returned before this listener was registered, so a
       window that changed size kept the pixels it started with.
     */
-    const resize = () => {
-      const px = renderingRef.current ?? canvasPixelsFor(
-        dprRef.current, stageRef.current, gpu.renderer?.maxTexture ?? 8192,
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      canvas.width = px.width;
-      canvas.height = px.height;
-    };
+    const resize = () => sizeCanvas(canvas, dprRef.current, stageRef.current, gpu.renderer?.maxTexture ?? 8192, renderingRef.current);
     resizeRef.current = resize;
     window.addEventListener('resize', resize);
     resize();

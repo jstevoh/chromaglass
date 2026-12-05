@@ -11,15 +11,23 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
   `sound` parts, and no Mac shard, since PLAN.md 19ak-20), no merge conflict, no
   open review thread waiting on us. Main moving during the run is fine; merge
   main in only to resolve a conflict.
-- The PR's `Main not held red` status is green (`scripts/mainhold.mjs`, PLAN.md 19am).
-  Red means the same check is red on main's last two deploys: only a PR labelled
-  `fixes-main` merges until a deploy is green, and that label goes only on the fix.
-  This holds even under the standing rule that known runner-flake reds do not block.
-  No status at all is not a pass: run `workflow_dispatch` on `hold.yml` (Main hold) and
-  read it again.
+- The PR's `Main not held red` status is **advisory, not a gate** (PLAN.md 19am-2).
+  Red means the same check is red on main's last two deploys (`scripts/mainhold.mjs`);
+  it says nothing about this PR, so a PR whose own checks are green merges anyway. The
+  owner declined making it a required check (2026-11-13), gave a standing yes to merging
+  past the hold (2026-11-22), and chose to ship fast and fix what breaks on main
+  (19ak-21). Read it as news: if it is red, say in the report which check holds main,
+  and if this PR is the fix, label it `fixes-main`. A missing status is not a reason to
+  wait either.
 - The user has said to merge (in this conversation, or a standing instruction).
 - The PR body describes what is in it, in plain words, including anything added
   since it was opened.
+- **A re-carry has one PR, not two** (PLAN.md 50p). If this PR carries another PR's
+  work onto main ("lands #N", "re-carry of #N"), that older PR was closed when this one
+  opened, citing it; if it is still open, close it now, before merging, with a comment
+  naming this PR. Better still, push the re-carry onto the old PR's own branch and merge
+  that PR. Two open PRs for one piece of work is how work was lost before: the new one
+  stalled, the old one was closed as stale, and neither landed.
 
 ## Merge and deploy
 
@@ -42,4 +50,8 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
   `git push --force-with-lease -u origin <branch>`. Never stack new work on a merged PR's history.
 - Unsubscribe from the merged PR; open a new draft PR for the next batch when
   there is one.
+- A PR this thread cannot finish (context budget, a bar the owner must set, Antigravity
+  out of credits) is never left as an idle draft: hand it whole to one named thread, or
+  write what is left into its plan item with the branch and close it citing the item
+  (`docs/handoff.md`, "When a PR stops moving").
 - If `docs/roadmap.md` or `PLAN.md` tracks what shipped, update its state line.

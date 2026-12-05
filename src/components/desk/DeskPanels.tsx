@@ -76,7 +76,7 @@ function DeskControl({ spec, p, testId, asKnob, dense }: { spec: DeskSpec; p: De
   const v = typeof raw === 'number' ? raw : spec.min;
   const cc = p.ccFor(key);
   const display = readSetting(String(key), v, spec.min, spec.max);
-  const disabled = settingDisabledReason(key, p.settings);
+  const disabled = settingDisabledReason(key, p.settings, { backLook: !!p.backLook });
   if (asKnob) {
     return (
       <Knob
@@ -243,8 +243,8 @@ function CuesBody({ p }: { p: DeskProps }) {
             <MenuItem onClick={() => setAct('import')} testId="set-import">Import a set list…</MenuItem>
             <MenuItem onClick={() => setAct('export')} testId="set-export">Export this set</MenuItem>
             <div className="my-1 h-px bg-border" />
-            <MenuItem onClick={() => setAct('import-show')} testId="set-import-show">Import show kit…</MenuItem>
-            <MenuItem onClick={() => setAct('export-show')} testId="set-export-show">Export show kit</MenuItem>
+            <MenuItem onClick={() => setAct('import-show')} testId="set-import-show">Restore from backup…</MenuItem>
+            <MenuItem onClick={() => setAct('export-show')} testId="set-export-show">Back up everything</MenuItem>
             <MenuItem onClick={() => setAct('song-shows')} testId="set-song-shows">Song shows…</MenuItem>
           </div>
         )}
@@ -660,15 +660,16 @@ function BottlesBody({ p }: { p: DeskProps }) {
     come back at 900 px and up.
   */
   return (
-    <div className="grid grid-cols-3 gap-1 short-desk:grid-cols-6" data-testid="bench-left">
+    <div className="grid grid-cols-4 gap-0.5 short-desk:grid-cols-6" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
         <button
-          aria-pressed={p.bottleId === l.id}
+          role="radio"
+          aria-checked={p.bottleId === l.id}
           key={l.id}
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[28px] min-w-0 items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:justify-center ${
+          className={`flex min-h-[26px] min-w-0 items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:justify-center ${
             p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
@@ -682,7 +683,7 @@ function BottlesBody({ p }: { p: DeskProps }) {
           {p.bottleId === l.id
             ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} testId="bottle-in-hand" />
             : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} />}
-          <span className="min-w-0 flex-1 text-[12px] font-medium leading-[1.15] line-clamp-2 short-desk:hidden">{l.name}</span>
+          <span className="min-w-0 flex-1 text-[11px] font-medium leading-[1.15] line-clamp-2 short-desk:hidden">{l.name}</span>
         </button>
       ))}
     </div>
@@ -712,7 +713,8 @@ function DyesBody({ p }: { p: DeskProps }) {
       {bottle?.own && (
         <button
           onClick={() => p.onDye(bottle.own!)}
-          aria-pressed={natural}
+          role="radio"
+          aria-checked={natural}
           className={`flex h-8 w-full items-center gap-2 rounded-md border px-2 text-left text-[13px] transition-colors ${
             natural ? LIT : 'border-border text-muted hover:bg-hover hover:text-text'
           }`}
@@ -731,7 +733,7 @@ function DyesBody({ p }: { p: DeskProps }) {
         fewer in a panel floated narrow or popped out small, rather than eight
         squeezed under a fingertip.
       */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5" role="radiogroup" aria-label="Dye swatches">
         {p.swatches.map((c, i) => (
           <Swatch
             key={c.hex}
@@ -771,9 +773,10 @@ function DyesBody({ p }: { p: DeskProps }) {
       {palettes && createPortal(
         <>
           <div className="fixed inset-0 z-[60]" onClick={() => setPalettes(null)} />
-          <div className="fixed z-[61] w-64 overflow-y-auto rounded-md border border-border-strong bg-surface py-1 shadow-2xl" style={palettes} data-testid="palette-menu">
+          <div className="fixed z-[61] w-64 overflow-y-auto rounded-md border border-border-strong bg-surface py-1 shadow-2xl" role="radiogroup" aria-label="Palette" style={palettes} data-testid="palette-menu">
             <button
-              aria-pressed={p.paletteLock === null}
+              role="radio"
+              aria-checked={p.paletteLock === null}
               onClick={() => { p.onPalette(null); setPalettes(null); }}
               className={`flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] ${p.paletteLock === null ? LIT : 'text-text-2 hover:bg-hover'}`}
               data-testid="palette-auto"
@@ -782,7 +785,8 @@ function DyesBody({ p }: { p: DeskProps }) {
             </button>
             {p.palettes.map((h, i) => (
               <button
-                aria-pressed={p.paletteLock === i}
+                role="radio"
+                aria-checked={p.paletteLock === i}
                 key={h.name}
                 onClick={() => { p.onPalette(i); setPalettes(null); }}
                 className={`flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] ${p.paletteLock === i ? LIT : 'text-text-2 hover:bg-hover'}`}

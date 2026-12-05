@@ -42,6 +42,7 @@ import type { GovernorFeed } from './governor';
 import { makeDraw } from './frame/draw';
 import { WebGPUStage } from '../gpu/stage';
 import { WebGPUFluid } from '../gpu/fluid';
+import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
@@ -316,15 +317,6 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
      */
     const plate = new WebGPUPlate(s.device, s.format);
     gpu.platePass = plate;
-    /** One solver step, every layer: the solver keeps its own profiler, per pass and per step. */
-    const stepMs = (): number => {
-      let ms = 0;
-      for (const f of fluidsRef.current) {
-        if (!(f.gpu instanceof WebGPUFluid)) continue;
-        for (const v of f.gpu.profiler.ms.values()) ms += v;
-      }
-      return ms;
-    };
     const gpuRenderer: PlateRenderer = {
       info: { renderer: s.gpu.label, gpuClass: s.gpu.gpuClass },
       maxTexture: s.device.limits.maxTextureDimension2D,
@@ -408,18 +400,16 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       drawFrame: makeDraw(canvas, s, plate, gpu, {
         fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01,
       }),
-      /**
-       * The drawing, plus one solver step per layer for each step the
-       * loop took. The profiler's numbers are per pass and per step, so
-       * the steps are what turns them into the cost of a frame.
-       */
-      gpuFrameMs: (steps: number) => {
-        if (!gpu.stage) return 0;
-        let ms = 0;
-        for (const v of gpu.stage.profiler.ms.values()) ms += v;
-        return steps > 0 ? ms + stepMs() * steps : ms;
-      },
-      gpuStepMs: () => (gpu.stage ? stepMs() : 0),
+      /*
+        What the GPU spent, from the profilers (`gpu/gpuTimes.ts`, whose
+        arithmetic `npm run passtimes` holds in node): the drawing plus one
+        solver step per layer for each step the loop took, for the governor;
+        and, for `?debug`'s readout under the grid (PLAN 14ab-17), every
+        pass by name in ms a frame.
+      */
+      gpuFrameMs: (steps: number) => frameGpuMs(gpu.stage, fluidsRef.current, steps),
+      gpuStepMs: () => (gpu.stage ? solverStepMs(fluidsRef.current) : 0),
+      gpuPasses: (sps: number, frameMs: number) => framePasses(gpu.stage, fluidsRef.current, sps, frameMs),
       debug: () => ({
         webgpu: gpu.stage && {
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,

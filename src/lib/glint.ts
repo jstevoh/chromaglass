@@ -27,9 +27,9 @@
  * sheared, which is how rheoscopic liquid shows a flow. They are a little
  * denser than water (polystyrene glitter, 1.05), so each settles at its
  * Stokes speed, about a fiftieth of a millimetre a second, and lies flat on
- * the floor glass once it gets there; a stir lifting them again is stood in
- * for by a speck's rebirth somewhere else after its life (a shortcut, named
- * in PLAN 47e-2).
+ * the floor glass once it gets there until local Poiseuille wall shear
+ * exceeds its viscous Shields threshold and lifts it back into the flow at
+ * its own place (PLAN 38u-9, replacing the old rebirth clock).
  *
  * **The light a flake sends to the lens** is a mirror's: the lamp seen in it,
  * at the flake's reflectance, when the mirror's normal is halfway between the
@@ -88,8 +88,8 @@ export const FLAKE_REFLECT = 0.85;
 export const FLAKE_CRINKLE = 0.15;
 /** Polystyrene glitter's density over water's, minus one. */
 export const FLAKE_DENSITY_EXCESS = 0.05;
-/** A speck's life before a stir lifts it somewhere else, seconds: uniform between these. */
-export const SPECK_LIFE = [40, 160] as const;
+/** Viscous Shields number above which Poiseuille wall shear lifts a settled flake off the floor glass (PLAN 38u-9). */
+export const FLAKE_SHIELDS = 0.25;
 
 /** The gap between the glasses, metres (the one number, lib/turntable's DISH_GAP_METRES). */
 export const GAP_METRES = 0.002;
@@ -165,6 +165,14 @@ export function settlingSpeed(a: number, r: number, viscosity = WATER_VISCOSITY)
   // A disc of radius a and thickness 2 r a holds the volume of a sphere of radius (1.5 r)^(1/3) a.
   const aEq = Math.cbrt(1.5 * r) * a;
   return (2 / 9) * FLAKE_DENSITY_EXCESS * 1000 * G * aEq * aEq / viscosity;
+}
+
+/** Upward shear resuspension rate on the floor glass, gap widths/s, for depth-averaged speed uBar (m/s). Zero at or below viscous Shields threshold. */
+export function floorLiftRate(uBar: number, a: number, r: number, viscosity = WATER_VISCOSITY): number {
+  const tauW = viscosity * (6 * Math.max(0, uBar) / GAP_METRES);
+  const tauCrit = FLAKE_SHIELDS * FLAKE_DENSITY_EXCESS * 1000 * G * (2 * r * a);
+  if (tauW <= tauCrit) return 0;
+  return ((tauW - tauCrit) / tauCrit) * settlingSpeed(a, r, viscosity) / GAP_METRES;
 }
 
 /** The camera's magnification for a zoom (the screen's long side shows the plate's 1 / (1.5 zoom), as uvToFluid has it). */

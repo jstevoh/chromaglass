@@ -66,8 +66,6 @@ own. Check: `npm run moire`.
   - **45a-6. The phone's look list.** The phone groups looks in `App.tsx`'s `phoneLooks`, so
     the pack's seven sit in Light show there rather than in their own group; the desk's menu
     groups them. Needs room in `App.tsx` (over budget) or the grouping moved to a lib.
-  - **45a-7. Judging on the wall.** How the seven looks and the defocus read at 60 fps on a real
-    projector (`docs/judging.md`).
   - **45a-12. The Waves clip on the website.** The owner liked it in motion, so the
     landing page's moiré card (45a-8, PR #691) should play it as a short loop beside the
     stills: a few seconds off the Mac's take (the film script and takes are on the owner's

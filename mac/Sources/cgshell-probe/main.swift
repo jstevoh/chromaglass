@@ -50,6 +50,16 @@ import Foundation
 //       Where a projector window goes when the screens become these.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
+//   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
+//       The stream's helper through `LiveHelper`, kept until stdin closes (then
+//       `stopped`). A line `ask <tag> <json>` is the bridge's `live` message as the app
+//       gets it (`{op, …}`), answered `answer {tag, value, error}`; `media <base64>` is a body the
+//       page POSTed, answered `media {ok}`; `wire <base64>` only asks LiveWire whether
+//       a body is the page's (`records {n}`, null when refused); `counts` prints the
+//       helper's counts. What the helper tells the page is `event {json}`. The keys are
+//       kept in the login Keychain under `--service` (a check's own by default; none on
+//       Linux), and a `--key` stands in for one there; each time the helper asks for a
+//       key, `key {name}` says so.
 
 func out(_ text: String) {
     FileHandle.standardOutput.write((text + "\n").data(using: .utf8)!)
@@ -75,7 +85,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|bridge|emit|ours|door|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save …")
+    out("usage: cgshell-probe serve|bridge|emit|ours|door|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live …")
     exit(64)
 }
 args.removeFirst()
@@ -230,6 +240,46 @@ case "screens", "opens", "place":
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)
+case "live":
+    guard let root = option("--root") else { out("live needs --root"); exit(64) }
+    let node = option("--node").map { [$0] } ?? ["/usr/bin/env", "node"]
+    var keys: [String: String] = [:]
+    while let pair = option("--key"), let eq = pair.firstIndex(of: "=") {
+        keys[String(pair[..<eq])] = String(pair[pair.index(after: eq)...])
+    }
+    // A check's own service, so its keys and a performer's never meet in the Keychain.
+    let store = LiveKeys(service: option("--service") ?? "art.chromaglass.check.stream-key")
+    let live = LiveHelper(config: LiveHelper.Config(node: node, liveRoot: URL(fileURLWithPath: root), packed: flag("--packed"), keys: store))
+    live.keyFor = { name in
+        out("key " + json(["name": name]))
+        return keys[name] ?? store.read(name)
+    }
+    live.onEvent = { payload in out("event " + json(payload)) }
+    let wrap = { (value: Any?) -> Any in
+        guard let value, JSONSerialization.isValidJSONObject(["v": value]) else { return NSNull() }
+        return value
+    }
+    while let line = readLine(strippingNewline: true) {
+        let words = line.split(separator: " ", maxSplits: 2).map(String.init)
+        guard let verb = words.first else { continue }
+        switch verb {
+        case "ask" where words.count >= 2:
+            // The bridge's message as the app receives it: `ask <tag> <the message's body>`.
+            let body = words.count > 2 ? words[2].data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) } : nil
+            let tag = words[1]
+            live.answer(body) { value, error in out("answer " + json(["tag": tag, "value": wrap(value), "error": error ?? NSNull()])) }
+        case "media" where words.count == 2:
+            out("media " + json(["ok": Data(base64Encoded: words[1]).map { live.media($0) } ?? false]))
+        case "wire" where words.count == 2:
+            out("records " + json(["n": Data(base64Encoded: words[1]).flatMap { LiveWire.pageRecords($0) } ?? NSNull()]))
+        case "counts":
+            out("counts " + json(live.counts()))
+        default:
+            out("unknown " + json(["line": line]))
+        }
+    }
+    live.stop()
+    out("stopped")
 default:
     out("unknown mode \(mode)")
     exit(64)

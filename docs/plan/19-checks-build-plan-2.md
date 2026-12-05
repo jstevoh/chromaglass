@@ -90,6 +90,11 @@ moved to `docs/plan-shipped.md` (its third pass). Story, and the plan as first w
   ledger in `scripts/sizes.json`; one file a section, like the plan's, would take it off.
   Since 19m-5 (2026-11-21) what closes after that day is archived by section already, under
   `docs/plan/archive/`; what is left of 19m-3 is the older stories in `docs/plan-shipped.md`.
+  Built once, for the whole file and before 19m-5, as #564 (branch
+  `claude/project-thread-jslioe`, which also did 19m-4; closed unmerged 2026-11-07, found by
+  the closed-PR sweep of 2026-11-29). Its split by section and its `planmove.mjs` changes
+  are the starting point; its copies of the plan's text are a month old, so re-run the
+  split on today's `docs/plan-shipped.md` rather than merge them.
 - **19m-6. What the first sweep could not see** (F, S, found in 19m-5). The sweep reads an
   item's first line, so it leaves: items closed only in their prose ("Story in
   `docs/plan-shipped.md`" with no mark beside the id); shipped items kept for an open
@@ -98,6 +103,13 @@ moved to `docs/plan-shipped.md` (its third pass). Story, and the plan as first w
   whose waves still list struck ids beside open ones; and the running order's rows for
   batches long shipped. Each wants one reading pass by hand, after the open PRs that write
   in those lines have merged (a pass now would conflict with most of them).
+- **19m-7. The sweep takes the numbered line after a sub-item with it** (F, S, found
+  2026-11-29 in 13.3-8). A shipped sub-item (`   - **13.3-8.** **Shipped**`) that is the
+  last under a numbered step is followed by the next step's own line (`4. ~~**Control,
+  written up**~~`), and `node scripts/planarchive.mjs` read that line as the sub-item's
+  wrapped text: it moved step 4's line to the archive and left 4's open sub-item
+  (13.4-ipad) under step 3. A block should end at a line that opens a numbered step at a
+  shallower indent; 13.3-8 was archived by hand meanwhile.
 
 ## 19n. A shorter deploy
 

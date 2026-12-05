@@ -287,7 +287,7 @@ is in the project's files).
   main one body, its width ± 10% (36% by 360 steps, the ends drawing in); now 11 bodies,
   ± 59% (12–14 by 360 steps, 6.6 widths a bead); a ribbon 8 cells wide stays one at 180. No
   effect at 192² (the 2 mm gap is 1.9 cells, under the narrowest thread the field draws,
-  THREAD_CELLS). Still open: Classic under a hand in the app at 512² judged (judging 151), and
+  THREAD_CELLS). Still open: Classic under a hand in the app at 512² judged (judging 151, skipped 2026-11-29, 54h-2), and
   the band's width against the strain rate, which a press thins into threads only once 38w-28
   gives the water its shear.
 - **38w-28. Classic's water moves at the 1969 speed** (M; High, after 38w-27). The round-five

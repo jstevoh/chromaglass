@@ -28,7 +28,10 @@ export function useOutput() {
   // The wall's Reset squares the projector and leaves the mapped shapes: they
   // live in a section of their own with their own Clear, and a Reset pressed
   // over there should not quietly throw away an evening's corner-dragging here.
-  const resetOutput = useCallback(() => setOutput(prev => ({ ...DEFAULT_OUTPUT, surfaces: prev.surfaces })), [setOutput]);
+  // The Flash Limit is left as it is too (PLAN 14r-7): its default is off, so
+  // a Reset that took the default would switch a guard the operator chose
+  // off, and the assistant's wall-reset, which comes through here, with it.
+  const resetOutput = useCallback(() => setOutput(prev => ({ ...DEFAULT_OUTPUT, surfaces: prev.surfaces, flashGuard: prev.flashGuard })), [setOutput]);
   /*
     The wall test (Desk v2, PLAN.md 8e): Load-in's test pattern and Identify.
     Beside the output config, never in it: that config is stored, and a show

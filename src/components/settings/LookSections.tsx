@@ -5,7 +5,7 @@ import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
 import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
-import { metalProjectorState, subscribeMetalProjector } from '../../lib/metalProjector';
+import { metalProjectorState, metalRaysAvailable, subscribeMetalProjector } from '../../lib/metalProjector';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider } from './controls';
@@ -78,7 +78,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Particle Colour"
-          disabled={(settings.particles ?? 0) <= 0.001 && 'needs Dye Particles above 0'}
+          disabled={settingDisabledReason('particleMix', settings)}
           value={settings.particleMix ?? 0.6}
           min={0}
           max={1}
@@ -99,7 +99,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
             plate, so up is finer grain, not bigger. */}
         <Slider
           label="Grain Fineness"
-          disabled={(settings.granulation ?? 0) <= 0.002 && 'needs Granulation above 0'}
+          disabled={settingDisabledReason('grainScale', settings)}
           value={settings.grainScale ?? 320}
           min={20}
           max={1200}
@@ -195,7 +195,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Layer Scale Variety"
-          disabled={(settings.layerCount ?? 1) < 2 && !backLook && 'needs 2 Layers'}
+          disabled={settingDisabledReason('layerScaleVariety', settings, { backLook: !!backLook })}
           value={settings.layerScaleVariety ?? 0.5}
           min={0}
           max={2}
@@ -205,6 +205,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Boundary Glow"
+          disabled={settingDisabledReason('boundaryContrast', settings, { backLook: !!backLook })}
           value={settings.boundaryContrast}
           min={0}
           max={1.0}
@@ -252,6 +253,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Post Blur"
+          disabled={settingDisabledReason('postBlurRadius', settings)}
           value={settings.postBlurRadius}
           min={0}
           max={1.5}
@@ -382,7 +384,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Background Loop"
-          disabled={(settings.layerCount ?? 1) < 2 && !backLook && 'needs 2 Layers'}
+          disabled={settingDisabledReason('backgroundLoop', settings, { backLook: !!backLook })}
           value={settings.backgroundLoop ?? 0}
           min={0}
           max={1.4}
@@ -436,10 +438,11 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         </Info>
         <div className="flex flex-col gap-2 mb-4">
           <div className="text-[13px] font-medium text-text">Render Style</div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Render Style">
             {(['show', 'photo'] as const).map((style) => (
               <button
-                aria-pressed={(settings.renderStyle ?? 'show') === style}
+                role="radio"
+                aria-checked={(settings.renderStyle ?? 'show') === style}
                 key={style}
                 onClick={() => onUpdate({ renderStyle: style })}
                 className={`py-1.5 rounded-lg text-[13px] font-medium border transition-all ${
@@ -493,7 +496,10 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           (src/lib/rays.ts), and Off is the plate shader, as everywhere but the
           Mac app. The lamp is a choice of three for the same reason: in the
           scene they are only where the lamps stand and what colour.
+          Shown only in a Mac app that can draw them, or once they are on (a
+          look that carries them): still in development (PLAN 52-13v).
         */}
+        {(metalRaysAvailable() || raysTier(settings) !== 'off') && (<>
         <Slider label="Rays" value={settings.rays ?? 0} min={0} max={4} step={1} onChange={(v: number) => onUpdate({ rays: v })}
           settingKey="rays"
         />
@@ -505,6 +511,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
             ? 'Off: the plate shader draws the projector. Above Off, the Mac app draws its Metal projector by rays (an M3 or later).'
             : `${raysTier(settings)[0].toUpperCase()}${raysTier(settings).slice(1)} under ${({ bright: 'bright field', dark: 'dark field', gels: 'dark field with gels' })[raysLamp(settings)]}${rays?.reason ? `: not drawing, ${rays.reason}` : rays?.drawing ? ', drawing the projector.' : ', on the Mac app\'s projector drawn by Metal.'}`}
         </p>
+        </>)}
         {/*
           "Lens", not "Camera": the section is called Camera, the room has a
           camera and the film has one too, and this is none of them — it is
@@ -632,6 +639,8 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
 
 export const StockSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  // The stock's own buttons sit under the same gate as its sliders (the stock pass returns at stock ≤ 0.001, post.ts), cords counted.
+  const stockOff = settingDisabledReason('stockGrain', settings) !== false;
   return (
     <>
 
@@ -653,18 +662,25 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ stock: v })}
           settingKey="stock"
         />
-        <div className="flex flex-col gap-2 mb-4">
-          <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Stock</span>
-          <div className="grid grid-cols-5 gap-1">
+        <div className={`flex flex-col gap-2 mb-4 ${stockOff ? 'opacity-65' : ''}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Stock</span>
+            {stockOff && (
+              <span className="text-[12px] text-text-2" data-disabled-reason="">needs Film Stock above 0</span>
+            )}
+          </div>
+          <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Stock">
             {['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'].map((name, i) => (
               <button
-                aria-pressed={(settings.stockType ?? 0) === i}
+                role="radio"
+                aria-checked={(settings.stockType ?? 0) === i}
+                disabled={stockOff}
                 key={name}
                 onClick={() => onUpdate({ stockType: i })}
-                className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors ${
+                className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors disabled:cursor-not-allowed ${
                   (settings.stockType ?? 0) === i ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
                 }`}
-                title={[
+                title={stockOff ? 'needs Film Stock above 0' : [
                   '16mm reversal: cool and saturated, with a hard shoulder',
                   'A slide stock: warm, deep blacks, a long shoulder',
                   'Faded sixties negative: magenta cast and lifted blacks',
@@ -679,6 +695,7 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
         </div>
         <Slider
           label="Grain"
+          disabled={settingDisabledReason('stockGrain', settings)}
           value={settings.stockGrain ?? 0}
           min={0}
           max={3}
@@ -688,6 +705,7 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Grain Size"
+          disabled={settingDisabledReason('stockGrainSize', settings)}
           value={settings.stockGrainSize ?? 2}
           min={1}
           max={16}
@@ -697,6 +715,7 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Gate Weave"
+          disabled={settingDisabledReason('stockWeave', settings)}
           value={settings.stockWeave ?? 0}
           min={0}
           max={12}
@@ -706,6 +725,7 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Gate Edge"
+          disabled={settingDisabledReason('stockGate', settings)}
           value={settings.stockGate ?? 0}
           min={0}
           max={1.0}

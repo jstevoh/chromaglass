@@ -263,6 +263,27 @@ written first. Line numbers are as read on main at d07ac31.
 
 ## The top picks
 
+- ~~**38f-3. The cooling in watts and seconds, redone on today's plate**~~ *shipped
+  2026-11-29* (was listed as 38f-2, which the deep-quench oil had already taken). The
+  October build (#614) was not landed (its carry was 38f-1's by another road, its lift went
+  through the open rim, its Updraft was 18a-16's through-flow); its cooling is what this
+  ships, on main's decay pass. The sandwich C = ρc_w·h + 2ρc_g·t (16.8 kJ/m²K at the 2 mm
+  cover gap, two 2 mm glasses) takes the lamp's 1000 W/m² times the dye's Beer–Lambert share
+  (0.060 K/s dark) and loses 2·h_air·ΔT + 2εσ((T₀+ΔT)⁴ − T₀⁴), with h_air = 5 + 7200·(−ln
+  Heat Decay) a face (still air plus a fan; 0.98 a 54 s plate, 0.99 102 s, 0.995 3 min, 1
+  still air at 14 min, 0.8 past any fan at 5 s), all in the step's real seconds
+  (`heatSlots`, `fluid/constants.ts`). Found on the way and fixed with it: at the app's dt
+  of 0.002 main never cooled at all, since Heat Decay's per-step loss was under half the
+  half float's last bit and every store rounded it back (`npm run heat` line 11: main 0.000
+  K dropped in 10 s at 0.98 and at 0.995, the law 1.558 and 0.495, now 1.574 and 0.509),
+  and the lamp's step was lost the same way once a pool was warm (line 12: main +0.000 K in
+  10 s at 5 K, the law 0.101, now 0.098); the temperature is now rounded to a half at random
+  (`heatRound`, `wgsl/fluid/dye.ts`). Line 10: one second of lamp is the law's 0.0358 K
+  at the lab's dt and the app's (0.0352 and 0.0352; main 0.1417 and 0.0170). Cost: the
+  decay pass on SwiftShader at 512² 11.7 → 14.6 ms (+25%, median of nine; CPU emulation,
+  where the extra exp, frexp and hash are not hidden behind memory as on a GPU); Metal's
+  number in the PR. Every heated look moves: a dark pool now settles at about 6 K at
+  0.99 in two minutes, where main's stopped near 1 K at its rounding.
 - ~~**38e-2c. A thread and its beads at the faces too.**~~ (**shipped**, this PR, 2026-11-29,
   with 47z-2d.) Every pull on the open thin gap is at the faces on the semi-implicit step
   (`capFace.ts`), unclipped: `npm run pinch` 6/6 at Oil Tension 0.9 (beads 4.34 widths, the
@@ -283,6 +304,21 @@ written first. Line numbers are as read on main at d07ac31.
   so a body at the rim is answered by a slightly different force than the solve lays; and
   Film Hold's push (mixFilm) is a cell force with no clip on the open gap since 38e-2b.
   *Measure:* `pinch` 6/6 with the factor and the clip gone, `rimhold` and `filmhold` held.
+- ~~**38u-17. The glass's direction is a noise path**~~ — **Shipped 2026-11-28.** Added **Glass
+  Direction** (`glassSmearAngle`, 0°..360°, default 0°, circular stage wrap, MIDI-learnable,
+  patchable, remote and phone Sound sheet), and replaced `noise2D(0.3 t)` in `deriveStep` with
+  `glassSmearVec` (`(cos θ, sin θ) · glassSmear · 12 · dt`). Direction holds steady to 0.00°
+  across 240 steps and sweeps with a cord; permanent `glassstill` line owed.
+
+## 38u. A third pass: what is still drawn, scripted or pushed by sound (asked 2026-11-13)
+
+- ~~**38u-4. Turbulence is curl noise on a clock, and the music turns it up with no cord**~~ —
+  **Shipped 2026-11-28** (multiplier cord 2026-11-13 with 38u-5; stirring wake 2026-11-28).
+  Replaced simplex curl noise in `wgsl/fluid/stir.ts` (`STIR_PSI`) and CPU `applyCurlTurbulence`
+  (`lib/stir.ts` `stirStickPsi`) with a circular stirring rod moving on a smooth closed rosette
+  path inside the dish plus up to three finer Kármán vortex-pair eddies shed along its trailing
+  wake (`Turbulence Detail` 1..4), closed at Φ = 0 on the circular wall (`rimstir` 8/8, `rides`
+  36/36, `forces` 1.00× across thickness, `musicstir` 27/27).
 
 ## 38x. After the music's hands became cords (38v-1, 2026-11-21)
 
@@ -290,3 +326,23 @@ written first. Line numbers are as read on main at d07ac31.
   `AreaHands.lay` (`src/lib/areaCords.ts`) and the area hands in `src/engine/frame/step.ts` (deprecated optional `LayOptions.pace`
   retained for caller compatibility). Droppers pour by real volume rate across gels and let the gap viscosity
   control spread.
+
+## The top picks
+
+- ~~**38f-3d. Judge the heated looks after 38f-3**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (S, owner). Every look under the lamp is
+  warmer than it was (its heat no longer stops at the rounding) and cools at its Heat
+  Decay's real rate: on a thin gap the water under dark dye is up to 12% runnier at 6 K
+  (tempVisc), and an upright look's plumes lift harder. A before/after film of two heated
+  looks for the owner (`docs/judging.md` §38f-3), and a preset's Heat Decay retuned only
+  if the owner wants the old look.
+
+## Smaller, each worth doing when its area is open
+
+- ~~**38m. Film Physics is built and on in no look**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) — *pictures taken 2026-10-30: six looks at 0 and
+  at 1 in the project's shared files (`film-physics-38m/`), for the owner to pick; judging §101.* (S, judging only; Medium for the soap and
+  bubble looks). Airy's thin-film colour through the CIE functions (`src/lib/filmTable.ts`,
+  #163) is gated by `filmPhysics`, default 0 and set by no preset (`types.ts:1093`). The
+  research's item 8 shipped, and nothing shows it. Photograph the looks with iridescence at
+  0 and 1 for the owner to pick, as 18b-1 did for the lamp.
+  38v (2026-11-21): on a backlit plate the film gains up to 1.8 from the reflection table
+  (`plateThinFilm.ts:128-137`): 38v-7.

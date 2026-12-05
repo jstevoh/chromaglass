@@ -2,7 +2,7 @@
 /**
  * A film of the plate drawn by rays, made by the app's own path (PLAN 52-13d).
  *
- *   node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n]
+ *   node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n] [--stir k]
  *
  * A Mac with ray tracing, under the Mac lock on the owner's (`maclock.mjs run`).
  *
@@ -27,9 +27,21 @@
  * flow each frame (the app's BubbleField advects them; here they ride the
  * velocity read back, by the same displacement the motion vectors use).
  *
- * Writes: fields/*.bin, plate/frame-*.png, rays-dark/, rays-bright/ (PNGs),
- * plate.mp4, rays-dark.mp4, rays-bright.mp4, side-by-side.mp4 (plate | dark),
- * and summary.json (the probe's timings).
+ * The stir. The first film laid the turn once, before the first frame, and the
+ * dish's viscosity had nearly stopped it by frame 15: reelreader read the plate
+ * film as frozen after 0.4 s and the rays at a flow speed of 0.2 against real
+ * shows' 2 to 8 (PLAN 52-13u). A hand on the dish keeps pushing, so this lays
+ * the same ring of tangential pushes again before every frame, at `--stir`
+ * times the first push (1 by default). Measured in the lab over 60 frames, the
+ * dish's mean speed fell from 0.0006 to 0.0002 with no stir and held at 0.0009
+ * to 0.0011 with one (0.35, 1.5 and 3 all landed there: a push sets the
+ * liquid's speed where it lands, it does not add to it). And four steps a
+ * frame, not two: a show steps 120 times a second and films at 30.
+ *
+ * Writes: fields/*.bin, plate/frame-*.png, rays-bright/, rays-dark/, rays-gels/
+ * (PNGs), plate.mp4, rays-bright.mp4, rays-dark.mp4, rays-gels.mp4,
+ * side-by-side.mp4 (plate | bright), grid.mp4 (plate and bright over dark and
+ * gels), and summary.json (the probe's timings).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readdirSync } from 'node:fs';
@@ -39,11 +51,12 @@ import { openLab } from './lab.mjs';
 const out = process.argv[2];
 if (!out) { console.error('usage: node scripts/rayfilm.mjs <out folder> [--frames n] [--size px] [--tier still] [--seed n]'); process.exit(1); }
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const FRAMES = Number(arg('--frames', 180)), SIZE = Number(arg('--size', 720)), TIER = arg('--tier', 'still'), SEED = Number(arg('--seed', 11));
-const N = 256, L = 192, STEPS = 2, DISH = 0.2;
+const FRAMES = Number(arg('--frames', 180)), STIR = Number(arg('--stir', 1)), SIZE = Number(arg('--size', 720)), TIER = arg('--tier', 'still'), SEED = Number(arg('--seed', 11));
+const N = 256, L = 192, STEPS = 4, DISH = 0.2;
 // The dye's travel per unit of velocity per step: the solver's `advect` at the lab's dt and Advection (lib/detailFlow.ts, stepDisplacement).
 const TRAVEL = STEPS * 0.004 * 1 * ((N - 2) / N);
-for (const d of ['fields', 'plate', 'rays-dark', 'rays-bright']) mkdirSync(`${out}/${d}`, { recursive: true });
+const LAMPS = ['bright', 'dark', 'gels'];
+for (const d of ['fields', 'plate', ...LAMPS.map((l) => `rays-${l}`)]) mkdirSync(`${out}/${d}`, { recursive: true });
 
 const raysLib = 'node_modules/.cache/rayfilm-rays.mjs';
 await build({ stdin: { contents: "export * from './src/lib/rays.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: raysLib, logLevel: 'warning' });
@@ -67,11 +80,12 @@ try {
     lab.dyeDisc(0.58, 0.52, 0.1, [0.15, 0.55, 0.95], 1.2);
     lab.dyeDisc(0.5, 0.4, 0.07, [0.98, 0.8, 0.2], 1.0);
     // A slow turn about the middle: the lab's velocity laid as a ring of tangential pushes.
-    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; lab.vel(0.5 + 0.22 * Math.cos(a), 0.5 + 0.22 * Math.sin(a), 0.09, [-Math.sin(a) * 0.6, Math.cos(a) * 0.6, 0, 0]); }
-    lab.flush(); await lab.step(20);
+    globalThis.turn = (g) => { for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; lab.vel(0.5 + 0.22 * Math.cos(a), 0.5 + 0.22 * Math.sin(a), 0.09, [-Math.sin(a) * 0.6 * g, Math.cos(a) * 0.6 * g, 0, 0]); } lab.flush(); };
+    turn(1); await lab.step(20);
   }, { N, L });
   for (let f = 0; f < FRAMES; f++) {
-    const got = await page.evaluate(async ({ raft, STEPS, SIZE }) => {
+    const got = await page.evaluate(async ({ raft, STEPS, SIZE, STIR }) => {
+      if (STIR > 0) turn(STIR);
       const list = raft.flatMap((b) => [b.x, b.y, b.r, 1]);
       lab.solver().setBubbles(new Float32Array(list), raft.length, 0.25, new Float32Array(raft.length * 4));
       await lab.step(STEPS, { bubbleClear: 1 });
@@ -81,7 +95,7 @@ try {
       const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
       let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
       return { dye, vel, png: btoa(s) };
-    }, { raft, STEPS, SIZE });
+    }, { raft, STEPS, SIZE, STIR });
     const side = Math.round(Math.sqrt(got.dye.length / 4)), dye = new Float32Array(got.dye), vel = new Float32Array(got.vel);
     const packed = new Float32Array(raft.flatMap((b) => [b.x, b.y, b.r, 1]));
     const body = encodeRayFields({ frame: f + 1, lamp: 'dark', heights: null, dye: { side, data: dye }, vel: { side, data: vel }, travel: TRAVEL, bubbles: { packed, count: raft.length }, dyeStrength: 2.2 });
@@ -97,14 +111,16 @@ try {
 } finally { await close(); }
 
 execFileSync('swift', ['build', '--product', 'cgray-probe'], { cwd: 'mac', stdio: ['ignore', 'ignore', 'inherit'] });
-const summary = { frames: FRAMES, size: SIZE, tier: TIER, bubbles: raft.length };
-for (const lamp of ['dark', 'bright']) {
+const summary = { frames: FRAMES, size: SIZE, tier: TIER, bubbles: raft.length, stir: STIR };
+for (const lamp of LAMPS) {
   const r = spawnSync('mac/.build/debug/cgray-probe', ['livefilm', `${out}/fields`, '--tier', TIER, '--size', `${SIZE}x${SIZE}`, '--lamp', lamp, '--out', `${out}/rays-${lamp}`], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (r.status !== 0) { console.error(r.stderr); process.exit(1); }
   summary[lamp] = JSON.parse(r.stdout);
 }
 const mp4 = (dir, file) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/frame-%04d.png`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', file]);
-mp4(`${out}/plate`, `${out}/plate.mp4`); mp4(`${out}/rays-dark`, `${out}/rays-dark.mp4`); mp4(`${out}/rays-bright`, `${out}/rays-bright.mp4`);
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${out}/plate.mp4`, '-i', `${out}/rays-dark.mp4`, '-filter_complex', 'hstack=inputs=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', `${out}/side-by-side.mp4`]);
+mp4(`${out}/plate`, `${out}/plate.mp4`); for (const l of LAMPS) mp4(`${out}/rays-${l}`, `${out}/rays-${l}.mp4`);
+const enc = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18'];
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${out}/plate.mp4`, '-i', `${out}/rays-bright.mp4`, '-filter_complex', 'hstack=inputs=2', ...enc, `${out}/side-by-side.mp4`]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${out}/plate.mp4`, '-i', `${out}/rays-bright.mp4`, '-i', `${out}/rays-dark.mp4`, '-i', `${out}/rays-gels.mp4`, '-filter_complex', 'xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0', ...enc, `${out}/grid.mp4`]);
 writeFileSync(`${out}/summary.json`, JSON.stringify(summary, null, 2));
-console.log(`wrote ${out}: ${readdirSync(`${out}/fields`).length} fields, plate.mp4, rays-dark.mp4, rays-bright.mp4, side-by-side.mp4; ${JSON.stringify(summary)}`);
+console.log(`wrote ${out}: ${readdirSync(`${out}/fields`).length} fields, plate.mp4, ${LAMPS.map((l) => `rays-${l}.mp4`).join(', ')}, side-by-side.mp4, grid.mp4; ${JSON.stringify(summary)}`);

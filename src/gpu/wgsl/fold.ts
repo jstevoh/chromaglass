@@ -4,8 +4,8 @@
  * (PLAN 52-11; `src/gpu/shaderCaps.ts` cuts the two apart at compile time).
  *
  * Where it is used: the reductions that run every frame: the flash guard's
- * probe of the delivered frame (`wgsl/probe.ts`, two dispatches a frame) and
- * the plate's stats (`wgsl/stats.ts`). Each ended in the same tree: every
+ * probe of the delivered frame (`wgsl/probe.ts`, one dispatch a frame, each
+ * tile's linear RGB folded) and the plate's stats (`wgsl/stats.ts`). Each ended in the same tree: every
  * lane writes its partial to shared memory, then log2(group) rounds of half
  * the lanes adding the other half's, with a barrier after each, eight
  * barriers for a group of 256. A barrier stalls the whole workgroup on the

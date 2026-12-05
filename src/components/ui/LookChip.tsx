@@ -50,6 +50,8 @@ export interface LookChipProps {
   midiKey?: string;
   testId?: string;
   pressed?: boolean;
+  /** Radio selection when the chip sits in a pick-one look group (QA-33b-5). */
+  checked?: boolean;
   /** Small marks over the chip's edge (a song note, a remove ×), positioned by the caller. */
   children?: ReactNode;
 }
@@ -57,7 +59,7 @@ export interface LookChipProps {
 /** How long a touch is held before it reads as asking for the name, ms. */
 export const LONG_PRESS_MS = 450;
 
-export function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, children }: LookChipProps) {
+export function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children }: LookChipProps) {
   const still = useLookThumb(lookId);
   const hit = useMidiTouch(midiKey ?? null);
   const [naming, setNaming] = useState(false);
@@ -95,7 +97,9 @@ export function LookChip({ lookId, name, swatch, size = 40, state = 'idle', titl
         onPointerLeave={cancel}
         onPointerCancel={cancel}
         title={title ?? name}
-        aria-pressed={pressed}
+        role={checked !== undefined ? 'radio' : undefined}
+        aria-checked={checked}
+        aria-pressed={checked !== undefined ? undefined : pressed}
         data-testid={testId}
         data-state={state}
         data-midi-hit={hit ? 'true' : undefined}

@@ -21,7 +21,8 @@ import type { CastState } from '../lib/castProtocol';
 import type { MidiAction } from '../lib/midi';
 import type { TempoSource } from '../lib/tempo';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
-import { useLiveShow, useLiveSetup, onAir, stopLive, startSavedLive } from '../lib/liveShow';
+import { useLiveShow, useLiveSetup, onAir, stopLive, startSavedLive, setLiveStandby } from '../lib/liveShow';
+import { useStandby } from '../lib/liveStandby';
 import { useSoundNow, askSound } from './soundNow';
 import { usePlayerNow, askMusic } from './musicNow';
 import { useEarNow, askEar } from './earNow';
@@ -46,6 +47,7 @@ import { setSongTitleSink } from './songTitle';
 import { parseSongCaption, showSongCaption } from '../lib/songCaption';
 import { mountSongCaptionLayer } from '../components/songCaptionLayer';
 import { useLogoMelt } from './useLogoMelt';
+import { useShowWarning } from './useShowWarning';
 import { tvAtHome } from '../components/CastNetworkItems';
 import { setNdiOut } from '../lib/ndiOut';
 
@@ -143,6 +145,7 @@ export function useRemote({
     state between those seconds.
   */
   const liveShow = useLiveShow();
+  const standby = useStandby();
   /*
     The Live Show's titles (PLAN 37x-10): when the identified song changes
     and the Title switch is on (the phone's, beside the controls below, or
@@ -168,6 +171,8 @@ export function useRemote({
   }, []);
   // The logo poured and melted as a film starts (PLAN 37x-11): the stream on air, or a Record take.
   useLogoMelt(wallRef, { live: liveShow.phase === 'live', recording: recorder.recording }, !!settings.logoMelt);
+  // And the photosensitivity warning on the same two edges (PLAN 14r-7): on unless switched off, so a look saved before it keeps the card.
+  useShowWarning({ live: liveShow.phase === 'live', recording: recorder.recording }, settings.showWarning !== false);
   // Each destination's health too (PLAN 44j), rounded to what a reader acts
   // on, so the key turns over with the clock's second and not with each byte.
   const liveKey = onAir(liveShow)
@@ -175,6 +180,7 @@ export function useRemote({
       test: liveShow.test, seconds: liveShow.seconds, names: liveShow.names, trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live'),
       destinations: liveShow.destinations.map(d => ({ name: d.name, phase: d.phase, kbps: Math.round(d.kbps), secondsBehind: Math.round(d.secondsBehind * 10) / 10, dropping: d.dropping, reconnects: d.reconnects, error: d.error })),
       skipped: liveShow.skipped,
+      standby: standby.on,
     })
     : '';
   const live = useMemo<RemoteState['live']>(() => (liveKey ? JSON.parse(liveKey) : null), [liveKey]);
@@ -586,6 +592,8 @@ export function useRemote({
             case 'blackout-toggle': toggleBlackout(); break;
             case 'record-toggle': toggleRecording(); break;
             case 'live-stop':     void stopLive().catch(() => { /* the panel shows why */ }); break;
+            case 'standby-on':    void setLiveStandby(true); break;
+            case 'standby-off':   void setLiveStandby(false); break;
             case 'ndi-on':        void setNdiOut(true); break;
             case 'ndi-off':       void setNdiOut(false); break;
             case 'performance-toggle': togglePerformance(); break;

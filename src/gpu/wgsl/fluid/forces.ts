@@ -57,10 +57,10 @@ fn boilLift(rawTemp: f32) -> vec2f {
 export const FORCE_KERNELS: Record<string, string> = {
   /*
     A poured soap thins the dye it lies on, once a step (stepLiquids,
-    PLAN 15e-1). This is the multiply `deltaDye` carried, with the same
-    numbers, moved out of the fold of the hand's deltas so that it runs on
-    every step the soap is there and once on each. It erases where a soap
-    should push the dye out of its way; that is PLAN 15e-5's to replace.
+    PLAN 15e-1, 15e-2). A.a.x is the step's real seconds (magnetSeconds), not
+    the solver's Speed-scaled S.dt, so the bottle's rate is per second as the
+    stand-in's was. It erases where a soap should push the dye out of its
+    way; that is PLAN 15e-5's to replace.
   */
   soapThin: `${HEAD}
 @group(0) @binding(2) var dye: texture_2d<f32>;
@@ -70,7 +70,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let soap = textureLoad(liquids0, p, 0).r;
-  let soapMul = 1.0 - min(0.5, soap * soap * 0.22 * S.dt * 60.0);
+  let soapMul = 1.0 - min(0.5, soap * soap * 0.22 * A.a.x * 60.0);
   textureStore(dst, p, capDye(textureLoad(dye, p, 0) * soapMul));
 }`,
 
@@ -100,7 +100,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   
   var fx = 0.0;
   var fy = 0.0;
-  let dt = S.dt;
+  let dt = A.b.w;
   let s = S.n;
   
   /*
