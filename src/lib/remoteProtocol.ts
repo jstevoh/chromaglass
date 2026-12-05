@@ -76,6 +76,12 @@ export type RemoteAction =
    */
   | 'live-stop'
   /**
+   * The stand-by card on the Mac app's stream, or the show back (PLAN
+   * 54r-0c, lib/liveStandby.ts). Both ways from the phone, unlike Go: the
+   * card tells viewers the show is coming, and the next press undoes it.
+   */
+  | 'standby-on' | 'standby-off'
+  /**
    * NDI® Out on or off in the Mac app (PLAN 13.3). Both ways, unlike the live
    * stream: NDI goes to the venue's own network, not to the public, and a
    * VJ across the room asking for the feed is the usual reason to press it.
@@ -153,6 +159,8 @@ export interface RemoteState {
      */
     destinations?: { name: string; phase: string; kbps: number; secondsBehind: number; dropping: boolean; reconnects: number; error: string | null }[];
     skipped?: number;
+    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. */
+    standby?: boolean;
   } | null;
   /**
    * What can be streamed to before going live (PLAN 44j): the Live Show

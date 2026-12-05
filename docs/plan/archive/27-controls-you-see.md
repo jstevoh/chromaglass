@@ -89,3 +89,8 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   stable, the front a little under its Froude speed. 38r part 2's 2 mm gap takes this back
   under 20 (about 16); if it does not land, raise the cap (a SHOUTING_CASE number: name it
   under Check changes).
+- ~~**27a-8-1.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). Auto's own breathing zoom (two sines, up to 13% of the zoom on 17-
+  and 57-second cycles, `macroCamera.ts`) and the dolly-out through each whip are
+  camera moves with nothing behind them but the clock: a macro rig on a stand does
+  neither. The owner's call whether Auto keeps a slow breath as its signature or
+  sits as still as Hold and Follow (`docs/judging.md` §53).

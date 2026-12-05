@@ -318,7 +318,7 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   A new look, not a new bottle in an old look's dish, so every look that was there is as it
   was. Its dish is water, Ouzo and Alcohol by thirds; in the lab on its own settings a bloom
   reads 228 of 255 on a ground of 0, 208 after one drop of Alcohol and 0 after two. How it
-  looks over a show is the owner's (docs/judging.md 150, step 6).
+  looks over a show is the owner's (docs/judging.md 150, step 6; judging skipped 2026-11-29, 54h-2).
 - **48s-9. Kick Bloom on the other dark looks** (S). The same bloom (eight dye drops a kick,
   two a second) on any look whose dish is mostly dark lifts the plate's median motion over the
   Press's passages, so its swells read under the 1.8 bar (48s-8 measured it on Louche only).

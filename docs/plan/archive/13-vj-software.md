@@ -149,3 +149,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   replaced unseen`; after, `120 presents in 3.01 s (39.9/s; each stretch read: 39.9) of 174
   frames, 120 of them through MetalFX … 172 refreshes of its screen … its patch changing
   58.5 times a second`, 29 of 29 lines passed.
+- **13.3-8.** **Shipped** 2026-11-29: NDI frames at the wall's size, not the rung's.
+  `tapNdiFrame` sized its stage from the canvas, which the governor shrinks, so on
+  GitHub's Mac VM a receiver got 768x576 from a 1024x768 window and would have seen the
+  source change resolution mid-show. It now takes `wallPixelsOf(canvas)` (lib/platform.ts:
+  the window at the screen's ratio, or the whole stage), and `npm run desktop`'s NDI line
+  reads the wall from the window, not from the largest canvas; `npm run rungs` holds the
+  wall's pixels still across every rung.

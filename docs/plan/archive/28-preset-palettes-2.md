@@ -40,3 +40,5 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   gap dyed yellow at 0.35, on the lamp, with three thin pools (lib/plateAreas.ts): a wide
   lavender wash, cobalt with icy blue where the bass pours soap, coral where the treble
   pours oil. Lab render beside the still in the PR. Judging §112.
+- ~~**28k-4. Judged on the Mac**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (`docs/judging.md` §79): the look beside the photograph at
+  the app's own grid, and whether a kick (Plate Pressure) breaks a few films and no more.

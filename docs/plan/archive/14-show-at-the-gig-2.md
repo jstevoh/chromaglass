@@ -86,3 +86,16 @@ Open, found doing it:
 ## 14ae. One Record button (shipped, asked 2026-10-24)
 
 **Shipped.** Story in `docs/plan-shipped.md` §14ae (moved 2026-10-29, 19m).
+
+## 14ab. What else runs on the CPU every frame (found with 14aa, read in the code)
+
+- ~~**14ab-17** *Which GPU pass a frame's time is in, on the screen.*~~ **Shipped** 2026-11-29
+  (re-carried #642, written 2026-11-01 as 14ab-16, an id since taken; `npm run passtimes`, `npm run
+  passtimesapp`): `?debug`'s readout under the grid lists every timed pass, costliest first, in ms a
+  frame (the solver's scaled by the steps a frame takes), on the laptop, the desk and the phone;
+  `&stages` splits the step. The renderer's sums moved from `engine/start.ts` to `gpu/gpuTimes.ts`
+  over `lib/gpuPasses.ts`.
+
+## 14aa. The plate stutters in bursts on a machine with room to spare (shipped, asked 2026-10-24)
+- ~~**14aa-1**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (it was the owner's eyes): on the owner's 120 Hz laptop and on the wall, does
+  the plate still stutter now and then? `docs/judging.md` §88.

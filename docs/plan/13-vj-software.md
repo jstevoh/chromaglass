@@ -89,7 +89,7 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    helper process, which sends with libndi bound through koffi (desktop/ndi.js has the
    road). Checks: `npm run ndiout` (a stand-in libndi in CI; NDI's own where
    `CHROMAGLASS_LIBNDI` names it) and `npm run desktop`'s NDI line (the packed app's own
-   libndi, a receiver in the check). **Owed:** the owner's sitting, `docs/judging.md` §160.
+   libndi, a receiver in the check). The owner's sitting, `docs/judging.md` §160: judging skipped 2026-11-29, 54h-2.
    Spout not started.
    - **13.3-1.** Sixty frames a second, and the colour turned into NDI's own UYVY on the
      GPU before the readback (half the bytes between the processes, and NDI's own
@@ -115,14 +115,14 @@ picks it up in its next build. `detectTier()` already reads Electron as the
      line): written down as owed to this item in `scripts/macshell-host.mjs`
      (`MENU_OWED`), which is red for any other item the Electron menu has and the native
      one lacks.
-4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. **Owed:** the maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93.
+4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. The maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93: not judged, taken as shipped 2026-11-29 (54h-2).
    - **13.4-ipad** (from §30): the same write-up for playing the show from an iPad in
      AUM, with no new code. The iPad joins a network MIDI session, which a Mac shows to
      Chrome as a Web MIDI port; AUM's MIDI matrix then sends clock, notes, CC and Program
      Change (14t-pc) to the show; the audio arrives on the interface's line in; Link
      joins once 13.5-link ships. The network MIDI path is inferred, not tested: then
      *(owner)* tried once on the Mac with an iPad, a `docs/judging.md` entry (next free
-     number at merge).
+     number at merge; judging skipped 2026-11-29, 54h-2).
 5. **ChromaGlass talks back and keeps time**, now two PRs in the show server, Link
    first (§30, 2026-10-11: Link is the shared clock of the iPad's music apps, AUM, Loopy
    Pro, Drambo, Koala, as well as of Resolume, VDMX and TouchDesigner, and VS offers it
@@ -203,7 +203,7 @@ picks it up in its next build. `detectTier()` already reads Electron as the
      `docs/dawbridge.md`.
    - **13.7c** (Claude: signing): the macOS runner builds the AU and VST3, signs and
      notarises them with the Mac app's Developer ID, and a Mac shard runs the check
-     without `plugin` owed. Then the owner's sitting in Logic and Live.
+     without `plugin` owed. The owner's sitting in Logic and Live: judging skipped 2026-11-29, 54h-2.
    - **13.7-ipad** (later, from §30; after step 7 and §12's iPad app): the iPad sibling.
      An AUv3 that draws nothing, sits on an AUM (or Loopy Pro, Drambo) channel, and
      sends that channel's readings, its notes and the host's transport to the show over
@@ -308,9 +308,31 @@ phone. In this order, one PR each:
   packed app takes no signing key and no sign-in emulator from its environment
   (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
   not in a release build. `macshell`'s app part joins a Mac shard here.
-- **13-native-5**: record and live stream. MediaRecorder and WebCodecs in the web
-  engine checked against the takes the Electron app makes (`npm run live`); the RTMP
-  client (`desktop/live*.js`) run in the helper, the keys in the Keychain.
+- **13-native-5** *(built 2026-11-29, PR #1178; the Mac's own run owed before it is
+  marked shipped)*: record and live stream. The bridge's `live` is the Electron preload's,
+  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
+  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
+  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
+  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
+  cloud, known packets through the real bridge, helper and client arrive byte for byte at
+  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
+  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
+  destination on Keychain keys, and a take recorded by the Record key, saved and played.
+  `-- --live-seconds 600` is the ten-minute run.
+- **13-native-5a** *(S, with 13-native-handover)*: the Electron app keeps the stream keys in
+  `live-keys.json` under Chromium's Safe Storage key, which this app cannot read without
+  macOS asking the person. At the hand-over the Live panel asks for each key once (the
+  names are readable; only the keys are not), or the app reads the Safe Storage item with
+  the person's yes and moves them into its own Keychain items.
+- **13-native-reach** *(S)*: `npm run quick` (and so a PR's reach) traces no check to the
+  files under `mac/Sources/` (found 2026-11-29: "read by no check traced" for every Swift
+  file and `Resources/*.js` of #1178), so a PR that touches only the app's Swift would run
+  no `macshell` in CI. Teach `scripts/reach.mjs` that `macshell` reads `mac/`.
+- **13-native-5b** *(S)*: a debug build run from the repository is a new binary each
+  build, so macOS may ask before it reads a key an older build kept (the Keychain's rule for
+  an unsigned app). A signed packed app (13-native-4) is one identity across updates and is
+  not asked; the check keeps its keys under a service of its own and makes and reads them
+  in one launch, so it is never asked either.
 - **Gate A**: `npm run desktop`'s proofs all pass on the native app and the owner has
   played a set on it. Then it takes the Electron app's bundle id and signing, so installed
   copies update into it by themselves (**13-native-handover**: proven on a throwaway copy
@@ -375,10 +397,13 @@ Found on the way:
   engine's rules said no is not known from the name, so what a request with a performer's
   click behind it gets is still owed a line (a real click sent to the window, then the
   same question). Filming a window (`lib/filmCapture.ts`) asks the same question and must
-  be answered for itself when record and stream move over.
+  be answered for itself. Record and the stream do not ask it (13-native-5: the plate's
+  canvas and the page's own sound graph), so only filming a window is left here.
 - **13-native-4a** *(with 13-native-4)*: what a packed app reads is already decided and
   waits for the packing to fill it: the server, the site and Node inside the app's
-  Resources (`Launch.swift`), the build's own check key under `ChromaGlassCheckKey` in a
+  Resources (`Launch.swift`), the stream's client beside the server (`desktop/liveSession.js`,
+  `live.js`, `rtmp.js` in a `desktop/` folder next to `server/`, where `LiveHost.swift`
+  looks), the build's own check key under `ChromaGlassCheckKey` in a
   real Info.plist that replaces the one written into the binary today, and the app's
   final bundle id in place of `art.chromaglass.native.dev`. From the review of the door
   (2026-11-28): the Node inside the app is signed with the hardened runtime and without

@@ -57,18 +57,21 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
 import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.mjs';
+import { liveCore, liveInTheApp } from './macshell-live.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
 const CORE_ONLY = process.argv.includes('--core');
 const NO_BUILD = process.argv.includes('--no-build');
+// How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
+const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
 const isMac = process.platform === 'darwin';
 
 // The look `npm run desktop` opens the Electron app on: the same plate under the same bars.
 const QUERY = '?debug&look=classic';
 
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { live: '13-native-5 (record and live stream)', updates: '13-native-4 (updates and release)', ndi: '13.3-7 (NDI Out in the native app)' };
+const OWED = { updates: '13-native-4 (updates and release)', ndi: '13.3-7 (NDI Out in the native app)' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -415,6 +418,13 @@ try {
   check('the screens, projector and saved files part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2d. the live stream: the bridge's packets through the helper (scripts/macshell-live.mjs) ──
+try {
+  await liveCore({ check, note, PROBE, root, bridgeSource: nativePage().source, isMac });
+} catch (err) {
+  check('the live stream part ran to its end', false, String(err?.stack ?? err));
+}
+
 /*
   3b. The projector drawn by Metal (PLAN 13-native-1b: MetalProjector.swift,
   FrameDoor.swift, src/lib/metalProjector.ts). The app is opened with the View
@@ -587,7 +597,7 @@ async function litInTheApp() {
   const control = `return JSON.stringify({ lan: ${reach} });`;
 
   /** Open the app on the built site, run one question in the show, and bring back its answer. */
-  const ask = async (text, { offline, extra = {} }) => {
+  const ask = async (text, { offline, extra = {}, keep = false, timeoutMs = 150_000 }) => {
     const data = mkdtempSync(join(tmpdir(), 'cg-macshell-app-'));
     const file = join(data, 'question.js');
     writeFileSync(file, text);
@@ -600,14 +610,15 @@ async function litInTheApp() {
       const child = spawn(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
       child.stdout.on('data', (d) => { output += d.toString(); });
       child.stderr.on('data', (d) => { output += d.toString(); });
-      const code = await Promise.race([new Promise((done) => child.once('exit', done)), sleep(150_000).then(() => 'timeout')]);
+      const code = await Promise.race([new Promise((done) => child.once('exit', done)), sleep(timeoutMs).then(() => 'timeout')]);
       if (code === 'timeout') child.kill('SIGKILL');
       const line = output.split('\n').find((l) => l.startsWith('RESULT '));
       let answer = null;
       try { answer = line ? JSON.parse(line.slice(7)) : null; } catch { answer = null; }
-      return { code, answer, said: output.split('\n').slice(-6).join(' | ') };
+      // `keep`: the folder (the take saved in it) stays until the judge calls `cleanup`.
+      return { code, answer, said: output.split('\n').slice(-6).join(' | '), cleanup: keep ? () => rmSync(data, { recursive: true, force: true }) : null };
     } finally {
-      rmSync(data, { recursive: true, force: true });
+      if (!keep) rmSync(data, { recursive: true, force: true });
     }
   };
 
@@ -625,6 +636,8 @@ async function litInTheApp() {
     open = await ask(control, { offline: false });
     // Offline as a show is: the frames' door must be inside the guard too.
     metal = await ask(METAL_QUESTION, { offline: true, extra: { CG_METAL_PROJECTOR: '1' } });
+    // The stream and a take (13-native-5), judged as it goes: its listener is this script's.
+    await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
   } finally {
     release();
     outside.close();

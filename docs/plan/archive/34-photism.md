@@ -23,3 +23,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   "Six records from the 1920s" sits under the looks, and each card opens its film from the
   channel on the page itself.*
 - ~~**34a-6b. Later:** the hero could cross-fade the loops instead of the stills.~~ *Shipped as 34a-2's filmed loop (2026-11-21).*
+- ~~**34a-7d. Network displays cannot start over the Wi-Fi.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). The show server now serves them over
+  https (14m-https, shipped); "more screens on other computers" can be sold once the owner has seen
+  a TV or a second computer take it (judging §136).
+- ~~**34a-7g. Resolume sends its own OSC addresses.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). **Page half shipped** (`/pro`'s "OSC in" card and
+  `docs/guide.md` § OSC, "From Resolume"). Resolume's manual allows what was needed: its OSC output
+  mirrors its own address space (`/composition/layers/1/video/opacity`), and a custom output address per
+  control is set in Shortcuts → Edit OSC ("Custom OSC Messages",
+  <https://resolume.com/support/en/osc#custom-osc-messages>), with the destination (Localhost, outgoing
+  port 9000) in Preferences → OSC. No bridge is needed. Both texts give the five steps and one address,
+  `/chromaglass/setting/audioImpact`. Ranges (`src/lib/deskPins.ts`, which the sanitizer clamps to): a
+  slider's 0 to 1 is one to one for `audioImpact`, `dimmer`, `bloom`, `turbulenceScale`, `plateRock`,
+  `automateRate`; `globalSpeed` (0 to 0.3) tops out at 30% of the slider and `macroZoom` (1 to 16) stays at 1.
+  Not yet tried in Resolume itself (`docs/judging.md` §93 step 2).
+- ~~**34f-5.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). *(S; the owner's Mac.)* Instagram and TikTok take the MP4 from the share sheet:
+  whether they accept Chromium's and Safari's own H.264 mux is judged by posting one
+  (`docs/judging.md` §133), not by a check.

@@ -35,7 +35,7 @@
  * rung costs on a real GPU.
  */
 
-import { qualityLadder, canvasPixelsFor, effectiveLadderTier, isProLicenseUnlocked } from '../src/lib/platform';
+import { qualityLadder, canvasPixelsFor, wallPixelsFor, effectiveLadderTier, isProLicenseUnlocked } from '../src/lib/platform';
 import { getEffectiveTier } from '../src/lib/tierGates';
 import { LEARNABLE_SETTINGS, curveOf, settingKeyOf, valueAt, travelOf, handValueAt } from '../src/lib/midi';
 import { readSetting } from '../src/lib/readout';
@@ -231,6 +231,35 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     over.width === STAGE.width, `${over.width} of ${STAGE.width}`);
   const capped = canvasPixelsFor(1, { width: 20000, height: 20000 }, CAP, WINDOW);
   check('and never more than the GPU can allocate', capped.width === CAP, `${capped.width}`);
+}
+
+{
+  /*
+    The wall's own pixels hold still while the rung moves the canvas
+    (PLAN 13.3-8). NDI Out sized its frames from the canvas, so a receiver
+    saw the source change resolution each time the governor stepped: 768x576
+    from a 1024x768 window on GitHub's Mac VM. What copies the wall out now
+    sends `wallPixelsFor`, and this says that number is the top rung's canvas,
+    the same for every rung, and the shape of every rung's canvas (to the
+    pixel the rounding allows), so drawing a lower rung up into it neither
+    crops nor stretches. With a stage, the wall is the stage on every laptop.
+  */
+  const { rungs } = ladderAt('local', 'strong', 2);
+  const wall = wallPixelsFor(null, CAP, WINDOW, 2);
+  const top = canvasPixelsFor(Math.max(...rungs.map((r) => r.dpr)), null, CAP, WINDOW);
+  const shapes = rungs.map((r) => canvasPixelsFor(r.dpr, null, CAP, WINDOW));
+  const sameShape = shapes.every((px) => Math.abs(px.width * wall.height / wall.width - px.height) <= 1);
+  const lowest = shapes.reduce((a, b) => (b.width < a.width ? b : a));
+  check('the wall\'s pixels are the top rung\'s canvas, and every rung draws its shape',
+    wall.width === top.width && wall.height === top.height && sameShape && lowest.width < wall.width,
+    `wall ${wall.width}x${wall.height}, top rung ${top.width}x${top.height}, rungs ${shapes.map((p) => `${p.width}x${p.height}`).join(', ')}`);
+  const staged = [1, 2, 3].map((ratio) => wallPixelsFor(STAGE, CAP, WINDOW, ratio));
+  const wide = wallPixelsFor(null, 4096, { width: 2560, height: 1440 }, 2);
+  check('a wall past the texture cap keeps its shape (both sides scaled together)',
+    wide.width === 4096 && wide.height === 2304, `2560x1440 at 2x under a 4096 cap: ${wide.width}x${wide.height}`);
+  check('with a stage, the wall is the stage whatever the laptop\'s ratio',
+    staged.every((p) => p.width === STAGE.width && p.height === STAGE.height),
+    staged.map((p) => `${p.width}x${p.height}`).join(', '));
 }
 
 {

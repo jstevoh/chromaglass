@@ -3,7 +3,8 @@ import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSe
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SetAction, SetItemAction } from '../components/desk/deskProps';
 import { downloadText, parseSequenceFile, type UserPreset } from '../lib/userPresets';
-import { exportShowKit, importShowKit } from '../lib/showKit';
+import { backUpShow, pickBackup } from '../lib/showKit';
+import { APP_VERSION } from '../lib/appVersion';
 import { PRESETS } from '../presets';
 import type { ShowSequence } from '../lib/sequencer';
 import type { SongRef } from '../lib/songRef';
@@ -70,36 +71,9 @@ export function useSetActions({
       const list = setListRef.current;
       downloadText(`${list.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`,
         writeSetListFile(list, userPresetsRef.current, sequencerRef.current?.sequences ?? []));
-    }     else if (a === 'export-show') {
-      const list = setListRef.current;
-      exportShowKit(list, userPresetsRef.current, sequencer.sequences).then((text: string) => {
-        downloadText(`${list.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'show'}.chromaglass-show.json`, text);
-      });
-    } else if (a === 'import-show') {
-      const el = document.createElement('input');
-      el.type = 'file';
-      el.accept = '.json';
-      el.onchange = async () => {
-        const file = el.files?.[0];
-        if (!file) return;
-        try {
-          const text = await file.text();
-          await importShowKit(text, (res: any) => {
-            if (res.list) {
-              changeSet(res.list);
-              setLiveItemId(null);
-            }
-            if (res.presets && res.presets.length) { for (const p of res.presets) userPresets.upsert(p); }
-            if (res.sequences && res.sequences.length) { for (const q of res.sequences) sequencer.upsertSequence(q); }
-          });
-          alert('Show kit imported! Reloading the page to apply MIDI map, liquids, and wall configurations.');
-          window.location.reload();
-        } catch (err) {
-          alert('Failed to import show kit: ' + (err instanceof Error ? err.message : String(err)));
-        }
-      };
-      el.click();
-    }
+    } else if (a === 'export-show') void backUpShow(APP_VERSION);
+    // The success needs no box: the page starts again with the show in it.
+    else if (a === 'import-show') pickBackup((message, ok) => { if (!ok) window.alert(message); });
     else if (a === 'clear') { changeSet(starterSet(PRESETS.map(p => p.id))); setLiveItemId(null); }
     else if (a === 'song-shows') setShowSongs(true);
   }, [changeSet, changeSaved]);

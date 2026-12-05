@@ -372,11 +372,11 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
   const aspect = useFrameAspect();
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = flashRule !== undefined ? flashRule : liveRule;
-  // Reset puts the guard back on as well as squaring the geometry, so it has
-  // something to do even when the geometry is already square. It leaves the
-  // mapped shapes alone — they have a section and a Clear of their own — so
-  // "already reset" is judged without them.
-  const identity = outputIsIdentity({ ...output, surfaces: [] }) && output.flashGuard;
+  // Reset squares the geometry and leaves the mapped shapes alone (they have
+  // a section and a Clear of their own) and the Flash Limit as it is (its
+  // switch is in Master, and its default is off since PLAN 14r-7), so
+  // "already reset" is judged on the geometry and grade alone.
+  const identity = outputIsIdentity({ ...output, surfaces: [] });
 
   return (
     <div className="mb-6 flex flex-col gap-2" data-testid="output-panel">
@@ -695,10 +695,11 @@ export function MappingPanel({ output, onChange }: {
       )}
 
       {surfaces.length > 0 && (
-        <div className="mb-4 flex flex-col gap-1" data-testid="surface-list">
+        <div className="mb-4 flex flex-col gap-1" role="radiogroup" aria-label="Surfaces" data-testid="surface-list">
           {surfaces.map((s, i) => (
             <button
-              aria-pressed={s.id === selected}
+              role="radio"
+              aria-checked={s.id === selected}
               key={s.id}
               onClick={() => setSelected(s.id)}
               className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[12px] ${

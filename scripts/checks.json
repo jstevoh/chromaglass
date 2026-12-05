@@ -412,6 +412,21 @@
       ]
     },
     {
+      "name": "Red lines group by fingerprint: one failure from two runs is one group, two failures two",
+      "shard": "logic",
+      "run": "npm run fingerprints -- --selftest",
+      "why": [
+        "PLAN.md 50j-2: the foreman reads a red deploy as groups, not as its",
+        "hundred lines. Fed `gh run view --log-failed` lines, the same failure from",
+        "two runs is one fingerprint and its shape is asserted word for word; one pair",
+        "of lines per normaliser (sha, number, temp path, date, checkout, macOS temp,",
+        "module URL), differing in that field alone, is one shape; two failures of one",
+        "check are two; quarantined lines are dropped, singly and by the step's summary.",
+        "Each normaliser, the quarantine filters, the exit-wrapper filter and a constant",
+        "failureShape were taken out in turn: every one turns a line red (2026-11-29)."
+      ]
+    },
+    {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
       "run": "npm run ghapi",
@@ -838,6 +853,30 @@
       ]
     },
     {
+      "name": "The GPU pass readout",
+      "shard": "logic",
+      "run": "npm run passtimes",
+      "why": [
+        "What ?debug shows under the grid, pass by pass, from the timestamp",
+        "queries (scripts/passtimes.mjs, PLAN.md 14ab-17): the solver's passes",
+        "scaled to a frame by the steps it takes so the order is the frame's,",
+        "stopped passes left out, and no timestamps said in words, not shown",
+        "as a frame that cost nothing."
+      ]
+    },
+    {
+      "name": "The GPU pass readout, in the app",
+      "shard": "lab2",
+      "run": "npm run passtimesapp",
+      "why": [
+        "The wiring npm run passtimes cannot reach (scripts/passtimesapp.mjs,",
+        "PLAN.md 14ab-17): on software WebGPU at a phone's size, a ?debug page's",
+        "engine status carries the pass list and Settings -> Simulation draws",
+        "it, saying what the status says, inside the screen. Lab2 for the",
+        "software WebGPU the page needs."
+      ]
+    },
+    {
       "name": "The liquids",
       "shard": "logic",
       "run": "npm run liquids",
@@ -1034,6 +1073,17 @@
       "run": "npm run lookair",
       "why": [
         "Air on by default only in the looks made for it, the clock-glass sandwich (PLAN 33q-4, scripts/lookair.mjs)."
+      ]
+    },
+    {
+      "name": "The whole show in one file",
+      "shard": "logic",
+      "run": "npm run showkit",
+      "why": [
+        "The one-file backup (PLAN 54n-2, scripts/showkit.mjs): every store in src/",
+        "carried or left out with a reason, a round trip byte-identical onto a wiped",
+        "machine and onto one with its own show, no secret or device id in the file,",
+        "bad files refused before a write, a first kit merged. Node only, so `logic`."
       ]
     },
     {
@@ -1470,7 +1520,13 @@
         "on Free as a packed app; the Show menu's gating and its titles against",
         "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
         "Web MIDI shim in a stand-in page; the system sound's fold and packing",
-        "through the bridge, sample for sample. `--core` because the app itself",
+        "through the bridge, sample for sample. Then (scripts/macshell-live.mjs,",
+        "13-native-5) the live stream: known packets through the real bridge.js,",
+        "the helper and desktop/liveSession.js arrive at a local RTMP server byte",
+        "for byte and in order, the wire refuses a smuggled control record, a",
+        "packed app refuses a page's key, a helper killed on air is told to the",
+        "page; and 54n-3, every encoder site in src/ listed with its bitrate and",
+        "frame rate rule. `--core` because the app itself",
         "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
@@ -1681,6 +1737,22 @@
       ]
     },
     {
+      "name": "The soak's marks",
+      "shard": "logic",
+      "run": "npm run soakmarks",
+      "why": [
+        "The gig soak's pass marks (PLAN.md 54r-1a; `npm run soak` is the three-hour",
+        "run on the Mac and never CI's) against minutes made by hand: a frame time",
+        "growing 2% an hour fails and 0.5% passes, fitted within each look so a set",
+        "that builds from cheap looks to dear ones is not read as drift; memory at 60",
+        "MB an hour fails, 20 passes, a warm-up's one-time growth passes; a reload, a",
+        "deaf second or a mid-song second of zeros fails; no thermal reading fails; a",
+        "stream gap, missing frames, a reconnect or a skew past the panel's 0.5 s",
+        "fails; a run too short for an hour's slope skips both slopes. In node, under",
+        "a second."
+      ]
+    },
+    {
       "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
       "shard": "logic",
       "run": "npm run ndiout",
@@ -1711,6 +1783,22 @@
         "decoded, the card in the landscape's and the portrait's own bottom-left only",
         "while it is up; and the wiring (the screen's layer, song-title, the song show's",
         "and the ear's titles, the MCP, the assistant, the phone). About ten seconds."
+      ]
+    },
+    {
+      "name": "Flash Limit off by default, a photosensitivity warning at the show's start",
+      "shard": "browser",
+      "run": "npm run showwarning",
+      "why": [
+        "PLAN 14r-7: the owner turned the flash guard off by default on 2026-11-29 and",
+        "asked for a warning at the start of shows instead. In node: the guard off in a",
+        "fresh config and in one that does not say; a stored config from before (no version",
+        "or version 1, all of which say true because it was the default) read with it off",
+        "once, a version-2 one keeping its switch, storage and show kits through the same",
+        "doors; showWarning on by default and the show's key; its cue on the stream going",
+        "live or a take starting. In Chromium: the card drawn centred in the top third, 4.5:1",
+        "or better over cream and white, nothing at alpha 0. And the wiring (the app hook, the",
+        "screen's layer, the stream's stage, the desk's and the phone's switch). Seconds."
       ]
     },
     {
@@ -2769,6 +2857,17 @@
         "too; a grab with Slosh off puts it at half; let go, Gravity and Tilt",
         "Direction are the look's own exactly (Lava Lamp's 1/180 too); and the",
         "phone's Motion sheet has it at 128 px, pouring the same way."
+      ]
+    },
+    {
+      "name": "The whole show in one file, in the app",
+      "shard": "browser",
+      "run": "npm run showkitapp",
+      "why": [
+        "The backup through the app (PLAN 54n-2, scripts/showkitapp.mjs): the phone's",
+        "More sheet backs up, a wiped page restores from a real file chooser after one",
+        "question (a no writes nothing), and after the reload every store is the file's;",
+        "the desk's Set menu makes the same file. A built page in Chromium, so `browser`."
       ]
     },
     {

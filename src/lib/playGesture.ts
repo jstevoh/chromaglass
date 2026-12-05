@@ -29,7 +29,9 @@
  * other into a dropper halfway through a breath, and once a pair has become a
  * pinch it stays a pinch even if the span returns near 1 or one finger lifts.
  * A second finger landing is the exception, turning anything into a blow (or
- * pinch once its span changes past `PINCH_SPAN`).
+ * pinch once its span changes past `PINCH_SPAN`), and so is a press the page
+ * read late: a finger whose moves, by their own stamps, went `DRAG_PX` before
+ * `HOLD_MS` is a streak, even when the hold's timer ran first (`dragMs`).
  *
  * Blow or Press picked on the tray is that hand for every touch, as on the
  * full layout: the reading is only Drop's.
@@ -87,6 +89,22 @@ export interface Finger {
   travel: number;
   /** How long it has been down, in milliseconds. */
   ms: number;
+  /**
+   * How long after landing it first went `DRAG_PX`, in milliseconds, by the
+   * touch events' own clock (`Event.timeStamp`); absent while it has not.
+   *
+   * Why it is carried and not just `travel`: the hold is read by a timer
+   * (a finger held still sends no moves), and a page that is late drawing a
+   * frame delivers its touch moves late. Chrome holds `touchmove` for the
+   * next animation frame, so on a page taking 100 ms a frame the timer at
+   * `HOLD_MS` fires with the finger's moves still queued behind it, and a
+   * drag that went 14 px in its first 90 ms was read as a press (measured:
+   * a page blocked 100 ms each frame read 3 drags of 4 as presses, 200 ms
+   * read all 4; the Mac's `show` shard read one on the owner's runner while
+   * the other shards drew beside it). The move's own stamp says when the
+   * finger really went, whatever the page was doing.
+   */
+  dragMs?: number;
 }
 
 /**
@@ -110,8 +128,14 @@ export function playHand(
     if (was === 'pinch' || (span > 0 && (span >= PINCH_SPAN || span <= 1 / PINCH_SPAN))) return 'pinch';
     return 'blow';
   }
-  if (was !== 'dropper') return was;
   const [f] = fingers;
+  // A press the page read before it read the moves that had already made the
+  // touch a drag (`Finger.dragMs`): the finger went before the hold was due,
+  // so it is the streak it was. A real press that drifts went `DRAG_PX` only
+  // after `HOLD_MS` and stays a press.
+  // A negative one is two clocks disagreeing, not a finger, so it is no drag.
+  if (was === 'press' && f.dragMs !== undefined && f.dragMs >= 0 && f.dragMs < HOLD_MS) return 'streak';
+  if (was !== 'dropper') return was;
   if (f.travel >= DRAG_PX) return 'streak';
   if (f.ms >= HOLD_MS) return 'press';
   return 'dropper';

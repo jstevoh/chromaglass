@@ -221,10 +221,33 @@ the code's entry points, the checks to add and the scenes to match, in
     grows) and the bar in `ferrokick` (0.0005 a kick) has that room until it is found. Then the
     bar comes down to the unkicked plate's. Also seen: the dye in and beside the pool drifts *out*
     0.0002–0.0007 a kick whatever the ferrofluid does.
+    *Found* (2026-11-29, lab `onekick`, 256², one Lava Pop kick, the pool's centroid moved in
+    plate widths, negative inward): the viscosity half is the ferrofluid's own momentum. With
+    hsPrep's memory u0 zeroed (the drag quasi-steady), the pull no longer depends on the
+    ferrofluid's viscosity: −0.00001, −0.00006, −0.00012, −0.00014, −0.00012 for ν 2.5e-6, 5e-6
+    (the default), 1e-5, the oil's 2.24e-5 and 1e-4; with it, +0.00029, −0.00033, −0.00050,
+    −0.00012, +0.00031. Its drag time in the rest gap is 67 ms against the oil's 15 ms and the
+    kick's 150 ms down, 330 ms up: the drop's velocity lags the flow differently down and up, and
+    the lag's own time goes as h², which the press changes, so a cycle that brings the gap back
+    does not bring the drop back. Carrying the oil's momentum along too (phaseMomentum with every
+    cell's share 1, the depth-averaged ∂u/∂t + u·∇u) made it larger, −0.00055, and both viscosities
+    ten times thicker (the same ratio, a tenth the drag time) took it to +0.00011. So the plate's
+    physics drifts a thin pool in under whole-glass kicks, about 24 × 0.0003–0.0005 over
+    `ferrodrift`'s twelve seconds, which is the Mac's +0.008 to +0.010; the check's line asks for
+    none. *Shipped* (the owner's choice, 2026-11-29: keep the physics, rewrite the check): the
+    band's line now allows ferrokick's per-kick bar, 0.0005 a kick while watched, over silence,
+    in place of 0.004 in all. The cost: the old plate's bubble drift (0.009, 0.010) fits inside
+    that room, so the band's line no longer tells a bubble's press from the kicks' pull on its own. Not tried: a closed-form known answer (the small-lag estimate
+    r(ν_f − ν_c)/6(ν_c + ν_f)²·∫ḣ² dt gets the sign at the default but not the trend).
   - **29c-14. `npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
     2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
     outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
     to the plate's bounds and a fixed bubble count, so a blown-up page fails rather than passes.
+    *Shipped* (2026-11-29): a new line holds every reading on every page to its first reading's
+    grid, its ferrofluid within half to twice the first reading's share (a blown-up solve reads back
+    as 0, since the phase kernels zero what is not finite), the disc 0 to 1, its mean distance on
+    the plate, and each top-up of the bubbles setting down at most half the eight spots; the pull
+    is unread (so the band's and the old plate's lines fail) on a page that leaves them.
 - **29d. The drop's wake: the dye folding behind it, and the drop's own ripples.** In the
   gap the flow round a moving drop is the potential flow round a cylinder, so the dye
   parts at the bow, wraps the sides and closes behind as folds; and a drop jerked by the

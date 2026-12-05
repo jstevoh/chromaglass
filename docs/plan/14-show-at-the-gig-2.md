@@ -279,9 +279,6 @@ name; `npm run phone` for two fingers; a load with storage blocked in `npm run p
   device is asked for: asking at boot did not move it there. Whether it moves on
   the web, where the app's download takes longer, is unmeasured.
 
-## 14aa. The plate stutters in bursts on a machine with room to spare (shipped, asked 2026-10-24)
-- **14aa-1** (open, the owner's eyes): on the owner's 120 Hz laptop and on the wall, does
-  the plate still stutter now and then? `docs/judging.md` §88.
 ## 14aa-3. The governor climbs back to sixty steps into a stutter (shipped 2026-10-25)
 - **14aa-4** (open, a named shortcut): a climb's cost is predicted from the cells for a
   step and the pixels for the drawing. Neither is the machine's own: Poster's step went
@@ -316,7 +313,7 @@ An inventory of the frame loop's own CPU work, 2026-10-24. Ranked by what a show
   (26 levels) at a corner and round a bead a pixel or two across: `npm run beadmask` reads 27
   rim pixels past 24 levels of 59,000. The beads' true share of a pixel (an exact circle's
   area, or four by four samples on the edge pixels alone) would close it for both, and the
-  drops' check would move with it. Judge by eye at 3x in the closeup first (`docs/judging.md`).
+  drops' check would move with it. Judge by eye at 3x in the closeup first (`docs/judging.md`; judging skipped 2026-11-29, 54h-2).
 - **14ab-10** *Two of `npm run wall`'s lines judge the Mac runner, not the gate.* On #441's
   tools shard, two attempts on one head were each red on one line of 224, a different line
   each time. Attempt 1 failed "both windows animating, 0.25 of a refresh behind", which read
@@ -376,6 +373,10 @@ An inventory of the frame loop's own CPU work, 2026-10-24. Ranked by what a show
   next owns them: on Soap Film every step flushed even with no tool (603 of 603), so there
   the liquids' forces run once a step whatever 15e-1 says of a plate nothing is laid in; and
   `applySplats` with `gpu/splats.ts` is code nothing runs.
+- **14ab-18** (open, found with 14ab-17) *No Mac CI runner has timestamps*, so neither the readout
+  nor `npm run stages` can be held in CI against a real GPU's numbers; the costliest passes are
+  measured on the owner's Mac by hand. A bar on the share of the frame the pressure solve takes
+  would need the owner's Mac as a runner for it.
 - **14ab-11** (open, found with 14ab-4) *The deltas' whole-grid writers and the GPU's whole
   passes.* The writers that still set `dirty = true` send all 192² rows: the room's and the
   film's stir (whole by nature), but also a press, a lift, a carry, a pop and the liquids'
@@ -409,7 +410,7 @@ Open:
   like this: a film there is projected through the dish (which is what Film does), not
   dissolved into it. Two ways to look at: an Ink key that pours the picture's *dark* lines
   as dye (the ink of a cartoon is its drawing), and the picture as light on the plate rather
-  than as dye in it. Judge first (§66), then pick. The shortcut is the same for a video of one's own; 14ag-3 is
+  than as dye in it. Judge first (§66; judging skipped 2026-11-29, 54h-2), then pick. The shortcut is the same for a video of one's own; 14ag-3 is
   where the real alternatives were put to the owner.
 
 ## 14ae. One Record button (shipped, asked 2026-10-24)

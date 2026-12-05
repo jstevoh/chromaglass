@@ -123,7 +123,7 @@ const TIERS: { id: string; name: string; price: string; lines: string[]; buy?: s
     buy: CHECKOUT_PRO_URL,
     lines: [
       'Everything in Home',
-      'OSC and Art-Net / DMX in the Mac app',
+      'NDI out, Ableton Link, OSC and Art-Net / DMX in the Mac app',
       'The finest 1024² grid, and cloud sync of your looks',
       'Make your own liquids',
     ],
@@ -307,7 +307,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
         <h2 className="text-[26px] font-semibold tracking-[-0.015em] sm:text-[32px]">Free to play. Pay for the app.</h2>
         <p className="mt-2 max-w-[36rem] text-[15px] leading-relaxed text-muted">
           The whole plate is free in your browser, and it stays free: this is not a trial. Home and Pro add the Mac app and what a show needs:
-          full-length recordings with no mark, the phone remote, OSC and Art-Net for a rig. Pay once, no subscription. Start with Home and move to
+          full-length recordings with no mark, the phone remote, streaming, and NDI, Link, OSC and Art-Net for a rig. Pay once, no subscription. Start with Home and move to
           Pro later for the $170 difference. The store opens in a new tab: buy with the email you will sign in with, so the app finds your licence.
         </p>
         <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -427,6 +427,9 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             <a href="/privacy.html" className="underline underline-offset-2 hover:text-text-2">Privacy</a>
             {' · '}
             <a href={YOUTUBE_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-text-2">YouTube</a>
+            {' · '}
+            {/* ChromaGlass is part of OmniBrains, the home of the owner's computer art. */}
+            <a href="https://omnibrains.org" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-text-2">Part of OmniBrains</a>
           </p>
         </footer>
       </section>
