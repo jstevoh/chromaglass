@@ -27,7 +27,9 @@ export type TierLockFeatureId =
   | 'song-id'
   | 'phone-remote'
   | 'multi-projector'
-  | 'pro-io';
+  | 'pro-io'
+  | 'projector-setup'
+  | 'mapping';
 
 export interface TierLockSpec {
   badge: string;
@@ -102,6 +104,21 @@ export const TIER_LOCK_SPECS: Record<TierLockFeatureId, TierLockSpec> = {
     title: 'OSC & Art-Net / DMX',
     unlocks: 'Unlocked by ChromaGlass Pro in the Mac app.',
     summary: 'Drive the show from Resolume, TouchDesigner or lighting desks, and send plate colour to DMX fixtures.',
+  },
+  // PLAN 23.22 (the owner, 2026-11-29): the projector's setup is Home's and
+  // the mapped shapes are Pro's. The free plate still goes to a projector,
+  // square and unmasked.
+  'projector-setup': {
+    badge: 'Home · Pro',
+    title: 'Projector setup',
+    unlocks: 'Unlocked by ChromaGlass Home or Pro.',
+    summary: 'Flip the picture for a rear screen or a hung projector, square it with four-corner keystone, mask the edges, and set the output gain and gamma for the room.',
+  },
+  mapping: {
+    badge: 'Pro',
+    title: 'Projection mapping',
+    unlocks: 'Unlocked by ChromaGlass Pro.',
+    summary: 'Up to 16 mapped shapes on the wall, each showing the wall, the front plate, the back plate or a film, with soft edges where they overlap.',
   },
 };
 

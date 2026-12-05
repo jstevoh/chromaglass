@@ -115,18 +115,6 @@ A one-off cleanup (each checkout with unpushed work pushed to a `backup/scratch-
 and bundled to the NAS first, footage moved to the NAS) took it back to about 105 GB free.
 What keeps it there is 19ap-1.
 
-- **19ap-1. Shipped: a free-space floor and a prune around every film.**
-  `scripts/diskfloor.mjs`, called from `acquireFilmLock` in `scripts/maclock.mjs`, so every
-  film, harness and `maclock run` gets it. Before a run it reads the free space; under the
-  floor (`CG_DISK_FLOOR_GB`, 60 by default) it prunes and, if still under, warns (never
-  stops the run). After an explicit release it prunes at most every 30 minutes. A prune
-  removes, in top-level folders of `~/cg-scratch` no running process has open (one `lsof`;
-  if it fails nothing goes), a checkout idle 3+ days whose work is all on the remote, and
-  rebuildable output (`node_modules`, and git-ignored `dist`, `.vite`, `.build`, test
-  reports) from any folder idle a day. Films, uncommitted work, stashes, local branches
-  ahead, the upkeep folders and a folder with a `.keep` stay. `npm run diskfloor -- status`
-  shows the space and what a prune would take; `npm run diskfloor -- --selftest` (logic
-  shard) proves each rule on a temporary root.
 - **19ap-2. Open: the weekly upkeep job cannot write to the NAS.** Run from launchd, its
   archive step fails ("tar failed") while the same command works from a session: launchd
   is not allowed to reach network volumes. Either give the job's binary access to network
