@@ -142,6 +142,10 @@ New items from steps 2 and 3 (2026-11-29):
   Cahn-Hilliard still moves oil between drops through the water at a rate that falls with the
   grid; a degenerate mobility, 4c(1-c), as the ferrofluid's (29c, `npm run ferrorest`) would stop
   it at any grid. Every oil check (droplaw, filmhold, pinch, beads, oilride) re-read before it lands.
+- **53-3e** Below 384² the oil's edge now loses to the smears paced per step (found by 19ak-28b):
+  `dropcolour`'s 128² edge is a third colour (0.138 off the line, bar 0.1), and the Lava Lamp's
+  wax may be rounding less at 256² (19ak-28c). 53-3c's pacing of the other per-step numbers is
+  the physical fix; re-read `dropcolour`, `lavacycle` and `lavaround` with it.
 
 ## Stage B. Make the step cheap and right (steps 8 and 10 in days; step 9 in months)
 
