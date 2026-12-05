@@ -841,6 +841,14 @@ export function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
 
+          {p.mixer && (
+            <div className="mt-3">
+              <Slider label="Dry Time" value={p.mixer.settings.dryTime ?? 0} {...pinSlider('dryTime', p.mixer.settings.dryTime ?? 0)} step={5}
+                onChange={v => p.mixer!.onSetting({ dryTime: v })}
+                touch testId="phone-dry-time" />
+            </div>
+          )}
+
           <div className="mt-3">
             <Slider label="Clear Film" value={p.film.clearFilm ?? 0} {...pinSlider('clearFilm', p.film.clearFilm ?? 0)} step={0.05} onChange={(v) => p.onFilm({ clearFilm: v })}
               touch testId="phone-clear-film" />

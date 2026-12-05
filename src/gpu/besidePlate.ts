@@ -15,15 +15,17 @@ import { glowStep, type GlowStepParams } from './glow';
 import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
-type BesideSettings = { soapFilm?: number; soapFilmRate?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams;
+type DryStepParams = { dryTime?: number };
+type BesideSettings = { soapFilm?: number; soapFilmRate?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
-export function besideStep(s: BesideSettings, layer: number): ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams {
-  // With the tank, the shaker and the glow off, the soap film's own object as it was before them: no second object a step.
+export function besideStep(s: BesideSettings, layer: number): ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams {
+  // With the tank, the shaker, the glow, the garden and drying off, the soap film's own object as it was before them: no second object a step.
   const tank = tankStep(s, layer);
   const shake = faradayStep(s, layer);
   const glow = glowStep(s, layer);
   // The front plate's only, as the glow is; 0 (no field, nothing stepped) on every look but the garden's.
   const water = layer > 0 ? 0 : gardenWater(s.waterGlass);
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}) };
+  const dry = Number.isFinite(s.dryTime) && (s.dryTime as number) > 0 ? (s.dryTime as number) : undefined;
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}) };
 }

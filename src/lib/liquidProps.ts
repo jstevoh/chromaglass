@@ -188,3 +188,52 @@ export function interfacialTension(what: Pick<LiquidBehaviour, 'tension' | 'inte
   if (what?.tension && what.tension > 0) return Math.max(0.001, Math.abs(WATER_SIGMA - what.tension * 1e-3));
   return OIL_SIGMA;
 }
+
+/** Reference liquid densities and EFH1 constants (PLAN 38s, 38k): water, pure glycerine, Ferrotec EFH1 (44 mT saturation, χ_i = 2.64), and mineral oil. */
+export const FERRO_MS_TESLA = 0.044;
+export const FERRO_CHI = 2.64;
+export const WATER_DENSITY_KG = 1000;
+export const GLYCERINE_DENSITY_KG = 1261;
+export const FERRO_DENSITY_KG = 1210;
+export const MINERAL_OIL_DENSITY_KG = 880;
+/** Shliomis (1972) rotational viscosity ceiling Δν/ν₀ = (3/2)φ_h for EFH1 (φ_h ≈ 0.12, +18% at magnetic saturation). */
+export const SHLIOMIS_MAX = 0.18;
+
+/**
+ * Carrier density ρ(t) in kg/m³ along the Thickness scale (0 = water 1000 kg/m³,
+ * 1 = pure glycerine 1261 kg/m³, tracking Segur & Oberstar 1951 glycerine-water mixtures).
+ */
+export function carrierDensity(thickness?: number): number {
+  const t = Math.max(0, Math.min(1, Number.isFinite(thickness) ? (thickness as number) : 0));
+  return WATER_DENSITY_KG + (GLYCERINE_DENSITY_KG - WATER_DENSITY_KG) * Math.pow(t, 0.6);
+}
+
+/** Ferrofluid relative buoyancy Δρ/ρ against a carrier of density `carrierRho` (kg/m³). */
+export function ferroDeltaRhoRatio(carrierRho: number): number {
+  const rho = Math.max(100, Number.isFinite(carrierRho) ? carrierRho : WATER_DENSITY_KG);
+  return (FERRO_DENSITY_KG - rho) / rho;
+}
+
+/**
+ * Effective kinematic viscosity of EFH1 ferrofluid in magnetic field `bTesla` (Shliomis 1972):
+ * ν_eff(B) = ν₀ · (1 + (3/2)φ_h · (ξ − tanh ξ) / (ξ + tanh ξ)), ξ = 3χ_i B / (μ₀ M_s).
+ */
+export function ferroEffectiveNu(baseNu: number, bTesla: number): number {
+  const b = Math.abs(Number.isFinite(bTesla) ? bTesla : 0);
+  if (!(b > 1e-6)) return baseNu;
+  const xi = (3 * FERRO_CHI * b) / FERRO_MS_TESLA;
+  const th = Math.tanh(Math.min(xi, 20));
+  const f = xi < 1e-3 ? (xi * xi) / 6 : (xi - th) / (xi + th);
+  return baseNu * (1 + SHLIOMIS_MAX * f);
+}
+
+/**
+ * Harkins' initial spreading coefficient S₀ = wet · γ_wa − (γ_oa + γ_ow) in N/m (PLAN RM-D, RM-F).
+ * Positive S₀ (> 0) spreads an oil drop into a thin film on clean wet water; S₀ ≤ 0 beads or sits still.
+ */
+export function spreadingCoefficient(what: Pick<LiquidBehaviour, 'tension' | 'interfacial'> | undefined, wet = 1): number {
+  const w = Math.max(0, Math.min(1, Number.isFinite(wet) ? wet : 1));
+  const gammaOa = what?.tension && what.tension > 0 ? what.tension * 1e-3 : 0.033;
+  const gammaOw = interfacialTension(what);
+  return w * WATER_SIGMA - (gammaOa + gammaOw);
+}

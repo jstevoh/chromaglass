@@ -20,6 +20,7 @@ import { AIR_EDGE_WGSL_KERNELS } from './fluid/airEdge';
 import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
+import { WET_KERNELS } from './fluid/wet';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
@@ -58,6 +59,8 @@ export const KERNELS: Record<string, string> = {
   ...OUZO_KERNELS,
   // A metal salt in water glass grows a solid the flow goes round (PLAN 48t): see wgsl/fluid/garden.ts.
   ...GARDEN_KERNELS,
+  // Clear carrier wetting/drying, Harkins oil spreading, and pairwise Flory-Huggins phases (RM-D, RM-F): see wgsl/fluid/wet.ts.
+  ...WET_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,
   // The plate as a Hele-Shaw cell (PLAN §18a): see wgsl/thinGap.ts.

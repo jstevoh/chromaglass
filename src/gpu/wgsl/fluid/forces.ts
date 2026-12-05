@@ -677,7 +677,10 @@ fn oilAt(uv: vec2f) -> f32 { return clamp(bilerpN(mixT, uv, f32(textureDimension
 fn weightAt(uv: vec2f) -> f32 {
   let d = bilerpN(dye, uv, S.n).a - S.meanD;
   let f = clamp(bilerpN(ph, uv, f32(textureDimensions(ph).x)).r, 0.0, 1.0);
-  return A.b.z * d - A.b.w * oilAt(uv) + 0.25 * f;
+  let tC = clamp(log(max(A.b.x, 1e-6) / 1e-6) / 6.907755, 0.0, 1.0);
+  let rhoC = 1000.0 + 261.0 * pow(tC, 0.6);
+  let ferroW = (1210.0 - rhoC) / rhoC;
+  return A.b.z * d - A.b.w * oilAt(uv) + ferroW * f;
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = f32(textureDimensions(dst).x);
