@@ -838,4 +838,12 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     9506e6f, ff42fb8 and 6721907 (the show shard was cancelled at 06d75b4). Not bisected: on
     SwiftShader `lavacycle` runs past 30 minutes. Suspects, in order: 53-3 (#1186; the wax is the
     oil phase, and `lavaround`'s 256² gets two thirds of its old mix, `lavacycle`'s 128² a third),
-    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisect on the Air under maclock.
+    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisected on the Air under maclock
+    2026-12-05 (Metal, one check at a time, a worktree of its own): `lavacycle` first goes red at
+    90818a0 (#1186, 53-3), twice the same: the lift with the swelling taken out 0.12 (8d56fd6,
+    a40d172) → 0.38, and "goes round again" without the cool glass falls to 0.54 against 0.55;
+    #1195 moves them to 0.28 and 0.43; #1204 moves nothing. So the wax at `lavacycle`'s 128², now
+    un-mixing a third as fast a step, rises without its swelling: a physics item for 53-3c/53-3e,
+    not a check's. `lavaround` is green on the Air at every commit tested (roundness 0.784,
+    0.784, 0.778 at #1186, 0.741 at #1195 and on main, bar 0.72), so its 0.673 is the hosted VM's;
+    #1195 took 0.037 of its margin.

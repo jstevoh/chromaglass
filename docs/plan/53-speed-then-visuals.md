@@ -145,8 +145,10 @@ New items from steps 2 and 3 (2026-11-29):
 - **53-3e** ~~Below 384² the oil's edge now loses to the smears paced per step~~: not so, for
   `dropcolour` at least (19ak-28b, measured 2026-12-05): its solver fields were the same with and
   without 53-3 to a few thousandths, and the red was the display's rounding (53-3f). Whether the
-  Lava Lamp's wax rounds less at 256² since 53-3 (19ak-28c) is the Air's bisect to say. 53-3c
-  stays open as the pacing it names, not as a fix for a red check.
+  Lava Lamp's wax rounds less at 256² since 53-3: barely (0.784 → 0.778 on the Air). But
+  `lavacycle`'s 128² wax does change at 53-3 (19ak-28c, the Air's bisect): with its swelling
+  taken out it still rises to 0.38 (0.12 before, bar 0.25). That is this item's real case: find
+  what lifts a wax that un-mixes a third as fast a step, and pace it (53-3c) or answer it.
 ## Stage B. Make the step cheap and right (steps 8 and 10 in days; step 9 in months)
 
 **Gate 2** opens when the Air holds the target step 5b sets, under a press. About a week
