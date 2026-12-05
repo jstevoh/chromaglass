@@ -5,6 +5,12 @@
  *   npm run desktop                  # the app from the repo (desktop/, the site in dist/)
  *   npm run desktop -- --packaged    # the app as packed in desktop/release
  *
+ * Run by hand on a Mac, give it the environment desktop.yml gives it, or the
+ * lines CI excuses are red: `DESKTOP_OWED=syphon` (the Syphon add-on is not
+ * built yet; scripts/desktop-syphon.mjs) and, for the NDI line,
+ * `CHROMAGLASS_LIBNDI` pointing at a libndi.dylib. The Air's runs of
+ * 2026-12-05 had the second and not the first, and read Syphon red.
+ *
  * Asked for on 2026-09-27: "Mac desktop app: the offline app with the show
  * server built in". The plan's words for what proves it: "A check loads the
  * packaged app with the network off and sees a lit plate." Each line below is
@@ -160,6 +166,23 @@ function whichApp() {
   } catch {
     console.error('FAIL  Electron is not installed for desktop/: run "npm --prefix desktop install" once');
     process.exit(1);
+  }
+  /*
+    The Metal wall's add-on, built here as `npm --prefix desktop start` builds
+    it before it opens the app (desktop/package.json: `start`, `pack` and
+    `dist` all run `native` first). This check opens Electron on desktop/
+    itself and skipped that step, so on a Mac a fresh checkout ran with no
+    add-on and the Metal wall line said "this build has no Metal add-on": red
+    on the Air in all four runs of 2026-12-05 for a build step, not for the
+    wall. Built every run, so an add-on left from an older checkout is not
+    what is measured. Off a Mac the build does nothing (build.mjs).
+  */
+  if (isMac) {
+    const built = spawnSync(process.execPath, [join(DESKTOP, 'native', 'metal', 'build.mjs')], { stdio: 'inherit' });
+    if (built.status !== 0) {
+      console.error(`FAIL  the Metal wall's add-on did not build (desktop/native/metal/build.mjs exited ${built.status ?? built.error?.message})`);
+      process.exit(1);
+    }
   }
   return { executablePath, args: [DESKTOP], label: 'from the repo: desktop/ with dist/' };
 }
@@ -996,7 +1019,13 @@ try {
     const wallState = () => electronApp.evaluate(async ({ BrowserWindow }, id) => {
       const w = BrowserWindow.fromId(id);
       if (!w || w.isDestroyed()) return null;
-      return { page: await w.webContents.executeJavaScript('!!document.fullscreenElement'), window: w.isFullScreen(), short: await w.webContents.executeJavaScript('innerWidth < screen.width - 1 || innerHeight < screen.height - 1') };
+      return {
+        page: await w.webContents.executeJavaScript('!!document.fullscreenElement'), window: w.isFullScreen(),
+        short: await w.webContents.executeJavaScript('innerWidth < screen.width - 1 || innerHeight < screen.height - 1'),
+        // Printed only, when the chip stays up: the page, the window round it
+        // and its screen (the Air's camera notch, 2026-12-05). Nothing is judged on it.
+        sizes: await w.webContents.executeJavaScript('`page ${innerWidth}x${innerHeight} in a window ${outerWidth}x${outerHeight} on a screen ${screen.width}x${screen.height}`'),
+      };
     }, cast.id).catch(() => null);
     const leaveFull = () => electronApp.evaluate(async ({ BrowserWindow }, id) => {
       const w = BrowserWindow.fromId(id);
@@ -1039,7 +1068,7 @@ try {
       main.js falling back to `setFullScreen`: the window full, the page not,
       and the chip has to go on the window's say alone.
     */
-    let filledIn = null, chipGoneIn = null, how = null, wmStandIn = false;
+    let filledIn = null, chipGoneIn = null, how = null, wmStandIn = false, stuck = null;
     if (chipUpIn !== null) {
       await electronApp.evaluate(async ({ BrowserWindow }, id) => {
         const w = BrowserWindow.fromId(id);
@@ -1065,6 +1094,7 @@ try {
         }, cast.id).catch(() => {});
       }
       chipGoneIn = filledIn === null ? null : await waitFor(async () => (await chipCount()) === 0, 2000);
+      stuck = chipGoneIn === null && filledIn !== null ? (await wallState())?.sizes ?? 'the wall could not be read' : null;
       // The Mac's animation into full screen, finished before the next step
       // asks the window to leave it.
       await sleep(1500);
@@ -1113,7 +1143,7 @@ try {
       chipUpIn !== null && /full screen/i.test(text) && filledIn !== null && chipGoneIn !== null && dismissedStays === true && stillFramed === true && staysThrough === true,
       left === null ? 'the wall never left full screen'
         : chipUpIn === null ? 'no chip within 2 s of the wall leaving full screen'
-        : `chip up in ${chipUpIn} ms ("${text}"); with the page's own full screen refused, the button ${filledIn === null ? `left the wall unfilled by the window for 5 s (page ${how?.page}, window ${how?.window})` : `filled the wall by the window's full screen in ${filledIn} ms${wmStandIn ? ' (sized to its display by the check, as no window manager did)' : ''}, the chip ${chipGoneIn === null ? 'still up 2 s later' : `gone ${chipGoneIn} ms after`}`}${again === false ? '; the second time out of full screen, the wall or the chip did not come back, so the X was never tried' : ''}${dismissedStays === null ? '' : `; after its X the chip ${dismissedStays ? 'stayed away' : 'came back'} for 2 s with the wall ${stillFramed ? 'still framed' : 'filled again (so the X was not what was measured)'}`}${dismissedStays === null ? '' : staysThrough === null ? '; the wall could not be filled and framed again to try the X a second time' : `, and ${staysThrough ? 'stayed away' : 'came back'} after the wall filled and left full screen once more`}`);
+        : `chip up in ${chipUpIn} ms ("${text}"); with the page's own full screen refused, the button ${filledIn === null ? `left the wall unfilled by the window for 5 s (page ${how?.page}, window ${how?.window})` : `filled the wall by the window's full screen in ${filledIn} ms${wmStandIn ? ' (sized to its display by the check, as no window manager did)' : ''}, the chip ${chipGoneIn === null ? `still up 2 s later (${stuck})` : `gone ${chipGoneIn} ms after`}`}${again === false ? '; the second time out of full screen, the wall or the chip did not come back, so the X was never tried' : ''}${dismissedStays === null ? '' : `; after its X the chip ${dismissedStays ? 'stayed away' : 'came back'} for 2 s with the wall ${stillFramed ? 'still framed' : 'filled again (so the X was not what was measured)'}`}${dismissedStays === null ? '' : staysThrough === null ? '; the wall could not be filled and framed again to try the X a second time' : `, and ${staysThrough ? 'stayed away' : 'came back'} after the wall filled and left full screen once more`}`);
   } else {
     check("projector: the title-bar chip comes up when the wall leaves full screen, its button fills the wall from the app's side, and its X keeps it hidden for that window", false,
       cast ? 'the wall was not filling its screen to start from (the line above says why)' : 'no projector window opened');

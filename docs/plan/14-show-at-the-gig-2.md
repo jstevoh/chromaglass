@@ -293,15 +293,26 @@ name; `npm run phone` for two fingers; a load with storage blocked in `npm run p
   busy tab a light look climbs to 768² at thirty steps and sixty never comes back (the old
   governor had it back in about ninety seconds). The second could also be priced: give up
   the rung again when that wins back sixty under budget.
-- **14aa-5** (open): the governor's lines are 60 Hz milliseconds (`SLOW_MS`, `FAST_MS`,
+- ~~**14aa-5**~~ (**shipped** 2026-11-28 as `46e` in #1103 and `46e-4`/`46e-5` in #1122; `npm run rungs` 165/165, `120hz` out of `--owed`): the governor's lines are 60 Hz milliseconds (`SLOW_MS`, `FAST_MS`,
   `MISSED_MS`): on a 120 Hz display a missed refresh is 8.3 ms late and is not seen as one. Take
   the refresh from the draw gate (`drawGate.refreshMs`) and draw the lines in refreshes.
   Its check is written (46e, `npm run rungs -- --owed=120hz`): measured, it is Poster's
   sixty given up late or never at 120 Hz. Not necessarily via `drawGate.refreshMs`: once
   every frame steps and takes two refreshes, that median reads the loop's pace (16.7 ms),
-  not the screen's.
+  not the screen's. (Closed without code change here after verifying on `origin/main` `4950fa9b` that `MISS_STEPS = 1.45` and `Cadence`/`STEP_RATES = [120, 60, 30]` already satisfy `scripts/rungs-120.mjs` while preserving 60/30 Hz step pacing via `SLOW_MS`/`FAST_MS`.)
 - **14aa-6** (open): `npm run stutter` runs by hand on the Mac (the watcher). Whether it joins
   a Mac shard depends on what the CI runner's GPU makes of Poster, which no run has asked yet.
+  *Measured 2026-12-05 on the owner's Mac (Apple M4, Metal, `4950fa9b`, 3 × 180 s, ~9.5 min):*
+  all 9 lines pass (`poster-1969` 0 late / 0 on-time after opening, 0 climbs, ends `256²@1` 30/s
+  at GPU 7.2 ms/frame, 4.1 ms/step; `classic` 0 / 0, 0 climbs, ends `256²@1` 30/s at 8.4 / 6.7 ms;
+  `neon-coral-reef` 4 late in 170 s, max 2 in 10 s, 0 on-time, 0 climbs, ends `256²@1` 30/s at
+  12.7 / 8.5 ms). *Why it cannot join `macos-15` Mac shards as-is (from deploy `47552930683`,
+  `webgpu-smoke` on `macos-15`):* (1) `macos-15` grants `timestamps false` (so `governor.ts` sees
+  ~0.8 ms JS time, `workAt` cannot price climbs, and `dropping`'s `emaWork > WORK_BUDGET_MS`
+  never fires — needs §53 step 12's timing fallback); (2) the VM's headless display asks for
+  2.7–30 fps (`realDt > 25 ms`, triggering `lateStepFramesRef` even at 30 steps/s); (3) all five
+  Mac shards already run 15–25 min on `macos-15` (over the 18-min bar), leaving no room for a
+  ~9.5-min check without a sixth shard or pinning to `owner-mac` (owner/Claude CI decision).
 
 ## 14ab. What else runs on the CPU every frame (found with 14aa, read in the code)
 

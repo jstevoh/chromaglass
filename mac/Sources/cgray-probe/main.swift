@@ -114,10 +114,12 @@ do {
         let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0], n = Int(opt("--frames") ?? "8") ?? 8
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
         r.load(fields.scene(aspect: Float(w) / Float(h)))
+        // The last fields' view (52-13l), as RayShow holds it: the camera's own move goes into the motion.
+        let previous = opt("--previous").flatMap { FileManager.default.contents(atPath: $0) }.flatMap { RayFields($0) }?.view
         let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
         var t: MTLTexture! = nil, toneMs = 0.0, moving = 0, centre: [Double] = [0, 0]
         for i in 0..<n {
-            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) {
+            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight, previous: previous) {
                 r.setMotion(m); moving = m.indices.filter { $0 % 2 == 0 && (m[$0] != 0 || m[$0 + 1] != 0) }.count
                 let c = ((r.tracedHeight / 2) * r.tracedWidth + r.tracedWidth / 2) * 2
                 centre = [Double(m[c]), Double(m[c + 1])]
@@ -130,8 +132,11 @@ do {
         // The middle of the picture (its central quarter each way, inside the dish), as RGB of 255: what the finish
         // made of the light there, for the lines that ask what a known scene is shown at.
         var mid = [0.0, 0.0, 0.0], midN = 0
+        // Mean red in the picture's left, right, top and bottom halves: which way up a known scene is framed (52-13l).
+        var halves = [0.0, 0.0, 0.0, 0.0]
         for y in 0..<h { for x in 0..<w {
             let o = y * row + x * 4, hi = max(b[o], b[o + 1], b[o + 2])
+            halves[x < w / 2 ? 0 : 1] += Double(b[o + 2]); halves[y < h / 2 ? 2 : 3] += Double(b[o + 2])
             if x >= w * 3 / 8, x < w * 5 / 8, y >= h * 3 / 8, y < h * 5 / 8 { mid[0] += Double(b[o + 2]); mid[1] += Double(b[o + 1]); mid[2] += Double(b[o]); midN += 1 }
             if hi > 8 { lit += 1 }; sum += Double(b[o]) + Double(b[o + 1]) + Double(b[o + 2])
             red += Double(b[o + 2]); blue += Double(b[o])   // BGRA: red is the third byte, blue the first
@@ -141,6 +146,7 @@ do {
         emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
               "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
+              "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },
               "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
@@ -152,14 +158,17 @@ do {
         let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0]
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
         let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
-        var trace: [Double] = [], finish: [Double] = [], tone: [Double] = [], lamp = ""
+        var trace: [Double] = [], finish: [Double] = [], tone: [Double] = [], lamp = "", last: RayView? = nil
         for (i, name) in names.enumerated() {
             guard let d = FileManager.default.contents(atPath: dir + "/" + name), var fields = RayFields(d) else { fail("not fields: \(name)") }
             if let l = opt("--lamp"), let k = ["bright", "dark", "gels"].firstIndex(of: l), let lp = RayFields.Lamp(rawValue: k) { fields.lamp = lp }
             lamp = "\(fields.lamp)"
             r.load(fields.scene(aspect: Float(w) / Float(h)))
-            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight) { r.setMotion(m) }
-            let t = r.draw(reset: i == 0)
+            // As RayShow: the camera's own move between the fields goes into the motion, and a cut lets the history go.
+            let cut = last.map { fields.view.cut(from: $0) } ?? false
+            if let m = fields.motionPixels(width: r.tracedWidth, height: r.tracedHeight, previous: cut ? nil : last) { r.setMotion(m) }
+            last = fields.view
+            let t = r.draw(reset: i == 0 || cut)
             trace.append(r.ms["trace"] ?? 0); finish.append(r.ms["finish"] ?? 0)
             tone.append(r.tone(t, finish: fields.finish, into: buf, bytesPerRow: row))
             let b = buf.contents().bindMemory(to: UInt8.self, capacity: row * h)

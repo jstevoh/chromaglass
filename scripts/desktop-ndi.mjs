@@ -27,12 +27,21 @@
  *   - the app counts the receiver;
  *   - clicked off, not serving.
  *
- * MIN_FPS. On the owner's Mac the page hands over 30 a second. On GitHub's Mac
- * VM a canvas read back into a VideoFrame takes 194-200 ms (measured for the
- * Live Show, 37x-4c, where buffer-made frames took 14-17), so a run under
- * GitHub Actions can only show the road works end to end, at 3 a second; any
- * other run (the owner's Mac, by hand or under maclock) is held to 25.
- * `CHROMAGLASS_NDI_MIN_FPS` overrides both, for a slower machine said aloud.
+ * MIN_FPS. On the owner's Mac the page hands over 30 a second, and any run
+ * there (by hand, under maclock, or on a self-hosted runner) is held to 25.
+ * GitHub's own Mac VM is not timed at all (the owner's choice, 2026-12-05,
+ * PLAN 13.3-9b). Its GPU process stalls on any readback: a canvas read into a
+ * VideoFrame took 194-200 ms there (37x-4c), the GPU read of 13.3-9 143 ms to
+ * 1.5 s, and its plate ran anywhere from 0 to 50 a second with NDI off, so a
+ * rate bar there, even 3 a second, went red on unrelated PRs and measured the
+ * VM, not the app. On the owner's Air the same line, before and after 13.3-9,
+ * took 26.3 and 26.0 a second, then 29.0 and 28.7 (four alternating runs,
+ * 2026-12-05): the bar is one real hardware meets. On the VM the line still
+ * holds everything else (the source, the size, a lit and moving picture, the
+ * GPU road, the helper sending what it took, off), and that needs at least
+ * two frames, so frames arriving is still checked, only not how fast.
+ * `CHROMAGLASS_NDI_MIN_FPS` sets a bar anywhere, the VM included, for a
+ * machine said aloud.
  *
  * When it skips, and when it fails instead. Skipped off a Mac without
  * CHROMAGLASS_LIBNDI, and in a run from the repo with no library to hand.
@@ -59,7 +68,9 @@
  */
 import { openNdiReceiver, masked } from './ndiReceiver.mjs';
 
-const MIN_FPS = Number(process.env.CHROMAGLASS_NDI_MIN_FPS || (process.env.GITHUB_ACTIONS ? 3 : 25));
+// GitHub's own VM, not a self-hosted runner (the test scripts/macdeploy.mjs makes).
+const HOSTED_VM = !!process.env.GITHUB_ACTIONS && process.env.RUNNER_ENVIRONMENT !== 'self-hosted';
+const MIN_FPS = process.env.CHROMAGLASS_NDI_MIN_FPS ? Number(process.env.CHROMAGLASS_NDI_MIN_FPS) : HOSTED_VM ? null : 25;
 
 /** The stage NDI sends for a canvas this size: the rule in src/lib/ndiOut.ts (ndiStageSize), worked out apart. */
 const stageFor = (w, h) => {
@@ -91,7 +102,7 @@ const grid = (f) => {
 };
 
 export async function ndiLine({ electronApp, page, packaged = false, check, skip, sleep }) {
-  const name = `NDI out: the Show menu sends the plate as "ChromaGlass" through the app's own libndi, and a receiver takes at least ${MIN_FPS} frames a second, not black`;
+  const name = `NDI out: the Show menu sends the plate as "ChromaGlass" through the app's own libndi, and a receiver takes ${MIN_FPS == null ? "its frames (not timed on GitHub's VM)" : `at least ${MIN_FPS} frames a second`}, not black`;
   // Off a Mac only where CHROMAGLASS_LIBNDI names an NDI library for this system (a cloud session with NDI's Linux SDK).
   const given = process.env.CHROMAGLASS_LIBNDI || null;
   if (process.platform !== 'darwin' && !given) { skip(name, `the Mac app's NDI is checked on a Mac, or where CHROMAGLASS_LIBNDI names NDI's library; this is ${process.platform}`); return; }
@@ -227,7 +238,7 @@ export async function ndiLine({ electronApp, page, packaged = false, check, skip
     rx.close?.();
     const fps = frames / 3;
     const kept = (mid?.sent ?? 0) > 0 && (mid?.dropped ?? 0) < (mid?.received ?? 0) / 2;
-    ok = startOff && terms && on?.serving === true && on.from === from && !!src && fps >= MIN_FPS
+    ok = startOff && terms && on?.serving === true && on.from === from && !!src && frames >= 2 && (MIN_FPS == null || fps >= MIN_FPS)
       && (!road || pageSide?.path === road)
       && !!want && last?.width === want.width && last?.height === want.height && lit && kept && counted >= base + 1 && off?.serving === false && gone;
     detail = `off at start ${startOff}; terms beside it ${terms}; on: serving ${on?.serving} from ${on?.from} (${on?.version ?? on?.error}); `

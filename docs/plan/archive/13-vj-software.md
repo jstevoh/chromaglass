@@ -167,6 +167,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   **Owed:** the rate on the owner's Air after it (17 to 24 a second before, against 30),
   under maclock; and whether the Live Show's and the TV's canvas reads (lib/liveFrame.ts,
   lib/tvFeed.ts) pay the same toll, which the live line's 189 ms a canvas frame suggests.
+  *The Air's rate, measured 2026-12-05* (four runs alternating, under maclock, load about
+  4.7): the NDI line passed all four, a receiver taking 26.3 and 26.0 a second before and
+  29.0 and 28.7 after; 31 ms of each frame in the frame task before, 0 after; the GPU read
+  itself 70 to 90 ms behind the frame, which is latency, not rate.
+- ~~**13.3-9b.** GitHub's Mac VM stops timing NDI's frames~~ **Shipped** (2026-12-05, the
+  owner's choice on the Air's numbers above). The VM's GPU process stalls on any readback
+  (its plate 0 to 50 a second with NDI off), so its 3-a-second bar measured the VM and went
+  red on unrelated PRs. On GitHub's own runners (`RUNNER_ENVIRONMENT` not `self-hosted`) the
+  NDI line drops the rate and keeps the rest (the source, the size, a lit moving picture of
+  at least two frames, the GPU road, the helper's sends, off); everywhere else it stays 25.
 - ~~**13-native-5**~~ **Shipped** *(built 2026-11-29, PR #1178; the stream measured on the
   Air 2026-12-04: 600 s, landscape and portrait, 0 dropped, widest skew 0.044 s; the take's
   length fixed 2026-12-05, below)*: record and live stream. The bridge's `live` is the Electron preload's,
