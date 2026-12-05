@@ -112,16 +112,19 @@ const question = (ctlPort) => `
     }
 
     // A DAW's clock: Start, then 24 pulses a beat at 120 BPM for three seconds.
-    // Timed by a busy wait, not setTimeout: WebKit clamps a nested timer to 4 ms, which
-    // would put each pulse up to 4 ms late. The page's thread is held for three seconds;
-    // the pulses still leave at once (the message to the app is sent, not awaited) and come
-    // back stamped by CoreMIDI, so the page reads them as a controller's.
+    // Each pulse's moment met by a short busy wait after a sleep that stops 8 ms short:
+    // WebKit clamps a nested timer to 4 ms, so a timer alone put the beats at 83.77 BPM
+    // for 120 (the Air's first run). The page is never held long: it must take the pulses
+    // coming back as they come, because useMidi trusts a pulse's stamp only while it is
+    // under a second old, and a page held for the whole three seconds (the second run)
+    // had every stamp go stale and read the delivery times instead (200 BPM, the clamp).
     await app('check-midi-play', [0xfa]);
     await sleep(50);
     const t0 = performance.now();
     const beats = [];
     for (let n = 0; n < 24 * 6; n++) {
       const due = t0 + n * (500 / 24);
+      if (due - performance.now() > 8) await sleep(due - performance.now() - 8);
       while (performance.now() < due) { /* the pulse's moment */ }
       app('check-midi-play', [0xf8]);
       if ((n + 1) % 24 === 0) beats.push(performance.now());
