@@ -261,7 +261,7 @@ are in the file named.
 
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
-| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
+| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
 | **M** | The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
 | **A** | Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
 | **I** | The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor if the owner picks it) | as "Next in" reaches it |
@@ -280,7 +280,9 @@ the music-driven ideas in the owner's order (§48), the UI red team's desk and p
 (§55: 55-3 the phone's Looks sheet opens on its looks, 55-5 a docked panel lands on screen,
 55-8 the remote's words and Randomise apart from Blackout, 55-12 settings leave the plate in
 view, 55-13 and 55-13b no cut labels, 55-14 one name for one thing, 55-24, 55-25, 55-26, 55-27,
-55-31), taken by whichever thread or Antigravity job next touches that desk or phone file, and
+55-31; and where the controls sit, seen on the Mac: 55-36 the plate and its bar stay put across
+tabs, 55-37 the controller readout off the panels, 55-38 Cues gives the running order the
+height, 55-39 the deck in show order, 55-41, 55-42, 55-43, 55-44, 55-45), taken by whichever thread or Antigravity job next touches that desk or phone file, and
 of Wave 0 only what stops a PR from merging.
 
 **Who builds.** Claude threads take "Now". Antigravity's credits ran out on 2026-11-28
@@ -936,7 +938,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
 | 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
-| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-35, ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing (the owner, 2026-12-05); 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
+| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-45 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing (the owner, 2026-12-05); 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
 
 ## Not doing
 
