@@ -24,9 +24,20 @@ interface UseRemoteLinkOptions {
   onBinary?: (data: ArrayBuffer) => void;
   /**
    * Display only: the current state, sent on connect, on request, and whenever
-   * it changes. Controllers pass nothing.
+   * it changes. Controllers pass nothing. Prefer `buildState` + `listening` so
+   * nothing is built or stringified while no peer is listening.
    */
   state?: RemoteState;
+  /**
+   * Display only: whether any peer that reads `state` is currently connected.
+   * When false, `buildState` and `JSON.stringify` are skipped entirely (PLAN 46p).
+   */
+  listening?: boolean;
+  /**
+   * Display only: lazily builds the full snapshot (`full = true`) or an
+   * incremental delta (`full = false`), returning null when nothing changed.
+   */
+  buildState?: (full: boolean) => RemoteMessage | null;
   /**
    * Skip connecting entirely. The display sets this when no relay is expected
    * (a Firebase-hosted page, say) so the app behaves exactly as it always has.
@@ -55,7 +66,7 @@ const PROBE_INTERVAL = 30000;
  * sleeping shouldn't need anyone to reload anything — and stays completely
  * silent when there's no relay to talk to.
  */
-export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true, keptKey = null, pair = false }: UseRemoteLinkOptions) {
+export function useRemoteLink({ role, onMessage, onBinary, state, listening = true, buildState, enabled = true, keptKey = null, pair = false }: UseRemoteLinkOptions) {
   const [status, setStatus] = useState<RemoteStatus>(enabled ? 'connecting' : 'offline');
   const socketRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(RETRY_MIN);
@@ -78,6 +89,11 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
   onBinaryRef.current = onBinary;
   const stateRef = useRef(state);
   stateRef.current = state;
+  const listeningRef = useRef(listening);
+  listeningRef.current = listening;
+  const buildStateRef = useRef(buildState);
+  buildStateRef.current = buildState;
+  const snapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryFnRef = useRef<() => void>(() => {});
   const retry = useCallback(() => { retryFnRef.current(); }, []);
 
@@ -168,7 +184,13 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
         retryRef.current = RETRY_MIN;
         setStatus('connected');
         const key = keyRef.current ?? undefined;
-        socket.send(JSON.stringify({ type: 'hello', role, key, pair: !key && pairRef.current ? true : undefined } satisfies RemoteMessage));
+        socket.send(JSON.stringify({
+          type: 'hello',
+          role,
+          key,
+          pair: !key && pairRef.current ? true : undefined,
+          deltas: role === 'controller' ? true : undefined,
+        } satisfies RemoteMessage));
         if (role === 'display' && stateRef.current) {
           socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
         }
@@ -206,8 +228,17 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
           return;
         }
         if (message.type === 'tv-key') keyRef.current = message.key;
-        if (message.type === 'request-state' && role === 'display' && stateRef.current) {
-          socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
+        if (message.type === 'request-state' && role === 'display') {
+          if (snapshotTimer.current) {
+            clearTimeout(snapshotTimer.current);
+            snapshotTimer.current = null;
+          }
+          if (buildStateRef.current) {
+            const msg = buildStateRef.current(true);
+            if (msg) send(msg);
+          } else if (stateRef.current) {
+            socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
+          }
           return;
         }
         onMessageRef.current?.(message);
@@ -252,6 +283,10 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
       closedRef.current = true;
       retryFnRef.current = () => {};
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (snapshotTimer.current) {
+        clearTimeout(snapshotTimer.current);
+        snapshotTimer.current = null;
+      }
       const socket = socketRef.current;
       socketRef.current = null;
       if (socket) {
@@ -261,18 +296,45 @@ export function useRemoteLink({ role, onMessage, onBinary, state, enabled = true
     };
   }, [enabled, role]);
 
-  // Display: push a fresh snapshot whenever the show changes — coalesced, so
-  // a slider being dragged on a phone doesn't come back as a snapshot per
-  // tick. The last state always goes out.
-  const snapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Display: push a fresh snapshot or delta whenever the show changes while a
+  // peer is listening — coalesced at 80 ms so a slider being dragged on a
+  // phone doesn't come back as a snapshot per tick. When no peer is connected,
+  // nothing is built or stringified (PLAN 46p).
   useEffect(() => {
-    if (role !== 'display' || !state) return;
-    if (snapshotTimer.current) return;   // one is already scheduled; it reads stateRef when it fires
+    if (!listening && snapshotTimer.current) {
+      clearTimeout(snapshotTimer.current);
+      snapshotTimer.current = null;
+    }
+  }, [listening]);
+
+  const notifyStateChanged = useCallback((immediate = false) => {
+    if (role !== 'display' || !listeningRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return;
+    if (immediate) {
+      if (snapshotTimer.current) {
+        clearTimeout(snapshotTimer.current);
+        snapshotTimer.current = null;
+      }
+      const msg = buildStateRef.current
+        ? buildStateRef.current(false)
+        : (stateRef.current ? ({ type: 'state', state: stateRef.current } satisfies RemoteMessage) : null);
+      if (msg) send(msg);
+      return;
+    }
+    if (snapshotTimer.current) return;   // one is already scheduled; it builds/diffs when it fires
     snapshotTimer.current = setTimeout(() => {
       snapshotTimer.current = null;
-      if (stateRef.current) send({ type: 'state', state: stateRef.current });
+      if (!listeningRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return;
+      const msg = buildStateRef.current
+        ? buildStateRef.current(false)
+        : (stateRef.current ? ({ type: 'state', state: stateRef.current } satisfies RemoteMessage) : null);
+      if (msg) send(msg);
     }, 80);
-  }, [role, state, send]);
+  }, [role, send]);
 
-  return { status, send, retry };
+  useEffect(() => {
+    if (role !== 'display' || !state) return;
+    notifyStateChanged();
+  }, [role, state, notifyStateChanged]);
+
+  return { status, send, retry, notifyStateChanged };
 }
