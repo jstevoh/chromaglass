@@ -918,9 +918,13 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   commits on GitHub's Mac (each commit's own check, PR #1228) found three causes:
   - ~~19ak-31a held drops (10 of 18, 13 of 16; bar 75%)~~ **shipped**: first red at 38e-2c (#1126,
     18/18 → 11/18). Film Hold's cells read κ at the edge's middle, inside the other edge's band,
-    while Film Hold took back the cell's own κ. Films now read κ at the cell, as threads do:
+    while Film Hold took back the cell's own κ, and their pull was spread with the body's. Films
+    are now read and laid as threads are (the cell's κ, the thread's kind and spread):
     15 of 18, 15 of 16; droplaw 14/14, pinch 6/6, beads 5/5, bodies 17/17, rimstir 8/8, filmhold and
     foam green, as on main (capFace.ts says why).
+  - 19ak-31e, open (found on the way): each half of 19ak-31a alone holds 13 of 18; a film kind of
+    its own spread at the body's width, 13 of 18. Why a film's pull needs the thread's narrow spread
+    and not the body's is not traced; read it, and whether it stays stable at Oil Tension's top.
   - ~~19ak-31b ferrorest 9ae (τ 21.5% apart at 256²/384², bar 10%)~~ **shipped**: first red at
     29c-13 (#1142, 2.1% → 16.9%). The rim carry's fitted plane read a window of fixed cells; it is
     now a stretch of the plate from 256² up (width, reach and floor × n/256): 2.0% apart, ferrokick

@@ -184,26 +184,31 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   long waves grew 36 to 40% over the law and kr 1.5 grew; a thread's κ is
   carried to its middle as before, which reads the law within 7 to 11%.
 
-  Nor in a film (PLAN 19ak-31), for the same reason. A film is water held
-  thin between two bodies of oil: Film Hold's cells (filmSqueeze, oil past
-  0.55 on both sides along a line within FILM_REACH), which Classic's dish
-  is full of, cells laid touching and drops of water laid between and
-  inside them. A film's two edges are two or three cells apart, so the
-  middle of one is read inside the other's band, at the waist the blur
-  draws between them, whose curvature is up to one over a cell; and Film
-  Hold takes back only the concave part of the curvature at the cell
-  itself (kappa), which is what its share was measured against
-  (filmhold). With the middle read, the pull and the take-back read two
-  different curvatures, and what was not taken back moved the films:
-  classicdish on Metal, of the drops of water laid in cells, 18 of 18 and
-  16 of 16 still held after five seconds before 38e-2c, 11 and 13 after
-  (bar 75%), red on main from that merge on (a bisect over main's commits
-  on GitHub's Mac, 12-05). Read at the cell, as a thread is, the pull and
-  the take-back read the same curvature again: 15 of 18 and 15 of 16, with
-  droplaw 14/14, pinch 6/6 and filmhold as they were. Taking back the
-  middle read instead (min(k0, 0)) was tried: 13 of 18, the waist's
-  curvature at the middle being the blur's, not the films', and Film
-  Hold's share was measured against the cell's.
+  Nor in a film (PLAN 19ak-31), for the same reason, and a film's pull is
+  laid as a thread's is. A film is water held thin between two bodies of
+  oil: Film Hold's cells (filmSqueeze, oil past 0.55 on both sides along a
+  line within FILM_REACH), which Classic's dish is full of, cells laid
+  touching and drops of water laid between and inside them. Its two edges
+  are two or three cells apart, so the middle of one is read inside the
+  other's band, at the waist the blur draws between them; and Film Hold
+  takes back the concave part of the curvature at the cell itself (kappa),
+  which is what its share was measured against (filmhold). From 38e-2c on
+  the films were read at the middle and spread with the body's wide pull,
+  and classicdish on Metal, of the drops of water laid in cells, held 11
+  of 18 and 13 of 16 after five seconds where it had held 18 and 16 (bar
+  75%; red on main from that merge on, by a bisect over main's commits on
+  GitHub's Mac, 12-05). Now a film is not wide: its κ is the cell's,
+  carried as a thread's is, and its kind is the thread's (KIND_SLOW), so
+  its pull is spread only among threads' and films' cells, at their
+  narrower width (A.b.y), not into the body beside it: 15 of 18 and 15 of
+  16, with droplaw 14/14, pinch 6/6, beads 5/5, bodies 17/17, rimstir 8/8,
+  filmhold and foam as on main. Each half alone was measured and is not
+  enough: the cell's κ with the body's kind held 13 of 18 and 14 of 16; a
+  kind of the films' own, spread at the body's width, 13 and 13; taking
+  back the middle read instead (min(k0, 0)), 13 of 18. So what holds the
+  drops is the film's pull kept narrow and apart from the body's, which
+  is the joins rule above for a thread; why the body's width is too wide
+  for a film is not yet traced (19ak-31e).
 
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
@@ -285,8 +290,6 @@ export const CAP_LEAK = 0.1;
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
-// A film's (PLAN 19ak-31): its own law, spread only among films, at the body's σ width.
-const KIND_FILM = '0.8';
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -357,7 +360,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let kappa = curvature(p, n);
   // A wide body's curvature read at its edge's middle (c̃ ½) along the normal from here (curvMid; the step,
   // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
-  // A film is read as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
+  // A film is read and laid as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
   let film = A.a.z > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
@@ -374,7 +377,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM}, film && tw.x == 0.0 && tw.y > 0.5)));
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
