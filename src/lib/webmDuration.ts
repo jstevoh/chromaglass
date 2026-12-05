@@ -61,7 +61,7 @@ const BLOCK = 0xa1;
 interface Header { id: number; size: number | null; dataAt: number }
 
 /** An element's ID and size at `p`, or null if the bytes end first (or the bytes are not EBML). */
-export function readHeader(b: Uint8Array, p: number): Header | null {
+function readHeader(b: Uint8Array, p: number): Header | null {
   if (p >= b.length) return null;
   const first = b[p];
   const idLen = first >= 0x80 ? 1 : first >= 0x40 ? 2 : first >= 0x20 ? 3 : first >= 0x10 ? 4 : 0;
