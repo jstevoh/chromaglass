@@ -963,8 +963,7 @@ try {
   // choosing it again, and each line reads the level reaching the show as
   // well as which button is lit.
   const beforeBand = await page.evaluate(() => window.__media.length);
-  // Read by what the button says, not by its colour: aria-pressed is the state
-  // itself (PLAN 35a).
+  // Read by what the button says, not its colour (chooseSourceOn, PLAN 35a).
   // `undefined` when the hook is not there, which is not Silent.
   const volume = () => page.evaluate(() => (window.chromaglassCastState ? window.chromaglassCastState().audio?.volume ?? null : undefined));
   const playingBefore = await volume();
