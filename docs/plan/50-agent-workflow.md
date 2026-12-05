@@ -51,12 +51,15 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `DebugLets` and `LiquidVisualizer.tsx`, and had `renderFrame` read/count down `faults.*`
     directly with no per-frame call overhead (`npm run crash` 37/37, `npm run tiers` 19/19,
     `npm run platekick` all lines pass).
-  - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
+  - ~~**50c-3a**~~ (**shipped** in #1106 and #1130): **Found along the way: `scopeSoon` was armed from outside the block.** Five
     places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
     (the resize, the camera, the post chain, the projector pass, a new picture source), and
     `scopedFrame` counts it down every frame. A getter and setter every frame would be
     ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
     lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+    (Verified on `origin/main` `865a5b14`: `src/engine/guards.ts` owns `scopeSoon` and returns
+    `scopeNext(frames)`, and all five sites call `scopeNext(2)` at
+    `src/components/LiquidVisualizer.tsx:4025` and `src/engine/frame/draw.ts:144,160,176,214`.)
   - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
     look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
     state as the effect saw it when it ran; a failure set later does not rerun the effect
