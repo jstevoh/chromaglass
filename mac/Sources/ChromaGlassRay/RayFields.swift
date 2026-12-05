@@ -25,16 +25,44 @@
 // moved out to a ring wholly past that disc (from 1.35 of it, the margin the close-up
 // scenes measured, to 2.2 times that), so level liquid is black and only light a
 // surface or a bubble bends can reach the lens. Over the dish a ring for the domes to
-// mirror, at 0.4 H and just outside the cone the camera sees there, so it never hides
-// the dish: it shows in a dome whose normal is 14 to 20 degrees off upright, as the
-// close-up's did.
+// mirror, at 0.4 H. It must be outside what the camera sees twice over: itself, and its
+// mirror image in the level liquid, which stands as far under the glass as the ring is
+// over it and so is seen through a narrower cone. The first ring was placed outside the
+// cone at its own height only (1.15 (c (H - z) + a z) / H), and its image filled a band
+// from half to seven tenths of the way to the view's corner: the bright ring in the
+// first bright-field film and the grey ring of grain round the dish under dark field
+// and gels, "the brightest thing in it" (PLAN 52-13w; Fresnel's two per cent of a
+// lamp five times the white, drawn by a few paths a pixel). A ray the lens takes
+// through the view's corner and the level surface turns back up is at c + (c + a) z / H
+// when it reaches height z, so the ring starts 1.15 times past that. It still shows in
+// a dome whose normal is 15 to 20 degrees off upright (atan(r / z) halved over the
+// ring's span on the square film's dish), as the close-up's did.
+//
+// The finish (PLAN 52-13q): after the spheres the page may send a tail, `CGT1` and the
+// plate's dimmer (its Brightness with the flash guard's gain in it) and the tone curve's
+// knee (its Light dial), so the wall drawn by rays answers the dials the plate answers.
+// A body without one (an older page, a film's fields) is finished at a dimmer of 1 and
+// the knee at the lamp, Classic; an older app reads only as far as the spheres and
+// leaves the tail alone.
 #if canImport(Metal) && canImport(MetalFX)
 import Foundation
 import simd
 
+/// How a traced frame becomes a screen's picture (RayRenderer.tone, rayTone in trace.msl): a gain on the light,
+/// metered on the lamp through clear liquid when `meter` says so (bright field), the plate's tone curve with its
+/// knee as a share of the lamp, and the plate's dimmer on the display value.
+public struct RayFinish: Equatable {
+    public var exposure: Float, knee: Float, dimmer: Float, meter: Bool
+    public init(exposure: Float, knee: Float = 1, dimmer: Float = 1, meter: Bool = false) {
+        self.exposure = exposure; self.knee = knee; self.dimmer = dimmer; self.meter = meter
+    }
+}
+
 public struct RayFields {
     public static let headerBytes = 64
     public static let magic: UInt32 = 0x3152_4743 // "CGR1"
+    /// The finish's tail after the spheres: `CGT1`, the dimmer, the knee, and a float kept for the screen's top (52-3a).
+    public static let finishMagic: UInt32 = 0x3154_4743, finishBytes = 16
     public enum Lamp: Int { case bright = 0, dark = 1, gels = 2 }
 
     public var frame: UInt32 = 0
@@ -45,6 +73,10 @@ public struct RayFields {
     public var motion: (side: Int, data: [Float])? = nil
     public var spheres: [RaySphere] = []
     public var sentMs: Double = 0
+    /// The plate's dimmer with the flash guard folded in (0 to 1), and the tone curve's knee as a share of the lamp's white.
+    public var dimmer: Float = 1, knee: Float = 1
+    /// Whether the body carried the finish's tail (a check asks, so a tail written and never read is a failure).
+    public var finishSent = false
 
     /// The bytes as the page wrote them, or nil when they are not fields (a wrong
     /// magic, a size that does not add up): never a scene from half a body.
@@ -79,6 +111,14 @@ public struct RayFields {
                 RaySphere(center: SIMD3(s[i * 8], s[i * 8 + 1], s[i * 8 + 2]), radius: max(0, s[i * 8 + 3]),
                           filmTop: s[i * 8 + 4], filmWaterline: s[i * 8 + 5], filmIor: s[i * 8 + 6], inside: Int(min(3, max(0, s[i * 8 + 7]))))
             }
+            // The finish's tail, when there is one and it is whole. A dimmer outside 0..1 or a knee outside (0, 1]
+            // is not the plate's: kept at the default rather than drawn as a black or a blown wall.
+            if raw.count >= at + Self.finishBytes, UInt32(u32(at)) == Self.finishMagic {
+                let d = f32(at + 4), k = f32(at + 8)
+                if d.isFinite, d >= 0, d <= 1 { dimmer = d }
+                if k.isFinite, k > 0, k <= 1 { knee = k }
+                finishSent = true
+            }
         }
         if !ok { return nil }
     }
@@ -109,7 +149,7 @@ public struct RayFields {
     public static func lights(_ lamp: Lamp, halfDiagonal c: Float) -> [RayLight] {
         let H = eyeHeight, a = pupil, D = lampDepth
         let cone = c + D * (c + a) / H                   // every ray the lens takes through the view, at the lamp's depth
-        let zOver = 0.4 * H, over = 1.15 * (c * (H - zOver) / H + a * zOver / H)
+        let zOver = 0.4 * H, over = 1.15 * (c + (c + a) * zOver / H)   // past the ring's mirror image in the liquid too (head of the file)
         let up = SIMD3<Float>(0, 0, 1)
         func ring(_ z: Float, _ rIn: Float, _ rOut: Float, _ rgb: SIMD3<Float>) -> RayLight { RayLight(pos: SIMD3(0, 0, z), kind: 1, axis: up, rIn: rIn, radiance: rgb, rOut: rOut) }
         switch lamp {
@@ -124,9 +164,14 @@ public struct RayFields {
         }
     }
 
-    /// How bright the finish takes the light: the lamp's own white in bright field, and in dark field the
-    /// lamp's ring is 6 and what reaches the lens is the share a rim bends, so about a fifth (the close-up's 0.17 to 0.2).
-    public var exposure: Float { lamp == .bright ? 0.9 : 0.2 }
+    /// How the finish takes the light (PLAN 52-13q). Bright field is metered: the lamp under the dish is 1, and
+    /// rayTone divides by what clear liquid passes, so the lamp seen through it is the lamp's white, as the
+    /// plate's Lamp Ground draws it. Dark field has no lamp in view to meter: its ring is 6 and what reaches the
+    /// lens is the share a rim bends, so about a fifth (the close-up's 0.17 to 0.2), until 52-13t meters it.
+    public var finish: RayFinish {
+        lamp == .bright ? RayFinish(exposure: 1, knee: knee, dimmer: dimmer, meter: true)
+                        : RayFinish(exposure: 0.2, knee: knee, dimmer: dimmer, meter: false)
+    }
 
     /// The denoiser's motion for a traced picture `w` by `h`: for each pixel, where what it shows was last
     /// frame, in pixels, previous minus now (MetalFX's sense, scaled by 1). The liquid's own travel only:

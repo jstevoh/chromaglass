@@ -184,16 +184,45 @@ kernel void rayAverage(texture2d<float> now [[texture(0)]], texture2d<float> was
   out.write(mix(now.sample(lin, uv, level(0)), was.read(g), keep), g);
 }
 
-// A finished frame to a screen's bytes (RayRenderer.tone, PLAN 52-13d): exposure, straight to 0.8, a
-// shoulder above that never clips, the sRGB curve, BGRA. The probe's PNG finish (cgray-probe main.swift).
-kernel void rayTone(texture2d<float> src [[texture(0)]], device uchar4* out [[buffer(0)]], constant float& exposure [[buffer(1)]],
+// What still water over the lamp passes, at the eye's middle wavelength (PLAN 52-13q): Fresnel's
+// share left at its three faces (air to water, water to glass, glass to air), with what the floor
+// sends back up returned by the surface, a geometric sum. The same sum `npm run raytrace` line 2
+// holds the tracer's picture of still water to, from the same laws.
+static float rayClearPass() {
+  float nw = optCauchy(CAUCHY_WATER.x, CAUCHY_WATER.y, 555.0), ng = optCauchy(CAUCHY_GLASS.x, CAUCHY_GLASS.y, 555.0);
+  float floorPass = (1.0 - optFresnel(1.0, nw, ng)) * (1.0 - optFresnel(1.0, ng, 1.0));
+  return (1.0 - optFresnel(1.0, 1.0, nw)) * floorPass / (1.0 - (1.0 - floorPass) * optFresnel(1.0, nw, 1.0));
+}
+
+// A finished frame to a screen's bytes (RayRenderer.tone, PLAN 52-13q), the plate's own finish.
+//
+// What was reported: bright field read washed out (mean luminance 0.91), the dye's colour
+// squeezed. The first finish was a fixed exposure, a shoulder of its own on each channel above
+// 0.8 and the sRGB curve: three choices the plate does not make. So this is the plate's finish,
+// step for step, so that the wall drawn by rays answers the plate's dials and a dye is shown at
+// the plate's own colour:
+//  - the exposure is metered, not guessed (F.x, F.w): in bright field the camera is set so the
+//    lamp seen through still, clear liquid is the lamp's white, 1, which is what the plate's Lamp
+//    Ground draws and what a projector throws (its white is its lamp through the clear dish). A
+//    dye is then shown at Beer's transmittance against that white, the plate's own exp(-absorbance).
+//    Dark field has no lamp in view to meter, and keeps its fixed share (F.x, 52-13t meters it).
+//  - the curve is the plate's toneCurve (optics.msl, cut from physicalLight.ts), with the knee
+//    the Light dial asks for (F.y): at the lamp under Classic, at half of it at Light 1. Under
+//    the knee light is shown as it is; above it the brightest channel rolls off and the other two
+//    follow, so a dye keeps its hue and saturation and only light past the lamp goes to white.
+//  - the encode is the plate's, a power of 1/2.2, not sRGB's: the plate shows Beer's exp(-a)
+//    as a display value, and that display value is light to the power 1/2.2 (src/lib/rays.ts,
+//    RAYS_DYE_CLASSIC), so sRGB's straight foot lifted the darkest dye by up to four levels.
+//  - then the dimmer (F.z), the plate's Brightness with the flash guard's gain folded in, laid on
+//    the display value as the plate's finish lays it (plate.ts, `color * U.dimmer`).
+kernel void rayTone(texture2d<float> src [[texture(0)]], device uchar4* out [[buffer(0)]], constant float4& F [[buffer(1)]],
                     constant uint& row [[buffer(2)]], uint2 g [[thread_position_in_grid]]) {
   if (g.x >= src.get_width() || g.y >= src.get_height()) return;
-  float3 x = max(src.read(g).rgb, float3(0)) * exposure;
-  x = select(x, 0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2)), x > 0.8);
-  float3 e = select(1.055 * pow(x, float3(1.0 / 2.4)) - 0.055, 12.92 * x, x <= 0.0031308);
-  uchar3 c = uchar3(clamp(e * 255.0 + 0.5, 0.0, 255.0));
-  out[g.y * row + g.x] = uchar4(c.b, c.g, c.r, 255);
+  float exposure = F.w > 0.5 ? F.x / rayClearPass() : F.x;
+  float3 c = toneCurve(max(src.read(g).rgb, float3(0)) * exposure, F.y);
+  float3 e = pow(c, float3(1.0 / 2.2)) * F.z;
+  uchar3 b = uchar3(clamp(e * 255.0 + 0.5, 0.0, 255.0));
+  out[g.y * row + g.x] = uchar4(b.b, b.g, b.r, 255);
 }
 
 // The probe's line 1: every shared law asked of Metal, one case a thread.
@@ -210,6 +239,7 @@ kernel void rayOpticsCases(device const float* in [[buffer(0)]], device float* o
     case 7: { OpticsLight L; L.pos = float3(a[0], a[1], a[2]); L.kind = a[3]; L.axis = float3(a[4], a[5], a[6]); L.rIn = a[7]; L.radiance = float3(a[8], a[9], a[10]); L.rOut = a[11];
               r.xyz = optLightAlong(L, float3(a[12], a[13], a[14]), float3(a[15], a[16], a[17]), a[18]); break; }
     case 8: r.xyz = optBeer(float3(a[0], a[1], a[2]), a[3]); break;
+    case 9: r.xyz = toneCurve(float3(a[0], a[1], a[2]), a[3]); break;
     // A law this kernel does not know is answered with a number no law gives, so the check fails on it
     // (a zero would pass wherever the CPU's answer is zero too; a NaN is not trusted to survive fast maths).
     default: r = float4(-1e30); break;
