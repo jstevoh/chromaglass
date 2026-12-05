@@ -159,3 +159,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   sixteen text checks that read the loop in the component read `frameLoopSource()` now,
   and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
   slice closes at ten spaces, not fourteen, the one pattern the indent changed.
+- ~~**50d-1**~~ **Done (#1103): written in `src/engine/README.md` "In a worker".** **The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
+  taken under the owner's standing rule of 2026-11-28 that design and permission calls are
+  ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
+  transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
+  most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
+  shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,
+  `ask` (a debug report's key, answered by id: 50c-2b). The ear's reading goes from the ear's
+  worker to the engine's by a `MessageChannel`, never through the page. Engine to page:
+  `shot` each frame (the drawn rect, the plate point, the macro camera), `status` and the
+  look's phase, the governor's rung and step rate ten times a second, `digest` for the
+  checks, `answer`, `crash`. No `SharedArrayBuffer` at first: it needs cross-origin
+  isolation headers the hosting, the Mac app and the phone's relay would all have to carry.
+  Where a worker has no WebGPU the same engine runs on the page and the messages are calls.

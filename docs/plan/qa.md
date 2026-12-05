@@ -20,7 +20,7 @@ area, each fix striking its own line here.
   Mac). Shipped as a report when the list is in the project's files.
 - **QA-33b** Fix threads, one per area of the list, each a QA item of its own. The
   list (2026-11-26) went to Antigravity as six briefs, the small ones batched:
-  - **QA-33b-2** One dial's end blacks out the picture: the Wall's Gamma (0.35 → 0.004,
+  - ~~**QA-33b-2**~~ **Shipped (#995).** One dial's end blacks out the picture: the Wall's Gamma (0.35 → 0.004,
     more than a gamma of 2.5 can do) and Oil & Soap's Clear Film on Magnet Garden
     (0.27 → 0.014). **Shipped (this PR):**
     - `Gamma`: `src/gpu/wgsl/output.ts` applies `pow(max(col * U.gain, 0.0), vec3f(U.gamma))`
@@ -73,12 +73,12 @@ area, each fix striking its own line here.
     sheet, so the chosen-then-unchosen re-read cannot run. They stay pressed chips
     until the chosen look has a cue that lights (a brighter ring or a lifted fill,
     the owner's look to judge), then become radios.
-- **QA-33d** The sweep's own mistakes in the 2026-11-26 run. Rides' Drain emptied the
+- ~~**QA-33d**~~ **Shipped (#966).** The sweep's own mistakes in the 2026-11-26 run. Rides' Drain emptied the
   plate and every later control on its tab was judged against the drained plate (about
   fifty "flat 19%→97%" findings, one number); and a row of `aria-pressed` buttons with
   one chosen (the phone's 41 look buttons) was judged as switches that "don't come
   back". The sweep now opens the tab again when the plate stays empty with the settings
-  back, and reads such a row as a choice. Left: "unseen" waits 1.5 s, short for slow
+  back, and reads such a row as a choice. Open: "unseen" waits 1.5 s, short for slow
   physics, and does not say when a look has the feature off; five controls time out on
   click (Controller "What this does", Wall corner, three Dyes picture/video/album).
 - **QA-33c** The sweep cannot judge what a control *should* do, only that it did
@@ -106,22 +106,6 @@ area, each fix striking its own line here.
 - **QA-23** The ferrofluid ring drifting with the band failed, then passed.
 - **QA-24** Startup missed its 2 s limit by 0.02 s: a near miss, so find whether
   startup grew or the Mac runner was slow, before touching the limit.
-- **QA-25** One of the ear's checks missed narrowly. Read from the runs: `npm run renders`'
-  "the ear is reading", whose bar is 45 frames in a three-second window (15 a second).
-  Every Mac run since 10-10 read 28–36 a second in both windows until #347 (the cover
-  glass's return); its own PR run and every deploy since read 15–19 in the second
-  window, on the bar. #345 (Preview), #339 and #350 alone read 28–36, so it was the
-  glass. In the lab (384², the app's rock and kicks at the default Plate Rock, 600
-  steps, SwiftShader): the glass took the same substeps as the tilt alone (2.1–3.2 a
-  step), so 27a-1's plan held, but a step cost 1,080 ms against the tilt's 740: its
-  drift shift (`driftShift`, one pass for every carried field) called `at` once per use,
-  twenty-one times a cell, each a load of the field and one of the gap (a `select`
-  reads both sides). **Fixed (this PR):** each of the seven cells it needs read once,
-  the gap only for the ferrofluid's volume, summed in the old order: on SwiftShader the field is
-  the same to the bit (the lab's dye after 120 steps of the glass, 8879.708350418165 both),
-  and a step with the glass costs 865 ms, the glass's own cost from 340 ms to 125.
-  Also, since #361 the glass only drifts with Frame Sway up (default 0), so
-  at the defaults the shift does not run at all.
 - **QA-26** The phone's clean-screen check is flaky; a fix is proposed in a comment on
   #339 (from the Wall reconnect thread), not yet pushed.
 - **QA-27** The phone's two-finger Drop (19h-2) is instrumented and waits for its next

@@ -15,6 +15,8 @@
  *           only, refused on a Home key and with none (4b, 4c)
  *   - 23.19: making, changing and loading your own liquids is Pro; a liquid a
  *           free tier already has (made before the gate) stays on the shelf (13)
+ *   - 23.22: the projector's setup (flip, corners, masks, gain, gamma) is Home,
+ *           the mapped shapes are Pro, the flash guard every tier (15)
  */
 
 import { chromium } from 'playwright';
@@ -575,6 +577,54 @@ try {
     });
     const freeLiquids = await liquidsAt();
 
+    // 15, free half. The wall's setup is Home and its mapped shapes Pro (PLAN
+    // 23.22). One config is set once, on Free, through the same setter `npm run
+    // wall` uses: a rear flip, a pulled corner, a mask, a gain, one shape, and
+    // the flash guard on. Then each tier is read twice, by what the plate is
+    // drawing (`chromaglassDebug().outputConfig`, the config the render loop
+    // holds, so a gate that only hid the controls fails it) and by what the
+    // panels offer. The flash guard is set on, against its default of off
+    // (PLAN 14r-7), so that a gate which squared the wall by handing the
+    // plate DEFAULT_OUTPUT whole, safety and all, shows here as a safety the
+    // owner switched on quietly dropped on Free.
+    const MAPPED = {
+      flipX: true,
+      corners: [0.06, 0.02, 1, 0, 1, 1, 0, 1],
+      maskTop: 0.1,
+      gain: 1.5,
+      flashGuard: true,
+      surfaces: [{ id: 'tiers-a', shape: 'rect', corners: [0.4, 0.4, 0.6, 0.4, 0.6, 0.6, 0.4, 0.6] }],
+    };
+    await page.evaluate((c) => window.chromaglassOutput?.(c), MAPPED);
+    const wallAt = async () => {
+      // Wait for the render loop to hold a config made after the patch: the
+      // stored one carries the flip whatever the tier, so the drawn one has
+      // settled once its flash guard reads on (off by default, and never gated).
+      await waitFor(
+        () => page.evaluate(() => window.chromaglassDebug?.().outputConfig?.flashGuard === true).catch(() => false),
+        15_000,
+      ).catch(() => {});
+      const drawn = await page.evaluate(() => {
+        const o = window.chromaglassDebug?.().outputConfig;
+        return o ? {
+          flipX: o.flipX, corner0: o.corners[0], maskTop: o.maskTop, gain: o.gain,
+          flashGuard: o.flashGuard, surfaces: (o.surfaces ?? []).length,
+        } : null;
+      });
+      return {
+        drawn,
+        setupLock: await page.locator('[data-cg-tier-lock="projector-setup"]').count(),
+        flip: await page.locator('[data-testid="output-flip-x"]').count(),
+        corners: await page.locator('[data-testid="corner-pad"]').count(),
+        gainRow: await page.locator('[data-testid="output-gain"]').count(),
+        flashLine: await page.locator('[data-testid="output-flash-guard-state"]').count(),
+        mapLock: await page.locator('[data-cg-tier-lock="mapping"]').count(),
+        addShape: await page.locator('[data-testid="add-surface-rect"]').count(),
+        kept: await page.locator('[data-testid="surfaces-kept"]').count(),
+      };
+    };
+    const freeWall = await wallAt();
+
     // Close Settings and open Record panel
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
@@ -640,6 +690,7 @@ try {
       .locator('[data-cg-app-tiles] [data-cg-app-tile]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-cg-app-tile')));
     const homeLiquids = await liquidsAt();
+    const homeWall = await wallAt();
     check(
       '10. activating a Home key unlocks custom logo upload and Record/Render, leaving only Pro tiles gated',
       homeRemainingTiles.length === 2 &&
@@ -701,6 +752,7 @@ try {
     await page.waitForTimeout(500);
     const proTileSectionCount = await page.locator('[data-cg-app-tiles]').count();
     const proLiquids = await liquidsAt();
+    const proWall = await wallAt();
     check(
       '13. making your own liquids is Pro: Free and Home see the Pro note (Get Pro, Upgrade to Pro) and no Design, Edit or Load, keep a liquid made before on the shelf, and a Pro key opens all three (23.19)',
       freeLiquids.design === 0 && freeLiquids.edit === 0 && freeLiquids.load === 0 && freeLiquids.upsell === 1 && freeLiquids.kept &&
@@ -711,6 +763,21 @@ try {
         homeLiquids.href.includes('lemonsqueezy.com/checkout/buy/') && homeLiquids.href !== freeLiquids.href &&
         proLiquids.design === 1 && proLiquids.edit === 1 && proLiquids.load === 2 && proLiquids.upsell === 0 && proLiquids.kept,
       `free=${JSON.stringify(freeLiquids)} home=${JSON.stringify(homeLiquids)} pro=${JSON.stringify(proLiquids)}`,
+    );
+    const square = (d) => d && d.flipX === false && d.corner0 === 0 && d.maskTop === 0 && d.gain === 1;
+    const asSet = (d) => d && d.flipX === true && Math.abs(d.corner0 - 0.06) < 1e-6 && Math.abs(d.maskTop - 0.1) < 1e-6 && Math.abs(d.gain - 1.5) < 1e-6;
+    check(
+      '15. the wall by tier (23.22): Free draws it square and unmasked with no shapes and shows the Home lock in place of flip, corners and gain; Home draws the flip, corner, mask and gain but no shape and shows the Pro lock in place of the shape buttons; Pro draws the shape too; the flash guard is drawn as set and its line shown on every tier, and the shape is kept for the key that opens it',
+      square(freeWall.drawn) && freeWall.drawn.surfaces === 0 && freeWall.drawn.flashGuard === true &&
+        freeWall.setupLock === 1 && freeWall.flip === 0 && freeWall.corners === 0 && freeWall.gainRow === 0 &&
+        freeWall.mapLock === 1 && freeWall.addShape === 0 && freeWall.kept === 1 && freeWall.flashLine === 1 &&
+        asSet(homeWall.drawn) && homeWall.drawn.surfaces === 0 && homeWall.drawn.flashGuard === true &&
+        homeWall.setupLock === 0 && homeWall.flip === 1 && homeWall.corners === 1 && homeWall.gainRow === 1 &&
+        homeWall.mapLock === 1 && homeWall.addShape === 0 && homeWall.kept === 1 && homeWall.flashLine === 1 &&
+        asSet(proWall.drawn) && proWall.drawn.surfaces === 1 && proWall.drawn.flashGuard === true &&
+        proWall.setupLock === 0 && proWall.flip === 1 && proWall.mapLock === 0 && proWall.addShape === 1 && proWall.kept === 0 &&
+        proWall.flashLine === 1,
+      `free=${JSON.stringify(freeWall)} home=${JSON.stringify(homeWall)} pro=${JSON.stringify(proWall)}`,
     );
     check(
       '11. upgrading to a Pro key unlocks all Pro features and removes all app gate tiles',

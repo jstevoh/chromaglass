@@ -392,7 +392,7 @@ rest is routine and the owner's calls.
       had only ever met 256-byte acknowledgements (the listener's own window echoed back).
       Find why the drop never ends at a 256 KB window before asking for one, and add a
       line that runs the slow case at it.
-  - **37x-4f. The stream always carries an audio track.** *(built 2026-11-09; landing on
+  - ~~**37x-4f**~~ **Shipped (#774).** Open: 37x-4f-1 and 37x-4f-3 below. **The stream always carries an audio track.** *(built 2026-11-09; landing on
     YouTube to be seen in the rehearsal.)* The Mac app 1.3.1250 streamed to YouTube for
     minutes at 10 to 11 Mbps with no error and Studio showed "No data", while ffmpeg's test
     pattern with a tone showed at once on the same key. With the sound source at None the

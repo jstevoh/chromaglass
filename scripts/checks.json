@@ -4452,7 +4452,9 @@
         "from the primaries, highlights above white and Classic cut at white. Then",
         "the stage on a canvas in the lab's page: this standard-range screen gets",
         "SDR though the browser keeps an extended canvas; asked for HDR, extended",
-        "while direct, standard while copied. Under a minute on a software adapter."
+        "while direct, standard while copied. And the native app's Metal projector",
+        "draws a half-float frame into the wall's BGRA bytes, clamped at white,",
+        "texel by texel (13-native-1f). Under a minute on a software adapter."
       ]
     },
     {

@@ -43,3 +43,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 ## 19al. The handoff between the two tools waits on whoever notices (2026-11-07)
 
 - **19al-9. Shipped (2026-11-22): per-area rules split out of `CLAUDE.md` and synced to `.agents/rules/`, plus `Failed:` in the handoff block.** Moved area rules out of `CLAUDE.md` (13,387 → 7,949 bytes) into seven files under `.claude/rules/` (`gpu`, `checks`, `ci`, `plan`, `phone`, `desks-settings`, `server`), added `scripts/syncrules.mjs` (`npm run rules` and `--check` in `scripts/checks.json`'s `logic` shard) to generate `.agents/rules/` with `model_decision` frontmatter under the 24,000-byte per-file cap, updated `AGENTS.md`, `docs/README.md` and `scripts/README.md`, and added `Failed:` to `docs/handoff.md`'s PR handoff block.
+
+## 19ap. The owner's Mac ran out of disk, and nothing cleared scratch (2026-12-04)
+
+- **19ap-1. Shipped: a free-space floor and a prune around every film.**
+  `scripts/diskfloor.mjs`, called from `acquireFilmLock` in `scripts/maclock.mjs`, so every
+  film, harness and `maclock run` gets it. Before a run it reads the free space; under the
+  floor (`CG_DISK_FLOOR_GB`, 60 by default) it prunes and, if still under, warns (never
+  stops the run). After an explicit release it prunes at most every 30 minutes. A prune
+  removes, in top-level folders of `~/cg-scratch` no running process has open (one `lsof`;
+  if it fails nothing goes), a checkout idle 3+ days whose work is all on the remote, and
+  rebuildable output (`node_modules`, and git-ignored `dist`, `.vite`, `.build`, test
+  reports) from any folder idle a day. Films, uncommitted work, stashes, local branches
+  ahead, the upkeep folders and a folder with a `.keep` stay. `npm run diskfloor -- status`
+  shows the space and what a prune would take; `npm run diskfloor -- --selftest` (logic
+  shard) proves each rule on a temporary root.
