@@ -5,6 +5,8 @@
  *   import { startRtmpListener } from './rtmpListener.mjs';
  *   const l = await startRtmpListener();           // l.port, l.url ('rtmp://127.0.0.1:<port>/live')
  *   l.on('publish', (s) => ...);                   // s.key, s.app; s.tags fills as the stream arrives
+ *   l.on('tag', (s, tag) => ...);                  // each audio, video and data message as it lands
+ *   startRtmpListener({ keep: false })             // keep none of them (the soak's three hours, 54r-1a)
  *   node scripts/rtmpListener.mjs [--port 1935] [--out stream.flv]   // by hand: record one stream
  *
  * The app's live stream (desktop/live.js) is judged against this, not against
@@ -46,7 +48,7 @@ import { amfDecode, amfEncode, ChunkReader, chunkMessage, serverHandshake, CSID,
 
 const SERVER_CHUNK = 4096;
 
-export async function startRtmpListener({ port = 0, refuse = null, pingAfterMs = 1500, ackWindow = 256, peerBandwidth = ackWindow, ownWindow = 0, acknowledge = true } = {}) {
+export async function startRtmpListener({ port = 0, refuse = null, pingAfterMs = 1500, ackWindow = 256, peerBandwidth = ackWindow, ownWindow = 0, acknowledge = true, keep = true } = {}) {
   const em = new EventEmitter();
   const streams = [];
   const sockets = new Set();
@@ -90,10 +92,12 @@ export async function startRtmpListener({ port = 0, refuse = null, pingAfterMs =
         let msgs;
         try { msgs = conn.reader.push(d); } catch (e) { em.emit('error', e); socket.destroy(); return; }
         for (const m of msgs) {
-          if (m.type === MSG.AUDIO || m.type === MSG.VIDEO) {
-            conn.tags.push({ type: m.type, timestamp: m.timestamp, body: m.body, at: Date.now() });
-          } else if (m.type === MSG.DATA) {
-            conn.tags.push({ type: m.type, timestamp: m.timestamp, body: m.body, at: Date.now() });
+          if (m.type === MSG.AUDIO || m.type === MSG.VIDEO || m.type === MSG.DATA) {
+            const tag = { type: m.type, timestamp: m.timestamp, body: m.body, at: Date.now() };
+            em.emit('tag', conn, tag);
+            if (keep) conn.tags.push(tag);
+          }
+          if (m.type === MSG.DATA) {
             try { const v = amfDecode(m.body); if (v[0] === '@setDataFrame' && v[1] === 'onMetaData') conn.meta = v[2]; } catch { /* not ours to judge */ }
           } else if (m.type === MSG.ACK) {
             conn.acks++;

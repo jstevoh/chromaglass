@@ -1509,7 +1509,13 @@
         "on Free as a packed app; the Show menu's gating and its titles against",
         "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
         "Web MIDI shim in a stand-in page; the system sound's fold and packing",
-        "through the bridge, sample for sample. `--core` because the app itself",
+        "through the bridge, sample for sample. Then (scripts/macshell-live.mjs,",
+        "13-native-5) the live stream: known packets through the real bridge.js,",
+        "the helper and desktop/liveSession.js arrive at a local RTMP server byte",
+        "for byte and in order, the wire refuses a smuggled control record, a",
+        "packed app refuses a page's key, a helper killed on air is told to the",
+        "page; and 54n-3, every encoder site in src/ listed with its bitrate and",
+        "frame rate rule. `--core` because the app itself",
         "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
@@ -1717,6 +1723,22 @@
         "audio, its seconds-behind and kbps readout against the truth, and",
         "recovers; the one beside it gets every frame; the dropped one comes back",
         "at a keyframe; the refused one is asked once. About 25 s."
+      ]
+    },
+    {
+      "name": "The soak's marks",
+      "shard": "logic",
+      "run": "npm run soakmarks",
+      "why": [
+        "The gig soak's pass marks (PLAN.md 54r-1a; `npm run soak` is the three-hour",
+        "run on the Mac and never CI's) against minutes made by hand: a frame time",
+        "growing 2% an hour fails and 0.5% passes, fitted within each look so a set",
+        "that builds from cheap looks to dear ones is not read as drift; memory at 60",
+        "MB an hour fails, 20 passes, a warm-up's one-time growth passes; a reload, a",
+        "deaf second or a mid-song second of zeros fails; no thermal reading fails; a",
+        "stream gap, missing frames, a reconnect or a skew past the panel's 0.5 s",
+        "fails; a run too short for an hour's slope skips both slopes. In node, under",
+        "a second."
       ]
     },
     {

@@ -308,9 +308,31 @@ phone. In this order, one PR each:
   packed app takes no signing key and no sign-in emulator from its environment
   (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
   not in a release build. `macshell`'s app part joins a Mac shard here.
-- **13-native-5**: record and live stream. MediaRecorder and WebCodecs in the web
-  engine checked against the takes the Electron app makes (`npm run live`); the RTMP
-  client (`desktop/live*.js`) run in the helper, the keys in the Keychain.
+- **13-native-5** *(built 2026-11-29, PR #1178; the Mac's own run owed before it is
+  marked shipped)*: record and live stream. The bridge's `live` is the Electron preload's,
+  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
+  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
+  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
+  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
+  cloud, known packets through the real bridge, helper and client arrive byte for byte at
+  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
+  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
+  destination on Keychain keys, and a take recorded by the Record key, saved and played.
+  `-- --live-seconds 600` is the ten-minute run.
+- **13-native-5a** *(S, with 13-native-handover)*: the Electron app keeps the stream keys in
+  `live-keys.json` under Chromium's Safe Storage key, which this app cannot read without
+  macOS asking the person. At the hand-over the Live panel asks for each key once (the
+  names are readable; only the keys are not), or the app reads the Safe Storage item with
+  the person's yes and moves them into its own Keychain items.
+- **13-native-reach** *(S)*: `npm run quick` (and so a PR's reach) traces no check to the
+  files under `mac/Sources/` (found 2026-11-29: "read by no check traced" for every Swift
+  file and `Resources/*.js` of #1178), so a PR that touches only the app's Swift would run
+  no `macshell` in CI. Teach `scripts/reach.mjs` that `macshell` reads `mac/`.
+- **13-native-5b** *(S)*: a debug build run from the repository is a new binary each
+  build, so macOS may ask before it reads a key an older build kept (the Keychain's rule for
+  an unsigned app). A signed packed app (13-native-4) is one identity across updates and is
+  not asked; the check keeps its keys under a service of its own and makes and reads them
+  in one launch, so it is never asked either.
 - **Gate A**: `npm run desktop`'s proofs all pass on the native app and the owner has
   played a set on it. Then it takes the Electron app's bundle id and signing, so installed
   copies update into it by themselves (**13-native-handover**: proven on a throwaway copy
@@ -375,10 +397,13 @@ Found on the way:
   engine's rules said no is not known from the name, so what a request with a performer's
   click behind it gets is still owed a line (a real click sent to the window, then the
   same question). Filming a window (`lib/filmCapture.ts`) asks the same question and must
-  be answered for itself when record and stream move over.
+  be answered for itself. Record and the stream do not ask it (13-native-5: the plate's
+  canvas and the page's own sound graph), so only filming a window is left here.
 - **13-native-4a** *(with 13-native-4)*: what a packed app reads is already decided and
   waits for the packing to fill it: the server, the site and Node inside the app's
-  Resources (`Launch.swift`), the build's own check key under `ChromaGlassCheckKey` in a
+  Resources (`Launch.swift`), the stream's client beside the server (`desktop/liveSession.js`,
+  `live.js`, `rtmp.js` in a `desktop/` folder next to `server/`, where `LiveHost.swift`
+  looks), the build's own check key under `ChromaGlassCheckKey` in a
   real Info.plist that replaces the one written into the binary today, and the app's
   final bundle id in place of `art.chromaglass.native.dev`. From the review of the door
   (2026-11-28): the Node inside the app is signed with the hardened runtime and without

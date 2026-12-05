@@ -149,6 +149,8 @@ const byKey = new Map();
 listener.on('publish', (s) => { byKey.set(s.key, s); });
 
 const { page, close } = await openLab({ entry: 'scripts/live-entry.ts' });
+// The stand-by card at the site's own path, as the app serves it (PLAN 54r-0c): the lab's server serves only its page.
+await page.route('**/live/standby.mp4', (route) => route.fulfill({ status: 200, contentType: 'video/mp4', body: readFileSync('public/live/standby.mp4') }));
 let session = null;
 const clients = [];
 try {
@@ -405,14 +407,46 @@ try {
     run to the stream's last frame, not short of it by whatever went
     missing.
   */
-  for (const kind of ['no source', 'source off on air', 'source opened on air']) {
-    const key = { 'no source': 'check-stream-key-silent', 'source off on air': 'check-stream-key-ended', 'source opened on air': 'check-stream-key-opened' }[kind];
+  /*
+    And a fourth (PLAN 54r-0c): the stand-by card put on the stream and taken
+    off again, as the panel's Stand by and the phone's do. YouTube's break
+    overlay never reaches an encoder's own stream, so the app plays the card
+    itself: its frames in place of the plate's, its sound in place of the
+    show's. Streamed with the 220 Hz tone as the show's sound, so the show
+    coming back is heard as the tone at its own pitch, not merely as the card
+    going quiet (the check-skeptic: a stream with no source could not tell
+    "back to the show" from "card muted"). What arrived must be the card from
+    100 ms after the press took (the clip playing) to the press that ends it: held to the clip's own
+    band of drape (left of the lab's square plate, which is black there),
+    between the darkest and brightest the page measured the clip drawing
+    there, give or take the codec, never just "not black"; moving, its band
+    spreading at least half as far as the clip's own, and the clip's clock
+    advanced by the off press (a card frozen on one frame passes the band);
+    and whole, its pillarbox black at the outer columns, which the geometry
+    puts there (a 4:3 card in 16:9, 80 of 640 columns each side) and a
+    cropped card would fill with drape. The plate before it and after it,
+    each counted on its own, black in the band. The card's sound loud where
+    the card was up and not the tone; the tone, loud and at 220 Hz, before
+    and after; the track running to the last frame through both switches;
+    and the encoder counting the two.
+  */
+  for (const kind of ['no source', 'source off on air', 'source opened on air', 'stand-by on air']) {
+    const key = { 'no source': 'check-stream-key-silent', 'source off on air': 'check-stream-key-ended', 'source opened on air': 'check-stream-key-opened', 'stand-by on air': 'check-stream-key-standby' }[kind];
     const opens = kind === 'source opened on air';
-    const RUN_MS = 6000, END_MS = 2500;
-    let opened = null;
-    await page.evaluate(([url, k, fps, c, silent]) => window.liveLab.start(url, [{ key: k }], fps, c ?? undefined, 700, silent), [listener.url, key, FPS, CODEC, kind !== 'source off on air']);
+    const standby = kind === 'stand-by on air';
+    const RUN_MS = 6000, END_MS = 2500, SB_ON_MS = 1500, SB_OFF_MS = 4000;
+    const BAND = { x0: 96, x1: 136 }, EDGE = { x0: 0, x1: 72 };
+    let opened = null, sbOn = null, sbOff = null;
+    await page.evaluate(([url, k, fps, c, silent]) => window.liveLab.start(url, [{ key: k }], fps, c ?? undefined, 700, silent), [listener.url, key, FPS, CODEC, kind !== 'source off on air' && !standby]);
     if (kind === 'source off on air') { await page.waitForTimeout(END_MS); await page.evaluate(() => window.liveLab.endTone()); await page.waitForTimeout(RUN_MS - END_MS); }
     else if (opens) { await page.waitForTimeout(END_MS); opened = await page.evaluate(() => window.liveLab.openTone(44100)); await page.waitForTimeout(RUN_MS - END_MS); }
+    else if (standby) {
+      await page.waitForTimeout(SB_ON_MS);
+      sbOn = await page.evaluate((b) => window.liveLab.standby(true, b), BAND);
+      await page.waitForTimeout(SB_OFF_MS - SB_ON_MS);
+      sbOff = await page.evaluate((b) => window.liveLab.standby(false, b), BAND);
+      await page.waitForTimeout(RUN_MS - SB_OFF_MS);
+    }
     else await page.waitForTimeout(RUN_MS);
     const st = await page.evaluate(() => window.liveLab.stop());
     await new Promise((r) => setTimeout(r, 500));
@@ -432,7 +466,7 @@ try {
     if (!conn || vHead < 0 || aHead < 0 || !at.length) continue;
     const rate = Number(meta.audiosamplerate) || setup.sampleRate;
     const dec = await page.evaluate(([v, a]) => window.liveLab.decode(v, a), [
-      { description: tg[vHead].d.payload.toString('base64'), frames: vt.map((t) => ({ ts: t.timestamp, key: t.d.key, data: t.d.payload.toString('base64') })) },
+      { description: tg[vHead].d.payload.toString('base64'), frames: vt.map((t) => ({ ts: t.timestamp, key: t.d.key, data: t.d.payload.toString('base64') })), ...(standby ? { band: BAND, edge: EDGE } : {}) },
       { codec: tg[aHead].d.codec, description: tg[aHead].d.payload.toString('base64'), sampleRate: rate, channels: meta.stereo ? 2 : 1, packets: at.map((t) => ({ ts: t.timestamp, data: t.d.payload.toString('base64') })) },
     ]);
     // The tone is 0.05 of full scale (RMS 0.035); silence is zeros, which an AAC or Opus round trip leaves under a thousandth.
@@ -441,6 +475,43 @@ try {
     const before = lv.filter((l) => l.ts > 300 && l.ts < END_MS - 300), after = lv.filter((l) => l.ts > END_MS + 700);
     const audioSpan = (at[at.length - 1].timestamp - at[0].timestamp) / 1000;
     const whole = !dec.audioError && Math.abs(dec.audioSeconds - audioSpan) <= 0.15;
+    if (standby) {
+      /*
+        The card is timed from when the press took (the clip loaded and
+        playing), not from the press: the first press loads the clip, which
+        took up to 300 ms here under a neighbouring run, and a frame between
+        is the plate, correctly. The wait itself is bounded at a second.
+      */
+      const onMs = sbOn?.readyMs ?? NaN, offMs = sbOff?.atMs ?? NaN;
+      check(`${kind}: the card played within a second of the press, ran, and stopped when asked`, sbOn?.on === true && sbOff?.on === false && onMs - (sbOn?.atMs ?? NaN) <= 1000 && (sbOff?.clipSeconds ?? 0) >= 0.5 * (offMs - onMs) / 1000,
+        sbOn?.error ?? `pressed at ${fmt(sbOn?.atMs ?? NaN, 0)} ms, playing at ${fmt(onMs, 0)} ms, off at ${fmt(offMs, 0)} ms, the clip ${fmt(sbOff?.clipSeconds ?? NaN, 2)} s in by then`);
+      const bands = await page.evaluate(() => window.liveLab.cardBands());
+      const lo = Math.min(...bands) - 8, hi = Math.max(...bands) + 8;
+      const fr = (dec.frames ?? []).filter((f) => f.band !== null);
+      const card = fr.filter((f) => f.ts > onMs + 100 && f.ts < offMs);
+      const before = fr.filter((f) => f.ts < (sbOn?.atMs ?? NaN) - 50), after = fr.filter((f) => f.ts > offMs + 300);
+      const bad = (xs, ok) => xs.filter((f) => !ok(f)).length;
+      const isCard = (f) => f.band >= Math.max(10, lo) && f.band <= hi && f.edge !== null && f.edge < 4, isPlate = (f) => f.band < 4;
+      const seen = card.map((f) => f.band), spread = card.length ? Math.max(...seen) - Math.min(...seen) : 0, clipSpread = Math.max(...bands) - Math.min(...bands);
+      check(`${kind}: the card's frames, whole and moving, in place of the plate's from 100 ms after the press took until the next`,
+        bands.length >= 10 && card.length >= 0.8 * ((offMs - onMs - 100) / 1000) * FPS && bad(card, isCard) === 0 && spread >= 0.5 * clipSpread,
+        `the clip drew its band at ${fmt(Math.min(...bands), 1)}..${fmt(Math.max(...bands), 1)} (${bands.length} samples); card frames ${card.length - bad(card, isCard)}/${card.length} in ${fmt(lo, 1)}..${fmt(hi, 1)} with the pillarbox black (seen ${fmt(Math.min(...seen), 1)}..${fmt(Math.max(...seen), 1)}, spread ${fmt(spread, 1)} against the clip's ${fmt(clipSpread, 1)}; brightest edge ${fmt(Math.max(...card.map((f) => f.edge ?? 255)), 1)})`);
+      check(`${kind}: the plate before the card and again after it, black in the card's band`,
+        before.length >= FPS / 2 && bad(before, isPlate) === 0 && after.length >= FPS / 2 && bad(after, isPlate) === 0,
+        `before ${before.length - bad(before, isPlate)}/${before.length}, after ${after.length - bad(after, isPlate)}/${after.length} (brightest ${fmt(Math.max(...before.concat(after).map((f) => f.band)), 1)})`);
+      const pitchIn = (a, b) => (dec.pitch ?? []).filter((p) => p.ts > a && p.ts < b).map((p) => p.hz);
+      const pre = lv.filter((l) => l.ts > 300 && l.ts < onMs - 100), mid = lv.filter((l) => l.ts > onMs + 500 && l.ts < offMs - 100), post = lv.filter((l) => l.ts > offMs + 500);
+      const hzPre = median(pitchIn(300, onMs - 100)), hzMid = median(pitchIn(onMs + 500, offMs - 100)), hzPost = median(pitchIn(offMs + 500, Infinity));
+      check(`${kind}: the show's tone, the card's sound in its place while the card was up, and the tone back after`,
+        whole && pre.length > 0 && pre.filter(loud).length >= 0.9 * pre.length && Math.abs(hzPre - 220) <= 3
+          && mid.length > 0 && mid.filter(loud).length >= 0.9 * mid.length && Math.abs(hzMid - 220) > 50
+          && post.length > 0 && post.filter(loud).length >= 0.9 * post.length && Math.abs(hzPost - 220) <= 3,
+        dec.audioError ?? `${fmt(dec.audioSeconds, 2)} s decoded of ${fmt(audioSpan, 2)} s; before ${pre.filter(loud).length}/${pre.length} loud at ${fmt(hzPre, 1)} Hz, during ${mid.filter(loud).length}/${mid.length} loud at ${fmt(hzMid, 0)} Hz, after ${post.filter(loud).length}/${post.length} loud at ${fmt(hzPost, 1)} Hz`);
+      const audioEnd = at[at.length - 1].timestamp, videoEnd = vt[vt.length - 1].timestamp;
+      check(`${kind}: the audio runs to the stream's last frame through both switches, and the encoder counts the two`, audioEnd >= videoEnd - 25 && st?.audioSwitches === 2,
+        `last audio packet at ${audioEnd} ms, last frame at ${videoEnd} ms; ${st?.audioSwitches} switches`);
+      continue;
+    }
     if (opens) {
       // Before the hand-over, silence; from 300 ms after it, the tone, at 220 Hz; and where it starts on the stream's clock, the decoder's priming set back.
       const om = opened?.openedMs ?? NaN;

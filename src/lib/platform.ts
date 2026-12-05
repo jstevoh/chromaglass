@@ -404,6 +404,66 @@ export function canvasPixelsFor(
   return { width: hold(windowPx.width * dpr), height: hold(windowPx.height * dpr) };
 }
 
+/**
+ * The wall's own pixels: what the canvas holds at the top of the ladder,
+ * which is the window at the screen's own ratio, or with a projector the
+ * whole stage. The rung moves the canvas below this and never this.
+ *
+ * Asked for by what copies the wall out to somebody else, NDI® Out first
+ * (lib/ndiOut.ts, PLAN 13.3-8). It sized its frames from the canvas, and a
+ * receiver (Resolume, OBS, a vision mixer) then saw the picture change
+ * resolution whenever the governor stepped: on GitHub's Mac VM, 768 x 576
+ * from a 1024 x 768 window, the 0.75 rung. A receiver is a fixed raster, so
+ * the send stays at the wall's size and a lower rung is drawn up into it,
+ * which is what the wall itself shows: the projector and the window scale
+ * the smaller canvas up the same way.
+ */
+export function wallPixelsFor(
+  stagePx: StagePixels | null,
+  cap: number,
+  windowPx: { width: number; height: number },
+  deviceRatio: number,
+): { width: number; height: number } {
+  // Both sides scaled together under the texture cap: canvasPixelsFor holds
+  // each side to it on its own, so a wall wider than the cap would come out
+  // a different shape from the rungs drawn up into it, and NDI's picture
+  // would be squashed. The ratio is `devicePixels()`'s, held to 1..3, the
+  // same one the ladder's top rung is built from.
+  const want = stagePx ?? { width: windowPx.width * deviceRatio, height: windowPx.height * deviceRatio };
+  const k = Math.min(1, cap / want.width, cap / want.height);
+  return { width: Math.max(1, Math.round(want.width * k)), height: Math.max(1, Math.round(want.height * k)) };
+}
+
+/**
+ * Each canvas's wall pixels, kept as it was last sized, by canvas: the desk's
+ * draft has a canvas and a visualizer of its own, and one shared value would
+ * have the draft's sizing answer for the show's.
+ */
+const wallOf = new WeakMap<HTMLCanvasElement, { width: number; height: number }>();
+
+/**
+ * Size a plate's canvas for a rung, and keep its wall's pixels beside it. A
+ * film's render (`fixed`) is its own wall: it is drawn at the size asked for.
+ */
+export function sizeCanvas(
+  canvas: HTMLCanvasElement,
+  dpr: number,
+  stagePx: StagePixels | null,
+  cap: number,
+  fixed: { width: number; height: number } | null,
+): void {
+  const win = { width: window.innerWidth, height: window.innerHeight };
+  const px = fixed ?? canvasPixelsFor(dpr, stagePx, cap, win);
+  canvas.width = px.width;
+  canvas.height = px.height;
+  wallOf.set(canvas, fixed ? { width: fixed.width, height: fixed.height } : wallPixelsFor(stagePx, cap, win, devicePixels()));
+}
+
+/** The wall's pixels for a canvas `sizeCanvas` sized, or null for any other. */
+export function wallPixelsOf(canvas: HTMLCanvasElement): { width: number; height: number } | null {
+  return wallOf.get(canvas) ?? null;
+}
+
 /** What the visualizer reports about the engine it is running. */
 export interface EngineStatus {
   /** Short readout, e.g. "WebGPU · 512² · 1.0x". */

@@ -604,6 +604,12 @@ runs `tvvideo` on a macOS runner when a PR touches `tvos/`. Open from it:
   a copied pass dies). So a renewal whose answer never reaches the TV (the Wi-Fi
   drops mid-reply) costs a re-link with a fresh code. Rare, and safe; if it is
   met, keep the previous generation valid for a few minutes after a renewal.
+- **12-tv-wall, the TV's stage at the wall's size.** `tapTvFeed` (lib/tvFeed.ts) sizes its
+  stage from `canvas.width/height`, the governor's rung, the same shape NDI Out had until
+  13.3-8: a lower rung sends the TV a smaller picture. WebRTC adapts its own resolution, so
+  this matters less than for NDI, but the stage should take `wallPixelsOf(canvas)`
+  (lib/platform.ts) as NDI does, with its check reading the window and not the canvas.
+  Found 2026-11-29 while fixing 13.3-8.
 
 **Step 0, before any build (S):** run the grid ladder in a WebView on a real Google
 TV box (the owner's, or a $100 Streamer) and write down whether `navigator.gpu`

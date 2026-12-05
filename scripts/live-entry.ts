@@ -6,6 +6,7 @@
 // (37x-4c).
 import './lab-entry.ts';
 import { liveVideoConfig, liveVideoBitrate } from '../src/lib/liveRate.ts';
+import { setStandby, standbyAudio, standbyError, standbyPicture, drawStandby } from '../src/lib/liveStandby.ts';
 import { LiveEncoder, chooseAcceleration, liveCrop, liveConsolePlan, type LiveDestinationSpec, type LivePacket, type LiveStartRequest, type LiveTransport, type LiveTransportState } from '../src/lib/liveStream.ts';
 
 
@@ -54,6 +55,8 @@ let encoder: LiveEncoder | null = null;
 const events: { flashMs: number; clickMs: number }[] = [];
 let flashUntil = 0;
 let plateTimer: ReturnType<typeof setInterval> | null = null;
+let cardTimer: ReturnType<typeof setInterval> | null = null;
+const cardBands: number[] = [];
 /** How often the plate was redrawn while streaming, and what went wrong when it was not: the check prints both. */
 let redraws = 0;
 const plateErrors: string[] = [];
@@ -230,6 +233,43 @@ const api = {
     encoder.setAudio(dest.stream);
     return { openedMs, stepMs: perfNow + stepInMs - renderAheadMs - t0, rate: c.sampleRate };
   },
+  /**
+   * The stand-by card on the running stream, or the show back (PLAN 54r-0c):
+   * what lib/liveShow's `setLiveStandby` does, against this page's encoder
+   * (the picture follows `standbyPicture()` on the encoder's next frame; the
+   * sound is moved with `setAudio`, to the card's track or back to the show's,
+   * here the 220 Hz tone, so the check can hear the show's sound come back
+   * and not just the card go quiet). While the card is on, its band of columns
+   * `x0..x1` is measured as the stream would draw it at the canvas's size,
+   * every 100 ms, so the check can hold what arrived to the clip itself and
+   * not just to "something not black".
+   */
+  async standby(on: boolean, band = { x0: 96, x1: 136 }): Promise<{ on: boolean; atMs: number; readyMs: number; error: string | null; clipSeconds: number | null }> {
+    if (!encoder) throw new Error('start first');
+    const atMs = performance.now() - (encoder['t0'] as number);
+    // How far the clip has played when it is turned off: a card stuck on its first frame reads 0.
+    const clipSeconds = standbyPicture()?.currentTime ?? null;
+    const now = await setStandby(on);
+    // When the press took: the clip loaded and playing (the first press loads it), so the check can time the card from there and bound the wait.
+    const readyMs = performance.now() - (encoder['t0'] as number);
+    encoder.setAudio(now ? standbyAudio() : stream);
+    if (now && !cardTimer) {
+      const c = new OffscreenCanvas(W, H), cx = c.getContext('2d')!;
+      cardTimer = setInterval(() => {
+        const v = standbyPicture();
+        if (!v) return;
+        drawStandby(cx, v, W, H);
+        const d = cx.getImageData(band.x0, 0, band.x1 - band.x0, H).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+        cardBands.push(sum / (d.length / 4) / 3);
+      }, 100);
+    }
+    if (!now && cardTimer) { clearInterval(cardTimer); cardTimer = null; }
+    return { on: now, atMs, readyMs, error: standbyError(), clipSeconds };
+  },
+  /** The band's means the card drew while it was on (see `standby`). */
+  cardBands: () => cardBands.slice(),
   state: async () => encoder ? encoder.refresh() : null,
   async stop(): Promise<unknown> {
     if (plateTimer) clearInterval(plateTimer);
@@ -244,8 +284,8 @@ const api = {
    * headers the stream sent. A stream a player can show is one these can
    * decode, frame for frame.
    */
-  async decode(video: { description: string; frames: { ts: number; key: boolean; data: string }[]; band?: { x0: number; x1: number } }, audio: { codec: string; description: string; sampleRate: number; channels: number; packets: { ts: number; data: string }[] } | null) {
-    const frames: { ts: number; mean: number; band: number | null }[] = [];
+  async decode(video: { description: string; frames: { ts: number; key: boolean; data: string }[]; band?: { x0: number; x1: number }; edge?: { x0: number; x1: number } }, audio: { codec: string; description: string; sampleRate: number; channels: number; packets: { ts: number; data: string }[] } | null) {
+    const frames: { ts: number; mean: number; band: number | null; edge: number | null }[] = [];
     let size: { width: number; height: number } | null = null;
     let videoError: string | null = null;
     const vdec = new VideoDecoder({
@@ -258,14 +298,15 @@ const api = {
         let sum = 0;
         for (let i = 0; i < d.length; i += 16) sum += d[i] + d[i + 1] + d[i + 2];
         // The mean over a band of columns too, when asked: the landscape's middle, which the portrait should be.
-        let band: number | null = null;
-        if (video.band) {
+        // And a second band, the stand-by lines' pillarbox edge (PLAN 54r-0c), measured the same way.
+        const bandMean = (b?: { x0: number; x1: number }): number | null => {
+          if (!b) return null;
           let bs = 0, bn = 0;
-          const x0 = Math.round(video.band.x0), x1 = Math.round(video.band.x1);
+          const x0 = Math.round(b.x0), x1 = Math.round(b.x1);
           for (let y = 0; y < h; y += 2) for (let x = x0; x < x1; x += 2) { const k = (y * w + x) * 4; bs += d[k] + d[k + 1] + d[k + 2]; bn++; }
-          band = bn ? bs / bn / 3 : null;
-        }
-        frames.push({ ts: f.timestamp / 1000, mean: sum / (d.length / 16) / 3, band });
+          return bn ? bs / bn / 3 : null;
+        };
+        frames.push({ ts: f.timestamp / 1000, mean: sum / (d.length / 16) / 3, band: bandMean(video.band), edge: bandMean(video.edge) });
         f.close();
       },
       error: (e) => { videoError = e.message; },
