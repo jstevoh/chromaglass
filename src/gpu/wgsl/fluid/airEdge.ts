@@ -1,7 +1,8 @@
 /**
  * The air edge in the thin-gap solve (PLAN 38r-16): the wet fraction `w`
- * per cell (1 liquid, 0 air), its smoothed shape and curvature κ = ∇·n̂,
- * the Laplace capillary boundary jump p_Γ = −2σ cosθ/h + σ κ (and the
+ * per cell (1 liquid, 0 air), its smoothed shape, the edge's curvature κ
+ * from height columns (edgeCurvature.ts), the Laplace capillary boundary
+ * jump p_Γ = −2σ cosθ/h + σ κ (and the
  * ground rim's seeded white roughness), the Courant-substepped volume carry,
  * conservative relaxation and isotropic sharpening, dye shedding, and export
  * into the air field for the plate to draw.
@@ -9,6 +10,7 @@
 
 import { HEAD, W } from './shared';
 import { PLIC_DISTANCE_WGSL } from '../thinFace';
+import { EDGE_CURVATURE_WGSL } from './edgeCurvature';
 import { AIR_LOOK_BOIL } from '../air';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../../lib/turntable';
 import { PLATE_METRES } from '../../fluid/constants';
@@ -55,6 +57,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
    * 5×5 binomial blur [1 4 6 4 1]^2 / 256 of the wet field for smooth
    * interface normals and curvature κ. Outside the open rim is read as
    * 0 when air may enter (A.a.x > 0.5) and 1 while the bead floods it.
+   * Since the curvature comes from height columns of the sharp field
+   * (edgeCurvature.ts) the blur serves the normals, and κ only where no
+   * column pair holds the edge.
    */
   wetSmooth: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -82,10 +87,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
   /**
    * Mark air cells in hsMob (negative mobility, Saffman-Taylor 1/55 air
-   * viscosity ratio -> 55x higher mobility magnitude so harmonic face
-   * conductance ~2*M_liq sits at the half-cell interface), zero u* in air
-   * cells, and compute the liquid-side interface jump:
-   *   p_Γ = −2σ cosθ / h + σ κ,   κ = ∇·n̂,   n̂ pointing OUT of the liquid,
+   * viscosity ratio -> 55x higher mobility magnitude; the level-0 face from
+   * a liquid cell to an air cell is not their harmonic mean but the liquid's
+   * mobility over the edge's sub-cell distance, from the PLIC distance this
+   * kernel writes into wetJump's second half, ../thinFace.ts), zero u* in
+   * air cells, and compute the liquid-side interface jump:
+   *   p_Γ = −2σ cosθ / h + σ κ,   n̂ pointing OUT of the liquid, κ from the
+   *   height columns of edgeCurvature.ts (−h''/(1 + h'²)^{3/2}), and where no
+   *   column pair holds the edge, ∇·n̂ by Sobel stencils on the blurred field,
    * plus zero-mean white per-cell roughness seeded by airSeed at the ground rim.
    *
    * A.a = [sigma, cosTheta, paToSol, rimIsAir]
@@ -115,49 +124,7 @@ fn outNrm(p: vec2i, n: i32) -> vec2f {
   return -g / sqrt(dot(g, g) + 0.0004);
 }
 ${PLIC_DISTANCE_WGSL}
-fn wHF(p: vec2i, n: i32) -> f32 {
-  if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return select(1.0, 0.0, A.a.w > 0.5); }
-  if (A.a.w > 0.5 && length((vec2f(p) + 0.5) / S.n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)}) { return 0.0; }
-  return clamp(textureLoad(wet, p, 0).r, 0.0, 1.0);
-}
-// Height of liquid in the 7-cell column through p along t (air toward +t), counting every cell past the first
-// full one as full and every cell past the first empty one as empty; 1e9 if the column finds no full or no empty cell.
-fn colHF(p: vec2i, t: vec2i, n: i32) -> f32 {
-  var h = 0.0;
-  var full = false;
-  for (var k = 0; k >= -3; k--) {
-    let w = select(wHF(p + k * t, n), 1.0, full);
-    full = full || w >= 0.9;
-    h += select(w, 1.0, full);
-  }
-  var empty = false;
-  for (var k = 1; k <= 3; k++) {
-    let w = select(wHF(p + k * t, n), 0.0, empty);
-    empty = empty || w <= 0.1;
-    h += select(w, 0.0, empty);
-  }
-  // The centre cell itself may be the empty one.
-  if (!empty && wHF(p, n) <= 0.1) { empty = true; h -= wHF(p, n); }
-  return select(1e9, h, full && empty);
-}
-// Curvature from three columns along t (air toward +t), in 1/cells, or 1e9 if one does not hold the edge.
-fn kappaCols(q: vec2i, t: vec2i, n: i32) -> f32 {
-  let s = vec2i(t.y, t.x);
-  let hm = colHF(q - s, t, n);
-  let h0 = colHF(q, t, n);
-  let hp = colHF(q + s, t, n);
-  if (max(hm, max(h0, hp)) > 1e8) { return 1e9; }
-  let d1 = 0.5 * (hp - hm);
-  let d2 = hp - 2.0 * h0 + hm;
-  return -d2 / pow(1.0 + d1 * d1, 1.5);
-}
-fn kappaHF(q: vec2i, nrm: vec2f, n: i32) -> f32 {
-  let ax = select(vec2i(0, select(-1, 1, nrm.y > 0.0)), vec2i(select(-1, 1, nrm.x > 0.0), 0), abs(nrm.x) > abs(nrm.y));
-  let ay = select(vec2i(select(-1, 1, nrm.x > 0.0), 0), vec2i(0, select(-1, 1, nrm.y > 0.0)), abs(nrm.x) > abs(nrm.y));
-  var k = kappaCols(q, ax, n);
-  if (k > 1e8) { k = kappaCols(q, ay, n); }
-  return k;
-}
+${EDGE_CURVATURE_WGSL}
 // Deterministic per-cell white noise in [-0.5, 0.5) with no spatial wavelength.
 fn whiteRim(q: vec2i, seed: u32) -> f32 {
   var h = u32(q.x) * 374761393u + u32(q.y) * 668265263u + seed * 1442695041u + 1013904223u;

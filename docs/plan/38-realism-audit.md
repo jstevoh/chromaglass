@@ -542,14 +542,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     weight draws the bead back. The solver steps it, packs `S.cover`, lays the dome about it,
     and turns a moving cover into flow at the rim; pours add to it; the main readers of the rest
     gap follow it; the dials are on the sheet, the desks, MIDI and the phone's remote. Open:
-    - ~~**38r-16. The pinch and the air edge**~~ (Shipped; story in `docs/plan-shipped.md`
-      §38r-16). **G1** (`npm run gap`) and **G2** (the air phase in the thin solve, `readWet`,
-      `airSeed`, Saffman–Taylor fingering; `npm run airedge` all lines binding and green with the
-      bars as written: the front's faces sit where the liquid ends inside the cell, ghost-fluid,
-      `wgsl/thinFace.ts`, which took the grid's mode 4 from 0.19 to 0.002 of the front's power,
-      and the rim holds the liquid while air stands there, which put the field's volume on the
-      ledger's to 0.05%) shipped; follow-up (Claude): drop the main-ledger branches of `gap`
-      lines 15–16.
     - **38r-16b. The rim's pinned meniscus in the solve** (S-M; found landing G2). With air at
       the rim the carry (`wetAdvect`) refuses liquid out past the cover's edge, so the field
       keeps the ledger's volume, but the pressure solve still asks for that outflow on rim faces
@@ -558,6 +550,19 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       phenomenon is a contact line pinned at a sharp edge (Gibbs): a no-flux face while the
       meniscus sits between the two faces' angles. Make those faces no-flux in the solve itself
       (a complementarity step: solve, close the faces that push out, solve again).
+    - **38r-16d. The air edge's curvature where no height column holds** (S; found landing
+      G2). `edgeCurvature.ts` reads κ from three 7-cell columns, the dominant axis's then the
+      other's; where neither trio crosses the edge (a finger narrower than a column, the film
+      behind the front, an edge near 45°) `wetPrep` falls back to the Sobel divergence of the
+      blurred normal, the stencil that read a circle 12% high and seeded the grid's square.
+      Replace that fallback with Popinet's (2009) parabola fitted to the cut cells' PLIC
+      centroids, and count how many front cells fell back before and after (`airedge`).
+    - **38r-16e. Park–Homsy's π/4 on the in-plane curvature** (S; found landing G2). The front's
+      Laplace jump is −2σcosθ/h + σκ; Park and Homsy (1984) showed a moving meniscus in a
+      Hele-Shaw cell scales the in-plane term by π/4 (and adds the film's Ca^{2/3} to the
+      across-gap one). Both are left out: n_max, the bars and the solve agree on σκ as is. Add
+      π/4 to the solve and to n_max's formula in the same PR, so the check moves with the
+      physics, not its bar.
     - **38r-21. Water's glass is inertial, not Stefan's** (S-M; found in 38r-16's check review).
       Water's settle (halfway in 6 ms) and a pull at hand −0.12 run the radial flow at Reynolds
       numbers of thousands to 1.5e4; the flow's added mass ρπr⁴/(8h), about 2 kg against the
