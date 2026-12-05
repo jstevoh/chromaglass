@@ -1,0 +1,68 @@
+name: Bisect (temporary)
+
+# Temporary, for PLAN 19ak-31: which merge turned classicdish's three lines
+# and ferrorest's rounding line red on Metal. Main's Mac shards were cancelled
+# on every deploy between 11-28 and 12-05, so the windows hold dozens of
+# merges, and the cloud's software WebGPU takes over half an hour a run where
+# GitHub's Mac takes forty seconds. Each job checks out each commit of its
+# list and runs that commit's own check, so the numbers are the ones main's
+# runs would have printed. Taken out of the PR before it merges.
+on:
+  pull_request:
+    paths: ['.github/workflows/bisect.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  bisect:
+    name: Bisect ${{ matrix.part }}
+    runs-on: macos-15
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: fr1
+            check: ferrorest
+            shas: '61d3459 586a4a4 836820d 4f8dd3a 2a9ed66 2781f47 a06e282 74d4c31 0c14942 52e1de9 ed1cc27'
+          - part: fr2
+            check: ferrorest
+            shas: 'ca669f3 4043c0c 00049b0 77572cb 50c6ba4 508457a 88b7436 bb92205 b024c42 9f29b48 88c2c5f 9ccaac0'
+          - part: cd1
+            check: classicdish
+            shas: 'c9a5bb2 8ffb64d 2b34011 6c7d8c0 77817bd 74810e8 78ab82e 353ee2a 96c528f 0d195d6 5267e06'
+          - part: cd2
+            check: classicdish
+            shas: '4a42a98 e0e9f83 11e2abc 38616e0 4e45ca3 db435c5 35e54bc 8cea448 0e3cee5 a0f29db d057356 1d12e77'
+          - part: cd3
+            check: classicdish
+            shas: 'bc6eb0c 52fcbed dc37d82 7f65782 a2c4614 a7dcdee fecf9bd 4d18085 c594a3f e6e426e 1bd6a0f'
+          - part: cd4
+            check: classicdish
+            shas: '2d811e2 c4468a1 e0c9ec6 d943457 4be8e20 a3c5962 1a46162 b6d5e61 9ccaac0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Each commit's own check
+        env:
+          SHAS: ${{ matrix.shas }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          last=""
+          for s in $SHAS; do
+            git checkout -q --force "$s"
+            lock=$(git rev-parse HEAD:package-lock.json)
+            if [ "$lock" != "$last" ]; then
+              npm ci --no-audit --no-fund > /tmp/ci.log 2>&1 || tail -20 /tmp/ci.log
+              npx playwright install chromium > /dev/null 2>&1
+              last=$lock
+            fi
+            timeout 600 npm run "$CHECK" > /tmp/out.log 2>&1; code=$?
+            echo "=== BISECT $s exit $code"
+            grep -E "drops held|^ (ok|FAIL)" /tmp/out.log | sed "s/^/BISECT $s /" | cut -c1-900
+          done
