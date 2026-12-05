@@ -66,6 +66,8 @@ const question = (ctlPort) => `
       const frames = (dbg() && dbg().webgpu && dbg().webgpu.frames) || 0;
       if (frames > 120 && typeof window.chromaglassCastState === 'function' && typeof window.chromaglassTempo === 'function' && typeof window.chromaglassAction === 'function') break;
     }
+    // The gate first: OSC, Art-Net and Link are Pro, and a refused key would turn every line below red without a word.
+    out.details = await app('check-details');
     const setting = (k) => window.chromaglassCastState().settings[k];
     const settles = async (k, want, tol = 0.01, ms = 5000) => {
       let v;
@@ -102,28 +104,28 @@ const question = (ctlPort) => `
     await ctl('osc?a=/chromaglass/setting/dimmer&v=0.5');
     out.dimmer = await settles('dimmer', 0.5);
     out.ring = null;
-    for (let end = performance.now() + 3000; performance.now() < end && !out.ring; await sleep(100)) {
+    // Polled until a ring message at the Dimmer's half arrives, not stopped at the first: the page lights
+    // every ring when the output appears, and that CC 21 at the old value can land after sunkBefore was read.
+    for (let end = performance.now() + 3000; performance.now() < end && !(out.ring && Math.abs(out.ring[2] - 64) <= 2); await sleep(100)) {
       const sunk = ((await app('check-midi-sunk')) || []).slice(sunkBefore);
       out.ring = sunk.filter((m) => m[0] === 0xb0 && m[1] === 21).pop() || null;
     }
 
     // A DAW's clock: Start, then 24 pulses a beat at 120 BPM for three seconds.
+    // Timed by a busy wait, not setTimeout: WebKit clamps a nested timer to 4 ms, which
+    // would put each pulse up to 4 ms late. The page's thread is held for three seconds;
+    // the pulses still leave at once (the message to the app is sent, not awaited) and come
+    // back stamped by CoreMIDI, so the page reads them as a controller's.
     await app('check-midi-play', [0xfa]);
+    await sleep(50);
     const t0 = performance.now();
     const beats = [];
-    let n = 0;
-    await new Promise((done) => {
-      const tick = () => {
-        if (performance.now() >= t0 + n * (500 / 24)) {
-          if ((n + 1) % 24 === 0) beats.push(performance.now());
-          app('check-midi-play', [0xf8]);
-          n++;
-        }
-        if (n >= 24 * 6) return done();
-        setTimeout(tick, 1);
-      };
-      tick();
-    });
+    for (let n = 0; n < 24 * 6; n++) {
+      const due = t0 + n * (500 / 24);
+      while (performance.now() < due) { /* the pulse's moment */ }
+      app('check-midi-play', [0xf8]);
+      if ((n + 1) % 24 === 0) beats.push(performance.now());
+    }
     await sleep(100);
     out.clock = { reading: window.chromaglassTempo(), beats };
 
@@ -143,7 +145,12 @@ const question = (ctlPort) => `
     let r = null;
     for (let end = performance.now() + 10000; performance.now() < end; await sleep(100)) { r = window.chromaglassTempo(); if (r && r.source === 'link') break; }
     await sleep(1000);
-    out.link = { reading: window.chromaglassTempo(), session: await ctl('live?op=state') };
+    // The beat, not only the tempo (as link.mjs part 5 holds it): the session's beat read
+    // by the script between t1 and t2, the page's reading taken at once after.
+    const t1 = performance.now();
+    const session = await ctl('live?op=state');
+    const t2 = performance.now();
+    out.link = { reading: window.chromaglassTempo(), session, mid: (t1 + t2) / 2, trip: t2 - t1 };
   } catch (e) { out.error = String(e && e.stack || e); }
   return JSON.stringify(out);
 `;
@@ -196,11 +203,21 @@ export async function rigInTheApp({ ask, check, note, lan }) {
       await send(encodeArtDmx(IN_UNIVERSE, 3, desk), ARTNET_PORT);
     } else if (url.pathname === '/fixture') {
       const lit = url.searchParams.get('want') === 'lit';
-      const f = await frameWhere((x) => (lit ? x.data.some((v) => v > 0) : x.data.every((v) => v === 0)), Number(url.searchParams.get('ms')) || 3000);
+      const dark = (x) => x.data.every((v) => v === 0);
+      const f = await frameWhere((x) => (lit ? x.data.some((v) => v > 0) : dark(x)), Number(url.searchParams.get('ms')) || 3000);
       body = { frame: f ? f.data.slice(0, 6) : null, frames: frames.length };
+      // A blackout stays black: one black frame is also what a lit plate with sparse dye
+      // can send four fixtures for a frame. So every frame for the next second must be black.
+      if (!lit && f) {
+        const from = frames.length;
+        await sleep(1000);
+        const after = frames.slice(from);
+        body.held = after.length >= 20 && after.every(dark);
+        body.heldFrames = after.length;
+      }
     } else if (url.pathname === '/live') {
       if (url.searchParams.get('op') === 'start' && !liveTimer) { live.alive(); liveTimer = setInterval(() => live.alive(), 250); }
-      body = { pings, bpm: live.bpm() };
+      body = { pings, bpm: live.bpm(), beat: live.beat() };
     }
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
     res.end(JSON.stringify(body));
@@ -233,7 +250,9 @@ export async function rigInTheApp({ ask, check, note, lan }) {
         ARTNET_UNIVERSE: String(OUT_UNIVERSE),
         ARTNET_FIXTURES: '4',
         ARTNET_RATE: '30',
-        ARTNET_IN: '1:audioImpact,2:globalSpeed:0:0.1',
+        // One fader. rig.mjs maps a second to Speed and sends it at 0, which would freeze the
+        // plate for every line after the desk's; the blackout lines need a plate still moving.
+        ARTNET_IN: '1:audioImpact',
         ARTNET_IN_UNIVERSE: String(IN_UNIVERSE),
       },
     });
@@ -250,7 +269,8 @@ export async function rigInTheApp({ ask, check, note, lan }) {
   if (!a || a.error) return;
   note(`rig: sent to ${lan ? 'this Mac\'s network address' : '127.0.0.1 (no network address)'}; OSC on udp ${oscPort}, the fixture on ${fixturePort}`);
   const near = (v, w, tol) => typeof v === 'number' && Math.abs(v - w) <= tol;
-  check('rig: OSC over the network changes the plate (/chromaglass/setting/audioImpact)', typeof a.oscBefore === 'number' && a.osc?.ok, `${a.oscBefore} → ${a.osc?.v} (sent 0.37)`);
+  check('rig: the app\'s show server runs on the minted Pro key (OSC, Art-Net and Link are Pro)', a.details?.pro === true, JSON.stringify({ pro: a.details?.pro ?? null }));
+  check('rig: OSC over the network changes the plate (/chromaglass/setting/audioImpact)', typeof a.oscBefore === 'number' && !near(a.oscBefore, 0.37, 0.001) && a.osc?.ok, `${a.oscBefore} → ${a.osc?.v} (sent 0.37)`);
   check('rig: the plate\'s colours reach an Art-Net fixture on the universe set', !!a.lit?.frame, a.lit?.frame ? `channels 1-6: ${a.lit.frame.join(' ')}` : `no lit frame in 60 s (${a.lit?.frames ?? 0} frames heard)`);
   check('rig: a lighting desk\'s fader (Art-Net in) moves the setting mapped to it', a.desk?.ok, `audioImpact ${a.desk?.v}`);
   check('rig: the check\'s MIDI ports are in the page under the ids it chose', a.loop === true && a.ports?.inputs.includes(KEYS_ID) && a.ports?.outputs.includes(LAMPS_ID), JSON.stringify(a.ports ?? null));
@@ -270,11 +290,32 @@ export async function rigInTheApp({ ask, check, note, lan }) {
   const reading = a.clock?.reading;
   check('rig: a DAW\'s MIDI clock through CoreMIDI becomes the tempo, at the period its beats came', reading?.source === 'clock' && near(reading.period, given, 1),
     reading ? `${(60000 / reading.period).toFixed(2)} BPM from ${reading.source}; the beats given ${(60000 / given).toFixed(2)}` : 'no reading');
+  // The harness's own health, apart and loosely (as rig.mjs): the Air's first run, timed by
+  // setTimeout, gave its beats at 83.77 BPM for 120 (WebKit's clamp on nested timers).
+  check('rig: the harness sent its clock near 120 BPM', Math.abs(given - 500) < 25, `${given.toFixed(1)} ms a beat`);
   if (a.lit?.frame) {
-    check('rig: an OSC blackout blacks out the lighting rig, and a second press brings it back', !!a.dark?.frame && !!a.back?.frame, `dark ${a.dark?.frame ? 'yes' : 'no'}, back ${a.back?.frame ? 'yes' : 'no'}`);
+    check('rig: an OSC blackout blacks out the lighting rig, and a second press brings it back', !!a.dark?.frame && a.dark?.held === true && !!a.back?.frame, `dark ${a.dark?.frame ? `yes, ${a.dark.heldFrames} frames after it ${a.dark.held ? 'all black' : 'NOT all black'}` : 'no'}, back ${a.back?.frame ? 'yes' : 'no'}`);
   }
   const lr = a.link?.reading;
-  check('rig: Link\'s peer in the app\'s helper answers a session on this Mac\'s network (pinged it), and the page\'s tempo is the session\'s',
-    (a.link?.session?.pings ?? 0) > 0 && lr?.source === 'link' && near(60000 / lr.period, LIVE_BPM, 0.01),
-    `${a.link?.session?.pings ?? 0} pings heard; ${lr ? `${(60000 / lr.period).toFixed(3)} BPM from ${lr.source}` : 'no reading'} (the session ${LIVE_BPM})`);
+  /*
+    The beat: where the page puts the session's beat at the moment the script read it.
+    The script's read fell somewhere in the fetch's round trip, so the page's instant is
+    the trip's middle and the bar is 5 ms plus half the trip. link.mjs part 5 holds 2 ms
+    with the peer and the stand-in in one process; here the reading also crosses the
+    helper's 20-a-second relay and the page's own smoothing (TempoSource), which
+    link.mjs part 3 holds to 1.5 ms. A wrong beat origin misses by a large share of 488 ms.
+  */
+  const s = a.link?.session;
+  let apart = Infinity;
+  if (lr?.source === 'link' && typeof lr.beatAt === 'number' && typeof s?.beat === 'number') {
+    const pagePhase = (((a.link.mid - lr.beatAt) / lr.period) % 1 + 1) % 1;
+    const livePhase = ((s.beat % 1) + 1) % 1;
+    let d = pagePhase - livePhase;
+    d -= Math.round(d);
+    apart = Math.abs(d) * lr.period;
+  }
+  const bar = 5 + (a.link?.trip ?? 0) / 2;
+  check('rig: Link\'s peer in the app\'s helper answers a session on this Mac\'s network (pinged it), and the page has its tempo and its beat',
+    (s?.pings ?? 0) > 0 && lr?.source === 'link' && near(60000 / lr.period, LIVE_BPM, 0.01) && apart <= bar,
+    `${s?.pings ?? 0} pings heard; ${lr ? `${(60000 / lr.period).toFixed(3)} BPM from ${lr.source}` : 'no reading'} (the session ${LIVE_BPM}); the beat ${Number.isFinite(apart) ? apart.toFixed(1) : '—'} ms apart (bar ${bar.toFixed(1)})`);
 }

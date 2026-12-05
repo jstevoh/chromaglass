@@ -151,7 +151,8 @@ for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/m
   /** The `<key>…</key><string>…</string>` pairs of a plist's top dictionary, as a map. */
   const sentences = (text) => new Map([...text.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]*)<\/string>/g)].map((m) => [m[1], m[2].trim()]));
   const lacking = (have) => wanted.filter((k) => !/ChromaGlass/.test(have.get(k) ?? ''));
-  const plist = readFileSync(join(pkg, 'Sources', 'ChromaGlassNative', 'Info.plist'), 'utf8');
+  // Comments out first: a key written in one is not a key macOS reads.
+  const plist = readFileSync(join(pkg, 'Sources', 'ChromaGlassNative', 'Info.plist'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   const missing = lacking(sentences(plist));
   const cut = lacking(sentences(plist.replace(/<key>NSLocalNetworkUsageDescription<\/key>\s*<string>[^<]*<\/string>/, '')));
   check('the native app asks macOS every question Electron\'s build asks, each in a sentence naming ChromaGlass',
