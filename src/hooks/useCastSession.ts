@@ -76,11 +76,30 @@ export function useCastSender(
     merely zoomed to the screen still has its title bar and the menu bar
     above it, so its page is shorter than the screen and still counts as
     framed.
+
+    A screen with a camera notch (every MacBook Air and Pro since 2021) is
+    the exception the height test missed, and the Air's run of `npm run
+    desktop` (2026-12-05) found it: the chip stayed up 2 s after the window's
+    own full screen. macOS keeps a full-screen window below the notch and
+    paints the strip beside it black, so the page there is short of the
+    screen by the menu bar's height, with no title bar over it at all. The
+    title bar is the thing being asked about, so the app asks for it
+    directly: a window whose outer size is its page's has no frame, and one
+    with no frame that spans its screen's width fills it. A framed window
+    (zoomed, or dragged to the screen's size) has its title bar between the
+    two, so it still reads as framed; under Xvfb, where no window manager
+    draws a frame, a window short of its screen's width still does too.
   */
   const readWindowFullscreen = useCallback((w: Window): boolean | null => {
     try {
       if (w.document.fullscreenElement) return true;
-      if (isDesktopApp() && w.innerWidth >= w.screen.width - 1 && w.innerHeight >= w.screen.height - 1) return true;
+      if (isDesktopApp() && w.innerWidth >= w.screen.width - 1) {
+        if (w.innerHeight >= w.screen.height - 1) return true;
+        const frameless = w.outerWidth - w.innerWidth <= 1 && w.outerHeight - w.innerHeight <= 1;
+        // Not held to the menu bar's height (availHeight): with the menu bar
+        // set to hide, that is the whole screen, and the notch's strip is not.
+        if (frameless) return true;
+      }
       return false;
     } catch { return null; }   // not ours to read
   }, []);

@@ -31,16 +31,11 @@
  * the block that changed, each on a branch that runs when a pass is built,
  * never on a plain frame.
  *
- * The effect's own `let`s the block reads come in as getters, and those are
- * the only other changed lines: `stage` in `healStage`, `renderer` and
- * `cancelled` in `outOfMemory` (read once, into consts of the same names, just
- * before the one line that reads them, so that line is the same text), and
- * `camera`, `chain`, `projector` and `cancelled` in `scopedFrame` (read where
- * they were, on a scoped frame only, so the fifty-nine unscoped frames call no
- * getter; `cancelled` is read inside the popped scope's promise, after the
- * frame, as the closure read it then). `govern` is declared in the effect
- * after this block, so the component passes a function that calls it, as it
- * passes `outOfMemory` to the debug report.
+ * The guards read the engine's `gpu` object directly (`gpu.stage`, `gpu.renderer`,
+ * `gpu.cancelled`, `gpu.camera`, `gpu.chain`, `gpu.projector`) and record an
+ * unhealable OOM failure on `gpu.failure` through `failGpu` (PLAN 50c-6b).
+ * `govern` is declared in the effect after this block, so the component passes
+ * a function that calls it, as it passes `outOfMemory` to the debug report.
  *
  * Frame-path cost: `scopedFrame` wraps every frame's draw, and its unscoped
  * path is the lines it was (one compare, one increment, one modulo). The refs
@@ -51,11 +46,8 @@ import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { PlateRenderer } from '../sim/frameTypes';
 import type { QualityGovernor } from '../lib/governor';
 import * as crashLog from '../lib/crashLog';
-import type { WebGPUStage } from '../gpu/stage';
-import type { WebGPUCamera } from '../gpu/camera';
-import type { WebGPUOutput } from '../gpu/output';
-import type { WebGPUPostChain } from '../gpu/post';
 import type { GpuFailure } from '../gpu/device';
+import { failGpu, type GpuState } from './gpuState';
 
 /** The boxes the guards read and write, each the component's ref of the same name, and the two calls they make out. */
 export interface GuardRefs {
@@ -71,16 +63,6 @@ export interface GuardRefs {
   govern: (r: PlateRenderer, fresh: boolean) => void;
 }
 
-/** The effect's own `let`s the guards read, as getters, so a guard called after a rebuild sees the new ones. */
-export interface GuardLets {
-  getStage: () => WebGPUStage | null;
-  getRenderer: () => PlateRenderer | null;
-  getCancelled: () => boolean;
-  getCamera: () => WebGPUCamera | null;
-  getChain: () => WebGPUPostChain | null;
-  getProjector: () => WebGPUOutput | null;
-}
-
 export interface Guards {
   healStage: (why: string) => boolean;
   outOfMemory: (grid: number, detail: string) => void;
@@ -90,9 +72,8 @@ export interface Guards {
   scopeNext: (frames: number) => void;
 }
 
-export function makeGuards(refs: GuardRefs, lets: GuardLets): Guards {
+export function makeGuards(refs: GuardRefs, gpu: GpuState): Guards {
   const { selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure, govern } = refs;
-  const { getStage, getRenderer, getCancelled, getCamera, getChain, getProjector } = lets;
 
   /**
    * Rebuild the stage from nothing: destroy the device, and the loss
@@ -109,7 +90,7 @@ export function makeGuards(refs: GuardRefs, lets: GuardLets): Guards {
       crashLog.record('fatal', 'heal', `${why} — and ${heals.length} rebuilds in the last minute did not cure it`);
       return false;
     }
-    const stage = getStage();
+    const stage = gpu.stage;
     if (!stage || glLostRef.current) return false;
     heals.push(now);
     console.error(`ChromaGlass: ${why}; rebuilding the stage.`);
@@ -139,14 +120,14 @@ export function makeGuards(refs: GuardRefs, lets: GuardLets): Guards {
       for good along with the grid (`stageLadder`). The new ladder opens
       at the largest grid that fits, on the whole stage.
     */
-    const renderer = getRenderer(), cancelled = getCancelled();
+    const renderer = gpu.renderer, cancelled = gpu.cancelled;
     if (governor && stageRef.current && renderer && !cancelled) {
       govern(renderer, true);
       return;
     }
     if (governor && governor.failRung(performance.now() * 0.001)) return;
     if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-      setGpuFailure({ failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
+      failGpu(gpu, setGpuFailure, { failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
     }
   };
 
@@ -170,7 +151,7 @@ export function makeGuards(refs: GuardRefs, lets: GuardLets): Guards {
     if (soon) scopeSoon--;
     const scoped = soon || ++scopeCount % SCOPE_EVERY === 0;
     if (!scoped) return draw();
-    const built = [getCamera() && 'camera', getChain() && 'post chain', getProjector() && 'projector'].filter(Boolean).join(', ') || 'plate only';
+    const built = [gpu.camera && 'camera', gpu.chain && 'post chain', gpu.projector && 'projector'].filter(Boolean).join(', ') || 'plate only';
     device.pushErrorScope('out-of-memory');
     device.pushErrorScope('validation');
     try {
@@ -178,10 +159,10 @@ export function makeGuards(refs: GuardRefs, lets: GuardLets): Guards {
     } finally {
       const where = `${soon ? 'the frame after a resize or a new pass' : 'a sampled frame'} (${built})`;
       void device.popErrorScope().then((err) => {
-        if (err && !getCancelled()) console.error(`WebGPU validation error in ${where}: ${err.message.slice(0, 300)}`);
+        if (err && !gpu.cancelled) console.error(`WebGPU validation error in ${where}: ${err.message.slice(0, 300)}`);
       }, () => { /* the device went; the loss handler has it */ });
       void device.popErrorScope().then((err) => {
-        if (err && !getCancelled()) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
+        if (err && !gpu.cancelled) outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, `${where}: ${err.message.slice(0, 200)}`);
       }, () => { /* as above */ });
     }
   };

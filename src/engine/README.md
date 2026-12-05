@@ -106,16 +106,16 @@ until it is measured) the same engine runs on the page and each message is a cal
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
-  effect's own state it touches: `getRenderer`, and a setter for each of the four fault
+  effect's own state it touches: `getRenderer`, `getGpuFailure`, and a setter for each of the four fault
   hooks' counters. Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
   writes `window` and makes a canvas from `document`.
 
-- `guards.ts`: `makeGuards(refs, lets)`: `healStage` (rebuild the stage, three in a minute
+- `guards.ts`: `makeGuards(refs, gpu)`: `healStage` (rebuild the stage, three in a minute
   and it stops), `outOfMemory` (cap the grid and step down), `scopedFrame` (one frame in
   sixty, and two after anything allocated at the canvas's size, drawn in error scopes) and
-  `upload` (a picture upload fenced, logged once per kind), with their own counters. `lets`
-  is the effect's state they read, as getters (`stage`, `renderer`, `cancelled`, `camera`,
-  `chain`, `projector`). Also returns `scopeNext(frames)`, the way in to `scopeSoon`.
+  `upload` (a picture upload fenced, logged once per kind), with their own counters. Reads
+  `gpu` (`GpuState`) directly and writes `gpu.failure` through `failGpu` on an unhealable
+  OOM. Also returns `scopeNext(frames)`, the way in to `scopeSoon`.
 - `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)`, the quality ladder for the
   canvas's target (the laptop's screen or a projector's pixels) and the governor rebuilt
   when its rungs change, keeping the rung it is on when that rung is still on the new
@@ -128,10 +128,10 @@ until it is measured) the same engine runs on the page and each message is a cal
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
 
-- `gpuState.ts`: `GpuState`, `makeGpuState()`: the GPU state the frame loop owns, one plain
+- `gpuState.ts`: `GpuState`, `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, setGpuFailure, failure)` (records `gpu.failure` alongside React's failure screen, PLAN 50c-6b): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
-  frame's CPU cost, the two recovery timers and the device still being prepared). Its
+  frame's CPU cost, the two recovery timers, the device still being prepared and `failure`). Its
   header says why an object the engine owns and not getters and setters: in a worker
   (50d) these are the worker's and cannot cross a message.
 - `start.ts`: `startDevice(canvas, gpu, refs)` (`StartRefs`): `startWith`, then the device
@@ -146,10 +146,12 @@ until it is measured) the same engine runs on the page and each message is a cal
   the settings ask and let go when not, the plate's and each projector source's uniforms,
   the stage's painter, the bubbles to the solver, the submit, then the pad's picture and
   the flash probe's luminance (its return).
-- `frame/rays.ts`: `raysFrame(view, fluids)`, called by the draw each frame: with Rays above
+- `frame/rays.ts`: `raysFrame(view, fluids, dimmer, framing)`, called by the draw each frame: with Rays above
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
   reads the solver's dye, velocity and heights and POSTs them to `cgframe://frame/fields`
-  (one in flight; PLAN 52-13d); `rayStats`.
+  (one in flight; PLAN 52-13d), with the plate's dimmer (52-13q) and its view of the lead
+  layer, `framing()` asked only on a frame that sends (lib/rays.ts `rayView` of the plate's
+  uniforms, 52-13l); `rayStats`.
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
   effect run; returns the arrow the frame calls with its own fifteen values (the step count

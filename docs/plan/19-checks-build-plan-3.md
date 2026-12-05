@@ -657,7 +657,8 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   fifteen-PR merge sweep: 27 lines red, 21 of them green at deploy 931 (d8949fe).** Sorted
   by the PR that broke each and briefed to Antigravity in six PRs (labelled `fixes-main`):
   - 19ak-24a (partial — `startup` 0 built on a frame across 33 looks, `framereads` 18/18 with H2c-9 shipped and `h2c9` out of `--owed`, `encode` grain carry restored to 19/19; `openingtime --bar` still 74 asked / ledger 72 against `OPENING_MOST = 52`, left for the owner because Classic became Lava Pop under 38w-1 / 27f-9m and executes all 72 in its opening steps): the opening and the step's counts after 46a (#862, be69025).
-  - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913).
+  - 19ak-24b, `looksgrid --owed=preview` (four flat stills) and `benday` (after 43d-6, #913;
+    **`benday` shipped in 19ak-28a**: it was red before 43d-6 too, a check-setup drift, not the PR).
   - 19ak-24c, `tools` (Press on the old plate "and keeps it", 225 → 173), `drawwall --app`,
     `wall`, `oillift` (after 15g-18, #914, and 18a-13n, #955). **Open, with a fix in
     flight:** PR #1027 (closed 2026-11-29 in the sweep of unmerged PRs, work in progress;
@@ -808,3 +809,159 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     (0.13, green, all lines ok); in CI beside a second shard 12.9 -> 7.9 and 9.7 -> 5.9. The worker
     is a quarter as late on a quiet Air about half the time. The owner's call: whether the line
     reads the median of several windows, the bar moves, or the show shard runs alone on the Mac.
+- **19ak-28. Main's red print, edge and lava lines on the deploys of 2026-12-05 (06d75b4 to
+  6721907), all on GitHub's macOS VMs.** Each read the same numbers on every run, so none is the
+  runner's noise; each was reproduced or bisected in the cloud lab (SwiftShader), worktrees with
+  their own `node_modules/.cache` (the lab's bundle is cached there, so worktrees sharing a
+  symlinked `node_modules` race and give mixed answers).
+  - ~~19ak-28a `benday` "the dots cover the lattice's share of the tint"~~ **shipped**: red on
+    every deploy back to 2026-11-27 at least, and at 43d-6's parent too, so not 43d-6. The check's
+    deeper wash (0.11) had come to read 255,107,107 unprinted, a coverage of 0.58, past the
+    0.22-0.55 band the check declares, onto the print's solid ramp (0.55-0.70), which tints the
+    paper between the dots (252,232,232): 33.0% red ink against the dots' 28.1%. The washes are
+    laid thinner (0.088 and 0.096, reading 0.35 and 0.42), as 1a's drift was met before, and a new
+    line asks both washes are in the band, so the next drift fails as the setup. 28.1% and 28.1%
+    now, against 28.3%; the bar and the print are untouched.
+  - 19ak-28b, open, the owner's call: `dropcolour` "the edge passes between the two colours",
+    0.052 -> 0.138 (bar 0.1), bisected to 53-3 (#1186, 90818a0; a40d172 before it green). The
+    check lays 128² plates; 53-3 paces the oil's Cahn-Hilliard by the grid over 384 (M ∝ ε²), so a
+    128² plate un-mixes a third as fast in cells as before while the other smears of its edge are
+    still paced per step in cells (53-3c), and a smeared edge prints red over cobalt as a third
+    colour. At 256² it is 0.002 before and after. Options: the check lays its plates at a rung's
+    grid (an input change), or 53-3c paces the other smears so the edge holds at every grid.
+  - 19ak-28c, open: `lavacycle` "it is the wax's swelling that the warmth lifts it by" (from 40 s
+    0.27 against 0.25) and `lavaround` "the wax holds round" (0.673 against 0.72). Green on
+    GitHub's VM at c459bba (12-01) and on the Air at 8d56fd6 (12-04, roundness 0.784); red at
+    9506e6f, ff42fb8 and 6721907 (the show shard was cancelled at 06d75b4). Not bisected: on
+    SwiftShader `lavacycle` runs past 30 minutes. Suspects, in order: 53-3 (#1186; the wax is the
+    oil phase, and `lavaround`'s 256² gets two thirds of its old mix, `lavacycle`'s 128² a third),
+    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisect on the Air under maclock.
+- **19ak-29. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
+  grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes:
+  one check's own call, one line a week red, and one the Mac alone can read.
+  - ~~19ak-29a `npm run encode -- --grids`, "A pinned grid solves as well as the ladder's": every
+    residual 0 and every ratio NaN~~ **shipped**: the check reads its residual by dispatching the
+    solver's own `hsRestrict0` once more after a step, and 38r-16 (#1195) gave that kernel a fifth
+    buffer (the air edge's jumps) and an open-rim argument without this caller. One bind group entry
+    short, WebGPU refused the pass and the read came back zero; the solver was never wrong.
+    `scripts/encode-solve.mjs` binds it as `hsCycle` does (`wetJumpBuf`, the flag, the buffer in the
+    group's key): 0/2 to 2/2, worst 1.43x at 992², the number the entry has carried since 2026-11-07.
+    The same read is `npm run encode`'s own residual lines (lab), red the same way.
+  - ~~19ak-29b `npm run sheet`, "the sheet leaves every other press its memory"~~ **shipped**: red on
+    every Mac run since 18a-5 (#1063, 2026-11-28), a week unseen because main's Mac shards are nearly
+    always cancelled by the next merge. Its 2% held throughout (0.21%); the clause beside it asked
+    that a hand press alone still close its disc after the hand, which was `gapMemory`'s tail
+    (−4.4e2 a step), and 18a-5 took the memory off the thin gap on purpose (a Stokes film stops with
+    its hand; the rate is the gap's own change). The sheet runs only on a thin gap. The clause now
+    asks what 18a-5 and 38l say the press does: a dent at least half the press deep (0.0031 of
+    0.004), its disc opening at Stefan's rate worked out from its own gap, to 1% (0.009%; the
+    check-skeptic found the first wording, the rate against the gap's own change, true by
+    construction). The 2% is as it was, and with the suction skipped wherever the sheet lays a
+    change it reads 95% off, so the line still has its fault to catch.
+  - 19ak-29c, open, the Mac's: `npm run standing`, "turned down under the onset, they lie back
+    down". On GitHub's Mac it passed at c459bba (12 domes; let down, peak 1.08, 365 cells past 1.05
+    in 1 top, 0.005 off the axis) and is red from 9506e6f (#1204, 9t-3/9t-8/9ad: 16 domes; let down,
+    peak 1.06, 115 cells past 1.05 in 2 tops within 0.012 of the axis, where the line allows the
+    field's heap one). It does not reproduce on the cloud's software GPU, where the same legs read:
+    at 06d75b4, 11 domes, then peak 1.090, 413 cells, 1 top a cell off the axis; on main, 16 domes,
+    then peak 1.034, no cell past 1.05, no top (what #1204's own 9t-8 note reports). So #1204 took
+    away the heap the line was written round, and on Metal the layer is read with two low humps
+    where it stood. Whether they are still sinking at the leg's end or held there is the Mac's to
+    read (25 s a run there; 100 minutes here, two at once): the same legs read 240 and 480 steps
+    on, with the map round the axis (the scratch `lie.mjs` beside the handoff prints both). Held is
+    not what 9t-3's focusing predicts (it acts past `SAT_FLAT` 0.36, 1.2 of full; the humps are at
+    1.06). No bar moved here: the limit of one top is the owner's if the answer is "still sinking".
+    Also read in #1204 and to be checked with it: `lift()`'s tangential stiffening (9ad) scales
+    `|B_xy|` by `MAGNET_BS` (0.148) where the normal part scales `|B_z|` by
+    `SPIKE_ONSET / LIFT_ONSET` (0.0063), so at a tangential field equal to the onset the term is
+    1.1e-3 against the 0.14 the normal scale would give (and against 1 for the lift it is taken
+    from): near the onset, where 9ad's flat-field ring is, it is a hundredth of what the same
+    magnetisation law gives the normal part.
+  - 19ak-29d, open (found on the way): a check that dispatches one of the solver's kernels itself
+    (`encode-solve.mjs`'s `hsRestrict0`, and any other `s.hsRun(` or `s.dispatchBuf(` under
+    `scripts/`) breaks without a word in the PR that changes the kernel's bindings, because a pull
+    request runs no lab shard (19ak-20). Either the solver exports the bound call (one
+    `restrictResidual(pass, pressure, out)` the V-cycle and the check both use), or `npm run wgsl`
+    counts each such caller's resources against the kernel's bindings in node, where a PR does run.
+- **19ak-30. Main's `qa` Silent line and `openingtime` count, red in the weekly crash-report
+  check of 2026-12-05.**
+  - ~~19ak-30a `qa` "choosing Silent stops the band" (volume 35.8 before, Silent not lit, volume
+    null after)~~ **shipped**: the app was right, the read was not. QA-33b-5 (#1176) made the
+    sound sources a radiogroup (`aria-checked`, no `aria-pressed`) and `qaDesk.mjs`'s
+    `chooseSourceOn` read `aria-pressed`, null on every source, so Silent and the Band both read
+    "not lit" while the volume went 21.6 → null. It reads `aria-checked` now: Silent lit, volume
+    null after; Band lit, volume 28.8 (`scratch` run on the built app, software WebGPU).
+  - ~~19ak-30b the height field's kernels built on Classic's first frame~~ **shipped**: since
+    27f-9m a look's own oil is laid on the solver's first step (`layOil`), which sets the height
+    field (31s-1, 29c-13) live, and `SurfaceHeight.prepare` built all its kernels `later`, so the
+    first step built ten on the frame (`openingtime`'s per-pipeline log: surfaceSeedMix,
+    surfaceAdvect, surfaceAdvectOn, surfacePrepLevel, surfaceCoarsenProp, surfaceTail,
+    surfaceSmooth, surfaceRestrict, surfaceProlong, surfaceFluxFinish, all by
+    `createComputePipeline` after the opening list was done; about 3 s of frozen first frame on a
+    cold Mac at 14v-10's 0.36 s a compile). They are in the opening when `Opening.oil`: ledger
+    76 → 86, built on the frame 10 → 0, asked before the first step 88 → 88.
+  - ~~19ak-30c the owner's call on `openingtime --bar`~~ **decided 2026-12-05, the owner: keep 52, owed**.
+    The run line in `scripts/checks.json` carries `--owed=count` until the kernel fusion of
+    [53's 12d](53-speed-then-visuals.md) ships; that PR takes the id out (the line goes red the day
+    it passes with the id still listed). The question as it stood: `openingtime --bar`, 88 asked against `OPENING_MOST = 52`.
+    46a met 52 on Classic's ledger (#862, 2026-11-26, 54 asked); Classic has been Lava Pop since
+    38w-1 / 27f-9m, and its opening now runs the mix, the bodies, the cap faces, the slump, the
+    split carry and the height field (86 in the ledger, each asked in the first steps, 19ak-24a),
+    plus two `later` builds that start before the first step (`display rgba8unorm`,
+    `gapReshape`). 52 is a fifth under the old Classic's 65, so on this Classic it is the kernel
+    fusion of 53's 12d, not a fix. Whether the bar follows the look (a fifth under 86) or stays
+    owed until 12d is the owner's.
+  - 19ak-30d, open (found on the way): `npm run startup`'s "no pipeline built on a frame" exists
+    for exactly 19ak-30b and did not name it on main. Read whether its open shard reached Classic's
+    first step with the height field live (the oil is laid on step 1), and if not, why.
+- **19ak-32. Main's long-red fifth, lab2 and show lines, unowned since 11-28 or earlier** (the
+  plan run of 2026-12-05). Read back over every main deploy's Mac and lab2 jobs to 11-22: each
+  was red on every run that got that far, long before the 12-01 the brief guessed (main's Mac
+  shards are nearly always cancelled, so a week passes unseen).
+  - ~~19ak-32a lab2 `lampzero` "Lamp Ground 0 is the plate before the lamp", red since #1148
+    (11-29)~~ **shipped**: the check never drew. Its control (`scripts/lampcontrol.mjs`, today's
+    `plate.ts` with the lamp's lines taken out) throws when a line has moved, and the plankton
+    glow (48c-3) had moved two: both decodes now run for `U.lampGround > 0.001 || U.glow > 0.001`
+    (the dye filters the glow's blue too), and the lamp's select left the `onGround` call for its
+    own `let glowT0`. The control takes out the lamp's half of the guard and keeps the glow's, and
+    turns `select(a, b, U.lampGround > 0.001)` to `a`. The control builds (it threw "found 0 of
+    2 decodes through the lamp" on every lab2 run since).
+  - ~~19ak-32b fifth `squeeze` "every kick's gap given back", red since #1044 (11-28)~~
+    **shipped**: one kick a run pressed the old plate's discs on Bass Drop's thin gap ("discs:
+    1 kicks"). A solver just attached (the opening's, a new grid's, a new device's) reads
+    `thinGapLive` false until its first step, and a step lays its hands ahead of the solver's
+    step, so on that step a kick pressed discs and a held glass or sheet was forgotten
+    (`liftStep`). `FluidSimulation.thinGap` (`src/sim/thinGapNow.ts`) answers with the look's Thin Gap
+    until the attached solver has stepped. In the cloud app (software WebGPU, its device lost and rebuilt every few
+    seconds) disc kicks went from 5 of 7 to 2 of 8; the two left were steps the new device really
+    ran on the old plate while its thin pipelines built (19ak-32f).
+  - 19ak-32c, the owner's call (card 2026-12-05): fifth `videolamp` "a glycerine pool bends the
+    picture under its rim" (17.37 rim, 5.04 middle, 4.59 away) and its flat-film control (8.68).
+    Bisected in the cloud (it reads the same numbers there): first red at 6d11ce6 (#755, 18e-2,
+    the in-focus rim's pupil loss from |∇OPL|, real optics), 3abbf5b and b9c4f19 green. The
+    rim now loses light out of the lens under any picture, which the control was written to
+    rule out. With Edge Relief 0 in the shots (as the check already lifts the glass's other
+    effects) it reads 19.57 / 3.56 / 3.91 and 0.00, the pre-#755 numbers: the bend itself is
+    unchanged. Whether to lift it is the owner's (a check input).
+  - 19ak-32d, open, not a steady red: fifth `kickbubbles` "laptop, Audio Impact 0.55: a kick
+    releases air as often as it did" failed on 14 of the 28 fifth runs read (11-28 to 12-05)
+    and passed on the rest (12-05 19:22Z: 58 of 122 kicks, 48% against 45% odds). Read its
+    odds window against a run's kick count before calling it a flake or a fault.
+  - 19ak-32e, open, Mac only: show `render-app` "the same seed twice draws the same frames"
+    (232 of 240 differ, every show run since 1f4bd08, 11-28; green at e0821e3 and before but for
+    one red at ee3020e). The only app change between is a6f4651 (#1053, 31s-2 caustics; it also
+    gave the derive pass the surface height at binding 6). The log says where: A and B part at
+    frame 8 in pixels and at frame 9 in the readback's density (meanDensity 0.82119049 /
+    0.82119030), every CPU input in the digest equal; R (a fresh device after the loss) draws
+    A's first 60 frames exactly; E1 and E2 (both after earlier renders) are one film. So a
+    render on a solver or stage that has rendered before starts from GPU state a fresh one does
+    not have, not from any dice. The cloud cannot run it: the software device is lost during
+    the render ("the plate is not up yet"). A Mac thread: render A, B on a2a0604^ and a6f4651
+    with `FR=16` (the scratch `seedprobe.mjs` in the handoff), then name the state.
+  - 19ak-32f, open (found on the way): a new device's first steps run the old plate while its
+    thin gap's pipelines build (`thinGapOn`, `prepareThinGap`), so a show that loses its GPU
+    plays a few steps of the wrong physics on a thin-gap look. The opening's list exists to
+    prevent it; the rebuilt stage's should build them before its first step too.
+  - 19ak-32g, open (found on the way): `npm run lampzero` dies in a cloud session after its
+    first lab ("Execution context was destroyed") handing ~200 pictures back from the page as
+    arrays; the same check returning them as base64 runs. CI's runner has the room.
