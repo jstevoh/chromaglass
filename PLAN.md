@@ -204,7 +204,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    store and the licence Worker until the show is played.
 
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
-stays out of the show's candidate): 50c's next moves (the frame loop out of React; about
+stays out of the show's candidate): the UI red team's first nine (55-1, 55-2, 55-3, 55-4, 55-5, 55-6, 55-7,
+55-8, 55-9; web, desk and Mac menu work, none of it in the candidate) · 50c's next moves (the frame loop out of React; about
 ten left; first, so that 13-native-6 can start the day Gate A passes; on main only until
 the show) · what the rehearsal show taught, fixed in the native app, and its two
 full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-recmem
@@ -899,7 +900,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 28 | Preset palettes: the looks refreshed for what the plate does now (2026-10-10); ~~28i-8~~ the six looks the real dye mixing left bad, re-tuned on their own dials, shipped (`npm run soundpatch`, `samelook`) | [`28-preset-palettes.md`](docs/plan/28-preset-palettes.md) | 28a–28h | 20 |
 |  | (continued) | [`28-preset-palettes-2.md`](docs/plan/28-preset-palettes-2.md) | 28i–28l | 21 |
 | 29 | The closeup's ferrofluid drop: a bead dragged through dye (asked 2026-10-11); 29c-13 the rim carry reads the body's fitted flow, half the kick's pull gone, the press held (2026-11-29) | [`29-ferro-drop.md`](docs/plan/29-ferro-drop.md) |  | 17 |
-| 30 | Shaping the sound and the MIDI: what Imaginando's VS rig showed (2026-10-11) | [`30-sound-and-midi.md`](docs/plan/30-sound-and-midi.md) |  | 12 |
+| 30 | Shaping the sound and the MIDI: what Imaginando's VS rig showed (2026-10-11) | [`30-sound-and-midi.md`](docs/plan/30-sound-and-midi.md) | **30a-3** (a kick on a frame with no solver step reaches the next step; the patch bay's strips draw only on screen; #546's re-carry) shipped 2026-12-05; 30a-4 (the patch bay re-renders off screen) open | 12 |
 | 31 | Optics and the wall: what Boris FX Continuum showed (2026-10-11); polarised light (31p); the surface traced, not drawn from the dye (31s); ~~31s-2~~ light traced through the surface to the wall shipped (`npm run caustics`, with ~~31s-1a~~), 31s-2b to 31s-2e open, ~~31s-2f~~ the trace rounds the same on every GPU shipped, ~~31s-2g~~ the trace's path at full precision shipped, 31s-2h (nolight 13 on the Mac) open; ~~31s-8~~ the flower's second life (each tap its cell's mean, films refuse a flower build) shipped (`npm run flower`), ~~31s-14~~ the gate's blind control after 38u-10 shipped, 31s-9, 31s-10, 31s-11 (the gate calls a vite server old), 31s-12 (the gate times out in a busy film queue) and 31s-15 (.z below a half float at the real index) open | [`31-optics-and-wall.md`](docs/plan/31-optics-and-wall.md) |  | 17 |
 | 32 | The soap film: a draining film seen in reflection (asked 2026-10-18) | [`32-soap-film.md`](docs/plan/32-soap-film.md) |  | 15 |
 | 33 | Bubbles and the closeup, per liquid (asked 2026-10-19) | [`33-bubbles-closeup.md`](docs/plan/33-bubbles-closeup.md) | 33f motion **shipped** (`npm run bubbleliquid` 9/9); 33b-5 (the air held at a hole's whole drained rim) **shipped** (`npm run holeline`); 33q-1 (the Beads dial is oil) **shipped**; 33q-4 (air only in looks made for it) **shipped** (`npm run lookair` 7/7); 33c, 33d, 33f-2..4, 33q-2, 33q-3, 33q-5 open; 33i (the camera dials drawn with Lens off, #435 and #592) parked by the owner's choice | 12 |
@@ -927,6 +928,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
 | 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
+| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-1 to 55-35, ranked; 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
 
 ## Not doing
 
