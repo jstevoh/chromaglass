@@ -5,6 +5,10 @@ which has the first show (54r-0), the gig (54r) and the instrument's timing (54i
 
 ## 54n. The Mac app, phones and TVs
 
+*From the UI red team (§55, 2026-12-05), Mac app items read in the code and to be checked on
+the Mac first: 55-17, 55-18, 55-19, 55-23, 55-30 and 55-32; tier locks 55-21 and 55-29 sit
+with §54p.*
+
 | # | Step | Why (evidence) | Size | Needs |
 |---|---|---|---|---|
 | 1 | **Gate A written as a parity list plus the soak.** What a Pro buyer has in the Electron build must be in the Mac app before it takes the download: NDI (13.3-7), OSC, Art-Net, Link, record and stream (13-native-5), system audio, updates (13-native-4), and 14s. | NDI shipped only in Electron; a buyer must not lose a feature by updating. Native work also grows as it goes: four PRs wrote twelve new items. | ~~S to write, by 2026-12-06~~ **written 2026-11-29: 54n-A below, 36 rows, 22 owed**; L to pass, by about 2027-01-03, rechecked against the list and held (54r-0b: the launch show plays in the Mac app, so this is a line of "Now") | 54r-1 |
