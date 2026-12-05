@@ -32,8 +32,6 @@
 import type { LiquidBehaviour } from '../types';
 import { DISH_METRES, DISH_GAP_METRES } from './turntable.ts';
 
-import { CAUCHY_WATER } from './optics';
-
 /** What speciesOf reads of a bottle: its behaviour, or the deposit made from it (lib/liquidPhase.ts). */
 type Poured = Pick<LiquidBehaviour, 'magnetic' | 'polarity' | 'body' | 'weight' | 'viscosity' | 'density' | 'tension' | 'index' | 'cauchyB' | 'scatter' | 'particleUm' | 'ethanol' | 'anise' | 'metal' | 'silicate'>;
 
@@ -109,7 +107,7 @@ export function speciesOf(what: Poured | undefined): Species | null {
     plate whose clear liquid is water is no contrast at all.
   */
   return {
-    lnNu: Math.max(0, lnNu), density, index: what.index && what.index > 0 ? what.index : 1.333, cauchyB: what.cauchyB && what.cauchyB > 0 ? what.cauchyB : CAUCHY_WATER.b, scatter,
+    lnNu: Math.max(0, lnNu), density, index: what.index && what.index > 0 ? what.index : 1.333, cauchyB: what.cauchyB && what.cauchyB > 0 ? what.cauchyB : 3046, scatter,
     ...(what.particleUm && what.particleUm > 0 ? { particleUm: what.particleUm } : {}),
     ...(what.tension && what.tension > 0 ? { tension: what.tension } : {}),
     ...(what.ethanol && what.ethanol > 0 ? { ethanol: Math.min(1, what.ethanol) } : {}),
