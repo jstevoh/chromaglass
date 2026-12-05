@@ -130,6 +130,20 @@ export function speciesOf(what: Poured | undefined): Species | null {
 */
 export const HELD_POUR = 0.5e-6;
 
+/** Relative flow rate per held tool (18c-5): a Pour pours a 2 mL/s stream (4× a Dropper's 0.5 mL/s). */
+export const TOOL_POUR_FACTORS: Record<string, number> = {
+  dropper: 1,
+  pour: 4,
+  splatter: 2.5,
+  streak: 1.5,
+  spray: 0.6,
+};
+
+/** Volume rate multiplier for a laying tool relative to Dropper (`HELD_POUR`). */
+export function toolPourFactor(tool: string): number {
+  return TOOL_POUR_FACTORS[tool] ?? 1;
+}
+
 /**
  * The share of the column a pour adds at the middle of its disc: what the
  * GPU's `pour` takes (src/gpu/fluid.ts).

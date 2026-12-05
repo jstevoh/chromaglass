@@ -56,7 +56,7 @@
  *     under 0.05, and it paints no pixel of the band);
  *   - measured at every size listed where the scroller has more, and at least
  *     one must (a line with no id), so a build that makes the column fit at
- *     1440×900 leaves 1280×700 to measure;
+ *     1440×900 leaves 1280×700 (and 1280×640) to measure;
  *   - with nothing past the edge, no mark (a line with no id: on main there
  *     is no mark anywhere, so it holds, and it keeps a build from drawing
  *     the mark always).
@@ -263,7 +263,7 @@ try {
 
   // ── ridemark, deckmark: at the sizes where each scroller has more ──
   for (const [id, testId, dir, sizes] of [
-    ['ridemark', 'desk-right', 'below', [[1440, 900], [1280, 700]]],
+    ['ridemark', 'desk-right', 'below', [[1440, 900], [1280, 700], [1280, 640]]],
     ['deckmark', 'desk-deck', 'right', [[1440, 900], [1280, 800]]],
   ]) {
     /*
@@ -271,6 +271,12 @@ try {
       at least one must: a build that makes the column fit at 1440×900 (it
       holds 33 px more on main) leaves 1280×700 to measure, rather than
       turning this line red and asking for an edit.
+
+      1280×640 was added when 35c-6a shipped (2026-11-29): the Bottles six to
+      a row under 900 px tall made the column fit at 1280×700 as well, so
+      neither listed size had more and the mark went unmeasured. At 1280×640
+      the column holds 68 px it does not show, so the mark is still asked
+      for where a column overflows; the two earlier sizes stay.
     */
     let measured = 0;
     const item = id === 'ridemark' ? '35c-6a' : '35c-6b';

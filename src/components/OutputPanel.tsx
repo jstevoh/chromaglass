@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { getFlashGuardRule, subscribeFlashGuardRule } from '../lib/flashGuard';
 import { Info } from './Info';
 import { LIT, SwitchPill } from './ui';
 import {
@@ -355,7 +356,7 @@ const Switch = ({ label, on, onChange, hint, testId }: {
   </button>
 );
 
-export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest }: {
+export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest, flashRule }: {
   output: OutputConfig;
   onChange: (next: OutputConfig) => void;
   onReset: () => void;
@@ -364,14 +365,18 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest 
   /** The wall test (PLAN.md 8e): the test pattern, and Identify. Kept beside the config, never in it. */
   test?: WallTest;
   onTest?: (t: WallTest) => void;
+  /** Which rule is currently holding the wall back ('flash' or 'red'), or null while it is not. */
+  flashRule?: 'flash' | 'red' | null;
 }) {
   const set = (patch: Partial<OutputConfig>) => onChange({ ...output, ...patch });
   const aspect = useFrameAspect();
-  // Reset puts the guard back on as well as squaring the geometry, so it has
-  // something to do even when the geometry is already square. It leaves the
-  // mapped shapes alone — they have a section and a Clear of their own — so
-  // "already reset" is judged without them.
-  const identity = outputIsIdentity({ ...output, surfaces: [] }) && output.flashGuard;
+  const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
+  const heldRule = flashRule !== undefined ? flashRule : liveRule;
+  // Reset squares the geometry and leaves the mapped shapes alone (they have
+  // a section and a Clear of their own) and the Flash Limit as it is (its
+  // switch is in Master, and its default is off since PLAN 14r-7), so
+  // "already reset" is judged on the geometry and grade alone.
+  const identity = outputIsIdentity({ ...output, surfaces: [] });
 
   return (
     <div className="mb-6 flex flex-col gap-2" data-testid="output-panel">
@@ -475,7 +480,12 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest 
       {/* Not a switch: the one Flash Limit switch is in Master. A state line only,
           because the wall is where someone checking the safety is standing. */}
       <p className={`mb-3 mt-1 text-[12px] ${output.flashGuard ? 'text-muted' : 'text-amber-200/90'}`} data-testid="output-flash-guard-state">
-        {output.flashGuard ? 'Flash Limit is on.' : 'Flash Limit is off.'} Its switch is in Master.
+        {output.flashGuard
+          ? heldRule
+            ? `Flash Limit is on — holding (${heldRule}).`
+            : 'Flash Limit is on.'
+          : 'Flash Limit is off.'}{' '}
+        Its switch is in Master.
       </p>
 
       <Info>
@@ -685,10 +695,11 @@ export function MappingPanel({ output, onChange }: {
       )}
 
       {surfaces.length > 0 && (
-        <div className="mb-4 flex flex-col gap-1" data-testid="surface-list">
+        <div className="mb-4 flex flex-col gap-1" role="radiogroup" aria-label="Surfaces" data-testid="surface-list">
           {surfaces.map((s, i) => (
             <button
-              aria-pressed={s.id === selected}
+              role="radio"
+              aria-checked={s.id === selected}
               key={s.id}
               onClick={() => setSelected(s.id)}
               className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[12px] ${

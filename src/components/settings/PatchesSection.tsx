@@ -316,8 +316,8 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                     both whole-plate sound/band cords and area cords. Not on the
                     note (PLAN 25i): a name has no level to gate or gain.
                   */}
-                  {(m.source === 'sound' || m.source === 'bands' || isAreaTarget(m.setting)) && !isClassFeature(m.feature) && (() => {
-                    const isSoundOrBands = m.source === 'sound' || m.source === 'bands';
+                  {(m.source === 'sound' || m.source === 'bands' || m.source === 'hits' || isAreaTarget(m.setting)) && !isClassFeature(m.feature) && (() => {
+                    const isSoundOrBands = m.source === 'sound' || m.source === 'bands' || m.source === 'hits';
                     const isGated = isAreaTarget(m.setting)
                       ? (m.mode === 'gate' || (m.mode !== 'follow' && (m.threshold !== undefined || m.attack !== undefined || m.release !== undefined)))
                       : m.mode === 'gate';
@@ -344,14 +344,17 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                         )}
                         <div className="flex items-center justify-between gap-2 min-h-[28px]" data-testid={`patch-mode-${i}`}>
                           <span className="text-[12px] text-white/60">Mode</span>
-                          <div className="flex items-center gap-1">
+                          {/* One of Follow or Gate is chosen (QA-33b-5): radio roles, and Follow strips Gate's keys back to the cord's starting shape. */}
+                          <div className="flex items-center gap-1" role="radiogroup" aria-label="Mode">
                             <button
                               type="button"
-                              aria-pressed={!isGated}
+                              role="radio"
+                              aria-checked={!isGated}
                               onClick={() => {
+                                if (!isGated) return;
                                 const next = [...(settings.sceneMappings ?? [])];
                                 const { mode: _m, threshold: _t, attack: _a, release: _r, ...rest } = m;
-                                next[i] = rest;
+                                next[i] = isMusicCord(m) ? { ...rest, mode: 'follow' } : rest;
                                 onUpdate({ sceneMappings: next });
                               }}
                               className={`min-h-6 px-2.5 rounded text-[12px] font-medium border ${!isGated ? LIT : 'bg-transparent border-white/10'}`}
@@ -361,8 +364,10 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                             </button>
                             <button
                               type="button"
-                              aria-pressed={isGated}
+                              role="radio"
+                              aria-checked={isGated}
                               onClick={() => {
+                                if (isGated) return;
                                 const next = [...(settings.sceneMappings ?? [])];
                                 next[i] = {
                                   ...m,

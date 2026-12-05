@@ -63,6 +63,7 @@ import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
+import { raysFrame } from './rays';
 
 /** What the draw reads and calls from the component and the effect, each under its own name there. */
 export interface DrawRefs {
@@ -80,7 +81,7 @@ export interface DrawRefs {
 
 /**
  * The renderer's `drawFrame` for one device: made once when the device comes
- * up, called every frame. Returns the flash probe's luminance, or null.
+ * up, called every frame. Returns the flash probe's tiles, or null.
  */
 export function makeDraw(
   canvas: HTMLCanvasElement,
@@ -395,15 +396,19 @@ export function makeDraw(
       grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
     }
 
+    // The fields to the Mac app's ray tracer, when it draws the projector (PLAN 52-13d, ./rays.ts).
+    if (!isDraftRef.current) raysFrame(view, fluids);
+
     // ── What the audience just saw ───────────────────────
-    // The delivered frame, reduced on the GPU to one number, a frame
-    // or two behind. The reading goes back rather than
-    // the verdict: the loop folds it into the gain that reaches the
-    // next frame's view.
+    // The delivered frame, reduced on the GPU to an 8×8 grid of tiles of
+    // linear light (14i-guard, 14r), a frame or two behind, told how the
+    // screen shows it this frame (P3 or sRGB, and how bright its top is,
+    // 52-3). The reading goes back rather than the verdict: the loop folds
+    // it into the gain that reaches the next frame's view.
     if (view.outputCfg.flashGuard && frame) {
       if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
-      gpu.probe.measure(frame);
-      return gpu.probe.luminance;
+      gpu.probe.measure(frame, s.screenGamut, s.screenTop);
+      return gpu.probe.tiles;
     }
     if (gpu.probe) { gpu.probe.dispose(); gpu.probe = null; }
     return null;

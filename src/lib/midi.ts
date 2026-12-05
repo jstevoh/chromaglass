@@ -601,6 +601,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'aperture',        label: 'Aperture',         min: 0, max: 1 },
   { key: 'bloom',           label: 'Bloom',            min: 0, max: 1 },
   { key: 'lightModel',      label: 'Light',            min: 0, max: 1 },
+  { key: 'rays',            label: 'Rays',             min: 0, max: 4 },
+  { key: 'raysLamp',        label: 'Rays Lamp',        min: 0, max: 2 },
   { key: 'sharpness',       label: 'Sharpness',        min: 0, max: 1 },
   { key: 'particles',       label: 'Dye Particles',    min: 0, max: 1 },
   { key: 'particleMix',     label: 'Particle Colour',  min: 0, max: 1 },
@@ -611,6 +613,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // in the top third.
   { key: 'dyeIndexBoost',   label: 'Dye Index Boost',  min: 1, max: 4000, curve: 3 },
   { key: 'glassSmear',      label: 'Glass Smear',      min: 0, max: 3, wanderSpan: 1 },
+  { key: 'glassSmearAngle', label: 'Glass Direction',  min: 0, max: 360 },
   { key: 'macroZoom',       label: 'Macro Zoom',       min: 1, max: 16, curve: 2 },
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },
@@ -716,6 +719,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The dish on a speaker (PLAN 48f): the drive's frequency, and its shake in g, which the music's cord rides.
   { key: 'faradayHz',       label: 'Shaker',           min: 0, max: 150 },
   { key: 'faraday',         label: 'Shake',            min: 0, max: 2 },
+  { key: 'faradayHz2',      label: 'Second Tone',      min: 0, max: 150 },
+  { key: 'faraday2',        label: 'Second Shake',     min: 0, max: 2 },
   { key: 'faradayRock',     label: 'Rock',             min: 0, max: 2 },
   { key: 'faradayGain',     label: 'Wave Strength',    min: 1, max: 8 },
   // How hard the ferrofluid shoves the colour aside. A fader because riding

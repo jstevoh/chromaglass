@@ -115,9 +115,10 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
  *     its whole width, not a hairline each side of a film (47b-7).
  *   - Rheinberg's gels the way round the films have them: a gentle bend (the
  *     flanks, where each wall is nearly level) turns in the ring's inner zone,
- *     azure 205; only the steep middle of a border reaches the outer, rose
- *     330. The reelreader structure read of the owner's film: border flanks
- *     azure 65%, border cores rose.
+ *     azure 205; only the steep middle of a border reaches the outer, a
+ *     deeper blue 255 (rose 330 until PLAN 47b-18: the owner chose azure
+ *     walls, 2026-11-29). The reelreader structure read of the owner's film:
+ *     border flanks azure 65%, border cores azure 50% and rose 13%.
  *   - A second foam a layer down (47b-11, lib/backDepth.ts): the back plate
  *     laid with its own cells (LAYS_BACK), its borders' bent light added to
  *     the front's through the black cells and soft by the projector lens's
@@ -126,13 +127,37 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
 export const FOAM_LIGHT: typeof FOAM_CELLS = {
   id: 'foam-light',
   name: 'Foam Light',
-  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin pale borders where the liquid between them bends the light, rose where they meet, tiny bubbles caught in the borders, and a softer foam a layer down seen through the clear films.',
+  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin pale blue borders where the liquid between them bends the light, tiny bubbles caught in the borders, and a softer foam a layer down seen through the clear films.',
   settings: {
     ...FOAM_CELLS.settings,
     darkField: 1,
     rheinberg: 0.7,
     rheinbergInner: 205,
-    rheinbergOuter: 330,
+    /*
+      The outer gel blue, not rose (PLAN 47b-18). The owner chose azure walls on
+      the Mac film of 47b-16 (2026-11-29): their film's thin lines are pale azure
+      (the structure read: border flanks azure 65%, cores azure 50% and rose
+      13%), so the rose is a minor note there, where ours drew every border's
+      middle rose.
+
+      The wall's colour is the lamp's, not paint. Rheinberg's filter is two
+      rings of coloured gel under the light: a ray the liquid barely bends
+      comes from the inner ring, one it bends steeply from the outer, and the
+      lens sees only what was bent into it. So a border's colour is which gel
+      its slope reaches, the same as a photographer changing the outer gel on
+      the rig. Why 255 and not the inner's 205: with both gels the same blue
+      the steep middles lose the shade that tells a wall's core from its
+      flanks; a deeper blue on the outer ring keeps that difference, and the
+      walls still read azure, as the film's do, because the inner gel's light
+      and the azure ground under each thin border mix into it. Read on the
+      lab's laid foam (512 px, the pixels the outer gel lights): outer 330
+      azure 53% / magenta 20% / rose 18%; 225 azure 100% (the walls one with
+      the ground); 240 azure 80% / blue 20%; 255 azure 68% / blue 32%. The
+      back layer at 255: azure 92% / blue 8% (at 330, violet 45% / magenta 17%).
+      Why not swap the gels: the ground is the inner gel's, so that turns the
+      whole plate rose (47b-16, tried).
+    */
+    rheinbergOuter: 255,
     meniscus: 1,
     layerCount: 2,
     backDepth: 0.6,
@@ -143,8 +168,8 @@ export const FOAM_LIGHT: typeof FOAM_CELLS = {
     foamOptics: 1,
     // Borders a little over half the wettest: the owner judged Foam Optics' Mac film at Foam
     // Border 1 still "magenta tubes" (2026-11-29), and with the macro lens's cone at 1:1 (PLAN
-    // 47b-16) the borders at 0.6 draw as thin pale lines with the rose kept in the nodes where
-    // they meet, as the film's structure read finds it (border cores azure 50% + rose 13%, nodes
+    // 47b-16) the borders at 0.6 draw as thin pale lines (the rose then kept in the nodes where
+    // they meet, before the outer gel turned blue above), as the film's structure read finds it (border cores azure 50% + rose 13%, nodes
     // rose 24%). At 1 the Mac's zoom drew each border a broad lit band round every cell. (On the
     // 47b-12 lens, 0.12, the structure read's drawn-look index was 0.42 at 0.5 and 0.27 at 1.)
     foamBorder: 0.6,

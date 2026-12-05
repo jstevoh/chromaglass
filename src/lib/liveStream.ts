@@ -62,7 +62,9 @@ import { liveVideoBitrate, liveVideoConfig } from './liveRate';
 import { silenceChunk, SILENCE_CHANNELS, SILENCE_RATE, SILENCE_STEP_MS } from './liveSilence';
 import { fitChunk, fitMatches, makeAudioFit, switchedOffsetUs, SWITCH_FLOOR_US, SWITCH_SLACK_US, type AudioFit } from './liveAudioSwitch';
 import { listenLiveFrames, type LiveFrameKind } from './liveFrame';
+import { drawStandby, standbyFrameReady, standbyPicture } from './liveStandby';
 import { drawSongCaption, songCaptionNow } from './songCaption';
+import { drawShowWarning, showWarningNow } from './showWarning';
 
 export interface LivePacket { kind: 'video' | 'audio'; timestampMs: number; key?: boolean; data: Uint8Array; /** A video packet's encode (an output's id); audio goes to every destination. */ output?: string }
 export interface LiveAudioMeta { codec: 'aac' | 'opus'; sampleRate: number; channels: number; bitrate: number }
@@ -571,7 +573,9 @@ export class LiveEncoder {
       let frame: VideoFrame | null = null;
       try {
         const t = performance.now();
-        frame = new VideoFrame(framed ? this.stageOf(o) : this.staged(canvas, o), { timestamp: Math.round(now * 1000), duration: Math.round(frameMs * 1000) });
+        // The stand-by card (lib/liveStandby.ts, PLAN 54r-0c) in place of the plate while it is on: drawn here, on the stream's own clock, from the playing clip.
+        const card = standbyPicture();
+        frame = new VideoFrame(card ? this.card(card, o) : framed ? this.stageOf(o) : this.staged(canvas, o), { timestamp: Math.round(now * 1000), duration: Math.round(frameMs * 1000) });
         if (i === 0 && o.counts.frames === 0) this.timing.firstEncodeAt = t;
         o.encoder.encode(frame, { keyFrame });
         if (i === 0) this.timing.grabMs += performance.now() - t;
@@ -598,6 +602,8 @@ export class LiveEncoder {
    */
   private take(canvas: HTMLCanvasElement | OffscreenCanvas): boolean {
     if (!this.want || (this.phase !== 'live' && this.phase !== 'starting')) return false;
+    // On stand-by the clock draws the card itself, so the plate's copy would be thrown away: taken as had, not made.
+    if (standbyPicture()) { this.want = false; return true; }
     const t = performance.now();
     for (const o of this.outs) this.stage(canvas, o);
     this.timing.grabMs += performance.now() - t;
@@ -608,8 +614,8 @@ export class LiveEncoder {
   /** The canvas drawn at the output's size and shape (see `VideoOut.stage`); the canvas itself when it already is both. */
   private staged(canvas: HTMLCanvasElement, o: VideoOut): HTMLCanvasElement | OffscreenCanvas {
     const { width, height } = o.spec;
-    // A song's caption up (lib/songCaption.ts) is drawn on the stage, so the canvas itself will not do while one shows.
-    if (canvas.width === width && canvas.height === height && !songCaptionNow()) return canvas;
+    // A song's caption or the show's warning up (lib/songCaption.ts, lib/showWarning.ts) is drawn on the stage, so the canvas itself will not do while one shows.
+    if (canvas.width === width && canvas.height === height && !songCaptionNow() && !showWarningNow()) return canvas;
     return this.stage(canvas, o);
   }
 
@@ -622,6 +628,18 @@ export class LiveEncoder {
       if (o.stageCtx) { o.stageCtx.fillStyle = '#000'; o.stageCtx.fillRect(0, 0, width, height); }
     }
     return o.stage;
+  }
+
+  /**
+   * The stand-by card on the output's stage, whole and without the song's
+   * caption (lib/liveStandby.ts). When the clip has no current frame (its
+   * loop seeking back to the start), the stage keeps the last one drawn.
+   */
+  private card(v: HTMLVideoElement, o: VideoOut): HTMLCanvasElement | OffscreenCanvas {
+    const stage = this.stageOf(o);
+    if (!o.stageCtx) throw new Error('no 2D context to stage the stream\'s frames on');
+    if (standbyFrameReady(v)) drawStandby(o.stageCtx, v, o.spec.width, o.spec.height);
+    return stage;
   }
 
   private stage(canvas: HTMLCanvasElement | OffscreenCanvas, o: VideoOut): HTMLCanvasElement | OffscreenCanvas {
@@ -645,6 +663,9 @@ export class LiveEncoder {
     */
     const cap = songCaptionNow();
     if (cap) drawSongCaption(ctx, width, height, cap.lines, cap.alpha);
+    // The photosensitivity warning as a show opens (PLAN 14r-7), burned in the same way and for the same reason.
+    const warn = showWarningNow();
+    if (warn) drawShowWarning(ctx, width, height, warn.lines, warn.alpha);
     return stage;
   }
 

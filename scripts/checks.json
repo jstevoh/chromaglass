@@ -179,6 +179,18 @@
       ]
     },
     {
+      "name": "Which controls the panels grey out",
+      "shard": "logic",
+      "run": "npm run settinggate",
+      "why": [
+        "QA-33b-4 (re-carried #1017, 2026-11-29): settingDisabledReason greys a child",
+        "control with the parent's name exactly while the parent is off, and takes",
+        "it back when the parent's dial or a patch-bay cord makes it live (the",
+        "music's stir cord sits on Turbulence on most looks). Turbulence Detail and",
+        "Glossiness stay ungated. In node, a second."
+      ]
+    },
+    {
       "name": "The desk's layouts",
       "shard": "logic",
       "run": "npm run desklayout",
@@ -308,7 +320,7 @@
     {
       "name": "What the clear controls left, owed",
       "shard": "logic",
-      "run": "npm run clearleft -- --owed=pace,spin,tray",
+      "run": "npm run clearleft",
       "why": [
         "PLAN 35a-2, 35d-2, 35f-2, 35g-2 written ahead of their build (scripts/clearleft.mjs):",
         "the remote's Speed and Evolve Speed draw the snail and hare, Auto Spin and",
@@ -397,6 +409,21 @@
         "which only shrinks against the base. It reads every file in the tree, so it runs on",
         "every diff, a document's included. Its self-test grows a file, adds a 101 KB one, warns on a 41 KB one and",
         "raises a ceiling in a scratch repository first."
+      ]
+    },
+    {
+      "name": "Red lines group by fingerprint: one failure from two runs is one group, two failures two",
+      "shard": "logic",
+      "run": "npm run fingerprints -- --selftest",
+      "why": [
+        "PLAN.md 50j-2: the foreman reads a red deploy as groups, not as its",
+        "hundred lines. Fed `gh run view --log-failed` lines, the same failure from",
+        "two runs is one fingerprint and its shape is asserted word for word; one pair",
+        "of lines per normaliser (sha, number, temp path, date, checkout, macOS temp,",
+        "module URL), differing in that field alone, is one shape; two failures of one",
+        "check are two; quarantined lines are dropped, singly and by the step's summary.",
+        "Each normaliser, the quarantine filters, the exit-wrapper filter and a constant",
+        "failureShape were taken out in turn: every one turns a line red (2026-11-29)."
       ]
     },
     {
@@ -823,6 +850,30 @@
         "14aa): on a display whose refresh is a whole ratio of the step",
         "no frame stops or doubles the liquid, dropped refreshes are caught up,",
         "and the model makes the old loop stutter as its control."
+      ]
+    },
+    {
+      "name": "The GPU pass readout",
+      "shard": "logic",
+      "run": "npm run passtimes",
+      "why": [
+        "What ?debug shows under the grid, pass by pass, from the timestamp",
+        "queries (scripts/passtimes.mjs, PLAN.md 14ab-17): the solver's passes",
+        "scaled to a frame by the steps it takes so the order is the frame's,",
+        "stopped passes left out, and no timestamps said in words, not shown",
+        "as a frame that cost nothing."
+      ]
+    },
+    {
+      "name": "The GPU pass readout, in the app",
+      "shard": "lab2",
+      "run": "npm run passtimesapp",
+      "why": [
+        "The wiring npm run passtimes cannot reach (scripts/passtimesapp.mjs,",
+        "PLAN.md 14ab-17): on software WebGPU at a phone's size, a ?debug page's",
+        "engine status carries the pass list and Settings -> Simulation draws",
+        "it, saying what the status says, inside the screen. Lab2 for the",
+        "software WebGPU the page needs."
       ]
     },
     {
@@ -1458,7 +1509,13 @@
         "on Free as a packed app; the Show menu's gating and its titles against",
         "the Electron app's; CoreMIDI's words to the page's bytes and back, and the",
         "Web MIDI shim in a stand-in page; the system sound's fold and packing",
-        "through the bridge, sample for sample. `--core` because the app itself",
+        "through the bridge, sample for sample. Then (scripts/macshell-live.mjs,",
+        "13-native-5) the live stream: known packets through the real bridge.js,",
+        "the helper and desktop/liveSession.js arrive at a local RTMP server byte",
+        "for byte and in order, the wire refuses a smuggled control record, a",
+        "packed app refuses a page's key, a helper killed on air is told to the",
+        "page; and 54n-3, every encoder site in src/ listed with its bitrate and",
+        "frame rate rule. `--core` because the app itself",
         "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
@@ -1669,6 +1726,22 @@
       ]
     },
     {
+      "name": "The soak's marks",
+      "shard": "logic",
+      "run": "npm run soakmarks",
+      "why": [
+        "The gig soak's pass marks (PLAN.md 54r-1a; `npm run soak` is the three-hour",
+        "run on the Mac and never CI's) against minutes made by hand: a frame time",
+        "growing 2% an hour fails and 0.5% passes, fitted within each look so a set",
+        "that builds from cheap looks to dear ones is not read as drift; memory at 60",
+        "MB an hour fails, 20 passes, a warm-up's one-time growth passes; a reload, a",
+        "deaf second or a mid-song second of zeros fails; no thermal reading fails; a",
+        "stream gap, missing frames, a reconnect or a skew past the panel's 0.5 s",
+        "fails; a run too short for an hour's slope skips both slopes. In node, under",
+        "a second."
+      ]
+    },
+    {
       "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
       "shard": "logic",
       "run": "npm run ndiout",
@@ -1702,6 +1775,22 @@
       ]
     },
     {
+      "name": "Flash Limit off by default, a photosensitivity warning at the show's start",
+      "shard": "browser",
+      "run": "npm run showwarning",
+      "why": [
+        "PLAN 14r-7: the owner turned the flash guard off by default on 2026-11-29 and",
+        "asked for a warning at the start of shows instead. In node: the guard off in a",
+        "fresh config and in one that does not say; a stored config from before (no version",
+        "or version 1, all of which say true because it was the default) read with it off",
+        "once, a version-2 one keeping its switch, storage and show kits through the same",
+        "doors; showWarning on by default and the show's key; its cue on the stream going",
+        "live or a take starting. In Chromium: the card drawn centred in the top third, 4.5:1",
+        "or better over cream and white, nothing at alpha 0. And the wiring (the app hook, the",
+        "screen's layer, the stream's stage, the desk's and the phone's switch). Seconds."
+      ]
+    },
+    {
       "name": "The live stream",
       "shard": "lab",
       "run": "npm run live",
@@ -1722,7 +1811,7 @@
     {
       "name": "A step asks for nothing it throws away",
       "shard": "lab",
-      "run": "npm run encode -- --owed=h2c3,h2c2",
+      "run": "npm run encode -- --owed=h2c2",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "What a solver step costs the main thread to ask for (scripts/encode.mjs,",
@@ -2606,6 +2695,22 @@
       ]
     },
     {
+      "name": "A level's first sweep reads its zero guess, the same bits as zeroing it (H2c-3)",
+      "shard": "lab8",
+      "run": "npm run foldzero",
+      "timeout": 8,
+      "why": [
+        "Each multigrid level's first red-black sweep reads its guess as zero instead of",
+        "an mgZero dispatch writing zeros over it first, and the open plate's cold",
+        "projection the same for level 0 (scripts/foldzero.mjs). Four zeros summed are",
+        "+0.0 read or written, so the claim is equality: the same plate stepped folded",
+        "and with the zeroings (the solver's foldZero switch), thin gap at 128 level by",
+        "level, 256 and 130 (odd levels), open plate at 128 and 130: the pressure and",
+        "the velocity equal word for word. Controls: each way counted by its zeroings,",
+        "a pressure to compare, the folded run twice equal, the zeroings dropped seen."
+      ]
+    },
+    {
       "name": "A poured liquid acts on every step (15e-1)",
       "shard": "lab2",
       "run": "npm run liquidpush",
@@ -2653,15 +2758,15 @@
     {
       "name": "What the desk has that nobody can see, owed",
       "shard": "browser",
-      "run": "npm run deskreach -- --owed=rides1280,ridemark,deckmark,macro,remote",
+      "run": "npm run deskreach",
       "why": [
         "Written before their builds (scripts/deskreach.mjs, 2026-11-08): every ride",
         "whole at 1280x800 and a mark when the right column or the deck has more than",
         "it shows (35c-6a, 35c-6b, the deck's Macro panel on the screen at 1440), and",
-        "Laptop remote on the iPad app's full layout (12 step 4a). --owed: each line is",
-        "excused only in main's state and printed as owed; the PR that builds it takes",
-        "its id out and never edits a line. The lines with no id hold on main: no mark",
-        "when nothing is below, no Laptop remote on the website. About a minute."
+        "Laptop remote on the iPad app's full layout (12 step 4a). Written with --owed;",
+        "all five built 2026-11-29 (re-carried #762), so every line holds now. The",
+        "lines with no id hold too: no mark when nothing is below, no Laptop remote on",
+        "the website. About a minute."
       ]
     },
     {
@@ -3959,6 +4064,18 @@
       ]
     },
     {
+      "name": "A whole-glass kick leaves the ferrofluid where it was",
+      "shard": "open",
+      "run": "npm run ferrokick",
+      "why": [
+        "Thin Gap: one kick of the whole clock glass (Lava Pop's Kick Glass)",
+        "takes a pool off the middle out and brings it back, as a slow flow in",
+        "a gap is reversible; the rim carry once pulled it in each kick and",
+        "turned ferrodrift red (PLAN 29c-8, 29c-13). In the open shard, beside",
+        "ferropress."
+      ]
+    },
+    {
       "name": "The ferrofluid drop in the closeup",
       "shard": "open",
       "run": "npm run ferrodrop",
@@ -5053,13 +5170,13 @@
     {
       "name": "The wall",
       "shard": "tools",
-      "run": "npm run wall -- --owed=quarter,red,rung",
+      "run": "npm run wall",
       "why": [
         "And the projector's geometry, on a GPU: which pixels are black, and",
         "how many times a second the whole screen is allowed to change.",
-        "--owed: the flash guard's lines by quarters, in light (PLAN.md 14r,",
-        "scripts/wallflash.mjs), are written ahead of the build and printed as",
-        "owed until it ships; the PR that ships one takes its id out."
+        "The flash guard's lines by quarters, in light (PLAN.md 14r,",
+        "scripts/wallflash.mjs), were written ahead of the build under --owed;",
+        "all three shipped 2026-11-29, so nothing is owed."
       ]
     },
     {

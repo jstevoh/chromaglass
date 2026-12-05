@@ -142,11 +142,12 @@ export function Button({
 
 // ── Segmented control ────────────────────────────────────────────────
 
-export function Segmented<T extends string>({
-  value, options, onChange, height = 36, testId, compact = false, divideBefore, tight = false, fill = false,
+export function Segmented<T extends string | number>({
+  value, options, onChange, height = 36, testId, compact = false, divideBefore, tight = false, fill = false, settingKey, disabled = false, label, chips,
 }: {
   value: T;
-  options: readonly (readonly [T, string] | readonly [T, string, string])[];
+  /** [id, text], [id, text, kbd], or [id, text, kbd or undefined, title]: the title is the hover text for a segment whose text is short (a stop of Auto Spin, PLAN 35a-2). */
+  options: readonly (readonly [T, string] | readonly [T, string, string] | readonly [T, string, string | undefined, string])[];
   onChange: (v: T) => void;
   height?: number;
   testId?: string;
@@ -180,30 +181,52 @@ export function Segmented<T extends string>({
    * past a 272px column.
    */
   fill?: boolean;
+  settingKey?: keyof VisualizerSettings;
+  disabled?: boolean;
+  label?: string;
+  chips?: ReactNode;
 }) {
-  return (
-    <div className={`${fill ? 'flex w-full min-w-0' : 'inline-flex'} items-center rounded-md border border-border bg-elevated p-0.5 ${compact ? 'max-w-full flex-wrap' : ''}`} role="tablist" data-testid={testId}>
-      {options.map(([id, label, kbd]) => (
+  const hit = useMidiTouch(settingKey ? `setting:${String(settingKey)}` : null);
+  const bar = (
+    <div
+      className={`${fill ? 'flex w-full min-w-0' : 'inline-flex'} items-center rounded-md border border-border bg-elevated p-0.5 ${compact ? 'max-w-full flex-wrap' : ''} ${hit ? MIDI_HIT : ''}`}
+      role="tablist"
+      data-testid={testId}
+      data-midi-hit={hit ? 'true' : undefined}
+      data-group={groupOfSetting(settingKey ? String(settingKey) : null)}
+    >
+      {options.map(([id, text, kbd, title]) => (
         <span key={id} className="contents">
         {divideBefore === id && <span className="mx-1 h-5 w-px shrink-0 bg-white/10" aria-hidden />}
         <button
           key={id}
           role="tab"
           aria-selected={value === id}
+          disabled={disabled}
           onClick={() => onChange(id)}
           style={{ height: height - 4 }}
           data-testid={testId ? `${testId}-${id}` : undefined}
           // The key in the hover title, never on the segment (see Button's kbd).
-          title={kbd ? `${label} (${kbd})` : undefined}
+          title={kbd ? `${title ?? text} (${kbd})` : title}
           aria-keyshortcuts={kbd}
-          className={`inline-flex items-center gap-1.5 rounded-sm ${fill ? 'min-w-0 flex-1 justify-center px-1 text-[12px]' : compact ? 'px-1.5 text-[12px] xl:text-[13px] 2xl:px-4' : tight ? 'px-2.5 text-[13px] xl:px-3.5' : 'px-4 text-[13px]'} font-medium transition-colors duration-[120ms] ${
+          className={`inline-flex items-center gap-1.5 rounded-sm ${fill ? 'min-w-0 flex-1 justify-center px-1 text-[12px]' : compact ? 'px-1.5 text-[12px] xl:text-[13px] 2xl:px-4' : tight ? 'px-2.5 text-[13px] xl:px-3.5' : 'px-4 text-[13px]'} font-medium transition-colors duration-[120ms] disabled:opacity-60 ${
             value === id ? 'bg-lit text-on-lit' : 'text-muted hover:bg-hover hover:text-text-2'
           }`}
         >
-          {label}
+          {text}
         </button>
         </span>
       ))}
+    </div>
+  );
+  if (!label) return bar;
+  return (
+    <div className="mb-3 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] font-medium text-text-2">{label}</div>
+        {chips}
+      </div>
+      {bar}
     </div>
   );
 }
@@ -261,7 +284,8 @@ export function Swatch({ hex, selected, onClick, midiKey, className = '', gap = 
       onClick={onClick}
       title={title}
       aria-label={title ?? hex}
-      aria-pressed={selected}
+      role="radio"
+      aria-checked={selected}
       data-testid={testId}
       data-midi-hit={hit ? 'true' : undefined}
       className={`rounded-md transition-transform active:scale-95 ${className} ${hit ? MIDI_HIT : ''}`}

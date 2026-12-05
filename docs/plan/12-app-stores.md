@@ -132,13 +132,14 @@ forms and a 15 % cut.
    handed its show key and the show to any host it named; fixed before
    merge. `npm run applink` (Measure) checks all of it on a real relay with a
    stand-in laptop, the page on another origin and a stranger's host. ***Built***, not yet on a
-   phone. Open: the iPad in the app gets the full layout, which has no Laptop
-   remote button yet, and neither does a phone that took More › Full layout
-   (until the app is reopened); a QR code on the laptop that opens the app straight
+   phone. ~~Open: the iPad in the app gets the full layout, which has no Laptop
+   remote button yet, and neither does a phone that took More › Full layout~~
+   *(shipped 2026-11-29, re-carried from #762: the desk's status bar has Laptop remote in the app,
+   `desk-laptop-remote`, calling the phone's `goRemote()`; `npm run deskreach`'s `remote` line)*; a QR code on the laptop that opens the app straight
    into its remote (a `chromaglass://` link) would save the typing *(done without the URL scheme by 12-ctl-2, 2026-11-12: Scan reads the Phone · iPad panel's code in the app)*. The full layout's button has its
    check written first (2026-11-08): `npm run deskreach` line `remote` (in the app at 1024×1366 and
    1366×1024, `desk-laptop-remote` drawn without a tap, asking for the laptop as the phone's does),
-   owed; the QR code is 12-ctl-2's Scan, not this line.
+   held since it shipped; the QR code is 12-ctl-2's Scan, not this line.
 5. **Record and Render save natively on the iPhone** (one PR): the share sheet or
    Photos. The only feature that needs new code to work at all. *Not started.*
 6. **A privacy policy page** on Firebase Hosting, and the store listings: text,
@@ -315,34 +316,6 @@ after 12-tv-hls (below).
   could send each bundle to the internal track itself with the Play Developer API
   (a Google Cloud service account the owner adds in Play Console → Users and
   permissions, its JSON as a secret). Shared with 12-ctl-ship's upload job.
-- **12-promo-1: the website in every app (S, built 2026-11-15).** The owner,
-  2026-11-14: "put sufficient advertisements into all of the apps period tv, phone,
-  whatever", pointing at the website "to try more free chromaglass.art visuals", and
-  "Don't point them to purchase". One sentence in all of them, "Try more free visuals
-  at chromaglass.art", with no price, tier or call to buy (which also keeps the store
-  apps clear of steering to purchases outside them). The Google TV app had it from
-  12-tv-2h (start screen, QR corner). The Apple TV app now has it too
-  (`tvos/App/Sources/SiteCorner.swift`): the words beside a QR code for
-  https://chromaglass.art drawn by CoreImage, on the address screen and over the
-  black screen while it looks for the Mac, never over the live picture and not on
-  the sign-in screen, whose own big code would be confused with it. The iPhone and
-  Android phone apps have a tappable link (`src/components/SiteLink.tsx`) in More,
-  on the laptop form and in the app bar over the remote, which Capacitor opens in
-  the system browser (no `allowNavigation` hosts); the website shows none. Check:
-  `npm run applink` (the words, nothing that sells, the TVs' copies the same, the
-  Apple TV corner kept off the live picture; the link in all three places in the
-  app, leaving for the site; none on the website). Unseen: the Apple TV corner on a
-  screen (the tvOS build in `tvos.yml` compiles it), the link opening Safari or
-  Chrome on a real phone (`docs/judging.md` §16).
-- **12-tv-2c: judged on a real TV (S, the owner's eyes).** Side-load the
-  workflow's APK on a Google TV, pair it with the Mac app, watch an evening.
-  Unseen so far: NsdManager against the advert on a real network, the advert
-  beside the Mac's own mDNSResponder (both on udp 5353; it works on Linux in
-  the check, and Node Bonjour libraries share the port the same way on macOS),
-  and the WebView's WebRTC decode on a TV box. `docs/judging.md` §125; the
-  sample film (12-tv-2b) on the TV too: the YouTube films play (12-tv-2h), or the
-  site's do when YouTube will not, Back returns to the list, and a Mac starting
-  its show replaces it.
 - **12-tv-2g: the films on storage made for streaming (S, if needed).** 12-tv-2f
   serves the six films from a release of the repository behind the site's
   `/films/` redirect: free, but a release is for downloads, not for streaming to
@@ -428,12 +401,6 @@ after 12-tv-hls (below).
 - **12-tv-loops-3: the loops on the channel (S).** The same six files to
   YouTube as ambient films (uploading is a standing OK), titled by look, so the
   channel has a long calm film of each.
-- **12-tv-loops-4: Evolve's pace for a half hour (S, after the owner judges the
-  six).** The loops use each look's own Evolve Speed. If a loop reads too busy or
-  too still over half an hour, the fix is a slower or quicker `automateRate` for
-  that loop in `tvLoops.ts` (a field it does not have yet), never a change to the
-  look the show plays.
-
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the
 receiver is one web app, not a port; the plate stays off the TV (their browsers have no
@@ -586,15 +553,6 @@ runs `tvvideo` on a macOS runner when a PR touches `tvos/`. Open from it:
 - **12-tv-apple-5, a shorter link for the phone.** The code screen shows
   `chromaglass.art/?tvlink` to type on a phone; a path such as `chromaglass.art/tv-link`
   (a Firebase rewrite to the same page) reads better aloud and from across a room.
-- **12-tv-apple-6, the app on a TV, judged.** First run done 2026-11-13: Xcode built it
-  and it ran in the Apple TV 4K simulator, showed its code, received its pass when a
-  Home account claimed the code, and played the live plate over WebRTC. That run used a
-  local copy of the licence Worker with a demo signing key and a local show server with
-  a throwaway key, the address handed in at launch. LiveKit's tvOS simulator slice is
-  arm64 only, so `project.yml` excludes x86_64 for the simulator SDK. Signed with the
-  owner's team and on TestFlight since 12-tv-apple-7. Left: the owner installs it
-  from TestFlight on an Apple TV against the Mac app's own show and the live Worker,
-  and judges it before it is submitted for review.
 - **12-tv-apple-7, TestFlight and the App Store.** Built 2026-11-13: the bundle is
   `app.chromaglass.tv` (the record's), version 1.0; `npm run brand` draws the layered
   App Store icon (back, middle, front at 1280x768 and 400x240) and the top shelf
@@ -607,7 +565,7 @@ runs `tvvideo` on a macOS runner when a PR touches `tvos/`. Open from it:
   page gained the Apple TV item. Left: the internal TestFlight group, the store page
   (screenshots from `docs/brand/store/tv/`, privacy and support URLs, the 3.1.3(f)
   review note: a free companion that only opens what was bought on the web, no price
-  and no buy button), then submit once the owner has judged the build (12-tv-apple-6).
+  and no buy button), then submit (the owner's judging of the build, 12-tv-apple-6, skipped 2026-11-29, 54h-2).
 - **12-tv-apple-9, something for App Review to see.** Found 2026-11-13 writing the
   review notes: the app opens on "Link this TV" (a Home or Pro account claims the code
   on a phone) and then "Find your Mac" (type the Mac's TV address), and App Review has
@@ -646,6 +604,12 @@ runs `tvvideo` on a macOS runner when a PR touches `tvos/`. Open from it:
   a copied pass dies). So a renewal whose answer never reaches the TV (the Wi-Fi
   drops mid-reply) costs a re-link with a fresh code. Rare, and safe; if it is
   met, keep the previous generation valid for a few minutes after a renewal.
+- **12-tv-wall, the TV's stage at the wall's size.** `tapTvFeed` (lib/tvFeed.ts) sizes its
+  stage from `canvas.width/height`, the governor's rung, the same shape NDI Out had until
+  13.3-8: a lower rung sends the TV a smaller picture. WebRTC adapts its own resolution, so
+  this matters less than for NDI, but the stage should take `wallPixelsOf(canvas)`
+  (lib/platform.ts) as NDI does, with its check reading the window and not the canvas.
+  Found 2026-11-29 while fixing 13.3-8.
 
 **Step 0, before any build (S):** run the grid ladder in a WebView on a real Google
 TV box (the owner's, or a $100 Streamer) and write down whether `navigator.gpu`

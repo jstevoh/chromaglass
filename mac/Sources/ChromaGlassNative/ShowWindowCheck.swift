@@ -20,6 +20,11 @@ extension ShowWindow {
 
     func checkWindows(_ name: String, _ body: Any?, from web: WKWebView?, reply: @escaping (Any?, String?) -> Void) -> Bool {
         switch name {
+        case "check-live":
+            // What the stream's helper did, in its own counts and the byte door's: bodies
+            // written down the pipe and refused, whether a helper runs (scripts/macshell-live.mjs).
+            reply(["helper": live.helper.counts(), "door": frames.state()], nil)
+            return true
         case "check-windows":
             let raw = Projectors.displays().map { d -> [String: Any] in
                 ["id": Int(d.id), "label": d.label, "frame": d.frame.json, "visible": d.visible.json, "scale": d.scale, "builtIn": d.builtIn]

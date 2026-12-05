@@ -140,6 +140,15 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
           settingKey="glassSmear"
         />
         <Slider
+          label="Glass Direction"
+          value={settings.glassSmearAngle ?? 0}
+          min={0}
+          max={360}
+          step={5}
+          onChange={(v: number) => onUpdate({ glassSmearAngle: v })}
+          settingKey="glassSmearAngle"
+        />
+        <Slider
           label="Rain Drip"
           value={settings.rainDrip}
           min={0}
@@ -150,10 +159,11 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
         />
         <div className="flex flex-col gap-2 mb-4">
           <span className="text-[13px] font-medium text-text">Viscosity</span>
-          <div className="flex gap-2 p-1 bg-white/5 rounded-lg">
+          <div className="flex gap-2 p-1 bg-white/5 rounded-lg" role="radiogroup" aria-label="Viscosity">
             {(['thick', 'thin'] as const).map((v) => (
               <button
-                aria-pressed={settings.viscosity === v}
+                role="radio"
+                aria-checked={settings.viscosity === v}
                 key={v}
                 onClick={() => onUpdate({ viscosity: v })}
                 title={v === 'thick' ? 'A light oil, 20 times water\'s viscosity. Hover to watch a drop fall through it.' : 'Water. Hover to watch a drop fall through it.'}

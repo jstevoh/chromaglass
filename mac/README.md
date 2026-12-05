@@ -16,7 +16,7 @@ drawing the plate on a Metal surface the app owns, is what gives one GPU device 
 every window, frames shared with projectors, Syphon and NDI without copies, pacing from
 the display's own clock at 120 Hz, and HDR out.
 
-## What is here (13-native-1, 13-native-1b, 13-native-2a, 13-native-2b, 13-native-3)
+## What is here (13-native-1, 13-native-1b, 13-native-2a, 13-native-2b, 13-native-3, 13-native-5)
 
 | Part | File | What it does |
 |---|---|---|
@@ -30,20 +30,25 @@ the display's own clock at 120 Hz, and HDR out.
 | The system's sound | `Pcm.swift` | The tap's samples folded to one channel and packed for the page |
 | The screens | `Screens.swift`, `Resources/screens.js` | The Mac's displays in the Window Management API's shape and coordinates, and `window.getScreenDetails` for a web engine that has none; where a window the page opens lands, and where a projector goes when the screens change |
 | Saved files | `SavedFiles.swift` | The name and folder a file the page hands over is saved under |
+| The live stream | `LiveWire.swift`, `LiveHelper.swift`, `LiveKeys.swift`, `Resources/live.mjs` | The Electron app's RTMP client (`desktop/liveSession.js`, unchanged) run in a Node helper of its own; the page's packets checked and written down its pipe; the stream keys in the login Keychain. "The live stream" below |
 | The probe | `Sources/cgshell-probe/` | The core driven from a terminal, for the check |
 | The Metal wall | `Sources/CGMetalWall/` | Symbolic links to `native/metal`'s `CGMetalWall.mm` and `.h`, the one library the Electron app's binding wraps too (SwiftPM takes no source from outside the package). The app's alone, a Mac's alone; `npm run macshell -- --core` fails if either stops being a link |
+| The projector drawn by rays | `RayShow.swift` | Rays above Off on a Mac that traces rays, with the Metal projector open: the `fields` route's bodies drawn by `ChromaGlassRay` and pushed to that wall (`MetalProjector.raysDraw`, `push`), the page's own frames let go while it does. The bridge's `metal-projector` op `rays` (tier, lamp) and `rays-stats` |
 | The projector drawn by Metal | `MetalProjector.swift`, `FrameDoor.swift` | View → Projector Drawn by Metal (off by default). The page's frames arrive as bytes POSTed to `cgframe://frame/projector`, the app's own URL scheme, routed by path for whatever else leaves the page this way; the wall presents them through MetalFX on the projector screen's display link. Its window is `Projectors`' (`makeOnWall`), placed and parked as the web-view projector's. The page's side is `src/lib/metalProjector.ts` |
-| The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing |
+| The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing; `LiveHost.swift` hands the bridge's `live` and the byte door's `live` route to the core's LiveHelper |
 
-## The plate drawn by rays (52-13c)
+## The plate drawn by rays (52-13c, 52-13d)
 
 `Sources/ChromaGlassRay/` is a library with no window in it: bubbles, drops and the
 liquid's surfaces as real shapes in Metal's hardware ray tracing (Apple silicon from the
 M3), finished by the MetalFX denoiser. `RayRenderer.swift` opens with what a frame is and
-why. The app does not link it yet: the live step (52-13d) hands it the page's fields each
-frame and shows its picture through the Metal projector (13-native-1b). Today
-`cgray-probe` drives it from a terminal, and `npm run raytrace` holds its pictures to the
-physics.
+why. The app links it to draw the Metal projector (13-native-1b) when the show's Rays
+setting is above Off (52-13d): the page POSTs the solver's fields to
+`cgframe://frame/fields` (`src/engine/frame/rays.ts`, bytes by `src/lib/rays.ts`),
+`RayFields.swift` reads them into a scene and `Sources/ChromaGlassNative/RayShow.swift`
+draws each one and pushes it to the wall in the page's frames' place. `cgray-probe` drives
+it from a terminal (`live <fields.bin>` is the app's own path), and `npm run raytrace`
+holds its pictures to the physics.
 
 | Export | What it is |
 |---|---|
@@ -51,7 +56,8 @@ physics.
 | `RaySphere` | A bubble (soap film above the waterline, liquid against air below it) or a drop of another liquid, exact |
 | `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
 | `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
-| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part |
+| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, exposure:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen |
+| `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp (`scene(aspect:)`, `lights(_:halfDiagonal:)`), with the exposure the finish takes and the denoiser's motion in traced pixels (`motionPixels(width:height:)`) |
 
 Its laws of light are not written here. `Resources/optics.msl` is
 `src/gpu/wgsl/optics.ts` rewritten for Metal by `node scripts/opticsmsl.mjs`, never
@@ -72,8 +78,11 @@ ask which host made it. `npm run macshell` runs `desktop/preload.cjs` and
 other lacks, or that differs in kind. A PR that adds a member to one adds it to the
 other, or lists it in the check's `OWED` with the step that brings it. Owed today:
 
-- `live` (the stream): 13-native-5
 - `updates`: 13-native-4
+- `ndi` (NDI Out): 13.3-7
+
+The whole list of what the Electron download has and this app owes, bridge or not, is
+Gate A's parity list, PLAN.md 54n-A (`docs/plan/54-gig-instrument-product-2.md`).
 
 And the other way: `metalProjector` is this app's alone (13-native-1b), so Electron's
 preload has it too, answering what is true there, that there is none.
@@ -84,6 +93,46 @@ a show on the microphone never lights the Mac's "recording the system's sound" m
 The page asking to share the screen, which is how the Electron app is asked for the
 same sound, is refused here by the web engine's own rule (the app has no public way to
 answer it; PLAN.md 13-native-3e) and the page's own code carries on without it.
+
+## The live stream and the recorder (13-native-5)
+
+The page streams and records here exactly as in the Electron app: `src/lib/liveStream.ts`
+encodes the plate and the sound with WebCodecs and hands each packet to
+`__CHROMAGLASS_NATIVE__.live`, and `src/hooks/useRecorder.ts` runs MediaRecorder on the
+plate's canvas and hands the take over as a download (saved to Downloads, as any file the
+page hands over). Neither knows which app it is in. What is this app's is everything
+under the bridge:
+
+- **The packets are bytes, by the byte door.** The message handler carries property
+  lists, where a frame would be an array of numbers, so `live.packet` and `live.config`
+  POST their bytes to `cgframe://frame/live`. One request is in flight at a time and
+  everything that waited goes in the next, in order: RTMP must see a header before its
+  frames, and requests made side by side are not promised to arrive in order.
+  `Sources/ChromaGlassShellCore/LiveWire.swift` gives the records' shape. The app refuses
+  a body holding anything but the page's four kinds, so the page cannot write the app's
+  own control records down the helper's pipe (a start with a key typed by the page, past
+  the packed app's rule). A stall that lasts lets the video waiting go to the next
+  keyframe in the page (`bridgeDropped` in `state()`), never the sound.
+- **The RTMP client is the Electron app's, in a helper.** `Resources/live.mjs` runs
+  `desktop/liveSession.js`'s `wireLive`, unchanged, as ipcMain would, in a Node process of
+  its own, started at the first `start`: not the show server's process, so a fault in one
+  never ends the other. A helper that dies ends its stream, the page is told it failed,
+  and the next start brings a new one; nothing restarts a stream by itself.
+- **The keys are in the login Keychain** (`LiveKeys.swift`), each a generic password under
+  the service `art.chromaglass.native.stream-key`, set, listed by name and date (never the
+  key) and removed by the app alone. The helper asks for a key by name when a stream
+  starts on one, down its pipe, and holds it only for that stream; the page never has it.
+  A packed app never takes a key the page hands over, as Electron's `isPackaged` rule. A
+  key kept by the Electron app is in its own file under Chromium's key, which this app
+  cannot read without asking: the hand-over asks for the keys once (PLAN 13-native-5a).
+  A debug build run from the repository is a new binary each build, so macOS may ask once
+  before letting it read a key an older build kept.
+
+`npm run macshell` proves the core in the cloud (`scripts/macshell-live.mjs`: known packets
+byte for byte at an RTMP server of its own, the wire's refusals, the helper killed on air,
+the bridge's queue) and on a Mac streams the real plate from the app to both a landscape
+and a portrait destination on keys kept in the Keychain, records a take by the Record key
+and plays it back. `npm run macshell -- --live-seconds 600` is the ten-minute run.
 
 ## Web MIDI is not part of the bridge
 
@@ -175,6 +224,9 @@ MIDI and the screens the app now provides.
 - **A Node runtime in the app**, for the helper, once it is packed (13-native-4). The
   alternative is the show server rewritten in Swift, all of `server/`, which `npm run show`
   also runs, kept equal by hand for ever.
+- **The stream's client is Node too.** A packed app carries `desktop/liveSession.js`,
+  `live.js` and `rtmp.js` beside the server (13-native-4a): the helper finds them in the
+  `desktop/` folder next to the `server/` it runs.
 - **Two Mac apps until the hand-over.** A desktop-only feature lands in both, held by
   the bridge check above.
 - **No frame leaves a web view without a copy.** The projector drawn by Metal pays it
@@ -191,6 +243,6 @@ MIDI and the screens the app now provides.
 
 PLAN.md §13 "The native Mac app" holds the steps, 13-native-1 to 13-native-8, and the
 two gates: 13-native-1, 13-native-1b (the projector drawn by Metal), 13-native-2a,
-13-native-2b, 13-native-2e and 13-native-3 shipped. The Metal passes themselves are
+13-native-2b, 13-native-2e, 13-native-3 and 13-native-5 shipped. The Metal passes themselves are
 `native/metal/`'s: this app links that library (`Sources/CGMetalWall/`) and gives it a
 layer of its own.

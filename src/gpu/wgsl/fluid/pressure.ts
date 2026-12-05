@@ -11,17 +11,40 @@
 import { HEAD, PACKED, W } from './shared';
 
 export const PRESSURE_KERNELS: Record<string, string> = {
-  // x = (x0 + a Σ neighbours) / (1 + 4a), per channel. A.a is a, A.b is 1/(1+4a).
+  /*
+    x = (x0 + a Σ neighbours) / (1 + 4a), per channel. A.a is a, A.b is 1/(1+4a).
+
+    Rounded to the nearest half here when the field is a half float, not by
+    the store (PLAN 38f-3). The Mac's Metal converts a float32 to a half
+    toward zero on a store (heatUnpack's note in dye.ts), and on a smooth
+    field this pass's answer is the cell's own value a hair either way: the
+    heat's diffusion runs a few times a second on every plate (heatViscPlan),
+    four sweeps each, and each sweep took a step of the half float off any
+    cell its float32 put a hair under. Measured on the Air before this:
+    \`npm run heat\` line 11 cooled ten kelvin 30% faster than the law at
+    Heat Decay 0.995 and line 12's lamp warmed a 5 K pool by 0.015 K where
+    the law says 0.102, with SwiftShader, which rounds to the nearest, on
+    the law. storeRound is picked by the destination's format
+    (storeRound_DYE_FORMAT, named when the kernel is built for it).
+  */
   jacobi: `${HEAD}
 @group(0) @binding(2) var x: texture_2d<f32>;
 @group(0) @binding(3) var x0: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+fn storeRound_rgba32float(v: vec4f) -> vec4f { return v; }
+fn storeRound_rgba16float(v: vec4f) -> vec4f {
+  var r = quantizeToF16(v);
+  let ulp = exp2(floor(log2(max(abs(r), vec4f(6.103515625e-5)))) - 10.0);
+  let e = v - r;
+  r += select(vec4f(0.0), sign(e) * ulp, abs(e) > 0.5 * ulp);
+  return select(r, v, abs(v) > vec4f(6e4));
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let s = textureLoad(x, clampP(p - vec2i(1, 0), S.n), 0) + textureLoad(x, clampP(p + vec2i(1, 0), S.n), 0)
         + textureLoad(x, clampP(p - vec2i(0, 1), S.n), 0) + textureLoad(x, clampP(p + vec2i(0, 1), S.n), 0);
-  textureStore(dst, p, (textureLoad(x0, p, 0) + A.a * s) * A.b);
+  textureStore(dst, p, storeRound_DYE_FORMAT((textureLoad(x0, p, 0) + A.a * s) * A.b));
 }`,
 
   // The velocity's divergence, with the wall's ghost cells (velG in the GLSL).
@@ -304,10 +327,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     run of threads are themselves a run, and the horizontal ones are the same
     run offset by one.
   */
+  /*
+    A.a = (parity, first). first = 1 on a cold projection's first sweep (H2c-3): the guess is
+    zero, read so rather than zeroed by a dispatch before it (`mgSmooth`
+    says why that is the same bits).
+  */
   pressureRedBlack: `${HEAD}
 @group(0) @binding(2) var dv: texture_2d<f32>;
 @group(0) @binding(3) var<storage, read_write> pr: array<f32>;
 ${PACKED}
+fn at0(x: i32, y: i32, n: i32) -> f32 {
+  if (A.a.y > 0.5 && (A.a.x < 0.5 || x < 0 || y < 0 || x >= n || y >= n)) { return 0.0; }
+  return packedAt(x, y, n);
+}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(S.n);
@@ -319,7 +351,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // The row's own colour decides which column this thread owns, so the two
   // sweeps together cover every cell exactly once.
   let x = 2 * (i % half) + ((y + parity) & 1);
-  let s = packedAt(x - 1, y, n) + packedAt(x + 1, y, n) + packedAt(x, y - 1, n) + packedAt(x, y + 1, n);
+  let s = at0(x - 1, y, n) + at0(x + 1, y, n) + at0(x, y - 1, n) + at0(x, y + 1, n);
   // y * half + (x >> 1) is i again, which is the whole point: thread i
   // writes word i of its plane, so a workgroup's 64 writes are 64 adjacent
   // words rather than 64 words spread across 128.
@@ -389,11 +421,31 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   bc[i] = res(x, y, n) + res(x + 1, y, n) + res(x, y + 1, n) + res(x + 1, y + 1, n);
 }`,
 
-  // Red-black Gauss-Seidel on a row-major level. A.a = (n, parity).
+  /*
+    Red-black Gauss-Seidel on a row-major level. A.a = (n, parity, first).
+
+    `first` (H2c-3): a coarse level's guess is zero when its V-cycle
+    enters it, and so is level 0's on a cold projection. That was a
+    dispatch of `mgZero` before the first sweep, one a level a cycle:
+    a whole dispatch to write zeros a sweep then reads. Now the first sweep
+    reads them. On its red half every neighbour is black and not yet
+    written, so every read is the zero; on its black half the neighbours
+    are the red cells just written, except where the Neumann wall clamps a
+    read back into the grid: at x = 0 the left neighbour is the cell itself,
+    a black cell not yet written, so a read past the edge is the zero too.
+    The sum is then 0.0 + 0.0 + 0.0 + 0.0 where it was the same four zeros
+    read from memory, the same +0.0, and every later read is of a cell this
+    sweep wrote, so the level comes out the same bits (`npm run foldzero`
+    holds it word for word against the zeroing, which `foldZero` off
+    keeps for that check alone).
+  */
   mgSmooth: `${HEAD}
 @group(0) @binding(2) var<storage, read> b: array<f32>;
 @group(0) @binding(3) var<storage, read_write> p: array<f32>;
-fn at(x: i32, y: i32, n: i32) -> f32 { return p[clamp(x, 0, n - 1) + clamp(y, 0, n - 1) * n]; }
+fn at(x: i32, y: i32, n: i32) -> f32 {
+  if (A.a.z > 0.5 && (A.a.y < 0.5 || x < 0 || y < 0 || x >= n || y >= n)) { return 0.0; }
+  return p[clamp(x, 0, n - 1) + clamp(y, 0, n - 1) * n];
+}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(A.a.x);

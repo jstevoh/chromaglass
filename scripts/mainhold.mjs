@@ -1,5 +1,8 @@
-// Main held red: while the same check is red on two main deploys running, only
-// the fix merges (`npm run mainhold`; PLAN.md 19am).
+// Main held red: while the same check is red on two main deploys running, every
+// open PR is told so (`npm run mainhold`; PLAN.md 19am). The status is advisory
+// (19am-2): the owner kept it out of the required checks, and since 2026-11-22 a PR
+// green on its own checks merges past the hold; the hold names the red check and,
+// through `fixes-main`, the PR that fixes it.
 //
 // What was reported. The owner's rule since 2026-11-01 says that when the same
 // check is red on two deploys in a row, nothing merges but the fix until a

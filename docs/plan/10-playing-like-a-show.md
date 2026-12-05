@@ -231,10 +231,6 @@ The steps, most visible first. Each is one PR with its own check, and every step
    and its level over half a minute, the palette turning at drops and breakdowns, the
    same on a slow clock with no music; nothing that moves the frame. `npm run
    slowevolve`. Story in `docs/plan-shipped.md` §10 step 8.
-   - **8a** (open, the owner's eye): judge it on the Mac, with a song and without
-     (`docs/judging.md` §51). If a minute's glide reads as nothing happening, the
-     reach (`moveTargets`' share of each dial's window) is the dial to turn, not the
-     glide's length.
    - **8b** (open): `npm run evolving`, the browser check that Evolve works in the
      running app, is not in CI. Run in a cloud session on SwiftShader, its dial lines
      pass (4 of 81 dials moved in 70 s at full speed, all inside their windows; on main,
@@ -254,10 +250,6 @@ The steps, most visible first. Each is one PR with its own check, and every step
        hands' pour rate, so the same dial position is a different pace on each look. If
        the owner would rather the number meant one pace everywhere, retune the looks'
        own values first (14 of 41 would slow by 1.5 to 3.5 times).
-     - **8d-2** (open): App glides in half-second steps, so a full-speed glide of 5 to
-       11 s is 10 to 22 steps. Judge on the Mac whether a fast colour move looks stepped;
-       if so, step short glides faster (not the whole interval: `npm run renders`
-       counts App's renders).
      - **8d-3** (open, found 2026-11-13 on the soap film's PR): `npm run slowevolve`'s
        "at full, no dial moves faster than 5 % of its travel a second" holds a draw of the
        planner, not a bound it keeps. A dial glided the length of its reach (two fifths of

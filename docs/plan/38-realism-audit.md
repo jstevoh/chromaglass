@@ -20,12 +20,6 @@ at the foot of this file):
 
 The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 
-- **38u-17. The glass's direction is a noise path** (S; Medium). Glass Smear is now a speed a
-  hand or a cord sets, but the way the glass goes is still `noise2D(0.3 t)` in `deriveStep`, a
-  wander nobody chose, and uniform over the plate, so the liquid leaves by the rim on one side
-  and comes back on the other (18a-2). A hand pushing the glass chooses the direction: give
-  the slide a direction the performer sets (a second dial, or the hand's drag on the phone),
-  and a cord that can carry it. Check: `glassstill` gains a direction held across a run.
 - **38u-18. A look saved before 38u-11 still slides its glass all the time** (S; Medium). The
   built-in looks are laid out where they are defined; a look the owner saved with Glass Smear
   above 0, or with none written (the old default of 0.3 filled in when it was made), reads
@@ -183,18 +177,21 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   - ~~**The heat is not carried on a thin gap.**~~ **Shipped** (38f-1, 2026-11-11): the heat
     rides the liquid as the colour does, h·T beside h through the thin solve's faces
     (`carryHeat`, heatPack in `wgsl/fluid/dye.ts`). Story in `docs/plan-shipped.md` §38f-1.
-  - **38f-2. The cooling in watts and seconds, redone on today's plate** (M, lab; Medium).
-    The October build of 38f and 38t (#614) was read against main on 2026-11-27 and not
-    landed: its carry is 38f-1's by another road, its lift went through the open rim, which
-    18a-17 showed empties the dish (main lifts by the sealed bottle's closed circulation,
-    `sealWeight`, 27f-9), and its Updraft was the through-flow 18a-16 took out. What is still
-    wanted is the cooling: C dΔT/dt = I·a − 2h_air·ΔT − 2εσ(T⁴ − T₀⁴), C = ρc_w·h + 2ρc_g·t
-    (water 4.18e6 J/m³K, glass 2500 × 840 at 2 mm, lamp 1000 W/m², ε 0.9), so Heat Decay
-    reads h_air (7200·(−ln v) a face) and the lamp warms at I/C, about 0.06 K/s at the 2 mm
-    gap against today's `LAMP_HEATING` 0.24. It moves every heated look (14 presets at Heat
-    Decay 0.99) and Lava Lamp's wax needs its lamp (27f-9h), so it is measured first:
-    `heat`, `lavacycle`, `lavaround`, `dispersion`, `draught`, and a `plume` rewritten
-    against heatPack and sealWeight. The branch of #614 keeps the old code to read. none.
+  - **38f-3b. The sandwich's heat at the local gap** (S, nil). `heatSlots` takes C at the
+    cover's mean gap; a press that thins the liquid to half leaves C at three quarters, and a
+    pocket of air holds none of the water's share. Bind the squeeze to the decay pass and read
+    h per cell, as #614's decayVel did. *Measure:* `npm run heat` line 10 under a press and at another cover gap (the lab's cover sits at exactly 2 mm, so a C fixed at 2 mm passes today), and line 8 at a cell where the dye's amount is about 0.5 (at 1, a decode that drops the amount reads the same).
+  - **38f-3c. The hand's heat and the other writers of the temperature round to the nearest**
+    (S, nil). Only the decay pass rounds the heat at random (`heatRound`); the hand's Heat
+    cord (`AREA_HEAT_RATE`, 1.5 K/s), the boil's hand-over and `heatVisc` store through the
+    texture's own rounding, so a slow warmth from any of them below half a bit a step is
+    lost as the lamp's was. `npm run dispersion` line 5 (heat spreads at water's κ) is red on
+    main for this: a 5 K spot's peak drops 0.31% in 1.5 s where water's κ drops it 0.66%
+    (κ read 6.7e-8 against the bar's 0.7e-7 to 2.1e-7, SwiftShader, 2026-11-29), each Jacobi
+    sweep's sub-bit change rounded off. It reads 1.67e-8 after 38f-3 because it runs with
+    the lamp on (the lab's dimmer is 1) over a dyed spot, whose warmth now lands; the line
+    wants Dimmer 0 as well, named when this is built. *Measure:* that line, and a Heat cord
+    held at a tenth of its depth on a 10 K plate warms by the law's amount.
 - **38g-2. Facets and Plateau borders drawn** (M, GPU; Medium-High for the straw's rafts).
   The air field still draws every pocket as a disc (`gpu/wgsl/air.ts`), so two big ones
   pressed together overlap rather than meet in a wall, and a stretched one is drawn round
@@ -232,6 +229,17 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     tint is a level or two a channel and falls under the two levels that count a pixel. Count
     the middle by the bubble's footprint instead and hold the projector's tint to the same
     thickness swing. *Measure:* the projector's swing in filmlook's thickest-film renders.
+  - **38h-13. The closeup's bubbles drawn from their circles, not the grid** (M, nil;
+    built once, never landed). The closeup traces a bubble (38h-7) from the air the grid
+    holds, so at a zoom past the grid a bubble's edge is the grid's staircase blurred; the
+    bubble list already knows each one's centre and radius. #712 (branch
+    `claude/project-thread-5onpxe`, closed unmerged 2026-11-14; found by the closed-PR sweep
+    of 2026-11-29) drew them from the circles in `plateTransmit.ts` and the air splat
+    (`src/gpu/air.ts`, `wgsl/air.ts`), with its check `npm run bubbleedge` (sharp at every
+    zoom, the same ball's middle) and `airlens` reworked; the zoom control and the recipe
+    box it first carried went to #707 and #699. *Re-carry:* `bubbleedge` first, red on
+    main, then the shader hunks onto today's plate shader, with a `look` render of a held
+    bubble at three zooms. Updates 38h-8.
   - **38h-12. The bubbles' walls reflect display values, found doing 29a-13** (S, nil).
     The closeup's ferrofluid now works its reflection in light and encodes it as a camera
     records it (29a-13): multiplied straight into the display's values, 2% of a white came
@@ -355,7 +363,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   worked out~~ **shipped** (#630): several magnets add as vectors, and the liquid's onset,
   Cowley and Rosensweig's field for EFH1 under water through the layer's inner field, is
   4.0 mT (`SPIKE_ONSET` since 38k-7, a share of 0.033), held to an independent solution by
-  `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped, #662). Story
+  `npm run disc` 13/13. The plate runs on it since 38k-7 (shipped as #1055, the re-carry of #662). Story
   in `docs/plan-shipped.md` §38k.
   - **38k-1. A Magnetite dial** (S–M; Medium, the owner's call). The ferrofluid's loading
     φ sets Ms and χ together (both in proportion to φ; EFH1 is about 8%), so one dial
@@ -422,16 +430,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     (0.02 a step), 16% off: that line has to read the rate at the step's middle, and the
     sheet and its check take the same step. Found building 38l-4.
 
-- **38m. Film Physics is built and on in no look** — *pictures taken 2026-10-30: six looks at 0 and
-  at 1 in the project's shared files (`film-physics-38m/`), for the owner to pick; judging §101.* (S, judging only; Medium for the soap and
-  bubble looks). Airy's thin-film colour through the CIE functions (`src/lib/filmTable.ts`,
-  #163) is gated by `filmPhysics`, default 0 and set by no preset (`types.ts:1093`). The
-  research's item 8 shipped, and nothing shows it. Photograph the looks with iridescence at
-  0 and 1 for the owner to pick, as 18b-1 did for the lamp.
-  38v (2026-11-21): on a backlit plate the film gains up to 1.8 from the reflection table
-  (`plateThinFilm.ts:128-137`): 38v-7.
-
-- **38n-2. The film's colour at its real thickness** (S, GPU; Medium, the owner's eyes). A
+- **38n-2. The film's colour at its real thickness** (S, GPU; Medium, the owner's eyes; judging skipped 2026-11-29, 54h-2, so the PR that builds it chooses). A
   pocket moving at a millimetre a second in the default oil lays a film of tens of microns,
   far past interference (the table ends at 1.26 µm), so a real pocket between glasses shows
   no thin-film colour. The plate still maps the film's log thickness onto the old 0.35–1
@@ -565,7 +564,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       (`milkTransmission`, `plate.ts:634-641`), where `DISH_GAP_METRES` is 0.002; and the
       glint's `GAP_METRES` (`src/lib/glint.ts:95`). Through the real gap Kubelka–Munk gives R
       = Sd/(1 + Sd), 0.80 at sc 2. Pass `coverMetres` to each. Check: R + T + A = 1 within 2%.
-      The owner judges the milk. (S; Medium; from RS-30, RS-28.)
+      The owner's judging of the milk: judging skipped 2026-11-29, 54h-2. (S; Medium; from RS-30, RS-28.)
     - **38r-18. The gap field's ceiling is a cap a floating glass does not have** (S). Past
       4 mm (`DISH_GAP_RANGE[1]`, a weightless glass on more than 125 mL) the ledger overflows
       over the rim (`lib/cover.ts` coverSettleTop), because raising the ceiling moves the spun
@@ -656,14 +655,6 @@ the readers found physical is added to the list at the foot of this file.
 
 Shipped with this pass (the closeup, `npm run stillcloseup`):
 
-- **38u-4. Turbulence is curl noise on a clock, and the music turns it up with no cord** (M;
-  High). `wgsl/fluid/forces.ts:108-120`, sized by `stirOf` (`lib/stir.ts`), which multiplies it
-  by the sound's energy up to 2×. Turbulence 0.5 by default, set in 18 of 19 looks. §18 keeps
-  the noise as a named dial ("a hand stir"); the energy multiplier is new and breaks the rule
-  that sound reaches the plate only through cords. ~~First the multiplier becomes a cord (S).~~
-  (Shipped 2026-11-13 with 38u-5.)
-  Then the stir is a tool: a stick moved through the liquid as a Brinkman solid on a path, as
-  the Finger is, or the lamp's convection (38f). none.
 - **38u-6. The music speeds and slows the solver's clock** (M; High). `fluidSimulation.ts:
   2794-2817` multiplies dt by `clockLean` (Surge), `tempoMul` (Tempo Sync) and `paceMul`. The
   whole plate's physics runs faster on a loud bar, which is whole-frame motion from sound, and
@@ -718,18 +709,22 @@ On in many looks:
   standing wave (**18a-2**, 23 looks, and it moves the dye by 1e-4, a pass for nothing: see
   46); `gapMemory` (**18a-5**); the dye's "evaporation" and the budget (**18g-4**, **18c-2**);
   Updraft (**38t**); the Auto camera's breath (**27a-8-1**); the standing lamp's heat units
-  (**27f-9g**: LAMP_HEATING is worked for 1 mm of a 2 mm gap).
+  (**27f-9g**: the standing lamp's floor is laid, not worked from the bulb; the projector's
+  light is in watts on the sandwich since 38f-3).
 
 Behind a dial at 0, or in one look:
 
 - **38u-9. The drawn textures that are left** (M, one PR; Low-Medium). Each is noise or a hash
   on a clock, drawn over the liquid: ~~Macro Lacing and Lacing's thread on `U.time`~~ (**shipped**:
   read in the grain's carried coordinates, `stillcloseup` `lace-run` 0.000%; still drawn noise),
-  Paint Cells (`stillcloseup` prints 3.2% at 1) and the plate's Cells
-  (`cellField` on a clock; **20c-1** holds the closeup's), Satellite Droplets (a hashed
-  lattice that never moves with the flow; 38h fixed their optics, not their places), Thin
-  Film at Film Physics 0 (**38m**, **38n-2**), Colour Body (a chroma grade), the glitter's
-  rebirth timer (`SPECK_LIFE`), the straw's satellites born at a rate and a random angle, the
+  ~~Paint Cells~~ (**shipped 2026-11-28**: clumping carried on `grainTex`, `stillcloseup` `Paint
+  Cells at 1` 2.056% → 0.000%) and ~~the plate's Cells~~ (**shipped 2026-11-28**: carried on
+  `grain0` at 0.000% still; **20c-1** holds the closeup's), ~~Satellite Droplets~~ (**shipped
+  2026-11-28**: `microDropsFlow` carried on `grain0` at 0.000% still), Thin
+  Film at Film Physics 0 (**38m**, **38n-2**), Colour Body (a chroma grade), ~~the glitter's
+  rebirth timer (`SPECK_LIFE`)~~ (**shipped 2026-11-28**: retired for viscous Shields floor-shear
+  resuspension `FLAKE_SHIELDS` / `floorLiftRate`, `glint` 29/29), ~~the straw's satellites born
+  at a rate and a random angle~~ (**shipped in 15g-12**, `straw` 11/11), the
   round dish's shade and Lamp Warmth's vignette (**38a-2**), Gray–Scott's drift (**26d-6a**).
   Each either becomes its phenomenon (viscous fingers and dewetting for the lacing,
   Bénard–Marangoni cells from the heat field, droplets from the beads) or goes, as Edge
@@ -785,11 +780,6 @@ a cord, or still a shortcut, each for its own PR:
   area, so Bass Drop's and Chemical Clock's three bass places each get a third of the
   bloom on every kick. A cord aimed at a band's areas in turn (an `areas` list it steps on
   each opening) would put the whole slug in one place a kick, as before.
-- **38x-5. A dropper's pace is a regulator** (S; Medium). The droppers pour by the
-  plate's pace (`LayOptions.pace`, the block's `dt / 0.05`, PLAN 28d-A's named
-  shortcut), so a gel pours slower. A dropper's flow is a volume a second whatever the
-  liquid; what a gel changes is how far the drop spreads. Replace the pace with the drop
-  spreading by the gap's own viscosity, and let the regulator be the fill alone.
 - **38x-7. A look change crosses a route as two cords** (S; Low). Two looks whose
   Color route differs (Classic's treble, Jellyfish's timbre) carry Bottle cords on
   different readings, so a Go fades one out and the other in, and `npm run desk` holds

@@ -37,6 +37,7 @@ import {
   type LiveTransport, type LiveTransportState, type LivePacket, type LiveSource,
 } from './liveStream';
 export type { LiveSource } from './liveStream';
+import { setStandby, standbyAudio, standbyOn } from './liveStandby';
 
 // --- The Mac app's bridge ------------------------------------------------------
 
@@ -320,7 +321,8 @@ export async function startLive(o: LiveConsoleOptions & { test?: boolean }): Pro
   names = destinations.map((d) => d.name ?? d.url);
   upload = { heldKbps: 0, saturatedKbps: null };
   ceilingBefore = loadUpload();
-  const enc = new LiveEncoder({ canvas, audio: deps.audio(), transport, outputs, destinations, fps: o.fps ?? 30, audioBitrate: o.audioBitrate, acceleration: o.acceleration, frames: o.source === 'stack' ? 'stack' : 'plate' });
+  // Stand-by already on at Go (lib/liveStandby.ts): the stream opens on the card and its sound.
+  const enc = new LiveEncoder({ canvas, audio: standbyAudio() ?? deps.audio(), transport, outputs, destinations, fps: o.fps ?? 30, audioBitrate: o.audioBitrate, acceleration: o.acceleration, frames: o.source === 'stack' ? 'stack' : 'plate' });
   current = enc;
   publish({ ...IDLE, phase: 'starting', test: testing, names });
   try {
@@ -360,7 +362,24 @@ export async function startSavedLive(test: boolean, only?: string[]): Promise<Li
  * silence until the next start.
  */
 export function setLiveAudio(stream: MediaStream | null): void {
+  // On stand-by the stream carries the card's sound; the show's new source is taken up when stand-by ends (`setLiveStandby`).
+  if (standbyOn()) return;
   current?.setAudio(stream);
+}
+
+/**
+ * The stand-by card on the stream, or the show back (PLAN 54r-0c,
+ * lib/liveStandby.ts): the panel's Stand by, the phone's, and the console's
+ * `__cgLive.standby(on)`. The picture follows `standbyPicture()` on the
+ * encoder's next frame; the sound is moved here, to the card's track or back
+ * to whatever the show hears now (useAudioAnalyzer's stream, read when
+ * stand-by ends, so a source changed meanwhile is the one that comes back).
+ * Works with no stream running too, so a stream can open on the card.
+ */
+export async function setLiveStandby(on: boolean): Promise<boolean> {
+  const now = await setStandby(on);
+  current?.setAudio(now ? standbyAudio() : deps?.audio() ?? null);
+  return now;
 }
 
 /**
@@ -477,6 +496,8 @@ export function installLiveConsole(d: Deps): void {
   const api = {
     start: (o: LiveConsoleOptions) => startLive(o),
     stop: () => stopLive(),
+    /** The stand-by card on the stream, or the show back (`setLiveStandby`). */
+    standby: (on = true) => setLiveStandby(on),
     state: () => current ? current.refresh() : Promise.resolve(null),
     /** Each encoder hint timed at a size (the check's diagnostic; `probeVideoEncoder`). */
     probe: (o: { width?: number; height?: number; fps?: number } = {}) => probeVideoEncoders(o.width ?? 1920, o.height ?? Math.round((o.width ?? 1920) * 9 / 16), o.fps ?? 30),

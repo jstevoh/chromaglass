@@ -1391,7 +1391,7 @@ try {
   // gate below wrongly.
   await page.waitForTimeout(9000);
   // Read before anything below touches the output: the gain and gamma checks
-  // switch the guard off for themselves and back on after.
+  // switch it off for themselves, then on: the first time it is on.
   const guardAtLoad = await page.evaluate(() => window.chromaglassDebug?.().outputConfig?.flashGuard);
 
   /**
@@ -2060,11 +2060,10 @@ try {
       `${dark?.toFixed(3)} < ${midLum.toFixed(3)} < ${bright?.toFixed(3)}`);
   }
 
-  // On by default, and on in the config the app actually loaded — not merely
-  // "the debug hook returns an object", which it does whatever the guard is
-  // doing and which is what an earlier version of this line checked.
+  // Off by default (the owner, 2026-11-29, PLAN 14r-7), off as loaded, and
+  // on once the grade's brackets above turned it on.
   const guardOn = await page.evaluate(() => window.chromaglassDebug?.().outputConfig?.flashGuard);
-  check('the guard is on without anyone asking for it', guardAtLoad === true && guardOn === true,
+  check('the guard is off until someone turns it on, and on once they do', guardAtLoad === false && guardOn === true,
     `flashGuard ${guardAtLoad} at load, ${guardOn} now`);
   const reading = await page.evaluate(() => window.chromaglassDebug?.().flash?.()?.luminance ?? null);
   check('and it is being fed', reading !== null && reading > 0, `luminance ${reading}`);

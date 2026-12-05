@@ -142,7 +142,7 @@ export const SETTING_TRAVEL: Partial<Record<keyof VisualizerSettings, { min: num
 export const PER_LAYER: ReadonlySet<string> = new Set([
   'advection', 'airVelocity', 'automateRate', 'backgroundLoop',
   'buoyancy', 'centerGravity', 'cometSpeed', 'cometAngle', 'damping', 'diffusionRate',
-  'dimmer', 'dyeBudget', 'evaporationRate', 'glassSmear', 'globalSpeed', 'heat', 'heatDecay', 'holdApart',
+  'dimmer', 'dyeBudget', 'evaporationRate', 'glassSmear', 'glassSmearAngle', 'globalSpeed', 'heat', 'heatDecay', 'holdApart',
   // The two glasses are this plate's own pair: their dome and how fast a
   // press on them lifts. Each layer is a separate dish.
   'plateCurve', 'plateSpring', 'depthDrag',
@@ -309,7 +309,12 @@ function sourceReading(
     if (ctx.soundImpact <= 0 || !ctx.hits || !ctx.sound?.features) return null;
     // A note is a name (hitSource.ts noteClass): Sound Impact at zero still
     // silences it, but turned half down it would read as another note.
-    return { value: ctx.hits.value(feature), impact: isClassFeature(feature) ? 1 : ctx.soundImpact };
+    let value = ctx.hits.value(feature);
+    const named = isClassFeature(feature);
+    if (!named && m.gain !== undefined && Number.isFinite(m.gain)) {
+      value = Math.min(1, Math.max(0, value * m.gain));
+    }
+    return { value, impact: named ? 1 : ctx.soundImpact };
   }
   if (source === 'notes') {
     if (!ctx.notes) return null;
@@ -450,8 +455,8 @@ export class PatchBay {
       // and an operator who drops to one layer has not made a mistake.
       if (where !== 'all' && where >= layers) continue;
       const src = sourceOf(m);
-      const isSoundOrBands = src === 'sound' || src === 'bands';
-      const isGated = isSoundOrBands && m.mode === 'gate';
+      const isSoundCord = src === 'sound' || src === 'bands' || (src === 'hits' && !isClassFeature(m.feature));
+      const isGated = isSoundCord && m.mode === 'gate';
       const hasDragBand = src === 'bands' && validBand(m.band);
       let state: BayCordState | undefined;
       if (isGated || hasDragBand) {

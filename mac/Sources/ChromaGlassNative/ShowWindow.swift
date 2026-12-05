@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import ChromaGlassShellCore
+import ChromaGlassRay
 import WebKit
 
 /// The show's window: the page, drawn by the Mac's own web engine, and the windows it opens.
@@ -42,7 +43,16 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// behind it when one is up (MetalProjector.swift, PLAN 13-native-1b).
     let frames: FrameDoor
     private var metal: AnyObject?
+    /// The rays drawing that projector (RayShow.swift, PLAN 52-13d), the tier and lamp the page last asked
+    /// for, and why the rays are not drawing when they were asked to.
+    private var rays: AnyObject?
+    private var raysAsked = (tier: "off", lamp: "dark")
+    private var raysReason: String?
+    /// The tier being built off the main thread, so a second ask for it does not build it twice.
+    private var raysBuilding: String?
     private var metalChoice: MetalProjectorChoice?
+    /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
+    private(set) var live: LiveHost!
 
     init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
         self.port = port
@@ -97,6 +107,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         #endif
         window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
+        live = LiveHost(launch: launch, frames: frames) { [weak self] payload in
+            guard let self else { return }
+            self.web.evaluateJavaScript(Bridge.emit(channel: "live-event", payload: payload), completionHandler: nil)
+        }
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
@@ -290,6 +304,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             opened.removeAll()
             others.forEach { projectors.close($0.window) }
             closeMetal()
+            live.close()
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }
@@ -328,6 +343,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // The projector drawn by Metal: the show's window alone may ask.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
             replyHandler(metalProjector((body as? [String: Any])?["op"] as? String ?? "state", body as? [String: Any]), nil)
+        case "live":
+            // The stream: the show's window alone, as only Electron's show window hears it.
+            guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
+            live.handle(body, reply: replyHandler)
         case "fill-projector":
             replyHandler(projectors.fillNewest(), nil)
         case "screens":
@@ -382,6 +401,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             made.closed = { [weak self, weak made] in
                 guard let self, let made, self.metal === made else { return }
                 self.frames.unroute(MetalProjector.route)
+                self.stopRays()
                 self.metal = nil
                 self.sayMetal()
             }
@@ -398,6 +418,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             return metalState(up)
         case "look":
             return ["look": up?.look() ?? NSNull()]
+        case "rays":
+            raysAsked = ((body?["tier"] as? String) ?? "off", (body?["lamp"] as? String) ?? "dark")
+            if let up { setRays(on: up) }
+            return metalState(up)
+        case "rays-stats":
+            return ["rays": (rays as? RayShow)?.state(reset: (body?["reset"] as? Bool) ?? false) ?? NSNull()]
         default:
             return metalState(up)
         }
@@ -407,7 +433,55 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private func metalState(_ up: MetalProjector?) -> [String: Any] {
         var out: [String: Any] = ["available": MetalProjector.supported, "chosen": metalChoice?.chosen ?? false, "open": up != nil]
         if let up { out.merge(up.info()) { _, theirs in theirs } }
+        var r: [String: Any] = ["tier": raysAsked.tier, "lamp": raysAsked.lamp, "drawing": rays != nil]
+        if let raysReason { r["reason"] = raysReason }
+        out["rays"] = r
         return out
+    }
+
+    /// The rays as the page last asked, on the projector that is open: started, changed to another tier,
+    /// or stopped (Off, or a tier this library does not have), and the wall told whose frames it shows.
+    @available(macOS 14.0, *)
+    private func setRays(on up: MetalProjector) {
+        let want = RayTier.named(raysAsked.tier)
+        if let show = rays as? RayShow, show.tier.name == want?.name { return }
+        if raysBuilding != nil, raysBuilding == want?.name { return }
+        stopRays()
+        raysReason = nil
+        guard let want else { raysBuilding = nil; return }
+        // Built off the main thread: the renderer compiles its shaders from text, which would stall the
+        // window and the bridge for as long. The page hears the outcome through `sayMetal`.
+        raysBuilding = want.name
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak up] in
+            guard let up else { return }
+            let made: Result<RayShow, Error> = Result { try RayShow(projector: up, tier: want) }
+            DispatchQueue.main.async {
+                guard let self, self.raysBuilding == want.name else { return }
+                self.raysBuilding = nil
+                // Asked for something else meanwhile, or the wall went: this one is not wanted.
+                guard self.raysAsked.tier == want.name, (self.metal as? MetalProjector) === up else { return }
+                switch made {
+                case .success(let show):
+                    self.frames.route(RayShow.route, on: show.queue) { [weak show] data in show?.take(data) }
+                    self.rays = show
+                    up.raysDraw(true)
+                case .failure(RayError.unsupported(let why)):
+                    self.raysReason = why
+                case .failure(let error):
+                    self.raysReason = "the ray tracer did not start: \(error)"
+                }
+                self.sayMetal()
+            }
+        }
+    }
+
+    private func stopRays() {
+        raysBuilding = nil
+        guard #available(macOS 14.0, *), let show = rays as? RayShow else { return }
+        frames.unroute(RayShow.route)
+        show.close()
+        rays = nil
+        (metal as? MetalProjector)?.raysDraw(false)
     }
 
     private func closeMetal() {

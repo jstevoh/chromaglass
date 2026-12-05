@@ -46,8 +46,12 @@ const L = (x: Partial<DeskLayout> & Pick<DeskLayout, 'plateMode'>): DeskLayout =
 
   Perform is Gig with Build's materials beside it: the set list on the left
   to go to the next look, the bottles and the rides on the right, and the
-  dyes, the tools, the recipe, Build's four sections of knobs (the fluid,
-  the squish, the lens and the closeup: the visuals, to manipulate), the
+  dyes, the tools, the recipe, the closeup (Macro, right after the recipe:
+  its aim, camera and depth dials start on a 1440 px screen without
+  scrolling, PLAN 35c-6b, where at the end of the knobs they started at
+  x = 1988 and were as hard to find as its zoom had been), Build's other
+  three sections of knobs (the fluid, the squish and the lens: the visuals,
+  to manipulate), the
   Video panel (PLAN 14ag: the owner wanted the video's controls in a panel of
   their own to work during the show, its framing, mix and drive) and the
   patch bay under the plate. It ships
@@ -61,7 +65,7 @@ const L = (x: Partial<DeskLayout> & Pick<DeskLayout, 'plateMode'>): DeskLayout =
   their own beside Sound; they are the top of Sound now (PLAN 35c-7).
 */
 export const DEFAULT_TABS: readonly DeskTab[] = Object.freeze([
-  { id: 'perform', name: 'Perform', layout: L({ left: ['cues'], right: ['bottles', 'rides'], deck: ['dyes', 'tools', 'recipe', 'physics', 'squish', 'camera', 'macro', 'film', 'patches'], plateMode: 'live' }) },
+  { id: 'perform', name: 'Perform', layout: L({ left: ['cues'], right: ['bottles', 'rides'], deck: ['dyes', 'tools', 'recipe', 'macro', 'physics', 'squish', 'camera', 'film', 'patches'], plateMode: 'live' }) },
   { id: 'sequence', name: 'Sequence', layout: L({ left: ['cues'], right: ['songs', 'sequences'], deck: ['score'], plateMode: 'live' }) },
   { id: 'setup', name: 'Setup', layout: L({ left: ['midi', 'audio-input'], right: ['projectors', 'mapping'], deck: ['simulation', 'phone'], plateMode: 'live' }) },
 ]);

@@ -19,9 +19,9 @@
 // preload reads from its command line (the licence the Mac holds, whether the app is
 // asking for a sign-in).
 //
-// Owed, and absent on purpose until their step: `live` (the stream, step 5) and
-// `updates` (Sparkle, step 4). The page reads both with `?.` and shows nothing for
-// them, which is the honest state of this app today.
+// Owed, and absent on purpose until its step: `updates` (Sparkle, step 4). The page
+// reads it with `?.` and shows nothing for it, which is the honest state of this app
+// today. `live` arrived with step 5 (13-native-5), below.
 (() => {
   'use strict';
   if (window.__CHROMAGLASS_NATIVE__) return;
@@ -100,6 +100,133 @@
     };
   };
 
+  // The live stream (PLAN.md 13-native-5; src/lib/liveStream.ts is the page's side).
+  // The same members as the Electron preload's `live`, and the same meaning: the page
+  // names a key and never holds one, the app's helper (LiveHelper.swift running
+  // desktop/liveSession.js) speaks RTMPS, and `start`, `stop`, `state` and the keys are
+  // asked and answered over the message handler.
+  //
+  // The packets and the two configurations are bytes, which the message handler would
+  // carry as arrays of numbers, so they leave by the app's byte door instead
+  // (`cgframe://frame/live`, FrameDoor.swift), as records (the core's LiveWire.swift
+  // gives the shape and why). One request is in flight at a time and whatever waited
+  // behind it goes in the next, in order: RTMP must see a sequence header before its
+  // frames and every frame in its place, and requests made side by side are not
+  // promised to arrive in the order they were made. The answer to a body comes only
+  // once the app has written it down the helper's pipe, so a helper slow to read slows
+  // this queue, and the queue is where a stall shows.
+  //
+  // A stall that lasts (the app's process stopped, the pipe full) would grow this queue
+  // without end. Past LIVE_QUEUE_LIMIT the video waiting is let go to its output's next
+  // keyframe (a frame without the ones before it is a smear on every viewer's screen;
+  // the RTMP client drops a slow socket's video the same way, desktop/live.js) and
+  // counted in `state()`'s `bridgeDropped`; the audio and the configurations are kept.
+  const LIVE_DOOR = 'cgframe://frame/live';
+  const LIVE_QUEUE_LIMIT = 16 * 1024 * 1024;
+  const liveQueue = [];
+  let liveQueued = 0;
+  let liveInFlight = false;
+  let liveDropped = 0;
+  const liveSkipping = new Set();
+  const bytesOf = (d) => (d instanceof Uint8Array ? d
+    : d instanceof ArrayBuffer ? new Uint8Array(d)
+      : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(0));
+  /** One record: `[length u32 LE][kind][head][data]`, the length counting all but itself. */
+  const liveRecord = (kind, head, data) => {
+    const n = 1 + head.length + data.length;
+    const out = new Uint8Array(4 + n);
+    new DataView(out.buffer).setUint32(0, n, true);
+    out[4] = kind.charCodeAt(0);
+    out.set(head, 5);
+    out.set(data, 5 + head.length);
+    return out;
+  };
+  // An output's id as UTF-8, by the language's own functions: the bridge runs before the
+  // page's first line and leans on nothing the page could have replaced.
+  const outputId = (o) => {
+    const raw = unescape(encodeURIComponent(String(o ?? ''))).slice(0, 255);
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  };
+  const stamp = (ms) => { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, Number(ms) || 0, true); return b; };
+  const liveFlush = () => {
+    if (liveInFlight || liveQueue.length === 0) return;
+    const batch = liveQueue.splice(0, liveQueue.length);
+    liveQueued = 0;
+    const body = new Uint8Array(batch.reduce((n, r) => n + r.bytes.length, 0));
+    let at = 0;
+    for (const r of batch) { body.set(r.bytes, at); at += r.bytes.length; }
+    liveInFlight = true;
+    const settle = (ok) => {
+      liveInFlight = false;
+      for (const r of batch) if (r.done) r.done(ok);
+      liveFlush();
+    };
+    try {
+      fetch(LIVE_DOOR, { method: 'POST', body, mode: 'no-cors', cache: 'no-store' }).then(() => settle(true), () => settle(false));
+    } catch { settle(false); }
+  };
+  const liveEnqueue = (r) => {
+    liveQueue.push(r);
+    liveQueued += r.bytes.length;
+    if (liveQueued > LIVE_QUEUE_LIMIT) {
+      for (let i = liveQueue.length - 1; i >= 0; i--) {
+        const q = liveQueue[i];
+        if (q.video) { liveQueue.splice(i, 1); liveQueued -= q.bytes.length; liveDropped++; liveSkipping.add(q.output); }
+      }
+    }
+    liveFlush();
+  };
+  const liveVideoPacket = (p) => {
+    const output = String(p.output ?? '');
+    const key = Boolean(p.key);
+    if (liveSkipping.has(output)) {
+      if (!key) { liveDropped++; return; }
+      liveSkipping.delete(output);
+    }
+    const id = outputId(output);
+    const head = new Uint8Array(2 + id.length + 8);
+    head[0] = key ? 1 : 0;
+    head[1] = id.length;
+    head.set(id, 2);
+    head.set(stamp(p.timestampMs), 2 + id.length);
+    liveEnqueue({ bytes: liveRecord('v', head, bytesOf(p.data)), video: true, output });
+  };
+  const live = Object.freeze({
+    start: (req) => {
+      // A new show starts clean: nothing of the last one's queue or count is carried.
+      liveSkipping.clear();
+      liveDropped = 0;
+      return invoke('live', { op: 'start', req: req === undefined ? null : req });
+    },
+    config: (cfg) => new Promise((resolve) => {
+      if (!cfg || typeof cfg !== 'object') { resolve(false); return; }
+      const parts = [];
+      if (cfg.video) {
+        const id = outputId(cfg.output);
+        const head = new Uint8Array(1 + id.length);
+        head[0] = id.length;
+        head.set(id, 1);
+        parts.push(liveRecord('V', head, bytesOf(cfg.video)));
+      }
+      if (cfg.audio) parts.push(liveRecord('A', Uint8Array.of(cfg.audio.codec === 'aac' ? 0 : 1), bytesOf(cfg.audio.description)));
+      if (!parts.length) { resolve(false); return; }
+      parts.forEach((bytes, i) => liveEnqueue({ bytes, done: i === parts.length - 1 ? resolve : null }));
+    }),
+    packet: (p) => {
+      if (!p || typeof p !== 'object') return;
+      if (p.kind === 'video') liveVideoPacket(p);
+      else if (p.kind === 'audio') liveEnqueue({ bytes: liveRecord('a', stamp(p.timestampMs), bytesOf(p.data)) });
+    },
+    stop: () => invoke('live', { op: 'stop' }),
+    state: () => invoke('live', { op: 'state' }).then((st) => (st && typeof st === 'object' ? Object.assign({}, st, { bridgeDropped: liveDropped }) : st)),
+    onEvent: on('live-event', (fn, p) => fn(p)),
+    keys: Object.freeze({
+      set: (name, key) => invoke('live', { op: 'key-set', name: String(name), key: String(key) }),
+      list: () => invoke('live', { op: 'key-list' }),
+      remove: (name) => invoke('live', { op: 'key-remove', name: String(name) }),
+    }),
+  });
+
   const api = {
     shell: 'desktop',
     platform: 'darwin',
@@ -116,6 +243,7 @@
     openInBrowser: (url) => invoke('open-browser', String(url)),
     bringToFront: () => invoke('bring-to-front'),
     fillProjector: () => invoke('fill-projector'),
+    live,
     // The projector drawn by Metal (PLAN.md 13-native-1b, src/lib/metalProjector.ts):
     // this app's alone. Electron's preload has the member too, answering that there is
     // none, so the two stay one contract. The frames themselves do not come this way; they
@@ -126,6 +254,10 @@
       close: () => invoke('metal-projector', { op: 'close' }),
       choose: (onNow) => invoke('metal-projector', { op: 'choose', on: Boolean(onNow) }),
       stats: (reset) => invoke('metal-projector', { op: 'stats', reset: Boolean(reset) }),
+      // The ray tracer drawing that projector from the page's fields (PLAN 52-13d,
+      // RayShow.swift): its tier ('off' gives the projector back to the plate) and lamp.
+      // The fields themselves are POSTed to `cgframe://frame/fields`.
+      rays: (tier, lamp) => invoke('metal-projector', { op: 'rays', tier: String(tier), lamp: String(lamp) }),
       onChange: on('metal-projector', (fn, p) => fn(p)),
     }),
   };

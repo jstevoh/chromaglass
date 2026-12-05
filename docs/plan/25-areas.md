@@ -109,7 +109,7 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
   building it:
   - **25i-1. The note picks a bottle on Poster alone.** The `noteClass` reading is in the patch
     bay for any look, and the looks with a clear lead and an area family of three (Velvet's
-    pools, Lumia's veils) should be tried with it once the owner has seen Poster (judging §96).
+    pools, Lumia's veils) should be tried with it once the owner has seen Poster (judging §96; judging skipped 2026-11-29, 54h-2).
   - **25i-2. Chemical Clock's touches are the kick's own hand, which only the Mac reaches.**
     Its three activator places are all on the bass, so the beat dose (`doseArea` in the
     visualizer's loop) touches them in turn; the lab holds what one drop does to the gel and
@@ -134,10 +134,10 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
     real dish is one dye, violet anthocyanin, with its zones laid as acid and base in the mix
     (`addMix`), so every colour on it is the chemistry's. fluidSimulation.ts is at its size
     ceiling: the seed goes in a module beside it. Measure the 28i-2 hue count before and after.
-  - **25i-8. A hit's pour turns the dish over through the regulator.** `hitRoomOf`
-    (lib/dyeTarget.ts) lets a gated area pour land on a plate at its fill target, up to 15% over,
-    and the regulator's evaporation takes the excess: the same named shortcut as 28d-A, replaced
-    with it by the volume model (PLAN 18c-2), where a pour adds volume and the dish overflows.
+  - **25i-8. A hit's pour turns the dish over through the regulator.** **check owed**: area pours add
+    real volume (`18c-3b`/`38x-5`); retiring `hitRoomOf` (`lib/dyeTarget.ts`) still waits on updating
+    `scripts/areacords.mjs` (which imports `hitRoomOf` and asserts `over === 0` at `fill=1.2` and
+    `heldAt1 === 0` at `fill=1`).
   - **25i-9. The juice's buffer is an estimate.** lib/phIndicator.ts takes red cabbage juice as
     2 mM of a buffer at pKa 7, which sets how much acid tips a well from violet. A titration of a
     home-made juice (drops of vinegar to the first pink) would measure it.
@@ -147,7 +147,7 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
     its colours are the ferroin's red and blue and the gel's own. Either the seed lays them as a
     second indicator in the gel (one a real chemistry draws, as Red Cabbage's 25i-7 asks of its
     painted zones), or the look keeps them as a print under the dish and they fade as a print
-    does. Film a full set on the Mac (judging §122) before choosing; measure the 28i-2 hue count.
+    does. Film a full set on the Mac (judging §122; judging skipped 2026-11-29, 54h-2) before choosing; measure the 28i-2 hue count.
 - **25j. A lamp under each area** (direction D, 2026-10-24; after 25i). Each area sits over
   its own lamp whose brightness and warmth follow its band, and a gel can turn a step on a
   hit, as the old shows ran several projectors and colour wheels. Since 18f the plate's

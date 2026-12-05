@@ -227,12 +227,12 @@ export function SongScore(p: SongScoreProps) {
             </div>
           ))}
           {sel.kind && sel.kind !== 'any' && (
-            <div className="flex gap-1.5" role="group" aria-label="Which sections the cue is on">
-              <button type="button" aria-pressed={!every} onClick={() => setEvery(false)} data-testid="score-pin-this"
+            <div className="flex gap-1.5" role="radiogroup" aria-label="Which sections the cue is on">
+              <button type="button" role="radio" aria-checked={!every} onClick={() => setEvery(false)} data-testid="score-pin-this"
                 className={btnOf(!every)}>
                 This {sel.label.toLowerCase()} only
               </button>
-              <button type="button" aria-pressed={every} onClick={() => setEvery(true)} data-testid="score-pin-every"
+              <button type="button" role="radio" aria-checked={every} onClick={() => setEvery(true)} data-testid="score-pin-every"
                 className={btnOf(every)}>
                 Every {sel.label.toLowerCase()}
               </button>

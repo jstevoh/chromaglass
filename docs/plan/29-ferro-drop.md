@@ -192,6 +192,62 @@ the code's entry points, the checks to add and the scenes to match, in
     from the momentum balance on every scene without a window or a labyrinth/spike gate. The
     leading toe's carry (`front = 0.72 · …` in `phaseVelocity`) is a tuned value, not a derived one;
     the two-fluid solve replaces it too.
+  - **29c-13. A whole-glass kick still pulls a pool off the middle in, where the ferrofluid is the
+    thinner liquid.** Found 2026-11-29 on `npm run ferrodrift` red since #1044 (Lava Pop's Kick Glass
+    presses the whole clock glass on the band's kicks). Half of the pull was `phaseVelocity`'s rim
+    carry, which read the body's mean velocity and so ratcheted under the press's radial flow:
+    *shipped* in this item's PR, the carry reads the body's fitted velocity field at the rim
+    (`npm run ferrokick`, one kick, 256²: the pool back 0.00079 in → 0.00037; unkicked 0.00009).
+    The fit alone broke `ferropress` check 3 (worst ring 0.032, main 0.008): under a press the rim's
+    v falls short of the body's field and the carry's lead/trail asymmetry ratchets. So the carry
+    also keeps the old guard on the body's mean (it stands aside where the rim already outruns the
+    body's translation, as a squeezed pool's rim does), and the fitted speed is clamped to the
+    fastest body cell's: ferropress 7/7 (worst ring 0.011), ferrokick 0.00024. Scaling the carry by
+    the drop's speed relative to the oil instead left ferropress at 0.030 (the oil is off the body's
+    plane under a press that is not linear past the pool). On the Mac, two runs each of
+    `npm run ferrodrift`: main's thin-gap band page blew up both times 1.5 s in (coverage hugely
+    negative, bubbles 37 → 128), so its passes there read nothing; this PR held both times and is
+    red on what is left, +0.0103 and +0.0080 against silence (bar 0.004), nearly all of it in the
+    first 1.5 s: the viscosity half below. And `ferrodrift` checks the plate's bounds on its first
+    reading only, so a page that blows up later passes: to strengthen in its own PR (29c-14).
+    What is left (lab, one kick, the fit on): it comes only with the ferrofluid's viscosity unlike
+    the oil's (set to the oil's: 0.00012 in at 256², 0.00009 at 512²), it turns round when the
+    ferrofluid is the thicker (4.5 times the oil's: 0.00029 *out*), it does not shrink with a half
+    step (0.00044), and it grows with the grid (0.00017 at 128² whatever the viscosity, 0.00037 at
+    256², 0.00047 at 512²). Not Cahn–Hilliard, phaseCompress (0.00031), PHASE_RELAX or phaseMomentum
+    (0.00051 without). So not a step's lag: something in how the thin solve meets a diffuse front
+    of two viscosities (the rim's geometric-mean drag, the faces as state with the ferrofluid's
+    slower drag, or the Saffman–Taylor front `ferropress` check 4 asks for, seeded finer as the grid
+    grows) and the bar in `ferrokick` (0.0005 a kick) has that room until it is found. Then the
+    bar comes down to the unkicked plate's. Also seen: the dye in and beside the pool drifts *out*
+    0.0002–0.0007 a kick whatever the ferrofluid does.
+    *Found* (2026-11-29, lab `onekick`, 256², one Lava Pop kick, the pool's centroid moved in
+    plate widths, negative inward): the viscosity half is the ferrofluid's own momentum. With
+    hsPrep's memory u0 zeroed (the drag quasi-steady), the pull no longer depends on the
+    ferrofluid's viscosity: −0.00001, −0.00006, −0.00012, −0.00014, −0.00012 for ν 2.5e-6, 5e-6
+    (the default), 1e-5, the oil's 2.24e-5 and 1e-4; with it, +0.00029, −0.00033, −0.00050,
+    −0.00012, +0.00031. Its drag time in the rest gap is 67 ms against the oil's 15 ms and the
+    kick's 150 ms down, 330 ms up: the drop's velocity lags the flow differently down and up, and
+    the lag's own time goes as h², which the press changes, so a cycle that brings the gap back
+    does not bring the drop back. Carrying the oil's momentum along too (phaseMomentum with every
+    cell's share 1, the depth-averaged ∂u/∂t + u·∇u) made it larger, −0.00055, and both viscosities
+    ten times thicker (the same ratio, a tenth the drag time) took it to +0.00011. So the plate's
+    physics drifts a thin pool in under whole-glass kicks, about 24 × 0.0003–0.0005 over
+    `ferrodrift`'s twelve seconds, which is the Mac's +0.008 to +0.010; the check's line asks for
+    none. *Shipped* (the owner's choice, 2026-11-29: keep the physics, rewrite the check): the
+    band's line now allows ferrokick's per-kick bar, 0.0005 a kick while watched, over silence,
+    in place of 0.004 in all. The cost: the old plate's bubble drift (0.009, 0.010) fits inside
+    that room, so the band's line no longer tells a bubble's press from the kicks' pull on its own. Not tried: a closed-form known answer (the small-lag estimate
+    r(ν_f − ν_c)/6(ν_c + ν_f)²·∫ḣ² dt gets the sign at the default but not the trend).
+  - **29c-14. `npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
+    2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
+    outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
+    to the plate's bounds and a fixed bubble count, so a blown-up page fails rather than passes.
+    *Shipped* (2026-11-29): a new line holds every reading on every page to its first reading's
+    grid, its ferrofluid within half to twice the first reading's share (a blown-up solve reads back
+    as 0, since the phase kernels zero what is not finite), the disc 0 to 1, its mean distance on
+    the plate, and each top-up of the bubbles setting down at most half the eight spots; the pull
+    is unread (so the band's and the old plate's lines fail) on a page that leaves them.
 - **29d. The drop's wake: the dye folding behind it, and the drop's own ripples.** In the
   gap the flow round a moving drop is the potential flow round a cylinder, so the dye
   parts at the bow, wraps the sides and closes behind as folds; and a drop jerked by the

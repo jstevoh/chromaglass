@@ -49,7 +49,7 @@ A Claude Code session can reach the Mac's GPU too, through a Remote Control sess
 that Mac, but that spends Claude's quota and holds the one GPU, so it is for when
 Antigravity is out of credit or the GPU run is part of a root cause Claude Code is
 already chasing. Either tool takes the other's kind of work when the other is out of
-credit, in Order of work order. A cloud session that reaches a GPU-only step says so in
+credit, in the order of `PLAN.md`'s "Now" list. A cloud session that reaches a GPU-only step says so in
 its PR and leaves the pixels to the Mac CI or to Antigravity.
 
 **Guards.** Antigravity never writes, loosens or moves a check. **Two rounds, then it
@@ -64,7 +64,8 @@ either tool, until a deploy is green.
 ## Claiming
 
 - Before starting, run `gh pr list` and `git log origin/main -10`, then take the first
-  open step of `PLAN.md`'s Order of work in a lane that no open PR touches. To see a PR's
+  open line of `PLAN.md`'s "Now" list (then the next step of its stage in "The order from
+  here") that no open PR touches. To see a PR's
   lane, look at its files: `gh pr view <n> --json files`.
 - **The draft PR is the claim.** Push the branch and open the draft PR before the work is
   done, with the plan item's number at the start of the title (`0-tap: …`). A step with an
@@ -247,6 +248,25 @@ The foreman's `owed-claude` label marks the PRs that need this; the thread that 
 removes the label. Only a genuine product choice goes to the owner, and those are batched
 into one question, not asked PR by PR.
 
+Three rules keep a PR from getting here (PLAN.md 50p; a sweep of the last thousand closed
+PRs on 2026-11-29 found work closed with nothing in its place, mostly this way):
+
+- **One PR per piece of work, also across a re-carry.** Carrying a PR onto main pushes onto
+  that PR's own branch when the branch can take it (merge `main` into it, fix, push). When
+  it cannot (another tool's branch, a history past saving), the new PR is opened and the
+  old one closed **in the same step**, with a comment naming the new one; the new PR's
+  title says "lands #N". Never two open PRs for the same work, and never a close without
+  the number of what carries it.
+- **Antigravity lands its own PRs, or hands one whole to one Claude thread.** A PR on an
+  `antigravity/…` branch is merged by Antigravity (or the foreman) when green. When it
+  cannot be, the foreman labels it `owed-claude` and one Claude thread takes it, writes
+  its own name and thread into the PR body's handoff block, and sees it to merged or to
+  (c). No PR is worked by two tools at once.
+- **A draft idle a week goes back to its plan item.** Seven days with no push on a draft
+  is (c): what is left goes into its plan item with the branch, and the PR is closed citing
+  the item. The plan, not a PR list, is where unfinished work waits; an item names its
+  branch, so a later thread starts from the code, not from nothing.
+
 ## What Antigravity does in place of `.claude/`
 
 Antigravity reads `CLAUDE.md` (through `AGENTS.md`) and follows each agent's and skill's
@@ -349,11 +369,14 @@ watches the deploy to green and reports it in Pacific time on the PR; Antigravit
 run restarts its branch from `main`. If `Checks` is not green on that head when the
 `PASS` is written, the `PASS` says so and the merge waits for the `READY` line.
 
-**Main held red** (PLAN.md 19am, the owner's rule made mechanical on 2026-11-09): while the
-same check is red on two main deploys running, the PR's `Main not held red` status is red
-and no one merges it, Antigravity or Claude Code, whatever the PR's own checks say. Only a
-PR labelled `fixes-main` merges until a deploy is green. The label goes on the PR that
-fixes the red check, and on nothing else; the status says which check and which deploys.
+**Main held red** (PLAN.md 19am): while the same check is red on two main deploys running,
+every open PR's `Main not held red` status is red, and the PR labelled `fixes-main` gets a
+green one; the status says which check and which deploys. It is **advisory, not a gate**
+(19am-2): the owner kept it out of the required checks (2026-11-13), gave a standing yes to
+merging past it (2026-11-22), and since 19ak-21 a merge ships fast and a red on main is a
+live bug to fix, not a stop. So a PR whose own checks are green merges, Antigravity or
+Claude Code, whatever the hold says. The label goes only on the PR that fixes the red
+check, so the hold shows which PR that is.
 
 A PR that owes no review before merge (`none`, or `sampled` on an older PR) is merged
 the same way, pinned to its green head, by Antigravity or by any Claude Code session that
