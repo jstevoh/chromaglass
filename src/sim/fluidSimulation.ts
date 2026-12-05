@@ -42,6 +42,7 @@ import { pourShare, speciesOf } from '../lib/liquidProps';
 import { RhythmSheet } from '../lib/sheet';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
+import { thinNow, stepped } from './thinGapNow';
 import { glassSpring, PressLifts, KickRelease, KICK_HOLD, KICK_RELEASE, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
@@ -2049,8 +2050,7 @@ export class FluidSimulation {
   private readonly bowlLay: BowlLay = (x, y, r, a) => { this.gpu!.pressBowl!(x, y, r, a); this.foldDue = true; };
   private readonly spokesLay: SpokesLay = (...a) => { this.gpu!.liftSpokes?.(...a); this.foldDue = true; };
 
-  /** Whether the plate is stepping as a thin gap (PLAN §18a), where a hand lays only the glass. */
-  get thinGap(): boolean { return !!this.gpu?.thinGapLive; }
+  get thinGap(): boolean { return thinNow(this.gpu, this.lastSettings); }
 
   /** A cell of a press, lift or splash: into the deltas on the GPU (its row, 14ab-11). */
   private readonly squishCell = (idx: number, gap: number, vx: number, vy: number, m: number): void => {
@@ -2536,6 +2536,7 @@ export class FluidSimulation {
       if (applied) this.flushDeltas(p.dt);
       this.stepSlosh(settings, p);
       this.gpu.step(p, applied);
+      stepped(this.gpu);
       return;
     }
 
