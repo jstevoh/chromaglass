@@ -16,7 +16,7 @@ import { pouredOf } from '../../lib/bubbleLiquid';
 import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
-import { METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
+import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
 import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, R32, RG32, RGBA32, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
@@ -888,9 +888,28 @@ export class FluidInputs extends FluidPasses {
       one place the garden's silicate is not conserved (`npm run garden`
       holds the metal's and the solid's sums, and the silicate's between
       pours).
+
+      But never narrower than a cell (PLAN 48t-5). A held pour puts down
+      Q Δt a step, so its dome of a whole column is √(2QΔt/πh) across
+      whatever the pour's radius: about a millimetre at sixty steps a
+      second, under a cell of this grid, and at a hundred and twenty
+      smaller again. Laid on the grid, a dome narrower than the distance
+      to the nearest cell's middle lays nothing: in the lab a steady
+      0.1 mL/s into Chemical Garden's dish (a dome of 0.47 cells) laid no
+      salt in thirty seconds and grew no wall, and 0.25 mL/s (0.74 cells)
+      a tenth of what it poured, and Evolve's drops, a third of a column,
+      lost most of theirs. So a dome under GARDEN_DOME_CELLS is laid that
+      wide with a share of the column at its middle instead of all of it,
+      the same salt either way (a dome's volume is its height times
+      πρ²/2). Mixing the share with what the column held is what the
+      whole column was there to stop, and at a cell it is harmless: under
+      a held pour the column already holds the salt the steps before it
+      laid, and a drop that small is a cell of salt either way.
     */
     const whole = Math.min(1, take);
-    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, radius * Math.sqrt(whole), 1, metal, silicate, 0, 0]));
+    const dome = radius * Math.sqrt(whole), least = GARDEN_DOME_CELLS / this.N;
+    const wide = Math.max(dome, least), share = dome >= least ? 1 : (dome / least) ** 2;
+    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, wide, share, metal, silicate, 0, 0]));
     g.swap();
     this.gardenLive = true;
     this.writeGardenView(pass);

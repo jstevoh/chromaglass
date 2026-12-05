@@ -1,6 +1,7 @@
 import { isGlobalAmbientMode } from './ambient.ts';
 import type { QualityRung } from './platform';
 import { Cadence } from './stepClock';
+import { CarryWatch, type CarryReading } from './carryWatch';
 
 /**
  * Frame-time governor: picks the quality rung the machine can actually hold.
@@ -197,7 +198,7 @@ const MOVE_LOG = 64;
 export interface GovernorMove {
   /** Seconds, on the clock the governor is fed. */
   at: number;
-  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen';
+  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry';
   rung: number;
   stepRate: number;
   post: PostLevel;
@@ -255,6 +256,8 @@ export class QualityGovernor {
   private ambientSeen: boolean | null = null;
   /** Set each frame by the renderer: whether a heavy post pass is on. */
   heavyPost = false;
+  /** What the carries said (PLAN 53-2, lib/carryWatch.ts): heard each frame (`hearCarry`), read by the moves below. */
+  readonly carries = new CarryWatch();
 
   /**
    * Held on one rung, for measuring it (`?rung=`).
@@ -355,6 +358,8 @@ export class QualityGovernor {
     for (const [k, c] of from.failCounts.steps) next.failCounts.steps.set(k, c);
     next.heavyPost = from.heavyPost;
     next.ambientOwn = from.ambientOwn;
+    // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
+    next.carries.copyFrom(from.carries);
     return next;
   }
 
@@ -496,6 +501,12 @@ export class QualityGovernor {
     return this.everSteppedDown && this.rungIndex > this.start;
   }
 
+  /** Each frame, before `sample`: what the solver's carries said (the renderer's `carry`, PLAN 53-2), heard on `sample`'s clock. */
+  hearCarry(r: CarryReading | null | undefined): void {
+    this.carryNext = r;
+  }
+  private carryNext: CarryReading | null | undefined = null;
+
   /**
    * Feed one frame. `frameS` is the interval since the previous frame,
    * `workMs` the JavaScript time this frame took; `now` in seconds; `held`
@@ -524,6 +535,8 @@ export class QualityGovernor {
    * (46e-5): with the carry, `steps` alone no longer says so.
    */
   sample(frameS: number, workMs: number, now: number, held = false, gpuMs = 0, stepMs = 0, steps = 0, late = false): boolean {
+    this.carries.hear(this.carryNext, now);
+    this.carryNext = null;
     if (!this.ambient) return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
     // Ambient: judged as if already at the floor step rate, so it neither
     // gives up a step rate nor climbs one, and the step rate it had is put
@@ -584,8 +597,30 @@ export class QualityGovernor {
       this.steps = SIXTY;
       return this.moved(now, 'screen');
     }
+    // Taken every frame, so a capped step from before a move or inside its settling is not acted on after it.
+    const capped = this.carries.takeCapped();
     if (now < this.settleUntil) return false;
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();
+
+    /*
+      A carry at the substeps' cap is overload (PLAN 53-2, lib/carryWatch.ts):
+      the colour is falling behind its liquid, at whatever frame time. The
+      grid steps down, which is fewer cells a step for the same liquid; the
+      step rate never does, since half the rate is twice the cells a step.
+      At once, not after a second and a half: a cap is a count, not a noisy
+      average, and every capped step is colour left behind. Counted as any
+      rung's failure (a held tool shortens its retry, as a press is what
+      caps it), and the climb back waits on the peak (`fits` below), not
+      only on the retry clock.
+    */
+    const smaller = capped > 0 ? this.smallerGrid() : -1;
+    if (smaller > 0) {
+      this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
+      this.counted('rung', this.index, held);
+      this.index = smaller;
+      this.everSteppedDown = true;
+      return this.moved(now, 'carry');
+    }
 
     /*
       Frames that keep missing a refresh with the GPU over its budget: give
@@ -629,6 +664,15 @@ export class QualityGovernor {
       this.slowSince ??= now;
       this.droppingSince ??= now;
       if (now - this.droppingSince >= DOWN_AFTER_S || this.steps < SIXTY) {
+        // Half the rate would cap the carries (PLAN 53-2): a smaller grid goes instead, where there is one to give.
+        const grid = this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
+        if (grid > 0) {
+          this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
+          this.counted('rung', this.index, held);
+          this.index = grid;
+          this.everSteppedDown = true;
+          return this.moved(now, 'carry');
+        }
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
         this.steps += 1;
@@ -657,7 +701,8 @@ export class QualityGovernor {
         a half seconds is cheap next to switching off an effect that was
         never the problem.
       */
-      if (now - this.slowSince >= DOWN_AFTER_S && this.steps < STEP_RATES.length - 1) {
+      // Not where half the rate would cap the carries (PLAN 53-2): it is not free there; the rung below is.
+      if (now - this.slowSince >= DOWN_AFTER_S && this.steps < STEP_RATES.length - 1 && this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1])) {
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
         this.steps += 1;
@@ -697,8 +742,9 @@ export class QualityGovernor {
         // a stutter (PLAN.md 14aa-3).
         const above = this.index - 1;
         const failedAt = this.failed.get(above);
+        // And never to a grid where the carries' peak would cap them (PLAN 53-2).
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
-          && this.workAt(this.rungs[above], this.stepRate) < budget;
+          && this.workAt(this.rungs[above], this.stepRate) < budget && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
           this.index = above;
           return this.moved(now, 'fast', this.workAt(this.rungs[above], this.stepRate));
@@ -849,6 +895,12 @@ export class QualityGovernor {
     }
     this.emaStep += (stepMs - this.emaStep) * 0.1;
     this.emaDraw += (draw - this.emaDraw) * 0.1;
+  }
+
+  /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */
+  private smallerGrid(): number {
+    for (let i = this.index + 1; i < this.rungs.length; i++) if (this.rungs[i].grid < this.rung.grid) return i;
+    return -1;
   }
 
   /** A failure of `which` at `at`, counted toward its doubling unless a tool was held. */

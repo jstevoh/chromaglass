@@ -86,10 +86,12 @@ const check = (name, ok, detail = '') => {
 mkdirSync('node_modules/.cache', { recursive: true });
 const out = 'node_modules/.cache/substeps-kernels.mjs';
 await build({
-  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight'; export { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } from './src/gpu/fluid/constants';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'warning',
 });
-const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS } = await import(pathToFileURL(out).href);
+const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } = await import(pathToFileURL(out).href);
+// The cap and the clamp in cells a step, from the solver's own constants (PLAN 53-2).
+const BARS_CAP = CARRY_SUBSTEPS, CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
 const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
   'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub'];
 // What only the rebuild has: the cell's velocity from the solve's faces, and the ride read for the face.
@@ -119,6 +121,19 @@ const sa = SURFACE_KERNELS.surfaceAdvect ?? '', so = SURFACE_KERNELS.surfaceAdve
 check('the surface\'s carry builds its faces in the first substep only', /faces\[idx\] = vec2f\(ce, cn\);/.test(sa) && /return faceCourant\(a, e, n\);/.test(sa)
   && /return select\(faces\[a\.y \* n \+ a\.x\]\.y, faces\[a\.y \* n \+ a\.x\]\.x, e\.x != 0\);/.test(so) && !/return faceCourant\(/.test(so) && !/faces\[idx\] =/.test(so),
   'surfaceAdvect keeps each cell\'s east and north Courant number; surfaceAdvectOn reads them and builds none');
+
+/*
+  carryPlan counts a step as clamped past CARRY_CLAMP of a cell a substep
+  (PLAN 53-2), which is only true while the carries' flux step clamps at that
+  same number: its literal, in every kernel that carries in the plan.
+*/
+const FACE_CLAMP = /clamp\((?:ve |thinFaceVel\(|dot\()[^;]*?, -([\d.]+), ([\d.]+)\)/g;
+const unclamped = PLANNED.filter((k) => {
+  const at = typeof KERNELS[k] === 'string' ? [...KERNELS[k].matchAll(FACE_CLAMP)] : [];
+  return !at.length || at.some((m) => Number(m[1]) !== CARRY_CLAMP || Number(m[2]) !== CARRY_CLAMP);
+});
+check(`every planned carry clamps a substep's face at CARRY_CLAMP (${CARRY_CLAMP}), the number carryPlan counts against`, !unclamped.length && /sub\[4\] \+= select\(0\.0, 1\.0, c > A\.b\.x \* A\.a\.y\);/.test(KERNELS.carryPlan ?? ''),
+  unclamped.length ? `${unclamped.join(', ')} clamp at another number: move CARRY_CLAMP with it` : 'carryPlan counts c > CARRY_CLAMP x the cap');
 
 // 2. The lab's plate.
 const { page, close } = await openLab();
@@ -152,8 +167,26 @@ try {
     const f = await s.readField('dye');
     let moved = 0;
     for (let i = 0; i < N * N; i++) moved += Math.abs(f[i * 4] - d[i * 4]);
+    /*
+      The cap's counts (PLAN 53-2), after the measured run so they move none
+      of it: what the run itself capped, then one step whose every face is
+      carried forty times as far (the step's displacement, advection x40:
+      the plate's largest face, about 4 cells, then asks about 160, past the
+      cap's 13.2 and the clamp's 14.85), read both ways, by readCarry and by
+      the readback the governor hears every frame (carryHeard), a few steps
+      later so the ring's copy has landed.
+    */
+    const ran = await s.readCarry();
+    const heardRun = { ...s.carryHeard };
+    lab.sheetPress(0.5, 0.5, 0.6, 1e-6); lab.sheetStep(); lab.flush();
+    await lab.step(1, { ...over, advection: 40 * (over.advection ?? 1) }, true);
+    const hard = await s.readCarry();
+    // One more step hears the forced step's copy (its own lands only on the step after it).
+    await new Promise((r) => setTimeout(r, 200));
+    await lab.step(1, over, true);
+    const heard = { ...s.carryHeard };
     const failed = names.filter((k) => lab.failed(k));
-    return { ns, carries, courants, thin: s.thinGapLive, how: s.lastShareCarry, moved: moved / (N * N), failed };
+    return { ns, carries, courants, thin: s.thinGapLive, how: s.lastShareCarry, moved: moved / (N * N), failed, ran, heardRun, hard, heard, seconds: lab.stepSeconds };
   }, { N, STEPS, names: [...PLANNED, 'carryCourant', 'carryPlan', 'splitJoin'] });
   const sorted = [...r.ns].sort((a, b) => a - b);
   const median = sorted[sorted.length >> 1], max = sorted[sorted.length - 1];
@@ -182,6 +215,31 @@ try {
   if (known) check(`the colour moved as the faces carry it: ${r.moved.toPrecision(5)} a cell, main's ${known} (within ${MOVED_TOL * 100}%)`, Math.abs(r.moved / known - 1) <= MOVED_TOL,
     'a carry reading another buffer, last step\'s faces or zeros moves it otherwise');
   else console.log(`  the colour moved ${r.moved.toPrecision(5)} a cell (no known answer at ${N}²)`);
+  /*
+    The cap's counts (PLAN 53-2): carryPlan adds one to `capped` for each
+    step whose fastest face asks more substeps than CARRY_SUBSTEPS and one to
+    `clamped` for each that asks more than the flux step's clamp can carry
+    in them; the governor steps the grid down on the first and a check fails
+    on the second. On the measured plate (largest face about 4 cells a step)
+    neither may move: a carry capped or clamped there is colour left behind
+    on a plate that asks no more than a press at 256². Then the known
+    answer: the one forced step must add exactly one to each, as readCarry
+    reads them, and the governor's readback (carryHeard, a frame or so late)
+    must have heard the same counts and a speed that is that step's Courant
+    number over the grid and the step's seconds. Counts that never rise, or
+    a readback that never lands, fail here.
+  */
+  check(`no carry was capped or clamped on the measured plate (PLAN 53-2): capped ${r.ran?.capped}, clamped ${r.ran?.clamped}`,
+    r.ran && r.ran.capped === 0 && r.ran.clamped === 0 && r.heardRun.capped === 0 && r.heardRun.clamped === 0,
+    'a press at 256² asks a third of the cap; any count here is the colour left behind its liquid');
+  const hardUp = r.hard && r.ran ? [r.hard.capped - r.ran.capped, r.hard.clamped - r.ran.clamped] : [NaN, NaN];
+  check(`a step past the cap counts once as capped and once as clamped: +${hardUp[0]}, +${hardUp[1]} at Courant ${r.hard?.courant.toFixed(1)} (cap ${CAP.toFixed(1)}, clamp ${CLAMPED.toFixed(2)})`,
+    hardUp[0] === 1 && hardUp[1] === 1 && r.hard.courant > CLAMPED && r.hard.n === BARS_CAP,
+    `n ${r.hard?.n} (the cap is ${BARS_CAP})`);
+  const want = r.hard ? r.hard.courant / (N * r.seconds) : NaN;
+  const speedOk = !!r.hard && r.heard.capped === r.hard.capped && r.heard.clamped === r.hard.clamped && Math.abs(r.heard.speed / want - 1) < 1e-5;
+  check(`the governor's readback heard the forced step: capped ${r.heard.capped}, clamped ${r.heard.clamped}, speed ${r.heard.speed.toFixed(3)} grids a second`, speedOk,
+    `readCarry ${r.hard?.capped}/${r.hard?.clamped}; its Courant ${r.hard?.courant.toFixed(2)} over ${N} cells and ${r.seconds.toFixed(4)} s is ${want.toFixed(3)}`);
   if (!bar) {
     console.log(`  no bars at ${N}² (bars at ${Object.keys(BARS).join(', ')}): printed only`);
   } else {

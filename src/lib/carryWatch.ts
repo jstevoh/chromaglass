@@ -1,0 +1,127 @@
+/**
+ * What the governor hears from the carries (PLAN 53-2): whether a step's
+ * colour kept up with its liquid, and whether a rung or a step rate it might
+ * move to would let it.
+ *
+ * What was wrong. The thin gap's carries move colour, heat, oil and the
+ * ferrofluid in substeps, each carrying at most `CARRY_COURANT` (0.4) of a
+ * cell across a face, as many as the step's fastest face needs, up to
+ * `CARRY_SUBSTEPS` (33): 13.2 cells a step (`src/gpu/fluid/constants.ts`).
+ * Since the whole-glass press (38w-28) Lava Pop's press asks 33 at 768², and
+ * past the cap each substep carries more than its share until the flux
+ * step's own clamp (0.45 of a cell) holds the colour back: it went 30 to 90%
+ * as far as its liquid (PLAN 53, stage A). The governor never knew. It read
+ * only frame times, and the move it makes first when frames are slow,
+ * halving the step rate, doubles every step's length and so doubles the
+ * cells a step the carries must cover: the one move that makes a capped
+ * carry worse.
+ *
+ * What it does now. The solver counts the capped and clamped steps on the
+ * GPU and reads the counts back a frame late (`carryHeard`,
+ * src/gpu/fluid/reads.ts), with the fastest face's speed in grids a second.
+ * A face's cells a step are that speed times the grid over the step rate, so
+ * the governor can ask of any rung and rate what the carries there would
+ * need, before it moves:
+ *
+ * - a capped step is overload: the grid steps down (fewer cells a step for
+ *   the same liquid), never the rate;
+ * - the rate is not halved where the carries would cap at half the rate;
+ *   the grid goes instead;
+ * - a rung is not climbed to where the carries would cap at its grid.
+ *
+ * Why the speed is held as a peak that fades, and not the last step's: a
+ * press lasts a few steps a beat, and the frames between presses read a
+ * still plate. A climb judged on a quiet frame would climb into the next
+ * press and cap again. So the peak is the fastest face heard, fading by half
+ * every `PEAK_HALF_S` with no press as fast: a show that stops pressing for
+ * about a minute may climb again; one that keeps pressing does not.
+ *
+ * Plain fields and functions over numbers, made once per governor: nothing
+ * here allocates in the frame.
+ */
+
+/** What the renderer hands the governor each frame: every layer's carries, summed. */
+export interface CarryReading {
+  /** The fastest face of the last step heard, in grids a second (cells a step over the grid and the step's seconds); the largest of the layers. */
+  speed: number;
+  /** Steps since each layer's solver was made whose carries hit the substeps' cap, summed over the layers (a fall is a layer gone). */
+  capped: number;
+  /** And those where even the cap's substeps were clamped: colour left behind its liquid. */
+  clamped: number;
+  /** The cells a step the cap's substeps carry at their Courant number (13.2). */
+  cap: number;
+}
+
+/** The peak speed halves in this many seconds without a face as fast (see above). */
+export const PEAK_HALF_S = 30;
+/**
+ * A rung or a rate is taken only if the peak's cells a step there are under
+ * this share of the cap. The read sees one step a frame, not every step's
+ * fastest face, so the true peak can sit a little above it; a tenth of room
+ * was enough for every press of `npm run carrycap`'s replay.
+ */
+export const CARRY_FIT = 0.9;
+
+export class CarryWatch {
+  /** The fastest face heard, grids a second, fading (`PEAK_HALF_S`). */
+  peak = 0;
+  /** Capped and clamped steps heard so far, for the debug surface and the checks. */
+  capped = 0;
+  clamped = 0;
+  /** Capped steps heard since the governor last asked (`takeCapped`). */
+  private fresh = 0;
+  private cap = Number.POSITIVE_INFINITY;
+  private seenCapped = 0;
+  private seenClamped = 0;
+  private heardAt: number | null = null;
+
+  /**
+   * Fold in one frame's reading; `now` in seconds. A missing reading (no
+   * thin gap, WebGL) is a plate with no substepped carries, which nothing can
+   * cap: the peak goes with it, so a look without Thin Gap after a pressed
+   * one is governed exactly as before 53-2.
+   */
+  hear(r: CarryReading | null | undefined, now: number): void {
+    if (!r) { this.peak = 0; this.heardAt = now; return; }
+    if (this.heardAt !== null && now > this.heardAt) this.peak *= Math.pow(0.5, (now - this.heardAt) / PEAK_HALF_S);
+    this.heardAt = now;
+    if (Number.isFinite(r.speed) && r.speed > this.peak) this.peak = r.speed;
+    if (r.cap > 0) this.cap = r.cap;
+    /*
+      A fall in the sum is a layer gone (removed, its Thin Gap off, or a
+      solver made again at a new grid): nothing new was capped, so the new
+      sum is only the new baseline. Read as a start from nothing it would
+      count every other layer's old capped steps as fresh ones.
+    */
+    if (r.capped < this.seenCapped || r.clamped < this.seenClamped) { this.seenCapped = r.capped; this.seenClamped = r.clamped; }
+    const capped = r.capped - this.seenCapped, clamped = r.clamped - this.seenClamped;
+    this.seenCapped = r.capped;
+    this.seenClamped = r.clamped;
+    this.capped += capped;
+    this.clamped += clamped;
+    this.fresh += capped;
+  }
+
+  /** Everything heard, from a governor rebuilt for a new ladder (`QualityGovernor.carry`): the plate did not change. */
+  copyFrom(o: CarryWatch): void {
+    this.peak = o.peak; this.capped = o.capped; this.clamped = o.clamped; this.cap = o.cap;
+    this.seenCapped = o.seenCapped; this.seenClamped = o.seenClamped; this.heardAt = o.heardAt;
+  }
+
+  /** Capped steps heard since the last call, and forget them: what a judgement acts on once. */
+  takeCapped(): number {
+    const n = this.fresh;
+    this.fresh = 0;
+    return n;
+  }
+
+  /** The fastest face's cells a step on `grid` at `rate` steps a second, from the peak. */
+  cellsAt(grid: number, rate: number): number {
+    return rate > 0 ? this.peak * grid / rate : Number.POSITIVE_INFINITY;
+  }
+
+  /** Whether the carries would keep up on `grid` at `rate`: the peak's cells a step there under `CARRY_FIT` of the cap. */
+  fits(grid: number, rate: number): boolean {
+    return this.cellsAt(grid, rate) <= CARRY_FIT * this.cap;
+  }
+}
