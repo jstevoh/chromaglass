@@ -431,7 +431,7 @@ shader compiler and Windows' audio inputs are all unmeasured. In this order:
 - **13-win-sign** *(owner)*: a Windows code-signing certificate, as secrets the Windows
   job signs with. Unsigned, SmartScreen warns people off the installer, as macOS does
   for the unsigned Mac app (13.1-sign).
-- **13.3**'s Spout out then lands on this build, and **13-update**'s updates serve both.
+- Spout out (the Windows half of **13.3**, whose NDI half shipped) then lands on this build, and **13-update**'s updates serve both.
 - Selling it (§23) needs nothing Windows-only: a licence key checked offline works
   the same in both apps.
 

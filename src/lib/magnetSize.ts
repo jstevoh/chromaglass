@@ -83,3 +83,19 @@ export function magnetRadiusAt(size: number | undefined): number {
   reach and nothing else; the ferrofluid it works on is poured from the
   bottle or laid by the look.
 */
+
+/**
+ * The magnet's strength on this frame, the music pulsing it: 0.4 of the dial
+ * at silence, up to 1.6 on a loud kick (energy and the kick's envelope env,
+ * both 0..1), and never past the dial itself or 1, whichever is the more.
+ *
+ * What was reported (PLAN QA-33b-3): the pulse was capped at 1 outright, so
+ * Magnet Strength 3 on Magnet Garden (B 0.165 T at the plate, under the
+ * Rosensweig onset's 0.18 T) never raised a spike whatever the dial said.
+ * Capped at the dial (or 1, if the dial is lower) a strength up to 1 pulses
+ * exactly as it always did, and a strong magnet reaches 0.49 T on the kick,
+ * past onset, where a real ferrofluid stands up in spikes. `npm run ferroedge`.
+ */
+export function magnetPulse(strength: number, energy: number, env: number): number {
+  return Math.min(Math.max(1.0, strength), strength * (0.4 + 0.4 * energy + 0.8 * env));
+}

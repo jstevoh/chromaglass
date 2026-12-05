@@ -46,6 +46,8 @@
  * the read, which held the frame task 13 ms a frame (the show fell to 57.7).
  */
 
+import { encodeBgraCopy } from './metalBgra';
+
 export const METAL_POOL = 6;
 export const METAL_HEADER = 32;
 /** "CGF1", little endian: the first word of every frame (MetalProjector.swift reads it). */
@@ -95,7 +97,8 @@ export interface MetalTapStats {
   drawn: number; sent: number; noBuffer: number; superseded: number; errors: number;
   /** Mean ms from the copy's submit to its map, and of the send itself. */
   mapMs: number; sendMs: number;
-  size: string; format: string | null; behind: boolean;
+  /** `format` is what goes to the wall (BGRA); `canvasFormat` the canvas's own, and `converted` the frames drawn into BGRA from it first (13-native-1f). */
+  size: string; format: string | null; canvasFormat: string | null; converted: number; behind: boolean;
 }
 
 let state: MetalProjectorState = { available: false, chosen: false, open: false };
@@ -197,7 +200,7 @@ let behindWindows = 0;
 let said = false;
 
 function freshStats(): MetalTapStats & { mapSum: number; sendSum: number; mapped: number } {
-  return { drawn: 0, sent: 0, noBuffer: 0, superseded: 0, errors: 0, mapMs: 0, sendMs: 0, size: '', format: null, behind: false, mapSum: 0, sendSum: 0, mapped: 0 };
+  return { drawn: 0, sent: 0, noBuffer: 0, superseded: 0, errors: 0, mapMs: 0, sendMs: 0, size: '', format: null, canvasFormat: null, converted: 0, behind: false, mapSum: 0, sendSum: 0, mapped: 0 };
 }
 
 function slotFor(device: GPUDevice, w: number, h: number, bytesPerRow: number): Slot | null {
@@ -270,12 +273,14 @@ function tap(canvas: HTMLCanvasElement): void {
     const ctx = canvas.getContext('webgpu') as GPUCanvasContext | null;
     const gpu = ctx ? deviceOf(ctx) : null;
     if (!ctx || !gpu) { tapStats.errors += 1; return; }
-    tapStats.format = gpu.format;
-    // The wall takes BGRA, which is what a Mac's canvas is (getPreferredCanvasFormat).
-    // A canvas in another format (half floats for HDR, PLAN 52-3) is not sent as if it were.
-    if (gpu.format !== 'bgra8unorm') { tapStats.errors += 1; return; }
-    const texture = ctx.getCurrentTexture();
-    const w = texture.width, h = texture.height;
+    tapStats.canvasFormat = gpu.format;
+    // The wall takes BGRA, which is what a Mac's 8-bit canvas is (getPreferredCanvasFormat).
+    // A canvas in another format (half floats on a screen with headroom, PLAN 52-3,
+    // held to standard range while the wall is open) is drawn into BGRA first, the
+    // same clamp at white an 8-bit canvas makes (metalBgra.ts has the why: until
+    // 13-native-1f this refused every half-float frame and the wall stayed empty).
+    const canvasTexture = ctx.getCurrentTexture();
+    const w = canvasTexture.width, h = canvasTexture.height;
     const bytesPerRow = Math.ceil((w * 4) / 256) * 256;
     const slot = slotFor(gpu.device, w, h, bytesPerRow);
     if (!slot) { tapStats.noBuffer += 1; return; }
@@ -283,6 +288,9 @@ function tap(canvas: HTMLCanvasElement): void {
     slot.t = now;
     tapStats.size = `${w}x${h}`;
     const enc = gpu.device.createCommandEncoder();
+    const texture = gpu.format === 'bgra8unorm' ? canvasTexture : encodeBgraCopy(gpu.device, enc, canvasTexture);
+    if (texture !== canvasTexture) tapStats.converted += 1;
+    tapStats.format = 'bgra8unorm';
     enc.copyTextureToBuffer({ texture }, { buffer: slot.buffer, bytesPerRow, rowsPerImage: h }, { width: w, height: h });
     gpu.device.queue.submit([enc.finish()]);
     const frame = ++seq;

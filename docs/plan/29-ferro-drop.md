@@ -239,15 +239,6 @@ the code's entry points, the checks to add and the scenes to match, in
     in place of 0.004 in all. The cost: the old plate's bubble drift (0.009, 0.010) fits inside
     that room, so the band's line no longer tells a bubble's press from the kicks' pull on its own. Not tried: a closed-form known answer (the small-lag estimate
     r(ν_f − ν_c)/6(ν_c + ν_f)²·∫ḣ² dt gets the sign at the default but not the trend).
-  - **29c-14. `npm run ferrodrift` reads the plate's bounds on its first reading only.** Found
-    2026-11-29: main's thin-gap band page blew up 1.5 s in on two of two Mac runs (coverage far
-    outside 0..1, bubbles 37 → 128) and the check passed on the wreck. Every reading should be held
-    to the plate's bounds and a fixed bubble count, so a blown-up page fails rather than passes.
-    *Shipped* (2026-11-29): a new line holds every reading on every page to its first reading's
-    grid, its ferrofluid within half to twice the first reading's share (a blown-up solve reads back
-    as 0, since the phase kernels zero what is not finite), the disc 0 to 1, its mean distance on
-    the plate, and each top-up of the bubbles setting down at most half the eight spots; the pull
-    is unread (so the band's and the old plate's lines fail) on a page that leaves them.
 - **29d. The drop's wake: the dye folding behind it, and the drop's own ripples.** In the
   gap the flow round a moving drop is the potential flow round a cylinder, so the dye
   parts at the bow, wraps the sides and closes behind as folds; and a drop jerked by the

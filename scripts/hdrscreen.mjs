@@ -240,6 +240,64 @@ try {
     check('asked for HDR, the canvas is half float, extended and P3 while direct, standard sRGB while copied or not direct, and reads back clamped at white', miss.length === 0,
       miss.join(' · ') || `"${s.screen.why}"; direct ${s.steps[0].conf.colorSpace} ${s.steps[0].conf.toneMapping}, held ${s.steps[1].conf.colorSpace} ${s.steps[1].conf.toneMapping}; a clear of (0.5, 2, 0.25) read ${s.pixel.join(', ')}`);
   }
+
+  // ── 7. the Metal projector's 8-bit copy of a half-float frame ───────
+  /*
+    13-native-1f: on a screen with headroom the show's canvas is half float
+    (line 6), held to standard sRGB while the Metal projector is open (it is
+    a cast), and the wall takes BGRA bytes. Until this line the copy refused
+    every such frame and the wall stayed empty (the Air, 2026-12-04: drawn
+    596, sent 0). The texels are exact half floats chosen to cover what the
+    clamp must do: zero, a quarter, a half, white, two (above white, cut),
+    a negative (cut to black), a level between bytes (0.3), and an alpha
+    that is not 1 (the wall's picture is opaque). Each byte is held to the
+    CPU's clamp-and-round of that texel (halfPixels' rule, screenRange.ts),
+    in B, G, R, A order, at its own place: a flip, a swap of red and blue or
+    a shifted row is a miss. Then the same texels a column narrower.
+  */
+  {
+    const H = { 0: 0x0000, 0.25: 0x3400, 0.3: 0x34cd, 0.5: 0x3800, 1: 0x3c00, 2: 0x4000, '-0.25': 0xb400 };
+    const vals = [0, 0.25, 0.3, 0.5, 1, 2, '-0.25'];
+    const W = 8, Hh = 4;
+    const halves = [];
+    const want = [];
+    const toByte = (h) => {
+      // The half float's own value, as halfToFloat reads it, clamped and rounded as halfPixels rounds.
+      const e = (h >> 10) & 0x1f, m = h & 0x3ff, sgn = h & 0x8000 ? -1 : 1;
+      const v = e === 0 ? sgn * m * 2 ** -24 : sgn * (1 + m / 1024) * 2 ** (e - 15);
+      return Math.round(Math.max(0, Math.min(1, v)) * 255);
+    };
+    for (let y = 0; y < Hh; y++) {
+      for (let x = 0; x < W; x++) {
+        const r = H[vals[x % vals.length]], g = H[vals[(x + y + 2) % vals.length]], b = H[vals[(3 * y + x + 5) % vals.length]];
+        const a = H[0.5];
+        halves.push(r, g, b, a);
+        want.push([toByte(b), toByte(g), toByte(r), 255]);
+      }
+    }
+    const got = await page.evaluate(([h, w, hh]) => window.screenFns.metalBgra(h, w, hh), [halves, W, Hh]);
+    const miss = [];
+    let worst = 0;
+    const hold = (res, w, label) => {
+      if (res.format !== 'bgra8unorm' || res.width !== w || res.height !== Hh) miss.push(`${label}: ${res.format} ${res.width}x${res.height}`);
+      for (let y = 0; y < Hh; y++) {
+        for (let x = 0; x < w; x++) {
+          const exp = want[y * W + x];
+          const px = res.bytes.slice((y * w + x) * 4, (y * w + x) * 4 + 4);
+          for (let j = 0; j < 4; j++) {
+            // One level either way at an exact half between bytes (0.5 is 127.5): the GPU's round may break the tie either way.
+            const d = Math.abs(px[j] - exp[j]);
+            worst = Math.max(worst, d);
+            if (d > 1) miss.push(`${label} (${x}, ${y})[${'BGRA'[j]}] ${px[j]} not ${exp[j]}`);
+          }
+        }
+      }
+    };
+    hold(got.first, W, `${W}x${Hh}`);
+    hold(got.second, W - 1, `${W - 1}x${Hh}`);
+    check('the Metal projector\'s copy of a half-float frame: BGRA bytes, clamped at white and black, opaque, each texel in its place, at two sizes', miss.length === 0,
+      miss.slice(0, 6).join(' · ') || `${W}x${Hh} and ${W - 1}x${Hh} texels of 0, 0.25, 0.3, 0.5, 1, 2 and -0.25 (alpha 0.5) all within ${worst} level of the CPU's clamp, in B, G, R, A order`);
+  }
 } finally {
   await close();
 }

@@ -65,6 +65,37 @@ export const FERRO_TENSION_GAP =
   (REST_GAP_METRES * REST_GAP_METRES * FERRO_SIGMA) /
   (12 * LIQUID_DENSITY * NU_REF * PLATE_METRES * PLATE_METRES * PLATE_METRES);
 
+/** Phase Edge below which the double well softens, and above which it steepens (phaseWellOf). */
+export const PHASE_WELL_SOFT = 0.3;
+export const PHASE_WELL_STEEP = 0.75;
+
+/**
+ * The Cahn–Hilliard double well's height W from Phase Edge (PLAN QA-33b-3).
+ *
+ * What was reported: Phase Edge reached only the mobility M (phaseCHPlan),
+ * which sets how fast an edge relaxes and not how wide it rests, so the dial
+ * moved the edge 7.83 → 8.93 cells over its whole travel (#1119's sweep). A
+ * diffuse interface rests at a width that goes as √(κ / W) and costs a
+ * tension that goes as √(κ W) (Cahn and Hilliard 1958), so the well is the
+ * term that says how sharp an edge is: W up is a narrower, stiffer edge.
+ *
+ * #1119 anchored W = 1 at 0.75 and ran it linearly down to 0.25 at 0. That
+ * softened every look on the default 0.35 (and the owner's own looks at
+ * 0.3486) to W = 0.6, an edge 29% wider than they have ever had, and the
+ * desks' rule is that a dial's default keeps today's look. So W is 1 from
+ * PHASE_WELL_SOFT to PHASE_WELL_STEEP, the span every saved look sits in
+ * (0.3486, 0.35 and 0.75, with the music's cords riding up from 0.75),
+ * which leaves the mobility to do what it always did there; it softens to
+ * 0.25 at 0 (a wider, greyer edge) and steepens to 2.2 at 1, where
+ * phaseCHPlan's stability cap (1.85 / (64 + 16 W)) still holds it.
+ */
+export function phaseWellOf(sharp: number | undefined): number {
+  const sh = Math.max(0, Math.min(1, Number.isFinite(sharp) ? (sharp as number) : 0.35));
+  if (sh < PHASE_WELL_SOFT) return 0.25 + 0.75 * (sh / PHASE_WELL_SOFT);
+  if (sh > PHASE_WELL_STEEP) return 1.0 + 1.2 * ((sh - PHASE_WELL_STEEP) / (1 - PHASE_WELL_STEEP));
+  return 1.0;
+}
+
 /**
  * Compute Cahn-Hilliard substeps `[0]` and per-substep dimensionless `M * dt` `[1]`
  * into `out` (zero per-frame allocations), scaled by real `seconds` and `1 / dx^2`.
@@ -77,14 +108,17 @@ export function phaseCHPlan(
 ): Float64Array {
   const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
   const sh = Math.max(0, Math.min(1, Number.isFinite(sharp) ? sharp : 0.35));
+  const well = phaseWellOf(sh);
   const mStepRef = CH_SUBSTEPS * (0.006 + 0.012 * sh);
   const dxRef = PLATE_METRES / PHASE_CH_GRID;
   const dx = PLATE_METRES / Math.max(1, n);
   const mStep = mStepRef * (s * 60) * ((dxRef * dxRef) / (dx * dx));
+  const safeCap = Math.min(PHASE_CH_STABLE, 1.85 / (64 + 16 * well));
+  const targetM = Math.min(PHASE_CH_MAX_M, safeCap);
   const subs = mStep > 0
-    ? Math.max(1, Math.min(PHASE_CH_SUBSTEPS, Math.ceil(mStep / PHASE_CH_MAX_M - 1e-9)))
+    ? Math.max(1, Math.min(PHASE_CH_SUBSTEPS, Math.ceil(mStep / targetM - 1e-9)))
     : 0;
-  const mSub = subs > 0 ? Math.min(PHASE_CH_STABLE, mStep / subs) : 0;
+  const mSub = subs > 0 ? Math.min(safeCap, mStep / subs) : 0;
   out[0] = subs;
   out[1] = mSub;
   return out;
