@@ -81,6 +81,7 @@ import type { LookPhase } from '../../sim/frameTypes';
 import { hueJourneyTurns } from '../../sim/hueJourney';
 import { stepKeepFull, type KeepFullState } from '../../sim/keepFull';
 import { stepMelodyAndVoices } from '../../sim/noteVoicesStep';
+import { stepPump } from '../../sim/pump';
 import { handPress } from '../../sim/pressLay';
 import { stepPlateBubbles, syncBubblesGpu } from '../../sim/speciesPoll';
 import { EVOLVE_FLOODS, HANDOFF_KEEP, HANDOFF_POURS } from '../../sim/stepping';
@@ -674,6 +675,8 @@ export function makeStep(refs: StepRefs) {
           harmonyRef.current = contract ? harmonyFromContract(contract, true) : pickHarmony();
         }
         if (currentSettings.keepFull) autoEventsRef.current.kept += stepKeepFull(keepFullRef.current, fluidsRef.current, now, currentSettings);
+        // A look grown by a syringe pump pumps on its lead plate whether or not Evolve is on: the pump is the look's apparatus, as its lamp is (sim/pump.ts, PLAN 48t-5).
+        if (fluidsRef.current[0]) stepPump(fluidsRef.current[0], livePresetRef.current, harmonyOf(0), simStepS);
       }
 
       // ── A pressed look change handing over (see `handoffRef`) ──

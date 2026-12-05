@@ -100,7 +100,7 @@ const ENABLED_KEY = 'chromaglass-midi-enabled';
 const PORTS_KEY = 'chromaglass-midi-ports';
 
 type MidiAccessLike = {
-  inputs: Map<string, { id: string; name?: string | null; onmidimessage: ((e: { data: Uint8Array }) => void) | null }>;
+  inputs: Map<string, { id: string; name?: string | null; onmidimessage: ((e: { data: Uint8Array; timeStamp?: number }) => void) | null }>;
   outputs: Map<string, { id: string; name?: string | null; send: (data: number[]) => void }>;
   onstatechange: (() => void) | null;
 };
@@ -430,7 +430,21 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
             // lot of messages, so nothing here allocates or sets state.
             const rt = parseMidiRealtime(m.data);
             if (rt) {
-              const at = performance.now();
+              /*
+                The pulse's own time stamp, not the moment this handler ran. A
+                browser hands Web MIDI's messages to the page between its other
+                work, so on a busy page several pulses can arrive in one go; the
+                native Mac app's are carried from CoreMIDI by the app and arrive
+                in batches by design (Resources/midi.js stamps each with
+                CoreMIDI's own time). Read from delivery, the DAW's 120 BPM was
+                105.8 in the native app on the Air, and 200 when the page was
+                busy for the whole of it (PLAN 54n-9, `npm run macshell`'s rig
+                lines). A stamp that is missing, zero, in the future or more than
+                a second old is not trusted and the delivery time stands.
+              */
+              const now = performance.now();
+              const stamp = typeof m.timeStamp === 'number' ? m.timeStamp : 0;
+              const at = stamp > 0 && stamp <= now && now - stamp < 1000 ? stamp : now;
               clockSeenAt.current = at;
               clockRef.current?.(rt, at);
               return;

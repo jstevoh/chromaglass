@@ -90,6 +90,19 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // document's end, or put in after loading, is absent from this note.
             let witness = "window.__cgCheckAtStart = { bridge: !!window.__CHROMAGLASS_NATIVE__, scripts: document.scripts.length, state: document.readyState };"
             config.userContentController.addUserScript(WKUserScript(source: witness, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            // What the page keeps, put there before its first line: `CHROMAGLASS_CHECK_STORAGE`
+            // is a JSON object of localStorage items. A check's store starts empty (above),
+            // and the page reads some of what it keeps once, when it mounts (MIDI on, the
+            // learned map: useMidi.ts), so a check that needs a controller already learned
+            // has no later moment to say so. Playwright's addInitScript does this for
+            // `npm run rig` in Chromium; this is the same door for the native app's rig lines
+            // (scripts/macshell-rig.mjs, PLAN 54n-9). A debug build's check launch only.
+            if let items = ProcessInfo.processInfo.environment["CHROMAGLASS_CHECK_STORAGE"],
+               let quoted = try? JSONSerialization.data(withJSONObject: [items]),
+               let literal = String(data: quoted, encoding: .utf8) {
+                let store = "try { const items = JSON.parse(\(literal)[0]); for (const k of Object.keys(items)) localStorage.setItem(k, String(items[k])); } catch (e) {}"
+                config.userContentController.addUserScript(WKUserScript(source: store, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
         }
         #endif
 
