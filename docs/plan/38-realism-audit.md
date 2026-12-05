@@ -389,9 +389,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     it is 4.6× past it, so the control becomes a magnet at 0.8 of the onset, whose pull is
     about 3% of Garden's. Add Garden's own magnet as a case that must raise domes, its bar
     set from the Mac's first reading.
-  - **38k-6. One χ for EFH1** (S, with 38s). `standing.ts`'s `CHI0` is 2.6 and
-    `spikes.ts`'s `FERRO_CHI` 2.64; the drop's pull reads `CHI0`. Import the one number
-    and re-read `ferrodrop` (about 1%).
+  - ~~**38k-6. One χ for EFH1**~~ (S, with 38s) — **Shipped, this PR** (`CHI0 = FERRO_CHI = 2.64` imported from `wgsl/spikes.ts` in `gpu/standing.ts`; `npm run standing` / `npm run ferrodrop`).
 
 - ~~**38l. The glass springs back by the second, not by the frame**~~ — **Shipped, this PR**
   (the glass opens against the film's suction, k(h₀ − h)(h/h_s)³ with Press Lift read at
@@ -666,19 +664,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     projection), so each step the rim hands the next one a divergence its own flow did not make. Make the rim's faces in the divergence the projection's own faces (the
     Rhie–Chow face flux the carries already take, `THIN_FACE`), so a dying flow reads b ≈ 0 there.
     Re-read `rimhold`, `oillift` and `encode`'s residual (its bar is a ratio to b, which then falls).
-- **38s. One number per liquid** (S each; Low). The oil is 0.15 lighter than water for
-  buoyancy (`capillary.ts:354`) and 0.12 for the spin (`SPIN_OIL_LIGHT`, `constants.ts:371`);
-  the clear film's oil is 50× water whatever was poured (`OIL_REL_NU`, `thinGap.ts:577`); the
-  ferrofluid's Δρ is water's 200 kg/m³ whatever it sits in (`forces.ts:410`,
-  `standing.ts:95`; EFH1 is 1210 kg/m³, so against a 0.88 oil it is 0.375); the ferrofluid's
-  viscosity is fixed in any field (`FERRO_NU`, `constants.ts:85`; Shliomis' rotational
-  viscosity adds 10–30% at saturation, a guess for EFH1); twelve looks set dye diffusion to
-  0 (`fluid.ts:1008-1009`; real D is never below about 4e-10, tiny on a show's time, so this
-  is bookkeeping). All belong to **18d-3** and **18d-4**'s one-table-per-bottle.
-  38v (2026-11-21): the cover's bead sizing takes `DENSITY` 1000 (`cover.ts:63`, used at
-  `:102` and `:225`), so a glycerine bead (1261 kg/m³) comes out 26% too large; it belongs in
-  the same table. The spin and the cover also read Layer 0's viscosity and gap for every
-  layer: 38v-4. (From RS-10, RS-50.)
+- ~~**38s. One number per liquid**~~ (S each; Low) — **Shipped, this PR** (`lib/liquidProps.ts`, `lib/cover.ts`, `gpu/standing.ts`, `gpu/wgsl/fluid/forces.ts`, `gpu/wgsl/thinGap.ts`, `gpu/fluid/`: cover-glass beads & Stefan settle read carrier density `rho`; ferrofluid centrifuge, Shliomis viscosity & standing film scale by `Δρ = ρ_ferro − ρ_carrier`; poured oil carries shelf viscosity & density into buoyancy, swirl, capillary faces, and Poiseuille `oilRelMu`; note `fluid.ts` dye diffusion unchanged).
 
 - **38t. Updraft is noise between two glasses** (S; Low-Medium). `snoise(p·0.05 − t)·air·4dt`
   plus a uniform −8dt (`thinGap.ts:348-353`, `forces.ts:224-228`). A draught has no free

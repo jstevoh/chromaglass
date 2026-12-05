@@ -46,6 +46,7 @@
  */
 import { MAGNET_DISC_WGSL, MAGNET_RADIUS, discGap, discOnAxis } from './magnetDisc';
 import { DISH_METRES } from '../../lib/turntable';
+import { FERRO_MS_TESLA, FERRO_CHI, FERRO_DENSITY_KG, WATER_DENSITY_KG } from '../../lib/liquidProps';
 
 export const SPIKE_PITCH = 0.04;
 export const SPIKE_H_REF = 0.13;
@@ -74,10 +75,9 @@ export const SPIKE_B_REF = discOnAxis(discGap(SPIKE_H_REF), MAGNET_RADIUS);
   water (1000), the lighter liquid over it in the dish (standing.ts's film
   is the same pair). The magnet is an N52 rod, remanence 1.45 T.
 */
-export const FERRO_MS_TESLA = 0.044;
-export const FERRO_CHI = 2.64;
-export const FERRO_DENSITY = 1210;
-export const WATER_DENSITY = 1000;
+export { FERRO_MS_TESLA, FERRO_CHI };
+export const FERRO_DENSITY = FERRO_DENSITY_KG;
+export const WATER_DENSITY = WATER_DENSITY_KG;
 export const MAGNET_BR = 1.45;
 const MU0 = 4e-7 * Math.PI;
 function langevinOf(x: number): number { return x < 1e-3 ? x / 3 : 1 / Math.tanh(x) - 1 / x; }

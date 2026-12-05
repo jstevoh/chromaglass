@@ -14,6 +14,8 @@ export interface SnapshotScalars {
   oilPoured: number;
   /** The oil's tension, N/m (FluidCore.oilSigma, PLAN 38e). */
   oilSigma: number;
+  oilNuPoured: number | null;
+  oilRhoPoured: number | null;
   oilDyeStale: boolean;
   bodiesWanted: boolean;
   oilLayPending: boolean;
@@ -23,6 +25,7 @@ export interface SnapshotScalars {
   solventLive: boolean;
   /** The chemical garden's field is on the plate (PLAN 48t). */
   gardenLive: boolean;
+  wetLive: boolean;
   speciesClears: number;
   speciesPoured: { sigma: number; rho: number } | null;
   speciesSnap: { L: number; data: Float32Array; poured: { sigma: number; rho: number } } | null;
@@ -81,6 +84,8 @@ export interface SnapshotTargets {
   ensureSolvent: () => PingPong;
   garden: PingPong | null;
   ensureGarden: () => PingPong;
+  wet: PingPong | null;
+  ensureWet: () => PingPong;
   chem: PingPong | null;
   ensureChem: () => PingPong;
   rxn: PingPong | null;
@@ -117,6 +122,7 @@ export interface FieldSnapshot extends SolverSnapshot {
   readonly species: GPUTexture | null;
   readonly solvent: GPUTexture | null;
   readonly garden: GPUTexture | null;
+  readonly wet: GPUTexture | null;
   readonly chem: GPUTexture | null;
   readonly rxn: GPUTexture | null;
   readonly lies: GPUTexture | null;
@@ -188,6 +194,7 @@ export function captureFluidSnapshot(t: SnapshotTargets): FieldSnapshot | null {
     species: copyPp(t.species, s.speciesLive),
     solvent: copyPp(t.solvent, s.speciesLive && s.solventLive),
     garden: copyPp(t.garden, s.gardenLive),
+    wet: copyPp(t.wet, s.wetLive),
     chem: copyPp(t.chem, s.chemLive || s.reagentLive),
     rxn: copyPp(t.rxn, s.rxnLive),
     lies: copyPp(t.lies, s.liesLive),
@@ -239,6 +246,7 @@ export function restoreFluidSnapshot(t: SnapshotTargets, snap: FieldSnapshot): b
   if (snap.species) putPp(snap.species, t.ensureSpecies());
   if (snap.solvent) putPp(snap.solvent, t.ensureSolvent());
   if (snap.garden) putPp(snap.garden, t.ensureGarden());
+  if (snap.wet) putPp(snap.wet, t.ensureWet());
   if (snap.chem) putPp(snap.chem, t.ensureChem());
   if (snap.rxn) putPp(snap.rxn, t.ensureRxn());
   if (snap.lies) putPp(snap.lies, t.ensureLies());

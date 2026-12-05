@@ -5,7 +5,7 @@
  * the plate's step drives it.
  */
 import { Disposer, PipelineCache, bindGroup } from './kit';
-import { SPIKES_WGSL, SPIKE_PITCH } from './wgsl/spikes';
+import { SPIKES_WGSL, SPIKE_PITCH, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY } from './wgsl/spikes';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { FILM_H0, LIFT_ONSET, STAND_WINDOW, standingKernels } from './wgsl/standing';
 
@@ -79,7 +79,7 @@ const LC = SPIKE_PITCH / (2 * Math.PI);
   the plate's flow it needs neither, because the flow moves the layer at
   the domes' scale and over and leaves their shape to the film.
 */
-export const CHI0 = 2.6;
+export const CHI0 = FERRO_CHI;
 const PULL_SHARE = 0;
 function langevin(x: number): number { return x < 1e-3 ? x / 3 : 1 / Math.tanh(Math.min(x, 20)) - 1 / x; }
 const PULL = PULL_SHARE * (2 / langevin(LIFT_ONSET) ** 2) * (1 + 1 / (1 + CHI0)) / (3 * CHI0);
@@ -102,8 +102,14 @@ const PULL = PULL_SHARE * (2 / langevin(LIFT_ONSET) ** 2) * (1 + 1 / (1 + CHI0))
   a slow frame runs the layer slower than real time rather than costing
   more, which at 60 frames a second is 0.87 of it.
 */
+/** The film's time unit 3 μ / (l_c |Δρ| g) in seconds for EFH1 (1210 kg/m³) against a carrier of density `carrierRho` (kg/m³, PLAN 38s). */
+export function filmSecondFor(carrierRho = WATER_DENSITY): number {
+  const rho = Number.isFinite(carrierRho) ? carrierRho : WATER_DENSITY;
+  const deltaRho = Math.max(10, Math.abs(FERRO_DENSITY - rho));
+  return (3 * 0.006) / (LC * 0.2 * deltaRho * 9.81);
+}
 // 0.2: the plate's width in metres (fluid.ts, PLATE_METRES).
-export const FILM_SECOND = (3 * 0.006) / (LC * 0.2 * 200 * 9.81);
+export const FILM_SECOND = filmSecondFor(WATER_DENSITY);
 const FILM_DT = 0.25;
 const FILM_SUBSTEPS = 8;
 /*
@@ -265,8 +271,8 @@ export class StandingFilm {
    * `dst` (the plate's phase, read and written whole). `seconds` is the
    * step's real time.
    */
-  step(pass: GPUComputePassEncoder, slot: number, m: FilmMagnet, seconds: number, src: GPUTexture, dst: GPUTexture): void {
-    const total = seconds / FILM_SECOND;
+  step(pass: GPUComputePassEncoder, slot: number, m: FilmMagnet, seconds: number, src: GPUTexture, dst: GPUTexture, carrierRho = WATER_DENSITY): void {
+    const total = seconds / filmSecondFor(carrierRho);
     const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(total / FILM_DT)));
     const dt = Math.min(FILM_DT, total / subs);
     const [ox, oy] = this.origin(m);
