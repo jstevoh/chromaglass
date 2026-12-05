@@ -128,6 +128,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let w = textureLoad(wet, q, 0).r;
   let v = textureLoad(vel, q, 0);
   let isRim = length(uvOf(id) - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)};
+  // The cell's signed level for the solve's faces (wgsl/thinFace.ts): w − ½ inside, the distance to the rim's circle past it, in cells.
+  wetJump[idx + n * n] = select(w - 0.5, 1.0, isRim);
   let rimAir = A.a.w > 0.5;
   let isAir = (rimAir && isRim) || (!isRim && w < 0.5);
   let m0 = mob[idx];
@@ -290,6 +292,18 @@ fn cellFromFlow(q: vec2i, ax: i32, n: i32) -> f32 {
   return quantizeToF16(0.5 * (flowAt(q, ax, n) + flowAt(q - back, ax, n)));
 }
 fn sqGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.a.z; }
+fn liquidCell(q: vec2i, n: i32) -> bool { return inside(q, n) && mob[q.x + q.y * n] > 0.0; }
+fn liquidReach(a: vec2i, e: vec2i, ax: i32, n: i32) -> f32 {
+  let b = a + e;
+  let t = vec2i(e.y, e.x);
+  var sum = 0.0;
+  var cnt = 0.0;
+  if (liquidCell(a - e, n)) { sum += flowAt(a - e, ax, n); cnt += 1.0; }
+  if (liquidCell(b + e, n)) { sum += flowAt(b, ax, n); cnt += 1.0; }
+  if (liquidCell(a + t, n) || liquidCell(b + t, n)) { sum += flowAt(a + t, ax, n); cnt += 1.0; }
+  if (liquidCell(a - t, n) || liquidCell(b - t, n)) { sum += flowAt(a - t, ax, n); cnt += 1.0; }
+  return select(0.0, sum / cnt, cnt > 0.0);
+}
 fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
   let b = a + e;
   let aIn = inside(a, n);
@@ -309,6 +323,11 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
     let mIn = mob[a.x + a.y * n];
     if (mIn < 0.0) { return 0.0; }
     face = sqGap(a) * flowAt(a, ax, n);
+  } else if (mob[a.x + a.y * n] < 0.0 && mob[b.x + b.y * n] < 0.0) {
+    if (onRimC(a) || onRimC(b)) { return 0.0; }
+    let hx = 0.5 * (gapAt(a, n, tH) + gapAt(b, n, tH));
+    let cx = clamp(0.5 * (sqGap(a) + sqGap(b)) * liquidReach(a, e, ax, n) * A.a.y * share * f32(n) / hx, -0.45, 0.45);
+    return hx * cx * clamp(select(wAt(b, n, t0, share), wAt(a, n, t0, share), cx >= 0.0), 0.0, 1.0);
   } else {
     let ha = sqGap(a);
     let hb = sqGap(b);

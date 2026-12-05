@@ -63,6 +63,8 @@
  */
 
 /** The workgroups (64 threads each) that sum the warm start's dot products; each thread strides over the grid, so any grid fits under the 65535-workgroup limit. */
+import { THIN_FACE_WGSL } from './thinFace';
+
 export const WARM_GROUPS = 1024;
 /** Floats each group leaves in the warm buffer: a spare, ⟨b,P₁⟩, ⟨b,P₂⟩, P₁ᵀAP₁, P₁ᵀAP₂, P₂ᵀAP₂, and two spare. */
 export const WARM_STRIDE = 8;
@@ -97,6 +99,8 @@ export function thinWarmKernels(HEAD: string, COMMON: string, ROWS0: string): Re
 @group(0) @binding(4) var<storage, read> mob: array<f32>;
 @group(0) @binding(5) var<storage, read> p2: array<f32>;
 @group(0) @binding(6) var<storage, read_write> warm: array<f32>;
+@group(0) @binding(7) var<storage, read> wetJump: array<f32>;
+${THIN_FACE_WGSL}
 /*
   The energy's sums by faces, not by cells: Pᵀ·AP summed over cells is each
   cell's P times a sum of differences that nearly cancel on a smooth P, and
@@ -119,7 +123,7 @@ fn energy(x: i32, y: i32, n: i32, mi: f32, p1: f32, q2: f32) -> vec3f {
       continue;
     }
     let mn = mob[q.x + q.y * n];
-    let f = hsHarm(mi, abs(mn));
+    let f = hsEdge(mi, mn, x + y * n, q.x + q.y * n, n);
     var d = vec2f(0.0);
     if (mn < 0.0) { d = vec2f(p1, q2); }
     else if (k < 2 && mn > 0.0) { let j = hsPacked(q.x, q.y, n); d = vec2f(p1 - pr[j], q2 - p2[j]); }

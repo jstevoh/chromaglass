@@ -88,6 +88,7 @@
 
 import { HAND_GRIP } from '../../lib/handSolid';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
+import { THIN_FACE_WGSL } from './thinFace';
 import { WATER_NU } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
 import { thinCoarseKernels } from './thinCoarse';
@@ -202,7 +203,7 @@ fn waterDye(q: vec2i, d: f32) -> f32 {
 `;
 
   /* The same on level 0, whose pressure is packed and whose mobility is `mob`. */
-  const ROWS0 = /* wgsl */ `
+  const ROWS0 = /* wgsl */ `${THIN_FACE_WGSL}
 fn hsSums0(x: i32, y: i32, n: i32, mi: f32, openWall: bool) -> vec2f {
   var den = 0.0;
   var num = 0.0;
@@ -214,7 +215,7 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32, openWall: bool) -> vec2f {
       continue;
     }
     let mn = mob[q.x + q.y * n];
-    let f = hsHarm(mi, abs(mn));
+    let f = hsEdge(mi, mn, x + y * n, q.x + q.y * n, n);
     den += f;
     if (mn >= 0.0) { num += f * pr[hsPacked(q.x, q.y, n)]; }
   }
@@ -942,6 +943,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(11) var<storage, read_write> flowStar: array<vec2f>;
 @group(0) @binding(12) var capF: texture_2d<f32>;
 @group(0) @binding(13) var<storage, read> wetJump: array<f32>;
+${THIN_FACE_WGSL}
 const DRY_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
 ${FACE_STAR}
 ${CAP_FACE_FLUX}
@@ -1016,7 +1018,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       }
       let mn = mob[nb.x + nb.y * n];
       if (mn < 0.0) {
-        edgeJump += hsHarm(mi, abs(mn)) * (wetJump[k] + wetJump[nb.x + nb.y * n]);
+        edgeJump += hsEdge(mi, mn, k, nb.x + nb.y * n, n) * (wetJump[k] + wetJump[nb.x + nb.y * n]);
       }
     }
   }
@@ -1034,6 +1036,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(2) var dv: texture_2d<f32>;
 @group(0) @binding(3) var<storage, read_write> pr: array<f32>;
 @group(0) @binding(4) var<storage, read> mob: array<f32>;
+@group(0) @binding(5) var<storage, read> wetJump: array<f32>;
 ${ROWS0}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -1061,6 +1064,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var<storage, read> pr: array<f32>;
 @group(0) @binding(4) var<storage, read> mob: array<f32>;
 @group(0) @binding(5) var<storage, read_write> bc: array<f32>;
+@group(0) @binding(6) var<storage, read> wetJump: array<f32>;
 ${ROWS0}
 // Zero for a fine cell past the grid: an odd level's last coarse row or column covers one fine cell (fluid/core.ts, the levels).
 fn res0(x: i32, y: i32, n: i32) -> f32 {
@@ -1300,6 +1304,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
 @group(0) @binding(9) var<storage, read_write> flow: array<vec4f>;
 @group(0) @binding(10) var<storage, read> wetJump: array<f32>;
+${THIN_FACE_WGSL}
 fn pAt(x: i32, y: i32, n: i32) -> f32 {
   if (mob[x + y * n] < 0.0) { return 0.0; }
   return pr[hsPacked(x, y, n)];
@@ -1331,7 +1336,11 @@ fn faceVel(q: vec2i, ax: i32, n: i32) -> f32 {
   if (arrayLength(&wetJump) >= u32(n * n) && (mp < 0.0) != (mq < 0.0)) {
     jump = select(-1.0, 1.0, mp >= 0.0) * (wetJump[q.x + q.y * n] + wetJump[b.x + b.y * n]);
   }
-  let f = select(star.y, star.x, ax == 0) - S.n * hsHarm(ma, mb) * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n) + jump);
+  // A face from liquid to a held cell is where the liquid ends inside the cell (thinFace.ts); between like cells the mean.
+  let kq = q.x + q.y * n;
+  let kb = b.x + b.y * n;
+  let fc = select(select(hsEdge(mq, mp, kb, kq, n), hsEdge(mp, mq, kq, kb, n), mp >= 0.0), hsHarm(ma, mb), (mp < 0.0) == (mq < 0.0));
+  let f = select(star.y, star.x, ax == 0) - S.n * fc * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n) + jump);
   let h = 0.5 * (hsGap(textureLoad(sq, q, 0).r, A.a.x) + hsGap(textureLoad(sq, b, 0).r, A.a.x));
   let v = f / h;
   return select(0.0, v, abs(v) < 1e30);

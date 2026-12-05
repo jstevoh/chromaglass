@@ -218,7 +218,7 @@ export class FluidCover extends FluidReads {
     const buf = (label: string, size: number, usage = GPUBufferUsage.STORAGE) =>
       this.disposer.track(this.device.createBuffer({ label, size, usage }));
     this.wetGapSeen = buf('wet gap seen', Math.max(16, this.N * this.N * 4));
-    this.wetJump = buf('wet jump', Math.max(16, this.N * this.N * 4));
+    this.wetJump = buf('wet jump', Math.max(16, 2 * this.N * this.N * 4)); // the jump, then the level the faces read (wgsl/thinFace.ts)
     this.wetMost = buf('wet courant', 16);
     this.wetInd = buf('wet pairs', 12 * WET_PAIRS, GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT);
     this.wetSub = buf('wet substeps', 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);

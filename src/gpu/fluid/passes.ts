@@ -1576,15 +1576,16 @@ export class FluidPasses extends FluidFields {
 
   private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!;
-    if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob) return this.hsLevels;
+    const jump = this.wetJumpBuf();
+    if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob && this.hsLevels[0].smooth[3] === jump) return this.hsLevels;
     this.hsLevels = [];
     for (let l = 0; l <= this.mg.length; l++) {
       const here = l === 0 ? null : this.mg[l - 1];
       const below = l < this.mg.length ? this.mg[l] : null;
       this.hsLevels.push({
         mob,
-        smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1]] : [this.div, this.hsP!, mob],
-        restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b],
+        smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1]] : [this.div, this.hsP!, mob, jump],
+        restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b, jump],
         prolong: !below ? [] : here ? [below.p, here.p, this.hsMobC[l - 1]] : [below.p, this.hsP!, mob],
         zero: below ? [below.p] : [],
         /*
@@ -1593,7 +1594,7 @@ export class FluidPasses extends FluidFields {
         */
         coarsen: !below ? [] : here ? [this.hsMobC[l - 1], this.hsFaceC[l - 1], this.hsMobC[l], this.hsFaceC[l]] : [mob, mob, this.hsMobC[0], this.hsFaceC[0]],
         // The warm start's three (thinProject), on level 0's entry only.
-        warm: here ? [] : [[this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!], [this.hsWarm!], [this.hsP!, this.hsP2!, this.hsWarm!]],
+        warm: here ? [] : [[this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!, jump], [this.hsWarm!], [this.hsP!, this.hsP2!, this.hsWarm!]],
       });
     }
     return this.hsLevels;
