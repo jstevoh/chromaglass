@@ -1519,6 +1519,36 @@
       "run": "npm run license-worker"
     },
     {
+      "name": "The licence Worker's Stripe door",
+      "shard": "logic",
+      "run": "npm run stripe-webhook",
+      "why": [
+        "server/stripe-webhook.js (PLAN 54p-1b) through the Worker's own fetch, with",
+        "Stripe's signature made the way Stripe makes it: a signed event now passes and",
+        "its id is remembered 30 days; no header, a wrong secret, a changed body, no t,",
+        "v0 only are refused and touch no KV; 310 s either side is stale, 290 s passes;",
+        "two v1s while a secret rolls pass; a replay and a re-signed retry are duplicates",
+        "that write nothing; 64 KB + 1 is refused before KV; a sandbox event files only",
+        "for TEST_MODE_EMAILS; and nothing is filed. The door is payments' front gate,",
+        "so most of what it proves is what it refuses."
+      ]
+    },
+    {
+      "name": "A paid Stripe checkout files its licence",
+      "shard": "logic",
+      "run": "npm run stripe-checkout",
+      "why": [
+        "server/stripe-checkout.js and the filing both stores share (server/license-filing.js,",
+        "PLAN 54p-1c), through the Worker's own fetch with Stripe's signature and a real",
+        "Ed25519 pair, each key read back from its signed token: Home and Pro file key_<pi>;",
+        "an unlisted or missing link, unpaid, no payment, a subscription, no email are held;",
+        "a payment that clears later is held then filed; an Upgrade turns a Home from either",
+        "store into Pro and keeps it in replaces; the pack goes onto a Home, never a Pro; a",
+        "second delivery, or the Home's event after an Upgrade, writes nothing; a refunded",
+        "payment files nothing. Payments code: what it holds matters as much as what it files."
+      ]
+    },
+    {
       "name": "A TV's sign-in by a short code",
       "shard": "logic",
       "run": "npm run tvcode",

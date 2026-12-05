@@ -201,16 +201,20 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 7. **54p-1: the move to Stripe's Managed Payments.** Prepared 2026-11-29 (the events and
    signatures mapped, the build cut into 54p-1a to 54p-1h in §54p); the build (L) starts the day
    the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
-   store and the licence Worker until the show is played.
+   store and the licence Worker until the show is played. The owner chose on 2026-12-05 to
+   build 54p-1b to 54p-1d now and deploy nothing before the show; 54p-1b (the Stripe door,
+   `server/stripe-webhook.js`) built 2026-12-05; 54p-1c (paid checkouts filed, the filing
+   shared by both stores, `server/stripe-checkout.js`, `license-filing.js`) built 2026-12-05.
 
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
-stays out of the show's candidate): the UI red team's first nine (55-1, 55-2, 55-3, 55-4, 55-5, 55-6, 55-7,
-55-8, 55-9; web, desk and Mac menu work, none of it in the candidate) · 50c's next moves (the frame loop out of React; about
+stays out of the show's candidate): 50c's next moves (the frame loop out of React; about
 ten left; first, so that 13-native-6 can start the day Gate A passes; on main only until
 the show) · what the rehearsal show taught, fixed in the native app, and its two
 full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-recmem
 (Record streams to disk) · 13-native-6 after Gate A and the launch show · 53-1b · 54i-10 (the first
-five minutes of a new visitor) · 53-5 (probes P1, P2, P4) with 53-5b (the governor's real
+five minutes of a new visitor) with the UI red team's first-visit items (55-4 the first-visit
+hint and the No sound chip, 55-7 WebGPU asked before the sign-in; 55-33 and 55-34 if the owner
+picks them) · 53-5 (probes P1, P2, P4) with 53-5b (the governor's real
 budget) · 14h (the site works offline) · 53-6 (today's baseline per look; Gate 1 closes
 here) · 54i-3 (the ear in an AudioWorklet) · 14t with 54i-4 (the bar from what already
 knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-5c (a
@@ -257,10 +261,10 @@ are in the file named.
 
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
-| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
-| **M** | The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
+| **R** | The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
+| **M** | The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
 | **A** | Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
-| **I** | The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36) | as "Next in" reaches it |
+| **I** | The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor if the owner picks it) | as "Next in" reaches it |
 | **B** | The step cheap and right | §53 steps 8 to 11 | Wave 4's H2c-1b and H2c-2; §46's 46s and 46e-7; 52-13a-2, -6 | after Gate 1 |
 | **C** | Every machine at the grid it can hold, without jitter | §53 steps 12 to 13b | 14j, 50e, 46h, 46j, 46n, 46p, Wave 3 as 50c, 50d = 52-12 | beside B |
 | **D** | What every viewer sees | §53 steps 14 to 19 | 48q, 38w, 47f, 47g, 38e, 47z, 48u, 18l, 47c | after step 6's baseline |
@@ -268,11 +272,17 @@ are in the file named.
 | **F** | Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | as threads free; filmed on the M5 Max |
 | **G** | Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
 | **H** | The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 50h (the M5 Max's bring-up), 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival |
-| **L** | Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7 | the owner's go; proposed after Gate A and a passing soak, with the launch show about 2027-01-10 (54r-0b) |
+| **L** | Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show about 2027-01-10 (54r-0b) |
 
 Running beside the stages, as before: the owner's physics queue of 2026-11-27 in its own
 order (its built PRs land first; §53 has the table of which batches a step also carries),
-the music-driven ideas in the owner's order (§48), and
+the music-driven ideas in the owner's order (§48), the UI red team's desk and phone polish
+(§55: 55-3 the phone's Looks sheet opens on its looks, 55-5 a docked panel lands on screen,
+55-8 the remote's words and Randomise apart from Blackout, 55-12 settings leave the plate in
+view, 55-13 and 55-13b no cut labels, 55-14 one name for one thing, 55-24, 55-25, 55-26, 55-27,
+55-31; and where the controls sit, seen on the Mac: 55-36 the plate and its bar stay put across
+tabs, 55-37 the controller readout off the panels, 55-38 Cues gives the running order the
+height, 55-39 the deck in show order, 55-41, 55-42, 55-43, 55-44, 55-45), taken by whichever thread or Antigravity job next touches that desk or phone file, and
 of Wave 0 only what stops a PR from merging.
 
 **Who builds.** Claude threads take "Now". Antigravity's credits ran out on 2026-11-28
@@ -886,7 +896,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`18-physics-3.md`](docs/plan/18-physics-3.md) | 18l-7–18m-5c | 8 |
 | 19 | The checks, the build and the plan itself | [`19-checks-build-plan.md`](docs/plan/19-checks-build-plan.md) | 19a–19k-20 | 28 |
 |  | (continued) | [`19-checks-build-plan-2.md`](docs/plan/19-checks-build-plan-2.md) | 19l–19aa-8 | 22 |
-|  | (continued) | [`19-checks-build-plan-3.md`](docs/plan/19-checks-build-plan-3.md) | 19aa-9–19ak-28 | 63 |
+|  | (continued) | [`19-checks-build-plan-3.md`](docs/plan/19-checks-build-plan-3.md) | 19aa-9–19ak-29 | 62 |
 |  | (continued) | [`19-checks-build-plan-4.md`](docs/plan/19-checks-build-plan-4.md) | 19al-1–19ap-5 | 13 |
 | 20 | Lace and holes: a pale film torn open over colour | [`20-lace-and-holes.md`](docs/plan/20-lace-and-holes.md) |  | 19 |
 | 21 | Looks after painters | [`21-painters.md`](docs/plan/21-painters.md) |  | 3 |
@@ -928,7 +938,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
 | 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
-| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-1 to 55-35, ranked; 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
+| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-45 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing (the owner, 2026-12-05); 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
 
 ## Not doing
 

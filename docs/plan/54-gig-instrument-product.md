@@ -23,6 +23,10 @@ the instrument's timing, then the Mac app's hand-over and the store, then the id
 
 ## 54r. The show cannot stop (Wave 1, back on top)
 
+*From the UI red team (§55, 2026-12-05), show safety that belongs here: 55-2 (an on-air
+light), 55-9 (quitting asks while the show is out), 55-6 (no upgrade card mid-show), 55-20 (a
+long GPU loss talks to the performer), 55-22 (an unplugged projector in Electron), 55-40 (the show's actions in one group).*
+
 ### 54r-0. The online live show, about 2026-12-13 (the owner, 2026-11-29)
 
 The first show on the owner's new Mac, streamed, with no room. Since the owner's choice of
@@ -128,6 +132,10 @@ Rows are in order. An existing id keeps its text in its own section; new work is
 | 11 | **13-recmem** (Record streams to disk; in "Now"), **S15-b** (a reloaded show resumes the set), **S20**, **S21**, **S7**. | Wave 1's remaining items, unchanged. The S items' text is in `docs/stability-plan.md`. | as written | none |
 
 ## 54i. The instrument: timing a performer can trust
+
+*From the UI red team (§55, 2026-12-05), performer controls that belong here: 55-11 (cue
+chips), 55-15 (status at a glance), 55-16 (a desk dimmer), and 55-4 and 55-7 beside 54i-10's
+first five minutes.*
 
 The research's plainest lesson: for a stroke locked to the beat, **uneven** delay hurts
 more than delay. A percussive instrument was fine at 10 ms with no jitter and "significantly
