@@ -52,7 +52,9 @@ jobs:
         env:
           SHAS: ${{ matrix.shas }}
           CHECK: ${{ matrix.check }}
+        shell: bash
         run: |
+          set +e
           last=""
           for s in $SHAS; do
             git checkout -q --force "$s"
@@ -62,7 +64,7 @@ jobs:
               npx playwright install chromium > /dev/null 2>&1
               last=$lock
             fi
-            timeout 600 npm run "$CHECK" > /tmp/out.log 2>&1; code=$?
+            npm run "$CHECK" > /tmp/out.log 2>&1; code=$?
             echo "=== BISECT $s exit $code"
             grep -E "drops held|^ (ok|FAIL)" /tmp/out.log | sed "s/^/BISECT $s /" | cut -c1-900
           done
