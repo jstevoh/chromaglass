@@ -159,3 +159,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   sixteen text checks that read the loop in the component read `frameLoopSource()` now,
   and `slowevolve` reads `step.ts` itself (its slice is between two comments); `blowrange`'s
   slice closes at ten spaces, not fourteen, the one pattern the indent changed.
+- **50c-7c. `step.ts` split by part (shipped).** The loop arrived as one arrow in a 75 KB
+  file (70,467 bytes on the day). Five of its sections are a module each beside it in
+  `src/engine/frame/`, made once in `makeStep` and called from the loop where each stood:
+  `stepHands.ts` (the tools in the hand and the remote hands, 17 KB), `stepEvolve.ts`
+  (Evolve's slow hand, 13 KB), `stepHandover.ts` (a look handing over, front and back, and
+  the seed trigger, 11 KB), `stepMusic.ts` (the music's hands, 8 KB) and `stepDish.ts` (the
+  rock, the squeeze, the tilt, the cover glass, the beads and the bubbles, 14 KB).
+  `step.ts` keeps the loop, the ink title, the stirs, the hue journey, Keep Full and the
+  layers' own step: 12,012 bytes. `StepRefs` went to `stepRefs.ts` as it was (8 KB) and is
+  still exported from `step.ts`. 1,068 of the old file's 1,179 lines are in one new place
+  each, the same or two spaces left (the rest are its header, imports and destructuring,
+  rewritten per file); the cuts are the loop's own top-level statements, so no local
+  crossed one (asked of the type checker), and each part takes the frame values it reads
+  as positional arguments, none to six of them. Two checks read the new places:
+  `slowevolve` reads `stepEvolve.ts`, and `blowrange`'s slice of the hands' Blow ends at
+  eight spaces, not ten. No file in `src/engine/` is over 40 KB.

@@ -1,0 +1,240 @@
+/**
+ * The dish itself, for one solver step (PLAN 50c-7c): the section of the
+ * step loop headed "Rock the plate", with the oil beads and the bubbles
+ * that ride on it, moved here from `step.ts` as it was written.
+ *
+ * One block, because everything in it reads the same few numbers it works
+ * out at its top (the rock setting, the bass, whether this step carries the
+ * kick, the bar's accent): the kick tips the rock; Beat Squeeze presses the
+ * top glass on it; the rock is stepped and its swing, with the hand's tilt,
+ * tips every plate; the cover glass slides on the lead plate's slope; the
+ * oil beads are stepped on it; and the bubbles are stepped, the ones a look
+ * asks for and the ones blown by hand. It ends by remembering the bass for
+ * the next step.
+ *
+ * Why here. It is the glass and what rides on the glass, 12 KB that is
+ * neither a hand nor the solver, and it was the last thing before the
+ * layers' step with a block scope of its own, so it lifts out whole. It
+ * reads five of the frame's values: the settings, the frame's sound, which
+ * step of the frame this is, the step's length, and the frame's time (for
+ * the sway between leans).
+ *
+ * The lines are the loop's, two spaces to the left: they were six in under
+ * the `for` and are four in as this arrow's body. Nothing was renamed,
+ * copied or reordered.
+ */
+import type { StepRefs } from './stepRefs';
+import { PALETTE_RGB } from '../../constants';
+import { thinGapViscosity, THIN_GAP_THICKNESS } from '../../gpu/fluid';
+import { stepHandTilt, tipPlate } from '../../lib/handTilt';
+import { areaForBand } from '../../lib/plateAreas';
+import { kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom } from '../../lib/plateRock';
+import { showNow } from '../../lib/showClock';
+import { kickPress, kickDepth } from '../../lib/squish';
+import { stepPlateBeads } from '../../sim/beadStep';
+import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
+import { DICE } from '../../sim/dice';
+import { stepPlateBubbles } from '../../sim/speciesPoll';
+import { kickCenter } from '../../sim/tools';
+import type { VisualizerSettings } from '../../types';
+
+/**
+ * The dish's step: made once in `makeStep`, called once a solver step, last before the solver advances.
+ * `currentAudioData` is the audio hook's `AudioData` by the part read (the engine may not import from hooks/).
+ */
+export function makeStepDish(refs: StepRefs) {
+  const {
+    c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, areasOf, bubblesRef, beadsRef, rockRef,
+    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, kickRef, musicBubblesRef,
+    songClockRef, barGridRef, accentRef, beadFrameRef
+  } = refs;
+  return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null): void => {
+    // ── Rock the plate ─────────────────────────────────────
+    // A hand on the clock face: on the one and on three it tips the
+    // dish to its other side, and the colour runs downhill through the
+    // clear liquid each way (lib/plateRock.ts, PLAN 27f-2). Between
+    // leans a small sway keeps it alive.
+    {
+      const rock = rockRef.current;
+      const R = Math.max(0, Math.min(3, currentSettings.plateRock ?? 0));
+      const bass01 = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
+      const kickStep = kickRef.current.kick && simStep === 0;
+      /*
+        Accent the One (lib/barGrid.ts): this kick's weight by where it
+        falls in the bar, the one pressed hardest, two and four let go.
+        Asked of every kick, whatever the setting, so the one after a
+        fill is known when the setting comes up; at 0 it is exactly 1,
+        and so are kicks the bar grid is unsure of. A *predicted* kick
+        fires beatLead ahead of what is heard, so the beat it means is
+        that far on along the readings' clock the grid keeps; a kick
+        fired from a heard onset (all of them with Beat Prediction at 0,
+        and those before the clock locks or after it loses the lock)
+        fires as it is heard and means the beat now. Shifting those too
+        put them 80 ms past their beat at the default lead: at 140 bpm
+        103 of 109 kicks fell off the beat and weighed 0 at full accent,
+        so turning Accent up in detection-only mode all but stopped the
+        squeeze (measured with the real grid on the club songs).
+      */
+      const accentAt = songClockRef.current + (kickRef.current.predicted ? Math.max(0, currentSettings.beatLead ?? 0) / 1000 : 0);
+      const accent = kickStep ? accentRef.current.kick(barGridRef.current, accentAt, currentSettings.beatAccent ?? 0) : 1;
+      /*
+        The hand's lean and sway, the slider applied once (lib/plateRock.ts,
+        PLAN 27a). The hand leans on the strong beats only, so it is told
+        where in the bar this kick fell, at the same beat the accent means,
+        and the grid's tempo for when the grid is unsure (27f-2).
+      */
+      if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.placeAt(accentAt), barGridRef.current.now.period);
+      // The rhythm plate: on a kick the projectionist presses the top
+      // glass and the dye spreads out in a ring, then relaxes back.
+      const squeezeAmt = c01(currentSettings.beatSqueeze ?? 0);
+      if (squeezeAmt > 0 && kickStep && accent > 0 && isActiveRef.current && drainFrameRef.current === 0) {
+        const leadPlate = fluidsRef.current[0];
+        if (leadPlate) {
+          // On an area look, the press lands on the kick's bass area.
+          const sqAreas = areasOf(0);
+          const sqArea = sqAreas ? areaForBand(sqAreas, 'bass', areaKicksRef.current) : null;
+          /*
+            The press is the rhythm sheet's dent, as wide as the sheet bends
+            over this liquid, or the whole glass (lib/squish.ts kickPress,
+            PLAN 27f-3, 38w-28). The dent lands anywhere in the middle
+            half, a finger finding the glass where it falls; the glass
+            about the middle.
+          */
+          const nu = thinGapViscosity(currentSettings.gapThickness ?? THIN_GAP_THICKNESS);
+          const press = kickPress(nu, currentSettings.frameSway ?? 0, leadPlate.gpu?.coverMetres, currentSettings.kickGlass);
+          const sheet = press.radii.length === 1;
+          const { x: cx, y: cy } = kickCenter(sqArea, sheet, DICE.music);
+          // Twice what it was: at full it showed on 6 looks of 24 with the band playing.
+          // (Whatever showed then was not the press, which never landed
+          // until the centre was rounded, PLAN §10 step 4.) Pressed and
+          // let go: `pressKick`.
+          /*
+            And across the dish (KICK_RADII), deeper, and less at the
+            mercy of the bass reading (PLAN 27b). Measured in the lab on
+            a thin gap (`npm run rides`), a ring of colour 30 cells out
+            from a kick's centre: the old kick at the default squeeze and
+            the bass a kick usually reads (0.5, about 0.7) went out 1.7
+            cells and back, a hundredth of the plate, which nobody sees.
+            Now 5.7, and 11 at full. The glass closes as the film's own
+            resistance lets it (0.0192 at the middle for 0.0024 a disc,
+            0.0140 for 0.006), so deeper is not linear and never reaches
+            the floor. The bass reading is already in the kick that
+            fired this, and on top of it a soft kick pressed a third as
+            deep as a hard one; now two thirds (kickDepth).
+          */
+          const a = kickDepth(squeezeAmt, bass01, accent);
+          leadPlate.pressKick(cx, cy, a * press.share, currentSettings.fingering ?? 0, press.radii, nu, Math.max(-1, Math.min(1, currentSettings.plateCurve ?? 0)));
+        }
+      }
+      stepRock(rock, simStepS);
+      const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, time));
+      /*
+        The plate takes the swing itself (±1–2 at full), scaled by the
+        slider, and a hand's tip joins it: the phone's and the Tilt
+        knobs' (lib/handTilt.ts). On a thin gap that is the plate
+        tipped (× CUR_ROCK, sinθ), PLAN 27a.
+      */
+      const hand = handTiltRef.current;
+      stepHandTilt(hand, externalTiltRef.current, showNow() * 0.001, currentSettings.plateTiltX, currentSettings.plateTiltY, simStepS);
+      for (const fluid of fluidsRef.current) { tipPlate(fluid, hand, swingX, swingY); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY; }
+      // The lead plate's, for the cover, the beads and the bubbles.
+      const lead = fluidsRef.current[0];
+      const tiltX = lead ? lead.tiltX : swingX * HOLD_TILT, tiltY = lead ? lead.tiltY : swingY * HOLD_TILT;
+      const rockX = lead ? lead.rockX : swingX, rockY = lead ? lead.rockY : swingY;
+      /*
+        And the cover glass slides on its film as the pair tips, and
+        drags the liquid with it (lib/plateRock.ts, PLAN 27a-1), so a
+        rock shows on a look whose colour is spread evenly. Its drag is
+        the look's liquid's: it swings on light oil, creeps on glycerine.
+        Tipped as the solver's plate is (plateSin, as rockX below).
+
+        Only as far as Frame Sway lets it: the glass drags the whole
+        picture, which is the frame moving rather than the liquid, and
+        by default it sits seated in the rim and drags nothing
+        (coverRoom, lib/plateRock.ts; `npm run framesway`).
+      */
+      const cover = coverRef.current;
+      stepCover(cover, plateSin(tiltX, rockX), plateSin(tiltY, rockY),
+        coverDrag(currentSettings.gapThickness ?? THIN_GAP_THICKNESS, 1000, currentSettings.coverWeight, fluidsRef.current[0]?.gpu?.coverMetres), simStepS,
+        coverRoom(currentSettings.frameSway));
+      for (const fluid of fluidsRef.current) { fluid.coverX = cover.vx; fluid.coverY = cover.vy; }
+
+      // ── Oil beads ───────────────────────────────────────
+      if (stepPlateBeads(
+        beadsRef.current,
+        fluidsRef.current[0],
+        currentSettings,
+        harmonyRef.current,
+        PALETTE_RGB,
+        simStep,
+        beadFrameRef.current,
+        isActiveRef.current && drainFrameRef.current === 0,
+        simStepS,
+        plateSin(tiltX, rockX),
+        plateSin(tiltY, rockY),
+      )) beadFrameRef.current++;
+
+      // ── Bubbles ─────────────────────────────────────────
+      const bubbleAmt = c01(currentSettings.bubbles ?? 0);
+      const bubbles = bubblesRef.current;
+      // A look with no bubbles of its own keeps the ones blown by hand.
+      if (bubbleAmt <= 0) {
+        if (bubbles.anyBlown) bubbles.clearLooks();
+        else if (bubbles.bubbles.length) bubbles.clear();
+      }
+      if ((bubbleAmt > 0 || bubbles.anyBlown) && isActiveRef.current && drainFrameRef.current === 0) {
+        // A few bubbles at a time, not a foam: one on a kick (usually),
+        // the odd extra under sustained bass, and none once the plate
+        // already carries as many as the setting allows.
+        // Air lives in the oil: a kick releases a few small bubbles into
+        // the densest dye near the ring, where they gather into the packed
+        // fields the references show, rather than one lens on bare glass.
+        // Fewer than it used to be, on purpose. A field of forty reads as
+        // foam on a shower door; three or four reading as air trapped in
+        // the oil is the thing the references actually show.
+        const room = bubbles.bubbles.length < 3 + Math.round(14 * bubbleAmt);
+        const onset = kickStep;
+        /*
+          And only as hard as Sound Drive lets the music reach the
+          plate. Every other reaction to the music (the centre pulse,
+          the bursts, the ring of dye on a kick, the liquids it doses)
+          sits behind Audio Impact; these did not, so at 0, with every
+          other reaction still, a fresh browser's first click started
+          the built-in band and its kicks went on dropping air near the
+          middle (found by the mirror check: 29 kicks over four drops,
+          four bubbles near the middle, and the middle of the preview
+          moving by itself from the second drop on). The odds follow
+          the dye ring's own scale, impact over 0.45, up to 0.45 and no
+          further: from 0.45 up (the defaults are 0.6, Classic's 0.55) a
+          kick is as likely to release air as it always was, and the
+          draws are the same draws in the same order, so a render there
+          is the same render; below it the air thins with the fader, and
+          at 0 the music releases none. The look's Bubbles setting still
+          says how many the plate may carry, and the straw still blows
+          its own.
+        */
+        const impactNow = currentSettings.audioImpact ?? 0.45;
+        const drive = Math.min(1, Math.max(0, impactNow) / 0.45);
+        const mb = musicBubblesRef.current;
+        mb.impact = impactNow; mb.drive = drive; mb.amount = bubbleAmt;
+        if (currentAudioData && room && onset) mb.chances++;
+        const kickAir = !!currentAudioData && room && onset && DICE.music.float() < 0.45 * bubbleAmt * drive;
+        const heldAir = !kickAir && !!currentAudioData && room && bass01 > 0.5 && DICE.music.float() < 0.003 * bubbleAmt * drive;
+        if (kickAir || heldAir) {
+          if (kickAir) mb.kicks++; else mb.held++;
+          const dens = fluidsRef.current[0]?.readDensity;
+          let bx = GRID_SIZE / 2, by = GRID_SIZE / 2, best = -1;
+          for (let t = 0; t < 6; t++) {
+            const a = DICE.music.angle(), rr = (6 + DICE.music.float() * 40) * GRID_SCALE;
+            const px = Math.round(GRID_SIZE / 2 + Math.cos(a) * rr), py = Math.round(GRID_SIZE / 2 + Math.sin(a) * rr);
+            const d = dens ? dens[Math.max(0, Math.min(GRID_SIZE - 1, px)) + Math.max(0, Math.min(GRID_SIZE - 1, py)) * GRID_SIZE] : 0;
+            if (d > best) { best = d; bx = px; by = py; }
+          }
+          bubbles.spawn(bx, by, (0.9 + bass01 * 1.2) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
+        }
+        stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
+      }
+      rock.lastBass = bass01;
+    }
+  };
+}

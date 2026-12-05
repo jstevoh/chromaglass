@@ -63,7 +63,7 @@ Changing a piece is a later PR, never the same one.
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
-| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments |
+| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments. Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The rest of the frame, by stage | `renderFrame` (about 1,700 lines left): the sound's cords and the fold before the steps, the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
@@ -150,13 +150,32 @@ until it is measured) the same engine runs on the page and each message is a cal
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
   reads the solver's dye, velocity and heights and POSTs them to `cgframe://frame/fields`
   (one in flight; PLAN 52-13d); `rayStats`.
-- `frame/step.ts`: `makeStep(refs)` (`StepRefs`): the solver's steps for one frame, the
-  loop `renderFrame` ran once per step (the ink title, the room's and the film's stirs, a
-  look's handover, the tools in the hand, the remote and extra hands, the music's hands,
-  Evolve, the rock and cover glass, beads, bubbles, Keep Full, then each layer's `step`).
-  Made once per effect run; returns the arrow the frame calls with its own fifteen values
-  (the step count and length, the clocks, the settings and sound, the patch bay, the
-  magnet's walk, the room's and the film's readings). 75 KB: to be split by part (50c-7c).
+- `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
+  solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
+  effect run; returns the arrow the frame calls with its own fifteen values (the step count
+  and length, the clocks, the settings and sound, the patch bay, the magnet's walk, the
+  room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
+  part (the ink title, the room's and the film's stirs, the hue journey and Keep Full, each
+  layer's `step` and its clock) and calls the five parts below where each stood, once a
+  step, with the frame values that part reads as positional arguments. 12 KB, from 70.
+- `frame/stepRefs.ts`: `StepRefs`, the 89 refs and helpers and `c01` the component hands
+  `makeStep`, each under its own name there; one shape for the loop and all its parts, in
+  a module of its own so they do not import each other.
+- `frame/stepHands.ts`: `makeStepHands(refs)` returns `(simStep, simStepS, currentSettings)`:
+  the tools in the hand. Every hand on the glass (the pointer, each other finger) plays
+  the picked tool (magnet, press, straw, finger, spray, splatter, pour, streak, dropper),
+  then the remote hands on every plate. 17 KB.
+- `frame/stepEvolve.ts`: `makeStepEvolve(refs)` returns `(now, currentSettings)`: Evolve,
+  the slow hand, while the show is automated: its floods, drops and breaths, thinning and
+  strokes, on Evolve's own dice. 13 KB.
+- `frame/stepHandover.ts`: `makeStepHandover(refs)` returns `()`: a look handing over on
+  the front plate, the back plate taking a look of its own, and the seed trigger. 11 KB.
+- `frame/stepMusic.ts`: `makeStepMusic(refs)` returns `(simStep, simStepS, currentSettings,
+  currentAudioData, patchCtx, patchNow)`: the music's hands: the kick moving the bass to
+  its next area, the area cords, the melody and the voices. 8 KB.
+- `frame/stepDish.ts`: `makeStepDish(refs)` returns `(simStep, simStepS, time,
+  currentSettings, currentAudioData)`: the dish itself: the rock, Beat Squeeze's press, the
+  hand's tilt, the cover glass, the oil beads and the bubbles. 14 KB.
 
 ## Contracts
 
