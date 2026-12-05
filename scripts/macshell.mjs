@@ -48,6 +48,7 @@
 // and saying so in red is the only answer that does not read as a pass (as tvswift).
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
@@ -58,6 +59,7 @@ import vm from 'node:vm';
 import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
 import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.mjs';
 import { liveCore, liveInTheApp } from './macshell-live.mjs';
+import { rigInTheApp } from './macshell-rig.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -127,6 +129,34 @@ for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/m
   let link = false, lands = '';
   try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }
   check(`the app's ${inApp.split('/').pop()} is a link to ${library}, not a copy`, link && lands === realpathSync(join(root, library)), link ? `lands on ${relative(root, lands)}` : 'not a symbolic link');
+}
+
+// ── 0b. the questions macOS puts to the person ────────────────────────────
+// macOS shows an app's own sentence when it first asks for the microphone, a camera,
+// the system's sound or the local network, and an app that has no sentence for one is
+// not asked: it is refused, or ended. Electron's build declares its sentences in
+// desktop/electron-builder.config.cjs (`extendInfo`); the native app's are in its
+// Info.plist, written into the binary (mac/Package.swift). The native plist had three
+// of Electron's four until PLAN 54n-8: no NSLocalNetworkUsageDescription, so the
+// helper's sockets (the phone's page, OSC, Art-Net, Link's multicast, the TVs'
+// Bonjour) were never put to the person in ChromaGlass's words. So every
+// `…UsageDescription` Electron's build declares must be in the native plist with a
+// sentence of its own that names the app. Read from the two files, not a list written
+// here, so a sentence Electron gains next is red here until the native app has it too.
+// The reader is proven on a copy with the local network's sentence cut out: it must
+// name exactly that one as missing, or a reader that finds nothing would pass.
+{
+  const electron = createRequire(import.meta.url)(join(root, 'desktop', 'electron-builder.config.cjs'));
+  const wanted = Object.keys(electron?.mac?.extendInfo ?? {}).filter((k) => k.endsWith('UsageDescription')).sort();
+  /** The `<key>…</key><string>…</string>` pairs of a plist's top dictionary, as a map. */
+  const sentences = (text) => new Map([...text.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]*)<\/string>/g)].map((m) => [m[1], m[2].trim()]));
+  const lacking = (have) => wanted.filter((k) => !/ChromaGlass/.test(have.get(k) ?? ''));
+  const plist = readFileSync(join(pkg, 'Sources', 'ChromaGlassNative', 'Info.plist'), 'utf8');
+  const missing = lacking(sentences(plist));
+  const cut = lacking(sentences(plist.replace(/<key>NSLocalNetworkUsageDescription<\/key>\s*<string>[^<]*<\/string>/, '')));
+  check('the native app asks macOS every question Electron\'s build asks, each in a sentence naming ChromaGlass',
+    wanted.length >= 4 && missing.length === 0 && JSON.stringify(cut) === '["NSLocalNetworkUsageDescription"]',
+    missing.length ? `missing: ${missing.join(', ')}` : `${wanted.join(', ')}; with the local network's cut out, the reader names ${JSON.stringify(cut)}`);
 }
 
 if (spawnSync('swift', ['--version'], { stdio: 'ignore' }).status !== 0) {
@@ -638,6 +668,8 @@ async function litInTheApp() {
     metal = await ask(METAL_QUESTION, { offline: true, extra: { CG_METAL_PROJECTOR: '1' } });
     // The stream and a take (13-native-5), judged as it goes: its listener is this script's.
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
+    // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
+    await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
     release();
     outside.close();

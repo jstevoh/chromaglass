@@ -229,9 +229,21 @@ final class MidiHost {
             self.lock.unlock()
         }
         guard made == noErr else { return false }
+        // Known ids, so a check can name these two in what the page keeps before it
+        // mounts (useMidi.ts reads its chosen input and output by id, once): the rig's
+        // lines (scripts/macshell-rig.mjs) choose them as a performer would, and the
+        // controller's lamps are then the output the page lights, not whichever port
+        // the Mac happens to list first. CoreMIDI gives a new endpoint a random id and
+        // refuses one already taken; refused, the random id stays and the check says so.
+        _ = MIDIObjectSetIntegerProperty(checkSource, kMIDIPropertyUniqueID, MidiHost.checkKeysId)
+        _ = MIDIObjectSetIntegerProperty(checkSink, kMIDIPropertyUniqueID, MidiHost.checkLampsId)
         scan(tell: true)
         return true
     }
+
+    /// The check ports' ids (scripts/macshell-rig.mjs names the same two numbers).
+    static let checkKeysId: Int32 = 1_667_000_001
+    static let checkLampsId: Int32 = 1_667_000_002
 
     func checkPlay(_ bytes: [UInt8]) -> Bool {
         guard checkSource != 0, let words = Midi.ump(fromBytes: bytes) else { return false }
