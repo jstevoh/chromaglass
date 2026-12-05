@@ -220,6 +220,9 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
       e.preventDefault();
       return;
     }
+    const p = getTransformedMousePos(e.clientX, e.clientY, drawnRect());
+    lastMousePosRef.current = { ...p };
+    mousePosRef.current = p;
     isMouseDownRef.current = true;
     // A fresh press's own clock and count, even if no step has run since
     // the last let go (the step loop's reset needs a step with no hand).

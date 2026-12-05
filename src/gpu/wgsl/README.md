@@ -14,7 +14,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `plate.ts` (194 KB, grep it): `DISPLAY_MAIN`, `DERIVE_WGSL`, `FINISH_WGSL`, `plateWgsl`: the composite.
 - `plateFields.ts`: `PLATE_FIELDS`, `PLATE_STRUCT`, the composite's uniforms.
 - `plateInterface.ts`: `INTERFACE_WGSL`, the oil/water rim drawn one pixel wide (`crispInterface`, Crisp Edges), and `OIL_DECODE_WGSL` (`decodeFluidBodies`, `sampleBodiesBilin`, `decodeBodyLiquid`, PLAN 47z-1b: splits whole dye into `oilDyeBuf` oil and water at each pixel's oil share `c`, evaluates each liquid at the pixel's `gapScale`, and mixes `dyeThrough` in linear light through `mixLight`).
-- `spikes.ts`, `magnetDisc.ts`: the magnet's field (`MAGNET_RADIUS`) and the spikes' onset. The onset (`SPIKE_ONSET`) is worked out from the ferrofluid in SI (`ferroOnsetTesla`, `FERRO_MS_TESLA`, `FERRO_CHI`, `FERRO_DENSITY`, `WATER_DENSITY`, `MAGNET_BR`; PLAN 38k), and the WGSL gives the field as a vector too (`magnetVec`, `magnetDiscFieldVec`) so several magnets add as fields. `standing.ts` exports `LIFT_ONSET`, the film's lift scale against the onset.
+- `spikes.ts`, `magnetDisc.ts`: the magnet's field (`MAGNET_RADIUS`) and the spikes' onset. The onset (`SPIKE_ONSET`) is worked out from the ferrofluid in SI (`ferroOnsetTesla`, `FERRO_MS_TESLA`, `FERRO_CHI`, `FERRO_DENSITY`, `WATER_DENSITY`, `MAGNET_BR`; PLAN 38k), and both WGSL and TS give the field as a vector (`magnetVec`, `magnetsVec`, `magnetDiscFieldVec`, `discFieldVec`) so several magnets add as fields and `standing.ts` reads normal vs tangential components (PLAN 9ad, 9t-11). `standing.ts` exports `LIFT_ONSET` and `FILM_FROM`, the film's lift scale and lower hysteresis floor against the onset.
 
 ## Contracts
 

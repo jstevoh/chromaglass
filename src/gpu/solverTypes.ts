@@ -76,10 +76,10 @@ export interface GpuStepParams {
   surfaceClear?: number;
   /**
     The other fingers holding a magnet on a touch screen, up to three, in
-    plate coordinates; each at this magnet's height and strength. Only read
-    while this one is on.
+    plate coordinates; each defaults to this magnet's height and strength when
+    not given its own.
   */
-  extraMagnets?: readonly { x: number; y: number }[];
+  extraMagnets?: readonly { x: number; y: number; height?: number; strength?: number }[];
   /**
     Seconds of real time this step stands for, as the magnet counts it. The
     flow moves by `dt × advection`, which a slow look keeps tiny on purpose;
