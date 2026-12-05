@@ -33,18 +33,29 @@
  *
  * So: the face's conductance is the liquid's mobility over θ, the share of
  * the way from the liquid cell's centre to the held cell's at which the
- * interface crosses, read off each cell's signed level ψ. ψ is w − ½ inside
- * the rim (a sharpened wet fraction is a signed distance in cells there, to
- * a scale both cells share, and θ is a ratio) and the distance to the open
- * rim's circle past it, so the rim too is the circle and not its staircase;
- * a cell takes the lesser of the two. A full cell beside an empty one is
- * θ = ½, the old face to within the 1.96 of the harmonic mean: nothing
- * changes where the edge does lie on the face. θ is floored at
- * GHOST_THETA_MIN, so a cell all but empty is a stiff face and not a
- * division by nothing (its pressure is then the interface's, as it should
- * be). wetPrep writes ψ into the second half of the jump buffer; a jump
- * buffer that short (the zero one, no air edge) is the old face, so a
- * plate with no air under its glass solves bit for bit as before.
+ * interface crosses, read as a height along the face's axis from each
+ * cell's level ψ = w − ½ (wetPrep writes it into the second half of the
+ * jump buffer). Where the liquid behind the cell is attached (the cell
+ * opposite the held one has ψ ≥ 0), the liquid's column along the axis is
+ * w_a + w_b and its end lies θ = w_a − ½ + w_b past the liquid cell's
+ * centre; where it is not, the cell's own liquid sits about its centre and
+ * θ = ½w_a + w_b. A full cell beside an empty one is θ = ½, the old face to
+ * within the 1.96 of the harmonic mean: nothing changes where the edge does
+ * lie on the face. θ is floored at GHOST_THETA_MIN, ½: the interface is
+ * never put inside the liquid cell, because a liquid cell's deficit there
+ * is the carry's smear and not an edge. The first build read θ as a ratio of
+ * the two levels with a floor of 0.1, and on the thick (Darcy) liquid a
+ * smeared cell read as an edge a tenth of a cell away, a face ten times the
+ * liquid's, and the air sank in ahead of the front and stranded wedges of
+ * liquid behind its tips (10% of the liquid at 192², the front's mean 52
+ * cells against 70). The open rim keeps its old faces: rim cells carry a
+ * level of 1, past the 0.75 that reads as "not an edge", because the rim
+ * drawn as a sub-cell circle let the bead pour in too fast (the air 7.6%
+ * short of the ledger's on the first step).
+ *
+ * A jump buffer too short for the levels (the zero one, no air edge) is the
+ * old face, so a plate with no air under its glass solves bit for bit as
+ * before (`npm run onepass`).
  *
  * Every kernel that takes a level-0 face from a liquid cell to a held one
  * takes it from here: the smoother and the residual (hsSums0), the energy

@@ -16265,6 +16265,22 @@ Added the air phase directly into the WebGPU Hele-Shaw thin-gap solver (`wgsl/fl
   `-0.4` misses `0.50` band share at `0.45` (`mode 23.6` vs `30.1`, `grew ×18.0`, `corr 0.03`) from
   nonlinear coarsening over 75 steps (`--owed=fingers` left for Claude bar re-aim, along with
   dropping the main-ledger branches of `gap` lines 15–16).
+- Landed (#1158's work, 2026-12-05). Three causes stood between that build and the check's
+  bars, none of them the bars. (1) The level-0 face from liquid to a held cell was the harmonic
+  mean, the boundary half a cell out whatever `w` said: the cells' staircase, which a fingering
+  front grows along the grid's axes (front 43.5 cells on the axes against 50.2 on the
+  diagonals, mode 4 0.19 of the power at 128²). `wgsl/thinFace.ts` puts the face where the
+  liquid ends, `m/θ` with `θ` from a height function along the face's axis (Gibou et al. 2002),
+  floored at ½; every level-0 kernel takes it, and with no air the solve is bit for bit
+  (`npm run onepass`). Mode 4 0.002. (2) Ghost faces stranded residue behind the thick
+  (Darcy) front; faces between two held cells now carry it on with the liquid's velocity.
+  (3) The rim's white roughness pushed liquid out past the cover's edge on a gentle pull, 4% of
+  the plate by 0.6 of the cover; with air at the rim the carry holds it (the glass's edge pins
+  the meniscus; the ledger's plate volume cannot fall while wet < A). `npm run airedge`, 4/4:
+  rim 98.8% joined; front air within 0.1% of A − wet on all four readings (gentle 0.4116
+  against 0.4113, was 0.4365); fingers hard 30.6/30.6 share 0.61 ×4.1, gentle 14.8/15.2
+  share 0.60 ×5.9, thick 26.7/30.1 share 0.53 ×5.0, hard over gentle 2.07, 0.6 over 0.9 1.15
+  (n_max's 1.02). Left: 38r-16b, the pinned meniscus in the solve itself.
 
 ## 38r-17. The rest gap's other readers, part 1 (2026-11-21)
 

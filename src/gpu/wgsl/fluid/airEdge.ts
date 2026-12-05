@@ -128,7 +128,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let w = textureLoad(wet, q, 0).r;
   let v = textureLoad(vel, q, 0);
   let isRim = length(uvOf(id) - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)};
-  // The cell's signed level for the solve's faces (wgsl/thinFace.ts): w − ½ inside, the distance to the rim's circle past it, in cells.
+  // The cell's level for the solve's faces (wgsl/thinFace.ts): w − ½ inside the rim, 1 on it (the rim keeps its old faces).
   wetJump[idx + n * n] = select(w - 0.5, 1.0, isRim);
   let rimAir = A.a.w > 0.5;
   let isAir = (rimAir && isRim) || (!isRim && w < 0.5);
@@ -337,7 +337,29 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
     face = 0.5 * (ha + hb) * v;
   }
   let h = 0.5 * (gapAt(a, n, tH) + gapAt(b, n, tH));
-  let c = clamp(face * A.a.y * share * f32(n) / h, -0.45, 0.45);
+  var c = clamp(face * A.a.y * share * f32(n) / h, -0.45, 0.45);
+  /*
+    With air at the rim, no liquid leaves the plate past the cover's edge.
+    The ledger (lib/cover.ts) has air at the rim only while the plate holds
+    less than a full cover (wet < A), and in that state its plate volume
+    never falls: a press first spreads the liquid back out to the edge, and
+    only a full cover sheds into the bead. The glass's edge is where a
+    meniscus pins (Gibbs's criterion at a sharp edge: the contact line holds
+    there over the whole range of angles between the two faces' contact
+    angles), so the liquid's way out is not open while air stands at the rim.
+    The field had it open: the rim's white roughness (wetPrep's jump at the
+    rim cells, ±0.6 of 2σcosθ/h) outweighs a gentle pull's suction on some
+    rim faces, and those faces carried liquid out into rim cells that the
+    next substep resets to air. Measured (192², Thickness 0.6 at hand −0.15,
+    seed 1): the field's liquid fell 4.0% behind the ledger by 0.6 of the
+    cover (0.565 A against 0.589), most of it in the first ten steps while
+    the front still touched the rim, which put the front line's air 6% over
+    the ledger's against its 5%; with this, the field holds the ledger's
+    volume to 0.05% at every step. Inflow from the rim (the bead feeding the
+    plate, rimBoundary) is untouched, and so is a plate with no air at the
+    rim, which floods it.
+  */
+  if (A.a.w > 0.5 && ((c > 0.0 && onRimC(b)) || (c < 0.0 && onRimC(a)))) { c = 0.0; }
   var val = 0.0;
   if (c >= 0.0) {
     val = wAt(a, n, t0, share) + 0.5 * (1.0 - c) * mc(wAt(a, n, t0, share) - wAt(a - e, n, t0, share), wAt(b, n, t0, share) - wAt(a, n, t0, share));
