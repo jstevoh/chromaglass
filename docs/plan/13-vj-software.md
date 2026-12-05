@@ -273,6 +273,14 @@ phone. In this order, one PR each:
     show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
     timer asks for frames the show has not drawn. Find whose clock that is and make it the
     show's.
+  - **13-native-1g** *(S)*: the Metal projector's show drew smaller than it asked, and not
+    the same twice. `npm run macshell` part 3b on the Air, 2026-12-05, two runs a few minutes
+    apart (thread "Make the native app ask for the local network"): asked 1280x720 into a
+    1920x1080 wall, drawn 960x540 in the first and 640x360 in the second, every other 3b line
+    green (frames, presents, the lit wall, closing). On 12-04 (13-native-1f) the same line
+    passed. 0.75 then 0.5 of the asked size reads like the governor's resolution steps under
+    load: find whether the show's render scale is being taken as the wall's size, and whether
+    the wall should ask for its own pixels whatever the governor does (as NDI's 13.3-8 did).
   - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
     `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
     page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the

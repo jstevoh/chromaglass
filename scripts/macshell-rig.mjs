@@ -67,7 +67,7 @@ const question = (ctlPort) => `
       if (frames > 120 && typeof window.chromaglassCastState === 'function' && typeof window.chromaglassTempo === 'function' && typeof window.chromaglassAction === 'function') break;
     }
     // The gate first: OSC, Art-Net and Link are Pro, and a refused key would turn every line below red without a word.
-    out.details = await app('check-details');
+    out.licence = await fetch('/license-info.json', { cache: 'no-store' }).then((r) => r.json(), () => null);
     const setting = (k) => window.chromaglassCastState().settings[k];
     const settles = async (k, want, tol = 0.01, ms = 5000) => {
       let v;
@@ -269,7 +269,7 @@ export async function rigInTheApp({ ask, check, note, lan }) {
   if (!a || a.error) return;
   note(`rig: sent to ${lan ? 'this Mac\'s network address' : '127.0.0.1 (no network address)'}; OSC on udp ${oscPort}, the fixture on ${fixturePort}`);
   const near = (v, w, tol) => typeof v === 'number' && Math.abs(v - w) <= tol;
-  check('rig: the app\'s show server runs on the minted Pro key (OSC, Art-Net and Link are Pro)', a.details?.pro === true, JSON.stringify({ pro: a.details?.pro ?? null }));
+  check('rig: the app\'s show server runs on the minted Pro key (OSC, Art-Net and Link are Pro)', a.licence?.tier === 'pro', `tier ${a.licence?.tier ?? 'unread'}`);
   check('rig: OSC over the network changes the plate (/chromaglass/setting/audioImpact)', typeof a.oscBefore === 'number' && !near(a.oscBefore, 0.37, 0.001) && a.osc?.ok, `${a.oscBefore} → ${a.osc?.v} (sent 0.37)`);
   check('rig: the plate\'s colours reach an Art-Net fixture on the universe set', !!a.lit?.frame, a.lit?.frame ? `channels 1-6: ${a.lit.frame.join(' ')}` : `no lit frame in 60 s (${a.lit?.frames ?? 0} frames heard)`);
   check('rig: a lighting desk\'s fader (Art-Net in) moves the setting mapped to it', a.desk?.ok, `audioImpact ${a.desk?.v}`);
