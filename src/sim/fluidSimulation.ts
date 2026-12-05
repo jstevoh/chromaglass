@@ -1133,8 +1133,8 @@ export class FluidSimulation {
   }
 
   /** A video pour's frame to the solver's own passes (PLAN 14ab-2), held there for the next flush; false when it has none (lib/videoFlow.ts). */
-  pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean): boolean {
-    if (!this.gpu?.pourVideo?.(src, fresh)) return false;
+  pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
+    if (!this.gpu?.pourVideo?.(src, fresh, dt)) return false;
     return (this.foldDue = true);
   }
 
@@ -2433,11 +2433,8 @@ export class FluidSimulation {
 
   step(settings: VisualizerSettings, time: number, noise2D: Noise2D) {
     this.lastSettings = settings;
-    // ── Dynamic speed — settings only, no audio energy to avoid clock jumps ──
+    // ── Dynamic speed — settings only, never audio energy to avoid clock jumps (38u-6) ──
     let dynamicSpeed = 0.05;
-    dynamicSpeed += settings.platePressure * 0.02;
-    dynamicSpeed += settings.airVelocity * 0.01;
-    dynamicSpeed += settings.automateRate * 0.01;
 
     /*
       A setting that is not a number must not become a timestep.
@@ -2480,21 +2477,8 @@ export class FluidSimulation {
       already smoothed into a swell by the time the clock sees it. So take the
       whole drive and let the filter do its job.
     */
-    const want = 1 + (this.phrase.drive - 1) * 0.85;
-    /*
-      Slewed on seconds rather than on steps.
-
-      This was a flat 0.02 per solver step, which is not a smoothing constant
-      at all — it is a different smoothing constant on every machine. At sixty
-      steps a second it arrives in under a second; on the box this was measured
-      on, running two steps a second, it needed half a minute and so never
-      arrived at all, which is most of why the first version of the phrasing
-      measured as doing nothing. A time constant is the same on both.
-    */
-    this.clockLean += (want - this.clockLean) * (1 - Math.exp(-this.dtSeconds / 2.5));
-    dynamicSpeed *= this.clockLean;
-    // And the music's own pace (lib/tempoPace.ts), already slewed by the frame.
-    dynamicSpeed *= Number.isFinite(this.tempoMul) ? this.tempoMul : 1;
+    // Clock stays constant at real seconds; loud bars no longer lean the solver's clock (38u-6).
+    this.clockLean = 1;
     /*
       And the scene's (lib/scenePacing.ts), after the lean rather than through
       it. The phrase's drive can jump with a gust, so the lean slews it on 2.5

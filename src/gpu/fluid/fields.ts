@@ -167,10 +167,10 @@ export class FluidFields extends FluidCore {
   /** The dish's depth for the plate's drawing (red: both layers over the rest depth; green: the oil's share), while it is driven. */
   get sloshDepth(): GPUTexture | null { return this.sloshTex && this.slosh ? this.slosh.depth : null; }
 
-  protected writeSplatArgs(count: number): void {
+  protected writeSplatArgs(count: number, scale = 1): void {
     const buf = new ArrayBuffer(16);
     new Uint32Array(buf, 0, 1)[0] = count;
-    new Float32Array(buf, 4, 3).set([this.N, this.L, 0]);
+    new Float32Array(buf, 4, 3).set([this.N, this.L, scale]);
     this.device.queue.writeBuffer(this.splatArgs, 0, buf);
   }
 

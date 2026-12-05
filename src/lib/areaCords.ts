@@ -378,7 +378,7 @@ interface CordState {
   held: number | null;
 }
 const keyOf = (m: SceneMapping): string =>
-  `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}`;
+  `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}|${m.liquid ?? ''}`;
 
 /**
  * Every area cord of a look, stepped and laid.
@@ -606,12 +606,12 @@ export class AreaHands {
         const k = AREA_HEAT_RATE * a.amount * dt;
         if (k === 0) continue;
         disc(cx, cy, R, size, (x, y, wt) => sink.heat(x, y, k * wt));
-      } else if (a.target === 'areaPour' && reagentArea(area)) {
+      } else if (a.target === 'areaPour' && (a.cord.liquid || reagentArea(area))) {
         if (!(a.drop > 0) || !sink.liquid) continue;
         const n = this.state.get(a.key)?.gate.fires ?? 1;
         const ang = n * 2.399963, d = R * 0.5 * Math.sqrt(((n - 1) % 6) / 6);
-        // Not under the dye's regulator: a reagent is not dye, and pourLiquid keeps its own headroom.
-        sink.liquid(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, area.liquid, AREA_DROP * a.drop);
+        // Not under the dye's regulator: a reagent or liquid dose is not dye, and pourLiquid keeps its own headroom (38v-3).
+        sink.liquid(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, a.cord.liquid ?? area.liquid, AREA_DROP * a.drop);
       } else if (a.target === 'areaPour' && dropperOf(a.cord) > 0 && sink.drop) {
         /*
           A dropper (38v-1): liquid, brought in as drops are, not dye washed

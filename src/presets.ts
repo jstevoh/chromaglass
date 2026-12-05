@@ -49,7 +49,7 @@ export const PRESETS: Preset[] = [
       oilTension: 0.9,
       oilBodies: 1,
       filmHold: 0.8,             // a hard press still merges a few, as in the references
-      globalSpeed: 0.0115,
+      globalSpeed: 0.01215,
       surge: 0.35,
       layerCount: 1,
       blendMode: 'screen',       // unused under the lamp (plate.ts takes the lamp's light through the dye)
@@ -112,10 +112,10 @@ export const PRESETS: Preset[] = [
       dishVignette: 0,           // full screen, no Petri rim (the owner, 2026-11-21)
       granulation: 0,            // dissolved dye does not granulate; the grain read as pixelation on the wall
       lampHotspot: 0.2,          // an even lamp across the full frame, as the references light it
-      // A hand on the music: the kick presses the glass, the snare shears, a mid chord rounds.
+      // 38w-6: snare flicks the dish locally (`areaStir`) rather than sharpening vorticity.
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
-        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.15 },
+        { source: 'hits', feature: 'snareHit', setting: 'areaStir', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.25, wander: 0.6, masters: ['audioImpact'] },
         { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.15 },
       ],
       audioMappings: {
@@ -131,7 +131,7 @@ export const PRESETS: Preset[] = [
     name: 'Comet River',
     description: 'A raging torrent that pulls ink off the plate instantly. A single poured point acts as a comet head while the stream rips a tail from it.',
     settings: {
-      globalSpeed: 0.02,
+      globalSpeed: 0.02209,
       surge: 0.6,
       layerCount: 2,
       blendMode: 'screen',
@@ -178,7 +178,7 @@ export const PRESETS: Preset[] = [
     description: 'Spiral arms of starlight swirl through the void — galaxies colliding in slow motion.',
     settings: {
       vorticityConfinement: 0.5,
-      globalSpeed: 0.00756,
+      globalSpeed: 0.007805,
       surge: 0.5,        // stately cosmic drift
       layerCount: 2,
       blendMode: 'lighter',      // additive light — stars brighten where they overlap
@@ -242,7 +242,7 @@ export const PRESETS: Preset[] = [
     name: 'Cyberpunk Neon',
     description: 'High contrast, fast-moving neon fluids over a cyberpunk LED base.',
     settings: {
-      globalSpeed: 0.0336,
+      globalSpeed: 0.03907,
       postBlurRadius: 0.1,
       boundaryContrast: 0.7,
       beads: 0.15,               // 28i-7: at 0.35 grey beads covered the neon
@@ -303,7 +303,7 @@ export const PRESETS: Preset[] = [
     name: 'Acid Trip',
     description: 'Clashing ultramarine, coral, lime and magenta under a turning colour gel: everything inverts where it overlaps.',
     settings: {
-      globalSpeed: 0.0336,
+      globalSpeed: 0.04074,
       beads: 0.4,
       surge: 0.95,
       layerCount: 2,
@@ -367,7 +367,7 @@ export const PRESETS: Preset[] = [
     name: 'Bass Drop',
     description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick.',
     settings: {
-      globalSpeed: 0.022,
+      globalSpeed: 0.02248,
       beads: 0.25,
       surge: 1.0,
       layerCount: 2,
@@ -444,7 +444,7 @@ export const PRESETS: Preset[] = [
     settings: {
       // On the lamp: a dish that reads there with its own dye (PLAN 18b-1, `npm run lampjudge`).
       lampGround: 1,
-      globalSpeed: 0.032,
+      globalSpeed: 0.03441,
       boundaryContrast: 0.0,
       beads: 0.0,
       surge: 0.55,
@@ -496,7 +496,7 @@ export const PRESETS: Preset[] = [
     name: 'Aurora Borealis',
     description: 'Curtains of jade and lime with a lavender and pink top edge ripple across a night sky, slow and hushed.',
     settings: {
-      globalSpeed: 0.0105,
+      globalSpeed: 0.01095,
       surge: 0.2,
       layerCount: 2,
       blendMode: 'lighter',
@@ -558,7 +558,7 @@ export const PRESETS: Preset[] = [
     name: 'Solar Flare',
     description: 'Explosive plumes of plasma erupt from a white-hot core, driven by bass.',
     settings: {
-      globalSpeed: 0.0252,
+      globalSpeed: 0.02967,
       boundaryContrast: 0.55,
       beads: 0.3,
       surge: 0.8,
@@ -609,7 +609,7 @@ export const PRESETS: Preset[] = [
     name: 'Jellyfish Bloom',
     description: 'Translucent magenta and lavender bells pulse through teal water, lit from beneath.',
     settings: {
-      globalSpeed: 0.0126,
+      globalSpeed: 0.01401,
       surge: 0.45,
       layerCount: 2,
       blendMode: 'screen',
@@ -669,7 +669,7 @@ export const PRESETS: Preset[] = [
     name: 'Fractal Dream',
     description: 'The plate folded into a turning six-way mirror: rings of amber, magenta and teal become a mandala that breathes with the music.',
     settings: {
-      globalSpeed: 0.0189,
+      globalSpeed: 0.02147,
       boundaryContrast: 0.6,
       beads: 0.3,
       surge: 0.8,
@@ -725,7 +725,7 @@ export const PRESETS: Preset[] = [
     name: 'Velvet Underground',
     description: 'Three pools apart on deep violet: thick magenta glycerine folded by the mids, a raspberry well of soap the bass breaks open, and ultramarine syrup glittering with the treble.',
     settings: {
-      globalSpeed: 0.0084,
+      globalSpeed: 0.009278,
       surge: 0.35,
       layerCount: 1,
       blendMode: 'overlay',
@@ -805,7 +805,7 @@ export const PRESETS: Preset[] = [
     name: 'Neon Coral Reef',
     description: 'A reaction grows coral across the glass: coral, teal and amber branches spread, fork and are carried off by the current.',
     settings: {
-      globalSpeed: 0.0168,
+      globalSpeed: 0.01831,
       boundaryContrast: 0.5,
       beads: 0.3,
       surge: 0.5,
@@ -858,7 +858,7 @@ export const PRESETS: Preset[] = [
     name: 'Stardust Collapse',
     description: 'Motes of white, lavender and amber dust spiral into the centre and burst back out on the bass, every grain holding its colour.',
     settings: {
-      globalSpeed: 0.0231,
+      globalSpeed: 0.02616,
       boundaryContrast: 0.65,
       beads: 0.3,
       surge: 0.85,
@@ -933,7 +933,7 @@ export const PRESETS: Preset[] = [
     description: 'A reaction that prints: the CIMA reaction in a gel with starch, under a white lamp. Labyrinths of one stripe width grow out from each pour in blue-black on clear, and the flow drags them into whorls that heal back.',
     settings: {
       lampGround: 1,
-      globalSpeed: 0.0168,
+      globalSpeed: 0.01756,
       surge: 0.25,
       layerCount: 1,
       blendMode: 'multiply',
@@ -984,16 +984,11 @@ export const PRESETS: Preset[] = [
       */
       turingDrift: 0.7,
       exposure: 0.7,
-      /*
-        The CIMA dish answers in the reaction and the flow that drags it
-        (PLAN 28i-3b): bass nudges the feed drift along the saddle-node line,
-        the snare bends growing stripes into whorls, and high overtones
-        sharpen the labyrinth detail.
-      */
+      // CIMA cords (38v-3): bass nudges drift, snare bends stripes, kick pours reagent.
       sceneMappings: [
         { source: 'bands', feature: 'bass', setting: 'turingDrift', depth: 0.2 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
-        { source: 'bands', feature: 'tonalHigh', setting: 'mazeDetail', depth: 0.2 },
+        { source: 'hits', feature: 'kickHit', setting: 'areaPour', liquid: 'reagent', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, wander: 0.7, role: 'dose', masters: ['audioImpact'] },
       ],
       audioMappings: { velocity: 'mid', density: 'bass', color: 'treble', rotation: 'none' },
     }
@@ -1014,7 +1009,7 @@ export const PRESETS: Preset[] = [
       transmission: 0.5,
       // On the lamp: a dish that reads there with its own dye (PLAN 18b-1, `npm run lampjudge`).
       lampGround: 1,
-      globalSpeed: 0.022,
+      globalSpeed: 0.02481,
       surge: 0.65,
       layerCount: 1,
       blendMode: 'screen',
@@ -1085,7 +1080,7 @@ export const PRESETS: Preset[] = [
       macroDepth: 0.6,
       macroRelief: 0.8,       // domed beads with wet highlights
       beads: 0.7,             // each a lens on the colour under it
-      globalSpeed: 0.06,
+      globalSpeed: 0.07476,
       surge: 0.55,        // beads visibly travel — the whole point
       layerCount: 1,
       blendMode: 'screen',
@@ -1152,7 +1147,7 @@ export const PRESETS: Preset[] = [
       macroLacing: 0,
       macroDepth: 0.5,           // 28i-7: at 0.7 the shallow focus blurred the pools' edges
       macroRelief: 0.9,       // deepest relief of the three — cells read as bubbles
-      globalSpeed: 0.045,
+      globalSpeed: 0.0497,
       surge: 0.5,
       layerCount: 1,
       blendMode: 'screen',
@@ -1220,7 +1215,7 @@ export const PRESETS: Preset[] = [
       macroLacing: 1.0,          // lacing is the subject here
       macroDepth: 0.6,
       macroRelief: 0.65,
-      globalSpeed: 0.07,
+      globalSpeed: 0.0917,
       surge: 0.6,         // quick — this one rushes
       layerCount: 1,
       blendMode: 'screen',
@@ -1281,7 +1276,7 @@ export const PRESETS: Preset[] = [
       // On the lamp: a dish that reads there with its own dye (PLAN 18b-1, `npm run lampjudge`).
       lampGround: 1,
       // 28i-2: keeps the dish moving above 0.02 at 20 and 40 s even before a camera is turned on.
-      globalSpeed: 0.022,
+      globalSpeed: 0.02426,
       surge: 0.65,
       layerCount: 1,
       blendMode: 'screen',
@@ -1355,7 +1350,7 @@ export const PRESETS: Preset[] = [
       // churning then the soap arriving is just one more thing moving. The
       // entire look is the contrast between a plate that is *dead still* and
       // the half second after the soap lands.
-      globalSpeed: 0.0126,
+      globalSpeed: 0.01314,
       surge: 0.3,
       layerCount: 1,
       blendMode: 'screen',
@@ -1424,7 +1419,7 @@ export const PRESETS: Preset[] = [
       // flat (32h): hung, its big swirls (32k) sort into bands. No motor.
       soapFilm: 1,
       soapFilmTilt: 12,
-      globalSpeed: 0.0168,
+      globalSpeed: 0.01786,
       surge: 0.5,
       layerCount: 1,
       blendMode: 'screen',
@@ -1467,13 +1462,9 @@ export const PRESETS: Preset[] = [
       iridescence: 0.6,
       thinFilm: 0,
       secondLamp: 0,
-      /*
-        The soap sheet's own fast patches (PLAN 28i-3b): kicks pull thin spots
-        open in the sheet, overall level raises Plateau-border beads along the
-        rims, and high harmony swirls the iridescent fringes.
-      */
+      // Soap sheet cords (38v-3): kicks pour soap, level beads rims, highs swirl fringes.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'surfactantFlow', depth: 0.25 },
+        { source: 'hits', feature: 'kickHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, wander: 0.7, role: 'dose', masters: ['audioImpact'] },
         { source: 'bands', feature: 'level', setting: 'beads', depth: 0.2 },
         { source: 'bands', feature: 'tonalHigh', setting: 'vorticityConfinement', depth: 0.25 },
       ],
@@ -1490,7 +1481,7 @@ export const PRESETS: Preset[] = [
     description: 'Amber oil on teal water between two glasses: each keeps its own colour, the oil rounds into bodies, threads break into beads, and bodies that touch merge.',
     settings: {
       bubbles: 0.2,
-      globalSpeed: 0.0126,
+      globalSpeed: 0.01399,
       advection: 0.45,
       platePressure: 0.5,
       beatSqueeze: 0.0,
@@ -1548,7 +1539,7 @@ export const PRESETS: Preset[] = [
     settings: {
       // On the lamp: a dish that reads there with its own dye (PLAN 18b-1, `npm run lampjudge`).
       lampGround: 1,
-      globalSpeed: 0.0168,
+      globalSpeed: 0.01865,
       advection: 0.5,
       platePressure: 0.45,
       beatSqueeze: 0.0,
@@ -1607,7 +1598,7 @@ export const PRESETS: Preset[] = [
     settings: {
       // On the lamp: a dish that reads there with its own dye (PLAN 18b-1, `npm run lampjudge`).
       lampGround: 1,
-      globalSpeed: 0.024,
+      globalSpeed: 0.02679,
       advection: 0.65,
       platePressure: 0.45,
       beatSqueeze: 0.35,
@@ -1666,8 +1657,8 @@ export const PRESETS: Preset[] = [
     name: 'Magnet Garden',
     description: 'Black ferrofluid on a bright golden pool over a field coil, with a magnet under the glass: it fingers into a labyrinth that sharpens on the beat.',
     settings: {
-      ferroLabyrinth: 1,
-      globalSpeed: 0.0105,
+      ferroLabyrinth: 0.8,
+      globalSpeed: 0.01123,
       surge: 0.35,
       layerCount: 1,
       blendMode: 'screen',
@@ -1717,15 +1708,11 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       lampHotspot: 0.4,
       secondLamp: 0.3,
-      /*
-        Ferrofluid on the gold pool (PLAN 28i-3b): kicks sharpen the black
-        rims against the gold, bass presses the pool outward, and snares twist
-        the gold dye between the domes.
-      */
+      // Ferro cords (9af, 9j): kick spikes magnet, bass drives labyrinth, snare sharpens seams.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'phaseSharp', depth: 0.2 },
-        { source: 'bands', feature: 'bass', setting: 'platePressure', depth: 0.25 },
-        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.35, mode: 'gate', threshold: 0.3, attack: 0, release: 0.45, masters: ['audioImpact'] },
+        { source: 'bands', feature: 'bass', setting: 'ferroLabyrinth', depth: 0.2 },
+        { source: 'hits', feature: 'snareHit', setting: 'phaseSharp', depth: 0.2 },
       ],
       audioMappings: { velocity: 'bass', density: 'mid', color: 'none', rotation: 'none' },
     }
@@ -1737,7 +1724,7 @@ export const PRESETS: Preset[] = [
     settings: {
       // On the lamp: a dish that reads there with its own dye (PLAN 18b-1, `npm run lampjudge`).
       lampGround: 1,
-      globalSpeed: 0.019,
+      globalSpeed: 0.02126,
       surge: 0.65,
       layerCount: 2,
       blendMode: 'screen',
@@ -1806,7 +1793,7 @@ export const PRESETS: Preset[] = [
       */
       oilTension: 0.9,
       oilBodies: 1,
-      globalSpeed: 0.022,
+      globalSpeed: 0.02477,
       surge: 0.55,
       layerCount: 1,
       blendMode: 'screen',
@@ -1879,7 +1866,7 @@ export const PRESETS: Preset[] = [
       oilTension: 0.9,
       oilBodies: 1,
       filmHold: 1,
-      globalSpeed: 0.0126,
+      globalSpeed: 0.01369,
       surge: 0.3,
       layerCount: 1,
       blendMode: 'screen',
@@ -1944,8 +1931,8 @@ export const PRESETS: Preset[] = [
     name: 'Ferro Paint',
     description: 'Ferrofluid worked through yellow, coral and pink dye under a wandering magnet: black channels and beads between bright cells of colour, wet and glossy, as in Colored I and II.',
     settings: {
-      ferroLabyrinth: 1,
-      globalSpeed: 0.0105,
+      ferroLabyrinth: 0.9,
+      globalSpeed: 0.01125,
       surge: 0.5,
       layerCount: 1,
       blendMode: 'screen',
@@ -1994,14 +1981,10 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       lampHotspot: 0.3,
       secondLamp: 0.2,
-      /*
-        Ferrofluid channels through the warm paints (PLAN 28i-3b): kicks
-        drive the labyrinth channels finer, snares branch the fingers along
-        the seams, and high overtones crisp the black channel walls.
-      */
+      // Ferro cords (9af): kick spikes magnet, level speeds walk, highs sharpen black walls.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'mazeDetail', depth: 0.25 },
-        { source: 'hits', feature: 'snareHit', setting: 'fingering', depth: 0.25 },
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.3, mode: 'gate', threshold: 0.3, attack: 0, release: 0.45, masters: ['audioImpact'] },
+        { source: 'bands', feature: 'level', setting: 'magnetWalk', depth: 0.35 },
         { source: 'bands', feature: 'tonalHigh', setting: 'phaseSharp', depth: 0.2 },
       ],
       audioMappings: { velocity: 'bass', density: 'mid', color: 'treble', rotation: 'none' },
@@ -2026,7 +2009,7 @@ export const PRESETS: Preset[] = [
       // 88% of the dots held under a turn at 1, against its 90%).
       transmission: 0.5,
       benDay: 1,
-      globalSpeed: 0.016,
+      globalSpeed: 0.01761,
       surge: 0.45,
       layerCount: 1,
       blendMode: 'screen',
@@ -2185,7 +2168,7 @@ export const PRESETS: Preset[] = [
       */
       ledColor: '#ffc457',
       ledSpeed: 0.0,
-      globalSpeed: 0.0168,
+      globalSpeed: 0.01778,
       surge: 0.38,
       layerCount: 1,
       blendMode: 'screen',
@@ -2305,7 +2288,7 @@ export const PRESETS: Preset[] = [
       clearFilm: 0.35,           // 0.3 of the gap: it tears on the dish's dust in a few seconds, a third torn by five (lab); 0.25 tiled as coarsely (28i-7, film), so the fix is 28l-3's
       clearFilmDye: 0.35,        // at 0.6 its beads, which thicken toward the whole gap, read orange (lab)
       clearFilmDyeColor: '#ffd21a',
-      globalSpeed: 0.0126,
+      globalSpeed: 0.01343,
       surge: 0.35,
       layerCount: 1,
       blendMode: 'screen',

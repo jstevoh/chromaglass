@@ -47,15 +47,8 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   the two looks that set it, Crowd Plate with its `dirX` patch and Soap Film), or give it a real
   thing that moves, such as the gel wheel's hand.
 
-- **38b-3. Music air reaches the rim** (S; Medium). With no clock a look's bubbles hold at its
-  Bubbles count (`room` in `LiquidVisualizer.tsx`) and new ones come only as old ones leave,
-  so how fast they turn over is now how fast the flow takes them to the rim and how often they
-  merge. On the Mac: count the kick bubbles a minute on a music look, before and after; if the
-  plate goes still, 38b-2 is the answer, not a clock.
-  The deploy after #603 found it first: `npm run kickbubbles` counted 11 chances with room
-  on Classic in a minute where its floor is 15 (the room no longer empties itself); the
-  check now lets the look's bubbles go every eight seconds, since it measures the kick's
-  odds, not a bubble's life.
+- ~~**38b-3. Music air reaches the rim**~~ (**shipped**; check owed).
+  With `#603` + `38u-13`, pockets have no timer (`bubbles.ts`), turn over only by flowing out to the rim and merging, and kick air spawns only at bloom drop sites (`musicDropsRef`). `Check owed:` automated Mac count of kick bubbles/min at steady turnover.
 
 - ~~**38c**~~ Soap is conserved: no decay, no grid-rate spreading. Shipped 2026-10-30
   (`npm run soap`); story in `docs/plan-shipped.md` §38c. What it left:
@@ -718,17 +711,8 @@ the readers found physical is added to the list at the foot of this file.
 
 Shipped with this pass (the closeup, `npm run stillcloseup`):
 
-- **38u-6. The music speeds and slows the solver's clock** (M; High). `fluidSimulation.ts:
-  2794-2817` multiplies dt by `clockLean` (Surge), `tempoMul` (Tempo Sync) and `paceMul`. The
-  whole plate's physics runs faster on a loud bar, which is whole-frame motion from sound, and
-  dt stops being seconds, so every SI rate (`D_MOLECULAR`, the lamp's cooling, the drag) is
-  off by that factor. dt is real seconds times Speed; the music's pace reaches forces through
-  cords. none.
-  38v (2026-11-21): the terms, read: `fluidSimulation.ts:2671-2765` builds `dynamicSpeed` =
-  0.05 + platePressure·0.02 + airVelocity·0.01 + automateRate·0.01; eight house looks cord
-  `platePressure` (and Moiré Ripple), and Clock Glass's kick adds 8% to dt. Drop the terms and
-  retune Speed per look. Check: dt equal under kicks and in silence; `npm run quick` green.
-  (S; Medium; from RS-45.)
+- ~~**38u-6. The music speeds and slows the solver's clock**~~ (**shipped**; check owed).
+  `clockLean` (`= 1`), `tempoMul` (`FluidSimulation.step`, `LiquidVisualizer.tsx`), and the `platePressure`/`airVelocity`/`automateRate` terms (`fluidSimulation.ts`, `LiquidVisualizer.tsx`, `tempoPace.ts`) are removed from `dynamicSpeed`, `globalSpeed` is retuned per look across `DEFAULT_SETTINGS` and presets to preserve baseline resting speed, and `Tempo Sync` paces music cords via `setMasters`. Note: open PR #1186 (`53-2`, `53-3`) does not settle `38u-6`. `Check owed:` automated 30 vs 60 fps and quiet-vs-loud dt invariance check.
 - **38u-19. Every dye bends light as tartrazine does, at one wavelength** (S; Low, found doing
   38u-10). `DYE_DN_PER_ABSORBANCE` is tartrazine's dn/dc (0.41 mL/g, arXiv 2503.05105) over its
   peak absorptivity, applied to every dye's summed absorbance; and the index is one number, not
@@ -758,12 +742,8 @@ Shipped with this pass (the closeup, `npm run stillcloseup`):
 
 On in many looks:
 
-- **38u-13. Kicks make air from nowhere** (S–M; Medium). On an onset 2 to 4 bubbles appear at
-  random places (`LiquidVisualizer.tsx:4549-4562`). Air enters under a drop that lands
-  (Oguz–Prosperetti) or through the straw. Tie the births to the drops the music pours. 38b-3
-  holds the turnover only. none. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two
-  random draws a step, up to 1.2 cells a second) **shipped, this PR**: a 2 mm pocket between
-  glasses is not shaken by the room's sound (0.083 cells of wander in two seconds → 0).
+- ~~**38u-13. Kicks make air from nowhere**~~ (**shipped**; `npm run kickbubbles` 12/12).
+  Removed `heldAir` and random-center spawns (`step.ts`); kick air now spawns only at bloom drop sites recorded in `musicDropsRef` (`musicSink.drop`, `step.ts`, `engine/clocks.ts`). `38b-3` moved with it. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two random draws a step, up to 1.2 cells a second) **shipped**: a 2 mm pocket between glasses is not shaken by the room's sound (`0.083` cells in two seconds → `0`).
 - **38u-15. The drain fades the dye** (S; Low). `wgsl/fluid/dye.ts:318-328`: the inward speed
   grows with distance, the swirl is constant, the dye is scaled to 0.62 over 50 frames. A sink
   flows at Q/2πrh and conserves angular momentum (both ∝ 1/r), and the dye leaves by the

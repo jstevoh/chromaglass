@@ -421,7 +421,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     var rock = A.b.xy * w;
     // With no oil (A.b.w 2, PLAN 18a-17) Rain Drip's pull down the standing plate joins the tilt's in the circulation.
     let dripClosed = A.b.w > 1.5;
-    let comet = vec2f(S.cometX, S.cometY);
+    let h = S.cover / max(A.a.z, 1e-6);
+    let comet = vec2f(S.cometX, S.cometY) * (h * h);
     let pull = A.b.xy + comet - select(vec2f(0.0), S.up * A.a.x, dripClosed);
     if (A.b.w > 0.0) {
       // u = ∇⊥ψ = (∂ψ/∂y, −∂ψ/∂x), ψ = L_y Ψ_x − L_x Ψ_y with L the colour's pull, by differences a cell of Ψ's grid apart:
