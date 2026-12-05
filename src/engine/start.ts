@@ -36,7 +36,7 @@
  * of `gpu.<pass>` are field loads where they were variable loads.
  */
 import type { Box } from './types';
-import type { GpuState } from './gpuState';
+import { failGpu, type GpuState } from './gpuState';
 import type { Guards } from './guards';
 import type { GovernorFeed } from './governor';
 import { makeDraw } from './frame/draw';
@@ -93,12 +93,6 @@ export interface StartRefs {
   setGpuFailure: (failure: GpuFailure | null) => void;
   setGlLost: (lost: boolean) => void;
   setGlEpoch: (next: (n: number) => number) => void;
-  /**
-   * The failure screen's state as this run of the effect saw it: the self-test
-   * hook below hands it back under its own name, the value the effect's
-   * closure held, so it is passed as that value, not a box.
-   */
-  gpuFailure: GpuFailure | null;
   healStage: Guards['healStage'];
   outOfMemory: Guards['outOfMemory'];
   scopedFrame: Guards['scopedFrame'];
@@ -119,7 +113,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
     glLostRef, plateKeptRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
     flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
-    plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch, gpuFailure,
+    plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
     healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
   } = refs;
 
@@ -192,7 +186,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         return;
       }
       console.error(`ChromaGlass needs WebGPU: ${s.failure} (${s.detail})`);
-      setGpuFailure(s);
+      failGpu(gpu, setGpuFailure, s);
       return;
     }
     gpu.stage = s;
@@ -411,7 +405,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
             return true;
           }
           console.error('ChromaGlass: the WebGPU solver would not start.', err);
-          setGpuFailure({
+          failGpu(gpu, setGpuFailure, {
             failure: 'no-adapter',
             detail: `the solver would not start at ${wantRes}²: ${String(err).slice(0, 120)}`,
           });
@@ -566,7 +560,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           const lit = rects.reduce((a, [, , w, h]) => a + w * h, 0) / (canvas.width * canvas.height);
           return { mean: await gpu.probe.measureNow(painted), lit };
         },
-        gpuFailure,
+        gpuFailure: gpu.failure,
       }),
     };
     startWith(gpuRenderer);
