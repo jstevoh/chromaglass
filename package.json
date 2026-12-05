@@ -469,7 +469,8 @@
     "watchconfig": "node scripts/watchconfigtest.mjs",
     "watchmode": "node scripts/watchmodetest.mjs",
     "structuretargets": "node scripts/structuretargets.mjs",
-    "ratepage": "node scripts/ratepagetest.mjs"
+    "ratepage": "node scripts/ratepagetest.mjs",
+    "takeduration": "node --experimental-strip-types scripts/takeduration.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
