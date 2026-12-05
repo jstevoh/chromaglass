@@ -61,21 +61,30 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `scopeNext(frames)`, and all five sites call `scopeNext(2)` at
     `src/components/LiquidVisualizer.tsx:4025` and `src/engine/frame/draw.ts:144,160,176,214`.)
   - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
-    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
-    state as the effect saw it when it ran; a failure set later does not rerun the effect
-    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
-    was; read it from a box when the debug report's answers go by message (50c-2b).
+    look (shipped).** The hooks `gpuRenderer` hands the checks returned `gpuFailure`, the
+    component's state as the effect saw it when it ran; a failure set later did not rerun
+    the effect (its keys are the noise and the epoch), so the hook kept answering null (and
+    a failure in `WebGPUStage.start` returned before `gpuRenderer` existed). `GpuState`
+    (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
+    directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
+    `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
   - **50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**
     The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
     loop moved (and before: `tsc --noUnusedParameters` names it on main). 46e-7 owes
     amounts per second, not per step, and is its likely reader; if 46e-7 takes the rate
     from the step's length instead, drop the argument from the call and the arrow. (S)
-  - **50c-7c-2. Found along the way: the music's hands make a closure every step.**
-    `stepMusic.ts` hands `stepMelodyAndVoices` an arrow written in the call
-    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), so one function object a solver
-    step, sixty to a hundred and twenty a second, on a path whose rule is no ceremony in
-    the frame. It reads only refs, so it can be made once in `makeStepMusic`. Moved as it
-    was; fix beside 46j's garbage, with `eargc` as its check. (S)
+  - **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
+    `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
+    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
+    a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
+    Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
+  - **50c-7c-3. Found along the way: remaining per-step closures in `stepMusic.ts` and `stepMelodyAndVoices`.**
+    `stepMusic.ts` still constructs `(m, band) => cordReading(patchCtx, m, patchNow, band)`
+    for `hands.step`, `(a, k) => …` for `hands.lay` when acts fire, and
+    `fluidsRef.current.forEach(…)` each step, and `stepMelodyAndVoices`
+    (`src/sim/noteVoicesStep.ts`) constructs `getRoom` each step (`265.5 B/step` remaining
+    in steady `stepMusic`). Replace with plain loops / pre-bound helpers and add a
+    `makeStepMusic` line to `npm run eargc`. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.

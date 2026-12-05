@@ -20,9 +20,10 @@
  *
  * Two pieces of state come in through the seam:
  *
- * - It reads `renderer`, which the effect assigns when a device starts and
- *   again after a loss. It comes in as a getter (`getRenderer()`), so a report
- *   asked for after a rebuild still spreads the new renderer's own part.
+ * - It reads `renderer` and `gpuFailure`, which the effect assigns when a device
+ *   starts or fails and again after a loss. Both come in as getters
+ *   (`getRenderer()`, `getGpuFailure()`), so a report asked for after a rebuild
+ *   or a post-start failure still reads the live engine state (PLAN 50c-6b).
  * - Its four fault hooks WRITE `faults` (`FaultState`, `src/engine/faults.ts`):
  *   `throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()` and
  *   `errorStorm(n)` set the counters and flag the frame reads (`throwFrames`,
@@ -48,6 +49,7 @@ import type { FingerHand, CameraPinch } from './pointer';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
+import type { GpuFailure } from '../gpu/device';
 import type { MacroShot } from '../lib/macroCamera';
 import type { EngineStatus } from '../lib/platform';
 import type { QualityGovernor } from '../lib/governor';
@@ -157,12 +159,13 @@ export interface DebugRefs {
 }
 
 /**
- * The effect's own `let` the report still reads, which stays the effect's: a
- * getter for `renderer` so a report asked for after a rebuild still spreads
- * the current renderer's own part.
+ * The effect's own `let`s the report still reads, which stay the effect's:
+ * getters for `renderer` and `gpuFailure` so a report asked for after a rebuild
+ * or a post-start failure still reads the current engine state.
  */
 export interface DebugLets {
   getRenderer: () => PlateRenderer | null;
+  getGpuFailure: () => GpuFailure | null;
 }
 
 /**
@@ -184,7 +187,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
     livePresetRef, autoEventsRef, flashRef,
     tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, flickSpin, outOfMemory,
   } = refs;
-  const { getRenderer } = lets;
+  const { getRenderer, getGpuFailure } = lets;
   // ── What `?debug` shows ───────────────────────────────────────────
   // One surface whichever engine is drawing: the show's own state here, and
   // whatever the renderer wants to add spread in at the top level, so a
@@ -418,6 +421,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       errorStorm: (n: number) => { faults.stormFrames = Math.max(0, n | 0); },
       gridCap: () => gridCapRef.current,
       ladderRungs: () => governorRef.current?.rungs ?? [],
+      gpuFailure: getGpuFailure(),
       ...(getRenderer()?.debug?.() ?? {}),
     });
   if (!isDraftRef.current && new URLSearchParams(window.location.search).has('debug')) {
