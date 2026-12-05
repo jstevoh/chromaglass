@@ -86,7 +86,7 @@ export async function askSound(source: unknown, device?: unknown): Promise<strin
   const why = await door(source as AssistantSource, id);
   return typeof why === 'string' ? why : null;
 }
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const subscribeSound = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 /** The copy the state carries, for the check. */
 export const readSound = (): SoundNow => now;
-export const useSoundNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const useSoundNow = () => useSyncExternalStore(subscribeSound, () => now, () => now);

@@ -79,5 +79,6 @@ export function askLink(m: { on?: unknown; transport?: unknown }): string | null
   if (typeof m.transport === 'boolean') door.transport(m.transport);
   return null;
 }
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-export const useTempoNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const subscribeTempo = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const readTempo = (): TempoNow => now;
+export const useTempoNow = () => useSyncExternalStore(subscribeTempo, () => now, () => now);

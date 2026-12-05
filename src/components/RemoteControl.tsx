@@ -9,7 +9,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, presetSwatch } from './ui/Playful';
-import type { RemoteAction, RemoteState } from '../lib/remoteProtocol';
+import { applyRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
 import { PAD_PICTURE_RENEW_MS, type PadPictureMessage } from '../lib/padPicture';
 import type { VisualizerSettings } from '../types';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -110,6 +110,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const draggingRef = useRef<Set<keyof VisualizerSettings>>(new Set());
   const [localValues, setLocalValues] = useState<Partial<VisualizerSettings>>({});
 
+  const lastVRef = useRef<number | null>(null);
   /** Draw's painter for the wall's picture, when Draw is up: handed each one without a render here. */
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
   const { status, send, retry } = useRemoteLink({
@@ -117,17 +118,30 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
       if (message.type !== 'state') return;
-      setState(message.state);
+      setState((prev) => {
+        const next = applyRemoteState(prev, lastVRef.current, message);
+        lastVRef.current = next.v;
+        return next.state;
+      });
+      // Only clear non-dragged overrides for keys this state update actually covers:
+      // an unrelated delta (e.g. tempo or blackout) must not snap back a recently
+      // released slider before the laptop's echo arrives.
+      const isFull = message.base === undefined;
+      const patchedSettings = isFull ? null : message.state.settings;
       setLocalValues((prev) => {
-        // Drop local overrides for anything not currently being dragged.
         const next: Partial<VisualizerSettings> = {};
-        for (const key of draggingRef.current) {
-          if (key in prev) (next as Record<string, unknown>)[key] = prev[key];
+        for (const key of Object.keys(prev) as (keyof VisualizerSettings)[]) {
+          if (draggingRef.current.has(key) || (!isFull && !(patchedSettings && key in patchedSettings))) {
+            (next as Record<string, unknown>)[key] = prev[key];
+          }
         }
         return next;
       });
     },
   });
+  useEffect(() => {
+    if (status !== 'connected') lastVRef.current = null;
+  }, [status]);
 
   const settings = state?.settings;
   /*
