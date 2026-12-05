@@ -807,7 +807,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     \`mixT\` is 1×1 and empty with no oil laid.
   */
   let mixDims = vec2i(textureDimensions(mixT));
-  let oilC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0);
+  let oilC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0) * (1.0 - share);
   let oilBody = exp(clamp(oilC * (S.oilVisc - lnClear), -9.0, 9.0));
   // Clear light mineral oil (Drakeol / baby oil / light paraffin, ~50 cSt at 20°C, 50x water):
   // the clear film is its own oil, poured from its own bottle, so Oil Thickness (which sets the

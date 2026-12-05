@@ -105,8 +105,13 @@ Open, from building 9i:
     holds the layer to the oil. Whether a real EFH1 layer in a 2 mm cell coarsens at
     this rate wants a reference film (Hele-Shaw normal-field experiments) before a look
     is tuned on it.
-  - **9t-3. No hysteresis.** Real domes stay a few per cent under the field that raised
+  - **9t-3. No hysteresis (partly shipped, 2026-12-05).** Real domes stay a few per cent under the field that raised
     them; turned to 0.95 of the onset on the axis, these were all gone two seconds on.
+    Subcritical focusing above `SAT_FLAT = 0.36` (`SAT_FOCUS = 0.32`, `SAT_WIDTH = 0.80` in
+    `wgsl/standing.ts`) preserves the flat onset `G = 2`, clears the 0.8× onset remnant
+    (`peak 1.03, 0 tops` in `npm run standing`), and leaves `0.95×onset` at `peak 1.41` at 2 s
+    (`flat95 0.89`). Open: a steeper subcritical fold keeping `> 2.0` domes past 2 s at `0.95×`
+    without shrinking `npm run ferrodrag`'s held cone under `50` cells; check owed.
   - **9t-4. Slower than a real layer.** Domes start a second and a half after the Magnet
     arrives and stand by four; a real layer takes a fraction of a second (9t-1 again).
   - **9t-5. The model's own simplifications:** the lift saturating with the layer's
@@ -124,18 +129,16 @@ Open, from building 9i:
     take), is not yet measured on a Mac or a phone.
   - **9t-7. 256².** A capillary length is 1.6 cells there, and the domes are coarse
     (9g).
-  - **9t-8. Fewer fingers past a pool's rim: fixed in #247.** With the film's window
+  - **9t-8. Fewer fingers past a pool's rim: fixed in #247 (0.8× axis remnant cleared 2026-12-05).** With the film's window
     stepping the water's flow aside, nothing carried the layer out of it: the window
     kept 7212 of the pool's 13029 where the plate alone kept 5429, the rim had less to
     finger with, and `npm run fingers` counted 6/4/5/2 on the Mac against main's
     12/9/9/3. The flow now carries the layer's mean under the window (wgsl/fluid.ts,
     carried): 9/12/9/5 in 7 sectors, the domes standing (the flow carrying each cell
-    as outside instead poured the domes into slabs). Left: the last dome on the
-    magnet's axis lies down more slowly when the field is turned down (1.12 at the
-    end of `npm run standing`'s leg, 1.06 after 960 steps more; that check now asks under 1.2
-    and at most 30 cells past 1.05, where it asked under 1.1), and the window still
-    stands in for the film fingering at its own edge, which a real layer does by the
-    same repulsion that raises its domes (9t-1).
+    as outside instead poured the domes into slabs). At 0.8× onset in `npm run standing`,
+    all domes now lie down (`peak 1.03`, `0` cells past `1.05` in `0` tops); open:
+    the window still stands in for the film fingering at its own edge, which a real layer
+    does by the same repulsion that raises its domes (9t-1).
   - **9t-9. The magnets still reach the plate's uniforms unread.** The plate drew its
     spikes from them; the domes come from the layer now, and the app still computes and
     uploads them every frame (plateUniforms.ts, magnetsOnPlate). Take them out, with the
@@ -145,15 +148,15 @@ Open, from building 9i:
     on a cold cache), and until then the pool only gathers. Starting the build at half
     the onset would build it on every Magnet Garden show, whose own magnet is there;
     starting it when the Magnet tool is picked would not.
-  - **9t-11. The domes' film has no upper wall, and two magnets together start nothing** (S;
-    Medium). `filmPressure` (`standing.ts:347-368`) has no upper wall; the film is clipped
-    afterwards in `phaseRelax` (`phaseForces.ts:206`) at `FILM_TOP`, a static 2 mm, so a press
-    thinner than that cuts volume off the domes. And the standing patches start only on the
-    primary magnet's field (`fluid.ts:461, 474-476`), so two fingers each at 0.65 of the
-    onset, well past it together, raise nothing. Add a disjoining term from the live gap to
-    the film's pressure, and start the patches on the largest |ΣB_z| over the plate. Check:
-    pressed to 0.8 mm the domes' volume holds within 0.5%; two fingers at 0.65 of the onset
-    raise domes where their fields add. Updates 9t-5 and 38k-3. (38v, from RS-24.)
+  - **9t-11. The domes' film has no upper wall, and two magnets together start nothing (shipped in part, 2026-12-05)** (S;
+    Medium). `filmPressure` (`standing.ts:347-368`) now adds a live-gap upper-wall disjoining term
+    (`wetTop`) with gap-weighted gather/scatter and matching `phaseTop` / conservative `phaseRelax`
+    (`phaseForces.ts`): pressed to `0.808 mm`, dome volume holds within `0.0019%` (`90.0722 -> 90.0739`).
+    And `planStandingPatches` (`fluid/phase.ts`) + `writeExtraMagnets` + `step.ts` `syncMagnetHands`
+    start patches on peak `|ΣB_z|` across all active magnets: two fingers at `0.65×onset` start and
+    run the film (`960/960` steps, `peak 1.0 -> 1.122`, while one alone stays `film 0`).
+    Open: `0.65 + 0.65` (`1.28×onset`, `G = 2.18` under `LIFT_ONSET = 5.14`) grows slower from flat than
+    1920 steps; check owed in `scripts/`. Updates 9t-5 and 38k-3. (38v, from RS-24.)
   - **9t-12. A wide pool dragged by the hand creeps and turns to worms.** Filmed on the
     owner's Mac with 9t-2 and 38k-7 (2026-11-01, Classic, a pool 0.08 in radius, 0.9
     full, the Magnet held 3 s then dragged 0.17 of the plate in 6 s): the pool stands
@@ -183,7 +186,9 @@ Open, from building 9i:
   the hand 1.5 s after the touch, before the drag, and the drag then left it behind
   (46% of the way). The lab replaying that run's own step, magnet path and pool kept
   it on the hand and carried it 87–90%, bare plate or dyed, so the cause is in the
-  app and not the step. `npm run magnet` now prints the pool as laid, the solver's
+  app and not the step (fixed 2026-12-05: `pointer.ts` `handleMouseDown` syncs
+  `lastMousePosRef`/`mousePosRef` immediately on pointer down and `step.ts` `syncMagnetHands`
+  syncs magnet refs on 0-step/frozen frames; `npm run magnet` 16/16). `npm run magnet` now prints the pool as laid, the solver's
   magnet through the first second and a half, the plate's turn, the step count and
   the automation's hands, so a recurrence names it. Main's deploys went red on
   both magnet checks after 9s: `npm run magnet`'s "poured round the middle does not
@@ -208,30 +213,6 @@ Open, from building 9i:
     face is a fixed 0.06 above it (`MAGNET_FACE`), clamped 0.01 under the liquid.
     Saying the setting as the gap itself would be plainer, but changes every
     saved look's magnet; worth doing with a look version bump.
-- **9ac. The ferrofluid is weightless when the plate tips or stands** (S; Medium, a live bug).
-  `hsBody` (`thinGap.ts:306-358`) tilts only the dye's weight and the oil's lift; the phase
-  has none there, and nothing in `phaseForces.ts` adds one. So under Plate Rock or on a
-  standing plate the ferrofluid stays put while the colour round it slides. EFH1 is 1210
-  kg/m³, 210 heavier than water and 330 heavier than a 0.88 oil: tipped 5° it slides at the
-  Hele-Shaw speed u = Δρ g sinθ b²/(12(μ_ff + μ_clear)), about 1 cm/s. Give the phase its
-  buoyancy term in the body force beside the dye's and the oil's, Δρ from the bottle, and
-  nothing more: no special case for a magnet, so the magnet's pull and the weight simply
-  compete. Check: a ferro pool tipped 5° slides within 15% of that speed; and with a magnet
-  under half of it and the plate tipped, the part over the magnet holds (the Kelvin force μ0 M
-  ∇H near a disc magnet is orders of magnitude above Δρ g sinθ), the rest slides downhill at
-  the Hele-Shaw speed, and a neck stretches between them and may pinch off. (38v, from RS-22.)
-
-- **9ad. The domes rise on |B|, not on its normal part** (S–M; Medium–High). `lift()` in
-  `standing.ts:201-206` reads the field's size (`spikes.ts:185-230`), and so does the
-  labyrinth (`labyrinth.ts:76-80`), though `magnetDiscExactVec` (`magnetDisc.ts:166-180`)
-  already returns (B_ρ, B_z). The Rosensweig instability is set by the field normal to the
-  layer, onset at M_c² = (2/μ0)(1 + 1/r0)√(gΔρσ), and a field along the layer stiffens it
-  instead (Cowley–Rosensweig), so past a disc magnet's rim, where the field lies flat, no
-  domes stand. Drive the onset and the domes' height by H_n = B_z/μ0 and let the tangential
-  part raise the threshold; the Kelvin pull keeps ∇|B|². Check: over a disc magnet, domes
-  stand inside the radius where |B_z| passes the onset and none in the ring past the rim where
-  |B| is still high. (38v, from RS-20.)
-
 - ~~**9af. The magnet's strength and walk ride the music outside the cords**~~ (**shipped**; `check owed`).
   Removed `mazeKickRef`, audio `energy` scaling on `magnetWalk`, and `magnetPulse` outside cords in `LiquidVisualizer.tsx` (`magnetFor`) and `engine/clocks.ts`; `magnet-garden` and `ferro-paint` now route kicks/levels through `magnetStrength`, `ferroLabyrinth`, and `magnetWalk` cords (`presets.ts`). `Check owed:` automated silence-vs-music magnet invariance and spike-height correlation tests. (38v, from RS-44.)
 
