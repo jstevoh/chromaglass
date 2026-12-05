@@ -93,9 +93,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
     guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
-  Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
-  includes; then each look builds only the variants it draws, behind the show like glint's.
-  A faster opening and fewer compile stops when a look turns something on.
+  Antigravity, a pure move first as 19ai-6 was).
+  - **50e-1** **shipped (pure move):** `wgsl/plate.ts` (166,824 → 2,838 bytes; ceiling dropped from `scripts/sizes.json`) split into 13 pass and shared-include files under `src/gpu/wgsl/plate/` (`shared.ts`, `lighting.ts`, `detail.ts`, `derive.ts`, `finish.ts`, `view.ts`, `mixer.ts`, `benDay.ts`, `layer0.ts`, `phaseChem.ts`, `layer1.ts`, `bubblesDrops.ts`, `display.ts`, each 4.4–22.5 KB), with all 80 assembled shader variants byte-for-byte identical (`sha256=8a8d698dae5de6a4`). The 15 text-reading check scripts (`plate.mjs`, `areacords.mjs`, `panel.mjs`, `framesway.mjs`, `cellride.mjs`, `linearlight.mjs`, `mixer.mjs`, `benday.mjs`, `lampcontrol.mjs`, `bubblelook.mjs`, `filmrings.mjs`, `airlens.mjs`, `droplens.mjs`, `filmlook.mjs`, `hdr.mjs`) read the moved files via `scripts/plateSource.mjs` (or their target pass module).
+  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
