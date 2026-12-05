@@ -45,7 +45,7 @@ export function makeStepMusic(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
-    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef
   } = refs;
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
     if (isActiveRef.current && drainFrameRef.current === 0) {
@@ -90,6 +90,7 @@ export function makeStepMusic(refs: StepRefs) {
         is AreaHands.lay's, by how full the plate is (28d-A).
       */
       if (isActiveRef.current && drainFrameRef.current === 0) {
+        musicDropsRef.current.length = 0;
         const hands = areaHandsRef.current;
         /*
           Not on a back plate with a look of its own (PLAN 25h-3): the

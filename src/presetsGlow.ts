@@ -54,7 +54,7 @@ export const NIGHT_SEA: Preset = {
     glowRecharge: 6,
     faradayHz: 30,
     faraday: 0.03,
-    globalSpeed: 0.0126,
+    globalSpeed: 0.01321,
     surge: 0.3,
     layerCount: 1,
     blendMode: 'screen',

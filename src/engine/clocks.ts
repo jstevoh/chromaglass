@@ -57,10 +57,9 @@ export interface ClockRefs {
   lastStampRef: Box<number>;
   lastThinRef: Box<number>;
   lastFloodRef: Box<number>;
-  soapAtRef: Box<number>;
+  musicDropsRef: Box<{ x: number; y: number }[]>;
   bzSeedAtRef: Box<number>;
   liesSeedAtRef: Box<number>;
-  mazeKickRef: Box<{ env: number; at: number }>;
   magnetWalkAtRef: Box<number>;
   magnetHandRef: Box<{ x: number; y: number; at: number } | null>;
   remoteHoldsRef: Box<RemoteHoldMap>;
@@ -135,8 +134,8 @@ export interface Clocks {
 
 export function makeClocks(refs: ClockRefs): Clocks {
   const {
-    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, soapAtRef, bzSeedAtRef, liesSeedAtRef,
-    mazeKickRef, magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
+    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
+    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
     backDyesRef, backHandoffRef, onBackLookClearedRef, externalTiltRef, handTiltRef, journeyRef,
     flashRef, flashGainRef, fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef,
     songShapeRef, hitSourceRef, melodyWalkRef, melodyQueueRef, barGridRef, accentRef,
@@ -197,10 +196,9 @@ export function makeClocks(refs: ClockRefs): Clocks {
     */
     lastThinRef.current = -1e9;
     lastFloodRef.current = -1e9;
-    soapAtRef.current = 0;
+    musicDropsRef.current.length = 0;
     bzSeedAtRef.current = 0;
     liesSeedAtRef.current = 0;
-    mazeKickRef.current = { env: 0, at: 0 };
     magnetWalkAtRef.current = 0;
     magnetHandRef.current = null;
     remoteHoldsRef.current.clear();

@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_LIQUID_TYPES,
   BLEND_MODES,
   LED_MODES,
   MACRO_CAMERA_MODES,
@@ -23,6 +24,7 @@ const VALID_LED_MODE = new Set<string>(LED_MODES);
 const VALID_MACRO_CAMERA = new Set<string>(MACRO_CAMERA_MODES);
 const VALID_ON_NEW_SONG = new Set<string>(ON_NEW_SONG_MODES);
 const VALID_ROW_BLEND = new Set<string>(MIX_BLENDS);
+const VALID_LIQUIDS = new Set<string>(DEFAULT_LIQUID_TYPES.map(l => l.id));
 const VALID_AUDIO_FEATURES = new Set<string>(AUDIO_FEATURES);
 const VALID_RENDER_STYLE = new Set<string>(RENDER_STYLES);
 // The audio slots are the default's own, so a slot added to AudioMappings is kept too.
@@ -186,6 +188,7 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
           if (ms.length) out.masters = [...new Set(ms)]; else delete out.masters;
         }
         if (m.role !== undefined && !(MUSIC_ROLES as readonly string[]).includes(String(m.role))) delete out.role;
+        if (m.liquid !== undefined && !VALID_LIQUIDS.has(String(m.liquid))) delete out.liquid;
         return out;
       }).slice(0, 32);
       out.sceneMappings = validMappings;

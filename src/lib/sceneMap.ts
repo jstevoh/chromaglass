@@ -140,7 +140,7 @@ export const SETTING_TRAVEL: Partial<Record<keyof VisualizerSettings, { min: num
  * of twenty-seven; the check is the only reason that was ever noticed.
  */
 export const PER_LAYER: ReadonlySet<string> = new Set([
-  'advection', 'airVelocity', 'automateRate', 'backgroundLoop',
+  'advection', 'airVelocity', 'backgroundLoop',
   'buoyancy', 'centerGravity', 'cometSpeed', 'cometAngle', 'damping', 'diffusionRate',
   'dimmer', 'dyeBudget', 'evaporationRate', 'glassSmear', 'glassSmearAngle', 'globalSpeed', 'heat', 'heatDecay', 'holdApart',
   // The two glasses are this plate's own pair: their dome and how fast a
