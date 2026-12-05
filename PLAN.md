@@ -190,9 +190,9 @@ here, in a PR, and nowhere else:
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `38w-28` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q`
-- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40`
+- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10`
 - **G** Gate A, so the launch show plays in the native app: `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7`
-- **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l`
+- **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l` `55-34` `55-33`
 <!-- /launch-set -->
 
 ## Now
@@ -260,8 +260,8 @@ the show) · what the rehearsal show taught, fixed in the native app, and its tw
 full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-recmem
 (Record streams to disk) · 13-native-6 after Gate A and the launch show · 53-1b · 54i-10 (the first
 five minutes of a new visitor) with the UI red team's first-visit items (55-4 the first-visit
-hint and the No sound chip, 55-7 WebGPU asked before the sign-in; 55-33 and 55-34 if the owner
-picks them) · 53-5 (probes P1, P2, P4) with 53-5b (the governor's real
+hint and the No sound chip, 55-7 WebGPU asked before the sign-in; 55-33 the starter desk and
+55-34 play before the sign-in, both chosen by the owner 2026-12-05) · 53-5 (probes P1, P2, P4) with 53-5b (the governor's real
 budget) · 14h (the site works offline) · 53-6 (today's baseline per look; Gate 1 closes
 here) · 54i-3 (the ear in an AudioWorklet) · 14t with 54i-4 (the bar from what already
 knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-5c (a
@@ -311,7 +311,7 @@ are in the file named.
 | **R** | *Launch: S.* The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
 | **M** | *Launch: G (Gate A) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
 | **A** | *Launch: V2.* Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
-| **I** | *Launch: V1 for 54i-1, 54i-2, 54i-3 and 14k; the rest after launch.* The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor if the owner picks it) | as "Next in" reaches it |
+| **I** | *Launch: V1 for 54i-1, 54i-2, 54i-3 and 14k; the rest after launch.* The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor and a labelled Send to wall in Preview, chosen 2026-12-05) | as "Next in" reaches it |
 | **B** | *Launch: V2.* The step cheap and right | §53 steps 8 to 11 | Wave 4's H2c-1b and H2c-2; §46's 46s and 46e-7; 52-13a-2, -6 | after Gate 1 |
 | **C** | *Launch: V1.* Every machine at the grid it can hold, without jitter | §53 steps 12 to 13b | 14j, 50e, 46h, 46j, 46n, 46p, Wave 3 as 50c, 50d = 52-12 | beside B |
 | **D** | *Launch: V3.* What every viewer sees | §53 steps 14 to 19 | 48q, 38w, 47f, 47g, 38e, 47z, 48u, 18l, 47c | after step 6's baseline |
@@ -985,7 +985,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
 | 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
-| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-45 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing (the owner, 2026-12-05); 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
+| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-45 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing and 55-10, 55-33, 55-34 chosen (the owner, 2026-12-05); 55-35 parked | 36 |
 
 ## Not doing
 
