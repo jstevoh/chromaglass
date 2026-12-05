@@ -101,7 +101,8 @@ export function makeStep(refs: StepRefs) {
     fluidsRef, noise2D, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, journeyRef,
     harmonyOf, keepFullRef, harmonyFromContract, bubblesRef, roomStirRef, filmStirRef, inkTitleRef,
     rotationAnglesRef, livePresetRef, isActiveRef, kickRef, beatClockRef, songClockRef,
-    autoEventsRef, simMsRef, magnetHandRef
+    autoEventsRef, simMsRef, magnetHandRef,
+    activeToolRef, activeLayerRef, isMouseDownRef, mousePosRef, extraHandsRef
   } = refs;
   // The loop's parts, made once here with the same refs and called below where each stood (PLAN 50c-7c).
   const handsStep = makeStepHands(refs);
