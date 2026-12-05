@@ -25,7 +25,7 @@ import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe }
 import { groupOf, viewOf } from './groupCache';
 import type { UniformPack } from './uniforms';
 import { LENS_WGSL, SPECK_STRIDE, SPLAT_VERTS, SPLAT_WGSL, STEP_WGSL } from './wgsl/glint';
-import { SIDE_RADIANCE, SPECK_MAX, glintWanted, speckCount } from '../lib/glint';
+import { SIDE_RADIANCE, SPECK_MAX, GAP_METRES, glintWanted, speckCount } from '../lib/glint';
 import { satelliteCount } from '../lib/satellites';
 import { PlateSatellites } from './satellites';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from '../lib/detailFlow';
@@ -76,7 +76,7 @@ function splatRecipe(device: GPUDevice): RenderRecipe {
 export class PlateGlint {
   private specks: GPUBuffer | null = null;
   private readonly stepArgs: GPUBuffer;
-  private readonly stepData = new Float32Array(4);
+  private readonly stepData = new Float32Array(8);
   private scene: GPUTexture | null = null;
   private glints: GPUTexture | null = null;
   private size = [0, 0];
@@ -105,7 +105,7 @@ export class PlateGlint {
   readonly sats: PlateSatellites;
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer) {
-    this.stepArgs = disposer.track(device.createBuffer({ label: 'glint step', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    this.stepArgs = disposer.track(device.createBuffer({ label: 'glint step', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.sats = new PlateSatellites(device, pipelines, disposer, GLINT_FORMAT);
     this.blank = disposer.track(device.createTexture({
       label: 'glint blank', size: [1, 1], format: GLINT_FORMAT,
@@ -238,6 +238,7 @@ export class PlateGlint {
     vel: GPUTexture,
     mark: GPUTexture,
     view: GPUTexture,
+    gapMetres = GAP_METRES,
   ): void {
     if (!this.scene) return;
     const [width, height] = this.size;
@@ -264,6 +265,7 @@ export class PlateGlint {
         this.stepData[1] = disp;
         this.stepData[2] = dt;
         this.stepData[3] = 0x2545;
+        this.stepData[4] = Number.isFinite(gapMetres) && gapMetres > 0 ? gapMetres : GAP_METRES;
         this.device.queue.writeBuffer(this.stepArgs, 0, this.stepData);
         const cp = encoder.beginComputePass({ label: 'glint step' });
         cp.setPipeline(step);

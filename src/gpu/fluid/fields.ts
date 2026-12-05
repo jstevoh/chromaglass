@@ -24,6 +24,8 @@ export class FluidFields extends FluidCore {
   get chemistryLive(): { rxn: boolean; lies: boolean } { return { rxn: this.rxnLive, lies: this.liesLive }; }
   /** For the harness: whether the phase stage is running at all. */
   get phaseIsLive(): boolean { return this.phaseLive; }
+  get coverMetres(): number { return this.coverGap * GAP_METRES; }
+  get particleUm(): number { return this.speciesParticleUm; }
 
   /**
    * `arg` with four numbers and no array to carry them: for the multigrids'
@@ -613,6 +615,8 @@ export class FluidFields extends FluidCore {
       tank: this.tankPlate?.field ?? null,
       /** The cover glass's live gap, metres (PLAN 38r-17). */
       coverMetres: this.coverGap * GAP_METRES,
+      /** Scatterer size of the plate's milky species, micrometres (PLAN 48n). */
+      particleUm: this.speciesParticleUm,
       /** The shaken dish's standing wave (PLAN 48f), or null with no shaker. */
       faraday: this.faradayPlate?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */

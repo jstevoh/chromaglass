@@ -412,6 +412,8 @@ export class FluidCore {
   protected hsPour: GPUBuffer | null = null;
   /** The last thin step's displacement scale, which the species' carry was given (benchSpecies repeats it). */
   protected speciesDisp = 0;
+  /** Scatterer size of the last scattering pour, μm (0 = concentration-adaptive milk; PLAN 48n). */
+  protected speciesParticleUm = 0;
   /**
    * Whether the thin gap's drag reads the species (PLAN 18d). Only `npm run
    * thick` turns it off, to measure the plate as it was before 18d with the
@@ -918,6 +920,7 @@ export class FluidCore {
     this.gardenLive = this.gardenFresh = false;
     this.speciesClears++;
     this.speciesPoured = null;
+    this.speciesParticleUm = 0;
     this.speciesSnap = null;
     this.pendingPlankton.length = 0;
     this.glowPlate?.reset();

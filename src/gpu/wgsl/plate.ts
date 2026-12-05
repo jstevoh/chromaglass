@@ -51,6 +51,7 @@ import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from './plateView';
 import { DYE_INDEX_WGSL } from './dyeIndex';
 import { SLOPE_WGSL } from './plateSlope';
 import { SURFACE_READ_WGSL } from './plateSurface';
+import { MILK_WGSL } from './plateMilk';
 
 /** Bindings every plate shader shares. */
 const HEAD = /* wgsl */ `
@@ -174,25 +175,9 @@ fn sampleLayer(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureBicubic(t
 var<private> lampBg: vec3f = vec3f(1.0);
 var<private> milkScatter: f32 = 0.0;
 var<private> milkGap: f32 = 1.0;
+var<private> milkGapM: f32 = 0.002;
 ${PROJECTOR_WGSL}
-
-/**
- * Milky liquids scatter light (Mie / Kubelka-Munk, PLAN 18j).
- *
- * 1. Black Ground (diffuse backscatter):
- *    In two-flux Kubelka-Munk theory, a non-absorbing scattering layer of
- *    thickness d = d_0 * gap (rest gap d_0 = 6.0 mm from DISH_REST_GAP = 0.03
- *    on a 0.2 m plate) has optical scattering depth Sd = sc * (6.0 * gap).
- *    Diffuse reflectance is R_KM = Sd / (1.0 + Sd), exactly conserving energy
- *    (R + T = 1.0). Large fat globules (1-10 um) scatter flat across visible
- *    wavelengths (Mie), providing an opaque white body (R_KM) over the ground
- *    for dyes to sit on as pastel or vibrant colour (PLAN §4).
- */
-fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
-  if (sc <= 0.001) { return 0.0; }
-  let sd = sc * (6.0 * gap);
-  return sd / (1.0 + sd);
-}
+${MILK_WGSL}
 
 /*
   A decoded dye f over the ground bg, on the ground the look asks for
@@ -208,7 +193,7 @@ fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
 fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
   var painted = mix(bg, f.rgb, f.a);
   if (milkScatter > 0.001) {
-    let rKM = milkDiffuseReflectance(milkScatter, milkGap);
+    let rKM = milkLightOut(milkDiffuseReflectance(milkScatter, milkGapM, milkGap, milkUm));
     let effBg = mix(bg, vec3f(1.0), rKM);
     painted = mix(effBg, f.rgb, f.a);
   }
@@ -465,52 +450,9 @@ fn uvToFluid(uv: vec2f, c: f32, s: f32) -> vec2f {
   return p / (scale * 128.0 * U.camZoom) + U.camCenter;
 }
 
-/**
- * Local dye velocity in plate-uv per unit of the cell clock — macro detail
- * rides the paint (lib/detailFlow.ts). The flow is packed signed, in the
- * solver's own units and half float (PACKED_VEL_FORMAT in pack.ts).
- */
+// Local dye velocity in plate-uv per unit of cellClock (detailFlow.ts).
 fn fluidFlow(vtex: texture_2d<f32>, fuv: vec2f) -> vec2f {
   return tex2(vtex, fuv).rg * U.flowRate;
-}
-
-/**
- * Forward scattering halo around milky pools (PLAN 18j).
- * A soft 4-tap blur of the packed scattering coefficient (vtex.a).
- */
-fn milkScatterHalo(vtex: texture_2d<f32>, fuv: vec2f) -> f32 {
-  let d = 0.020;
-  let s0 = tex2(vtex, fuv + vec2f(-d, -d)).a;
-  let s1 = tex2(vtex, fuv + vec2f(d, -d)).a;
-  let s2 = tex2(vtex, fuv + vec2f(-d, d)).a;
-  let s3 = tex2(vtex, fuv + vec2f(d, d)).a;
-  return (s0 + s1 + s2 + s3) * 0.25;
-}
-
-/**
- * Projector lamp transmission with aperture loss and forward halo (PLAN 18j):
- *
- * Collimated beam extinction with projector aperture loss:
- * T_direct = exp(-kappa * sc * f_loss * d_eff * gap).
- * - kappa = vec3f(0.85, 0.95, 1.20): casein micelles (50-300 nm) exhibit
- *   Rayleigh-Gans scattering (~lambda^-1.5), scattering blue more than red
- *   and giving transmitted light a warm cast (tR > tB).
- * - f_loss = 0.90: f/2.0 projector lens collects ~10% of forward-scattered
- *   light, losing 90% out of the lens pupil (PLAN 18j).
- * - d_eff = 1.0 mm: shortcut for the effective optical thickness of the
- *   illuminated liquid layer in show conditions (diluted emulsion).
- * Forward lobe halo: fwd = (halo * 0.08) * exp(-sc * 0.6) * vec3f(1.05, 1.0, 0.92)
- * adds forward-scattered light collected by the lens. Just outside the pool
- * boundary (sc ~ 0, halo > 0), this adds light on top of the unattenuated
- * beam, forming a soft bright forward halo (T > 1.0).
- */
-fn milkTransmission(tIn: vec3f, vtex: texture_2d<f32>, fuv: vec2f, gap: f32) -> vec3f {
-  let sc = max(0.0, tex2(vtex, fuv).a);
-  let halo = milkScatterHalo(vtex, fuv);
-  if (sc <= 0.001 && halo <= 0.001) { return tIn; }
-  let ext = exp(-vec3f(0.85, 0.95, 1.20) * (sc * 0.90) * gap);
-  let fwd = (halo * 0.08) * exp(-sc * 0.6) * vec3f(1.05, 1.0, 0.92);
-  return tIn * ext + fwd;
 }
 `;
 
@@ -2326,11 +2268,13 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     outColor += vec3f(0.95, 0.97, 1.0) * fres * a * 0.18;
   } else {
     let sc0 = max(0.0, tex2(vel0, fuv0).a);
-    let t0 = milkTransmission(through0, vel0, fuv0, layerGap0);
+    let t0 = milkTransmission(through0, vel0, fuv0, U.layerGapM.x, layerGap0, U.particleUm.x);
     milkScatter = sc0;
     milkGap = layerGap0;
+    milkGapM = U.layerGapM.x;
+    milkUm = U.particleUm.x;
     let glowT0 = select(more0, dish0.x * select(1.0, fluid0.a / max(film0, 1e-4) * lampGrain0, film0 > 0.004), U.lampGround > 0.001);
-    glowFilter = throughScaled(through0, glowT0) * ft0 * exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
+    glowFilter = throughScaled(through0, glowT0) * ft0 * milkDirectFilter(sc0, U.layerGapM.x, layerGap0, U.particleUm.x);
     outColor = onGround(filmDyePaint(outColor, ft0, 1.0), vec4f(filmDyePaint(fluid0.rgb, ft0, 0.0), fluid0.a),
       throughScaled(t0, glowT0) * reliefOf(fluid0.rgb, tint0, alpha0) * ft0);
     milkScatter = 0.0;
@@ -2444,45 +2388,20 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
         let keyPlate = vec3f(c0 * key.x - s0 * key.y, s0 * key.x + c0 * key.y, key.z);
         let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
         let glint = pow(max(dot(Nd, H), 0.0), 220.0);
-        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
-        /*
-          And each dome lit by the same key (PLAN §9t). Where a magnet stands
-          the layer up, a cell past full is a dome that much taller than the
-          pool (the layer FILM_H0 l_c deep at full), so its surface is the
-          layer's own: the normal from the slope of the thickness, in l_c
-          over l_c (a plate unit is 1 / LC of them), and the light lands
-          where the real top faces it. It used to be drawn on spikes.ts's
-          ring lattice round each magnet, a cone at each point the lattice
-          put there, whatever the liquid under it was doing. Only the
-          part above full: below it, the edge and its meniscus above draw
-          the pool's rim. The side facing the light catches it, a white
-          point on every dome on the same side, and a dull sheen down that
-          side, which is what shows a black dome against a black pool.
-        */
+        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt * dropCam;
         let rise = max(view.phase - 1.0, 0.0);
         if (rise > 0.01) {
           let lean = heightGrad * ${FILM_H0 * SPIKE_PITCH / (2 * Math.PI)} * smoothstep(1.0, 1.4, view.phase);
           let Ns = normalize(vec3f(-lean, 1.0));
           let face = max(dot(Ns, H), 0.0);
           let body = smoothstep(0.0, 0.5, rise);
-          // A black gloss reflects the room, more of it the steeper it is
-          // seen (Fresnel), warmer on the side facing the key: the peaks'
-          // outlines in grey, which is how a black peak on a black pool shows.
-          // Clamped: at a tip Ns is straight up, and a normalize that lands
-          // a hair over 1 would make this pow NaN on every tip.
-          let fres = pow(max(1.0 - Ns.z, 0.0), 2.0);
-          let room = mix(vec3f(0.16, 0.17, 0.2), vec3f(0.75, 0.72, 0.66), clamp(dot(Ns.xy, keyPlate.xy) * 1.4 + 0.3, 0.0, 1.0));
-          /*
-            A peak's sides are not smooth: they are ridged from the point
-            down, the finer spikes a big one carries, and from above the
-            reflection breaks into rays round its point, the star in every
-            dome of Colored I. Nine a turn, turned a little per peak so
-            neighbours do not match.
-          */
-          let ang = atan2(Ns.y, Ns.x);
-          let rays = 0.5 + 0.5 * cos(ang * 9.0 + rise * 3.0);
-          pc += room * fres * body * amt * (0.25 + 0.95 * rays);
-          pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
+          if (dropCam > 0.001) {
+            // Schlick at n = 1.6 in the drop camera only; no nine-arm star (PLAN 38h-6).
+            let fres = 0.05325 + 0.94675 * pow(max(1.0 - Ns.z, 0.0), 5.0);
+            let room = mix(vec3f(0.16, 0.17, 0.2), vec3f(0.75, 0.72, 0.66), clamp(dot(Ns.xy, keyPlate.xy) * 1.4 + 0.3, 0.0, 1.0));
+            pc += room * fres * body * amt * dropCam;
+            pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt * dropCam;
+          }
           /*
             And the top itself: the ring light round the lens reflected in
             it, a point on a peak and a line along a crest (PLAN 9e-2; why
@@ -2610,7 +2529,8 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
           let strand = (1.0 - smoothstep(0.42, 0.5, peak)) * 13.2 * clamp((ph - 0.12) / 0.88, 0.0, 1.0) * (0.4 + 0.6 * amt);
           film = max(film, strand);
         }
-        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
+        let haloFocus = clamp(defocusShadow(derived0, fuvBase).g - 1.0, 0.0, 1.0);
+        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt * haloFocus);
         phaseCover = cover;
         glowFilter *= mix(vec3f(1.0), exp(-depth * vec3f(0.45, 0.7, 1.0)), cover);
         outColor = mix(lit, pc, cover);
@@ -2766,16 +2686,8 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     if (darkBlend) { fluid1.a *= 0.6; }
 
     if (sharp1 && fluid1.a > 0.03) {
-      if (!isCamera && U.derivedOn > 0.5) {
-        // The back plate's shadowgraph on its own dye, until 18e-1 puts it at its own height.
+      if (!isCamera && U.derivedOn > 0.5 && U.lampGround <= 0.001) {
         fluid1 = vec4f(fluid1.rgb * wallLight1(fuv1), fluid1.a);
-        // Painted shortcut (see refractionOptics note 5, PLAN 18e-1 / 31a):
-        // keeps the upper dish's boundary brightness until 31a separates the
-        // two dishes' focal heights Δz in the projector cone.
-        if (U.boundaryContrast > 0.005) {
-          let edge1 = smoothstep(0.1, 0.6, length(near1.xy));
-          fluid1 = vec4f(fluid1.rgb + fluid1.rgb * edge1 * U.boundaryContrast * 1.6 + vec3f(edge1 * U.boundaryContrast * 0.25), fluid1.a);
-        }
       }
     }
     // The per-pixel tests mask the result instead of branching around the
@@ -2822,36 +2734,32 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     } else if (bm != 0) {
       outColor = blendRow(outColor, fluid1.rgb, fluid1.a, bm);
     } else {
-      let blended = applyBlend(outColor, fluid1.rgb, U.blendMode);
-      var painted1 = mix(outColor, blended, fluid1.a);
+      let backAlone = U.mixLevel.y <= 0.001;
+      let paintBase = select(outColor, bgColor, backAlone);
+      let blended = select(applyBlend(outColor, fluid1.rgb, U.blendMode), fluid1.rgb, backAlone);
+      var painted1 = mix(paintBase, blended, fluid1.a);
       let sc1 = max(0.0, tex2(vel1, fuv1).a);
       if (sc1 > 0.001) {
-        let rKM1 = milkDiffuseReflectance(sc1, layerGap0);
-        let effBg1 = mix(outColor, vec3f(1.0), rKM1);
+        let rKM1 = milkLightOut(milkDiffuseReflectance(sc1, U.layerGapM.y, 1.0, U.particleUm.y));
+        let effBg1 = mix(paintBase, vec3f(1.0), rKM1);
         painted1 = mix(effBg1, blended, fluid1.a);
       }
-      let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
-      /*
-        On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
-        each through its own plate from its own lamp, added in linear light
-        (projectors.ts); outside the back plate's disc its filter is 1 (18e), so
-        B still lights the screen there. Otherwise stacked dishes on one lamp: a
-        second filter in the beam, and under the ring a deeper layer whose bent
-        light adds (backRingLight, 47b-11). A mixer row's blend, above: 18b-5.
-        The grain is pigment, T^grain, as on the front (38h-4); the raw grain
-        rides a var so grainedDepth keeps its one use (Metal folded it).
-      */
+      let t1 = milkTransmission(through1, vel1, fuv1, U.layerGapM.y, 1.0, U.particleUm.y);
       if (U.lampGround > 0.001) {
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
-        var lit1 = outColor * filt1;
+        var lit1 = select(outColor, lampBg, backAlone) * filt1;
+        if (!isCamera && U.derivedOn > 0.5) {
+          lit1 *= pupilLight(near1, normal1, plateOn, plateAmt, 0.0) * wallLight1(fuv1);
+        }
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
+          if (!isCamera && U.derivedOn > 0.5) { wallB *= pupilLight(near1, normal1, plateOn, plateAmt, 0.0) * wallLight1(fuv1); }
           lit1 = wallAdd(outColor, wallB);
         } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
           wallB = backRingLight(near1, normal1) * filt1;
           lit1 = wallAdd(lit1, wallB);
         }
-        outColor = mix(painted1, lit1, U.lampGround);
+        outColor = mixLight(painted1, lit1, U.lampGround);
       } else {
         outColor = painted1;
       }
@@ -2871,7 +2779,7 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
   if (U.droplets > 0.001 && plateOn) {
     let keep = U.droplets * (0.18 + 0.32 * fluid0.a);
     let pxCell = U.logicalGrid * 0.55 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
-    let dropped = microDropsFlow(outColor, grain0, fuvBase, U.logicalGrid, keep, dropCam, pxCell);
+    let dropped = microDropsFlow(outColor, grain0, fuvBase, U.logicalGrid, keep, dropCam, pxCell, derived0);
     outColor = mix(outColor, dropped, min(1.0, U.droplets * 1.5) * plateAmt);
   }
 
@@ -3138,7 +3046,9 @@ fn benDay(c: vec3f, px: vec2f, amount: f32, plateEdge: f32) -> vec3f {
     */
     let w = clamp(2.4 * px / max(R, 1e-4), 0.08, 0.5);
     let rim = smoothstep(1.0 - w, 1.0 - 0.5 * w, r);
-    let focus = 1.0 + 0.3 * (1.0 - r) * (1.0 - r) * (1.0 - flat);
+    let dzCore = (U.projectorFocus - 0.5) * 1.5;
+    let beadCore = clamp(max(defocusShadow(derived0, fuvSurf).g - 1.0, max(dzCore, 0.0) * 0.4), 0.0, 0.3);
+    let focus = 1.0 + beadCore * (1.0 - r) * (1.0 - r) * (1.0 - flat);
     let photographed = focus * (1.0 - 0.85 * rim);
     let shade = mix(projected, photographed, dropCam);
     /*

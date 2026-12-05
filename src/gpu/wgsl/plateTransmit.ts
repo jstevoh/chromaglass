@@ -1,4 +1,5 @@
 import { DISH_REST_GAP } from '../../lib/turntable';
+import { CAUCHY_OIL, CAUCHY_WATER } from '../../lib/optics';
 import { DARK_FIELD_WGSL } from './plateDarkField';
 import { BULB_FILL } from './lampField';
 import { MOIRE_WGSL } from './plateMoire';
@@ -10,6 +11,11 @@ import { MOIRE_WGSL } from './plateMoire';
  * shader's VIEW block (plate.ts), after the drops' constants it reads
  * (DROP_CORE) and the noise's hashes, and before dropLens.
  */
+// Dispersion slope ΔB / Δn for mineral oil in water, nm² (Cauchy, PLAN 31d).
+const OIL_DISP_SLOPE = (CAUCHY_OIL.b - CAUCHY_WATER.b) / (1.47 - 1.333);
+const INV_D2 = 1 / (589 * 589);
+const kBand = (nm: number) => (1 + OIL_DISP_SLOPE * (1 / (nm * nm) - INV_D2)).toFixed(6);
+
 export const TRANSMIT_WGSL = /* wgsl */ `
 /*
   Glossiness, as the relief of the dye's surface (PLAN 38h). It was a lamp
@@ -73,10 +79,21 @@ fn gelFilter(uv: vec2f) -> vec3f {
   and so nothing on any look as it ships. The gain is the one both terms
   had, Boundary Contrast's.
 */
-fn defocusShadow(t: texture_2d<f32>, uv: vec2f) -> f32 {
+fn defocusShadow(t: texture_2d<f32>, uv: vec2f) -> vec3f {
   let dz = (U.projectorFocus - 0.5) * 1.5;
-  if (abs(dz) <= 0.001) { return 1.0; }
-  return clamp(exp(-dz * pathLap(t, uv, dz) * max(1.0, U.boundaryContrast * 2.0)), 0.2, 2.5);
+  if (abs(dz) <= 0.001) { return vec3f(1.0); }
+  let lap = dz * pathLap(t, uv, dz) * max(1.0, U.boundaryContrast * 2.0);
+  let t0 = clamp(exp(-lap * ${kBand(430)}), 0.2, 2.5);
+  let t1 = clamp(exp(-lap * ${kBand(465)}), 0.2, 2.5);
+  let t2 = clamp(exp(-lap * ${kBand(510)}), 0.2, 2.5);
+  let t3 = clamp(exp(-lap * ${kBand(555)}), 0.2, 2.5);
+  let t4 = clamp(exp(-lap * ${kBand(600)}), 0.2, 2.5);
+  let t5 = clamp(exp(-lap * ${kBand(645)}), 0.2, 2.5);
+  return vec3f(
+    0.30 * t3 + 0.45 * t4 + 0.25 * t5,
+    0.05 * t0 + 0.20 * t1 + 0.45 * t2 + 0.30 * t3,
+    0.45 * t0 + 0.40 * t1 + 0.15 * t2,
+  );
 }
 
 /*
@@ -166,7 +183,7 @@ fn camLap(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, dz: f32) -> f32 {
   pictures: "pixelated at the edge"). Each edge is now spread over at least
   a pixel, as the lens's own resolution would.
 */
-fn microDrops(c: vec3f, p: vec2f, keep: f32, cam: f32, pxCell: f32) -> vec3f {
+fn microDrops(c: vec3f, p: vec2f, keep: f32, cam: f32, pxCell: f32, coreGain: f32) -> vec3f {
   let i = floor(p);
   let f = fract(p);
   var outc = c;
@@ -183,7 +200,7 @@ fn microDrops(c: vec3f, p: vec2f, keep: f32, cam: f32, pxCell: f32) -> vec3f {
       let r = sqrt(q);
       let soft = max(0.06, pxCell / rad);
       let projected = 1.0 - 0.85 * smoothstep(DROP_CORE - soft, DROP_CORE + soft, r);
-      let photographed = (1.0 + 0.3 * (1.0 - r) * (1.0 - r)) * (1.0 - 0.85 * smoothstep(0.85 - soft, 0.85 + soft, r));
+      let photographed = (1.0 + coreGain * (1.0 - r) * (1.0 - r)) * (1.0 - 0.85 * smoothstep(0.85 - soft, 0.85 + soft, r));
       outc = mix(outc, c * mix(projected, photographed, cam), 1.0 - smoothstep(1.0 - 2.0 * soft, 1.0, r));
     }
   }
@@ -191,12 +208,14 @@ fn microDrops(c: vec3f, p: vec2f, keep: f32, cam: f32, pxCell: f32) -> vec3f {
 }
 
 // Satellite droplets carried on grainTex's two flow-advected coordinate phases (PLAN 38u-9).
-fn microDropsFlow(c: vec3f, grainTex: texture_2d<f32>, fuv: vec2f, grid: f32, keep: f32, cam: f32, pxCell: f32) -> vec3f {
+fn microDropsFlow(c: vec3f, grainTex: texture_2d<f32>, fuv: vec2f, grid: f32, keep: f32, cam: f32, pxCell: f32, derivedTex: texture_2d<f32>) -> vec3f {
   var a = fuv;
   var b = fuv;
   if (textureDimensions(grainTex).x > 1u) { let g = tex2(grainTex, fuv); a = g.rg; b = g.ba; }
-  let da = microDrops(microDrops(c, a * grid * 0.55 + 17.0, keep, cam, pxCell), a * grid * 1.1 + 5.0, keep * 0.6, cam, pxCell * 2.0);
-  let db = microDrops(microDrops(c, b * grid * 0.55 + 17.0, keep, cam, pxCell), b * grid * 1.1 + 5.0, keep * 0.6, cam, pxCell * 2.0);
+  let dz = (U.projectorFocus - 0.5) * 1.5;
+  let coreGain = clamp(max(defocusShadow(derivedTex, fuv).g - 1.0, max(dz, 0.0) * 0.4), 0.0, 0.3);
+  let da = microDrops(microDrops(c, a * grid * 0.55 + 17.0, keep, cam, pxCell, coreGain), a * grid * 1.1 + 5.0, keep * 0.6, cam, pxCell * 2.0, coreGain);
+  let db = microDrops(microDrops(c, b * grid * 0.55 + 17.0, keep, cam, pxCell, coreGain), b * grid * 1.1 + 5.0, keep * 0.6, cam, pxCell * 2.0, coreGain);
   return mix(da, db, U.grainMix);
 }
 

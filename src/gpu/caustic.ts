@@ -21,9 +21,24 @@
 import { Disposer, PipelineCache, type Prep, layoutEntries, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { DISH_GAP_METRES, DISH_METRES } from '../lib/turntable';
+import { CAUCHY_OIL, CAUCHY_WATER } from '../lib/optics';
 import {
   CAUSTIC_BORDER, CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL, LAMP_HALF_ANGLE, PROJECTOR_DEFOCUS_METRES, type CausticKernel,
 } from './wgsl/caustic';
+
+/** Mineral oil in water Cauchy dispersion slope (ΔB / Δn, nm²; PLAN 31d). */
+const OIL_DISPERSION_SLOPE = (CAUCHY_OIL.b - CAUCHY_WATER.b) / (1.47 - 1.333);
+
+/** Six overlapping spectral bands (nm, matching plateLight.ts) and CIE RGB weights summing to (1, 1, 1). */
+const SPECTRAL_BANDS: readonly { nm: number; w: readonly [number, number, number] }[] = [
+  { nm: 430, w: [0.00, 0.05, 0.45] },
+  { nm: 465, w: [0.00, 0.20, 0.40] },
+  { nm: 510, w: [0.00, 0.45, 0.15] },
+  { nm: 555, w: [0.30, 0.30, 0.00] },
+  { nm: 600, w: [0.45, 0.00, 0.00] },
+  { nm: 645, w: [0.25, 0.00, 0.00] },
+];
+const INV_D2 = 1 / (589 * 589);
 
 /** The mesh's cells across, at most: 2 x 512^2 triangles, past which a frame pays more than the light shows. */
 const MESH_MOST = 512;
@@ -44,7 +59,7 @@ const meshRecipe = (device: GPUDevice, splat = false): RenderRecipe => (module) 
     module: module(CAUSTIC_MESH_WGSL),
     entryPoint: splat ? 'fsSplat' : 'fs',
     targets: [{
-      format: 'r16float',
+      format: 'rgba16float',
       blend: {
         color: { operation: 'add', srcFactor: 'one', dstFactor: 'one' },
         alpha: { operation: 'add', srcFactor: 'one', dstFactor: 'one' },
@@ -75,7 +90,7 @@ export function causticDz(ask: CausticAsk): number {
 
 export class PlateCaustics {
   private readonly params: GPUBuffer[] = [];
-  private readonly paramBytes = new ArrayBuffer(32);
+  private readonly paramBytes = new ArrayBuffer(48);
   private readonly paramU32 = new Uint32Array(this.paramBytes);
   private readonly paramF32 = new Float32Array(this.paramBytes);
   private m = 0;
@@ -102,53 +117,61 @@ export class PlateCaustics {
     const side = m + 2 * CAUSTIC_BORDER + 1;
     const buf = (label: string, bytes: number, usage = GPUBufferUsage.STORAGE) => this.disposer.track(this.device.createBuffer({ label, size: bytes, usage }));
     this.rays = buf('caustic rays', side * side * 16);
-    this.rows = buf('caustic rows', m * m * 4);
+    this.rows = buf('caustic rows', m * m * 16);
     // COPY_SRC so npm run caustics can read the light the display reads.
-    this.light = buf('caustic light', (4 + 2 * m * m) * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    this.light = buf('caustic light', (4 + 6 * m * m) * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
     this.lit = this.disposer.track(this.device.createTexture({
-      label: 'caustic wall', size: [m, m], format: 'r16float',
+      label: 'caustic wall', size: [m, m], format: 'rgba16float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     }));
     this.m = m;
   }
 
-  private paramsFor(layer: number, m: number, dz: number): GPUBuffer {
-    while (this.params.length <= layer) {
+  private paramsFor(layer: number, band: number, m: number, dz: number, dispSlope = 0): GPUBuffer {
+    const slot = layer * SPECTRAL_BANDS.length + band;
+    while (this.params.length <= slot) {
       this.params.push(this.disposer.track(this.device.createBuffer({
-        label: `caustic params ${this.params.length}`, size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        label: `caustic params ${this.params.length}`, size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       })));
     }
     const metres = dz * PROJECTOR_DEFOCUS_METRES;
-    // The lamp's disc on the wall, radius |dz| * angle, in texels of m across the plate.
     const radius = Math.abs(metres) * LAMP_HALF_ANGLE / (DISH_METRES / m);
-    /*
-      Never under half a texel: the path is one value a cell (the mesh's
-      corners), so the wall's light holds nothing finer, and the splats of
-      gathered triangles (CAUSTIC_SPLAT_FROM), tents closer than a texel,
-      sum to a few percent of ripple at twice gathered, which this takes
-      to under one.
-    */
     const sigma = Math.max(SIGMA_LEAST, radius / 2);
     const reach = Math.min(REACH_MOST, Math.ceil(2.5 * sigma));
+    const chromatic = dispSlope > 0;
+    const bSpec = SPECTRAL_BANDS[band];
+    const kScale = chromatic ? 1 + dispSlope * (1 / (bSpec.nm * bSpec.nm) - INV_D2) : 1;
     this.paramU32[0] = m;
     this.paramU32[1] = CAUSTIC_BORDER;
     this.paramU32[2] = 4 + layer * m * m;
     this.paramU32[3] = reach;
-    this.paramF32[4] = metres * DISH_GAP_METRES / (DISH_METRES * DISH_METRES);
+    this.paramF32[4] = metres * DISH_GAP_METRES / (DISH_METRES * DISH_METRES) * kScale;
     this.paramF32[5] = Math.max(sigma, 1e-3);
     this.paramF32[6] = dz;
-    this.paramF32[7] = 0;
-    this.device.queue.writeBuffer(this.params[layer], 0, this.paramBytes);
-    return this.params[layer];
+    this.paramU32[7] = chromatic ? 4 + 2 * m * m + layer * 2 * m * m : 0;
+    if (chromatic) {
+      this.paramF32[8] = bSpec.w[0];
+      this.paramF32[9] = bSpec.w[1];
+      this.paramF32[10] = bSpec.w[2];
+      this.paramF32[11] = 1 / SPECTRAL_BANDS.length;
+    } else {
+      this.paramF32[8] = 1;
+      this.paramF32[9] = 1;
+      this.paramF32[10] = 1;
+      this.paramF32[11] = 1;
+    }
+    this.device.queue.writeBuffer(this.params[slot], 0, this.paramBytes);
+    return this.params[slot];
   }
 
   /**
    * Trace each layer's light (`paths`, the derive pass's r32float path
    * targets, PLAN 31s-2g, written earlier in `encoder`) at `dz` (causticDz).
-   * Returns the light buffer, or null when there is nothing to trace or a
-   * pipeline is not built yet.
+   * When `spectral` is true (or a dispersion slope in nm²), traces across
+   * the six spectral bands by Cauchy dispersion (PLAN 31d).
    */
-  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number): GPUBuffer | null {
+  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number, spectral: boolean | number = false): GPUBuffer | null {
+    const dispSlope = typeof spectral === 'number' ? spectral : spectral ? OIL_DISPERSION_SLOPE : 0;
     if (dz === 0 || !paths.length) return null;
     const pipe = (name: CausticKernel) => this.pipelines.computePipeline(name, CAUSTIC_KERNELS[name]);
     const rays = pipe('causticRays'), blurX = pipe('causticBlurX'), blurY = pipe('causticBlurY');
@@ -160,33 +183,36 @@ export class PlateCaustics {
     const side = m + 2 * CAUSTIC_BORDER + 1;
     const cells = m + 2 * CAUSTIC_BORDER;
     const groups = Math.ceil(m / 8);
+    const bands = dispSlope > 0 ? SPECTRAL_BANDS.length : 1;
     for (let i = 0; i < Math.min(2, paths.length); i++) {
-      const u = this.paramsFor(i, m, dz);
-      const c = encoder.beginComputePass({ label: `caustic rays ${i}` });
-      c.setPipeline(rays);
-      c.setBindGroup(0, groupOf(this.device, rays, [u, paths[i], this.rays!]));
-      c.dispatchWorkgroups(Math.ceil(side / 8), Math.ceil(side / 8));
-      c.end();
-      const r = encoder.beginRenderPass({
-        label: `caustic mesh ${i}`,
-        colorAttachments: [{ view: viewOf(this.lit!), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
-      });
-      const tris = 2 * cells * cells;
-      r.setPipeline(mesh);
-      r.setBindGroup(0, groupOf(this.device, mesh, [u, this.rays!]));
-      // Each triangle as the box round it (wgsl/caustic.ts, vs: its texel centres are chosen in fs).
-      r.draw(6 * tris);
-      // The gathered triangles' light (CAUSTIC_SPLAT_FROM, _FULL), one tent each (wgsl/caustic.ts says why).
-      r.setPipeline(splats);
-      r.setBindGroup(0, groupOf(this.device, splats, [u, this.rays!]));
-      r.draw(6 * tris);
-      r.end();
+      let lastU!: GPUBuffer;
+      for (let bIdx = 0; bIdx < bands; bIdx++) {
+        const u = this.paramsFor(i, bIdx, m, dz, dispSlope);
+        lastU = u;
+        const c = encoder.beginComputePass({ label: `caustic rays ${i}` });
+        c.setPipeline(rays);
+        c.setBindGroup(0, groupOf(this.device, rays, [u, paths[i], this.rays!]));
+        c.dispatchWorkgroups(Math.ceil(side / 8), Math.ceil(side / 8));
+        c.end();
+        const r = encoder.beginRenderPass({
+          label: `caustic mesh ${i}`,
+          colorAttachments: [{ view: viewOf(this.lit!), loadOp: bIdx === 0 ? 'clear' : 'load', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+        });
+        const tris = 2 * cells * cells;
+        r.setPipeline(mesh);
+        r.setBindGroup(0, groupOf(this.device, mesh, [u, this.rays!]));
+        r.draw(6 * tris);
+        r.setPipeline(splats);
+        r.setBindGroup(0, groupOf(this.device, splats, [u, this.rays!]));
+        r.draw(6 * tris);
+        r.end();
+      }
       const b = encoder.beginComputePass({ label: `caustic lamp disc ${i}` });
       b.setPipeline(blurX);
-      b.setBindGroup(0, groupOf(this.device, blurX, [u, this.lit!, this.rows!]));
+      b.setBindGroup(0, groupOf(this.device, blurX, [lastU, this.lit!, this.rows!]));
       b.dispatchWorkgroups(groups, groups);
       b.setPipeline(blurY);
-      b.setBindGroup(0, groupOf(this.device, blurY, [u, this.rows!, this.light!]));
+      b.setBindGroup(0, groupOf(this.device, blurY, [lastU, this.rows!, this.light!]));
       b.dispatchWorkgroups(groups, groups);
       b.end();
     }

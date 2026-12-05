@@ -796,7 +796,7 @@ export class FluidInputs extends FluidPasses {
    * for a check that needs a pool in place (`npm run thick`). Only on a thin
    * gap; in plate units.
    */
-  pour(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; weight?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume = true, what?: { tension?: number; density?: number; weight?: number; plankton?: number }, plateSigma = LIQUID_SIGMA): void {
+  pour(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; particleUm?: number; tension?: number; weight?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume = true, what?: { tension?: number; density?: number; weight?: number; plankton?: number }, plateSigma = LIQUID_SIGMA): void {
     if (!(radius > 0) || !(take > 0)) return;
     const enc = this.device.createCommandEncoder({ label: 'pour' });
     const pass = enc.beginComputePass({ label: 'pour' });
@@ -812,6 +812,7 @@ export class FluidInputs extends FluidPasses {
       this.speciesLive = true;
       this.speciesQuiet++;
       this.speciesPoured = pouredOf(what ?? sp, plateSigma);
+      if (sp.particleUm && sp.particleUm > 0) this.speciesParticleUm = sp.particleUm;
       /*
         A bottle with ethanol or anise oil in it (PLAN 48s, lib/ouzo.ts) lays
         both in the solvent field with the same kernel, the same dome and the
@@ -1178,6 +1179,7 @@ export class FluidInputs extends FluidPasses {
     this.gardenLive = this.gardenFresh = false;
     this.speciesClears++;
     this.speciesPoured = null;
+    this.speciesParticleUm = 0;
     this.speciesSnap = null;
     this.pendingPlankton.length = 0;
     this.glowPlate?.reset();

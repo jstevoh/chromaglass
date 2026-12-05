@@ -103,14 +103,16 @@ export interface LiquidBehaviour {
   interfacial?: number;
   /** Refractive index (water 1.333). */
   index?: number;
+  /** Cauchy dispersion coefficient B, nm² (n(λ) = A + B/λ²; water 3046, oil 4900, PLAN 31d). */
+  cauchyB?: number;
   /**
    * How strongly it scatters light, the reduced scattering coefficient
    * μs′ in 1/mm: whole milk's fat droplets about 2 (so a dish's depth of it
-   * is opaque), a clear liquid 0. Read so far only to lay a scattering
-   * liquid as a white body (lib/liquidColour.ts); the plate's own
-   * scattering is PLAN 18j.
+   * is opaque), a clear liquid 0.
    */
   scatter?: number;
+  /** Mean scatterer size, μm (<< 0.55 Rayleigh λ⁻⁴, >> 1 grey Mie, PLAN 48n). */
+  particleUm?: number;
   /**
    * How much of the bottle is ethanol, and how much is anise oil dissolved
    * in it, each a volume fraction of the bottle (PLAN 48s). The solver
