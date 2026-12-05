@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 /**
  * Keeping the screen on.
@@ -96,5 +96,5 @@ export function useWakeLock(want: boolean): WakeLockState {
     };
   }, [want]);
 
-  return { supported, held };
+  return useMemo(() => ({ supported, held }), [supported, held]);
 }

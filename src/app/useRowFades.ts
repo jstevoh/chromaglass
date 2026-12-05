@@ -1,4 +1,4 @@
-import { useRef, useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { fadeTempo, barsToMs, fadeBarsOf, type RowFades, type FadeWay } from '../lib/mixFade';
 import { type MixSource, MIX_SOURCE_INFO } from '../lib/mixer';
@@ -60,31 +60,35 @@ export function useRowFades({
     const at = performance.now();
     for (const [row, v] of Object.entries(levels)) log.push([at, row, v]);
   };
-  const fadeRow = (id: MixSource) => {
-    const cur = settingsRef.current as unknown as Record<string, unknown>;
+  const fadeDepsRef = useRef({ wallRef, tempoRef, settingsRef, glidesRef, rowFades, setSettings, setDocDirty, setRowFading });
+  fadeDepsRef.current = { wallRef, tempoRef, settingsRef, glidesRef, rowFades, setSettings, setDocDirty, setRowFading };
+  const fadeRow = useCallback((id: MixSource) => {
+    const c = fadeDepsRef.current;
+    const cur = c.settingsRef.current as unknown as Record<string, unknown>;
     const levelKey = String(MIX_SOURCE_INFO[id].level);
     const level = typeof cur[levelKey] === 'number' ? cur[levelKey] as number : 1;
     // A song's glide of this level stops: the button is the later hand.
-    const glide = glidesRef.current.get(levelKey);
-    if (glide) { clearShowInterval(glide); glidesRef.current.delete(levelKey); }
-    const first = rowFades.press(id, level, barsToMs(fadeBarsOf(settingsRef.current, id), fadeBpm()), showNow());
+    const glide = c.glidesRef.current.get(levelKey);
+    if (glide) { clearShowInterval(glide); c.glidesRef.current.delete(levelKey); }
+    const first = c.rowFades.press(id, level, barsToMs(fadeBarsOf(c.settingsRef.current, id), fadeBpm()), showNow());
     traceFade({ [id]: first });
-    if (first !== level) setSettings(prev => ({ ...prev, [levelKey]: first }));
-    setDocDirty(true);
-    setRowFading(rowFades.running());
-    if (rowFadeTimer.current || !rowFades.isFading(id)) return;
+    if (first !== level) c.setSettings(prev => ({ ...prev, [levelKey]: first }));
+    c.setDocDirty(true);
+    c.setRowFading(c.rowFades.running());
+    if (rowFadeTimer.current || !c.rowFades.isFading(id)) return;
     rowFadeTimer.current = showInterval(() => {
-      const levels = rowFades.step(showNow());
+      const x = fadeDepsRef.current;
+      const levels = x.rowFades.step(showNow());
       traceFade(levels);
       const patch = Object.fromEntries(Object.entries(levels).map(([row, v]) => [String(MIX_SOURCE_INFO[row as MixSource].level), v]));
-      if (Object.keys(patch).length) setSettings(prev => ({ ...prev, ...patch }));
-      const running = rowFades.running();
-      setRowFading(prev => Object.keys(prev).join() === Object.keys(running).join() && Object.values(prev).join() === Object.values(running).join() ? prev : running);
+      if (Object.keys(patch).length) x.setSettings(prev => ({ ...prev, ...patch }));
+      const running = x.rowFades.running();
+      x.setRowFading(prev => Object.keys(prev).join() === Object.keys(running).join() && Object.values(prev).join() === Object.values(running).join() ? prev : running);
       if (!Object.keys(running).length && rowFadeTimer.current) { clearShowInterval(rowFadeTimer.current); rowFadeTimer.current = null; }
     }, 16, 'row-fade');
-  };
+  }, []);
   useEffect(() => () => { if (rowFadeTimer.current) clearShowInterval(rowFadeTimer.current); }, []);
-  const mixTakes = { onFade: fadeRow, fading: rowFading };
+  const mixTakes = useMemo(() => ({ onFade: fadeRow, fading: rowFading }), [fadeRow, rowFading]);
 
   return {
     rowFadeTimer, fadeRow, mixTakes,
