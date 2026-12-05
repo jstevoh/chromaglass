@@ -78,3 +78,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   four or five across, so much of each is edge and grey. The app runs 384² and up
   where they are sharper; the Mac should judge whether 256 (the software rung and
   some phones) needs a coarser pitch.
+- **9ac. The ferrofluid is weightless when the plate tips or stands (shipped, 2026-12-05)** (S; Medium).
+  `FERRO_FALL` / `phaseTiltDrive` (`fluid/phase.ts`) and `phaseForce` `A.a.w < 0` (`phaseForces.ts`,
+  with `oilC * (1 - share)` in `thinGap.ts` and `max(1 - oil - ph, 0)` in `liquidDrive`) add EFH1
+  buoyancy (`+210 kg/m³` in water, `+330` in 0.88 oil): tipped 5° it slides at `0.7628 cm/s` in water
+  (`0.899×` dynamic formula) and `0.2272 cm/s` in `0.45` oil (`1.04–1.08×`), moves `-6.8 cm` on a
+  standing plate, and under magnet + upright gravity holds the upper pool (`1995`) while the lower (`529`)
+  slides downhill and necks off (`minNeck 0`). Check owed in `scripts/`. (38v, from RS-22.)
+
+- **9ad. The domes rise on |B|, not on its normal part (shipped, 2026-12-05)** (S–M). `lift()` in
+  `wgsl/standing.ts` and `spikesClose()` in `shared.ts` read `|B_z|` (`magnetsVec`), with `sin²θ`-weighted
+  Cowley–Rosensweig tangential stiffening `1/(2(1+χ₀))` from `|B_xy|`, while Kelvin pull keeps `∇|B|²`.
+  At `h = 0.08, r = 0.05, str = 0.9`, `12` domes stand inside the rim (`peak 4.61`) and `0` (`ringPeak 0.40`,
+  `0` cells `> 1.2`) in the flat-field ring outside. Check owed in `scripts/`. (38v, from RS-20.)
