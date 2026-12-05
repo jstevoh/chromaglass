@@ -6,7 +6,7 @@ import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { useEscape } from '../../hooks/useEscape';
 import type { VisualizerSettings } from '../../types';
 import type { PhoneLook, PhoneTool } from './PhoneStage';
-import { playHand, HOLD_MS, type PlayHand, type PlayTool } from '../../lib/playGesture';
+import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../lib/playGesture';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
@@ -182,8 +182,19 @@ export function PhonePlay(p: PhonePlayProps) {
     well as on moves, since a finger held still sends no moves.
   */
   useEffect(() => {
-    const down = new Map<number, { x0: number; y0: number; x: number; y: number; t0: number; travel: number }>();
+    const down = new Map<number, { x0: number; y0: number; x: number; y: number; t0: number; travel: number; dragAt?: number }>();
     let hand: PlayHand = pickedRef.current;
+    /*
+      Times are the events' own stamps (`Event.timeStamp`, the same clock as
+      `performance.now()`), not when the handler ran: a page late drawing a
+      frame runs the hold's timer before the moves queued behind it, and the
+      stamps are what say the finger went first (`Finger.dragMs`). A stamp
+      off that clock (none, or ahead of now) falls back to now.
+    */
+    const stamp = (e: Event) => {
+      const now = performance.now();
+      return e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now;
+    };
     let d0 = 0;
     let timer = 0;
     const apply = () => {
@@ -194,12 +205,12 @@ export function PhonePlay(p: PhonePlayProps) {
         if (d0 === 0) d0 = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
         span = Math.hypot(a.x - b.x, a.y - b.y) / d0;
       }
-      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0 })), pinchesRef.current, span);
+      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span);
       if (next !== hand) { hand = next; onToolRef.current(next === 'pinch' ? pickedRef.current : next); }
     };
     const onStart = (e: TouchEvent) => {
       if (!(e.target instanceof Element) || e.target.id !== 'liquid-canvas') return;
-      const now = performance.now();
+      const now = stamp(e);
       // A new touch starts from the tray's hand, which is the app's at rest.
       if (down.size === 0) hand = pickedRef.current;
       for (const t of Array.from(e.changedTouches)) down.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: now, travel: 0 });
@@ -216,6 +227,7 @@ export function PhonePlay(p: PhonePlayProps) {
         f.x = t.clientX;
         f.y = t.clientY;
         f.travel = Math.max(f.travel, Math.hypot(t.clientX - f.x0, t.clientY - f.y0));
+        if (f.dragAt === undefined && f.travel >= DRAG_PX) f.dragAt = stamp(e);
         any = true;
       }
       if (any) apply();
@@ -254,7 +266,7 @@ export function PhonePlay(p: PhonePlayProps) {
       in landscape opened it with the sliders scrolled away above the looks.
     */
     const strip = stripRef.current;
-    const tile = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const tile = strip?.querySelector<HTMLElement>('[aria-checked="true"]');
     if (strip && tile) strip.scrollLeft = tile.offsetLeft - strip.offsetLeft - (strip.clientWidth - tile.offsetWidth) / 2;
   }, [sheet]);
 
@@ -424,17 +436,19 @@ export function PhonePlay(p: PhonePlayProps) {
               })}
             </div>
             <div className="mt-2.5 flex gap-2">
-              {TRAY_TOOLS.map(t => {
-                const on = picked === t.id;
-                return (
-                  <button key={t.id} onClick={() => setPicked(t.id)} aria-pressed={on} data-testid={`play-tool-${t.id}`}
-                    className={`${tablet ? 'h-[72px] rounded-[16px] text-[16px]' : 'h-[52px] rounded-[14px] text-[15px]'} min-w-0 flex-1 font-medium transition-colors ${
-                      on ? `border ${LIT}` : 'border border-white/10 bg-white/[0.04] text-text active:bg-white/10'
-                    }`}>
-                    {t.label}
-                  </button>
-                );
-              })}
+              <div className="contents" role="radiogroup" aria-label="Hand">
+                {TRAY_TOOLS.map(t => {
+                  const on = picked === t.id;
+                  return (
+                    <button key={t.id} onClick={() => setPicked(t.id)} role="radio" aria-checked={on} data-testid={`play-tool-${t.id}`}
+                      className={`${tablet ? 'h-[72px] rounded-[16px] text-[16px]' : 'h-[52px] rounded-[14px] text-[15px]'} min-w-0 flex-1 font-medium transition-colors ${
+                        on ? `border ${LIT}` : 'border border-white/10 bg-white/[0.04] text-text active:bg-white/10'
+                      }`}>
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
               <button onClick={p.onAllControls} aria-label="All controls" data-testid="play-all-controls"
                 className={`flex flex-col ${tablet ? 'h-[72px] w-[72px] rounded-[16px]' : 'h-[52px] w-[52px] rounded-[14px]'} shrink-0 items-center justify-center gap-0.5 border border-white/10 bg-white/[0.04] text-text active:bg-white/10`}>
                 <CirclePlus size={18} />
@@ -490,12 +504,12 @@ export function PhonePlay(p: PhonePlayProps) {
                 <span className="flex items-center gap-2 text-[14px] font-medium text-text">Looks <span className="text-muted"><SlideTray at={p.lookSlot ?? null} size={22} /></span></span>
                 <span className="text-[12px] text-muted">swipe</span>
               </div>
-              <div ref={stripRef} className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1" data-testid="play-looks">
+              <div ref={stripRef} className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1" role="radiogroup" aria-label="Looks" data-testid="play-looks">
                 {p.looks.map(l => {
                   const on = l.id === p.activeLookId;
                   const locked = isPackLocked(findPreset(l.id)?.pack);
                   return (
-                    <button key={l.id} onClick={() => (locked ? openTierLock('moire', { itemName: l.name }) : p.onLook(l.id))} aria-pressed={on} data-testid="play-look-tile"
+                    <button key={l.id} onClick={() => (locked ? openTierLock('moire', { itemName: l.name }) : p.onLook(l.id))} role="radio" aria-checked={on} data-testid="play-look-tile"
                       className="flex w-[84px] shrink-0 snap-start snap-always flex-col gap-1.5 text-left">
                       {/* Lit like every other chosen thing (PLAN 35a): the picture takes a lit ring and its name the lit chip. The picture is the look on the plate (PLAN 34b-6, lib/lookThumbs.ts), round as the desk's and the Looks sheet's chips are; a slide a flick, snapping one at a time (35g). */}
                       <span className="flex w-full justify-center py-1"><span className={`rounded-full ${on ? 'ring-2 ring-lit ring-offset-2 ring-offset-bg' : ''}`}><LookPicture lookId={l.id} swatch={l.swatch} size={60} /></span></span>

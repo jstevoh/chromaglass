@@ -21,7 +21,8 @@ import type { CastState } from '../lib/castProtocol';
 import type { MidiAction } from '../lib/midi';
 import type { TempoSource } from '../lib/tempo';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
-import { useLiveShow, useLiveSetup, onAir, stopLive, startSavedLive } from '../lib/liveShow';
+import { useLiveShow, useLiveSetup, onAir, stopLive, startSavedLive, setLiveStandby } from '../lib/liveShow';
+import { useStandby } from '../lib/liveStandby';
 import { useSoundNow, askSound } from './soundNow';
 import { usePlayerNow, askMusic } from './musicNow';
 import { useEarNow, askEar } from './earNow';
@@ -144,6 +145,7 @@ export function useRemote({
     state between those seconds.
   */
   const liveShow = useLiveShow();
+  const standby = useStandby();
   /*
     The Live Show's titles (PLAN 37x-10): when the identified song changes
     and the Title switch is on (the phone's, beside the controls below, or
@@ -178,6 +180,7 @@ export function useRemote({
       test: liveShow.test, seconds: liveShow.seconds, names: liveShow.names, trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live'),
       destinations: liveShow.destinations.map(d => ({ name: d.name, phase: d.phase, kbps: Math.round(d.kbps), secondsBehind: Math.round(d.secondsBehind * 10) / 10, dropping: d.dropping, reconnects: d.reconnects, error: d.error })),
       skipped: liveShow.skipped,
+      standby: standby.on,
     })
     : '';
   const live = useMemo<RemoteState['live']>(() => (liveKey ? JSON.parse(liveKey) : null), [liveKey]);
@@ -589,6 +592,8 @@ export function useRemote({
             case 'blackout-toggle': toggleBlackout(); break;
             case 'record-toggle': toggleRecording(); break;
             case 'live-stop':     void stopLive().catch(() => { /* the panel shows why */ }); break;
+            case 'standby-on':    void setLiveStandby(true); break;
+            case 'standby-off':   void setLiveStandby(false); break;
             case 'ndi-on':        void setNdiOut(true); break;
             case 'ndi-off':       void setNdiOut(false); break;
             case 'performance-toggle': togglePerformance(); break;

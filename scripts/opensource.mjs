@@ -82,7 +82,7 @@ const shown = async (screen, page) => {
   await page.getByTestId('dot-sound').click();
   // Settings' Sound section, whose top is the sources (PLAN 35c-7): the one tile that reads as chosen.
   await page.getByTestId('sound-source-none').first().waitFor({ state: 'visible' });
-  const lit = await page.locator('[data-testid^="sound-source-"][aria-pressed="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+  const lit = await page.locator('[data-testid^="sound-source-"][aria-checked="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
   if (lit.length !== 1) return `${lit.length} tiles lit`;
   return ({ none: 'off', microphone: 'mic', system: 'system', simulated: 'band', file: 'file', drone: 'drone' })[lit[0].replace('sound-source-', '')] ?? 'nothing selected';
 };

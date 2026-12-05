@@ -660,10 +660,11 @@ function BottlesBody({ p }: { p: DeskProps }) {
     come back at 900 px and up.
   */
   return (
-    <div className="grid grid-cols-4 gap-0.5 short-desk:grid-cols-6" data-testid="bench-left">
+    <div className="grid grid-cols-4 gap-0.5 short-desk:grid-cols-6" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
         <button
-          aria-pressed={p.bottleId === l.id}
+          role="radio"
+          aria-checked={p.bottleId === l.id}
           key={l.id}
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
@@ -712,7 +713,8 @@ function DyesBody({ p }: { p: DeskProps }) {
       {bottle?.own && (
         <button
           onClick={() => p.onDye(bottle.own!)}
-          aria-pressed={natural}
+          role="radio"
+          aria-checked={natural}
           className={`flex h-8 w-full items-center gap-2 rounded-md border px-2 text-left text-[13px] transition-colors ${
             natural ? LIT : 'border-border text-muted hover:bg-hover hover:text-text'
           }`}
@@ -731,7 +733,7 @@ function DyesBody({ p }: { p: DeskProps }) {
         fewer in a panel floated narrow or popped out small, rather than eight
         squeezed under a fingertip.
       */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5" role="radiogroup" aria-label="Dye swatches">
         {p.swatches.map((c, i) => (
           <Swatch
             key={c.hex}
@@ -771,9 +773,10 @@ function DyesBody({ p }: { p: DeskProps }) {
       {palettes && createPortal(
         <>
           <div className="fixed inset-0 z-[60]" onClick={() => setPalettes(null)} />
-          <div className="fixed z-[61] w-64 overflow-y-auto rounded-md border border-border-strong bg-surface py-1 shadow-2xl" style={palettes} data-testid="palette-menu">
+          <div className="fixed z-[61] w-64 overflow-y-auto rounded-md border border-border-strong bg-surface py-1 shadow-2xl" role="radiogroup" aria-label="Palette" style={palettes} data-testid="palette-menu">
             <button
-              aria-pressed={p.paletteLock === null}
+              role="radio"
+              aria-checked={p.paletteLock === null}
               onClick={() => { p.onPalette(null); setPalettes(null); }}
               className={`flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] ${p.paletteLock === null ? LIT : 'text-text-2 hover:bg-hover'}`}
               data-testid="palette-auto"
@@ -782,7 +785,8 @@ function DyesBody({ p }: { p: DeskProps }) {
             </button>
             {p.palettes.map((h, i) => (
               <button
-                aria-pressed={p.paletteLock === i}
+                role="radio"
+                aria-checked={p.paletteLock === i}
                 key={h.name}
                 onClick={() => { p.onPalette(i); setPalettes(null); }}
                 className={`flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] ${p.paletteLock === i ? LIT : 'text-text-2 hover:bg-hover'}`}

@@ -139,12 +139,13 @@ export const MidiSection = ({ c }: { c: SectionCtx }) => {
                 {midi.padLayout !== null && (
                   <div className="mb-3 flex flex-col gap-1.5" data-testid="settings-midi-pad-layout">
                     <span className="text-[13px] font-medium text-text">Grid layout</span>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Grid layout">
                       {PAD_LAYOUTS.map(l => (
                         <button
                           key={l}
                           onClick={() => midi.setPadLayout(l)}
-                          aria-pressed={midi.padLayout === l}
+                          role="radio"
+                          aria-checked={midi.padLayout === l}
                           className={`rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${midi.padLayout === l ? LIT : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10'}`}
                           data-testid={`settings-midi-pad-layout-${l}`}
                         >

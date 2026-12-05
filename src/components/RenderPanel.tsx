@@ -140,12 +140,12 @@ export function RenderPanel(p: Props) {
         <>
           <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 px-1 text-[11px] text-white/70">
             <span>Make</span>
-            <div className="flex flex-wrap gap-1">
-              <button aria-pressed={!loopMode} disabled={p.running} onClick={() => pickLoopMode(false)} data-testid="render-mode-song"
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Make">
+              <button role="radio" aria-checked={!loopMode} disabled={p.running} onClick={() => pickLoopMode(false)} data-testid="render-mode-song"
                 className={`h-6 rounded-full border px-2.5 ${!loopMode ? LIT : 'border-white/20 text-white/70 hover:text-white'} disabled:opacity-60`}>
                 Full song
               </button>
-              <button aria-pressed={loopMode} disabled={p.running} onClick={() => pickLoopMode(true)} data-testid="render-mode-loop"
+              <button role="radio" aria-checked={loopMode} disabled={p.running} onClick={() => pickLoopMode(true)} data-testid="render-mode-loop"
                 className={`h-6 rounded-full border px-2.5 ${loopMode ? LIT : 'border-white/20 text-white/70 hover:text-white'} disabled:opacity-60`}>
                 Loop for a Canvas
               </button>
@@ -153,9 +153,9 @@ export function RenderPanel(p: Props) {
             {loopMode && (
               <>
                 <span>Length</span>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Length">
                   {LOOP_LENGTHS.map((s) => (
-                    <button aria-pressed={loopSeconds === s} key={s} disabled={p.running} onClick={() => setLoopSeconds(s)} data-testid={`render-loop-${s}`}
+                    <button role="radio" aria-checked={loopSeconds === s} key={s} disabled={p.running} onClick={() => setLoopSeconds(s)} data-testid={`render-loop-${s}`}
                       className={`h-6 rounded-full border px-2.5 ${loopSeconds === s ? LIT : 'border-white/20 text-white/70 hover:text-white'} disabled:opacity-60`}>
                       {s} s
                     </button>
@@ -168,11 +168,11 @@ export function RenderPanel(p: Props) {
               </>
             )}
             <span>Size</span>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Size">
               {RENDER_SIZES.map((s) => {
                 const locked = freeGated && (s.height > FREE_RENDER_MAX_HEIGHT || s.width > 1280);
                 return (
-                  <button aria-pressed={sizeId === s.id} key={s.id} disabled={p.running || locked} onClick={() => !locked && setSizeId(s.id)} data-testid={`render-size-${s.id}`}
+                  <button role="radio" aria-checked={sizeId === s.id} key={s.id} disabled={p.running || locked} onClick={() => !locked && setSizeId(s.id)} data-testid={`render-size-${s.id}`}
                     data-cg-render-locked={locked ? s.id : undefined}
                     title={locked ? 'In the ChromaGlass app (Home & Pro)' : undefined}
                     className={`h-6 rounded-full border px-2.5 ${sizeId === s.id ? LIT : 'border-white/20 text-white/70 hover:text-white'} disabled:opacity-40`}>
@@ -182,9 +182,9 @@ export function RenderPanel(p: Props) {
               })}
             </div>
             <span>Rate</span>
-            <div className="flex gap-1">
+            <div className="flex gap-1" role="radiogroup" aria-label="Rate">
               {RENDER_RATES.map((r) => (
-                <button aria-pressed={fps === r} key={r} disabled={p.running} onClick={() => setFps(r)} data-testid={`render-fps-${r}`}
+                <button role="radio" aria-checked={fps === r} key={r} disabled={p.running} onClick={() => setFps(r)} data-testid={`render-fps-${r}`}
                   className={`h-6 rounded-full border px-2.5 ${fps === r ? LIT : 'border-white/20 text-white/70 hover:text-white'} disabled:opacity-60`}>
                   {r} fps
                 </button>

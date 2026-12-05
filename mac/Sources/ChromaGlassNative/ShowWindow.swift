@@ -51,6 +51,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// The tier being built off the main thread, so a second ask for it does not build it twice.
     private var raysBuilding: String?
     private var metalChoice: MetalProjectorChoice?
+    /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
+    private(set) var live: LiveHost!
 
     init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
         self.port = port
@@ -105,6 +107,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         #endif
         window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
+        live = LiveHost(launch: launch, frames: frames) { [weak self] payload in
+            guard let self else { return }
+            self.web.evaluateJavaScript(Bridge.emit(channel: "live-event", payload: payload), completionHandler: nil)
+        }
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
@@ -298,6 +304,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             opened.removeAll()
             others.forEach { projectors.close($0.window) }
             closeMetal()
+            live.close()
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }
@@ -336,6 +343,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // The projector drawn by Metal: the show's window alone may ask.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
             replyHandler(metalProjector((body as? [String: Any])?["op"] as? String ?? "state", body as? [String: Any]), nil)
+        case "live":
+            // The stream: the show's window alone, as only Electron's show window hears it.
+            guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
+            live.handle(body, reply: replyHandler)
         case "fill-projector":
             replyHandler(projectors.fillNewest(), nil)
         case "screens":
