@@ -527,10 +527,28 @@ export class FluidFields extends FluidCore {
     return this.hsPrev;
   }
 
-  /** Storage buffer holding capillary pressure jumps at air-liquid faces, or a 16-byte zero buffer when inactive. */
+  /**
+   * The air edge's buffer (PLAN 38r-16): the capillary jump p_Γ at each liquid
+   * cell on the front in its first half and each cell's PLIC distance to the
+   * edge in its second (written by wetPrep, from FluidCover's wetPrepPass), or
+   * a 16-byte zero buffer while no air stands under the glass, which the
+   * kernels read as "no air edge" (arrayLength under n²): the old solve, bit
+   * for bit.
+   */
   protected wetJumpBuf(): GPUBuffer {
     return this.wetDirty && this.wetJump ? this.wetJump : this.wetJumpZero;
   }
+
+  /*
+    Which jump buffer level 0's smoother, residual and warm start are bound
+    to, for their groups' keys: hsRun caches a group by its key alone, and
+    those three now read the jump buffer (the faces' levels, wgsl/thinFace.ts).
+    Keyed without it, a plate that solved before air reached its rim kept
+    the zero buffer's harmonic faces in the smoother while the divergence
+    and the gradient (keyed by the buffer's label) took the ghost faces, and
+    a plate cleared after a lift kept the ghost faces with no air.
+  */
+  protected jumpKey(): number { return this.wetJumpBuf() === this.wetJump ? 1 : 0; }
 
   /** The flow the thin carries ride: the forced flow, less the glass's drift when it has one (driftCells). */
   protected ride(): GPUTexture {

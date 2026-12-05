@@ -1505,12 +1505,7 @@ export class FluidPasses extends FluidFields {
     const capDrive = this.capFLive ? 12 * NU_REF / (GAP_METRES * GAP_METRES) * seconds : 0;
     this.capHist = this.capFLive;
     this.capFLive = false;
-    /*
-      The air edge's capillary jumps at liquid-air faces (PLAN 38r-16,
-      wetPrepPass in fluid/cover.ts), or a 16-byte zero buffer the kernels
-      read as "no air edge" (arrayLength under n², bit for bit the old solve).
-      Binding 13: binding 12 is the oil's capF since 38e-2b.
-    */
+    // The air edge's jumps (38r-16; wetJumpBuf in fields.ts), at binding 13: 12 is the oil's capF (38e-2b).
     this.wetPrepPass(pass, p, disp);
     const wJump = this.wetJumpBuf();
     this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}:${wJump.label}`,
@@ -1602,17 +1597,6 @@ export class FluidPasses extends FluidFields {
    * sweeps' arrays and their closure were 4 KB of a step's 34.
    */
   private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: (GPUBuffer | GPUTexture)[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[][] }[] = [];
-
-  /*
-    Which jump buffer level 0's smoother, residual and warm start are bound
-    to, for their groups' keys: hsRun caches a group by its key alone, and
-    those three now read the jump buffer (the faces' levels, wgsl/thinFace.ts).
-    Keyed without it, a plate that solved before air reached its rim kept
-    the zero buffer's harmonic faces in the smoother while the divergence
-    and the gradient (keyed by the buffer's label) took the ghost faces, and
-    a plate cleared after a lift kept the ghost faces with no air.
-  */
-  private jumpKey(): number { return this.wetJumpBuf() === this.wetJump ? 1 : 0; }
 
   private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!;

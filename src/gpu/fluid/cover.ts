@@ -12,9 +12,19 @@ import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
-import { THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL } from './constants';
+import { THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
+
+/**
+ * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
+ * to build behind the show and before a first lift: AIR_EDGE_KERNELS at their
+ * own formats and wetShedDye at the dye's. Here rather than written out twice
+ * in fluid.ts, which sits a few hundred bytes under the 100 KB bar.
+ */
+export function airEdgeBuilds(dye: string): [string, string][] {
+  return [...AIR_EDGE_KERNELS.map(([name, f]): [string, string] => [`${name}:${f}`, kernel(name, f)]), [`wetShedDye:${dye}`, kernel('wetShedDye', dye)]];
+}
 
 export class FluidCover extends FluidReads {
   /** The liquid's ledger under the glass (lib/cover.ts); null until the first step, and again after a clear. */
