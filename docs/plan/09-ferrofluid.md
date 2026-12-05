@@ -18,10 +18,6 @@ What watching the lab clips of Ferro Maze, Ferro Paint and Magnet Garden found
   white table clips (32 % of the frame blown); no visible pulse on the kick.
 
 Open, from building 9e (in the order to do them):
-- **9g. Domes at the lab's grid.** On 256² a spike's pitch is ten cells and a dome is
-  four or five across, so much of each is edge and grey. The app runs 384² and up
-  where they are sharper; the Mac should judge whether 256 (the software rung and
-  some phones) needs a coarser pitch.
 - **9h. Thick walls in Ferro Paint and the maze.** The references' ferrofluid walls
   between dye cells are thin and even; ours still thicken where the maze coarsens.
 

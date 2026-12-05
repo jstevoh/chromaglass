@@ -35,3 +35,23 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   fast tier showable, does it beat Foam Light) were not answered; the film above
   chose bright field and the tier is left to the performer. What it found, each an item
   in the open file: 52-13k to 52-13u.
+- ~~**52-3. HDR and P3 out**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (thread "Show HDR and P3 on screens that have them"): an
+  extended-range `rgba16float` canvas in display-p3 where `(dynamic-range: high)` holds, the
+  projectors, the stream and the phones staying SDR through 52-2's shoulder. Chosen by the
+  screen's report (`src/lib/screenRange.ts`), not by whether `configure()` succeeds: the lab's
+  browser keeps an extended P3 canvas on a screen that reports standard range, and the stage
+  chooses SDR there (`npm run hdrscreen` line 5). The format is decided once per session (every
+  pipeline is built for it); each frame the stage shows the canvas extended and in P3 only when
+  the finish goes straight into it and nothing copies it (a recording, the Live Show, a TV, NDI
+  Out, a cast window, a projector's pass, a draft render, a Classic camera finishing itself),
+  otherwise in standard sRGB, which clamps exactly as the 8-bit canvas did. The finish toward a
+  top of `screenTop` times white: the knee at the dial's share of the top, eight lamps meeting
+  it, so with two stops at Light 1 the lamp sits at the screen's white and the body of a look is
+  the SDR picture; Classic still cut at white; then sRGB into P3 primaries. With the fields unset
+  the finish is the old one bit for bit (line 1), so every SDR screen, the projector's sources
+  and the phone draw today's picture. The headroom is assumed at two stops (`HDR_HEADROOM`):
+  the web reports none. **Shipped** (this PR); judged on the M5 Max (docs/judging.md §164).
+- ~~**52-13s. The owner's three questions**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (from 52-13c's page): bright or
+  dark field for the live default (52-13d took bright field, after its film lost the dye
+  under dark field), is the fast tier (`still`) showable, and does it beat Foam Light.
+  Judged now on films of the live rays (`node scripts/rayfilm.mjs`).

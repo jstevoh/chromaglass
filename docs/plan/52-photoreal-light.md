@@ -112,22 +112,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   program to the twin bit for bit. Every look's dither is another pattern of the same noise.
   **Shipped** (this PR). Still to read: whether `npm run leandisplay`'s one byte on the Mac
   (red-cabbage's plate, classical-vibe's closeup, red on main 2026-11-28) was the same thing.
-- **52-3. HDR and P3 out** (thread "Show HDR and P3 on screens that have them"): an
-  extended-range `rgba16float` canvas in display-p3 where `(dynamic-range: high)` holds, the
-  projectors, the stream and the phones staying SDR through 52-2's shoulder. Chosen by the
-  screen's report (`src/lib/screenRange.ts`), not by whether `configure()` succeeds: the lab's
-  browser keeps an extended P3 canvas on a screen that reports standard range, and the stage
-  chooses SDR there (`npm run hdrscreen` line 5). The format is decided once per session (every
-  pipeline is built for it); each frame the stage shows the canvas extended and in P3 only when
-  the finish goes straight into it and nothing copies it (a recording, the Live Show, a TV, NDI
-  Out, a cast window, a projector's pass, a draft render, a Classic camera finishing itself),
-  otherwise in standard sRGB, which clamps exactly as the 8-bit canvas did. The finish toward a
-  top of `screenTop` times white: the knee at the dial's share of the top, eight lamps meeting
-  it, so with two stops at Light 1 the lamp sits at the screen's white and the body of a look is
-  the SDR picture; Classic still cut at white; then sRGB into P3 primaries. With the fields unset
-  the finish is the old one bit for bit (line 1), so every SDR screen, the projector's sources
-  and the phone draw today's picture. The headroom is assumed at two stops (`HDR_HEADROOM`):
-  the web reports none. **Shipped** (this PR); judged on the M5 Max (docs/judging.md §164).
 - **52-3a. The real headroom from the native app**: the Swift app (`mac/`) reads
   `NSScreen.maximumExtendedDynamicRangeColorComponentValue` (it moves with the brightness
   slider) and hands it to the page as `ScreenProbe.reported`, so the top is the screen's and
@@ -483,10 +467,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   plugged in opens that window on the laptop's screen, which works; the show's own plate
   on the laptop stays the plate shader. Whether the performer wants the rays there too
   (a preview of the wall) is the owner's to say once the wall is judged.
-- **52-13s. The owner's three questions, still open** (from 52-13c's page): bright or
-  dark field for the live default (52-13d took bright field, after its film lost the dye
-  under dark field), is the fast tier (`still`) showable, and does it beat Foam Light.
-  Judged now on films of the live rays (`node scripts/rayfilm.mjs`).
 - **52-13t. A dark field that keeps the dye** (found by 52-13d's film): under the rays'
   dark field the dye's wash is gone (colourfulness 3 to the plate's 62), because level
   liquid turns no ray into the lens; the plate shader's Dark Field keeps the dye by a

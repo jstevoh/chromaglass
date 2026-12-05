@@ -7,32 +7,187 @@ which has the first show (54r-0), the gig (54r) and the instrument's timing (54i
 
 | # | Step | Why (evidence) | Size | Needs |
 |---|---|---|---|---|
-| 1 | **Gate A written as a parity list plus the soak.** What a Pro buyer has in the Electron build must be in the Mac app before it takes the download: NDI (13.3-7), OSC, Art-Net, Link, record and stream (13-native-5), system audio, updates (13-native-4), and 14s. | NDI shipped only in Electron; a buyer must not lose a feature by updating. Native work also grows as it goes: four PRs wrote twelve new items. | S to write, by 2026-12-06; L to pass, by about 2027-01-03 (54r-0b: the launch show plays in the Mac app, so this is a line of "Now") | 54r-1 |
+| 1 | **Gate A written as a parity list plus the soak.** What a Pro buyer has in the Electron build must be in the Mac app before it takes the download: NDI (13.3-7), OSC, Art-Net, Link, record and stream (13-native-5), system audio, updates (13-native-4), and 14s. | NDI shipped only in Electron; a buyer must not lose a feature by updating. Native work also grows as it goes: four PRs wrote twelve new items. | ~~S to write, by 2026-12-06~~ **written 2026-11-29: 54n-A below, 36 rows, 22 owed**; L to pass, by about 2027-01-03, rechecked against the list and held (54r-0b: the launch show plays in the Mac app, so this is a line of "Now") | 54r-1 |
 | 1b | **13-native-6, the plate on the app's own Metal surface, named as the Mac app's next step after Gate A** (the owner, 2026-11-29), with 13-native-7 (each display's clock, EDR and P3 out) and 13-native-8 (Syphon and NDI from the surface) behind it, to Gate B. So that it is not blocked the day Gate A passes, 50c's remaining moves go first in "Next in", then 50d = 52-12. On the way: 13-native-1c (the GPU queue when the show is GPU-bound), 13-native-1e and 13.8d (the wall's clock). | Today the page reads each frame back and the app copies it to the Metal wall: 38.9 of 60 frames a second presented with headroom (13-native-1e), 11 to 14 a second and about 270 ms late when the show is GPU-bound at 512² (13-native-1b's measurements, the Air), and about 55 ms of fixed lead from the display link (13.8d). On the app's own surface the projector, NDI and Syphon take the same frame with no copy. | P; engine, so twice the calendar | Gate A; 50c, 50d = 52-12 |
 | 2 | **54n-1. A version gate on the hand-over.** The hand-over takes Electron's bundle id, so every install updates into it, and the Mac app needs macOS 26 (its Info.plist already says so; the Swift package still says 14). Left: gate the update feed on the system's version, and keep a way back. | A bad update would land on every installed Mac at once. | S | none |
-| 3 | **54n-2. Everything backed up to one file**: every preset, map, set and room setting. | Named in §13 with no id. It is the gig backup and the Electron-to-native migration at once. | S to M | none |
+| 3 | **54n-2. Everything backed up to one file**: every preset, map, set and room setting. **Shipped 2026-11-29**: Set › Back up everything / Restore from backup… and the phone's More › Backup (`src/lib/showKit.ts`, `PhoneBackup.tsx`); 32 stores copied as their own strings, 25 left on the machine with a reason, the song memory merged; a first kit (#1114) still reads, as a merge. `npm run showkit` (26 lines: every key in `src/` accounted for, byte-identical onto a wiped machine and one with its own show, no secret in the file) and `npm run showkitapp` (10: the phone's and the desk's buttons, a real download and file chooser, a no writes nothing, the reload keeps it). | Named in §13 with no id. It is the gig backup and the Electron-to-native migration at once. | S to M | none |
+| 3b | **54n-2b. The 12-06 export, round-tripped in the Electron app on the Air** before the set is exported from the candidate: export, a fresh profile, import, the show the same by eye and by `npm run showkit`'s key list. Then what the page cannot carry, by hand from the bring-up card (project files, private): the licence (sign in), each stream key (the Keychain, `desktop/keys.js`), the show key and OSC choice (userData/show.json, so the phone pairs again), the screen-recording grant. | The checks run in Node and Chromium; the Electron and WebKit storage of a real install has not been through it. | S | the Air |
+| 3c | **54n-2c. The Mac app reads an Electron backup at first launch** (part of 13-native-handover): today the person exports from Electron and imports in the Mac app by hand; the hand-over could do it once, itself, from Electron's page storage. | 54n-2 makes the file; nothing moves it for them. | S to M | 13-native-handover |
 | 4 | **13-native-4, Sparkle,** built to the vendor's rules: no XPC services (they are for sandboxed apps), the key off the command line, signed deltas, an update deferred while a show is live. | Vendor docs. | M | none |
-| 5 | **54n-3. Every video encoder in the Mac app given a bitrate and frame rate**, with a line in `npm run macshell`. | A realtime WebKit encoder set up without them outputs nothing and reports nothing (WebKit 264894): the TV feed and the stream would go black silently. | S | none |
+| 5 | ~~**54n-3. Every video encoder in the Mac app given a bitrate and frame rate**~~ **Shipped** (2026-11-29, with 13-native-5, PR #1178): every encoder in `src/` already set both; `npm run macshell` now lists every encoder site (`scripts/macshell-live.mjs` `ENCODER_SITES`) and fails on one unlisted or a rule broken, and on a Mac probes the stream's encoders in the web engine for frames out. With a line in `npm run macshell`. | A realtime WebKit encoder set up without them outputs nothing and reports nothing (WebKit 264894): the TV feed and the stream would go black silently. | S | none |
 | 6 | **39e and 13-exit restated for the Mac app** (a Swift host and a Node helper, not Electron's main process). | They still read "the main process's log". 12-mas, the Mac App Store, stays not for now. | S | none |
 | 7 | **54n-4. Venue Wi-Fi written down**: a travel router or the Mac's own network, QR first; one Local Network Access line in `npm run controller`. Then **54n-5**, a round-trip and loss meter on the remote, and only after it an unreliable data channel for continuous controls. | Guest networks isolate clients; Chrome now prompts when a public page reaches a private address (vendor). | S; 54n-5 S then M | none |
 | 8 | **54n-6. Game Mode eligibility declared** for the Mac app. | Vendor; it may not reach WebKit's GPU process. | S | none |
 | 9 | **12-ship: the free iPhone and iPad app to TestFlight**, when the owner says go. The phone is the controller and unlocks nothing (the Mac holds the key), which keeps it clear of in-app purchase rules. | The owner: a free iPhone and iPad app, yes. | as written | owner's go |
 | 10 | **54n-7. The site says plainly that Windows is the web for now.** | The Mac is leaving Electron while 13-win-app planned to ship it; nothing says so. | S | none |
+| 11 | **54n-8. The native app asks for the local network in its own words.** Its `Info.plist` gains `NSLocalNetworkUsageDescription` (Electron's wording), and `npm run macshell` holds that the native plist carries every usage string Electron's build declares. Then one line that the helper's sockets (the phone's page, OSC, Link's multicast, Art-Net) are reached from another machine with the app's grant. | Found writing 54n-A (row 18): the Electron build declares it (`desktop/electron-builder.config.cjs`), the native plist does not. What macOS does with a helper's sockets without it is unmeasured (guess: the phone link and Link fail quietly on a Mac that has never been asked). | S | none |
+| 12 | **54n-9. The rig's lines run on the native app**: `desktop`'s "OSC" line (UDP to the show, the plate changes) and `npm run rig`'s Art-Net and MIDI lines with the page in the native app, and Link's peer answered from inside it. | Found writing 54n-A (rows 15 to 17): the native check proves the OSC menu and `show.json`, never a message reaching the plate; Art-Net and Link have no native line at all. | S | 54n-8 |
+| 13 | **54n-10. The native show window joins the show server as the display**, and a phone's change reaches the plate: `desktop`'s second "show server" line, for this app. | Found writing 54n-A (row 22): the helper's server is proven to answer, the show window joining it is not. | S | none |
+| 14 | **54n-11. The parity list held by a check**: a line that reads `npm run desktop`'s proof names and fails on any that 54n-A does not name, plus native lines for the two things no check holds in either app (the Mac kept awake through a show; closing the show with a projector open quits and frees the port). | Found writing 54n-A (rows 4, 7, 36): the list is otherwise true only on the day it was written. | S | none |
 
 **Parked, kept in the plan.** Windows and Linux builds (13-win-smoke, 13-win-app,
 13-win-sign; the owner, 2026-11-28: sales first). An iPad as the paid instrument would
 meet the in-app purchase rules the controller app avoids, so that is decided before it is
 built (13.4-ipad, 13.7-ipad).
 
+### 54n-A. Gate A's parity list (written 2026-11-29; row 1's first half)
+
+What a Pro buyer has in the Electron download today, each with the line that proves it
+there and the line that proves it, or will, in the native app. It was read from the code
+and the checks, not from memory: Electron's bridge (`desktop/preload.cjs`), its main
+process's menus and handlers (`desktop/main.js`), its build's Info.plist strings
+(`desktop/electron-builder.config.cjs`), `npm run desktop`'s proofs (`scripts/desktop*.mjs`),
+against the native app's sources (`mac/Sources/ChromaGlassNative/`) and the three parts of
+`npm run macshell` (`scripts/macshell*.mjs`), with their `OWED` and `MENU_OWED` lists.
+
+Why a list and not "the desktop check passes": `npm run desktop` proves eighteen things
+about the Electron app, but a buyer also has things no line there proves (the Mac kept
+awake, Link, Art-Net, a second song from files), and the native app's own check already
+proves some of the eighteen another way. A row is the buyer's thing; its check is
+whichever line would go red if the native app lost it. **Gate** says whether the row must
+be done before the download changes: *yes* where a buyer who updates would lose
+something, *after* where neither app has it or it waits on something the buyer does not
+yet use. Size is the ledger's (S under a day, M a few days, L a week or more).
+
+**Running the show**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 1 | The show opens from the app's own server, on its licence, and the plate draws lit and moving | `desktop`: "opens", "lit plate" | done | `macshell`: "the app opens the show", "lit plate … in the native app", the helper's server lines | 13-native step 1 | shipped | yes |
+| 2 | A covered show keeps drawing | `desktop`: "not throttled" | done | `macshell` windows part: "not throttled" | 13-native-2b | shipped | yes |
+| 3 | A minimised show: the wall carries on | none | unproven (the page stops, as in a browser) | a real cast open, the show minimised, the wall's frame count rising | 13-native-2c | S | yes |
+| 4 | The Mac stays awake through a show | none (`powerSaveBlocker` in `main.js`) | done in code (`AppDelegate.swift`, `beginActivity`) | none in either app: a line in 54n-11 | 54n-11 | S | yes |
+| 5 | The licence: Free, Home and Pro gates, no key taken from the environment of a packed app | `desktop`: the "licence" lines | done | `macshell` host part: the licence door lines | 13-native-2a | shipped | yes |
+| 6 | The packed app: its own frozen site inside (a deploy cannot change it), plays with the network off, its version stamped on the page, its icon, no debugger door, hardened-runtime entitlements | `desktop`: "network off", "version", "icon", "no debugger", "entitlements" | owed (Node, server and site are not packed inside yet) | the same five lines run on the packed native app | 13-native-4a, 13-native-node | M | yes |
+| 7 | Closing the show, with a projector open, quits the app and frees its port | `desktop`: "quits" | partly: the helper follows the app when it is killed | the same sequence on the native app (54n-11) | 54n-11 | S | yes |
+| 8 | Updates found and offered, never during a show; a signed, notarized build | `desktop`: "updates"; `npm run updates` | owed (`updates` is on `macshell`'s `OWED`) | `npm run updates` on the new updater; `updates` off `OWED` | 13-native-4 | M | yes |
+| 9 | Installed copies move over by themselves, and a Mac below macOS 26 is never handed the native app | n/a | owed | the update feed gated on the system's version, tried on a throwaway copy | 54n-1, 13-native-handover | S | yes |
+
+**Sound and control**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 10 | System audio with no picker | `desktop`: System audio (`desktop-audio.mjs`) | done (CoreAudio tap) | `macshell` host part: "the tone this script is playing is in what the page heard" | 13-native-3 | shipped | yes |
+| 11 | The page says so when macOS refused the system's sound | none (Electron's picker asks) | owed: a refused tap delivers silence and says nothing | a refused tap read from `SystemSound.stats` and shown on the page | 13-native-3a | S | yes |
+| 12 | MIDI in and out, ports kept across unplugging | the engine's own Web MIDI | done (CoreMIDI shim) | `macshell` host part: the CoreMIDI lines | 13-native-3 | shipped | yes |
+| 13 | System exclusive, for a controller that needs it | Chromium asks | refused, as a browser refuses it unasked | a sysex round trip with the permission question | 13-native-3c | S | after (no controller in the guide needs it) |
+| 14 | A set played from files: the second song is heard | Chromium's `captureStream` | unproven, likely deaf at song two (`useSoundSource.ts`) | two files played in the native app, the ear's level after the second starts | 14s | S to confirm, M to fix | yes |
+| 15 | OSC in (Pro): the menu, the port kept in `show.json`, and a message changing the plate | `desktop`: "OSC", "OSC closed" | the menu and `show.json` done; a message changing the plate is unproven | `desktop`'s "OSC" line (UDP to `/chromaglass/setting/…`, the plate changes) on the native app | 54n-9 | S | yes |
+| 16 | Art-Net out and in (Pro) | `npm run rig` (in Chromium, not the app) | the same server code in the helper; unproven from the app | `npm run rig`'s Art-Net lines with the page in the native app | 54n-9 | S | yes |
+| 17 | Ableton Link (Pro): tempo and bar from the room | `npm run link` (the server's peer alone) | the menu ticks and the page owns the switch; the peer's multicast from inside the app is unproven | `npm run link`'s peer answered from the native app's helper on the Mac's network | 54n-8, 54n-9 | S | yes |
+| 18 | The local network at all: phones, TVs, OSC, Link and Art-Net, with macOS's Local Network question worded for ChromaGlass | the build's `NSLocalNetworkUsageDescription` | **missing**: the native `Info.plist` has the microphone, camera and system-audio strings and not this one; what macOS does with a helper's sockets without it is unmeasured | `macshell` holds that the native plist carries every usage string Electron's build declares | 54n-8 | S | yes |
+| 19 | Assistant Control (Home and Pro) in the Show menu, with its asks and notices | the menu item; `main.js`'s confirm, notify and dialog hooks | owed (on `MENU_OWED`) | `MENU_OWED` empty of it; the assistant's confirm answered in the native app | 44l-1c | S | yes |
+
+**Outputs**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 20 | A second screen gets the show with no click, filling it, no pointer on the wall | `desktop`: the "projector" lines | done on made-up displays | `macshell` windows part; a real wall unseen by any check | 13-native-2b; 13-native-2d | 2d S (the new Mac or a display plug) | yes |
+| 21 | One screen, "Make it full screen", read as filled on a laptop with a notch | Chromium | owed: the chip and the hint stay up over a filled window | the notch case in `macshell`'s windows part | 13-native-2f | S | yes |
+| 22 | The phone remote and TV link through the show server, the show window joined as the display | `desktop`: "show server" (both lines) | the server runs and Show Server Details prints the phone's link; the show window joining as the display is unproven | `desktop`'s "show window joined it as the display" on the native app, and a phone's change reaching the plate | 54n-10 | S | yes |
+| 23 | NDI Out (Pro), with its menu items, About and trademark line | `desktop`: NDI (`desktop-ndi.mjs`) | owed (`ndi` on `OWED`, three items on `MENU_OWED`) | `desktop-ndi.mjs`'s line on the native app; `OWED` and `MENU_OWED` without them | 13.3-7 (13.3-8's size fix, #1138, lands in Electron first) | M | yes |
+| 24 | The live stream over RTMPS, landscape and portrait, stream keys kept safe on the Mac | `desktop`: "live" (via the Keychain on the Mac runner) | owed (`live` on `OWED`) | `desktop`'s "live" line on the native app; `live` off `OWED`; ten minutes to `scripts/rtmpListener.mjs` with skew and drops printed | 13-native-5 | M to L | yes |
+| 25 | Every encoder outputs something (WebKit's realtime encoder is silent without a bitrate and frame rate) | n/a (Chromium) | owed | a `macshell` line per encoder | 54n-3 | S | yes, with 24 |
+| 26 | Record a take that plays, in stereo | `npm run record` (Chromium) | unproven in WebKit; the system tap reaches the recorder folded to one channel | a take made in the native app plays, two channels | 13-native-5, 13-native-3b | with 24 | yes |
+| 27 | Filming a window (`lib/filmCapture.ts`) | Electron's source picker (`pickSource.js`) | refused by the engine's own rule | a real click's request answered, then a film made | 13-native-3e | S | yes, with 24 |
+| 28 | Files handed over (takes, presets, reports) saved to Downloads | Chromium | done | `macshell` windows part: the saved-file lines | 13-native-2b | shipped | yes |
+
+**Moving over (13-native-handover)**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 29 | `show.json` and `license.json` carry over | n/a | owed | a throwaway copy of an Electron install updated into the native app, both files read | 13-native-handover | S | yes |
+| 30 | The page's storage carries over: user presets, MIDI and sound-learn maps, the set list, the room's settings | n/a | **the open question**: it lives in Chromium's profile, which the Mac's web engine cannot read | the route proposed here: 54n-2's one file, written by the last Electron release on its way out and opened by the native app on its first launch; a round trip on a throwaway copy, identical | 54n-2, 13-native-handover | M (after 54n-2) | yes |
+| 31 | The MIDI ports a performer chose are still chosen | n/a | owed: a port's id is CoreMIDI's here and Chromium's hash there | the saved port found by its name once | 13-native-3d | S | yes |
+| 32 | When it crashes or quits, the log says why | Electron's main-process log | owed (39e and 13-exit still read Electron's main process) | the restated lines (54n's row 6) | 39e, 13-exit | S | yes |
+
+**The gate's own run**
+
+| # | What | Proof | Item | Size | Gate |
+|---|---|---|---|---|---|
+| 33 | The soak on the native app, the stream on | 54r-1a's `npm run soak` against the native app, every mark printed | 54r-1 | S (Air 3 h) | yes |
+| 34 | The owner plays a set on it | the owner | 54r-0b | owner | yes |
+| 35 | As fast as Chromium on the same looks | `13-native-speed` (2026-11-29): even at 256², the performer's measures even at 512² | 13-native-speed; 13-native-speed-2 (rerun cool and on the new Mac) | S | after |
+| 36 | The list stays true | 54n-11: a line that fails when `desktop` gains a proof the list does not name | 54n-11 | S | yes |
+
+**Not on the list, and why.** Syphon (13.2) is owed in Electron too (`DESKTOP_OWED: syphon`
+in `desktop.yml`), so no buyer has it to lose; it comes with 13-native-8. The Metal
+projector is the native app's alone (13-native-1b, a choice off by default), so its open
+items, 13-native-1c, 13-native-1d and 13-native-1e, and 13.8d (the wall's clock) improve on
+Electron rather than match it. Electron's own Metal wall (13.8a) is a road under test that
+the page is told is not there. 13-popup is a bug in Electron. 54n-6 (Game Mode) and
+13-native-6 to 13-native-8 are beyond parity.
+
+**The items the native PRs found, placed** (54n's row 1 counted twelve; there are fifteen ids). On the gate: 13-native-2c, 2d, 2f, 3a, 3b,
+3d, 3e, 4a and 13-native-node. After it: 13-native-1c, 1d and 1e (the Metal projector) and
+3c (system exclusive). Not the native app's: 13-popup. 13-native-speed-2 is a rerun, after.
+
+**Found writing it** (new items, rows below the table): 54n-8 (row 18), 54n-9 (rows 15 to
+17), 54n-10 (row 22) and 54n-11 (rows 4, 7 and 36).
+
+**Tally.** 36 rows. Done: 6 (1, 2, 5, 10, 12, 28). Done with a line still owed: 6 (4, 7,
+15, 17, 20, 22). Owed: 22. After the gate: 2 (13, 35). Of the owed, six are M or more: the
+packed app (6), updates (8), NDI (23), the stream (24, with rows 25 to 27 riding on it),
+14s's fix if the confirming run finds it deaf (14), and the storage (30), the one whose
+design is not yet written.
+
+**The date, rechecked (2026-11-29).** The gate's estimate, about 2027-01-03, holds, with
+about a week of slack and two things that could take it. The three M to L builds are
+each a thread and an afternoon or two of the Air, and fit between 12-02 and 12-20 around
+the rehearsal show's Air days (12-01, 12-04's soak, 12-05, 12-10); the S rows go beside them
+in any order, two or three to a PR. What could move it:
+
+- **Row 30, the storage.** Its route needs a last Electron release that writes the file,
+  and no release goes out between the candidate (12-04) and the show (12-13). So that
+  release is 12-14 at the earliest, after 54n-2 (due before 12-04) and with the hand-over
+  tried on a throwaway copy before 12-24. If the file cannot be written by Electron on its
+  way out (an update that replaces the app before it runs once more), the fallback is the
+  native app reading Chromium's storage itself, which is L and would move the gate.
+- **Row 8, signing on macOS 26.** `desktop.yml` builds on `macos-15`; the native app needs
+  macOS 26's SDK to build and macOS 26 to run its check. Whether a hosted runner offers it
+  is not checked here; if not, the release is built on the Air's runner, which the
+  rehearsals also need.
+
+The owner's set (row 34) and the native soak (row 33) then fall between 12-24 and 01-02.
+
 ## 54p. Selling it
 
 | # | Step | Why (evidence) | Size | Needs |
 |---|---|---|---|---|
-| 1 | **54p-1. Lemon Squeezy to Stripe's Managed Payments** (decided 2026-11-29: Managed Payments, which stays merchant of record as the store is today, and launch, 37f, goes straight onto it). The provider's migration tools are dated 2026-12-02; the build starts the day they arrive, and before it the migration guide is read and the events and signatures mapped. Then: a `Stripe-Signature` verifier; the completed-checkout and refund events mapped; both stores run for a month; keys sold before stay valid offline; a security review. | Lemon Squeezy stops processing on 2027-03-31 and no plan item named Stripe (verified). Checkout links and the licence Worker are built around Lemon Squeezy's signatures and events (code). | L. The estimate red team's count is 6 to 10 PRs and 3 to 4 weeks with Stripe's own onboarding (23.17, licences, took 9 PRs over 24 days); the scale says 4 to 9 weeks; then a month with both stores open. **Mid-December is the latest start that ends before 2027-03-31.** | the owner's sign-in to Stripe when the tools arrive; a security review |
+| 1 | **54p-1. Lemon Squeezy to Stripe's Managed Payments** (decided 2026-11-29: Managed Payments, which stays merchant of record as the store is today, and launch, 37f, goes straight onto it). The provider's migration tools are dated 2026-12-02; the build starts the day they arrive. **Prepared 2026-11-29:** the events and signatures mapped and the build cut into 8 PRs, 54p-1a to 54p-1h below. Then: a `Stripe-Signature` verifier; the completed-checkout and refund events mapped; both stores run for a month; keys sold before stay valid offline; a security review. | Lemon Squeezy stops processing on 2027-03-31 and no plan item named Stripe (verified). Checkout links and the licence Worker are built around Lemon Squeezy's signatures and events (code). | L. The estimate red team's count is 6 to 10 PRs and 3 to 4 weeks with Stripe's own onboarding (23.17, licences, took 9 PRs over 24 days); the scale says 4 to 9 weeks; then a month with both stores open. **Mid-December is the latest start that ends before 2027-03-31.** | the owner's sign-in to Stripe when the tools arrive; a security review |
 | 2 | **54p-2. A bar for calling a build gig-ready:** crash-free show sessions at 99.5%, reported per build. Adopted 2026-11-29 (the plan's call at the owner's word; the bar is a label and can move). | Without 54r-2 there is no number at all; it is the one reliability figure a buyer would feel. The app is already sold, so the bar labels a build; it does not stop sales. | S | owner's call; 54r-2 |
 | 3 | **54p-3. NDI's attribution checklist**: the trademark line in About, the SDK's licence file beside the binaries, the EULA's terms. | Vendor terms; NDI Out is live for Pro. | S | none |
 | 4 | **54p-4. Why WebGPU failed, counted privately**, and the six TV loops played behind the "needs WebGPU" notice. | The only reach figure is an undated survey; a visitor who cannot run the plate sees a refusal. | S each | owner's word on the count |
 | 5 | **Features named by what they do.** "The show hears the bar", "reads your DJ cues", "a look from a picture". The public site never says AI. | The owner's standing rule for chromaglass.art. | none | none |
+| 6 | **54p-6. The Lemon Squeezy webhook carries no timestamp**, so a captured signed `order_created` could be sent again later. The `refunded:<order>` marker and the revoked-key check limit what a replay can file; Stripe's 5-minute window (54p-1b) closes it for new orders. Fix for the old door: remember each delivered order id and refuse a second filing that differs. | `verifyWebhookHmac` in `server/license-worker.js` checks only the HMAC of the body (code, 2026-11-29). The `ts=` it reads for Paddle's format has no age check either. | S | a security review (payments) |
+
+### 54p-1's build (prepared 2026-11-29)
+
+The Worker is deployed by hand from the Mac, never by a merge, so 54p-1b to 54p-1d can merge before the show without changing what is live. Every one is `review-owed`. New Stripe code goes in modules beside the Worker (`server/stripe-*.js`), since `license-worker.js` is 40 KB. Keys sold before need nothing: a key is an Ed25519 token our Worker signs and the app checks offline, and no part of it names the store. The signing key is not rotated during the move, and Lemon Squeezy's `/webhook` stays open until it stops on 2027-03-31, for refunds of its orders and for Mac builds that still carry its links.
+
+| Lemon Squeezy today | Stripe Managed Payments |
+|---|---|
+| `X-Signature`: hex HMAC-SHA256 of the body, `WEBHOOK_SECRET` | `/stripe/webhook`, `Stripe-Signature: t=,v1=`: HMAC-SHA256 of `t.body` with `STRIPE_WEBHOOK_SECRET`; 5-minute window; any `v1` (two while a secret rolls); event ids remembered 30 days (retries run 3 days, unordered) |
+| `order_created`, `status: paid`; `pending`/`failed` held | `checkout.session.completed` with `payment_status: paid`; `unpaid` held until `checkout.session.async_payment_succeeded`; `async_payment_failed` files nothing |
+| `first_order_item.product_id` against `LS_*_PRODUCT_IDS` | the session's `payment_link` against built-in ids and `STRIPE_*_LINKS` (no API key); unknown link held |
+| `user_email`; key id `key_<order>` | `customer_details.email`; key id `key_<payment_intent>`, with `stripe-order:<pi>` so a refund finds the email |
+| `checkout[email]` prefill | `prefilled_email`; `locked_prefilled_email` for Upgrade and the pack, which must match the Home key's email |
+| `meta.test_mode` filed only for `TEST_MODE_EMAILS` | `livemode: false`, the same rule and list |
+| `order_refunded`, `refunded` vs `partial_refund` | `charge.refunded`, `refunded: true` vs false; found by `payment_intent` |
+| no chargebacks | `charge.dispute.closed`, `status: lost`, as a full refund |
+
+| # | Step | Check | Merges |
+|---|---|---|---|
+| 54p-1a | `chromaglass.art/buy/<tier>` addresses for every Buy button, `pro.html` and the phone's TV link, forwarding to today's checkouts with the email kept, so a store change needs no Mac app release | `tiers`, `signin`, `presskit` match the new addresses as strictly as today's | after the show |
+| 54p-1b | The Stripe door: signature, window, rolled secrets, dedupe, test-mode rule, 64 KB cap; every event answered 200, nothing filed | new `npm run stripe-webhook` (good, bad, stale, rolled, replayed, oversize) | by 12-12 |
+| 54p-1c | Paid checkout files Home, Pro, Upgrade, Pack, the filing code shared by both stores; held orders | `license-worker` cases repeated with sandbox events, plus a Lemon Squeezy Home upgraded on Stripe | by 12-12 |
+| 54p-1d | Refunds (full, partial, before the paid event, upgrade puts the Home back, pack) and lost disputes | `license-worker` Stripe refund cases, across both stores | by 12-12 |
+| 54p-1e | The security review's fixes; a sandbox Worker with its own KV first, then the live Worker deployed with the door idle | each product bought with the sandbox card and refunded, in the PR | 12-15 |
+| 54p-1f | Terms and privacy name Stripe and Link; the sheet's Orders link goes to Link, Lemon Squeezy's kept to 03-31; phone sheet the same | `tiers`, `signin`, `npm run phone` | 12-19 |
+| 54p-1g | The switch: buy addresses to Stripe's live links, live link ids built in, one real purchase and refund | `tiers`, `signin`, `presskit`; the live round in the PR | 2027-01-12, before the launch show |
+| 54p-1h | The old door retired after Lemon Squeezy stops; the owner's direct revoke stays | `license-worker` | April 2027 |
+
+Decided 2026-11-29 (the plan's calls at the owner's word; all reversible): Stripe prices Home $29, Upgrade $170, Pro $199, the same as the live Lemon Squeezy checkout since 11-29; buy links through `chromaglass.art/buy/<tier>` (54p-1a); the switch on 2027-01-12. To confirm on the sandbox when the tools arrive: that a Payment Link's completed event carries `payment_link` and `payment_intent` under Managed Payments (if not, 54p-1c reads the session's line items with a restricted read-only key), and whether the tool copies the Upgrade and the Moiré Pack as their own products. The owner's part: the Stripe sign-in and the tool, the tax code Downloadable Software (`txcd_10202000`), the business verification, a typed OK and the typed secret for each Worker deploy, and Lemon Squeezy's order history exported before 03-31.
 
 ## 54h. The plan itself
 
@@ -43,9 +198,18 @@ built (13.4-ipad, 13.7-ipad).
   runs to §165 and 63 plan items read "not yet judged". All are taken as they shipped; a PR
   that was held for the owner's eyes merges in its own thread; and from here judging never
   holds a merge. A red check is not a judging hold: its cause is still fixed, and a change
-  to a check's bar is still the owner's own answer. Left *(S, one PR)*: mark the 63 in
+  to a check's bar is still the owner's own answer. ~~Left *(S, one PR)*: mark the 63 in
   their sections as "not judged, taken as shipped 2026-11-29" so `planarchive.mjs` can move
-  the ones that are otherwise closed.
+  the ones that are otherwise closed.~~ **Done** 2026-11-29: every open item in the live
+  sections that names a judging was read (about 140 blocks, the 53 and 54 sections left out).
+  34 whose only owed work was the owner's judging are struck and marked "not judged, taken as
+  shipped 2026-11-29 (54h-2)", and `planarchive.mjs` moved them (38 blocks with two shipped
+  parents and two QA items it found closed, 22 KB, 2177 ids before and after); two shipped
+  lines that only owed a sitting (13.4's maps, 37x-11's film) say the same where they stand,
+  as do the 20 "not yet judged" notes in PLAN.md's ledger. 29 items that still owe code
+  besides a judging keep their place with the judging marked "judging skipped 2026-11-29,
+  54h-2". The rest were left as they were: a red check, a check's bar, a choice or an account
+  step put to the owner, or work not built yet.
 - **54h-3. Stale items closed with their reasons**, in the sections they live in: Wave
   1.1's "Left: … 14o-count" (archived as parked) and 14h's song-ID timeout (Song ID is
   retired); 39b "switch Feedback on" (the live build already carries the address);

@@ -37,7 +37,7 @@ caught; a quiet bridge can be. It samples at the App's render rate, not the ear'
 and the change is a fixed 2 s fade wherever it lands (`App.tsx`, the On a New Song
 effect). `npm run music` only feeds it synthetic level traces.
 
-- **14z-4**: once the owner has judged §65 with their own music, On a New Song opens on
+- **14z-4**: once the owner has judged §65 with their own music (judging skipped 2026-11-29, 54h-2: taken as judged), On a New Song opens on
   New preset again (the `music` check's default line moves with it).
 - **14z-5**: the room tracker seeds its floor on the analyser's first frame, and an analyser
   with nothing through it yet hands it digital silence (-140): the floor then climbs about a
@@ -70,11 +70,6 @@ effect). `npm run music` only feeds it synthetic level traces.
 - **14ag-3** (M) *The video as the lamp under the dish.* Shipped 2026-11-21 (`docs/plan-shipped.md`
   14ag-3): the film can go under the front plate, where it is a picture in the lamp house, seen
   through the liquid (Lamp on the video's row, desk and phone). Check: `npm run videolamp`.
-- **14ag-5** (S) *How far under the liquid the picture is.* `VIDEO_LAMP_DEPTH_M` (2 cm, in
-  `wgsl/plateLamp.ts`) sets how strongly the liquid's lenses bend the video under it: a drop's
-  power over the picture grows with the gap. A constant today; a Lamp Depth slider (0 to 10 cm,
-  MIDI, desk and phone, a default that keeps 2 cm) if the owner wants the lenses stronger or calmer
-  after judging (`docs/judging.md` §141).
 - **14ag-6** (M) *The other three ways a video and the liquid meet.* Of the four put to the owner
   (2026-11-13), the lamp is built (14ag-3). Left: the video poured as ink that the flow carries
   and thins (part of it is 14ag-1's framed pour), its brightness as heat (buoyant and Marangoni
@@ -130,4 +125,4 @@ effect). `npm run music` only feeds it synthetic level traces.
   their settings, not where the frame lands: on software WebGPU the app's plate was still
   rebuilding thirty seconds in, so a corner read there measured nothing. Give the lab a film
   texture (the plate shader's `filmFrame` is the same code) and read a corner at Zoom 1 and
-  0.25, and the edge with Across at 1. Until then the owner judges it (`docs/judging.md`).
+  0.25, and the edge with Across at 1. Until then the owner judges it (`docs/judging.md`; judging skipped 2026-11-29, 54h-2).

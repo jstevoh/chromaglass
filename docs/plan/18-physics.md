@@ -258,6 +258,17 @@ its frame rate live. "Free" means no new passes or texture reads.
       rides in a spare channel (the derive pass's alpha is free) rather than a new
       binding; touches the plate shader, so `pops`, `straw`, `ferrolook`, `mixer`,
       `grainedge`, `lampzero` and a `look` render.
+    - **18a-13f. The tilt pad: one joystick for Gravity and Tilt Direction** (S to M,
+      built once, never landed). Tilting the plate takes two dials today (18a-13m gave it
+      two knobs, 18a-13n a full swing); a pad you push the way you want the liquid to run
+      is one hand on the desk, the phone and the remote. #422 (branch
+      `claude/tilt-slosh-vr6dnp`, closed unmerged 2026-11-07; found by the closed-PR sweep
+      of 2026-11-29) built it: `src/components/ui/TiltPad.tsx` and `src/lib/tiltPad.ts`
+      (the pad's x and y to Gravity and Tilt Direction and back), a desk panel, the
+      phone's stage and the remote, and `npm run tiltpad` (480 lines). Its base is
+      2026-10-24, before the desk's layout and the phone's rows were rebuilt, so the
+      re-carry takes `tiltPad.ts` and its check as they are and puts the pad in today's
+      Gig deck and phone layout (`npm run phone`, `npm run desk`, `npm run panelkinds`).
     - **18a-13e. Hold Gravity's moves out of the slosh.** The dial is hand-only, but the
       tilt it follows is Gravity × Tilt Direction as the plate sees them, so a look
       (Lava Lamp has Gravity 1), Evolve or a patch on Gravity slops the liquid too. If
@@ -275,7 +286,7 @@ its frame rate live. "Free" means no new passes or texture reads.
       (`pressKick`, lib/squish.ts) and the dish (its head) at once, so near the glass
       the liquid is pushed out twice. The one-press answer: the dish takes the gap's
       squeeze as its source and the gap's own push goes. Moves what `npm run squeeze`
-      measures, so it wants the owner's eyes on Beat Squeeze first (27f-3).
+      measures, so it wanted the owner's eyes on Beat Squeeze first (27f-3; judging skipped 2026-11-29, 54h-2).
     - **18a-13i. A look that tips its dish waits for the dish's kernels in its opening:
       shipped** (2026-10-29; found by the first deploy run on the owner's Mac, `npm run
       startup`). `gpu/opening.ts` has a `slosh` flag read by `WebGPUSlosh.prepare` and

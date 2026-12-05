@@ -782,3 +782,30 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     32 px), `openingtime` 82 pipelines against 52 (19ak-24a), the Mac's `benday`, `wall`,
     `canvasloop`, `lavaround` (19ak-25b), `songrender` same seed 232 of 240 frames differ,
     the fifth shard's oil/rim/foam/kick lines (red since 1084), `nolight` 13 (31s-2h).
+- **19ak-27. The Mac `show` shard's reds on main of 2026-11-29 (deploys 1176 to 1206): the
+  machine decided them, not the commit.** Four lines were red, and which runner took the
+  shard said which: `lavacycle` line 5 and `lavaround`'s leak meter on both of the owner's
+  runners, never on GitHub's; "Play: a drag streaks" on `owner-mac` only; `offthread`
+  everywhere. The owner's Mac runs two shards at once (19ah-6), so the show shard's timing
+  lines are read while another shard draws beside them.
+  - ~~19ak-27a Play's drag read as a press~~ **shipped**: Chrome holds `touchmove` for the
+    page's next frame and Play reads the hold with a timer, so on a page blocked 100 ms a frame
+    the timer ran before the queued moves and three drags of four were presses (200 ms: four of
+    four). Play now judges the drag by the events' own stamps (`Finger.dragMs`,
+    lib/playGesture.ts); `scripts/phoneSlowDrag.mjs` drags on a page 200 ms late each frame,
+    stamped on the finger's clock: press on main's code, streak after, with a still hold on the
+    same page still a press. The old unstamped line stays as it was: CDP stamps each move when it
+    is sent, after the page took the last, so on a slow page it still reads the page's speed.
+    Stamping it changes a red check's input, the owner's call.
+  - 19ak-27b, open: `lavacycle` line 5 (the no-cool-glass control falls 0.47 at about 70 s and
+    rises 0.40; GitHub's Macs 0.02 and 0.03) and `lavaround`'s leak meter (lip open, lost 1.64%
+    against 2%; GitHub's Macs 10 to 25%) read the same numbers on every one of the owner's runs,
+    so this is Metal's arithmetic, not load. Every one of those runs was before 38f-3 (#1134),
+    which found Metal's f16 store truncating toward zero (the lamp's heat lost a little every
+    step, so the control with no cool glass cooled anyway) and rounds it now; its own Air run
+    of `lavacycle` was 7/7. Owed: both on the Air on main after #1134, under maclock. No owner's
+    show run has finished since: every deploy from 1207 on was cancelled by a newer merge.
+  - 19ak-27c, open: `offthread`'s "at most a quarter as late at the 95th" has never been green
+    in CI (Air 12.9 -> 7.9 and 9.7 -> 5.9 ms; GitHub's Macs about 20 -> 15) against 7.4 -> 1.1
+    when the Air ran it alone (50d-0). Owed: the Air alone under maclock, then the owner's
+    choice whether the show shard runs alone on the Mac or the line moves to a shard that does.

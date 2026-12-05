@@ -182,15 +182,19 @@ try {
     /*
       The bubbles, kept at eight: one set down at each spot that has none of
       the plate's bubbles within 0.05 of it, one at a time with no spread.
+      It answers how many it set down (-1 with no bubbles to ask), which the
+      bounds below read: a page whose bubbles have gone wrong is topped up
+      at every spot every time.
     */
     const keepBubbles = () => page.evaluate(({ spots, size }) => {
       const d = window.chromaglassDebug(), b = d.bubbles, G = d.pointer().grid;
       if (!b?.spawn) return -1;
+      let laid = 0;
       for (const s of spots) {
         const near = b.bubbles.some((q) => Math.hypot(q.x / G - s.x, q.y / G - s.y) < 0.05);
-        if (!near) b.spawn(s.x * G, s.y * G, size * G / 128, 1, 0);
+        if (!near) { b.spawn(s.x * G, s.y * G, size * G / 128, 1, 0); laid++; }
       }
-      return b.bubbles.length;
+      return laid;
     }, { spots: SPOTS, size: BUBBLE });
 
     /*
@@ -233,8 +237,8 @@ try {
     let bubbleSum = 0, drawnSum = 0, steady = true;
     for (let t = 0; t <= 12; t += 1.5) {
       const s = await read();
-      if (pg.bubbles) await keepBubbles();
-      series.push({ t, ...s });
+      const laid = pg.bubbles ? await keepBubbles() : 0;
+      series.push({ t, ...s, laid });
       if (s) {
         if (t > 0) { bubbleSum += s.bubbles; drawnSum += s.drawn; }
         plateOk = plateOk && s.thin === !pg.oldPlate;
@@ -248,7 +252,7 @@ try {
       `${last?.thin ? 'thin gap' : 'old plate'}; band ${last?.band ? `playing, ${last.kicks - first.kicks} kicks while watched` : 'off'}`);
     for (const s of series) {
       if (!s) { console.log('     (no phase read)'); continue; }
-      console.log(`     t=${s.t.toFixed(1).padStart(4)} s  disc ${s.disc.toFixed(3)}  plate ${(s.total * 100).toFixed(2)}%  r ${s.r.toFixed(3)}  bubbles ${s.bubbles} (drawn ${s.drawn})`);
+      console.log(`     t=${s.t.toFixed(1).padStart(4)} s  disc ${s.disc.toFixed(3)}  plate ${(s.total * 100).toFixed(2)}%  r ${s.r.toFixed(3)}  bubbles ${s.bubbles} (drawn ${s.drawn}), ${s.laid} set down after`);
     }
     const n = series.length - 1;
     const airAfter = await music();
@@ -278,8 +282,45 @@ try {
   and #238's run, 0.310 → 0.298 on the old plate.
 */
 const poured = (r) => r?.first && r.first.total > 0.15 && r.first.r > 0.28 && r.first.r < 0.34 && r.first.disc > 0.03 && r.first.disc < 0.2;
+/*
+  Every reading, not the first alone, held to the plate (PLAN 29c-14). Main's
+  thin-gap band page blew up 1.5 s in on two of two Mac runs on 2026-11-29:
+  the plate read 76,233,944% ferrofluid and the disc 4.1e6, its bubbles went
+  15 → 88 and 37 → 128 (the spots read empty as the bubbles' places went
+  wrong, so each reading set eight more down), and the mean distance fell
+  0.304 → 0.178 and back to 0.267, so the pull read −0.0207 and the band's
+  line passed on the wreck. `poured` above and `steady` asked the first
+  reading's shape and every reading's settings, never every reading's
+  numbers. So each one has to be there, on the first one's grid, with its
+  ferrofluid's share of the plate within half to twice the first
+  reading's and the disc's 0 to 1, and its mean distance on the plate
+  (above 0, to the corner's 0.707). Held to the first reading, not only 0
+  to 1, because every phase kernel writes 0 where its value is not finite
+  (phase.ts, finite1): a solve that overflows reads back as an empty
+  plate, total, disc and mean distance all 0, which 0 to 1 would pass. As
+  wide as half to twice because a healthy page's share does move: on the
+  cloud's software GPU, where the pour is still settling at the first
+  reading, the band page went 26.3% → 20.5% of the plate and the old plate
+  21.1% → 13.8% in its first 3 s, and a wreck is out by orders of
+  magnitude (76,233,944%) or to nothing, not by a share. And each top-up
+  after a reading sets down at most half the eight spots: a bubble can
+  drift off its spot or split and be set down again, one or two, but the
+  wreck set down every spot at every reading. The count on the plate is
+  not bounded, since keepBubbles never promised eight: only that each spot
+  has one within 0.05.
+*/
+const inBounds = (r) => !!r?.first && r.first.total > 0 && r.series.every((s) => s && s.n === r.first.n &&
+  Number.isFinite(s.total) && s.total > 0.5 * r.first.total && s.total < 2 * r.first.total && s.total <= 1 &&
+  Number.isFinite(s.disc) && s.disc >= 0 && s.disc <= 1 &&
+  Number.isFinite(s.r) && s.r > 0 && s.r <= Math.SQRT1_2 &&
+  s.laid >= 0 && s.laid <= SPOTS.length / 2);
+const outOfBounds = (r) => {
+  if (!r?.first) return 'unread';
+  const bad = r.series.find((s) => !inBounds({ ...r, series: [s] }));
+  return bad ? `t=${bad.t.toFixed(1)} s ${bad.n === undefined ? 'no reading' : `grid ${bad.n}, plate ${(bad.total * 100).toFixed(2)}% (first ${(r.first.total * 100).toFixed(2)}%), disc ${bad.disc.toFixed(3)}, r ${bad.r.toFixed(3)}, ${bad.laid} bubbles set down after it`}` : 'every reading in bounds';
+};
 const pull = (r) => {
-  if (!r?.first || !r?.last || r.poured !== 1 || r.first.n !== r.last.n || !r.plateOk || !r.steady || !poured(r)) return null;
+  if (!r?.first || !r?.last || r.poured !== 1 || r.first.n !== r.last.n || !r.plateOk || !r.steady || !poured(r) || !inBounds(r)) return null;
   const S = r.series;
   return (S[0].r + S[1].r) / 2 - (S[S.length - 1].r + S[S.length - 2].r) / 2;
 };
@@ -301,6 +342,9 @@ const BAR = 0.004;
 check('the ring was poured round the middle on every page, once, and stayed the ring the pages watched',
   [quiet, band, old].every((r) => r && poured(r) && r.poured === 1 && r.steady && r.plateOk),
   [quiet, band, old].map((r, i) => `${PAGES[i].name}: ${r?.first ? `${(r.first.total * 100).toFixed(1)}% of the plate, ${r.first.r.toFixed(3)} out, the disc ${r.first.disc.toFixed(3)}; poured ${r.poured}, ${r.steady ? 'held' : 'not held'}, ${r.plateOk ? 'on its plate' : 'on the wrong plate'}` : 'unread'}`).join('; '));
+check('every reading on every page held the plate: on its grid, the ferrofluid kept and a share of the disc, its bubbles where they were set down',
+  [quiet, band, old].every((r) => inBounds(r)),
+  [quiet, band, old].map((r, i) => `${PAGES[i].name}: ${outOfBounds(r)}`).join('; '));
 check('silence was silent and still: no band, no kicks, no bubbles, the ring where it was poured',
   !!quiet?.last && !quiet.last.band && kicksIn(quiet) === 0 && quiet.series.every((s) => s && s.bubbles === 0) && pq !== null && Math.abs(pq) < BAR,
   `${quiet?.last?.band ? 'a band playing' : 'no band'}, ${kicksIn(quiet)} kicks while watched; ${said(quiet)}`);
@@ -328,9 +372,36 @@ check('the music released no air of its own on any page: every bubble was one se
 check('and it can see a drift: the old plate, whose bubbles still press the glass, pulls the ring in by more than the bar over silence',
   pq !== null && po !== null && po > pq + BAR,
   `the old plate with the band and its bubbles: ${said(old)}`);
-check('with the band playing, the ferrofluid poured round the middle is pulled in no more than in silence',
-  pq !== null && pb !== null && pb < pq + BAR,
-  `on the thin gap, with the band and its bubbles: ${said(band)}; in silence: ${said(quiet)}; over twelve seconds`);
+/*
+  The band's line asked, until 2026-11-29, for no more pull than silence's
+  within BAR. That is what a plate whose liquid has no momentum would do: a
+  press and its release that bring the glass back bring the liquid back. But
+  the ferrofluid has momentum, and real physics says it comes back short
+  (PLAN 29c-13). Its drag time in the rest gap is 67 ms (5 cSt in 2 mm,
+  h²/12ν) against the oil's 15 ms, and Lava Pop's kick takes the whole
+  glass down in 150 ms and up over 330 ms, so the drop's speed lags the
+  flow by a different share going out than coming back, and the lag's own
+  time goes as h², which the press changes. Measured in the lab (one kick,
+  256², a pool 0.06 round at 0.75): 0.00033 of the plate in a kick at the
+  default; with the drag's memory zeroed 0.00006, whatever the ferrofluid's
+  viscosity; carrying the oil's momentum too, 0.00055. On the Mac the band
+  page read +0.0080 and +0.0103 over silence in twelve seconds, at 120 bpm
+  about 24 kicks' worth. The owner chose to keep the physics and ask this line for
+  it (2026-11-29): the band may pull the ring in by what its kicks do, at
+  most ferrokick's per-kick bar (0.0005, the bar `npm run ferrokick` holds
+  the lab's one kick to) for each kick while watched. The cost, said
+  plainly: the old plate's bubble drift (0.009 and 0.010, the instrument's
+  line above) is now inside that room, so this line alone no longer tells a
+  bubble's press from the kicks' pull; it still fails a pull past what the
+  kicks can do (a ratchet in the carries; a blown-up page through the bounds
+  line), and the old plate's line still asks that the instrument sees a
+  bubble's drift.
+*/
+const KICK_PULL = 0.0005;
+const kickRoom = (r) => Math.max(0, kicksIn(r)) * KICK_PULL;
+check('with the band playing, the ferrofluid poured round the middle is pulled in no more than its kicks pull it, over silence',
+  pq !== null && pb !== null && kicksIn(band) > 0 && pb < pq + kickRoom(band),
+  `on the thin gap, with the band and its bubbles: ${said(band)}; in silence: ${said(quiet)}; over twelve seconds, ${kicksIn(band)} kicks, room ${kickRoom(band).toFixed(4)} (${KICK_PULL} a kick)`);
 
 const failed = checks.filter(c => !c.ok);
 console.log(failed.length ? `\n${failed.length} of ${checks.length} failed` : `\nall ${checks.length} passed`);

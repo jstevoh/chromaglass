@@ -45,9 +45,6 @@ Steps:
     must be drawn at full strength to print as itself. A hue that printed lighter, as
     Chemistry's tints do, would need the plate to read the print as absorbance, which
     means a binding in the plate shader (it is at the 16-binding limit).
-  - **26d-3b, open: the print over a pour is multiplied, not mixed.** Under the print,
-    a pour of red and a green ink print dark where both are, because the plate
-    multiplies. Right for dye on a lamp; the owner may want the print to win (judging §46).
   - **26d-4, open: the dish starts empty of substrate.** The field is cleared to u = 0, so
     on a look with the bath the first seeds die before the bath fills the plate (a third
     of a second); a cleared dish under a bath should start at u = 1. And the reaction's
@@ -95,12 +92,12 @@ Steps:
       since given the look colour pools on purpose (`src/presetPlate.ts`), so #421's clear
       contract and its "paper stays clean" line were dropped. Open: does a grey smear still
       show with the pools? Film it on the owner's Mac (Turing Print, 60 s settle, Drift 0.7
-      and 1); if the pools read as the intended colour and nothing grey, close this.
+      and 1); if the pools read as the intended colour and nothing grey, close this. Judging skipped 2026-11-29 (54h-2): taken as closed.
     - **The Pattern knob does not steer the drifting regime**: while the drift is on k is
       the curve plus the margin and ignores the look's own k, so only its feed counts. A
       look that wants more spots than stripes needs a "spots share" input, not a k.
     - Whether the preset's 0.7 is the right pace, and whether the stripe-to-spot glide
-      reads as chemistry or as the plate falling apart, is judging §55.
+      reads as chemistry or as the plate falling apart, is judging §55 (judging skipped 2026-11-29, 54h-2).
 - **26-colour-a. The relief #327 described: not doing.** #327's message described the
   pattern's gradient as a bump on the plate's normal; the code never reached main (its
   plate shader was not in the diff, and the revert 8278374 had nothing of it to take

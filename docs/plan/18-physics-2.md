@@ -64,12 +64,6 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   S = γ_w − γ_o − γ_ow (the bottles carry σ now, 18d-1), with 18d-3.
 ## 18d. Each liquid has its real properties (replaces the property scalars)
 
-- **18d-2a** An automated look that pours glycerine keeps it until something pushes it
-  out: its headroom stops it at 0.3 of the dish, and only a bottle held or the
-  automation's own pours of water and soap flush it (Velvet Underground pours no water),
-  until 18c-2 makes the colour's drops volume (shipped 2026-11-14: the automation's colour
-  drops are volume now, its pours not yet, 18c-3b). Judge Glycerine Drift, Deep Ocean, Aurora
-  Borealis, Velvet Underground and Lumia over ten minutes on the Mac (judging §43).
 - **18d-3** The oil's and silicone's own viscosity. Their phase (mix.r, Oil Tension) is
   as thick as the clear liquid round it. Take its share into hsPrep as the ferrofluid's is.
 - **18d-4** Density into the tilt's buoyancy. The species carries Σ share·ρ, and nothing
@@ -95,14 +89,6 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   share Momentum's loss takes off a step instead, which keeps 99.6% and rounds the pool about
   a sixth as fast as between the glasses (2.50 to 2.42 against 1.99). Move it before the first
   projection with the old plate's other forces if the old plate is kept. (S; Low.)
-- **18d-6c** The five looks that set Polarity highest (Macro Bead, Roy 1963, Poster 1969, Milk
-  Marbling, Lens Pools) open with Hold Apart 0 like the rest, and so does the owner's own Soapy
-  Mess, saved with Polarity 0.83 (its old push 0.036, between the default look's 0.015 and Macro
-  Bead's 0.051, which moved a stirred plate by 0.39% and 1.34% in ten seconds). None was given
-  Hold Apart to stand for it: the old push was that small and no tension, and the dial's 1 rounds
-  a pool from 2.50 to 1.99 in five seconds, so it would add a force these looks never had. Judge
-  them on the Mac when filming is allowed again (judging §149) and give `holdApart` to any that
-  should keep its colours to bodies. (S; the owner's eyes.)
 - **18d-7** Milk's `repel`. Milk is a miscible emulsion, so this goes to 18j (scattering).
 - **18d-8** Retire the CPU fields (soap, body, repel at 192²) and their pass once 18d-2 to
   18d-7 have moved each to the GPU.
@@ -111,15 +97,6 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   15e-10's 0.002, and the floor at `liquidProps.ts:84-99` never engages; the comment at
   `bottles.ts:51` has the sign backwards. Check: an edge's width within 15% at 128², 256² and
   512², with no axis bias. (From RS-8, RS-19.)
-- **18d-11** The cost on the Mac. ~~**18d-11a**~~ shipped: the species rides the colour's
-  own carry (`bodyAdvectPairSub`, `npm run thick`; story in `docs/plan-shipped.md`).
-  On CI's Mac it halved: 6.73 ms a step at 768² against 13.54 alone, half the colour's
-  carry where it was all of it. The other half is the species' own texels (rgba32f, nine
-  reads and a write a cell a substep). Left: read the owner's Mac with `?debug` (judging
-  §43) against 18d's budget of 0.5 to 0.7 ms; if it is still over, the next halves are
-  the species' bytes (its density and index channels are carried but read by nothing
-  yet, 18d-3 and 18d-9: hold them until those land, or pack them) or carrying it at
-  half the grid (its own carry again, and hsPrep reading it up a level).
 - **18d-11b** The same pairing for the other carries that ride one flow: Oil Bodies
   carries the colour and the oil's share of it in two passes through the same faces
   (`advect dye`, bodiesOn), and under the maze's flow the species still takes a stage of
@@ -268,10 +245,6 @@ Left from 18h, each its own item:
 ## 18l. A dye has more than one colour (replaces the perfect filters and the three-dye rule)
 **Partly shipped**: finite dyes, depth drawn, the hue-keeping grade and five dyes on the plate (#281). What is open is below. How it was found, built and measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number.
 
-- **18l-4. Three widened looks read fewer colours on the survey's plate:** Acid Trip
-  (146 → 138; its exclusion blend inverts where dyes overlap), Fractal Dream (42 → 38)
-  and Sunny Side Up (92 → 79). Look at them on the Mac (judging §37) and reorder or
-  trim their families if they read muddier.
 - **18l-5. Magnet Garden keeps Transmission 0.5.** With depth drawn the thin gold
   between its ferrofluid domes goes pale and rivals the white points on their tops
   (`npm run spikes`: 16 tops lit against 7.8 places half a pitch off, where the check

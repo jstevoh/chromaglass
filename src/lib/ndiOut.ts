@@ -14,8 +14,9 @@
  *
  *   1. On WebGPU, `grabNdiFrame`, from the engine's draw (engine/frame/
  *      draw.ts), at most `NDI_FPS` times a second and only while NDI Out is
- *      on: the frame the wall just got, sampled into a texture no bigger
- *      than 1920 x 1080 and copied into a buffer that maps when the GPU has
+ *      on: the frame the wall just got, sampled into a texture at the
+ *      wall's own size (not the rung's, PLAN 13.3-8), no bigger than
+ *      1920 x 1080 and copied into a buffer that maps when the GPU has
  *      done it (gpu/padGrab.ts, the pad picture's read; PLAN 13.3-9). The
  *      frame task never waits for the pixels.
  *   2. Otherwise (the WebGL engine, or a check that names the canvas's read),
@@ -47,6 +48,7 @@
  * button honest before they ask.
  */
 import { canUseProFeature } from './tierGates';
+import { wallPixelsOf } from './platform';
 
 export const NDI_FPS = 30;
 export const NDI_MAX_WIDTH = 1920;
@@ -177,7 +179,7 @@ export async function setNdiOut(on: boolean): Promise<string | null> {
   return r.error;
 }
 
-/** The stage's size: the canvas's own, fitted inside 1920 x 1080, even on both sides (NDI's 4:2:2 wants an even width). */
+/** The stage's size: the wall's own (`wallPixelsOf`), fitted inside 1920 x 1080, even on both sides (NDI's 4:2:2 wants an even width). */
 export function ndiStageSize(width: number, height: number): { width: number; height: number } {
   const k = Math.min(1, NDI_MAX_WIDTH / width, NDI_MAX_HEIGHT / height);
   const even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2);
@@ -288,7 +290,7 @@ let lastPath: 'gpu' | 'frame' | 'pixels' | null = null;
  * (#1172's first run; 0 to 2.3 on six PRs before it). The owner's Air paid
  * the same toll at its own speed: 17 to 24 a second against NDI's 30.
  */
-export function grabNdiFrame(grab: NdiGrab, frameWidth: number, frameHeight: number): void {
+export function grabNdiFrame(grab: NdiGrab, canvas: HTMLCanvasElement): void {
   const p = port;
   if (!p || !byGpu) return;
   try {
@@ -300,7 +302,11 @@ export function grabNdiFrame(grab: NdiGrab, frameWidth: number, frameHeight: num
     offered += 1;
     if (!due(t)) { grabbedAt = t; return; }
     if (inFlight >= NDI_GPU_IN_FLIGHT) { grabbedAt = t; skipped += 1; return; }
-    const { width, height } = ndiStageSize(frameWidth, frameHeight);
+    // The wall's own size, not the frame's (the governor's rung), as the
+    // canvas's road below does (PLAN 13.3-8): the pass samples a lower rung
+    // up into it, bilinear, as the wall shows it.
+    const wall = wallPixelsOf(canvas) ?? { width: canvas.width, height: canvas.height };
+    const { width, height } = ndiStageSize(wall.width, wall.height);
     const read = grab(width, height);
     held(t);
     if (!read) { skipped += 1; return; }
@@ -330,7 +336,15 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   if (!due(t)) return;
   if (inFlight >= NDI_IN_FLIGHT) { skipped += 1; return; }
   try {
-    const { width, height } = ndiStageSize(canvas.width, canvas.height);
+    // The wall's own size, not the canvas's. The canvas is the governor's: a
+    // lower rung shrinks it (GitHub's Mac VM drew 768 x 576 in a 1024 x 768
+    // window and NDI sent that, PLAN 13.3-8), and a receiver would see the
+    // source change resolution mid-show, which a vision mixer or a Resolume
+    // layer takes as a new input. The wall's size moves only when the wall
+    // does (a window resized, a projector attached), and drawImage below
+    // draws a lower rung up into it as the wall itself shows it.
+    const wall = wallPixelsOf(canvas) ?? { width: canvas.width, height: canvas.height };
+    const { width, height } = ndiStageSize(wall.width, wall.height);
     // A stage read by pixels is made for it (willReadFrequently: kept in memory,
     // so getImageData is a copy and not a read back from the GPU each time).
     if (!stage || stageByPixels !== byPixels) {

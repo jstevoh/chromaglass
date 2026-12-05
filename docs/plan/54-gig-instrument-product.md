@@ -47,6 +47,27 @@ code. The calls it settles:
 - **The fallback path:** OBS on the same Mac capturing the wall window and system audio,
   tried once.
 
+#### 54r-0c. The stand-by card played by the app itself (shipped 2026-11-29, asked by the owner the same day)
+
+YouTube's "overlay for breaks" (set to the card, https://youtu.be/W-Bwycbg7Qg) reaches viewers
+only through an encoder that loads it as a browser source (OBS); the app's own RTMPS stream
+cannot carry it. The owner: "Let's also add this to the app so we can play it as needed."
+**Stand by** in the Live Show panel, and a **Stand by** pill beside the phone's Live chip
+(`standby-on`, `standby-off`), put the looping card and its organ on the stream in place of
+the plate and the show's sound, and take it off again; before Go too, so a stream opens on
+the card. The card ships in the site (`public/live/standby.mp4`, 960x720, 3.8 MB, re-encoded
+from the 19 MB master), so the frozen candidate needs no network. The encoder draws it on its
+own clock (`src/lib/liveStandby.ts`) and moves the sound with its measured on-air switch
+(37x-4f-2): no solver or frame-loop change, so it can be in the 12-04 candidate. Proved by
+`npm run live`'s "stand-by on air" lines (the card's frames held to the clip's own band, the
+plate either side, the card's sound only while it is up, the track whole through both switches).
+
+- **54r-0c-2** (open, S): the card on the wall and the projector window too (today it is on the
+  stream only; an in-room show would want it there), and Stand by for the owner's assistant
+  (`show_action` in `mcp/chromaglass-mcp.js` and the relay's list in `server/assistant.js`).
+- **54r-0c-3** (open, owner): try Stand by once in rehearsal 1 (12-01) on the real service, on
+  and off twice, and read `audioQueue` and `avSkewSeconds` after each switch.
+
 | When | What | Who | Evidence |
 |---|---|---|---|
 | by 11-30 | The streaming service chosen; the music and its licence (37x-1); live switched on for the channel (a day's wait) | owner | 37x-1, 37x-6: a claimed track mutes or cuts the stream |
@@ -88,7 +109,7 @@ was played in.
 
 | When | What | Who | Evidence |
 |---|---|---|---|
-| by 12-06 | Gate A's parity list written (54n's row 1): every thing a Pro buyer has in the Electron download, each with the check that proves it in the native app | threads | NDI, OSC, Art-Net, Link, record and stream, system audio, updates and 14s are known rows; four native PRs wrote twelve new items, so the list will grow |
+| ~~by 12-06~~ **done 11-29** | Gate A's parity list written (54n's row 1, now 54n-A in part 2): every thing a Pro buyer has in the Electron download, each with the check that proves it in the native app. 36 rows, 22 owed; four new items (54n-8 to 54n-11); the 01-03 estimate held | threads | NDI, OSC, Art-Net, Link, record and stream, system audio, updates and 14s are known rows; four native PRs wrote twelve new items, so the list will grow |
 | 12-01 to 12-24 | 13-native-5 first (record and stream: `desktop/live*.js` run in the helper, the keys in the Keychain), then 13-native-4 (updates, never during a show), 13.3-7 (NDI), 14s (the second song in WebKit), 54n-1 (a version gate on the hand-over). On main, in the Mac app's own code, outside the rehearsal's candidate | threads; the Air after the rehearsals' calls | `mac/README.md`: the native app owes `live` and `updates`; 13-native-speed: its engine against Chromium on the same looks |
 | 12-14 to 12-20 | What the rehearsal show taught, fixed where both apps share it; the same soak script (54r-1a) run on the native app with the stream on | threads | Nothing has streamed from the native app yet (guess: its first long run finds something) |
 | by 01-03 | Gate A: `npm run desktop`'s proofs pass on the native app and the owner has played a set on it; the hand-over proven on a throwaway copy (13-native-handover: `show.json`, `license.json` and the page's storage carry over), then the download changes | threads, owner | The page's storage belongs to Chromium's profile today: the open question of the hand-over |
@@ -110,7 +131,7 @@ Rows are in order. An existing id keeps its text in its own section; new work is
 |---|---|---|---|---|
 | 1 | **14s, renamed: the second song in WebKit** (the Mac app, iPhone, iPad). Its song-ID half is dropped (Song ID is retired). | Where `captureStream` is missing (WebKit), the sound source falls back to a cached destination whose tracks are stopped when the next file loads (code, `useSoundSource.ts`). A set played from files in the Mac app likely goes deaf at song two. Confirm with one run, then fix. | S to confirm; M to fix (the ledger's size) | a WebKit run: in a cloud session, or the Mac app (Air 0.5 h) |
 | 2 | **0.8, the show tag** (19o with 14p), before any paid gig is played from the web. | Main deploys within minutes; `npm run show` pulls main; a service worker swaps code under a live page; thirteen lazy chunks could 404 after a mid-show deploy (code). | S then M | none |
-| 3 | **54r-1. A gig soak with pass marks.** Three hours in the Mac app, playing files (catches 14s), a phone linked, MIDI clock in, Record on for an hour (catches 13-recmem), Wi-Fi off for ten minutes. Marks: 99th-percentile frame time flat (under 1% slope an hour), memory under 50 MB an hour, no reloads, no deaf seconds, temperature logged. **54r-1a**, now: the script (`npm run soak`, to be written) and a headless run on the Air that reports every mark, red ones included. **54r-1b**, the pass: on a real projector, after 13-recmem and 13-native-5 (Record in the Mac app). Every release runs it headless; Gate A runs it once on the projector. S7 (an hour on a CI runner with no screen) stays, but is not a gig test. | Nothing today runs longer than 14 s a rung, cold, in Chromium. | 54r-1a S; 54r-1b S | Air 3 h a run; 54r-1b: owner (the projector), 13-recmem, 13-native-5 |
+| 3 | **54r-1. A gig soak with pass marks.** Three hours in the Mac app, playing files (catches 14s), a phone linked, MIDI clock in, Record on for an hour (catches 13-recmem), Wi-Fi off for ten minutes. Marks: 99th-percentile frame time flat (under 1% slope an hour), memory under 50 MB an hour, no reloads, no deaf seconds, temperature logged. **54r-1a**, now: the script and a headless run on the Air that reports every mark, red ones included. **The script shipped 2026-11-29** (`npm run soak`, `scripts/soak.mjs`: the app from the repo or packed, songs in turn, a look every six minutes by Go, 1080p30 to the local listener, a line a minute to `minutes.jsonl`; the marks' sums in `scripts/soakmarks.mjs`, held by `npm run soakmarks`; the stream held is a sixth mark: no gap over 2 s, 95% of the frames, no reconnect, sound within the panel's 0.5 s). A 3-minute cloud run printed every mark (software WebGPU: the GPU process restarted twice and 3.6% of the frames reached the listener, the cloud's numbers, not a Mac's). The first Air run is owed. **54r-1c**, open: a page that does not answer for 20 s counts as a reload in the soak; a mark of its own if the Air shows one. **54r-1b**, the pass: on a real projector, after 13-recmem and 13-native-5 (Record in the Mac app). Every release runs it headless; Gate A runs it once on the projector. S7 (an hour on a CI runner with no screen) stays, but is not a gig test. | Nothing today runs longer than 14 s a rung, cold, in Chromium. | 54r-1a S; 54r-1b S | Air 3 h a run; 54r-1b: owner (the projector), 13-recmem, 13-native-5 |
 | 4 | **S8-on and 54r-2: crash reports on, and crash-free show sessions counted.** Sessions opened, played over ten minutes and ended cleanly, no personal data. | The live build's chunks lack the report sender's error string, which suggests the report address was unset at build (measured by inference). It is the only reliability number a buyer would feel. | S | owner (a five-minute switch) |
 | 5 | **14h, the site works offline**, scoped to the web (the Mac app serves itself). | The service worker precaches nothing; a chunk failure clears every cache without checking the connection; a font import is dropped by the browser; lyrics have no timeout (code). | M | none |
 | 6 | **54r-3. Seconds of dark after a GPU loss, measured**, warm and after a GPU-process restart; then shortened: the Mac app's wall holds its last frame, the plate's opening pipelines build first. | Recovery exists and is checked to return within about 30 s, but it recompiles every pipeline (3.4 to 15.5 s cold) and nobody has timed the dark. The one failure an audience is sure to see. | S to measure; M to L to shorten | Air 1 h; 53-12d for the compile |

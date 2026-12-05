@@ -52,11 +52,6 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
       own move. And Beat Squeeze's press spans the dish (Bass Drop at 0.8): measure its
       plate-wide radial part, which reads as a zoom on the kick.
       - ~~**The closeup's camera** (QA-31).~~ **Shipped** (`npm run steadycam`). Story in `docs/plan-shipped.md` §27a-8 (moved 2026-10-29, 19m-2).
-      - **27a-8-1.** Auto's own breathing zoom (two sines, up to 13% of the zoom on 17-
-        and 57-second cycles, `macroCamera.ts`) and the dolly-out through each whip are
-        camera moves with nothing behind them but the clock: a macro rig on a stand does
-        neither. The owner's call whether Auto keeps a slow breath as its signature or
-        sits as still as Hold and Follow (`docs/judging.md` §53).
       - **27a-8-2.** The camera aims from a readback of the density a frame or two old
         (`readbackAsync`), so Follow sits that far behind a fast drop. Measure the lag on
         the Mac and, if it shows, lead by the readback's age.
@@ -146,7 +141,7 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
     ω² = (gk + Dk⁵/ρ) tanh kh, a period near 0.27 s at that k, damped by the Stokes layers
     (δ ≈ 1.4 mm on the oil): a couple of swings on the oil, many in water, where the lubrication
     sheet has it gone within a frame. The inertial sheet (a damped wave per mode, still exact per
-    step) is the fix; judging.md §68 asks whether the missing swing shows.
+    step) is the fix; judging.md §68 asks whether the missing swing shows (judging skipped 2026-11-29, 54h-2).
   - **27f-6, open. A standing plate lifts the oil too.** Rain Drip's weight and Comet's pull still
     weigh all the colour, oil's included, over the app's mean, and a plate stood up (Plate Upright,
     Rain Drip) lifts no oil: the same circulation with gravity's in-plane share in place of the
@@ -380,5 +375,5 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
     skip threshold everywhere, which wants measuring), Room Drive and Film Drive (`ROOM_MAX`
     bounds a camera-to-screen feedback loop), Sound Drive (four separate caps), Frame Sway (the
     owner's rule, 0).
-  - **Judging.** Films of each widened dial's two ends on the Mac: `docs/judging.md`.
-- **Judging.** How the three feel at 60 fps with real music: `docs/judging.md`.
+  - **Judging.** Films of each widened dial's two ends on the Mac: `docs/judging.md` (judging skipped 2026-11-29, 54h-2).
+- **Judging.** How the three feel at 60 fps with real music: `docs/judging.md` (judging skipped 2026-11-29, 54h-2).

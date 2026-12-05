@@ -244,7 +244,7 @@ export const FilmSection = ({ c }: { c: SectionCtx }) => {
             warning is the kind of control that makes someone doubt the rest
             of the panel.
           */}
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Video source" data-testid="film-source">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Video source" data-testid="film-source">
             {([
               ['none', 'Off', null, 'film-off', 'No video under the dye', () => onFilmClear?.()],
               ['file', 'Video file', Film, 'film-file', 'Load a video file from this machine and play it through the dye, looping; Pour, below, lays it in as dye too', () => filmInputRef.current?.click()],
@@ -255,7 +255,8 @@ export const FilmSection = ({ c }: { c: SectionCtx }) => {
             ] as const).map(([id, label, Icon, testId, title, go]) => (
               <button
                 key={id}
-                aria-pressed={filmSource === id}
+                role="radio"
+                aria-checked={filmSource === id}
                 onClick={go}
                 disabled={id === 'window' && !canCaptureWindow}
                 className={`flex ${id === 'none' ? '' : 'flex-1'} items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-65 ${

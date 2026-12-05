@@ -26,6 +26,8 @@
  *      the pattern wraps from 255 to 0: a linear ramp averaged by symmetric
  *      taps is the ramp at their centre, so any other number is a pixel
  *      taken from the wrong place or a row read from the bottom;
+ *   2b. drawn up from a lower rung to the wall's size (768 x 576 to 1024 x 768,
+ *      what GitHub's Mac VM drew under NDI, PLAN 13.3-8), the same, bilinear;
  *   3. the pad's own read (480 x 360 from 1024 x 768, its default slots)
  *      held to the same, so widening the read for NDI left the pad's as it
  *      was;
@@ -104,6 +106,7 @@ try {
   };
   for (const [fw, fh, w, h, label, what] of [
     [2940, 1846, 1720, 1080, 'ndi frame', "NDI's stage from the Air's wall, shrunk 1.71 times"],
+    [768, 576, 1024, 768, 'ndi frame', "NDI's stage at the wall's size from a lower rung (13.3-8), drawn up 1.33 times"],
     [1024, 768, 480, 360, undefined, "the pad's picture, shrunk 2.13 times, as it always was"],
   ]) {
     const r = await run(fw, fh, w, h, 'bgra8unorm', label);
