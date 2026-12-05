@@ -673,6 +673,18 @@ function judgeMetal(metal) {
   check('the View menu\'s choice reaches the page: Metal here, chosen, nothing open yet', a.before?.available === true && a.before?.chosen === true && a.before?.open === false, JSON.stringify(a.before));
   const stage = a.opened?.open ? `${a.opened.width}x${a.opened.height}` : null;
   check('Send to wall opens the Metal projector, and the show draws at the size it asked for', !!stage && a.page?.size === stage && a.page?.format === 'bgra8unorm', `asked ${stage ?? 'nothing open'} (${a.opened?.fills ? 'over a projector screen' : 'a window on this screen'}, out ${JSON.stringify(a.opened?.output)}), drawn ${a.page?.size ?? 'none'} ${a.page?.format ?? ''}`);
+  /*
+    13-native-1f: a screen with headroom gives the show a half-float canvas
+    (PLAN 52-3), and the wall takes BGRA. The Air's run of 2026-12-04 had
+    every such frame refused (drawn 596, sent 0) and the line above read
+    "drawn  rgba16float". So the canvas's own format is said, and a canvas in
+    any other format than the wall's must have had its frames drawn into
+    BGRA, not dropped: the copy's frames counted against those drawn.
+  */
+  const canvas = a.page?.canvasFormat ?? null;
+  const converted = a.page?.converted ?? 0;
+  check('a canvas in another format than the wall\'s (half floats on a screen with headroom) has its frames drawn into BGRA, not dropped', !!canvas && (canvas === 'bgra8unorm' ? converted === 0 : converted > 0 && converted >= a.page.drawn / 3),
+    `canvas ${canvas ?? 'unread'}; drawn into BGRA ${converted} of ${a.page?.drawn ?? 0} drawn since the wall opened`);
   const r = a.app?.projector?.receiver ?? {};
   const w = a.app?.projector?.wall ?? {};
   const secs = 10;
