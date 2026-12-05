@@ -54,7 +54,7 @@ import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { FluidCover, airEdgeBuilds } from './fluid/cover';
 import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, mixCHPlan } from './fluid/phase';
-import { heatViscPlan } from './fluid/heat';
+import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
@@ -778,13 +778,10 @@ export class WebGPUFluid extends FluidCover {
         And a lamp at the floor: what sinks there is warmed and rises,
         and the cold glass above cools it till it sinks (27f-9e).
       */
-      const gl = Math.hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
-      const gx = upright * (p.gravityX ?? 0) / gl, gy = upright * (p.gravityY ?? -1) / gl;
-      const lamp = upright > 0.001 ? LAMP_HEAT * upright * (p.magnetSeconds ?? 1 / 60) : 0;
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
-      const wax = buoy * DYE_WEIGHT * perSecond, heatLift = buoy * HEAT_LIFT * perSecond;
-      const args = this.arg('mix force', [pull, cells, lamp, Math.max(0.05, Math.min(0.5, p.gravityReach ?? 0.3)), gx, gy, sealed ? 0 : wax, sealed ? 0 : heatLift]);
+      const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N);
+      const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none), one workgroup.
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read], args, 1);
@@ -792,7 +789,7 @@ export class WebGPUFluid extends FluidCover {
       if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
-      if (sealed) this.sealWeight(pass, p, mix!.read, upright, gx, gy, wax, heatLift);
+      if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
       // Film Hold's push between two drops (mixFilm).
       if (film) {
         this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth], this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));

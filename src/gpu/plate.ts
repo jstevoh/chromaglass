@@ -654,7 +654,8 @@ export class WebGPUPlate {
         pass.setPipeline(derive);
         const viewTex = fields[i]?.view ?? this.blankU;
         // The surface's height (31s-1) gives the traced path its oil (caustic.ts SURFACE_PATH_WGSL); 1x1 with none.
-        pass.setBindGroup(0, groupOf(this.device, derive, [this.uniformBuffer, this.sampler, this.layers[i].dye, viewTex, fields[i]?.species ?? this.blankSpecies, fields[i]?.air ?? this.blank, fields[i]?.surfaceHeight ?? this.blankSpecies]));
+        // Packed velocity+heat (layers[i].vel, .z = ΔT) drives thermo-optic plume shimmer (PLAN 18e-3 / 18f-3).
+        pass.setBindGroup(0, groupOf(this.device, derive, [this.uniformBuffer, this.sampler, this.layers[i].dye, viewTex, fields[i]?.species ?? this.blankSpecies, fields[i]?.air ?? this.blank, fields[i]?.surfaceHeight ?? this.blankSpecies, this.layers[i].vel]));
         pass.draw(6);
         pass.end();
       }

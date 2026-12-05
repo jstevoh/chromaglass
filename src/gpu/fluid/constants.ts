@@ -8,6 +8,7 @@
 import type { SolverCarry } from '../solverTypes';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
+import { OIL_THERMAL_DSIGMA } from '../../lib/liquidProps';
 
 /*
   How many bubbles the air field has room for.
@@ -1215,6 +1216,7 @@ export const LIQUID_DENSITY = 1000;
 export function oilMobility(sigma: number): number {
   return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / PLATE_METRES ** 3;
 }
+export { OIL_THERMAL_DSIGMA };
 /** The σ, N/m, that the lab's OIL_TENSION was on the 6 mm gap by oilMobility's law. */
 export const OIL_TENSION_SIGMA = OIL_TENSION * (REST_GAP_METRES / 0.006) ** 2 / oilMobility(1);
 /** mixForce's σ for an oil of tension `sigma` N/m: Darcy's on a thin gap, OIL_TENSION scaled by σ on the old plate. */
