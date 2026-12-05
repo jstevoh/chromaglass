@@ -42,7 +42,7 @@
  * wall is shoved hardest where it is thinnest, the salt breaks through
  * there, and the same pour grows lobes that branch inward into an
  * eight-petalled flower in twelve seconds of show (`npm run garden`). The
- * thousandfold drag still holds it nearly still where it has sealed the
+ * four-hundredfold drag still holds it nearly still where it has sealed the
  * gap, so a grown garden stays where it grew.
  *
  * Once a step (`gardenReact` in src/gpu/wgsl/fluid/garden.ts, the same rule
@@ -67,11 +67,9 @@
  *    the poured liquids' ln viscosity, which is what the thin solve's
  *    drag and its mobility already read (hsPrep): so the pressure carries
  *    the flow round what grew, as it carries it round a pool of glycerine.
- *    A thousand times the drag, not the solve's whole headroom (its ln is
- *    clamped at 9): the coarse levels of the multigrid take a jump of a
- *    thousand between neighbours (`npm run garden` measures the flow
- *    through a grown wall), and nothing a wall lets through at a thousandth
- *    is seen.
+ *    Four hundred times the drag, not the solve's whole headroom (its ln
+ *    is clamped at 9): GARDEN_LN_DRAG says why not a thousand, and nothing
+ *    a wall lets through at a four-hundredth is seen.
  *  - the index. The membrane is a silica gel, about n 1.40 against water's
  *    1.333 where it fills the gap; a column it seals has its index raised
  *    by GARDEN_DN, on the species' index channel, so its walls bend the
@@ -198,8 +196,51 @@ export const GARDEN_DOME_CELLS = 2;
 */
 export const GARDEN_TEAR_PA = 100;
 
-/** ln of a sealed column's drag over the liquid's: a thousand times. */
-export const GARDEN_LN_DRAG = Math.log(1000);
+/*
+  ln of a sealed column's drag over the liquid's: four hundred times.
+
+  It was a thousand, and a thousand broke the plate (PLAN 48t-8). Filmed on
+  the Mac, Chemical Garden's pump left running went flat grey at 80 s with
+  nothing torn and to a white negative with grid lattices at 159 s with the
+  tear on, with no NaN and no lost device. In the lab (128², the look's own
+  step, the pump's own needles and flow; `npm run gardenpump`) the salt
+  piled past what its column can hold: 4.7 columns of salt in one column
+  ten seconds in, where the same pump into a dish with no silicate (no
+  walls) held every column at its height. The thin solve lost liquid at the
+  walls: the net flow out of an open cell boxed in by sealed ones came out
+  at −0.22 a step, a sink, against −0.002 with no walls, so the pump's salt
+  went into the pockets between a garden's walls and never came out, and
+  the plate drew columns no gap can hold. The solve's coarse faces take a
+  jump in series (hsCoarsen in wgsl/thinGap.ts), but a pocket walled in a
+  thousand times tighter than its neighbours is a mode its cycles barely
+  reach.
+
+  What was tried first, in the solve, and did not hold: more V-cycles (78
+  piled cells at five seconds with two, 65 with four, 23 with eight, about
+  thirty dispatches a cycle; sixteen still piled by ten seconds); eight more
+  fine sweeps after the cycles (none piled in one run, 3.3 columns in the
+  next, the pile chaotic in the warm start); a prolongation that gives a
+  wall's other side no share of the coarse correction (2.9 columns at ten
+  seconds, 3.0 with the sweeps too). A solve that carries a thousandfold
+  jump is owed (PLAN 48t-9).
+
+  So the drag the solve conserves. The same pump for sixty seconds, the
+  worst column against its height: a hundred 1.00 to 1.02, three hundred
+  1.00 to 1.02, five hundred 1.02 to 1.03, seven hundred 1.09 at ten
+  seconds and 1.88 at forty, a thousand 4.7 at ten (scratch runs on the
+  branch before main's forces at their true strength, #1153). After it,
+  `npm run gardenpump`'s thirty seconds read 1.030 at four hundred and
+  1.055 at five hundred against its 1.05. And the walls must still be
+  walls (`npm run garden` 4: sealed columns slower than a fifth of the
+  salt): 0.195 at four hundred, 0.211 at five hundred, 0.30 at a hundred.
+  Four hundred is where both hold, and a membrane's real permeability is
+  far below either (a gel against the gap's h²/12), so nothing here is
+  closer to the chemistry or further from it: the eye sees a wall either
+  way. Both lines sit within a few hundredths of their bars at every drag
+  tried, so the solve's own fix (48t-9) is what takes this back to a
+  thousand.
+*/
+export const GARDEN_LN_DRAG = Math.log(400);
 
 /** The rise of a sealed column's index over the liquid's: a silica gel's n 1.40 or so against water's 1.333, over part of the gap. */
 export const GARDEN_DN = 0.04;

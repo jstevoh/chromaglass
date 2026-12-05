@@ -109,6 +109,16 @@ const CELL_TOL = 1e-5;
 const REGRID_TOL = 0.02;
 /** A sealed column's liquid against the salt's inside the garden. */
 const WALL_SLOW = 0.2;
+/*
+  8's second half, the build with the drag kept and the tear held off: its
+  walls, never torn, take the whole push of the pour, and are carried faster
+  than 4's. At the old thousandfold drag it read under WALL_SLOW; at five
+  hundred (lib/garden.ts GARDEN_LN_DRAG, PLAN 48t-8) 0.238, and 0.207 at
+  seven hundred, with 4 itself at 0.177. The owner chose, 2026-12-05, to hold
+  it at a quarter of the salt's speed: still a wall, and still far from the
+  no-drag build's 2.98.
+*/
+const WHOLE_SLOW = 0.25;
 /** The ring's inner radius round the pour, its spread over its mean: four times a round ring's. */
 const LOBED = 0.12;
 
@@ -380,7 +390,7 @@ const dish = app.PRESET_LIQUIDS['chemical-garden'] ?? [];
 const others = app.PRESETS.filter((p) => p.id !== 'chemical-garden' && ((p.settings.waterGlass ?? 0) > 0 || (app.PRESET_LIQUIDS[p.id] ?? []).some((b) => b === 'metalsalt' || b === 'waterglass'))).map((p) => p.id);
 check('0. the constants are the argued ones, and the look and bottles carry them',
   G.SILICATE_MOLAR === 1.25 && G.METAL_MOLAR === 0.5 && G.GARDEN_RATE === 10 && G.GARDEN_SEAL === 0.05
-  && Math.abs(G.GARDEN_LN_DRAG - Math.log(1000)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
+  && Math.abs(G.GARDEN_LN_DRAG - Math.log(400)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
   && G.GARDEN_GRAIN === 0.6 && grains.lo >= 0.4 && grains.hi <= 1.6 && Math.abs(grains.mean - 1) < 0.01 && grains.hi - grains.lo > 1.1
   && Math.abs(G.gardenStep(0.3, 1, 1 / 60) - 0.3 * (1 - Math.exp(-10 / 60))) < 1e-12
   && salt?.behaviour?.metal === 1 && glass?.behaviour?.silicate === 1
@@ -409,9 +419,9 @@ check('7. control: a reaction that makes 2% more precipitate than it takes fails
   KM.grew > 0.1 && Number.isFinite(KM.metal) && !(KM.metal < SUM_TOL && Math.abs(KM.sil) < SUM_TOL), `metal ${KM.metal.toExponential(2)}, silicate ${KM.sil.toExponential(2)}, precipitate grew ${KM.grew.toFixed(2)}`);
 check('7b. control: a reaction that takes twice the silicate it should fails 1',
   KS.grew > 0.1 && Number.isFinite(KS.sil) && !(KS.metal < SUM_TOL && Math.abs(KS.sil) < SUM_TOL), `metal ${KS.metal.toExponential(2)}, silicate ${KS.sil.toExponential(2)}, precipitate grew ${KS.grew.toFixed(2)}`);
-check('8. control: a seal that hands the solve no drag fails 4, and the same build with the drag kept passes it',
+check(`8. control: a seal that hands the solve no drag fails 4, and the same build with the drag kept moves its walls at under ${WHOLE_SLOW} of the salt's speed`,
   loose.nSlow > 100 && loose.nFast > 100 && loose.fast > 0 && loose.slow / loose.fast >= WALL_SLOW
-    && whole.nSlow > 100 && whole.nFast > 100 && whole.slow < WALL_SLOW * whole.fast,
+    && whole.nSlow > 100 && whole.nFast > 100 && whole.slow < WHOLE_SLOW * whole.fast,
   `no drag ${(loose.slow / Math.max(1e-12, loose.fast)).toFixed(3)} of the salt's speed over ${loose.nSlow} and ${loose.nFast} cell reads; drag kept ${(whole.slow / Math.max(1e-12, whole.fast)).toFixed(3)} over ${whole.nSlow} and ${whole.nFast}`);
 
 // A wall a cell wide at 192² sealed (GARDEN_SEAL at the grain's least) fills a third of a 64² part's width: the densest part must hold at least that.

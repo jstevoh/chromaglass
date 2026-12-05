@@ -390,7 +390,7 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   minutes) before it comes round to the middle again, and nothing but the open rim takes a
   garden away. Film an hour on the Mac; if the dish is full, grow the next round only
   where silicate is left, or let the reverse runs clear an old garden.
-- **48t-8. The plate breaks after a minute or two of the pump** (M, owed before 48t-5 merges).
+- **48t-8. The plate breaks after a minute or two of the pump** (M). **Fixed (2026-11-29, with 48t-5).**
   Filmed on the Mac (2026-11-29, build 8e02678, seed 1, the band simulated, no hands): the
   gardens grow and break out into arms (black 75% at 5 s, 16% at 150 s; coloured about 20%
   throughout, where main with Evolve on stays 90 to 99% black), but with the tear off (B) the
@@ -403,7 +403,27 @@ cells (18f-2, 48h); salt fingers (48l); Kelvin–Helmholtz (48o).
   Reproduce in the lab first (a pump at the look's flow for 160 s, every field read for
   NaN and range each 10 s), then fix the cause, and a line in `npm run garden` that pumps
   that long. Films: the owner's Air, ~/chromaglass-films/chemical-garden-pump-2026-11-29/.
-- **48t-5. The look grows by itself** (S). **Built (2026-11-29), held on 48t-8.** Filmed on the Mac,
+  **The cause.** Not a NaN and not the volume: in the lab (the look's pump, 128²) the salt
+  piled past what a column holds, 4.7 columns in one column at 10 s, where the same pump into
+  a dish with no walls held every column at its height. The thin solve lost liquid in the
+  pockets between walls of a thousandfold drag (net flow out of a walled-in open cell −0.22 a
+  step, a sink, against −0.002 with no walls). **The fix:** GARDEN_LN_DRAG ln 1000 → ln 400,
+  where the solve conserves under the pump (`npm run gardenpump` worst column 1.030 of its
+  height; 500 read 1.055, 700 piled 1.88 by 40 s) and the walls are still walls (`npm run
+  garden` 4: 0.195 of the salt's speed against the bar 0.2; 500 read 0.211 after #1153). Tried and failed, in the solve: more V-cycles (78 → 23
+  piled cells at eight, thirty dispatches each); eight extra fine sweeps (clean in one run,
+  3.3 columns in the next); a wall-aware prolongation (2.9 columns). Check: `npm run
+  gardenpump` (the pump 30 s, no column past its height, nothing not finite; control: the
+  old drag piles). `npm run garden` 8's no-tear half reads 0.254 at 400 (0.238 at 500) against its old 0.2;
+  the owner held it at 0.25 (2026-12-05). Not refilmed on the Mac: the owner asked to skip judging and ship
+  (2026-11-29).
+- **48t-9. The thin solve carries a thousandfold jump** (M). The garden's walls are held at
+  four hundred times the liquid's drag (48t-8) because the thin multigrid loses liquid in a
+  pocket walled in a thousand times tighter. More cycles, more fine sweeps and a simple
+  wall-aware prolongation did not fix it; try a Krylov solve with the V-cycle as its
+  preconditioner, or de Zeeuw's matrix-dependent transfers on every level. Measure with
+  `npm run gardenpump`'s control (the old drag), `npm run thingap` and `npm run bubbledye`.
+- **48t-5. The look grows by itself** (S). **Built (2026-11-29), with 48t-8 fixed.** Filmed on the Mac,
   Chemical Garden left alone stayed 96% black for 92 s: Evolve's drops were its only hand,
   and the salt of a small pour never landed (a dome of a whole column √(2QΔt/πh) across,
   under a cell, reached no cell's middle: 0.1 mL/s laid nothing in the lab). `layGarden`

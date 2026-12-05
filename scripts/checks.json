@@ -3764,6 +3764,21 @@
       ]
     },
     {
+      "name": "Chemical Garden's pump left running keeps the liquid",
+      "shard": "lab5",
+      "run": "npm run gardenpump",
+      "timeout": 12,
+      "why": [
+        "PLAN 48t-8: the look's pump broke the plate on the Mac after 80 to 160 s",
+        "(grey, or a white negative with grid lattices): its salt piled past what",
+        "a column holds, the thin solve losing liquid between walls of a",
+        "thousandfold drag. The pump run 30 s, no column past its height and",
+        "nothing not finite; control: the old thousandfold drag piles it.",
+        "Its own script,",
+        "not a line of garden, whose shard is full; lab5 has three checks."
+      ]
+    },
+    {
       "name": "Lava Pop's colour stays in its dish",
       "shard": "lab",
       "run": "npm run rimdye",
