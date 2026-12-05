@@ -204,7 +204,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    store and the licence Worker until the show is played.
 
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
-stays out of the show's candidate): 50c's next moves (the frame loop out of React; about
+stays out of the show's candidate): the UI red team's first nine (55-1, 55-2, 55-3, 55-4, 55-5, 55-6, 55-7,
+55-8, 55-9; web, desk and Mac menu work, none of it in the candidate) · 50c's next moves (the frame loop out of React; about
 ten left; first, so that 13-native-6 can start the day Gate A passes; on main only until
 the show) · what the rehearsal show taught, fixed in the native app, and its two
 full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-recmem
@@ -927,6 +928,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
 | 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
+| 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-1 to 55-35, ranked; 55-10, 55-33 and 55-34 the owner's calls; 55-35 parked | 36 |
 
 ## Not doing
 
