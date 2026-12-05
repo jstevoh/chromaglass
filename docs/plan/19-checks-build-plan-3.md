@@ -847,3 +847,50 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     not a check's. `lavaround` is green on the Air at every commit tested (roundness 0.784,
     0.784, 0.778 at #1186, 0.741 at #1195 and on main, bar 0.72), so its 0.673 is the hosted VM's;
     #1195 took 0.037 of its margin.
+- **19ak-29. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
+  grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes:
+  one check's own call, one line a week red, and one the Mac alone can read.
+  - ~~19ak-29a `npm run encode -- --grids`, "A pinned grid solves as well as the ladder's": every
+    residual 0 and every ratio NaN~~ **shipped**: the check reads its residual by dispatching the
+    solver's own `hsRestrict0` once more after a step, and 38r-16 (#1195) gave that kernel a fifth
+    buffer (the air edge's jumps) and an open-rim argument without this caller. One bind group entry
+    short, WebGPU refused the pass and the read came back zero; the solver was never wrong.
+    `scripts/encode-solve.mjs` binds it as `hsCycle` does (`wetJumpBuf`, the flag, the buffer in the
+    group's key): 0/2 to 2/2, worst 1.43x at 992², the number the entry has carried since 2026-11-07.
+    The same read is `npm run encode`'s own residual lines (lab), red the same way.
+  - ~~19ak-29b `npm run sheet`, "the sheet leaves every other press its memory"~~ **shipped**: red on
+    every Mac run since 18a-5 (#1063, 2026-11-28), a week unseen because main's Mac shards are nearly
+    always cancelled by the next merge. Its 2% held throughout (0.21%); the clause beside it asked
+    that a hand press alone still close its disc after the hand, which was `gapMemory`'s tail
+    (−4.4e2 a step), and 18a-5 took the memory off the thin gap on purpose (a Stokes film stops with
+    its hand; the rate is the gap's own change). The sheet runs only on a thin gap. The clause now
+    asks what 18a-5 and 38l say the press does: a dent at least half the press deep (0.0031 of
+    0.004), its disc opening at Stefan's rate worked out from its own gap, to 1% (0.009%; the
+    check-skeptic found the first wording, the rate against the gap's own change, true by
+    construction). The 2% is as it was, and with the suction skipped wherever the sheet lays a
+    change it reads 95% off, so the line still has its fault to catch.
+  - 19ak-29c, open, the Mac's: `npm run standing`, "turned down under the onset, they lie back
+    down". On GitHub's Mac it passed at c459bba (12 domes; let down, peak 1.08, 365 cells past 1.05
+    in 1 top, 0.005 off the axis) and is red from 9506e6f (#1204, 9t-3/9t-8/9ad: 16 domes; let down,
+    peak 1.06, 115 cells past 1.05 in 2 tops within 0.012 of the axis, where the line allows the
+    field's heap one). It does not reproduce on the cloud's software GPU, where the same legs read:
+    at 06d75b4, 11 domes, then peak 1.090, 413 cells, 1 top a cell off the axis; on main, 16 domes,
+    then peak 1.034, no cell past 1.05, no top (what #1204's own 9t-8 note reports). So #1204 took
+    away the heap the line was written round, and on Metal the layer is read with two low humps
+    where it stood. Whether they are still sinking at the leg's end or held there is the Mac's to
+    read (25 s a run there; 100 minutes here, two at once): the same legs read 240 and 480 steps
+    on, with the map round the axis (the scratch `lie.mjs` beside the handoff prints both). Held is
+    not what 9t-3's focusing predicts (it acts past `SAT_FLAT` 0.36, 1.2 of full; the humps are at
+    1.06). No bar moved here: the limit of one top is the owner's if the answer is "still sinking".
+    Also read in #1204 and to be checked with it: `lift()`'s tangential stiffening (9ad) scales
+    `|B_xy|` by `MAGNET_BS` (0.148) where the normal part scales `|B_z|` by
+    `SPIKE_ONSET / LIFT_ONSET` (0.0063), so at a tangential field equal to the onset the term is
+    1.1e-3 against the 0.14 the normal scale would give (and against 1 for the lift it is taken
+    from): near the onset, where 9ad's flat-field ring is, it is a hundredth of what the same
+    magnetisation law gives the normal part.
+  - 19ak-29d, open (found on the way): a check that dispatches one of the solver's kernels itself
+    (`encode-solve.mjs`'s `hsRestrict0`, and any other `s.hsRun(` or `s.dispatchBuf(` under
+    `scripts/`) breaks without a word in the PR that changes the kernel's bindings, because a pull
+    request runs no lab shard (19ak-20). Either the solver exports the bound call (one
+    `restrictResidual(pass, pressure, out)` the V-cycle and the check both use), or `npm run wgsl`
+    counts each such caller's resources against the kernel's bindings in node, where a PR does run.

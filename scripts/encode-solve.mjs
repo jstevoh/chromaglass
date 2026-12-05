@@ -114,8 +114,20 @@ const residualsOf = async (page, thin, samples, gap) => page.evaluate(async ({ t
   const bufOf = (name, size, usage) => (keep[name] ??= d.createBuffer({ label: `encode ${name}`, size, usage }));
   const outB = bufOf(`out ${nc}`, nc * nc * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
   const zero = bufOf(`zero ${n}`, n * n * 4, GPUBufferUsage.STORAGE);
+  /*
+    The thin gap's kernel is bound as the V-cycle binds it (fluid/passes.ts
+    hsCycle and hsLevelsOf): since the air edge's ghost faces (38r-16) it reads
+    a fifth buffer, the edge's jumps, and takes whether the rim is open in its
+    argument. This call still listed four, so on main after that merge the
+    bind group was one entry short, WebGPU refused the pass, nothing was
+    written, and every read came back 0 (the pinned grids' "0 and NaN", and
+    this file's own residual lines). The buffer and the flag are the solver's
+    own (`wetJumpBuf`, sixteen bytes of zero while no air stands under the
+    glass), and the group's key carries which buffer it was, as the solver's
+    does, so a read on a plate with air is the operator that plate solved with.
+  */
   const restrict = (pass, p, key) => {
-    if (thin) s.hsRun(pass, 'hsRestrict0', `encode ${key} thin`, s.arg('none', [0, 0, 0, 0]), [s.div, p, s.hsMob, outB], nc * nc);
+    if (thin) s.hsRun(pass, 'hsRestrict0', `encode ${key} thin jump ${s.jumpKey()}`, s.arg4('encode restrict 0', s.wetDirty && s.rimIsAir ? 1 : 0), [s.div, p, s.hsMob, outB, s.wetJumpBuf()], nc * nc);
     else s.dispatchBuf(pass, 'mgRestrict0', `encode ${key} open`, s.arg('none', [0, 0, 0, 0]), [s.div, p, outB], nc * nc);
   };
   const read = async (p, key) => {

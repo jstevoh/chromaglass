@@ -25,6 +25,10 @@
  *   8. idle and shape: no `STRIPE_WEBHOOK_SECRET` answers 503 and touches nothing; a GET is
  *      405; signed bytes that are not JSON, or JSON that is not an event, are 400.
  *   9. nothing filed: after every case above, KV holds no `key:`, `keys:` or `held:` record.
+ *
+ * The events here are `checkout.session.async_payment_failed` unless a case says otherwise: an
+ * event the Worker acts on that files nothing, so every line reads the door alone. A paid
+ * checkout files a key since 54p-1c, and that filing has its own check, `npm run stripe-checkout`.
  *  10. the door is one module: Lemon Squeezy's `/webhook` refuses a Stripe-signed request (its
  *      own `npm run license-worker` covers the rest of that door, unchanged).
  */
@@ -93,14 +97,14 @@ function makeEvent(over = {}) {
   return {
     id: `evt_test${String(evtSeq).padStart(4, '0')}`,
     object: 'event',
-    type: 'checkout.session.completed',
+    type: 'checkout.session.async_payment_failed',
     livemode: true,
     created: nowS(),
     data: {
       object: {
         id: `cs_test_${evtSeq}`,
         object: 'checkout.session',
-        payment_status: 'paid',
+        payment_status: 'unpaid',
         payment_intent: `pi_test_${evtSeq}`,
         payment_link: 'plink_test_home',
         customer_details: { email: 'buyer@example.com' },
@@ -151,7 +155,7 @@ const envFor = (over) => {
   const r = await post(env, body, await sign(body));
   const seen = env.LICENSE_KV.values.get(`stripe-event:${ev.id}`);
   check(
-    '1a. a signed checkout.session.completed is answered 200, filed nothing, and its id is remembered 30 days',
+    '1a. a signed checkout event is answered 200, filed nothing, and its id is remembered 30 days',
     r.status === 200 && r.json?.ok === true && r.json?.filed === false && r.json?.event === ev.type && seen && seen.ttl === STRIPE_EVENT_TTL_S && STRIPE_EVENT_TTL_S === 2592000,
     `${r.status} ${JSON.stringify(r.json)}, remembered ${seen ? `ttl ${seen.ttl}` : 'no'}`,
   );
@@ -364,7 +368,7 @@ const envFor = (over) => {
 // ── 9. nothing filed ─────────────────────────────────────────────
 {
   const filed = allEnvs.flatMap(filedKeys);
-  check('9. across every case, KV holds no key:, keys: or held: record (54p-1b files nothing)', filed.length === 0 && allEnvs.length > 5, filed.join(', ') || `${allEnvs.length} Workers, none filed`);
+  check('9. across every case, KV holds no key:, keys: or held: record (the door itself files nothing)', filed.length === 0 && allEnvs.length > 5, filed.join(', ') || `${allEnvs.length} Workers, none filed`);
 }
 
 // ── 10. the Lemon Squeezy door does not take Stripe's signature ──

@@ -4,8 +4,8 @@
 // Payments (PLAN 54p-1). Stripe posts its events here, beside Lemon Squeezy's `/webhook`,
 // which stays open until then for refunds of its own orders and for Mac builds that still
 // carry its links. This module is only the door: it decides whether a request really came
-// from Stripe, recently, once, and whether its mode may file anything. It files nothing yet.
-// Paid checkouts are 54p-1c and refunds and disputes are 54p-1d; both plug in at
+// from Stripe, recently, once, and whether its mode may file anything. Paid checkouts are filed
+// by `server/stripe-checkout.js` (54p-1c), and refunds and disputes are 54p-1d; both plug in at
 // `routeStripeEvent` below and keep every rule here in front of them.
 //
 // Why each rule is the way it is:
@@ -58,6 +58,8 @@
 //   an event we chose not to act on. Refusals are 401 (no or bad signature, outside the window),
 //   413 (too large), 400 (signed but not an event), 503 (no secret set: the door is idle, and
 //   Stripe keeps its deliveries for three days rather than losing them).
+
+import { fileStripeCheckout } from './stripe-checkout.js';
 
 export const STRIPE_WEBHOOK_PATH = '/stripe/webhook';
 /** Seconds either side of the Worker's clock that a signature's `t` may be. */
@@ -156,11 +158,16 @@ export async function stripeTestModeAllowed(event, env) {
 }
 
 /**
- * What the Worker does with an event that passed the door. 54p-1b files nothing: it answers
- * which of the events it will act on this is, so Stripe's delivery log shows the door read it.
+ * What the Worker does with an event that passed the door. A paid checkout is filed
+ * (`fileStripeCheckout`, 54p-1c); a failed async payment files nothing and leaves the hold its
+ * `completed` left; refunds and disputes are 54p-1d and file nothing yet. Every answer names the
+ * event, so Stripe's delivery log shows what the door did with it.
  */
-export async function routeStripeEvent(event) {
+export async function routeStripeEvent(event, env) {
   if (!STRIPE_EVENTS.includes(event.type)) return { ignored: 'event type' };
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    return await fileStripeCheckout(event, env, { email: stripeEventEmail(event), paymentIntent: stripePaymentIntent(event) });
+  }
   return { filed: false, event: event.type };
 }
 
