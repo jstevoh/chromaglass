@@ -52,7 +52,7 @@ import { WebGPUAir } from './air';
 import { FILM_FROM, StandingFilm, filmBuilds, type FilmMagnet } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
-import { FluidCover } from './fluid/cover';
+import { FluidCover, airEdgeBuilds } from './fluid/cover';
 import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, mixCHPlan } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
@@ -312,6 +312,8 @@ export class WebGPUFluid extends FluidCover {
       for (const name of SEAL_KERNEL_NAMES) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.sealed);
       // The glass's drift (driftCells): behind the show; until built, the carries take it in substeps.
       for (const [key, code] of WebGPUFluid.driftBuilds(dye)) add(key, code, false);
+      // The air edge (PLAN 38r-16): behind the show; no opening lifts past the bead.
+      for (const [key, code] of airEdgeBuilds(dye)) add(key, code, false);
     } else {
       /*
         And the other way: the old plate's projections, its velocity's
@@ -941,6 +943,7 @@ export class WebGPUFluid extends FluidCover {
         this.stirClosed(pass, p);
       });
       stage('thin gap', (pass) => {
+        this.wetPrepareStep(pass);
         this.thinProject(pass, p, disp, hands);
         // What the dye rides is the flow itself: the current is in it now.
         if (this.sloshTex && this.pipeline('addSlosh', VEL)) {
@@ -960,6 +963,7 @@ export class WebGPUFluid extends FluidCover {
           this.run(pass, 'driftOff', this.velRide, [this.velForced], this.arg('drift off', [(wx + fx) * toVel, (wy + fy) * toVel, 0, 0]));
         }
       });
+      stage('wet', (pass) => this.stepWet(pass, disp), this.wetDirty);
     } else {
       stage('project 1', (pass) => this.project(pass));
       // Open plate only (H2c-5): first-order semi-Lagrangian carry saves the backward
@@ -1184,6 +1188,7 @@ export class WebGPUFluid extends FluidCover {
       }
     });
     // The lamp's heat, carried with the colour (PLAN 38f, carryHeat).
+    stage('wet shed', (pass) => this.shedWetDye(pass), thin && this.wetDirty);
     stage('carry heat', (pass) => this.carryHeat(pass, disp, thinAt), thin && !this.boilLive);
     // The grid's checkerboard out of the dye, the old plate's alone (dampGrids, PLAN 18a-8b/8c).
     const gridDiff = (8 * dm) / (1 + 8 * dm);
@@ -1636,7 +1641,7 @@ export class WebGPUFluid extends FluidCover {
     });
 
     // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => this.packView(pass, p.meniscus));
+    stage('view', (pass) => { this.finishWet(pass, thin); this.packView(pass, p.meniscus); });
 
     shared?.end();
 
@@ -1727,6 +1732,7 @@ export class WebGPUFluid extends FluidCover {
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));
         this.hsReady = true;
         for (const [key, code] of WebGPUFluid.driftBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
+        for (const [key, code] of airEdgeBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
         await this.buildStir();
       })();
     }
