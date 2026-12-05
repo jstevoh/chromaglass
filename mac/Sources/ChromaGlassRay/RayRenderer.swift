@@ -376,14 +376,15 @@ public final class RayRenderer {
     }
 
     /// A finished frame as 8-bit BGRA rows for a screen, into `buffer` (shared, `bytesPerRow` a row, the
-    /// texture's size): times `exposure`, straight up to 0.8 so a dye keeps its colour, a shoulder above it
-    /// that never clips, then the sRGB curve. The probe's PNG finish, on the GPU, so the app's projector
-    /// shows what the probe's pictures showed. Waits for the GPU; returns its milliseconds.
-    @discardableResult public func tone(_ t: MTLTexture, exposure: Float, into buffer: MTLBuffer, bytesPerRow: Int) -> Double {
-        var e = exposure, row = UInt32(bytesPerRow / 4)
+    /// texture's size), by the plate's own finish (PLAN 52-13q, rayTone in trace.msl): the exposure, metered
+    /// on the lamp through clear liquid where `finish` asks, the plate's tone curve with the Light dial's
+    /// knee, the plate's encode and its dimmer. The probe's pictures and the app's projector both come
+    /// through here, so a film is what the wall shows. Waits for the GPU; returns its milliseconds.
+    @discardableResult public func tone(_ t: MTLTexture, finish: RayFinish, into buffer: MTLBuffer, bytesPerRow: Int) -> Double {
+        var f = SIMD4<Float>(finish.exposure, finish.knee, finish.dimmer, finish.meter ? 1 : 0), row = UInt32(bytesPerRow / 4)
         let cb = queue.makeCommandBuffer()!, a = cb.makeComputeCommandEncoder()!
         a.setComputePipelineState(tonePSO); a.setTexture(t, index: 0); a.setBuffer(buffer, offset: 0, index: 0)
-        a.setBytes(&e, length: 4, index: 1); a.setBytes(&row, length: 4, index: 2)
+        a.setBytes(&f, length: 16, index: 1); a.setBytes(&row, length: 4, index: 2)
         a.dispatchThreads(MTLSize(width: t.width, height: t.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
         a.endEncoding(); cb.commit()
         return gpuMs(cb)
