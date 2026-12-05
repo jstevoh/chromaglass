@@ -18,12 +18,12 @@ import { StepClock } from '../lib/stepClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
-import { plateAreas, areaCentre, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
+import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
-import { magnetRadiusAt } from '../lib/magnetSize';
+import { magnetPulse, magnetRadiusAt } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
 import { PALETTE, PALETTE_RGB, hexToRgb, getAudioValue, type AudioFeatureKey, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
-import { PipelineCache, forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
+import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
 import { magnetsOnPlate } from '../gpu/plateUniforms';
 import { type PostTest } from '../gpu/post';
 import { type GpuFailure } from '../gpu/device';
@@ -34,7 +34,6 @@ import { tapFrameCopies } from '../lib/frameTaps';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
 import { BeatClock } from '../lib/beatClock';
 import { AutoSpin, GRIP_SECONDS, SpinHand, dishFollow, dishFrame, lookMotor, lookMotorRate } from '../lib/turntable';
-import { pointerOnPlate } from '../lib/pointerPlate';
 import { rackDeck, rackStage, stageClocks, turnClocks } from '../lib/stageClocks';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
@@ -64,21 +63,21 @@ import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, approachPace, type PaceSample } from '../lib/scenePacing';
 import { Modulators } from '../lib/modulators';
 import * as crashLog from '../lib/crashLog';
-import { makeRng, restartStreams, showSeed, stream, streamDraws, type Rng } from '../lib/rng';
+import { makeRng, restartStreams, showSeed, streamDraws, type Rng } from '../lib/rng';
 import { clockIsFixed, showEpochS, showNow } from '../lib/showClock';
 import { adoptIntro, introOut, introPlateFrame } from '../lib/intro';
 import { pourVideoFrame, type VideoPourState } from '../lib/videoFlow';
 import { newInkTitleRun, queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
-import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SECOND, TURING_ITERATIONS_PER_SECOND, particleFlowScale, GRID_AREA, FILM_BINS, FILM_BIN_SCALE } from '../sim/constants';
+import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SECOND, TURING_ITERATIONS_PER_SECOND, GRID_AREA, FILM_BINS, FILM_BIN_SCALE } from '../sim/constants';
 import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
-import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, layBottle, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
+import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
 import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
-import { type LookPhase, type FrameDigest, type VisualizerRender, type SongShapeReport } from '../sim/frameTypes';
+import { type LookPhase, type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
 import { buildPlateSnapshot, applyPlateSnapshot, type PlateSnapshotData } from '../sim/plateSnapshot';
 import type { PlateSnapshot } from './visualizerHandle';
 import { recolourHandoff, type Handoff } from './paletteRecolour';
@@ -2364,8 +2363,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           if (ms > 0 && isActiveRef.current && currentAudioData) {
             const energy = Math.min(1, currentAudioData.energy);
             const env = mazeKickRef.current.env ?? 0;
-            // The magnetic field pulses violently with the kick and energy, causing spikes to jump
-            ms = Math.min(1.0, ms * (0.4 + 0.4 * energy + 0.8 * env));
+            ms = magnetPulse(ms, energy, env);
           }
         }
         /*
@@ -3696,15 +3694,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // refresh: two clocks each managing thirty read as one holding sixty,
       // and it never stepped down while the wall was up.
       if (frameS > 0 && governorRef.current && !rendering) {
-        // No heavy post pass exists yet (feedback and slit-scan will be the first).
+        // No heavy post pass yet; the carries' reading (53-2).
         governorRef.current.heavyPost = false;
+        governorRef.current.hearCarry(gpu.renderer?.carry?.());
         // What this frame cost the GPU, where the engine can say. Without it
-        // the budget is JavaScript time, which on the WebGPU path is half a
-        // millisecond of encoding and says nothing about the machine's load.
+        // the budget is JavaScript time: on WebGPU half a millisecond of
+        // encoding, nothing of the machine's load.
         //
         // And what one step costs, apart: at thirty half the frames take
-        // none, so theirs cannot say what sixty costs (14aa-3). `late`: owed
-        // two steps, carried one (46e-5).
+        // none, saying nothing of sixty (14aa-3). `late`: owed two steps,
+        // carried one (46e-5).
         const gpuMs = gpu.renderer?.gpuFrameMs?.(stepsThisFrame) ?? 0;
         const gpuStepMs = gpu.renderer?.gpuStepMs?.() ?? 0;
         governorRef.current.sample(frameS, performance.now() - workStart, performance.now() * 0.001, isMouseDownRef.current, gpuMs, gpuStepMs, stepsThisFrame, stepClockRef.current?.late);
@@ -4010,7 +4009,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
       settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
       isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-      blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, musicBubblesRef,
+      blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef,
       songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
       barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
       autoEventsRef, autoStrokeRef, onManualGestureRef, gestureFrameRef, beadFrameRef,

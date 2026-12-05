@@ -43,6 +43,7 @@
 */
 /** How many bubbles the field's index can name. */
 export const AIR_LOOK_SPAN = 512;
+export const AIR_LOOK_BOIL = 1600;
 
 export const AIR_RIM_WGSL = /* wgsl */ `
 const AIR_LOOK_SKIRT: i32 = 1;

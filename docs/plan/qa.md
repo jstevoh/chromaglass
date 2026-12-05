@@ -20,7 +20,7 @@ area, each fix striking its own line here.
   Mac). Shipped as a report when the list is in the project's files.
 - **QA-33b** Fix threads, one per area of the list, each a QA item of its own. The
   list (2026-11-26) went to Antigravity as six briefs, the small ones batched:
-  - **QA-33b-2** One dial's end blacks out the picture: the Wall's Gamma (0.35 → 0.004,
+  - ~~**QA-33b-2**~~ **Shipped (#995).** One dial's end blacks out the picture: the Wall's Gamma (0.35 → 0.004,
     more than a gamma of 2.5 can do) and Oil & Soap's Clear Film on Magnet Garden
     (0.27 → 0.014). **Shipped (this PR):**
     - `Gamma`: `src/gpu/wgsl/output.ts` applies `pow(max(col * U.gain, 0.0), vec3f(U.gamma))`
@@ -47,9 +47,22 @@ area, each fix striking its own line here.
       `Cover Weight` End 1000 g + `evaporationRate: 0.003`) drains ~97% of the plate's dye
       (`stats.mean 5.036 -> 0.167`) before `Oil & Soap` and `Ferrofluid` run, leaving
       `Magnet Up` hitting `luma 0.015`. Found in `QA-33b-2`.
-  - **QA-33b-3** Ferrofluid: Phase Edge, Magnet Strength, Height, Across, Up, Walk and
+  - ~~**QA-33b-3**~~ **Shipped** 2026-11-29 (re-carried #1119 onto main): Ferrofluid: Phase Edge, Magnet Strength, Height, Across, Up, Walk and
     Labyrinth flatten Magnet Garden from 37% to 85–93% one colour. A ferrofluid under a
-    stronger field spikes and gathers; it does not spread into a sheet.
+    stronger field spikes and gathers; it does not spread into a sheet. Fixed three ways:
+    on a thin gap no phase flux or ferro force crosses the dish's open rim, where the
+    pressure is not solved (`phaseOut`), and a cell past full takes no more in (`packDamp`);
+    the music's pulse on Magnet Strength is capped at the dial, not at 1 (`magnetPulse`), so
+    3 reaches past the Rosensweig onset; and Phase Edge sets the double well's height W
+    (`phaseWellOf`, Sim slot 57), W = 1 from 0.3 to 0.75 where every saved look sits.
+    `npm run ferroedge`.
+    - **QA-33b-3b** `packDamp` is a soft throttle: a cell may still reach 5% past its
+      ceiling before inflow stops. The real rule is that a volume fraction never passes
+      full; replace it with a bounded flux-corrected transport (Zalesak's limiter on the
+      phase's fluxes), so c stays inside 0..its ceiling exactly and the throttle goes.
+    - **QA-33b-3c** The bug bash's Magnet Garden sweep (`BUGBASH_PART=desk
+      BUGBASH_LOOKS=magnet-garden BUGBASH_TABS=5`) was not rerun on the branch; rerun on the
+      Mac and compare against main's 0 flat / 5 LOW unseen.
   - **QA-33b-4a** Glossiness still moves nothing on Classic, and a gate on settings alone cannot say
     when it does (Dark Field, a loaded film, Edge Relief, the camera). A gate fed the film's state
     from `App()`, or a help line naming the four, is open (found re-carrying #1017).
@@ -60,12 +73,12 @@ area, each fix striking its own line here.
     sheet, so the chosen-then-unchosen re-read cannot run. They stay pressed chips
     until the chosen look has a cue that lights (a brighter ring or a lifted fill,
     the owner's look to judge), then become radios.
-- **QA-33d** The sweep's own mistakes in the 2026-11-26 run. Rides' Drain emptied the
+- ~~**QA-33d**~~ **Shipped (#966).** The sweep's own mistakes in the 2026-11-26 run. Rides' Drain emptied the
   plate and every later control on its tab was judged against the drained plate (about
   fifty "flat 19%→97%" findings, one number); and a row of `aria-pressed` buttons with
   one chosen (the phone's 41 look buttons) was judged as switches that "don't come
   back". The sweep now opens the tab again when the plate stays empty with the settings
-  back, and reads such a row as a choice. Left: "unseen" waits 1.5 s, short for slow
+  back, and reads such a row as a choice. Open: "unseen" waits 1.5 s, short for slow
   physics, and does not say when a look has the feature off; five controls time out on
   click (Controller "What this does", Wall corner, three Dyes picture/video/album).
 - **QA-33c** The sweep cannot judge what a control *should* do, only that it did
@@ -93,22 +106,6 @@ area, each fix striking its own line here.
 - **QA-23** The ferrofluid ring drifting with the band failed, then passed.
 - **QA-24** Startup missed its 2 s limit by 0.02 s: a near miss, so find whether
   startup grew or the Mac runner was slow, before touching the limit.
-- **QA-25** One of the ear's checks missed narrowly. Read from the runs: `npm run renders`'
-  "the ear is reading", whose bar is 45 frames in a three-second window (15 a second).
-  Every Mac run since 10-10 read 28–36 a second in both windows until #347 (the cover
-  glass's return); its own PR run and every deploy since read 15–19 in the second
-  window, on the bar. #345 (Preview), #339 and #350 alone read 28–36, so it was the
-  glass. In the lab (384², the app's rock and kicks at the default Plate Rock, 600
-  steps, SwiftShader): the glass took the same substeps as the tilt alone (2.1–3.2 a
-  step), so 27a-1's plan held, but a step cost 1,080 ms against the tilt's 740: its
-  drift shift (`driftShift`, one pass for every carried field) called `at` once per use,
-  twenty-one times a cell, each a load of the field and one of the gap (a `select`
-  reads both sides). **Fixed (this PR):** each of the seven cells it needs read once,
-  the gap only for the ferrofluid's volume, summed in the old order: on SwiftShader the field is
-  the same to the bit (the lab's dye after 120 steps of the glass, 8879.708350418165 both),
-  and a step with the glass costs 865 ms, the glass's own cost from 340 ms to 125.
-  Also, since #361 the glass only drifts with Frame Sway up (default 0), so
-  at the defaults the shift does not run at all.
 - **QA-26** The phone's clean-screen check is flaky; a fix is proposed in a comment on
   #339 (from the Wall reconnect thread), not yet pushed.
 - **QA-27** The phone's two-finger Drop (19h-2) is instrumented and waits for its next

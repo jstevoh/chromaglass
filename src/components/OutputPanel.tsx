@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../lib/flashGuard';
 import { Info } from './Info';
 import { LIT, SwitchPill } from './ui';
+import { useEffectiveTier } from './ProMaker';
+import { TierLockBanner } from './TierLock';
 import {
   DEFAULT_OUTPUT, IDENTIFY_MS, IDENTITY_CORNERS, MAX_SURFACES, SURFACE_BLENDS, SURFACE_SHAPES, SURFACE_SOURCES,
   makeCube, makeSurface, outputIsIdentity, surfaceOutline,
@@ -377,6 +379,17 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
   // switch is in Master, and its default is off since PLAN 14r-7), so
   // "already reset" is judged on the geometry and grade alone.
   const identity = outputIsIdentity({ ...output, surfaces: [] });
+  /*
+    The projector's setup is Home's (PLAN 23.22, the owner, 2026-11-29): on
+    Free the plate goes to the projector square and unmasked
+    (`outputForTier`), so the controls that would do nothing give way to the
+    one lock callout. What was set before stays kept on this machine and
+    comes back on a Home key; Reset is hidden with the rest, so a Free copy
+    cannot quietly throw that away. The test card and Identify stay, since
+    aiming the projector by hand still needs them, and so does the Flash
+    Limit's line, which is a safety on every tier.
+  */
+  const setupOpen = useEffectiveTier() !== 'free';
 
   return (
     <div className="mb-6 flex flex-col gap-2" data-testid="output-panel">
@@ -385,7 +398,7 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
           section starting. */}
       <div className="flex items-center justify-between">
         <div className="text-xs font-bold uppercase tracking-widest opacity-70">Output</div>
-        <button
+        {setupOpen && <button
           onClick={onReset}
           disabled={identity}
           data-testid="output-reset"
@@ -394,10 +407,13 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
           }`}
         >
           Reset
-        </button>
+        </button>}
       </div>
 
-      <div className="mb-1 flex gap-1.5">
+      {!setupOpen && (
+        <TierLockBanner feature="projector-setup" className="mb-2" dataAttrs={{ 'data-cg-tier-lock': 'projector-setup' }} />
+      )}
+      {setupOpen && <div className="mb-1 flex gap-1.5">
         <Switch
           label="Rear"
           on={output.flipX}
@@ -412,7 +428,7 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
           hint="A projector hung upside down from a bar"
           testId="output-flip-y"
         />
-      </div>
+      </div>}
 
       {/*
         The wall test (Desk v2, PLAN.md 8e): the pattern to line the
@@ -440,6 +456,7 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
         </div>
       )}
 
+      {setupOpen && <>
       <CornerPad
         value={output.corners}
         onChange={corners => set({ corners })}
@@ -476,6 +493,7 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
         <Row label="Gamma" help="Output power curve pow(c * gain, gamma) on the projected picture. 1 leaves it unchanged; 2.5 deepens shadows and mid-tones to counter ambient room washout." value={output.gamma} min={0.5} max={2.5} step={0.05}
           onChange={v => set({ gamma: v })} resetTo={1} testId="output-gamma" />
       </div>
+      </>}
 
       {/* Not a switch: the one Flash Limit switch is in Master. A state line only,
           because the wall is where someone checking the safety is standing. */}
@@ -525,6 +543,7 @@ export function MappingPanel({ output, onChange }: {
   const surfaces = output.surfaces ?? [];
   const [selected, setSelectedState] = useState<string | null>(() => lastSelected);
   const setSelected = (id: string | null) => { lastSelected = id; setSelectedState(id); };
+  const mappingOpen = useEffectiveTier() === 'pro';
   const active = surfaces.find(s => s.id === selected) ?? null;
   const setSurfaces = (next: Surface[]) => set({ surfaces: next.slice(0, MAX_SURFACES) });
   const patchSurface = (id: string, patch: Partial<Surface>) =>
@@ -537,6 +556,30 @@ export function MappingPanel({ output, onChange }: {
     // happened.
     if (next.length > surfaces.length) setSelected(next[surfaces.length].id);
   };
+
+  /*
+    The mapped shapes are Pro (PLAN 23.22, the owner, 2026-11-29). On Free
+    and Home the plate draws the whole frame (`outputForTier`), so in place of
+    the pad, the shape buttons and the editor this section says what it does
+    and which key opens it. The shapes already saved here are kept and
+    counted, so nobody thinks a lapsed key ate them.
+  */
+  if (!mappingOpen) {
+    return (
+      <div className="mb-6 flex flex-col gap-2" data-testid="mapping-panel">
+        <p className="mb-1 text-[12px] leading-relaxed text-dim">
+          Cut the picture into shapes on the wall, with the dark left dark between them:
+          up to {MAX_SURFACES}, each showing the wall, the front plate, the back plate or a film.
+        </p>
+        <TierLockBanner feature="mapping" dataAttrs={{ 'data-cg-tier-lock': 'mapping' }} />
+        {surfaces.length > 0 && (
+          <p className="text-[12px] text-dim" data-testid="surfaces-kept">
+            {surfaces.length === 1 ? 'One shape is' : `${surfaces.length} shapes are`} kept on this machine, and come back on a Pro key.
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mb-6 flex flex-col gap-2" data-testid="mapping-panel">

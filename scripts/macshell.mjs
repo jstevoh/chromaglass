@@ -48,6 +48,7 @@
 // and saying so in red is the only answer that does not read as a pass (as tvswift).
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
@@ -58,6 +59,7 @@ import vm from 'node:vm';
 import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
 import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.mjs';
 import { liveCore, liveInTheApp } from './macshell-live.mjs';
+import { rigInTheApp } from './macshell-rig.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -127,6 +129,35 @@ for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/m
   let link = false, lands = '';
   try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }
   check(`the app's ${inApp.split('/').pop()} is a link to ${library}, not a copy`, link && lands === realpathSync(join(root, library)), link ? `lands on ${relative(root, lands)}` : 'not a symbolic link');
+}
+
+// ── 0b. the questions macOS puts to the person ────────────────────────────
+// macOS shows an app's own sentence when it first asks for the microphone, a camera,
+// the system's sound or the local network, and an app that has no sentence for one is
+// not asked: it is refused, or ended. Electron's build declares its sentences in
+// desktop/electron-builder.config.cjs (`extendInfo`); the native app's are in its
+// Info.plist, written into the binary (mac/Package.swift). The native plist had three
+// of Electron's four until PLAN 54n-8: no NSLocalNetworkUsageDescription, so the
+// helper's sockets (the phone's page, OSC, Art-Net, Link's multicast, the TVs'
+// Bonjour) were never put to the person in ChromaGlass's words. So every
+// `…UsageDescription` Electron's build declares must be in the native plist with a
+// sentence of its own that names the app. Read from the two files, not a list written
+// here, so a sentence Electron gains next is red here until the native app has it too.
+// The reader is proven on a copy with the local network's sentence cut out: it must
+// name exactly that one as missing, or a reader that finds nothing would pass.
+{
+  const electron = createRequire(import.meta.url)(join(root, 'desktop', 'electron-builder.config.cjs'));
+  const wanted = Object.keys(electron?.mac?.extendInfo ?? {}).filter((k) => k.endsWith('UsageDescription')).sort();
+  /** The `<key>…</key><string>…</string>` pairs of a plist's top dictionary, as a map. */
+  const sentences = (text) => new Map([...text.matchAll(/<key>([^<]+)<\/key>\s*<string>([^<]*)<\/string>/g)].map((m) => [m[1], m[2].trim()]));
+  const lacking = (have) => wanted.filter((k) => !/ChromaGlass/.test(have.get(k) ?? ''));
+  // Comments out first: a key written in one is not a key macOS reads.
+  const plist = readFileSync(join(pkg, 'Sources', 'ChromaGlassNative', 'Info.plist'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const missing = lacking(sentences(plist));
+  const cut = lacking(sentences(plist.replace(/<key>NSLocalNetworkUsageDescription<\/key>\s*<string>[^<]*<\/string>/, '')));
+  check('the native app asks macOS every question Electron\'s build asks, each in a sentence naming ChromaGlass',
+    wanted.length >= 4 && missing.length === 0 && JSON.stringify(cut) === '["NSLocalNetworkUsageDescription"]',
+    missing.length ? `missing: ${missing.join(', ')}` : `${wanted.join(', ')}; with the local network's cut out, the reader names ${JSON.stringify(cut)}`);
 }
 
 if (spawnSync('swift', ['--version'], { stdio: 'ignore' }).status !== 0) {
@@ -638,6 +669,8 @@ async function litInTheApp() {
     metal = await ask(METAL_QUESTION, { offline: true, extra: { CG_METAL_PROJECTOR: '1' } });
     // The stream and a take (13-native-5), judged as it goes: its listener is this script's.
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
+    // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
+    await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
     release();
     outside.close();
@@ -673,6 +706,18 @@ function judgeMetal(metal) {
   check('the View menu\'s choice reaches the page: Metal here, chosen, nothing open yet', a.before?.available === true && a.before?.chosen === true && a.before?.open === false, JSON.stringify(a.before));
   const stage = a.opened?.open ? `${a.opened.width}x${a.opened.height}` : null;
   check('Send to wall opens the Metal projector, and the show draws at the size it asked for', !!stage && a.page?.size === stage && a.page?.format === 'bgra8unorm', `asked ${stage ?? 'nothing open'} (${a.opened?.fills ? 'over a projector screen' : 'a window on this screen'}, out ${JSON.stringify(a.opened?.output)}), drawn ${a.page?.size ?? 'none'} ${a.page?.format ?? ''}`);
+  /*
+    13-native-1f: a screen with headroom gives the show a half-float canvas
+    (PLAN 52-3), and the wall takes BGRA. The Air's run of 2026-12-04 had
+    every such frame refused (drawn 596, sent 0) and the line above read
+    "drawn  rgba16float". So the canvas's own format is said, and a canvas in
+    any other format than the wall's must have had its frames drawn into
+    BGRA, not dropped: the copy's frames counted against those drawn.
+  */
+  const canvas = a.page?.canvasFormat ?? null;
+  const converted = a.page?.converted ?? 0;
+  check('a canvas in another format than the wall\'s (half floats on a screen with headroom) has its frames drawn into BGRA, not dropped', !!canvas && (canvas === 'bgra8unorm' ? converted === 0 : converted > 0 && converted >= a.page.drawn / 3),
+    `canvas ${canvas ?? 'unread'}; drawn into BGRA ${converted} of ${a.page?.drawn ?? 0} drawn since the wall opened`);
   const r = a.app?.projector?.receiver ?? {};
   const w = a.app?.projector?.wall ?? {};
   const secs = 10;

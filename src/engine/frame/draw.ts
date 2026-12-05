@@ -413,7 +413,8 @@ export function makeDraw(
     }
 
     // The fields to the Mac app's ray tracer, when it draws the projector (PLAN 52-13d, ./rays.ts).
-    if (!isDraftRef.current) raysFrame(view, fluids);
+    // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q).
+    if (!isDraftRef.current) raysFrame(view, fluids, plate.pack.get('dimmer')[0]);
 
     // ── What the audience just saw ───────────────────────
     // The delivered frame, reduced on the GPU to an 8×8 grid of tiles of

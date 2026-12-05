@@ -39,3 +39,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**34f-5.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). *(S; the owner's Mac.)* Instagram and TikTok take the MP4 from the share sheet:
   whether they accept Chromium's and Safari's own H.264 mux is judged by posting one
   (`docs/judging.md` §133), not by a check.
+- ~~**34a-6d**~~ **Shipped (#909).** **The films to modern ambient music.** *(The owner, 2026-11-21: "we need to move
+  all of the demo videos off of the old recordings. The quality is just too low.")*
+  **Shipped (2026-11-22):** the webpage's six loops, the TV samples (release `tv-films-1`)
+  and four of their channel copies on Scott Buckley's CC BY 4.0 library, each on the look its
+  record had. `public/landing/films/SOURCES.md` has each page, licence line and checksum.
+  The 1920s films stay on the channel and 34a-6c's disputes stand.
+- ~~**34a-7b**~~ **Shipped (#1165): the Terms now name what Pro ships and say planned features are not part of a purchase until they ship.** **The Terms' Pro line promises what does not ship.** `public/terms.html` lists
+  multi-projector edge blending, Syphon, Spout, NDI and MIDI out under Pro. Legal text, so the
+  owner's words: make it name what ships and say the rest arrives as updates.

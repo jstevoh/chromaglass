@@ -73,6 +73,14 @@ fn starFace(q: vec2i, ax: i32, n: i32) -> f32 {
   let mb = mob[b.x + b.y * n];
   if (ma == 0.0 || mb == 0.0) { return 0.0; }
   let uf = fsFlow(q, ax, n);
+  if (arrayLength(&wetJump) >= u32(n * n)) {
+    if (ma < 0.0 && mb < 0.0) { return 0.0; }
+    if ((ma < 0.0) != (mb < 0.0)) {
+      let liq = select(b, q, ma >= 0.0);
+      let mLiq = select(mb, ma, ma >= 0.0);
+      return 0.5 * mLiq * (uf + fsAsk(liq, ax, n));
+    }
+  }
   return 0.5 * (abs(ma) * (uf + fsAsk(q, ax, n)) + abs(mb) * (uf + fsAsk(b, ax, n)));
 }
 `;

@@ -65,6 +65,37 @@ export const FERRO_TENSION_GAP =
   (REST_GAP_METRES * REST_GAP_METRES * FERRO_SIGMA) /
   (12 * LIQUID_DENSITY * NU_REF * PLATE_METRES * PLATE_METRES * PLATE_METRES);
 
+/** Phase Edge below which the double well softens, and above which it steepens (phaseWellOf). */
+export const PHASE_WELL_SOFT = 0.3;
+export const PHASE_WELL_STEEP = 0.75;
+
+/**
+ * The Cahn–Hilliard double well's height W from Phase Edge (PLAN QA-33b-3).
+ *
+ * What was reported: Phase Edge reached only the mobility M (phaseCHPlan),
+ * which sets how fast an edge relaxes and not how wide it rests, so the dial
+ * moved the edge 7.83 → 8.93 cells over its whole travel (#1119's sweep). A
+ * diffuse interface rests at a width that goes as √(κ / W) and costs a
+ * tension that goes as √(κ W) (Cahn and Hilliard 1958), so the well is the
+ * term that says how sharp an edge is: W up is a narrower, stiffer edge.
+ *
+ * #1119 anchored W = 1 at 0.75 and ran it linearly down to 0.25 at 0. That
+ * softened every look on the default 0.35 (and the owner's own looks at
+ * 0.3486) to W = 0.6, an edge 29% wider than they have ever had, and the
+ * desks' rule is that a dial's default keeps today's look. So W is 1 from
+ * PHASE_WELL_SOFT to PHASE_WELL_STEEP, the span every saved look sits in
+ * (0.3486, 0.35 and 0.75, with the music's cords riding up from 0.75),
+ * which leaves the mobility to do what it always did there; it softens to
+ * 0.25 at 0 (a wider, greyer edge) and steepens to 2.2 at 1, where
+ * phaseCHPlan's stability cap (1.85 / (64 + 16 W)) still holds it.
+ */
+export function phaseWellOf(sharp: number | undefined): number {
+  const sh = Math.max(0, Math.min(1, Number.isFinite(sharp) ? (sharp as number) : 0.35));
+  if (sh < PHASE_WELL_SOFT) return 0.25 + 0.75 * (sh / PHASE_WELL_SOFT);
+  if (sh > PHASE_WELL_STEEP) return 1.0 + 1.2 * ((sh - PHASE_WELL_STEEP) / (1 - PHASE_WELL_STEEP));
+  return 1.0;
+}
+
 /**
  * Compute Cahn-Hilliard substeps `[0]` and per-substep dimensionless `M * dt` `[1]`
  * into `out` (zero per-frame allocations), scaled by real `seconds` and `1 / dx^2`.
@@ -77,16 +108,81 @@ export function phaseCHPlan(
 ): Float64Array {
   const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
   const sh = Math.max(0, Math.min(1, Number.isFinite(sharp) ? sharp : 0.35));
+  const well = phaseWellOf(sh);
   const mStepRef = CH_SUBSTEPS * (0.006 + 0.012 * sh);
   const dxRef = PLATE_METRES / PHASE_CH_GRID;
   const dx = PLATE_METRES / Math.max(1, n);
   const mStep = mStepRef * (s * 60) * ((dxRef * dxRef) / (dx * dx));
+  const safeCap = Math.min(PHASE_CH_STABLE, 1.85 / (64 + 16 * well));
+  const targetM = Math.min(PHASE_CH_MAX_M, safeCap);
   const subs = mStep > 0
-    ? Math.max(1, Math.min(PHASE_CH_SUBSTEPS, Math.ceil(mStep / PHASE_CH_MAX_M - 1e-9)))
+    ? Math.max(1, Math.min(PHASE_CH_SUBSTEPS, Math.ceil(mStep / targetM - 1e-9)))
     : 0;
-  const mSub = subs > 0 ? Math.min(PHASE_CH_STABLE, mStep / subs) : 0;
+  const mSub = subs > 0 ? Math.min(safeCap, mStep / subs) : 0;
   out[0] = subs;
   out[1] = mSub;
+  return out;
+}
+
+/*
+  The oil's Cahn-Hilliard step paced in real seconds and cell size (PLAN 53-3).
+
+  What was wrong. The oil and the water un-mix by Cahn-Hilliard (mixMu and
+  mixUpdate, wgsl/fluid/capillary.ts and oil.ts), which the 'mix' stage in
+  fluid.ts ran as four substeps of a fixed M·dt = 0.012 in cell units a solver
+  step, the ferrofluid's own bug before 9ae. Per step, not per second: at 30
+  steps a second the oil un-mixed half as fast as at 60, at 120 twice as fast,
+  and the governor moves the rate in a show. And in cells, not metres: the
+  same plate on a coarser grid un-mixed faster in metres. Everything Cahn-
+  Hilliard does to the drops moved with the machine: how fast a smeared edge
+  sharpens back, how fast a haze clears into the bodies, how fast small drops
+  feed big ones (ripening).
+
+  What it should be. Real oil and water barely dissolve in each other, so real
+  drops in a dish do not ripen at all on a show's time; the interface is a
+  fraction of a micron, not the few cells the phase field gives it. The phase
+  field is a model of a sharp interface, and the literature on when such a
+  model behaves as the sharp interface does says how its mobility must scale
+  with its width ε: Jacqmin (1999, J. Comput. Phys. 155) M ∝ ε^α with α in
+  (1, 2], and Magaletti et al. (2013, J. Fluid Mech. 714) found the sharp limit
+  for M ∝ ε². Here ε is a cell (the stencil's −∇²c with unit weight), so with
+  the free energy's height σ/ε the dimensionless M·dt a second in cell units
+  is M σ / dx³, and M ∝ dx² makes it 1/dx: per second, in cell units, the
+  phase field relaxes in proportion to how many cells the plate has across.
+  That is also what the job asks: the carry smears the edge at the flow's
+  speed in cells a second, which on a finer grid is more cells for the same
+  liquid, and the separation has to win the edge back as fast. Ripening in
+  metres then falls with the cell (as dx², the drops' own radius cubed growing
+  as dx³ times M a second), toward the none of real oil as the grid refines;
+  it never agrees across grids, because the model's width is a cell
+  (a metric width is PLAN 53 step 16's), but it no longer depends on the rate.
+
+  So: 0.048 a step (four of 0.012) at the grid and rate the looks were made at,
+  384² and 60 steps a second (PHASE_CH_GRID, as 9ae), scaled by the step's real
+  seconds times 60 and by n / 384, in as many substeps of at most 0.012 as that
+  needs (the explicit limit is 0.0147 with the deep well, constants.ts
+  OIL_WELL, so 0.012 keeps today's margin). 384² at 60 is today's to the bit;
+  768² at 60 takes 8, 512² 6, 256² 3, and 384² at 30 takes 8.
+  MIX_CH_SUBSTEPS caps it past any rung's grid at 30 steps a second (1024²
+  asks 22); past the cap the mix runs slower than real time, said by
+  `out[2]` (the share of the step's due it got), never unstable.
+*/
+/** M·dt in cell units a solver step at 384² and 60 steps a second: today's four substeps of 0.012. */
+export const MIX_CH_STEP = CH_SUBSTEPS * 0.012;
+/** The most M·dt one substep takes: today's, under the explicit limit 0.0147 (constants.ts, OIL_WELL). */
+export const MIX_CH_MAX_M = 0.012;
+/** Cap on the oil's Cahn-Hilliard substeps a step: past 1024² at 30 steps a second (22). */
+export const MIX_CH_SUBSTEPS = 24;
+
+/** The oil's Cahn-Hilliard substeps `[0]`, M·dt each `[1]` and the share of real time it keeps `[2]`, into `out` (no allocation). */
+export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Array): Float64Array {
+  const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
+  const due = MIX_CH_STEP * (s * 60) * (Math.max(1, n) / PHASE_CH_GRID);
+  const subs = due > 0 ? Math.max(1, Math.min(MIX_CH_SUBSTEPS, Math.ceil(due / MIX_CH_MAX_M - 1e-9))) : 0;
+  const m = subs > 0 ? Math.min(MIX_CH_MAX_M, due / subs) : 0;
+  out[0] = subs;
+  out[1] = m;
+  out[2] = due > 0 ? (subs * m) / due : 1;
   return out;
 }
 

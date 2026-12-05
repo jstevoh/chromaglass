@@ -109,6 +109,15 @@ export const FERRO_NU = 5e-6;
 export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarmDot', 'hsWarmFit', 'hsWarmScale', 'hsSmooth0', 'hsRestrict0', 'hsCoarsen', 'hsSmooth', 'hsRestrict', 'hsProlong', 'hsProlong0', 'hsTail', 'hsGradient', 'carryCourant', 'carryPlan', 'heatPack', 'heatUnpack'];
 /** Air-give kernels built behind the show (no opening pours air). */
 export const THIN_GAP_LATER_KERNELS = ['airGiveSub', 'airGiveThin'];
+/** Air-edge kernels built behind the show (PLAN 38r-16). */
+export const WET_SUBSTEPS = 97;
+export const WET_PAIRS = (WET_SUBSTEPS - 1) / 2;
+export const AIR_EDGE_KERNELS: [string, string][] = [
+  ['wetInit', 'r32float'], ['wetGapInit', 'r32float'], ['wetGapSeen', 'r32float'],
+  ['wetSmooth', 'r32float'], ['wetPrep', 'rgba16float'], ['wetCourant', 'r32float'],
+  ['wetPlan', 'r32float'], ['wetAdvect', 'r32float'], ['wetRelax', 'r32float'],
+  ['wetSharpen', 'r32float'], ['wetToAir', 'rgba16float'],
+];
 /** The least step displacement a bubble's air pushes the thin solve's liquid at (fluid.ts, PLAN 15g-8b): Classic's is 0.00065. */
 export const AIR_DISP_LEAST = 1e-5;
 /*
@@ -127,6 +136,14 @@ export const AIR_DISP_LEAST = 1e-5;
 export const CARRY_COURANT = 0.4;
 export const CARRY_SUBSTEPS = 33;
 export const CARRY_PAIRS = (CARRY_SUBSTEPS - 1) / 2;
+/*
+  The most of a cell one substep's flux step carries across a face (the
+  `clamp(ve * k, -0.45, 0.45)` in bodyAdvect and its kin, wgsl/fluid/carry.ts):
+  past it the colour stays behind its liquid. carryPlan counts the steps
+  whose fastest face asks more of the cap's substeps than this (PLAN 53-2),
+  and `npm run substeps` holds the kernels' literal to it.
+*/
+export const CARRY_CLAMP = 0.45;
 /*
   The most whole cells a step the glass's drift is taken out of the carries
   by (driftCells): driftShift gathers that many cells into the one against
@@ -1327,4 +1344,4 @@ export const RG32 = 'rg32float';
 export const RGBA32 = 'rgba32float';
 
 /** The Sim uniform, laid out as WGSL sees it (see SIM_STRUCT). */
-export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), 57..59 padding: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240
+export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), Phase Edge's double well at 57 (phaseWellOf, PLAN QA-33b-3), 58..59 padding: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240

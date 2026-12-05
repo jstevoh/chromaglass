@@ -91,3 +91,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   minute, calm 10% → 29%, motion half-life 0.3 → 2.3 s, brightness 0.17 → 0.16. Judging page
   for the owner (before/after side by side). Still open from 48s-7: why the late cloud gathers
   at the bottom of the frame (Plate Rock's default 0.45 or the rim's carry), and 27f-9o.
+
+## The ideas
+
+- ~~**48c**~~ **Shipped (#910; the story is in §30).** **Bioluminescent trails: the dark plate glows where the liquid is sheared** (S–M;
+  builds on the velocity field, a dye channel as the organisms' charge). Dinoflagellates
+  (Noctiluca, Pyrocystis) flash blue when the water round them is sheared past a threshold,
+  then need seconds to recharge: a hand drawn through dark water leaves a glowing wake, and
+  the same stroke a second later glows less. Model it as that: a light source per cell
+  where the shear rate |∇u| passes a threshold, spending a charge that refills with a time
+  constant, the light emitted. §38h's rule (nothing on a lit plate makes light) is about
+  light the shader invents; this light is a real emitter's, so it belongs to looks with the
+  lamp low or off, and the owner says whether it fits the rule. Why it looks
+  great: in the dark sections of a set (real shows are 30–60% near-black) the performer's
+  hands and the music's cords draw in light that fades, and an audience understands it at
+  once. Check: no glow on a still plate, glow along a stroke and only there, and a second
+  stroke on the same path within the recharge time glows less than the first.

@@ -255,6 +255,41 @@ export const OUTPUT_KEY = 'chromaglass-output';
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
 
 /**
+ * What a tier may draw of the wall's config (PLAN 23.22, the owner, 2026-11-29).
+ *
+ * Mapping used to be on every tier. The owner moved it up: the sixteen mapped
+ * shapes are Pro, and the projector's own setup (Rear and Inverted, the four
+ * corners, the masks, the output gain and gamma) needs Home. Asked on a card
+ * which of those three ways to cut it, he chose this one over "all of it Pro",
+ * which would have left a $29 Home buyer behind a rear screen with a mirrored
+ * picture and no way to turn it round, while the no-click projector is one of
+ * the things Home is sold on.
+ *
+ * Applied to the config the plate is handed (`useOutput`'s `shownOutput`),
+ * never to the one kept on this machine: a Home key that lapses, or a Free
+ * copy that set a keystone before this gate, keeps every corner and shape it
+ * saved, and they come back on the key that opens them, without anyone
+ * dragging a corner twice. Gating what is stored would throw away an evening
+ * of corner-dragging because a licence check ran before the key was read.
+ *
+ * What is never gated: the flash guard, which is a safety and not mapping (its
+ * switch is in Master and it rides the dimmer), and the wall's test card and
+ * Identify, which are how a projector is aimed at all and draw through the
+ * geometry this function leaves.
+ */
+export function outputForTier(o: OutputConfig, tier: 'free' | 'home' | 'pro'): OutputConfig {
+  if (tier === 'pro') return o;
+  if (tier === 'home') return o.surfaces.length ? { ...o, surfaces: [] } : o;
+  return {
+    ...DEFAULT_OUTPUT,
+    corners: [...IDENTITY_CORNERS] as OutputConfig['corners'],
+    surfaces: [],
+    flashGuard: o.flashGuard,
+    ...(o.test ? { test: o.test } : {}),
+  };
+}
+
+/**
  * True when the config's *geometry and grade* would change a single pixel.
  *
  * The pass costs a full-screen texture and a second draw, so when nothing is

@@ -14,6 +14,8 @@
  * confidence falls away and the clock hands back to plain detection.
  */
 
+import { PlateKick } from './plateKick.ts';
+
 export interface BeatTick {
   /** Fire the kick reaction now. */
   kick: boolean;
@@ -60,6 +62,17 @@ export class BeatClock {
   private onsetCount = 0;
   /** Reused scratch for folding and sorting inter-onset intervals in `hear`. */
   private readonly ivs = new Float64Array(6);
+  /*
+    The kick this clock decided, held for the plate's next solver step
+    (lib/plateKick.ts, PLAN 30a-3). The step loop asks it once a frame
+    (src/engine/frame/step.ts): a frame that takes no step used to drop its
+    kick. It lives on the clock because it is stamped on the clock's own show
+    milliseconds: a render's start or end makes a new clock (engine/clocks.ts
+    `resetStamps`), and a kick or a stall stamped on the other clock goes with
+    it, rather than reading a render's 2^20 ms as a stall or a live page's
+    young clock as a kick still in time.
+  */
+  readonly plate = new PlateKick();
   /** Reused tick returned by `update` so each frame allocates no object. */
   private readonly tick: BeatTick = { kick: false, predicted: false };
   private lastBeat = 0;          // when the last accepted beat fell (ms)

@@ -346,3 +346,12 @@ written first. Line numbers are as read on main at d07ac31.
   0 and 1 for the owner to pick, as 18b-1 did for the lamp.
   38v (2026-11-21): on a backlit plate the film gains up to 1.8 from the reflection table
   (`plateThinFilm.ts:128-137`): 38v-7.
+- ~~**38r-16. The pinch and the air edge**~~ (Shipped; story in `docs/plan-shipped.md`
+  §38r-16). **G1** (`npm run gap`) and **G2** (the air phase in the thin solve, `readWet`,
+  `airSeed`, Saffman–Taylor fingering; `npm run airedge` all lines binding and green with the
+  bars as written: the Laplace pressure's curvature from walked height columns,
+  `wgsl/fluid/edgeCurvature.ts`, which took the gentle pull's two seeds from sharing the
+  grid's square, correlation 0.57, to 0.16; the front's faces where the liquid ends inside
+  the cell, ghost-fluid at the PLIC distance, `wgsl/thinFace.ts`; and the rim holds the
+  liquid while air stands there, which put the field's volume on the ledger's to 0.05%)
+  shipped; follow-up (Claude): drop the main-ledger branches of `gap` lines 15–16.

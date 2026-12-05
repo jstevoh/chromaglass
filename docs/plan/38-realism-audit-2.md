@@ -247,6 +247,13 @@ is in the project's files).
   against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
   should push nothing; Classic is back at 0.25 until both are found, and the fix runs
   heldpress at 0.4 flat as well.
+  - **38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
+    session, on main.** `npm run heldpress` at d4eda2c on a cloud machine: 11 of 12, the
+    red line "control: a turning is seen when there is one", vortex alone 0.016 to 1.000
+    where it asks over 0.9 at every circle (press + 2% vortex reads 0.0200 on both gaps,
+    which passes). The same on a branch that only moved the step loop, so it is main's or
+    the machine's. It is a Mac `plate` check, so a pull request never runs it; find whether
+    the Mac reads the same, and if not what the cloud's solver path does to a lone vortex. (S)
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection
@@ -324,25 +331,6 @@ is in the project's files).
   (about 0.01). Hand it the app's amount and re-read its numbers. Red on main meanwhile
   (2026-11-28, software WebGPU, 9e226c1 and 38e-2b alike): "the oil's colour stays in the
   oil" reads 99.0% against its 99.0% bar (96.1% of the share at the start); start here.
-- **38w-29. The oil's colour rides the oil's own flux** (M; High, the owner's round five: "the
-  colors seem to get washed out"). A shortcut named in PR #946: the dye and the oil's dye are
-  carried on their own (minmod) and the Cahn–Hilliard step moves the oil fraction `c` but not
-  what is dissolved in it, so a sharper edge leaves the oil's colour behind the oil, and
-  `bodyPartition` hands that stray colour to the water. Measured on Classic under a hand: the
-  oil's dye falls 10,070 to 9,250 in 41 s (8% washes to the water); putting superbee on the
-  colour made it four times worse (9,200 to 5,300). In the real dish a dye dissolved in oil
-  moves with the oil, so the fix is to carry the oil's dye as its concentration times the
-  oil's own flux, in the carry and in the Cahn–Hilliard flux alike, so no colour is stranded.
-  *Shipped 2026-11-27 (`npm run oilride`):* on a thin gap the dye is carried as its two
-  liquids' shares, the water's (dye less the oil's) with MC and the corner as before, the
-  oil's with the oil's own superbee and no corner (bodyWater, bodyAdvectSharp, bodyJoin).
-  Classic's liquid at 192² under Beat Squeeze kicks and Plate Rock, 300 steps: the oil's
-  share 5193.2 → 5164.9 before (0.54% to the water), 5193.1 → 5193.4 after. *Failed:* the
-  oil's colour riding Cahn–Hilliard's flux as well (each mixUpdate substep's face flux
-  M(μa − μb) times the colour's concentration in the oil, conservative): 5132.5, twice the
-  loss (and bodyPartition's own note records the same direction in its drift). CH in a
-  diffuse band is the profile restoring itself, not oil going anywhere, so the colour is
-  left to bodyPartition there.
 - **38w-34. The poured liquids' species rides the split carry too** (S; Low, after 38w-33).
   With Oil Bodies and a pour on the plate the species is carried in its own stage again
   (bodyAdvectPairSub could no longer take it: the dye's carry is now the split's one pass).

@@ -524,6 +524,31 @@ try {
       reading ? `${(60000 / reading.period).toFixed(2)} BPM from ${reading.source}; the beats given ${(60000 / givenPeriod).toFixed(2)}` : 'no reading');
     check('the harness sent its clock near 120 BPM', Math.abs(givenPeriod - 500) < 25, `${givenPeriod.toFixed(1)} ms a beat`);
   }
+  {
+    /*
+      The same clock, arriving in batches, each pulse carrying its own time stamp, as
+      the native Mac app delivers CoreMIDI's (Resources/midi.js) and as a busy page
+      receives a browser's. Every 300 ms the pulses due in that window arrive at once,
+      stamped when they were due. The tempo must come from the stamps: read from
+      delivery, the last five beats land on the 300 ms grid (1200, 1500, 2100, 2700,
+      3000 ms) and the reading is about 133 BPM. The native app read 105.8 and 200 this
+      way on the Air before useMidi took the stamp (PLAN 54n-9).
+    */
+    const run = await page.evaluate(async () => {
+      const send = (b, timeStamp) => window.__midiIn.onmidimessage?.({ data: new Uint8Array(b), timeStamp });
+      const t0 = performance.now() + 20;
+      send([0xfa], t0);
+      let n = 0;
+      for (let window_ = 300; n < 24 * 6; window_ += 300) {
+        while (performance.now() < t0 + window_) await new Promise((r) => setTimeout(r, 5));
+        for (; n < 24 * 6 && n * (500 / 24) <= window_; n++) send([0xf8], t0 + n * (500 / 24));
+      }
+      return window.chromaglassTempo();
+    });
+    check('the app: a DAW\'s clock delivered in batches is read from each pulse\'s time stamp, not when it arrived',
+      run?.source === 'clock' && Math.abs(run.period - 500) < 0.5,
+      run ? `${(60000 / run.period).toFixed(2)} BPM from ${run.source}, stamped at 120.00` : 'no reading');
+  }
   if (joined) {
     await sendUdp(osc('/chromaglass/action/blackout-toggle', 1), OSC_PORT);
     await sendUdp(osc('/chromaglass/action/blackout-toggle', 0), OSC_PORT);

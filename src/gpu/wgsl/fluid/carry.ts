@@ -555,6 +555,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     A.a.y is the most substeps (odd), A.a.z the workgroups across the grid,
     A.a.w the pairs. `sub` is 1/n, n and the Courant number, for the
     carries and for a check to read.
+
+    And two counts that only rise (PLAN 53-2), read back by the solver a
+    frame late (`carryHeard` in src/gpu/fluid/reads.ts) for the governor
+    and the checks: sub[3] the steps whose fastest face asked for more
+    substeps than the plan holds (capped: each substep then carries over
+    A.a.x of a cell), and sub[4] the steps where even the cap's substeps
+    ask more than the flux step's clamp, A.b.x (clamped: the colour falls
+    behind its liquid, as it did before the substeps, measured 30 to 90% of
+    the way at 768² under a press). They are counts, not flags, so a read
+    that comes back a frame or two late still sees every step it missed.
   */
   carryPlan: `${HEAD}
 @group(0) @binding(2) var<storage, read_write> most: array<atomic<u32>>;
@@ -577,6 +587,8 @@ fn main() {
   sub[0] = 1.0 / f32(n);
   sub[1] = f32(n);
   sub[2] = c;
+  sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);
+  sub[4] += select(0.0, 1.0, c > A.b.x * A.a.y);
 }`,
 
   /*
