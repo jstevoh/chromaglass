@@ -289,13 +289,22 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the show's readbacks are done: a pooled read like the Metal projector's
   (`src/lib/metalProjector.ts`), the three fields copied in one encoder, and the velocity
   sent as two channels on the GPU side rather than four cut to two on the CPU.
-- **52-13l. The rays follow the plate's framing** (found by 52-13d): the rays show the
-  whole dish from straight above (`RayFields.swift`, a camera a metre up), whatever the
-  plate is showing: its zoom, the macro close-up, the turntable's spin, a second plate's
-  throw. The header has three floats kept for it (the view's centre and span); fill them
-  from the frame's view and frame the camera on them, with the lamps resized from the same
-  geometry. Until then the close-up looks (Foam Light) show their foam smaller on the rays'
-  wall than on the plate's.
+- **52-13l. The rays follow the plate's framing** (found by 52-13d). **Shipped (2026-12-05):**
+  the page sends the plate's own view of its lead layer, read from the uniforms the plate
+  was just given (`rayView` in `src/lib/rays.ts`: `uvToFluid`'s centre, Macro Zoom and
+  closeup, the turntable's turn, and `dishToPlate` when the dishes are spread) in the
+  header's four spare words; the app stands its camera a metre over that middle with the
+  picture's height that span, turned with the plate (`RayView`, `RayFields.scene`), and
+  scales the lamps about it so a dark-field ring keeps its angles; the denoiser's motion
+  carries the camera's own move and a cut lets its history go (RayShow). `npm run raytrace`
+  line 0b (the view is the shader's map, anywhere) and line 10 (the Mac: a wash framed on
+  its edge, turned a quarter, the travel and a pan in pixels, the lamps of a framed view).
+  Not followed: the kaleidoscope's fold (a camera cannot fold) and the second plate's
+  throw (the rays draw the lead plate only).
+  - **52-13l-2. A spread dish's disc in the rays.** Under Dish Spread the plate draws the
+    lead dish as a disc and the stage round it; the rays frame the same view but draw the
+    plate's margin past the disc. The disc's edge as the dish's real wall (52-13t's ring of
+    grain is the same wall) is the step.
 - **52-13m. The rays' picture onto the wall as a texture** (found by 52-13d): each frame
   is finished to BGRA bytes in shared memory and pushed through `pushPixels:` (one copy,
   about a millisecond at 1280 × 720), because that is the wall's tested way in. An
