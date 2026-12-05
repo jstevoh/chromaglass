@@ -38,17 +38,19 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   Each PR moves one piece (the input writers, the readbacks, the post chain, the governor's
   feed) as a pure move, held against the 26 checks that read the file as text (19ai-3a) and
   `samelook`. Done when `LiquidVisualizer.tsx` is under 40 KB.
-  - **50c-2a. Found along the way: the report writes the loop's state, it does not only
-    read it.** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
-    `errorStorm(n)`) set four of the effect's own `let`s that the guard and the frame read.
+  - ~~**50c-2a. Found along the way: the report writes the loop's state, it does not only
+    read it.**~~ **Shipped:** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
+    `errorStorm(n)`) set four of the effect's own `let`s that the frame read and counted down.
     The brief allowed getters only and said a piece that writes waits. Decided 2026-11-27:
-    the `let`s stay in the effect and each write goes through a setter passed beside the
+    the `let`s stayed in the effect and each write went through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
-    path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (the frame's guard and the frame count them down). 50c-3 moved the guards'
-    functions and left these four where they were: the block 50c-3 moved never reads them
-    (the frame does, around `renderFrame`'s catch and the storm count), so their home is
-    the frame's own move (50c-7), and the setters go then.
+    path (the README's "How a piece moves" says where that stops). 50c-3 moved the guards'
+    functions and left these four where they were because `guards.ts` never reads them.
+    Shipped: moved the four fault fields to `src/engine/faults.ts` (`FaultState`, `makeFaultState()`,
+    matching `gpuState.ts`), passed `faults` to `attachDebug`, removed all four setters from
+    `DebugLets` and `LiquidVisualizer.tsx`, and had `renderFrame` read/count down `faults.*`
+    directly with no per-frame call overhead (`npm run crash` 37/37, `npm run tiers` 19/19,
+    `npm run platekick` all lines pass).
   - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
     places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
     (the resize, the camera, the post chain, the projector pass, a new picture source), and
@@ -72,8 +74,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     the frame. It reads only refs, so it can be made once in `makeStepMusic`. Moved as it
     was; fix beside 46j's garbage, with `eargc` as its check. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
-    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
-    and their setters go with the stage that counts them.
+    the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
+    (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

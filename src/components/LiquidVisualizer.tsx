@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeFaultState } from '../engine/faults';
 import { makeGuards } from '../engine/guards';
 import { makeGovernor } from '../engine/governor';
 import { makeClocks } from '../engine/clocks';
@@ -2029,6 +2030,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // The GPU state the loop and the device's start share, the engine's from here on
     // (src/engine/gpuState.ts, PLAN 50c-6): the renderer, the stage and its passes, the timers.
     const gpu = makeGpuState();
+    // The fault-injection state the debug report writes and the frame counts down
+    // (src/engine/faults.ts, PLAN 50c-2a).
+    const faults = makeFaultState();
 
     /*
       Which offers of a frame are drawn, from either window (PLAN.md §14b,
@@ -2054,23 +2058,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     */
     let frameErrors = 0;
     let lastFrameErrorLog = -Infinity;
-    /** `chromaglassDebug().throwFrames(n)`: the next n frames throw, for the soak that proves the guard. */
-    let throwFrames = 0;
-    /** `stepDownFrames(n)`: a rung lost on each of the next n frames — swaps faster than a readback lands (S3, S6). */
-    let stepDownFrames = 0;
-    /*
-      What `forceStepDown` asked for, kept across frames. It used to set the
-      engine status once and let the next frame's own status overwrite it, and
-      on a one-rung ladder (software WebGPU in a cloud session: classifyAdapter
-      says 'software', so qualityLadder has one rung) `failRung` has nowhere to
-      go, `governor.steppedDown` stays false, and `npm run tiers` lost the
-      step-down nudge before it could read it (Measure · lab, "locator.textContent:
-      Timeout 30000ms", PLAN 19aa-10). On a real ladder the governor does move
-      and agrees with this anyway.
-    */
-    let forcedStepDown = false;
-    /** `errorStorm(n)`: an invalid GPU call on each of the next n frames, for the storm rebuild (S6). */
-    let stormFrames = 0;
     /*
       This window's own animation frame. Offered to the gate first: while the
       projector is asking too, a frame that lands just after one the
@@ -2131,10 +2118,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // The context is gone and not back yet. Keep the loop alive but touch
       // nothing: the restore bumps `glEpoch`, which rebuilds and restarts it.
       if (glLostRef.current) { animationFrameId = requestAnimationFrame(render); return; }
-      if (throwFrames > 0) { throwFrames--; throw new Error('a test throw (throwFrames)'); }
-      if (stepDownFrames > 0) { stepDownFrames--; governorRef.current?.failRung(performance.now() * 0.001); }
-      if (stormFrames > 0 && gpu.stage) {
-        stormFrames--;
+      if (faults.throwFrames > 0) { faults.throwFrames--; throw new Error('a test throw (throwFrames)'); }
+      if (faults.stepDownFrames > 0) { faults.stepDownFrames--; governorRef.current?.failRung(performance.now() * 0.001); }
+      if (faults.stormFrames > 0 && gpu.stage) {
+        faults.stormFrames--;
         // A buffer with no usage is a validation error, uncaptured by design.
         try { gpu.stage.device.createBuffer({ size: 4, usage: 0 }); } catch { /* some implementations throw instead */ }
       }
@@ -2836,8 +2823,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             grid: lead?.gpu ? lead.gpu.N : 0,
             dpr: dprRef.current,
             tier, gpu: gpu.renderer?.info.gpuClass ?? 'weak', renderer: gpu.renderer?.info.renderer ?? '',
-            governed: governed || forcedStepDown,
-            steppedDown: forcedStepDown || (governed && governor.steppedDown),
+            governed: governed || faults.forcedStepDown,
+            steppedDown: faults.forcedStepDown || (governed && governor.steppedDown),
             gpuUnavailable,
             frameMs: governor.frameMs,
             simMs: simMsRef.current,
@@ -3952,9 +3939,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     if (!isDraftRef.current) (window as unknown as { __chromaglassFrame?: (ts?: number) => void }).__chromaglassFrame = askFrame;
 
     // The `?debug` report and the crash log's provider, moved to the engine as they were
-    // (src/engine/debug.ts, PLAN 50c). The effect's own lets it touches stay here: it reads
-    // `renderer` through a getter and writes the four fault hooks' lets through setters.
+    // (src/engine/debug.ts, PLAN 50c). It reads `renderer` through a getter and writes
+    // the four fault hooks directly on `faults` (PLAN 50c-2a).
     const { unprovide } = attachDebug({
+      faults,
       isDraftRef, engineStatusRef, engineStatusAtRef, onEngineStatusRef, governorRef, gridCapRef, glLostRef,
       activeLayerRef, activeToolRef, wallPointRef, framesDrawnRef, clearTriggerRef, handedRef, lastTimeRef,
       beatClockRef, audioDataRef, hearingRef, ridingRef, simMsRef, stepsPerSecRef, catchUpRef, fluidsRef,
@@ -3969,10 +3957,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       outOfMemory: (grid, detail) => outOfMemory(grid, detail),
     }, {
       getRenderer: () => gpu.renderer,
-      setThrowFrames: (n) => { throwFrames = n; },
-      setStepDownFrames: (n) => { stepDownFrames = n; },
-      setForcedStepDown: (on) => { forcedStepDown = on; },
-      setStormFrames: (n) => { stormFrames = n; },
     });
 
     // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as

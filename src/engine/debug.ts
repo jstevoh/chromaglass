@@ -18,23 +18,18 @@
  * the same moment of the effect's run, and `unprovide` is called where the
  * cleanup called it.
  *
- * Five lines are not the text they were, because the report does not only
- * read the plate, it reaches into the effect's own `let`s, which are not refs
- * and stay in the effect until that state has a home here:
+ * Two pieces of state come in through the seam:
  *
- * - It read `renderer`, which the effect assigns when a device starts and
+ * - It reads `renderer`, which the effect assigns when a device starts and
  *   again after a loss. It comes in as a getter (`getRenderer()`), so a report
  *   asked for after a rebuild still spreads the new renderer's own part.
- * - Its four fault hooks WRITE four of them: `throwFrames(n)`,
- *   `stepDownFrames(n)`, `forceStepDown()` and `errorStorm(n)` set the
- *   counters and the flag the loop's guard and the frame read (`throwFrames`,
- *   `stepDownFrames`, `forcedStepDown`, `stormFrames`). The brief for a moved
- *   piece allowed a getter for a read and said a piece that writes waits. The
- *   lets were left exactly where they are, read by the guard and the frame as
- *   before, and each write goes through a setter passed beside the getter
- *   (`setThrowFrames(...)` for `throwFrames = ...`): the mirror of the getter
- *   rule, and it decides nothing about where that state finally lives. It can
- *   move with the guards (50c-3) or with the frame, and the setters go then.
+ * - Its four fault hooks WRITE `faults` (`FaultState`, `src/engine/faults.ts`):
+ *   `throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()` and
+ *   `errorStorm(n)` set the counters and flag the frame reads (`throwFrames`,
+ *   `stepDownFrames`, `forcedStepDown`, `stormFrames`). Until PLAN 50c-2a
+ *   those four were effect-local `let`s written through four setters in
+ *   `DebugLets`; moving them into `FaultState` lets `debug.ts` write the
+ *   plain fields directly and drops all four setters.
  *
  * `outOfMemory` is declared in the effect a few lines after the report, so the
  * component passes a function that calls it rather than the function itself:
@@ -48,6 +43,7 @@
  * calls it, so nothing here is on the frame's path.
  */
 import type { Box } from './types';
+import type { FaultState } from './faults';
 import type { FingerHand, CameraPinch } from './pointer';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { PlateRenderer } from '../sim/frameTypes';
@@ -83,6 +79,7 @@ type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; c
  */
 export interface DebugRefs {
   // The engine's state of health.
+  faults: FaultState;
   isDraftRef: Box<boolean>;
   engineStatusRef: Box<EngineStatus | null>;
   engineStatusAtRef: Box<number>;
@@ -160,16 +157,12 @@ export interface DebugRefs {
 }
 
 /**
- * The effect's own `let`s the report touches, which stay the effect's: a
- * getter for the one it reads, a setter for each of the four its fault hooks
- * write (see the header).
+ * The effect's own `let` the report still reads, which stays the effect's: a
+ * getter for `renderer` so a report asked for after a rebuild still spreads
+ * the current renderer's own part.
  */
 export interface DebugLets {
   getRenderer: () => PlateRenderer | null;
-  setThrowFrames: (n: number) => void;
-  setStepDownFrames: (n: number) => void;
-  setForcedStepDown: (on: boolean) => void;
-  setStormFrames: (n: number) => void;
 }
 
 /**
@@ -179,6 +172,7 @@ export interface DebugLets {
  */
 export function attachDebug(refs: DebugRefs, lets: DebugLets) {
   const {
+    faults,
     isDraftRef, engineStatusRef, engineStatusAtRef, onEngineStatusRef, governorRef, gridCapRef, glLostRef,
     activeLayerRef, activeToolRef, wallPointRef, framesDrawnRef, clearTriggerRef, handedRef, lastTimeRef,
     beatClockRef, audioDataRef, hearingRef, ridingRef, simMsRef, stepsPerSecRef, catchUpRef, fluidsRef,
@@ -190,7 +184,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
     livePresetRef, autoEventsRef, flashRef,
     tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, flickSpin, outOfMemory,
   } = refs;
-  const { getRenderer, setThrowFrames, setStepDownFrames, setForcedStepDown, setStormFrames } = lets;
+  const { getRenderer } = lets;
   // ── What `?debug` shows ───────────────────────────────────────────
   // One surface whichever engine is drawing: the show's own state here, and
   // whatever the renderer wants to add spread in at the top level, so a
@@ -385,7 +379,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       /** The black box: `.last()` is the line before a stop, `.previous()` the last load's tail. */
       crash: crashLog.crashApi,
       /** Make the next `n` frames throw: the guard should carry on, and past SELF_HEAL_FRAMES rebuild. */
-      throwFrames: (n: number) => { setThrowFrames(Math.max(0, n | 0)); },
+      throwFrames: (n: number) => { faults.throwFrames = Math.max(0, n | 0); },
       /*
         The doors S0 closed, made reachable (docs/stability-plan.md, S6).
         Out of memory cannot be caused on demand in a browser, so the hook
@@ -394,9 +388,9 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
         scope and the uncaptured-error listener, which S2 samples.
       */
       simulateOutOfMemory: () => outOfMemory(fluidsRef.current[0]?.gpu?.N ?? governorRef.current?.rung.grid ?? 0, 'simulated (chromaglassDebug)'),
-      stepDownFrames: (n: number) => { setStepDownFrames(Math.max(0, n | 0)); },
+      stepDownFrames: (n: number) => { faults.stepDownFrames = Math.max(0, n | 0); },
       forceStepDown: (steppedDown = true) => {
-        setForcedStepDown(steppedDown);
+        faults.forcedStepDown = steppedDown;
         if (steppedDown) governorRef.current?.failRung(performance.now() * 0.001);
         const prev = engineStatusRef.current;
         const next: EngineStatus = {
@@ -421,7 +415,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
         engineStatusAtRef.current = performance.now() * 0.001;
         onEngineStatusRef.current?.(next);
       },
-      errorStorm: (n: number) => { setStormFrames(Math.max(0, n | 0)); },
+      errorStorm: (n: number) => { faults.stormFrames = Math.max(0, n | 0); },
       gridCap: () => gridCapRef.current,
       ladderRungs: () => governorRef.current?.rungs ?? [],
       ...(getRenderer()?.debug?.() ?? {}),

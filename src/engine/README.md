@@ -32,9 +32,10 @@ A PR moves one block of the effect, and nothing else:
    the same text at a new indent. It returns what undoes it (`detach`), called where the
    effect's cleanup undid it before. An effect-local `let` the piece only reads comes in as
    a getter (`getStage: () => stage`). One a hook of the piece sets by plain assignment, off
-   the frame's path, comes in as a setter beside it (`setThrowFrames(n)` for
-   `throwFrames = n`, 50c-2) and the `let` stays in the effect, where the rest of the loop
-   reads it as before. Those are the only text changes allowed, each listed in the PR. A
+   the frame's path, came in as a setter beside it (was `setThrowFrames(n)` for
+   `throwFrames = n`, 50c-2; removed when 50c-2a moved those four fields to `faults.ts`)
+   and the `let` stayed in the effect, where the rest of the loop
+   read it as before. Those are the only text changes allowed, each listed in the PR. A
    piece that owns such state, or counts on it every frame (`x++`, `x--` in the frame),
    waits until that state has a home in the engine: a setter a frame is ceremony in the
    frame, and state the loop counts on wants one owner, not two. The GPU's state has that
@@ -56,7 +57,7 @@ Changing a piece is a later PR, never the same one.
 | Piece | From the effect | To | State |
 |---|---|---|---|
 | The pointer and the fingers (mouse, touches, Spin hands, closeup camera, cover pinch) | "Mouse / touch handlers" and its cleanup lines | `pointer.ts`, `coverPinch.ts` | moved (50c-1) |
-| The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until the guards move |
+| The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts`, `faults.ts` | moved (50c-2); its four fault hooks wrote the effect's `let`s through setters until 50c-2a moved them to `faults.ts` (`FaultState`, `makeFaultState`) |
 | The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | moved (50c-3); `scopeSoon` moved with them, and the five places that armed it call `scopeNext(2)` |
 | The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | moved (50c-4): `govern` and `ladderKey`; `startWith` went with 50c-6 |
 | The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | moved (50c-5); the musiccords, downbeat and backplate checks read them through scripts/frameloop-source.mjs now |
@@ -106,9 +107,13 @@ until it is measured) the same engine runs on the page and each message is a cal
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
-  effect's own state it touches: `getRenderer`, and a setter for each of the four fault
-  hooks' counters. Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
+  effect's own `let` it still reads (`getRenderer`); its four fault hooks write `faults`
+  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
   writes `window` and makes a canvas from `document`.
+- `faults.ts`: `FaultState`, `makeFaultState()`: the loop's four fault-injection fields
+  (`throwFrames`, `stepDownFrames`, `forcedStepDown`, `stormFrames`) moved out of the
+  effect's `let`s (PLAN 50c-2a) so `debug.ts` writes them directly and the frame reads and
+  counts them down without per-frame call overhead.
 
 - `guards.ts`: `makeGuards(refs, lets)`: `healStage` (rebuild the stage, three in a minute
   and it stops), `outOfMemory` (cap the grid and step down), `scopedFrame` (one frame in
