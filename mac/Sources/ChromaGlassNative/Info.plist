@@ -22,5 +22,7 @@
 	<string>ChromaGlass can use a camera as a source for the show. The picture stays on this Mac.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>ChromaGlass listens to what this Mac is playing so the show can move with it. The sound stays on this Mac.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ChromaGlass serves the show to phones (the remote) and network displays on this network, and hears OSC and Art-Net.</string>
 </dict>
 </plist>

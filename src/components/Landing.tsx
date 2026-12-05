@@ -113,6 +113,7 @@ const TIERS: { id: string; name: string; price: string; lines: string[]; buy?: s
       'Phone remote',
       'Your own logo on the glass',
       'Live Show: stream to YouTube, Twitch and the rest',
+      'Projector setup: rear flip, keystone and edge masks',
       'The Mac app: the show offline, the phone remote built in',
     ],
   },
@@ -126,6 +127,7 @@ const TIERS: { id: string; name: string; price: string; lines: string[]; buy?: s
       'NDI out, Ableton Link, OSC and Art-Net / DMX in the Mac app',
       'The finest 1024² grid, and cloud sync of your looks',
       'Make your own liquids',
+      'Projection mapping: up to 16 shapes on the wall',
     ],
   },
 ];

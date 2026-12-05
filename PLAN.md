@@ -172,7 +172,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    go or no-go.
 2. **54r-0b: Gate A, so that the launch show plays in the native Mac app, about
    2027-01-10** (L; the owner, 2026-11-29). The parity list is written (54n-A, 2026-11-29):
-   36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed,
+   36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed (20 since 54n-8 and 54n-9, 2026-12-05),
    and the gate's date of about 01-03 rechecked against it and held, with two risks named
    there (the page's storage at the hand-over, and signing on macOS 26). Then 13-native-5 (record and stream, the one
    thing the native app cannot do for a show today), 13-native-4 (updates, never during a

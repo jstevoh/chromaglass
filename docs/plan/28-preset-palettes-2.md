@@ -126,7 +126,7 @@ Part 2 of 2 of §28; it begins at 28i. The section starts in `28-preset-palettes
     more than 30 looks (31 ship since Lumia retired, 28i-5), and `disc` names its two magnet looks
     where it asked for three.
 
-  - **28i-7. Every look filmed again, and the dull and samey ones retuned** (the owner,
+  - ~~**28i-7**~~ **Shipped (#795), the first pass; its lettered items below stay open.** **Every look filmed again, and the dull and samey ones retuned** (the owner,
     2026-11-11: "is it time to redo all of the pre-sets again? make sure they're all really
     compelling?"). All 41 looks filmed on the Mac (Metal, band, seed 1) from main 440b0638;
     verdicts on the owner's judging page. **Shipped in this PR** (first pass; afters

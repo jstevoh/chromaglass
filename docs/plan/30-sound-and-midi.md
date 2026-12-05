@@ -146,7 +146,7 @@ story is in `docs/plan-shipped.md` under 48f. Open:
 - **48f-3. The dish's wall** (M). The grid is periodic over the plate's square; a real
   dish's rim pins the pattern and launches its own meniscus waves at the drive's own
   frequency. Lay the rim (lib/rimMask) as a wall in the step.
-- **48f-4. The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
+- ~~**48f-4**~~ **Shipped (#1145); its owed check is 48f-13.** **The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
   sub-bin harmonic-peak fundamental pitch in `lib/audioFeatures.ts` from 40 Hz up, plus
   `pitchShakeCord` / `withMusicPitch` in `lib/shakeCord.ts` and **Music Pitch** in
   `components/phone/PhoneShaker.tsx` (Hits → Pitch onto Shaker on the desk). Open: check owed
@@ -155,7 +155,7 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   moves Shake. A cord from the bass line's pitch onto Shaker would put the big cells
   under low notes and the fine ones under high, which the patch bay has no source for
   yet (a pitch reading as a cord source).
-- **48f-5. Two frequencies** (M). *Built 2026-11-28 (`antigravity/pq-cords`): **Second Tone**
+- ~~**48f-5**~~ **Shipped (#1145); its owed check is 48f-13.** **Two frequencies** (M). *Built 2026-11-28 (`antigravity/pq-cords`): **Second Tone**
   (`faradayHz2`) and **Second Shake** (`faraday2`) across Settings, desks, Remote, MIDI Learn
   and Phone (`PhoneShaker.tsx`), `faradayGrowth2` and `faradayQuasiHz` in `lib/faraday.ts`,
   and two-ring Lifshitz–Petrich three-wave triad coupling in `gpu/faraday.ts` and
@@ -169,6 +169,14 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   rather than deriving the quadratic coupling and phase-dependent detuning from the layer's
   hydrodynamics (Zhang and Viñals 1997b, *J. Fluid Mech.* 341, 225), as 48f-2 tracks for the
   single-frequency cubic.
+- **48f-13. The three known-answer checks #1145 left owed** (S; found 2026-12-05 marking
+  48f-4, 48f-5 and 48r shipped). #1145 re-carried #1096's cords onto main with these owed:
+  (1) 48f-4, a low bass note and a high one through `pitchShakeCord` onto `FaradayPlate` grow
+  broad and fine cells matching `2π / faradayK(hz)`; (2) 48f-5, a two-frequency drive fills
+  both dispersion rings and forms multi-triad quasi-crystals, flat below threshold and finite
+  at 2 g; (3) 48r, a sine-to-sawtooth sweep at one pitch lifts `timbre` while `pitch` holds, a
+  chord change moves `harmony` while a held chord stays near 0, and `majorMinor` separates
+  major from minor triads. Each a node line or a lab line, with a control that turns it red.
 - **48f-6. The strobe's phase** (S). *Shipped 2026-11-21 as Rock; story in `docs/plan-shipped.md` under 48f-6.*
 - **48f-7. A look that opens shaken** (S). No look sits on the shaker yet, so every look
   opens as it did; a look built for it (Shaker on, Music Shake set) would show the
