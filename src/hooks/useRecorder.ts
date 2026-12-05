@@ -6,6 +6,7 @@ import {
 } from '../lib/tierGates';
 import { clipContainer, coverCrop, isPortrait, type ClipShape } from '../lib/clipFrame';
 import { holdSdr } from '../lib/screenRange';
+import { withTakeDuration } from '../lib/webmDuration';
 
 /**
  * Record the show to a video file, straight from the canvas.
@@ -333,39 +334,50 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
     rec.onerror = () => setError('Recording failed.');
     rec.onstop = () => {
       if (watermarkRaf !== null) { cancelAnimationFrame(watermarkRaf); watermarkRaf = null; }
-      const blob = new Blob(chunksRef.current, { type: mime.split(';')[0] });
+      const raw = new Blob(chunksRef.current, { type: mime.split(';')[0] });
       chunksRef.current = [];
       for (const t of stream.getTracks()) t.stop();
       recRef.current = null;
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
       setRecording(false);
 
-      if (blob.size === 0) return;
-      const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
-      const url = URL.createObjectURL(blob);
-      const filename = `chromaglass_${activeOpts.shape === 'portrait' ? '9x16_' : ''}${stamp()}.${ext}`;
+      if (raw.size === 0) return;
+      const wallSec = (performance.now() - beganRef.current) / 1000;
+      /*
+        MediaRecorder's WebM has no length in it (PLAN 13-native-5: the native app's take and
+        Chromium's both read 0 or N/A in the player and ffprobe), so the length is written into
+        the file before it is saved or shown: lib/webmDuration.ts, from the file's own block
+        times, `npm run takeduration`. An MP4 take already has one and passes through as it is.
+        Should the walk throw, the take is saved as it came: a file without a length is still the
+        show, and losing it would be worse.
+      */
+      void withTakeDuration(raw, wallSec).catch(() => ({ blob: raw, seconds: wallSec, how: 'left' as const })).then(({ blob, seconds: fileSec }) => {
+        const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+        const url = URL.createObjectURL(blob);
+        const filename = `chromaglass_${activeOpts.shape === 'portrait' ? '9x16_' : ''}${stamp()}.${ext}`;
 
-      // Trigger automatic file download
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+        // Trigger automatic file download
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
 
-      const rawElapsed = Math.max(1, Math.round((performance.now() - beganRef.current) / 1000));
-      const elapsed = maxSec !== null ? Math.min(maxSec, rawElapsed) : rawElapsed;
-      setLastTake({
-        blob,
-        url,
-        sizeBytes: blob.size,
-        seconds: elapsed,
-        filename,
-        timestamp: Date.now(),
-        watermarked: freeGated,
-        width: outW,
-        height: outH,
-        shape: activeOpts.shape,
+        const rawElapsed = Math.max(1, Math.round(fileSec));
+        const elapsed = maxSec !== null ? Math.min(maxSec, rawElapsed) : rawElapsed;
+        setLastTake({
+          blob,
+          url,
+          sizeBytes: blob.size,
+          seconds: elapsed,
+          filename,
+          timestamp: Date.now(),
+          watermarked: freeGated,
+          width: outW,
+          height: outH,
+          shape: activeOpts.shape,
+        });
       });
     };
 

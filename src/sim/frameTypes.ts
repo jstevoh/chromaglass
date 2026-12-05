@@ -18,6 +18,7 @@ import { type GpuClass } from '../lib/platform';
 import { type GpuPassTime } from '../lib/gpuPasses';
 import { type SongEvent, type SongShapeState } from '../lib/songShape';
 import { type BarNow } from '../lib/barGrid';
+import { type CarryReading } from '../lib/carryWatch';
 import { type FluidSimulation } from './fluidSimulation';
 import type { BeadField } from '../lib/beads';
 
@@ -222,6 +223,12 @@ export interface PlateRenderer {
    * `?debug`, never by the frame.
    */
   gpuPasses?(stepsPerSec: number, frameMs: number): GpuPassTime[] | null;
+  /**
+   * What the solvers' carries said, every layer together (PLAN 53-2,
+   * lib/carryWatch.ts): the fastest face and the steps that hit the
+   * substeps' cap. Absent off WebGPU; null until a thin step has been read.
+   */
+  carry?(): CarryReading | null;
   /**
    * What `?debug` should show about this engine in particular. It is spread
    * into `chromaglassDebug()` at the top level, so a harness reaching for

@@ -60,9 +60,17 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     state as the effect saw it when it ran; a failure set later does not rerun the effect
     (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
     was; read it from a box when the debug report's answers go by message (50c-2b).
-  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
-    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
-    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**
+    The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
+    loop moved (and before: `tsc --noUnusedParameters` names it on main). 46e-7 owes
+    amounts per second, not per step, and is its likely reader; if 46e-7 takes the rate
+    from the step's length instead, drop the argument from the call and the arrow. (S)
+  - **50c-7c-2. Found along the way: the music's hands make a closure every step.**
+    `stepMusic.ts` hands `stepMelodyAndVoices` an arrow written in the call
+    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), so one function object a solver
+    step, sixty to a hundred and twenty a second, on a path whose rule is no ceremony in
+    the frame. It reads only refs, so it can be made once in `makeStepMusic`. Moved as it
+    was; fix beside 46j's garbage, with `eargc` as its check. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
     and their setters go with the stage that counts them.
