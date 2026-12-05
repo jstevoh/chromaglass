@@ -101,6 +101,7 @@ import { DISH_GAP_METRES, DISH_METRES } from '../../lib/turntable';
   plate draws a dome's slope from it (plate.ts).
 */
 export const FILM_H0 = 0.3;
+export const FILM_FROM = 0.5;
 /*
   The plate's ferrofluid packed for the picture (packView) as a share of
   this, so a dome past full reaches the plate: a cell is 16 bits from 0 to
@@ -151,15 +152,16 @@ export const FILM_TOP = filmTop();
 */
 const NOISE = 0.01;
 
-/** The film's numbers, one buffer per magnet. */
+/** The film's numbers, one buffer per patch. */
 const FILM = /* wgsl */ `
 struct Film {
-  mag: vec4f,    // the magnet: x, y, height, strength
-  at: vec4f,     // the patch's first plate cell (x, y), its size P, log2 P
-  grid: vec4f,   // the plate's grid N, l_c a cell, the film's time a substep, H0
-  film: vec4f,   // EPS, the wetting's κ, hs, the magnetisation's Langevin scale
-  win: vec4f,    // the window: full inside win.x cells of the patch's middle, none past win.y; the pull's scale (z); the step's count, for the noise (w)
-  size: vec4f,   // the magnet's radius in plate widths (x; PLAN 9v, Magnet Size)
+  mag: vec4f,             // the patch's magnet (or overlap centre): x, y, height, strength
+  at: vec4f,              // the patch's first plate cell (x, y), its size P, log2 P
+  grid: vec4f,            // the plate's grid N, l_c a cell, the film's time a substep, H0
+  film: vec4f,            // EPS, the wetting's κ, hs, the magnetisation's Langevin scale
+  win: vec4f,             // win.x, win.y, the pull's scale (z), the step's count (w)
+  size: vec4f,            // magnetRadius (x), 1/(2*(1+CHI0)) tangential stiffening (y), DISH_GAP_FIELD_UV/LC (z), thinOn (w)
+  mags: array<vec4f, 3>,  // the other magnets: x, y, height, strength (0 when unused)
 };
 @group(0) @binding(0) var<uniform> F: Film;
 // The field's shape is the magnet's own (spikes.ts, magnetShare), and every
@@ -197,19 +199,29 @@ fn magnetRadius() -> f32 { return F.size.x; }
 export const LIFT_ONSET = 0.18 / 0.035;
 const LIFT = /* wgsl */ `
 const LIFT_ONSET = ${LIFT_ONSET};
+const SAT_FLAT = 0.36;
+const SAT_FOCUS = 0.32;
+const SAT_WIDTH = 0.80;
 fn langevin(x: f32) -> f32 {
   if (x < 1e-3) { return x / 3.0; }
   return 1.0 / tanh(min(x, 20.0)) - 1.0 / x;
 }
 fn lift(p: vec2f) -> f32 {
-  let b = spikeField(p, F.mag);
+  let bv = magnetsVec(p, F.mag, F.mags);
+  let bn = abs(bv.z);
+  let bt = length(bv.xy);
   let s = SPIKE_ONSET / LIFT_ONSET;
-  let r = langevin(b / s) / langevin(LIFT_ONSET);
-  return 2.0 * r * r;
+  let l0 = langevin(LIFT_ONSET);
+  let rn = langevin(bn / s) / l0;
+  // Cowley–Rosensweig tangential stiffening (PLAN 9ad): in-plane field raises
+  // the threshold where the field leans flat past the rim (weighted by sin²θ).
+  let sin2 = (bt * bt) / max(bn * bn + bt * bt, 1e-12);
+  let rt = langevin(bt / MAGNET_BS) / l0;
+  return max(0.0, 2.0 * (rn * rn - F.size.y * sin2 * rt * rt));
 }
 // The magnet's pull, as a pressure: see filmPressure.
 fn kelvin(p: vec2f) -> f32 {
-  let x = spikeField(p, F.mag) / F.film.w;
+  let x = magnetsShare(p, F.mag, F.mags) / F.film.w;
   if (x < 0.01) { return x * x / 6.0; }
   return x + log((1.0 - exp(-2.0 * x)) / (2.0 * x));
 }
@@ -228,8 +240,28 @@ fn at(i: vec2i) -> u32 { let j = wrap(i); return u32(j.y) * u32(F.at.z) + u32(j.
 fn inPatch(id: vec3u) -> bool { return id.x < u32(F.at.z) && id.y < u32(F.at.z); }
 // The layer's mobility, h³ capped at a thickness of l_c, weighted by the window.
 fn mobility(i: vec2i, h: f32) -> f32 { let c = clamp(h, 0.0, 1.0); return window(i) * c * c * c; }
-fn sat(h: f32) -> f32 { return F.film.z * tanh(h / F.film.z); }
-fn satSlope(h: f32) -> f32 { let c = cosh(min(h / F.film.z, 20.0)); return 1.0 / (c * c); }
+// Subcritical field focusing on finite-height cones above SAT_FLAT before tip
+// saturation at hs (PLAN 9t-3, Friedrichs & Engel 2001): C² at SAT_FLAT so a
+// flat pool keeps its exact linear onset G = 2 while risen domes stay standing
+// a few per cent below onset and collapse together below the fold.
+fn sat(h: f32) -> f32 {
+  let base = F.film.z * tanh(h / F.film.z);
+  let u = max(h - SAT_FLAT, 0.0);
+  if (u <= 0.0) { return base; }
+  let q = u / SAT_WIDTH;
+  let q4 = q * q * q * q;
+  return base + SAT_FOCUS * u * u * u / (1.0 + q4);
+}
+fn satSlope(h: f32) -> f32 {
+  let c = cosh(min(h / F.film.z, 20.0));
+  let base = 1.0 / (c * c);
+  if (h <= SAT_FLAT) { return base; }
+  let u = h - SAT_FLAT;
+  let q = u / SAT_WIDTH;
+  let q4 = q * q * q * q;
+  let d = 1.0 + q4;
+  return base + SAT_FOCUS * u * u * (3.0 - q4) / (d * d);
+}
 `;
 
 /** The kernels. Every one binds the Film at 0. */
@@ -243,17 +275,25 @@ export function standingKernels(spikes: string): Record<string, string> {
     */
     filmGather: `${HEAD}
 @group(0) @binding(1) var phase: texture_2d<f32>;
-@group(0) @binding(2) var<storage, read_write> h: array<f32>;
-@group(0) @binding(3) var<storage, read_write> z: array<vec2f>;
-@group(0) @binding(4) var<storage, read_write> sh: array<vec4f>;
+@group(0) @binding(2) var sq: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read_write> h: array<f32>;
+@group(0) @binding(4) var<storage, read_write> z: array<vec2f>;
+@group(0) @binding(5) var<storage, read_write> gap: array<f32>;
+@group(0) @binding(6) var<storage, read_write> sh: array<vec4f>;
 ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inPatch(id)) { return; }
   let i = vec2i(id.xy);
   let q = cellOf(i);
   var c = 0.0;
-  if (onPlate(q)) { c = textureLoad(phase, q, 0).r; }
-  let hh = F.grid.w * c + F.film.x;
+  var g = F.size.z * 0.03;
+  if (onPlate(q)) {
+    c = textureLoad(phase, q, 0).r;
+    if (F.size.w > 0.5) { g = max(textureLoad(sq, q, 0).r, 0.004) * F.size.z; }
+  }
+  let gRatio = g / (F.size.z * 0.03);
+  let hh = F.grid.w * (c * gRatio) + F.film.x;
   h[at(i)] = hh;
+  gap[at(i)] = g;
   // Its mobility, for the first substep's stabiliser (filmSum, filmFft).
   sh[at(i)] = vec4f(0.0, 0.0, mobility(i, hh), 0.0);
   z[at(i)] = vec2f(sqrt(lift(uvOfCell(q))) * sat(hh), 0.0);
@@ -355,19 +395,27 @@ fn noise(q: vec2i) -> f32 {
 }
 @group(0) @binding(1) var<storage, read> h: array<f32>;
 @group(0) @binding(2) var<storage, read> z: array<vec2f>;
-@group(0) @binding(3) var<storage, read_write> pr: array<f32>;
+@group(0) @binding(3) var<storage, read> gap: array<f32>;
+@group(0) @binding(4) var<storage, read_write> pr: array<f32>;
 ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inPatch(id)) { return; }
   let i = vec2i(id.xy);
   let hh = h[at(i)];
+  let g = gap[at(i)];
   let dx2 = F.grid.y * F.grid.y;
   let lap = (4.0 * (h[at(i + vec2i(1, 0))] + h[at(i - vec2i(1, 0))] + h[at(i + vec2i(0, 1))] + h[at(i - vec2i(0, 1))])
            + h[at(i + vec2i(1, 1))] + h[at(i - vec2i(1, 1))] + h[at(i + vec2i(1, -1))] + h[at(i - vec2i(1, -1))] - 20.0 * hh) / (6.0 * dx2);
   let r = min(F.film.x / max(hh, 1e-6), 1.25);
   let r3 = r * r * r;
   let wet = F.film.y * (r3 * r3 * r3 - r3);
+  // Repulsive upper-wall disjoining pressure from the live cover gap (PLAN 9t-11):
+  // zero until a dome reaches within EPS of the top glass, then pushes outward so
+  // a press spreads the dome sideways rather than clipping its volume.
+  let rt = min(F.film.x / max(g - hh, 1e-4), 1.25);
+  let rt3 = rt * rt * rt;
+  let wetTop = F.film.y * max(rt3 * rt3 * rt3 - rt3, 0.0);
   let mag = sqrt(lift(uvOfCell(cellOf(i)))) * satSlope(hh) * z[at(i)].x;
-  pr[at(i)] = -lap + hh - mag - wet - F.win.z * kelvin(uvOfCell(cellOf(i))) + ${NOISE} * noise(cellOf(i));
+  pr[at(i)] = -lap + hh - mag - wet + wetTop - F.win.z * kelvin(uvOfCell(cellOf(i))) + ${NOISE} * noise(cellOf(i));
 }`,
 
     /*
@@ -415,30 +463,32 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
     filmApply: `${HEAD}
 @group(0) @binding(1) var<storage, read_write> h: array<f32>;
 @group(0) @binding(2) var<storage, read> z: array<vec2f>;
-@group(0) @binding(3) var<storage, read_write> sh: array<vec4f>;
+@group(0) @binding(3) var<storage, read> gap: array<f32>;
+@group(0) @binding(4) var<storage, read_write> sh: array<vec4f>;
 ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inPatch(id)) { return; }
   let i = vec2i(id.xy);
   let hn = h[at(i)] + z[at(i)].x;
+  let hCeil = max(gap[at(i)] - F.film.x, 2.0 * F.film.x);
   /*
     Off the plate (a patch hanging over its edge, a finger near it) a cell
     holds the precursor and nothing more: the stabiliser's smoothing spreads
     a change a little everywhere, off-plate cells included, and what went
     there filmScatter never wrote back, a little lost each substep. Held
-    at EPS, whatever it gained or lost is counted with the clip's and given
-    back on the plate (filmTake).
+    between EPS and the top glass less EPS, whatever it gained or lost is
+    counted and redistributed conservatively on the plate (filmTake).
   */
-  let hh = select(F.film.x, max(hn, F.film.x), onPlate(cellOf(i)));
+  let hh = select(F.film.x, clamp(hn, F.film.x, hCeil), onPlate(cellOf(i)));
   h[at(i)] = hh;
-  // What holding it at EPS made, and what it has above EPS to give back.
-  sh[at(i)] = vec4f(hh - hn, select(0.0, hh - F.film.x, window(i) > 0.0), mobility(i, hh), 0.0);
+  let w = window(i) > 0.0;
+  sh[at(i)] = vec4f(hh - hn, select(0.0, max(hh - F.film.x, 0.0), w), mobility(i, hh), select(0.0, max(hCeil - hh, 0.0), w));
 }`,
     filmSum: `${HEAD}
 @group(0) @binding(1) var<storage, read> sh: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> tot: array<vec4f>;
 var<workgroup> part: array<vec4f, 256>;
-// Sums of the first two, the greatest of the third.
-fn join(a: vec4f, b: vec4f) -> vec4f { return vec4f(a.xy + b.xy, max(a.z, b.z), 0.0); }
+// Sums of clip, give-room and headroom; the greatest of mobility.
+fn join(a: vec4f, b: vec4f) -> vec4f { return vec4f(a.xy + b.xy, max(a.z, b.z), a.w + b.w); }
 @compute @workgroup_size(256)
 fn main(@builtin(local_invocation_index) t: u32) {
   let n = u32(F.at.z) * u32(F.at.z);
@@ -462,7 +512,8 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = vec2i(id.xy);
   let t = tot[0];
   var hh = h[at(i)];
-  if (t.y > 0.0) { hh -= min(t.x / t.y, 1.0) * sh[at(i)].y; }
+  if (t.x > 0.0 && t.y > 0.0) { hh -= min(t.x / t.y, 1.0) * sh[at(i)].y; }
+  else if (t.x < 0.0 && t.w > 0.0) { hh += min(-t.x / t.w, 1.0) * sh[at(i)].w; }
   h[at(i)] = hh;
   z[at(i)] = vec2f(sqrt(lift(uvOfCell(cellOf(i)))) * sat(hh), 0.0);
 }`,
@@ -474,7 +525,8 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
     filmScatter: `${HEAD}
 @group(0) @binding(1) var phase: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read> h: array<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(3) var<storage, read> gap: array<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<r32float, write>;
 ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = u32(F.grid.x);
   if (id.x >= n || id.y >= n) { return; }
@@ -482,7 +534,10 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = q - vec2i(F.at.xy);
   var c = textureLoad(phase, q, 0).r;
   let P = i32(F.at.z);
-  if (i.x >= 0 && i.y >= 0 && i.x < P && i.y < P) { c = (h[at(i)] - F.film.x) / F.grid.w; }
+  if (i.x >= 0 && i.y >= 0 && i.x < P && i.y < P) {
+    let gRatio = gap[at(i)] / (F.size.z * 0.03);
+    c = (h[at(i)] - F.film.x) / (F.grid.w * gRatio);
+  }
   textureStore(dst, q, vec4f(c, 0.0, 0.0, 0.0));
 }`,
   };

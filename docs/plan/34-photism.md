@@ -46,7 +46,7 @@ a grid of generic stock thumbnails: ours are the plate itself.
     only later pours take the lock, so a slow look like aurora stays its own green and violet for
     a minute or more after "From picture" is chosen. Seed the laying from the locked harmony (as
     the Seed and drain refills already do), measured by a plate read under a lock.
-- **34a-4. Buy buttons on the landing page.** *(S; built, held for the go-live order.)* The Home
+- ~~**34a-4**~~ **Shipped (#561).** **Buy buttons on the landing page.** *(S; built, held for the go-live order.)* The Home
   and Pro cards carry a Buy button to the live Lemon Squeezy checkout (new tab) and the Free card
   Play free; "Buying opens soon" is gone. The links live in `lib/checkoutLinks.ts` (the landing
   chunk imports them without `tierGates.ts`'s sign-in flag and licence reader; `tierGates`
@@ -83,12 +83,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     all five disputes were filed on 2026-11-08 and are under review (YouTube answers within
     about 30 days). Until one is won, a visitor in a blocked country who opens
     that card gets YouTube's own notice in the player, not the film.
-  - **34a-6d. The films to modern ambient music.** *(The owner, 2026-11-21: "we need to move
-    all of the demo videos off of the old recordings. The quality is just too low.")*
-    **Shipped (2026-11-22):** the webpage's six loops, the TV samples (release `tv-films-1`)
-    and four of their channel copies on Scott Buckley's CC BY 4.0 library, each on the look its
-    record had. `public/landing/films/SOURCES.md` has each page, licence line and checksum.
-    The 1920s films stay on the channel and 34a-6c's disputes stand.
   - **34a-6f. The last three channel films, and the four re-filmed after the flower.**
     *(Shipped in part, 2026-11-23.)* Effervescence, The Distant Sun, Undertow and Machina
     were filmed again from a build with 31s-8..10's flower fix (#949) and replace the copies
@@ -113,7 +107,7 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34a-6e. Open: a TV build with the new films.** The Android TV app names its sample films
     in `Sample.java`; a TV on build 24 or older keeps playing the 1920s films (they stay in the
     `tv-films-1` release) until the next build reaches Play.
-- **34a-7. A page for pros (`/pro`).** *(S. The owner, 2026-10-29: a part of the site for VJs,
+- ~~**34a-7**~~ **Shipped (#572).** **A page for pros (`/pro`).** *(S. The owner, 2026-10-29: a part of the site for VJs,
   synth people, producers and artists, who need the technical capabilities before they pay.)*
   `public/pro.html`, a static page like the Terms (no engine, no Firebase, read whole by a search
   engine), at `/pro` through a `firebase.json` rewrite and linked from the landing's price section
@@ -135,9 +129,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     `desktop/main.js`). Not a message box on the pick: on a Mac it is a sheet on the show window,
     and a window with a sheet up did not close, so desktop.yml's packed check hung at quit. Art-Net has no menu at all yet (34a-7c), which is where its Pro
     note would sit.
-  - **34a-7b. The Terms' Pro line promises what does not ship.** `public/terms.html` lists
-    multi-projector edge blending, Syphon, Spout, NDI and MIDI out under Pro. Legal text, so the
-    owner's words: make it name what ships and say the rest arrives as updates.
   - **34a-7c. Art-Net has no panel in the Mac app.** It is set only by `ARTNET_*` environment
     variables when the show server starts, which a Finder launch never sets, though
     `desktop/README.md` says it works "with no terminal". A Show menu item or a Settings → Wall

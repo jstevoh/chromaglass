@@ -160,3 +160,79 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the pin, the server and its tools through the old path, a call and a command through, the
   owner's `~/.chromaglass/youtube/` and its settings read. A change to the uploader is a
   sendreel release and a new pin here, the reelreader pattern (47p-7).
+- ~~**44i-2a**~~ **Shipped (#1068).** **Runs on any computer, and says what setup is left.** **Built 2026-11-28**
+  (`npm run youtube`): the hourly drain in each system's own scheduler (LaunchAgent,
+  systemd user timer, Task Scheduler) and notifier (osascript, notify-send,
+  PowerShell), `settings.json` (time zone for release times, default category),
+  `SENDREEL_*` variables beside the old ones, the folder `~/.config/sendreel/youtube`
+  unless the owner's old one exists, and `setup`, which walks the Google steps and
+  prints the fix for the first not done. Modules in `mcp/youtube/`.
+- ~~**44i-2b**~~ **Shipped (#1069).** **Captions, chapters, credits, other languages.** **Built 2026-11-28**
+  (`npm run youtube`, `scripts/youtubeText.mjs`): `captions` at upload and
+  `add_captions` / `list_captions` later (`.srt`/`.vtt` looked at before a job is made,
+  `captions.insert` multipart, 400 units); `chapters` written into the description and
+  refused unless YouTube would make them (from 0:00, three or more, ten seconds each, the
+  last ten seconds before the end on an update), a new list replacing the old; `credits`
+  in `settings.json` at the foot of every new description, `{music}` filled per upload
+  and read back from an old description on a replacement, never twice; `localizations`
+  (needs `language`, an update keeps the languages it does not name). All also from the
+  upload card. Modules `mcp/youtube/describe.js`, `mcp/youtube/captions.js`.
+- ~~**44i-2c**~~ **Shipped (#1072).** **Shorts, and a whole folder queued at once.** **Built 2026-11-28**
+  (`npm run youtube`, `scripts/youtubeShorts.mjs`): `short: true` (call or card) is refused
+  unless the file itself reads 3:00 or less and square or vertical as shown (YouTube's rule
+  since 2024-10-15, its help page read 2026-11-28; a phone's quarter turn counted), and
+  `#Shorts` ends the description's own text once; a short tall film not marked says YouTube
+  will make it a Short anyway, and a Short over a minute names YouTube's Content ID block.
+  Length and shape are read by hand from an MP4/MOV/M4V's boxes (moov found box by box, so
+  a camera's moov-last file is read without its media) or a WebM/MKV's EBML; a browser
+  recording, which writes no length, is refused as a Short, not guessed. `queue_folder`
+  queues every film directly in a folder, in name order, each card winning over the shared
+  fields, all or nothing unless `skip_refused`, with `dry_run` and `title_from_name`; asked
+  again it queues only new films. Modules `mcp/youtube/{probe,shorts,folder}.js`.
+- ~~**44i-2d**~~ **Shipped (#1075).** **Analytics.** **Built 2026-11-28** (`npm run youtube`,
+  `scripts/youtubeAnalytics.mjs`): the `analytics` tool reads the YouTube Analytics API after
+  `login --add analytics`, which asks for `yt-analytics.readonly` on top of the saved sign-in's
+  scopes (a later plain `login` asks for it again, so it is never dropped; unticked on Google's
+  page, the login fails and says so). For one video (`video_id` or manifest `key`, a replaced
+  video's key refused): views, watch minutes, average view, share watched, likes, comments,
+  shares, subscribers; retention at the start and each tenth as clock times with the steepest
+  drop (`detail` for all 100 points; "no curve yet" in words for a thin video); traffic sources
+  in Studio's words with shares; the YouTube search terms that found it. With none: the
+  channel's totals, its videos by watch time (25, at most 200, named by manifest key) and its
+  sources. Dates are YouTube's Pacific days, 28 ending today by default; an end after today or
+  a start after the end refused. Refused before any request when the key lacks the scope; the
+  API turned off names the console page. `setup` says whether it is on. Module
+  `mcp/youtube/analytics.js`.
+- ~~**44i-2e**~~ **Shipped (#1085).** **Comments.** **Built 2026-11-28** (`npm run youtube`,
+  `scripts/youtubeComments.mjs`): `comments` and `reply_comment` after `login --add comments`,
+  which asks for `youtube.force-ssl` on top of the saved sign-in's scopes (the second entry in
+  `OPT_IN`; a later `login` keeps it; `setup` says whether it is on). `comments` lists one
+  video's threads (`video_id` or manifest `key`) or the whole channel's, newest first or by
+  relevance, as plain text with a link to each comment, and says whether the channel has
+  answered each: its own thread, or a reply of its own, read in full when the five replies the
+  list carries do not say. `unanswered` keeps the threads waiting on the channel (up to five
+  pages of 100, saying when there are more); `held` lists the ones held for review.
+  `reply_comment` reads the thread first and refuses a thread on another channel's video, one
+  closed to replies, one not there, no words or more than 10,000 characters, and the channel's
+  own words said already (also when its reply is past the five shown) unless `again`. Module
+  `mcp/youtube/comments.js`, its two tools beside it (the server is 93.9 KB of 100).
+- ~~**44i-2g-0**~~ **Done (#1087).** **Done 2026-11-28.** The guide and the tool list moved into
+  `mcp/youtube/tools.js` unchanged, with `PRIVACY` and `FOLDER_SHARED` (their first reader;
+  the server imports them back): `youtube-mcp.js` 93,882 -> 76,150 bytes, `tools.js` 18,934.
+  The tool list, not the upload jobs, because it is the one part that describes rather than
+  does, so nothing had to be bound at start, and Vimeo's tools join a list that has room.
+- ~~**44i-2g**~~ **Shipped (#1094).** **Built 2026-11-28** (`npm run youtube`, its (q) lines in `scripts/youtubeVimeo.mjs`).
+  Seven tools in `mcp/youtube/vimeo.js`: `vimeo_account` (plan, space left in GB, the token's
+  missing scopes), `vimeo_upload` (tus 1.0.0 to the link `POST /me/videos` hands back, ONLY ME,
+  `privacy.view: nobody`, unless asked: a free account's default is public; resumes from
+  Vimeo's own count after a drop and after the server is killed, one video, the same bytes;
+  no token to the upload host; an upload link not on the API's scheme or origin refused;
+  a forgotten upload said in words; `showcase_id` puts it in a showcase), `vimeo_status`
+  (upload and transcode, `plays` once transcoded; or this computer's jobs), `vimeo_update`
+  (only the fields named), `vimeo_showcases`, `vimeo_create_showcase` (only-me,
+  `embed_only`, unless asked), `vimeo_add_to_showcase`. The token is a personal access token
+  read from standard input alone (`pbpaste | node mcp/youtube-mcp.js vimeo-login`, checked by
+  `GET /oauth/verify` and `GET /me` before it is kept, 0600, never printed); `vimeo-logout`
+  revokes it; `setup` has a Vimeo line. Every endpoint as Vimeo's OpenAPI file
+  (github.com/vimeo/openapi, API 3.4) and its Node SDK say, read 2026-11-28: the developer
+  pages are script-drawn and a fetch of them is empty. 30 lines, 25 mutants, each caught.

@@ -273,6 +273,14 @@ phone. In this order, one PR each:
     show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
     timer asks for frames the show has not drawn. Find whose clock that is and make it the
     show's.
+  - **13-native-1g** *(S)*: the Metal projector's show drew smaller than it asked, and not
+    the same twice. `npm run macshell` part 3b on the Air, 2026-12-05, four runs a few minutes
+    apart (thread "Make the native app ask for the local network"): asked 1280x720 into a
+    1920x1080 wall, drawn 960x540, 640x360, 960x540 and 640x360 in four runs, every other 3b line
+    green (frames, presents, the lit wall, closing). On 12-04 (13-native-1f) the same line
+    passed. 0.75 then 0.5 of the asked size reads like the governor's resolution steps under
+    load: find whether the show's render scale is being taken as the wall's size, and whether
+    the wall should ask for its own pixels whatever the governor does (as NDI's 13.3-8 did).
   - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
     `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
     page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the
@@ -308,17 +316,12 @@ phone. In this order, one PR each:
   packed app takes no signing key and no sign-in emulator from its environment
   (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
   not in a release build. `macshell`'s app part joins a Mac shard here.
-- **13-native-5** *(built 2026-11-29, PR #1178; the Mac's own run owed before it is
-  marked shipped)*: record and live stream. The bridge's `live` is the Electron preload's,
-  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
-  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
-  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
-  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
-  cloud, known packets through the real bridge, helper and client arrive byte for byte at
-  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
-  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
-  destination on Keychain keys, and a take recorded by the Record key, saved and played.
-  `-- --live-seconds 600` is the ten-minute run.
+- **13-native-5c** *(S)*: a WebM take has its length now, but still no Cues, so a player
+  seeks in it by reading from the start (fine for a show's take in an editor, slow for an
+  hour's in a browser). Write Cues at the end from the walk `withTakeDuration` already
+  does (each Cluster's place and time), with a SeekHead in a Void placed before the
+  first Cluster; or prefer MP4 where the recorder offers it (Chromium's MP4 take carries
+  its length and an index already).
 - **13-native-5a** *(S, with 13-native-handover)*: the Electron app keeps the stream keys in
   `live-keys.json` under Chromium's Safe Storage key, which this app cannot read without
   macOS asking the person. At the hand-over the Live panel asks for each key once (the
@@ -436,7 +439,7 @@ shader compiler and Windows' audio inputs are all unmeasured. In this order:
 - **13-win-sign** *(owner)*: a Windows code-signing certificate, as secrets the Windows
   job signs with. Unsigned, SmartScreen warns people off the installer, as macOS does
   for the unsigned Mac app (13.1-sign).
-- **13.3**'s Spout out then lands on this build, and **13-update**'s updates serve both.
+- Spout out (the Windows half of **13.3**, whose NDI half shipped) then lands on this build, and **13-update**'s updates serve both.
 - Selling it (§23) needs nothing Windows-only: a licence key checked offline works
   the same in both apps.
 

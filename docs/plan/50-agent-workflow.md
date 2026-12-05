@@ -60,9 +60,17 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     state as the effect saw it when it ran; a failure set later does not rerun the effect
     (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
     was; read it from a box when the debug report's answers go by message (50c-2b).
-  - **50c-7c. Found along the way: `step.ts` is 75 KB.** Over the 40 KB line, under the
-    100 KB one. Split it by part (the tools in the hand, the music's hands, the handover and
-    floods, the layers' step), each a pure move, before 46e-7 grows it.
+  - **50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**
+    The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
+    loop moved (and before: `tsc --noUnusedParameters` names it on main). 46e-7 owes
+    amounts per second, not per step, and is its likely reader; if 46e-7 takes the rate
+    from the step's length instead, drop the argument from the call and the arrow. (S)
+  - **50c-7c-2. Found along the way: the music's hands make a closure every step.**
+    `stepMusic.ts` hands `stepMelodyAndVoices` an arrow written in the call
+    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), so one function object a solver
+    step, sixty to a hundred and twenty a second, on a path whose rule is no ceremony in
+    the frame. It reads only refs, so it can be made once in `makeStepMusic`. Moved as it
+    was; fix beside 46j's garbage, with `eargc` as its check. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
     and their setters go with the stage that counts them.
@@ -81,19 +89,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   garbage can no longer take a frame. Chrome and Electron run WebGPU in workers; Safari's
   support must be measured first, so the main-thread path stays as the fallback. The one
   change most likely to remove the jitter nobody has placed.
-  - **50d-1. The message shape** (agreed 2026-11-28, `src/engine/README.md` "In a worker";
-    taken under the owner's standing rule of 2026-11-28 that design and permission calls are
-    ours to make, and each 50c move now lands in a form the worker can use). Page to engine: `init` (the
-    transferred canvas, its pixel size and ratio), `settings` (a patch of what changed, at
-    most one a page frame), `hands` (the pointer's fingers, mapped on the page with the last
-    shot the engine posted: 50c-1a), `command` (pour, drop, clear, a look's load), `resize`,
-    `ask` (a debug report's key, answered by id: 50c-2b). The ear's reading goes from the ear's
-    worker to the engine's by a `MessageChannel`, never through the page. Engine to page:
-    `shot` each frame (the drawn rect, the plate point, the macro camera), `status` and the
-    look's phase, the governor's rung and step rate ten times a second, `digest` for the
-    checks, `answer`, `crash`. No `SharedArrayBuffer` at first: it needs cross-origin
-    isolation headers the hosting, the Mac app and the phone's relay would all have to carry.
-    Where a worker has no WebGPU the same engine runs on the page and the messages are calls.
   - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
     in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
     guards, has no open PR. The worker is the last move, not the next one.
@@ -123,7 +118,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   it arrives, 2026-12-04 to 12-11). Two Antigravity lanes in separate worktrees, 50b's table
   nightly on the machine that is not deploying; the Air keeps the deploy runner. No cloud cost.
 
-- **50i** *A nightly parity run: main against a branch, numbers only* (the owner,
+- ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:
   `npm run sameapp` sweeps every look and the bug bash's desk and phone (QA-33) on both
   sides with one ruler (this tree's `bugbash.mjs` pointed at each side's build), and

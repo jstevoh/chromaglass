@@ -41,18 +41,17 @@ import { PingPong, PipelineCache, bindGroup, type Prep } from './kit';
 import { startLaterPrepare } from './prepare';
 import type { Opening } from './opening';
 import { kernel } from './wgsl/fluid';
-import { SPIKE_ONSET, fieldOnAxis, spikesOnAxis } from './wgsl/spikes';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { splatKernel } from './wgsl/splat';
 import { STATS_KERNELS } from './wgsl/stats';
 import type { GpuStepParams } from './solverTypes';
 import { stepDisplacement } from '../lib/detailFlow';
 import { WebGPUAir } from './air';
-import { FILM_FROM, StandingFilm, filmBuilds, type FilmMagnet } from './standing';
+import { StandingFilm, filmBuilds } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, CH_SUBSTEPS, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
-import { FluidCover } from './fluid/cover';
-import { phaseCHPlan, phaseCapillaryPull } from './fluid/phase';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { FluidCover, airEdgeBuilds } from './fluid/cover';
+import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, mixCHPlan, phaseTiltDrive, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
@@ -72,8 +71,10 @@ export class WebGPUFluid extends FluidCover {
   static swirlHeldOff = false;
   /** The step's soap and heat diffusion numbers (`soapPlan`, `heatViscPlan`), kept so a frame makes none. */
   private readonly soapNums = new Float64Array(6);
-  /** The step's ferrofluid Cahn-Hilliard numbers (phaseCHPlan), kept so a frame makes none. */
-  private readonly phaseNums = new Float64Array(2);
+  /** The step's ferrofluid Cahn-Hilliard and tilt numbers, kept so a frame makes none. */
+  private readonly phaseNums = new Float64Array(6);
+  /** And the oil's (mixCHPlan, PLAN 53-3). */
+  private readonly mixNums = new Float64Array(3);
   private readonly heatNums = new Float64Array(2);
 
   /**
@@ -311,6 +312,8 @@ export class WebGPUFluid extends FluidCover {
       for (const name of SEAL_KERNEL_NAMES) add(`${name}:thin`, WebGPUFluid.liftCode(name), open.sealed);
       // The glass's drift (driftCells): behind the show; until built, the carries take it in substeps.
       for (const [key, code] of WebGPUFluid.driftBuilds(dye)) add(key, code, false);
+      // The air edge (PLAN 38r-16): behind the show; no opening lifts past the bead.
+      for (const [key, code] of airEdgeBuilds(dye)) add(key, code, false);
     } else {
       /*
         And the other way: the old plate's projections, its velocity's
@@ -436,13 +439,7 @@ export class WebGPUFluid extends FluidCover {
     const gl = Math.hypot(gx, gy) || 1;
     // S.up points upward along the plate (opposite to in-plane gravity). In-plane buoyancy is gated on upright.
     f[34] = -gx / gl; f[35] = -gy / gl;
-    const magStrength = fin(p.magnetStrength, 0);
-    const extras = magStrength > 0.0001 ? p.extraMagnets ?? [] : [];
-    for (let k = 0; k < 3; k++) {
-      const m = extras[k];
-      f[36 + k * 4] = fin(m?.x, 0); f[37 + k * 4] = fin(m?.y, 0);
-      f[38 + k * 4] = fin(p.magnetHeight, 0.05); f[39 + k * 4] = m ? magStrength : 0;
-    }
+    writeExtraMagnets(f, p);
     f[48] = fin(p.magnetRadius, MAGNET_RADIUS);
     f[49] = p.surfaceClear ? 1 : 0;
     heatSlots(f, p.heatDecay, p.dimmer, this.coverGap * GAP_METRES, p.magnetSeconds);
@@ -452,6 +449,12 @@ export class WebGPUFluid extends FluidCover {
     f[52] = oilRho; f[53] = OIL_EXPAND;
     f[54] = lampCoolOf(this.coverGap * GAP_METRES, p.magnetSeconds);
     f[55] = oilBodyLn(1e-6, p.oilThickness);
+    /*
+      Phase Edge's double-well stiffness (phaseWellOf, PLAN QA-33b-3), slot 57.
+      #1119 first asked for slot 7, which Hold Apart's cap has since taken
+      (PLAN 18d-6), so it rides the padding past the heat's radiation.
+    */
+    f[57] = phaseWellOf(p.phaseSharp ?? 0.35);
     this.device.queue.writeBuffer(this.sim, 0, this.simData);
   }
 
@@ -490,26 +493,12 @@ export class WebGPUFluid extends FluidCover {
       And the magnet's own field is a maze field as strong as its spikes, on
       a look with a Labyrinth (see HAND_SCREEN).
     */
-    const spikeAmt = this.phaseLive ? spikesOnAxis(p.magnetStrength, p.magnetHeight, p.magnetRadius) : 0;
+    // Standing patches start on the largest |ΣB_z| across all active magnets (PLAN 9t-11, 38k-3).
+    const patchPlan = planStandingPatches(this.phaseLive, this.filmHeld, p);
+    const spikeAmt = patchPlan.spikeAmt;
     const spikes = spikeAmt > 0;
-    /*
-      And whether the layer stands up under them (standing.ts): each magnet
-      past the onset on its own axis gets a patch of film, the hand's and a
-      phone's other fingers (at the hand's height and strength, as writeSim
-      gives them), once the film's kernels are built. Once on, it stays on
-      as the field is turned down until it is under FILM_FROM of the onset,
-      so the film lowers the domes it raised (standing.ts). Not
-      started below the onset: Ferro Maze's magnet keeps its maze.
-    */
-    const onAxis = this.phaseLive && p.magnetStrength > 0.0001 ? fieldOnAxis(p.magnetStrength, p.magnetHeight, p.magnetRadius) : 0;
-    if (spikes) this.filmHeld = true;
-    else if (onAxis < FILM_FROM * SPIKE_ONSET) this.filmHeld = false;
-    const filmMags: FilmMagnet[] = [];
-    if (this.filmHeld) {
-      const radius = p.magnetRadius ?? MAGNET_RADIUS;
-      filmMags.push({ x: p.magnetX, y: p.magnetY, height: p.magnetHeight, strength: p.magnetStrength, radius });
-      for (const m of (p.extraMagnets ?? []).slice(0, 3)) filmMags.push({ x: m.x, y: m.y, height: p.magnetHeight, strength: p.magnetStrength, radius });
-    }
+    this.filmHeld = patchPlan.filmHeld;
+    const filmMags = patchPlan.filmMags;
     if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N);
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
@@ -680,7 +669,7 @@ export class WebGPUFluid extends FluidCover {
       flow's own displacement is what makes the pull the same on a slow look
       as a fast one. Only with a magnet under a plate that has ferrofluid.
     */
-    const magnetOn = this.phaseLive && p.magnetStrength > 0.0001 && (p.magnetSeconds ?? 0) > 0;
+    const magnetOn = this.phaseLive && patchPlan.anyMagnet && (p.magnetSeconds ?? 0) > 0;
     if (magnetOn) {
       stage('magnet', (pass) => {
         const perStep = (p.magnetSeconds ?? 0) / Math.max(disp, 1e-7);
@@ -757,6 +746,15 @@ export class WebGPUFluid extends FluidCover {
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
     }, phaseCapOn);
+    const oilCarrier = !!mix && this.mixLive && oil > 0.001;
+    const phaseTiltOn = this.phaseLive && phaseTiltDrive(p, thin, this.coverH2, disp, oilCarrier, this.phaseNums);
+    stage('phase tilt', (pass) => {
+      const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / (p.ferroViscosity ?? FERRO_NU) : 1;
+      const cap = Math.min(MAGNET_CAP * perSecond, MAGNET_CELLS / Math.max(disp * N, 1e-9));
+      this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, oilCarrier ? mix!.read : this.blank('rgba')],
+        this.arg('phase tilt', [this.phaseNums[2], this.phaseNums[3], this.phaseNums[4], -1, this.phaseNums[5], cap, nuRatio, 0]));
+      this.vel.swap();
+    }, phaseTiltOn);
     stage('mix force', (pass) => {
       /*
         Gravity in the plate: how far it stands up, toward the bottom of the
@@ -871,7 +869,7 @@ export class WebGPUFluid extends FluidCover {
       });
     }
     if (thin) {
-      const body = liquidDriveOn || magnetOn || mazeFlow || mixOn || thinBody || phaseCapOn;
+      const body = liquidDriveOn || magnetOn || mazeFlow || mixOn || thinBody || phaseCapOn || phaseTiltOn;
       const prev = this.ensureThinGap();
       this.hsMidNow = body ? this.hsMid! : prev;
       stage('thin gap mid', (pass) => {
@@ -935,6 +933,7 @@ export class WebGPUFluid extends FluidCover {
         this.stirClosed(pass, p);
       });
       stage('thin gap', (pass) => {
+        this.wetPrepareStep(pass);
         this.thinProject(pass, p, disp, hands);
         // What the dye rides is the flow itself: the current is in it now.
         this.applySurfaceFlow(pass, p, perSecond);
@@ -946,6 +945,7 @@ export class WebGPUFluid extends FluidCover {
           this.run(pass, 'driftOff', this.velRide, [this.velForced], this.arg('drift off', [(wx + fx) * toVel, (wy + fy) * toVel, 0, 0]));
         }
       });
+      stage('wet', (pass) => this.stepWet(pass, disp), this.wetDirty);
     } else {
       stage('project 1', (pass) => this.project(pass));
       // Open plate only (H2c-5): first-order semi-Lagrangian carry saves the backward
@@ -1171,6 +1171,7 @@ export class WebGPUFluid extends FluidCover {
       }
     });
     // The lamp's heat, carried with the colour (PLAN 38f, carryHeat).
+    stage('wet shed', (pass) => this.shedWetDye(pass), thin && this.wetDirty);
     stage('carry heat', (pass) => this.carryHeat(pass, disp, thinAt), thin && !this.boilLive);
     // The grid's checkerboard out of the dye, the old plate's alone (dampGrids, PLAN 18a-8b/8c).
     const gridDiff = (8 * dm) / (1 + 8 * dm);
@@ -1242,7 +1243,7 @@ export class WebGPUFluid extends FluidCover {
       // And under Thin Gap, where a press moves the liquid as fast as the
       // glass comes down (a cell a step and more round a palm, lab).
       // And as many as a hand in it needs (handSubs).
-      const subs = this.phaseLive && (p.magnetStrength > 0.0001 || maze > 0.001 || thin) ? handSubs : 1;
+      const subs = this.phaseLive && (patchPlan.anyMagnet || maze > 0.001 || thin) ? handSubs : 1;
       // A.b.z: the Rhie–Chow correction on (see phaseAdvect), which needs the
       // projection's pressure to still be the one velForced was made with.
       /*
@@ -1294,7 +1295,7 @@ export class WebGPUFluid extends FluidCover {
       this.shiftCarried(pass, this.phase, volume ? 'volume' : 'amount');
       this.runPhaseGapSeen(pass);
       for (let k = 0; k < PHASE_RELAX; k++) {
-        this.run(pass, 'phaseRelax', this.phase.write, [this.phase.read, stand], none);
+        this.run(pass, 'phaseRelax', this.phase.write, [this.phase.read, stand, this.squeeze.read], none);
         this.phase.swap();
       }
       /*
@@ -1365,7 +1366,7 @@ export class WebGPUFluid extends FluidCover {
       */
       if (filmOn) {
         filmMags.forEach((m, k) => {
-          this.layer!.step(pass, k, m, p.magnetSeconds ?? 1 / 60, this.phase.read, this.phase.write);
+          this.layer!.step(pass, k, m, p.magnetSeconds ?? 1 / 60, this.phase.read, this.phase.write, this.squeeze.read, thin);
           this.phase.swap();
         });
       }
@@ -1422,22 +1423,24 @@ export class WebGPUFluid extends FluidCover {
           m.swap();
         }
         /*
-          M dt under the explicit limit (0.0147 with the deep well, OIL_WELL), in several
-          substeps: the flow smears the oil's edge every step and the
-          separation has to win it back as fast. Surfactant diffuses at its
-          own molecular rate and is kept (soapPlan, PLAN 38c); acidity
-          diffuses slowly. Only the first substep diffuses those two, so
-          their rates do not depend on how many the oil takes.
+          M dt under the explicit limit (0.0147 with the deep well, OIL_WELL),
+          in real seconds and cells (mixCHPlan, PLAN 53-3: in as many substeps
+          as the step's seconds and the grid need): the flow smears the oil's
+          edge every step and the separation has to win it back as fast.
+          Surfactant diffuses at its own molecular rate and is kept (soapPlan,
+          PLAN 38c); acidity diffuses slowly. Only the first substep diffuses
+          those two, so their rates do not depend on how many the oil takes.
         */
-        const subs = oil > 0 ? CH_SUBSTEPS : 1;
+        const ch = mixCHPlan(p.magnetSeconds, N, this.mixNums);
+        const subs = oil > 0 ? Math.max(1, ch[0]) : 1;
         // Film Hold: the water film between two drops pushes back (FILM_WGSL).
         const film = oil > 0 ? this.arg('mix mu', [FILM_MU * Math.max(0, Math.min(1, p.filmHold ?? 0)), 0, 0, 0]) : none;
         for (let k = 0; k < subs; k++) {
           this.run(pass, 'mixMu', m.write, [m.read], film);
           m.swap();
           this.run(pass, 'mixUpdate', m.write, [m.read], k === 0
-            ? this.arg('mix update', [0.012 * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
-            : this.arg('mix update oil', [0.012, 0, 0, 0, 1, +sealed]));
+            ? this.arg('mix update', [ch[1] * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
+            : this.arg('mix update oil', [ch[1], 0, 0, 0, 1, +sealed]));
           m.swap();
         }
       }
@@ -1621,7 +1624,7 @@ export class WebGPUFluid extends FluidCover {
     });
 
     // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => this.packView(pass, p.meniscus));
+    stage('view', (pass) => { this.finishWet(pass, thin); this.packView(pass, p.meniscus); });
 
     shared?.end();
 
@@ -1634,9 +1637,12 @@ export class WebGPUFluid extends FluidCover {
     */
     this.stepParticles(enc, p);
 
+    // What the carries' plan said, for the governor (reads.ts, PLAN 53-2).
+    this.askCarry(enc, p.magnetSeconds);
     this.profiler.resolveInto(enc);
     this.submit(enc);
     this.profiler.afterSubmit();
+    this.hearCarry();
     startLaterPrepare(this.device);
   }
 
@@ -1709,6 +1715,7 @@ export class WebGPUFluid extends FluidCover {
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));
         this.hsReady = true;
         for (const [key, code] of WebGPUFluid.driftBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
+        for (const [key, code] of airEdgeBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
         await this.buildStir();
       })();
     }

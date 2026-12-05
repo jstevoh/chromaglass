@@ -156,3 +156,43 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the window at the screen's ratio, or the whole stage), and `npm run desktop`'s NDI line
   reads the wall from the window, not from the largest canvas; `npm run rungs` holds the
   wall's pixels still across every rung.
+- ~~**13.3-9.** The frame read off the frame task~~ **Shipped** (#1172, 2026-12-05). The
+  Mac app job's NDI line failed on six unrelated PRs on GitHub's Mac VM (0 to 2.3 frames a
+  second against its 3). Measured in the line itself: the canvas's VideoFrame `copyTo`
+  read the GPU back inside the frame task (501 of 507 ms a frame there), and the plate
+  fell from 17.1 frames a second with NDI off to 2.6 with it on. On WebGPU the frame is now
+  read the way the pad's picture is (`grabNdiFrame`, gpu/padGrab.ts: a pass into a stage
+  texture at the wall's size (13.3-8), a copy into a buffer that maps when the GPU gets there), and the NDI line
+  requires that road on the WebGPU engine and prints the plate's rate before and during the take.
+  **Owed:** the rate on the owner's Air after it (17 to 24 a second before, against 30),
+  under maclock; and whether the Live Show's and the TV's canvas reads (lib/liveFrame.ts,
+  lib/tvFeed.ts) pay the same toll, which the live line's 189 ms a canvas frame suggests.
+- ~~**13-native-5**~~ **Shipped** *(built 2026-11-29, PR #1178; the stream measured on the
+  Air 2026-12-04: 600 s, landscape and portrait, 0 dropped, widest skew 0.044 s; the take's
+  length fixed 2026-12-05, below)*: record and live stream. The bridge's `live` is the Electron preload's,
+  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
+  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
+  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
+  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
+  cloud, known packets through the real bridge, helper and client arrive byte for byte at
+  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
+  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
+  destination on Keychain keys, and a take recorded by the Record key, saved and played.
+  `-- --live-seconds 600` is the ten-minute run. The take on the Air played, lit, and read
+  0 s in the page and in ffprobe: MediaRecorder writes a WebM with no Duration (Chromium's
+  does the same, N/A in ffprobe, Infinity in its player). `lib/webmDuration.ts` writes the
+  length into the Info from the file's own block times when Record stops, before the file
+  is saved or shown (`npm run takeduration`: 3.029 s for a 3 s Chromium take, every frame
+  kept), on the desk, the phone and both Mac apps, which share the recorder.
+- ~~**13-native-1f**~~ *(S)* **shipped**: the wall stayed empty on a screen with
+  headroom. The Air's run of 2026-12-04 (main 8d56fd6d): Send to wall opened the
+  projector, then "drawn  rgba16float" with no size, 596 frames drawn, 0 sent, 0
+  presented. The HDR, P3 canvas (52-3, #1141, three hours after 1b) makes the stage's
+  canvas half float for life on such a screen, and the copy refused every frame not in
+  the wall's BGRA. Now a canvas in another format is drawn into a pooled `bgra8unorm`
+  texture first (`src/lib/metalBgra.ts`, one full-screen pass of `textureLoad`), the
+  same clamp at white an 8-bit canvas makes: while the wall is open the show is a cast
+  and held SDR, so the half floats are the 8-bit picture's levels. `npm run hdrscreen`
+  line 7 holds the bytes to the CPU's clamp texel by texel at two sizes; `npm run
+  macshell` part 3b says the canvas's format and requires a half-float canvas's frames
+  drawn into BGRA. Carrying the half floats to the wall is 13.8e.

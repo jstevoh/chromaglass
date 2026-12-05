@@ -149,7 +149,7 @@ export const APP_FEATURE_TILES: AppTileSpec[] = [
   },
   // The two Pro tiles sold several projectors with edge blending and MIDI out,
   // and neither ships: the app drives one projector output (mapped into up to
-  // sixteen surfaces, on every tier), and MIDI out is only a controller's LEDs
+  // sixteen surfaces, Pro since PLAN 23.22), and MIDI out is only a controller's LEDs
   // (PLAN.md 34a-7, which checked every claim against the code for the Pro
   // page, public/pro.html). They now name what a Pro key does open. The first
   // keeps its id because `npm run tiers` counts the tiles by it.

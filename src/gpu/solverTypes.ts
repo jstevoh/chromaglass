@@ -76,10 +76,10 @@ export interface GpuStepParams {
   surfaceClear?: number;
   /**
     The other fingers holding a magnet on a touch screen, up to three, in
-    plate coordinates; each at this magnet's height and strength. Only read
-    while this one is on.
+    plate coordinates; each defaults to this magnet's height and strength when
+    not given its own.
   */
-  extraMagnets?: readonly { x: number; y: number }[];
+  extraMagnets?: readonly { x: number; y: number; height?: number; strength?: number }[];
   /**
     Seconds of real time this step stands for, as the magnet counts it. The
     flow moves by `dt × advection`, which a slow look keeps tiny on purpose;
@@ -170,6 +170,8 @@ export interface GpuStepParams {
   liquidMl?: number;
   coverGrams?: number;
   coverHand?: number;
+  /** Whole-number seed for the ground cover rim's white per-cell roughness (PLAN 38r-16). */
+  airSeed?: number;
   /**
    * The ferrofluid's kinematic viscosity in a thin gap, m²/s. Not a setting:
    * the default is a real ferrofluid's (FERRO_NU in fluid.ts), and only the

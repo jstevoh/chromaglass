@@ -62,6 +62,8 @@ export interface GpuState {
   probe: WebGPUFrameProbe | null;
   /** The remote's Draw picture, read on the GPU while a pad asks (gpu/padGrab.ts). */
   padGrab: WebGPUPadGrab | null;
+  /** NDI® Out's frame, read on the GPU the same way while NDI is on (lib/ndiOut.ts grabNdiFrame, PLAN 13.3-9). */
+  ndiGrab: WebGPUPadGrab | null;
   /** The post chain, built while an effect wants it (or the checks force or test it). */
   chain: WebGPUPostChain | null;
   /** The compositor, so the cleanup releases it by name rather than leaving it to the device's destroy (S13). */
@@ -98,6 +100,7 @@ export function makeGpuState(): GpuState {
     sourcesBefore: '',
     probe: null,
     padGrab: null,
+    ndiGrab: null,
     chain: null,
     platePass: null,
     cancelled: false,
@@ -106,4 +109,17 @@ export function makeGpuState(): GpuState {
     healthyTimer: null,
     preparing: null,
   };
+}
+
+/**
+ * The GPU reads of the frame let go by name at the visualizer's teardown:
+ * the pad's picture and NDI's (up to four 1080p stages, about 33 MB), rather
+ * than left to the device's own destroy. Here and not in the visualizer,
+ * which is held at its size (`npm run sizes`).
+ */
+export function releaseGrabs(gpu: GpuState): void {
+  gpu.padGrab?.dispose();
+  gpu.padGrab = null;
+  gpu.ndiGrab?.dispose();
+  gpu.ndiGrab = null;
 }

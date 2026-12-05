@@ -471,6 +471,21 @@
       ]
     },
     {
+      "name": "A free-space floor on the owner's Mac",
+      "shard": "logic",
+      "run": "npm run diskfloor -- --selftest",
+      "why": [
+        "The free-space floor and the scratch prune maclock runs around every film",
+        "(scripts/diskfloor.mjs, PLAN.md 19ap-1), on a temporary root with a bare",
+        "origin: an idle fully pushed checkout is removed; uncommitted work, a stash,",
+        "a local branch ahead of the remote, a folder changed in the last day, a",
+        "folder a running process works in, the upkeep folders and a .keep folder",
+        "all stay; footage stays where build output goes; under the floor a run is warned,",
+        "over it nothing prints; the after-run prune is throttled; CG_DISK_PRUNE=0",
+        "turns it off."
+      ]
+    },
+    {
       "name": "The parity run compares numbers, not noise",
       "shard": "logic",
       "run": "npm run sameapp -- --selftest",
@@ -824,6 +839,19 @@
       ]
     },
     {
+      "name": "The governor and a carry at the substeps' cap",
+      "shard": "logic",
+      "run": "npm run carrycap",
+      "why": [
+        "PLAN 53-2: at the 33-substep cap colour travels only 30 to 90% as far as",
+        "its liquid (768² under Lava Pop's press). The real governor replayed: a",
+        "capped step steps the grid down at once and keeps sixty steps a second;",
+        "slow or missing frames give up the rung, not the rate, where half the",
+        "rate would cap the carries; a climb into a grid that would cap waits for",
+        "the press's peak to fade; and with nothing heard every move is main's."
+      ]
+    },
+    {
       "name": "The ladder's shape",
       "shard": "logic",
       "run": "npm run rungs",
@@ -971,6 +999,19 @@
         "A draining vertical soap film seen in reflection (PLAN 32a): 2D Darcy",
         "buoyancy convection, conservative minmod advection, evaporation to Newton",
         "black, and Airy's reflectance at an angle."
+      ]
+    },
+    {
+      "name": "Phase Edge sets the ferrofluid's edge, and a strong magnet reaches its field",
+      "shard": "logic",
+      "run": "npm run ferroedge",
+      "why": [
+        "PLAN QA-33b-3: the double well's height W follows Phase Edge (phaseWellOf),",
+        "so the edge relaxed with the solver's own operator rests at 2 ln 9 / sqrt(2W)",
+        "cells, twice as wide at 0 as at 1; every saved look keeps W = 1 and its old",
+        "Cahn-Hilliard plan; each substep stays under the explicit limit; and",
+        "magnetPulse is the old pulse up to Magnet Strength 1, capped at the dial",
+        "past it. Node, float64, a second."
       ]
     },
     {
@@ -1125,6 +1166,20 @@
       "why": [
         "The one Record button (PLAN 14ae): what a press does for each choice,",
         "and one Record on the desk, the panel and the phone."
+      ]
+    },
+    {
+      "name": "A recorded take has a length",
+      "shard": "logic",
+      "run": "npm run takeduration",
+      "why": [
+        "MediaRecorder's WebM has no Duration, so the native app's take read 0 s and",
+        "Chromium's N/A (PLAN 13-native-5, lib/webmDuration.ts). WebMs built as",
+        "MediaRecorder writes them, with block times whose end is known (3.003 s, not",
+        "the 3.4 s of the wall clock): the Duration written from the blocks, every byte",
+        "after the Info unchanged, the same end in any slicing, a stall before the last",
+        "frame not added, and the files left as they were (a SeekHead, a length already",
+        "kept, an MP4, a byte the walk cannot read). Node, under a second."
       ]
     },
     {
@@ -1338,6 +1393,18 @@
       ]
     },
     {
+      "name": "The plate takes every kick",
+      "shard": "logic",
+      "run": "npm run platekick",
+      "why": [
+        "A kick decided on a frame with no solver step is laid on the next step",
+        "(lib/plateKick.ts, PLAN 30a-3): every kick laid at thirty steps on a",
+        "120 Hz screen, none dropped by a slow frame, one let go only by a stall,",
+        "and the engine's step loop reading the hold. Until it, 16 of 41 kicks",
+        "pressed in the squeeze check's window on the Mac runner."
+      ]
+    },
+    {
       "name": "The sound cords",
       "shard": "logic",
       "run": "npm run soundcords",
@@ -1526,8 +1593,14 @@
         "for byte and in order, the wire refuses a smuggled control record, a",
         "packed app refuses a page's key, a helper killed on air is told to the",
         "page; and 54n-3, every encoder site in src/ listed with its bitrate and",
-        "frame rate rule. `--core` because the app itself",
-        "(WebKit, AppKit, the lit plate) needs a Mac on macOS 26: that part is",
+        "frame rate rule. Before any of it (54n-8), every usage sentence",
+        "Electron's build declares (the microphone, a camera, the system's sound,",
+        "the local network) must be in the native Info.plist naming ChromaGlass,",
+        "read from both files, the reader proven on a copy with one cut out.",
+        "`--core` because the app itself",
+        "(WebKit, AppKit, the lit plate, and 54n-9's rig played at it: OSC,",
+        "Art-Net out and in, MIDI through CoreMIDI and a Link session, in",
+        "scripts/macshell-rig.mjs) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
       ]
     },
@@ -2312,17 +2385,17 @@
       ]
     },
     {
-      "name": "The air edge's fingers, owed until 38r-16 is built",
+      "name": "The air edge: air in at the rim, the ledger's air, and Saffman-Taylor fingers",
       "shard": "lab3",
-      "run": "npm run airedge -- --owed=rim,front,fingers",
+      "run": "npm run airedge",
       "why": [
         "Written before the build (PLAN 38r-16; scripts/airedge.mjs): a lift past",
         "the rim's bead draws air in at the rim only once the bead is empty, the",
         "field's air is the ledger's A - wet, and the front fingers as",
         "Saffman-Taylor in a lifted cell (n_max from the pull, not the viscosity).",
-        "Its finger counter's control runs on main; the GPU lines wait for",
-        "readWet, so on main it takes about two seconds. Lab, so SwiftShader",
-        "runs it once built (four runs at 192 squared, a few hundred steps)."
+        "All lines binding since the curvature from height columns, the",
+        "ghost-fluid faces and the rim's held meniscus (2026-12-05): about",
+        "fifteen minutes on SwiftShader."
       ]
     },
     {
@@ -2571,6 +2644,24 @@
       ]
     },
     {
+      "name": "NDI Out's frame read on the GPU is the plate's own pixels",
+      "shard": "lab6",
+      "run": "npm run ndigrab",
+      "timeout": 5,
+      "why": [
+        "PLAN 13.3-9 (scripts/ndigrab.mjs). The WebGPU engine reads NDI's frame the way the",
+        "pad's picture is read (gpu/padGrab.ts), since the canvas's VideoFrame read held the",
+        "frame task for the whole readback (the plate down from 17.1 frames a second to 2.6",
+        "on GitHub's Mac VM while NDI was on). That read had only shrunk frames two to eight",
+        "times for a pad; NDI's stage is the frame or a little under it. On a known frame:",
+        "every pixel back exactly at one to one from rgba8unorm and bgra8unorm, shrunk 1.71",
+        "times each pixel the place its centre falls, the pad's read as it was, and each",
+        "instance's slots. `-- --control` (the spread at a quarter pixel whatever the shrink,",
+        "the read before 13.3-9) is red on the one-to-one lines. In lab6, the lightest lab",
+        "part: about half a minute on SwiftShader."
+      ]
+    },
+    {
       "name": "A bubble's middle is the plate",
       "shard": "lab2",
       "run": "npm run bubblelook",
@@ -2790,6 +2881,20 @@
         "plays as the film from the same row, the film sense reads a pour with",
         "no film, and Video Zoom, Across and Up are there with Fit; no demo loop",
         "or cartoon ships. No GPU needed: the hand-overs are the same without a plate."
+      ]
+    },
+    {
+      "name": "The spectrum strips draw only on screen",
+      "shard": "browser",
+      "run": "node scripts/stripdraw.mjs",
+      "why": [
+        "The patch bay's spectrum strip on a band cord (PLAN 30a-3): off screen,",
+        "as the desk mounts it, it draws nothing while the page animates; on",
+        "screen it draws live; off again, it stops. Each strip ran its own",
+        "animation loop from mount, and Bass Drop's two, off to the side of the",
+        "window, cost its plate about a quarter of its steps under Beat Squeeze",
+        "on the Mac runner. Needs no GPU: the loop and the observer are the",
+        "browser's."
       ]
     },
     {
@@ -3088,6 +3193,20 @@
         "the display's settings. No GPU: the display's socket, settings and",
         "fades run on its \"needs WebGPU\" screen. The phone's step above built",
         "dist/, which the show server serves, so this runs the script alone."
+      ]
+    },
+    {
+      "name": "A recorded take has a length, in Chromium",
+      "shard": "browser2",
+      "run": "npm run takeduration -- --browser",
+      "timeout": 3,
+      "why": [
+        "The bug itself (PLAN 13-native-5): Chromium records a 2D canvas and a tone",
+        "for three seconds; the WebM as MediaRecorder wrote it reads Infinity in the",
+        "player and N/A in ffprobe, the same take through lib/webmDuration.ts reads",
+        "its own length with every block still there and seeks to its end, and an MP4",
+        "take already has one. ffprobe's line runs where ffprobe is (a cloud session,",
+        "the Mac; not this shard's runner). No GPU."
       ]
     },
     {
@@ -3748,15 +3867,34 @@
     },
     {
       "name": "The chemical garden grows fingered walls and keeps its metal",
-      "shard": "lab",
+      "shard": "lab6",
       "run": "npm run garden",
-      "timeout": 15,
+      "timeout": 25,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
         "two did not meet; the plate handed the seal's drag, scatter and index;",
         "sealed walls hold the flow; a held pour grows a fingered ring, not a",
-        "disc (two control builds: extra precipitate, no drag)."
+        "disc (two control builds: extra precipitate, no drag). PLAN 48t-5 and",
+        "48t-2: a slow pour lands its salt (control: the old lay lands none), the",
+        "membrane tears and the garden runs out past the disc it pumped (control:",
+        "nothing torn stays inside), and the look's own pump driven on node.",
+        "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab."
+      ]
+    },
+    {
+      "name": "Chemical Garden's pump left running keeps the liquid",
+      "shard": "lab5",
+      "run": "npm run gardenpump",
+      "timeout": 12,
+      "why": [
+        "PLAN 48t-8: the look's pump broke the plate on the Mac after 80 to 160 s",
+        "(grey, or a white negative with grid lattices): its salt piled past what",
+        "a column holds, the thin solve losing liquid between walls of a",
+        "thousandfold drag. The pump run 30 s, no column past its height and",
+        "nothing not finite; control: the old thousandfold drag piles it.",
+        "Its own script,",
+        "not a line of garden, whose shard is full; lab5 has three checks."
       ]
     },
     {
@@ -4302,7 +4440,24 @@
         "thirty-six), read from the kernels' text; and on the lab's Classic plate",
         "at 256² the substeps carryPlan chooses and the carries that run in them",
         "stay under today's bars, so a jump in what a step carries fails here",
-        "instead of showing up weeks later as a slower step on the Air."
+        "instead of showing up weeks later as a slower step on the Air.",
+        "PLAN 53-2: no carry capped or clamped on that plate, and one step forced",
+        "past the cap counted once as capped and once as clamped, both by readCarry",
+        "and by the readback the governor hears every frame (carryHeard)."
+      ]
+    },
+    {
+      "name": "The oil un-mixes in real seconds",
+      "shard": "lab7",
+      "run": "npm run oilpace",
+      "timeout": 25,
+      "why": [
+        "PLAN 53-3: the oil's Cahn-Hilliard step ran four substeps of a fixed",
+        "0.012 a solver step, so drops ripened at a rate set by the machine's step",
+        "rate and grid. mixCHPlan's numbers (today's at 384² and 60, the whole due",
+        "at every rung and rate), small drops ripening the same at 60 and 30 steps",
+        "a second, a finer grid ripening less by the sharp-interface law, and the",
+        "oil kept."
       ]
     },
     {
@@ -4394,7 +4549,9 @@
         "from the primaries, highlights above white and Classic cut at white. Then",
         "the stage on a canvas in the lab's page: this standard-range screen gets",
         "SDR though the browser keeps an extended canvas; asked for HDR, extended",
-        "while direct, standard while copied. Under a minute on a software adapter."
+        "while direct, standard while copied. And the native app's Metal projector",
+        "draws a half-float frame into the wall's BGRA bytes, clamped at white,",
+        "texel by texel (13-native-1f). Under a minute on a software adapter."
       ]
     },
     {

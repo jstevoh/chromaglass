@@ -4,8 +4,9 @@
  * magnet's energy. Moved from `wgsl/fluid.ts` as they were (PLAN 19ai-6).
  */
 
-import { SPIKES_WGSL } from '../spikes';
-import { OPEN_RIM } from '../../../lib/turntable';
+import { SPIKE_PITCH, SPIKES_WGSL } from '../spikes';
+import { FILM_H0 } from '../standing';
+import { DISH_GAP_FIELD_UV, OPEN_RIM } from '../../../lib/turntable';
 
 /**
  * What every pass gets: the grid, the step, and the forces. One buffer,
@@ -95,6 +96,8 @@ struct Sim {
   oilVisc: f32,
   // The two faces' radiation over the step, 2εσ·s/C per K⁴ (heatSlots, PLAN 38f-3).
   heatRad: f32,
+  // Phase Edge's double-well height W for the ferrofluid's Cahn–Hilliard (phaseWellOf, PLAN QA-33b-3): 1 from 0.3 to 0.75, the edge every saved look has.
+  phaseWell: f32,
 };
 @group(0) @binding(0) var<uniform> S: Sim;
 
@@ -130,6 +133,8 @@ fn pastOpenRim(p: vec2i) -> bool {
   let n = i32(S.n);
   return length((vec2f(p) + 0.5) / S.n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)} || p.x == 0 || p.y == 0 || p.x == n - 1 || p.y == n - 1;
 }
+/** True when a thin-gap cell lies on/outside the open circular rim or grid edge, where pressure is unprojected. */
+fn phaseOut(p: vec2i) -> bool { return S.thinGap > 0.5 && pastOpenRim(p); }
 /*
   Whether all four numbers are finite, read off the exponent bits.
 
@@ -481,6 +486,18 @@ export const STAND_ASIDE = /* wgsl */ `
 fn aside(p: vec2i, q: vec2i, n: f32) -> f32 {
   return 1.0 - max(textureLoad(stand, clampP(p, n), 0).r, textureLoad(stand, clampP(q, n), 0).r);
 }`;
+/** Shared ceiling helper: 1.0 outside standing spikes, or the cover-glass gap ceiling under a full standing film. */
+export const PHASE_TOP = /* wgsl */ `
+fn phaseGap(p: vec2i) -> f32 {
+  return select(S.cover, max(textureLoad(sq, p, 0).r, 0.004), S.thinGap > 0.5);
+}
+fn phaseTop(p: vec2i) -> f32 {
+  let g = phaseGap(p);
+  let ft = max(1.0, ((g * ${DISH_GAP_FIELD_UV / (SPIKE_PITCH / (2 * Math.PI))} - 0.03) / ${FILM_H0}) * (S.cover / g));
+  return select(1.0, ft, textureLoad(stand, p, 0).r > 0.99);
+}
+`;
+
 export const MAGNET_WGSL = /* wgsl */ `
 // The magnetic energy density a magnet under the glass sets up in the plate,
 // up to its constant. m = (x, y, height, strength); its field B is the
@@ -545,8 +562,13 @@ ${SPIKES_WGSL}
   liquid only by flow.
 */
 fn spikesClose(m: vec4f) -> f32 {
-  var a = spikeAmp(m.xy, m);
-  for (var k = 0; k < 3; k++) { a = max(a, spikeAmp(S.mags[k].xy, S.mags[k])); }
-  return a;
+  var bz = abs(magnetsVec(m.xy, m, S.mags).z);
+  for (var k = 0; k < 3; k++) {
+    if (S.mags[k].w > 0.0) {
+      bz = max(bz, abs(magnetsVec(S.mags[k].xy, m, S.mags).z));
+      bz = max(bz, abs(magnetsVec(0.5 * (m.xy + S.mags[k].xy), m, S.mags).z));
+    }
+  }
+  return smoothstep(SPIKE_ONSET, SPIKE_FULL, bz);
 }
 `;

@@ -242,7 +242,7 @@ Found while building it, not done:
   for a quarter of the fade at each end; the pass still draws it, because the Mixer's rows
   where neither projector has light go to A's share. Give those rows their own share, then
   skip A's melt when A is dark as B's is.
-- **51c-7 · A plain Go takes a two-projector wall down** (S). *Shipped 2026-11-28 (decided
+- ~~**51c-7**~~ **Shipped (#1052).** **A plain Go takes a two-projector wall down** (S). *Shipped 2026-11-28 (decided
   for the owner 11-28: looks leave the wall alone).* Every house look carries Two Projectors
   off and most a lamp ground of 0, so with Decks off a Go faded the second projector out (the
   51c-2 films). Now, while the wall is built as two (lib/projectorBank's `keepWall`), a plain

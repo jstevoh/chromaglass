@@ -233,12 +233,13 @@ const deg = (r) => r * 180 / Math.PI;
 
 // ── 7. The app calls them so ────────────────────────────────────────
 {
-  // The frame loop wherever it lives: the hands' loop is src/engine/frame/step.ts since PLAN 50c-7b,
-  // four spaces further left, so its `finger` branch closes at ten spaces there, not fourteen.
+  // The frame loop wherever it lives: the hands' loop went to src/engine/frame/step.ts (PLAN 50c-7b), four
+  // spaces further left, and from there to stepHands.ts (50c-7c), two more, so its `finger` branch closes
+  // at eight spaces there, not the fourteen it had in the component.
   const src = frameLoopSource();
   // The two places a Blow is played: a remote's (performGesture's case) and the pointer's and fingers' (the hands' loop).
   const remote = src.match(/case 'blow':[\s\S]*?\n {6}case 'drop':/)?.[0] ?? '';
-  const hands = src.match(/\} else if \(tool === 'blow'\) \{[\s\S]*?\n {10}\} else if \(tool === 'finger'\) \{/)?.[0] ?? '';
+  const hands = src.match(/\} else if \(tool === 'blow'\) \{[\s\S]*?\n {8}\} else if \(tool === 'finger'\) \{/)?.[0] ?? '';
   const spawns = (remote + hands).match(/\.spawn\(/g)?.length ?? 0;
   const aims = /blowStep\(hand\.blowDir,/.test(hands) && /blowAim\(dir,/.test(hands) && /blowHeld\(dir,/.test(hands);
   const straw = /bubblesRef\.current\.blow\([^)]*strawFlow\(k\)\)/.test(hands);

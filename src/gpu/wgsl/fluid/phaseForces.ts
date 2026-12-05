@@ -8,10 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, MAGNET_WGSL, PHASE_MEAN3, STAND_ASIDE, W } from './shared';
-import { FILM_H0 } from '../standing';
-import { SPIKE_PITCH } from '../spikes';
-import { DISH_GAP_FIELD_UV } from '../../../lib/turntable';
+import { HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -118,10 +115,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let n = S.n;
   let v = textureLoad(vel, p, 0);
-  let uv = uvOf(id);
-  let h = 1.0 / n;
-  let gpsi = vec2f(magnetsEnergy(uv + vec2f(h, 0.0), A.a) - magnetsEnergy(uv - vec2f(h, 0.0), A.a),
-                   magnetsEnergy(uv + vec2f(0.0, h), A.a) - magnetsEnergy(uv - vec2f(0.0, h), A.a)) * (0.5 * n);
+  var force = A.a.xy;
+  var ratio = max(A.b.z, 1e-6);
+  if (A.a.w >= 0.0) {
+    let uv = uvOf(id);
+    let h = 1.0 / n;
+    let gpsi = vec2f(magnetsEnergy(uv + vec2f(h, 0.0), A.a) - magnetsEnergy(uv - vec2f(h, 0.0), A.a),
+                     magnetsEnergy(uv + vec2f(0.0, h), A.a) - magnetsEnergy(uv - vec2f(0.0, h), A.a)) * (0.5 * n);
+    force = gpsi * A.b.x;
+  } else {
+    // Tilt and standing-plate weight (PLAN 9ac): slot 4 carries the oil field
+    // (1x1 blank when none), so EFH1 weighs +210 kg/m³ in water and +330 in 0.88 oil.
+    let mDim = vec2i(textureDimensions(stand));
+    let oil = clamp(textureLoad(stand, min(p * mDim / i32(n), mDim - 1), 0).r, 0.0, 1.0);
+    ratio = max(A.b.z * exp(clamp(oil * A.a.z, -9.0, 9.0)), 1e-6);
+    force = (1.0 + A.b.x * oil) * A.a.xy;
+  }
   // The pull is the three-by-three mean's share, so the force fades over
   // the rim instead of stepping at the flux's edge; the factor's exponent
   // is the cell's own share, the one hsPrep's drag is raised to
@@ -133,7 +142,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // and the ratio is under 1, and the factor is still the mixed drag over
   // the ferrofluid's (1e-6 is the drag's own floor).
   // The same under a standing layer: see above.
-  var f = phs(p, n) * pow(max(A.b.z, 1e-6), 1.0 - ph(p, n)) * gpsi * A.b.x;
+  var f = select(1.0, 0.0, phaseOut(p)) * phs(p, n) * pow(ratio, 1.0 - ph(p, n)) * force;
   let fl = length(f);
   if (fl > A.b.y) { f = f * (A.b.y / fl); }
   textureStore(dst, p, safeVel(vec4f(v.xy + f, v.z, v.w)));
@@ -227,7 +236,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   phaseRelax: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var stand: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var sq: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 /*
   Under a standing layer (STAND_ASIDE) a cell past full is a dome, so the
   ceiling there is the top glass (standing.ts, FILM_TOP), where the film's
@@ -247,25 +257,29 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   full there, the plate's flows pack the edge no deeper than they ever
   did, and the arcs go.
 */
-fn top(p: vec2i) -> f32 {
-  let ft = (S.cover * ${DISH_GAP_FIELD_UV / (SPIKE_PITCH / (2 * Math.PI))} - 0.03) / ${FILM_H0};
-  return select(1.0, ft, textureLoad(stand, p, 0).r > 0.99);
-}
+${PHASE_TOP}
 // What a cell holds outside 0..its ceiling: above it (positive) or below
-// empty (negative), and whether the neighbour exists at all.
+// empty (negative), and the cell's local gap for conservative volume exchange.
 fn bad(p: vec2i, n: i32) -> vec2f {
   if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
   let c = textureLoad(src, p, 0).r;
-  return vec2f(max(c - top(p), 0.0) + min(c, 0.0), 1.0);
+  return vec2f(max(c - phaseTop(p), 0.0) + min(c, 0.0), phaseGap(p));
 }
-fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
+fn pairN(a: f32, hp: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
+  let q = p + e;
+  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || phaseOut(p) != phaseOut(q)) { return 0.0; }
+  let b = bad(q, n);
+  return select(0.0, 0.24 * (a - b.x) * min(hp, b.y) / hp, b.y > 0.0);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  let e = bad(p, n).x;
-  let out = pair(e, bad(p + vec2i(1, 0), n)) + pair(e, bad(p - vec2i(1, 0), n))
-          + pair(e, bad(p + vec2i(0, 1), n)) + pair(e, bad(p - vec2i(0, 1), n));
+  let bp = bad(p, n);
+  let e = bp.x;
+  let hp = bp.y;
+  let out = pairN(e, hp, p, vec2i(1, 0), n) + pairN(e, hp, p, vec2i(-1, 0), n)
+          + pairN(e, hp, p, vec2i(0, 1), n) + pairN(e, hp, p, vec2i(0, -1), n);
   let outVal = textureLoad(src, p, 0).r - out;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
@@ -483,6 +497,7 @@ fn withheld(p: vec2i, q: vec2i, e: vec2i, u: vec2f, n: i32) -> f32 {
 // What flows into p from its neighbour q = p + e this step.
 fn compress(p: vec2i, e: vec2i, n: i32) -> f32 {
   let q = p + e;
+  if (phaseOut(p) != phaseOut(q)) { return 0.0; }
   let a = raw(p);
   let b = raw(q);
   // The edge's normal, from the blurred field, across the face and along it.
@@ -549,7 +564,7 @@ fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
 fn cssFace(p: vec2i, e: vec2i, n: f32) -> vec2f {
   let q = p + e;
   let ni = i32(n);
-  if (p.x < 0 || p.y < 0 || p.x >= ni || p.y >= ni || q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni) {
+  if (p.x < 0 || p.y < 0 || p.x >= ni || p.y >= ni || q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni || phaseOut(p) != phaseOut(q)) {
     return vec2f(0.0);
   }
   let t = vec2i(e.y, e.x);
@@ -569,7 +584,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
                  + cssFace(p, vec2i(0, 1), n) - cssFace(p - vec2i(0, 1), vec2i(0, 1), n));
   let l = length(f);
   if (l > A.a.y) { f *= A.a.y / l; }
-  f *= (1.0 - textureLoad(stand, p, 0).r);
+  f *= select(1.0, 0.0, phaseOut(p)) * (1.0 - textureLoad(stand, p, 0).r);
   textureStore(dst, p, safeVel(vec4f(v.xy + f, v.z, v.w)));
 }`,
 };

@@ -104,3 +104,32 @@ loaded hosted runner drew four.
   to it and still drawing. Not a lowered number: four today would be three on a worse day.
   Until then it is a known flake of the `desktop` job: rerun it, and count it in
   `npm run flakes -- --check 'ambient TV'`.
+
+## 19ap. The owner's Mac ran out of disk, and nothing cleared scratch (2026-12-04)
+
+The owner's always-on Mac (460 GB) ran down to under 15 GB free and new sessions failed to
+start. Every thread clones the repo into `~/cg-scratch/<name>`, installs `node_modules`,
+builds and films there, and nothing removed a folder once its thread ended: about 140 idle
+checkouts and their installs held most of the disk, with films and old footage beside them.
+A one-off cleanup (each checkout with unpushed work pushed to a `backup/scratch-…` branch
+and bundled to the NAS first, footage moved to the NAS) took it back to about 105 GB free.
+What keeps it there is 19ap-1.
+
+- **19ap-2. Open: the weekly upkeep job cannot write to the NAS.** Run from launchd, its
+  archive step fails ("tar failed") while the same command works from a session: launchd
+  is not allowed to reach network volumes. Either give the job's binary access to network
+  volumes in the owner's privacy settings, or archive to a local folder and move it from a
+  session.
+- **19ap-3. Open: the upkeep job's "stale" test always says stale.** It uses
+  `find -newermt "-N days"`, which the Mac's `find` (bfs) refuses, so the empty output reads
+  as "nothing changed". Use `-mtime -N`. (The job lives in `~/cg-scratch/upkeep`, not in
+  this repo; fixed there with this item.)
+- **19ap-4. Open: deleted files can stay on the disk in Time Machine's local snapshots.**
+  After the cleanup the free space fell back by tens of GB until a local snapshot taken
+  that night was deleted (`tmutil listlocalsnapshots /`, `tmutil deletelocalsnapshots
+  <date>`). The floor's warning names the command; a prune does not delete snapshots, since
+  they are the owner's backups.
+- **19ap-5. Open: `lsof` sees nothing from some sandboxed sessions.** On one session it
+  returned no lines, so every prune skipped (the safe way). If that becomes common, a
+  second test (a recently written file under the folder, or the process list's working
+  folders) could stand in for it.

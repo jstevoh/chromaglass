@@ -84,36 +84,13 @@ analyzer look; Chladni figures, real physics). Pricing was left out at the owner
   resets its `BandRange` when the band changes, so after a drag its live level reads
   against the old band's range until it catches up; (d) the rule for when a cord gates is
   written out twice in `SettingsPanel.tsx` beside `gated()` in `areaCords.ts`; import `gated`.
-- **30a-3. The plate at Beat Squeeze 0.8 stepped a quarter slower on the Mac runner from
-  the first runs carrying #511 (found 2026-10-28, #541).** `npm run squeeze`'s fifth-shard
-  log on 42 runs: the window at 0.8 read 220–309 steps in 12 s on every base without
-  864b4e2 and 170–217 on every base with it, two of them before the governor (#474)
-  merged; the window at 0 right after read the same throughout (208–354, then 302–359).
-  One branch whose own diff did not move read 299 on f85afa6 and 210 on a24bf12. #541's
-  timeline: warm, 241 steps at 0.8 against 326 at 0, the frames halving (about 25 a second
-  against 50) while the squeeze is up. Not seen on the owner's M4 (360 steps in every
-  window either side of #511, 2026-10-28). Nothing #511 changed is on the press's path
-  that reading finds (`pressKick`, `KickRelease`, `flushDeltas`, the slosh dish's
-  presses); its per-reading `spectrum` copy (`AudioFeatures.update`) and the patch bay's
-  per-cord state are what it adds every frame. *Measure:* the squeeze's cost on the
-  runner, a frame's CPU and GPU time with the squeeze up and down (`timestamp-query`), on
-  7230f0c and on 864b4e2; then make the dear part cheaper, and the window at 0.8 back
-  near the window at 0. #541 made the check's warm-up wait for the rate over three
-  seconds of the page's clock (it took one second of the harness's, which ran long), so
-  the window no longer opens on a plate still climbing; the bar is unchanged. With #541 in, #550's
-  run on 2026-10-30 read 194 at 0.8 against 331 at 0 (bar 200), so the warm-up was not the cause;
-  the quarter is, and the line stays red about half the time until it is found.
-  **Built once, never landed (#546, branch `claude/project-thread-1sntph`, closed
-  2026-11-07 with nothing in its place; found by the closed-PR sweep of 2026-11-29).** It
-  found half the quarter: a kick is laid only on a frame's first solver step (`simStep ===
-  0`, now in `src/engine/frame/step.ts`), so a frame that takes no step drops its kick
-  without a word, and on the runner 16 of 41 kicks in the squeeze's window pressed. Its
-  `src/lib/plateKick.ts` holds a kick, with the song time and lead it was decided at, until
-  the next frame that steps, and lets it go after `KICK_OWED_MS` (a tenth of a second);
-  its other half drew the patch bay's spectrum strips (`BandStrip`) only while on screen.
-  Main still lays kicks on the first step only. *Re-carry:* its two checks first
-  (`npm run platekick`, `npm run stripdraw`, both on the branch), red on main, then
-  `plateKick.ts` as it stands and its `LiquidVisualizer.tsx` hunks ported to `step.ts`.
+- **30a-4. The patch bay re-renders about 65 times a second while it is off screen
+  (found by #546, 2026-10-30; carried 2026-12-05).** #546 counted about 2,500 DOM writes a
+  second from the patch bay mounted off to the side of the desk, the same with and without
+  #511's strips, so it is the bay's own React state changing every frame, not the strips.
+  *Measure:* React's profiler (or a MutationObserver count, as `stripdraw` counts draws) on
+  Bass Drop with the bay off screen, on main; then hold the bay's live readings in refs read
+  by the strips and the meters, so its tree renders only when a cord changes.
 
 ## ~~30b. The LFOs and envelopes are fixed~~ (shipped 2026-11-08)
 - **30b-loop. A recorded song's onsets driving `Modulators.trigger`.** In `soundowed.mjs` the drum loop is written out; the ear's kick and snare onsets call `trigger('kick')` and `trigger('snare')` in `Modulators.step`, and a check line feeding a recorded song's analysed onsets through the ear to `trigger` remains open here.
@@ -151,7 +128,7 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   disc's own modes (a Bessel basis, or a boundary-fitted step) rather than a mask on the square. The
   first version also carried the meniscus ripples (`faradayMeniscus`, the stroke at k(2f) decaying
   from the rim); bring them back with the wall.*
-- **48f-4. The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
+- ~~**48f-4**~~ **Shipped (#1145); its owed check is 48f-13.** **The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
   sub-bin harmonic-peak fundamental pitch in `lib/audioFeatures.ts` from 40 Hz up, plus
   `pitchShakeCord` / `withMusicPitch` in `lib/shakeCord.ts` and **Music Pitch** in
   `components/phone/PhoneShaker.tsx` (Hits → Pitch onto Shaker on the desk). Open: check owed
@@ -160,7 +137,7 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   moves Shake. A cord from the bass line's pitch onto Shaker would put the big cells
   under low notes and the fine ones under high, which the patch bay has no source for
   yet (a pitch reading as a cord source).
-- **48f-5. Two frequencies** (M). *Built 2026-11-28 (`antigravity/pq-cords`): **Second Tone**
+- ~~**48f-5**~~ **Shipped (#1145); its owed check is 48f-13.** **Two frequencies** (M). *Built 2026-11-28 (`antigravity/pq-cords`): **Second Tone**
   (`faradayHz2`) and **Second Shake** (`faraday2`) across Settings, desks, Remote, MIDI Learn
   and Phone (`PhoneShaker.tsx`), `faradayGrowth2` and `faradayQuasiHz` in `lib/faraday.ts`,
   and two-ring Lifshitz–Petrich three-wave triad coupling in `gpu/faraday.ts` and
@@ -174,6 +151,14 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   rather than deriving the quadratic coupling and phase-dependent detuning from the layer's
   hydrodynamics (Zhang and Viñals 1997b, *J. Fluid Mech.* 341, 225), as 48f-2 tracks for the
   single-frequency cubic.
+- **48f-13. The three known-answer checks #1145 left owed** (S; found 2026-12-05 marking
+  48f-4, 48f-5 and 48r shipped). #1145 re-carried #1096's cords onto main with these owed:
+  (1) 48f-4, a low bass note and a high one through `pitchShakeCord` onto `FaradayPlate` grow
+  broad and fine cells matching `2π / faradayK(hz)`; (2) 48f-5, a two-frequency drive fills
+  both dispersion rings and forms multi-triad quasi-crystals, flat below threshold and finite
+  at 2 g; (3) 48r, a sine-to-sawtooth sweep at one pitch lifts `timbre` while `pitch` holds, a
+  chord change moves `harmony` while a held chord stays near 0, and `majorMinor` separates
+  major from minor triads. Each a node line or a lab line, with a control that turns it red.
 - **48f-5b. The Second Tone on the complex amplitude** (M). *Found 2026-11-29 landing 48f-2:*
   48f-5 was built on the real amplitude u, and 48f-2 made the wave complex (Z = u + i v in the
   first drive's half-frequency frame, stepped as the exact Floquet pair k, −k). A ring the second
@@ -182,7 +167,7 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   step as it was built (`second` in `faradayCubic`, the Hermitian branch in `faradayAdvance`), with
   48f-2's derived cubic scale at the rings' geometric k in place of the old `FARADAY_S0`. The real
   thing: each ring's Floquet pair in its own drive's frame, the triad between them carried by the
-  frames' beat, the strobe reading each ring at its own phase. Check with 48f-5's owed lines
+  frames' beat, the strobe reading each ring at its own phase. Check with 48f-13's line (2)
   (both rings fill, flat below threshold, finite at 2 g).
 - **48f-6. The strobe's phase** (S). *Shipped 2026-11-21 as Rock; story in `docs/plan-shipped.md` under 48f-6.*
 - **48f-7. A look that opens shaken** (S). No look sits on the shaker yet, so every look

@@ -9,21 +9,71 @@ import { PingPong, bindGroup } from '../kit';
 import { splatKernel } from '../wgsl/splat';
 import { kernel } from '../wgsl/fluid';
 import { SPLAT_FLOATS, SplatList } from '../splats';
-import type { SolverCarry } from '../solverTypes';
+import type { GpuStepParams, SolverCarry } from '../solverTypes';
+import { SLOSH_N } from '../../lib/slosh';
 import { pressShare } from '../../lib/pressRing';
 import { dyeAbsorbances } from '../../lib/dye';
 import { pouredOf } from '../../lib/bubbleLiquid';
 import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
-import { METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
-import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, R32, RG32, RGBA32, type FieldCarry } from './constants';
+import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
+import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PLATE_METRES, R32, RG32, RGBA32, VEL, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
 export class FluidInputs extends FluidPasses {
+  /*
+    The Faraday dish's mean flow laid into the solver (PLAN 48f-10), and the
+    projected thin-gap flow copied into the forced velocity with the slosh over
+    it. They live here, not beside stepFaradayPlate in passes.ts, because
+    passes.ts is at the 100 KB a file may hold (`npm run sizes`); fluid.ts's
+    step calls them, and this class sits between the two in the chain.
+  */
+  /** Add the Faraday dish's VKM streaming mean flow (`zu`, m/s) onto `src -> dst` as a force in solver units. */
+  protected dispatchFaradayForce(pass: GPUComputePassEncoder, src: GPUTexture, dst: GPUTexture, p: GpuStepParams, perSecond: number): boolean {
+    if (!this.faradayPlate || !((p.faradayHz ?? 0) > 0)) return false;
+    const pipe = this.pipeline('addFaraday', VEL);
+    if (!pipe) return false;
+    const { zu, n, id } = this.faradayPlate.meanFlow;
+    const args = this.arg('add faraday', [n, 0, 0, perSecond / PLATE_METRES]);
+    const key = `addFaraday:${src.label}:${dst.label}:${id}`;
+    let group = this.groups.get(key);
+    if (!group) {
+      group = bindGroup(this.device, pipe, [this.sim, args, src, dst, zu]);
+      this.groups.set(key, group);
+    }
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    const w = Math.ceil(this.N / 8);
+    pass.dispatchWorkgroups(w, w);
+    return true;
+  }
+
+  /** Add Faraday streaming as a force on the thin gap before projection, or over the open plate's forced velocity. */
+  protected applyFaradayForce(pass: GPUComputePassEncoder, p: GpuStepParams, perSecond: number, thin: boolean): void {
+    if (thin) {
+      if (this.dispatchFaradayForce(pass, this.vel.read, this.vel.write, p, perSecond)) this.vel.swap();
+      return;
+    }
+    if (!this.faradayPlate || !((p.faradayHz ?? 0) > 0) || !this.pipeline('addFaraday', VEL)) return;
+    this.run(pass, 'scaleDye', this.vel.write, [this.velForced], this.arg('scale one', [1, 0, 0, 0]));
+    this.dispatchFaradayForce(pass, this.vel.write, this.velForced, p, perSecond);
+  }
+
+  /** Copy projected thin-gap flow into `velForced`, laying `slosh` over it when driven. */
+  protected applySurfaceFlow(pass: GPUComputePassEncoder, p: GpuStepParams, perSecond: number): void {
+    if (this.sloshTex && this.pipeline('addSlosh', VEL)) {
+      const sloshOil = !!this.mix && (p.oilTension ?? 0) > 0;
+      this.run(pass, 'addSlosh', this.velForced, [this.vel.read, this.sloshTex, sloshOil ? this.mix!.read : this.sloshTex],
+        this.arg('add slosh', [0, sloshOil ? 1 : 0, SLOSH_N, perSecond]));
+      return;
+    }
+    this.run(pass, 'scaleDye', this.velForced, [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
+  }
+
   /**
    * The video pour (PLAN 14ab-2): its frame at the video's own size, the last
    * two at the grid's, and the deltas of the frames poured since the last
@@ -887,9 +937,28 @@ export class FluidInputs extends FluidPasses {
       one place the garden's silicate is not conserved (`npm run garden`
       holds the metal's and the solid's sums, and the silicate's between
       pours).
+
+      But never narrower than a cell (PLAN 48t-5). A held pour puts down
+      Q Δt a step, so its dome of a whole column is √(2QΔt/πh) across
+      whatever the pour's radius: about a millimetre at sixty steps a
+      second, under a cell of this grid, and at a hundred and twenty
+      smaller again. Laid on the grid, a dome narrower than the distance
+      to the nearest cell's middle lays nothing: in the lab a steady
+      0.1 mL/s into Chemical Garden's dish (a dome of 0.47 cells) laid no
+      salt in thirty seconds and grew no wall, and 0.25 mL/s (0.74 cells)
+      a tenth of what it poured, and Evolve's drops, a third of a column,
+      lost most of theirs. So a dome under GARDEN_DOME_CELLS is laid that
+      wide with a share of the column at its middle instead of all of it,
+      the same salt either way (a dome's volume is its height times
+      πρ²/2). Mixing the share with what the column held is what the
+      whole column was there to stop, and at a cell it is harmless: under
+      a held pour the column already holds the salt the steps before it
+      laid, and a drop that small is a cell of salt either way.
     */
     const whole = Math.min(1, take);
-    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, radius * Math.sqrt(whole), 1, metal, silicate, 0, 0]));
+    const dome = radius * Math.sqrt(whole), least = GARDEN_DOME_CELLS / this.N;
+    const wide = Math.max(dome, least), share = dome >= least ? 1 : (dome / least) ** 2;
+    this.run(pass, 'gardenSplat', g.write, [g.read], this.arg('garden splat', [x, y, wide, share, metal, silicate, 0, 0]));
     g.swap();
     this.gardenLive = true;
     this.writeGardenView(pass);

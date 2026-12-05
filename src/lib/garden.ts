@@ -26,8 +26,8 @@
  * liquid, so its numbers are amounts a column holds (moles a litre times the
  * share of the column):
  *
- *   r  the share of the column poured from a bottle that carries either
- *      (the pour writes it; nothing reads it)
+ *   r  the torn membrane: precipitate a rupture broke (GARDEN_TEAR_PA),
+ *      carried on with the salt and no longer a wall
  *   g  the metal ion
  *   b  the silicate
  *   a  the precipitate
@@ -42,7 +42,7 @@
  * wall is shoved hardest where it is thinnest, the salt breaks through
  * there, and the same pour grows lobes that branch inward into an
  * eight-petalled flower in twelve seconds of show (`npm run garden`). The
- * thousandfold drag still holds it nearly still where it has sealed the
+ * four-hundredfold drag still holds it nearly still where it has sealed the
  * gap, so a grown garden stays where it grew.
  *
  * Once a step (`gardenReact` in src/gpu/wgsl/fluid/garden.ts, the same rule
@@ -67,11 +67,9 @@
  *    the poured liquids' ln viscosity, which is what the thin solve's
  *    drag and its mobility already read (hsPrep): so the pressure carries
  *    the flow round what grew, as it carries it round a pool of glycerine.
- *    A thousand times the drag, not the solve's whole headroom (its ln is
- *    clamped at 9): the coarse levels of the multigrid take a jump of a
- *    thousand between neighbours (`npm run garden` measures the flow
- *    through a grown wall), and nothing a wall lets through at a thousandth
- *    is seen.
+ *    Four hundred times the drag, not the solve's whole headroom (its ln
+ *    is clamped at 9): GARDEN_LN_DRAG says why not a thousand, and nothing
+ *    a wall lets through at a four-hundredth is seen.
  *  - the index. The membrane is a silica gel, about n 1.40 against water's
  *    1.333 where it fills the gap; a column it seals has its index raised
  *    by GARDEN_DN, on the species' index channel, so its walls bend the
@@ -88,12 +86,15 @@
  * rust, nickel green). The precipitate's own colour against its solution's
  * (cobalt chloride is pink, its silicate blue) is owed (PLAN 48t-3).
  *
- * What is left out, and owed. The membrane's rupture: a real one breaks
- * where the pressure behind it passes its strength, and the break, healed
- * at once by fresh precipitate, is what curls a front into Haudin's spirals
- * and flowers (PLAN 48t-2). Here a wall thickens and is pushed as a gel,
- * never breaks, so the patterns are the drag's own (fingers, lobes and
- * branches, Nagatsu's). And a single
+ * The membrane's rupture (PLAN 48t-2, GARDEN_TEAR_PA below): a real one
+ * breaks where the pressure behind it passes its strength, and the break,
+ * healed at once by fresh precipitate, is what runs a front out into
+ * Haudin's fingers, worms and spirals. The first build's walls only
+ * thickened and were pushed, so its patterns were the drag's alone (lobes
+ * and short fingers, Nagatsu's) and a garden stopped as a round flower.
+ *
+ * What is left out, and owed. The torn branches still run along the grid's
+ * axes (PLAN 48t-6). And a single
  * stoichiometry for every metal (one silicate for one metal ion: CoSiO₃),
  * and no buoyancy of its own.
  */
@@ -134,8 +135,112 @@ export function gardenGrain(x: number, y: number): number {
   return 1 + GARDEN_GRAIN * (((h & 0xffffff) / 16777216) * 2 - 1);
 }
 
-/** ln of a sealed column's drag over the liquid's: a thousand times. */
-export const GARDEN_LN_DRAG = Math.log(1000);
+/*
+  The narrowest dome a pour's salt is laid over, cells: narrower, it is laid
+  this wide with a share of the column (gpu/fluid/inputs.ts layGarden, PLAN
+  48t-5).
+
+  Why two and not one. A dome is laid by the cells whose middles it covers,
+  and a dome a cell wide covers one middle or four, as the pour falls on a
+  cell's middle or its corner. One cell was the first try, and the salt a
+  slow pour landed then hung on where in the cell it fell: in the lab (128²,
+  0.1 mL/s, two seconds) 0.60 of what it poured at a corner, 0.27 at a
+  middle, 0.38 and 0.40 between; and the look's pump falls on a middle. Two
+  cells cover a ring of middles wherever the pour falls: 0.60 to 0.66 at
+  0.1 mL/s, 0.56 to 0.59 at the pump's 0.25 (1.5 cells: 0.50 to 0.61). The
+  rest of a pour is the flow's to carry: the column is laid in place, and
+  the salt it pushes aside is the salt already there.
+*/
+export const GARDEN_DOME_CELLS = 2;
+
+/*
+  The membrane's strength, Pa: the pressure across a sealed column that
+  tears it (PLAN 48t-2; gardenReact in src/gpu/wgsl/fluid/garden.ts).
+
+  What a membrane does. The precipitate where the salt meets the silicate is
+  a skin of gel, and the salt still coming in presses on it from inside.
+  Where the skin holds, the salt has to go round; where the push passes
+  what the skin can bear, it splits, the salt spurts through the split,
+  and the moment that spurt touches silicate it grows a skin of its own.
+  Break, spurt, heal, again and again at the place pushed hardest: that is
+  how a real garden grows its long fingers, its worms and, where the break
+  keeps moving round the front, its spirals (Haudin, Cartwright, Brau and
+  De Wit, PNAS 2014). A wall that only thickens, as the first build's did,
+  grows lobes and short fingers and then stops.
+
+  The push is the one the flow itself measures. Between two glasses a
+  liquid moves by Darcy's law, u = −(h²/12μ)∇p, so the pressure across a
+  column of width Δx is 12μ·drag·|u|·Δx/h², the column's own drag times
+  the speed the solve let through it: no new field, and the solve's own
+  pressure, not a picture of where the wall should break.
+
+  Where. Only on the front: a sealed column with silicate beside it, the
+  skin between the salt and what it has not reached. A wall between two
+  pockets of salt holds the same liquid on both sides and has nothing to
+  burst into.
+
+  The number. Nobody has measured a silicate membrane's bursting pressure
+  in a gap; it was set by the pattern it grows, against what the pump
+  pushes. In the lab (128², Chemical Garden's step, the look's pump at
+  0.25 mL/s, nothing torn) the walls round a growing garden carry about
+  40 Pa at their middle and up to 160 Pa where they are pushed hardest,
+  falling as the garden widens (the same flow spread round a longer wall).
+  At 100 Pa the hardest-pushed parts of the front break, the salt runs out
+  through them, and the round flower becomes ragged branching arms.
+
+  The flaw. A membrane is not equally strong everywhere, and the front's
+  is new each time it forms, so its weak places are not where the last
+  one's were: the strength a step compares against is GARDEN_TEAR_PA times
+  a flaw drawn fresh for each column each step, 1 ± GARDEN_GRAIN (the
+  seal's grain hash at a cell moved by the step's count).
+*/
+export const GARDEN_TEAR_PA = 100;
+
+/*
+  ln of a sealed column's drag over the liquid's: four hundred times.
+
+  It was a thousand, and a thousand broke the plate (PLAN 48t-8). Filmed on
+  the Mac, Chemical Garden's pump left running went flat grey at 80 s with
+  nothing torn and to a white negative with grid lattices at 159 s with the
+  tear on, with no NaN and no lost device. In the lab (128², the look's own
+  step, the pump's own needles and flow; `npm run gardenpump`) the salt
+  piled past what its column can hold: 4.7 columns of salt in one column
+  ten seconds in, where the same pump into a dish with no silicate (no
+  walls) held every column at its height. The thin solve lost liquid at the
+  walls: the net flow out of an open cell boxed in by sealed ones came out
+  at −0.22 a step, a sink, against −0.002 with no walls, so the pump's salt
+  went into the pockets between a garden's walls and never came out, and
+  the plate drew columns no gap can hold. The solve's coarse faces take a
+  jump in series (hsCoarsen in wgsl/thinGap.ts), but a pocket walled in a
+  thousand times tighter than its neighbours is a mode its cycles barely
+  reach.
+
+  What was tried first, in the solve, and did not hold: more V-cycles (78
+  piled cells at five seconds with two, 65 with four, 23 with eight, about
+  thirty dispatches a cycle; sixteen still piled by ten seconds); eight more
+  fine sweeps after the cycles (none piled in one run, 3.3 columns in the
+  next, the pile chaotic in the warm start); a prolongation that gives a
+  wall's other side no share of the coarse correction (2.9 columns at ten
+  seconds, 3.0 with the sweeps too). A solve that carries a thousandfold
+  jump is owed (PLAN 48t-9).
+
+  So the drag the solve conserves. The same pump for sixty seconds, the
+  worst column against its height: a hundred 1.00 to 1.02, three hundred
+  1.00 to 1.02, five hundred 1.02 to 1.03, seven hundred 1.09 at ten
+  seconds and 1.88 at forty, a thousand 4.7 at ten (scratch runs on the
+  branch before main's forces at their true strength, #1153). After it,
+  `npm run gardenpump`'s thirty seconds read 1.030 at four hundred and
+  1.055 at five hundred against its 1.05. And the walls must still be
+  walls (`npm run garden` 4: sealed columns slower than a fifth of the
+  salt): 0.195 at four hundred, 0.211 at five hundred, 0.30 at a hundred.
+  Four hundred is where both hold, and a membrane's real permeability is
+  far below either (a gel against the gap's h²/12), so nothing here is
+  closer to the chemistry or further from it: the eye sees a wall either
+  way. Both lines sit within a few hundredths of their bars at every drag
+  tried, so the solve's own fix (48t-9) is what takes this back to a
+  thousand.
+*/
+export const GARDEN_LN_DRAG = Math.log(400);
 
 /** The rise of a sealed column's index over the liquid's: a silica gel's n 1.40 or so against water's 1.333, over part of the gap. */
 export const GARDEN_DN = 0.04;
