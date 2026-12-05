@@ -3599,21 +3599,25 @@
     {
       "name": "The opening waits for fewer pipelines, owed",
       "shard": "browser2",
-      "run": "node scripts/openingtime.mjs --bar --runs 1",
+      "run": "node scripts/openingtime.mjs --bar --runs 1 --owed=count",
       "env": {
         "PW_WEBGPU": "1"
       },
       "why": [
         "Classic's opening counted (scripts/openingtime.mjs --bar, PLAN.md 46a):",
         "at most 52 pipelines asked of WebGPU before the first step. Main asks",
-        "for 66 (the app's ledger lists 65; on the owner's Mac, 2026-11-08, they",
-        "built in 13.51 s and the first step came at 15.48 s). A count, not",
+        "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger lists 86,",
+        "plus two later builds that start first; on the owner's Mac, 2026-11-08,",
+        "the old Classic's 65 built in 13.51 s and the first step came at 15.48 s).",
+        "The owner chose on 2026-12-05 to keep 52 and mark it owed (PLAN.md",
+        "19ak-30c): reaching it is the kernel fusion of 53's 12d, and that PR",
+        "takes `--owed=count` out, which the line demands the day it passes. A count, not",
         "seconds, because a cold Mac's opening varies by seconds on one commit",
         "and the Mac's compiler sets the pace (14v-10), so the seconds follow",
         "the count; they are printed beside it. The count is the same on any",
         "GPU, so it runs here on software WebGPU (about ten seconds) rather",
         "than in the Mac's queue, last in browser2, after the part's builds of",
-        "the site. Owed until 46a ships."
+        "the site. Owed until 53's 12d ships."
       ]
     },
     {

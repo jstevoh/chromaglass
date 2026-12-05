@@ -900,7 +900,10 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     `createComputePipeline` after the opening list was done; about 3 s of frozen first frame on a
     cold Mac at 14v-10's 0.36 s a compile). They are in the opening when `Opening.oil`: ledger
     76 → 86, built on the frame 10 → 0, asked before the first step 88 → 88.
-  - 19ak-30c, open, the owner's call: `openingtime --bar`, 88 asked against `OPENING_MOST = 52`.
+  - ~~19ak-30c the owner's call on `openingtime --bar`~~ **decided 2026-12-05, the owner: keep 52, owed**.
+    The run line in `scripts/checks.json` carries `--owed=count` until the kernel fusion of
+    [53's 12d](53-speed-then-visuals.md) ships; that PR takes the id out (the line goes red the day
+    it passes with the id still listed). The question as it stood: `openingtime --bar`, 88 asked against `OPENING_MOST = 52`.
     46a met 52 on Classic's ledger (#862, 2026-11-26, 54 asked); Classic has been Lava Pop since
     38w-1 / 27f-9m, and its opening now runs the mix, the bodies, the cap faces, the slump, the
     split carry and the height field (86 in the ledger, each asked in the first steps, 19ak-24a),
