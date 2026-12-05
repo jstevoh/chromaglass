@@ -825,9 +825,11 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     that a hand press alone still close its disc after the hand, which was `gapMemory`'s tail
     (−4.4e2 a step), and 18a-5 took the memory off the thin gap on purpose (a Stokes film stops with
     its hand; the rate is the gap's own change). The sheet runs only on a thin gap. The clause now
-    asks what 18a-5 says the press does: the disc opening, at the rate its own gap changes by, to 1%
-    (5e-9 apart); the 2% is as it was, and with the suction skipped wherever the sheet lays a change
-    it reads 95% off, so the line still has its fault to catch.
+    asks what 18a-5 and 38l say the press does: a dent at least half the press deep (0.0031 of
+    0.004), its disc opening at Stefan's rate worked out from its own gap, to 1% (0.009%; the
+    check-skeptic found the first wording, the rate against the gap's own change, true by
+    construction). The 2% is as it was, and with the suction skipped wherever the sheet lays a
+    change it reads 95% off, so the line still has its fault to catch.
   - 19ak-28d, open (found on the way): a check that dispatches one of the solver's kernels itself
     (`encode-solve.mjs`'s `hsRestrict0`, and any other `s.hsRun(` or `s.dispatchBuf(` under
     `scripts/`) breaks without a word in the PR that changes the kernel's bindings, because a pull

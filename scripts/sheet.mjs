@@ -54,9 +54,8 @@
  *       and on the domes (Plate Shape −1 and −0.5), read against their own
  *       rest, the gap the solve's cell for cell kicking and every cell back.
  *   13. The sheet leaves every other press its return: what a hand press's
- *       disc does after the hand (the glass coming back up by the film's
- *       suction, the rate being the gap's own change) is the same with a
- *       kick's sheet live elsewhere.
+ *       disc does after the hand (the glass coming back up at Stefan's rate
+ *       from the dent it left) is the same with a kick's sheet live elsewhere.
  *   12. The far plate's liquid stays quieter: under an off-centre kick held, the liquid's
  *       speed far from the dent (past 4ℓ) is under half what the stamped
  *       bowl drives there, the same liquid pushed out, which the stamp sent
@@ -421,7 +420,7 @@ if (!process.env.SHEET_NODE) {
   const gpuErrors = [];
   page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
   try {
-    const r = await page.evaluate(async ({ AMOUNT, NU, T }) => {
+    const r = await page.evaluate(async ({ AMOUNT, NU, T, STEFAN_FILM }) => {
       const lab = window.lab;
       const N = 192, res = {};
       const app = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3, meanDensity: 0, maxCurrent: 0.75 / (0.003 * 0.45 * (N - 2)), currentDamp: 0.99 };
@@ -517,11 +516,15 @@ if (!process.env.SHEET_NODE) {
         fluid/gap.ts), which after a press is the glass coming back up by the film's suction,
         +4.7 summed over the disc. The line stayed asking for a closing and was red on main from
         that merge on, with its 2% holding at 0.21% all the while. So what is asked of the press
-        alone is what 18a-5 says it does: its disc opening, at the rate the disc's own gap changes
-        by from one step to the next (to 1%; they are the same number to 5e-9). The gap is read
-        with the rate for that. The 2% is as it was, and it still has something to catch: with
-        the suction skipped wherever the sheet lays a change (every cell while a kick is live;
-        the 27% of squeezeUpdate's comment), the press's return beside a kick reads 95% off.
+        alone is what 18a-5 and 38l say it does: the dent landed (the disc's mean at least half
+        the press's 0.004 under rest; 0.0031 a step after it), and its disc opening at Stefan's
+        rate, worked out here from the gap each step began with, cell by cell, as squeezeUpdate
+        states the law: (rest − h)(1 − (1 − s)^((h/h_s)³)) a step, to 1% (0.009%). Not at the
+        rate the disc's own gap changes by between two reads: the texel's rate and its gap are
+        one sum in the shader, equal by construction (the check-skeptic), so that would hold of
+        any press at all. The 2% is as it was, and it still has something to catch: with the
+        suction skipped wherever the sheet lays a change (every cell while a kick is live; the
+        27% of squeezeUpdate's comment), the press's return beside a kick reads 95% off.
       */
       {
         const mem = { ...app, gapMemory: Math.pow(0.5, app.dt / 0.22) };
@@ -534,18 +537,22 @@ if (!process.env.SHEET_NODE) {
           if (hand) lab.squish(px, py, pr, 0.004, 0, 'press', 0, true);
           lab.flush(mem.dt); await lab.step(1, mem, true);
           const disc = (f) => { let s = 0; for (let j = py - pr; j <= py + pr; j++) for (let i = px - pr; i <= px + pr; i++) if ((i - px) ** 2 + (j - py) ** 2 <= pr * pr) s += f[i + j * N]; return s; };
-          const rows = [], gaps = [disc(await gapNow())];
+          // Stefan's opening over one step from the gap `g` it began with, in the rate's units (squeezeUpdate; rest 0.03 on the flat plate).
+          const stefan = (g) => { const x = Math.min(2, Math.max(0, g / 0.03)) / STEFAN_FILM; return (0.03 - g) * (1 - Math.pow(1 - mem.gapSpring, x * x * x)) / mem.dt; };
+          let before = await gapNow();
+          const dent = disc(before.map((g) => 0.03 - g)) / disc(before.map(() => 1));
+          const rows = [], law = [];
           for (let k = 0; k < 11; k++) {
             lab.sheetStep(1 / 60, mem.gapSpring);
             lab.flush(mem.dt); await lab.step(1, mem, true);
             const { rate, gap } = await lab.squeeze();
-            rows.push(disc(rate)); gaps.push(disc(gap));
+            rows.push(disc(rate)); law.push(disc(before.map(stefan)));
+            before = gap;
           }
-          // The disc's own gap change a step, in the rate's units, beside the rate.
-          return { rows, own: rows.map((_, k) => (gaps[k + 1] - gaps[k]) / mem.dt) };
+          return { rows, law, dent };
         };
         const alone = await after(true, false), sheetOnly = await after(false, true), both = await after(true, true);
-        res.memory = { alone: alone.rows, own: alone.own, withSheet: both.rows.map((v, k) => v - sheetOnly.rows[k]), sheetOnly: sheetOnly.rows };
+        res.memory = { alone: alone.rows, law: alone.law, dent: alone.dent, withSheet: both.rows.map((v, k) => v - sheetOnly.rows[k]), sheetOnly: sheetOnly.rows };
       }
       // 12: the far field under an off-centre kick, held: the solved sheet against the stamped bowl at the same depth.
       {
@@ -574,7 +581,7 @@ if (!process.env.SHEET_NODE) {
         res.far = { sheet: sheet / 9, stamp: stamp / 9 };
       }
       return res;
-    }, { AMOUNT, T, NU: OIL });
+    }, { AMOUNT, T, NU: OIL, STEFAN_FILM });
     const depth = DEF_DEPTH;
     check('the plate\'s gap is the solve\'s, cell for cell: rest minus the sheet\'s dent, held, letting go and after a dozen kicks, to 1% of a dent\'s depth',
       Math.max(r.heldWorst, r.lettingWorst, r.kicksWorst, r.afterWorst) < 0.01 * depth,
@@ -596,10 +603,10 @@ if (!process.env.SHEET_NODE) {
     {
       const m = r.memory;
       const worst = Math.max(...m.alone.map((v, k) => Math.abs(m.withSheet[k] - v) / Math.abs(v)));
-      const ownWorst = Math.max(...m.alone.map((v, k) => Math.abs(m.own[k] - v) / Math.abs(v)));
-      check('the sheet leaves every other press its return: what a hand press\'s disc does after it (opening, at the rate its own gap changes by, to 1%), step by step over eleven steps, within 2% of the same press\'s with no sheet, with a kick\'s sheet live elsewhere on the plate',
-        m.alone.every((v) => v > 0) && ownWorst < 0.01 && worst < 0.02,
-        `alone ${m.alone.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … (its gap's own change ${m.own.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} …, ${(100 * ownWorst).toExponential(1)}% apart); with the sheet, less its own ${m.withSheet.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … (worst ${(100 * worst).toFixed(2)}%; the sheet alone there ${m.sheetOnly[0].toExponential(1)})`);
+      const lawWorst = Math.max(...m.alone.map((v, k) => Math.abs(m.law[k] - v) / Math.abs(m.law[k])));
+      check('the sheet leaves every other press its return: what a hand press\'s disc does after it (a dent at least half the press deep, opening at Stefan\'s rate from its own gap, to 1%), step by step over eleven steps, within 2% of the same press\'s with no sheet, with a kick\'s sheet live elsewhere on the plate',
+        m.dent > 0.002 && m.alone.every((v) => v > 0) && lawWorst < 0.01 && worst < 0.02,
+        `alone ${m.alone.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … on a dent ${m.dent.toFixed(4)} deep (Stefan's law from its gap ${m.law.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} …, ${(100 * lawWorst).toFixed(3)}% apart); with the sheet, less its own ${m.withSheet.slice(0, 4).map((v) => v.toExponential(2)).join(', ')} … (worst ${(100 * worst).toFixed(2)}%; the sheet alone there ${m.sheetOnly[0].toExponential(1)})`);
     }
     /*
       The stamp laid its whole bowl in the kick's first step and sent it all out through the film
