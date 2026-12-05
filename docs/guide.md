@@ -483,7 +483,12 @@ turbulence and a self-regulating dye budget. Two things are worth knowing:
   no second path. On `auto` (the default) a governor picks the grid from what
   the GPU's own timestamps say a frame costs: it starts from a guess for the
   hardware, steps down within a couple of seconds if frames are being dropped,
-  and climbs one rung at a time when there is sustained room. Settings → Stage →
+  and climbs one rung at a time when there is sustained room. It also listens to
+  the carries: a press so fast that the colour could no longer keep up with its
+  liquid at this grid (the substeps' cap) steps the grid down at once, a slow
+  plate gives up grid rather than half its step rate where half the rate would
+  do that, and it does not climb back into a grid such a press would cap until
+  the presses have eased for a while (PLAN 53-2). Settings → Stage →
   Simulation → Fluid Grid pins a size instead, and shows the live grid and
   frame rate. The finest, 1024², solves four times the cells of 512², so it is
   for song renders and still setups rather than a live show at 60 fps (on the
@@ -645,7 +650,7 @@ with.
 | Tempo | Settings → Feed → Sound: MIDI clock from the desk, four taps, or a typed bpm, instead of working it out from the microphone |
 | Labyrinth / Maze Detail | Settings → Chemistry → Ferrofluid, at the foot: Labyrinth is the field coil under the dish. Under about 0.47 the ferrofluid stays in pools; above it the pools finger out into a maze whose stripes are wide near the bottom and narrow fast as the field rises (the magnetic Bond number: at 0.58 about a quarter of the plate apart, at 1 a twenty-fourth, where Magnet Garden and Ferro Paint sit), and the music swings it about where it is set. Maze Detail makes its fingers up to three times finer still, as fine as the grid holds: on the hosted site's 512² it stops at about 0.6, and a local 1024² run reaches the full range (on the phone while a maze is up) |
 | Pushes Dye | Settings → Chemistry → Ferrofluid, under Phase Edge: the black pushes the colour aside where it grows and packs it along its edges; at 0 it is drawn over still dye (on the phone while there is ferrofluid) |
-| Oil Tension | Settings → Chemistry → Oil & Soap: oil and silicone poured on the plate pull into drops that round up and merge, as oil does on water; at 0 they spread as any other liquid. At 1 it is the poured oil's own tension against water, each bottle its own (sunflower 27 mN/m, silicone 37; a plate of both takes their mean by what each covers); between the glasses a drop rounds at h²σ/12μ, slower in a thicker liquid |
+| Oil Tension | Settings → Chemistry → Oil & Soap: oil and silicone poured on the plate pull into drops that round up and merge, as oil does on water; at 0 they spread as any other liquid. At 1 it is the poured oil's own tension against water, each bottle its own (sunflower 27 mN/m, silicone 37; a plate of both takes their mean by what each covers); between the glasses a drop rounds at h²σ/12μ, slower in a thicker liquid. The oil keeps its edge against the water at a pace set in real seconds, so a drop behaves the same at 30, 60 or 120 steps a second (PLAN 53-3) |
 | Oil Bodies | Settings → Chemistry → Oil & Soap, under Oil Tension: the oil and the water each keep their own colour, so oil drops round up, merge and are dragged as bodies of their own colour; at 0 one dye blends across every edge (on the phone while there is oil) |
 | Film Hold | Settings → Chemistry → Oil & Soap, under Oil Bodies: the water film between two drops of oil pushes back as it thins (the disjoining pressure soap gives a film), so drops crowd edge to edge and sit inside one another without merging, until a press harder than the film holds breaks it; at 0 two drops merge the moment their edges meet. Needs Oil Tension (on the phone while there is oil). The Splodascope and Foam Cells looks are built on it |
 | Meniscus | Settings → Chemistry → Oil & Soap, under Film Hold (also MIDI and the phone's remote): each drop's edge drawn as the curved wall it really is between the glasses. A drop the glass does not wet (oil in water, air in soap water) meets each glass tangentially, so its edge is a half round half the gap wide; at 0, as every look but Foam Light ships, the edge stands upright. At 1 the light bends across the whole wall, so a foam's borders become two curved glass lenses back to back with a clear core, and an oil drop's rim is a soft lens, not a line. Best under Dark Field; Foam Light is built on it (PLAN 47b-7). |

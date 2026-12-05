@@ -238,6 +238,8 @@
     "classichand": "node scripts/classichand.mjs",
     "splitcarry": "node scripts/splitcarry.mjs",
     "substeps": "node scripts/substeps.mjs",
+    "oilpace": "node scripts/oilpace.mjs",
+    "carrycap": "esbuild scripts/carrycap.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/carrycap.mjs && node node_modules/.cache/carrycap.mjs",
     "beads": "node scripts/beads.mjs",
     "pinch": "node scripts/pinch.mjs",
     "droplaw": "node scripts/droplaw.mjs",

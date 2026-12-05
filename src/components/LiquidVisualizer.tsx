@@ -3695,15 +3695,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // refresh: two clocks each managing thirty read as one holding sixty,
       // and it never stepped down while the wall was up.
       if (frameS > 0 && governorRef.current && !rendering) {
-        // No heavy post pass exists yet (feedback and slit-scan will be the first).
+        // No heavy post pass yet; the carries' reading (53-2).
         governorRef.current.heavyPost = false;
+        governorRef.current.hearCarry(gpu.renderer?.carry?.());
         // What this frame cost the GPU, where the engine can say. Without it
-        // the budget is JavaScript time, which on the WebGPU path is half a
-        // millisecond of encoding and says nothing about the machine's load.
+        // the budget is JavaScript time: on WebGPU half a millisecond of
+        // encoding, nothing of the machine's load.
         //
         // And what one step costs, apart: at thirty half the frames take
-        // none, so theirs cannot say what sixty costs (14aa-3). `late`: owed
-        // two steps, carried one (46e-5).
+        // none, saying nothing of sixty (14aa-3). `late`: owed two steps,
+        // carried one (46e-5).
         const gpuMs = gpu.renderer?.gpuFrameMs?.(stepsThisFrame) ?? 0;
         const gpuStepMs = gpu.renderer?.gpuStepMs?.() ?? 0;
         governorRef.current.sample(frameS, performance.now() - workStart, performance.now() * 0.001, isMouseDownRef.current, gpuMs, gpuStepMs, stepsThisFrame, stepClockRef.current?.late);
