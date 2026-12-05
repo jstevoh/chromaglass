@@ -68,6 +68,27 @@
 export const GHOST_THETA_MIN = 0.5;
 
 /*
+  The signed distance from a cell's centre to the straight edge that cuts the
+  cell with liquid share w across the outward normal nrm, in cells, positive
+  inside the liquid (Scardovelli and Zaleski 2000, the 2-D inverse of the
+  cut square's area). With the normal on an axis it is w − ½.
+*/
+export const PLIC_DISTANCE_WGSL = /* wgsl */ `
+fn plicDistance(w: f32, nrm: vec2f) -> f32 {
+  let a = abs(nrm);
+  let s = a.x + a.y;
+  let wc = clamp(w, 0.0, 1.0);
+  if (s < 1e-4) { return wc - 0.5; }
+  let m1 = min(a.x, a.y) / s;
+  let m2 = max(a.x, a.y) / s;
+  let lo = min(wc, 1.0 - wc);
+  let al = select(lo * m2 + 0.5 * m1, sqrt(2.0 * m1 * m2 * lo), lo < 0.5 * m1 / m2);
+  let d = (0.5 - al) / length(vec2f(m1, m2));
+  return select(-d, d, wc >= 0.5);
+}
+`;
+
+/*
   Needs `wetJump` and `hsHarm` declared by the kernel. `mi` is the liquid
   cell's mobility (≥ 0), `mn` the other cell's, `k` and `kq` their indices.
 */
@@ -75,17 +96,10 @@ export const THIN_FACE_WGSL = /* wgsl */ `
 fn hsEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   let nn = n * n;
   if (mn >= 0.0 || mi < 0.0 || arrayLength(&wetJump) < u32(2 * nn)) { return hsHarm(mi, abs(mn)); }
-  let a = wetJump[nn + k];
+  let a = max(wetJump[nn + k], 0.0);
   let b = wetJump[nn + kq];
   if (b > 0.75) { return hsHarm(mi, abs(mn)); }
-  // The cell behind the liquid one, opposite the held one, by its coordinates: past the grid's edge, the old face.
-  let ox = 2 * (k % n) - kq % n;
-  let oy = 2 * (k / n) - kq / n;
-  if (ox < 0 || oy < 0 || ox >= n || oy >= n) { return hsHarm(mi, abs(mn)); }
-  let o = wetJump[nn + ox + oy * n];
-  let wa = a + 0.5;
-  let wb = max(b + 0.5, 0.0);
-  let th = select(0.5 * wa + wb, wa - 0.5 + wb, o >= 0.0);
-  return mi / clamp(th, ${GHOST_THETA_MIN.toFixed(2)}, 1.0);
+  let th = a / max(a - min(b, 0.0), 1e-4);
+  return mi / clamp(th, ${GHOST_THETA_MIN.toFixed(3)}, 1.0);
 }
 `;
