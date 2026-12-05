@@ -68,6 +68,7 @@ import { cordReading, type PatchBay, type PatchContext } from '../../lib/sceneMa
 import type { PaceSample } from '../../lib/scenePacing';
 import type { SceneReading } from '../../lib/sceneSense';
 import { showNow } from '../../lib/showClock';
+import type { BeatClock } from '../../lib/beatClock';
 import type { SongShape } from '../../lib/songShape';
 import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
@@ -158,6 +159,8 @@ export interface StepRefs {
   extraHandsRef: Box<Map<number, { x: number; y: number; stroke: { x: number; y: number; } | null; clock: number; laid: DropLaid; magnetAt?: number | undefined; blowDir?: BlowDir | undefined; }>>;
   evolveLoudRef: Box<number>;
   kickRef: Box<{ kick: boolean; predicted: boolean; }>;
+  /** The beat clock, for the kick it holds for the plate's next step (`plate`, lib/plateKick.ts, PLAN 30a-3). */
+  beatClockRef: Box<BeatClock>;
   musicBubblesRef: Box<{ chances: number; kicks: number; held: number; impact: number; drive: number; amount: number; }>;
   songShapeRef: Box<SongShape>;
   melodyQueueRef: Box<MelodyDrop[]>;
@@ -202,7 +205,7 @@ export function makeStep(refs: StepRefs) {
     plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
     settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
     isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-    blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, musicBubblesRef,
+    blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef,
     songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
     barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
     autoEventsRef, autoStrokeRef, onManualGestureRef, gestureFrameRef, beadFrameRef, dropClockRef,
@@ -217,6 +220,21 @@ export function makeStep(refs: StepRefs) {
     magnetFor: <T extends Partial<VisualizerSettings>>(look: T) => T,
     roomDrive: number, roomReading: SceneReading | null, filmDrive: number, filmReading: SceneReading | null,
   ): void => {
+    /*
+      The kick this frame's first step lays, if it has one (lib/plateKick.ts,
+      PLAN 30a-3). The clock decided this frame's beat before the steps (in
+      LiquidVisualizer.tsx, with the song clock read just after it), and every
+      kick reaction below is laid on a frame's first step. A frame with no step
+      has no first step, so until this its kick was dropped: 16 of 41 kicks
+      pressed in the squeeze check's window on the Mac runner. Held here with
+      the song time and lead it was decided at, it lands on the next frame that
+      steps, or is let go after KICK_OWED_MS on a stalled plate. Asked once a
+      frame, here, whether the frame steps or not, since the hold also counts
+      the stalls a kick can be let go in.
+    */
+    const plateKick = beatClockRef.current.plate;
+    if (kickRef.current.kick) plateKick.decide(songClockRef.current, kickRef.current.predicted, showNow());
+    const kickNow = plateKick.take(simSteps > 0, showNow());
     for (let simStep = 0; simStep < simSteps; simStep++) {
       // A title poured as ink, then its wash, on the lead plate (PLAN 37x-10).
       stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0);
@@ -879,7 +897,7 @@ export function makeStep(refs: StepRefs) {
           moving the bass on to its next area, which Beat Squeeze's press
           lands in.
         */
-        if (currentAudioData && kickRef.current.kick && simStep === 0 && areasOf(activeLayerRef.current)) areaKicksRef.current++;
+        if (currentAudioData && kickNow && simStep === 0 && areasOf(activeLayerRef.current)) areaKicksRef.current++;
         // Where the music's Press cords hold the glass this step (lib/areaCords.ts, the hands below); null lets it up.
         let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;
         /*
@@ -955,24 +973,16 @@ export function makeStep(refs: StepRefs) {
         const rock = rockRef.current;
         const R = Math.max(0, Math.min(3, currentSettings.plateRock ?? 0));
         const bass01 = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
-        const kickStep = kickRef.current.kick && simStep === 0;
+        const kickStep = kickNow && simStep === 0;
         /*
           Accent the One (lib/barGrid.ts): this kick's weight by where it
           falls in the bar, the one pressed hardest, two and four let go.
           Asked of every kick, whatever the setting, so the one after a
           fill is known when the setting comes up; at 0 it is exactly 1,
-          and so are kicks the bar grid is unsure of. A *predicted* kick
-          fires beatLead ahead of what is heard, so the beat it means is
-          that far on along the readings' clock the grid keeps; a kick
-          fired from a heard onset (all of them with Beat Prediction at 0,
-          and those before the clock locks or after it loses the lock)
-          fires as it is heard and means the beat now. Shifting those too
-          put them 80 ms past their beat at the default lead: at 140 bpm
-          103 of 109 kicks fell off the beat and weighed 0 at full accent,
-          so turning Accent up in detection-only mode all but stopped the
-          squeeze (measured with the real grid on the club songs).
+          and so are kicks the bar grid is unsure of. At the beat the kick
+          means, from the song time it was decided at (lib/plateKick.ts `meant`).
         */
-        const accentAt = songClockRef.current + (kickRef.current.predicted ? Math.max(0, currentSettings.beatLead ?? 0) / 1000 : 0);
+        const accentAt = plateKick.meant(currentSettings.beatLead);
         const accent = kickStep ? accentRef.current.kick(barGridRef.current, accentAt, currentSettings.beatAccent ?? 0) : 1;
         /*
           The hand's lean and sway, the slider applied once (lib/plateRock.ts,
