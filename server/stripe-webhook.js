@@ -5,8 +5,9 @@
 // which stays open until then for refunds of its own orders and for Mac builds that still
 // carry its links. This module is only the door: it decides whether a request really came
 // from Stripe, recently, once, and whether its mode may file anything. Paid checkouts are filed
-// by `server/stripe-checkout.js` (54p-1c), and refunds and disputes are 54p-1d; both plug in at
-// `routeStripeEvent` below and keep every rule here in front of them.
+// by `server/stripe-checkout.js` (54p-1c), and refunds and lost disputes are given back by
+// `server/stripe-refund.js` (54p-1d); both plug in at `routeStripeEvent` below and keep every
+// rule here in front of them.
 //
 // Why each rule is the way it is:
 //
@@ -50,9 +51,12 @@
 //   the same hole the review of #428 found in Lemon Squeezy's test mode (2026-10-22). It goes on
 //   only when the buyer's email is on `TEST_MODE_EMAILS` (the same Worker secret and list as the
 //   Lemon Squeezy door), which is how the owner proves the path end to end, and it answers 200
-//   otherwise so Stripe does not retry. A charge or a dispute may carry no email; then the
-//   email filed by the paid checkout under `stripe-order:<payment_intent>` (written from 54p-1c)
-//   is read, and with neither the event is a stranger's and is ignored.
+//   otherwise so Stripe does not retry. A charge or a dispute may carry no email, or the card's
+//   email rather than the one typed at the checkout; then the email filed by the paid checkout
+//   under `stripe-order:<payment_intent>` (written from 54p-1c), or by its hold under
+//   `held:key_<pi>` for an order held instead (PLAN 54p-9), is read too, and with none on the
+//   list the event is a stranger's and is ignored. Both records are written only by this Worker
+//   after this same rule passed, so reading them lets in nothing the rule had not.
 //
 // - Answers. Every event that passes is answered 200, whatever its type, so Stripe never retries
 //   an event we chose not to act on. Refusals are 401 (no or bad signature, outside the window),
@@ -60,6 +64,7 @@
 //   Stripe keeps its deliveries for three days rather than losing them).
 
 import { fileStripeCheckout } from './stripe-checkout.js';
+import { refundStripePayment, stripeOrderFor } from './stripe-refund.js';
 
 export const STRIPE_WEBHOOK_PATH = '/stripe/webhook';
 /** Seconds either side of the Worker's clock that a signature's `t` may be. */
@@ -135,7 +140,8 @@ export function stripePaymentIntent(event) {
 
 /**
  * Whether a sandbox event may go on (a live one always may): its email, or the email the paid
- * checkout filed under `stripe-order:<pi>`, is on `TEST_MODE_EMAILS`.
+ * checkout filed under `stripe-order:<pi>` (or its hold under `held:key_<pi>`), is on
+ * `TEST_MODE_EMAILS`.
  */
 export async function stripeTestModeAllowed(event, env) {
   if (event?.livemode === true) return true;
@@ -144,29 +150,25 @@ export async function stripeTestModeAllowed(event, env) {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   if (allowed.length === 0) return false;
-  let email = stripeEventEmail(event);
-  const pi = stripePaymentIntent(event);
-  if (!email && pi) {
-    try {
-      const order = JSON.parse((await env.LICENSE_KV.get(`stripe-order:${pi}`)) || 'null');
-      email = typeof order?.email === 'string' ? order.email.trim().toLowerCase() : '';
-    } catch {
-      email = '';
-    }
-  }
-  return Boolean(email) && allowed.includes(email);
+  const email = stripeEventEmail(event);
+  if (email && allowed.includes(email)) return true;
+  const filed = (await stripeOrderFor(env, stripePaymentIntent(event)))?.email || '';
+  return Boolean(filed) && allowed.includes(filed);
 }
 
 /**
  * What the Worker does with an event that passed the door. A paid checkout is filed
  * (`fileStripeCheckout`, 54p-1c); a failed async payment files nothing and leaves the hold its
- * `completed` left; refunds and disputes are 54p-1d and file nothing yet. Every answer names the
- * event, so Stripe's delivery log shows what the door did with it.
+ * `completed` left; a full refund or a lost dispute gives the order back (`refundStripePayment`,
+ * 54p-1d). Every answer names the event, so Stripe's delivery log shows what the door did with it.
  */
 export async function routeStripeEvent(event, env) {
   if (!STRIPE_EVENTS.includes(event.type)) return { ignored: 'event type' };
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     return await fileStripeCheckout(event, env, { email: stripeEventEmail(event), paymentIntent: stripePaymentIntent(event) });
+  }
+  if (event.type === 'charge.refunded' || event.type === 'charge.dispute.closed') {
+    return await refundStripePayment(event, env, { email: stripeEventEmail(event), paymentIntent: stripePaymentIntent(event) });
   }
   return { filed: false, event: event.type };
 }

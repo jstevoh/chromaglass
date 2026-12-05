@@ -249,7 +249,9 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    store and the licence Worker until the show is played. The owner chose on 2026-12-05 to
    build 54p-1b to 54p-1d now and deploy nothing before the show; 54p-1b (the Stripe door,
    `server/stripe-webhook.js`) built 2026-12-05; 54p-1c (paid checkouts filed, the filing
-   shared by both stores, `server/stripe-checkout.js`, `license-filing.js`) built 2026-12-05.
+   shared by both stores, `server/stripe-checkout.js`, `license-filing.js`) built 2026-12-05;
+   54p-1d (refunds and lost disputes, the refund shared by both stores, `server/stripe-refund.js`)
+   built 2026-12-05.
 
 **Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
 stays out of the show's candidate): 50c's next moves (the frame loop out of React; about

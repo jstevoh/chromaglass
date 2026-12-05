@@ -19,7 +19,7 @@
 // file sits at the 40 KB the size check warns at (`npm run sizes`).
 
 import { MAX_MACHINES_PER_KEY, ONE_YEAR_MS, signLicenseKey } from './license-key.js';
-import { packFields } from './license-packs.js';
+import { packFields, removePack } from './license-packs.js';
 
 /** Every key filed under an email (`keys:<email>`), or [] when none or unreadable. */
 export async function readEmailKeys(env, email) {
@@ -125,12 +125,17 @@ export async function fileNewKey({ env, privateJwk, email, keyId, orderId, tier,
  *   where this was found; Lemon Squeezy's resend could do the same.
  *
  * `keyId` is the key a direct JSON upgrade names (the owner's own, signed with the store's
- * secret); a store order finds the Home by its email.
+ * secret); a store order finds the Home by its email. A named key already Pro is the answer.
  */
 export async function fileUpgrade({ env, privateJwk, email, orderId, keyId = '', issuedAt, updatesUntil }) {
   const existing = await readEmailKeys(env, email);
   const done = orderId && existing.find((k) => !k.revoked && k.tier === 'pro' && k.upgradeFrom && k.orderId === orderId);
   if (done) return { record: done, again: true };
+  // A direct JSON upgrade naming a key that is already Pro: answered with it, nothing written.
+  // It used to sign the Pro over itself, so `replaces` became a copy of the Pro key and a later
+  // refund of that upgrade filed a "Home" that was really the Pro's own order (the review of #1209).
+  const named = keyId && existing.find((k) => !k.revoked && k.id === keyId);
+  if (named?.tier === 'pro') return { record: named, again: true };
   const target = existing.find(
     (k) => !k.revoked && ((keyId && k.id === keyId) || (orderId && k.orderId === orderId) || k.tier === 'home'),
   );
@@ -184,4 +189,109 @@ export async function fileUpgrade({ env, privateJwk, email, orderId, keyId = '',
   await env.LICENSE_KV.put(`keys:${email}`, JSON.stringify(updated));
   await env.LICENSE_KV.put(`key:${target.id}`, JSON.stringify(record));
   return { record };
+}
+
+/**
+ * A whole order given back (either store's full refund, Stripe's lost dispute, the owner's
+ * direct refund), shared by both doors (PLAN 54p-1d). Moved here from Lemon Squeezy's handler
+ * when Stripe's door needed the same rules, which were each found the hard way:
+ *
+ * - `refunded:<order>` is written first, so the same order's paid event delivered again later
+ *   (a resend, or on Stripe a retry that arrives after the refund, since retries run out of
+ *   order) is held, not filed (the review of #560). It is written even when the order filed
+ *   nothing: a refund that arrives before its paid event, or of an order we held, still leaves
+ *   the paid event nothing to file (PLAN 54p-9).
+ * - A pack's own order takes the pack off the key it is on and leaves the key (PLAN 45a-2); its
+ *   order id is no key's, so the lines below would revoke nothing.
+ * - An Upgrade's order gives back the Home it replaced, under a new id, and revokes the Pro id
+ *   (PLAN 23.17i; `refileHome` below says why the id must change). The Home key itself is never
+ *   revoked by its upgrade's refund: the record it shares its id with is the Pro one.
+ * - Any other order revokes the key filed for it (`keyId`, or the key whose order it is) and
+ *   frees its machines. Refunding the Home order of a key since upgraded takes the Pro too, as
+ *   it always has: the Upgrade was priced on that Home.
+ * - The same refund twice changes nothing. Until 2026-12-05 a second delivery found no key
+ *   under the email (the first had taken it off) and wrote a bare `{ id, revoked }` over the
+ *   revoked record, losing its email, order and token, which are the owner's only trail of what
+ *   was refunded. The stub is now written only when no record is filed under that id; a record
+ *   filed but missing from the email's list is revoked as it stands.
+ *
+ * Answers `{ unpacked, id }`, `{ refunded: [...ids], refiled: [...ids] }`, or `{ error }` when
+ * it has neither an email nor a key id to act on.
+ */
+export async function refundOrder({ env, privateJwk, email, orderId, keyId = '' }) {
+  if (orderId) await env.LICENSE_KV.put(`refunded:${orderId}`, JSON.stringify({ at: Date.now() }));
+  const unpacked = await removePack({ env, email, orderId, privateJwk, readEmailKeys });
+  if (unpacked) return { unpacked: unpacked.pack, id: unpacked.record.id };
+  let targetEmail = email;
+  const targetId = keyId || (orderId ? `key_${orderId}` : '');
+  if (targetId && !targetEmail) {
+    const stored = await readKeyById(env, targetId);
+    if (stored?.email) targetEmail = stored.email;
+  }
+  if (!targetEmail && !targetId) return { error: 'missing keyId or email' };
+
+  const removed = [];
+  const refiled = [];
+  if (targetEmail) {
+    const existing = await readEmailKeys(env, targetEmail);
+    const hit = (k) => (targetId && k.id === targetId) || (orderId && k.orderId === orderId);
+    removed.push(...existing.filter(hit));
+    const remaining = existing.filter((k) => !hit(k));
+    for (const r of removed) {
+      if (r.tier === 'pro' && r.upgradeFrom && orderId && r.orderId === orderId) {
+        refiled.push(await refileHome(r, orderId, privateJwk));
+      }
+    }
+    remaining.push(...refiled);
+    await env.LICENSE_KV.put(`keys:${targetEmail}`, JSON.stringify(remaining));
+    for (const r of removed) {
+      await env.LICENSE_KV.put(`key:${r.id}`, JSON.stringify({ ...r, revoked: true }));
+      await env.LICENSE_KV.delete?.(`machines:${r.id}`);
+    }
+    for (const h of refiled) await env.LICENSE_KV.put(`key:${h.id}`, JSON.stringify(h));
+  }
+  if (!removed.length && targetId) {
+    // Nothing under the email: a refund before its paid event, a held order, a repeat, or an
+    // order the owner names by key alone. The id is marked so its paid event cannot file it.
+    const stored = await readKeyById(env, targetId);
+    if (!stored) await env.LICENSE_KV.put(`key:${targetId}`, JSON.stringify({ id: targetId, revoked: true }));
+    else if (!stored.revoked) {
+      await env.LICENSE_KV.put(`key:${targetId}`, JSON.stringify({ ...stored, revoked: true }));
+      await env.LICENSE_KV.delete?.(`machines:${targetId}`);
+    }
+    return { refunded: [targetId], refiled: [] };
+  }
+  return { refunded: removed.map((r) => r.id), refiled: refiled.map((h) => h.id) };
+}
+
+/**
+ * The Home key an upgrade replaced, filed again after the upgrade alone is
+ * refunded. Signed afresh: the old token carries the Pro key's id. A record
+ * from before `replaces` existed is rebuilt from the Pro one (its order id is
+ * the key id without the `key_` the webhook puts on it).
+ */
+async function refileHome(pro, upgradeOrderId, privateJwk) {
+  const was = pro.replaces ?? {};
+  const id = `${pro.id}_home_${upgradeOrderId}`;
+  const issuedAt = typeof was.issuedAt === 'number' ? was.issuedAt : pro.issuedAt;
+  const updatesUntil = typeof was.updatesUntil === 'number' ? was.updatesUntil : pro.updatesUntil;
+  const maxMachines = typeof was.maxMachines === 'number' ? was.maxMachines : pro.maxMachines;
+  // The packs the Home carried before the upgrade come back with it (PLAN.md 45a-2).
+  const packs = packFields(was);
+  const token = await signLicenseKey(
+    { id, tier: 'home', email: pro.email, issuedAt, updatesUntil, maxMachines, ...(packs.packs ? { packs: packs.packs } : {}) },
+    privateJwk,
+  );
+  return {
+    id,
+    orderId: was.orderId || String(pro.upgradeFrom).replace(/^key_/, ''),
+    tier: 'home',
+    email: pro.email,
+    token,
+    issuedAt,
+    updatesUntil,
+    maxMachines,
+    ...packs,
+    revoked: false,
+  };
 }

@@ -1549,6 +1549,21 @@
       ]
     },
     {
+      "name": "A Stripe refund or lost dispute takes its licence back",
+      "shard": "logic",
+      "run": "npm run stripe-refund",
+      "why": [
+        "server/stripe-refund.js and the refund both stores share (refundOrder in",
+        "server/license-filing.js, PLAN 54p-1d), through the Worker's own fetch with Stripe's",
+        "signature and a real Ed25519 pair, each key read back from its signed token: a full",
+        "refund revokes key_<pi>, a partial one changes nothing; a refund before the paid event,",
+        "or of a held order, leaves that event nothing to file; an Upgrade refunded on either",
+        "store gives back a Home bought on either; a pack comes off its key; a lost dispute",
+        "revokes, a won one does not; the same refund twice keeps the revoked record whole.",
+        "Payments code: what it leaves alone matters as much as what it revokes."
+      ]
+    },
+    {
       "name": "A TV's sign-in by a short code",
       "shard": "logic",
       "run": "npm run tvcode",
