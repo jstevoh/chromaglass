@@ -1040,3 +1040,22 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-32g, open (found on the way): `npm run lampzero` dies in a cloud session after its
     first lab ("Execution context was destroyed") handing ~200 pictures back from the page as
     arrays; the same check returning them as base64 runs. CI's runner has the room.
+- **19ak-34. Main's new browser and sound reds of 12-05** (the run diff 47559255758 → 0cbac9b).
+  - ~~19ak-34a browser `readable` "no words under 12 px on the desk, the phone or the remote", 684
+    in 38 views~~ (**shipped**): the eighteen bottle names on the desk's Bottles panel, drawn in
+    every desk view, at 11 px since #1148 (48c, the plankton re-carry, 11-29) took them down from
+    12 to fit "Plankton". Back at 12 px; the names still clamp to two lines and still hide under
+    900 px tall (`short-desk`), so `deskreach`'s and `layout`'s short windows do not move. The
+    phone's 24 views and the remote's two were already clean.
+  - ~~19ak-34b browser `showwarning` "storage and show kits both go through the migration"~~
+    (**shipped**, check turned): the line read the show kit's source for `outputForStore` and
+    `outputFromStore`, which the first kit (#1114) called. The kit of 54n-2 (#1175) copies the
+    stores' strings and leaves every upgrade to the store's own loader, by design, so the two
+    regexes went red with nothing wrong. The kit's half now runs instead: a config saved here
+    leaves in the file with its version and comes back with its switch, and a first kit's
+    unversioned config comes back with the guard off. Two mutants (the kit drops the output
+    key; a first kit's config stamped v2) each turn it red.
+  - 19ak-34c sound `watchcard` "(f2) REAL_SHOW_CARDS leave-one-out": nothing changed but the
+    date; its quarantine ran to 2026-12-06. Extended to 2026-12-20 by the owner's own answer
+    (2026-12-06, in the reelreader 0.3.6 bump, PR 1256, which carries the same line). The fix is
+    47x-16 in reelreader: real-show rows; three cannot pass leave-one-out.
