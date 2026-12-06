@@ -954,7 +954,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     in linear light. Read the cover from the distance to the half contour (as crispInterface does:
     eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
     size limit (plateInterface.ts, 47z-1f).
-  - 19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
+  - ~~19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
     only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
     gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
     1 px, 65% antialiased). Measured where the off arm's green crosses its half level: at an oil
@@ -965,7 +965,24 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     off arm's span was 58 levels against RIM_SPAN 60. The owner chose (2026-12-06) to measure
     the rises in light: the line finds and times each rim on the picture turned back to linear
     light, bars unchanged (RIM_SHARP, RIM_SOFT, RIM_GATE, RIM_RISES), so a soft band's half level
-    sits at the oil's half again. Needs check-skeptic and `Check changes:` naming the input.
+    sits at the oil's half again. Needs check-skeptic and `Check changes:` naming the input.~~
+    **shipped**: the line decodes each green byte with the plate's own 2.2 (physLight) and finds,
+    normalises and times the rises in light; RIM_SPAN stays in display bytes; every bar as it
+    was. With it, from check-skeptic: one count per rise (a byte of dither at a dark frame's half
+    level is 0.026 of the span in light, past the 0.02 skip), the oil fraction at the half level
+    printed per arm beside the off arm timed on bytes, and a throw if Classic rests above Light 0.
+    Lab, SwiftShader, 300 steps, off arm: seed 1 118 → 1,576 rims (median 9 → 7 px, gate upside
+    down 139 → 153), seed 2 → 1,857 rims (7 px, 172 upside down); oil at the half level 0.21 on
+    bytes → 0.34 in light (seed 2 0.22 → 0.37); on arm unchanged, median 1 px, 64–65%
+    antialiased, 98% kept.
+  - 19ak-31h, open (found on the way, check-skeptic on 19ak-31f): two things the light read
+    leaves. The off arm's half level in light sits at an oil fraction of 0.34 to 0.37, nearer the
+    half than 0.21 on bytes but not on it: the dye's band and the oil's band are not the same
+    width (the tail 19ak-31g reads), so it is a question for the decode, not the line. And
+    RIM_SHARP's median is a whole number of pixels: an edge blurred by σ 0.6 to 0.7 px reads
+    2 px on bytes and 1 px in light, so in light the on arm passes a slightly softer rim than it
+    did. A bar there is the owner's call (a half-pixel median from interpolated crossings would
+    read it).
   - 19ak-31d, open (found on the way): ferrorest's 9ae went from 16.9% to 21.5% apart between
     88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
     Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that
