@@ -111,14 +111,15 @@ export function holdGap(sigma: number, pressure: number): number {
   return pressure > 0 ? (2 * sigma * Math.sin(CONTACT_ANGLE)) / pressure : Infinity;
 }
 
-/** The capillary length √(σ/ρg). */
-export function capillaryLength(sigma: number): number {
-  return Math.sqrt(sigma / (DENSITY * GRAVITY));
+/** The capillary length √(σ/ρg); defaults to water's 1000 kg/m³ when `rho` is omitted. */
+export function capillaryLength(sigma: number, rho = DENSITY): number {
+  const r = Number.isFinite(rho) && rho > 0 ? rho : DENSITY;
+  return Math.sqrt(sigma / (r * GRAVITY));
 }
 
 /** The bead the rim keeps before liquid runs off: a quarter disc of l_c round the edge, 2πR (π/4) l_c², in m³. */
-export function beadCapacity(sigma: number): number {
-  const lc = capillaryLength(sigma);
+export function beadCapacity(sigma: number, rho = DENSITY): number {
+  const lc = capillaryLength(sigma, rho);
   return 2 * Math.PI * COVER_RADIUS * (Math.PI / 4) * lc * lc;
 }
 
@@ -171,11 +172,13 @@ export interface CoverState {
   wet: number;
   /** The carrier's σ at the last step, for the bead's size (water's until a step has run). */
   sigma: number;
+  /** The carrier's density ρ in kg/m³ at the last step (water's 1000 when omitted, PLAN 38s). */
+  rho?: number;
 }
 
 export function coverNew(ml: number): CoverState {
   const v = Math.max(0, ml) * 1e-6;
-  const s: CoverState = { plate: v, bead: 0, off: 0, added: v, h: 0, wet: 0, sigma: 0.072 };
+  const s: CoverState = { plate: v, bead: 0, off: 0, added: v, h: 0, wet: 0, sigma: 0.072, rho: DENSITY };
   return coverSettleTop(s);
 }
 
@@ -189,7 +192,7 @@ export function coverNew(ml: number): CoverState {
  */
 function coverSettleTop(s: CoverState): CoverState {
   const top = COVER_AREA * COVER_TOP_M;
-  if (s.plate > top) { coverSpill(s, s.plate - top, beadCapacity(s.sigma)); }
+  if (s.plate > top) { coverSpill(s, s.plate - top, beadCapacity(s.sigma, s.rho ?? DENSITY)); }
   if (s.plate >= COVER_AREA * COVER_FLOOR_M) {
     s.h = s.plate / COVER_AREA;
     s.wet = COVER_AREA;
@@ -242,6 +245,8 @@ export interface CoverInputs {
   nu: number;
   grams: number;
   hand: number;
+  /** Carrier density in kg/m³ (defaults to water's 1000 when omitted, PLAN 38s). */
+  rho?: number;
 }
 
 /**
@@ -289,7 +294,7 @@ function stepPuddle(s: CoverState, P: number, sigma: number, mu: number, dt: num
         s.wet = COVER_AREA;
         if (remAfter > 0 && P > holdPressure(sigma, hMin) && hMin > COVER_FLOOR_M) {
           const settled = Math.max(COVER_FLOOR_M, stefanSettle(hMin, P, sigma, mu, remAfter));
-          coverSpill(s, (hMin - settled) * COVER_AREA, beadCapacity(sigma));
+          coverSpill(s, (hMin - settled) * COVER_AREA, beadCapacity(sigma, s.rho ?? DENSITY));
           return coverSettleTop(s).h;
         }
       } else {
@@ -312,8 +317,10 @@ function stepPuddle(s: CoverState, P: number, sigma: number, mu: number, dt: num
 
 export function coverStep(s: CoverState, dt: number, k: CoverInputs): number {
   const sigma = carrierTension(k.nu);
+  const rho = Number.isFinite(k.rho) && (k.rho as number) > 0 ? (k.rho as number) : DENSITY;
   s.sigma = sigma;
-  const mu = DENSITY * Math.max(1e-7, k.nu);
+  s.rho = rho;
+  const mu = rho * Math.max(1e-7, k.nu);
   const hand = Math.max(-1, Math.min(1, Number.isFinite(k.hand) ? k.hand : 0));
   const P = weightPressure(k.grams) + hand * HAND_PA;
   if (!(dt > 0) || !(s.plate > 0)) {
@@ -324,7 +331,7 @@ export function coverStep(s: CoverState, dt: number, k: CoverInputs): number {
   if (s.wet >= COVER_AREA * (1 - 1e-12)) {
     if (P > holdPressure(sigma, h0) && h0 > COVER_FLOOR_M) {
       const h = Math.max(COVER_FLOOR_M, stefanSettle(h0, P, sigma, mu, dt));
-      coverSpill(s, (h0 - h) * COVER_AREA, beadCapacity(sigma));
+      coverSpill(s, (h0 - h) * COVER_AREA, beadCapacity(sigma, rho));
       return coverSettleTop(s).h;
     }
     if (P < 0 && s.bead > 0 && h0 < COVER_TOP_M) {

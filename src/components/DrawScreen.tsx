@@ -34,14 +34,15 @@ import { RemoteLinkBanner, RemoteNav, type RemoteView } from './RemoteChrome';
  * repeats would drift apart the first time one of them was fixed.
  */
 
-export type PadTool = 'blow' | 'drop' | 'press' | 'finger' | 'spin';
+export type PadTool = 'blow' | 'drop' | 'press' | 'finger' | 'spin' | 'rings';
 
 /**
  * The tiles, in the design's order and words. Stir is the pad's `finger`: a
  * finger drawn through the liquid, mixing by its own direction (the name the
  * design gives it, because "finger" on a screen you touch with a finger says
  * nothing). Spin, the dish turned under a finger (PLAN §22), is not one of
- * the design's four and stays in Controls.
+ * the design's four and stays in Controls, and so does Rings (PLAN 56-1a), a
+ * ring fired as the finger lifts, along the flick or in toward the middle.
  */
 const TILES: { tool: PadTool; name: string; hint: string }[] = [
   { tool: 'drop', name: 'Drop', hint: 'tap · drag' },

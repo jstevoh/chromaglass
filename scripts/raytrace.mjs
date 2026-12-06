@@ -88,6 +88,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { cases, mslSource, MSL_PATH } from './opticsmsl.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -145,7 +146,7 @@ const RAYS_DISH = 0.2;
   // dishes spread, `dishToPlate` (the lead dish's disc, its centre right of the middle, its radius opening from the
   // frame's diagonal to 0.98..0.66 of its height). `rayView` must give the same plate uv at every screen point as
   // centre + R(-turn) (offset in heights) × span, which is what the app's camera draws (RayView.plate).
-  const plateText = readFileSync('src/gpu/wgsl/plate.ts', 'utf8');
+  const plateText = plateSource();
   const sawShader = /p \/ \(scale \* 128\.0 \* U\.camZoom\) \+ U\.camCenter/.test(plateText) && /let scale = max\(U\.resolution\.x, U\.resolution\.y\) \* 1\.5 \/ 128\.0;/.test(plateText)
     && /vec2f\(0\.5 \+ 0\.144 \* sp \/ aspect, 0\.5 - 0\.02 \* sp\)/.test(plateText) && /mix\(0\.98, 0\.66, sp\)/.test(plateText);
   const turnBy = (t, x, y) => [Math.cos(-t) * x - Math.sin(-t) * y, Math.sin(-t) * x + Math.cos(-t) * y];

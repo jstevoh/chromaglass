@@ -64,21 +64,24 @@ const lum = (d: ArrayLike<number>, i: number) => VIDEO_LUMA[0] * d[i] + VIDEO_LU
  * solver's pass turns its frame in the copy that takes it (`flipY` in
  * `pourVideo`, gpu/fluid/inputs.ts), which costs nothing either.
  */
-export function pourVideoFrameCpu(target: VideoFlowTarget, data: ArrayLike<number>, prev: ArrayLike<number> | null, S: number): void {
+export function pourVideoFrameCpu(target: VideoFlowTarget, data: ArrayLike<number>, prev: ArrayLike<number> | null, S: number, dt = 1 / 60): void {
   const row = S * 4;
+  const scale = Math.max(0, dt) * 60;
+  const dyeGain = VIDEO_DYE * scale;
+  const flowGain = VIDEO_FLOW * scale;
   for (let y = 1; y < S - 1; y++) {
     const r = (S - 1 - y) * row;
     for (let x = 1; x < S - 1; x++) {
       const i = r + x * 4;
       const l = lum(data, i);
-      if (l > VIDEO_KEY) target.addDensity(x, y, (l / 255) * VIDEO_DYE, data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
+      if (l > VIDEO_KEY) target.addDensity(x, y, (l / 255) * dyeGain, data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
       if (!prev) continue;
       const diff = l - lum(prev, i);
       if (Math.abs(diff) <= VIDEO_CHANGE) continue;
       const gx = lum(data, i + 4) - lum(data, i - 4);
       const gy = lum(data, i - row) - lum(data, i + row);
       const g2 = gx * gx + gy * gy;
-      if (g2 > VIDEO_GRAD2) target.addVelocity(x, y, -diff * gx / g2 * VIDEO_FLOW, -diff * gy / g2 * VIDEO_FLOW);
+      if (g2 > VIDEO_GRAD2) target.addVelocity(x, y, -diff * gx / g2 * flowGain, -diff * gy / g2 * flowGain);
     }
   }
 }
@@ -86,7 +89,7 @@ export function pourVideoFrameCpu(target: VideoFlowTarget, data: ArrayLike<numbe
 /** What a plate offers a video's frame: its solver's passes (FluidSimulation.pourVideoFrame) and the loop's writes. */
 export interface VideoPourPlate extends VideoFlowTarget {
   readonly size: number;
-  pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean): boolean;
+  pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number): boolean;
 }
 
 /** Which video the last frame poured was of, and (for the loop) that frame. */
@@ -113,16 +116,17 @@ export function pourVideoFrame(
   src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
   state: VideoPourState,
   read: (src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, S: number) => Uint8ClampedArray | null,
+  dt = 1 / 60,
 ): 'gpu' | 'cpu' | 'none' {
   const source = sourceOf(src);
   const fresh = state.source !== source;
-  if (plate.pourVideoFrame(src, fresh)) {
+  if (plate.pourVideoFrame(src, fresh, dt)) {
     state.source = source;
     return 'gpu';
   }
   const data = read(src, plate.size);
   if (!data) return 'none';
-  pourVideoFrameCpu(plate, data, fresh ? null : state.prev, plate.size);
+  pourVideoFrameCpu(plate, data, fresh ? null : state.prev, plate.size, dt);
   state.source = source;
   state.prev = data;
   return 'cpu';

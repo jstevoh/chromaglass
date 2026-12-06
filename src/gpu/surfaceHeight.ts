@@ -334,9 +334,17 @@ export class SurfaceHeight {
       }
     }
 
-    // 2. Semi-implicit thin-film lubrication levelling (1 substep at 60 Hz, 2 at 30 Hz).
+    // 2. Semi-implicit thin-film lubrication levelling.
+    // Measured under 53-12c (Apple M4 Metal): one Backward-Euler solve covers
+    // 1/30 s (0.0333 s) within the 15% ripple-decay bar across 256²–768² (~9.0%
+    // at k2 = 157.1/m vs ~4.6% with two solves), keeps 256² meniscus (<0.7%
+    // lc err) and 256²/512² flow mass (<0.1% at thin=0; at 512² thin=1 two
+    // substeps blew up at step 21 while one stayed finite), matches the lab
+    // picture within ~0.4/255 mean, and saves ~40–48% of the pass's GPU time
+    // at 30 steps/s (5.01 → 2.60 ms at 512², 12.80 → 7.69 ms at 768²). Keep
+    // the split past 40 ms so slower rates (10–20 Hz) stay under 15% error.
     const seconds = Math.max(0, Math.min(0.1, opts.seconds));
-    const levelSubs = seconds > 0.02 ? 2 : 1;
+    const levelSubs = seconds > 0.04 ? 2 : 1;
     const dtSub = seconds / levelSubs;
     for (let s = 0; s < levelSubs; s++) {
       const levelUnis: [GPUBuffer, GPUBuffer][] = this.levels.map((lv, idx) => {

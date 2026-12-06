@@ -189,3 +189,27 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   kick the frame took from the beat clock before the loop, 30a-3). Two checks read the new places:
   `slowevolve` reads `stepEvolve.ts`, and `blowrange`'s slice of the hands' Blow ends at
   eight spaces, not ten. No file in `src/engine/` is over 40 KB.
+- ~~**50c-3a**~~ (**shipped** in #1106 and #1130): **Found along the way: `scopeSoon` was armed from outside the block.** Five
+  places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
+  (the resize, the camera, the post chain, the projector pass, a new picture source), and
+  `scopedFrame` counts it down every frame. A getter and setter every frame would be
+  ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
+  lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  (Verified on `origin/main` `865a5b14`: `src/engine/guards.ts` owns `scopeSoon` and returns
+  `scopeNext(frames)`, and all five sites call `scopeNext(2)` at
+  `src/components/LiquidVisualizer.tsx:4025` and `src/engine/frame/draw.ts:144,160,176,214`.)
+- **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
+  `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
+  (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
+  a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
+  Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
+- ~~**50c-1a**~~ (**shipped** in #1103 as part of 50d-1): **Found along the way: the pointer reads the frame's box, not its own.** The
+  moved handlers read `stageRef`, `frameRef` and `macroShotRef` as the loop writes them,
+  so in a worker (50d) the page side needs a copy of the camera's shot each frame to map a
+  finger to the plate; today they share one object. Name it in 50d's message shape.
+  (Verified on `origin/main` `69121833`: `src/engine/README.md` "In a worker" lines 83 and
+  88 already name `hands` (`the fingers, mapped to the plate on the page with the last
+  \`shot\` (50c-1a)`) and `shot` (`each frame: the drawn rect, the plate point, the macro
+  camera`), and `docs/plan/archive/50-agent-workflow.md` (`50d-1`, lines 162–174) marks
+  that message shape `Done (#1103)`. Decoupling `pointer.ts` from `macroShotRef` across
+  the message seam belongs to `50d` itself.)

@@ -99,3 +99,13 @@ Open, found doing it:
 ## 14aa. The plate stutters in bursts on a machine with room to spare (shipped, asked 2026-10-24)
 - ~~**14aa-1**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (it was the owner's eyes): on the owner's 120 Hz laptop and on the wall, does
   the plate still stutter now and then? `docs/judging.md` §88.
+
+## 14aa-3. The governor climbs back to sixty steps into a stutter (shipped 2026-10-25)
+
+- ~~**14aa-5**~~ (**shipped** 2026-11-28 as `46e` in #1103 and `46e-4`/`46e-5` in #1122; `npm run rungs` 165/165, `120hz` out of `--owed`): the governor's lines are 60 Hz milliseconds (`SLOW_MS`, `FAST_MS`,
+  `MISSED_MS`): on a 120 Hz display a missed refresh is 8.3 ms late and is not seen as one. Take
+  the refresh from the draw gate (`drawGate.refreshMs`) and draw the lines in refreshes.
+  Its check is written (46e, `npm run rungs -- --owed=120hz`): measured, it is Poster's
+  sixty given up late or never at 120 Hz. Not necessarily via `drawGate.refreshMs`: once
+  every frame steps and takes two refreshes, that median reads the loop's pace (16.7 ms),
+  not the screen's. (Closed without code change here after verifying on `origin/main` `4950fa9b` that `MISS_STEPS = 1.45` and `Cadence`/`STEP_RATES = [120, 60, 30]` already satisfy `scripts/rungs-120.mjs` while preserving 60/30 Hz step pacing via `SLOW_MS`/`FAST_MS`.)

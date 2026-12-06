@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — real per-liquid numbers, oil spreading on clean water, and carrier wetness/drying (PLAN 38s, 38k-6, RM-D, RM-F)
+
+- **Each liquid by its own numbers** (`lib/liquidProps.ts`, `lib/cover.ts`, `gpu/standing.ts`, `gpu/fluid.ts`, `gpu/fluid/`): cover-glass capillary beads and Stefan squeeze viscosity scale by the carrier's density; ferrofluid centrifuge (`spinSwirl`), Shliomis field viscosity, and standing dome wave spacing scale by `(ρ_ferro - ρ_carrier)` with unified EFH1 `CHI0 = FERRO_CHI` (`2.64`); poured oil carries its shelf density and viscosity into buoyancy lift, swirl drag, capillary face relaxation, and clear-film Poiseuille drag (`oilRelMu`).
+- **Harkins–Marangoni oil spreading & Flory–Huggins multicomponent mixing** (`lib/miscibility.ts`, `gpu/wgsl/fluid/wet.ts`, `gpu/fluid/wet.ts`): oil spreads across clean wet water by `Π = wet · S₀ · (1 - (1 - min(Γ_o, 1))²)` while sitting still on oil-covered or dry glass, and 4-component pairwise `χ_ij` mixing parts immiscible pairs (oil–water) while interdiffusing miscible pairs (oil–silicone).
+- **Dry Time & clear carrier wetness** (`dryTime`, `0–120 s`, default `0` Off on Settings → Chemistry → Squish Plate, Remote, Phone Dye sheet, MIDI Learn, and Desks): tracks clear carrier wetness `wet` (`1` wet carrier at `n = 1.333` down to `0` bare glass at `n = 1.0`), evaporating `wet` without erasing pigment and re-wetting under aqueous pours.
+
 ### Added — Glass Direction, and physical stirring, bottle forces and flow-carried textures (PLAN 15e-2, 15e-14, 38u-4, 38u-9, 38u-17)
 
 - **Glass Direction** (`glassSmearAngle`, Settings → Chemistry → Squish Plate, MIDI-learnable, patchable, remote, and the phone's Sound sheet): sets the angle the cover glass slides when **Glass Smear** or a cord moves it, replacing the noise wander.

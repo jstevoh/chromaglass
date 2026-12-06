@@ -169,6 +169,15 @@ a grid of generic stock thumbnails: ours are the plate itself.
   Perform desk's new Looks grid (`LooksGrid`, opened from `looks-grid-open` in the desk breadcrumb),
   the narrow window's `PresetMenu` (`preset-menu-<id>`) and the phone's Looks sheet (`phone-look-<id>`),
   with `<img loading="lazy">` inside `SlideMount` on the narrow menu and phone cards; `npm run looksgrid -- --owed=preview` green (39 looks on 3 surfaces, 240 px, 2936–16754 bytes, closest pair 26.9 apart). Left: 34b-2 (live preview on hover/hold).
+  *34b-1b* (2026-12-05, thread "Fix main's red phone and browser checks"): Chemical Garden
+  and Foam Light shipped with no still, so their cards drew nothing on the desk, the narrow
+  window and the phone; both rendered (`npm run lookstills -- --only chemical-garden,foam-light`,
+  on software WebGPU in a cloud session). **34b-1c, open:** the same line stays red on four
+  stills the lab draws flat (luminance spread under 20: Velvet Underground 11.9, Moiré Star,
+  Ripple and Groove 10 to 14) and three pairs too alike (the moiré three, and Chemical Garden
+  against Moiré Groove at 17.0). Re-rendering the moiré three on software WebGPU gave the same
+  spreads, so the lab's 240×150 moiré is itself near-flat: render those stills where the sheets
+  resolve (a larger frame scaled down, or a crop on the fringes), not by moving the bar.
   *34b-6 shipped* (2026-11-27, the owner: "the presets take up a ton of room with the colored icons
   next to them ... maybe a round chip that shows a sample from each look"): the Cues panel's set and
   Your preset palettes, the phone's Looks sheet and its Play strip draw each look as a round chip of

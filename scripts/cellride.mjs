@@ -49,9 +49,11 @@
 import { CELL_TRAVEL, CELL_CLOCK_WRAP, DT_FLOOR, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow.ts';
 import { PACKED_VEL_FORMAT, SOLVER_VEL_FORMAT } from '../src/gpu/wgsl/pack.ts';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { plateSource } from './plateSource.mjs';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const PLATE_WGSL = source('src/gpu/wgsl/plate.ts');
+const PLATE_WGSL = plateSource(source, fileURLToPath(new URL('..', import.meta.url)));
 const PACK_WGSL = source('src/gpu/wgsl/pack.ts');
 const SHOW = source('src/components/LiquidVisualizer.tsx');
 // The CPU solver's step, which hands the GPU solver its parameters (PLAN 19ai-3 moved it out of the component).

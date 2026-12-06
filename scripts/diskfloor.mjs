@@ -401,7 +401,19 @@ async function selftest() {
   process.exit(fail ? 1 : 0);
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// Run as a command only when this file is the one node was started on, under
+// its own name. The name test is not decoration: maclock imports this module,
+// and most harnesses that take the film lock (liveshow, applink, controller,
+// looksgrid, shelf, clicks --app, followview, landingfilms and more) are
+// bundled by esbuild into one file under node_modules/.cache/. Inside a bundle
+// import.meta.url is the bundle's own URL, so the path test alone read "I am
+// main" for every one of them, found no subcommand among the harness's
+// arguments, printed this module's usage and exited 2 nine seconds in, before
+// the harness measured anything (main's browser shards red from #1188 on,
+// 12-05). maclock's own entry has the same guard for the same reason.
+const isMain = process.argv[1]
+  && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  && basename(fileURLToPath(import.meta.url)) === 'diskfloor.mjs';
 if (isMain) {
   const args = process.argv.slice(2);
   if (args.includes('--selftest')) await selftest();

@@ -32,9 +32,10 @@ A PR moves one block of the effect, and nothing else:
    the same text at a new indent. It returns what undoes it (`detach`), called where the
    effect's cleanup undid it before. An effect-local `let` the piece only reads comes in as
    a getter (`getStage: () => stage`). One a hook of the piece sets by plain assignment, off
-   the frame's path, comes in as a setter beside it (`setThrowFrames(n)` for
-   `throwFrames = n`, 50c-2) and the `let` stays in the effect, where the rest of the loop
-   reads it as before. Those are the only text changes allowed, each listed in the PR. A
+   the frame's path, came in as a setter beside it (was `setThrowFrames(n)` for
+   `throwFrames = n`, 50c-2; removed when 50c-2a moved those four fields to `faults.ts`)
+   and the `let` stayed in the effect, where the rest of the loop
+   read it as before. Those are the only text changes allowed, each listed in the PR. A
    piece that owns such state, or counts on it every frame (`x++`, `x--` in the frame),
    waits until that state has a home in the engine: a setter a frame is ceremony in the
    frame, and state the loop counts on wants one owner, not two. The GPU's state has that
@@ -56,14 +57,14 @@ Changing a piece is a later PR, never the same one.
 | Piece | From the effect | To | State |
 |---|---|---|---|
 | The pointer and the fingers (mouse, touches, Spin hands, closeup camera, cover pinch) | "Mouse / touch handlers" and its cleanup lines | `pointer.ts`, `coverPinch.ts` | moved (50c-1) |
-| The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts` | moved (50c-2); its four fault hooks set the effect's `let`s through setters until the guards move |
+| The debug report and the crash log's provider | `debugState`, `?debug`, `crashLog.provide` | `debug.ts`, `faults.ts` | moved (50c-2); its four fault hooks wrote the effect's `let`s through setters until 50c-2a moved them to `faults.ts` (`FaultState`, `makeFaultState`) |
 | The GPU's self-heal, out-of-memory and upload guards | `healStage`, `outOfMemory`, `scopedFrame`, `upload` | `guards.ts` | moved (50c-3); `scopeSoon` moved with them, and the five places that armed it call `scopeNext(2)` |
 | The governor's feed | `govern`, `startWith`, the ladder | `governor.ts` | moved (50c-4): `govern` and `ladderKey`; `startWith` went with 50c-6 |
 | The render's stamps and the plate's clocks | `resetStamps`, `resetPlateClocks` | `clocks.ts` | moved (50c-5); the musiccords, downbeat and backplate checks read them through scripts/frameloop-source.mjs now |
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
-| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments. Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
+| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fourteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The rest of the frame, by stage | `renderFrame` (about 1,700 lines left): the sound's cords and the fold before the steps, the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
@@ -106,9 +107,13 @@ until it is measured) the same engine runs on the page and each message is a cal
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
-  effect's own state it touches: `getRenderer`, `getGpuFailure`, and a setter for each of the four fault
-  hooks' counters. Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
+  effect's own `let`s it still reads (`getRenderer`, `getGpuFailure`); its four fault hooks write `faults`
+  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
   writes `window` and makes a canvas from `document`.
+- `faults.ts`: `FaultState`, `makeFaultState()`: the loop's four fault-injection fields
+  (`throwFrames`, `stepDownFrames`, `forcedStepDown`, `stormFrames`) moved out of the
+  effect's `let`s (PLAN 50c-2a) so `debug.ts` writes them directly and the frame reads and
+  counts them down without per-frame call overhead.
 
 - `guards.ts`: `makeGuards(refs, gpu)`: `healStage` (rebuild the stage, three in a minute
   and it stops), `outOfMemory` (cap the grid and step down), `scopedFrame` (one frame in
@@ -154,7 +159,7 @@ until it is measured) the same engine runs on the page and each message is a cal
   uniforms, 52-13l); `rayStats`.
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
-  effect run; returns the arrow the frame calls with its own fifteen values (the step count
+  effect run; returns the arrow the frame calls with its own fourteen values (the step count
   and length, the clocks, the settings and sound, the patch bay, the magnet's walk, the
   room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
   part (the ink title, the room's and the film's stirs, the hue journey, Keep Full and a

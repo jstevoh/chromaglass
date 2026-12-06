@@ -8,6 +8,7 @@
 import type { SolverCarry } from '../solverTypes';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
+import { OIL_THERMAL_DSIGMA } from '../../lib/liquidProps';
 
 /*
   How many bubbles the air field has room for.
@@ -38,6 +39,9 @@ export interface FieldCarry extends SolverCarry {
   readonly oilPoured: number;
   /** And the oil's tension against water, N/m (oilSigma, PLAN 38e): the oil's, so carried with it. */
   readonly oilSigma: number;
+  /** Bottle-poured oil kinematic viscosity (m²/s) and density (g/cm³), or null when laid with no bottle (PLAN 38s). */
+  readonly oilNuPoured: number | null;
+  readonly oilRhoPoured: number | null;
   /**
    * The poured liquids (PLAN 18d-10): the species (each bottle's share and
    * what it is made of) and the two fields of their forces, with the last
@@ -54,6 +58,8 @@ export interface FieldCarry extends SolverCarry {
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;
+  /** Clear carrier wetness mask (PLAN RM-F), carried across a rung change only while live. */
+  readonly carrierWet: GPUTexture | null;
 }
 
 /** What the app used to scan the whole field for (see `measure`). */
@@ -1215,6 +1221,7 @@ export const LIQUID_DENSITY = 1000;
 export function oilMobility(sigma: number): number {
   return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / PLATE_METRES ** 3;
 }
+export { OIL_THERMAL_DSIGMA };
 /** The σ, N/m, that the lab's OIL_TENSION was on the 6 mm gap by oilMobility's law. */
 export const OIL_TENSION_SIGMA = OIL_TENSION * (REST_GAP_METRES / 0.006) ** 2 / oilMobility(1);
 /** mixForce's σ for an oil of tension `sigma` N/m: Darcy's on a thin gap, OIL_TENSION scaled by σ on the old plate. */

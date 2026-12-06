@@ -330,6 +330,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'plateTiltX', 'plateTiltY',
   // Tank is whether the picture is a tank or the dish (PLAN 47n): the whole frame, never the beat's (sceneMap NOT_A_TARGET).
   'tank',
+  // Dry Time (PLAN RM-F): a set evaporation pace in seconds, never driven by the beat.
+  'dryTime',
   ...FADE_CONTROLS.map(c => String(c.key))]);
 export const soundMappable = (key: keyof VisualizerSettings): boolean =>
   LEARNABLE_SETTINGS.some(s => s.key === key) && !PATCH_MASTERS.has(key) && !String(key).startsWith('scene');
@@ -755,6 +757,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // and the bottom of the travel is a whisper of a glass.
   { key: 'liquidMl',        label: 'Liquid',           min: 1, max: 150 },
   { key: 'coverWeight',     label: 'Cover Weight',     min: 0, max: 1000, curve: 2 },
+  { key: 'dryTime',         label: 'Dry Time',         min: 0, max: 120, step: 5 },
   // The song's title as ink (PLAN 37x-10) had its sweep, size and height on knobs here until the
   // owner shelved the ink on 2026-11-12 (37x-10m): titles are the corner caption, which has no dial,
   // and a knob learned to a setting nothing reads would move nothing on the plate.

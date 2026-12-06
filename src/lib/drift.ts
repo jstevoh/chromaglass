@@ -164,6 +164,8 @@ const NOT_THE_LOOK = new Set([
   // soap clear off the plate at a chosen half-life; Evolve must not start a
   // loss by itself.
   'soapBreakdown',
+  // Dry Time (PLAN RM-F): 0 keeps the clear carrier wet; Evolve must not dry a look's plate by itself.
+  'dryTime',
   // How much of a burst each kick throws (Kick Bloom): the owner's hand, as
   // Frame Sway is. It is 1 on every look so none changes, and a wander would
   // walk a look off the amount it ships with and into the dye-free calm of 0

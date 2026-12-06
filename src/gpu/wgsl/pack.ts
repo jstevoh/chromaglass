@@ -69,6 +69,13 @@ const W = '@compute @workgroup_size(8, 8)';
 */
 export const DYE_PATH = 2.8;
 
+/*
+  Words a texel in the display's oil pack (packOil, oilDyeBuf): the oil's
+  dye, the water's dye, the oil's share (PLAN 53-3f says why the water's has
+  its own). plate.ts sizes the buffer by it and plateInterface.ts reads by it.
+*/
+export const OIL_PACK_WORDS = 3;
+
 export const PACK_KERNELS: Record<string, string> = {
   /**
    * The dye where Oil Bodies keeps each liquid's colour apart (PLAN 47z-1,
@@ -142,10 +149,32 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /**
-   * Packs each active layer's oil dye (`rgba8unorm` per texel) and oil share
-   * (`unorm16` mix.r) into the shared `oilDyeBuf` storage buffer for display
-   * (PLAN 47z-1b): header words `[off0, n0, off1, n1]` at `[0..3]`, then two
-   * `u32` words per texel starting at `A.off`.
+   * Packs each active layer's oil dye and water dye (each `rgba8unorm`, square
+   * rooted over DENSITY_SCALE as the plate's dye is) and oil share (`unorm16`
+   * mix.r) into the shared `oilDyeBuf` storage buffer for display (PLAN 47z-1b,
+   * 53-3f): header words `[off0, n0, off1, n1]` at `[0..3]`, then
+   * OIL_PACK_WORDS `u32` words per texel starting at `A.off`.
+   *
+   * The water's dye has a word of its own (PLAN 53-3f). What was reported:
+   * `npm run dropcolour`'s 128² edge went red (0.138 off the line between the
+   * two liquids' colours, bar 0.1) with 53-3, which paced the oil's
+   * Cahn–Hilliard in real seconds. Measured cell by cell: the solver's edge
+   * was the same to a few thousandths with and without 53-3 (c 0.249 against
+   * 0.250 and 0.738 against 0.727 in the two edge cells), and no cell of the
+   * solver's own fields was off the line by even 0.05. The check read 0.055
+   * at 56, 64 and 70 steps and 0.138 at 59 to 61. The display found the
+   * water's colour as the whole dye less the oil's, each rounded to eight
+   * bits on its own, and in an edge cell a quarter oil the two are about 2.0
+   * in the blue (the red oil's) and their difference, the water's cobalt,
+   * 0.051: one step of the 8-bit square-root code there is 0.031, so the
+   * water's blue read 0.061 or 0.030 by which way two roundings fell, and at
+   * 0.030 the cell's water was half as blue as the water beside it. 53-3
+   * moved those floats a thousandth and the rounding fell the other way.
+   * Each liquid's own dye, packed on its own, is at its own scale: the
+   * water's 0.051 is 20 steps of the code with 0.003 between them. So the
+   * picture of an edge no longer flickers with the rounding of a number it
+   * does not show, at any grid; the whole dye in the plate's texture stays
+   * what everything else reads.
    */
   packOil: /* wgsl */ `
 struct OilPackArgs {
@@ -160,20 +189,24 @@ struct OilPackArgs {
 @group(0) @binding(3) var mixT: texture_2d<f32>;
 @group(0) @binding(4) var<storage, read_write> outBuf: array<u32>;
 const DENSITY_SCALE = 8.0;
+const OIL_PACK_WORDS = ${OIL_PACK_WORDS}u;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= A.n || id.y >= A.n) { return; }
   let p = vec2i(id.xy);
   let t = max(textureLoad(dye, p, 0), vec4f(0.0));
   let o = clamp(textureLoad(oilDye, p, 0), vec4f(0.0), t);
+  let w = t - o;
   let c = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
-  let k = A.off + 2u * (id.y * A.n + id.x);
+  let k = A.off + OIL_PACK_WORDS * (id.y * A.n + id.x);
   outBuf[k] = pack4x8unorm(sqrt(clamp(o / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
-  outBuf[k + 1u] = pack2x16unorm(vec2f(c, 0.0));
+  outBuf[k + 1u] = pack4x8unorm(sqrt(clamp(w / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
+  outBuf[k + 2u] = pack2x16unorm(vec2f(c, 0.0));
 }`,
 
   /**
-   * Packs dye (rgba8unorm, square-rooted over DENSITY_SCALE) and velocity +
-   * species scatter (PACKED_VEL_FORMAT) into the composite layers in one pass.
+   * Packs dye (rgba8unorm, square-rooted over DENSITY_SCALE), velocity (.xy raw),
+   * temperature ΔT (.z for derive shadowgraph, PLAN 18e-3 / 18f-3), and
+   * species scatter (.w = sp.b, PLAN 18j) into the composite layers in one pass.
    * The flow is in the solver's own units, signed, in half float; `u_flowRate`
    * turns it into plate-uv per unit of the cell clock in the shader.
    *
@@ -185,13 +218,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<${PACKED_VEL_FORMAT}, write>;
 @group(0) @binding(5) var species: texture_2d<f32>;
+fn finite1(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
   let d = textureLoad(dye, p, 0);
   textureStore(dstDye, p, sqrt(clamp(d / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
   let v = textureLoad(vel, vec2i(id.xy), 0).xy;
+  let temp = textureLoad(vel, p, 0).z;
+  let tempZ = select(0.0, clamp(temp, -60000.0, 60000.0), finite1(temp));
   let sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
-  textureStore(dst, p, vec4f(clamp(v, vec2f(-60000.0), vec2f(60000.0)), 0.0, max(0.0, sp.b)));
+  textureStore(dst, p, vec4f(clamp(v, vec2f(-60000.0), vec2f(60000.0)), tempZ, max(0.0, sp.b)));
 }`,
 };
