@@ -58,6 +58,7 @@ const VIEW = { width: 1440, height: 900 };
 const HEADED = !has('headless');
 /** Also play the look through the Record button, as the jitter run does (its page-missed column was read while recording). */
 const RECORD = !has('no-record');
+const ALLPASSES = Number(arg('allpasses', 8));
 const sha = (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'tree'; } })();
 const OUT = path.resolve(arg('out', path.join(os.homedir(), 'cg-scratch', 'framecost', `${new Date().toISOString().slice(0, 10)}-${sha}`)));
 fs.mkdirSync(OUT, { recursive: true });
@@ -95,6 +96,91 @@ const HOOKS = () => {
     }).observe({ type: 'long-animation-frame', buffered: false });
   } catch { /* not in this Chromium */ }
 };
+
+
+/*
+  Every GPU pass timed, unsmoothed (phase 6, `allpasses`). The app's own
+  profilers time the passes they label and smooth them over about ten frames,
+  so a cost that lands on one step in two, or on the passes nobody labelled
+  (the deltas a step lays before it, the splats, the reads), is either spread
+  thin or not seen. This puts a timestamp pair on every compute and render
+  pass that does not already carry one, resolves them in the pass's own
+  command buffer, and reads them back once that buffer is submitted. Off
+  until `window.__pp.on` is set, so the other phases run the app untouched.
+*/
+const PASSPROF = () => {
+  const P = { on: false, rows: [], sets: new WeakMap(), byCb: new WeakMap(), lost: 0 };
+  window.__pp = P;
+  const origCE = GPUDevice.prototype.createCommandEncoder;
+  GPUDevice.prototype.createCommandEncoder = function (desc) {
+    const enc = origCE.call(this, desc);
+    if (!P.on || !this.features.has('timestamp-query')) return enc;
+    const dev = this;
+    let st = P.sets.get(dev);
+    if (!st) { st = { qs: dev.createQuerySet({ type: 'timestamp', count: 4096 }), next: 0 }; P.sets.set(dev, st); }
+    const used = [];
+    const elabel = desc?.label ?? '';
+    const wrap = orig => function (d) {
+      d = d ?? {};
+      // With P.steal (a pinned rung: no governor to mislead) the app's own timed passes are timed here too, so the step is seen per step.
+      if (!d.timestampWrites || P.steal) {
+        if (st.next + 2 > 4096) st.next = 0;
+        const i = st.next; st.next += 2;
+        used.push({ i, label: `${d.timestampWrites ? '*' : ''}${d.label ?? ''} @ ${elabel}` });
+        d = { ...d, timestampWrites: { querySet: st.qs, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 } };
+      }
+      return orig.call(enc, d);
+    };
+    enc.beginComputePass = wrap(enc.beginComputePass);
+    enc.beginRenderPass = wrap(enc.beginRenderPass);
+    const fin = enc.finish;
+    enc.finish = function (d) {
+      let job = null;
+      if (used.length) {
+        try {
+          const n = used.length * 2;
+          const res = dev.createBuffer({ size: n * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+          const rd = dev.createBuffer({ size: n * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+          // The pairs may not be contiguous (the ring wraps): resolve each pair to its own slot.
+          used.forEach((u, k) => enc.resolveQuerySet(st.qs, u.i, 2, res, k * 16));
+          enc.copyBufferToBuffer(res, 0, rd, 0, n * 8);
+          job = { res, rd, used: used.slice(), t: performance.now() };
+        } catch { P.lost++; }
+      }
+      const cb = fin.call(enc, d);
+      if (job) P.byCb.set(cb, job);
+      return cb;
+    };
+    return enc;
+  };
+  const origSubmit = GPUQueue.prototype.submit;
+  GPUQueue.prototype.submit = function (cbs) {
+    const r = origSubmit.call(this, cbs);
+    for (const cb of cbs) {
+      const job = P.byCb.get(cb);
+      if (!job) continue;
+      P.byCb.delete(cb);
+      job.rd.mapAsync(GPUMapMode.READ).then(() => {
+        const a = new BigInt64Array(job.rd.getMappedRange());
+        job.used.forEach((u, k) => { const ms = Number(a[2 * k + 1] - a[2 * k]) / 1e6; if (ms >= 0 && ms < 1000) P.rows.push([job.t, u.label, ms]); });
+        job.rd.unmap(); job.rd.destroy(); job.res.destroy();
+      }).catch(() => { P.lost++; });
+    }
+    return r;
+  };
+};
+
+/** The injected passes by label: ms a second of wall clock, how often, the worst single one. */
+function passRead(rows, seconds) {
+  const by = new Map();
+  for (const [, label, ms] of rows) {
+    const k = label.replace(/\d+/g, '#');
+    const e = by.get(k) ?? { n: 0, ms: 0, max: 0 };
+    e.n++; e.ms += ms; e.max = Math.max(e.max, ms);
+    by.set(k, e);
+  }
+  return [...by.entries()].map(([label, e]) => ({ label, perSec: e.ms / seconds, n: e.n, max: e.max })).sort((a, b) => b.perSec - a.perSec);
+}
 
 /** The quiet window: misses from the stamps, and the app's callback cost on each frame. */
 function quietRead(stamps, cost) {
@@ -189,6 +275,7 @@ try {
       page.on('pageerror', e => row.problems.push(`page error: ${e.message.slice(0, 120)}`));
       await withBand(page);
       await page.addInitScript(HOOKS);
+      await page.addInitScript(PASSPROF);
       await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);
@@ -230,6 +317,14 @@ try {
       for (let i = 0; i < 6; i++) { await page.waitForTimeout(1000); row.stages.push(await snap()); }
       await page.evaluate(() => window.chromaglassDebug?.()?.webgpu?.stageTimings?.(false));
       await page.waitForTimeout(1500);
+
+      // 6. every pass, unsmoothed (the app's labelled passes keep their own timestamps and are read from its profiler above)
+      if (ALLPASSES > 0) {
+        await page.evaluate((steal) => { window.__pp.rows.length = 0; window.__pp.steal = steal; window.__pp.on = true; }, /(^|&)rung=/.test(EXTRA));
+        await page.waitForTimeout(ALLPASSES * 1000);
+        const pp = await page.evaluate(async () => { window.__pp.on = false; await new Promise(r => setTimeout(r, 500)); return { rows: window.__pp.rows.splice(0), lost: window.__pp.lost }; });
+        row.allpasses = { seconds: ALLPASSES, lost: pp.lost, passes: passRead(pp.rows, ALLPASSES) };
+      }
 
       // 4. trace
       const traced = async (seconds) => {
@@ -299,6 +394,7 @@ try {
       console.log(`  trace ${TRACE_SECONDS} s: missed ${row.traceQuiet?.missed}; main tasks p99 ${n2(t.mainTaskP99)} max ${n2(t.mainTaskMax)}; GC ${t.gcCount} events ${n1(t.gcMs)} ms max ${n2(t.gcMax)}; gpu threads ${JSON.stringify(t.gpuBusy)}`);
       for (const l of t.longTasks.slice(0, 6)) console.log(`    long task ${n1(l.ms)} ms: ${l.inside.join('; ')}`);
     }
+    if (row.allpasses) console.log(`  every unlabelled pass, ${row.allpasses.seconds} s (ms a second, count, worst): ${row.allpasses.passes.slice(0, 16).map(p => `${p.label} ${n1(p.perSec)} ×${p.n} ≤${n1(p.max)}`).join(' | ')}${row.allpasses.lost ? ` (lost ${row.allpasses.lost})` : ''}`);
     if (row.timeline?.length) console.log(`  governor (quiet, every 5 s): ${row.timeline.map(t => `${t.grid}²/${t.stepRate}/${t.frameMs}`).join(' ')}`);
     const rc = row.record;
     if (rc) {
