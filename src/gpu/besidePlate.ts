@@ -16,9 +16,11 @@ import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
 type DryStepParams = { dryTime?: number };
-type BesideSettings = { soapFilm?: number; soapFilmRate?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
+type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
-export function besideStep(s: BesideSettings, layer: number): ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams {
+type BesideStepResult = ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
+
+export function besideStep(s: BesideSettings, layer: number, out?: Partial<BesideStepResult>): BesideStepResult {
   // With the tank, the shaker, the glow, the garden and drying off, the soap film's own object as it was before them: no second object a step.
   const tank = tankStep(s, layer);
   const shake = faradayStep(s, layer);
@@ -26,6 +28,21 @@ export function besideStep(s: BesideSettings, layer: number): ReturnType<typeof 
   // The front plate's only, as the glow is; 0 (no field, nothing stepped) on every look but the garden's.
   const water = layer > 0 ? 0 : gardenWater(s.waterGlass);
   const dry = Number.isFinite(s.dryTime) && (s.dryTime as number) > 0 ? (s.dryTime as number) : undefined;
+  if (out) {
+    if (layer > 0) {
+      out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined;
+    } else {
+      out.soapFilm = s.soapFilm ?? 0; out.soapFilmRate = s.soapFilmRate ?? 1; out.soapFilmTilt = s.soapFilmTilt ?? 90;
+    }
+    out.tank = tank.tank; out.tankFeed = tank.tankFeed; out.tankWeight = tank.tankWeight;
+    out.tankNozzle = tank.tankNozzle; out.tankDrain = tank.tankDrain; out.tankHue = tank.tankHue;
+    out.faraday = shake.faraday; out.faradayHz = shake.faradayHz; out.faradayHz2 = shake.faradayHz2;
+    out.faraday2 = shake.faraday2; out.faradayRock = shake.faradayRock;
+    out.glow = glow.glow; out.glowShear = glow.glowShear; out.glowRecharge = glow.glowRecharge;
+    out.waterGlass = water > 0 ? water : undefined;
+    out.dryTime = dry;
+    return out as BesideStepResult;
+  }
   if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined) return soapFilmStep(s, layer);
   return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}) };
 }

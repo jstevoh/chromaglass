@@ -138,8 +138,8 @@ export function bands(mask: Uint8Array | null, L: number, merge = MERGE_ROWS): R
  * held, so it goes whole: a new texture is zeros, and the multiplier rests at
  * one. Returns the bands to upload.
  */
-export function rowsToWrite(rows: Uint8Array | null, held: Uint8Array, L: number): RowSpan[] {
-  const both = new Uint8Array(L);
+export function rowsToWrite(rows: Uint8Array | null, held: Uint8Array, L: number, bothScratch?: Uint8Array): RowSpan[] {
+  const both = bothScratch && bothScratch.length === L ? bothScratch : new Uint8Array(L);
   for (let y = 0; y < L; y++) both[y] = (rows ? rows[y] : 1) | held[y];
   if (rows) held.set(rows); else held.fill(1);
   return bands(both, L);
@@ -156,13 +156,15 @@ export function rowsToWrite(rows: Uint8Array | null, held: Uint8Array, L: number
  */
 export class RowUploads {
   private readonly held = new WeakMap<GPUTexture, Uint8Array>();
+  private bothScratch: Uint8Array | null = null;
   bytes = 0;
 
   /** Upload `rowsToWrite`'s bands of one grid; returns them. */
   write(queue: GPUQueue, tex: GPUTexture, data: Float32Array, bytesPerCell: number, rows: Uint8Array | null, L: number): RowSpan[] {
     let held = this.held.get(tex);
     if (!held) this.held.set(tex, held = new Uint8Array(L).fill(1));
-    const out = rowsToWrite(rows, held, L);
+    if (!this.bothScratch || this.bothScratch.length !== L) this.bothScratch = new Uint8Array(L);
+    const out = rowsToWrite(rows, held, L, this.bothScratch);
     const bytesPerRow = L * bytesPerCell;
     for (const [y0, y1] of out) {
       queue.writeTexture({ texture: tex, origin: [0, y0] }, data, { offset: y0 * bytesPerRow, bytesPerRow }, [L, y1 - y0 + 1]);
