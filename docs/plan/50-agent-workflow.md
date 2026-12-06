@@ -91,10 +91,16 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
     crosses a message as it is: the report needs a part that is asked for across the seam
     and a part that stays on the page. Name it in 50d's message shape, beside 50c-1a.
-  - **50c-1a. Found along the way: the pointer reads the frame's box, not its own.** The
+  - ~~**50c-1a**~~ (**shipped** in #1103 as part of 50d-1): **Found along the way: the pointer reads the frame's box, not its own.** The
     moved handlers read `stageRef`, `frameRef` and `macroShotRef` as the loop writes them,
     so in a worker (50d) the page side needs a copy of the camera's shot each frame to map a
     finger to the plate; today they share one object. Name it in 50d's message shape.
+    (Verified on `origin/main` `69121833`: `src/engine/README.md` "In a worker" lines 83 and
+    88 already name `hands` (`the fingers, mapped to the plate on the page with the last
+    \`shot\` (50c-1a)`) and `shot` (`each frame: the drawn rect, the plate point, the macro
+    camera`), and `docs/plan/archive/50-agent-workflow.md` (`50d-1`, lines 162–174) marks
+    that message shape `Done (#1103)`. Decoupling `pointer.ts` from `macroShotRef` across
+    the message seam belongs to `50d` itself.)
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
   runs in a worker on an `OffscreenCanvas`, so React, the desk, the remote and the page's
