@@ -10,6 +10,7 @@
 
 import type { PlateSolver } from '../gpu/solverTypes';
 import { WebGPUFluid } from '../gpu/fluid';
+import { trackLanding } from '../gpu/kit';
 import { MAX_BUBBLES, type BubbleField } from '../lib/bubbles';
 import type { PouredLiquid, SpeciesSnapshot } from '../lib/bubbleLiquid';
 import type { LiquidPhase } from '../lib/liquidPhase';
@@ -39,11 +40,19 @@ export class SpeciesPoller {
    */
   get latest(): SolverSpeciesSnap | null { return this.snap; }
 
-  /** Drop any cached snapshot and ignore any read started before this clear. */
+  /**
+   * Drop any cached snapshot and ignore any read started before this clear,
+   * and let the next poll start its own read rather than wait for that one.
+   * A read still in flight from the live show held `reading` until the GPU
+   * finished it, so a render's first poll ran on whichever step that was
+   * (PLAN 19ak-35b); its answer is thrown away (`clears`), so nothing is lost
+   * by not waiting for it.
+   */
   clear(): void {
     this.clears++;
     this.steps = 0;
     this.snap = null;
+    this.reading = false;
   }
 
   /**
@@ -62,13 +71,23 @@ export class SpeciesPoller {
       this.steps = 0;
       this.reading = true;
       const c = this.clears;
-      Promise.all([g.speciesShare(), g.speciesSnapshot()])
+      /*
+        A render waits for this as it waits for the rings' readbacks (gpu/kit.ts
+        trackLanding), the whole chain and not the GPU copy alone, so the share
+        and the snapshot are handed over before the frame settles and the next
+        frame's steps all see them. Untracked, two renders of one seed took
+        the answer on different steps, and from there were two films: since
+        a look's own pours lay their liquids on a render's new solver (#1234),
+        every render has a species field and so a read (PLAN 19ak-35b). Live,
+        nothing is tracked and this lands when it lands, as it always has.
+      */
+      trackLanding(Promise.all([g.speciesShare(), g.speciesSnapshot()])
         .then(([share, snap]) => {
           if (c !== this.clears) return;
           liquid.gpuShare = share;
           this.snap = snap;
         }, () => { /* a lost device: the next read tries again */ })
-        .finally(() => { this.reading = false; });
+        .finally(() => { if (c === this.clears) this.reading = false; }));
     }
     return this.snap;
   }

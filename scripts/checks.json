@@ -881,6 +881,18 @@
       ]
     },
     {
+      "name": "The species poll in a render",
+      "shard": "logic",
+      "run": "npm run speciesread",
+      "why": [
+        "A render waits for the species poll's read as for the rings' readbacks,",
+        "and a clear lets the next read start on its own count (scripts/speciesread.mjs,",
+        "PLAN 19ak-35b): untracked, the read landed on whichever step the GPU finished",
+        "it by, and two renders of one seed drew 240 of 240 frames apart on the Air",
+        "from #1234 on. render-app measures the films; this holds the cause in node."
+      ]
+    },
+    {
       "name": "The GPU pass readout",
       "shard": "logic",
       "run": "npm run passtimes",

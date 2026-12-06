@@ -291,12 +291,11 @@ export class FluidSimulation {
    * doing a moment before it:
    *
    *   - `clockLean`, the phrase's slow lean on the timestep (slewed over 2.5
-   *     s, so it is never quite where the render's reset phrase would put
-   *     it): every step's `dt` is multiplied by it;
-   *   - `plateAngle` and the dish's spin, which the frame sets only after
-   *     the solver has stepped, so the render's first steps read the live
-   *     plate's angle (gravity's direction) and spin (the swirl) rather than
-   *     the ones the look was just laid with;
+   *     s, never quite where the render's reset phrase puts it), which
+   *     scales every step's `dt`;
+   *   - `plateAngle` and the dish's spin, set by the frame only after the
+   *     solver steps, so the render's first steps read the live plate's
+   *     angle (gravity's direction) and spin, not the look's just laid;
    *   - the bubbles' bookkeeping (`prevPacked`, `coverPacked`, the holes
    *     still filling, the mirror's sequence the rim deposit keys on): the
    *     bubbles are cleared with the look, and a list of last frame's bubbles
@@ -304,8 +303,8 @@ export class FluidSimulation {
    *     once, whose holes are then filled from the render's own plate at the
    *     live bubbles' positions;
    *   - the mean density the dye regulator reads before the render's first
-   *     readback lands, the step counter a press counts by, and the last
-   *     step's parameters.
+   *     readback lands, a press's step counter, the last step's
+   *     parameters and the species poll's count (speciesPoll.ts).
    *
    * `angle` is the angle the look was laid at (`rotationAnglesRef`), and
    * `viewHalfW`/`viewHalfH` the film's own framing: see the frame's rotation
@@ -335,6 +334,7 @@ export class FluidSimulation {
     this.prevCount = 0;
     this.coverCount = 0;
     this.fillingHoles = [];
+    this.speciesPoll.clear();
   }
   /**
    * The dye's own travel, counted in plate-seconds at the default Advection
