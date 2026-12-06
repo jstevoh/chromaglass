@@ -55,11 +55,12 @@
  * (energy() below), not as P·(AP) over cells, whose differences nearly
  * cancel on a smooth P in f32 (both read the same here, 0.759).
  *
- * Three dispatches: each of WARM_GROUPS workgroups sums its share of the
- * six dot products, one workgroup adds those and writes the two
- * coefficients, and the pressure is fitted (and P₁ kept as the next step's
- * P₂ in the same pass). AP is taken with hsSums0, the smoother's and
- * hsRestrict0's own neighbour sums, so the operator is the solver's.
+ * Three dispatches of one pipeline (`hsWarm`, `A.a.y` selects the stage):
+ * `0` sums each of `WARM_GROUPS` workgroups' share of the six dot products,
+ * `1` adds those in one workgroup and writes the two coefficients, and
+ * `2` fits the pressure (and keeps P₁ as the next step's P₂ in the same
+ * pass). AP is taken with hsSums0, the smoother's and hsRestrict0's own
+ * neighbour sums, so the operator is the solver's.
  */
 
 /** The workgroups (64 threads each) that sum the warm start's dot products; each thread strides over the grid, so any grid fits under the 65535-workgroup limit. */
@@ -68,12 +69,12 @@ import { THIN_FACE_WGSL } from './thinFace';
 export const WARM_GROUPS = 1024;
 /** Floats each group leaves in the warm buffer: a spare, ⟨b,P₁⟩, ⟨b,P₂⟩, P₁ᵀAP₁, P₁ᵀAP₂, P₂ᵀAP₂, and two spare. */
 export const WARM_STRIDE = 8;
-/** Where hsWarmFit leaves the two coefficients, after the groups' sums. */
+/** Where the fit stage leaves the two coefficients, after the groups' sums. */
 export const WARM_FIT = WARM_STRIDE * WARM_GROUPS;
 /** The least sin² of the angle between P₁ and P₂ in the energy the pair is fitted at; nearer parallel than that, f32 sums cannot tell them apart, and one is fitted alone. */
 export const WARM_APART = 1e-3;
 
-export function thinWarmKernels(HEAD: string, COMMON: string, ROWS0: string): Record<string, string> {
+export function thinWarmKernels(HEAD: string, COMMON: string, _ROWS0: string): Record<string, string> {
   /*
     A workgroup's 64 entries added in a tree. Every thread reaches every
     barrier: nothing above returns early.
@@ -88,16 +89,15 @@ export function thinWarmKernels(HEAD: string, COMMON: string, ROWS0: string): Re
   }`;
   return {
     /*
-      The sums over the cells the solve solves (inside the rim and not air:
-      a cell held at p = 0, or a dry one, takes no part): b·P₁, b·P₂ and the
-      energy's three by faces. Each thread steps through the grid
-      WARM_GROUPS·64 cells at a time; each group writes its sums.
+      Fused warm-start setup (`A.a.y`: 0 dot products over solved cells, 1
+      workgroup reduction & Ritz fit, 2 pressure scaling & P₂ history keep).
+      One pipeline in `thinGapKernels` so cold-open compiles one entry point.
     */
-    hsWarmDot: `${HEAD}${COMMON}
+    hsWarm: `${HEAD}${COMMON}
 @group(0) @binding(2) var dv: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read> pr: array<f32>;
+@group(0) @binding(3) var<storage, read_write> pr: array<f32>;
 @group(0) @binding(4) var<storage, read> mob: array<f32>;
-@group(0) @binding(5) var<storage, read> p2: array<f32>;
+@group(0) @binding(5) var<storage, read_write> p2: array<f32>;
 @group(0) @binding(6) var<storage, read_write> warm: array<f32>;
 @group(0) @binding(7) var<storage, read> wetJump: array<f32>;
 ${THIN_FACE_WGSL}
@@ -131,102 +131,77 @@ fn energy(x: i32, y: i32, n: i32, mi: f32, p1: f32, q2: f32) -> vec3f {
   }
   return e;
 }
+fn left(a: vec2f, bb: f32, h: vec2f, g11: f32, g12: f32, g22: f32) -> f32 {
+  return bb - 2.0 * dot(a, h) + a.x * a.x * g11 + 2.0 * a.x * a.y * g12 + a.y * a.y * g22;
+}
 var<workgroup> pa: array<vec4f, 64>;
 var<workgroup> pb: array<vec2f, 64>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec3u) {
-  let n = i32(S.n);
-  var va = vec4f(0.0);
-  var vb = vec2f(0.0);
-  for (var i = i32(id.x); i < n * n; i += ${WARM_GROUPS * 64}) {
-    let mi = mob[i];
-    if (mi <= 0.0) { continue; }
-    let x = i % n;
-    let y = i / n;
-    let p1 = pr[hsPacked(x, y, n)];
-    let q2 = p2[hsPacked(x, y, n)];
-    let e = energy(x, y, n, mi, p1, q2);
-    let b = textureLoad(dv, vec2i(x, y), 0).r;
-    va += vec4f(0.0, b * p1, b * q2, e.x);
-    vb += e.yz;
-  }
-${TREE}
-  if (li == 0u) {
-    let o = ${WARM_STRIDE}u * wg.x;
-    warm[o] = pa[0].x; warm[o + 1u] = pa[0].y; warm[o + 2u] = pa[0].z;
-    warm[o + 3u] = pa[0].w; warm[o + 4u] = pb[0].x; warm[o + 5u] = pb[0].y;
-  }
-}`,
-
-    /*
-      The groups' sums added, and the coefficients (a, a′) of the guess
-      that leaves the least error in the energy, of three: (1, 0), the warm
-      start as it was; (h₁/G₁₁, 0), the last pressure scaled; and the
-      pair's Ritz fit, G⁻¹h, when the two are apart enough to fit. Each is
-      judged by ‖x − p‖²_A less ‖x‖²_A, −2(a h₁ + a′ h₂) + a²G₁₁ + 2aa′G₁₂
-      + a′²G₂₂, from the same sums (slot 0, bb, is zero and only shifts
-      them all). Nothing to fit (a first step, a cleared plate: G₁₁ is
-      zero) or sums that are not numbers keep (1, 0).
-    */
-    hsWarmFit: `${HEAD}
-@group(0) @binding(2) var<storage, read_write> warm: array<f32>;
-var<workgroup> pa: array<vec4f, 64>;
-var<workgroup> pb: array<vec2f, 64>;
-fn left(a: vec2f, bb: f32, h: vec2f, g11: f32, g12: f32, g22: f32) -> f32 {
-  return bb - 2.0 * dot(a, h) + a.x * a.x * g11 + 2.0 * a.x * a.y * g12 + a.y * a.y * g22;
-}
-@compute @workgroup_size(64)
-fn main(@builtin(local_invocation_index) li: u32) {
-  var va = vec4f(0.0);
-  var vb = vec2f(0.0);
-  for (var k = li; k < ${WARM_GROUPS}u; k += 64u) {
-    let o = ${WARM_STRIDE}u * k;
-    va += vec4f(warm[o], warm[o + 1u], warm[o + 2u], warm[o + 3u]);
-    vb += vec2f(warm[o + 4u], warm[o + 5u]);
-  }
-${TREE}
-  if (li == 0u) {
-    let bb = pa[0].x;
-    let h = pa[0].yz;
-    let g11 = pa[0].w;
-    let g12 = pb[0].x;
-    let g22 = pb[0].y;
-    var best = vec2f(1.0, 0.0);
-    let sane = abs(bb) < 1e30 && abs(h.x) < 1e30 && abs(h.y) < 1e30 && g11 < 1e30 && abs(g12) < 1e30 && g22 < 1e30;
-    if (sane && g11 > 0.0) {
-      var least = left(best, bb, h, g11, g12, g22);
-      let one = vec2f(h.x / g11, 0.0);
-      let l1 = left(one, bb, h, g11, g12, g22);
-      if (l1 < least) { best = one; least = l1; }
-      let det = g11 * g22 - g12 * g12;
-      if (g22 > 0.0 && det > ${WARM_APART} * g11 * g22) {
-        let two = vec2f(h.x * g22 - h.y * g12, h.y * g11 - h.x * g12) / det;
-        let l2 = left(two, bb, h, g11, g12, g22);
-        if (abs(two.x) < 1e6 && abs(two.y) < 1e6 && l2 < least) { best = two; }
+  let mode = i32(A.a.y);
+  if (mode == 2) {
+    let n = i32(S.n);
+    let i = i32(id.x);
+    if (i < n * n) {
+      let p1 = pr[i];
+      pr[i] = warm[${WARM_FIT}u] * p1 + warm[${WARM_FIT}u + 1u] * p2[i];
+      p2[i] = p1;
+    }
+  } else {
+    var va = vec4f(0.0);
+    var vb = vec2f(0.0);
+    if (mode == 0) {
+      let n = i32(S.n);
+      for (var i = i32(id.x); i < n * n; i += ${WARM_GROUPS * 64}) {
+        let mi = mob[i];
+        if (mi <= 0.0) { continue; }
+        let x = i % n;
+        let y = i / n;
+        let p1 = pr[hsPacked(x, y, n)];
+        let q2 = p2[hsPacked(x, y, n)];
+        let e = energy(x, y, n, mi, p1, q2);
+        let b = textureLoad(dv, vec2i(x, y), 0).r;
+        va += vec4f(0.0, b * p1, b * q2, e.x);
+        vb += e.yz;
+      }
+    } else {
+      for (var k = li; k < ${WARM_GROUPS}u; k += 64u) {
+        let o = ${WARM_STRIDE}u * k;
+        va += vec4f(warm[o], warm[o + 1u], warm[o + 2u], warm[o + 3u]);
+        vb += vec2f(warm[o + 4u], warm[o + 5u]);
       }
     }
-    warm[${WARM_FIT}u] = best.x;
-    warm[${WARM_FIT}u + 1u] = best.y;
+${TREE}
+    if (li == 0u) {
+      if (mode == 0) {
+        let o = ${WARM_STRIDE}u * wg.x;
+        warm[o] = pa[0].x; warm[o + 1u] = pa[0].y; warm[o + 2u] = pa[0].z;
+        warm[o + 3u] = pa[0].w; warm[o + 4u] = pb[0].x; warm[o + 5u] = pb[0].y;
+      } else {
+        let bb = pa[0].x;
+        let h = pa[0].yz;
+        let g11 = pa[0].w;
+        let g12 = pb[0].x;
+        let g22 = pb[0].y;
+        var best = vec2f(1.0, 0.0);
+        let sane = abs(bb) < 1e30 && abs(h.x) < 1e30 && abs(h.y) < 1e30 && g11 < 1e30 && abs(g12) < 1e30 && g22 < 1e30;
+        if (sane && g11 > 0.0) {
+          var least = left(best, bb, h, g11, g12, g22);
+          let one = vec2f(h.x / g11, 0.0);
+          let l1 = left(one, bb, h, g11, g12, g22);
+          if (l1 < least) { best = one; least = l1; }
+          let det = g11 * g22 - g12 * g12;
+          if (g22 > 0.0 && det > ${WARM_APART} * g11 * g22) {
+            let two = vec2f(h.x * g22 - h.y * g12, h.y * g11 - h.x * g12) / det;
+            let l2 = left(two, bb, h, g11, g12, g22);
+            if (abs(two.x) < 1e6 && abs(two.y) < 1e6 && l2 < least) { best = two; }
+          }
+        }
+        warm[${WARM_FIT}u] = best.x;
+        warm[${WARM_FIT}u + 1u] = best.y;
+      }
+    }
   }
-}`,
-
-    /*
-      The guess laid in, both packed planes, and this step's P₁ kept as the
-      next step's P₂ in the same pass. The rim's cells hold zero in both, and
-      zero they stay.
-    */
-    hsWarmScale: `${HEAD}
-@group(0) @binding(2) var<storage, read_write> pr: array<f32>;
-@group(0) @binding(3) var<storage, read_write> p2: array<f32>;
-@group(0) @binding(4) var<storage, read> warm: array<f32>;
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(S.n);
-  let i = i32(id.x);
-  if (i >= n * n) { return; }
-  let p1 = pr[i];
-  pr[i] = warm[${WARM_FIT}u] * p1 + warm[${WARM_FIT}u + 1u] * p2[i];
-  p2[i] = p1;
 }`,
   };
 }
