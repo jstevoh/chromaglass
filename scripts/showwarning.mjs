@@ -80,14 +80,47 @@ check('the Flash Limit is off in a fresh config and in one that does not say',
   const bad = cases.filter(([, got, want]) => got !== want).map(([n, got, want]) => `${n}: ${got}, want ${want}`);
   check('a stored config from before 2026-11-29 reads with the guard off once; one saved since keeps its switch', bad.length === 0 && out.OUTPUT_STORE_VERSION === 2,
     bad.join('; ') || `${cases.length} cases`);
+  // The first show kit (#1114) asked outputConfig for its value and saved it
+  // back through saveOutput, so this line read the kit's source for those two
+  // calls. The kit of 54n-2 (#1175) copies the store's own string byte for byte
+  // and leaves every upgrade to the store's own loader after the reload: no
+  // outputForStore or outputFromStore appears in it any more, by design, and
+  // the two regexes went red without anything wrong. So the kit's half is now
+  // run rather than read: a config saved here goes out in the file with its
+  // version and reads back with its switch, and a first kit's unversioned
+  // config (written before 2026-11-29, guard `true` because that was the
+  // default) reads back with the guard off, the same as any stored config.
   const load = src('src/lib/outputConfig.ts');
-  const kit = src('src/lib/showKit.ts');
   const wired = [];
   if (!/return raw \? outputFromStore\(JSON\.parse\(raw\)\)/.test(load)) wired.push('loadOutput does not read through outputFromStore');
   if (!/localStorage\.setItem\(OUTPUT_KEY, JSON\.stringify\(outputForStore\(o\)\)\)/.test(load)) wired.push('saveOutput does not write through outputForStore');
-  if (!/outputConfig: outputForStore\(outputConfig\)/.test(kit)) wired.push('a show kit is not exported with its version');
-  if (!/saveOutput\(outputFromStore\(parsed\.outputConfig\)\)/.test(kit)) wired.push('a show kit is not imported through outputFromStore');
-  check('storage and show kits both go through the migration', wired.length === 0, wired.join('; ') || 'loadOutput, saveOutput, kit export and import');
+  const kit = await bundle('src/lib/showKit.ts');
+  const memStore = () => {
+    const m = new Map();
+    return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) };
+  };
+  const was = globalThis.localStorage;
+  try {
+    const a = memStore();
+    globalThis.localStorage = a;
+    out.saveOutput(old);
+    const file = JSON.stringify(kit.backupOf(a, null, new Date(0), 'check'));
+    const sent = JSON.parse(kit.readBackup(file).keys['chromaglass-output'] ?? 'null');
+    if (sent?.v !== out.OUTPUT_STORE_VERSION) wired.push(`a show kit is not exported with its version (v ${sent?.v})`);
+    const b = memStore();
+    kit.restoreInto(kit.readBackup(file), b);
+    globalThis.localStorage = b;
+    const back = out.loadOutput();
+    if (back.flashGuard !== true || back.gain !== 1.4) wired.push(`a kit made since reads back guard ${back.flashGuard}, gain ${back.gain}`);
+    const c = memStore();
+    kit.restoreInto(kit.readBackup(JSON.stringify({ format: kit.SHOW_KIT_FORMAT, version: 1, outputConfig: old })), c);
+    globalThis.localStorage = c;
+    const first = out.loadOutput();
+    if (first.flashGuard !== false || first.gain !== 1.4) wired.push(`a first kit's old config reads back guard ${first.flashGuard}, gain ${first.gain}`);
+  } finally {
+    globalThis.localStorage = was;
+  }
+  check('storage and show kits both go through the migration', wired.length === 0, wired.join('; ') || 'loadOutput, saveOutput, a kit made since and a first kit, round trip');
 }
 
 // ── setting ──

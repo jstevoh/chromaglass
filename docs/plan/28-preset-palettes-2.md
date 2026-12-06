@@ -227,6 +227,22 @@ Part 2 of 2 of §28; it begins at 28i. The section starts in `28-preset-palettes
     description ("a raging torrent that pulls ink off the plate") describes the leak: on a
     closed dish its pull is a tilt's, heavy colour running down in tongues with the clear
     liquid coming back; re-word it, or re-tune it, from a film.
+  - **28i-10, open, after launch. A starter set stored before a retirement shows the same
+    look two to four times** (found 2026-12-06). A visitor's "All presets" set is the starter
+    set (`starterSet` in `lib/setList.ts`) as it stood on their first visit, stored and synced.
+    `findPreset` sends each retired id to its replacement (RETIRED_PRESETS), which is right for
+    one cue, but a starter set holds the replacement too: one stored before the retirements of
+    28a and 28i-1 reads 42 cues for 30 looks, Lava Pop four times (classic, colorful-cosmos,
+    sunny-side-up, glycerine-drift) and Jellyfish Bloom, Microscopic Chaos, Aurora Borealis,
+    Velvet Underground, Clock Glass, Oil & Water, Poster, 1969, Chemical Clock and Magnet
+    Garden twice each. The same set never gains a look shipped after it was stored (Lava
+    Lamp, Foam Light, Chemical Garden, the Moiré pack...), so an old visitor's "All presets" is
+    not all of them. Fix: when `loadSetList` reads a set still named "All presets" whose items
+    are all looks with id = ref, collapse items that `livePresetId` sends to a look already in
+    it, rewrite a retired ref to its live id, and add the looks the starter set now has that it
+    lacks; any other set only collapses a retired look onto its replacement when both are in
+    it. A `setlist` check with a made-up old starter set proves it; the phone reads the same
+    `loadSetList`, so it comes along.
 - **28j. Changing looks without a jump** (the owner, 2026-10-19: "transitions between
   presets are also a little jumpy here and there"). `blendLooks` fades every number and
   colour but switches lists, steps and booleans at the midpoint, and the handoff in
