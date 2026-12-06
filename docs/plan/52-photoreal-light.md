@@ -218,11 +218,18 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        were already measured in `#1137`). Reading whether the carries are load-, bandwidth-, or
        latency-bound needs the owner to capture and inspect the trace in the Instruments GUI or
        Xcode Metal Debugger (`.gputrace`).
-- **52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
-  52-13a-1): phaseAdvect and its planned substeps (phaseAdvectPlan) still build every face
-  in every substep, on their own rest gap (A.a.w), so they cannot read the carries'. A second
-  face buffer written once a step would do for them what 52-13a-1 did for the rest; only
-  looks with the ferrofluid pay it today.
+- ~~**52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
+  52-13a-1)~~ **shipped**: `phaseFaces` (`src/gpu/wgsl/fluid/phase.ts`) builds the
+  ferrofluid's east and north face velocities once a step (`vec2f`, on `A.a.w = REST_GAP`
+  over `phaseVelT`, `hsFlow`, `sq` and `mob`) into `phaseFaces` (`FluidFields.ensurePhaseFaces`,
+  allocated lazily only for ferrofluid thin-gap looks, prepared ahead when `open.phase &&
+  open.thinGap`), and `phaseAdvect` / `phaseAdvectPlan` read them via
+  `prebuiltFaceWith('A.a.w', false)` instead of rebuilding every face in every substep.
+  Check update owed: `scripts/substeps.mjs` (`REBUILD_OK` swaps `phaseAdvect`,
+  `phaseAdvectPlan` for `phaseFaces`, and asserts `phaseAdvect` / `phaseAdvectPlan` read
+  prebuilt faces). Isolated 768² `runPhasePlanned` on Metal (`m=33`): 99.67, 86.06 ms →
+  71.26, 77.03 ms; `samelook` 0.00% across all 6 looks, `ferropress` 7/7, `ferrohold` 5/5,
+  `ferrodrag --thinoff` 5/5, `ferrokick` 2/2, `ferrorest` 6/6, `spikes` 7/7.
 - **52-13a-7. The oil ride line sits on its bar on main** (found by 52-13a-1): `npm run
   oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
   fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
