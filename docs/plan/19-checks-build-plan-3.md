@@ -1108,6 +1108,22 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     refresh behind their stamps: every show offer reads as behind the last ask's draw and none
     spends. Spending far-behind offers did not change the count; drawing more breaks the 1.05 cap.
     The Air: 3 of 3 green. Not a bar change without the owner.
+- **19ak-36. The reds the Rings work brought** (the plan run of 2026-12-06 5:17 AM; deploy
+  47635743112 at 375c1e5, after #1255 and #1262).
+  - ~~19ak-36a browser2 "The rig's wires": docs/osc.md lacked the new `rings-fire` action (36 in
+    RemoteAction)~~ **shipped**: its row in the Actions table, what it does and that it does
+    nothing off the Vortex Rings look.
+  - ~~19ak-36b lab2 `gridnull` 2: a laid checkerboard became 0.0202 of a stray flow ten steps on in
+    water (bar 0.01)~~ **shipped**: #1255's every-liquid carry (`phaseMomentum` with a.y) clamped its
+    trace a cell in from the wall (1/n, as the ferrofluid's share always had), so every wall cell,
+    even at rest, was averaged with its inner neighbour each step; 99% of the stray flow sat within
+    three cells of the wall. The trace now stops at the outer cells' centres (0.5/n): 0.0012 (carry
+    off 1.6e-4), `gridnull` 4/4, `rings` passes unchanged (0.957 and 0.904 of the law).
+  - 19ak-36c fifth `ferrohold` 3, the momentum control: with every liquid carried, `thinMomentum`
+    ignored `phaseMomentum`, so the control's run switched nothing (6.86R against 6.83R). Now
+    `phaseMomentum: 0` carries every liquid but the ferrofluid (a share of 1 − φ, a.z), which is the
+    step the control means; whether the ferrofluid's own carry is still worth 0.16R of lead is read
+    on the Air (FERROHOLD_RESULT).
 - **19ak-33. Stalled PRs of 12-05** (asked 2026-12-06 by the plan run: fourteen Antigravity PRs
   sat unmerged, owed-claude, review-owed, conflicted or red, so the owner's Mac braked
   Antigravity all day; and three Claude fix PRs stopped that afternoon). None had a live thread.
