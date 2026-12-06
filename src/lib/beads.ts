@@ -302,15 +302,19 @@ export class BeadField {
 
   /*
     The crowding step's scratch, kept from one step to the next (S13,
-    docs/stability-plan.md). It ran every frame and made a Map, a Set and an
-    array per occupied cell each time, all garbage by the end of the step —
-    a few hundred small allocations a frame for as long as the beads are
-    out. Emptied at the end of each step rather than the start, so no
-    dropped or merged bead is kept alive by a bucket until the next one.
+    docs/stability-plan.md; typed-array linked grid, PLAN 53-13-1). Using a
+    Map + Bead[] per bucket allocated ~1.3 KB/step in V8 even when arrays were
+    pooled; an Int32Array head/tail/next list over the coarse grid and a
+    Uint8Array gone-flag buffer avoids any Map, Set, or array mutation per step.
   */
-  private readonly buckets = new Map<number, Bead[]>();
-  private readonly spareLists: Bead[][] = [];
-  private readonly gone = new Set<Bead>();
+  private bucketStride = 0;
+  private bucketHead = new Int32Array(0);
+  private bucketTail = new Int32Array(0);
+  private beadNext = new Int32Array(0);
+  private activeCells = new Int32Array(64);
+  private goneFlags = new Uint8Array(64);
+  /** Reused (vx, vy) pair handed to the velocity sampler so each bead allocates no tuple (PLAN 53-13-1). */
+  private readonly velScratch: [number, number] = [0, 0];
 
   /**
    * `rng` is where every bead's size, place, wander and merge comes from:
@@ -327,7 +331,13 @@ export class BeadField {
    * cut, and a drop born now takes its colour at once.
    */
   setPalette(colors: readonly { r: number; g: number; b: number }[]): void {
-    this.palette = colors.map(c => [c.r, c.g, c.b]);
+    const p = this.palette;
+    for (let i = 0; i < colors.length; i++) {
+      const c = colors[i];
+      if (i < p.length) { p[i][0] = c.r; p[i][1] = c.g; p[i][2] = c.b; }
+      else p.push([c.r, c.g, c.b]);
+    }
+    p.length = colors.length;
   }
 
   /** Whether the field has been handed a palette yet: until it has, drops are drawn white. */
@@ -500,7 +510,17 @@ export class BeadField {
     }
   }
 
-  step(dt: number, velocity: (x: number, y: number) => [number, number], tiltX: number, tiltY: number): void {
+  private easeColour(c: [number, number, number], seed: number, k: number): void {
+    const t = this.slotColour(seed)!;
+    c[0] += (t[0] - c[0]) * k; c[1] += (t[1] - c[1]) * k; c[2] += (t[2] - c[2]) * k;
+  }
+
+  /**
+   * Advance by `dt` seconds. `velocity` samples the solver field in its own
+   * units into `out` (or returns a pair, for older callers); `tiltX/Y` is the
+   * plate's hold tilt.
+   */
+  step(dt: number, velocity: (x: number, y: number, out: [number, number]) => readonly [number, number] | void, tiltX: number, tiltY: number): void {
     const N = this.grid;
     const bs = this.beads;
     if (bs.length === 0) return;
@@ -517,8 +537,12 @@ export class BeadField {
     const sx = Number.isFinite(tiltX) ? tiltX : 0;
     const sy = Number.isFinite(tiltY) ? tiltY : 0;
     const dropsMode = this.drops > 0 || this.liquidSet;
-    for (const b of bs) {
-      const [vx, vy] = velocity(b.x, b.y);
+    const v = this.velScratch;
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i];
+      const res = velocity(b.x, b.y, v);
+      const vx = res ? res[0] : v[0];
+      const vy = res ? res[1] : v[1];
       /*
         In a Hele-Shaw cell, a viscous drop lags the depth-mean flow: 2U / (1 + lambda).
 
@@ -546,13 +570,11 @@ export class BeadField {
     }
     if (this.drops > 0 && this.palette.length) {
       const k = 1 - Math.exp(-dt / RECOLOUR_S);
-      const ease = (c: [number, number, number], seed: number) => {
-        const t = this.slotColour(seed)!;
-        c[0] += (t[0] - c[0]) * k; c[1] += (t[1] - c[1]) * k; c[2] += (t[2] - c[2]) * k;
-      };
-      for (const b of bs) {
-        if (b.color) ease(b.color, b.seed); else { const t = this.slotColour(b.seed)!; b.color = [t[0], t[1], t[2]]; }
-        if (b.inner) ease(b.inner.color, b.inner.seed);
+      for (let i = 0; i < bs.length; i++) {
+        const b = bs[i];
+        if (b.color) this.easeColour(b.color, b.seed, k);
+        else { const t = this.slotColour(b.seed)!; b.color = [t[0], t[1], t[2]]; }
+        if (b.inner) this.easeColour(b.inner.color, b.inner.seed, k);
       }
     }
     /*
@@ -587,23 +609,63 @@ export class BeadField {
     // Crowding: beads touching push apart; two pressed hard together merge.
     // A bucket at least as wide as the furthest two beads can reach each
     // other (1.3 × two of the biggest), so the 3 × 3 search never misses one.
+    const bsLen = bs.length;
+    if (this.beadNext.length < bsLen) this.beadNext = new Int32Array(Math.max(64, bsLen * 2));
+    if (this.goneFlags.length < bsLen) this.goneFlags = new Uint8Array(Math.max(64, bsLen * 2));
+    this.goneFlags.fill(0, 0, bsLen);
     let maxR = 0;
-    for (const b of bs) if (b.r > maxR) maxR = b.r;
+    for (let i = 0; i < bsLen; i++) if (bs[i].r > maxR) maxR = bs[i].r;
     const cell = Math.max(8, Math.ceil(maxR * 2.6));
-    const buckets = this.buckets, gone = this.gone, spare = this.spareLists;
-    for (const b of bs) {
-      const k = Math.floor(b.x / cell) + Math.floor(b.y / cell) * 4096;
-      let list = buckets.get(k); if (!list) { list = spare.pop() ?? []; buckets.set(k, list); }
-      list.push(b);
+    const stride = Math.ceil(N / cell) + 2;
+    const totalCells = stride * stride;
+    if (this.bucketHead.length < totalCells) {
+      this.bucketHead = new Int32Array(totalCells).fill(-1);
+      this.bucketTail = new Int32Array(totalCells);
+      this.bucketStride = stride;
+    } else if (this.bucketStride !== stride) {
+      this.bucketHead.fill(-1, 0, totalCells);
+      this.bucketStride = stride;
     }
-    for (const b of bs) {
-      if (gone.has(b)) continue;
-      const cx = Math.floor(b.x / cell), cy = Math.floor(b.y / cell);
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-        const list = buckets.get(cx + i + (cy + j) * 4096);
-        if (!list) continue;
-        for (const o of list) {
-          if (o === b || gone.has(o)) continue;
+    if (this.activeCells.length < bsLen) this.activeCells = new Int32Array(Math.max(64, bsLen * 2));
+
+    const head = this.bucketHead, tail = this.bucketTail, next = this.beadNext;
+    const active = this.activeCells, gone = this.goneFlags;
+    const maxCoord = stride - 1;
+    let activeCount = 0;
+    for (let i = 0; i < bsLen; i++) {
+      const b = bs[i];
+      let gx = Math.floor(b.x / cell) + 1;
+      let gy = Math.floor(b.y / cell) + 1;
+      if (gx < 0) gx = 0; else if (gx > maxCoord) gx = maxCoord;
+      if (gy < 0) gy = 0; else if (gy > maxCoord) gy = maxCoord;
+      const cIdx = gy * stride + gx;
+      if (head[cIdx] === -1) {
+        head[cIdx] = i;
+        active[activeCount++] = cIdx;
+      } else {
+        next[tail[cIdx]] = i;
+      }
+      tail[cIdx] = i;
+      next[i] = -1;
+    }
+    let anyGone = false;
+    for (let bi = 0; bi < bsLen; bi++) {
+      if (gone[bi]) continue;
+      const b = bs[bi];
+      let gx = Math.floor(b.x / cell) + 1;
+      let gy = Math.floor(b.y / cell) + 1;
+      if (gx < 0) gx = 0; else if (gx > maxCoord) gx = maxCoord;
+      if (gy < 0) gy = 0; else if (gy > maxCoord) gy = maxCoord;
+      const yMin = gy > 0 ? gy - 1 : 0;
+      const yMax = gy < maxCoord ? gy + 1 : maxCoord;
+      const xMin = gx > 0 ? gx - 1 : 0;
+      const xMax = gx < maxCoord ? gx + 1 : maxCoord;
+      for (let ny = yMin; ny <= yMax; ny++) {
+        const rowOff = ny * stride;
+        for (let nx = xMin; nx <= xMax; nx++) {
+          for (let oi = head[rowOff + nx]; oi !== -1; oi = next[oi]) {
+            if (oi === bi || gone[oi]) continue;
+            const o = bs[oi];
           const dx = o.x - b.x, dy = o.y - b.y;
           const d = Math.hypot(dx, dy) || 1e-3;
           /*
@@ -671,12 +733,24 @@ export class BeadField {
           // droplet, and a droplet that took one in carried it as a passenger
           // (eighteen did on the drops check's crowd).
           const takes = !!smaller.tiny === !!larger.tiny;
-          const mergeProb = dropsMode
-            ? 1 - Math.exp(-dt / (this.liquidSet ? this.patersonTau(Math.hypot(b.r, o.r)) : mergeRelax(Math.hypot(b.r, o.r), N)))
-            : 0.02;
-          if (takes && (inside || (d < touch * 0.7 - press && touch < 7 && this.rng.float() < mergeProb) || (smaller.tiny && d < touch * 0.6))) {
+          let shouldMerge = false;
+          if (takes) {
+            if (inside) {
+              shouldMerge = true;
+            } else {
+              if (d < touch * 0.7 - press && touch < 7) {
+                const mergeProb = dropsMode
+                  ? 1 - Math.exp(-dt / (this.liquidSet ? this.patersonTau(Math.hypot(b.r, o.r)) : mergeRelax(Math.hypot(b.r, o.r), N)))
+                  : 0.02;
+                shouldMerge = this.rng.float() < mergeProb;
+              }
+              if (!shouldMerge && smaller.tiny && d < touch * 0.6) shouldMerge = true;
+            }
+          }
+          if (shouldMerge) {
             // Merge: pressed hard together, the larger takes the smaller's area.
             const big = b.r >= o.r ? b : o, small = big === b ? o : b;
+            const smallIdx = big === b ? oi : bi;
             const bigR = big.r;
             big.r = Math.sqrt(big.r * big.r + small.r * small.r);
             /*
@@ -729,7 +803,8 @@ export class BeadField {
               const room = Math.max(0, (big.r - big.inner.r) * 0.8), dl = Math.hypot(big.inner.dx, big.inner.dy);
               if (dl > room) { big.inner.dx *= room / dl; big.inner.dy *= room / dl; }
             }
-            gone.add(small);
+            gone[smallIdx] = 1;
+            anyGone = true;
             continue;
           }
           // Apart when overlapping, firmly; together when near, gently. Each
@@ -739,13 +814,14 @@ export class BeadField {
           const move = d < want ? (want - d) * repelK : -Math.min(d - want, touch * 0.3) * attractK * 0.5;
           b.x -= dx / d * move; b.y -= dy / d * move;
           o.x += dx / d * move; o.y += dy / d * move;
+          }
         }
       }
     }
-    if (gone.size) { for (let i = bs.length - 1; i >= 0; i--) if (gone.has(bs[i])) bs.splice(i, 1); }
-    for (const list of buckets.values()) { list.length = 0; spare.push(list); }
-    buckets.clear();
-    gone.clear();
+    for (let i = 0; i < activeCount; i++) head[active[i]] = -1;
+    if (anyGone) {
+      for (let i = bsLen - 1; i >= 0; i--) if (gone[i]) bs.splice(i, 1);
+    }
     /*
       Last, a droplet the crowd has pushed inside a drop's rim is put back
       on it. Left there, the wall the mask draws between the two is a
@@ -756,10 +832,14 @@ export class BeadField {
       within the same step. Nothing to do without droplets, so the rings
       never come here.
     */
-    if (bs.some((b) => b.tiny)) {
-      for (const t of bs) {
+    let hasTiny = false;
+    for (let i = 0; i < bs.length; i++) if (bs[i].tiny) { hasTiny = true; break; }
+    if (hasTiny) {
+      for (let ti = 0; ti < bs.length; ti++) {
+        const t = bs[ti];
         if (!t.tiny) continue;
-        for (const o of bs) {
+        for (let oi = 0; oi < bs.length; oi++) {
+          const o = bs[oi];
           if (o.tiny || o === t) continue;
           const dx = t.x - o.x, dy = t.y - o.y;
           if (Math.abs(dx) > o.r || Math.abs(dy) > o.r) continue;
@@ -779,7 +859,10 @@ export class BeadField {
         if (Math.hypot(bs[i].x - cx0, bs[i].y - cy0) >= rimR) bs.splice(i, 1);
       }
     } else {
-      for (const b of bs) { b.x = Math.max(2, Math.min(N - 3, b.x)); b.y = Math.max(2, Math.min(N - 3, b.y)); }
+      for (let i = 0; i < bs.length; i++) {
+        const b = bs[i];
+        b.x = Math.max(2, Math.min(N - 3, b.x)); b.y = Math.max(2, Math.min(N - 3, b.y));
+      }
     }
     this.dirty = true;
   }
@@ -1253,7 +1336,9 @@ const DROP_MEAN_R2 = (() => {
 export const BEAD_COVER = 0.05;
 const BEAD_FULL_COUNT = BEAD_COVER * 192 * 192 / (Math.PI * RING_MEAN_R2);
 
-export function beadPopulation(beadAmt: number, macro?: boolean): [count: number, sizeScale: number] {
+export function beadPopulation(beadAmt: number, macro?: boolean, out?: [number, number]): [number, number] {
   const s = (0.8 + 0.4 * beadAmt) * (macro ? MACRO_BEAD_SCALE : 1);
-  return [Math.round(BEAD_FULL_COUNT * Math.max(0, beadAmt) / (s * s)), s];
+  const count = Math.round(BEAD_FULL_COUNT * Math.max(0, beadAmt) / (s * s));
+  if (out) { out[0] = count; out[1] = s; return out; }
+  return [count, s];
 }
