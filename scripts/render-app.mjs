@@ -207,8 +207,10 @@ try {
       or more, so by the end of an eight-second render it has taken Classic's
       dials under 1 % of the way (scratch run of SlowEvolve, 12-06), and its
       per-frame part, the tempo's scale on Audio Impact, scales Classic's 0.
-      The Air drew A and E1 identical, 0 of 240 frames, once one seed rendered
-      one film again (#1260): Evolve was there and too slow to show. At full
+      Until #1258 (38u-6) Evolve's tempo also scaled the solver's dt, which
+      showed at once; 38u-6 took it out (the liquid runs in real seconds), and
+      the Air's bisect puts the first 0-of-240 there. Evolve was there and too
+      slow to show (the owner's call, 2026-12-06: run it at full speed). At full
       speed it moves at once and glides over seconds, which is what "Evolve
       plays in a render" can see in eight.
     */

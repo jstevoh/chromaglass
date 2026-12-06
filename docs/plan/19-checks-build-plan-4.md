@@ -138,6 +138,15 @@ What keeps it there is 19ap-1.
   /mnt/project-files/handoff/main-reds-19ak38.md). ~~a ferrodrift~~ **shipped**: pours with Beat
   Squeeze and Plate Rock 0 (a kick's press straddled the first reading), Air 4/4. ~~b qa gpu-pass ×4~~
   **shipped**: rows get their own test ids. c Draw old-pad control and the zoom: VM only. Open:
-  d kickbubbles 0.55, young music bubbles cleared whole within 0.5 s; e Press "keeps it", the old
-  plate's press and lift multiply dye (owner's call); f render-app Evolve 0/240 on the Air, older
-  than #1260; g offthread (owner's call); h albumplate Go control at its 0.6 on the Air.
+  d kickbubbles 0.55: not cleared, carried. A pocket was moved a whole 1/30 s step at the speed it
+  had on the drop it was released on (15 to 60 cells a step) and vented at the rim. **d-1 shipped**:
+  carried a cell at a time (Air: median 190 → 22 cells/s, splits and vents fewer), still red: every
+  music bubble rides out to the rim inside ~5 s (0 on the plate) and "with room" fell to 14 of 15 as
+  they last longer. **d-2 open**: is Classic's steady outward drift real (the music's drops' volume
+  leaving by the open rim) and do rim-side samples read flow outside the dish (old pockets jump 20-28
+  cells at the rim)? ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
+  squeezeOut's carry moves the palm's colour to the ring (owner's call: conserve); `npm run lift` 33/33
+  with the rim rings' empty palm read as no fingers; Air `npm run tools` "keeps it" owed. ~~f
+  render-app Evolve~~ **shipped**: broke at #1258 (38u-6 took Evolve's tempo out of dt); the check's
+  Evolve pair runs at Evolve Speed full (owner's call), Air run owed. g offthread (owner's call);
+  h albumplate Go control at its 0.6 on the Air.
