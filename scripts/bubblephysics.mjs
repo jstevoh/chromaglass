@@ -580,9 +580,12 @@ const still = () => [0, 0];
   await build({ entryPoints: ['src/sim/constants.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outScale, logLevel: 'warning' });
   const { particleFlowScale } = await import(`../${outScale}`);
   const u = 0.5, adv = 0.45, settings = { advection: adv };
-  const at = (rate) => {
+  // `capped`: the solver's dt held at its ceiling (fluidSimulation.ts, `0.05 · fineShare`), so the
+  // liquid goes less far a second at the slower rates; the bead must still ride it at 0.8, which a
+  // scale that ignored the solver's own dt (and only matched the uncapped case) would not.
+  const at = (rate, capped = false) => {
     const dtSeconds = 1 / rate;
-    const fluid = { dt: 0.0004 * (dtSeconds * 60), dtSeconds };   // the solver's dt ∝ the step (well under its cap)
+    const fluid = { dt: capped ? 0.0004 : 0.0004 * (dtSeconds * 60), dtSeconds };   // ∝ the step under the cap
     const k = particleFlowScale(fluid, settings);
     const dye = u * fluid.dt * adv * (N - 2) * rate;              // cells the dye goes in a second
     const f = new BubbleField(N);
@@ -598,12 +601,13 @@ const still = () => [0, 0];
     }
     return { pocket: (b.x - bx) / dye, bead: (bd.x - dx) / dye, dye };
   };
-  const r = [30, 60, 120].map(at);
+  const r = [30, 60, 120].map((rate) => at(rate));
+  const cap = [30, 60, 120].map((rate) => at(rate, true));
   const even = (key) => Math.max(...r.map((x) => x[key])) / Math.min(...r.map((x) => x[key]));
   check('a pocket and a bead ride the liquid by their own laws at 30, 60 and 120 steps a second, not by the rate',
     even('pocket') < 1.01 && even('bead') < 1.01 && r[1].pocket > 1.5 && r[1].pocket <= 2 && Math.abs(r[1].bead - 0.8) < 0.03
-      && Math.max(...r.map((x) => x.dye)) / Math.min(...r.map((x) => x.dye)) < 1.001,
-    `pocket ${r.map((x) => x.pocket.toFixed(3)).join(' / ')}× the dye's ${r[1].dye.toFixed(1)} cells/s, bead ${r.map((x) => x.bead.toFixed(3)).join(' / ')}× (30 / 60 / 120)`);
+      && cap.every((x) => Math.abs(x.bead - 0.8) < 0.03),
+    `pocket ${r.map((x) => x.pocket.toFixed(3)).join(' / ')}× the dye's ${r[1].dye.toFixed(1)} cells/s, bead ${r.map((x) => x.bead.toFixed(3)).join(' / ')}× (30 / 60 / 120); at the dt ceiling bead ${cap.map((x) => x.bead.toFixed(3)).join(' / ')}× over the dye's ${cap.map((x) => x.dye.toFixed(2)).join(' / ')} cells/s`);
 }
 
 const failed = checks.filter((c) => !c.ok);
