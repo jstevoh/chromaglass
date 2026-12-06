@@ -25,6 +25,7 @@ import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN, type PadTool } from './Dr
 import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
+import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 
 /**
  * The phone and the tablet. A control surface for a show running on the
@@ -976,7 +977,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
-          {/* Vortex Rings (PLAN 56-1b): the switch, and while on Fire, Hold and the rings' dials, as on the desk. */}
+          {/* Vortex Rings (PLAN 56-1b): the switch, and while on Fire, Hold and the rings' dials, as on the desk. On hold (lib/vortexHold.ts, PLAN 56-1k). */}
+          {!VORTEX_ON_HOLD && (<>
           <Slider label="Vortex Rings" field="vortexRings" step={1} value={value('vortexRings') as number | undefined} {...sliderProps} connected={connected} />
           {(settings?.vortexRings ?? 0) > 0.5 && (
             <>
@@ -991,6 +993,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Ring Dye B" field="vortexHueB" step={5} value={value('vortexHueB') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
+          </>)}
           {/* Polarised light (PLAN 31p-1), and while the sheets are in the analyser's turn and the liquid's strength, as on the desk. */}
           {/* Dark field and Rheinberg's ring (PLAN 47b): the lamp moved outside the lens, so only bent light reaches the wall; its two gels while it is on. */}
           <Slider label="Dark Field" field="darkField" step={0.05} value={value('darkField') as number | undefined} {...sliderProps} connected={connected} />
