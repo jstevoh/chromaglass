@@ -152,6 +152,26 @@ New items from steps 2 and 3 (2026-11-29):
   `lavacycle`'s 128² wax does change at 53-3 (19ak-28c, the Air's bisect): with its swelling
   taken out it still rises to 0.38 (0.12 before, bar 0.25). That is this item's real case: find
   what lifts a wax that un-mixes a third as fast a step, and pace it (53-3c) or answer it.
+  **Answered 2026-12-06 (53-3g):** nothing lifts the wax; its edge is dragged off. With the swelling
+  taken out the bodies stay on the floor (0.08 to 0.12 of the height) while the oil in cells under
+  half full grows from 13% to 52% in a minute and the warm water carries it up: the centre of mass
+  climbs on haze. 256² (11%) and 384² (9%) hold. Not 53-3c's per-step numbers: the edge's relaxation
+  against the flow's strain, which the ε² law lowers with the cell.
+- ~~**53-3g** Hold the oil's edge below 256²~~ **Shipped 2026-12-06.** The phase field's mobility has
+  two bounds (Jacqmin 1999): small enough to ripen as the sharp limit does (53-3's M ∝ ε²), and large
+  enough that the edge stays in equilibrium against the flow's strain, a rate in seconds the grid
+  does not change. mixCHPlan holds the relaxation at least at 256²'s a second (MIX_CH_HOLD_GRID);
+  256² and finer are 53-3's to the bit, so `oilpace` reads the same (6/6 on the Air). 128² on the Air,
+  Lava Lamp: haze with the swelling out 52% → 19%, its lift 0.30 → 0.15 (bar 0.25); the lit lamp's
+  haze 42–49% → 18–20%, its swings 0.19–0.65 → 0.13–0.73. Swept: holds of 160, 192 and 224 still
+  haze (46%, 37%, 32% by a minute), 288 and up do not (15% or less).
+- **53-3h** Read the flow's strain for the hold instead of one grid (53-3g's floor is one number for
+  every flow: a stirred plate strains the edge harder than a lamp's convection). The relaxation a
+  second in cells, M·dt, against the largest |∇u| the carries already see, with a margin measured
+  on the lamp and on a stirred Classic dish at 128² and 256².
+- **53-3i** The Lava Lamp's haze at 384² climbs to 30% in 90 s (256² 23%): finer grids are not
+  clean either, so the edge loses to something besides the hold at the app's grid. Measure where the
+  haze is born (the carry's minmod face, the bodies' passes) on the Air.
 
 New items and P1 measurements from step 5 (2026-12-06):
 

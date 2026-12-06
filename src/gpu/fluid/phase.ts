@@ -180,7 +180,8 @@ export function phaseCHPlan(
   seconds times 60 and by n / 384, in as many substeps of at most 0.012 as that
   needs (the explicit limit is 0.0147 with the deep well, constants.ts
   OIL_WELL, so 0.012 keeps today's margin). 384² at 60 is today's to the bit;
-  768² at 60 takes 8, 512² 6, 256² 3, and 384² at 30 takes 8.
+  768² at 60 takes 8, 512² 6, 256² 3, and 384² at 30 takes 8
+  (and below 256² the floor that follows: 128² takes 256²'s 3).
   MIX_CH_SUBSTEPS caps it past any rung's grid at 30 steps a second (1024²
   asks 22); past the cap the mix runs slower than real time, said by
   `out[2]` (the share of the step's due it got), never unstable.
