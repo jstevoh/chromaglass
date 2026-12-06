@@ -91,3 +91,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   Cowley–Rosensweig tangential stiffening `1/(2(1+χ₀))` from `|B_xy|`, while Kelvin pull keeps `∇|B|²`.
   At `h = 0.08, r = 0.05, str = 0.9`, `12` domes stand inside the rim (`peak 4.61`) and `0` (`ringPeak 0.40`,
   `0` cells `> 1.2`) in the flat-field ring outside. Check owed in `scripts/`. (38v, from RS-20.)
+- ~~**9j. Spikes that follow the music.**~~ **Shipped** with `9af` (`magnet-garden` and `ferro-paint` route `kickHit` through `magnetStrength` cords; height correlation check owed, `41-specs-sound-plates-fluids.md`).
+
+Open, from building 9i:
+
+- ~~**9af. The magnet's strength and walk ride the music outside the cords**~~ (**shipped**; `check owed`).
+  Removed `mazeKickRef`, audio `energy` scaling on `magnetWalk`, and `magnetPulse` outside cords in `LiquidVisualizer.tsx` (`magnetFor`) and `engine/clocks.ts`; `magnet-garden` and `ferro-paint` now route kicks/levels through `magnetStrength`, `ferroLabyrinth`, and `magnetWalk` cords (`presets.ts`). `Check owed:` automated silence-vs-music magnet invariance and spike-height correlation tests. (38v, from RS-44.)

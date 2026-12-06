@@ -133,3 +133,25 @@ What keeps it there is 19ap-1.
   returned no lines, so every prune skipped (the safe way). If that becomes common, a
   second test (a recently written file under the folder, or the process list's working
   folders) could stand in for it.
+
+- **19ak-38. Main's remaining Mac reds** (plan run 12-06 5:17 AM; Air reads and probes in
+  /mnt/project-files/handoff/main-reds-19ak38.md). ~~a ferrodrift~~ **shipped**: pours with Beat
+  Squeeze and Plate Rock 0 (a kick's press straddled the first reading), Air 4/4. ~~b qa gpu-pass ×4~~
+  **shipped**: rows get their own test ids. c Draw old-pad control and the zoom: VM only. Open:
+  d kickbubbles 0.55, young music bubbles cleared whole within 0.5 s; e Press "keeps it", the old
+  plate's press multiplies dye (×0.95 palm, ×1.01 rim a step): the owner chose 12-06 to make it
+  conserve. Built: the press stroke lays only its dent and squeezeOut's carry moves the colour
+  (patch /mnt/project-files/handoff/main-reds-19ak38/press-19ak38e.patch, lift test's press line
+  rewritten, lab `pressCarry`); owed: the lift lab's old-plate rim-fingers lines were built on the
+  multiplied rim and go red with the real carry (fast glass 0.13 at the spokes against 0.5), and
+  the Air's `tools` read; f render-app Evolve 0/240 on the Air, older than #1260; ~~g offthread~~
+  **shipped** (the owner's call 12-06): the quarter judged on the median of three tries, the other
+  lines on every try, the draw and quarter lines owed on GitHub's VM; h albumplate Go control at
+  its 0.6 on the Air; i (new) a drop's splash still clears and piles by multiplies on any plate.
+- ~~**19ak-28d. `lavacycle`'s no-cool-glass control, rewritten.**~~ **shipped** (the owner's choice
+  on 19ak-28c's card, 2026-12-06): line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap (≥ 0.3
+  over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under 0.55" and
+  prints the no-cold lowest unbarred; line 5 (no turn in the second minute without the cool glass)
+  is unchanged. The floors held only on 128²'s haze; 256² and 384² turn over without the cool glass
+  (lowest 0.16, 0.23). Air, Metal: 5/7 → 7/7; no-cold 0.52 at 40 s (lit lamp's lowest 0.13), lowest
+  0.40; line 5 no-cold largest fall 0.27, rise 0.06, against the lit lamp's 0.55 and 0.55.

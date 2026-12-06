@@ -665,7 +665,7 @@
       "shard": "sound",
       "run": "npm run watchcard",
       "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20" }
+        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
       ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",
@@ -878,6 +878,18 @@
         "14aa): on a display whose refresh is a whole ratio of the step",
         "no frame stops or doubles the liquid, dropped refreshes are caught up,",
         "and the model makes the old loop stutter as its control."
+      ]
+    },
+    {
+      "name": "The species poll in a render",
+      "shard": "logic",
+      "run": "npm run speciesread",
+      "why": [
+        "A render waits for the species poll's read as for the rings' readbacks,",
+        "and a clear lets the next read start on its own count (scripts/speciesread.mjs,",
+        "PLAN 19ak-35b): untracked, the read landed on whichever step the GPU finished",
+        "it by, and two renders of one seed drew 240 of 240 frames apart on the Air",
+        "from #1234 on. render-app measures the films; this holds the cause in node."
       ]
     },
     {
@@ -2531,8 +2543,10 @@
         "this check, which watched 30 s, was green on it (PLAN 27f-9h). Now the floor's glass is",
         "warm and heats water and wax alike at the same conduction rate. Two minutes of the look",
         "on the app's lay: the wax rises and comes down, rises again, and in the second minute",
-        "still falls and rises by a fifth of the height; with the cool glass taken out it stays",
-        "up, with the warm floor or the wax's swelling taken out it never rises (lavawax's",
+        "still falls and rises by a fifth of the height; with the cool glass taken out it rises",
+        "and sits 0.3 over the lit lamp's low at 40 s but never keeps that rhythm in the second",
+        "minute (the 0.55 floor it was held to went with 128²'s haze, PLAN 19ak-28c), with the",
+        "warm floor or the wax's swelling taken out it never rises (lavawax's",
         "old third line); and the rate is pi^2 kappa / h^2 at the rest gap, read off the",
         "solver on the step's real seconds. On the Mac: six minutes of the lamp in four labs",
         "is half a minute on an M4's Metal, 78 s on the hosted Mac (this PR's first `show` run,",
@@ -3810,6 +3824,34 @@
         "gap.ts the line read 7.96 rms off, which is its real control). The hand is pressed by",
         "handPress, the Press tool's own lay.",
         "About 45 s on SwiftShader (cloud, 2026-11-28)."
+      ]
+    },
+    {
+      "name": "A ring fired into the liquid travels as a vortex pair",
+      "shard": "plate",
+      "run": "npm run rings",
+      "why": [
+        "PLAN.md 56-1a (scripts/rings.mjs): the Rings tool's ring on a thin gap of water goes",
+        "the gap-averaged pair law's distance, (6/5) Γ/(4πb) faded at the drag time, within 10%",
+        "over its first tenth of a second; its spin fades at the drag time; two pairs head on",
+        "swap partners and leave sideways; and the control, the step without the liquid's",
+        "momentum carried, stands still. About four minutes on SwiftShader (cloud, 2026-12-06)."
+      ]
+    },
+    {
+      "name": "Two smoke rings head on in three dimensions",
+      "shard": "logic",
+      "run": "npm run vortexrings",
+      "why": [
+        "The Vortex Rings look's ring model (lib/vortexFilaments.ts) against",
+        "the known answers: a lone ring at Saffman's speed within 5%, a thin",
+        "core nearer the law with more points, head on at Re 50,000 the core",
+        "spin up 2.4x or more before the cores touch and at Re 316 down under",
+        "0.4x, monotone between, the look's step as good as the fine one, dye",
+        "kept round the core; and its layer (sim/vortexRingsLayer.ts): Edge's",
+        "Reynolds numbers, firing on its own, on the kick and on Fire, Hold,",
+        "the bass on the next ring only, the fade, and the slice painted on",
+        "the plate. Node only, a few seconds."
       ]
     },
     {
@@ -5164,13 +5206,6 @@
       "name": "A flicked plate's liquid trails the glass",
       "shard": "fifth",
       "run": "node scripts/flick.mjs",
-      "quarantine": [
-        { "line": "a flick on water: the liquid trails the glass by its drag time", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "and the picture turns with the liquid, not the glass", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "the solver is handed the dish", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "two drag times later the picture has lost the drag time", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "a dish the turntable turns drags the same water the same way", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" }
-      ],
       "why": [
         "A flicked plate's liquid trails the glass (scripts/flick.mjs, PLAN.md",
         "22h): the look's own turning goes through the liquid's drag time like",
@@ -5314,7 +5349,6 @@
       "name": "The Live Show streams the picture",
       "shard": "fifth",
       "run": "npm run liveshow -- --stack",
-      "quarantine": [{ "line": "the Plate source's stream moves with the film", "plan": "19ak-19", "since": "2026-11-22", "until": "2026-12-06" }],
       "why": [
         "What the Live Show panel's stream carries (PLAN.md 37x-4d-1, 37x-4d-6;",
         "scripts/liveshow.mjs, --stack): a film of two known halves alone in the",

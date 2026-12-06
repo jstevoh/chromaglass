@@ -37,6 +37,8 @@
  */
 import { openLab } from './lab.mjs';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { plateSource } from './plateSource.mjs';
 
 /*
   What the projector's dark band should come to, from the shader's own
@@ -49,7 +51,10 @@ import { readFileSync } from 'node:fs';
   curved part's width.
 */
 // The aperture and the indices live in plateTransmit.ts's edge block since PLAN 38h-2, read with the plate.
-const plateSrc = ['plate.ts', 'plateTransmit.ts'].map((f) => readFileSync(new URL(`../src/gpu/wgsl/${f}`, import.meta.url), 'utf8')).join('\n');
+const plateSrc = plateSource(
+  (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'),
+  fileURLToPath(new URL('..', import.meta.url)),
+) + '\n' + readFileSync(new URL('../src/gpu/wgsl/plateTransmit.ts', import.meta.url), 'utf8');
 const constant = (name) => {
   const m = plateSrc.match(new RegExp(`const ${name}: f32 = ([0-9.]+);`));
   if (!m) throw new Error(`no ${name} in plate.ts`);

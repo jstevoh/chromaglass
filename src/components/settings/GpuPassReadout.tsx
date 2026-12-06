@@ -39,8 +39,16 @@ export const GpuPassReadout = ({ passes }: { passes: GpuPassTime[] | null | unde
   const rest = passes.length > PASSES_SHOWN ? gpuPassTotal(passes.slice(PASSES_SHOWN)) : 0;
   // A step drawn as one pass hides its stages; `?stages` opens a pass per stage.
   const whole = passes.some((p) => p.label === 'solver step' || p.label.endsWith(' solver step'));
+  /*
+    Each row its own test id (PLAN 19ak-38). They were all "gpu-pass", and
+    `npm run qa`'s "no control appears on the screen twice" read that as the
+    same control four times over on the Air, where Metal grants timestamps
+    and the list fills; on GitHub's Mac VMs it grants none, the readout is
+    the one "no timestamps" line, and the duplicate never showed. A row is
+    one pass of a list, not a control twice, so it says which row it is.
+  */
   const row = (label: string, ms: number, key: string) => (
-    <div key={key} className="flex justify-between gap-3" data-testid="gpu-pass">
+    <div key={key} className="flex justify-between gap-3" data-testid={`gpu-pass-${key}`}>
       <span className="truncate">{label}</span>
       <span className="shrink-0 tabular-nums">{ms.toFixed(2)} ms · {Math.round((ms / total) * 100)}%</span>
     </div>

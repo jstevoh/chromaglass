@@ -103,4 +103,30 @@ fn cellDye(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, c: vec2f, hasAir
   let n = 1.0 + 2.0 * side;
   return acc / (n * n);
 }
+
+/*
+  How far the poured liquids raise the column's index above the clear
+  liquid's (PLAN 18d-9): a share r of the column replaced by liquids whose
+  indices sum, share-weighted, to a gives n = (1 − r)·n_clear + a, so the
+  rise is a − r·n_clear.
+*/
+fn pouredDn(uv: vec2f) -> f32 {
+  let dims = textureDimensions(speciesSrc);
+  if (dims.x <= 1u) { return 0.0; }
+  let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
+  let sp = textureLoad(speciesSrc, coord, 0);
+  return sp.a - sp.r * N_CLEAR;
+}
+
+// Packed flow + temperature ΔT in .z (packVel, PLAN 18e-3 / 18f-3).
+@group(0) @binding(7) var velSrc: texture_2d<f32>;
+// Thermo-optic coefficient dn/dT (K⁻¹): water falls ~1e-4/K, oil ~3.6e-4/K (PLAN 18e-3, 18f-3).
+const HEAT_DN_WATER: f32 = -1.0e-4;
+const HEAT_DN_OIL: f32 = -3.6e-4;
+
+fn tempDn(uv: vec2f, v: vec3f) -> f32 {
+  if (textureDimensions(velSrc).x <= 1u) { return 0.0; }
+  let t = clamp(tex2(velSrc, uv).z, -50.0, 150.0);
+  return t * mix(HEAT_DN_WATER, HEAT_DN_OIL, clamp(v.x + v.z, 0.0, 1.0));
+}
 `;

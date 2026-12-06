@@ -185,3 +185,49 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **19aj-3. Shipped: the pouring tools are held for the plate's steps, not the wall's
   milliseconds** (2026-11-21, found when `npm run tools` "and spreads it out from where it
   lands" went red on both of #897's hosted-Mac runs). Story in `docs/plan-shipped.md` §19aj-3.
+- ~~**19ak-35a** show `phone` "Play: a finger down drops, held still it presses" (press → press →
+  dropper on 48d71d1 and f92d853, green between)~~ **shipped**: a touchstart the page handled
+  more than `HOLD_MS` after its own stamp went straight to the Press, so the plate never drew the
+  dropper and a tap on a stalled phone pressed. PhonePlay.tsx reads a landing as a landing and
+  judges the hold after the plate's next frame. The line now reads the hand the plate drew frame
+  by frame (`scripts/phoneSlowDrag.mjs` `fingerDownLines`, out of phone.mjs), and a new line asks
+  it on a page blocked 600 ms a frame: red before (press → press → dropper, landing handled
+  1200 ms late), green after (cloud 5 of 5; the Air's `PHONE_GPU=1 npm run phone` 395/395).
+- ~~**19ak-36a** browser2 "The rig's wires": docs/osc.md lacked the new `rings-fire` action (36 in
+  RemoteAction)~~ **shipped**: its row in the Actions table, what it does and that it does
+  nothing off the Vortex Rings look.
+- ~~**19ak-36b** lab2 `gridnull` 2: a laid checkerboard became 0.0202 of a stray flow ten steps on in
+  water (bar 0.01)~~ **shipped**: #1255's every-liquid carry (`phaseMomentum` with a.y) clamped its
+  trace a cell in from the wall (1/n, as the ferrofluid's share always had), so every wall cell,
+  even at rest, was averaged with its inner neighbour each step; 99% of the stray flow sat within
+  three cells of the wall. The trace now stops at the outer cells' centres (0.5/n): 0.0012 (carry
+  off 1.6e-4), `gridnull` 4/4, `rings` passes unchanged (0.957 and 0.904 of the law).
+- ~~**19ak-36. The reds the Rings work brought**~~ **shipped** (the plan run of 2026-12-06 5:17 AM; deploy
+  47635743112 at 375c1e5, after #1255 and #1262).
+- ~~**19ak-36c** fifth `ferrohold` 3, the momentum control~~ **shipped**: with every liquid
+  carried, `thinMomentum` ignored `phaseMomentum`, so the control's run switched nothing (main on
+  the Air: 6.84R on and off, row for row). Now `phaseMomentum: 0` carries every liquid but the
+  ferrofluid (a share of 1 − φ, a.z), the step the control means: the Air's Metal, 7.29R off
+  against 6.84R on (difference 0.46R, bar 0.16R), 5/5; the other four lines as on main.
+- ~~**19ak-37. Main's quarantined lines after 2026-12-06**~~ **shipped** (the plan run of 12-06 05:17).
+  `MAIN_QUARANTINE_UNTIL` (19ak-18) was 2026-12-06, so main holds every line to its bar again.
+  - ~~19ak-37a flick (22s-1)~~ **shipped**: the check measured water's drag time on a thin gap
+    that drags at 22 cSt since 38v-4; it now reads τ off the page (22s-1 above). Air: 10/10
+    twice on the branch (water τ 0.333 s, liquid 1.135 against the drag time's 1.132; thin gap
+    22.4 cSt, τ 14.9 ms, 0.0285 rad behind the glass against water's 0.379), main 4/8.
+  - ~~19ak-37b the Live Show's two frame lines~~ **shipped**: bisected over main's deploy logs to
+    88c2c5f (#1177, 14r-7): the photosensitivity card burns an 85% black band top-centre into the
+    stream for nine seconds as the show goes on air, over the film's green band those lines read
+    (band (58, 148, 49) on e7d6d5d, (44, 57, 43) on every run since). Red from 11-29, hidden first
+    behind 19ak-19's quarantine and then the diskfloor exit 2 (19ap-1b). `liveshow --stack` now
+    sets `showWarning: false` with the stack's other rows (Air: main band (44, 57, 43) red; the
+    branch (58, 148, 49) and (58, 148, 48), green twice); the card has its own lines in
+    `npm run showwarning`. Idea: a line that the card *is* in the stream when on (the band the
+    old run read is that evidence), PLAN 14r-8's neighbour.
+  - ~~19ak-37c sound f2 REAL_SHOW_CARDS on main~~ **shipped (a hold, not the fix)**: the owner
+    chose (card, 2026-12-06) that his Dec 20 entry hold on main too, and only that one. An entry
+    may now say `"main": true` (`scripts/checks.mjs`): off a PR it holds to its own end past
+    `MAIN_QUARANTINE_UNTIL`; `checkguard` makes a PR that adds the flag name it. The fix is still
+    reelreader's 47x-16, due before 2026-12-20, when main holds f2 to its bar again.
+  - The other entries that ended on 12-06 (ears 19ad-1, drawwall's camera control 19ak-9,
+    mirror's Classic calm 19ak-22) were green on 375c1e5 and hold nothing now.

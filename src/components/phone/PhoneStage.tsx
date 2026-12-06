@@ -26,6 +26,8 @@ import type { MusicRole } from '../../types';
 /** The music's hands the phone's Sound sheet turns (PLAN 38v-1), each shown where the look has it. */
 const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
 import { PhoneShaker } from './PhoneShaker';
+import { PhoneVortex } from './PhoneVortex';
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -92,9 +94,9 @@ import { PicturePaletteButton } from '../PicturePaletteButton';
  * press under 48 pixels, sliders with the touch track and handle.
  */
 
-export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin';
+export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings';
 
-const TOOLS: { id: PhoneTool; label: string }[] = [
+const ALL_TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'dropper', label: 'Drop' },
   { id: 'spray', label: 'Spray' },
   { id: 'splatter', label: 'Splat' },
@@ -106,7 +108,10 @@ const TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'magnet', label: 'Magnet' },
   // The dish under the finger (PLAN §22): go round the middle and it turns.
   { id: 'spin', label: 'Spin' },
+  { id: 'rings', label: 'Rings' },
 ];
+/** The dock's tools: Rings is left out while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k), so the landscape row is eleven again. */
+const TOOLS = VORTEX_ON_HOLD ? ALL_TOOLS.filter(t => t.id !== 'rings') : ALL_TOOLS;
 
 export interface PhoneLook {
   id: string;
@@ -724,13 +729,18 @@ export function PhoneStage(p: PhoneStageProps) {
         landscape row (55 px at 667). Beside the sheets they were 43 px at
         800 wide and 47 on an 844 phone, so the side-by-side row now starts
         at 860 (index.css), where all eleven have their 48.
+
+        Rings made it eleven tools and the bottle (PLAN 56-1a): still two rows
+        of six in portrait, all twelve in a landscape row (50 px at 667), and
+        beside the sheets twelve need 620 px of the row, so the side-by-side
+        row starts at 912 (index.css), 49 px each on a 932 phone.
       */}
       <div
         className="pointer-events-auto flex flex-col gap-1.5 landscape:gap-1 border-t border-border bg-black/55 px-2 pt-1.5 backdrop-blur-xl wide-land:flex-row wide-land:items-center"
         style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
         data-testid="phone-dock"
       >
-        <div className="grid min-w-0 flex-1 grid-cols-6 gap-1 landscape:grid-cols-11" data-testid="phone-tools">
+        <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
           <div className="contents" role="radiogroup" aria-label="Tools">
           {TOOLS.map(({ id, label }) => {
             const on = p.tool === id;
@@ -838,6 +848,14 @@ export function PhoneStage(p: PhoneStageProps) {
               <Slider label="Soap Breakdown" value={p.mixer.settings.soapBreakdown ?? 0} {...pinSlider('soapBreakdown', p.mixer.settings.soapBreakdown ?? 0)} step={0.01}
                 onChange={v => p.mixer!.onSetting({ soapBreakdown: v })}
                 touch testId="phone-soap-breakdown" />
+            </div>
+          )}
+
+          {p.mixer && (
+            <div className="mt-3">
+              <Slider label="Dry Time" value={p.mixer.settings.dryTime ?? 0} {...pinSlider('dryTime', p.mixer.settings.dryTime ?? 0)} step={5}
+                onChange={v => p.mixer!.onSetting({ dryTime: v })}
+                touch testId="phone-dry-time" />
             </div>
           )}
 
@@ -1318,6 +1336,8 @@ export function PhoneStage(p: PhoneStageProps) {
             </div>
           ))}
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
+          {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
+          {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/*
             The water's glow (PLAN 48c): plankton that flash blue where the
             music's hands above shear the water, and tire. Glow, and while it

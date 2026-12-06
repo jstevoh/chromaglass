@@ -1,3 +1,4 @@
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 /**
  * The plate's tools, with the letter that picks each one — one list, for both
  * desks.
@@ -12,10 +13,15 @@
  * ferrofluid is moved by hand; on a look with no ferrofluid it has nothing to
  * pull. Spin turns the dish under the hand (PLAN §22): drag round the middle
  * and the glass goes round with the pointer, let go and it coasts, hold still
- * and it stops; the liquid follows the glass as a real liquid does.
+ * and it stops; the liquid follows the glass as a real liquid does. Rings
+ * fires a vortex pair, the slice of a smoke ring, into the liquid (PLAN
+ * 56-1a): a tap fires one in toward the middle, a held hand one every third
+ * of a second along the way it moves.
  */
-export const DESK_TOOLS = [
+const ALL_TOOLS = [
   ['dropper', 'Drop', 'D'], ['spray', 'Spray', 'S'], ['splatter', 'Splat', 'X'],
   ['pour', 'Pour', 'O'], ['streak', 'Streak', 'K'], ['blow', 'Blow', 'W'], ['press', 'Press', 'P'],
-  ['finger', 'Finger', 'G'], ['magnet', 'Magnet', 'M'], ['spin', 'Spin', 'N'],
+  ['finger', 'Finger', 'G'], ['magnet', 'Magnet', 'M'], ['spin', 'Spin', 'N'], ['rings', 'Rings', 'R'],
 ] as const;
+/** The desk's tools: Rings is left out while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k). */
+export const DESK_TOOLS = VORTEX_ON_HOLD ? ALL_TOOLS.filter(t => t[0] !== 'rings') : ALL_TOOLS;

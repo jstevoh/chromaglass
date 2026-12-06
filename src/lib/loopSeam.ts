@@ -79,13 +79,29 @@ export function pickSeam(
 /**
  * Weight of the film's early frame `s + t` at loop offset `t` (`0..1`), with
  * `1 - fadeWeight(t, fadeFrames)` on the late frame `s + loopFrames + t`.
- * Starts at 0 for `t = 0`, rises linearly to 1 at `t = fadeFrames`, and stays
- * at 1 thereafter; when `fadeFrames <= 0`, returns 1 for every frame.
+ * Starts at 0 for `t = 0`, rises to 1 at `t = fadeFrames`, and stays at 1
+ * thereafter; when `fadeFrames <= 0`, returns 1 for every frame.
+ *
+ * Eased (smoothstep, 3u² − 2u³), not linear (PLAN 19ak-35c). A dissolve
+ * between two frames D apart moves the picture D/fadeFrames a frame on top of
+ * the liquid's own motion, and a linear one starts and stops that at full
+ * rate: the change per frame jumps from the film's own step to about three
+ * times it on the fade's first frame, and back on its last, which is the
+ * seam. An abrupt change in how fast a picture changes is what the eye
+ * catches in a dissolve; easing in and out takes the rate to zero at both
+ * ends, so the frames either side of the seam move at the film's own pace
+ * and the extra motion sits in the middle of the half second (half again
+ * the linear rate at its peak, well under `npm run loopseam`'s 8x for a cut).
+ * On the Air, Classic's 4 s loop, slowed by #1247 to a median step of 0.066
+ * grey levels at 16x16, stepped 0.20 to 0.24 a frame through the linear fade
+ * and read a seam of 0.26 (3.9x) once encoded, though the seam's own two
+ * frames are, by construction, one ordinary step of the film apart.
  */
 export function fadeWeight(t: number, fadeFrames: number): number {
   if (fadeFrames <= 0 || t >= fadeFrames) return 1;
   if (t <= 0) return 0;
-  return t / fadeFrames;
+  const u = t / fadeFrames;
+  return u * u * (3 - 2 * u);
 }
 
 /**

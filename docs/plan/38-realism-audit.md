@@ -47,16 +47,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   the two looks that set it, Crowd Plate with its `dirX` patch and Soap Film), or give it a real
   thing that moves, such as the gel wheel's hand.
 
-- **38b-3. Music air reaches the rim** (S; Medium). With no clock a look's bubbles hold at its
-  Bubbles count (`room` in `LiquidVisualizer.tsx`) and new ones come only as old ones leave,
-  so how fast they turn over is now how fast the flow takes them to the rim and how often they
-  merge. On the Mac: count the kick bubbles a minute on a music look, before and after; if the
-  plate goes still, 38b-2 is the answer, not a clock.
-  The deploy after #603 found it first: `npm run kickbubbles` counted 11 chances with room
-  on Classic in a minute where its floor is 15 (the room no longer empties itself); the
-  check now lets the look's bubbles go every eight seconds, since it measures the kick's
-  odds, not a bubble's life.
-
 - ~~**38c**~~ Soap is conserved: no decay, no grid-rate spreading. Shipped 2026-10-30
   (`npm run soap`); story in `docs/plan-shipped.md` §38c. What it left:
   - **38c-1. The Marangoni front at its real speed** (M; High on the soap and milk looks).
@@ -389,10 +379,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     it is 4.6× past it, so the control becomes a magnet at 0.8 of the onset, whose pull is
     about 3% of Garden's. Add Garden's own magnet as a case that must raise domes, its bar
     set from the Mac's first reading.
-  - **38k-6. One χ for EFH1** (S, with 38s). `standing.ts`'s `CHI0` is 2.6 and
-    `spikes.ts`'s `FERRO_CHI` 2.64; the drop's pull reads `CHI0`. Import the one number
-    and re-read `ferrodrop` (about 1%).
-
 - ~~**38l. The glass springs back by the second, not by the frame**~~ — **Shipped, this PR**
   (the glass opens against the film's suction, k(h₀ − h)(h/h_s)³ with Press Lift read at
   the film a full press leaves, STEFAN_FILM 0.30 (38l-4); the dt half already held on a thin gap;
@@ -618,20 +604,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     projection), so each step the rim hands the next one a divergence its own flow did not make. Make the rim's faces in the divergence the projection's own faces (the
     Rhie–Chow face flux the carries already take, `THIN_FACE`), so a dying flow reads b ≈ 0 there.
     Re-read `rimhold`, `oillift` and `encode`'s residual (its bar is a ratio to b, which then falls).
-- **38s. One number per liquid** (S each; Low). The oil is 0.15 lighter than water for
-  buoyancy (`capillary.ts:354`) and 0.12 for the spin (`SPIN_OIL_LIGHT`, `constants.ts:371`);
-  the clear film's oil is 50× water whatever was poured (`OIL_REL_NU`, `thinGap.ts:577`); the
-  ferrofluid's Δρ is water's 200 kg/m³ whatever it sits in (`forces.ts:410`,
-  `standing.ts:95`; EFH1 is 1210 kg/m³, so against a 0.88 oil it is 0.375); the ferrofluid's
-  viscosity is fixed in any field (`FERRO_NU`, `constants.ts:85`; Shliomis' rotational
-  viscosity adds 10–30% at saturation, a guess for EFH1); twelve looks set dye diffusion to
-  0 (`fluid.ts:1008-1009`; real D is never below about 4e-10, tiny on a show's time, so this
-  is bookkeeping). All belong to **18d-3** and **18d-4**'s one-table-per-bottle.
-  38v (2026-11-21): the cover's bead sizing takes `DENSITY` 1000 (`cover.ts:63`, used at
-  `:102` and `:225`), so a glycerine bead (1261 kg/m³) comes out 26% too large; it belongs in
-  the same table. The spin and the cover also read Layer 0's viscosity and gap for every
-  layer: 38v-4. (From RS-10, RS-50.)
-
 - **38t. Updraft is noise between two glasses** (S; Low-Medium). `snoise(p·0.05 − t)·air·4dt`
   plus a uniform −8dt (`thinGap.ts:348-353`, `forces.ts:224-228`). A draught has no free
   surface to shear between two glasses; a fan acts on an open dish's surface or by cooling
@@ -670,17 +642,6 @@ the readers found physical is added to the list at the foot of this file.
 
 Shipped with this pass (the closeup, `npm run stillcloseup`):
 
-- **38u-6. The music speeds and slows the solver's clock** (M; High). `fluidSimulation.ts:
-  2794-2817` multiplies dt by `clockLean` (Surge), `tempoMul` (Tempo Sync) and `paceMul`. The
-  whole plate's physics runs faster on a loud bar, which is whole-frame motion from sound, and
-  dt stops being seconds, so every SI rate (`D_MOLECULAR`, the lamp's cooling, the drag) is
-  off by that factor. dt is real seconds times Speed; the music's pace reaches forces through
-  cords. none.
-  38v (2026-11-21): the terms, read: `fluidSimulation.ts:2671-2765` builds `dynamicSpeed` =
-  0.05 + platePressure·0.02 + airVelocity·0.01 + automateRate·0.01; eight house looks cord
-  `platePressure` (and Moiré Ripple), and Clock Glass's kick adds 8% to dt. Drop the terms and
-  retune Speed per look. Check: dt equal under kicks and in silence; `npm run quick` green.
-  (S; Medium; from RS-45.)
 - **38u-19. Every dye bends light as tartrazine does, at one wavelength** (S; Low, found doing
   38u-10). `DYE_DN_PER_ABSORBANCE` is tartrazine's dn/dc (0.41 mL/g, arXiv 2503.05105) over its
   peak absorptivity, applied to every dye's summed absorbance; and the index is one number, not
@@ -710,12 +671,6 @@ Shipped with this pass (the closeup, `npm run stillcloseup`):
 
 On in many looks:
 
-- **38u-13. Kicks make air from nowhere** (S–M; Medium). On an onset 2 to 4 bubbles appear at
-  random places (`LiquidVisualizer.tsx:4549-4562`). Air enters under a drop that lands
-  (Oguz–Prosperetti) or through the straw. Tie the births to the drops the music pours. 38b-3
-  holds the turnover only. none. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two
-  random draws a step, up to 1.2 cells a second) **shipped, this PR**: a 2 mm pocket between
-  glasses is not shaken by the room's sound (0.083 cells of wander in two seconds → 0).
 - **38u-15. The drain fades the dye** (S; Low). `wgsl/fluid/dye.ts:318-328`: the inward speed
   grows with distance, the swirl is constant, the dye is scaled to 0.62 over 50 frames. A sink
   flows at Q/2πrh and conserves angular momentum (both ∝ 1/r), and the dye leaves by the

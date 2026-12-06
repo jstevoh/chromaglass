@@ -633,17 +633,16 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   red on main is red on every deploy again, which is the point. `checkguard` flags an
   entry's end date moving later but not `MAIN_QUARANTINE_UNTIL`; moving the date into
   `scripts/checks.json` would let it.
-- **19ak-19. Open, found 2026-11-21: the Live Show's "the Plate source's stream moves with
-  the film" goes red when the test film's own clock stalls.** On deploys 871 and 872
-  (owner-mac-2) and #900's first PR run (a GitHub Mac), the film the harness plays went 0.5
-  to 1.3 s in a 2.5 s window, so the stream rightly showed a still bar; green on 867 and
-  869. The stream is not the fault; the runner's load starves the film. *Fix:* make
-  `moving()` in `scripts/liveshow.mjs` say when the film's own clock stalled (its `during`
-  line already reads it) and hold the stream to the film it was given, then find why the
-  film stalls under load. Never a looser bar. Until then the entry also holds a stream
-  frozen while the film ran, the regression the line is for: split that case into its own
-  line ("the film ran and the stream stood still") first. Quarantined on PRs and main's deploys
-  2026-11-22 to 2026-12-06 (19ak-18); the fix takes the entry out.
+- **19ak-19. Open, found 2026-11-21: the Live Show's "stream moves with the film" lines go red
+  when the test film stops, not the stream.** Deploys 871/872 and #900 (2026-11-21): the film went
+  0.5 to 1.3 s in a 2.5 s window. The Air, 2026-12-06 (four runs, main and 19ak-37's branch alike):
+  0.57 to 0.63 s across the Plate source's stream and 0.00 s across the Mixer stack's, both lines
+  red every time; GitHub's Mac read both green on 375c1e5 (11.72 s, 3.28 s). A frozen film also
+  reddened the Mixer's square line once (bar in column 2, the edge test's inner column). *Next:*
+  read the video's `paused`, `readyState` and the page's `visibilityState` across Go live on the
+  Air (suspect an occluded headed window throttling the camera), and split "the film ran and the
+  stream stood still" into its own line. Never a looser bar. Its quarantine (19ak-18) ended
+  2026-12-06 and is out (19ak-37).
 - **19ak-22. Open, found on main's deploy of 2026-11-22 (ebfa3324): Classic, calm, moves the
   plate beyond a drop's reach.** `npm run mirror`'s "and nowhere else" read 29.0 levels past
   the drift at row 4, column 4 against 26.6 allowed (layer 1), and 30.8 against 25.1 turned a
@@ -822,20 +821,39 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     laid thinner (0.088 and 0.096, reading 0.35 and 0.42), as 1a's drift was met before, and a new
     line asks both washes are in the band, so the next drift fails as the setup. 28.1% and 28.1%
     now, against 28.3%; the bar and the print are untouched.
-  - 19ak-28b, open, the owner's call: `dropcolour` "the edge passes between the two colours",
-    0.052 -> 0.138 (bar 0.1), bisected to 53-3 (#1186, 90818a0; a40d172 before it green). The
-    check lays 128² plates; 53-3 paces the oil's Cahn-Hilliard by the grid over 384 (M ∝ ε²), so a
-    128² plate un-mixes a third as fast in cells as before while the other smears of its edge are
-    still paced per step in cells (53-3c), and a smeared edge prints red over cobalt as a third
-    colour. At 256² it is 0.002 before and after. Options: the check lays its plates at a rung's
-    grid (an input change), or 53-3c paces the other smears so the edge holds at every grid.
+  - ~~19ak-28b `dropcolour` "the edge passes between the two colours"~~ **shipped as 53-3f**,
+    the check unchanged: 0.052 -> 0.138 (bar 0.1) at 53-3 (#1186), and the owner chose the physics
+    over the check. Measured cell by cell, the physics was not what moved: the solver's edge was
+    the same to a few thousandths with and without 53-3 and no cell of its fields was off the line
+    by 0.05. The check read 0.055 at 56, 64 and 70 steps and 0.138 at 59 to 61, and main's 256²
+    read 0.002 at 60 steps and 0.101 at 64: the display took the water's colour as the whole dye
+    less the oil's, two 8-bit numbers near 2.0 whose difference is 0.051, and one rounding step
+    (0.031) halved the water's blue in an edge cell. packOil now packs the water's dye in a word of
+    its own (53-3f): 0.066 at 128² and 0.064 to 0.069 from 50 to 120 steps, 0.066 at 256² at 60
+    and 64 steps.
   - 19ak-28c, open: `lavacycle` "it is the wax's swelling that the warmth lifts it by" (from 40 s
     0.27 against 0.25) and `lavaround` "the wax holds round" (0.673 against 0.72). Green on
     GitHub's VM at c459bba (12-01) and on the Air at 8d56fd6 (12-04, roundness 0.784); red at
     9506e6f, ff42fb8 and 6721907 (the show shard was cancelled at 06d75b4). Not bisected: on
     SwiftShader `lavacycle` runs past 30 minutes. Suspects, in order: 53-3 (#1186; the wax is the
     oil phase, and `lavaround`'s 256² gets two thirds of its old mix, `lavacycle`'s 128² a third),
-    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisect on the Air under maclock.
+    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisected on the Air under maclock
+    2026-12-05 (Metal, one check at a time, a worktree of its own): `lavacycle` first goes red at
+    90818a0 (#1186, 53-3), twice the same: the lift with the swelling taken out 0.12 (8d56fd6,
+    a40d172) → 0.38, and "goes round again" without the cool glass falls to 0.54 against 0.55;
+    #1195 moves them to 0.28 and 0.43; #1204 moves nothing. So the wax at `lavacycle`'s 128², now
+    un-mixing a third as fast a step, rises without its swelling: a physics item for 53-3c/53-3e,
+    not a check's. `lavaround` is green on the Air at every commit tested (roundness 0.784,
+    0.784, 0.778 at #1186, 0.741 at #1195 and on main, bar 0.72), so its 0.673 is the hosted VM's;
+    #1195 took 0.037 of its margin.
+    2026-12-06 (53-3g, the Air): the rise with the swelling taken out was haze, not wax: the bodies
+    stayed at 0.08 to 0.12 of the height while the oil in cells under half full went 13% → 52% and
+    the warm water carried it up. The oil's edge is now held at 256²'s relaxation a second on coarser
+    grids (Jacqmin's equilibrium bound): that line 0.30 → 0.15 (bar 0.25), haze 19%; `oilpace` 6/6,
+    `lavaround` 5/5 (0.786), and twelve other 128² oil checks the same totals as main. Still red:
+    the no-cool-glass control (lines 1 and 2: 0.52 at 40 s and lowest 0.40, bars 0.55). That lab
+    turns over fully at 256² and 384² on either pace (lowest 0.16, 0.23), so the line only ever held
+    at a hazy 128² (0.59 to 0.61 before 53-3); rewritten by the owner's choice, 2026-12-06: see 19ak-28d in plan-4.
 - **19ak-29. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
   grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes:
   one check's own call, one line a week red, and one the Mac alone can read.
@@ -858,7 +876,9 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     check-skeptic found the first wording, the rate against the gap's own change, true by
     construction). The 2% is as it was, and with the suction skipped wherever the sheet lays a
     change it reads 95% off, so the line still has its fault to catch.
-  - 19ak-29c, open, the Mac's: `npm run standing`, "turned down under the onset, they lie back
+  - ~~19ak-29c~~ **shipped 2026-12-06 as #1218 (`f196e6d`, merged by 19ak-33)**: every top past 1.05
+    within 0.08 of the magnet must lie within 0.02 of its axis, however many (the owner's choice).
+    Was open, the Mac's: `npm run standing`, "turned down under the onset, they lie back
     down". On GitHub's Mac it passed at c459bba (12 domes; let down, peak 1.08, 365 cells past 1.05
     in 1 top, 0.005 off the axis) and is red from 9506e6f (#1204, 9t-3/9t-8/9ad: 16 domes; let down,
     peak 1.06, 115 cells past 1.05 in 2 tops within 0.012 of the axis, where the line allows the
@@ -948,12 +968,19 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     both read 98.0% but darkened dropcolour's water beside the drop, 0.2045 → 0.1582). Lab,
     Classic seed 1, 300 steps: ring 88.9% → 102.6%, open water 66.0 → 49.5 levels (49.1 with the
     decode off), crisp rims median 1 px, 97% kept (80%).
-  - 19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
-    outside each Classic rim (52.7 levels against the open water's 48.5 at 5 px on a 1024 px
-    render), the band's tail at 1 to 2% oil fraction with the oil's dye in it, drawn at its cover
-    in linear light. Read the cover from the distance to the half contour (as crispInterface does:
-    eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
-    size limit (plateInterface.ts, 47z-1f).
+  - ~~19ak-31g, open: a faint fringe of the oil's own colour a cell or two outside each Classic
+    rim.~~ **shipped**: the solver's band is no longer the tanh Crisp Edges reads (its local width
+    falls from 1.2 cells at the rim to 0.5 three cells out), so the move stopped short and the
+    decode read 1.5 to 2% oil where it landed. crispInterface now hands decodeFluidBodies the
+    pixel's own cover, 1/2 + d/px from its distance to the half contour, on the front plate where
+    the read was moved; no new reads. Lab, Classic seed 1, 300 steps, 1024 px: green 2 to 8 px
+    out 2.9–9.6 → 1.3–1.4 levels; crisp rims 1,850 → 1,855, median 1 px, antialiased 65% → 74%;
+    off arm unchanged; halo line 102.1% → 94.1% (seed 2 93.8%, bar 92%): the fringe had lit the
+    ring (19ak-31i).
+  - 19ak-31i, open (found on the way, 19ak-31g): with the fringe gone the water beside Classic's
+    cells reads 94% of the open dish's light (46.7 levels 2 to 8 px out against 49.7), the
+    water's own denser magenta, not anything drawn. Find whether the lay or the oil band pushing
+    the water's dye out of the band (numerics) puts it there; Metal has about two points of margin.
   - ~~19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
     only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
     gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
@@ -1033,6 +1060,16 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     not have, not from any dice. The cloud cannot run it: the software device is lost during
     the render ("the plate is not up yet"). A Mac thread: render A, B on a2a0604^ and a6f4651
     with `FR=16` (the scratch `seedprobe.mjs` in the handoff), then name the state.
+    **Likely shipped with 19ak-35b (#1260, 2026-12-06):** on the Air the same line went 240 of
+    240 apart from #1234 on, and a probe that hashed every field the plate carries at a render's
+    begin named the state: the slosh dish's clock and kicks, stopped only by `stepSlosh`'s
+    "no thin gap" branch, which a new solver's first step took until #1234. `forgetHistory`
+    now stops them (and zeroes Plate Rock's swing and the dye's running sum), and the species
+    poll's read joins the render's readback wait (`trackLanding`, `npm run speciesread`). The
+    Air: render-app 26/26 twice. Whether the GitHub VM's 232 from frame 8 was the same carry
+    (a slosh rung up by the live show before A) is for main's Mac shard to say. The probe:
+    `stateprobe.patch` and `probediff.mjs` in /mnt/project-files/handoff/main-new-reds-19ak35/,
+    for any "two renders differ" red.
   - 19ak-32f, open (found on the way): a new device's first steps run the old plate while its
     thin gap's pipelines build (`thinGapOn`, `prepareThinGap`), so a show that loses its GPU
     plays a few steps of the wrong physics on a thin-gap look. The opening's list exists to
@@ -1040,3 +1077,81 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-32g, open (found on the way): `npm run lampzero` dies in a cloud session after its
     first lab ("Execution context was destroyed") handing ~200 pictures back from the page as
     arrays; the same check returning them as base64 runs. CI's runner has the room.
+- **19ak-35. Main's new tools and show reds, and the same-seed render** (the plan run of
+  2026-12-05 10:17 PM). Read over main's eight finished deploys since 12-05 12Z (GitHub's Mac VM ran
+  every one), then measured on the Air under maclock and in the cloud.
+  - **19ak-35b**, open: show `render-app` same seed / Evolve 240 of 240 differ. Bisected on the Air
+    (every merge from fe6d15b to ebae11d renders 0 of 240 apart there): first red **6912183**
+    (#1234, `thinGapNow.ts`). Not its answers: an instrumented render on the Air logged every
+    `thinNow` ask, and A and B (and E1 and E2) get the same answers in the same order past the live
+    show's prefix; the 33 asks before the new solver's first step say thin (settings 1) while the
+    solver's own flag is false, mostly from `liquid.onDeposit`. Likely: those asks lay for a thin
+    gap the solver is not yet stepping (19ak-32f), so what lands depends on when its pipelines are
+    ready. Next: log `hsReady` / `thinBuilt()` per step in A and B; the fix is likely to build the
+    thin pipelines before a render's first step, or answer thin only once the solver can step thin.
+    Scratch: `instrument.patch` in /mnt/project-files/handoff/main-new-reds-19ak35/.
+  - **19ak-35c**, open: tools `loopseam --app` red on the Air too, deterministic (seam 0.26 against a
+    median step 0.07, 3.9x; main and a branch that sent every frame through one 2D canvas read the
+    same to the digit, so it is not the capture path). Red since f1dfc48 (#1247) halved Classic's
+    median step at 16x16 (0.14 → 0.07) while the seam held at 0.23 to 0.26. A seam of a quarter of a
+    grey level on a film moving 0.07 a frame looks like the codec: H.264 P-frames hold slow change
+    in skipped blocks, and frame 0 is a keyframe. Next: measure the seam on the raw frames before
+    the encoder, then try the loop's last frame as a keyframe.
+  - **19ak-35d**, open (runner-dependent): tools "Press … and keeps it" loses 13% on most runs and 19
+    to 22% on some (GitHub VM 3 of 7, the Air 1 of 2: 243 → 189, then 310 → 292). The cloud plate is
+    too slow to read it (9 steps a hold). Next: print the plate's steps across the hold.
+  - **19ak-35e**, open (GitHub VM only, once): wall "the gate skipped a show frame only where an ask
+    drew" 40.1 against 35.2 with the two windows at 40.6 and 35.6 Hz. The gate's arithmetic
+    (scratch sim with the wall check's clocks) does it once the show's callbacks run more than a
+    refresh behind their stamps: every show offer reads as behind the last ask's draw and none
+    spends. Spending far-behind offers did not change the count; drawing more breaks the 1.05 cap.
+    The Air: 3 of 3 green. Not a bar change without the owner.
+- **19ak-33. Stalled PRs of 12-05** (asked 2026-12-06 by the plan run: fourteen Antigravity PRs
+  sat unmerged, owed-claude, review-owed, conflicted or red, so the owner's Mac braked
+  Antigravity all day; and three Claude fix PRs stopped that afternoon). None had a live thread.
+  - ~~19ak-33a the green ones~~ **shipped**: #1232 (50c-7c-1) as `5346478`, #1206 (50e, the plate
+    shader split) as `0d5ecef`, #1218 (19ak-29c, the ferrofluid domes) as `f196e6d`, each pinned to
+    its green head.
+  - ~~19ak-33b the ones those merges conflicted, and the conflicted ones~~ **shipped in one
+    re-carry PR**: #1230 (50c-2a), #1198 (38u-6 and ten more), #1201 (18f-1, heat you can see),
+    #1197 (38s, RM-D, RM-F), #1246 (53-12c), and the Claude fixes #1211 (19ap-1b, 34b-1b: the
+    harnesses' exit 2, osc.md, two stills; its show-kit line gave way to 19ak-34b's) and #1215 (53-3f, dropcolour 4/4 in
+    the lab after the join), each a merge commit on the branch so a bisect can
+    step through them. #1201 and #1197 had each bound a texture at the derive pass's binding 7;
+    joined, the pass could not build (`npm run derive` lab: "binding 7 UnfilterableFloat used with
+    a filtering sampler"); the wetness moved to binding 8, derive 9/9. #1197's oil/carrier ratio
+    now carries #1201's temperature laws. #1201 and #1202 ported onto 19ak-33a's plate split.
+  - 19ak-33c, open: #1202 (38i, 38r-17, 38h-6, 38h-12, 38v-7, 48n, 31d) held back. At its own
+    green head `bf9e5669` `npm run derive` loses the device (cloud lab, every run of four; main
+    and every other PR here 9/9). A PR runs no lab check, so it went green. Its port onto the split
+    is saved as `/mnt/project-files/handoff/stalled-prs-19ak33/1202-onto-plate-split.patch`; the PR stays open for the fix.
+  - 19ak-33d, open: #1205 (46p remote snapshots) and #1203 (46h desk memo), `CHANGES` (three
+    problems each, on the PRs). #1203's Mac app red was the hosted VM's NDI out; re-run.
+  - ~~19ak-33e~~ **shipped in a second re-carry**: #1248 (53-13), #1249 (53-12d-1), #1252
+    (52-13a-2), #1254 (52-13a-6), green but for main's own `watchcard` (f2) line, which 19ak-34c
+    quarantined to 2026-12-20; a re-run checks out the PR's old merge with main, so they needed a
+    push. #1249's new comment in `src/gpu/fluid/passes.ts` tightened to keep the file under 100 KB.
+  - 19ak-33g, open (found on the way): `src/gpu/fluid/passes.ts` is 102,392 bytes, 8 under the
+    100 KB limit; the next line added there fails `npm run sizes`. Split it (a pure move, its own PR).
+  - 19ak-33f, open (found on the way): two PRs green alone, joined, broke a lab check no PR runs.
+    `npm run derive` takes about a minute in a cloud lab; a PR that touches `src/gpu/plate.ts` or
+    `src/gpu/wgsl/` could run it (and the other one-minute plate labs) in `Measure`.
+- **19ak-34. Main's new browser and sound reds of 12-05** (the run diff 47559255758 → 0cbac9b).
+  - ~~19ak-34a browser `readable` "no words under 12 px on the desk, the phone or the remote", 684
+    in 38 views~~ (**shipped**): the eighteen bottle names on the desk's Bottles panel, drawn in
+    every desk view, at 11 px since #1148 (48c, the plankton re-carry, 11-29) took them down from
+    12 to fit "Plankton". Back at 12 px; the names still clamp to two lines and still hide under
+    900 px tall (`short-desk`), so `deskreach`'s and `layout`'s short windows do not move. The
+    phone's 24 views and the remote's two were already clean.
+  - ~~19ak-34b browser `showwarning` "storage and show kits both go through the migration"~~
+    (**shipped**, check turned): the line read the show kit's source for `outputForStore` and
+    `outputFromStore`, which the first kit (#1114) called. The kit of 54n-2 (#1175) copies the
+    stores' strings and leaves every upgrade to the store's own loader, by design, so the two
+    regexes went red with nothing wrong. The kit's half now runs instead: a config saved here
+    leaves in the file with its version and comes back with its switch, and a first kit's
+    unversioned config comes back with the guard off. Two mutants (the kit drops the output
+    key; a first kit's config stamped v2) each turn it red.
+  - 19ak-34c sound `watchcard` "(f2) REAL_SHOW_CARDS leave-one-out": nothing changed but the
+    date; its quarantine ran to 2026-12-06. Extended to 2026-12-20 by the owner's own answer
+    (2026-12-06, in the reelreader 0.3.6 bump, PR 1256, which carries the same line). The fix is
+    47x-16 in reelreader: real-show rows; three cannot pass leave-one-out.

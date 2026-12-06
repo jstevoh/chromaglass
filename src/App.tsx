@@ -130,6 +130,7 @@ import { useCommandPalette } from './app/useCommandPalette';
 import { useCheckHooks } from './app/useCheckHooks';
 import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
+import { askRingsFire } from './lib/ringsFire';
 
 export default function App() {
   const [isActive, setIsActive] = useState(true);
@@ -1648,6 +1649,7 @@ export default function App() {
       case 'clear':           clearPlate(); break;
       case 'drain':           drainPlate(); break;
       case 'lucky':           luckyPlate(); break;
+      case 'rings-fire': askRingsFire(); break;
       case 'play-toggle':     setIsActive(v => !v); break;
       case 'automate-toggle': setIsAutomated(v => !v); break;
       case 'overlays-toggle': if (overlaysVisible) hideOverlays(); else setOverlaysVisible(true); break;
@@ -1661,9 +1663,7 @@ export default function App() {
       case 'scene-toggle':    toggleScene(!sceneOn); break;
       case 'record-toggle':   toggleRecording(); break;
       case 'performance-toggle': togglePerformance(); break;
-      // Cue and Go, from a pad. `go` is the whole reason the desk's look
-      // change is safe in front of a room, and until now it was reachable
-      // only from this laptop's keyboard.
+      // Cue and Go, from a pad: the desk's safe look change, not only from this keyboard.
       case 'go':              goLook(); break;
       case 'revert':          revertLook(); break;
       case 'go-back-plate':   goBackPlate(); break;

@@ -180,11 +180,39 @@ export function phaseCHPlan(
   seconds times 60 and by n / 384, in as many substeps of at most 0.012 as that
   needs (the explicit limit is 0.0147 with the deep well, constants.ts
   OIL_WELL, so 0.012 keeps today's margin). 384² at 60 is today's to the bit;
-  768² at 60 takes 8, 512² 6, 256² 3, and 384² at 30 takes 8.
+  768² at 60 takes 8, 512² 6, 256² 3, and 384² at 30 takes 8
+  (and below 256² the floor that follows: 128² takes 256²'s 3).
   MIX_CH_SUBSTEPS caps it past any rung's grid at 30 steps a second (1024²
   asks 22); past the cap the mix runs slower than real time, said by
   `out[2]` (the share of the step's due it got), never unstable.
 */
+/*
+  And a floor under it, below 256² (PLAN 19ak-28c, 53-3g). The sharp-interface
+  law above says how fast the phase field should ripen; it says nothing about
+  whether its edge is still an edge. That is the other half of the literature's
+  condition (Jacqmin 1999: the mobility must be large enough that the
+  interface stays in equilibrium against the flow's strain, as well as small
+  enough to ripen as the sharp limit does). The flow pulls the edge's profile
+  apart at its strain rate, a rate in seconds that has nothing to do with the
+  grid; the profile is a few cells wide on every grid, so the relaxation that
+  holds it, M·dt a second in cell units, has to beat that strain by a margin
+  that does not depend on the grid either. The ε² law lowers that relaxation
+  with the cell (n / 384 a second), so below some grid it loses: the edge is
+  dragged out into a haze the flow carries off. Measured on the Air (Metal,
+  2026-12-06, Lava Lamp's wax on its warm floor with the swelling taken out,
+  so the body itself cannot rise): at 128² on 53-3's pace the oil in cells
+  under half full grew from 13% to 52% in a minute and its centre of mass
+  climbed 0.12 → 0.30 with the bodies still on the floor (0.08 to 0.12),
+  where at 256² it reached 11% (0.11 → 0.13) and at 384² 9%; the lit lamp at
+  128² ran to 42 to 49% haze, against 23% at 256² and 30% at 384². So the
+  relaxation is held at least at 256²'s a second: on finer grids the law
+  rules, as 53-3 made it; on coarser ones the edge is held as on 256², and
+  their ripening runs faster than the law in metres (toward none of real oil
+  on fine grids either way). The floor is one number for every flow, a
+  shortcut for reading the flow's own strain (PLAN 53-3h).
+*/
+/** The grid below which the oil's edge is held at this one's relaxation a second (mixCHPlan's floor). */
+export const MIX_CH_HOLD_GRID = 256;
 /** M·dt in cell units a solver step at 384² and 60 steps a second: today's four substeps of 0.012. */
 export const MIX_CH_STEP = CH_SUBSTEPS * 0.012;
 /** The most M·dt one substep takes: today's, under the explicit limit 0.0147 (constants.ts, OIL_WELL). */
@@ -195,7 +223,7 @@ export const MIX_CH_SUBSTEPS = 24;
 /** The oil's Cahn-Hilliard substeps `[0]`, M·dt each `[1]` and the share of real time it keeps `[2]`, into `out` (no allocation). */
 export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Array): Float64Array {
   const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
-  const due = MIX_CH_STEP * (s * 60) * (Math.max(1, n) / PHASE_CH_GRID);
+  const due = MIX_CH_STEP * (s * 60) * (Math.max(MIX_CH_HOLD_GRID, n) / PHASE_CH_GRID);
   const subs = due > 0 ? Math.max(1, Math.min(MIX_CH_SUBSTEPS, Math.ceil(due / MIX_CH_MAX_M - 1e-9))) : 0;
   const m = subs > 0 ? Math.min(MIX_CH_MAX_M, due / subs) : 0;
   out[0] = subs;

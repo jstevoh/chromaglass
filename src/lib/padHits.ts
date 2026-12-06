@@ -88,6 +88,8 @@ export const FLICK_EMPTY = 0.05;
 export const STROKE_SPEED = 0.35;
 export const STIR_RADIUS = 0.035;
 export const STIR_TURNS = 1.2;
+/** Seconds between rings while a Rings pad is held, the hand's own (sim/ringsLay.ts RINGS_EVERY). */
+export const RING_PAD_S = 0.35;
 
 const visc = (l?: PadLiquid | null) => (l?.viscosity && l.viscosity > 0 ? l.viscosity : WATER.viscosity);
 const dens = (l?: PadLiquid | null) => (l?.density && l.density > 0 ? l.density : WATER.density);
@@ -127,7 +129,7 @@ export const sprayShare = (l?: PadLiquid | null): number => (1 + WATER.viscosity
 
 /** What `applyGesture` is handed: the tool's own name there, a point on the wall, and how hard. */
 export interface PadGesture<P> {
-  tool: 'dropper' | 'splatter' | 'pour' | 'spray' | 'streak' | 'press' | 'blow' | 'finger';
+  tool: PadTool;
   /** On the wall, 0..1 across and up (the app turns it onto the plate). */
   u: number;
   v: number;
@@ -238,6 +240,13 @@ function emit<P>(h: PadHold<P>, now: number, out: PadGesture<P>[]): void {
       // The first drop falls on the hit whatever the squeeze: a pad struck is a drop let go.
       if (h.next === h.on || Number.isFinite(wait)) g(tateShare(h.liquid));
       h.next = now + (Number.isFinite(wait) ? wait : DRIP_MAX_S);
+      return;
+    }
+    case 'rings': {
+      // A ring as the pad is struck and one every RING_PAD_S it is held, its size the squeeze (PLAN 56-1a).
+      if (now + 1e-9 < h.next) return;
+      g(Math.max(SQUEEZE_FLOOR, h.squeeze));
+      h.next = now + RING_PAD_S;
       return;
     }
     case 'splatter': {

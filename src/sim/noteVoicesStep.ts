@@ -80,6 +80,12 @@ export function handleNoteVoiceEvent(
 
 const pourScratch: MelodyDrop = { x: 0.5, y: 0.5, along: 0.5, pitch: 60, strength: 0, at: 0 };
 
+function computeRoom(mf: FluidSimulation, currentSettings: VisualizerSettings): number {
+  const target = dyeLookTarget(mf.seedMean, currentSettings.dyeBudget ?? 0.85, mf.seedBudget);
+  const clearPhase = mf.seedMean === 0 && (currentSettings.phaseAmount ?? 0) > 0.002;
+  return clearPhase ? 0 : Math.max(0, Math.min(1, (1.0 - mf.meanDensity / Math.max(0.06, target)) * 2.5));
+}
+
 /**
  * Run one solver step of Melody Walk drops and MIDI notes-as-voices on the
  * active plate. Zero per-step allocations when steady.
@@ -104,30 +110,23 @@ export function stepMelodyAndVoices(
   }
 
   let room = -1;
-  const getRoom = (): number => {
-    if (room >= 0) return room;
-    const target = dyeLookTarget(mf.seedMean, currentSettings.dyeBudget ?? 0.85, mf.seedBudget);
-    const clearPhase = mf.seedMean === 0 && (currentSettings.phaseAmount ?? 0) > 0.002;
-    room = clearPhase ? 0 : Math.max(0, Math.min(1, (1.0 - mf.meanDensity / Math.max(0.06, target)) * 2.5));
-    return room;
-  };
 
   if (hasMelody) {
     const gain = Math.max(0, Math.min(2, currentSettings.melodyWalk ?? 0));
     if (gain > 0) {
-      const r = getRoom();
+      if (room < 0) room = computeRoom(mf, currentSettings);
       for (let i = 0; i < melodyQueue.length; i++) {
-        lay(mf, melodyQueue[i], gain, r);
+        lay(mf, melodyQueue[i], gain, room);
       }
     }
     melodyQueue.length = 0;
   }
 
   if (hasVoiceDrops) {
-    const r = getRoom();
+    if (room < 0) room = computeRoom(mf, currentSettings);
     for (let i = 0; i < voiceDrops.length; i++) {
       const d = voiceDrops[i];
-      lay(mf, d, 1, r, d.liquid || undefined, d.tool);
+      lay(mf, d, 1, room, d.liquid || undefined, d.tool);
     }
     voiceDrops.length = 0;
   }
@@ -138,13 +137,13 @@ export function stepMelodyAndVoices(
     if (!s.active) continue;
     const pour = voicePour(voices, s.channel, s.pitch, nowS);
     if (pour <= 0) continue;
-    const r = getRoom();
+    if (room < 0) room = computeRoom(mf, currentSettings);
     pourScratch.x = s.x;
     pourScratch.y = s.y;
     pourScratch.along = s.along;
     pourScratch.pitch = s.pitch;
     pourScratch.strength = pour;
     pourScratch.at = nowS;
-    lay(mf, pourScratch, pour * simStepS * 2.5, r, s.liquid || undefined, s.tool);
+    lay(mf, pourScratch, pour * simStepS * 2.5, room, s.liquid || undefined, s.tool);
   }
 }

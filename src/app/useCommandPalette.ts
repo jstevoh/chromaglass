@@ -1,3 +1,4 @@
+import type { HandTool } from './useHand';
 import { useState, useMemo, useEffect, useRef, useCallback, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { Command } from '../components/desk/CommandPalette';
 import { DESK_TOOLS } from '../components/desk/tools';
@@ -17,10 +18,13 @@ import type { ScreenLike } from '../hooks/useCastSession';
 import type { Recorder } from '../hooks/useRecorder';
 import type { Cue } from '../components/desk/deskProps';
 import type { useDeskTabs } from '../hooks/useDeskLayout';
+import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 
 /** The letter printed on each tool, and the tool it picks (matches `DESK_TOOLS`). */
 const TOOL_KEYS: Record<string, (typeof DESK_TOOLS)[number][0]> = {
   d: 'dropper', s: 'spray', x: 'splatter', o: 'pour', k: 'streak', w: 'blow', p: 'press', g: 'finger', m: 'magnet', n: 'spin',
+  // R picks Rings only while Vortex Rings is not on hold (lib/vortexHold.ts, PLAN 56-1k).
+  ...(VORTEX_ON_HOLD ? {} : { r: 'rings' as const }),
 };
 
 /**
@@ -78,7 +82,7 @@ interface CommandPaletteDeps {
   recorder: Recorder;
   deskUp: boolean;
   sendToWallRef: RefObject<() => void>;
-  setActiveTool: Dispatch<SetStateAction<"dropper" | "spray" | "splatter" | "pour" | "streak" | "blow" | "press" | "finger" | "magnet" | "spin">>;
+  setActiveTool: Dispatch<SetStateAction<HandTool>>;
   designing: boolean;
   cuesRef: RefObject<Cue[]>;
   cueAny: (id: string) => void;

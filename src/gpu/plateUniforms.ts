@@ -177,6 +177,79 @@ export interface PlateContext {
 /** The bank's gains, filled each frame (no per-frame array). */
 const bankGains = new Float32Array(8);
 const focusBox = new Float32Array(4);
+const magsScratch = new Float32Array(16);
+const mixGradeScratch = new Float32Array(24);
+
+// Map blend mode string to int: screen=0, lighter=1, exclusion=2, multiply=3, overlay=4
+const BLEND_MODE_MAP: Record<string, number> = {
+  screen: 0, lighter: 1, exclusion: 2, multiply: 3, overlay: 4,
+};
+const LED_MODE_MAP: Record<string, number> = {
+  single: 0, ocean: 1, fire: 2, cyberpunk: 3, rainbow: 4,
+};
+
+/**
+ * Four particles a cell, each depositing the integral of its kernel and
+ * averaging 2/π of its weight over a life that fades in and out, spread
+ * over a target `SPLAT_SCALE` times finer than the grid in each axis.
+ */
+const PARTICLE_NORM = PER_CELL * (Math.PI / 3) * 1.5 * 1.5 * (2 / Math.PI) / (SPLAT_SCALE * SPLAT_SCALE);
+
+const levelVal = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? clamp01(v) : 1);
+const finClamp = (v: unknown, d: number, lo: number, hi: number): number =>
+  (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+interface GradeMemo { b: unknown; c: unknown; s: unknown; h: unknown; out: [number, number, number, number] }
+const gradeMemos: (GradeMemo | null)[] = [null, null, null, null, null, null, null];
+function cachedGrade(slot: number, b: unknown, c: unknown, s: unknown, h: unknown): [number, number, number, number] {
+  const m = gradeMemos[slot];
+  if (m && Object.is(m.b, b) && Object.is(m.c, c) && Object.is(m.s, s) && Object.is(m.h, h)) return m.out;
+  const out = mixGrade(b, c, s, h);
+  gradeMemos[slot] = { b, c, s, h, out };
+  return out;
+}
+function writeGradeRow(slot: number, b: unknown, c: unknown, s: unknown, h: unknown): void {
+  const g = cachedGrade(slot, b, c, s, h);
+  const off = slot * 4;
+  mixGradeScratch[off] = g[0];
+  mixGradeScratch[off + 1] = g[1];
+  mixGradeScratch[off + 2] = g[2];
+  mixGradeScratch[off + 3] = g[3];
+}
+
+function memo1<K, V>(fn: (k: K) => V): (k: K) => V {
+  let has = false;
+  let lastK: K;
+  let lastV: V;
+  return (k: K) => {
+    if (has && Object.is(lastK, k)) return lastV;
+    lastK = k;
+    lastV = fn(k);
+    has = true;
+    return lastV;
+  };
+}
+
+function memo2<A, B, V>(fn: (a: A, b: B) => V): (a: A, b: B) => V {
+  let has = false;
+  let lastA: A;
+  let lastB: B;
+  let lastV: V;
+  return (a: A, b: B) => {
+    if (has && Object.is(lastA, a) && Object.is(lastB, b)) return lastV;
+    lastA = a;
+    lastB = b;
+    lastV = fn(a, b);
+    has = true;
+    return lastV;
+  };
+}
+
+const cachedMixPositions = memo1(mixPositions);
+const cachedSideColour = memo1(sideLampColour);
+const cachedSidePlace = memo1(sideLampPlace);
+const cachedRingIn = memo2(ringGel);
+const cachedRingOut = memo2(ringGel);
 
 export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   const { view, fluids, width, height } = ctx;
@@ -206,7 +279,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   // The mark, if one is loaded. `markOn` is the mix itself, not a flag, and
   // the rect keeps its centred default whenever there is nothing to draw.
   let markOn = 0;
-  const markRect = [0.5, 0.5, 0.5, 0.5];
+  let markX = 0.5, markY = 0.5, markHW = 0.5, markHH = 0.5;
   {
     const mk = view.mark;
     if (mk) {
@@ -218,10 +291,10 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
         // a 16:9 wall and squat on a 4:3 one.
         const halfW = Math.max(0.002, (s.markScale ?? 0.22)) * 0.5;
         const frameAspect = width / Math.max(1, height);
-        markRect[0] = clamp01(s.markX ?? 0.5);
-        markRect[1] = clamp01(s.markY ?? 0.12);
-        markRect[2] = halfW;
-        markRect[3] = halfW * (frameAspect / Math.max(0.01, mk.aspect));
+        markX = clamp01(s.markX ?? 0.5);
+        markY = clamp01(s.markY ?? 0.12);
+        markHW = halfW;
+        markHH = halfW * (frameAspect / Math.max(0.01, mk.aspect));
       }
     }
   }
@@ -256,15 +329,10 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('gooey', s.gooeyEffect ?? 0);
   pack.set('darkBlend', view.isDarkBlend ? 1 : 0);
 
-  // Map blend mode string to int: screen=0, lighter=1, exclusion=2, multiply=3, overlay=4
-  const blendModeMap: Record<string, number> = {
-    'screen': 0, 'lighter': 1, 'exclusion': 2, 'multiply': 3, 'overlay': 4,
-  };
-  pack.set('blendMode', blendModeMap[s.blendMode] ?? 0);
+  pack.set('blendMode', BLEND_MODE_MAP[s.blendMode] ?? 0);
 
   pack.set('ledPlatform', s.ledPlatform ? 1 : 0);
-  const ledModeMap: Record<string, number> = { 'single': 0, 'ocean': 1, 'fire': 2, 'cyberpunk': 3, 'rainbow': 4 };
-  pack.set('ledMode', ledModeMap[s.ledMode] ?? 0);
+  pack.set('ledMode', LED_MODE_MAP[s.ledMode] ?? 0);
 
   // Parse ledColor hex to vec3
   const lcRgb = hexToRgb(s.ledColor ?? '#ffffff');
@@ -299,8 +367,10 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('lensStop', clamp(Number.isFinite(s.lensStop) ? s.lensStop : 4, 1.4, 22));
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.set('sideLight', side * SIDE_RADIANCE);
-  pack.set('sideColor', ...sideLampColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30));
-  pack.set('sideLamp', ...sideLampPlace(Number.isFinite(s.sideLightAngle) ? s.sideLightAngle : 160));
+  const sideCol = cachedSideColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30);
+  pack.set('sideColor', sideCol[0], sideCol[1], sideCol[2]);
+  const sidePlace = cachedSidePlace(Number.isFinite(s.sideLightAngle) ? s.sideLightAngle : 160);
+  pack.set('sideLamp', sidePlace[0], sidePlace[1], sidePlace[2], sidePlace[3]);
   /*
     Dark field and Rheinberg's ring (PLAN 47b; wgsl/plateDarkField.ts). At
     Dark Field 0 the display takes no branch and is bright field, as before.
@@ -310,8 +380,10 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('foamOptics', Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
   pack.set('foamBorder', Number.isFinite(s.foamBorder) ? clamp01(s.foamBorder) : 0.5);
   const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
-  pack.set('ringInner', ...ringGel(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel));
-  pack.set('ringOuter', ...ringGel(Number.isFinite(s.rheinbergOuter) ? s.rheinbergOuter : RING_OUTER_HUE, gel));
+  const rIn = cachedRingIn(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel);
+  const rOut = cachedRingOut(Number.isFinite(s.rheinbergOuter) ? s.rheinbergOuter : RING_OUTER_HUE, gel);
+  pack.set('ringInner', rIn[0], rIn[1], rIn[2]);
+  pack.set('ringOuter', rOut[0], rOut[1], rOut[2]);
   /*
     Polarised light (PLAN 31p-1; lib/polar.ts). 0, and so out of the beam,
     for every look saved before it. The analyser's angle is taken mod 180:
@@ -351,27 +423,26 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     reads it back from this pack). Anywhere lower it is laid in by the display
     pass, and `markOn` is 0 so the finish does not lay it in a second time.
   */
-  const pos = mixPositions(s.mixOrder);
+  const pos = cachedMixPositions(s.mixOrder);
   const markTop = pos.mark === pos.top;
   pack.set('markOn', markTop ? markOn : 0);
-  pack.set('markRect', markRect[0], markRect[1], markRect[2], markRect[3]);
+  pack.set('markRect', markX, markY, markHW, markHH);
   pack.set('mixPos', pos.led, pos.back, pos.film, pos.mark);
   pack.set('mixPos2', pos.gel, pos.lumia, pos.front, pos.top);
   // Not clamp01 alone: it passes NaN (a `?set=backLevel=x`), and mix() by
   // NaN is the whole plate gone.
-  const level = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? clamp01(v) : 1);
   pack.set('mixLevel',
-    level(s.ledLevel), level(s.frontLevel), level(s.backLevel),
+    levelVal(s.ledLevel), levelVal(s.frontLevel), levelVal(s.backLevel),
     markTop ? 0 : markOn);
-  pack.setAll('mixGrade', [
-    ...mixGrade(s.ledBright, s.ledContrast, s.ledSat, s.ledHue),
-    ...mixGrade(s.frontBright, s.frontContrast, s.frontSat, s.frontHue),
-    ...mixGrade(s.backBright, s.backContrast, s.backSat, s.backHue),
-    ...mixGrade(s.filmBright, s.filmContrast, s.filmSat, s.filmHue),
-    ...mixGrade(s.gelBright, s.gelContrast, s.gelSat, s.gelHue),
-    ...mixGrade(s.lumiaBright, s.lumiaContrast, s.lumiaSat, s.lumiaHue),
-  ]);
-  pack.set('markGrade', ...mixGrade(s.markBright, s.markContrast, s.markSat, s.markHue));
+  writeGradeRow(0, s.ledBright, s.ledContrast, s.ledSat, s.ledHue);
+  writeGradeRow(1, s.frontBright, s.frontContrast, s.frontSat, s.frontHue);
+  writeGradeRow(2, s.backBright, s.backContrast, s.backSat, s.backHue);
+  writeGradeRow(3, s.filmBright, s.filmContrast, s.filmSat, s.filmHue);
+  writeGradeRow(4, s.gelBright, s.gelContrast, s.gelSat, s.gelHue);
+  writeGradeRow(5, s.lumiaBright, s.lumiaContrast, s.lumiaSat, s.lumiaHue);
+  pack.setAll('mixGrade', mixGradeScratch);
+  const mg = cachedGrade(6, s.markBright, s.markContrast, s.markSat, s.markHue);
+  pack.set('markGrade', mg[0], mg[1], mg[2], mg[3]);
   // Each row's blend, as the shader counts them (0 its own way in).
   pack.set('mixBlend', mixBlendIndex(s.ledBlend), mixBlendIndex(s.gelBlend), mixBlendIndex(s.lumiaBlend), mixBlendIndex(s.filmBlend));
   pack.set('markBlend', mixBlendIndex(s.markBlend));
@@ -387,11 +458,20 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     const lamp = view.lamp;
     pack.set('lamp', lamp.x, lamp.y, 0.55, clamp01(s.lampHotspot ?? 0));
     pack.set('lamp2', lamp.x2, lamp.y2, 0.45, clamp01(s.secondLamp ?? 0));
-    const mags = new Array<number>(16).fill(0);
-    (view.magnets ?? []).slice(0, 4).forEach((m, k) => {
-      mags[k * 4] = m.x; mags[k * 4 + 1] = m.y; mags[k * 4 + 2] = Math.max(0.02, m.height); mags[k * 4 + 3] = Math.max(0, m.strength);
-    });
-    pack.set('magnets', ...mags);
+    magsScratch.fill(0);
+    const magList = view.magnets;
+    if (magList) {
+      const magN = Math.min(4, magList.length);
+      for (let k = 0; k < magN; k++) {
+        const m = magList[k];
+        const base = k * 4;
+        magsScratch[base] = m.x;
+        magsScratch[base + 1] = m.y;
+        magsScratch[base + 2] = Math.max(0.02, m.height);
+        magsScratch[base + 3] = Math.max(0, m.strength);
+      }
+    }
+    pack.setAll('magnets', magsScratch);
     pack.set('lightPlay', clamp01(s.lightPlay ?? 0));
     pack.set('iridescence', clamp01(s.iridescence ?? 0));
   }
@@ -473,8 +553,11 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     // Lumia and gel colours come from the working harmony, so they
     // stay inside the preset's dyes.
     const h = view.harmony;
-    const hc = (i: number) => PALETTE_RGB[h[i % h.length]];
-    const a = hc(0), b = hc(1), c2 = hc(2), d = hc(3);
+    const n = h.length;
+    const a = PALETTE_RGB[h[0]];
+    const b = PALETTE_RGB[h[1 % n]];
+    const c2 = PALETTE_RGB[h[2 % n]];
+    const d = PALETTE_RGB[h[3 % n]];
     pack.set('lumia', clamp01(s.lumia ?? 0));
     pack.set('lumiaA', a.r, a.g, a.b);
     pack.set('lumiaB', b.r, b.g, b.b);
@@ -490,17 +573,15 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
       control's range here too: a look file or ?set= can carry anything, and
       a density of 0 or a NaN turn would be a sheet of one grey or none.
     */
-    const fin = (v: unknown, d: number, lo: number, hi: number) =>
-      (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
-    pack.set('moireAmount', fin(s.moireAmount, 0, 0, 1));
+    pack.set('moireAmount', finClamp(s.moireAmount, 0, 0, 1));
     pack.set('moireSheetA', moireSheetIndex(s.moireSheetA));
     pack.set('moireSheetB', moireSheetIndex(s.moireSheetB));
-    pack.set('moireTurn', 2 * Math.PI * (fin(view.moireTurn, 0, -1, 1) + fin(s.moireAngle, 0, -180, 180) / 360));
-    pack.set('moireDensity', fin(s.moireDensity, 48, 4, 400));
-    pack.set('moireRatio', fin(s.moireRatio, 1, 0.5, 2));
-    pack.set('moireSlide', fin(s.moireSlide, 0, -0.5, 0.5));
-    pack.set('moireGap', fin(s.moireGap, 3, 0, 20));
-    pack.set('moireCurl', fin(s.moireCurl, 0.3, 0, 1));
+    pack.set('moireTurn', 2 * Math.PI * (finClamp(view.moireTurn, 0, -1, 1) + finClamp(s.moireAngle, 0, -180, 180) / 360));
+    pack.set('moireDensity', finClamp(s.moireDensity, 48, 4, 400));
+    pack.set('moireRatio', finClamp(s.moireRatio, 1, 0.5, 2));
+    pack.set('moireSlide', finClamp(s.moireSlide, 0, -0.5, 0.5));
+    pack.set('moireGap', finClamp(s.moireGap, 3, 0, 20));
+    pack.set('moireCurl', finClamp(s.moireCurl, 0.3, 0, 1));
     pack.set('moireFlip', s.moireFlip ? 1 : 0);
     pack.set('beads', clamp01(s.beads ?? 0));
     // Not clamp01 alone: it passes NaN, and ?set=beadDrops=x is how the owner is asked to try it.
@@ -576,12 +657,6 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     this absolutely, which is what keeps a sparse plate from reading as one
     enormous pile.
   */
-  /**
-   * Four particles a cell, each depositing the integral of its kernel and
-   * averaging 2/π of its weight over a life that fades in and out, spread
-   * over a target `SPLAT_SCALE` times finer than the grid in each axis.
-   */
-  const PARTICLE_NORM = PER_CELL * (Math.PI / 3) * 1.5 * 1.5 * (2 / Math.PI) / (SPLAT_SCALE * SPLAT_SCALE);
   const parts = clamp01(s.particles ?? 0);
   pack.set('particles', parts);
   pack.set('particleMix', clamp01(s.particleMix ?? 0.6));

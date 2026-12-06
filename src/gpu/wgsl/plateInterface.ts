@@ -1,3 +1,5 @@
+import { OIL_PACK_WORDS } from './pack';
+
 /**
  * Where the oil meets the water, drawn as sharp as the real interface is
  * (Crisp Edges, PLAN 38w-15). Built into the display shader's VIEW block
@@ -78,7 +80,38 @@ export const INTERFACE_WGSL = /* wgsl */ `
   the mixing and the interface's motion are all the solver's. Off (0) it
   changes nothing; Crisp Edges between 0 and 1 blends the offset, so a look
   can keep some of the soft band.
+
+  The move says where to read each liquid's colour. How much of the pixel
+  each liquid covers it hands on as a number (crispCover, with crispShare
+  the weight the move had), and Oil Bodies' decode takes that cover rather
+  than the oil fraction it finds at the moved point (PLAN 19ak-31g). The two
+  were meant to be the same: on a tanh band the moved point holds exactly
+  the pixel's share, clamped at the band's edge. On Classic they were not.
+  A faint fringe of the oil's own colour stayed one to three cells outside
+  every rim, the green of yellow oil showing through the magenta water: in
+  the lab (one oil disc in magenta water, Classic's settings, 384 grid,
+  1024 px) the water's green was 14 levels 5 px out against 0.3 in the open
+  water. The band the solver keeps is no longer the tanh this reads: its
+  local width eps, measured as above, falls from 1.2 cells at the rim to 0.5
+  three cells out, so its tail runs out faster than a tanh would. The move,
+  extrapolated with the local eps, then stops short of where the band has
+  ended, and the point it lands on still holds 1.5 to 2% oil: emulated on
+  the solver's own field, a cover of 0.4 to 0.5% two to three cells out. In
+  linear light, side by side with water that passes almost no green, half a
+  percent of a yellow oil is that fringe (0.005 of the lamp is 23 levels on
+  a dark channel).
+
+  The pixel's real cover is not a fraction read anywhere: it is the share
+  of the pixel on the oil's side of the sharp interface, which the solver's
+  half contour stands for. For a pixel at distance d from a straight edge
+  that is 1/2 + d / px, clamped, and d / px is u / (2 pu), the number the
+  move already computed. It does not lean on the tanh's tail at all, only on
+  the profile near the pixel to place the half contour, and a pixel a whole
+  pixel or more from that contour is all one liquid, as a real rim between
+  two liquids that do not mix would show it.
 */
+var<private> crispCover: f32 = 0.0;
+var<private> crispShare: f32 = 0.0;
 const CRISP_BAND = 2.2;
 fn oilTexel(p: vec2i) -> f32 {
   let d = vec2i(textureDimensions(view0)) - 1;
@@ -109,16 +142,20 @@ fn crispInterface(p: vec2f, px: f32) -> vec2f {
   let T = tanh(CRISP_BAND);
   let ut = atanh(clamp(u / max(pu, 1e-4), -T, T));
   let real = 1.0 - smoothstep(2.0, 3.5, eps / h.x);
-  return p + (g / gl) * eps * (ut - u) * clamp(U.crispEdges, 0.0, 1.0) * real;
+  let w = clamp(U.crispEdges, 0.0, 1.0) * real;
+  crispShare = w;
+  crispCover = 0.5 + 0.5 * clamp(u / max(pu, 1e-4), -1.0, 1.0);
+  return p + (g / gl) * eps * (ut - u) * w;
 }
 `;
 
 /**
  * Per-pixel side-by-side light averaging for Oil Bodies (PLAN 47z-1b):
- * splits the whole dye into oil (`oilDyeBuf`) and water (`whole - oil`) in
- * the pixel's column at `c = oilFrac`, decodes each liquid independently at
- * the pixel's `gapScale` / `filmWater`, and averages their light rather than
- * summing their absorbances across the grid-broadened interface.
+ * reads the oil's dye and the water's dye (`oilDyeBuf`, each packed on its
+ * own: PLAN 53-3f, pack.ts packOil says why) in the pixel's column at
+ * `c = oilFrac`, decodes each liquid independently at the pixel's
+ * `gapScale` / `filmWater`, and averages their light rather than summing
+ * their absorbances across the grid-broadened interface.
  */
 export const OIL_DECODE_WGSL = /* wgsl */ `
 /*
@@ -162,16 +199,19 @@ export const OIL_DECODE_WGSL = /* wgsl */ `
   it either. Measured in the lab (Classic, seed 1, 300 steps, 1024 px): the
   ring 102.6% of the open water (was 88.9%), the open water 49.5 levels
   (49.1 with this decode off), the rims' median rise 1 px with 97% of them
-  kept (was 80%). What is left is a faint fringe of the oil's own colour a
-  cell or two out, 52.7 levels against 48.5 at 5 px, where the band's tail
-  still holds 1 to 2% oil fraction with the oil's dye in it: a cover read
-  from the distance to the half contour, as Crisp Edges reads it, would take
-  that too (PLAN 19ak-31g).
+  kept (was 80%). That left a faint fringe of the oil's own colour a cell
+  or two out, 52.7 levels against 48.5 at 5 px. Where Crisp Edges moved the
+  read, the cover is now the pixel's own, from its distance to the half
+  contour (crispCover, INTERFACE_WGSL says why), not this remap of the
+  fraction at the moved point: the green 2 to 8 px out fell from 2.9-9.6
+  levels to 1.3-1.4 (PLAN 19ak-31g). This remap still draws the soft band
+  (Crisp Edges off), the defocus taps and the back plate.
 */
 const OIL_PURE = 0.0121;
 struct OilSample {
   whole: vec4f,
   oil: vec4f,
+  water: vec4f,
   c: f32,
 };
 
@@ -187,12 +227,14 @@ fn dyeTexelVal(t: texture_2d<f32>, p: vec2i, n: u32) -> vec4f {
   return v * v * DENSITY_SCALE;
 }
 
-fn oilBufTexelVal(p: vec2i, off: u32, n: u32) -> array<vec4f, 2> {
+// The oil's dye, the water's dye and the oil's share (in .x) of one texel.
+fn oilBufTexelVal(p: vec2i, off: u32, n: u32) -> array<vec4f, 3> {
   let c = clamp(p, vec2i(0), vec2i(i32(n) - 1));
-  let k = off + 2u * (u32(c.y) * n + u32(c.x));
-  let raw = unpack4x8unorm(oilDyeBuf[k]);
-  let f = unpack2x16unorm(oilDyeBuf[k + 1u]).x;
-  return array<vec4f, 2>(raw * raw * DENSITY_SCALE, vec4f(clamp(f, 0.0, 1.0), 0.0, 0.0, 0.0));
+  let k = off + ${OIL_PACK_WORDS}u * (u32(c.y) * n + u32(c.x));
+  let o = unpack4x8unorm(oilDyeBuf[k]);
+  let w = unpack4x8unorm(oilDyeBuf[k + 1u]);
+  let f = unpack2x16unorm(oilDyeBuf[k + 2u]).x;
+  return array<vec4f, 3>(o * o * DENSITY_SCALE, w * w * DENSITY_SCALE, vec4f(clamp(f, 0.0, 1.0), 0.0, 0.0, 0.0));
 }
 
 fn sampleBodiesBilin(t: texture_2d<f32>, fuv: vec2f, off: u32, n: u32) -> OilSample {
@@ -212,9 +254,10 @@ fn sampleBodiesBilin(t: texture_2d<f32>, fuv: vec2f, off: u32, n: u32) -> OilSam
   let k01 = (1.0 - f.x) * f.y;
   let k11 = f.x * f.y;
   let whole = w00 * k00 + w10 * k10 + w01 * k01 + w11 * k11;
-  let oil = min(o00[0], w00) * k00 + min(o10[0], w10) * k10 + min(o01[0], w01) * k01 + min(o11[0], w11) * k11;
-  let c = o00[1].x * k00 + o10[1].x * k10 + o01[1].x * k01 + o11[1].x * k11;
-  return OilSample(whole, min(oil, whole), c);
+  let oil = o00[0] * k00 + o10[0] * k10 + o01[0] * k01 + o11[0] * k11;
+  let water = o00[1] * k00 + o10[1] * k10 + o01[1] * k01 + o11[1] * k11;
+  let c = o00[2].x * k00 + o10[2].x * k10 + o01[2].x * k01 + o11[2].x * k11;
+  return OilSample(whole, oil, water, c);
 }
 
 fn decodeBodyLiquid(d: vec4f) -> BodyDecode {
@@ -271,17 +314,20 @@ fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra
       and the fifth is taken once at the end, so the picture is the same.
     */
     let taps = array<vec2f, 5>(vec2f(0.0), vec2f(r, 0.0), vec2f(-r, 0.0), vec2f(0.0, r), vec2f(0.0, -r));
-    s = OilSample(vec4f(0.0), vec4f(0.0), 0.0);
+    s = OilSample(vec4f(0.0), vec4f(0.0), vec4f(0.0), 0.0);
     for (var j = 0; j < 5; j++) {
       let sj = sampleBodiesBilin(t, fuv + taps[j], off, n);
       s.whole += sj.whole;
       s.oil += sj.oil;
+      s.water += sj.water;
       s.c += sj.c;
     }
-    s = OilSample(s.whole * 0.2, s.oil * 0.2, s.c * 0.2);
+    s = OilSample(s.whole * 0.2, s.oil * 0.2, s.water * 0.2, s.c * 0.2);
   }
   let whole = s.whole + extra;
-  let oil = min(s.oil, whole);
+  // What the particles or the closeup's fine detail add (extra) is the water's, as it was when the water was the rest.
+  let water = s.water + extra;
+  let oil = s.oil;
   let c = clamp(s.c, 0.0, 1.0);
   if (c <= 0.001) {
     let w = decodeBodyLiquid(whole);
@@ -296,8 +342,15 @@ fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra
   // Each liquid's dye at its own share of the column (c), as before; each
   // liquid's light at the cover the pixel shows (k, the note above).
   let oOut = decodeBodyLiquid(oil / c);
-  let wOut = decodeBodyLiquid(max(whole - oil, vec4f(0.0)) / (1.0 - c));
-  let k = clamp((c - OIL_PURE) / (1.0 - 2.0 * OIL_PURE), 0.0, 1.0);
+  let wOut = decodeBodyLiquid(water / (1.0 - c));
+  var k = clamp((c - OIL_PURE) / (1.0 - 2.0 * OIL_PURE), 0.0, 1.0);
+  // The front plate where Crisp Edges moved the read: the pixel's own cover
+  // from its distance to the half contour (INTERFACE_WGSL, PLAN 19ak-31g).
+  // Not through the defocus taps, which average the band on purpose. Faded
+  // in with c: the cover is placed on view0's grid and c read on the dye's,
+  // and where those differ a pixel can have a cover and almost no oil in its
+  // column, whose dye (oil / c, a few 8-bit steps over a tiny c) is noise.
+  if (layer == 0 && dof < 0.02) { k = mix(k, crispCover, crispShare * smoothstep(0.001, OIL_PURE, c)); }
   dyeThrough = mixLight(wOut.through, oOut.through, k);
   let aOut = k * oOut.alpha + (1.0 - k) * wOut.alpha;
   let lit = k * oOut.lt * oOut.alpha + (1.0 - k) * wOut.lt * wOut.alpha;

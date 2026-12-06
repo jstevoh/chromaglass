@@ -25,6 +25,7 @@ import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN, type PadTool } from './Dr
 import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
+import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 
 /**
  * The phone and the tablet. A control surface for a show running on the
@@ -318,6 +319,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const padRef = useRef<HTMLDivElement>(null);
   const padLastSend = useRef(new Map<number, number>());
   const padTouches = useRef(new Map<number, { x: number; y: number }>());
+  /** Where each Rings finger landed: the ring fires from there as it lifts (onPadUp). */
+  const ringFrom = useRef(new Map<number, { x: number; y: number }>());
   const [padTouchCount, setPadTouchCount] = useState(0);
   /** Each held press's last pressure, so a finger held still can keep pressing. */
   const padPressAmount = useRef(new Map<number, number>());
@@ -349,6 +352,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const padSend = (kind: PadTool, e: ReactPointerEvent, p: { x: number; y: number },
                    from?: { x: number; y: number }) => {
     const amount = Math.max(0.05, Math.min(1, pressureOf(e) * padAmount));
+    if (kind === 'rings') { if (!from) ringFrom.current.set(e.pointerId, p); return; }
     if (kind === 'drop') send({ type: 'drop', x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined });
     else if (kind === 'press') { padPressAmount.current.set(e.pointerId, amount); send({ type: 'press', x: p.x, y: p.y, wall: true, layer: padLayer, amount }); }
     // A finger on the dish (PLAN §22): it turns under the finger, and the
@@ -389,6 +393,20 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     padSend(e.buttons === 32 ? 'blow' : padTool, e, p, from);
   };
   const onPadUp = (e: ReactPointerEvent) => {
+    /*
+      A Rings finger fires as it lifts (PLAN 56-1a): from where it landed,
+      along the flick to where it lifted, or with no way of its own (a tap,
+      a flick under a fiftieth of the pad) in toward the middle, which the
+      display picks (aimInward). Its pressure is the ring's Amount. A touch
+      the browser takes back (pointercancel: a scroll, a system gesture) fires
+      nothing.
+    */
+    const from = ringFrom.current.get(e.pointerId), to = padTouches.current.get(e.pointerId);
+    ringFrom.current.delete(e.pointerId);
+    if (from && to && connected && e.type !== 'pointercancel') {
+      const dx = to.x - from.x, dy = to.y - from.y, flick = Math.hypot(dx, dy) > 0.02;
+      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) });
+    }
     padTouches.current.delete(e.pointerId);
     padLastSend.current.delete(e.pointerId);
     padPressAmount.current.delete(e.pointerId);
@@ -526,7 +544,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       data-testid="remote-pad"
     >
       <span className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[12px] uppercase tracking-[0.25em] text-dim">
-        {padTool === 'blow' ? 'drag to blow air across the plate' : padTool === 'press' ? 'hold to press the glass: the dye spreads in a ring' : padTool === 'finger' ? 'drag to stir through the liquid' : padTool === 'spin' ? 'drag round the middle to turn the dish; hold still to stop it' : 'tap or drag to drop dye'}
+        {padTool === 'blow' ? 'drag to blow air across the plate' : padTool === 'press' ? 'hold to press the glass: the dye spreads in a ring' : padTool === 'finger' ? 'drag to stir through the liquid' : padTool === 'spin' ? 'drag round the middle to turn the dish; hold still to stop it' : padTool === 'rings' ? 'tap or flick to fire a ring into the liquid' : 'tap or drag to drop dye'}
         {penSeen ? ' · pen: press for more, lean to steer' : ''}
       </span>
       {padTouchCount > 0 && (
@@ -561,7 +579,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           (`npm run applink`, "linked: ran to the end": 42/43, now 48/48).
         */}
         <div className="flex flex-wrap gap-1.5">
-          {(['blow', 'drop', 'press', 'finger', 'spin'] as const).map((t) => (
+          {(['blow', 'drop', 'press', 'finger', 'spin', 'rings'] as const).filter(t => !(VORTEX_ON_HOLD && t === 'rings')).map((t) => (
             <button
               aria-pressed={padTool === t}
               key={t}
@@ -959,6 +977,23 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
+          {/* Vortex Rings (PLAN 56-1b): the switch, and while on Fire, Hold and the rings' dials, as on the desk. On hold (lib/vortexHold.ts, PLAN 56-1k). */}
+          {!VORTEX_ON_HOLD && (<>
+          <Slider label="Vortex Rings" field="vortexRings" step={1} value={value('vortexRings') as number | undefined} {...sliderProps} connected={connected} />
+          {(settings?.vortexRings ?? 0) > 0.5 && (
+            <>
+              <button onClick={() => action('rings-fire')} disabled={!connected} data-testid="remote-vortex-fire"
+                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] text-text-2 active:bg-white/10">Fire</button>
+              <Slider label="Hold Rings" field="vortexHold" step={1} value={value('vortexHold') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Edge" field="vortexEdge" step={0.01} value={value('vortexEdge') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Ring Speed" field="vortexSpeed" step={0.05} value={value('vortexSpeed') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Collision Angle" field="vortexAngle" step={1} value={value('vortexAngle') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Spin Light" field="vortexLight" step={0.05} value={value('vortexLight') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Ring Dye A" field="vortexHueA" step={5} value={value('vortexHueA') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Ring Dye B" field="vortexHueB" step={5} value={value('vortexHueB') as number | undefined} {...sliderProps} connected={connected} />
+            </>
+          )}
+          </>)}
           {/* Polarised light (PLAN 31p-1), and while the sheets are in the analyser's turn and the liquid's strength, as on the desk. */}
           {/* Dark field and Rheinberg's ring (PLAN 47b): the lamp moved outside the lens, so only bent light reaches the wall; its two gels while it is on. */}
           <Slider label="Dark Field" field="darkField" step={0.05} value={value('darkField') as number | undefined} {...sliderProps} connected={connected} />
@@ -1042,6 +1077,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {/* The liquid under the cover and the glass on it (PLAN 38r-5), as on the desk. */}
           <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
+          <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Glass Smear" field="glassSmear" step={0.05} value={value('glassSmear') as number | undefined} {...sliderProps} connected={connected} />
           {(settings?.glassSmear ?? 0) > 0.001 && (
             <Slider label="Glass Direction" field="glassSmearAngle" step={5} value={value('glassSmearAngle') as number | undefined} {...sliderProps} connected={connected} />

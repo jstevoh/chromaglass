@@ -50,6 +50,7 @@ import { useLogoMelt } from './useLogoMelt';
 import { useShowWarning } from './useShowWarning';
 import { tvAtHome } from '../components/CastNetworkItems';
 import { setNdiOut } from '../lib/ndiOut';
+import { askRingsFire } from '../lib/ringsFire';
 
 /**
  * The phone remote (`hooks/useRemoteLink.ts`, `lib/remoteProtocol.ts`): the
@@ -577,6 +578,7 @@ export function useRemote({
             case 'clear':         (clearPlate ?? (() => setClearTrigger(prev => prev + 1)))(); break;
             case 'drain':         (drainPlate ?? (() => setDrainTrigger(prev => prev + 1)))(); break;
             case 'lucky':         (luckyPlate ?? triggerLucky)(); break;
+            case 'rings-fire':    askRingsFire(); break;
             case 'undo-reset':    restorePlateUndo?.(); break;
             case 'automate-on':   setIsAutomated(true); break;
             case 'automate-off':  setIsAutomated(false); break;
@@ -633,6 +635,13 @@ export function useRemote({
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'finger') break;
           wallRef.current?.applyGesture({ tool: 'finger', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') });
+          break;
+        }
+        // A ring fired from the pad (PLAN 56-1a), along its flick turned onto the plate.
+        case 'rings': {
+          const g = parseRemoteGesture(message);
+          if (!g || g.type !== 'rings') break;
+          wallRef.current?.applyGesture({ tool: 'rings', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') });
           break;
         }
         // The pad's finger on the dish (PLAN §22): the dish turns under it.

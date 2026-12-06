@@ -12,6 +12,7 @@
 import { DEFAULT_LIQUID_TYPES } from './types';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
+import { VORTEX_ON_HOLD } from './lib/vortexHold';
 
 // ─── Palette contracts ───────────────────────────────────────────────
 // Each preset names the palette indices it may use; seeding, automation,
@@ -92,6 +93,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
   'chemical-garden':    [9, 16, 12, 19],           // cobalt, copper's teal, iron's sienna and nickel's green: each a salt's own colour (48t)
+  'vortex-rings':       [22, 7],                   // the two rings' dyes, magenta and icy blue, as their light (56-1b)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
@@ -156,6 +158,8 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'louche': [4, 9, 1.6],
   // Chemical Garden (48t): four small spots of the salts' colours, so the dish opens dark and the walls are the picture.
   'chemical-garden': [4, 4, 1.4],
+  // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
+  'vortex-rings': [0, 0, 0],
 };
 const PLAIN_SEED_DEFAULT = [5, 15, 2.0] as const;
 
@@ -202,6 +206,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
+  'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
   'classical-vibe':     ['pour', 'drop'],
   'mushy-mushy':        ['drop', 'splatter'],
@@ -316,6 +321,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // The salt five drops in six, into a dish of water glass (Water Glass 1), and the bottle's own
   // water glass the sixth, so a garden that has used its silicate up is given more (presetsGarden.ts; PLAN 48t).
   'chemical-garden':    ['metalsalt', 'metalsalt', 'metalsalt', 'waterglass', 'metalsalt', 'metalsalt'],
+  'vortex-rings':       ['water', 'water'],
   // Oil poured onto a clear film joins it (it thickens where it lands, and tears again);
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
@@ -326,6 +332,18 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'mushy-mushy':        ['syrup', 'water', 'activator'],
   'soapy-mess':         ['soap', 'water', 'water'],
 };
+
+/*
+  Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k) and so not laid as a
+  look. Its rows above are kept for when it returns, but a row for a look the
+  app does not have is a stale row (`npm run plate`: every key is a preset
+  that exists), so while it holds they are taken out here, at load.
+*/
+if (VORTEX_ON_HOLD) {
+  for (const table of [PRESET_CONTRACTS, PLAIN_SEED, PRESET_INJECT_STYLES, PRESET_LIQUIDS]) {
+    delete (table as Record<string, unknown>)['vortex-rings'];
+  }
+}
 
 /**
  * How each look pours its ferrofluid when it is laid (src/lib/phasePour.ts).

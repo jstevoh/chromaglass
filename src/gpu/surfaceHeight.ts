@@ -54,7 +54,9 @@ export class SurfaceHeight {
   private readonly pipelines: PipelineCache;
   /** The height field texture (`r32float`), in metres, exposed read-only to the plate. */
   readonly field: GPUTexture;
-  private readonly scratchState: GPUBuffer;
+  /** Advected height `h` in metres as a scalar `f32` pair (4 B/cell instead of `vec4f`, PLAN 52-13a-2), keeping `levels[0].state.y` undisturbed as warm-start `p`. */
+  private readonly hState: GPUBuffer;
+  private readonly scratchH: GPUBuffer;
   /** Each cell's east and north Courant number, kept by the step's first advect substep for the rest (surfaceAdvectOn, PLAN 52-13a-1). */
   private readonly faces: GPUBuffer;
   private readonly levels: Level[] = [];
@@ -127,7 +129,8 @@ export class SurfaceHeight {
       size: Math.max(16, size),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     }));
-    this.scratchState = store('surface scratch state', n * n * 16);
+    this.hState = store('surface h state', n * n * 4);
+    this.scratchH = store('surface scratch h', n * n * 4);
     this.faces = store('surface faces', n * n * 8);
     /*
       The first level of ONE_PASS_N or fewer cells a side holds every level
@@ -249,7 +252,7 @@ export class SurfaceHeight {
     if (this.disposed) return;
     this.uniIdx = 0;
     const u = this.uni(this.n, 0, 0, 0, 0);
-    this.dispatch2D(pass, 'surfaceClear', this.n, [u, this.levels[0].state, this.field]);
+    this.dispatch2D(pass, 'surfaceClear', this.n, [u, this.hState, this.levels[0].state, this.field]);
     this.live = false;
   }
 
@@ -260,7 +263,7 @@ export class SurfaceHeight {
     if (props?.tension && props.tension > 0) this.oilSigma = props.tension * 1e-3;
     if (props?.density && props.density > 0) this.oilRho = props.density * 1e3;
     const u = this.uni(this.n, 0, mode === 'add' ? 0 : 1, 0, 0, undefined, seedH);
-    this.dispatch2D(pass, 'surfaceSeedMix', this.n, [u, prevMix, nextMix, this.levels[0].state, this.field]);
+    this.dispatch2D(pass, 'surfaceSeedMix', this.n, [u, prevMix, nextMix, this.hState, this.field]);
     this.live = true;
   }
 
@@ -279,7 +282,7 @@ export class SurfaceHeight {
     const u = this.uni(this.n, 0, 0, 0, 0);
     const enc = this.device.createCommandEncoder({ label: 'surface set' });
     const pass = enc.beginComputePass({ label: 'surface set' });
-    this.dispatch2D(pass, 'surfaceSetBuf', this.n, [u, this.staging, this.levels[0].state, this.field]);
+    this.dispatch2D(pass, 'surfaceSetBuf', this.n, [u, this.staging, this.hState, this.levels[0].state, this.field]);
     pass.end();
     this.device.queue.submit([enc.finish()]);
     this.live = true;
@@ -303,22 +306,22 @@ export class SurfaceHeight {
     const fine = this.levels[0];
     const pass = enc.beginComputePass({ label: 'surface height', timestampWrites: timing });
 
-    // 1. Conservative flux-form advection, ending in `this.scratchState`.
+    // 1. Conservative flux-form advection on scalar f32 height buffers, ending in `this.scratchH`.
     const thin = opts.thin;
     const advPr = thin?.pr ?? this.dummyF32;
     const advSq = thin?.sq ?? opts.mix;
     const advMob = thin?.mob ?? this.dummyF32;
     if (thin) {
       const u = this.uni(this.n, 0, 1, 0, opts.disp, opts.gapThickness);
-      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
       // The rest read the faces the first kept (surfaceAdvectOn).
       const advPipe = this.pipelines.computePipeline('surfaceAdvectOn', SURFACE_KERNELS.surfaceAdvectOn);
       if (advPipe) {
-        const toFine = groupOf(this.device, advPipe, [u, this.scratchState, fine.state, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
-        const toScratch = groupOf(this.device, advPipe, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+        const toH = groupOf(this.device, advPipe, [u, this.scratchH, this.hState, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+        const toScratch = groupOf(this.device, advPipe, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
         pass.setPipeline(advPipe);
         for (let k = 0; k < Math.floor(CARRY_SUBSTEPS / 2); k++) {
-          pass.setBindGroup(0, toFine);
+          pass.setBindGroup(0, toH);
           pass.dispatchWorkgroupsIndirect(thin.ind, 12 * k);
           pass.setBindGroup(0, toScratch);
           pass.dispatchWorkgroupsIndirect(thin.ind, 12 * k);
@@ -327,16 +330,24 @@ export class SurfaceHeight {
     } else {
       const subs = Math.max(1, Math.min(7, (opts.advectSubsteps ?? 1) | 1));
       const u = this.uni(this.n, 0, 0, 0, opts.disp / subs, opts.gapThickness);
-      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
+      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
       for (let k = 1; k < subs; k += 2) {
-        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.scratchState, fine.state, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
-        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, fine.state, this.scratchState, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
+        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.scratchH, this.hState, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
+        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
       }
     }
 
-    // 2. Semi-implicit thin-film lubrication levelling (1 substep at 60 Hz, 2 at 30 Hz).
+    // 2. Semi-implicit thin-film lubrication levelling.
+    // Measured under 53-12c (Apple M4 Metal): one Backward-Euler solve covers
+    // 1/30 s (0.0333 s) within the 15% ripple-decay bar across 256²–768² (~9.0%
+    // at k2 = 157.1/m vs ~4.6% with two solves), keeps 256² meniscus (<0.7%
+    // lc err) and 256²/512² flow mass (<0.1% at thin=0; at 512² thin=1 two
+    // substeps blew up at step 21 while one stayed finite), matches the lab
+    // picture within ~0.4/255 mean, and saves ~40–48% of the pass's GPU time
+    // at 30 steps/s (5.01 → 2.60 ms at 512², 12.80 → 7.69 ms at 768²). Keep
+    // the split past 40 ms so slower rates (10–20 Hz) stay under 15% error.
     const seconds = Math.max(0, Math.min(0.1, opts.seconds));
-    const levelSubs = seconds > 0.02 ? 2 : 1;
+    const levelSubs = seconds > 0.04 ? 2 : 1;
     const dtSub = seconds / levelSubs;
     for (let s = 0; s < levelSubs; s++) {
       const levelUnis: [GPUBuffer, GPUBuffer][] = this.levels.map((lv, idx) => {
@@ -346,7 +357,7 @@ export class SurfaceHeight {
           this.uni(lv.n, cn, 1, dtSub, 0, opts.gapThickness),
         ];
       });
-      this.dispatch2D(pass, 'surfacePrepLevel', this.n, [levelUnis[0][0], opts.mix, this.scratchState, fine.state, fine.prop]);
+      this.dispatch2D(pass, 'surfacePrepLevel', this.n, [levelUnis[0][0], opts.mix, this.scratchH, fine.state, fine.prop]);
       if (this.levellingEnabled && dtSub > 0) {
         const tail = this.onePass && this.tailU ? this.tailLevel : -1;
         for (let l = 0; l < (tail < 0 ? this.levels.length - 1 : tail); l++) {
@@ -374,7 +385,8 @@ export class SurfaceHeight {
         };
         for (let v = 0; v < V_CYCLES; v++) vcycle(0);
       }
-      this.dispatch2D(pass, 'surfaceFluxFinish', this.n, [levelUnis[0][0], fine.state, fine.prop, this.scratchState, this.field]);
+      const dstH = s + 1 < levelSubs ? this.scratchH : this.hState;
+      this.dispatch2D(pass, 'surfaceFluxFinish', this.n, [levelUnis[0][0], fine.state, fine.prop, dstH, this.field]);
     }
     pass.end();
   }

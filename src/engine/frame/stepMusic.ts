@@ -29,13 +29,14 @@
 import type { StepRefs } from './stepRefs';
 import { PALETTE_RGB } from '../../constants';
 import { plateArea } from '../../lib/areaCords';
+import type { BandRange } from '../../lib/audioFeatures';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { cordReading, type PatchContext } from '../../lib/sceneMap';
 import { showNow } from '../../lib/showClock';
 import { GRID_SIZE } from '../../sim/constants';
 import { stepMelodyAndVoices, type LayMelodyDropFn } from '../../sim/noteVoicesStep';
 import { areaSink } from '../../sim/tools';
-import type { VisualizerSettings } from '../../types';
+import type { SceneMapping, VisualizerSettings } from '../../types';
 
 /**
  * The music's step: made once in `makeStep`, called once a solver step after the handover.
@@ -45,12 +46,17 @@ export function makeStepMusic(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
-    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef
   } = refs;
-  // Made once per stepMusic instance (PLAN 50c-7c-2): it reads only refs,
-  // so building it inside the step arrow allocated a closure every solver step.
+  // Made once per stepMusic instance (PLAN 50c-7c-2, 50c-7c-3): these read only
+  // destructured refs and step-scoped locals updated synchronously before
+  // `hands.step`, avoiding per-step closure allocations.
   const layMelody: LayMelodyDropFn = (mf, d, gain, room, liq, tool) =>
     layMelodyDrop(mf, activeLayerRef.current, d, melodyLineRef.current, gain, room, liq, tool);
+  let curPatchCtx: PatchContext;
+  let curPatchNow = 0;
+  const readCord = (m: SceneMapping, band: BandRange): number | null =>
+    cordReading(curPatchCtx, m, curPatchNow, band);
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
     if (isActiveRef.current && drainFrameRef.current === 0) {
       /*
@@ -94,6 +100,7 @@ export function makeStepMusic(refs: StepRefs) {
         is AreaHands.lay's, by how full the plate is (28d-A).
       */
       if (isActiveRef.current && drainFrameRef.current === 0) {
+        musicDropsRef.current.length = 0;
         const hands = areaHandsRef.current;
         /*
           Not on a back plate with a look of its own (PLAN 25h-3): the
@@ -108,7 +115,9 @@ export function makeStepMusic(refs: StepRefs) {
         */
         const plateDyes = harmonyOf(activeLayerRef.current);
         const plate = platesAreaRef.current[plateDyes.length] ??= plateArea(plateDyes.length);
-        const acts = hands.step(currentSettings.sceneMappings, own ? null : areasOf(activeLayerRef.current), (m, band) => cordReading(patchCtx, m, patchNow, band), simStepS, plate, cordMastersRef.current);
+        curPatchCtx = patchCtx;
+        curPatchNow = patchNow;
+        const acts = hands.step(currentSettings.sceneMappings, own ? null : areasOf(activeLayerRef.current), readCord, simStepS, plate, cordMastersRef.current);
         const af = fluidsRef.current[activeLayerRef.current];
         if (af && acts.length > 0) {
           const fill = af.meanDensity / Math.max(0.06, dyeLookTarget(af.seedMean, currentSettings.dyeBudget ?? 0.85, af.seedBudget));

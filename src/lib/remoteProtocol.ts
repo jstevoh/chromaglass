@@ -47,6 +47,8 @@ export type RemoteAction =
   | 'seq-next'
   | 'seq-prev'
   | 'seq-stop'
+  /** The Vortex Rings look's Fire (PLAN 56-1b): two rings head on, now. */
+  | 'rings-fire'
   /** Step through the display's preset list. */
   | 'preset-next'
   | 'preset-prev'
@@ -591,6 +593,8 @@ export type RemoteMessage =
    * the finger (its pointer id), so two fingers are two hands.
    */
   | { type: 'spin'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
+  /** A ring fired into the liquid (PLAN 56-1a): from (x, y), along (dx, dy), or with neither in toward the middle. Sent once, as the finger lifts. */
+  | { type: 'rings'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'tilt'; x: number; y: number }
   /** The tablet paints with a colour of its own choosing: the display's selected dye takes it. */
   | { type: 'dye'; color: string }
@@ -709,6 +713,7 @@ export type ParsedRemoteGesture =
   | { type: 'press'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   | { type: 'finger'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'spin'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
+  | { type: 'rings'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'tilt'; x: number; y: number };
 
 /**
@@ -734,7 +739,7 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
     };
   }
 
-  if (type !== 'blow' && type !== 'drop' && type !== 'press' && type !== 'finger' && type !== 'spin') {
+  if (type !== 'blow' && type !== 'drop' && type !== 'press' && type !== 'finger' && type !== 'spin' && type !== 'rings') {
     return null;
   }
 
@@ -769,6 +774,11 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
     case 'spin': {
       const id = typeof msg.id === 'number' && Number.isInteger(msg.id) ? msg.id : undefined;
       return { type: 'spin', x: msg.x, y: msg.y, layer, amount, id, wall };
+    }
+    case 'rings': {
+      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
+      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
+      return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
     }
   }
 }

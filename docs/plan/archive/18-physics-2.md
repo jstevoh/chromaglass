@@ -218,3 +218,14 @@ and a stream held on the plate, lay their colour with their own volume; story in
   (146 → 138; its exclusion blend inverts where dyes overlap), Fractal Dream (42 → 38)
   and Sunny Side Up (92 → 79). Look at them on the Mac (judging §37) and reorder or
   trim their families if they read muddier.
+
+## 18e. Edges come from refraction (replaces the painted rims and highlights)
+
+- ~~**18e-3. The heat's index.**~~ **shipped** (`antigravity/pq-heat`): `packVel` (`src/gpu/wgsl/pack.ts`) preserves raw `(u, v)` and packs temperature ΔT (K) into `.z`; `derive` binds `layers[i].vel` (`velSrc` binding 7) and adds `tempDn(uv, v)` (`HEAT_DN_WATER = -1.0e-4`, `HEAT_DN_OIL = -3.6e-4` K⁻¹) in `calcOpl`. Probe: water plume 59.5 K ΔOPL −0.00595 vs −0.00595 law, oil plume −0.02141 vs −0.02141, Focus 0.9 vs 0.5 shadowgraph peak contrast 24 levels vs 1 level cold. Check owed (`scripts/`).
+
+## 18f. Heat comes from the lamp, and a level plate has no "up"
+
+- ~~**18f-1. Full per-channel absorbance across all passes:**~~ **shipped** (`antigravity/pq-heat`): `dye.ts` `decay` and `lampBoil.ts` `plateBoilStep` decode `exp(-max(rgb, 0))` per channel (`1 - mean(through)`), removing scalar `A_dye` averaging and the `outD.a > 1e-4` mismatch; chromatic probe `[0.05, 0.2, 4.0]` matches exact Beer–Lambert within 0.09%, `npm run boilgpu` 54/54.
+- ~~**18f-3. Convection shimmer (18e):**~~ **shipped** with **18e-3** (`antigravity/pq-heat`): `packVel` packs temperature ΔT into `.z` while preserving raw `(u, v)` (`npm run cellride` 14/14, `npm run derive` 9/9, `npm run caustics` 10/10).
+- ~~**18f-4. Warm water thins only the water (a named shortcut, #352):**~~ **shipped** (`antigravity/pq-heat`): `src/lib/liquidProps.ts` exports `waterThermalViscRatio`, `glycerineThermalViscRatio`, `oilThermalViscRatio`; `thinGap.ts` `hsPrep` replaces uniform `exp(-0.02·clamp(T, 0, 50))` with Vogel water (`3.590×` thinner at ΔT=80 K vs `3.591×` exact **38v** law), Vogel glycerine (`8.54×` at +30 K), Arrhenius mineral oil (`3.12×` at +30 K), and individual factors per liquid and inside `filmDrag`'s two-layer Poiseuille flux. Check owed: `scripts/heat.mjs` line 6 (`gapThickness: 0.45` is glycerine-water and measures `3.974×`; pre-existing `1.890` vs `<1.8` on `main`).
+  - ~~38v (2026-11-21)~~ **shipped** with **18f-4**: Vogel's law gives `3.590×` thinner at ΔT = 80 K against `3.58×` / `3.591×` within 0.03%.

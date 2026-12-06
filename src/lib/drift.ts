@@ -164,6 +164,8 @@ const NOT_THE_LOOK = new Set([
   // soap clear off the plate at a chosen half-life; Evolve must not start a
   // loss by itself.
   'soapBreakdown',
+  // Dry Time (PLAN RM-F): 0 keeps the clear carrier wet; Evolve must not dry a look's plate by itself.
+  'dryTime',
   // How much of a burst each kick throws (Kick Bloom): the owner's hand, as
   // Frame Sway is. It is 1 on every look so none changes, and a wander would
   // walk a look off the amount it ships with and into the dye-free calm of 0
@@ -247,6 +249,13 @@ const NOT_THE_LOOK = new Set([
     strongly its light reads are the performer's look of it (48f-6).
   */
   'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
+  /*
+    Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
+    held are the performer's; Evolve wandering Edge or the rings' speed would
+    change the physics under a collision the room is watching. The dyes too:
+    a ring's colour is its identity through a collision.
+  */
+  'vortexRings', 'vortexHold', 'vortexEdge', 'vortexSpeed', 'vortexAngle', 'vortexLight', 'vortexHueA', 'vortexHueB',
   /*
     Polarised light (PLAN 31p-1): the sheets are put into the beam and the
     analyser turned by a hand at the projector. Wandering in, the sheets

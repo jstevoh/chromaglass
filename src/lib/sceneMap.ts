@@ -90,12 +90,16 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'clearFilmDye',
   // Nor the tank (PLAN 47n): whether the picture is a tank or the dish is the whole frame, never the beat's. Its feed, dye and nozzle are cords.
   'tank',
+  // Vortex Rings (PLAN 56-1b): the rings on or held is a performer's call, never the beat's; the kick fires them through the layer itself.
+  'vortexRings', 'vortexHold',
   // A hand's alone (midi.ts PATCH_MASTERS): the room never moves the frame.
   'frameSway',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).
   'slosh',
   // And the Tilt knobs (lib/handTilt.ts): the plate tipped on the beat is the sound moving the whole picture.
   'plateTiltX', 'plateTiltY',
+  // Clear carrier drying time (PLAN RM-F): a set pace in seconds, not modulated on the beat.
+  'dryTime',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>
@@ -140,7 +144,7 @@ export const SETTING_TRAVEL: Partial<Record<keyof VisualizerSettings, { min: num
  * of twenty-seven; the check is the only reason that was ever noticed.
  */
 export const PER_LAYER: ReadonlySet<string> = new Set([
-  'advection', 'airVelocity', 'automateRate', 'backgroundLoop',
+  'advection', 'airVelocity', 'backgroundLoop',
   'buoyancy', 'centerGravity', 'cometSpeed', 'cometAngle', 'damping', 'diffusionRate',
   'dimmer', 'dyeBudget', 'evaporationRate', 'glassSmear', 'glassSmearAngle', 'globalSpeed', 'heat', 'heatDecay', 'holdApart',
   // The two glasses are this plate's own pair: their dome and how fast a

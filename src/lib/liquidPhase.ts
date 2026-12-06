@@ -219,6 +219,11 @@ export class LiquidPhase {
     this.totals.soap = this.totals.body = this.totals.repel = 0;
     this.kindsHeld = 0;
     this.live = false;
+    // And the GPU's last answer for the poured share, which was the plate just
+    // cleared: until the next read lands the totals (all zero) answer, as they
+    // do before the first. Kept, a render's first second dosed against the
+    // live show's share, or the last render's (PLAN 19ak-35b).
+    this.gpuShare = null;
   }
 
   /** Copy channels and scalars so destructive resets can restore exact liquid properties. */

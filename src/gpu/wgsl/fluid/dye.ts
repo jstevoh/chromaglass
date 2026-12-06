@@ -224,11 +224,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
 @group(0) @binding(5) var dstVel: texture_storage_2d<rgba16float, write>;
 
-// Beer–Lambert transmission for unit absorbance and amount (matching plate.ts lampThrough)
-fn lampThrough(unit: vec3f, amount: f32) -> vec3f {
-  return pow(max(unit, vec3f(1e-4)), vec3f(max(amount, 0.0)));
-}
-
 /*
   The temperature to a half float, at random (PLAN 38f-3): the half below
   it or the half above, the upper with the chance the remainder is of the
@@ -310,12 +305,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let tk = ${(HEAT_ROOM + 273.15).toFixed(2)};
     let tw = max(tk + temp, 1.0);
     temp -= S.heatRad * (tw - tk) * (tw + tk) * (tw * tw + tk * tk);
-    // Heat source ∝ lamp intensity × absorbed fraction (Beer–Lambert decode, 18b):
+    // Heat source ∝ lamp intensity × per-channel absorbed fraction (Beer–Lambert, 18b / 18f-1):
+    // evaluating exp(-outD.rgb) directly per channel avoids clamping unit transmission at 1e-4
+    // when dye density outD.a is small.
     var absorbed = 0.0;
     if (outD.a > 1e-4) {
-      let norm = 1.0 / outD.a;
-      let unit = exp(-max(outD.rgb, vec3f(0.0)) * norm);
-      let through = lampThrough(unit, outD.a);
+      let through = exp(-max(outD.rgb, vec3f(0.0)));
       absorbed = clamp(1.0 - dot(through, vec3f(1.0 / 3.0)), 0.0, 1.0);
     }
     // The same at every point of the stage (PLAN 38a): the condenser lights the

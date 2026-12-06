@@ -47,6 +47,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -74,8 +75,9 @@ const owedLine = (id, name, ok, detail, mainState) => {
 };
 
 const SIZE = 512;
-const ROWS = Number(/const BENDAY_ROWS: f32 = ([\d.]+);/.exec(readFileSync('src/gpu/wgsl/plate.ts', 'utf8'))?.[1]);
-const DOT = Number(/const BENDAY_DOT: f32 = ([\d.]+);/.exec(readFileSync('src/gpu/wgsl/plate.ts', 'utf8'))?.[1]);
+const plate = plateSource();
+const ROWS = Number(/const BENDAY_ROWS: f32 = ([\d.]+);/.exec(plate)?.[1]);
+const DOT = Number(/const BENDAY_DOT: f32 = ([\d.]+);/.exec(plate)?.[1]);
 if (!Number.isFinite(ROWS) || !Number.isFinite(DOT)) throw new Error(`benday: could not read BENDAY_ROWS (${ROWS}) or BENDAY_DOT (${DOT}) from wgsl/plate.ts`);
 const PITCH = SIZE / ROWS;
 const RED = [0.05, 1.6, 1.6], YELLOW = [0.02, 0.1, 1.6], BLUE = [1.6, 0.9, 0.25];

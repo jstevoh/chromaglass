@@ -189,3 +189,56 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   kick the frame took from the beat clock before the loop, 30a-3). Two checks read the new places:
   `slowevolve` reads `stepEvolve.ts`, and `blowrange`'s slice of the hands' Blow ends at
   eight spaces, not ten. No file in `src/engine/` is over 40 KB.
+- ~~**50c-3a**~~ (**shipped** in #1106 and #1130): **Found along the way: `scopeSoon` was armed from outside the block.** Five
+  places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
+  (the resize, the camera, the post chain, the projector pass, a new picture source), and
+  `scopedFrame` counts it down every frame. A getter and setter every frame would be
+  ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
+  lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
+  (Verified on `origin/main` `865a5b14`: `src/engine/guards.ts` owns `scopeSoon` and returns
+  `scopeNext(frames)`, and all five sites call `scopeNext(2)` at
+  `src/components/LiquidVisualizer.tsx:4025` and `src/engine/frame/draw.ts:144,160,176,214`.)
+- **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
+  `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
+  (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
+  a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
+  Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
+- ~~**50c-1a**~~ (**shipped** in #1103 as part of 50d-1): **Found along the way: the pointer reads the frame's box, not its own.** The
+  moved handlers read `stageRef`, `frameRef` and `macroShotRef` as the loop writes them,
+  so in a worker (50d) the page side needs a copy of the camera's shot each frame to map a
+  finger to the plate; today they share one object. Name it in 50d's message shape.
+  (Verified on `origin/main` `69121833`: `src/engine/README.md` "In a worker" lines 83 and
+  88 already name `hands` (`the fingers, mapped to the plate on the page with the last
+  \`shot\` (50c-1a)`) and `shot` (`each frame: the drawn rect, the plate point, the macro
+  camera`), and `docs/plan/archive/50-agent-workflow.md` (`50d-1`, lines 162–174) marks
+  that message shape `Done (#1103)`. Decoupling `pointer.ts` from `macroShotRef` across
+  the message seam belongs to `50d` itself.)
+- ~~**50c-2a. Found along the way: the report writes the loop's state, it does not only
+  read it.**~~ **Shipped:** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
+  `errorStorm(n)`) set four of the effect's own `let`s that the frame read and counted down.
+  The brief allowed getters only and said a piece that writes waits. Decided 2026-11-27:
+  the `let`s stayed in the effect and each write went through a setter passed beside the
+  getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
+  path (the README's "How a piece moves" says where that stops). 50c-3 moved the guards'
+  functions and left these four where they were because `guards.ts` never reads them.
+  Shipped: moved the four fault fields to `src/engine/faults.ts` (`FaultState`, `makeFaultState()`,
+  matching `gpuState.ts`), passed `faults` to `attachDebug`, removed all four setters from
+  `DebugLets` and `LiquidVisualizer.tsx`, and had `renderFrame` read/count down `faults.*`
+  directly with no per-frame call overhead (`npm run crash` 37/37, `npm run tiers` 19/19,
+  `npm run platekick` all lines pass).
+- ~~**50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**~~ **Shipped:**
+  The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
+  loop moved (and before: `tsc --noUnusedParameters` named it on main). 46e-7 owes
+  amounts per second, not per step, and every per-second helper in the step loop
+  (`stepHands`, `stepMusic`, `stepDish`, `stepInkTitle`, `stepPump`, `roomStir.apply`,
+  `fluid.stepLiquid`, `fineShare`/`perSecond`) already reads `simStepS` (`1 / stepRate`),
+  so `46e-7` takes the rate from `simStepS` instead. Dropped `stepRate` from `makeStep`'s
+  returned arrow in `src/engine/frame/step.ts` and from the `stepPlate(...)` call in
+  `src/components/LiquidVisualizer.tsx`, and updated `src/engine/README.md` (`fourteen`
+  values). (S)
+- **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
+  `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
+  (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
+  a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
+  Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
+- **50e-1** **shipped (pure move):** `wgsl/plate.ts` (166,824 → 2,838 bytes; ceiling dropped from `scripts/sizes.json`) split into 13 pass and shared-include files under `src/gpu/wgsl/plate/` (`shared.ts`, `lighting.ts`, `detail.ts`, `derive.ts`, `finish.ts`, `view.ts`, `mixer.ts`, `benDay.ts`, `layer0.ts`, `phaseChem.ts`, `layer1.ts`, `bubblesDrops.ts`, `display.ts`, each 4.4–22.5 KB), with all 80 assembled shader variants byte-for-byte identical (`sha256=8a8d698dae5de6a4`). The 16 text-reading check scripts (`plate.mjs`, `areacords.mjs`, `panel.mjs`, `framesway.mjs`, `cellride.mjs`, `raytrace.mjs`, `linearlight.mjs`, `mixer.mjs`, `benday.mjs`, `lampcontrol.mjs`, `bubblelook.mjs`, `filmrings.mjs`, `airlens.mjs`, `droplens.mjs`, `filmlook.mjs`, `hdr.mjs`) read the moved files via `scripts/plateSource.mjs` (or their target pass module).

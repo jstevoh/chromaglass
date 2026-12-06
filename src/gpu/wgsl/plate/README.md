@@ -1,0 +1,28 @@
+# src/gpu/wgsl/plate
+
+The plate composite's passes and shared WGSL includes (PLAN 50e), split from `../plate.ts` as a pure move with every assembled shader variant byte-for-byte identical. `../plate.ts` joins them through `plateWgsl` and re-exports `DERIVE_WGSL`, `FINISH_WGSL`, `DISPLAY_BINDINGS`, `VIEW`, `PARTICLE_FOLD`, `DISPLAY_MAIN` and `PLATE_PARTS`.
+
+## Files, roughly in the order `plateWgsl` and the passes read them
+
+- `shared.ts`: shared includes read by both `derive.ts` and the display pass: `HEAD` (`PLATE_STRUCT`, uniform and sampler bindings, `tex2`, `modf2`), `SAMPLING` (Catmull-Rom `bicubicSigned` and `textureBicubic`, `decodeDensity`, Beer-Lambert `lampThrough` and `lightThrough`, `LIGHT_WGSL`, `PROJECTOR_WGSL`, milk reflectance, `onGround`, `groundOf`, `saturate3`, `reliefOf`, `PH_WGSL`, `chemOnGround`), `DECODE` (`blurAlpha`, `decodeFluid`, `SLOPE_WGSL`, `gradNormal`), and `VERT` (full-screen quad vertex stage and `FLIP_Y`).
+- `lighting.ts`: `LIGHTING` (`sobelNormal`, `lampDir`, `thinFilmColour`, Airy soap-film lookup `filmTableAt` and `filmColourAt`, `LAMP_FIELD_WGSL`, `RING_LIGHT_WGSL`, `EDGE_LIGHT_WGSL`, `CLOSEUP_DEPTH_WGSL`, `BUBBLE_FILM_WGSL`, `uvToFluid`, `fluidFlow`, `milkScatterHalo`, `milkTransmission`) and `GEOMETRY` (`layerDish`, `dishToPlate`, `applyBlend`, `ledColor`).
+- `detail.ts`: `NOISE` (hashes, `vnoise`, `fbm3`, `pigmentGrain`, `grainedDepth`), `CELLS` (`cellHeight`, `cellField`, `lacing`), and `MACRO` (`resolved`, `decodeFluidRaw`, `decodeFluidDof`, `macroDetail`).
+- `derive.ts`: `DERIVE_WGSL`, the derive pass (`SURFACE_PATH_WGSL`, `VIEW_PROPS_WGSL`, `pouredDn`, `DYE_INDEX_WGSL`, `CALC_OPL_WGSL`, `oplAt`, `deriveTexel`).
+- `finish.ts`: `FINISH_WGSL`, the finish helpers (`DITHER_HASH_WGSL`, `gradeMix`, `mixBlendOf`, `blendRowKeyed`, `blendRow`, `markLayer`, `finishLight`, `ditherOut`, `finishFrame`, `PICTURE_OUT_WGSL`), shared by the display pass and `../post.ts`, `../glint.ts` and `../focus.ts`.
+- `view.ts`: `DISPLAY_BINDINGS` (bindings 2 to 17 and `oilDyeBuf` at 21), `VIEW` (`viewTexel`, `viewAt`, `INTERFACE_WGSL`, drop and bubble aperture constants, `dropHalfGap`, `BEAD_SHAPE_WGSL`, `dropFlat`, `dropBand`, `TRANSMIT_WGSL`, `BUBBLE_SHAPE_WGSL`, `FILM_DYE_WGSL`, `DROP_LENS_WGSL`, `VIEW_OPTICS`), and `PARTICLE_FOLD` (`foldRaw`, `decodeFluidParts`).
+- `mixer.ts`: `DISPLAY_MIXER_WGSL`, `FsOut` and the Mixer's sources (`mixLevelled`, `ledLight`, `gelColor`, `lumiaLight`, `FILM_FRAME_WGSL`, `LAMP_MIX_WGSL`, `screenOver`, `mixSourcesAt`).
+- `benDay.ts`: `DISPLAY_BENDAY_WGSL`, the five-ink Ben-Day separation, green/violet overprints, `BENDAY_OUTLINE_WGSL` and `benDay`.
+- `layer0.ts`: `DISPLAY_LAYER0_WGSL`, `@fragment fn fs` entry, kaleidoscope, closeup depth of field, paper and lamp ground, and Layer 0's `surfaceRays`, `dropLens`, decode, granulation, `surfaceNormal`, relief, lacing, plate cells, closeup detail and photo / `onGround` composite.
+- `phaseChem.ts`: `DISPLAY_PHASE_CHEM_WGSL`, Layer 0's ferrofluid razor edge, meniscus glint, standing domes with `ringTop`, closeup `ferroDropSeen`, sub-grid strands, oil rim, `pupilLight` and `wallLight0`, pH indicator, BZ and Liesegang reactions, `thinFilmOver`, `coversOver`, front-plate mixer grade and `mixBelowBack`.
+- `layer1.ts`: `DISPLAY_LAYER1_WGSL`, Layer 1 (back plate) `backRay`, `backFluid`, decode, granulation, `wallLight1`, boundary contrast, lacing, meniscus, closeup detail and single-lamp / Two Projectors / `backRingLight` composite.
+- `bubblesDrops.ts`: `DISPLAY_BUBBLES_DROPS_WGSL`, stage hot-spot, `microDropsFlow` satellite droplets, `airHere` bubbles and `beadAt` clear and dyed oil drops.
+- `display.ts`: `DISPLAY_MAIN`, joining `DISPLAY_MIXER_WGSL`, `DISPLAY_BENDAY_WGSL`, `DISPLAY_LAYER0_WGSL`, `DISPLAY_PHASE_CHEM_WGSL`, `DISPLAY_LAYER1_WGSL` and `DISPLAY_BUBBLES_DROPS_WGSL` with the closing stage pass (dish rims, over-plate `polar` and `mixSourcesAt`, `lampWarmth`, dish vignette, `gradeOut`, `benDay`, and `pictureOut` / `FsOut` output).
+
+## Contracts
+
+- Pure WGSL strings and shared constants only: imports sibling WGSL modules under `..` and number-only helpers in `src/lib` (`filmTable`, `phIndicator`), never a WebGPU device, `components/` or `hooks/`.
+- `../plate.ts` keeps all public exports (`DERIVE_WGSL`, `FINISH_WGSL`, `DISPLAY_BINDINGS`, `VIEW`, `PARTICLE_FOLD`, `DISPLAY_MAIN`, `PLATE_PARTS`, `plateWgsl`), so external callers import `../plate.ts`.
+
+## Checks
+
+`npm run wgsl`, `npm run leandisplay`, `npm run samelook`, and the composite checks listed in `../README.md`. A moved constant: `npm run checkguard`.

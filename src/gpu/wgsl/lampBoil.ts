@@ -833,20 +833,16 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dyL = (uv.y - LAMP_CENTER_Y) * P.plateMetres;
   let I = (P.heat * P.dimmer * LAMP_IRRADIANCE) * exp(-(dxL * dxL + dyL * dyL) / (2.0 * LAMP_HALF_R * LAMP_HALF_R));
 
-  // Two-band Beer-Lambert absorption (src/lib/lampBoil.ts line 283):
-  // visible 0.12 taken by the dye (1 - exp(-A_dye (1 - alpha))), A_dye decoded via lampThrough;
+  // Two-band Beer-Lambert absorption (src/lib/lampBoil.ts line 283, PLAN 18f-1):
+  // visible 0.12 decoded per RGB channel across liquid share (1 - alpha);
   // near-IR 0.88 taken by the water (1 - exp(-KAPPA_IR d (1 - alpha))).
   let dc = textureLoad(dye, p, 0);
-  var A_dye = 0.0;
-  if (dc.a > 1e-4) {
-    let norm = 1.0 / dc.a;
-    let unit = exp(-max(dc.rgb, vec3f(0.0)) * norm);
-    let through = pow(max(unit, vec3f(1e-4)), vec3f(max(dc.a, 0.0)));
-    let T_vis = clamp(dot(through, vec3f(1.0 / 3.0)), 1e-4, 1.0);
-    A_dye = -log(T_vis);
-  }
   let liq = max(0.0, 1.0 - a_adv);
-  let a_vis = 1.0 - exp(-A_dye * liq);
+  var a_vis = 0.0;
+  if (dc.a > 1e-4) {
+    let through = exp(-max(dc.rgb, vec3f(0.0)) * liq);
+    a_vis = clamp(1.0 - dot(through, vec3f(1.0 / 3.0)), 0.0, 1.0);
+  }
   let a_ir = 1.0 - exp(-KAPPA_IR * d * liq);
   let q_lamp = I * (VIS_FRACTION * a_vis + (1.0 - VIS_FRACTION) * a_ir);
 

@@ -1,7 +1,7 @@
 // Bundled into a page by scripts/lab.mjs: the GPU solver on its own, with no
 // canvas, driven step by step so a physics change can be measured on any
 // adapter that computes (a Linux box's software one included).
-import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
+import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, thinGapDragSeconds, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
 import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
 import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
@@ -36,6 +36,10 @@ import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
 import { PRESS_RING, pressDye, pressOil } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
+import { layPair, velocityPerPlateSecond, type VortexPair } from '../src/lib/vortexPair';
+import { RING_B, RING_CORE, RING_SPEED } from '../src/sim/ringsLay';
+import { VortexRingsLayer, type RingsLayerSettings } from '../src/sim/vortexRingsLayer';
+import { RING_MAX_SEGMENTS, RING_SEGMENT_FLOATS } from '../src/gpu/ringDraw';
 import { layBreath, BREATH_STRESS } from '../src/lib/breath';
 import { PlateCaustics } from '../src/gpu/caustic';
 import { WebGPUCamera, fillCameraUniforms } from '../src/gpu/camera';
@@ -199,6 +203,37 @@ const api = {
     const bytes = f32 ? new Float32Array(data).buffer : halves(data);
     solver['device'].queue.writeTexture({ texture: od.read }, bytes, { bytesPerRow: row }, [N, N]);
   },
+  /** A vortex pair laid as the Rings tool lays one (lib/vortexPair.ts, PLAN 56-1a), into the velocity deltas for the next flush. */
+  pair(p: VortexPair) {
+    const { L, velAdd } = lab!;
+    if (!layPair(p, L, (i, j, u, v) => { velAdd[(i + j * L) * 4] += u; velAdd[(i + j * L) * 4 + 1] += v; })) throw new Error('pair: the ring missed the plate');
+  },
+  /** Plates a second per unit of velocity, as the Rings tool sizes its ring (lib/vortexPair.ts). */
+  perPlateSecond(dt: number, advection: number, N: number) { return velocityPerPlateSecond(dt, advection, N, BASE.magnetSeconds ?? 1 / 60); },
+  /**
+   * The Vortex Rings look's ring layer (PLAN 56-1b, sim/vortexRingsLayer.ts):
+   * fire a pair, then a frame of `seconds` at a time, its slice painted into
+   * the next flush as the app paints it into the lead plate; `render` draws
+   * the rings over the plate with `cam.rings`.
+   */
+  vortex: {
+    layer: new VortexRingsLayer(),
+    list: new Float32Array(RING_MAX_SEGMENTS * RING_SEGMENT_FLOATS),
+    fire(s: RingsLayerSettings, G = 1) { this.layer = new VortexRingsLayer(); this.layer.fire(G, s); },
+    frame(seconds: number, s: RingsLayerSettings) {
+      const { L, dyeAdd } = lab!;
+      this.layer.step(seconds, s, false, false, 0);
+      this.layer.paint({ size: L, addDensity: (i, j, amount, r, g, b) => {
+        const [ar, ag, ab] = dyeAbsorbances(r, g, b), k = (i + j * L) * 4;
+        dyeAdd[k] += amount * ar; dyeAdd[k + 1] += amount * ag; dyeAdd[k + 2] += amount * ab; dyeAdd[k + 3] += amount;
+      } }, seconds, s);
+      return { phase: this.layer.phase, spin: this.layer.st ? this.layer.st.G / this.layer.st.G0 * this.layer.st.a0 ** 2 / this.layer.st.rings[0].a2 : 0, t: this.layer.st?.t ?? 0 };
+    },
+  },
+  /** The Rings tool's ring at the default Amount (sim/ringsLay.ts): half-spacing b, core a over b, speed in plates a second. */
+  ring: { b: RING_B, core: RING_CORE, speed: RING_SPEED },
+  /** The thin gap's drag time ρh²/12μ at the rest gap for a Thickness, in seconds (wgsl/thinGap.ts). */
+  dragSeconds(thickness: number) { return thinGapDragSeconds(thickness); },
   /** Any velocity, heat and gap at all, cell for cell: L × L × 4 (vx, vy, temp, gap), added on the next flush. */
   addVel(data: number[]) {
     const { velAdd } = lab!;
@@ -957,6 +992,8 @@ const api = {
       rack?: number[];
       /** The most the focus pass may take a melt down by (1: at full size, the check's control; PLAN 51b-3). */
       focusMax?: number;
+      /** Draw the Vortex Rings look's rings (`lab.vortex`) over the plate (PLAN 56-1b). */
+      rings?: boolean;
       /** The upper moiré sheet's spin, turns (PLAN 45a). */
       moireTurn?: number;
       /*
@@ -1116,6 +1153,11 @@ const api = {
       post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
     } else {
       plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
+      // The Vortex Rings look's rings over it, as engine/frame/draw.ts adds them (PLAN 56-1b).
+      if (cam.rings) {
+        const v = api.vortex;
+        plate.drawRings(enc, target.createView(), { width: size, height: size }, flipped, 'rgba8unorm', v.list, v.layer.segments(v.list, view.settings));
+      }
     }
     if (cam.noTrace) Reflect.deleteProperty(caustics, 'trace');
     // The path the trace is handed: the derive pass's r32float target (PLAN 31s-2g), the same value as the derived layer's .w before its rounding to a half.

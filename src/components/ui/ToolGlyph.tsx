@@ -6,7 +6,7 @@
   draws what the tool does to the liquid, not what the tool is made of: a drop
   falling, a can spraying, a blob landing, a stream pouring, a stroke dragged,
   breath across the plate, a plunger squeezing, a finger stirring, a magnet
-  under the glass, the dish going round.
+  under the glass, the dish going round, a ring rolling up as it goes.
 */
 const PATHS: Record<string, string[]> = {
   dropper: ['M12 3.6C9.2 7.8 7.4 10.2 7.4 13.4a4.6 4.6 0 0 0 9.2 0C16.6 10.2 14.8 7.8 12 3.6Z', 'M9.8 14.2a2.4 2.4 0 0 0 1.8 2.2'],
@@ -19,6 +19,8 @@ const PATHS: Record<string, string[]> = {
   finger: ['M9.8 20.6V8.4a2.2 2.2 0 0 1 4.4 0v12.2', 'M6.6 6.2a7 7 0 0 1 10.8 0', 'M4.2 4a10 10 0 0 1 15.6 0'],
   magnet: ['M6 4.2v7.6a6 6 0 0 0 12 0V4.2h-4v7.6a2 2 0 0 1-4 0V4.2Z', 'M6 8h4M14 8h4'],
   spin: ['M19.4 12a7.4 7.4 0 1 1-2.3-5.4', 'M19.6 3.8v3.6h-3.6'],
+  // Two cores rolling up either side of the way the ring goes.
+  rings: ['M8.6 15.4a3 3 0 1 1 1.6-4.6', 'M15.4 15.4a3 3 0 1 0-1.6-4.6', 'M12 13.6V3.8', 'M9.8 6 12 3.8 14.2 6'],
 };
 
 export function ToolGlyph({ id, size = 20 }: { id: string; size?: number }) {

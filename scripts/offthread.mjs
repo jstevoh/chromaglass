@@ -45,6 +45,11 @@
  *     the design is wrong. How many images that holds at this screen's rate
  *     is printed beside it.
  *
+ * Both phases are run three times (`--tries N`) and the quarter is judged on
+ * the median try; every other line holds on every try. On GitHub's own
+ * macOS VM the first line and the quarter are printed as owed, not judged
+ * (it cannot draw every refresh; PLAN 19ak-38g, the owner's call).
+ *
  * On a machine with no GPU run it as `PW_WEBGPU=1 npm run offthread` (headed
  * under an Xvfb that `scripts/chromium.mjs` starts; software WebGPU draws
  * slowly, so the refresh there is whatever SwiftShader holds, and the line is
@@ -61,6 +66,10 @@ const arg = (name, dflt) => {
 };
 const SECONDS = Number(arg('seconds', 8));
 const JSON_OUT = process.argv.includes('--json');
+// Tries of both phases; the quarter is judged on their median (PLAN 19ak-38g).
+const TRIES = Math.max(1, Math.round(Number(arg('tries', 3))));
+// GitHub's own VM, not a self-hosted runner (the test scripts/macdeploy.mjs makes).
+const HOSTED_VM = !!process.env.GITHUB_ACTIONS && process.env.RUNNER_ENVIRONMENT !== 'self-hosted';
 /*
   The draw's size and work. On a GPU, the plate's 1280×800 and 48 rounds of
   trigonometry a pixel. On software WebGPU the GPU process is one CPU thread
@@ -285,44 +294,73 @@ try {
     page.evaluate(([n, m]) => window[n](m), [name, ms]),
     new Promise((resolve) => setTimeout(() => resolve({ error: `${name} did not finish in ${SECONDS + 30} s` }), ms + 30_000)),
   ]);
-  const onPage = await phase('onPage');
-  const inWorker = await phase('inWorker');
-  console.log(`\n  ${SECONDS} s each (${onPage.tasks ?? 0} and ${inWorker.tasks ?? 0} page tasks), a ${W}×${H} draw of ${ROUNDS} rounds, the page loaded with a ${DESK_RENDER_MS} ms task ${DESK_RENDERS_A_SECOND} times a second and ${GARBAGE_KB_A_FRAME} KB a page frame\n`);
-  if (onPage.error) {
-    line(false, 'the page itself has WebGPU on a canvas', onPage.error);
-  } else if (inWorker.error) {
-    line(false, 'a worker gets WebGPU on a transferred canvas and draws on its own animation clock', inWorker.error);
+  /*
+    Three tries, each both phases, and the quarter judged on the middle one
+    (PLAN 19ak-38g, the owner's call, 2026-12-06: the bar stays a quarter,
+    judged as the median of three runs, on a Mac of our own). One try on the
+    Air alone read 0.29 once in three (8.9 → 1.2 green, 7.7 → 2.2 red, the
+    Air's own spread, PLAN 19ak-27c): one collection pause in the page's
+    heap, or the desk's task landing early or late against a vsync, moves
+    one 95th by a millisecond, and the ratio of two 95ths carries both. The
+    other lines hold on every try: a try that drew too little, carried no
+    load or read the clocks wrong is a broken run, not noise to vote away.
+  */
+  const tries = [];
+  for (let t = 0; t < TRIES; t++) {
+    const onPage = await phase('onPage');
+    const inWorker = await phase('inWorker');
+    tries.push({ onPage, inWorker });
+    if (onPage.error || inWorker.error) break;
+  }
+  console.log(`\n  ${TRIES} tries of ${SECONDS} s each phase, a ${W}×${H} draw of ${ROUNDS} rounds, the page loaded with a ${DESK_RENDER_MS} ms task ${DESK_RENDERS_A_SECOND} times a second and ${GARBAGE_KB_A_FRAME} KB a page frame${HOSTED_VM ? "; on GitHub's VM" : ''}\n`);
+  const broke = tries.find((t) => t.onPage.error || t.inWorker.error);
+  if (broke?.onPage.error) {
+    line(false, 'the page itself has WebGPU on a canvas', broke.onPage.error);
+  } else if (broke?.inWorker.error) {
+    line(false, 'a worker gets WebGPU on a transferred canvas and draws on its own animation clock', broke.inWorker.error);
   } else {
-    const a = read(onPage.stamps);
-    const b = read(inWorker.stamps);
-    console.log(`  on the page's thread: ${fmt(a)}`);
-    console.log(`  in a worker:          ${fmt(b)}\n`);
+    const runs = tries.map(({ onPage, inWorker }) => ({ onPage, inWorker, a: read(onPage.stamps), b: read(inWorker.stamps) }));
+    runs.forEach(({ a, b }, k) => {
+      console.log(`  try ${k + 1}, on the page's thread: ${fmt(a)}`);
+      console.log(`  try ${k + 1}, in a worker:          ${fmt(b)}`);
+    });
+    console.log('');
+    const every = (f) => runs.every(f);
+    const each = (f) => runs.map(f).join('; ');
     /*
       Drew, and drew all along: at least nine in ten of the frames its own
       refresh allows after the first second, with no GPU error (above). On a
       Mac the adapter must be the GPU's: a software fallback there measures
       the rasteriser, not the thread.
+
+      On GitHub's own macOS VM (no self-hosted runner) this and the quarter
+      are printed and owed, not judged: its paravirtual GPU draws 279 and 297
+      of the 419 frames a refresh allows (PLAN 19ak-38g), so neither phase
+      runs at the screen's rate and the lateness of a frame the VM never
+      drew is not measured. The Air, and the MacBook Pro's lane, hold them.
     */
     const expected = (r) => 0.9 * (SECONDS - 1) * r.fps;
-    const softOnMac = process.platform === 'darwin' && /swiftshader/i.test(inWorker.adapter ?? '');
-    line(b.frames >= expected(b) && a.frames >= expected(a) && !softOnMac,
-      'a worker gets WebGPU on a transferred canvas and draws every refresh on its own animation clock',
-      `${inWorker.adapter}, ${b.frames} frames in the worker and ${a.frames} on the page, of ${Math.round((SECONDS - 1) * b.fps)} its refresh allows${softOnMac ? '; software on a Mac' : ''}`);
+    const softOnMac = (w) => process.platform === 'darwin' && /swiftshader/i.test(w.adapter ?? '');
+    const owed = (what, detail) => console.log(` owed ${what} — ${detail}; GitHub's VM can't draw every refresh, a Mac runner of our own holds it`);
+    const drew = every(({ a, b, inWorker }) => b.frames >= expected(b) && a.frames >= expected(a) && !softOnMac(inWorker));
+    const drewWhat = 'a worker gets WebGPU on a transferred canvas and draws every refresh on its own animation clock';
+    const drewSays = `${runs[0].inWorker.adapter}; ${each(({ a, b, inWorker }) => `${b.frames} in the worker and ${a.frames} on the page of ${Math.round((SECONDS - 1) * b.fps)}${softOnMac(inWorker) ? ', software on a Mac' : ''}`)}`;
+    if (HOSTED_VM) owed(drewWhat, drewSays); else line(drew, drewWhat, drewSays);
     /*
       The load ran in both phases, or the comparison is of a loaded page and
       an idle one (the check-skeptic's control: the load off in the worker's
       phase alone, and the last line passed).
     */
     const want = 0.9 * SECONDS * DESK_RENDERS_A_SECOND;
-    line(onPage.tasks >= want && inWorker.tasks >= want, 'the page carried its load in both phases',
-      `${onPage.tasks} and ${inWorker.tasks} desk renders of the ${SECONDS * DESK_RENDERS_A_SECOND} asked`);
+    line(every(({ onPage, inWorker }) => onPage.tasks >= want && inWorker.tasks >= want), 'the page carried its load in both phases, on every try',
+      `${each(({ onPage, inWorker }) => `${onPage.tasks} and ${inWorker.tasks}`)} desk renders of the ${SECONDS * DESK_RENDERS_A_SECOND} asked`);
     /*
       Lateness is the frame's run time less its own vsync, on one clock. A
       browser whose worker stamps on another origin would read early frames;
       that is a broken instrument, not a fast thread.
     */
-    line(a.earliest >= -1 && b.earliest >= -1, 'every frame starts at or after its own vsync, to a millisecond (one clock on each thread)',
-      `earliest ${a.earliest.toFixed(1)} and ${b.earliest.toFixed(1)} ms`);
+    line(every(({ a, b }) => a.earliest >= -1 && b.earliest >= -1), 'every frame starts at or after its own vsync, to a millisecond (one clock on each thread)',
+      `earliest ${each(({ a, b }) => `${a.earliest.toFixed(1)} and ${b.earliest.toFixed(1)}`)} ms`);
     /*
       Judged on how late frames start, at the 95th percentile, not on the
       held count: whether a late start holds an image depends on the screen
@@ -334,12 +372,15 @@ try {
       one collection pause in the worker's own heap (5.9 ms once) is the
       worker's and not the page's.
     */
-    line(a.p95 >= 3, 'control: under the page\'s load the page\'s own frames start late (at least 3 ms at the 95th), so the load is real',
-      `${a.p95.toFixed(1)} ms late at the 95th, ${a.longest.toFixed(1)} at worst`);
-    line(b.p95 <= a.p95 / 4,
-      'the worker\'s frames do not wait for the page: at most a quarter as late at the 95th',
-      `${a.p95.toFixed(1)} → ${b.p95.toFixed(1)} ms late at the 95th`);
-    if (JSON_OUT) console.log(JSON.stringify({ onPage: a, inWorker: b }));
+    line(every(({ a }) => a.p95 >= 3), 'control: under the page\'s load the page\'s own frames start late (at least 3 ms at the 95th) on every try, so the load is real',
+      `${each(({ a }) => `${a.p95.toFixed(1)} ms late at the 95th, ${a.longest.toFixed(1)} at worst`)}`);
+    const ratios = runs.map(({ a, b }) => b.p95 / Math.max(1e-6, a.p95));
+    const median = [...ratios].sort((x, y) => x - y)[Math.floor(ratios.length / 2)];
+    const quarterWhat = `the worker's frames do not wait for the page: at most a quarter as late at the 95th, the median of ${runs.length} tries`;
+    const quarterSays = `${each(({ a, b }) => `${a.p95.toFixed(1)} → ${b.p95.toFixed(1)}`)} ms late at the 95th; ratios ${ratios.map((r) => r.toFixed(2)).join(', ')}, median ${median.toFixed(2)}`;
+    if (HOSTED_VM) owed(quarterWhat, quarterSays);
+    else line(runs.length === TRIES && median <= 0.25, quarterWhat, quarterSays);
+    if (JSON_OUT) console.log(JSON.stringify(runs.map(({ a, b }) => ({ onPage: a, inWorker: b }))));
   }
 } finally {
   await browser.close();

@@ -15,6 +15,7 @@
  * else changes, and the component keeps handing over one object, once per
  * effect run, as it did.
  */
+import type { HandTool } from '../../sim/tools';
 import type { Box } from '../types';
 import type { AreaHands, AreaSink, LayOptions } from '../../lib/areaCords';
 import type { BarGrid, Accent } from '../../lib/barGrid';
@@ -97,7 +98,7 @@ export interface StepRefs {
   settingsRef: Box<VisualizerSettings>;
   selectedLiquidRef: Box<LiquidType | undefined>;
   activeLayerRef: Box<number>;
-  activeToolRef: Box<"dropper" | "blow" | "spray" | "splatter" | "pour" | "streak" | "press" | "finger" | "magnet" | "spin">;
+  activeToolRef: Box<HandTool>;
   toolAmountRef: Box<number>;
   isAutomatedRef: Box<boolean>;
   isActiveRef: Box<boolean>;
@@ -114,6 +115,7 @@ export interface StepRefs {
   /** The beat clock, for the kick it holds for the plate's next step (`plate`, lib/plateKick.ts, PLAN 30a-3). */
   beatClockRef: Box<BeatClock>;
   musicBubblesRef: Box<{ chances: number; kicks: number; held: number; impact: number; drive: number; amount: number; }>;
+  musicDropsRef: Box<{ x: number; y: number; }[]>;
   songShapeRef: Box<SongShape>;
   melodyQueueRef: Box<MelodyDrop[]>;
   melodyLineRef: Box<MelodyLine>;

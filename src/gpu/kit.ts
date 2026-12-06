@@ -791,6 +791,25 @@ export function trackReadbacks(on: boolean): void {
 /** Every ring reports nothing until a copy asked for from now on lands. */
 export function forgetReadbacks(): void { epoch++; }
 
+/**
+ * A read that is not a ring's, waited for by a render as a ring's is: the
+ * promise should settle only once whatever acts on the read has acted.
+ *
+ * The rings were the only reads that joined the wait, and the species poll
+ * (sim/speciesPoll.ts, one `RimRead` a second) was left out. Live that is
+ * right; in a render its answer, the poured share Evolve doses against and the
+ * species the bubbles take their surface tension from, and the solver's own
+ * "nothing poured, stop the species stage", landed on whichever frame the GPU
+ * happened to finish it by, so two renders of one seed parted there (PLAN
+ * 19ak-35b). Not caught: a rejection surfaces as it does untracked.
+ */
+export function trackLanding(landing: Promise<unknown>): void {
+  if (!tracking) return;
+  const settled = landing.then(() => undefined, () => undefined);
+  inFlight.add(settled);
+  void settled.finally(() => inFlight.delete(settled));
+}
+
 /** Resolves once every readback asked for so far has landed (or failed). */
 export async function readbacksLanded(): Promise<void> {
   while (inFlight.size) await Promise.allSettled([...inFlight]);

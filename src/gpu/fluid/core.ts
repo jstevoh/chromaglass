@@ -331,6 +331,8 @@ export class FluidCore {
   /** The ferrofluid's substeps on a thin gap (phasePlan): one indirect dispatch each, and the share 1/m and m. */
   protected phaseInd: GPUBuffer | null = null;
   protected phaseSub: GPUBuffer | null = null;
+  /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
+  protected phaseFaces: GPUBuffer | null = null;
   /** False until a thin step has recorded the gap, and again whenever the glasses are re-laid rather than pressed. */
   protected hsPrimed = false;
   /** V-cycles a thin solve takes: the old solver's count, which leaves under 2% of the flow's divergence (`npm run thingap`). */
@@ -390,6 +392,9 @@ export class FluidCore {
   protected solventLive = false;
   protected cloudView: GPUTexture | null = null;
   protected cloudFresh = false;
+  /** Clear carrier wetness mask (`0` = bare dry glass, `1` = clear wet carrier; PLAN RM-F). */
+  protected carrierWet: PingPong | null = null;
+  protected carrierWetLive = false;
   /*
     The chemical garden (PLAN 48t; src/lib/garden.ts for the physics,
     wgsl/fluid/garden.ts for its kernels): `garden` the metal ion, the
@@ -470,6 +475,9 @@ export class FluidCore {
     of its own once 19ak-25b says why the window is narrow (PLAN 38e-3).
   */
   protected oilSigma = OIL_TENSION_SIGMA;
+  /** Bottle-poured oil kinematic viscosity (m²/s) and density (g/cm³), or null when oil was laid with no bottle (PLAN 38s). */
+  protected oilNuPoured: number | null = null;
+  protected oilRhoPoured: number | null = null;
   protected rxnLive = false;
   /** What the plate draws from the liquids' own physics, packed (see packView). */
   protected viewTex: GPUTexture | null = null;
@@ -941,6 +949,8 @@ export class FluidCore {
     this.speciesLive = false;
     this.solventLive = this.cloudFresh = false;
     this.gardenLive = this.gardenFresh = false;
+    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+    this.carrierWetLive = false;
     this.speciesClears++;
     this.speciesPoured = null;
     this.speciesSnap = null;
@@ -949,6 +959,8 @@ export class FluidCore {
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.oilPoured = 0;
     this.oilSigma = OIL_TENSION_SIGMA;
+    this.oilNuPoured = null;
+    this.oilRhoPoured = null;
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     this.mixLive = false;
