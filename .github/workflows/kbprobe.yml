@@ -19,12 +19,12 @@ jobs:
         include:
           - tag: main
             set: '{}'
-          - tag: noglass
-            set: '{"kickGlass":false}'
-          - tag: norock
-            set: '{"plateRock":0}'
-          - tag: halfsqueeze
-            set: '{"beatSqueeze":0.5}'
+          - tag: nobubbles
+            set: '{"bubbles":0}'
+          - tag: nomaps
+            set: '{"sceneMappings":[]}'
+          - tag: impact0
+            set: '{"audioImpact":0}'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
