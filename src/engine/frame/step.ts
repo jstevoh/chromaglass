@@ -26,9 +26,11 @@
  * was renamed, copied or reordered. What it read from the component comes in
  * `refs` under the component's own names (89 refs and helpers, and `c01`);
  * what it read from `renderFrame` (the frame's settings, sound, patch bay,
- * step rate, the room's and the film's readings, the magnet's walk and the
- * clocks) comes in as the arrow's fifteen arguments, in the order they are
- * listed. The loop wrote none of `renderFrame`'s own `let`s and has no
+ * the room's and the film's readings, the magnet's walk and the
+ * clocks) comes in as the arrow's fourteen arguments, in the order they are
+ * listed. (`stepRate` was dropped because it is `1 / simStepS` and every
+ * per-second step scales from `simStepS`, PLAN 50c-7c-1.) The loop wrote none
+ * of `renderFrame`'s own `let`s and has no
  * `return`, `break` or `continue` that leaves it, which is what let it
  * move as a function with nothing handed back.
  *
@@ -62,7 +64,7 @@
  * its parts can both read it without importing each other, and is still
  * exported from here.
  *
- * Frame-path cost: one call a frame with fifteen arguments, and five calls a
+ * Frame-path cost: one call a frame with fourteen arguments, and five calls a
  * step, each handed the frame values that part reads (none to seven of
  * them) as positional arguments. No object, nothing allocated. The refs are
  * destructured once when a step or a part is made, once per effect run, so
@@ -111,7 +113,7 @@ export function makeStep(refs: StepRefs) {
   const musicStep = makeStepMusic(refs);
   const dishStep = makeStepDish(refs);
   return (
-    simSteps: number, simStepS: number, stepRate: number, time: number, now: number,
+    simSteps: number, simStepS: number, time: number, now: number,
     currentSettings: VisualizerSettings,
     // The audio hook's `AudioData`, by the part the steps read (the engine may not import from hooks/).
     currentAudioData: { bass: number } | null,

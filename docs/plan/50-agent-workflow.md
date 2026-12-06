@@ -66,11 +66,16 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**
+  - ~~**50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**~~ **Shipped:**
     The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
-    loop moved (and before: `tsc --noUnusedParameters` names it on main). 46e-7 owes
-    amounts per second, not per step, and is its likely reader; if 46e-7 takes the rate
-    from the step's length instead, drop the argument from the call and the arrow. (S)
+    loop moved (and before: `tsc --noUnusedParameters` named it on main). 46e-7 owes
+    amounts per second, not per step, and every per-second helper in the step loop
+    (`stepHands`, `stepMusic`, `stepDish`, `stepInkTitle`, `stepPump`, `roomStir.apply`,
+    `fluid.stepLiquid`, `fineShare`/`perSecond`) already reads `simStepS` (`1 / stepRate`),
+    so `46e-7` takes the rate from `simStepS` instead. Dropped `stepRate` from `makeStep`'s
+    returned arrow in `src/engine/frame/step.ts` and from the `stepPlate(...)` call in
+    `src/components/LiquidVisualizer.tsx`, and updated `src/engine/README.md` (`fourteen`
+    values). (S)
   - **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
     `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
     (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
