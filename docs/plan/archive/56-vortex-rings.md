@@ -13,7 +13,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   shortcut for the step's time (wgsl/thinGap.ts), so a pair stood where it was laid; it is
   carried again, on every thin gap, as the gap-averaged 6/5 ū·∇ū with a midpoint trace
   (thinMomentum, gpu/fluid/fields.ts). `npm run rings`: a lone ring goes the law's distance
-  within 10% over its first tenth of a second (0.99 measured), its spin fades at the drag
-  time, two pairs head on swap partners and leave sideways, and the control (no momentum)
+  within 10% over its first tenth of a second (0.96 measured; 0.91 over a whole second), its spin fades at the drag
+  time, two pairs head on swap partners and leave sideways (0.56 of their own law, at 72°), and the control (no momentum)
   stands still. How far a ring goes is the liquid's: about a tenth of the plate in water
   (Thickness 0), a puff where it lands in the default light oil.

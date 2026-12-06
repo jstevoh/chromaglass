@@ -27,9 +27,9 @@ the core, as every section; never a claim that it shows or solves a singularity.
   gap's `momentum` stage at 768²): one full-grid pass with five velocity reads a cell. Owed,
   since a cloud session has no Metal.
 
-- **56-1d** The carry is first order: a ring's cores spread a little each step (its half-spacing
-  grows 7% in a second, and it runs 0.87 of the law's distance over a second against 0.99 over
-  its first tenth). A second-order carry of the velocity (MacCormack, as the dye's) would keep
+- **56-1d** The carry is first order: a ring's cores spread a little each step (the default ring,
+  b = 0.05 of the plate, runs 0.91 of the law's distance over a second against 0.96 over its
+  first tenth, and two pairs head on leave at 0.56 of their own law). A second-order carry of the velocity (MacCormack, as the dye's) would keep
   the cores tight; measure it with `npm run rings` and its cost with 56-1c.
 
 - **56-1e** Every look's flow now carries its momentum, which a water look shows most (the

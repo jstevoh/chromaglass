@@ -41,15 +41,14 @@ export type PadTool = 'blow' | 'drop' | 'press' | 'finger' | 'spin' | 'rings';
  * finger drawn through the liquid, mixing by its own direction (the name the
  * design gives it, because "finger" on a screen you touch with a finger says
  * nothing). Spin, the dish turned under a finger (PLAN §22), is not one of
- * the design's four and stays in Controls. Rings (PLAN 56-1a) fires a vortex
- * pair as the finger lifts, along the flick, or in toward the middle from a tap.
+ * the design's four and stays in Controls, and so does Rings (PLAN 56-1a), a
+ * ring fired as the finger lifts, along the flick or in toward the middle.
  */
 const TILES: { tool: PadTool; name: string; hint: string }[] = [
   { tool: 'drop', name: 'Drop', hint: 'tap · drag' },
   { tool: 'blow', name: 'Blow', hint: 'drag' },
   { tool: 'press', name: 'Press', hint: 'hold' },
   { tool: 'finger', name: 'Finger', hint: 'stir' },
-  { tool: 'rings', name: 'Rings', hint: 'tap · flick' },
 ];
 
 /** The Amount slider's travel, as a multiple of a finger's own amount (see RemoteControl's padSend). */

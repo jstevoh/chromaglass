@@ -191,8 +191,7 @@ try {
         : `smallest ${Math.round(Math.min(...boxes.filter(Boolean).map(b => Math.min(b.width, b.height))))} px`);
     /*
       One row where it fits, two where it does not: a landscape phone 912 px
-      wide or more (800 until Spin made the tools' side eleven buttons, 860
-      until Rings made it twelve, PLAN 56-1a) has the tools and the sheets side by side, since height is
+      wide or more (800 before Spin, 860 before Rings) has the tools and the sheets side by side, since height is
       what the plate is short of there, and a narrower one has the sheets
       under the tools (where one row put the tools at 42 px on a 740 and 35
       on a 667). Portrait is always two. Read from where the Dye and the

@@ -28,16 +28,17 @@ import { aimInward, gammaFor, layPair, velocityPerPlateSecond } from '../lib/vor
   The ring's size and speed at the tool's Amount (k, the Amount squared, 1
   at the default; kSoft its root, as the other tools take a push and a
   reach). Measured in `npm run rings` on the lab's plate: at the default a
-  pair 0.07 of the plate across (b = 0.035) with cores 0.45 b, fired at 0.3
-  of the plate a second. Its core then turns about half a radian a step at
-  sixty steps a second, which the carry's midpoint trace follows; a thinner
-  core or a faster ring turns faster than the step can follow and loses its
-  spin to the trace (a = 0.35 b at 0.4 plates a second kept a fifth of its
-  peak over six steps).
+  pair a tenth of the plate across (b = 0.05) with cores half of b, fired at
+  0.2 of the plate a second, whose core turns about a third of a radian a
+  step at sixty steps a second, which the carry's midpoint trace follows.
+  A smaller, faster ring turns faster than the step can follow and the
+  carry loses its spin: b = 0.035 with cores 0.45 b at 0.3 plates a second
+  kept 0.89 of the circulation the glass alone leaves it over half a
+  second and ran at 0.84 of its law (PLAN 56-1d, a second-order carry).
 */
-export const RING_B = 0.035;
-export const RING_CORE = 0.45;
-export const RING_SPEED = 0.3;
+export const RING_B = 0.05;
+export const RING_CORE = 0.5;
+export const RING_SPEED = 0.2;
 /** Seconds between rings while a hand holds the tool on the glass. */
 export const RINGS_EVERY = 0.35;
 
@@ -45,8 +46,8 @@ export const RINGS_EVERY = 0.35;
 export function ringShape(k: number): { b: number; speed: number } {
   const soft = Math.sqrt(Math.max(0, k));
   return {
-    b: Math.min(0.06, Math.max(0.02, RING_B * Math.sqrt(soft))),
-    speed: Math.min(0.6, Math.max(0.1, RING_SPEED * soft)),
+    b: Math.min(0.07, Math.max(0.03, RING_B * Math.sqrt(soft))),
+    speed: Math.min(0.5, Math.max(0.08, RING_SPEED * soft)),
   };
 }
 
