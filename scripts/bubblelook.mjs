@@ -76,11 +76,11 @@ const OLD_LINE = 'let lensF0 = decodeFluid(layer0, fuvBase, 0.0, false);\n      
 const CONTROL = {
   name: 'dye-middle',
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/ }, async (a) => {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]bubblesDrops\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       let s = readFileSync(a.path, 'utf8');
       const found = s.split(NEW_LINE).length - 1;
-      if (found !== 1) throw new Error(`bubblelook: the control found ${found} of 1 "${NEW_LINE}" in wgsl/plate.ts`);
+      if (found !== 1) throw new Error(`bubblelook: the control found ${found} of 1 "${NEW_LINE}" in wgsl/plate/bubblesDrops.ts`);
       return { contents: s.replace(NEW_LINE, OLD_LINE), loader: 'ts' };
     });
   },

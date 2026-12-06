@@ -3008,7 +3008,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         }
 
         // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
-        stepPlate(simSteps, simStepS, stepRate, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
+        stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
           magnetFor, roomDrive, roomReading, filmDrive, filmReading);
 
         // GPU fields come back to the CPU once per frame for the readers below

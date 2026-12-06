@@ -138,7 +138,7 @@ const RIM_GATE = 3;     // px either side of a crossing where the oil fraction m
 const RIM_VIEW = 1.5;
 const RIM_AA = 0.3;     // the share of the on arm's rim rises with a pixel between 10% and 90%: antialiased, not a staircase
 const RIM_KEEP = 0.9;   // the on arm keeps at least this much of the off arm's share of rims (not dropped from the median)
-const RIM_SPAN = 60;    // levels of green between the 10th and 90th percentiles
+const RIM_SPAN = 60;    // display levels (bytes) of green between the 10th and 90th percentiles
 /*
   The water's light beside a cell, against the open water's in the same
   picture. Measured on Metal, seeds 1 and 2: 94.9% and 94.6% at Classic's
@@ -469,9 +469,42 @@ try {
     shows it at, at the look's own Crisp Edges and with it off, both with
     Edge Relief 0 so the width read is the step between the two liquids'
     colours and not the meniscus line drawn over it. Every second row is
-    walked for the places the green channel (normalised to its 10th and 90th
-    percentiles, which every dye here changes) crosses its middle, and each
-    crossing's rise is the run of pixels strictly between 10% and 90% about it.
+    walked for the places the green channel (turned back to light, see
+    below, and normalised to its 10th and 90th percentiles, which every dye
+    here changes) crosses its middle, and each crossing's rise is the run of
+    pixels strictly between 10% and 90% about it.
+
+    In light, not display levels (19ak-31f, the owner's choice of
+    2026-12-06). Since 19ak-31c the plate mixes the two liquids across a
+    soft band side by side in linear light, weighted by the oil's cover,
+    and only then encodes for the display, as a real thin column does. A
+    blurred edge's midpoint in display levels sits on its dark side: with
+    Crisp Edges off the green's display half level was where about a fifth
+    of the light was the oil's, at an oil fraction of 0.1 to 0.2, some 3 px
+    out from the oil's half and at the gate's edge, so the off arm found
+    150 rims (it needs RIM_RISES) and the gate upside down 142. That was
+    the instrument reading the encode, not the plate getting the rim
+    wrong. Each byte is decoded with the plate's own curve (physLight in
+    wgsl/physicalLight.ts, a power of 2.2, not the piecewise sRGB curve,
+    because 2.2 is what the plate encoded with), so the half level of the
+    light is where half the light is each liquid's, and that sits on the
+    oil's half again. Every bar is as it was: RIM_SHARP, RIM_SOFT,
+    RIM_GATE, RIM_RISES, RIM_AA, RIM_KEEP, and RIM_SPAN, which stays in
+    display levels, because what it guards against is a flat frame whose
+    one-level noise reads as rims, and a level is a display byte.
+
+    Two things came with it (check-skeptic, 19ak-31f). In light one byte
+    near a dark frame's half level is a bigger share of the span than it
+    was in bytes (0.026 of a 60-level span against 0.017), enough to slip
+    past the 0.02 skip, so a byte of dither at the half level could count
+    one edge two or three times and pad RIM_RISES, the very bar the off arm
+    was short of: the walk now steps past each rise it times, one rise one
+    count. And the claim that the light's half level sits on the oil's
+    half is printed, not assumed: each arm prints the median oil fraction
+    at its rims' half-level crossings, and the off arm is timed again on
+    the display's bytes beside it, which should read the 0.1 to 0.2 that
+    turned the line red. The decode is the finish only at Light 0, so the
+    measure refuses a Classic that rests above it.
 
     Only a rim counts: a crossing is a rim when the oil fraction (the
     solver's own mix field, read at the crossing's plate point) is on
@@ -513,6 +546,8 @@ try {
   await page.evaluate(({ RIM_PX, RIM_GATE, RIM_VIEW, HALO_OLD }) => {
     window.rimMeasure = async () => {
       const s = lab.look('classic').settings, n = RIM_PX, ce = s.crispEdges ?? 0;
+      // The 2.2 decode below is the plate's whole finish only at Light 0 (physDisplay); above it the tone curve comes in.
+      if ((s.lightModel ?? 0) !== 0) throw new Error('rimMeasure decodes the picture at Light 0: Classic now rests above it');
       const m = await lab.chemistry('mix');
       if (!m) return null;
       const fn = m.n, M = m.data;
@@ -522,15 +557,21 @@ try {
         return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
       };
       const draw = (c, relief) => lab.render(n, { ...s, crispEdges: c, edgeRelief: relief }, { zoom: 1, macroAmount: 0 });
-      const green = (px) => { const G = new Float32Array(n * n); for (let q = 0; q < n * n; q++) G[q] = px[q * 4 + 1]; return G; };
+      // The green as light on a 0-255 scale (the plate's own decode), and as the display's bytes for RIM_SPAN.
+      const green = (px) => {
+        const G = new Float32Array(n * n), D = new Uint8Array(n * n);
+        for (let q = 0; q < n * n; q++) { D[q] = px[q * 4 + 1]; G[q] = 255 * (D[q] / 255) ** 2.2; }
+        return { G, D };
+      };
       const stats = (ws) => {
         ws.sort((p, q) => p - q);
         return { rises: ws.length, p25: ws[ws.length >> 2] ?? 0, median: ws[ws.length >> 1] ?? 0, p75: ws[(ws.length * 3) >> 2] ?? 0, aa: ws.length ? ws.filter((w) => w >= 1).length / ws.length : 0 };
       };
-      const widths = (G, flip) => {
-        const so = Array.from(G).sort((p, q) => p - q), lo = so[Math.floor(so.length * 0.1)], hi = so[Math.floor(so.length * 0.9)];
-        const g = (q) => (G[q] - lo) / Math.max(1, hi - lo);
-        const rim = [], other = []; let dropped = 0;
+      const pct = (A) => { const so = Array.from(A).sort((p, q) => p - q); return [so[Math.floor(so.length * 0.1)], so[Math.floor(so.length * 0.9)]]; };
+      const widths = ({ G, D }, flip) => {
+        const [lo, hi] = pct(G), [dlo, dhi] = pct(D);
+        const g = (q) => (G[q] - lo) / Math.max(1e-3, hi - lo);
+        const rim = [], other = [], half = []; let dropped = 0;
         for (let y = 2; y < n - 2; y += 2) {
           const r = y * n, v = 0.5 + (flip ? 1 : -1) * ((y + 0.5) / n - 0.5) / RIM_VIEW, pu = (x) => 0.5 + (x / n - 0.5) / RIM_VIEW;
           for (let x = 2; x < n - 3; x++) {
@@ -540,12 +581,16 @@ try {
             const up = b > a; let i = x, j = x + 1;
             while (i > 0 && (up ? g(r + i) > 0.1 : g(r + i) < 0.9) && x - i < 40) i--;
             while (j < n - 1 && (up ? g(r + j) < 0.9 : g(r + j) > 0.1) && j - x < 40) j++;
-            if (x - i < 40 && j - x < 40) (isRim ? rim : other).push(j - i - 1);
-            else if (isRim) dropped++;
+            if (x - i < 40 && j - x < 40) {
+              (isRim ? rim : other).push(j - i - 1);
+              if (isRim) half.push(oil(pu(x + 1), v));
+              x = Math.max(x, j - 1);  // one rise, one count: a byte's dither at the half level does not cross it twice
+            } else if (isRim) dropped++;
           }
         }
         const st = stats(rim);
-        return { span: hi - lo, ...st, kept: st.rises / Math.max(1, st.rises + dropped), dropped, other: stats(other) };
+        half.sort((p, q) => p - q);
+        return { span: dhi - dlo, ...st, kept: st.rises / Math.max(1, st.rises + dropped), dropped, other: stats(other), oilAtHalf: half[half.length >> 1] ?? 0 };
       };
       const onG = green(await draw(ce, 0)), offG = green(await draw(0, 0));
       // The ring: water pixels with oil within 8 px but none within 2, by a
@@ -576,6 +621,8 @@ try {
       return {
         ce, edgeRelief: s.edgeRelief ?? 0, on: widths(onG, false), off: widths(offG, false),
         offFlipped: widths(offG, true).rises,
+        // The control for reading in light: the off arm timed on the display's bytes, as the line did before 19ak-31f.
+        offBytes: widths({ G: Float32Array.from(offG.D), D: offG.D }, false),
         ring: ring.length, open: open.length, bare: look.water, look: look.ratio, old: old.ratio,
       };
     };
@@ -618,11 +665,11 @@ try {
     each((r) => `${r.colours} colours, warm ${pc(r.warm)}`));
   check(`and the oil holds at least ${pc(CARRIED)} of the colour laid in it as its own, inside the oil`, all((r) => r.carried >= CARRIED),
     each((r) => pc(r.carried)));
-  const rimFmt = (r) => `median ${r.median} px (p25 ${r.p25}, p75 ${r.p75}, ${pc(r.aa)} antialiased, ${r.rises} rims, ${pc(r.kept)} kept, span ${r.span}; other edges median ${r.other.median} of ${r.other.rises})`;
+  const rimFmt = (r) => `median ${r.median} px (p25 ${r.p25}, p75 ${r.p75}, ${pc(r.aa)} antialiased, ${r.rises} rims, ${pc(r.kept)} kept, span ${r.span}, oil ${r.oilAtHalf.toFixed(2)} at the half level; other edges median ${r.other.median} of ${r.other.rises})`;
   const rimOk = (r) => r && r.ce > 0 && r.on.span >= RIM_SPAN && r.off.span >= RIM_SPAN && r.on.rises >= RIM_RISES && r.off.rises >= RIM_RISES
     && r.on.median <= RIM_SHARP && r.on.aa >= RIM_AA && r.off.median >= RIM_SOFT && r.on.kept >= RIM_KEEP * r.off.kept && r.offFlipped < r.off.rises / 2;
   check(`the rims are crisp on a ${RIM_PX}-pixel wall: at the look's Crisp Edges the median rise across an oil rim is at most ${RIM_SHARP} px and antialiased, and at least ${RIM_SOFT} px with it off (PLAN 38w-15)`,
-    rims.every(rimOk), rims.map((r, i) => r ? `seed ${SEEDS[i]}: Crisp Edges ${r.ce}: ${rimFmt(r.on)}; off: ${rimFmt(r.off)}; the gate upside down ${r.offFlipped} rims` : `seed ${SEEDS[i]}: no mix field`).join(' | '));
+    rims.every(rimOk), rims.map((r, i) => r ? `seed ${SEEDS[i]}: Crisp Edges ${r.ce}: ${rimFmt(r.on)}; off: ${rimFmt(r.off)}; the gate upside down ${r.offFlipped} rims; off on display bytes ${r.offBytes.rises} rims, oil ${r.offBytes.oilAtHalf.toFixed(2)} at the half level` : `seed ${SEEDS[i]}: no mix field`).join(' | '));
   check(`and no dark halo rings the cells: the water 2–8 px outside a rim is at least ${pc(HALO)} as bright as the open water, where the old Edge Relief ${HALO_OLD} was not (PLAN 38w-23)`,
     rims.every((r) => r && r.ring >= 10000 && r.open >= 10000 && r.bare > 8 && r.look >= HALO && r.old < HALO),
     rims.map((r, i) => r ? `seed ${SEEDS[i]}: ${pc(r.look)} at Edge Relief ${r.edgeRelief}, ${pc(r.old)} at ${HALO_OLD}, over ${r.ring} px of ring against ${r.open} px of open water at ${r.bare.toFixed(0)} levels` : 'none').join('; '));

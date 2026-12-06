@@ -57,11 +57,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**
+  - ~~**50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**~~ **Shipped:**
     The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
-    loop moved (and before: `tsc --noUnusedParameters` names it on main). 46e-7 owes
-    amounts per second, not per step, and is its likely reader; if 46e-7 takes the rate
-    from the step's length instead, drop the argument from the call and the arrow. (S)
+    loop moved (and before: `tsc --noUnusedParameters` named it on main). 46e-7 owes
+    amounts per second, not per step, and every per-second helper in the step loop
+    (`stepHands`, `stepMusic`, `stepDish`, `stepInkTitle`, `stepPump`, `roomStir.apply`,
+    `fluid.stepLiquid`, `fineShare`/`perSecond`) already reads `simStepS` (`1 / stepRate`),
+    so `46e-7` takes the rate from `simStepS` instead. Dropped `stepRate` from `makeStep`'s
+    returned arrow in `src/engine/frame/step.ts` and from the `stepPlate(...)` call in
+    `src/components/LiquidVisualizer.tsx`, and updated `src/engine/README.md` (`fourteen`
+    values). (S)
+  - **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
+    `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
+    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
+    a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
+    Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
   - **50c-7c-3. Found along the way: remaining per-step closures in `stepMusic.ts` and `stepMelodyAndVoices`.**
     `stepMusic.ts` still constructs `(m, band) => cordReading(patchCtx, m, patchNow, band)`
     for `hands.step`, `(a, k) => …` for `hands.lay` when acts fire, and
@@ -87,9 +97,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
     guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
-  Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
-  includes; then each look builds only the variants it draws, behind the show like glint's.
-  A faster opening and fewer compile stops when a look turns something on.
+  Antigravity, a pure move first as 19ai-6 was).
+  - **50e-1** **shipped (pure move):** `wgsl/plate.ts` (166,824 → 2,838 bytes; ceiling dropped from `scripts/sizes.json`) split into 13 pass and shared-include files under `src/gpu/wgsl/plate/` (`shared.ts`, `lighting.ts`, `detail.ts`, `derive.ts`, `finish.ts`, `view.ts`, `mixer.ts`, `benDay.ts`, `layer0.ts`, `phaseChem.ts`, `layer1.ts`, `bubblesDrops.ts`, `display.ts`, each 4.4–22.5 KB), with all 80 assembled shader variants byte-for-byte identical (`sha256=8a8d698dae5de6a4`). The 16 text-reading check scripts (`plate.mjs`, `areacords.mjs`, `panel.mjs`, `framesway.mjs`, `cellride.mjs`, `raytrace.mjs`, `linearlight.mjs`, `mixer.mjs`, `benday.mjs`, `lampcontrol.mjs`, `bubblelook.mjs`, `filmrings.mjs`, `airlens.mjs`, `droplens.mjs`, `filmlook.mjs`, `hdr.mjs`) read the moved files via `scripts/plateSource.mjs` (or their target pass module).
+  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
