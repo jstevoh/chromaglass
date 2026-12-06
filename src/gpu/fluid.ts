@@ -120,8 +120,8 @@ export class WebGPUFluid extends FluidCover {
       ['gapReshape', [RGBA32], false],
       ['deltaFold', [dye], true],
       ['squeezeUpdate', [RGBA32], true],
-      // disperseDye copies oilDye into scratchB via scaleDye:dye when Oil Bodies runs.
-      ['scaleDye', [dye], open.oilBodies],
+      // scaleDye:dye only runs on drain fade (behind the show).
+      ['scaleDye', [dye], false],
       // The slosh's flow over the dye's (18a-13): waited for when the look tips its dish.
       ['addSlosh', [VEL], open.slosh],
       // The shaken dish's wave streaming onto the plate flow (48f-10).
@@ -130,10 +130,10 @@ export class WebGPUFluid extends FluidCover {
       ['jacobi', [VEL], true],
       ['dyeDisperse', [dye], true],
       ['forcesB', [VEL], true],
-      ['currentForces', [VEL], true],
-      ['curDivergence', [R32], true],
-      ['curPressure', [R32], true],
-      ['curGradient', [VEL], true],
+      ['currentForces', [VEL], !open.thinGap],
+      ['curDivergence', [R32], !open.thinGap],
+      ['curPressure', [R32], !open.thinGap],
+      ['curGradient', [VEL], !open.thinGap],
       // The spun dish (PLAN §22): waited for when the look's own motor starts
       // its dish ahead of its liquid at opening (PLAN 22j, opening.ts).
       ['spinSwirl', [VEL], open.spin],
@@ -155,7 +155,6 @@ export class WebGPUFluid extends FluidCover {
       // The mix's carry on the old plate; on a thin gap it is carried in
       // substeps (mixAdvectSub, below), so a look opening on one never asks.
       ['mixAdvect', [RGBA32], (open.mix || open.oil) && !open.thinGap],
-      ['mixRelax', [RGBA32], open.mix || open.oil],
       ['mixMu', [RGBA32], open.mix || open.oil],
       ['mixUpdate', [RGBA32], open.mix || open.oil],
       /*
@@ -200,7 +199,6 @@ export class WebGPUFluid extends FluidCover {
       ['bodyPartition', [dye], open.oilBodies],
       ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
-      ['bodyLay', [dye], open.oilBodies],
       // The dye's two shares in one pass (PLAN 38w-33); the split and join apart only for `npm run splitcarry`.
       ['bodyAdvectSplit', [dye], open.oilBodies && !open.thinGap],
       ['bodyWater', [dye], false],
@@ -277,7 +275,8 @@ export class WebGPUFluid extends FluidCover {
     const keyed = new Map<string, [string, boolean]>();
     const add = (key: string, code: string, now: boolean) => keyed.set(key, [code, now || (keyed.get(key)?.[1] ?? false)]);
     for (const [name, formats, now] of byFormat) for (const f of formats) add(`${name}:${f}`, kernel(name, f), now);
-    for (const [name, f] of byName) add(name, kernel(name, f), true);
+    // mgZero is only dispatched when foldZero is off (npm run foldzero), so build behind the show.
+    for (const [name, f] of byName) add(name, kernel(name, f), false);
     /*
       The thin gap's kernels (PLAN §18a): waited for by a look that opens on a
       thin gap, which since the owner's pick (2026-10-03) is every look, so
@@ -383,6 +382,7 @@ export class WebGPUFluid extends FluidCover {
       // The projection's right-hand side made zero-mean, every step (divTiles).
       ['divTiles', R32], ['divFold', R32], ['divCentre', R32],
       ['squeezeVelBuf', VEL], ['gradientSubtractBuf', VEL],
+      ['currentForces', VEL], ['curDivergence', R32], ['curPressure', R32], ['curGradient', VEL],
     ];
     return [
       ...byName.map(([name, f]): [string, string] => [name, kernel(name, f)]),
@@ -1419,7 +1419,7 @@ export class WebGPUFluid extends FluidCover {
           m.swap();
         }
         for (let k = 0; k < PHASE_RELAX; k++) {
-          this.run(pass, 'mixRelax', m.write, [m.read], none);
+          this.run(pass, 'mixUpdate', m.write, [m.read], this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, 0]));
           m.swap();
         }
         /*

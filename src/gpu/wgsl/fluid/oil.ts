@@ -140,38 +140,23 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     ringed the drop with its own colour. The oil's share takes the same
     multiplier as the dye (a fade, a drain), so the two stay one plate.
   */
+  /*
+    Oil Bodies: what lands in a body becomes its colour (`A.a.x <= 0.5`,
+    from `mixT`), or a look's lay saying which colour is the oil's
+    (`A.a.x > 0.5`, from `layT`, PLAN 47z-1; inputs.ts foldDye says why).
+  */
   bodyLand: `${HEAD}
 @group(0) @binding(2) var oil: texture_2d<f32>;
 @group(0) @binding(3) var addT: texture_2d<f32>;
 @group(0) @binding(4) var mulT: texture_2d<f32>;
-@group(0) @binding(5) var mixT: texture_2d<f32>;
-@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let c = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
-  let o = textureLoad(oil, p, 0) * textureLoad(mulT, p, 0).r + max(textureLoad(addT, p, 0), vec4f(0.0)) * c;
-  textureStore(dst, p, select(vec4f(0.0), max(o, vec4f(0.0)), finite4(o)));
-}`,
-
-  /*
-    Oil Bodies: a look's lay, which says which colour is the oil's (PLAN
-    47z-1; inputs.ts foldDye says why). The oil's share takes the lay's oil
-    colour, never more than the frame's dye in that cell nor less than none,
-    and keeps the multiplier as the dye does; the rest of the frame's dye is
-    the water's, by being left out of the share.
-  */
-  bodyLay: `${HEAD}
-@group(0) @binding(2) var oil: texture_2d<f32>;
-@group(0) @binding(3) var addT: texture_2d<f32>;
-@group(0) @binding(4) var mulT: texture_2d<f32>;
-@group(0) @binding(5) var layT: texture_2d<f32>;
+@group(0) @binding(5) var auxT: texture_2d<f32>;
 @group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let add = max(textureLoad(addT, p, 0), vec4f(0.0));
-  let o = textureLoad(oil, p, 0) * textureLoad(mulT, p, 0).r + clamp(textureLoad(layT, p, 0), vec4f(0.0), add);
+  let delta = select(add * clamp(textureLoad(auxT, p, 0).r, 0.0, 1.0), clamp(textureLoad(auxT, p, 0), vec4f(0.0), add), A.a.x > 0.5);
+  let o = textureLoad(oil, p, 0) * textureLoad(mulT, p, 0).r + delta;
   textureStore(dst, p, select(vec4f(0.0), max(o, vec4f(0.0)), finite4(o)));
 }`,
 
@@ -390,40 +375,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    The oil cannot be packed past full, nor go below empty: the same pressure
-    as phaseRelax. Whatever a cell holds above 1 (or below 0) is shared with
-    its neighbours, each pair's exchange computed the same way from both
-    sides, so it conserves. Measured without it: the flow's leftover
-    compression piled the oil past full and the guard clamp lost a third of
-    it in a second.
-  */
-  mixRelax: `${HEAD}
-@group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
-fn bad(p: vec2i, n: i32) -> vec2f {
-  if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
-  let c = textureLoad(src, p, 0).r;
-  return vec2f(max(c - 1.0, 0.0) + min(c, 0.0), 1.0);
-}
-fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
-${RIM_SIDE}
-// Not across the open rim (RIM_SIDE): the share is the oil's own packing, not a flow.
-fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
-  return select(pair(a, bad(p + e, n)), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
-}
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let n = i32(S.n);
-  let m = textureLoad(src, p, 0);
-  let e = max(m.r - 1.0, 0.0) + min(m.r, 0.0);
-  let out = pairN(e, p, vec2i(1, 0), n) + pairN(e, p, vec2i(-1, 0), n)
-          + pairN(e, p, vec2i(0, 1), n) + pairN(e, p, vec2i(0, -1), n);
-  let outVal = vec4f(m.r - out, m.gba);
-  textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
-}`,
-
-  /*
     Marangoni flow: what rides the surface is carried away from soap.
 
     Soap lowers the surface tension, and a surface pulls toward where its
@@ -490,29 +441,25 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    One step of the mix's own evolution.
-
-      oil         ∂c/∂t = M ∇²μ         (Cahn–Hilliard: conserves the oil)
-      surfactant  ∂Γ/∂t = D ∇²Γ − k Γ    (molecular A.a.y; A.b.x = exp(−k·s), 1 at 0, PLAN 38c/38c-3)
-      acidity     diffuses (A.a.w); acid and base neutralise by cancelling
-
-    A.a.x = M × dt in cell units, kept under the explicit limit (1/64 for
-    this stencil) by the host. A.a.z = the open rim's radius on a thin gap
-    (0 closed): soap carried past it has gone over into the trough with
-    the liquid, as the dye has (decayDye).
-
-    At Soap Breakdown = 0 (A.b.x = 1) the soap is kept and is not capped at
-    a monolayer: what is
-    over one is in the water as micelles (src/gpu/fluid/soap.ts). It once
-    faded to a tenth every ten seconds and was clamped at 1, so the plate
-    forgot it and a second drop on the first was lost. The 64 is only a
-    guard against a runaway, sixty-four monolayers a cell (mixSplat's too).
+    The mix's own packing relaxation (`A.b.z > 0.5`) and evolution (`A.b.z <= 0.5`).
+    Packing relaxation keeps oil within 0..1 across neighbours (same pressure as
+    phaseRelax). Evolution runs Cahn–Hilliard, soap diffusion/decay, and acidity.
   */
   mixUpdate: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
 fn mm4(p: vec2i, n: f32) -> vec4f { return textureLoad(src, clampP(p, n), 0); }
 ${RIM_SIDE}
+fn bad(p: vec2i, n: i32) -> vec2f {
+  if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
+  let c = textureLoad(src, p, 0).r;
+  return vec2f(max(c - 1.0, 0.0) + min(c, 0.0), 1.0);
+}
+fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
+// Not across the open rim (RIM_SIDE): the share is the oil's own packing, not a flow.
+fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
+  return select(pair(a, bad(p + e, n)), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
+}
 // A neighbour across the open rim reads as this cell: no flux through that face (RIM_SIDE).
 fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f) -> vec4f {
   return select(mm4(p + e, n), m, rimSide(p, n) != rimSide(clampP(p + e, n), n));
@@ -522,6 +469,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let n = S.n;
   let m = mm4(p, n);
+  if (A.b.z > 0.5) {
+    let ni = i32(n);
+    let e = max(m.r - 1.0, 0.0) + min(m.r, 0.0);
+    let out = pairN(e, p, vec2i(1, 0), ni) + pairN(e, p, vec2i(-1, 0), ni)
+            + pairN(e, p, vec2i(0, 1), ni) + pairN(e, p, vec2i(0, -1), ni);
+    let outVal = vec4f(m.r - out, m.gba);
+    textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
+    return;
+  }
   let lap = mmN(p, vec2i(1, 0), n, m) + mmN(p, vec2i(-1, 0), n, m) + mmN(p, vec2i(0, 1), n, m) + mmN(p, vec2i(0, -1), n, m) - 4.0 * m;
   // Not clamped to 0..1: Cahn–Hilliard overshoots a little either side of an
   // interface and its own double well brings it back, where a clamp would
