@@ -12,6 +12,7 @@
 import { DEFAULT_LIQUID_TYPES } from './types';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
+import { VORTEX_ON_HOLD } from './lib/vortexHold';
 
 // ─── Palette contracts ───────────────────────────────────────────────
 // Each preset names the palette indices it may use; seeding, automation,
@@ -331,6 +332,18 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'mushy-mushy':        ['syrup', 'water', 'activator'],
   'soapy-mess':         ['soap', 'water', 'water'],
 };
+
+/*
+  Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k) and so not laid as a
+  look. Its rows above are kept for when it returns, but a row for a look the
+  app does not have is a stale row (`npm run plate`: every key is a preset
+  that exists), so while it holds they are taken out here, at load.
+*/
+if (VORTEX_ON_HOLD) {
+  for (const table of [PRESET_CONTRACTS, PLAIN_SEED, PRESET_INJECT_STYLES, PRESET_LIQUIDS]) {
+    delete (table as Record<string, unknown>)['vortex-rings'];
+  }
+}
 
 /**
  * How each look pours its ferrofluid when it is laid (src/lib/phasePour.ts).

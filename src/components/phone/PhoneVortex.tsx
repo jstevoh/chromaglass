@@ -2,6 +2,7 @@ import { Slider } from '../ui';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { askRingsFire } from '../../lib/ringsFire';
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import type { VisualizerSettings } from '../../types';
 
 /**
@@ -16,7 +17,8 @@ export function PhoneVortex({ settings, onSetting, onFire = askRingsFire }: {
   /** Fire the rings: on the show's own screen at once, from a remote through its action. */
   onFire?: () => void;
 }) {
-  if ((settings.vortexRings ?? 0) < 0.5) return null;
+  // On hold (lib/vortexHold.ts, PLAN 56-1k): not drawn.
+  if (VORTEX_ON_HOLD || (settings.vortexRings ?? 0) < 0.5) return null;
   const pin = (k: keyof VisualizerSettings, val: number) => {
     const r = PIN_RANGE.get(k);
     const min = r?.min ?? 0;
