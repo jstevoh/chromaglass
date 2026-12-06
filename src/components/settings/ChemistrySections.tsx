@@ -122,6 +122,15 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
           settingKey="coverWeight"
         />
         <Slider
+          label="Dry Time"
+          value={settings.dryTime ?? 0}
+          min={0}
+          max={120}
+          step={5}
+          onChange={(v: number) => onUpdate({ dryTime: v })}
+          settingKey="dryTime"
+        />
+        <Slider
           label="Press Lift"
           value={settings.plateSpring ?? 0.35}
           min={0}

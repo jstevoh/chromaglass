@@ -425,7 +425,7 @@ physics (48f, 48c, 48r, the cord-only honesty items); real dye colour (18l, 38p)
 up (38w-27 and the bead and foam items); the ferrofluid (9aa, 9t, 38j); the new phenomena
 (48s–48z); heat (18f-2, ~~18e-3, 18f-1, 18f-3, 18f-4~~ shipped `antigravity/pq-heat`); tools that move liquid (18a-3, 15b, 15e); drops and pours (18c,
 18a-19); edges and glow from real optics (18b-3, 18e, 38i); each liquid by its own numbers
-(38s, RM-D); and the closeup (47a–47d, 29a–29d). Antigravity has fourteen of the batches
+(~~38s, RM-D~~ shipped; 18d-3/18d-4 open); and the closeup (47a–47d, 29a–29d). Antigravity has fourteen of the batches
 (briefs in the project's files, `antigravity/physics-queue-2026-11-27/`); Claude threads take
 the rest, one PR each. **Later**: the chemical clock (48a), air fingers and ferns (38r-16 G2,
 48d, 48u), thin-film rainbows (48e, §32), bubbles (38g-2, §33), tilt and spin (18a-13, §22),
@@ -717,7 +717,7 @@ style (§31).
 - **6.8** The ferrofluid: **9t** (**shipped**; then **9u**, **9k**, and 9t's own items), **9h**, **9o**, **9d**, ~~**9v**~~, ~~**9w**~~ #266, **9z**, **9aa** (with **9d**), **9m**,
   **9l**, **9p**, **9q**, **9r**. Spin: **22b** to **22m** (~~22h~~ #252, ~~22j~~ #261, ~~22k~~ #258). Painters: **21b**, **21d**. The
   wall's picture: **14i** (then **16c-clip**). Smaller: **0-gridband**, **0-seam**,
-  **10-small**, **16c-stack**, **RM-F** then **RM-D**, **RM-desk**.
+  **10-small**, **16c-stack**, ~~**RM-F**~~ then ~~**RM-D**~~ (shipped), **RM-desk**.
 - **6.8b** The closeup's ferrofluid drop (§29, the owner, 2026-10-11): ~~**29a**~~ the drop
   as a lit bead, then ~~**29c**~~ #373 it follows the hand, ~~**29a-13**~~ the domes' gloss in
   the closeup, **29b** the dye on it, **29d** its wake, **29e** the look, **29f** its controls.

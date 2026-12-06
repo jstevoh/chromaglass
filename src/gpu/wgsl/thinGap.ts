@@ -832,18 +832,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pouredTherm = pow(fWater / fClear, rP - gP) * pow(fGlyc / fClear, gP);
   let oilTherm = pow(fOil / fClear, oilC);
   let phaseTherm = pow(fOil / fClear, share);
-  // Clear light mineral oil (Drakeol / baby oil / light paraffin, ~50 cSt at 20°C, 50x water):
-  // the clear film is its own oil, poured from its own bottle, so Oil Thickness (which sets the
-  // coloured oil's drag above, PLAN 38w-31) does not reach it.
   // Two layers stacked across a pressure-driven Poiseuille gap (oil thickness fm against one
-  // wall, water depth a = 1 - fm against the other, continuous velocity and shear stress at interface).
-  const OIL_REL_NU: f32 = 50.0;
-  let oilRelNu = OIL_REL_NU * fOil / fClear;
+  // wall, water depth a = 1 - fm against the other, continuous velocity and shear stress at
+  // the interface): dynamic viscosity ratio μ_oil / μ_carrier = exp(S.oilVisc - lnClear) (PLAN 38s).
+  // Then each liquid's own temperature law above (18f-4): the oil thins by fOil, the carrier by fClear.
+  let oilRelMu = clamp(exp(S.oilVisc - lnClear), 0.01, 1000.0) * fOil / fClear;
   let a_w = 1.0 - fm;
-  let B_poiseuille = (1.0 + (oilRelNu - 1.0) * a_w * a_w) / (2.0 * oilRelNu * (1.0 + (oilRelNu - 1.0) * a_w));
-  let C_poiseuille = 1.0 / (2.0 * oilRelNu) - B_poiseuille;
-  let Q_poiseuille = -a_w * a_w * a_w / 6.0 + oilRelNu * B_poiseuille * a_w * a_w * 0.5
-    - (1.0 - a_w * a_w * a_w) / (6.0 * oilRelNu) + B_poiseuille * (1.0 - a_w * a_w) * 0.5
+  let B_poiseuille = (1.0 + (oilRelMu - 1.0) * a_w * a_w) / (2.0 * oilRelMu * (1.0 + (oilRelMu - 1.0) * a_w));
+  let C_poiseuille = 1.0 / (2.0 * oilRelMu) - B_poiseuille;
+  let Q_poiseuille = -a_w * a_w * a_w / 6.0 + oilRelMu * B_poiseuille * a_w * a_w * 0.5
+    - (1.0 - a_w * a_w * a_w) / (6.0 * oilRelMu) + B_poiseuille * (1.0 - a_w * a_w) * 0.5
     + C_poiseuille * (1.0 - a_w);
   let filmDrag = 1.0 / max(12.0 * Q_poiseuille, 1e-4);
   let kdt = A.a.x / (hw * hw) * A.a.y * pow(max(A.b.x, 1e-6), share) * phaseTherm * poured * pouredTherm * oilBody * oilTherm * filmDrag * fClear;

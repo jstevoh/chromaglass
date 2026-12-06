@@ -201,6 +201,8 @@ export interface GpuStepParams {
   smearX: number;       // per-step shear, precomputed on the CPU
   smearY: number;
   air: number;          // airVelocity (0 = off)
+  /** Clear carrier drying time in seconds (0 = Off, never dries; PLAN RM-F). */
+  dryTime?: number;
   evapFactor: number;
   time: number;
   /** Master dimmer / lamp brightness (0 blackout to 1 full brightness), scaling lamp heat (PLAN 18f). */

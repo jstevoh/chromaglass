@@ -15,6 +15,7 @@ import type { FieldSnapshot } from './snapshot';
 import { THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
+import { carrierDensity } from '../../lib/liquidProps';
 
 /**
  * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
@@ -61,6 +62,8 @@ export class FluidCover extends FluidReads {
     this.coverMl = ml;
     if (this.coverPoured > 0) coverAdd(this.cover, this.coverPoured);
     this.coverPoured = 0;
+    const rho = this.speciesLive && this.speciesPoured ? this.speciesPoured.rho
+      : (p.gapThickness !== undefined && p.gapThickness >= 0.95 ? carrierDensity(p.gapThickness) : undefined);
     const wetBefore = this.cover.wet;
     const hBefore = this.cover.h;
     const plateBefore = this.cover.plate;
@@ -68,6 +71,7 @@ export class FluidCover extends FluidReads {
       nu: thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS),
       grams: Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G,
       hand: p.coverHand ?? 0,
+      rho,
     });
     this.coverGap = h / DISH_GAP_FIELD_METRES;
     this.rimIsAir = this.cover.wet < COVER_AREA * (1 - 1e-7);
