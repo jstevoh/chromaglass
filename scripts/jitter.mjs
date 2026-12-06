@@ -56,11 +56,12 @@
  * a row marked over, never a red CI. Writes `<out>/jitter.md` and
  * `<out>/jitter.json`; the takes are kept beside them (`--no-keep` drops them).
  */
-import { execFileSync, execSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cadenceRead } from 'reelreader/scripts/watchcadence.mjs';
+import { findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { launchChromium, port } from './chromium.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
@@ -75,7 +76,14 @@ const SECONDS = Number(arg('seconds', 60));
 const CONTROL_SECONDS = Number(arg('control-seconds', CONTROL_ONLY ? 12 : 30));
 const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
 const VIEW = { width: 1440, height: 900 };
-const FF = process.env.FFMPEG || 'ffmpeg';
+/*
+  ffmpeg as reelreader finds it: $FFMPEG, the PATH, then the static build the
+  imageio-ffmpeg wheel ships. GitHub's macOS image has no ffmpeg on the PATH,
+  and the tools shard installs that wheel for this read and loopseam's
+  (checks.yml, "ffmpeg, to watch a take"); a bare 'ffmpeg' here exited 2 on
+  it in 0 s on every main deploy from #1279 on (PLAN 19ak-39a).
+*/
+const FF = findFfmpeg();
 const sha = (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'tree'; } })();
 const OUT = path.resolve(arg('out', path.join(os.homedir(), 'chromaglass-films', 'jitter', `${new Date().toISOString().slice(0, 10)}-${sha}`)));
 // Headed on the Mac: a headless Chromium paces requestAnimationFrame by its
@@ -83,7 +91,7 @@ const OUT = path.resolve(arg('out', path.join(os.homedir(), 'chromaglass-films',
 const HEADED = process.platform === 'darwin' ? !has('headless') : has('headed');
 fs.mkdirSync(OUT, { recursive: true });
 
-try { execFileSync(FF, ['-version'], { stdio: 'ignore' }); } catch { console.error(`no ffmpeg (${FF}): the read decodes every frame with it`); process.exit(2); }
+if (!FF) { console.error('no ffmpeg ($FFMPEG, the PATH or imageio-ffmpeg): the read decodes every frame with it'); process.exit(2); }
 
 const n1 = v => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(1));
 const readTake = async file => {

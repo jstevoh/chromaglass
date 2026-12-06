@@ -5469,7 +5469,8 @@
         "size is recorded as the Record button records the plate, once drawn every refresh (the recorder's own",
         "floor, printed) and once with three refreshes left undrawn at known times; reelreader's frame cadence",
         "must find each of the three within 50 ms. Needs Chromium and ffmpeg together, which only the Mac",
-        "shards have."
+        "shards have: ffmpeg as reelreader finds it ($FFMPEG, the PATH, or the imageio-ffmpeg wheel this shard",
+        "installs, since GitHub's macOS image has none on the PATH; PLAN 19ak-39a)."
       ]
     },
     {
