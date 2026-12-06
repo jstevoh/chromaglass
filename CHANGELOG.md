@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed — Vortex Rings on hold (PLAN 56-1k)
+
+- The Vortex Rings look and its controls are out of the app for now, at the owner's word: no look, no Settings section, nothing on the phone or the remote, and a saved setting that still asks for rings shows none. The code stays, behind one switch (`src/lib/vortexHold.ts`).
+
 ### Added — the Vortex Rings look (PLAN 56-1b)
 
 - **Vortex Rings**, a look of two smoke rings fired head on in three dimensions over the plate (a vortex-filament model: Biot–Savart, Gaussian cores, stretching against viscosity), their slice painted into the water and their light rising with the spin in their cores. **Edge**, **Ring Speed**, **Collision Angle**, **Spin Light**, **Ring Dye A/B** and **Hold** (Settings → Motion, MIDI-learnable, desk pins, the phone and the remote), **Fire** (the sheet, the phone, the remote and a MIDI pad, Fire Rings); the kick fires a pair, the bass adds to the next pair's speed. Drawn in the plate's own picture, so Record, the wall, NDI and the stream show the rings.

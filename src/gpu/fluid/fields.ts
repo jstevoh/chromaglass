@@ -110,8 +110,18 @@ export class FluidFields extends FluidCore {
    * is not run as well; `inertia: 0` is the lab's control, the step before,
    * and keeps the ferrofluid's share as it was.
    */
+  /*
+   * The ferrofluid's own share stays switchable (19ak-36). `ferrohold` proves
+   * the ferrofluid's carry is worth its drop's lead by running the drag with
+   * `phaseMomentum: 0`, and once every liquid was carried that switch reached
+   * nothing: the run without it read the lead it was meant to lose (6.86R
+   * against 6.83R on the fifth shard, 12-06). So with every liquid carried,
+   * `phaseMomentum: 0` carries every liquid but the ferrofluid (a.z, a share
+   * of 1 − φ), which is the step the control means; off a ferrofluid look φ
+   * is nothing and the two are the same carry.
+   */
   protected thinMomentum(p: GpuStepParams, disp: number): [number, number, number, number] {
-    if ((p.inertia ?? 1) > 0) return [disp * MOMENTUM_GAP, 1, 0, 0];
+    if ((p.inertia ?? 1) > 0) return [disp * MOMENTUM_GAP, 1, this.phaseLive && (p.phaseMomentum ?? 1) <= 0 ? 1 : 0, 0];
     return this.phaseLive && (p.phaseMomentum ?? 1) > 0 ? [disp, 0, 0, 0] : [0, 0, 0, 0];
   }
 

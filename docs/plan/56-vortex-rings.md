@@ -30,10 +30,29 @@ the core, as every section; never a claim that it shows or solves a singularity.
   water (the paint is carried by the rings' own flow, then left to the plate). Laying the
   sheet's in-plane flow into the plate's velocity near the rings (its change a frame, as deltas)
   would let the plate's water swirl with them, at the cost of the field at a grid of points.
+  Seen on 56-1j's film: between pairs the painted slice hardly moves for 35 s (the timeline's
+  bands stay flat, stirred only while a ring passes), so the water reads still under the rings.
 
 - **56-1j** The owner's eyes: a before/after film on the Mac (the Rings tool on Night Sea, then
   this look through two collisions at Edge 0.2 and 0.9), and whether the rings' light, the
   oblique view, the paint's fade and the scale read as the preview did.
+  **Filmed 2026-12-06** on the owner's Mac (Metal, main 375c1e5, built-in band at 122 bpm, seed 1,
+  1440×900, the app's own Record button): Classic as the before (30 s), this look at its
+  defaults (35 s), and Edge 0 against 0.88 (25 s each, and side by side). Read with reelreader
+  (liquid mode) and by eye from its sheets: 12 head-on pairs in 35 s, one every 2.95 s (the next
+  kick after a collision ends, so the pace is the collision's length, not every kick); the spin
+  flare shows on the stretched ring; no black frame, freeze, cut or seam; motion median 0.79
+  (Classic 4.3), 77% of the frame near black. Edge 0 keeps the rings small and fat, dimming
+  inside the paint (motion 0.38, no swells); 0.88 grows them into one wide bright ring (motion
+  0.70, 7 swells a minute). The owner's verdict (2026-12-06, 6:01 AM PST): "let's hold this one
+  for much later", then "I don't want this to be live". So 56-1k.
+
+- **56-1k** On hold: the whole section waits until the owner reopens it. The look leaves the
+  shipped app behind one switch, `VORTEX_ON_HOLD` in `src/lib/vortexHold.ts` (not laid as a
+  look; the layer never steps or draws whatever a setting says; its controls not drawn on the
+  desk, phone or remote). **Shipped (this PR).** The code, the check (`npm run vortexrings`) and
+  this section stay; bringing it back is that one constant and a fresh film. Nothing else in
+  56-1 is worked while it holds.
 
 - **56-1c** What the momentum carry costs a step, read on the Air (`npm run stages`, the thin
   gap's `momentum` stage at 768²): one full-grid pass with five velocity reads a cell. Owed,

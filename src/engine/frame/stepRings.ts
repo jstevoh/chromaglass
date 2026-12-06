@@ -16,6 +16,7 @@
  */
 import { VortexRingsLayer } from '../../sim/vortexRingsLayer';
 import { takeRingsFire } from '../../lib/ringsFire';
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { RING_MAX_SEGMENTS, RING_SEGMENT_FLOATS } from '../../gpu/ringDraw';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { VisualizerSettings } from '../../types';
@@ -31,7 +32,8 @@ export function stepRings(
   settings: VisualizerSettings, audio: { bass: number } | null, kickNow: boolean,
 ): void {
   if (simStep !== 0) return;
-  if ((settings.vortexRings ?? 0) < 0.5) {
+  // On hold (lib/vortexHold.ts, PLAN 56-1k): off whatever a setting says.
+  if (VORTEX_ON_HOLD || (settings.vortexRings ?? 0) < 0.5) {
     // The look is gone: so are its rings, and a Fire pressed meanwhile is let go.
     if (ringsLayer.phase !== 'idle') { ringsLayer.phase = 'idle'; ringsLayer.st = null; ringsLayer.dye = null; }
     takeRingsFire();
@@ -48,6 +50,6 @@ export function stepRings(
 
 /** How many ring segments to draw this frame, written into `ringList` (0 on every other look). */
 export function ringSegments(settings: VisualizerSettings): number {
-  if ((settings.vortexRings ?? 0) < 0.5) return 0;
+  if (VORTEX_ON_HOLD || (settings.vortexRings ?? 0) < 0.5) return 0;
   return ringsLayer.segments(ringList, settings);
 }

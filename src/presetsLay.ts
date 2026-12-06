@@ -7,6 +7,7 @@ import { layGlowLooks } from './presetsGlow';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
 import { layVortexLooks } from './presetsVortex';
+import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
@@ -41,7 +42,8 @@ export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
-  layVortexLooks(presets);
+  // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
+  if (!VORTEX_ON_HOLD) layVortexLooks(presets);
   layMoireLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);
