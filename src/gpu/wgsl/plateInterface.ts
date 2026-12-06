@@ -159,9 +159,14 @@ export const OIL_DECODE_WGSL = /* wgsl */ `
   lamp). So each liquid's colour comes from its share of the column, and
   only the light each one shows is weighted by the cover; the oil dye in the
   last tail of the band is simply not drawn, as the crisp rim does not draw
-  it either. Measured in the lab (Classic, seed 1, 300 steps, 1024 px): the ring
-  98.0% of the open water (was 88.9%), the open water 49.6 levels (49.1 with
-  this decode off), the rims' median rise 1 px with 98% of them kept (80%).
+  it either. Measured in the lab (Classic, seed 1, 300 steps, 1024 px): the
+  ring 102.6% of the open water (was 88.9%), the open water 49.5 levels
+  (49.1 with this decode off), the rims' median rise 1 px with 97% of them
+  kept (was 80%). What is left is a faint fringe of the oil's own colour a
+  cell or two out, 52.7 levels against 48.5 at 5 px, where the band's tail
+  still holds 1 to 2% oil fraction with the oil's dye in it: a cover read
+  from the distance to the half contour, as Crisp Edges reads it, would take
+  that too (PLAN 19ak-31g).
 */
 const OIL_PURE = 0.0121;
 struct OilSample {

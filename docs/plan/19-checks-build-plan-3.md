@@ -943,9 +943,17 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     Cahn-Hilliard's tails leave the water a trace of it (2% one cell past a rim, 0.35% at eleven,
     no oil dye in it) which, as clear oil side by side in linear light, let the bare lamp through.
     The cover is now the fraction between the band edges Crisp Edges reads as pure
-    (OIL_PURE = (1 − tanh(CRISP_BAND)) / 2, plateInterface.ts says why). Lab, Classic seed 1,
-    300 steps: ring 88.9% → 98.0%, open water 66.0 → 49.6 levels (49.1 with the decode off), crisp
-    rims median 1 px, 98% kept (80%).
+    (OIL_PURE = (1 − tanh(CRISP_BAND)) / 2, plateInterface.ts says why); each liquid's dye is
+    still split at the fraction, so the oil's dye is never summed into the water (one remap for
+    both read 98.0% but darkened dropcolour's water beside the drop, 0.2045 → 0.1582). Lab,
+    Classic seed 1, 300 steps: ring 88.9% → 102.6%, open water 66.0 → 49.5 levels (49.1 with the
+    decode off), crisp rims median 1 px, 97% kept (80%).
+  - 19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
+    outside each Classic rim (52.7 levels against the open water's 48.5 at 5 px on a 1024 px
+    render), the band's tail at 1 to 2% oil fraction with the oil's dye in it, drawn at its cover
+    in linear light. Read the cover from the distance to the half contour (as crispInterface does:
+    eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
+    size limit (plateInterface.ts, 47z-1f).
   - 19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
     only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
     gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
