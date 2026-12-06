@@ -962,8 +962,10 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     mixed side by side in linear light, so its half level in display levels sits where about a
     fifth of the light is the oil's, about 3 px out from the oil's half, at the gate's edge (any
     blurred edge's display midpoint sits on its dark side). The old decode passed rises but its
-    off arm's span was 58 levels against RIM_SPAN 60. Changing what the line measures (rises in
-    linear light, or the gate) is the owner's call.
+    off arm's span was 58 levels against RIM_SPAN 60. The owner chose (2026-12-06) to measure
+    the rises in light: the line finds and times each rim on the picture turned back to linear
+    light, bars unchanged (RIM_SHARP, RIM_SOFT, RIM_GATE, RIM_RISES), so a soft band's half level
+    sits at the oil's half again. Needs check-skeptic and `Check changes:` naming the input.
   - 19ak-31d, open (found on the way): ferrorest's 9ae went from 16.9% to 21.5% apart between
     88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
     Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that
