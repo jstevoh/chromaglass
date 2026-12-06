@@ -110,18 +110,43 @@ export class UniformPack {
     this.u32 = new Uint32Array(this.bytes);
   }
 
-  set(name: string, ...values: number[]): this {
+  private fieldOf(name: string): Placed {
     const f = this.layout.byName.get(name);
     if (!f) throw new Error(`no such uniform: ${name}`);
+    return f;
+  }
+
+  private targetOf(f: Placed): Float32Array | Int32Array | Uint32Array {
+    return f.type === 'i32' ? this.i32 : f.type === 'u32' ? this.u32 : this.f32;
+  }
+
+  set(name: string, v0: number): this;
+  set(name: string, v0: number, v1: number): this;
+  set(name: string, v0: number, v1: number, v2: number): this;
+  set(name: string, v0: number, v1: number, v2: number, v3: number): this;
+  set(name: string, ...values: number[]): this;
+  set(name: string, v0?: number, v1?: number, v2?: number, v3?: number): this {
+    const f = this.fieldOf(name);
     const width = WIDTH[f.type];
     const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
     const want = f.count > 1 ? f.count * width : width;
-    if (values.length > want) throw new Error(`${name} takes ${want} numbers, got ${values.length}`);
-    const target = f.type === 'i32' ? this.i32 : f.type === 'u32' ? this.u32 : this.f32;
+    // Read `arguments` directly beyond 4 scalars so V8 never allocates a rest array on hot scalar/vec calls.
+    const len = arguments.length - 1;
+    if (len > want) throw new Error(`${name} takes ${want} numbers, got ${len}`);
+    const target = this.targetOf(f);
     const base = f.offset / 4;
-    for (let i = 0; i < values.length; i++) {
-      const el = Math.floor(i / width);
-      target[base + el * stride + (i % width)] = values[i];
+    if (stride === width) {
+      if (len >= 1) target[base] = v0!;
+      if (len >= 2) target[base + 1] = v1!;
+      if (len >= 3) target[base + 2] = v2!;
+      if (len >= 4) target[base + 3] = v3!;
+      for (let i = 4; i < len; i++) target[base + i] = arguments[i + 1] as number;
+    } else {
+      for (let i = 0; i < len; i++) {
+        const val = i === 0 ? v0! : i === 1 ? v1! : i === 2 ? v2! : i === 3 ? v3! : (arguments[i + 1] as number);
+        const el = Math.floor(i / width);
+        target[base + el * stride + (i % width)] = val;
+      }
     }
     this.seen.add(name);
     return this;
@@ -129,23 +154,48 @@ export class UniformPack {
 
   /** The same, from an array (a packed list of vec4s, say). */
   setAll(name: string, values: ArrayLike<number>): this {
-    return this.set(name, ...Array.from(values));
+    const f = this.fieldOf(name);
+    const width = WIDTH[f.type];
+    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
+    const want = f.count > 1 ? f.count * width : width;
+    const len = values.length;
+    if (len > want) throw new Error(`${name} takes ${want} numbers, got ${len}`);
+    const target = this.targetOf(f);
+    const base = f.offset / 4;
+    if (stride === width) {
+      for (let i = 0; i < len; i++) target[base + i] = values[i];
+    } else {
+      for (let i = 0; i < len; i++) {
+        const el = Math.floor(i / width);
+        target[base + el * stride + (i % width)] = values[i];
+      }
+    }
+    this.seen.add(name);
+    return this;
   }
 
   /**
    * One element of an array field, leaving the rest alone — for a list built
    * an entry at a time, where `set` would want the whole thing at once.
    */
-  setAt(name: string, index: number, ...values: number[]): this {
-    const f = this.layout.byName.get(name);
-    if (!f) throw new Error(`no such uniform: ${name}`);
+  setAt(name: string, index: number, v0: number): this;
+  setAt(name: string, index: number, v0: number, v1: number): this;
+  setAt(name: string, index: number, v0: number, v1: number, v2: number): this;
+  setAt(name: string, index: number, v0: number, v1: number, v2: number, v3: number): this;
+  setAt(name: string, index: number, ...values: number[]): this;
+  setAt(name: string, index: number, v0?: number, v1?: number, v2?: number, v3?: number): this {
+    const f = this.fieldOf(name);
     if (index < 0 || index >= f.count) throw new Error(`${name} has ${f.count} elements, asked for ${index}`);
     const width = WIDTH[f.type];
-    if (values.length > width) throw new Error(`${name} takes ${width} numbers an element, got ${values.length}`);
+    const len = arguments.length - 2;
+    if (len > width) throw new Error(`${name} takes ${width} numbers an element, got ${len}`);
     const stride = roundUp(SIZE[f.type], ALIGN[f.type]) / 4;
-    const target = f.type === 'i32' ? this.i32 : f.type === 'u32' ? this.u32 : this.f32;
+    const target = this.targetOf(f);
     const base = f.offset / 4 + index * stride;
-    for (let i = 0; i < values.length; i++) target[base + i] = values[i];
+    if (len >= 1) target[base] = v0!;
+    if (len >= 2) target[base + 1] = v1!;
+    if (len >= 3) target[base + 2] = v2!;
+    if (len >= 4) target[base + 3] = v3!;
     this.seen.add(name);
     return this;
   }
