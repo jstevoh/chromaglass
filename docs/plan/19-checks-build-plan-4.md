@@ -133,3 +133,11 @@ What keeps it there is 19ap-1.
   returned no lines, so every prune skipped (the safe way). If that becomes common, a
   second test (a recently written file under the folder, or the process list's working
   folders) could stand in for it.
+
+- **19ak-38. Main's remaining Mac reds** (plan run 12-06 5:17 AM; Air reads and probes in
+  /mnt/project-files/handoff/main-reds-19ak38.md). ~~a ferrodrift~~ **shipped**: pours with Beat
+  Squeeze and Plate Rock 0 (a kick's press straddled the first reading), Air 4/4. ~~b qa gpu-pass ×4~~
+  **shipped**: rows get their own test ids. c Draw old-pad control and the zoom: VM only. Open:
+  d kickbubbles 0.55, young music bubbles cleared whole within 0.5 s; e Press "keeps it", the old
+  plate's press and lift multiply dye (owner's call); f render-app Evolve 0/240 on the Air, older
+  than #1260; g offthread (owner's call); h albumplate Go control at its 0.6 on the Air.

@@ -203,8 +203,26 @@ try {
       it, and read back from the plate. The rest of the plate's currents are
       held 2.5 s after the pour, below, as #238 held them.
     */
-    await page.evaluate(() => window.chromaglassSettings({ audioImpact: 0 }));
-    for (let k = 0; k < 40 && (await page.evaluate(() => window.chromaglassDebug().settings.audioImpact !== 0)); k++) await page.waitForTimeout(50);
+    /*
+      And no press of the glass on the kick while the ring is poured (PLAN
+      19ak-38): Classic presses the whole cover on every kick (Beat Squeeze
+      1, kickGlass) and rocks it (Plate Rock 0.3), and HELD only stops that
+      2.5 s after the pour. The band starts at the click below, so a kick's
+      press could land in the pour or straddle the first reading, and the
+      ring read its displacement as a pull: on GitHub's Mac the band page's
+      first reading came out 0.321 and 0.319 out where its calm runs read
+      0.308, then 0.300 a second and a half later as the glass came back up,
+      a "pull" of 0.016 against a room of 0.014, with every bubble shoved off
+      its spot (eight set down at once, out of bounds); on the Air the first
+      reading's disc went 0.201, past the pour's own 0.2. Which runs it hit
+      was where the kick fell against the pour, three runs in six on main's
+      last ten deploys. The watched twelve seconds were already pressless
+      (HELD), so this only takes the kick's press out of the pour as well:
+      the claim, that the band's kicks pull the ring in no further than
+      silence does past their own room, is the same claim.
+    */
+    await page.evaluate(() => window.chromaglassSettings({ audioImpact: 0, beatSqueeze: 0, plateRock: 0 }));
+    for (let k = 0; k < 40 && (await page.evaluate(() => { const s = window.chromaglassDebug().settings; return s.audioImpact !== 0 || s.beatSqueeze !== 0 || s.plateRock !== 0; })); k++) await page.waitForTimeout(50);
     const music = () => page.evaluate(() => window.chromaglassDebug().musicBubbles?.() ?? null);
     const airBefore = await music();
 

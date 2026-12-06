@@ -135,7 +135,7 @@ const solver = new Map([['project 1', 1.2], ['squeeze', 0.3], ['advect dye', 0.1
   const many = new Map(Array.from({ length: 11 }, (_, i) => [`pass ${i}`, 1 + i * 0.1]));
   const list = gpuPassTimes(many, [new Map([['solver step', 2]])], 2);
   const html = renderToStaticMarkup(React.createElement(GpuPassReadout, { passes: list }));
-  const rows = [...html.matchAll(/data-testid="gpu-pass"><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
+  const rows = [...html.matchAll(/data-testid="gpu-pass-[^"]+"><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
   const total = gpuPassTotal(list);
   line(html.includes(`GPU ${total.toFixed(1)} ms a frame`), 'the header is the sum of the passes', total.toFixed(1));
   line(rows.length === PASSES_SHOWN + 1, `${PASSES_SHOWN} named rows and one for the rest`, rows.length);
