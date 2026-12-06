@@ -665,7 +665,7 @@
       "shard": "sound",
       "run": "npm run watchcard",
       "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20" }
+        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
       ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",
@@ -2543,8 +2543,10 @@
         "this check, which watched 30 s, was green on it (PLAN 27f-9h). Now the floor's glass is",
         "warm and heats water and wax alike at the same conduction rate. Two minutes of the look",
         "on the app's lay: the wax rises and comes down, rises again, and in the second minute",
-        "still falls and rises by a fifth of the height; with the cool glass taken out it stays",
-        "up, with the warm floor or the wax's swelling taken out it never rises (lavawax's",
+        "still falls and rises by a fifth of the height; with the cool glass taken out it rises",
+        "and sits 0.3 over the lit lamp's low at 40 s but never keeps that rhythm in the second",
+        "minute (the 0.55 floor it was held to went with 128²'s haze, PLAN 19ak-28c), with the",
+        "warm floor or the wax's swelling taken out it never rises (lavawax's",
         "old third line); and the rate is pi^2 kappa / h^2 at the rest gap, read off the",
         "solver on the step's real seconds. On the Mac: six minutes of the lamp in four labs",
         "is half a minute on an M4's Metal, 78 s on the hosted Mac (this PR's first `show` run,",
@@ -5204,13 +5206,6 @@
       "name": "A flicked plate's liquid trails the glass",
       "shard": "fifth",
       "run": "node scripts/flick.mjs",
-      "quarantine": [
-        { "line": "a flick on water: the liquid trails the glass by its drag time", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "and the picture turns with the liquid, not the glass", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "the solver is handed the dish", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "two drag times later the picture has lost the drag time", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" },
-        { "line": "a dish the turntable turns drags the same water the same way", "plan": "22s-1", "since": "2026-11-22", "until": "2026-12-06" }
-      ],
       "why": [
         "A flicked plate's liquid trails the glass (scripts/flick.mjs, PLAN.md",
         "22h): the look's own turning goes through the liquid's drag time like",
@@ -5354,7 +5349,6 @@
       "name": "The Live Show streams the picture",
       "shard": "fifth",
       "run": "npm run liveshow -- --stack",
-      "quarantine": [{ "line": "the Plate source's stream moves with the film", "plan": "19ak-19", "since": "2026-11-22", "until": "2026-12-06" }],
       "why": [
         "What the Live Show panel's stream carries (PLAN.md 37x-4d-1, 37x-4d-6;",
         "scripts/liveshow.mjs, --stack): a film of two known halves alone in the",

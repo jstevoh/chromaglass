@@ -1,3 +1,4 @@
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 /**
  * The plate's tools, with the letter that picks each one — one list, for both
  * desks.
@@ -17,8 +18,10 @@
  * 56-1a): a tap fires one in toward the middle, a held hand one every third
  * of a second along the way it moves.
  */
-export const DESK_TOOLS = [
+const ALL_TOOLS = [
   ['dropper', 'Drop', 'D'], ['spray', 'Spray', 'S'], ['splatter', 'Splat', 'X'],
   ['pour', 'Pour', 'O'], ['streak', 'Streak', 'K'], ['blow', 'Blow', 'W'], ['press', 'Press', 'P'],
   ['finger', 'Finger', 'G'], ['magnet', 'Magnet', 'M'], ['spin', 'Spin', 'N'], ['rings', 'Rings', 'R'],
 ] as const;
+/** The desk's tools: Rings is left out while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k). */
+export const DESK_TOOLS = VORTEX_ON_HOLD ? ALL_TOOLS.filter(t => t[0] !== 'rings') : ALL_TOOLS;

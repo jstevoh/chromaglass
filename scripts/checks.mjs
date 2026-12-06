@@ -117,6 +117,17 @@ export const SHARED = [
   having to remember to take this out. A run with no GITHUB_EVENT_NAME (a
   session's own run) holds every line, so the red is in front of whoever is
   working on it.
+
+  One entry past that day (PLAN.md 19ak-37c). The window ran out with the
+  report card's f2 line still red for want of reelreader's fix (47x-16), and
+  the owner, who had already moved that entry's end to 2026-12-20, chose (a
+  card, 2026-12-06) that this one entry hold on main to its own end too,
+  rather than open main's whole window again (every entry) or leave main's
+  sound shard red for a fortnight, hiding any new sound red behind it. So an
+  entry may carry `"main": true`: off a pull request it then holds to its own
+  `until`, whatever MAIN_QUARANTINE_UNTIL says; every entry without it is held
+  on main only inside the window. The flag is the owner's to set: checkguard
+  makes a PR that adds it name it, as it does an end moved later.
 */
 export const QUARANTINE_DAYS = 21;
 export const MAIN_QUARANTINE_UNTIL = '2026-12-06';
@@ -124,11 +135,11 @@ export const MAX_FAILS = 20;
 const failText = (l) => l.replace(/^.*?\bFAIL\b[:\s]*/, '').trim();
 export function quarantined(c, r, { today = new Date().toISOString().slice(0, 10), event = process.env.GITHUB_EVENT_NAME, mainUntil = MAIN_QUARANTINE_UNTIL } = {}) {
   if (!event) return null;
-  if (event !== 'pull_request' && !(today < mainUntil)) return null;
+  const pastMain = event !== 'pull_request' && !(today < mainUntil);
   if (r.ok || r.code !== 1 || r.timedOut || r.signal || r.stack || !r.fails.length || r.fails.length >= MAX_FAILS) return null;
   // The harness reached its own end and counted exactly these lines red.
   if (!r.tally || r.tally.total - r.tally.pass !== r.fails.length) return null;
-  const live = (c.quarantine ?? []).filter((q) => q.since <= today && today < q.until);
+  const live = (c.quarantine ?? []).filter((q) => q.since <= today && today < q.until && (!pastMain || q.main === true));
   if (!live.length) return null;
   const hits = [];
   for (const l of r.fails) {
@@ -169,8 +180,9 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     if (c.quarantine != null) {
       if (!Array.isArray(c.quarantine) || !c.quarantine.length) bad(`${at}'s quarantine is not a list of lines`);
       for (const q of c.quarantine) {
-        const keys = Object.keys(q ?? {}).sort().join(',');
-        if (keys !== 'line,plan,since,until') bad(`${at}'s quarantine entry needs exactly line, plan, since and until (has ${keys})`);
+        const keys = Object.keys(q ?? {}).filter((k) => k !== 'main').sort().join(',');
+        if (keys !== 'line,plan,since,until') bad(`${at}'s quarantine entry needs exactly line, plan, since and until, and may say main (has ${keys})`);
+        if ('main' in q && q.main !== true) bad(`${at}'s quarantine entry's main, when given, is true`);
         if (typeof q.line !== 'string' || q.line.trim().length < 12) bad(`${at}'s quarantined line is not the start of a FAIL line (12 characters or more)`);
         if (!/^\d+[a-z]*-\d+[a-z]?$/.test(q.plan)) bad(`${at}'s quarantined line names no plan id (${q.plan})`);
         const d = (x) => (/^\d{4}-\d\d-\d\d$/.test(x) ? Date.parse(`${x}T00:00:00Z`) : NaN);
@@ -1007,6 +1019,12 @@ async function selftest() {
   // process.env.GITHUB_EVENT_NAME, which in CI is the run's own event (this
   // line was red on the PR's first run for that reason).
   say(!held(null, '2026-11-30') && !held('', '2026-11-30'), 'a run outside CI (no GITHUB_EVENT_NAME) holds every line');
+  // An entry the owner kept on main (19ak-37c): held there to its own end, not after it.
+  const qm = { quarantine: [{ ...qc1.quarantine[0], main: true }] };
+  const heldMain = (event, today) => quarantined(qm, qr, { event, today, mainUntil: '2026-12-01' }) != null;
+  say(heldMain('push', '2026-12-03') && heldMain('workflow_dispatch', '2026-12-05') && !heldMain('push', '2026-12-06') && !heldMain(null, '2026-12-03'),
+    'an entry with main: true holds on main past the cut-off to its own end, and not a day after, nor outside CI');
+  say(!held('push', '2026-12-03'), 'while one without it, the same day, is held to its bar on main');
   // The real cut-off is compared as a string, so it has to be a whole date
   // (a '2026-12-6' would hold all December), and no later than an entry may
   // run from today: main's hold is the time the fixes take, like an entry's.
@@ -1018,6 +1036,8 @@ async function selftest() {
   say(refuses(qd('the flaky line', day(0), day(QUARANTINE_DAYS + 1))), `a quarantine longer than ${QUARANTINE_DAYS} days is refused`);
   say(refuses(qd('flaky')), 'a quarantined line too short to name one FAIL line is refused');
   say(!refuses(qd('the flaky line')), 'and a whole entry is taken');
+  say(!refuses(qd('the flaky line').map((q) => ({ ...q, main: true }))) && refuses(qd('the flaky line').map((q) => ({ ...q, main: false }))) && refuses(qd('the flaky line').map((q) => ({ ...q, mian: true }))),
+    'an entry may say main: true, and only that, and no other key');
   // The real ones: each names a check that has the line, and a plan id the live plan has
   // (docs/plan/*.md; a quarantine's debt is open work, so not docs/plan/archive/).
   const planText = fs.readdirSync(path.join(ROOT, 'docs/plan')).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(ROOT, 'docs/plan', f), 'utf8')).join('\n');

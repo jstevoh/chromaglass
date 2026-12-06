@@ -27,6 +27,7 @@ import type { MusicRole } from '../../types';
 const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -95,7 +96,7 @@ import { PicturePaletteButton } from '../PicturePaletteButton';
 
 export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings';
 
-const TOOLS: { id: PhoneTool; label: string }[] = [
+const ALL_TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'dropper', label: 'Drop' },
   { id: 'spray', label: 'Spray' },
   { id: 'splatter', label: 'Splat' },
@@ -109,6 +110,8 @@ const TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'spin', label: 'Spin' },
   { id: 'rings', label: 'Rings' },
 ];
+/** The dock's tools: Rings is left out while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k), so the landscape row is eleven again. */
+const TOOLS = VORTEX_ON_HOLD ? ALL_TOOLS.filter(t => t.id !== 'rings') : ALL_TOOLS;
 
 export interface PhoneLook {
   id: string;
@@ -737,7 +740,7 @@ export function PhoneStage(p: PhoneStageProps) {
         style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
         data-testid="phone-dock"
       >
-        <div className="grid min-w-0 flex-1 grid-cols-6 gap-1 landscape:grid-cols-12" data-testid="phone-tools">
+        <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
           <div className="contents" role="radiogroup" aria-label="Tools">
           {TOOLS.map(({ id, label }) => {
             const on = p.tool === id;

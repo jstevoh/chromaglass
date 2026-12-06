@@ -658,7 +658,21 @@ async function stackLines() {
   // software, the plate's blue half (1, 63, 151) where at 1 it was (3, 105,
   // 251), so a source that drew the camera itself and not the mixer's film is
   // 100 too bright in blue, past `same`'s 50.
-  const alone = { camera: 0, stock: 0, frontLevel: 0, backLevel: 0, ledLevel: 0, gelWheel: 0, lumia: 0, markMix: 0, lampGround: 0, filmMix: 1, filmBright: 0.8 };
+  /*
+    And the photosensitivity card off (PLAN 14r-7, 19ak-37). Since #1177 the
+    card goes up for nine seconds as the Live Show goes on air, top-centre on
+    an 85% black band, burned into the stream by design; these lines decode
+    the stream's first two or three seconds, so every frame they judged had
+    the band over the film's green: band (44, 57, 43) on main from 88c2c5f
+    on, against the plate's (46, 160, 39) and the (58, 148, 49) the same
+    lines read on e7d6d5d just before it. Both frame lines went red there and
+    stayed red, hidden first behind the moving line's quarantine and then
+    behind the diskfloor exit 2 (19ap-1b). The card's own lines are
+    `npm run showwarning`; what this asks is that the stream carries the
+    plate, so the switch is part of the stack being set, and `settled`
+    below holds it off before Go live.
+  */
+  const alone = { camera: 0, stock: 0, frontLevel: 0, backLevel: 0, ledLevel: 0, gelWheel: 0, lumia: 0, markMix: 0, lampGround: 0, filmMix: 1, filmBright: 0.8, showWarning: false };
   if ((await page.evaluate(() => window.chromaglassSettings?.()?.filmBlend)) === 'multiply') alone.filmBlend = 'add';
   await page.evaluate((p) => window.chromaglassSettings?.(p), alone);
   const settled = await until(page, (p) => {

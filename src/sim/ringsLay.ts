@@ -20,6 +20,7 @@
  * two cores as the pair goes. A clear bottle lays none, and the ring is then
  * seen only in what it stirs.
  */
+import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 import type { FluidSimulation } from './fluidSimulation';
 import { GRID_SIZE } from './constants';
 import { aimInward, gammaFor, layPair, velocityPerPlateSecond } from '../lib/vortexPair';
@@ -72,6 +73,8 @@ export function layRing(
   af: FluidSimulation, x: number, y: number, dx: number, dy: number, k: number,
   rgb: { r: number; g: number; b: number }, dye: number,
 ): boolean {
+  // On hold (lib/vortexHold.ts, PLAN 56-1k): no ring, from a hand, a pad, a remote, a take or the assistant.
+  if (VORTEX_ON_HOLD) return false;
   const step = af.lastStep;
   if (!step) return false;
   const px = x / GRID_SIZE, py = y / GRID_SIZE;
