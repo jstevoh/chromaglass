@@ -20,7 +20,10 @@
  *   (b) the places are in the config (moved, not lost);
  *   (c) with an empty config: the general library folder, a fetch line with
  *       no project folder and ffmpeg by full path, no settings map, the
- *       general scratch name;
+ *       general scratch name (since reelreader 0.3.0, R-113, the fetch line
+ *       quotes every path it writes, so a folder reads d=~/'reelreader/...' and
+ *       Homebrew's ffmpeg '/opt/homebrew/bin/ffmpeg': a URL or a folder with a
+ *       space or a quote in it can no longer break the line or run as shell);
  *   (d) with this repository's config: the project's library (an
  *       environment variable entry included), Homebrew's tools by full path,
  *       and a settings map whose lines say "Settings to try";
@@ -99,7 +102,7 @@ try {
   const tries0 = referenceTries(env0, ce);
   check('(c) empty config: only the general library folder', tries0.length === 1 && tries0[0] === path.join(os.homedir(), 'reelreader-references'), tries0.join(', '));
   check('(c) empty config: the fetch line names no project folder and hands yt-dlp ffmpeg by full path',
-    !PLACES.some(re => re.test(line)) && line.includes('d=~/reelreader/') && line.includes('--ffmpeg-location "$(command -v ffmpeg)"') && !/--ffmpeg-location ffmpeg\b/.test(line), line.slice(0, 120));
+    !PLACES.some(re => re.test(line)) && line.includes("d=~/'reelreader/") && line.includes('--ffmpeg-location "$(command -v ffmpeg)"') && !/--ffmpeg-location ffmpeg\b/.test(line), line.slice(0, 120));
   check('(c) empty config: the message names no Mac and no project tool', !/Mac|Desktop Commander|device_stage_files|npm run/.test(msg) && /home connection/.test(msg));
   check('(c) empty config: no settings map, general scratch name', (await settingsMapFor(ce)) === null && ce.scratch === 'reelreader');
 
@@ -114,7 +117,7 @@ try {
     referenceTries(env0, cr).every(d => !d.includes('$')), referenceTries(env0, cr).join(', '));
   const lineR = watch.macFetch('https://youtu.be/abc', cr);
   check('(d) repo config: the Mac line keeps Homebrew\'s tools by full path, into the stage folder',
-    lineR.includes('--ffmpeg-location /opt/homebrew/bin/ffmpeg') && lineR.includes('d=~/chromaglass-films/watch/'), lineR.slice(0, 120));
+    lineR.includes("--ffmpeg-location '/opt/homebrew/bin/ffmpeg'") && lineR.includes("d=~/'chromaglass-films/watch/"), lineR.slice(0, 120));
   const gapSettings = await settingsMapFor(cr);
   const lines = gapSettings ? gapSettings([{ key: 'colourfulness', label: 'colourfulness', size: 2, direction: 'raise' }], { dyeBudget: 0.4 }) : [];
   check('(d) repo config: the settings map loads and says "Settings to try"', lines[0] === '## Settings to try' && lines.some(l => l.includes('dyeBudget')), lines[2]?.slice(0, 90));
