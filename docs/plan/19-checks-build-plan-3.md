@@ -854,7 +854,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     `lavaround` 5/5 (0.786), and twelve other 128² oil checks the same totals as main. Still red:
     the no-cool-glass control (lines 1 and 2: 0.52 at 40 s and lowest 0.40, bars 0.55). That lab
     turns over fully at 256² and 384² on either pace (lowest 0.16, 0.23), so the line only ever held
-    at a hazy 128² (0.59 to 0.61 before 53-3); rewriting it is the owner's call (asked 2026-12-06).
+    at a hazy 128² (0.59 to 0.61 before 53-3); rewritten by the owner's choice, 2026-12-06: see 19ak-28d in plan-4.
 - **19ak-29. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
   grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes:
   one check's own call, one line a week red, and one the Mac alone can read.

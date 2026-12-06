@@ -45,8 +45,7 @@
  *      (LAMP_COOL_FROM 1.5: the cool end starts above the plate, and the rest
  *      of the program is the same, the warm floor included) it rises past 0.6
  *      and at 40 s is still at least 0.3 of the height above the lowest the
- *      lit lamp's wax came down to, and over 0.55 (an evenly spread disc reads
- *      0.5): the cool glass is what brings it down.
+ *      lit lamp's wax came down to: the cool glass is what brings it down.
  *      Measured when this was written: 0.60 at 23 s and 0.21 at 40 s with the
  *      cool glass, 0.81 and 0.81 without.
  *      The bar was "within 0.05 of its own highest at 40 s" until PLAN 38f-3
@@ -63,15 +62,33 @@
  *      it and sags: highest 0.87, 0.62 at 40 s on this lab's step and 0.70 on
  *      the look's, against the lit lamp's 0.14. What the cool glass does is
  *      that gap, and that is what the line now asks.
+ *      Until PLAN 19ak-28c it also asked the no-cold wax to be over 0.55 at
+ *      40 s, a floor over the 0.5 that an evenly spread disc reads. 53-3g held
+ *      the oil's edge at 256²'s relaxation on this lab's 128², the haze went
+ *      (cells under half full 52% → 19%), and the no-cold wax, no longer a
+ *      cloud riding the warm water, sags further: 0.52 at 40 s. At 256² and
+ *      384² the same lab turns over fully on either pace (lowest 0.16, 0.23),
+ *      so that floor had only ever held on a hazy 128² (0.59 to 0.61 before
+ *      53-3). Without the cool glass the wax still rises and still sits above
+ *      the lit lamp's fall at 40 s; what it does not do is come down again on
+ *      the lamp's rhythm, and that is line 5's to ask. What the floor
+ *      guarded against, a control gone to haze, the peak still asks past
+ *      (0.6, over the 0.5 an evenly spread disc reads), and the gap is
+ *      measured from the lit lamp's own low. The owner chose this rewrite,
+ *      2026-12-06.
  *   2. And goes round again: after that fall, from its lowest point the
  *      centre of mass rises at least 0.06 by 60 s (measured: 0.19 at 42 s,
- *      0.64 at 56 s), and the no-warm-floor lab's does not; the no-cold lab
- *      never comes down to the middle: from its highest to 60 s it stays at
- *      0.55 of the height or above (measured 0.61; the lit lamp's falls to 0.14). Until 38f-3
- *      the no-cold lab had to fail this line's own test, a fall of 0.15 and a
+ *      0.64 at 56 s), and the no-warm-floor lab's does not. Until 38f-3 the
+ *      no-cold lab had to fail this line's own test, a fall of 0.15 and a
  *      rise of 0.06; under the real lamp its sag of 0.25 and partial rise
  *      (0.87, 0.62, 0.77 on the lab's step) passes that test without the wax
- *      ever turning over, so the control asks for the turn, not the wiggle.
+ *      ever turning over. From 38f-3 to PLAN 19ak-28c it asked instead that
+ *      the no-cold wax never come under 0.55 from its highest to 60 s
+ *      (measured 0.61 on a hazy 128²); with the haze gone (53-3g) it falls to
+ *      0.40 in the first minute, as it does at 256² and 384² (0.16, 0.23), and
+ *      a first-minute sag is not the cool glass's rhythm. The control that
+ *      says the cool glass drives the turn is line 5's: without it the wax
+ *      does not fall and rise by a fifth of the height in the second minute.
  *   3. It is the floor's glass that lifts it: in a lab built with the warm
  *      floor taken out (LAMP_GLASS 0: the floor's glass at the bath's own
  *      temperature, the cool top and the projector's light as they are) the
@@ -321,12 +338,6 @@ const swells = (js) => /f\d*\[53\] = OIL_EXPAND\d*;/.test(js);
 const swellOut = plain && swells(look.js) && swells(cold.js) && swells(warm.js) && !swells(swell.js) && /f\d*\[53\] = 0;/.test(swell.js)
   && drawn(swell.js) && has(swell.js, 'LAMP_GLASS', '6') && has(swell.js, 'LAMP_COOL_FROM', '0.5') && swell.rate.k === look.rate.k;
 
-/*
-  The two no-cold bars' floor: a disc of oil spread evenly reads a centre of mass of 0.5, and so does one with half
-  its wax up and half down, so a bar at or under 0.5 passes a control gone to haze (the check-skeptic's made fields,
-  2026-11-29). 0.05 over it; the Air's no-cold lab read 0.62 at 40 s and 0.61 at its lowest to 60 s.
-*/
-const HAZE = 0.5;
 // 1.
 {
   const t = look.t, c = cold.t;
@@ -335,18 +346,19 @@ const HAZE = 0.5;
   // Mac is two seconds before the wax turns up again; a GPU that rounds the trace a few seconds early would
   // otherwise be read on the way back up.
   const low = Math.min(...t.slice(peakAt, FALL_BY + 1));
-  check(`the wax comes down: it rises to 0.55 of the height or more, and by ${FALL_BY} s has been 0.15 below its highest, where with the cool glass taken out it rises past 0.6 and at ${FALL_BY} s is still 0.3 or more above the lit lamp's lowest and over 0.55`,
-    coldOut && peak >= 0.55 && low <= peak - 0.15 && cPeak >= 0.6 && c[FALL_BY] >= Math.max(low + 0.3, HAZE + 0.05),
+  check(`the wax comes down: it rises to 0.55 of the height or more, and by ${FALL_BY} s has been 0.15 below its highest, where with the cool glass taken out it rises past 0.6 and at ${FALL_BY} s is still 0.3 or more above the lit lamp's lowest`,
+    coldOut && peak >= 0.55 && low <= peak - 0.15 && cPeak >= 0.6 && c[FALL_BY] >= low + 0.3,
     `${coldOut ? '' : 'the no-cold lab is not the plain one less its cool glass; '}highest ${f2(peak)} at ${peakAt} s, down to ${f2(low)} by ${FALL_BY} s; no cool glass: highest ${f2(cPeak)}, ${f2(c[FALL_BY])} at ${FALL_BY} s`);
 }
 // 2.
 {
   const g = goesRound(look.t), gw = goesRound(warm.t);
-  // The no-cold lab's lowest from its own highest to FIRST: the wax that has to turn over to go round, and does not.
+  // The no-cold lab's lowest from its own highest to FIRST, printed and not barred (PLAN 19ak-28c): line 5 is that
+  // control's, on the second minute, where the lamp's rhythm is the cool glass's and not the first sag's.
   const cAt = peakOf(cold.t), cLow = Math.min(...cold.t.slice(cAt, FIRST + 1));
-  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from its lowest by ${FIRST} s, where with the warm floor taken out it does not, and with the cool glass taken out it never comes down under 0.55 of the height`,
-    coldOut && warmOut && g.ok && !gw.ok && cLow >= HAZE + 0.05,
-    `lowest ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no cool glass: lowest ${f2(cLow)} from its highest at ${cAt} s; no warm floor: ${gw.ok ? 'went round' : 'did not'}`);
+  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from its lowest by ${FIRST} s, where with the warm floor taken out it does not`,
+    warmOut && g.ok && !gw.ok,
+    `lowest ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no warm floor: ${gw.ok ? 'went round' : 'did not'}; no cool glass (not barred): lowest ${f2(cLow)} from its highest at ${cAt} s`);
 }
 // 3.
 {
