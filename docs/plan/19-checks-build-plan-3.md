@@ -936,10 +936,26 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     as without (ferrohold, domes, fingers, ferrohands, ferrodye, ferropour, ferrodrag, ferro.mjs,
     ferropress 7/7; ferrodrop's two dome-light lines, magnet's "GPU solver" line and ferrodrift red
     on both, so not this change's).
-  - 19ak-31c, open: the dark halo (89.1% against 92%) and crisp rims (Crisp Edges off: 154 rims
-    found within 3 px of the oil's half, against about 2,000) first red at #1064 (4a-clock-fade,
+  - ~~19ak-31c dark halo (89.1% against 92%)~~ **shipped**: first red at #1064 (4a-clock-fade,
     47z-1, 9z: ring 95.1% → 88.0%), which moved Oil Bodies' display from packDyeBodies to
-    packOil + decodeFluidBodies. #1215 (53-3f) does not change these numbers.
+    packOil + decodeFluidBodies. The ring was not darker: the open water was paler (66 levels
+    against 49), because decodeFluidBodies took the oil fraction as the column's oil cover, and
+    Cahn-Hilliard's tails leave the water a trace of it (2% one cell past a rim, 0.35% at eleven,
+    no oil dye in it) which, as clear oil side by side in linear light, let the bare lamp through.
+    The cover is now the fraction between the band edges Crisp Edges reads as pure
+    (OIL_PURE = (1 − tanh(CRISP_BAND)) / 2, plateInterface.ts says why). Lab, Classic seed 1,
+    300 steps: ring 88.9% → 98.0%, open water 66.0 → 49.6 levels (49.1 with the decode off), crisp
+    rims median 1 px, 98% kept (80%).
+  - 19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
+    only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
+    gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
+    1 px, 65% antialiased). Measured where the off arm's green crosses its half level: at an oil
+    fraction of 0.1 to 0.2 with this decode, 0.4 to 0.9 with the old one. The soft band is now
+    mixed side by side in linear light, so its half level in display levels sits where about a
+    fifth of the light is the oil's, about 3 px out from the oil's half, at the gate's edge (any
+    blurred edge's display midpoint sits on its dark side). The old decode passed rises but its
+    off arm's span was 58 levels against RIM_SPAN 60. Changing what the line measures (rises in
+    linear light, or the gate) is the owner's call.
   - 19ak-31d, open (found on the way): ferrorest's 9ae went from 16.9% to 21.5% apart between
     88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
     Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that

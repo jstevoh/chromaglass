@@ -121,6 +121,49 @@ fn crispInterface(p: vec2f, px: f32) -> vec2f {
  * summing their absorbances across the grid-broadened interface.
  */
 export const OIL_DECODE_WGSL = /* wgsl */ `
+/*
+  How much of a pixel's column is oil, read from the solver's oil fraction s
+  (PLAN 19ak-31c). The owner saw Classic's cells ringed by a dark halo, and
+  classicdish measured it: the water two to eight pixels outside a rim at
+  89% of the open water's light on Metal, 95% with this decode off. The ring
+  was not darker. The open water was paler: 66 levels against 49, its green,
+  which the magenta water should take almost entirely, at 26 where the old
+  decode drew it at 1.
+
+  The cause was oil that is not there. Cahn-Hilliard holds the two phases
+  apart with a tanh profile a cell or so wide, and its tails leave the water
+  a trace of oil fraction: measured on Classic after five seconds, 2% one
+  cell past a rim, 0.7% at three cells, 0.35% at eleven, everywhere the dish
+  has water, and none of it carrying any oil dye. Taken as the share of the
+  column that is oil, that trace was clear oil standing in the water, and
+  side by side in linear light (mixLight) clear oil passes the bare lamp:
+  0.35% of the lamp's green is 0.08 in display light, 20 levels, on a
+  channel the water holds near 0. The cells sit in the water the solver
+  keeps densest (the water's dye 1.0 one cell out, 0.67 at eleven) and drew
+  near the old decode's colour, while the open water washed out round them,
+  which reads as a dark halo in the picture and in the check.
+
+  Oil and water do not dissolve each other: a mineral oil's solubility in
+  water is parts per million, and real oil in water is drops that carry the
+  oil's own dye. The trace is the numerics' width, the same band Crisp Edges
+  (INTERFACE_WGSL) already declines to draw: it reads each pixel at the edge
+  of the band, s = (1 - tanh(CRISP_BAND)) / 2 = 0.0121 on the water's side
+  and 1 - 0.0121 on the oil's, and calls those the pure phases. So the
+  coverage is s measured between those two, 0 at the water's edge and 1 at
+  the oil's: a pixel the crisp rim reads as water is water, the one pixel the
+  rim crosses keeps its share, and the trace out in the open dish is no oil
+  at all. The dye is still split at s itself: the oil's dye is the oil's
+  wherever the solver put it, and handed to the water instead it would be
+  summed into the water's absorbance, the murky rim 47z-1 took out (tried:
+  dropcolour's water beside the drop fell from 0.2045 to 0.1582 of the
+  lamp). So each liquid's colour comes from its share of the column, and
+  only the light each one shows is weighted by the cover; the oil dye in the
+  last tail of the band is simply not drawn, as the crisp rim does not draw
+  it either. Measured in the lab (Classic, seed 1, 300 steps, 1024 px): the ring
+  98.0% of the open water (was 88.9%), the open water 49.6 levels (49.1 with
+  this decode off), the rims' median rise 1 px with 98% of them kept (80%).
+*/
+const OIL_PURE = 0.0121;
 struct OilSample {
   whole: vec4f,
   oil: vec4f,
@@ -245,11 +288,14 @@ fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra
     dyeThrough = o.through;
     return vec4f(o.lt, o.alpha);
   }
+  // Each liquid's dye at its own share of the column (c), as before; each
+  // liquid's light at the cover the pixel shows (k, the note above).
   let oOut = decodeBodyLiquid(oil / c);
   let wOut = decodeBodyLiquid(max(whole - oil, vec4f(0.0)) / (1.0 - c));
-  dyeThrough = mixLight(wOut.through, oOut.through, c);
-  let aOut = c * oOut.alpha + (1.0 - c) * wOut.alpha;
-  let lit = c * oOut.lt * oOut.alpha + (1.0 - c) * wOut.lt * wOut.alpha;
+  let k = clamp((c - OIL_PURE) / (1.0 - 2.0 * OIL_PURE), 0.0, 1.0);
+  dyeThrough = mixLight(wOut.through, oOut.through, k);
+  let aOut = k * oOut.alpha + (1.0 - k) * wOut.alpha;
+  let lit = k * oOut.lt * oOut.alpha + (1.0 - k) * wOut.lt * wOut.alpha;
   return vec4f(select(vec3f(0.0), lit / max(aOut, 1e-4), aOut > 1e-4), aOut);
 }
 `;
