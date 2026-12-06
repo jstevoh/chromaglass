@@ -1100,13 +1100,6 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     refresh behind their stamps: every show offer reads as behind the last ask's draw and none
     spends. Spending far-behind offers did not change the count; drawing more breaks the 1.05 cap.
     The Air: 3 of 3 green. Not a bar change without the owner.
-- **19ak-36. The reds the Rings work brought** (the plan run of 2026-12-06 5:17 AM; deploy
-  47635743112 at 375c1e5, after #1255 and #1262).
-  - **19ak-36c**, open: fifth `ferrohold` 3, the momentum control: with every liquid carried, `thinMomentum`
-    ignored `phaseMomentum`, so the control's run switched nothing (6.86R against 6.83R). Now
-    `phaseMomentum: 0` carries every liquid but the ferrofluid (a share of 1 − φ, a.z), which is the
-    step the control means; whether the ferrofluid's own carry is still worth 0.16R of lead is read
-    on the Air (FERROHOLD_RESULT).
 - **19ak-33. Stalled PRs of 12-05** (asked 2026-12-06 by the plan run: fourteen Antigravity PRs
   sat unmerged, owed-claude, review-owed, conflicted or red, so the owner's Mac braked
   Antigravity all day; and three Claude fix PRs stopped that afternoon). None had a live thread.
