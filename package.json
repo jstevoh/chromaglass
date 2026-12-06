@@ -132,7 +132,7 @@
     "pictureplate": "npm run build && node scripts/pictureplate.mjs",
     "webgpu": "npm run build && node scripts/webgpu-smoke.mjs",
     "crash": "npm run build && node scripts/crash.mjs",
-    "watch": "reelreader",
+    "watch": "reelreader --config reelreader.config.json",
     "watchcard": "node scripts/watchcardtest.mjs",
     "codecblip": "node scripts/codecblip.mjs",
     "moving": "npm run build && node scripts/moving.mjs",
@@ -506,7 +506,7 @@
     "esbuild": "^0.28.2",
     "koffi": "3.3.8",
     "playwright": "^1.63.0",
-    "reelreader": "0.2.3",
+    "reelreader": "0.3.7",
     "sendreel": "0.1.1",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2"
