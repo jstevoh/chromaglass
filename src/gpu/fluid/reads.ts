@@ -11,9 +11,9 @@ import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
 import { CARRY_CLAMP, CARRY_COURANT, CARRY_SUBSTEPS, REST_GAP, RGBA32, type FieldStats } from './constants';
 import type { SurfaceProps } from '../surfaceHeight';
-import { FluidInputs } from './inputs';
+import { FluidBeside } from './beside';
 
-export class FluidReads extends FluidInputs {
+export class FluidReads extends FluidBeside {
 
   /**
    * The share of the dish that is poured liquid (PLAN 18d-2), the mean of the

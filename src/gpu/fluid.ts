@@ -239,7 +239,7 @@ export class WebGPUFluid extends FluidWet {
       // steps and waits for them; a look opened with Thin Gap off builds them
       // behind, as it did when no look opened on one (`npm run startup`
       // fails a pipeline waited for and asked for by none).
-      // And their substeps, as many as the step's flow needs (phasePlan).
+      // And their substeps, as many as the step's flow needs (phasePlan); phaseFaces compiles right ahead of phaseAdvectPlan.
       ['phaseAdvectPlan', [R32], open.phase && open.thinGap],
       ['phaseGridPlan', [R32], open.phase && open.thinGap],
       ['phasePlan', [R32], open.phase && open.thinGap],
@@ -278,7 +278,10 @@ export class WebGPUFluid extends FluidWet {
     const byName: [string, GPUTextureFormat][] = [['mgZero', R32]];
     const keyed = new Map<string, [string, boolean]>();
     const add = (key: string, code: string, now: boolean) => keyed.set(key, [code, now || (keyed.get(key)?.[1] ?? false)]);
-    for (const [name, formats, now] of byFormat) for (const f of formats) add(`${name}:${f}`, kernel(name, f), now);
+    for (const [name, formats, now] of byFormat) {
+      if (name === 'phaseAdvectPlan' && open.thinGap) add('phaseFaces:thin', kernel('phaseFaces', 'rgba16float'), open.phase);
+      for (const f of formats) add(`${name}:${f}`, kernel(name, f), now);
+    }
     for (const [name, f] of byName) add(name, kernel(name, f), true);
     /*
       The thin gap's kernels (PLAN §18a): waited for by a look that opens on a
@@ -294,7 +297,6 @@ export class WebGPUFluid extends FluidWet {
     if (open.thinGap) {
       for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, true);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
-      if (open.phase) add('phaseFaces:thin', kernel('phaseFaces', 'rgba16float'), true);
       add('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'), open.mix || open.oil);
       add('bodyAdvectSub:rgba32float', kernel('bodyAdvectSub', 'rgba32float'), false);
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
