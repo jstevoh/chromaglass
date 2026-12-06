@@ -1,0 +1,47 @@
+name: Experiments (temporary)
+
+# Temporary, for PLAN 19ak-31c: runs the checks the Oil Bodies decode reaches
+# on GitHub's Mac (Metal), where classicdish takes minutes rather than the
+# cloud's software WebGPU hours. Taken out of the PR before it merges.
+on:
+  pull_request:
+    paths: ['.github/workflows/exp.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  exp:
+    name: Try ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: classic
+            checks: 'classicdish'
+          - name: decode
+            checks: 'dropcolour glint leandisplay bodies'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium
+      - name: The checks
+        shell: bash
+        env:
+          CHECKS: ${{ matrix.checks }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set +e
+          for c in $CHECKS; do
+            npm run "$c" > /tmp/out.log 2>&1; code=$?
+            echo "=== EXP $NAME $c exit $code"
+            grep -E "^ *(ok|FAIL|owed)|passed|halo|rims" /tmp/out.log | sed "s/^/EXP $NAME $c /" | cut -c1-1500
+          done
