@@ -969,11 +969,19 @@ try {
     }
     await clear();
     await pool(A);
+    // The solver's steps across the idle control and across the hold, printed (PLAN 19ak-35d): the
+    // Press's "keeps it" lost 13% on most runs and 19 to 22% on some, by runner, and both are wall time.
+    const stepNow = () => page.evaluate(() => window.chromaglassDebug().fluids?.[0]?.stepIndex ?? -1);
+    const i0 = await stepNow();
     const idle = await idleChange(A, 2500);
+    const i1 = await stepNow();
     const p = await snap(`${t}0`);
+    const h0 = await stepNow();
     await hold(t, A, 1800);
     await settle(700);
+    const h1 = await stepNow();
     await snap(`${t}1`);
+    console.log(`     ${t}: ${i1 - i0} solver steps across the idle control, ${h1 - h0} across the hold and its settle (printed, not judged)`);
     // Held still, the Blow is a straw: it blows a bubble, and what it clears
     // is what is under the bubble, pushed out to the bubble's rim.
     let bubble = null;
