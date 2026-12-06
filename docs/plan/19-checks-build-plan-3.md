@@ -855,6 +855,11 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     the no-cool-glass control (lines 1 and 2: 0.52 at 40 s and lowest 0.40, bars 0.55). That lab
     turns over fully at 256² and 384² on either pace (lowest 0.16, 0.23), so the line only ever held
     at a hazy 128² (0.59 to 0.61 before 53-3); rewriting it is the owner's call (asked 2026-12-06).
+    2026-12-06, the owner chose the rewrite: line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap
+    (≥ 0.3 over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under
+    0.55" and prints the no-cold lowest unbarred; line 5 (without the cool glass the wax does not
+    fall and rise by a fifth in the second minute) is the control that the cool glass drives the
+    turn, unchanged. A check change, named under "Check changes:" in its PR.
 - **19ak-29. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
   grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes:
   one check's own call, one line a week red, and one the Mac alone can read.
