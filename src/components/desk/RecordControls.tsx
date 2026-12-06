@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '../ui';
 import { TapeReels, clockSeconds } from '../ui/Playful';
@@ -14,7 +15,7 @@ import { makesText, runningText } from '../../lib/recordChoice';
  * wide desk, after the word; while anything runs the same button stops all
  * of it and shows one clock. T still starts and stops a Take by itself.
  */
-export function RecordControls({
+export const RecordControls = memo(function RecordControls({
   videoRecording,
   videoSeconds,
   choice,
@@ -86,4 +87,4 @@ export function RecordControls({
       </button>
     </div>
   );
-}
+});

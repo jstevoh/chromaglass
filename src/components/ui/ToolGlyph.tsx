@@ -8,6 +8,8 @@
   breath across the plate, a plunger squeezing, a finger stirring, a magnet
   under the glass, the dish going round, a ring rolling up as it goes.
 */
+import { memo } from 'react';
+
 const PATHS: Record<string, string[]> = {
   dropper: ['M12 3.6C9.2 7.8 7.4 10.2 7.4 13.4a4.6 4.6 0 0 0 9.2 0C16.6 10.2 14.8 7.8 12 3.6Z', 'M9.8 14.2a2.4 2.4 0 0 0 1.8 2.2'],
   spray: ['M4.5 20.5v-9h7v9Z', 'M6.3 11.5V8.4h3.4v3.1', 'M9.7 9.6h2.3', 'M15 7.2h.01M17.6 5.2h.01M17.8 9.4h.01M15.2 11.8h.01M20 7.4h.01M19.6 12h.01'],
@@ -23,10 +25,10 @@ const PATHS: Record<string, string[]> = {
   rings: ['M8.6 15.4a3 3 0 1 1 1.6-4.6', 'M15.4 15.4a3 3 0 1 0-1.6-4.6', 'M12 13.6V3.8', 'M9.8 6 12 3.8 14.2 6'],
 };
 
-export function ToolGlyph({ id, size = 20 }: { id: string; size?: number }) {
+export const ToolGlyph = memo(function ToolGlyph({ id, size = 20 }: { id: string; size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" data-tool-glyph={id}>
       {(PATHS[id] ?? []).map((d, i) => <path key={i} d={d} />)}
     </svg>
   );
-}
+});

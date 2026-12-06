@@ -48,7 +48,40 @@ const SECTION_CARD = 'mb-5 scroll-mt-4 rounded-2xl border bg-white/[0.02] px-6 p
 const SECTION_GRID = 'md:grid md:grid-cols-2 md:gap-x-7 [&>*]:md:col-span-2 [&>[data-slider]]:md:col-span-1';
 const SECTION_TITLE = 'mb-5 flex items-center gap-2.5 text-[16px] font-semibold tracking-tight text-text [&>svg]:h-7 [&>svg]:w-7 [&>svg]:shrink-0 [&>svg]:rounded-lg [&>svg]:bg-accent-bg [&>svg]:p-1.5 [&>svg]:text-accent-text';
 
-export const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate, engineStatus, getLiveEngineStatus, sceneOn = false, onSceneToggle, sceneState = null, cameras = [], sceneDeviceId = '', onSceneDevice, scenePreviewRef, filmSource = 'none', filmName = null, onFilmFile, onFilmCamera, filmCameraId = '', onFilmCameraDevice, filmCamera = null, filmCameraLost = false, onFilmWindow, onFilmClear, markLoaded = false, mixTakes, backLook, lookId = null, onMarkFile, onMarkClear, audioSource = 'none', onAudioSource, onAudioFile, audioInputs = [], audioInputId = '', onAudioInput, blackout = false, onBlackout, projectorMode = 'ask', onProjectorMode, projectorName = null, output, onOutput, onOutputReset, wakeLock, wallTest, onWallTest, tempo, onTap, readTempo, readEar, spinBpm = 0, onTempoClear, onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked = false, timecode = null, focusSection = null, liquids, pins, midi, onOpenMidi, soundSources, onClose, onFlickPlate, embed = null, scope = 'all', onGoTo, video, dawStatus, phone = false,
+const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>> = {
+  master: MasterSection,
+  mixer: MixerSection,
+  'audio-input': AudioInputSection,
+  look: LookSection,
+  show: ShowSection,
+  camera: CameraSection,
+  stock: StockSection,
+  kaleidoscope: KaleidoscopeSection,
+  lamp: LampSection,
+  moire: MoireSection,
+  room: RoomSection,
+  film: FilmSection,
+  patches: PatchesSection,
+  midi: MidiSection,
+  projectors: ProjectorsSection,
+  mapping: MappingSection,
+  mark: MarkSection,
+  simulation: SimulationSection,
+  macro: MacroSection,
+  squish: SquishSection,
+  oil: OilSection,
+  ferro: FerroSection,
+  reactions: ReactionsSection,
+  interaction: InteractionSection,
+  liquids: LiquidsSection,
+  tilt: TiltSection,
+  spin: SpinSection,
+  physics: PhysicsSection,
+  automation: AutomationSection,
+  layers: LayersSection,
+};
+
+export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate, engineStatus, getLiveEngineStatus, sceneOn = false, onSceneToggle, sceneState = null, cameras = [], sceneDeviceId = '', onSceneDevice, scenePreviewRef, filmSource = 'none', filmName = null, onFilmFile, onFilmCamera, filmCameraId = '', onFilmCameraDevice, filmCamera = null, filmCameraLost = false, onFilmWindow, onFilmClear, markLoaded = false, mixTakes, backLook, lookId = null, onMarkFile, onMarkClear, audioSource = 'none', onAudioSource, onAudioFile, audioInputs = [], audioInputId = '', onAudioInput, blackout = false, onBlackout, projectorMode = 'ask', onProjectorMode, projectorName = null, output, onOutput, onOutputReset, wakeLock, wallTest, onWallTest, tempo, onTap, readTempo, readEar, spinBpm = 0, onTempoClear, onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked = false, timecode = null, focusSection = null, liquids, pins, midi, onOpenMidi, soundSources, onClose, onFlickPlate, embed = null, scope = 'all', onGoTo, video, dawStatus, phone = false,
 }) => {
   const filmInputRef = useRef<HTMLInputElement>(null);
   /*
@@ -289,9 +322,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onUpdate
   );
 
   if (embed) {
+    const Embedded = EMBED_SECTION_BY_ID[embed];
     return (
       <PinContext.Provider value={null}>
-        <div className="min-w-0 pt-1" data-testid={`settings-embed-${embed}`}>{sections}</div>
+        <div className="min-w-0 pt-1" data-testid={`settings-embed-${embed}`}>
+          {Embedded ? <Embedded c={c} /> : sections}
+        </div>
       </PinContext.Provider>
     );
   }
@@ -488,4 +524,4 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, onUpdate
       </PinContext.Provider>
     </Sheet>
   );
-};
+});
