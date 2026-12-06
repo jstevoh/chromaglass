@@ -936,10 +936,36 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     as without (ferrohold, domes, fingers, ferrohands, ferrodye, ferropour, ferrodrag, ferro.mjs,
     ferropress 7/7; ferrodrop's two dome-light lines, magnet's "GPU solver" line and ferrodrift red
     on both, so not this change's).
-  - 19ak-31c, open: the dark halo (89.1% against 92%) and crisp rims (Crisp Edges off: 154 rims
-    found within 3 px of the oil's half, against about 2,000) first red at #1064 (4a-clock-fade,
+  - ~~19ak-31c dark halo (89.1% against 92%)~~ **shipped**: first red at #1064 (4a-clock-fade,
     47z-1, 9z: ring 95.1% → 88.0%), which moved Oil Bodies' display from packDyeBodies to
-    packOil + decodeFluidBodies. #1215 (53-3f) does not change these numbers.
+    packOil + decodeFluidBodies. The ring was not darker: the open water was paler (66 levels
+    against 49), because decodeFluidBodies took the oil fraction as the column's oil cover, and
+    Cahn-Hilliard's tails leave the water a trace of it (2% one cell past a rim, 0.35% at eleven,
+    no oil dye in it) which, as clear oil side by side in linear light, let the bare lamp through.
+    The cover is now the fraction between the band edges Crisp Edges reads as pure
+    (OIL_PURE = (1 − tanh(CRISP_BAND)) / 2, plateInterface.ts says why); each liquid's dye is
+    still split at the fraction, so the oil's dye is never summed into the water (one remap for
+    both read 98.0% but darkened dropcolour's water beside the drop, 0.2045 → 0.1582). Lab,
+    Classic seed 1, 300 steps: ring 88.9% → 102.6%, open water 66.0 → 49.5 levels (49.1 with the
+    decode off), crisp rims median 1 px, 97% kept (80%).
+  - 19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
+    outside each Classic rim (52.7 levels against the open water's 48.5 at 5 px on a 1024 px
+    render), the band's tail at 1 to 2% oil fraction with the oil's dye in it, drawn at its cover
+    in linear light. Read the cover from the distance to the half contour (as crispInterface does:
+    eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
+    size limit (plateInterface.ts, 47z-1f).
+  - 19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
+    only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
+    gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
+    1 px, 65% antialiased). Measured where the off arm's green crosses its half level: at an oil
+    fraction of 0.1 to 0.2 with this decode, 0.4 to 0.9 with the old one. The soft band is now
+    mixed side by side in linear light, so its half level in display levels sits where about a
+    fifth of the light is the oil's, about 3 px out from the oil's half, at the gate's edge (any
+    blurred edge's display midpoint sits on its dark side). The old decode passed rises but its
+    off arm's span was 58 levels against RIM_SPAN 60. The owner chose (2026-12-06) to measure
+    the rises in light: the line finds and times each rim on the picture turned back to linear
+    light, bars unchanged (RIM_SHARP, RIM_SOFT, RIM_GATE, RIM_RISES), so a soft band's half level
+    sits at the oil's half again. Needs check-skeptic and `Check changes:` naming the input.
   - 19ak-31d, open (found on the way): ferrorest's 9ae went from 16.9% to 21.5% apart between
     88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
     Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that
