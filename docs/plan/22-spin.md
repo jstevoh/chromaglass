@@ -82,7 +82,7 @@ rate (or a rate controlled by some other factor, like music tempo); give me a co
   the read landed. Either the plate takes no step between the flick's first and the read while
   frames draw, or `lastStep` is not the latest; find which, and read the step and the frame
   from the same step.
-- **22s-1. `npm run flick` still models a flick on water, while the gap drags at 22 cSt.**
+- ~~**22s-1. `npm run flick` still models a flick on water, while the gap drags at 22 cSt.**~~ **Shipped 2026-12-06 (19ak-37):** `flick.mjs` reads τ off the page from `fluids[0].spinDrag(settings)`, the call the frame loop makes; the trailing lines (2 to 5b) run on water with Thin Gap off, where the liquid really trails (1 cSt, τ ≈ 0.33 s under the 2 mm cover); a new line 7 holds the thin gap to its own viscosity (caught the glass by 0.3 s, where water's τ would leave it at about 0.6). On a thin plate a flick does not trail visibly, and that is the physics: 22 cSt in 2 mm spins up in about 15 ms. Main's deploy of 375c1e5 had read 5/8 (the liquid at the glass's 1.790 rad/s 0.54 s on, the picture 0.944 rad with the glass's 0.988 against water's 0.501). The five quarantine entries are out. History:
   38v-4 (#924) made the thin gap's spin drag read the layer's own viscosity
   (`layerSpinDrag` in `src/lib/turntable.ts`: `thicknessViscosity`, 22 cSt at the default
   thickness), so the liquid is dragged up to the dish in about 8 ms. `scripts/flick.mjs`

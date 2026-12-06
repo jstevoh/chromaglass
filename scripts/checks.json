@@ -665,7 +665,7 @@
       "shard": "sound",
       "run": "npm run watchcard",
       "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20" }
+        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
       ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",

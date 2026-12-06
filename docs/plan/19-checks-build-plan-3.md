@@ -643,7 +643,11 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   film stalls under load. Never a looser bar. Until then the entry also holds a stream
   frozen while the film ran, the regression the line is for: split that case into its own
   line ("the film ran and the stream stood still") first. Quarantined on PRs and main's deploys
-  2026-11-22 to 2026-12-06 (19ak-18); the fix takes the entry out.
+  2026-11-22 to 2026-12-06 (19ak-18); the entry ran out and was taken out by 19ak-37 (the
+  moving line was green on main's deploy of 375c1e5: 12 columns of travel, the film's clock
+  11.72 s). The stall's cause is still open, with no quarantine. The two frame lines beside it
+  ("the Plate source's frames are the plate", the Mixer stack's "carry the film and are
+  square") were red from 88c2c5f (#1177) for another reason: see 19ak-37b.
 - **19ak-22. Open, found on main's deploy of 2026-11-22 (ebfa3324): Classic, calm, moves the
   plate beyond a drop's reach.** `npm run mirror`'s "and nowhere else" read 29.0 levels past
   the drift at row 4, column 4 against 26.6 allowed (layer 1), and 30.8 against 25.1 turned a
@@ -1108,6 +1112,25 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     refresh behind their stamps: every show offer reads as behind the last ask's draw and none
     spends. Spending far-behind offers did not change the count; drawing more breaks the 1.05 cap.
     The Air: 3 of 3 green. Not a bar change without the owner.
+- **19ak-37. Main's quarantined lines after 2026-12-06** (the plan run of 12-06 05:17).
+  `MAIN_QUARANTINE_UNTIL` (19ak-18) was 2026-12-06, so main holds every line to its bar again.
+  - ~~19ak-37a flick (22s-1)~~ **shipped**: the check measured water's drag time on a thin gap
+    that drags at 22 cSt since 38v-4; it now reads τ off the page (22s-1 above).
+  - ~~19ak-37b the Live Show's two frame lines~~ **shipped**: bisected over main's deploy logs to
+    88c2c5f (#1177, 14r-7): the photosensitivity card burns an 85% black band top-centre into the
+    stream for nine seconds as the show goes on air, over the film's green band those lines read
+    (band (58, 148, 49) on e7d6d5d, (44, 57, 43) on every run since). Red from 11-29, hidden first
+    behind 19ak-19's quarantine and then the diskfloor exit 2 (19ap-1b). `liveshow --stack` now
+    sets `showWarning: false` with the stack's other rows; the card has its own lines in
+    `npm run showwarning`. Idea: a line that the card *is* in the stream when on (the band the
+    old run read is that evidence), PLAN 14r-8's neighbour.
+  - ~~19ak-37c sound f2 REAL_SHOW_CARDS on main~~ **shipped (a hold, not the fix)**: the owner
+    chose (card, 2026-12-06) that his Dec 20 entry hold on main too, and only that one. An entry
+    may now say `"main": true` (`scripts/checks.mjs`): off a PR it holds to its own end past
+    `MAIN_QUARANTINE_UNTIL`; `checkguard` makes a PR that adds the flag name it. The fix is still
+    reelreader's 47x-16, due before 2026-12-20, when main holds f2 to its bar again.
+  - The other entries that ended on 12-06 (ears 19ad-1, drawwall's camera control 19ak-9,
+    mirror's Classic calm 19ak-22) were green on 375c1e5 and hold nothing now.
 - **19ak-33. Stalled PRs of 12-05** (asked 2026-12-06 by the plan run: fourteen Antigravity PRs
   sat unmerged, owed-claude, review-owed, conflicted or red, so the owner's Mac braked
   Antigravity all day; and three Claude fix PRs stopped that afternoon). None had a live thread.
