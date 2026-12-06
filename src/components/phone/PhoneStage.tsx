@@ -92,7 +92,7 @@ import { PicturePaletteButton } from '../PicturePaletteButton';
  * press under 48 pixels, sliders with the touch track and handle.
  */
 
-export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin';
+export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings';
 
 const TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'dropper', label: 'Drop' },
@@ -106,6 +106,7 @@ const TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'magnet', label: 'Magnet' },
   // The dish under the finger (PLAN §22): go round the middle and it turns.
   { id: 'spin', label: 'Spin' },
+  { id: 'rings', label: 'Rings' },
 ];
 
 export interface PhoneLook {
@@ -724,13 +725,18 @@ export function PhoneStage(p: PhoneStageProps) {
         landscape row (55 px at 667). Beside the sheets they were 43 px at
         800 wide and 47 on an 844 phone, so the side-by-side row now starts
         at 860 (index.css), where all eleven have their 48.
+
+        Rings made it eleven tools and the bottle (PLAN 56-1a): still two rows
+        of six in portrait, all twelve in a landscape row (50 px at 667), and
+        beside the sheets twelve need 620 px of the row, so the side-by-side
+        row starts at 912 (index.css), 49 px each on a 932 phone.
       */}
       <div
         className="pointer-events-auto flex flex-col gap-1.5 landscape:gap-1 border-t border-border bg-black/55 px-2 pt-1.5 backdrop-blur-xl wide-land:flex-row wide-land:items-center"
         style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
         data-testid="phone-dock"
       >
-        <div className="grid min-w-0 flex-1 grid-cols-6 gap-1 landscape:grid-cols-11" data-testid="phone-tools">
+        <div className="grid min-w-0 flex-1 grid-cols-6 gap-1 landscape:grid-cols-12" data-testid="phone-tools">
           <div className="contents" role="radiogroup" aria-label="Tools">
           {TOOLS.map(({ id, label }) => {
             const on = p.tool === id;

@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
+import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -174,7 +174,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     divergence the carry leaves out as the old plate's second projection did.
     Only with ferrofluid on the plate: every other look's step is as it was.
   */
-  phaseMomentum: `${HEAD}
+  phaseMomentum: `${HEAD}${BILERP_N}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var phase: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
@@ -182,7 +182,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let v = textureLoad(vel, p, 0);
-  let share = clamp(textureLoad(phase, p, 0).r, 0.0, 1.0);
+  // A.a.y: every liquid's momentum (share 1 everywhere), the thin gap's whole carry (thinMomentum, fluid/fields.ts).
+  let all = A.a.y > 0.5;
+  let share = select(clamp(textureLoad(phase, p, 0).r, 0.0, 1.0), 1.0, all);
   if (share <= 0.001) { textureStore(dst, p, v); return; }
   // Where this cell's liquid was a step ago, and the ferrofluid's own velocity
   // there: its momentum φu over its share φ across the four cells round the
@@ -198,7 +200,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // drop's trailing edge, phaseCompress below, and the carry's own velocity
   // since dropped, PLAN 29c-4.)
   let uv = uvOf(id);
-  let pos = clamp(uv - v.xy * A.a.x, vec2f(1.0 / S.n), vec2f(1.0 - 1.0 / S.n));
+  /*
+    Every liquid's carry traces back from the step's middle (a midpoint
+    step): a vortex core turns a radian or more a step at a Rings pair's
+    speeds, and a straight trace along the cell's own velocity throws its
+    liquid out of the core, which read as the pair's spin falling to a fifth
+    in six steps (npm run rings). The ferrofluid's share keeps its trace.
+  */
+  let vh = select(v.xy, bilerpN(vel, uv - v.xy * (0.5 * A.a.x), S.n).xy, all);
+  let pos = clamp(uv - vh * A.a.x, vec2f(1.0 / S.n), vec2f(1.0 - 1.0 / S.n));
   let f = pos * S.n - 0.5;
   let fl = floor(f);
   let t = f - fl;
@@ -210,7 +220,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mom = vec2f(0.0);
   var sh = 0.0;
   for (var k = 0; k < 4; k++) {
-    let s = clamp(textureLoad(phase, q[k], 0).r, 0.0, 1.0);
+    let s = select(clamp(textureLoad(phase, q[k], 0).r, 0.0, 1.0), 1.0, all);
     let u = textureLoad(vel, q[k], 0).xy;
     mom += w[k] * s * u;
     sh += w[k] * s;

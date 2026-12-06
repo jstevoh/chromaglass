@@ -249,6 +249,7 @@
     "beads": "node scripts/beads.mjs",
     "pinch": "node scripts/pinch.mjs",
     "droplaw": "node scripts/droplaw.mjs",
+    "rings": "node scripts/rings.mjs",
     "filmhold": "node scripts/filmhold.mjs",
     "dropcolour": "node scripts/dropcolour.mjs",
     "dropwindow": "node scripts/dropwindow.mjs",

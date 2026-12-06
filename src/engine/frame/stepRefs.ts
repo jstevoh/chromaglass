@@ -15,6 +15,7 @@
  * else changes, and the component keeps handing over one object, once per
  * effect run, as it did.
  */
+import type { HandTool } from '../../sim/tools';
 import type { Box } from '../types';
 import type { AreaHands, AreaSink, LayOptions } from '../../lib/areaCords';
 import type { BarGrid, Accent } from '../../lib/barGrid';
@@ -97,7 +98,7 @@ export interface StepRefs {
   settingsRef: Box<VisualizerSettings>;
   selectedLiquidRef: Box<LiquidType | undefined>;
   activeLayerRef: Box<number>;
-  activeToolRef: Box<"dropper" | "blow" | "spray" | "splatter" | "pour" | "streak" | "press" | "finger" | "magnet" | "spin">;
+  activeToolRef: Box<HandTool>;
   toolAmountRef: Box<number>;
   isAutomatedRef: Box<boolean>;
   isActiveRef: Box<boolean>;
