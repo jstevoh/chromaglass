@@ -822,20 +822,31 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     laid thinner (0.088 and 0.096, reading 0.35 and 0.42), as 1a's drift was met before, and a new
     line asks both washes are in the band, so the next drift fails as the setup. 28.1% and 28.1%
     now, against 28.3%; the bar and the print are untouched.
-  - 19ak-28b, open, the owner's call: `dropcolour` "the edge passes between the two colours",
-    0.052 -> 0.138 (bar 0.1), bisected to 53-3 (#1186, 90818a0; a40d172 before it green). The
-    check lays 128² plates; 53-3 paces the oil's Cahn-Hilliard by the grid over 384 (M ∝ ε²), so a
-    128² plate un-mixes a third as fast in cells as before while the other smears of its edge are
-    still paced per step in cells (53-3c), and a smeared edge prints red over cobalt as a third
-    colour. At 256² it is 0.002 before and after. Options: the check lays its plates at a rung's
-    grid (an input change), or 53-3c paces the other smears so the edge holds at every grid.
+  - ~~19ak-28b `dropcolour` "the edge passes between the two colours"~~ **shipped as 53-3f**,
+    the check unchanged: 0.052 -> 0.138 (bar 0.1) at 53-3 (#1186), and the owner chose the physics
+    over the check. Measured cell by cell, the physics was not what moved: the solver's edge was
+    the same to a few thousandths with and without 53-3 and no cell of its fields was off the line
+    by 0.05. The check read 0.055 at 56, 64 and 70 steps and 0.138 at 59 to 61, and main's 256²
+    read 0.002 at 60 steps and 0.101 at 64: the display took the water's colour as the whole dye
+    less the oil's, two 8-bit numbers near 2.0 whose difference is 0.051, and one rounding step
+    (0.031) halved the water's blue in an edge cell. packOil now packs the water's dye in a word of
+    its own (53-3f): 0.066 at 128² and 0.064 to 0.069 from 50 to 120 steps, 0.066 at 256² at 60
+    and 64 steps.
   - 19ak-28c, open: `lavacycle` "it is the wax's swelling that the warmth lifts it by" (from 40 s
     0.27 against 0.25) and `lavaround` "the wax holds round" (0.673 against 0.72). Green on
     GitHub's VM at c459bba (12-01) and on the Air at 8d56fd6 (12-04, roundness 0.784); red at
     9506e6f, ff42fb8 and 6721907 (the show shard was cancelled at 06d75b4). Not bisected: on
     SwiftShader `lavacycle` runs past 30 minutes. Suspects, in order: 53-3 (#1186; the wax is the
     oil phase, and `lavaround`'s 256² gets two thirds of its old mix, `lavacycle`'s 128² a third),
-    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisect on the Air under maclock.
+    38r-16 (#1195, the Laplace pressure's curvature), 9x (#1204). Bisected on the Air under maclock
+    2026-12-05 (Metal, one check at a time, a worktree of its own): `lavacycle` first goes red at
+    90818a0 (#1186, 53-3), twice the same: the lift with the swelling taken out 0.12 (8d56fd6,
+    a40d172) → 0.38, and "goes round again" without the cool glass falls to 0.54 against 0.55;
+    #1195 moves them to 0.28 and 0.43; #1204 moves nothing. So the wax at `lavacycle`'s 128², now
+    un-mixing a third as fast a step, rises without its swelling: a physics item for 53-3c/53-3e,
+    not a check's. `lavaround` is green on the Air at every commit tested (roundness 0.784,
+    0.784, 0.778 at #1186, 0.741 at #1195 and on main, bar 0.72), so its 0.673 is the hosted VM's;
+    #1195 took 0.037 of its margin.
 - **19ak-29. Main's solver reds of 2026-12-05 (deploys 47498865971 to 47517502192): lab4's pinned
   grids, and the Mac `open` shard's rhythm sheet and standing domes.** Three lines, three causes:
   one check's own call, one line a week red, and one the Mac alone can read.

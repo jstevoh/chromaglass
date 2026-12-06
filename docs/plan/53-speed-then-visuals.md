@@ -145,10 +145,13 @@ New items from steps 2 and 3 (2026-11-29):
   Cahn-Hilliard still moves oil between drops through the water at a rate that falls with the
   grid; a degenerate mobility, 4c(1-c), as the ferrofluid's (29c, `npm run ferrorest`) would stop
   it at any grid. Every oil check (droplaw, filmhold, pinch, beads, oilride) re-read before it lands.
-- **53-3e** Below 384² the oil's edge now loses to the smears paced per step (found by 19ak-28b):
-  `dropcolour`'s 128² edge is a third colour (0.138 off the line, bar 0.1), and the Lava Lamp's
-  wax may be rounding less at 256² (19ak-28c). 53-3c's pacing of the other per-step numbers is
-  the physical fix; re-read `dropcolour`, `lavacycle` and `lavaround` with it.
+- **53-3e** ~~Below 384² the oil's edge now loses to the smears paced per step~~: not so, for
+  `dropcolour` at least (19ak-28b, measured 2026-12-05): its solver fields were the same with and
+  without 53-3 to a few thousandths, and the red was the display's rounding (53-3f). Whether the
+  Lava Lamp's wax rounds less at 256² since 53-3: barely (0.784 → 0.778 on the Air). But
+  `lavacycle`'s 128² wax does change at 53-3 (19ak-28c, the Air's bisect): with its swelling
+  taken out it still rises to 0.38 (0.12 before, bar 0.25). That is this item's real case: find
+  what lifts a wax that un-mixes a third as fast a step, and pace it (53-3c) or answer it.
 
 New items and P1 measurements from step 5 (2026-12-06):
 
