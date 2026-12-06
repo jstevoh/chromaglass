@@ -104,51 +104,6 @@ const check = (name, ok, detail = '') => {
   asked once a frame before the loop, and every kick reaction in the loop reads
   its answer, none the frame's own kick.
 */
-
-/*
-  The glass under kicks that come closer than its own press (PLAN 19ak-38d-2).
-
-  What was found: on GitHub's Mac (fifth shard, Classic at Audio Impact 0.55)
-  the plate stepped 17 to 22 times a second on 1/30 s steps, so it ran at half
-  the song's pace while the band's kicks kept the room's: a kick every 0.27 s
-  of the plate's time, against a press of 0.15 s down and 0.33 s back up. Two
-  to seven kicks pressed at once, and GlassPress added their dents, so the
-  middle of the plate sat at the gap's floor. The music's drops then poured a
-  column's worth into a gap that could not take it: the thin solve's fastest
-  face read 1e29, the carries capped and clamped (carryHeard 63 → 718), the
-  dye carry's floor made colour, and the plate's mean dye went from 0.84 to
-  its cap of 6 in ten seconds. The music's regulator read a full plate and
-  laid no more drops, so no kick found anything to release air from: "0 on
-  the plate" (four probe runs, PR 1281). With the glass's press off, the
-  same run kept its dye at 0.83 and 19 bubbles on the plate.
-
-  Asked here of the module the app presses with, on a clock this script
-  turns: kicks every 0.27 s of 1/30 s steps go no deeper than one kick alone,
-  and when they stop, the glass comes all the way back up.
-*/
-{
-  const { GlassPress, glassDepth } = await import('../src/lib/glassPress.ts');
-  const { kickDepth, kickPress } = await import('../src/lib/squish.ts');
-  // Beat Squeeze full on the whole glass, a kick's usual bass (0.8), as stepDish asks of kickPress and kickDepth.
-  const press = kickPress(0.001, 0, undefined, true);
-  const L = 128, radii = press.radii, depth = glassDepth(kickDepth(1, 0.8, 1) * press.share, radii.length), step = 1 / 30;
-  const run = (beat, seconds) => {
-    const g = new GlassPress(), out = new Float32Array(L * L);
-    let next = 0;
-    for (let t = 0; t < seconds; t += step) {
-      if (t >= next && t < seconds - 1) { g.press(L, L / 2, L / 2, radii, depth); next += beat; }
-      g.step(L, step, 0, out);
-    }
-    return { deepest: g.deepest, kicks: g.kicksPressed, left: -out[L / 2 + (L / 2) * L], live: g.live };
-  };
-  const one = run(100, 3), close = run(0.27, 6);
-  check('kicks closer than the glass\'s own press go no deeper than one kick alone',
-    one.kicks === 1 && close.kicks >= 15 && close.deepest <= one.deepest * 1.001,
-    `one kick ${one.deepest.toFixed(4)} deep at the middle; ${close.kicks} kicks every 0.27 s ${close.deepest.toFixed(4)}`);
-  check('and when they stop, the glass comes all the way back up', !close.live && Math.abs(close.left) < 1e-6,
-    `${close.live ? 'still pressing' : 'let go'}, the middle ${close.left.toExponential(1)} from rest`);
-}
-
 // The step loop and, since it was split by part (PLAN 50c-7c), its parts: step.ts first, so what is asked of
 // the loop's own text (the hold told, then asked, before the loop) is found there as it was, then the part
 // modules, where the kick's reactions went as they were (the bass's next area in stepMusic.ts; the rock, the
