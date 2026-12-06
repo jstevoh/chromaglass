@@ -88,7 +88,7 @@ const ECHO_MS = 1_500;
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOM_KEYS = new Set(JSON.parse(readFileSync(join(HERE, 'assistant-room-keys.json'), 'utf8')));
 
-const GESTURES = new Set(['drop', 'blow', 'press', 'finger', 'spin', 'tilt', 'dye', 'liquid']);
+const GESTURES = new Set(['drop', 'blow', 'press', 'finger', 'spin', 'rings', 'tilt', 'dye', 'liquid']);
 const PLAY_ACTIONS = new Set(['go', 'seq-play', 'seq-pause', 'seq-next', 'seq-prev', 'seq-stop']);
 /*
   What a song action may do in Play (PLAN 44f): what a hand at the plate or a

@@ -49,15 +49,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     functions and left these four where they were: the block 50c-3 moved never reads them
     (the frame does, around `renderFrame`'s catch and the storm count), so their home is
     the frame's own move (50c-7), and the setters go then.
-  - ~~**50c-3a**~~ (**shipped** in #1106 and #1130): **Found along the way: `scopeSoon` was armed from outside the block.** Five
-    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
-    (the resize, the camera, the post chain, the projector pass, a new picture source), and
-    `scopedFrame` counts it down every frame. A getter and setter every frame would be
-    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
-    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
-    (Verified on `origin/main` `865a5b14`: `src/engine/guards.ts` owns `scopeSoon` and returns
-    `scopeNext(frames)`, and all five sites call `scopeNext(2)` at
-    `src/components/LiquidVisualizer.tsx:4025` and `src/engine/frame/draw.ts:144,160,176,214`.)
   - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
     look (shipped).** The hooks `gpuRenderer` hands the checks returned `gpuFailure`, the
     component's state as the effect saw it when it ran; a failure set later did not rerun
@@ -96,16 +87,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
     crosses a message as it is: the report needs a part that is asked for across the seam
     and a part that stays on the page. Name it in 50d's message shape, beside 50c-1a.
-  - ~~**50c-1a**~~ (**shipped** in #1103 as part of 50d-1): **Found along the way: the pointer reads the frame's box, not its own.** The
-    moved handlers read `stageRef`, `frameRef` and `macroShotRef` as the loop writes them,
-    so in a worker (50d) the page side needs a copy of the camera's shot each frame to map a
-    finger to the plate; today they share one object. Name it in 50d's message shape.
-    (Verified on `origin/main` `69121833`: `src/engine/README.md` "In a worker" lines 83 and
-    88 already name `hands` (`the fingers, mapped to the plate on the page with the last
-    \`shot\` (50c-1a)`) and `shot` (`each frame: the drawn rect, the plate point, the macro
-    camera`), and `docs/plan/archive/50-agent-workflow.md` (`50d-1`, lines 162–174) marks
-    that message shape `Done (#1103)`. Decoupling `pointer.ts` from `macroShotRef` across
-    the message seam belongs to `50d` itself.)
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
   runs in a worker on an `OffscreenCanvas`, so React, the desk, the remote and the page's

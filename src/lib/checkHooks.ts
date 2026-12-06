@@ -85,7 +85,7 @@ declare global {
     /** The patch sanitiser a saved look goes through (`lib/sanitizePatch`). */
     chromaglassSanitizePatch?: (patch: unknown) => unknown;
     /** Pick the hand's tool: one of the tools `activeTool` names in App. */
-    chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin') => void;
+    chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings') => void;
     /** Pick the layer a tool lays on, 0 or 1. */
     chromaglassLayer?: (layer: number) => void;
     /** Pick the bottle a tool pours from. */

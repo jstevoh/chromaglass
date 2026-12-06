@@ -3813,6 +3813,18 @@
       ]
     },
     {
+      "name": "A ring fired into the liquid travels as a vortex pair",
+      "shard": "plate",
+      "run": "npm run rings",
+      "why": [
+        "PLAN.md 56-1a (scripts/rings.mjs): the Rings tool's ring on a thin gap of water goes",
+        "the gap-averaged pair law's distance, (6/5) Γ/(4πb) faded at the drag time, within 10%",
+        "over its first tenth of a second; its spin fades at the drag time; two pairs head on",
+        "swap partners and leave sideways; and the control, the step without the liquid's",
+        "momentum carried, stands still. About four minutes on SwiftShader (cloud, 2026-12-06)."
+      ]
+    },
+    {
       "name": "The Finger drags the liquid",
       "shard": "plate",
       "run": "npm run fingerflow",

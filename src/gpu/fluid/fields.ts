@@ -13,6 +13,9 @@ import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, type FieldStats } from './constants';
 import { FluidCore } from './core';
+
+/** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
+export const MOMENTUM_GAP = 6 / 5;
 import { WARM_FIT } from '../wgsl/thinWarm';
 import { FineDye } from '../fineDye';
 import type { CloseupWindow } from '../closeupWindow';
@@ -34,6 +37,45 @@ export class FluidFields extends FluidCore {
     const v = this.argScratch;
     v[0] = x; v[1] = y; v[2] = z; v[3] = w; v[4] = 0; v[5] = 0; v[6] = 0; v[7] = 0;
     return this.argWrite(name);
+  }
+
+  /**
+   * The thin gap's momentum carried along itself, ρ(u·∇)u, as the args of the
+   * `phaseMomentum` kernel (wgsl/fluid/phaseForces.ts): [the trace's reach,
+   * every liquid's share (1) or the ferrofluid's alone (0), 0, 0]; a reach of
+   * 0 carries nothing.
+   *
+   * What was there. When the plate became a Hele-Shaw cell (PLAN §18a,
+   * wgsl/thinGap.ts) the velocity stopped carrying itself: in a gap the
+   * inertial term is weighed against the glass's drag, their ratio the
+   * reduced Reynolds number Re·h/L, under a tenth for the oils, and the carry
+   * was dropped for the step's time, a shortcut written down there. Only the
+   * ferrofluid's share was put back (PLAN 29c), because a drop dragged at
+   * the hand's speed outran its own momentum. That left nothing on the plate
+   * able to carry itself, and the Rings tool is nothing else: a vortex pair
+   * is two cores of spin, each moved by the flow of the other, and on the
+   * plate without the carry a pair laid in water (Thickness 0, drag time
+   * 0.33 s) stood where it was laid and faded at the drag time, 0.0002 of the
+   * plate in a second where its own law sends it 0.09 (`npm run rings`, the
+   * control).
+   *
+   * Now. Every liquid's momentum travels, on every thin gap, with the share
+   * of it a gap carries: averaged across a gap whose flow is a parabola, the
+   * momentum flux is 6/5 of ū ū (∫ u² over the gap against ū² h), so the
+   * velocity is traced back 6/5 of a step (MOMENTUM_GAP). Taking the curl, the
+   * spin then rides the flow at 6/5 ū, and a pair's speed is 6/5 Γ/(4πb):
+   * the gap-averaged law (Gondret and Rabaud 1997 take the same 6/5 for the
+   * Kelvin–Helmholtz waves of a Hele-Shaw cell), held by `npm run rings`.
+   * The pressure solve after the forces takes the divergence the carry
+   * leaves, as the old plate's second projection did. One full-grid pass, the
+   * open plate's own first-order carry (H2c-5). The ferrofluid's own carry
+   * is that carry with its share, so with every liquid's momentum carried it
+   * is not run as well; `inertia: 0` is the lab's control, the step before,
+   * and keeps the ferrofluid's share as it was.
+   */
+  protected thinMomentum(p: GpuStepParams, disp: number): [number, number, number, number] {
+    if ((p.inertia ?? 1) > 0) return [disp * MOMENTUM_GAP, 1, 0, 0];
+    return this.phaseLive && (p.phaseMomentum ?? 1) > 0 ? [disp, 0, 0, 0] : [0, 0, 0, 0];
   }
 
   /**
