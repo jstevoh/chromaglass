@@ -44,7 +44,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
 import { engineQuery } from './frame.mjs';
-import { AUTOPLAY, withBand, untilRunning } from './recorder.mjs';
+import { AUTOPLAY, withBand, untilRunning, recordTake } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
 
 const argv = process.argv.slice(2);
@@ -56,6 +56,8 @@ const LOOKS = arg('looks', 'classic,chemical-clock,lava-lamp').split(',').map(s 
 const EXTRA = arg('query', '');
 const VIEW = { width: 1440, height: 900 };
 const HEADED = !has('headless');
+/** Also play the look through the Record button, as the jitter run does (its page-missed column was read while recording). */
+const RECORD = !has('no-record');
 const sha = (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'tree'; } })();
 const OUT = path.resolve(arg('out', path.join(os.homedir(), 'cg-scratch', 'framecost', `${new Date().toISOString().slice(0, 10)}-${sha}`)));
 fs.mkdirSync(OUT, { recursive: true });
@@ -132,7 +134,13 @@ function traceRead(events, stamps) {
   const mainPid = main[0]?.pid;
   const mainTid = main[0]?.tid;
   const onMain = events.filter(e => e.pid === mainPid && e.tid === mainTid && e.ph === 'X' && e.dur);
-  const tasks = onMain.filter(e => e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask');
+  // Chromium names a top-level task one of two ways by version, and can nest one in the other: take the outermost.
+  const taskName = onMain.some(e => e.name === 'ThreadControllerImpl::RunTask') ? 'ThreadControllerImpl::RunTask' : 'RunTask';
+  const tasks = [];
+  for (const e of onMain.filter(x => x.name === taskName).sort((a, b) => a.ts - b.ts || b.dur - a.dur)) {
+    const p = tasks[tasks.length - 1];
+    if (!p || e.ts >= p.ts + p.dur) tasks.push(e);
+  }
   const gc = onMain.filter(e => /^(MajorGC|MinorGC|V8\.GC_|BlinkGC|V8\.GCScavenger|V8\.GCFinalizeMC|V8\.GCIncrementalMarking)/.test(e.name) || e.name === 'MajorGC' || e.name === 'MinorGC');
   // Children by name inside long tasks, to say what a long task was.
   const longTasks = tasks.filter(e => e.dur > 8000).map(t => {
@@ -149,10 +157,13 @@ function traceRead(events, stamps) {
   const gpuBusy = {};
   for (const [key, n] of gpuThreads) {
     const [pid, tid] = key.split(':').map(Number);
-    const ev = events.filter(e => e.pid === pid && e.tid === tid && e.ph === 'X' && e.dur && (e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask'));
+    const ev = events.filter(e => e.pid === pid && e.tid === tid && e.ph === 'X' && e.dur && e.name === taskName);
     const total = ev.reduce((s, e) => s + e.dur / 1000, 0);
     const span = ev.length ? (ev[ev.length - 1].ts - ev[0].ts) / 1000 : 0;
-    gpuBusy[n] = { tasks: ev.length, busyShare: span ? +(total / span).toFixed(3) : 0, p99: n2(pct(ev.map(e => e.dur / 1000), 0.99)), max: n2(Math.max(0, ...ev.map(e => e.dur / 1000))) };
+    // What the thread spent its time on, by event name (nested events count in each of their parents' names too: read the order).
+    const named = new Map();
+    for (const e of events) if (e.pid === pid && e.tid === tid && e.ph === 'X' && e.dur && e.name !== taskName) named.set(e.name, (named.get(e.name) ?? 0) + e.dur / 1000);
+    gpuBusy[n] = { tasks: ev.length, busyShare: span ? +(total / span).toFixed(3) : 0, p99: n2(pct(ev.map(e => e.dur / 1000), 0.99)), max: n2(Math.max(0, ...ev.map(e => e.dur / 1000))), top: [...named.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => `${k} ${(v / (span || 1) * 1000).toFixed(1)}ms/s`) };
   }
   return {
     mainTasks: tasks.length, mainTaskP99: pct(tasks.map(e => e.dur / 1000), 0.99), mainTaskMax: Math.max(0, ...tasks.map(e => e.dur / 1000)),
@@ -172,7 +183,7 @@ try {
   for (const look of LOOKS) {
     const row = { look, problems: [] };
     report.looks.push(row);
-    const context = await browser.newContext({ viewport: VIEW });
+    const context = await browser.newContext({ viewport: VIEW, acceptDownloads: true });
     try {
       const page = await context.newPage();
       page.on('pageerror', e => row.problems.push(`page error: ${e.message.slice(0, 120)}`));
@@ -199,7 +210,9 @@ try {
 
       // 1. quiet
       await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; });
-      await page.waitForTimeout(SECONDS * 1000);
+      row.timeline = [];
+      const lite = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.status ?? {}; return { t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, frameMs: +(s.frameMs ?? 0).toFixed(2), simMs: +(s.simMs ?? 0).toFixed(2) }; });
+      for (let t = 0; t < SECONDS; t += 5) { await page.waitForTimeout(Math.min(5, SECONDS - t) * 1000); row.timeline.push(await lite()); }
       const q = await page.evaluate(() => { window.__fc.on = false; return { stamps: [...window.__fc.stamps], cost: [...window.__fc.cost.entries()], loaf: window.__fc.loaf.slice(0, 40) }; });
       row.quiet = quietRead(q.stamps, new Map(q.cost));
       row.loaf = q.loaf;
@@ -219,20 +232,47 @@ try {
       await page.waitForTimeout(1500);
 
       // 4. trace
-      if (TRACE_SECONDS > 0) {
+      const traced = async (seconds) => {
         const cdp = await context.newCDPSession(page);
         const events = [];
         cdp.on('Tracing.dataCollected', p => { for (const e of p.value) events.push(e); });
         const done = new Promise(r => cdp.once('Tracing.tracingComplete', r));
-        await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.on = true; });
         await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8', 'v8.execute', 'toplevel', 'gpu', 'blink.user_timing', '__metadata'], recordMode: 'recordContinuously' } });
-        await page.waitForTimeout(TRACE_SECONDS * 1000);
+        await page.waitForTimeout(seconds * 1000);
         await cdp.send('Tracing.end');
         await done;
+        await cdp.detach().catch(() => {});
+        return events;
+      };
+      if (TRACE_SECONDS > 0) {
+        await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.on = true; });
+        const events = await traced(TRACE_SECONDS);
         const t = await page.evaluate(() => { window.__fc.on = false; return [...window.__fc.stamps]; });
         row.traceQuiet = quietRead(t, new Map());
         row.trace = traceRead(events, t);
         if (has('keep-trace')) fs.writeFileSync(path.join(OUT, `${look}.trace.json`), JSON.stringify({ traceEvents: events }));
+      }
+
+      // 5. the same while the Record button records (the jitter run's condition), with a trace inside the take
+      if (RECORD) {
+        await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; window.__fc.on = true; });
+        const recTimeline = [];
+        const take = path.join(OUT, `${look}.webm`);
+        const sampler = (async () => {
+          await page.waitForTimeout(3000);
+          const events = TRACE_SECONDS > 0 ? await traced(TRACE_SECONDS) : [];
+          for (let t = 3 + TRACE_SECONDS; t < SECONDS - 2; t += 5) { await page.waitForTimeout(5000); recTimeline.push(await lite()); }
+          return events;
+        })();
+        const got = await recordTake(page, SECONDS, take);
+        const events = await sampler;
+        if (!got.ok) row.problems.push(`record: ${got.reason}`);
+        const r = await page.evaluate(() => { window.__fc.on = false; return { stamps: [...window.__fc.stamps], cost: [...window.__fc.cost.entries()], loaf: window.__fc.loaf.slice(0, 40) }; });
+        // Leave out the palette's open and close at either end of the take (2 s each).
+        const s0 = r.stamps[0] ?? 0;
+        const inner = r.stamps.filter(t => t > s0 + 2000 && t < s0 + (SECONDS - 0.5) * 1000);
+        row.record = { ...quietRead(inner, new Map(r.cost)), timeline: recTimeline, loaf: r.loaf, trace: events.length ? traceRead(events, inner) : null, after: await snap() };
+        if (!has('keep-takes')) fs.rmSync(take, { force: true });
       }
     } catch (e) {
       row.problems.push(`failed: ${String(e.message).split('\n')[0]}`);
@@ -258,6 +298,20 @@ try {
       const t = row.trace;
       console.log(`  trace ${TRACE_SECONDS} s: missed ${row.traceQuiet?.missed}; main tasks p99 ${n2(t.mainTaskP99)} max ${n2(t.mainTaskMax)}; GC ${t.gcCount} events ${n1(t.gcMs)} ms max ${n2(t.gcMax)}; gpu threads ${JSON.stringify(t.gpuBusy)}`);
       for (const l of t.longTasks.slice(0, 6)) console.log(`    long task ${n1(l.ms)} ms: ${l.inside.join('; ')}`);
+    }
+    if (row.timeline?.length) console.log(`  governor (quiet, every 5 s): ${row.timeline.map(t => `${t.grid}²/${t.stepRate}/${t.frameMs}`).join(' ')}`);
+    const rc = row.record;
+    if (rc) {
+      console.log(`  RECORDING ${n1(rc.seconds)} s at ${n1(rc.hz)} Hz: missed ${rc.missed} (${n1(rc.perMin)}/min); gaps ${rc.missGaps.slice(0, 16).join(' ')}`);
+      console.log(`    app rAF ms/frame: p50 ${n2(rc.cbMs.p50)} p90 ${n2(rc.cbMs.p90)} p99 ${n2(rc.cbMs.p99)} max ${n2(rc.cbMs.max)}; before a miss p50 ${n2(rc.cbBeforeMiss.p50)} p90 ${n2(rc.cbBeforeMiss.p90)} max ${n2(rc.cbBeforeMiss.max)}; over 80% ${rc.overBudget}`);
+      console.log(`    miss spacing s: p10 ${n2(rc.spacing.p10)} p50 ${n2(rc.spacing.p50)} p90 ${n2(rc.spacing.p90)}; at ${rc.missTimes.slice(0, 20).join(' ')}`);
+      console.log(`    governor: ${rc.timeline.map(t => `${t.grid}²/${t.stepRate}/${t.frameMs}`).join(' ')}; passes total ${n2(rc.after?.gpuPasses?.reduce((s, p) => s + p.ms, 0))}: ${(rc.after?.gpuPasses ?? []).slice(0, 8).map(p => `${p.label} ${n2(p.ms)}`).join(', ')}`);
+      if (rc.loaf?.length) console.log(`    long animation frames: ${rc.loaf.length}; ${rc.loaf.slice(0, 4).map(l => `${n1(l.ms)} ms [${l.scripts.slice(0, 3).map(s => `${s.fn || s.inv} ${n1(s.ms)}`).join(', ')}]`).join(' | ')}`);
+      if (rc.trace) {
+        const t = rc.trace;
+        console.log(`    trace: main tasks p99 ${n2(t.mainTaskP99)} max ${n2(t.mainTaskMax)}; GC ${t.gcCount} ${n1(t.gcMs)} ms; gpu ${JSON.stringify(t.gpuBusy)}`);
+        for (const l of t.longTasks.slice(0, 4)) console.log(`      long task ${n1(l.ms)} ms: ${l.inside.join('; ')}`);
+      }
     }
     if (row.problems.length) console.log(`  problems: ${row.problems.join('; ')}`);
   }
