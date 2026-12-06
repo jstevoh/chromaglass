@@ -214,7 +214,8 @@ try {
         });
         oStep(dt, vel, tx, ty, ...rest);
         const fl = d.fluids?.[0];
-        { const tn = now(); if (tn - kb.lastSec >= 1) { kb.lastSec = tn; const mb = d.musicBubbles(); kb.secs.push([+tn.toFixed(1), mb.chances, mb.kicks, d.kicks(), +(fl?.meanDensity ?? -1).toFixed(4), +(fl?.seedMean ?? -1).toFixed(4), kb.inj, +kb.injAmt.toFixed(2), f.bubbles.length]); } }
+        if (fl?.glassPress) { kb.press = kb.press || [0, 0]; kb.press[0]++; kb.press[1] += fl.glassPress.pressing; kb.pmax = Math.max(kb.pmax || 0, fl.glassPress.pressing); }
+        { const tn = now(); if (tn - kb.lastSec >= 1) { kb.lastSec = tn; const mb = d.musicBubbles(); kb.secs.push([+tn.toFixed(1), mb.chances, mb.kicks, d.kicks(), +(fl?.meanDensity ?? -1).toFixed(4), +(fl?.seedMean ?? -1).toFixed(4), kb.inj, +kb.injAmt.toFixed(2), f.bubbles.length, (() => { const D = fl?.readDensity; if (!D) return -1; let mx = 0, hi = 0; for (let i = 0; i < D.length; i++) { if (D[i] > mx) mx = D[i]; if (D[i] > 2) hi++; } return `${mx.toFixed(1)}/${hi}`; })(), kb.press ? (kb.press[1] / kb.press[0]).toFixed(2) : -1, kb.pmax ?? -1]); kb.press = [0, 0]; } }
         kb.steps.push([+now().toFixed(3), +dt.toFixed(5), fl?.rbSeq ?? -1, +(fl?.dtSeconds ?? 0).toFixed(5), +tx.toFixed(4), +ty.toFixed(4), ...circ, f.bubbles.length]);
         const ev = f.events.map((e) => e.kind);
         for (const p of before) {
