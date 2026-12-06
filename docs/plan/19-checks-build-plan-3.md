@@ -1074,9 +1074,12 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     is saved as `/mnt/project-files/handoff/stalled-prs-19ak33/1202-onto-plate-split.patch`; the PR stays open for the fix.
   - 19ak-33d, open: #1205 (46p remote snapshots) and #1203 (46h desk memo), `CHANGES` (three
     problems each, on the PRs). #1203's Mac app red was the hosted VM's NDI out; re-run.
-  - 19ak-33e, open: #1248, #1249, #1252, #1254 green but for main's own `watchcard` (f2) line
-    (red on main itself, `npm run watchcard` in the cloud at `0d5ecef`); 19ak-34c moved its
-    quarantine to 2026-12-20, so they merge after a run on that main.
+  - ~~19ak-33e~~ **shipped in a second re-carry**: #1248 (53-13), #1249 (53-12d-1), #1252
+    (52-13a-2), #1254 (52-13a-6), green but for main's own `watchcard` (f2) line, which 19ak-34c
+    quarantined to 2026-12-20; a re-run checks out the PR's old merge with main, so they needed a
+    push. #1249's new comment in `src/gpu/fluid/passes.ts` tightened to keep the file under 100 KB.
+  - 19ak-33g, open (found on the way): `src/gpu/fluid/passes.ts` is 102,392 bytes, 8 under the
+    100 KB limit; the next line added there fails `npm run sizes`. Split it (a pure move, its own PR).
   - 19ak-33f, open (found on the way): two PRs green alone, joined, broke a lab check no PR runs.
     `npm run derive` takes about a minute in a cloud lab; a PR that touches `src/gpu/plate.ts` or
     `src/gpu/wgsl/` could run it (and the other one-minute plate labs) in `Measure`.
