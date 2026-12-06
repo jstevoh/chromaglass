@@ -525,3 +525,12 @@ floor at any movement passed the three alone.
   the desk's screen; and a room show that never goes on air has no edge to put it up at all.
   A Warn button on the desk and the phone, and the card drawn into the recorder's frames and
   the wall window, would close all three.
+- *14r-9. A line that the card is in the stream's own frames.* (Open, found 2026-12-06 by
+  19ak-37.) `npm run showwarning` holds the card's timing and that the stream hands over the
+  composited canvas while it is up, by reading the source; no line decodes a live stream with
+  the card on. One exists by accident: before 19ak-37 turned the card off in `liveshow --stack`,
+  the Plate source's frames read band (44, 57, 43) under it against the plate's (46, 160, 39),
+  on every run from 88c2c5f (#1177). Add it on purpose in `liveshow --stack`: Go live once with
+  `showWarning` on and ask the band dark top-centre in the first second, and the film's green
+  back once the nine seconds are over; red if the card is missing, never drops, or covers more
+  than its band.
