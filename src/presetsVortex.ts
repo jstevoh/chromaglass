@@ -82,7 +82,17 @@ export const VORTEX_RINGS: Preset = {
     saturationBoost: 1.1,
     transmission: 0.4,
     dishVignette: 0.4,
-    sceneMappings: [],
+    /*
+      Two answers to the drums, as every look carries (PLAN 28i-3b), and both
+      on the rings rather than the water, so the plate keeps only the slice
+      the cores paint: the kick fires a pair whenever none is running, and
+      its patch onto Ring Speed makes that pair the harder for a harder kick;
+      the snare lifts Spin Light, so a running pair flares on the backbeat.
+    */
+    sceneMappings: [
+      { source: 'hits', feature: 'kickHit', setting: 'vortexSpeed', depth: 0.25 },
+      { source: 'hits', feature: 'snareHit', setting: 'vortexLight', depth: 0.25 },
+    ],
     audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
   },
 };

@@ -174,6 +174,7 @@ until it is measured) the same engine runs on the page and each message is a cal
   the tools in the hand. Every hand on the glass (the pointer, each other finger) plays
   the picked tool (magnet, press, straw, finger, spray, splatter, pour, streak, dropper),
   then the remote hands on every plate. 17 KB.
+- `frame/stepRings.ts`: the Vortex Rings layer on the frame (PLAN 56-1b): `stepRings(lead, simStep, simSteps, simStepS, settings, audio, kickNow)` steps it on the frame's first solver step and paints into the lead plate; `ringSegments(settings)` fills `ringList` for `draw.ts`; `ringsLayer` the one layer.
 - `frame/stepEvolve.ts`: `makeStepEvolve(refs)` returns `(now, currentSettings)`: Evolve,
   the slow hand, while the show is automated: its floods, drops and breaths, thinning and
   strokes, on Evolve's own dice. 13 KB.
