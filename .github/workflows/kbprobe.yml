@@ -1,0 +1,49 @@
+name: kbprobe (temporary, 19ak-38d-2)
+
+# A scratch lane for one probe on GitHub's Mac; removed before the PR merges.
+on:
+  pull_request:
+    paths: ['.github/workflows/kbprobe.yml', '.github/kbprobe/**']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: kbprobe · ${{ matrix.tag }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: main
+            set: '{}'
+          - tag: nopress
+            set: '{"sceneMappings":[{"source":"hits","feature":"kickHit","setting":"platePressure","depth":0.3},{"source":"hits","feature":"snareHit","setting":"areaStir","depth":0.45,"mode":"gate","threshold":0.3,"attack":0.02,"release":0.25,"size":0.25,"wander":0.6,"masters":["audioImpact"]},{"source":"bands","feature":"tonalMid","setting":"oilTension","depth":0.15},{"source":"sound","feature":"bass","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"pulse","volume":0.6,"size":0.12},{"source":"sound","feature":"bass","setting":"areaHeat","depth":0.05,"mode":"follow","masters":["audioImpact"],"role":"heat","size":0.1},{"source":"hits","feature":"kickHit","setting":"areaPour","depth":0.5,"mode":"gate","threshold":0.3,"attack":0,"release":0.1,"volume":3.2,"drops":8,"size":0.3,"bottle":2,"masters":["audioImpact","kickBloom"],"role":"bloom"},{"source":"sound","feature":"mid","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"stream","volume":1.44,"gain":1.429,"size":0.2,"wander":0.6,"bottle":1},{"source":"sound","feature":"energy","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"swell","volume":1.44,"size":0.2,"wander":0.56,"bottle":3}]}'
+          - tag: nobloom
+            set: '{"sceneMappings":[{"source":"hits","feature":"kickHit","setting":"platePressure","depth":0.3},{"source":"hits","feature":"snareHit","setting":"areaStir","depth":0.45,"mode":"gate","threshold":0.3,"attack":0.02,"release":0.25,"size":0.25,"wander":0.6,"masters":["audioImpact"]},{"source":"bands","feature":"tonalMid","setting":"oilTension","depth":0.15},{"source":"sound","feature":"bass","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"pulse","volume":0.6,"size":0.12},{"source":"sound","feature":"bass","setting":"areaHeat","depth":0.05,"mode":"follow","masters":["audioImpact"],"role":"heat","size":0.1},{"source":"sound","feature":"bass","setting":"areaPress","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"press","gain":1.176,"size":0.42},{"source":"sound","feature":"mid","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"stream","volume":1.44,"gain":1.429,"size":0.2,"wander":0.6,"bottle":1},{"source":"sound","feature":"energy","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"swell","volume":1.44,"size":0.2,"wander":0.56,"bottle":3}]}'
+          - tag: nostir
+            set: '{"sceneMappings":[{"source":"hits","feature":"kickHit","setting":"platePressure","depth":0.3},{"source":"bands","feature":"tonalMid","setting":"oilTension","depth":0.15},{"source":"sound","feature":"bass","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"pulse","volume":0.6,"size":0.12},{"source":"sound","feature":"bass","setting":"areaHeat","depth":0.05,"mode":"follow","masters":["audioImpact"],"role":"heat","size":0.1},{"source":"sound","feature":"bass","setting":"areaPress","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"press","gain":1.176,"size":0.42},{"source":"hits","feature":"kickHit","setting":"areaPour","depth":0.5,"mode":"gate","threshold":0.3,"attack":0,"release":0.1,"volume":3.2,"drops":8,"size":0.3,"bottle":2,"masters":["audioImpact","kickBloom"],"role":"bloom"},{"source":"sound","feature":"mid","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"stream","volume":1.44,"gain":1.429,"size":0.2,"wander":0.6,"bottle":1},{"source":"sound","feature":"energy","setting":"areaPour","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"swell","volume":1.44,"size":0.2,"wander":0.56,"bottle":3}]}'
+          - tag: nopours
+            set: '{"sceneMappings":[{"source":"hits","feature":"kickHit","setting":"platePressure","depth":0.3},{"source":"hits","feature":"snareHit","setting":"areaStir","depth":0.45,"mode":"gate","threshold":0.3,"attack":0.02,"release":0.25,"size":0.25,"wander":0.6,"masters":["audioImpact"]},{"source":"bands","feature":"tonalMid","setting":"oilTension","depth":0.15},{"source":"sound","feature":"bass","setting":"areaHeat","depth":0.05,"mode":"follow","masters":["audioImpact"],"role":"heat","size":0.1},{"source":"sound","feature":"bass","setting":"areaPress","depth":0.5,"mode":"follow","masters":["audioImpact"],"role":"press","gain":1.176,"size":0.42},{"source":"hits","feature":"kickHit","setting":"areaPour","depth":0.5,"mode":"gate","threshold":0.3,"attack":0,"release":0.1,"volume":3.2,"drops":8,"size":0.3,"bottle":2,"masters":["audioImpact","kickBloom"],"role":"bloom"}]}'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run build
+      - name: Probe
+        env:
+          KB_SET: ${{ matrix.set }}
+          KB_TAG: ${{ matrix.tag }}
+        run: node .github/kbprobe/kbprobe4.mjs || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kbprobe-${{ matrix.tag }}
+          path: kbprobe-out/
+          retention-days: 5
