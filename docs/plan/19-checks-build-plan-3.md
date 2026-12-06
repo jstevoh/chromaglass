@@ -969,12 +969,19 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     both read 98.0% but darkened dropcolour's water beside the drop, 0.2045 → 0.1582). Lab,
     Classic seed 1, 300 steps: ring 88.9% → 102.6%, open water 66.0 → 49.5 levels (49.1 with the
     decode off), crisp rims median 1 px, 97% kept (80%).
-  - 19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
-    outside each Classic rim (52.7 levels against the open water's 48.5 at 5 px on a 1024 px
-    render), the band's tail at 1 to 2% oil fraction with the oil's dye in it, drawn at its cover
-    in linear light. Read the cover from the distance to the half contour (as crispInterface does:
-    eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
-    size limit (plateInterface.ts, 47z-1f).
+  - ~~19ak-31g, open: a faint fringe of the oil's own colour a cell or two outside each Classic
+    rim.~~ **shipped**: the solver's band is no longer the tanh Crisp Edges reads (its local width
+    falls from 1.2 cells at the rim to 0.5 three cells out), so the move stopped short and the
+    decode read 1.5 to 2% oil where it landed. crispInterface now hands decodeFluidBodies the
+    pixel's own cover, 1/2 + d/px from its distance to the half contour, on the front plate where
+    the read was moved; no new reads. Lab, Classic seed 1, 300 steps, 1024 px: green 2 to 8 px
+    out 2.9–9.6 → 1.3–1.4 levels; crisp rims 1,850 → 1,855, median 1 px, antialiased 65% → 74%;
+    off arm unchanged; halo line 102.1% → 94.1% (seed 2 93.8%, bar 92%): the fringe had lit the
+    ring (19ak-31i).
+  - 19ak-31i, open (found on the way, 19ak-31g): with the fringe gone the water beside Classic's
+    cells reads 94% of the open dish's light (46.7 levels 2 to 8 px out against 49.7), the
+    water's own denser magenta, not anything drawn. Find whether the lay or the oil band pushing
+    the water's dye out of the band (numerics) puts it there; Metal has about two points of margin.
   - ~~19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
     only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
     gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
