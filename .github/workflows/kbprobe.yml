@@ -1,0 +1,45 @@
+name: kbprobe (temporary, 19ak-38d-2)
+
+# A scratch lane for one probe on GitHub's Mac; removed before the PR merges.
+on:
+  pull_request:
+    paths: ['.github/workflows/kbprobe.yml', '.github/kbprobe/**']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: kbprobe · ${{ matrix.tag }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: main
+            set: '{}'
+          - tag: nosqueeze
+            set: '{"beatSqueeze":0}'
+          - tag: norock
+            set: '{"plateRock":0}'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run build
+      - name: Probe
+        env:
+          KB_SET: ${{ matrix.set }}
+          KB_TAG: ${{ matrix.tag }}
+        run: node .github/kbprobe/kbprobe4.mjs || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kbprobe-${{ matrix.tag }}
+          path: kbprobe-out/
+          retention-days: 5
