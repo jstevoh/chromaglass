@@ -969,12 +969,31 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     both read 98.0% but darkened dropcolour's water beside the drop, 0.2045 → 0.1582). Lab,
     Classic seed 1, 300 steps: ring 88.9% → 102.6%, open water 66.0 → 49.5 levels (49.1 with the
     decode off), crisp rims median 1 px, 97% kept (80%).
-  - 19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
+  - ~~19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
     outside each Classic rim (52.7 levels against the open water's 48.5 at 5 px on a 1024 px
     render), the band's tail at 1 to 2% oil fraction with the oil's dye in it, drawn at its cover
     in linear light. Read the cover from the distance to the half contour (as crispInterface does:
     eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
-    size limit (plateInterface.ts, 47z-1f).
+    size limit (plateInterface.ts, 47z-1f).~~ **shipped**: the band the solver keeps is no longer
+    the tanh Crisp Edges reads. Its local width falls from 1.2 cells at the rim to 0.5 three cells
+    out (the tail runs out faster than a tanh), so the move, extrapolated with the local width,
+    stopped short of the band's end and the decode read 1.5 to 2% oil where it landed: a cover of
+    0.4 to 0.5%, which in linear light beside magenta water is the fringe. crispInterface now
+    hands the decode the pixel's own cover, 1/2 + d/px from its distance to the half contour
+    (u / 2pu, already computed), and decodeFluidBodies takes it on the front plate wherever the
+    read was moved (weighted by Crisp Edges and the speck fade; not through the defocus taps).
+    No new reads, so the display's size is as it was. Lab, SwiftShader, 300 steps, 1024 px, seed
+    1: green 2 to 8 px out 2.9–9.6 → 1.3–1.4 levels (luminance at 5 px 52.7 → 46.7), crisp rims
+    1,850 → 1,855 at median 1 px, antialiased 65% → 74% (the exact box cover), 98% kept; off arm
+    unchanged (1,582, upside down 162). Seed 2: 2,131 rims, 74% antialiased. One oil disc in
+    magenta water: green 5 px out 14.0 → 0.3. The halo line falls from 102.1% to 94.1% (seed 2
+    93.8%; bar 92%, old relief 42%): the fringe was lightening the ring (19ak-31i).
+  - 19ak-31i, open (found on the way, 19ak-31g): with the fringe gone, the water beside Classic's
+    cells reads 94% of the open dish's light (46.7 levels 2 to 8 px out against 49.7; bar 92%),
+    and it is the water's own dye, denser magenta near the cells (green 1.3 there against 5.8
+    in the open), not anything drawn. Find whether the lay puts it there or the oil band pushes
+    the water's dye out of the band (numerics, which a real rim would not do), before Metal's
+    two points of margin are spent.
   - ~~19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
     only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
     gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
