@@ -50,9 +50,13 @@ the core, as every section; never a claim that it shows or solves a singularity.
 - **56-1k** On hold: the whole section waits until the owner reopens it. The look leaves the
   shipped app behind one switch, `VORTEX_ON_HOLD` in `src/lib/vortexHold.ts` (not laid as a
   look; the layer never steps or draws whatever a setting says; its controls not drawn on the
-  desk, phone or remote). **Shipped (this PR).** The code, the check (`npm run vortexrings`) and
-  this section stay; bringing it back is that one constant and a fresh film. Nothing else in
-  56-1 is worked while it holds.
+  desk, phone or remote). Shipped 2026-12-06 (#1267). Then the owner chose the Rings tool to go
+  too (the card, 2026-12-06): the same switch takes it off the desk (and its R key), the phone's
+  dock, the remote pad and MIDI pads, and `layRing` lays nothing for a ring a remote, a take or the
+  assistant still asks for. **Shipped (this PR).** The thin gap's momentum carry from 56-1a is
+  physics every look keeps and stays on. The code, the checks (`npm run vortexrings`,
+  `npm run rings`) and this section stay; bringing it back is that one constant and a fresh film.
+  Nothing else in 56-1 is worked while it holds.
 
 - **56-1c** What the momentum carry costs a step, read on the Air (`npm run stages`, the thin
   gap's `momentum` stage at 768²): one full-grid pass with five velocity reads a cell. Owed,

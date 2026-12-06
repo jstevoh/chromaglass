@@ -579,7 +579,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           (`npm run applink`, "linked: ran to the end": 42/43, now 48/48).
         */}
         <div className="flex flex-wrap gap-1.5">
-          {(['blow', 'drop', 'press', 'finger', 'spin', 'rings'] as const).map((t) => (
+          {(['blow', 'drop', 'press', 'finger', 'spin', 'rings'] as const).filter(t => !(VORTEX_ON_HOLD && t === 'rings')).map((t) => (
             <button
               aria-pressed={padTool === t}
               key={t}

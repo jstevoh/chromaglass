@@ -51,6 +51,7 @@ import { playHand, DRAG_PX, HOLD_MS } from '../src/lib/playGesture.ts';
 import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
 import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
+import { TOOLS, heldRings } from './phoneTools.mjs';
 import { fingerDownLines, lateReadLines, slowPageDrag } from './phoneSlowDrag.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
@@ -161,7 +162,6 @@ const tap = async (page, testId) => { await page.getByTestId(testId).first().tap
 const visible = (page, testId) => page.getByTestId(testId).first().isVisible().catch(() => false);
 const box = (page, testId) => page.getByTestId(testId).first().boundingBox();
 
-const TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'rings'];
 const DOCK = [...TOOLS.map(t => `phone-tool-${t}`), 'phone-open-dye', 'phone-open-looks', 'phone-open-sound', 'phone-open-play', 'phone-open-mix', 'phone-open-more'];
 
 try {
@@ -292,6 +292,7 @@ try {
       if (!was && (await pressed(t))) picked++; else missed.push(`${t}${was ? ' (already in hand)' : ''}`);
     }
     check(`${label}: a tap on each tool puts it in hand`, picked === TOOLS.length, `${picked} of ${TOOLS.length}${missed.length ? `; not: ${missed.join(', ')}` : ''}`);
+    await heldRings(check, label, page);
     await tap(page, 'phone-tool-magnet');
     await tap(page, 'phone-tool-magnet');
     const amountUp = await visible(page, 'phone-amount');
