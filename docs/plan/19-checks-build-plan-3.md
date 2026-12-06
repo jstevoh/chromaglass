@@ -1046,6 +1046,16 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     not have, not from any dice. The cloud cannot run it: the software device is lost during
     the render ("the plate is not up yet"). A Mac thread: render A, B on a2a0604^ and a6f4651
     with `FR=16` (the scratch `seedprobe.mjs` in the handoff), then name the state.
+    **Likely shipped with 19ak-35b (#1260, 2026-12-06):** on the Air the same line went 240 of
+    240 apart from #1234 on, and a probe that hashed every field the plate carries at a render's
+    begin named the state: the slosh dish's clock and kicks, stopped only by `stepSlosh`'s
+    "no thin gap" branch, which a new solver's first step took until #1234. `forgetHistory`
+    now stops them (and zeroes Plate Rock's swing and the dye's running sum), and the species
+    poll's read joins the render's readback wait (`trackLanding`, `npm run speciesread`). The
+    Air: render-app 26/26 twice. Whether the GitHub VM's 232 from frame 8 was the same carry
+    (a slosh rung up by the live show before A) is for main's Mac shard to say. The probe:
+    `stateprobe.patch` and `probediff.mjs` in /mnt/project-files/handoff/main-new-reds-19ak35/,
+    for any "two renders differ" red.
   - 19ak-32f, open (found on the way): a new device's first steps run the old plate while its
     thin gap's pipelines build (`thinGapOn`, `prepareThinGap`), so a show that loses its GPU
     plays a few steps of the wrong physics on a thin-gap look. The opening's list exists to
