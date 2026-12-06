@@ -161,7 +161,7 @@ const tap = async (page, testId) => { await page.getByTestId(testId).first().tap
 const visible = (page, testId) => page.getByTestId(testId).first().isVisible().catch(() => false);
 const box = (page, testId) => page.getByTestId(testId).first().boundingBox();
 
-const TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin'];
+const TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'rings'];
 const DOCK = [...TOOLS.map(t => `phone-tool-${t}`), 'phone-open-dye', 'phone-open-looks', 'phone-open-sound', 'phone-open-play', 'phone-open-mix', 'phone-open-more'];
 
 try {
@@ -173,7 +173,7 @@ try {
     await ctx.close();
   }
 
-  for (const [label, w, h, plateShare] of [['portrait', 390, 844, 2 / 3], ['a wide landscape', 932, 430, 0.5], ['landscape', 844, 390, 0.5], ['a narrower landscape', 812, 375, 0.5], ['the breakpoint', 860, 390, 0.5], ['under the breakpoint', 859, 390, 0.5], ['a small landscape', 740, 360, 0.5], ['the smallest landscape', 667, 375, 0.5], ['a small phone', 375, 667, 0.6]]) {
+  for (const [label, w, h, plateShare] of [['portrait', 390, 844, 2 / 3], ['a wide landscape', 932, 430, 0.5], ['landscape', 844, 390, 0.5], ['a narrower landscape', 812, 375, 0.5], ['the breakpoint', 912, 390, 0.5], ['under the breakpoint', 911, 390, 0.5], ['a small landscape', 740, 360, 0.5], ['the smallest landscape', 667, 375, 0.5], ['a small phone', 375, 667, 0.6]]) {
     const { ctx, page } = await phonePage(w, h);
     const up = await visible(page, 'phone-stage');
     check(`${label} ${w}×${h}: the phone layout is up`, up);
@@ -184,14 +184,14 @@ try {
     // Every mode in reach at once: on screen, a thumb's size, uncovered.
     const boxes = await Promise.all(DOCK.map(id => box(page, id)));
     const off = DOCK.filter((id, i) => !boxes[i] || boxes[i].x < 0 || boxes[i].y < 0 || boxes[i].x + boxes[i].width > w + 0.5 || boxes[i].y + boxes[i].height > h + 0.5);
-    check(`${label}: all ten tools and the six sheets are on screen at once`, off.length === 0, off.length ? `off screen: ${off.join(', ')}` : `${DOCK.length} buttons`);
+    check(`${label}: all eleven tools and the six sheets are on screen at once`, off.length === 0, off.length ? `off screen: ${off.join(', ')}` : `${DOCK.length} buttons`);
     const small = DOCK.filter((id, i) => boxes[i] && Math.min(boxes[i].width, boxes[i].height) < 48);
     check(`${label}: each is 48 px or more`, small.length === 0,
       small.length ? small.map(id => { const b = boxes[DOCK.indexOf(id)]; return `${id} ${Math.round(b.width)}×${Math.round(b.height)}`; }).join(', ')
         : `smallest ${Math.round(Math.min(...boxes.filter(Boolean).map(b => Math.min(b.width, b.height))))} px`);
     /*
-      One row where it fits, two where it does not: a landscape phone 860 px
-      wide or more (800 until Spin made the tools' side eleven buttons) has the tools and the sheets side by side, since height is
+      One row where it fits, two where it does not: a landscape phone 912 px
+      wide or more (800 before Spin, 860 before Rings) has the tools and the sheets side by side, since height is
       what the plate is short of there, and a narrower one has the sheets
       under the tools (where one row put the tools at 42 px on a 740 and 35
       on a 667). Portrait is always two. Read from where the Dye and the
@@ -200,7 +200,7 @@ try {
     const [lastTool, firstSheet] = [boxes[TOOLS.length], boxes[TOOLS.length + 1]];
     if (lastTool && firstSheet) {
       const oneRow = Math.abs(lastTool.y + lastTool.height / 2 - (firstSheet.y + firstSheet.height / 2)) < 8;
-      const wantOne = w > h && w >= 860;
+      const wantOne = w > h && w >= 912;
       check(`${label}: the dock is ${wantOne ? 'one row' : 'two rows'}`, oneRow === wantOne,
         `the tools' row at ${Math.round(lastTool.y)}, the sheets' at ${Math.round(firstSheet.y)}`);
     }

@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { loadToolAmounts, saveToolAmounts, clampAmount } from '../lib/toolAmount';
 import { publishHand, setHandDoor } from './deskNow';
 
-export type HandTool = 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin';
+import type { HandTool } from '../sim/tools';
+export type { HandTool };
 
 /**
  * What is in the hand: the tool, how much each tool does, and which plate a

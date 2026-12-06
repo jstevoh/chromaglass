@@ -73,7 +73,8 @@ import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SEC
 import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
-import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
+import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
+import { layRing } from '../sim/ringsLay';
 import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
@@ -161,20 +162,12 @@ interface LiquidVisualizerProps {
   clearTrigger?: number;
   drainTrigger?: number;
   /*
-    `press` belongs here, and its absence was invisible.
-
-    The component handles it thoroughly — a hand on the top glass, the film
-    thinning under the palm — in five places, and `App.tsx` passes it: it is
-    one of `TOOL_KEYS`. The type simply never listed it, so every
-    `tool === 'press'` below compares two things that by this declaration
-    cannot be equal.
-
-    It works at run time, which is why nobody noticed: React has no type
-    declarations installed, so the prop arrives through JSX as `any` and the
-    real string gets through. Give the project `@types/react` and the
-    compiler reports all five comparisons at once as unreachable.
+    The tools a hand can hold, one list (HandTool, sim/tools.ts) for the
+    desk, the phone and this: a copy here once lacked `press`, and every
+    `tool === 'press'` below compared two things this type said could
+    never be equal, unseen because the prop arrived through JSX as `any`.
   */
-  activeTool?: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin';
+  activeTool?: HandTool;
   isAutomated?: boolean;
   isActive?: boolean;
   /**
@@ -1188,6 +1181,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     if (LAYING_TOOLS.has(g.tool) && (liqH?.behaviour?.magnetic ?? 0) > 0) handPoursFerro(af);
 
     switch (g.tool) {
+      case 'rings': layRing(af, x, y, g.dx ?? 0, g.dy ?? 0, kTool, rgb, dyeOf(liqH)); break;
       case 'blow':
         // The wind is the mouse's: air on the film on a thin gap, held
         // between this hand's messages (blowWind, PLAN.md 15g-5), and the
@@ -3014,7 +3008,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         }
 
         // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
-        stepPlate(simSteps, simStepS, stepRate, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
+        stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
           magnetFor, roomDrive, roomReading, filmDrive, filmReading);
 
         // GPU fields come back to the CPU once per frame for the readers below
