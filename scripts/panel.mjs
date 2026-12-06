@@ -52,6 +52,7 @@ import { SETTINGS_SECTIONS, SETTINGS_CATEGORIES, SECTION_BY_ID, sectionMatches }
 import { FACTORY_MAPS, factoryFor } from '../src/lib/midi.ts';
 import { MIX_CONTROLS } from '../src/lib/mixer.ts';
 import { oneHome } from './panelOneHome.mjs';
+import { deskTools } from './panelTools.mjs';
 import { helpFor, CONTROL_HELP } from '../src/lib/controlHelp.ts';
 import { FADE_CONTROLS } from '../src/lib/mixFade.ts';
 import { HALOGEN_KELVIN, LAMP_WARMTH_MAX, LEGACY_GRADE, NEUTRAL_KELVIN, blackbodyHex, blackbodyShift, kelvinLabel, lampTint, warmthKelvin } from '../src/lib/lampKelvin.ts';
@@ -1472,14 +1473,9 @@ check('and neither starts over the limit',
   // One desk since Desk v2: the Tools panel is the one list of tools, and
   // Build and Gig (the old Design and Perform) both ship with it out.
   const desk = readFileSync(join(root, 'src/components/desk/DeskPanels.tsx'), 'utf8');
-  const shared = readFileSync(join(root, 'src/components/desk/tools.ts'), 'utf8');
-  // The list itself, wherever it lives: a desk's own `TOOLS = [...]`, or the
-  // shared `DESK_TOOLS` both desks now take theirs from.
-  const toolsOf = (src) => {
-    const m = src.match(/const (?:DESK_)?TOOLS = \[([\s\S]*?)\] as const;/);
-    if (m) return [...m[1].matchAll(/\['([a-z]+)'/g)].map(x => x[1]);
-    return /const TOOLS = DESK_TOOLS;/.test(src) ? toolsOf(shared) : [];
-  };
+  // The list, wherever it lives, less a tool on hold (panelTools.mjs).
+  const { shared, toolsOf, held, heldOffDesk } = deskTools(root);
+  check('a held tool is off the desk', heldOffDesk, [...held].join() || 'none held');
   const onDesks = new Set(toolsOf(desk));
   const sharedTools = toolsOf(shared);
   // The owner's call: the same tools on both desks, so a look poured and
@@ -1496,6 +1492,7 @@ check('and neither starts over the limit',
   const gesture = panel0.slice(panel0.indexOf('const performGesture ='));
   const handled = new Set([...gesture.slice(0, gesture.indexOf('\n  };')).matchAll(/case '([a-z]+)'/g)].map(x => x[1]));
   handled.add('dropper');
+  for (const t of held) handled.delete(t);
 
   check('every tool on a desk is one the engine acts on',
     [...onDesks].every(t => handled.has(t) || t === 'dropper'),

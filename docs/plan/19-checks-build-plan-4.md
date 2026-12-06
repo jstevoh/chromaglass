@@ -148,5 +148,14 @@ What keeps it there is 19ap-1.
   squeezeOut's carry moves the palm's colour to the ring (owner's call: conserve); `npm run lift` 33/33
   with the rim rings' empty palm read as no fingers; Air `npm run tools` "keeps it" owed. ~~f
   render-app Evolve~~ **shipped**: broke at #1258 (38u-6 took Evolve's tempo out of dt); the check's
-  Evolve pair runs at Evolve Speed full (owner's call), Air run owed. g offthread (owner's call);
-  h albumplate Go control at its 0.6 on the Air.
+  Evolve pair runs at Evolve Speed full (owner's call), Air run owed. ~~g offthread~~
+  **shipped** (the owner's call 12-06): the quarter judged on the median of three tries, the other
+  lines on every try, the draw and quarter lines owed on GitHub's VM; h albumplate Go control at
+  its 0.6 on the Air; i (new) a drop's splash still clears and piles by multiplies on any plate.
+- ~~**19ak-28d. `lavacycle`'s no-cool-glass control, rewritten.**~~ **shipped** (the owner's choice
+  on 19ak-28c's card, 2026-12-06): line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap (≥ 0.3
+  over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under 0.55" and
+  prints the no-cold lowest unbarred; line 5 (no turn in the second minute without the cool glass)
+  is unchanged. The floors held only on 128²'s haze; 256² and 384² turn over without the cool glass
+  (lowest 0.16, 0.23). Air, Metal: 5/7 → 7/7; no-cold 0.52 at 40 s (lit lamp's lowest 0.13), lowest
+  0.40; line 5 no-cold largest fall 0.27, rise 0.06, against the lit lamp's 0.55 and 0.55.

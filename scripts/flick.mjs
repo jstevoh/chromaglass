@@ -9,8 +9,25 @@
  * flick) turned the picture rigidly, as if the liquid were bolted to the
  * glass, while only Auto Spin and the Spin tool went through the liquid's
  * drag. Now there is one dish: everything that turns it adds, the liquid
- * follows the sum with its gap's drag time τ = h²/12ν (three seconds for
- * water, 0.15 s for the thick liquid), and the picture turns with the liquid.
+ * follows the sum with its gap's drag time τ = h²/12ν, and the picture turns
+ * with the liquid.
+ *
+ * Which liquid, and so which τ, is the page's own (PLAN 22s-1). Since 38v-4
+ * the thin gap drags with the viscosity its solve uses, `thicknessViscosity`
+ * (22 cSt at the default Thickness), so under the 2 mm cover τ is about 15 ms
+ * and a flicked thin plate's liquid is with the glass before the next few
+ * frames have drawn: that is the physics (spin-up in a gap goes as h²/ν, and
+ * 22 cSt in 2 mm is quick), not a liquid that fails to trail. This check
+ * used to work its drag time out for water whatever the plate held, and from
+ * 38v-4 on it measured the old model against the new physics (main's deploy
+ * of 375c1e5 read the liquid at the glass's 1.790 rad/s 0.54 s after the
+ * flick, the picture 0.944 rad round with the glass's 0.988, against a water
+ * τ wanting 0.501). So τ is read off the page, from the very function the
+ * frame loop calls (`fluids[l].spinDrag(settings).tau`), and the trailing is
+ * measured where the real liquid trails: water at 1 cSt with Thin Gap off,
+ * τ ≈ 0.33 s under the same cover. The thin gap gets its own line (7): the
+ * liquid has caught the glass, as its 22 cSt says, where water's τ would
+ * leave it at about six tenths of the glass's speed.
  * `npm run turntable` holds dishFrame, the arithmetic, to the physics; this
  * holds the frame to dishFrame, which is what a mutant reverting the frame to
  * a rigid picture would get past the node check with.
@@ -19,7 +36,7 @@
  *      and its picture's angle unchanged over a second, while the frame loop
  *      draws at least ten frames (still, not stalled), once the plate draws
  *      twenty frames a second (it waits for that: the shaders build first);
- *   2. a flick on a plate of water: a moment later the liquid's speed is the
+ *   2. a flick on a plate of water, Thin Gap off: a moment later the liquid's speed is the
  *      exact answer for a dish coasting on its bed, ω_l = Ω0 (e^(−Dt) −
  *      e^(−t/τ)) / (1 − Dτ) at the page's own elapsed time, within a factor
  *      of 1.5 either way (a frame's jitter on a busy runner is a factor of
@@ -40,7 +57,13 @@
  *      turning by the turntable alone (as a hand on the Spin tool lets go of
  *      it), with no flick, has its water follow at check 2's speed;
  *   6. on the thick liquid the picture is with the glass within 0.4 s
- *      (above three quarters of its speed; water would be under a sixth).
+ *      (above three quarters of its speed; water would be under a sixth);
+ *   7. on the thin gap at the look's own Thickness the liquid has caught the
+ *      glass 0.3 s after a flick, at least 0.9 of the drag time's answer
+ *      (about the glass's own speed), and the picture has lost under a third
+ *      of the angle water's τ would have cost it. A frame that went back to
+ *      the carrier's 1 cSt on a thin gap (the bug 38v-4 fixed) reads about
+ *      0.6 of the glass there.
  *
  * It reads the plate's refs (`chromaglassDebug().spin`, `.liquidSpin`,
  * `.rotation`, a solver's `lastStep`), not its frames, but the frame loop
@@ -50,7 +73,6 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import { engineQuery, installFrameReader } from './frame.mjs';
-import { DISH_GAP_METRES } from '../src/lib/turntable.ts';
 
 const PORT = port(4364);
 const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'],
@@ -70,9 +92,9 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-// The drag times, as lib/turntable.ts works them out, and the bed's drag on
-// the dish, as the frame's flywheel does (its Plate Pressure read off the page).
-const TAU = { thin: (DISH_GAP_METRES ** 2) / (12 * 1e-6), thick: (DISH_GAP_METRES ** 2) / (12 * 2e-5) };
+// The bed's drag on the dish, as the frame's flywheel does (its Plate
+// Pressure read off the page). The liquid's drag time is the page's own,
+// read by dragOf() below.
 const DRAG = 0.05;
 const bedOf = (viscosity, press) => (0.04 + DRAG * 1.2) * (viscosity === 'thin' ? 0.8 : 1.7) * (1 + press * 0.8);
 
@@ -93,16 +115,25 @@ try {
 
   // One plate, no motor, no music, no Auto Spin:
   // a flick is the only thing that turns the dish.
-  const quiet = (viscosity) => page.evaluate(({ viscosity, drag }) => {
+  // `thinGap` 0 is the plate with Thin Gap off (its carrier's viscosity,
+  // 1 cSt for 'thin'); 1 is the thin gap, dragging at its Thickness's.
+  const thinGapAtLoad = await page.evaluate(() => window.chromaglassDebug().settings.thinGap);
+  const quiet = (viscosity, thinGap) => page.evaluate(({ viscosity, thinGap, drag }) => {
     const d = window.chromaglassDebug();
     Object.assign(d.settings, {
       layerCount: 1, rotationSpeed: 0, spinWander: 0, spinAuto: 0, spinDrag: drag,
-      viscosity, audioMappings: { ...(d.settings.audioMappings ?? {}), rotation: 'none' },
+      viscosity, thinGap, audioMappings: { ...(d.settings.audioMappings ?? {}), rotation: 'none' },
     });
     d.spin.current.fill(0);
     d.turntable.current.fill(0);
     d.liquidSpin.current.fill(0);
-  }, { viscosity, drag: DRAG });
+  }, { viscosity, thinGap, drag: DRAG });
+  // The drag the frame loop turns layer 0's liquid with, as it reads it.
+  const dragOf = () => page.evaluate(() => {
+    const d = window.chromaglassDebug();
+    const sd = d.fluids[0]?.spinDrag?.(d.settings);
+    return sd && Number.isFinite(sd.tau) ? { nu: sd.nu, gap: sd.gap, tau: sd.tau } : null;
+  });
   /*
     Timed by the plate's own clock, not the page's. `at` is the time the
     last frame stepped the plate to (`chromaglassDebug().frameAt`), which is
@@ -159,7 +190,7 @@ try {
   };
 
   // ── 1: nothing turning ──
-  await quiet('thin');
+  await quiet('thin', 0);
   await page.waitForTimeout(1500);
   const s0 = await read();
   await page.waitForTimeout(1000);
@@ -168,10 +199,15 @@ try {
     s1.liquid === 0 && s1.angle === s0.angle && s1.frames - s0.frames >= 10,
     `liquid ${s1.liquid}, the angle moved ${(s1.angle - s0.angle).toExponential(2)} rad over ${s1.frames - s0.frames} frames`);
 
-  // ── 2–4: a flick on water ──
+  // ── 2–4: a flick on water, Thin Gap off ──
   // The frame reads an unset Plate Pressure as 0 (`?? 0` in its flywheel).
   const press = await page.evaluate(() => window.chromaglassDebug().settings.platePressure ?? 0);
-  const D = bedOf('thin', press), T = TAU.thin;
+  const D = bedOf('thin', press);
+  const water = await dragOf();
+  check('the page hands the frame its liquid\'s drag time', !!water && water.tau > 0,
+    water ? `water, Thin Gap off: ν ${(water.nu * 1e6).toFixed(1)} cSt under a ${(water.gap * 1000).toFixed(2)} mm cover, τ ${water.tau.toFixed(3)} s` : 'no spinDrag on fluids[0]');
+  if (!water) process.exit(1);
+  let T = water.tau;
   // A dish set to Ω0 and coasting on its bed, from rest: the glass's angle,
   // the liquid's speed behind it, and the angle the liquid (the picture) turns.
   const glassTurn = (O0, t) => O0 * (1 - Math.exp(-D * t)) / D;
@@ -183,7 +219,7 @@ try {
   const t = (w.at - f.at) / 1000;
   const want = behind(f.dish, t);
   const ratio = w.liquid / want;
-  check('a flick on water: the liquid trails the glass by its drag time', ratio > 1 / 1.5 && ratio < 1.5,
+  check('a flick on water, Thin Gap off: the liquid trails the glass by its drag time', ratio > 1 / 1.5 && ratio < 1.5,
     `${w.liquid.toFixed(3)} rad/s after ${t.toFixed(2)} s against the dish's ${w.dish.toFixed(3)}; the drag time says ${want.toFixed(3)}`);
   const turned = (w.angle - f.angle) / liquidTurn(f.dish, t);
   check('and the picture turns with the liquid, not the glass', turned > 1 / 1.5 && turned < 1.5,
@@ -208,7 +244,7 @@ try {
     `handed ${w.handed?.toFixed(3)} rad/s against the frame's Ω − ω_l ${handedWant.toFixed(3)} (Ω ${w.dish.toFixed(3)}, ω_l ${w.liquid.toFixed(3)}), ${w.stir ? 'a twist in the step' : 'no twist in the step'}`);
 
   // ── 5: caught up ──
-  await page.waitForTimeout(2 * TAU.thin * 1000);
+  await page.waitForTimeout(2 * T * 1000);
   const c = await read();
   const tc = (c.at - f.at) / 1000;
   const lost = glassTurn(f.dish, tc) - (c.angle - f.angle), lostWant = glassTurn(f.dish, tc) - liquidTurn(f.dish, tc);
@@ -216,7 +252,7 @@ try {
     `${lost.toFixed(3)} rad behind after ${tc.toFixed(1)} s, the drag time says ${lostWant.toFixed(3)}; the water at ${c.liquid.toFixed(3)}, the glass ${c.dish.toFixed(3)} rad/s`);
 
   // ── 5b: the turntable's share, no flick ──
-  await quiet('thin');
+  await quiet('thin', 0);
   await page.waitForTimeout(1000);
   const g = await page.evaluate((O0) => new Promise((resolve) => requestAnimationFrame(() => {
     const d = window.chromaglassDebug();
@@ -230,8 +266,8 @@ try {
   check('a dish the turntable turns drags the same water the same way', uRatio > 1 / 1.5 && uRatio < 1.5,
     `${u.liquid.toFixed(3)} rad/s after ${tu.toFixed(2)} s, the drag time says ${behind(g.dish, tu).toFixed(3)}`);
 
-  // ── 6: the thick liquid ──
-  await quiet('thick');
+  // ── 6: the thick liquid, Thin Gap off ──
+  await quiet('thick', 0);
   await page.waitForTimeout(1000);
   const fk = await flick();
   await settle(400, fk.frames);
@@ -239,6 +275,24 @@ try {
   // 0.93 of the glass by the drag time; water would read under a sixth.
   check('on the thick liquid the picture is with the glass at once', k.liquid > 0.75 * k.dish && k.dish > 0,
     `${k.liquid.toFixed(3)} against ${k.dish.toFixed(3)} rad/s`);
+
+  // ── 7: the thin gap, at the look's own Thickness ──
+  await quiet('thin', thinGapAtLoad ?? 1);
+  await page.waitForTimeout(1000);
+  const gap = await dragOf();
+  const waterT = water.tau;
+  T = gap?.tau ?? NaN;
+  const fg = await flick();
+  await settle(300, fg.frames);
+  const n = await read();
+  const tn = (n.at - fg.at) / 1000;
+  const nWant = behind(fg.dish, tn);
+  const nLost = glassTurn(fg.dish, tn) - (n.angle - fg.angle);
+  T = waterT;
+  const waterSpeed = behind(fg.dish, tn), waterLost = glassTurn(fg.dish, tn) - liquidTurn(fg.dish, tn);
+  check('on the thin gap the liquid has caught the glass, as its own viscosity drags it',
+    !!gap && gap.nu > 2 * water.nu && n.liquid >= 0.9 * nWant && nWant > 0 && Math.abs(nLost) < waterLost / 3,
+    gap ? `ν ${(gap.nu * 1e6).toFixed(1)} cSt, τ ${(gap.tau * 1000).toFixed(1)} ms: ${n.liquid.toFixed(3)} rad/s after ${tn.toFixed(2)} s against the dish's ${n.dish.toFixed(3)}, the drag time says ${nWant.toFixed(3)} (water's τ ${waterSpeed.toFixed(3)}); the picture ${nLost.toFixed(4)} rad behind the glass, water's τ ${waterLost.toFixed(3)}` : 'no spinDrag on fluids[0]');
 } finally { await browser.close(); stop(); }
 console.log(`\n${total - bad}/${total} checks passed`);
 process.exit(bad ? 1 : 0);

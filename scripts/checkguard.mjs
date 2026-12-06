@@ -628,7 +628,8 @@ export function manifestChanges(oldText, newText) {
     // one whose end moved later, is a looser check, named by the check's name.
     // One taken off or ended sooner is not.
     const qs = (c) => (c.quarantine ?? []).map((q) => `"${q.line}" (${q.plan}) until ${q.until}`).join('; ') || '(none)';
-    const looser = (is.quarantine ?? []).filter((q) => !(was.quarantine ?? []).some((o) => o.line === q.line && o.until >= q.until));
+    // An entry kept on main past its window (`main: true`, 19ak-37c) holds more than one without it.
+    const looser = (is.quarantine ?? []).filter((q) => !(was.quarantine ?? []).some((o) => o.line === q.line && o.until >= q.until && (o.main === true || q.main !== true)));
     if (looser.length) diffs.push({ field: 'quarantine', from: qs(was), to: qs(is), dates: true });
     for (const d of diffs) {
       const before = (clean(d.from).match(NUM) ?? []).map(value), after = (clean(d.to).match(NUM) ?? []).map(value);
@@ -894,6 +895,9 @@ function selftest() {
     t(manifestChanges(mf({ ...qa, quarantine: q('2026-11-15') }, other), mf({ ...qa, quarantine: q('2026-11-20') }, other)).length === 1, 'and so is its end moved later');
     t(manifestChanges(mf({ ...qa, quarantine: q('2026-11-15') }, other), mf({ ...qa, quarantine: q('2026-11-10') }, other)).length === 0, 'but not its end moved sooner');
     t(manifestChanges(mf({ ...qa, quarantine: q('2026-11-15') }, other), mf(qa, other)).length === 0, 'nor a quarantine taken off');
+    const qm = (until) => q(until).map((e) => ({ ...e, main: true }));
+    t(manifestChanges(mf({ ...qa, quarantine: q('2026-11-15') }, other), mf({ ...qa, quarantine: qm('2026-11-15') }, other)).length === 1, 'and an entry that gains main: true is a change to name (19ak-37c)');
+    t(manifestChanges(mf({ ...qa, quarantine: qm('2026-11-15') }, other), mf({ ...qa, quarantine: q('2026-11-15') }, other)).length === 0, 'but not one that loses it');
   }
   c = manifestChanges(base, mf(other));
   t(c.length === 1 && c[0].removed && c[0].words[0] === 'The app, every look', 'a removed entry is one change', c.map((x) => x.what).join('; '));

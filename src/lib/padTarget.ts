@@ -1,3 +1,4 @@
+import { VORTEX_ON_HOLD } from './vortexHold.ts';
 /**
  * A pad that is a hand on the plate (PLAN 30c): the MIDI targets behind the
  * controller's grid when it plays the liquid instead of picking looks.
@@ -42,7 +43,8 @@ export const PAD_TOOL_LABELS: Record<PadTool, string> = {
 /** The tools that lay liquid, and so carry a colour and a liquid; the rest only move what is on the plate. */
 export const LAYING_PAD_TOOLS: ReadonlySet<PadTool> = new Set<PadTool>(['dropper', 'splatter', 'pour', 'spray', 'streak']);
 
-export const isPadTool = (t: unknown): t is PadTool => typeof t === 'string' && ((PAD_TOOLS as readonly string[]).includes(t) || (PAD_EXTRA_TOOLS as readonly string[]).includes(t));
+// Rings is no pad's tool while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k): a pad taught it before reads as no tool.
+export const isPadTool = (t: unknown): t is PadTool => typeof t === 'string' && ((PAD_TOOLS as readonly string[]).includes(t) || (!VORTEX_ON_HOLD && (PAD_EXTRA_TOOLS as readonly string[]).includes(t)));
 
 /**
  * A pad: what it lays, with what, and where.
