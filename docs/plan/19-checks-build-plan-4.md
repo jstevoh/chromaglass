@@ -139,5 +139,12 @@ What keeps it there is 19ap-1.
   Squeeze and Plate Rock 0 (a kick's press straddled the first reading), Air 4/4. ~~b qa gpu-pass ×4~~
   **shipped**: rows get their own test ids. c Draw old-pad control and the zoom: VM only. Open:
   d kickbubbles 0.55, young music bubbles cleared whole within 0.5 s; e Press "keeps it", the old
-  plate's press and lift multiply dye (owner's call); f render-app Evolve 0/240 on the Air, older
-  than #1260; g offthread (owner's call); h albumplate Go control at its 0.6 on the Air.
+  plate's press multiplies dye (×0.95 palm, ×1.01 rim a step): the owner chose 12-06 to make it
+  conserve. Built: the press stroke lays only its dent and squeezeOut's carry moves the colour
+  (patch /mnt/project-files/handoff/main-reds-19ak38/press-19ak38e.patch, lift test's press line
+  rewritten, lab `pressCarry`); owed: the lift lab's old-plate rim-fingers lines were built on the
+  multiplied rim and go red with the real carry (fast glass 0.13 at the spokes against 0.5), and
+  the Air's `tools` read; f render-app Evolve 0/240 on the Air, older than #1260; ~~g offthread~~
+  **shipped** (the owner's call 12-06): the quarter judged on the median of three tries, the other
+  lines on every try, the draw and quarter lines owed on GitHub's VM; h albumplate Go control at
+  its 0.6 on the Air; i (new) a drop's splash still clears and piles by multiplies on any plate.
