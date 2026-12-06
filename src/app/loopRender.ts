@@ -516,6 +516,15 @@ export function useLoopRender(host: SongRenderHost) {
           // blended with `heldFade[u]` using `fadeWeight(u + 1, fadeFrames)` so
           // the last frame of the file lands at weight 1 (`s + fadeFrames - 1`),
           // one ordinary film step before frame 0 (`s + fadeFrames`).
+          //
+          // And that last frame is a keyframe (PLAN 19ak-35c). Frame 0 is one,
+          // coded whole; the last was a P-frame at the end of a two-second
+          // chain of differences, the last half second of them the fade's fast
+          // ones, and the error H.264 carries down such a chain is not the one
+          // frame 0 has. On the Air the seam read 0.25 grey levels (16x16)
+          // where the film steps 0.066 and the eased fade's last step 0.13,
+          // with the two frames one ordinary step apart before the encoder.
+          // Coded whole, both ends of the seam carry a keyframe's error.
           const u = f - (s + loopFrames);
           await enc.addFrame((ts, dur) => {
             const raw = plate.step(audio, ts, dur);
@@ -544,7 +553,7 @@ export function useLoopRender(host: SongRenderHost) {
               workCtx!.putImageData(workImg, 0, 0);
             }
             return new VideoFrame(workCanvas!, { timestamp: ts, duration: dur });
-          });
+          }, u === fadeFrames - 1);
         }
 
         await plate.settle();
