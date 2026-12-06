@@ -115,6 +115,7 @@ export interface StepRefs {
   /** The beat clock, for the kick it holds for the plate's next step (`plate`, lib/plateKick.ts, PLAN 30a-3). */
   beatClockRef: Box<BeatClock>;
   musicBubblesRef: Box<{ chances: number; kicks: number; held: number; impact: number; drive: number; amount: number; }>;
+  musicDropsRef: Box<{ x: number; y: number; }[]>;
   songShapeRef: Box<SongShape>;
   melodyQueueRef: Box<MelodyDrop[]>;
   melodyLineRef: Box<MelodyLine>;

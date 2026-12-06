@@ -49,11 +49,7 @@ Open, from building 9e (in the order to do them):
   came out about twice the asked period). Every ferrofluid check moves with it
   (`maze`, `fingers`, `domes`, `spikes`, `ferrodye`, `ferropour`), so it is its own PR
   in lane C after 9t. Probes in `/mnt/project-files/clock-ferro-looks/`.
-- **9j. Spikes that follow the music.** A real ferrofluid speaker's spikes jump on the
-  kick. The spikes now answer the magnet's field, so the maze's audio breathing
-  could drive their height too.
-  38v (2026-11-21): the magnet's own strength and walk still ride the music outside any cord
-  (`magnetFor`): 9af.
+- ~~**9j. Spikes that follow the music.**~~ **Shipped** with `9af` (`magnet-garden` and `ferro-paint` route `kickHit` through `magnetStrength` cords; height correlation check owed, `41-specs-sound-plates-fluids.md`).
 
 Open, from building 9i:
 
@@ -217,14 +213,8 @@ Open, from building 9i:
     face is a fixed 0.06 above it (`MAGNET_FACE`), clamped 0.01 under the liquid.
     Saying the setting as the gap itself would be plainer, but changes every
     saved look's magnet; worth doing with a look version bump.
-- **9af. The magnet's strength and walk ride the music outside the cords** (S; Medium).
-  `magnetFor` (`LiquidVisualizer.tsx:2374-2462`) sets the field to min(1, lab·(0.75 +
-  0.35·energy + 0.45·env)) and speeds its walk on the music whatever the patch says (no
-  built-in look takes the stale path). An electromagnet's field is B = μ0 n I with an L/R lag
-  on the current, and a permanent magnet moves only with a hand. Make the music's share a
-  default cord on `magnetStrength` and `magnetWalk`, so Impact and the patch govern it and the
-  desk shows it. Check: with `sceneMappings` empty, `lastMagnetRef` is the same under loud
-  music and silence. 9j points here. (38v, from RS-44.)
+- ~~**9af. The magnet's strength and walk ride the music outside the cords**~~ (**shipped**; `check owed`).
+  Removed `mazeKickRef`, audio `energy` scaling on `magnetWalk`, and `magnetPulse` outside cords in `LiquidVisualizer.tsx` (`magnetFor`) and `engine/clocks.ts`; `magnet-garden` and `ferro-paint` now route kicks/levels through `magnetStrength`, `ferroLabyrinth`, and `magnetWalk` cords (`presets.ts`). `Check owed:` automated silence-vs-music magnet invariance and spike-height correlation tests. (38v, from RS-44.)
 
 - **9e-3. A round dome's normals spread from the Laplacian, twice its curvature** (S). The
   ring light (9e-2) spreads each pixel's normals by the height's Laplacian times the pixel,

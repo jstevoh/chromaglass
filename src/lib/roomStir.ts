@@ -94,13 +94,8 @@ export class RoomStir {
       base[c * 2 + 1] += (r.flowY[c] - base[c * 2 + 1]) * creep;
     }
 
-    /*
-      A step's worth: a push a step was tuned at sixty a second, so above
-      sixty each step takes its share of a sixtieth, gain and cap alike, and
-      the room stirs as hard a second at 120 (PLAN 46e-4). Never above one, so
-      sixty and thirty are as they were (thirty's is 46e-7).
-    */
-    const share = Math.min(1, dt * 60);
+    // Scaled by dt / (1/60) across frame rates so 30 and 60 fps push the liquid the same distance a second (PLAN 46e-4, 38v-8).
+    const share = Math.max(0, dt) * 60;
     const gain = strength * ROOM_VELOCITY * share, cap = ROOM_MAX * share;
     if (gain <= 0) return;
 

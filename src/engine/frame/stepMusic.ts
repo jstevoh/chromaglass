@@ -45,7 +45,7 @@ export function makeStepMusic(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
-    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef
   } = refs;
   // Made once per stepMusic instance (PLAN 50c-7c-2): it reads only refs,
   // so building it inside the step arrow allocated a closure every solver step.
@@ -94,6 +94,7 @@ export function makeStepMusic(refs: StepRefs) {
         is AreaHands.lay's, by how full the plate is (28d-A).
       */
       if (isActiveRef.current && drainFrameRef.current === 0) {
+        musicDropsRef.current.length = 0;
         const hands = areaHandsRef.current;
         /*
           Not on a back plate with a look of its own (PLAN 25h-3): the

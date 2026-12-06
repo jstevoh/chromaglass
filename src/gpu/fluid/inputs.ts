@@ -489,7 +489,7 @@ export class FluidInputs extends FluidPasses {
    * False when nothing was poured (no frame yet, a frame that cannot be
    * read, a kernel not built), so the app can try its own way.
    */
-  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean): boolean {
+  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
     const w = 'videoWidth' in src ? src.videoWidth : src.width;
     const h = 'videoHeight' in src ? src.videoHeight : src.height;
     if (!w || !h) return false;
@@ -519,7 +519,7 @@ export class FluidInputs extends FluidPasses {
       return false;
     }
     const frames = this.videoFrames, dye = this.videoDye!, vel = this.videoVel!;
-    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0));
+    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0), Math.max(0, dt) * 60);
     const enc = d.createCommandEncoder({ label: 'video pour' });
     const pass = enc.beginComputePass({ label: 'video pour' });
     /*
@@ -1072,7 +1072,7 @@ export class FluidInputs extends FluidPasses {
     return this.surfaceHeight;
   }
 
-  addMix(x: number, y: number, radius: number, what: { oil?: number; soap?: number; acid?: number; viscosity?: number; tension?: number; density?: number; of?: LiquidBehaviour }): void {
+  addMix(x: number, y: number, radius: number, what: { oil?: number; soap?: number; acid?: number; viscosity?: number; tension?: number; interfacial?: number; density?: number; of?: LiquidBehaviour }): void {
     const m = this.ensureMix();
     const enc = this.device.createCommandEncoder({ label: 'add mix' });
     const pass = enc.beginComputePass({ label: 'add mix' });
@@ -1091,8 +1091,18 @@ export class FluidInputs extends FluidPasses {
     // The oil's tension (oilSigma, PLAN 38e), the plate's oil averaged by what each pour covers; a hole leaves it as it was.
     // Oil with no bottle (a look's bodies, a lamp's wax) is at the looks' tuned tension (core.ts oilSigma says why).
     const added = this.oilPoured - was;
-    const sigma = what.of ? interfacialTension(what.of) : OIL_TENSION_SIGMA;
-    if (added > 0) this.oilSigma = (this.oilSigma * was + sigma * added) / this.oilPoured;
+    const sigma = (what.of || what.tension || what.interfacial) ? interfacialTension(what.of ?? what) : OIL_TENSION_SIGMA;
+    if (added > 0) {
+      this.oilSigma = (this.oilSigma * was + sigma * added) / this.oilPoured;
+      const src = what.of ?? what;
+      const rho = src.density && src.density > 0 ? src.density : ('weight' in src && typeof src.weight === 'number' ? 1 + src.weight : null);
+      if (rho !== null) this.oilRhoPoured = ((this.oilRhoPoured ?? 0.88) * was + rho * added) / this.oilPoured;
+      const visc = src.viscosity && src.viscosity > 0 ? src.viscosity : null;
+      if (visc !== null) {
+        const nu = (visc / (rho ?? 0.88)) * 1e-6;
+        this.oilNuPoured = ((this.oilNuPoured ?? 50e-6) * was + nu * added) / this.oilPoured;
+      }
+    }
     m.swap();
     pass.end();
     this.submit(enc);
@@ -1120,6 +1130,8 @@ export class FluidInputs extends FluidPasses {
     this.oilPoured = sum / (n * n);
     // A look's own oil, laid with no bottle: the tension the looks were tuned at (core.ts oilSigma, PLAN 38e-3).
     this.oilSigma = OIL_TENSION_SIGMA;
+    this.oilNuPoured = null;
+    this.oilRhoPoured = null;
     this.mixLive = true;
     if (sum > 0 || this.surfaceHeight) {
       const enc = this.device.createCommandEncoder({ label: 'lay oil surface' });
@@ -1254,6 +1266,10 @@ export class FluidInputs extends FluidPasses {
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.oilPoured = 0;
     this.oilSigma = OIL_TENSION_SIGMA;
+    this.oilNuPoured = null;
+    this.oilRhoPoured = null;
+    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+    this.carrierWetLive = false;
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     // Gray–Scott too: it was left out, so a look's coral kept growing, and
@@ -1333,6 +1349,8 @@ export class FluidInputs extends FluidPasses {
       surfaceHeight: copyTex(this.surfaceHeight?.live ? this.surfaceHeight.field : null),
       oilPoured: this.oilPoured,
       oilSigma: this.oilSigma,
+      oilNuPoured: this.oilNuPoured,
+      oilRhoPoured: this.oilRhoPoured,
       species: copy(this.species, this.speciesLive),
       liquids0: copy(this.liquids0, this.liquidsLive),
       liquids1: copy(this.liquids1, this.liquidsLive),
@@ -1341,6 +1359,7 @@ export class FluidInputs extends FluidPasses {
       garden: copy(this.garden, this.gardenLive),
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
+      carrierWet: copy(this.carrierWet, this.carrierWetLive),
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
     this.submit(enc);
@@ -1392,6 +1411,8 @@ export class FluidInputs extends FluidPasses {
       this.mixLive = true;
       this.oilPoured = carry.oilPoured;
       this.oilSigma = carry.oilSigma;
+      this.oilNuPoured = carry.oilNuPoured;
+      this.oilRhoPoured = carry.oilRhoPoured;
       if (carry.oilDye) {
         const od = this.ensureOilDye();
         this.run(pass, 'carryArea', od.write, [carry.oilDye], this.arg('carry oil dye', [carry.n, this.N, 0, 0]));
@@ -1488,6 +1509,12 @@ export class FluidInputs extends FluidPasses {
       this.chemLive = true;
       this.reagentLive = carry.reagentLive;
     }
+    if (carry.carrierWet) {
+      const w = (this.carrierWet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet'));
+      this.run(pass, 'carryArea', w.write, [carry.carrierWet], this.arg('carry carrier wet', [carry.n, this.N, 0, 0]));
+      w.swap();
+      this.carrierWetLive = true;
+    }
     pass.end();
     const same = (from: GPUTexture | null, to: PingPong) => {
       if (!from || from.width !== to.size[0] || from.format !== to.format) return false;
@@ -1530,6 +1557,8 @@ export class FluidInputs extends FluidPasses {
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
       garden: this.garden,
       ensureGarden: () => (this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden')),
+      carrierWet: this.carrierWet,
+      ensureCarrierWet: () => (this.carrierWet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet')),
       chem: this.chem,
       ensureChem: () => this.ensureChem(),
       rxn: this.rxn,
@@ -1550,6 +1579,8 @@ export class FluidInputs extends FluidPasses {
         mixLive: this.mixLive,
         oilPoured: this.oilPoured,
         oilSigma: this.oilSigma,
+        oilNuPoured: this.oilNuPoured,
+        oilRhoPoured: this.oilRhoPoured,
         oilDyeStale: this.oilDyeStale,
         bodiesWanted: this.bodiesWanted,
         oilLayPending: this.oilLayPending,
@@ -1557,6 +1588,7 @@ export class FluidInputs extends FluidPasses {
         speciesLive: this.speciesLive,
         solventLive: this.solventLive,
         gardenLive: this.gardenLive,
+        carrierWetLive: this.carrierWetLive,
         speciesClears: this.speciesClears,
         speciesPoured: this.speciesPoured,
         speciesSnap: this.speciesSnap,
@@ -1604,11 +1636,14 @@ export class FluidInputs extends FluidPasses {
     this.mixLive = s.mixLive;
     this.oilPoured = s.oilPoured;
     this.oilSigma = s.oilSigma;
+    this.oilNuPoured = s.oilNuPoured;
+    this.oilRhoPoured = s.oilRhoPoured;
     this.oilDyeStale = s.oilDyeStale;
     this.bodiesWanted = s.bodiesWanted;
     this.oilLayPending = s.oilLayPending;
     this.liquidsLive = s.liquidsLive;
     this.speciesLive = s.speciesLive;
+    this.carrierWetLive = s.carrierWetLive;
     this.speciesClears = s.speciesClears;
     this.speciesPoured = s.speciesPoured ? { ...s.speciesPoured } : null;
     this.speciesSnap = s.speciesSnap

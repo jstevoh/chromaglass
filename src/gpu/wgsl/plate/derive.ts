@@ -32,28 +32,12 @@ const N_CLEAR: f32 = 1.333;
 
 ${VIEW_PROPS_WGSL}
 
-/*
-  How far the poured liquids raise the column's index above the clear
-  liquid's (PLAN 18d-9): a share r of the column replaced by liquids whose
-  indices sum, share-weighted, to a gives n = (1 − r)·n_clear + a, so the
-  rise is a − r·n_clear. A column that is all glycerine reads
-  1.4746 − 1.333 = 0.1416; half glycerine, half water, half that (a mixture's
-  index is close to linear in its volume shares, the Arago–Biot rule, and
-  the field carries exactly those shares).
-*/
-fn pouredDn(uv: vec2f) -> f32 {
-  let dims = textureDimensions(speciesSrc);
-  if (dims.x <= 1u) { return 0.0; }
-  let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
-  let sp = textureLoad(speciesSrc, coord, 0);
-  return sp.a - sp.r * N_CLEAR;
-}
-
 ${DYE_INDEX_WGSL}
 ${CALC_OPL_WGSL}
-// One tap's optical path, from its own view and its own poured index.
+// One tap's optical path, from its own view, poured index, and temperature ΔT.
 fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
-  return calcOpl(dyeN, viewProps(uv), pouredDn(uv));
+  let v = viewProps(uv);
+  return calcOpl(dyeN, v, pouredDn(uv) + tempDn(uv, v));
 }
 
 fn deriveTexel(in: VsOut) -> vec4f {
@@ -78,7 +62,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let cC = cellDye(src, airSrc, in.uv, vec2f(0.0), false);
   let dC = cC.x;
   let vC = viewProps(in.uv);
-  let oC = calcOpl(cC.y, vC, pouredDn(in.uv));
+  let oC = calcOpl(cC.y, vC, pouredDn(in.uv) + tempDn(in.uv, vC));
 
   // Each tap's own view and poured index wherever either can differ from
   // the middle's: oil, a film, or any liquid poured (the species is 1×1
@@ -104,7 +88,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
       let c = cellDye(src, airSrc, uv, cC, hasAir);
       let d = c.x;
       var o: f32;
-      if (perTap) { o = oplAt(c.y, uv); } else { o = calcOpl(c.y, vC, 0.0); }
+      if (perTap) { o = oplAt(c.y, uv); } else { o = calcOpl(c.y, vC, tempDn(uv, vC)); }
       gs += k * (w * d);
       go += k * (w * o);
       m2 += f32(i * i) * w;

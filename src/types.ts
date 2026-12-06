@@ -270,7 +270,7 @@ export type CordMaster = 'audioImpact' | 'kickBloom';
  * it. Absent on every other cord.
  */
 /** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle'] as const;
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose'] as const;
 export type MusicRole = typeof MUSIC_ROLES[number];
 
 /**
@@ -361,6 +361,8 @@ export interface SceneMapping {
   masters?: CordMaster[];
   /** Which of the music's hands this cord is (`MusicRole`), for the desk's wiring and the phone. */
   role?: MusicRole;
+  /** Optional bottle/reagent id poured by an areaPour cord (`38v-3`, e.g. `'soap'` or `'reagent'`). */
+  liquid?: string;
 }
 
 export interface VisualizerSettings {
@@ -740,6 +742,8 @@ export interface VisualizerSettings {
     exists is reachable through Buoyancy, and boiling is unbuilt.
   */
   evaporationRate: number;
+  /** Clear carrier drying time in seconds (0 = Off, never dries; PLAN RM-F). */
+  dryTime?: number;
   /** The projector lamp's thermal power (PLAN 36e-2): 0 is off (every look opens as today); up to 1 heats the dish under the lamp so a held finger blocking the fan's air boils the spot. */
   heat?: number;
   
@@ -1249,7 +1253,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     fast one does. Making slow cheap is its own piece of work (docs/roadmap.md,
     H2b), and it is the largest saving measured so far.
   */
-  globalSpeed: 0.015,       // a slow viscous crawl, visibly moving
+  globalSpeed: 0.01632,       // a slow viscous crawl, visibly moving (retuned for 38u-6)
   particles: 0,             // off: every look predates them, and they cost a pass
   particleMix: 0.6,
   audioMappings: {
@@ -1383,6 +1387,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   advection: 0.45,
   damping: 0.97,
   heatDecay: 0.98,
+  dryTime: 0,               // off: clear carrier stays wet unless set (PLAN RM-F)
   heat: 0,                  // off: every look opens as today, byte for byte (PLAN 36e-2)
   cometSpeed: 0.0,
   cometAngle: 0.0,

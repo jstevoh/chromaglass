@@ -96,6 +96,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'slosh',
   // And the Tilt knobs (lib/handTilt.ts): the plate tipped on the beat is the sound moving the whole picture.
   'plateTiltX', 'plateTiltY',
+  // Clear carrier drying time (PLAN RM-F): a set pace in seconds, not modulated on the beat.
+  'dryTime',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>
@@ -140,7 +142,7 @@ export const SETTING_TRAVEL: Partial<Record<keyof VisualizerSettings, { min: num
  * of twenty-seven; the check is the only reason that was ever noticed.
  */
 export const PER_LAYER: ReadonlySet<string> = new Set([
-  'advection', 'airVelocity', 'automateRate', 'backgroundLoop',
+  'advection', 'airVelocity', 'backgroundLoop',
   'buoyancy', 'centerGravity', 'cometSpeed', 'cometAngle', 'damping', 'diffusionRate',
   'dimmer', 'dyeBudget', 'evaporationRate', 'glassSmear', 'glassSmearAngle', 'globalSpeed', 'heat', 'heatDecay', 'holdApart',
   // The two glasses are this plate's own pair: their dome and how fast a

@@ -98,6 +98,7 @@ const UNITS: Record<string, (v: number) => string> = {
   thinGap:    v => (v > 0.5 ? 'On' : 'Off'),
   liquidMl:   v => `${Math.round(v)} mL`,
   coverWeight: v => `${Math.round(v)} g`,
+  dryTime:    v => (v > 0 ? `${Math.round(v)} s` : 'Off'),
   oilWeight:  v => (v > 0 ? `+${v.toFixed(2)}` : signedZero(v, 2).toFixed(2)),
   chemistryPattern: v => (v < 0.34 ? 'Spots' : v < 0.67 ? 'Worms' : 'Labyrinth'),
   turingInk:  v => (v > 0 ? `${Math.round(v * 360)}°` : 'Starch'),

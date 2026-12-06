@@ -46,7 +46,7 @@ export const CHEMICAL_GARDEN: Preset = {
   name: 'Chemical Garden',
   description: 'Metal salts pumped into water glass between two glasses: wherever a salt meets the silicate a skin of solid grows at once, the salt still coming breaks through it where it pushes hardest and grows a new skin beyond, so the garden branches out in cobalt, copper, iron and nickel.',
   settings: {
-    globalSpeed: 0.0126,
+    globalSpeed: 0.01333,
     surge: 0.2,
     layerCount: 1,
     blendMode: 'screen',
