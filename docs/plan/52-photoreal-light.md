@@ -164,12 +164,23 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-12. The frame off the main thread at the screen's rate** (thread "Draw off the main
   thread at 120 Hz"): the GPU frame in a worker with an OffscreenCanvas, beside 50c's engine
   move, paced to 120 Hz where the screen runs it. **Pacing and probe shipped, the move waits
-  on 50c** (#1103): the governor judges a missed frame in steps, not 60 Hz milliseconds
-  (46e; Poster's 1135 skipped steps on a 120 Hz screen go to 0 in the replay), and
-  `npm run offthread` measured the worker before it is built (50d-0: a frame starts 6.8 to
-  10.1 ms late at the 95th on the page, 1.2 ms in a worker). The worker itself waits on the
-  engine moves 50c-3 to 50c-7. Found: 46e-4, sixty steps on 120 Hz is each image drawn
-  twice, so real 120 Hz motion needs a 120 step rate.
+  on 50c, 53-13 and the owner's domain-export OK** (#1103, #1122): the governor judges a missed
+  frame in steps, not 60 Hz milliseconds (46e; Poster's 1135 skipped steps on a 120 Hz screen
+  go to 0 in the replay), `46e-4` (120 steps/s on 120 Hz screens) and `46e-5` shipped (#1122,
+  `npm run rungs` 165/165), and `npm run offthread` measured the worker before it is built
+  (50d-0: a frame starts 6.8 to 10.1 ms late at the 95th on the page, 1.2 ms in a worker;
+  50d-1 wrote the worker message shape in `src/engine/README.md`). Since #1103, `50c-3`
+  through `50c-7c`, `50c-6b` and `50c-7c-2` shipped; `#1230` (`50c-2a`) and `#1232` (`50c-7c-1`)
+  are open in Lane G (`src/components/LiquidVisualizer.tsx`, still 237,360 B against 50c's
+  40 KB target), and `50c-7c-3` is open. The remaining worker move (`50d`) stays open with no
+  code changed because it still needs: (1) `50c-7d onward` to move the rest of `renderFrame`
+  (~1,585 lines) out of React; (2) the owner's `53-13` decision after page-quietening (`46h`
+  #1203, `46p` #1205, `46j` #1045) and the owner's OK on the cross-domain worker message shape
+  (`50d`, `50c-1a`, `50c-2b`, recording `VideoFrame`, video pours, `__chromaglassMirror`, `rays`,
+  `tapFrameCopies`, ear channel); and (3) a real 120 Hz Mac run (`46e-2`, `53-13b`). Note: on
+  `origin/main` `69121833` on this Mac at 30/s refresh (`npm run offthread` under `maclock`),
+  page frames were 19.6 ms late at 95th vs 14.6 ms in the worker (`0 held at this screen's
+  rate`, failing the quarter-lateness bar at 30/s).
 - **52-13a. Why a 768² step costs 88 to 140 ms on the M4** (found by 52-13): the table in
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
