@@ -55,6 +55,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'filmScale', type: 'vec2f', note: 'cover-fit over Video Zoom: plate uv to frame uv about the centre' },
   { name: 'filmPan', type: 'vec2f', note: 'Video Across and Up, in plate widths and heights (PLAN 14ag)' },
   { name: 'layerDrift1', type: 'vec2f' },
+  { name: 'layerGapM', type: 'vec2f', note: 'each layer cover gap in metres (fields.coverMetres, rest 0.002 m; PLAN 38r-17)' },
+  { name: 'particleUm', type: 'vec2f', note: 'scatterer size per layer in micrometres (0 = adaptive milk, >0 Rayleigh..Mie; PLAN 48n)' },
   { name: 'resolution', type: 'vec2f' },
   { name: 'beads', type: 'f32', note: 'how much of them' },
   { name: 'beadDrops', type: 'f32', note: 'rings (0) to coloured, domed, packed drops (1)' },

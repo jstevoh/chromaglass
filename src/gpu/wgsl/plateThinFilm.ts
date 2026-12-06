@@ -137,7 +137,16 @@ fn thinFilmOver(c: vec3f, film0: f32, bare0: f32, t: texture_2d<f32>, fuv: vec2f
   let filmT = film * 16.0 + grain * 1.4;
   let filmThick = film * 16.0 + (grain - 0.5) * 0.4;
   let filmC = filmColourAt(filmT + U.time * 0.02, filmThick);
-  return mix(c, c * (0.5 + 1.3 * filmC) + filmC * 0.08, thin * U.thinFilm * 0.85);
+  let reflected = c * (0.5 + 1.3 * filmC) + filmC * 0.08;
+  var lit = reflected;
+  if (U.lampGround > 0.001) {
+    // Light through a thin film cannot exceed the lamp (PLAN 38v-7).
+    let soapT = min(filmTableAt(filmThick, true), vec3f(1.0));
+    let rainT = clamp(vec3f(1.0) - 0.33 * filmC, vec3f(0.0), vec3f(1.0));
+    let transmitted = c * mix(rainT, soapT, clamp(U.filmPhysics, 0.0, 1.0));
+    lit = mix(reflected, transmitted, U.lampGround);
+  }
+  return mix(c, lit, thin * U.thinFilm * 0.85);
 }
 
 /*

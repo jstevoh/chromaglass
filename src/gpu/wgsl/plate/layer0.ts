@@ -335,11 +335,13 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     outColor += vec3f(0.95, 0.97, 1.0) * fres * a * 0.18;
   } else {
     let sc0 = max(0.0, tex2(vel0, fuv0).a);
-    let t0 = milkTransmission(through0, vel0, fuv0, layerGap0);
+    let t0 = milkTransmission(through0, vel0, fuv0, U.layerGapM.x, layerGap0, U.particleUm.x);
     milkScatter = sc0;
     milkGap = layerGap0;
+    milkGapM = U.layerGapM.x;
+    milkUm = U.particleUm.x;
     let glowT0 = select(more0, dish0.x * select(1.0, fluid0.a / max(film0, 1e-4) * lampGrain0, film0 > 0.004), U.lampGround > 0.001);
-    glowFilter = throughScaled(through0, glowT0) * ft0 * exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
+    glowFilter = throughScaled(through0, glowT0) * ft0 * milkDirectFilter(sc0, U.layerGapM.x, layerGap0, U.particleUm.x);
     outColor = onGround(filmDyePaint(outColor, ft0, 1.0), vec4f(filmDyePaint(fluid0.rgb, ft0, 0.0), fluid0.a),
       throughScaled(t0, glowT0) * reliefOf(fluid0.rgb, tint0, alpha0) * ft0);
     milkScatter = 0.0;

@@ -17,7 +17,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
   if (U.droplets > 0.001 && plateOn) {
     let keep = U.droplets * (0.18 + 0.32 * fluid0.a);
     let pxCell = U.logicalGrid * 0.55 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
-    let dropped = microDropsFlow(outColor, grain0, fuvBase, U.logicalGrid, keep, dropCam, pxCell);
+    let dropped = microDropsFlow(outColor, grain0, fuvBase, U.logicalGrid, keep, dropCam, pxCell, derived0);
     outColor = mix(outColor, dropped, min(1.0, U.droplets * 1.5) * plateAmt);
   }
 
@@ -284,7 +284,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     */
     let w = clamp(2.4 * px / max(R, 1e-4), 0.08, 0.5);
     let rim = smoothstep(1.0 - w, 1.0 - 0.5 * w, r);
-    let focus = 1.0 + 0.3 * (1.0 - r) * (1.0 - r) * (1.0 - flat);
+    let dzCore = (U.projectorFocus - 0.5) * 1.5;
+    let beadCore = clamp(max(defocusShadow(derived0, fuvSurf).g - 1.0, max(dzCore, 0.0) * 0.4), 0.0, 0.3);
+    let focus = 1.0 + beadCore * (1.0 - r) * (1.0 - r) * (1.0 - flat);
     let photographed = focus * (1.0 - 0.85 * rim);
     let shade = mix(projected, photographed, dropCam);
     /*

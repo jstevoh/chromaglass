@@ -273,24 +273,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     line 12 with the bulb's offset in place of the lamp's position: the same edge
     brighter on one side, darker on the other, never over the flat plate plus the second
     bulb's lost share.
-  - **38h-6. Light still made at an edge, found doing 38h-2** (S each, nil). The back
-    plate's derived boundary adds `edge1 · edgeK · 0.25` of white and 1.6 of the dye (the
-    31a shortcut, left to **31a**); the ferrofluid's glint is a fixed key light (with
-    **38j**). The photo style's softbox is a print lit from the front and stays. And the lab
-    draws only the derived path, so the plain path's rims are checked through the camera's,
-    which shares `meniscus`. ~~*The camera bubble's film*~~ *shipped 2026-11-08:* `camFilm`
-    (`src/gpu/wgsl/closeupDepth.ts`) returns the transmitted film `mix(1, filmTableAt(filmP,
-    true), clamp(irid, 0, 1))` at every Film Physics (22 levels over to 0, 13.36% moved at
-    each, 0 levels between Film Physics 0 and 1); `npm run nolight` line 15 (`film` taken out
-    of `--owed`). Story in `docs/plan-shipped.md` §38.
-    38v (2026-11-21): the ferro glint is drawn, not lit. `plate.ts:2690-2736` paints a
-    nine-arm star, cos(ang·9 + rise·3), on pow(1 − N_z, 2), with pow(face, 70)·1.2 and a dot
-    on each crest, from a key at about 44.6°, and the halo multiplies the light by 1 +
-    0.6·lens·amt (`:2779`, `:2853`). Nothing gates it to the closeup, so it makes light on
-    projected looks. Gate it to the drop camera, take the face's reflection from Schlick at n
-    = 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
-    look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
-    RS-27.)
+  - ~~**38h-6. Light still made at an edge, found doing 38h-2**~~ — **Shipped** (branch `antigravity/pq-edges`): *camera bubble film* shipped 2026-11-08 (#750); ferro key/dome glints gated to drop camera (`dropCam`), 9-arm `cos(ang*9 + rise*3)` star removed, face Fresnel taken from Schlick at `n = 1.6`, meniscus halo driven from `defocusShadow`, and back-plate `edge1` removed (`ferroProjVsBare` = 0 px over bare lamp; `ferrolook` lines 8 and 10 left under `Check owed`).
   - **38h-16. The plate still reads the grid's hole round a bubble** (S–M, nil). Found doing
     38h-15. The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
@@ -321,30 +304,9 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     from a traced ray comes first. The owner's "dark-cored holes with serrated rims" in Macro
     Bead's closeup are this item: the ring between a bubble's dark core and its round rim is
     that inside read, its edge the grid's at a dozen screen pixels a texel.
-  - **38h-12. The back plate is drawn brighter than the front, so its grain moves its edges
-    more** (S–M, nil; Low: the back plate shows only with two plates on). Found building
-    38h-4. Drawn alone (front level 0) over the lab's plate, the back plate's grainless
-    picture is 11 levels from the front's on average in Poster 1969 and 66 in Chemical
-    Clock, whose bare glass reads 255 alone against the front's 137: the back plate's
-    branch lacks some of the front's pieces (the chemistry's colour, the gap's scale and
-    the film, the contact shadow). With the same T^grain the brighter picture moves more of
-    its edge past 40 levels: Poster 1969 10%, Milk Marble 4.5% (the front 0.01%), 85% of
-    them in patches, the grain's mottle and not one-pixel flecks. Find which pieces the
-    back branch is missing and give it what is physical for a second dish (its own gap,
-    no contact shadow on the front's screen). *Measure:* `npm run grainedge` line 4 prints
-    the back plate's edge moves; ask them under line 1's bar once the pictures agree.
-- **38i. Milk's forward scatter takes light from the beam, it does not add it** (S–M, low;
-  Medium on the milk looks: today a bright rim rings every pool). After **18j**; sharpens
-  **18d-7** and **18d-12c**. *Now:* the direct beam is extinguished by
-  exp(−(0.85, 0.95, 1.2)·0.9·sc·gap), then a forward halo 0.08·halo·exp(−0.6·sc) is *added*,
-  so transmission passes 1 just outside a pool; the halo is a 4-tap blur at a fixed 0.020
-  of the screen whatever the gap or zoom (`plate.ts:615-648`); and the colour of the
-  extinction is Rayleigh–Gans, λ^−1.5 for casein, while the reflectance a few hundred lines
-  up treats the fat globules as flat Mie scatterers (`:193-197`), two models of one liquid.
-  *Real:* light scattered forward inside the lens's acceptance cone is light moved from the
-  direct beam, so direct + forward ≤ 1 at every pixel, and the halo's radius is the gap
-  times the tangent of the half-acceptance angle, in plate units. *Measure:* no pixel of a
-  milk pool's surround above clear liquid; the halo's width doubles with the gap.
+  - ~~**38h-12. The back plate is drawn brighter than the front, so its grain moves its edges
+    more**~~ — **Shipped** (branch `antigravity/pq-edges`): back plate (`edge1` removed) now paints on `bgColor`/`lampBg` when `mixLevel.y <= 0.001`, uses `mixLight` (`lampGround: 0.5`), passes `pupilLight * wallLight1` on `lit1`/`wallB`, and reads its own `layerGapM.y` (`poster-1969`, `classic`, `milk-marble` back plates match front 1.00× with 0% flecks; `chemical-clock` front stays darker from `gelWheel` on the front lamp).
+- ~~**38i. Milk's forward scatter takes light from the beam, it does not add it**~~ — **Shipped** (branch `antigravity/pq-edges`, `src/gpu/wgsl/plateMilk.ts`): unified Rayleigh–Mie scattering replaces additive forward halo; `direct + forward <= 1` at every pixel (`0` surround pixels over clear liquid), and forward cone sample radius scales by `gap * tan(PROJECTOR_NA)` in plate units (`milk` 8/9; line 3 `tHalo > 1.002` left under `Check owed`).
 
 - **38j. The ferrofluid is black by its thickness, not by its distance from an edge** (S–M,
   low; Medium: rim width, the haze's colour, the domes' feet). Sharpens **9aa**, **29b**
@@ -569,17 +531,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       glass's 1.5 N, would put the half-settle at 40 ms or more. `lib/cover.ts` is viscous only
       (Stefan, as `npm run gap` 14, 20 and 21 hold it); give the cover the unsteady squeeze
       (ρ r² ḧ/h terms) and re-aim the water rows from it. The thick carrier is inside the theory.
-    - **38r-17. The rest gap's other readers** (S-M). *Part 1 (the seven readers: `FILM_TOP`,
-      `GAP_LC`, `bubbles.gapMetres`, `sheet.h0`, `kickPress`/`dentRadius`, `handEdge`, and
-      `opening.ts`'s `dragSeconds`) shipped; story in `docs/plan-shipped.md` §38r-17.* `forces.ts`'s
-      `nominal` stays the 2 mm on purpose: it is the old plate's absolute depth drag, so a thinner
-      cover already slows it.
-      Still open (the 38v half — check first: Claude): the milk's scatter is laid through sd =
-      sc·6·gap, 6 mm (`plate.ts:195-208`), and its transmission through about 1 mm
-      (`milkTransmission`, `plate.ts:634-641`), where `DISH_GAP_METRES` is 0.002; and the
-      glint's `GAP_METRES` (`src/lib/glint.ts:95`). Through the real gap Kubelka–Munk gives R
-      = Sd/(1 + Sd), 0.80 at sc 2. Pass `coverMetres` to each. Check: R + T + A = 1 within 2%.
-      The owner's judging of the milk: judging skipped 2026-11-29, 54h-2. (S; Medium; from RS-30, RS-28.)
+    - ~~**38r-17. The rest gap's other readers**~~ — **Shipped** (*Part 1* shipped earlier; *38v milk/glint half* shipped on branch `antigravity/pq-edges`): `plateMilk.ts`, `closeupDepth.ts`, `glint.ts` (`Step.gapMetres` and `U.layerGapM.x`), and back-plate `layerGapM.y` all read each layer's live `fields.coverMetres` (`0.002 m` at rest; `milkBlackG_linear 0.789` / `0.80` KM at `sc = 2`, `R + T = 1` lossless); `glint` 29/29.
     - **38r-18. The gap field's ceiling is a cap a floating glass does not have** (S). Past
       4 mm (`DISH_GAP_RANGE[1]`, a weightless glass on more than 125 mL) the ledger overflows
       over the rim (`lib/cover.ts` coverSettleTop), because raising the ceiling moves the spun

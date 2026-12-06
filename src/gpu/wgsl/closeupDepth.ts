@@ -193,7 +193,7 @@ fn liquidPart(c: vec3f, rimCol: vec3f, rimS: vec3f, rimA: f32, frac: f32, fracBl
   let a = clamp(rimA / 6.0, 0.0, 1.0);
   let aL = 1.0 - pow(1.0 - a, fracBlack);
   var base = c;
-  if (milkScatter > 0.001) { base = mix(c, vec3f(1.0), milkDiffuseReflectance(milkScatter, milkGap * fracBlack)); }
+  if (milkScatter > 0.001) { base = mix(c, vec3f(1.0), milkLightOut(milkDiffuseReflectance(milkScatter, milkGapM, milkGap * fracBlack, milkUm))); }
   let painted = mix(base, rimS / max(rimA, 1e-4), aL);
   return mixLight(painted, lit, U.lampGround);
 }

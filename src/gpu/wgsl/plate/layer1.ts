@@ -62,16 +62,8 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     if (darkBlend) { fluid1.a *= 0.6; }
 
     if (sharp1 && fluid1.a > 0.03) {
-      if (!isCamera && U.derivedOn > 0.5) {
-        // The back plate's shadowgraph on its own dye, until 18e-1 puts it at its own height.
+      if (!isCamera && U.derivedOn > 0.5 && U.lampGround <= 0.001) {
         fluid1 = vec4f(fluid1.rgb * wallLight1(fuv1), fluid1.a);
-        // Painted shortcut (see refractionOptics note 5, PLAN 18e-1 / 31a):
-        // keeps the upper dish's boundary brightness until 31a separates the
-        // two dishes' focal heights Δz in the projector cone.
-        if (U.boundaryContrast > 0.005) {
-          let edge1 = smoothstep(0.1, 0.6, length(near1.xy));
-          fluid1 = vec4f(fluid1.rgb + fluid1.rgb * edge1 * U.boundaryContrast * 1.6 + vec3f(edge1 * U.boundaryContrast * 0.25), fluid1.a);
-        }
       }
     }
     // The per-pixel tests mask the result instead of branching around the
@@ -118,36 +110,32 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     } else if (bm != 0) {
       outColor = blendRow(outColor, fluid1.rgb, fluid1.a, bm);
     } else {
-      let blended = applyBlend(outColor, fluid1.rgb, U.blendMode);
-      var painted1 = mix(outColor, blended, fluid1.a);
+      let backAlone = U.mixLevel.y <= 0.001;
+      let paintBase = select(outColor, bgColor, backAlone);
+      let blended = select(applyBlend(outColor, fluid1.rgb, U.blendMode), fluid1.rgb, backAlone);
+      var painted1 = mix(paintBase, blended, fluid1.a);
       let sc1 = max(0.0, tex2(vel1, fuv1).a);
       if (sc1 > 0.001) {
-        let rKM1 = milkDiffuseReflectance(sc1, layerGap0);
-        let effBg1 = mix(outColor, vec3f(1.0), rKM1);
+        let rKM1 = milkLightOut(milkDiffuseReflectance(sc1, U.layerGapM.y, 1.0, U.particleUm.y));
+        let effBg1 = mix(paintBase, vec3f(1.0), rKM1);
         painted1 = mix(effBg1, blended, fluid1.a);
       }
-      let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
-      /*
-        On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
-        each through its own plate from its own lamp, added in linear light
-        (projectors.ts); outside the back plate's disc its filter is 1 (18e), so
-        B still lights the screen there. Otherwise stacked dishes on one lamp: a
-        second filter in the beam, and under the ring a deeper layer whose bent
-        light adds (backRingLight, 47b-11). A mixer row's blend, above: 18b-5.
-        The grain is pigment, T^grain, as on the front (38h-4); the raw grain
-        rides a var so grainedDepth keeps its one use (Metal folded it).
-      */
+      let t1 = milkTransmission(through1, vel1, fuv1, U.layerGapM.y, 1.0, U.particleUm.y);
       if (U.lampGround > 0.001) {
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
-        var lit1 = outColor * filt1;
+        var lit1 = select(outColor, lampBg, backAlone) * filt1;
+        if (!isCamera && U.derivedOn > 0.5) {
+          lit1 *= pupilLight(near1, normal1, plateOn, plateAmt, 0.0) * wallLight1(fuv1);
+        }
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
+          if (!isCamera && U.derivedOn > 0.5) { wallB *= pupilLight(near1, normal1, plateOn, plateAmt, 0.0) * wallLight1(fuv1); }
           lit1 = wallAdd(outColor, wallB);
         } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
           wallB = backRingLight(near1, normal1) * filt1;
           lit1 = wallAdd(lit1, wallB);
         }
-        outColor = mix(painted1, lit1, U.lampGround);
+        outColor = mixLight(painted1, lit1, U.lampGround);
       } else {
         outColor = painted1;
       }

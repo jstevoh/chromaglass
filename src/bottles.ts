@@ -39,7 +39,7 @@ import type { LiquidType } from './types';
 export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
   // The carrier, and therefore the zero of both scales.
   { id: 'water',   name: 'Water',   color: '#4488ff', own: '#ffffff', description: 'Flows freely, spreads evenly',         injectRadius: 3, injectAmount: 0.6, heatAmount: 0.05,
-    behaviour: { weight: 0, polarity: 0 } },
+    behaviour: { weight: 0, polarity: 0, index: 1.333, cauchyB: 3046 } },
   /*
     Bioluminescent dinoflagellates in seawater (PLAN 48c-1): clear in daylight
     or under a lamp, and glowing blue where sheared when Glow is up. Poured
@@ -55,13 +55,13 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     // bottle: its own phase, the oil, and not the species field). Against
     // water about 27 mN/m: reported from 23 for a kitchen oil to 31 refined,
     // its own polar traces lowering it (PLAN 38e).
-    behaviour: { weight: -0.12, polarity: -0.9, repel: 0.3, viscosity: 49, density: 0.92, tension: 33, interfacial: 27, index: 1.47 } },
+    behaviour: { weight: -0.12, polarity: -0.9, repel: 0.3, viscosity: 49, density: 0.92, tension: 33, interfacial: 27, index: 1.47, cauchyB: 4900 } },
   // Lighter still, and polar enough to go into water rather than sit on it.
   { id: 'alcohol', name: 'Alcohol', color: '#ffffff', own: '#ffffff', description: 'Light and thin: it rises through water and disperses with heat, and opens holes in a clear film',  injectRadius: 4, injectAmount: 0.3, heatAmount: 0.5,
     // Ethanol: 1.2 mPa·s at 0.79 g/cm³, so a little thinner than water by
     // the kinematic measure that sets a thin gap's drag; 22 mN/m; n 1.361.
     // All ethanol (PLAN 48s): poured on an ouzo's cloud it dissolves the droplets, as it does in a glass.
-    behaviour: { weight: -0.2, polarity: -0.15, solvent: 1, viscosity: 1.2, density: 0.79, tension: 22, index: 1.361, ethanol: 1 } },
+    behaviour: { weight: -0.2, polarity: -0.15, solvent: 1, viscosity: 1.2, density: 0.79, tension: 22, index: 1.361, cauchyB: 3150, ethanol: 1 } },
   /*
     The ouzo effect (PLAN 48s, lib/ouzo.ts): anise oil dissolved in alcohol,
     water-clear in the bottle, and opal white wherever water mixes into it,
@@ -94,14 +94,14 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     the dish from each drop while staying thin enough to see through.
   */
   { id: 'ouzo',    name: 'Ouzo',    color: '#ffffff', own: '#ffffff', description: 'Anise oil in alcohol: clear in the bottle, opal white wherever it meets water, and clear again under Alcohol',  injectRadius: 6, injectAmount: 0.3, heatAmount: 0.0,
-    behaviour: { weight: -0.13, polarity: -0.15, solvent: 0.75, viscosity: 2.4, density: 0.87, tension: 26, index: 1.364, ethanol: 0.75, anise: 0.01 } },
+    behaviour: { weight: -0.13, polarity: -0.15, solvent: 0.75, viscosity: 2.4, density: 0.87, tension: 26, index: 1.364, cauchyB: 3300, ethanol: 0.75, anise: 0.01 } },
   { id: 'ink',     name: 'Ink',     color: '#cc44ff', description: 'Spreads wide and diffuses slowly',     injectRadius: 5, injectAmount: 0.3, heatAmount: 0.0,
     behaviour: { weight: 0.02, polarity: 0.2 } },
   // The heavy one, and it is sugar in water, so it is polar: it sinks through
   // water without refusing to mix with it.
   { id: 'syrup',   name: 'Syrup',   color: '#debf45', own: '#debf45', description: 'Heavy and polar: it sinks through water and drags where it settles', injectRadius: 2, injectAmount: 2.0, heatAmount: 0.0,
     // A 65% sucrose syrup: 147 mPa·s, 1.32 g/cm³, 76 mN/m, n 1.452.
-    behaviour: { weight: 0.35, polarity: 0.6, body: 0.5, viscosity: 147, density: 1.32, tension: 76, index: 1.452 } },
+    behaviour: { weight: 0.35, polarity: 0.6, body: 0.5, viscosity: 147, density: 1.32, tension: 76, index: 1.452, cauchyB: 3800 } },
 
   // The four that change what the plate does rather than only what colour it
   // is. Each writes into the liquid field, and the field goes on acting for as
@@ -130,7 +130,7 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     injectRadius: 4, injectAmount: 2.0,  heatAmount: 0.0,
     // Whole milk: 2.0 mPa·s, 1.03 g/cm³, 46 mN/m, n 1.345. Thin: what holds
     // its edge is `repel`, not a body (18d keeps that as a named stand-in).
-    behaviour: { repel: 1, body: 0.35, weight: 0.03, polarity: 0.45, viscosity: 2.0, density: 1.03, tension: 46, index: 1.345, scatter: 2 } },
+    behaviour: { repel: 1, body: 0.35, weight: 0.03, polarity: 0.45, viscosity: 2.0, density: 1.03, tension: 46, index: 1.345, cauchyB: 3100, scatter: 2 } },
   { id: 'silicone',  name: 'Silicone',  color: '#ffffff', own: '#ffffff',
     description: 'Shoulders colour aside into a ring — the cell maker',
     // 0.05 before — forty times less than syrup, which made every colour
@@ -141,7 +141,7 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     // A 50 cSt silicone oil (PDMS): 48 mPa·s, 0.96 g/cm³, 21 mN/m, n 1.402;
     // immiscible, so the oil's phase, not the species field. Against water
     // about 37 mN/m (measured on 50 mPa·s oil; 37 to 41 reported).
-    behaviour: { soap: 0.8, repel: 0.45, weight: -0.04, polarity: -0.95, viscosity: 48, density: 0.96, tension: 21, interfacial: 37, index: 1.402 } },
+    behaviour: { soap: 0.8, repel: 0.45, weight: -0.04, polarity: -0.95, viscosity: 48, density: 0.96, tension: 21, interfacial: 37, index: 1.402, cauchyB: 4045 } },
   /*
     Acid and base, for a pH indicator in the dye (docs/physics-plan.md): they
     do nothing to the flow, and with pH Indicator up the dye they land in
@@ -191,7 +191,7 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
     description: 'Thick and slow: it crawls where it lands while the plate moves past it',
     injectRadius: 2, injectAmount: 1.6,  heatAmount: 0.0,
     // Glycerol: 1412 mPa·s, 1.261 g/cm³, 63.4 mN/m, n 1.4746.
-    behaviour: { body: 1, repel: 0.25, weight: 0.26, polarity: 0.8, viscosity: 1412, density: 1.261, tension: 63.4, index: 1.4746 } },
+    behaviour: { body: 1, repel: 0.25, weight: 0.26, polarity: 0.8, viscosity: 1412, density: 1.261, tension: 63.4, index: 1.4746, cauchyB: 4240 } },
   /*
     Ferrofluid was the plate's, not a bottle: a look laid it, or picking the
     Magnet poured some over the whole plate. As a bottle it goes where it is

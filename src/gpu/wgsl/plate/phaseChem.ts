@@ -118,45 +118,20 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         let keyPlate = vec3f(c0 * key.x - s0 * key.y, s0 * key.x + c0 * key.y, key.z);
         let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
         let glint = pow(max(dot(Nd, H), 0.0), 220.0);
-        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
-        /*
-          And each dome lit by the same key (PLAN §9t). Where a magnet stands
-          the layer up, a cell past full is a dome that much taller than the
-          pool (the layer FILM_H0 l_c deep at full), so its surface is the
-          layer's own: the normal from the slope of the thickness, in l_c
-          over l_c (a plate unit is 1 / LC of them), and the light lands
-          where the real top faces it. It used to be drawn on spikes.ts's
-          ring lattice round each magnet, a cone at each point the lattice
-          put there, whatever the liquid under it was doing. Only the
-          part above full: below it, the edge and its meniscus above draw
-          the pool's rim. The side facing the light catches it, a white
-          point on every dome on the same side, and a dull sheen down that
-          side, which is what shows a black dome against a black pool.
-        */
+        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt * dropCam;
         let rise = max(view.phase - 1.0, 0.0);
         if (rise > 0.01) {
           let lean = heightGrad * ${FILM_H0 * SPIKE_PITCH / (2 * Math.PI)} * smoothstep(1.0, 1.4, view.phase);
           let Ns = normalize(vec3f(-lean, 1.0));
           let face = max(dot(Ns, H), 0.0);
           let body = smoothstep(0.0, 0.5, rise);
-          // A black gloss reflects the room, more of it the steeper it is
-          // seen (Fresnel), warmer on the side facing the key: the peaks'
-          // outlines in grey, which is how a black peak on a black pool shows.
-          // Clamped: at a tip Ns is straight up, and a normalize that lands
-          // a hair over 1 would make this pow NaN on every tip.
-          let fres = pow(max(1.0 - Ns.z, 0.0), 2.0);
-          let room = mix(vec3f(0.16, 0.17, 0.2), vec3f(0.75, 0.72, 0.66), clamp(dot(Ns.xy, keyPlate.xy) * 1.4 + 0.3, 0.0, 1.0));
-          /*
-            A peak's sides are not smooth: they are ridged from the point
-            down, the finer spikes a big one carries, and from above the
-            reflection breaks into rays round its point, the star in every
-            dome of Colored I. Nine a turn, turned a little per peak so
-            neighbours do not match.
-          */
-          let ang = atan2(Ns.y, Ns.x);
-          let rays = 0.5 + 0.5 * cos(ang * 9.0 + rise * 3.0);
-          pc += room * fres * body * amt * (0.25 + 0.95 * rays);
-          pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
+          if (dropCam > 0.001) {
+            // Schlick at n = 1.6 in the drop camera only; no nine-arm star (PLAN 38h-6).
+            let fres = 0.05325 + 0.94675 * pow(max(1.0 - Ns.z, 0.0), 5.0);
+            let room = mix(vec3f(0.16, 0.17, 0.2), vec3f(0.75, 0.72, 0.66), clamp(dot(Ns.xy, keyPlate.xy) * 1.4 + 0.3, 0.0, 1.0));
+            pc += room * fres * body * amt * dropCam;
+            pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt * dropCam;
+          }
           /*
             And the top itself: the ring light round the lens reflected in
             it, a point on a peak and a line along a crest (PLAN 9e-2; why
@@ -284,7 +259,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let strand = (1.0 - smoothstep(0.42, 0.5, peak)) * 13.2 * clamp((ph - 0.12) / 0.88, 0.0, 1.0) * (0.4 + 0.6 * amt);
           film = max(film, strand);
         }
-        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
+        let haloFocus = clamp(defocusShadow(derived0, fuvBase).g - 1.0, 0.0, 1.0);
+        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt * haloFocus);
         phaseCover = cover;
         glowFilter *= mix(vec3f(1.0), exp(-depth * vec3f(0.45, 0.7, 1.0)), cover);
         outColor = mix(lit, pc, cover);

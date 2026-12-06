@@ -10,6 +10,7 @@ import { PH_WGSL } from '../../../lib/phIndicator';
 import { PROJECTOR_WGSL } from '../projectors';
 import { LIGHT_WGSL } from '../plateLight';
 import { SLOPE_WGSL } from '../plateSlope';
+import { MILK_WGSL } from '../plateMilk';
 
 /** Bindings every plate shader shares. */
 export const HEAD = /* wgsl */ `
@@ -133,25 +134,10 @@ fn sampleLayer(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureBicubic(t
 var<private> lampBg: vec3f = vec3f(1.0);
 var<private> milkScatter: f32 = 0.0;
 var<private> milkGap: f32 = 1.0;
+var<private> milkGapM: f32 = 0.002;
 ${PROJECTOR_WGSL}
 
-/**
- * Milky liquids scatter light (Mie / Kubelka-Munk, PLAN 18j).
- *
- * 1. Black Ground (diffuse backscatter):
- *    In two-flux Kubelka-Munk theory, a non-absorbing scattering layer of
- *    thickness d = d_0 * gap (rest gap d_0 = 6.0 mm from DISH_REST_GAP = 0.03
- *    on a 0.2 m plate) has optical scattering depth Sd = sc * (6.0 * gap).
- *    Diffuse reflectance is R_KM = Sd / (1.0 + Sd), exactly conserving energy
- *    (R + T = 1.0). Large fat globules (1-10 um) scatter flat across visible
- *    wavelengths (Mie), providing an opaque white body (R_KM) over the ground
- *    for dyes to sit on as pastel or vibrant colour (PLAN §4).
- */
-fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
-  if (sc <= 0.001) { return 0.0; }
-  let sd = sc * (6.0 * gap);
-  return sd / (1.0 + sd);
-}
+${MILK_WGSL}
 
 /*
   A decoded dye f over the ground bg, on the ground the look asks for
@@ -167,7 +153,7 @@ fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
 fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
   var painted = mix(bg, f.rgb, f.a);
   if (milkScatter > 0.001) {
-    let rKM = milkDiffuseReflectance(milkScatter, milkGap);
+    let rKM = milkLightOut(milkDiffuseReflectance(milkScatter, milkGapM, milkGap, milkUm));
     let effBg = mix(bg, vec3f(1.0), rKM);
     painted = mix(effBg, f.rgb, f.a);
   }

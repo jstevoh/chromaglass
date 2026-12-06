@@ -33,7 +33,7 @@ import type { LiquidBehaviour } from '../types';
 import { DISH_METRES, DISH_GAP_METRES } from './turntable.ts';
 
 /** What speciesOf reads of a bottle: its behaviour, or the deposit made from it (lib/liquidPhase.ts). */
-type Poured = Pick<LiquidBehaviour, 'magnetic' | 'polarity' | 'body' | 'weight' | 'viscosity' | 'density' | 'tension' | 'index' | 'scatter' | 'ethanol' | 'anise' | 'metal' | 'silicate'>;
+type Poured = Pick<LiquidBehaviour, 'magnetic' | 'polarity' | 'body' | 'weight' | 'viscosity' | 'density' | 'tension' | 'index' | 'cauchyB' | 'scatter' | 'particleUm' | 'ethanol' | 'anise' | 'metal' | 'silicate'>;
 
 /** Water's kinematic viscosity, m²/s: Thickness 0 (thinGapViscosity). */
 export const WATER_NU = 1e-6;
@@ -66,8 +66,12 @@ export interface Species {
   density: number;
   /** Refractive index. */
   index: number;
+  /** Cauchy dispersion coefficient B, nm² (PLAN 31d). */
+  cauchyB?: number;
   /** Reduced scattering coefficient μs′, 1/mm. */
   scatter: number;
+  /** Scatterer size, μm (PLAN 48n). */
+  particleUm?: number;
   /** Surface tension against air, mN/m (when the bottle names one). */
   tension?: number;
   /** The bottle's ethanol and anise oil, volume fractions of it (when it holds any): the ouzo's solvent field, PLAN 48s, lib/ouzo.ts. */
@@ -103,7 +107,8 @@ export function speciesOf(what: Poured | undefined): Species | null {
     plate whose clear liquid is water is no contrast at all.
   */
   return {
-    lnNu: Math.max(0, lnNu), density, index: what.index && what.index > 0 ? what.index : 1.333, scatter,
+    lnNu: Math.max(0, lnNu), density, index: what.index && what.index > 0 ? what.index : 1.333, cauchyB: what.cauchyB && what.cauchyB > 0 ? what.cauchyB : 3046, scatter,
+    ...(what.particleUm && what.particleUm > 0 ? { particleUm: what.particleUm } : {}),
     ...(what.tension && what.tension > 0 ? { tension: what.tension } : {}),
     ...(what.ethanol && what.ethanol > 0 ? { ethanol: Math.min(1, what.ethanol) } : {}),
     ...(what.anise && what.anise > 0 ? { anise: Math.min(1, what.anise) } : {}),

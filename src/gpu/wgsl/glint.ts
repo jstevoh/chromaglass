@@ -62,9 +62,9 @@ const PI = 3.14159265359;
 /** Bytes per speck. */
 export const SPECK_STRIDE = 48;
 
-/** The step's own four numbers: how many specks run, the plate-uv a unit of velocity carried the dye this frame, the seconds, a seed. */
+/** The step's own fields: count, plate-uv displacement per velocity unit, seconds, seed, and live cover gap (metres). */
 export const STEP_WGSL = /* wgsl */ `${SPECK}
-struct Step { count: f32, disp: f32, dt: f32, seed: f32 };
+struct Step { count: f32, disp: f32, dt: f32, seed: f32, gapMetres: f32, _p0: f32, _p1: f32, _p2: f32 };
 @group(0) @binding(0) var<uniform> S: Step;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var vel: texture_2d<f32>;
@@ -76,7 +76,7 @@ struct Step { count: f32, disp: f32, dt: f32, seed: f32 };
 */
 fn settle(a: f32, r: f32) -> f32 {
   let aEq = pow(1.5 * r, 1.0 / 3.0) * a;
-  return (2.0 / 9.0) * ${f(FLAKE_DENSITY_EXCESS * 1000 * 9.81)} * aEq * aEq / ${f(WATER_VISCOSITY)} / ${f(GAP_METRES)};
+  return (2.0 / 9.0) * ${f(FLAKE_DENSITY_EXCESS * 1000 * 9.81)} * aEq * aEq / ${f(WATER_VISCOSITY)} / max(1e-5, S.gapMetres);
 }
 
 fn born(i: u32, gen: f32) -> Speck {
@@ -108,7 +108,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     s.a = vec4f(clamp(s.a.xy + v1 * (S.disp * k), vec2f(0.005), vec2f(0.995)), z, s.a.w);
     // The shear across the gap, γ̇ t = 6 (1 − 2z) ū t / gap, turns it through its Jeffery orbit.
     let travel = length(v1) * S.disp * ${f(PLATE_METRES)};
-    let strain = 6.0 * (1.0 - 2.0 * z) * travel / ${f(GAP_METRES)};
+    let strain = 6.0 * (1.0 - 2.0 * z) * travel / max(1e-5, S.gapMetres);
     let r = s.b.y;
     s.a.w = s.a.w + strain * r / (1.0 + r * r);
     if (s.a.w > 2.0 * PI) { s.a.w -= 2.0 * PI; }
@@ -121,7 +121,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     // Viscous Shields resuspension on the floor glass (lib/glint floorLiftRate): lifted in place, never teleported.
     let v0 = textureSampleLevel(vel, samp, s.a.xy, 0.0).xy;
     let uBar = length(v0) * S.disp * ${f(PLATE_METRES)} / max(S.dt, 1e-4);
-    let tauW = ${f(WATER_VISCOSITY * 6 / GAP_METRES)} * uBar;
+    let tauW = ${f(WATER_VISCOSITY * 6)} / max(1e-5, S.gapMetres) * uBar;
     let tauCrit = ${f(FLAKE_SHIELDS * FLAKE_DENSITY_EXCESS * 1000 * 9.81 * 2)} * s.b.x * s.b.y;
     if (tauW > tauCrit) {
       let lift = ((tauW - tauCrit) / tauCrit) * settle(s.b.x, s.b.y);
@@ -240,7 +240,7 @@ fn shapeArea(blades: f32) -> f32 {
   let pxPerM = 1.5 * maxRes() * zoom / ${f(PLATE_METRES)};
   let m = ${f(SENSOR_METRES * 1.5 / PLATE_METRES)} * zoom;
   let stop = max(0.5, U.lensStop);
-  let rDefocus = 0.5 * abs(s.a.z - U.projectorFocus) * ${f(GAP_METRES)} * m / (stop * (1.0 + m)) * pxPerM;
+  let rDefocus = 0.5 * abs(s.a.z - U.projectorFocus) * max(1e-5, U.layerGapM.x) * m / (stop * (1.0 + m)) * pxPerM;
   let airy = 1.22 * vec3f(${f(WAVELENGTH[0])}, ${f(WAVELENGTH[1])}, ${f(WAVELENGTH[2])}) * stop * (1.0 + m) / m * pxPerM;
 
   // The flake's normal: tilted from flat by its Jeffery angle, toward the flow's heading (turned to the screen) leaned by its orbit.

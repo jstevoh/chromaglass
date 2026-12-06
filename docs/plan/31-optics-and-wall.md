@@ -23,7 +23,7 @@ every sound reading is a fast one (the owner's rules).
 1. **31a**, the projector's focus across the two dishes.
 2. **31b**, a warp grid for curved walls.
 3. **31c**, two more ways to shape a sound cord (with 30a).
-4. **31d**, colour at a defocused edge (inside 18e).
+4. ~~**31d**~~, colour at a defocused edge (inside 18e, **shipped**).
 5. **31e**, halation in the Photograph style.
 6. **31f**, Lens Type: real projector and camera lenses (2026-10-31, after 31a).
 
@@ -70,15 +70,9 @@ settings one after the other. Absent fields read as today. On the phone, the pat
 carries both. *Measure:* added to 30a's check: a tone swept across a dragged band gives a
 rising output within one bin, and a delayed cord fires within a frame of its delay.
 
-## 31d. A defocused edge has no colour
+## ~~31d. A defocused edge has no colour~~ — **Shipped** (branch `antigravity/pq-edges`)
 
-A liquid's index varies with wavelength, so 18e's shadowgraph evaluated per band gives
-the bright and dark doublets at a defocused oil edge faint colour. Small: inferred at a
-few per cent of the deflection for water against mineral oil, so a refinement and not a
-new look. Inside 18e, use the six-band spectral path that exists and give each liquid a
-dispersion (Cauchy coefficients) next to its index in 18d. Chromatic aberration stays a
-named dial in the camera looks only. *Measure:* in the lab, the red and blue fringe
-offsets at a defocused oil edge in the ratio the Cauchy fit predicts, and zero at focus.
+`cauchyB` on liquid species (`bottles.ts`, `liquidProps.ts`), six-band spectral evaluation in `defocusShadow` (`plateTransmit.ts`), and 6-band spectral caustic tracing in `PlateCaustics` (`caustic.ts`, `wgsl/caustic.ts`): mineral oil edges show faint dispersion fringes out of focus and zero fringe in focus (`caustics` 10/10).
 
 ## 31e. The Photograph style glows white
 

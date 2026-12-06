@@ -74,52 +74,9 @@ fn uvToFluid(uv: vec2f, c: f32, s: f32) -> vec2f {
   return p / (scale * 128.0 * U.camZoom) + U.camCenter;
 }
 
-/**
- * Local dye velocity in plate-uv per unit of the cell clock — macro detail
- * rides the paint (lib/detailFlow.ts). The flow is packed signed, in the
- * solver's own units and half float (PACKED_VEL_FORMAT in pack.ts).
- */
+// Local dye velocity in plate-uv per unit of cellClock (detailFlow.ts).
 fn fluidFlow(vtex: texture_2d<f32>, fuv: vec2f) -> vec2f {
   return tex2(vtex, fuv).rg * U.flowRate;
-}
-
-/**
- * Forward scattering halo around milky pools (PLAN 18j).
- * A soft 4-tap blur of the packed scattering coefficient (vtex.a).
- */
-fn milkScatterHalo(vtex: texture_2d<f32>, fuv: vec2f) -> f32 {
-  let d = 0.020;
-  let s0 = tex2(vtex, fuv + vec2f(-d, -d)).a;
-  let s1 = tex2(vtex, fuv + vec2f(d, -d)).a;
-  let s2 = tex2(vtex, fuv + vec2f(-d, d)).a;
-  let s3 = tex2(vtex, fuv + vec2f(d, d)).a;
-  return (s0 + s1 + s2 + s3) * 0.25;
-}
-
-/**
- * Projector lamp transmission with aperture loss and forward halo (PLAN 18j):
- *
- * Collimated beam extinction with projector aperture loss:
- * T_direct = exp(-kappa * sc * f_loss * d_eff * gap).
- * - kappa = vec3f(0.85, 0.95, 1.20): casein micelles (50-300 nm) exhibit
- *   Rayleigh-Gans scattering (~lambda^-1.5), scattering blue more than red
- *   and giving transmitted light a warm cast (tR > tB).
- * - f_loss = 0.90: f/2.0 projector lens collects ~10% of forward-scattered
- *   light, losing 90% out of the lens pupil (PLAN 18j).
- * - d_eff = 1.0 mm: shortcut for the effective optical thickness of the
- *   illuminated liquid layer in show conditions (diluted emulsion).
- * Forward lobe halo: fwd = (halo * 0.08) * exp(-sc * 0.6) * vec3f(1.05, 1.0, 0.92)
- * adds forward-scattered light collected by the lens. Just outside the pool
- * boundary (sc ~ 0, halo > 0), this adds light on top of the unattenuated
- * beam, forming a soft bright forward halo (T > 1.0).
- */
-fn milkTransmission(tIn: vec3f, vtex: texture_2d<f32>, fuv: vec2f, gap: f32) -> vec3f {
-  let sc = max(0.0, tex2(vtex, fuv).a);
-  let halo = milkScatterHalo(vtex, fuv);
-  if (sc <= 0.001 && halo <= 0.001) { return tIn; }
-  let ext = exp(-vec3f(0.85, 0.95, 1.20) * (sc * 0.90) * gap);
-  let fwd = (halo * 0.08) * exp(-sc * 0.6) * vec3f(1.05, 1.0, 0.92);
-  return tIn * ext + fwd;
 }
 `;
 
