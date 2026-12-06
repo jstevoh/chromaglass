@@ -41,8 +41,8 @@ fn faceM(ma: f32, mb: f32) -> f32 {
 function surfaceAdvectKernel(build: boolean): string {
   return /* wgsl */ `
 ${PARAMS_STRUCT}
-@group(0) @binding(1) var<storage, read> src: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> dst: array<vec4f>;
+@group(0) @binding(1) var<storage, read> src: array<f32>;
+@group(0) @binding(2) var<storage, read_write> dst: array<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var<storage, read> pr: array<f32>;
 @group(0) @binding(5) var sq: texture_2d<f32>;
@@ -54,7 +54,7 @@ const SURFACE_REST_GAP: f32 = ${DISH_REST_GAP};
 
 fn hAt(p: vec2i, n: i32) -> f32 {
   let q = clamp(p, vec2i(0), vec2i(n - 1));
-  return src[q.y * n + q.x].x;
+  return src[q.y * n + q.x];
 }
 
 fn mm(a: f32, b: f32) -> f32 {
@@ -138,9 +138,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = flux(p, x, ce, n) - flux(p - x, x, faceC(p - x, x, n), n)
         + flux(p, y, cn, n) - flux(p - y, y, faceC(p - y, y, n), n);
   KEEP
-  let hOut = max(0.0, cur.x - d);
+  let hOut = max(0.0, cur - d);
   let finiteH = select(0.0, hOut, hOut >= 0.0 && hOut < 1e6);
-  dst[idx] = vec4f(finiteH, cur.y, finiteH, 0.0);
+  dst[idx] = finiteH;
 }
 `
     .replace('FACES_ACCESS', build ? 'read_write' : 'read')
@@ -151,8 +151,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 export const SURFACE_KERNELS = {
   surfaceClear: /* wgsl */ `
 ${PARAMS_STRUCT}
-@group(0) @binding(1) var<storage, read_write> state: array<vec4f>;
-@group(0) @binding(2) var hTex: texture_storage_2d<r32float, write>;
+@group(0) @binding(1) var<storage, read_write> hState: array<f32>;
+@group(0) @binding(2) var<storage, read_write> state: array<vec4f>;
+@group(0) @binding(3) var hTex: texture_storage_2d<r32float, write>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -160,7 +161,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = i32(id.x);
   let j = i32(id.y);
   if (i >= n || j >= n) { return; }
-  state[j * n + i] = vec4f(0.0);
+  let c = j * n + i;
+  hState[c] = 0.0;
+  state[c] = vec4f(0.0);
   textureStore(hTex, vec2i(i, j), vec4f(0.0));
 }
 `,
@@ -169,7 +172,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 ${PARAMS_STRUCT}
 @group(0) @binding(1) var prevMix: texture_2d<f32>;
 @group(0) @binding(2) var nextMix: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read_write> state: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> hState: array<f32>;
 @group(0) @binding(4) var hTex: texture_storage_2d<r32float, write>;
 
 @compute @workgroup_size(8, 8)
@@ -184,12 +187,11 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (U.parity == 0u) {
     let prevOil = clamp(textureLoad(prevMix, vec2i(i, j), 0).r, 0.0, 1.0);
     let dOil = max(0.0, nextOil - prevOil);
-    hNew = min(U.seedH * 4.0, max(0.0, state[c].x) + U.seedH * dOil);
+    hNew = min(U.seedH * 4.0, max(0.0, hState[c]) + U.seedH * dOil);
   } else {
     hNew = U.seedH * nextOil;
   }
-  state[c].x = hNew;
-  state[c].z = hNew;
+  hState[c] = hNew;
   textureStore(hTex, vec2i(i, j), vec4f(hNew, 0.0, 0.0, 0.0));
 }
 `,
@@ -197,8 +199,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   surfaceSetBuf: /* wgsl */ `
 ${PARAMS_STRUCT}
 @group(0) @binding(1) var<storage, read> src: array<f32>;
-@group(0) @binding(2) var<storage, read_write> state: array<vec4f>;
-@group(0) @binding(3) var hTex: texture_storage_2d<r32float, write>;
+@group(0) @binding(2) var<storage, read_write> hState: array<f32>;
+@group(0) @binding(3) var<storage, read_write> state: array<vec4f>;
+@group(0) @binding(4) var hTex: texture_storage_2d<r32float, write>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -208,7 +211,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (i >= n || j >= n) { return; }
   let c = j * n + i;
   let h = max(0.0, src[c]);
-  state[c] = vec4f(h, 0.0, h, 0.0);
+  hState[c] = h;
+  state[c] = vec4f(0.0);
   textureStore(hTex, vec2i(i, j), vec4f(h, 0.0, 0.0, 0.0));
 }
 `,
@@ -223,8 +227,12 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     cell builds its four). So the first substep (surfaceAdvect) keeps each
     cell's east and north Courant number as it builds them, and the rest
     (surfaceAdvectOn) read them: the same expression, worked out once, the
-    same numbers bit for bit. The stage is the step's largest on the Air at
-    768² (28 of 78 ms, 2026-11-29). \`npm run substeps\` reads the kernels.
+    same numbers bit for bit. The advected state itself is a scalar f32 per
+    cell instead of vec4f (PLAN 52-13a-2, cutting height reads/writes 4x),
+    while the warm-start pressure p stays undisturbed in level 0's vec4f
+    state.y across advection substeps. The stage is the step's largest on the
+    Air at 768² (28 of 78 ms, 2026-11-29). \`npm run substeps\` reads the
+    kernels.
   */
   surfaceAdvect: surfaceAdvectKernel(true),
   surfaceAdvectOn: surfaceAdvectKernel(false),
@@ -232,7 +240,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   surfacePrepLevel: /* wgsl */ `
 ${PARAMS_STRUCT}
 @group(0) @binding(1) var mixTex: texture_2d<f32>;
-@group(0) @binding(2) var<storage, read> srcState: array<vec4f>;
+@group(0) @binding(2) var<storage, read> srcH: array<f32>;
 @group(0) @binding(3) var<storage, read_write> state: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> prop: array<vec4f>;
 
@@ -248,10 +256,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let mu = mix(U.waterMu, U.oilMu, w);
   let sigma = mix(U.waterSigma, U.oilSigma, w);
   let rho = mix(U.waterRho, U.oilRho, w);
-  let s = srcState[c];
-  let h = max(0.0, s.x);
+  let h = max(0.0, srcH[c]);
   let mob = (h * h * h) / max(3.0 * mu, 1e-12);
-  let pWarm = select(0.0, s.y, abs(s.y) < 1e9);
+  let pPrev = state[c].y;
+  let pWarm = select(0.0, pPrev, abs(pPrev) < 1e9);
   state[c] = vec4f(h, pWarm, h, 0.0);
   prop[c] = vec4f(mob, sigma, rho * U.g, w);
 }
@@ -398,9 +406,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 
   surfaceFluxFinish: /* wgsl */ `
 ${PARAMS_STRUCT}
-@group(0) @binding(1) var<storage, read_write> state: array<vec4f>;
+@group(0) @binding(1) var<storage, read> state: array<vec4f>;
 @group(0) @binding(2) var<storage, read> prop: array<vec4f>;
-@group(0) @binding(3) var<storage, read_write> scratchState: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> dstH: array<f32>;
 @group(0) @binding(4) var hTex: texture_storage_2d<r32float, write>;
 
 @compute @workgroup_size(8, 8)
@@ -424,8 +432,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     if (j - 1 >= 0) { divMp += sc * faceM(Mc, prop[c - n].x) * (state[c - n].y - pc); }
     hNew = max(0.0, hNew + divMp);
   }
-  state[c].x = hNew;
-  scratchState[c] = vec4f(hNew, sc0.y, hNew, 0.0);
+  dstH[c] = hNew;
   textureStore(hTex, vec2i(i, j), vec4f(hNew, 0.0, 0.0, 0.0));
 }
 `,

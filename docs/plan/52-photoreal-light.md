@@ -185,13 +185,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
-- **52-13a-2. The surface's height as one float, and its carry through the dye's faces**
-  (found by 52-13a-1): surfaceHeight's state is a vec4f for one scalar h, 64 B a cell a
-  substep where 16 would do, lossless; and its advect rebuilds each face from hsP and the
-  cells (`tfFace` in `src/gpu/wgsl/surfaceHeight.ts`, the recipe from before 18a-8, about 14
-  loads a face), not the conserving faces the dye rides. The first is a pure saving; the
-  second changes the surface's physics (it would ride the faces the liquid does), so it needs
-  its own before and after.
+- ~~**52-13a-2. The surface's height as one float**~~ **shipped (2026-12-06)** (found by 52-13a-1): `surfaceHeight`'s advected state is now scalar `f32` (`hState`/`scratchH`, 4 B/cell instead of `vec4f`, cutting height reads/writes 4×), while warm-start `p` stays undisturbed in `levels[0].state.y` across advection substeps (`src/gpu/surfaceHeight.ts`, `src/gpu/wgsl/surfaceHeight.ts`). Lossless: software WebGPU height hashes match `origin/main` `f1dfc482` bit-for-bit across thin/open, 60/30 Hz, add-seed, `setFromHost`, and `clear` (`p1=0befc1ee p2=c9444588 p3=be760eb9 p4=6a19d434`), `npm run surfaceheight` 5/5, `npm run onepass` 21/21; isolated Metal 768² `surfaceHeight.step` (`n=33`) `17.80 ms → 11.50 ms` (−35.4%). The second half (carrying through the dye's faces) is split to `52-13a-2b` below.
+- **52-13a-2b. Carry the surface's height through the dye's faces** (split from 52-13a-2): `surfaceAdvect` still rebuilds each face from `hsP` and the cells (`tfFace` in `src/gpu/wgsl/surfaceHeight.ts`, the pre-18a-8 recipe, ~14 loads/face) rather than reading the conserving faces `carryCourant` writes to `carryFaces` (`PREBUILT_FACE`). Switching it changes the surface's physics (it would ride the faces the liquid does), needs its own before/after pictures and numbers, and requires updating `scripts/substeps.mjs` lines 119–123 (which currently assert `surfaceAdvect` builds `faces[idx] = vec2f(ce, cn)` via `faceCourant`).
 - **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the
