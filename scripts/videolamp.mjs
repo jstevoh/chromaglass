@@ -88,8 +88,15 @@ const shots = await page.evaluate(async () => {
   const stripes = mk((g) => { for (let x = 0; x < 128; x += 4) { g.fillStyle = (x / 4) % 2 ? 'rgb(240,230,210)' : 'rgb(40,50,70)'; g.fillRect(x, 0, 4, 128); } });
   const S = 128;
   // The lamp's own pools, the glass's droplets and the vignette off: they are
-  // the glass's, and would blur the products these read.
-  const base = { layerCount: 1, markMix: 0, saturationBoost: 1, beads: 0, lampHotspot: 0, secondLamp: 0, microDroplets: 0, lampWarmth: 0, dishVignette: 0, filmMix: 1, filmBlend: 'own' };
+  // the glass's, and would blur the products these read. Edge Relief is off too
+  // (the owner's call, 2026-12-06, PLAN 19ak-32c): since #755 the in-focus rim
+  // loses light out of the lens wherever the path length turns steeply, which is
+  // real optics, but it darkens the rim under any picture, so the flat-film
+  // control read 8.68 where it was written to read nothing, and the bend reads
+  // were mixed with that loss (17.38 rim, 5.04 middle, 4.59 away). With it off
+  // the shots read 19.57 / 3.56 / 3.91 and the control 0.00, the numbers from
+  // before #755: the bend this check measures was never changed, only blurred.
+  const base = { layerCount: 1, markMix: 0, saturationBoost: 1, beads: 0, lampHotspot: 0, secondLamp: 0, microDroplets: 0, lampWarmth: 0, dishVignette: 0, edgeRelief: 0, filmMix: 1, filmBlend: 'own' };
   const LAMP = 'led gel lumia film front back mark';
   const shot = async (set, film) => lab.render(S, { ...base, ...set }, film ? { film, time: 1 } : { time: 1 });
   const out = {

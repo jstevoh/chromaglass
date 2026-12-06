@@ -967,14 +967,14 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     until the attached solver has stepped. In the cloud app (software WebGPU, its device lost and rebuilt every few
     seconds) disc kicks went from 5 of 7 to 2 of 8; the two left were steps the new device really
     ran on the old plate while its thin pipelines built (19ak-32f).
-  - 19ak-32c, the owner's call (card 2026-12-05): fifth `videolamp` "a glycerine pool bends the
+  - 19ak-32c, **shipped** (the owner lifted it, 2026-12-06: Edge Relief 0 in `base`): fifth `videolamp` "a glycerine pool bends the
     picture under its rim" (17.37 rim, 5.04 middle, 4.59 away) and its flat-film control (8.68).
     Bisected in the cloud (it reads the same numbers there): first red at 6d11ce6 (#755, 18e-2,
     the in-focus rim's pupil loss from |∇OPL|, real optics), 3abbf5b and b9c4f19 green. The
     rim now loses light out of the lens under any picture, which the control was written to
     rule out. With Edge Relief 0 in the shots (as the check already lifts the glass's other
     effects) it reads 19.57 / 3.56 / 3.91 and 0.00, the pre-#755 numbers: the bend itself is
-    unchanged. Whether to lift it is the owner's (a check input).
+    unchanged. The owner chose to lift it (a check input, named under Check changes).
   - 19ak-32d, open, not a steady red: fifth `kickbubbles` "laptop, Audio Impact 0.55: a kick
     releases air as often as it did" failed on 14 of the 28 fifth runs read (11-28 to 12-05)
     and passed on the rest (12-05 19:22Z: 58 of 122 kicks, 48% against 45% odds). Read its
