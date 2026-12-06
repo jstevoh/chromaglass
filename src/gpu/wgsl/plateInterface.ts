@@ -346,8 +346,11 @@ fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra
   var k = clamp((c - OIL_PURE) / (1.0 - 2.0 * OIL_PURE), 0.0, 1.0);
   // The front plate where Crisp Edges moved the read: the pixel's own cover
   // from its distance to the half contour (INTERFACE_WGSL, PLAN 19ak-31g).
-  // Not through the defocus taps, which average the band on purpose.
-  if (layer == 0 && dof < 0.02) { k = mix(k, crispCover, crispShare); }
+  // Not through the defocus taps, which average the band on purpose. Faded
+  // in with c: the cover is placed on view0's grid and c read on the dye's,
+  // and where those differ a pixel can have a cover and almost no oil in its
+  // column, whose dye (oil / c, a few 8-bit steps over a tiny c) is noise.
+  if (layer == 0 && dof < 0.02) { k = mix(k, crispCover, crispShare * smoothstep(0.001, OIL_PURE, c)); }
   dyeThrough = mixLight(wOut.through, oOut.through, k);
   let aOut = k * oOut.alpha + (1.0 - k) * wOut.alpha;
   let lit = k * oOut.lt * oOut.alpha + (1.0 - k) * wOut.lt * wOut.alpha;
