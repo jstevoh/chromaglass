@@ -250,6 +250,13 @@ const NOT_THE_LOOK = new Set([
   */
   'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
   /*
+    Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
+    held are the performer's; Evolve wandering Edge or the rings' speed would
+    change the physics under a collision the room is watching. The dyes too:
+    a ring's colour is its identity through a collision.
+  */
+  'vortexRings', 'vortexHold', 'vortexEdge', 'vortexSpeed', 'vortexAngle', 'vortexLight', 'vortexHueA', 'vortexHueB',
+  /*
     Polarised light (PLAN 31p-1): the sheets are put into the beam and the
     analyser turned by a hand at the projector. Wandering in, the sheets
     would black the plate out under nobody's hand (crossed, a still plate

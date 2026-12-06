@@ -79,10 +79,6 @@ Notes that only point here: 38e (to 9ae), 38k-3 and 9t-5 (to 9t-11), 9j (to 9af)
 viscosity floor in `liquidProps.ts:84-99` engages: no bottle on the shelf is thinner than
 water, so it never does.
 
-- ~~**38v-2. Comet's pull flickers with the beat, and is absent on the open plate**~~ (**shipped**; check owed). `thinGap.ts:hsBody` now scales `comet` by `(S.cover / REST_GAP)^2` while `fluid.ts:rockOn` keeps `cometX/Y` active across beats (`18a-25`); `npm run rimstir` 8/8. `Check owed:` Darcy speed check at 0 vs tilted with beat. (Note: open-plate `forces.ts` leaves `S.rock` contract untouched for `musicstir`/`plateboil`.)
-
-- ~~**38v-3. The kick pours soap and seeds the reaction**~~ (**shipped**; check owed). Removed direct `soapAtRef` beat/idle `addMix({soap: 1})` and `seedChemistry` bass/random rolls (`LiquidVisualizer.tsx`); added `SceneMapping.liquid`, `MUSIC_ROLES` `'dose'`, and `areaPour` cords for `turing-print` (`liquid: 'reagent'`) and `soap-film` (`liquid: 'soap'`). `Check owed:` 60 s soap and chemistry totals in silence vs music with no cords.
-
 - **38v-4b. The cover glass and the bubbles still read Layer 0's gap (found with 38v-4)**
   (S; Medium). 38v-4 gave the spin each layer's own ν and gap (`spinDrag`), but the cover's
   drag (`coverDrag`, one shared cover), `LiquidVisualizer.tsx`'s cover read near the press,
@@ -91,8 +87,6 @@ water, so it never does.
   glass's pace (Stefan's squeeze goes as h³). Read each from that layer's `gpu.coverMetres`.
   Check: `npm run turntable` or `npm run stefan`, a two-layer plate with 1.5 mm and 3 mm
   covers giving each layer its own squeeze time.
-- ~~**38v-5. The chorus turns the look's dials outside the cords**~~ (**shipped**; check owed). Removed `section` (`chorus`/`intro`/`outro`/`bridge`) and `energyAt` dial overrides in `src/hooks/useMusicIntelligence.ts` (`overrides: null`). `Check owed:` automated test verifying a mapped chorus at Impact 0 changes no dial.
-
 - **38v-6. Cords that drive noise dials, not actuators** (M; Medium). The house looks'
   patches cord `vorticityConfinement` 16 times, `platePressure` 8, the beads 7,
   `oilTension` 6, `buoyancy` 5, `fingering` 5 and `lacing` 3, and Turing Print cords a dead
@@ -111,8 +105,6 @@ water, so it never does.
   which depends on the focus. Use `filmTableAt(t, true)` capped at 1, and drive the core
   from `defocusShadow`. Check: add thin film and beads to `scripts/nolight.mjs`, so no pixel
   passes the lamp's level. Updates 38m and 38u-9. (38v, from RS-33.)
-
-- ~~**38v-8. The room stir, the video flow and the splat step per frame**~~ (**shipped**; `npm run halfstep` 9/9 with `RoomStir` `30/60 = 0.9979`, `npm run videoflow` 24/24; check owed). `roomStir.ts`, `videoFlow.ts`, `fluidSimulation.ts`, `inputs.ts`, `fields.ts`, and `wgsl/splat.ts` (`SplatArgs.scale`) now scale by `max(0, dt) * 60`. `Check owed:` 5 s video-flow displacement check at 30 vs 60 fps. Note: open PR #1186 (`53-2`, `53-3`) does not settle `38v-8`.
 
 - **38v-9. Defaults that keep a fake, and a clean-glass start** (M; Low). `DEFAULT_SETTINGS`
   (`types.ts:1070-1333`) still turns on most of what §38 calls drawn or scripted, and
@@ -145,8 +137,6 @@ is in the project's files).
 - **38w-4. The old Classic's plate as a look of its own** (S; Low). The neon pools on black
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
-- ~~**38w-5. The song's chorus stirs a dish that does not stir**~~ (**shipped**; check owed). `useMusicIntelligence.ts` no longer injects chorus turbulence/impact overrides, so mapped songs do not stir Classic or Lava Lamp outside cords. `Check owed:` mapped-chorus `classicdish` verification.
-- ~~**38w-6. The snare's swirl is vorticity confinement**~~ (**shipped**; check owed). Classic's snare cord now drives a gated, roaming `areaStir` finger flick (`presets.ts`) instead of `vorticityConfinement`; `npm run classicdish` keeps 133/133 and 135/134 cells apart. `Check owed:` snare-run cell survival check.
 - **38w-7. Small cells come out as rounded squares** (S–M; Med). Filmed 2026-11-21 at gpu=mid:
   the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
   squashed between two glasses is round, because surface tension minimises its rim. Two

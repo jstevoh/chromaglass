@@ -47,9 +47,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   the two looks that set it, Crowd Plate with its `dirX` patch and Soap Film), or give it a real
   thing that moves, such as the gel wheel's hand.
 
-- ~~**38b-3. Music air reaches the rim**~~ (**shipped**; check owed).
-  With `#603` + `38u-13`, pockets have no timer (`bubbles.ts`), turn over only by flowing out to the rim and merging, and kick air spawns only at bloom drop sites (`musicDropsRef`). `Check owed:` automated Mac count of kick bubbles/min at steady turnover.
-
 - ~~**38c**~~ Soap is conserved: no decay, no grid-rate spreading. Shipped 2026-10-30
   (`npm run soap`); story in `docs/plan-shipped.md` §38c. What it left:
   - **38c-1. The Marangoni front at its real speed** (M; High on the soap and milk looks).
@@ -382,8 +379,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     it is 4.6× past it, so the control becomes a magnet at 0.8 of the onset, whose pull is
     about 3% of Garden's. Add Garden's own magnet as a case that must raise domes, its bar
     set from the Mac's first reading.
-  - ~~**38k-6. One χ for EFH1**~~ (S, with 38s) — **Shipped, this PR** (`CHI0 = FERRO_CHI = 2.64` imported from `wgsl/spikes.ts` in `gpu/standing.ts`; `npm run standing` / `npm run ferrodrop`).
-
 - ~~**38l. The glass springs back by the second, not by the frame**~~ — **Shipped, this PR**
   (the glass opens against the film's suction, k(h₀ − h)(h/h_s)³ with Press Lift read at
   the film a full press leaves, STEFAN_FILM 0.30 (38l-4); the dt half already held on a thin gap;
@@ -609,8 +604,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     projection), so each step the rim hands the next one a divergence its own flow did not make. Make the rim's faces in the divergence the projection's own faces (the
     Rhie–Chow face flux the carries already take, `THIN_FACE`), so a dying flow reads b ≈ 0 there.
     Re-read `rimhold`, `oillift` and `encode`'s residual (its bar is a ratio to b, which then falls).
-- ~~**38s. One number per liquid**~~ (S each; Low) — **Shipped, this PR** (`lib/liquidProps.ts`, `lib/cover.ts`, `gpu/standing.ts`, `gpu/wgsl/fluid/forces.ts`, `gpu/wgsl/thinGap.ts`, `gpu/fluid/`: cover-glass beads & Stefan settle read carrier density `rho`; ferrofluid centrifuge, Shliomis viscosity & standing film scale by `Δρ = ρ_ferro − ρ_carrier`; poured oil carries shelf viscosity & density into buoyancy, swirl, capillary faces, and Poiseuille `oilRelMu`; note `fluid.ts` dye diffusion unchanged).
-
 - **38t. Updraft is noise between two glasses** (S; Low-Medium). `snoise(p·0.05 − t)·air·4dt`
   plus a uniform −8dt (`thinGap.ts:348-353`, `forces.ts:224-228`). A draught has no free
   surface to shear between two glasses; a fan acts on an open dish's surface or by cooling
@@ -649,8 +642,6 @@ the readers found physical is added to the list at the foot of this file.
 
 Shipped with this pass (the closeup, `npm run stillcloseup`):
 
-- ~~**38u-6. The music speeds and slows the solver's clock**~~ (**shipped**; check owed).
-  `clockLean` (`= 1`), `tempoMul` (`FluidSimulation.step`, `LiquidVisualizer.tsx`), and the `platePressure`/`airVelocity`/`automateRate` terms (`fluidSimulation.ts`, `LiquidVisualizer.tsx`, `tempoPace.ts`) are removed from `dynamicSpeed`, `globalSpeed` is retuned per look across `DEFAULT_SETTINGS` and presets to preserve baseline resting speed, and `Tempo Sync` paces music cords via `setMasters`. Note: open PR #1186 (`53-2`, `53-3`) does not settle `38u-6`. `Check owed:` automated 30 vs 60 fps and quiet-vs-loud dt invariance check.
 - **38u-19. Every dye bends light as tartrazine does, at one wavelength** (S; Low, found doing
   38u-10). `DYE_DN_PER_ABSORBANCE` is tartrazine's dn/dc (0.41 mL/g, arXiv 2503.05105) over its
   peak absorptivity, applied to every dye's summed absorbance; and the index is one number, not
@@ -680,8 +671,6 @@ Shipped with this pass (the closeup, `npm run stillcloseup`):
 
 On in many looks:
 
-- ~~**38u-13. Kicks make air from nowhere**~~ (**shipped**; `npm run kickbubbles` 12/12).
-  Removed `heldAir` and random-center spawns (`step.ts`); kick air now spawns only at bloom drop sites recorded in `musicDropsRef` (`musicSink.drop`, `step.ts`, `engine/clocks.ts`). `38b-3` moved with it. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two random draws a step, up to 1.2 cells a second) **shipped**: a 2 mm pocket between glasses is not shaken by the room's sound (`0.083` cells in two seconds → `0`).
 - **38u-15. The drain fades the dye** (S; Low). `wgsl/fluid/dye.ts:318-328`: the inward speed
   grows with distance, the swirl is constant, the dye is scaled to 0.62 over 50 frames. A sink
   flows at Q/2πrh and conserves angular momentum (both ∝ 1/r), and the dye leaves by the

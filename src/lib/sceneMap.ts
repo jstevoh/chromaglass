@@ -90,6 +90,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'clearFilmDye',
   // Nor the tank (PLAN 47n): whether the picture is a tank or the dish is the whole frame, never the beat's. Its feed, dye and nozzle are cords.
   'tank',
+  // Vortex Rings (PLAN 56-1b): the rings on or held is a performer's call, never the beat's; the kick fires them through the layer itself.
+  'vortexRings', 'vortexHold',
   // A hand's alone (midi.ts PATCH_MASTERS): the room never moves the frame.
   'frameSway',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).

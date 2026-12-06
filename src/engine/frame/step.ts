@@ -90,6 +90,7 @@ import { makeStepEvolve } from './stepEvolve';
 import { makeStepHandover } from './stepHandover';
 import { makeStepMusic } from './stepMusic';
 import { makeStepDish } from './stepDish';
+import { stepRings } from './stepRings';
 
 // The refs' shape lives beside the loop (stepRefs.ts) and is still this module's export.
 export type { StepRefs } from './stepRefs';
@@ -181,6 +182,9 @@ export function makeStep(refs: StepRefs) {
 
       // The dish itself: the rock, the squeeze, the tilt, the cover glass, the beads and the bubbles (`stepDish.ts`).
       dishStep(simStep, simStepS, time, currentSettings, currentAudioData, kickNow, plateKick);
+
+      // The Vortex Rings look's rings, once a frame, painting their slice into the lead plate (`stepRings.ts`, PLAN 56-1b).
+      stepRings(fluidsRef.current[0], simStep, simSteps, simStepS, currentSettings, currentAudioData, kickNow);
 
       // ── Advance the solver ───────────────────────────────
       // Keep the held magnet synced to the latest pointer/touch positions even

@@ -66,6 +66,7 @@ import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
 import { raysFrame } from './rays';
 import { rayView } from '../../lib/rays';
+import { ringList, ringSegments } from './stepRings';
 
 /** What the draw reads and calls from the component and the effect, each under its own name there. */
 export interface DrawRefs {
@@ -311,14 +312,17 @@ export function makeDraw(
             f.gpu.splatParticles(encoder, (label) => gpu.stage?.profiler.renderPass(label));
           }
         }
+        const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
         plate.draw(
           encoder,
-          cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects,
+          plateTarget,
           size, live,
           gpu.stage?.profiler.renderPass('plate'),
           !!cam || !!post || !!out,
           plateFormat,
         );
+        // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
+        plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));
         if (cam && plate.auxTarget) {
           cam.draw(
             encoder, afterEffects, plate.auxTarget,

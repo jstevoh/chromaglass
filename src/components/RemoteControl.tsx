@@ -976,6 +976,21 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
             </>
           )}
+          {/* Vortex Rings (PLAN 56-1b): the switch, and while on Fire, Hold and the rings' dials, as on the desk. */}
+          <Slider label="Vortex Rings" field="vortexRings" step={1} value={value('vortexRings') as number | undefined} {...sliderProps} connected={connected} />
+          {(settings?.vortexRings ?? 0) > 0.5 && (
+            <>
+              <button onClick={() => action('rings-fire')} disabled={!connected} data-testid="remote-vortex-fire"
+                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] text-text-2 active:bg-white/10">Fire</button>
+              <Slider label="Hold Rings" field="vortexHold" step={1} value={value('vortexHold') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Edge" field="vortexEdge" step={0.01} value={value('vortexEdge') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Ring Speed" field="vortexSpeed" step={0.05} value={value('vortexSpeed') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Collision Angle" field="vortexAngle" step={1} value={value('vortexAngle') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Spin Light" field="vortexLight" step={0.05} value={value('vortexLight') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Ring Dye A" field="vortexHueA" step={5} value={value('vortexHueA') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Ring Dye B" field="vortexHueB" step={5} value={value('vortexHueB') as number | undefined} {...sliderProps} connected={connected} />
+            </>
+          )}
           {/* Polarised light (PLAN 31p-1), and while the sheets are in the analyser's turn and the liquid's strength, as on the desk. */}
           {/* Dark field and Rheinberg's ring (PLAN 47b): the lamp moved outside the lens, so only bent light reaches the wall; its two gels while it is on. */}
           <Slider label="Dark Field" field="darkField" step={0.05} value={value('darkField') as number | undefined} {...sliderProps} connected={connected} />

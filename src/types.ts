@@ -1151,6 +1151,14 @@ export interface VisualizerSettings {
   faraday2: number;           // Second Shake: peak acceleration of the second tone, g (48f-5)
   faradayRock: number;        // Rock: the strobe slipped off the waves, Hz 0..2, so crests and troughs trade places (0 holds them still) (48f-6)
   faradayGain: number;        // Strength: the projector's throw past the dye, 1 real water to 8, so the same waves bend more light (48f)
+  vortexRings: number;        // Vortex Rings (PLAN 56-1b): 1 runs two smoke rings head on over the plate in 3D (sim/vortexRingsLayer.ts), 0 none
+  vortexEdge: number;         // Edge: the Reynolds number the rings meet at, 0 (about 300: viscosity wins, the spin falls) to 1 (100,000: stretching wins, the spin rises)
+  vortexSpeed: number;        // Ring Speed: the rings' circulation, 0.5 to 2 (raises the Reynolds number too); the bass adds to the next ring's
+  vortexAngle: number;        // Collision Angle: each ring tipped this many degrees, opposite ways, 0 to 20, so they meet off axis
+  vortexLight: number;        // Spin Light: how bright a ring's light is, 0 to 2, times its core's spin to the power 0.4
+  vortexHold: number;         // Hold: 1 holds the rings where they are and fires none on its own (0 runs)
+  vortexHueA: number;         // the first ring's dye, degrees of hue
+  vortexHueB: number;         // the second ring's dye, degrees of hue
   glossiness: number;         // the dye surface's relief as the optics see it: 0 the real slope, 1 four times it (lights nothing)
   postBlurRadius: number;     // final gooey blur radius multiplier
 
@@ -1499,6 +1507,14 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   faraday2: 0,
   faradayRock: 0,           // the strobe locked to the crest: the pattern stands
   faradayGain: 1,           // real water's light
+  vortexRings: 0,           // no rings: every look but Vortex Rings
+  vortexEdge: 0.88,         // Re about 50,000: the cores spin up about three times before they touch
+  vortexSpeed: 1,
+  vortexAngle: 0,
+  vortexLight: 1,
+  vortexHold: 0,
+  vortexHueA: 325,          // pink and cyan, as the preview the owner approved (12-05)
+  vortexHueB: 190,
   lumia: 0,
   chemistry: 0,
   chemistryPattern: 0,

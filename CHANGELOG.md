@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — the Vortex Rings look (PLAN 56-1b)
+
+- **Vortex Rings**, a look of two smoke rings fired head on in three dimensions over the plate (a vortex-filament model: Biot–Savart, Gaussian cores, stretching against viscosity), their slice painted into the water and their light rising with the spin in their cores. **Edge**, **Ring Speed**, **Collision Angle**, **Spin Light**, **Ring Dye A/B** and **Hold** (Settings → Motion, MIDI-learnable, desk pins, the phone and the remote), **Fire** (the sheet, the phone, the remote and a MIDI pad, Fire Rings); the kick fires a pair, the bass adds to the next pair's speed. Drawn in the plate's own picture, so Record, the wall, NDI and the stream show the rings.
+
 ### Changed — real per-liquid numbers, oil spreading on clean water, and carrier wetness/drying (PLAN 38s, 38k-6, RM-D, RM-F)
 
 - **Each liquid by its own numbers** (`lib/liquidProps.ts`, `lib/cover.ts`, `gpu/standing.ts`, `gpu/fluid.ts`, `gpu/fluid/`): cover-glass capillary beads and Stefan squeeze viscosity scale by the carrier's density; ferrofluid centrifuge (`spinSwirl`), Shliomis field viscosity, and standing dome wave spacing scale by `(ρ_ferro - ρ_carrier)` with unified EFH1 `CHI0 = FERRO_CHI` (`2.64`); poured oil carries its shelf density and viscosity into buoyancy lift, swirl drag, capillary face relaxation, and clear-film Poiseuille drag (`oilRelMu`).

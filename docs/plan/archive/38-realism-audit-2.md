@@ -173,3 +173,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   loss (and bodyPartition's own note records the same direction in its drift). CH in a
   diffuse band is the profile restoring itself, not oil going anywhere, so the colour is
   left to bodyPartition there.
+
+## 38v. A fourth pass (2026-11-21)
+
+- ~~**38v-2. Comet's pull flickers with the beat, and is absent on the open plate**~~ (**shipped**; check owed). `thinGap.ts:hsBody` now scales `comet` by `(S.cover / REST_GAP)^2` while `fluid.ts:rockOn` keeps `cometX/Y` active across beats (`18a-25`); `npm run rimstir` 8/8. `Check owed:` Darcy speed check at 0 vs tilted with beat. (Note: open-plate `forces.ts` leaves `S.rock` contract untouched for `musicstir`/`plateboil`.)
+
+- ~~**38v-3. The kick pours soap and seeds the reaction**~~ (**shipped**; check owed). Removed direct `soapAtRef` beat/idle `addMix({soap: 1})` and `seedChemistry` bass/random rolls (`LiquidVisualizer.tsx`); added `SceneMapping.liquid`, `MUSIC_ROLES` `'dose'`, and `areaPour` cords for `turing-print` (`liquid: 'reagent'`) and `soap-film` (`liquid: 'soap'`). `Check owed:` 60 s soap and chemistry totals in silence vs music with no cords.
+
+- ~~**38v-5. The chorus turns the look's dials outside the cords**~~ (**shipped**; check owed). Removed `section` (`chorus`/`intro`/`outro`/`bridge`) and `energyAt` dial overrides in `src/hooks/useMusicIntelligence.ts` (`overrides: null`). `Check owed:` automated test verifying a mapped chorus at Impact 0 changes no dial.
+
+- ~~**38v-8. The room stir, the video flow and the splat step per frame**~~ (**shipped**; `npm run halfstep` 9/9 with `RoomStir` `30/60 = 0.9979`, `npm run videoflow` 24/24; check owed). `roomStir.ts`, `videoFlow.ts`, `fluidSimulation.ts`, `inputs.ts`, `fields.ts`, and `wgsl/splat.ts` (`SplatArgs.scale`) now scale by `max(0, dt) * 60`. `Check owed:` 5 s video-flow displacement check at 30 vs 60 fps. Note: open PR #1186 (`53-2`, `53-3`) does not settle `38v-8`.
+
+## 38w. Classic Light Show as a real dish (2026-11-21)
+
+- ~~**38w-5. The song's chorus stirs a dish that does not stir**~~ (**shipped**; check owed). `useMusicIntelligence.ts` no longer injects chorus turbulence/impact overrides, so mapped songs do not stir Classic or Lava Lamp outside cords. `Check owed:` mapped-chorus `classicdish` verification.
+- ~~**38w-6. The snare's swirl is vorticity confinement**~~ (**shipped**; check owed). Classic's snare cord now drives a gated, roaming `areaStir` finger flick (`presets.ts`) instead of `vorticityConfinement`; `npm run classicdish` keeps 133/133 and 135/134 cells apart. `Check owed:` snare-run cell survival check.

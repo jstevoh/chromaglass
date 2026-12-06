@@ -100,6 +100,7 @@ const SECTION_OF: Record<string, string> = {
   faraday2: 'tilt',
   faradayRock: 'tilt',
   faradayGain: 'tilt',
+  vortexRings: 'tilt', vortexEdge: 'tilt', vortexSpeed: 'tilt', vortexAngle: 'tilt', vortexLight: 'tilt', vortexHold: 'tilt', vortexHueA: 'tilt', vortexHueB: 'tilt',
   plateTiltY: 'tilt',
   beatSqueeze: 'show',
   kickBloom: 'show',

@@ -10,18 +10,30 @@ the core, as every section; never a claim that it shows or solves a singularity.
 - **56-1** Vortex rings in ChromaGlass: the Rings tool (56-1a) and the Vortex Rings look
   (56-1b), each its own PR, the phone version in the same PR as each.
 
-- **56-1b** The Vortex Rings look. Clear water, two dyes, deep enough for a ring to run, and the
-  3D ring layer drawn over the plate and painting its slice into it: vortex filaments under
-  Biot–Savart, the Rosenhead–Moore core δ = 0.472a floored at half a point spacing, a²L kept
-  plus 4νΔt, a fourth-difference filter μ 0.01, 120 to 220 points a ring, on the CPU or one
-  compute pass. Controls: Edge (the Reynolds number), Fire, Ring speed, Collision angle, the
-  ring dyes, Spin light (brightness as spin^0.4), Hold. Vorticity confinement 0 in this look.
-  Sound: the kick fires, the bass feeds ring speed only (no whole-frame motion). Check: a lone
-  ring against Kelvin's U = Γ/(4πR)(ln(8R/a) − 1/4) within 5% (−5.1% measured at 120 points in
-  the preview); head on at Re 10⁵ the core spin rises over 3× before the cores touch, at
-  Re ~300 it falls. Traps: the filament model cannot reconnect (stop or fade at a gap under
-  0.8a); without the δ floor and the filter a kink pierces the other ring early. Brief:
-  `handoff/vortex-rings-build-brief.md` in the owner's project files.
+- **56-1f** The rings' cost on the Air: up to about 2 to 4 ms of the main thread a frame at 220
+  points a ring (this container's node, `npm run vortexrings` prints it). Measure it in the app on
+  the Air; if it shows in the frame times, step the layer in a Worker (it is plain arrays).
+
+- **56-1g** What happens after the cores touch is a stand-in: the circulation decays over one model
+  time unit while the line model rides on. The real event is the cores' cross-diffusion and the
+  lines cut and re-joined into small rings flung outward (Kida and Takaoka; Lim and Nickels'
+  photographs). A reconnection model (cut where two opposite segments come within 2a, re-join
+  the pieces, as Chorin's and Kida's filament codes do) would show the small rings; until then
+  the layer fades, said so in its comment.
+
+- **56-1h** A thin core runs short of Saffman's speed: at a = R/22.5 straight segments read
+  −19% at 120 points and −10% at 220 (`npm run vortexrings` (b)). At contact the rings are about
+  that thin (a 0.07 at R 3.1). A curved-segment or local-induction correction for the segment
+  a point sits on would close it without more points.
+
+- **56-1i** The slice is painted as dye only: the 3D flow on the sheet does not move the plate's
+  water (the paint is carried by the rings' own flow, then left to the plate). Laying the
+  sheet's in-plane flow into the plate's velocity near the rings (its change a frame, as deltas)
+  would let the plate's water swirl with them, at the cost of the field at a grid of points.
+
+- **56-1j** The owner's eyes: a before/after film on the Mac (the Rings tool on Night Sea, then
+  this look through two collisions at Edge 0.2 and 0.9), and whether the rings' light, the
+  oblique view, the paint's fade and the scale read as the preview did.
 
 - **56-1c** What the momentum carry costs a step, read on the Air (`npm run stages`, the thin
   gap's `momentum` stage at 768²): one full-grid pass with five velocity reads a cell. Owed,

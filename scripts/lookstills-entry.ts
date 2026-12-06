@@ -40,6 +40,8 @@ import { HitSource } from '../src/lib/hitSource';
 import { SOURCE_NAMES, type AudioReading, type OnsetState, type SourceName } from '../src/lib/audioFeatures';
 import { BAND_STEP_S } from '../src/lib/simulatedMusic';
 import { BubbleField, MAX_BUBBLES } from '../src/lib/bubbles';
+import { VortexRingsLayer } from '../src/sim/vortexRingsLayer';
+import { RING_MAX_SEGMENTS, RING_SEGMENT_FLOATS } from '../src/gpu/ringDraw';
 import { stepPlateBubbles } from '../src/sim/speciesPoll';
 import { makeHandTilt, stepHandTilt, tipPlate } from '../src/lib/handTilt';
 import { HOLD_TILT, kickRock, lampRock, restingHand, rockPast, rockSwing, stepRock, swayAt } from '../src/lib/plateRock';
@@ -362,8 +364,22 @@ const lookStillsApi = {
             ? 720
             : baseSteps);
 
+      /*
+        The Vortex Rings look's rings (PLAN 56-1b): fired 200 steps before the
+        still (3.3 s at 60 a second), so the picture is the pair just before
+        the cores touch, spun up and painting their slice, as the app's
+        engine/frame/stepRings.ts runs them.
+      */
+      const rings = (settings.vortexRings ?? 0) > 0.5 ? new VortexRingsLayer() : null;
+      const ringList = new Float32Array(RING_MAX_SEGMENTS * RING_SEGMENT_FLOATS);
+      const ringsFrom = Math.max(0, totalSteps - 200);
       for (let k = 0; k < totalSteps; k++) {
         simTime += dt;
+        if (rings && k >= ringsFrom) {
+          rings.step(dt, settings, k === ringsFrom, false, 0);
+          rings.paint(fluid, dt, settings);
+          fluid.markDirty();
+        }
         const { audio, kick } = synthAudio(bandState, simTime);
         hitSource.update(audio.features ?? null, simTime);
         setMasters(cordMasters, settings, audio);
@@ -702,6 +718,7 @@ const lookStillsApi = {
       const enc = device.createCommandEncoder();
       if (post) {
         plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, [solver.fields], undefined, true, post.pictureFormat);
+        if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
         post.stock(enc, 7, {
           stock: picSettings.stock ?? 0,
           stockType: picSettings.stockType ?? 0,
@@ -720,6 +737,7 @@ const lookStillsApi = {
         });
       } else {
         plate.draw(enc, target.createView(), { width: srcW, height: srcH }, [solver.fields], undefined, false);
+        if (rings) plate.drawRings(enc, target.createView(), { width: srcW, height: srcH }, false, 'rgba8unorm', ringList, rings.segments(ringList, settings));
       }
 
       const row = Math.ceil((srcW * 4) / 256) * 256;
