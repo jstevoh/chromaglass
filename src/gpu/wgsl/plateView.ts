@@ -16,15 +16,27 @@
  */
 
 export const VIEW_PROPS_WGSL = /* wgsl */ `
+// Clear carrier wetness (PLAN RM-F): 1×1 blank when the whole plate is wet, else r ∈ [0, 1] per cell (0 bare dry glass).
+@group(0) @binding(8) var wetSrc: texture_2d<f32>;
+var<private> viewWet: f32 = 1.0;
+
 fn viewProps(uv: vec2f) -> vec3f {
+  let wDims = textureDimensions(wetSrc);
+  let hasWet = wDims.x > 1u;
+  if (hasWet) {
+    let wCoord = clamp(vec2i(uv * vec2f(wDims)), vec2i(0), vec2i(wDims) - 1);
+    viewWet = clamp(textureLoad(wetSrc, wCoord, 0).r, 0.0, 1.0);
+  } else {
+    viewWet = 1.0;
+  }
   let dims = textureDimensions(viewSrc);
-  if (dims.x <= 1u) { return vec3f(0.0, 0.03, 0.0); }
+  if (dims.x <= 1u) { return vec3f(0.0, 0.03, select(0.0, 2.0, hasWet)); }
   let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
   let q = textureLoad(viewSrc, coord, 0);
   let oil = unpack2x16unorm(q.x).y;
   let gap = unpack2x16unorm(q.w).x * 0.06;
   let film = f32(q.w >> 24u) / 255.0;
-  return vec3f(oil, gap, film);
+  return vec3f(oil, gap, film + select(0.0, 2.0, hasWet));
 }
 `;
 
@@ -32,15 +44,22 @@ export const CALC_OPL_WGSL = /* wgsl */ `
 /*
   The optical path through the column, OPL = n·h, with h in rest gaps
   (DISH_REST_GAP, 6 mm on the 0.2 m dish), so a column of clear water at
-  rest reads 1.333. dyeN is dyeDn's (dyeIndex.ts), v is viewProps' (oil,
-  gap, film), dn is pouredDn's: every term an index rise, so they add.
+  rest reads 1.333, and bare dry glass (wet = 0, air gap n = 1.0, PLAN RM-F)
+  reads 1.000. dyeN is dyeDn's (dyeIndex.ts), v is viewProps' (oil, gap,
+  film + 2 when wetSrc is live), dn is pouredDn's: every term an index rise.
 */
 fn calcOpl(dyeN: f32, v: vec3f, dn: f32) -> f32 {
-  let deltaOil = v.x * 0.137;
-  let deltaFilm = v.z * 0.087;
-  let n = N_CLEAR + dyeN + deltaOil + deltaFilm + dn;
   let gap = v.y;
   let h = select(1.0, clamp(gap / 0.03, 0.3, 3.0), gap > 0.001);
-  return n * h;
+  if (v.z < 1.5) {
+    let n = N_CLEAR + dyeN + v.x * 0.137 + v.z * 0.087 + dn;
+    return n * h;
+  }
+  let film = v.z - 2.0;
+  let deltaOil = v.x * 0.137;
+  let deltaFilm = film * 0.087;
+  let nWet = N_CLEAR + dyeN + deltaOil + deltaFilm + dn;
+  let nDry = 1.0 + deltaOil + deltaFilm;
+  return mix(nDry, nWet, viewWet) * h;
 }
 `;

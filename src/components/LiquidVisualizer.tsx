@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug } from '../engine/debug';
+import { makeFaultState } from '../engine/faults';
 import { makeGuards } from '../engine/guards';
 import { makeGovernor } from '../engine/governor';
 import { makeClocks } from '../engine/clocks';
@@ -20,7 +21,7 @@ import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } fr
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
 import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
-import { magnetPulse, magnetRadiusAt } from '../lib/magnetSize';
+import { magnetRadiusAt } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
 import { PALETTE, PALETTE_RGB, hexToRgb, getAudioValue, type AudioFeatureKey, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
 import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
@@ -73,7 +74,8 @@ import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SEC
 import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
-import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold } from '../sim/tools';
+import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
+import { layRing } from '../sim/ringsLay';
 import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
@@ -161,20 +163,12 @@ interface LiquidVisualizerProps {
   clearTrigger?: number;
   drainTrigger?: number;
   /*
-    `press` belongs here, and its absence was invisible.
-
-    The component handles it thoroughly — a hand on the top glass, the film
-    thinning under the palm — in five places, and `App.tsx` passes it: it is
-    one of `TOOL_KEYS`. The type simply never listed it, so every
-    `tool === 'press'` below compares two things that by this declaration
-    cannot be equal.
-
-    It works at run time, which is why nobody noticed: React has no type
-    declarations installed, so the prop arrives through JSX as `any` and the
-    real string gets through. Give the project `@types/react` and the
-    compiler reports all five comparisons at once as unreachable.
+    The tools a hand can hold, one list (HandTool, sim/tools.ts) for the
+    desk, the phone and this: a copy here once lacked `press`, and every
+    `tool === 'press'` below compared two things this type said could
+    never be equal, unseen because the prop arrived through JSX as `any`.
   */
-  activeTool?: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin';
+  activeTool?: HandTool;
   isAutomated?: boolean;
   isActive?: boolean;
   /**
@@ -616,6 +610,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       if (!slug && (style === 'spray' || style === 'splatter')
         && isSparseDark(st.lampGround, dyeLookTarget(af.seedMean, st.dyeBudget ?? 0.85, af.seedBudget))) style = 'drop';
       af.autoInject(style, Math.round(x), Math.round(y), amount, c.r, c.g, c.b, Math.min(1, amount / 5));
+      if (slug) musicDropsRef.current.push({ x, y });
     },
     dose: (x, y, strength, area) => {
       const layer = activeLayerRef.current;
@@ -899,8 +894,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const tempoMulRef = useRef(1);
   /** When the reactions were last seeded (see the reactions' note in the loop). */
   const bzSeedAtRef = useRef(0);
-  /** When the last Soap Burst landed. */
-  const soapAtRef = useRef(0);
+  /** Drop sites poured by music cords this step, for Oguz-Prosperetti air entrainment (38u-13). */
+  const musicDropsRef = useRef<{ x: number; y: number }[]>([]);
   const liesSeedAtRef = useRef(0);
   const loudnessRef = useRef(0);
   /** The music's level over the last half minute, for Evolve's hands (lib/slowEvolve.ts). */
@@ -1188,6 +1183,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     if (LAYING_TOOLS.has(g.tool) && (liqH?.behaviour?.magnetic ?? 0) > 0) handPoursFerro(af);
 
     switch (g.tool) {
+      case 'rings': layRing(af, x, y, g.dx ?? 0, g.dy ?? 0, kTool, rgb, dyeOf(liqH)); break;
       case 'blow':
         // The wind is the mouse's: air on the film on a thin gap, held
         // between this hand's messages (blowWind, PLAN.md 15g-5), and the
@@ -1317,8 +1313,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const magnetStepRef = useRef<Record<string, unknown>>({});
   /** What the lead plate's magnet was last given, for the harness: where, how strong, and whether a hand held it. */
   const lastMagnetRef = useRef<{ x: number; y: number; strength: number; height: number; radius: number; held: boolean; field: number } | null>(null);
-  /** The maze field's kick envelope: 1 on a kick, falling over about a second (see magnetFor). */
-  const mazeKickRef = useRef({ env: 0, at: 0 });
   /** The lead solver the phase was last laid on, so a rebuilt one gets it too. */
   const phaseSolverRef = useRef<unknown>(null);
   /** Last frame's ferrofluid amount, to catch it being turned up mid-show. */
@@ -2029,6 +2023,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // The GPU state the loop and the device's start share, the engine's from here on
     // (src/engine/gpuState.ts, PLAN 50c-6): the renderer, the stage and its passes, the timers.
     const gpu = makeGpuState();
+    // The fault-injection state the debug report writes and the frame counts down
+    // (src/engine/faults.ts, PLAN 50c-2a).
+    const faults = makeFaultState();
 
     /*
       Which offers of a frame are drawn, from either window (PLAN.md §14b,
@@ -2054,23 +2051,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     */
     let frameErrors = 0;
     let lastFrameErrorLog = -Infinity;
-    /** `chromaglassDebug().throwFrames(n)`: the next n frames throw, for the soak that proves the guard. */
-    let throwFrames = 0;
-    /** `stepDownFrames(n)`: a rung lost on each of the next n frames — swaps faster than a readback lands (S3, S6). */
-    let stepDownFrames = 0;
-    /*
-      What `forceStepDown` asked for, kept across frames. It used to set the
-      engine status once and let the next frame's own status overwrite it, and
-      on a one-rung ladder (software WebGPU in a cloud session: classifyAdapter
-      says 'software', so qualityLadder has one rung) `failRung` has nowhere to
-      go, `governor.steppedDown` stays false, and `npm run tiers` lost the
-      step-down nudge before it could read it (Measure · lab, "locator.textContent:
-      Timeout 30000ms", PLAN 19aa-10). On a real ladder the governor does move
-      and agrees with this anyway.
-    */
-    let forcedStepDown = false;
-    /** `errorStorm(n)`: an invalid GPU call on each of the next n frames, for the storm rebuild (S6). */
-    let stormFrames = 0;
     /*
       This window's own animation frame. Offered to the gate first: while the
       projector is asking too, a frame that lands just after one the
@@ -2131,10 +2111,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // The context is gone and not back yet. Keep the loop alive but touch
       // nothing: the restore bumps `glEpoch`, which rebuilds and restarts it.
       if (glLostRef.current) { animationFrameId = requestAnimationFrame(render); return; }
-      if (throwFrames > 0) { throwFrames--; throw new Error('a test throw (throwFrames)'); }
-      if (stepDownFrames > 0) { stepDownFrames--; governorRef.current?.failRung(performance.now() * 0.001); }
-      if (stormFrames > 0 && gpu.stage) {
-        stormFrames--;
+      if (faults.throwFrames > 0) { faults.throwFrames--; throw new Error('a test throw (throwFrames)'); }
+      if (faults.stepDownFrames > 0) { faults.stepDownFrames--; governorRef.current?.failRung(performance.now() * 0.001); }
+      if (faults.stormFrames > 0 && gpu.stage) {
+        faults.stormFrames--;
         // A buffer with no usage is a validation error, uncaptured by design.
         try { gpu.stage.device.createBuffer({ size: 4, usage: 0 }); } catch { /* some implementations throw instead */ }
       }
@@ -2206,7 +2186,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           loudness, as the music's hands were scaled when they were a block
           of their own, and Kick Bloom, 0 to 4. One object, reused.
         */
-        masters: setMasters(cordMastersRef.current, settingsRef.current, currentAudioData),
+        masters: (() => {
+          const g = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
+          if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
+          return g;
+        })(),
         bassBoost: settingsRef.current.bassBoost,
       };
       const patchNow = showNow();
@@ -2223,8 +2207,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // which is why the panel will not let you aim one at a layer.
       const currentSettings = patch.global;
       // Again on the folded settings: an LFO or a sound cord on Sound Drive or
-      // Kick Bloom reaches the music's hands, as it reached the block they were.
-      setMasters(cordMastersRef.current, currentSettings, currentAudioData);
+      // Kick Bloom reaches the music's hands, and Tempo Sync paces those cords (38u-6).
+      {
+        const g = setMasters(cordMastersRef.current, currentSettings, currentAudioData);
+        if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
+      }
       /*
         Where the magnet is this frame.
 
@@ -2280,24 +2267,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const walk = Math.max(look.magnetWalk ?? 0, isAutomatedRef.current ? 0.35 : 0);
         const walks = !held && !placed && walk > 0 && isActiveRef.current
           && strength > 0 && (look.phaseAmount ?? 0) > 0.002;
-        /*
-          The maze field plays the music: its strength breathes with how
-          loud it is and steps up on a kick, and a stronger field makes the
-          labyrinth finer and busier while a weaker one lets the fingers
-          fatten and round (Zakinyan et al.; the ferrofluid speakers that
-          drive a coil from the audio do the same). Slewed; about the
-          setting on average (38d-1).
-        */
-        const lab = look.ferroLabyrinth ?? 0;
-        let field = lab;
-        if (lab > 0.001 && isActiveRef.current && currentAudioData) {
-          const k = mazeKickRef.current;
-          const dtS = k.at ? Math.min(0.1, (now - k.at) / 1000) : 0;
-          k.at = now;
-          k.env = kickRef.current?.kick ? 1 : k.env * Math.exp(-dtS / 0.8);
-          const energy = Math.min(1, currentAudioData.energy);
-          field = Math.min(1, lab * (0.75 + 0.35 * energy + 0.45 * k.env));
-        }
+        // Ferrofluid field strength follows the look or its cords (9j, 9af); never amplified by audio outside cords.
+        const field = look.ferroLabyrinth ?? 0;
         /*
           A hand bringing a magnet to a look that has none: the look takes
           it, at the strength the Magnet tool has always given such a look,
@@ -2340,7 +2311,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           // Said as it is, so the harness does not read the last held magnet
           // as still held once the hand has gone stale.
           lastMagnetRef.current = { x: lookX, y: lookY, strength, height: look.magnetHeight ?? 0.25, radius: MAGNET_RADIUS, held: false, field };
-          return field === lab ? look : Object.assign(magnetStepRef.current, look, { ferroLabyrinth: field }) as T;
+          return look;
         }
         let mx: number, my: number, ms = strength, mh = look.magnetHeight ?? 0.25;
         if (held) {
@@ -2351,20 +2322,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         } else if (placed) {
           mx = hand?.x ?? lookX; my = hand?.y ?? lookY;
         } else {
-          const energy = currentAudioData ? Math.min(1, currentAudioData.energy) : 0;
           const last = magnetWalkAtRef.current || now;
           magnetWalkAtRef.current = now;
-          magnetWalkRef.current += Math.min(0.1, (now - last) / 1000) * (0.35 + 1.1 * energy) * (0.6 + 0.6 * walk);
+          magnetWalkRef.current += Math.min(0.1, (now - last) / 1000) * 0.35 * (0.6 + 0.6 * walk);
           const t = magnetWalkRef.current;
           mx = (look.magnetX ?? 0.5) + 0.34 * walk * Math.sin(t * 0.9);
           my = (look.magnetY ?? 0.5) + 0.28 * walk * Math.sin(t * 1.3 + 1.1);
-
-          // Audio-Reactive Ferrofluid (Rosensweig Instability spikes)
-          if (ms > 0 && isActiveRef.current && currentAudioData) {
-            const energy = Math.min(1, currentAudioData.energy);
-            const env = mazeKickRef.current.env ?? 0;
-            ms = magnetPulse(ms, energy, env);
-          }
         }
         /*
           The magnet's size (Magnet Size, lib/magnetSize.ts): held or set
@@ -2508,67 +2471,27 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             }, learned, songEvents);
             for (const f of fired) onSoundTriggerRef.current?.(f.binding);
           }
-          /*
-            Soap Bursts: with Soap Flow up, a drop of soap lands on the beat
-            somewhere on the plate and the Marangoni flow blows the dye out
-            from it (docs/physics-plan.md). The dial is how often: at full,
-            most kicks; with no beat, every couple of seconds. A performer's
-            control that does something on any look, rather than waiting for
-            the look to have poured soap of its own.
-          */
-          const soapDial = currentSettings.surfactantFlow ?? 0;
-          const leadSolver = fluidsRef.current[0]?.gpu;
-          if (soapDial > 0.001 && leadSolver?.addMix && isActiveRef.current) {
-            const beat = kickRef.current.kick && DICE.music.float() < 0.25 + 0.7 * soapDial;
-            const idle = nowMs - soapAtRef.current > (2600 - 1800 * soapDial);
-            if ((beat || idle) && !(window as any).__bottleTest) {
-              soapAtRef.current = nowMs;
-              leadSolver.addMix(0.15 + DICE.music.float() * 0.7, 0.15 + DICE.music.float() * 0.7, 0.03 + 0.04 * DICE.music.float(), { soap: 1 });
-            }
-          }
         }
 
-        // Dynamic speed — settings only, never audio energy (prevents clock-driven jumps)
+        // Dynamic speed — settings only, never audio energy (38u-6: prevents clock-driven jumps)
         let dynamicSpeed = 0.05;
-        dynamicSpeed += currentSettings.platePressure * 0.02;
-        dynamicSpeed += currentSettings.airVelocity * 0.01;
-        dynamicSpeed += currentSettings.automateRate * 0.01;
         let speedMultiplier = currentSettings.globalSpeed / 0.05;
         if (speedMultiplier < 1.0) speedMultiplier *= speedMultiplier;
         dynamicSpeed *= speedMultiplier;
-        /*
-          The music's pace (lib/tempoPace.ts): the look's speed pulled toward
-          what the track asks for, by Tempo Sync, and harder under Random
-          Evolve. The tempo comes from the beat clock once it has locked, or
-          from a clock, tap or typed tempo; the loudness is averaged over
-          about eight seconds. The result is slewed over three, so the plate
-          eases into a new song rather than jumping to it.
-        */
+        // Tempo Sync paces the music's cords (setMasters above) rather than scaling the solver clock.
         {
           const clock = beatClockRef.current;
           const heard = clock.period > 0 && clock.confidence >= 0.5 ? 60000 / clock.period : 0;
-          // The desk's tempo (a clock, a tap, a typed number) is a live input
-          // and a render does not follow it: its pace is the song's own, heard.
           const bpm = (clockIsFixed() ? 0 : tempoRef?.current?.bpm) || heard;
           const energy = currentAudioData ? Math.min(1, currentAudioData.energy) : 0;
-          /*
-            Under Evolve the pace hears the song over half a minute and eases
-            over twenty seconds, not eight and three: Evolve leans hardest on
-            the music's pace (tempoPace.ts), so it was the one place the plate's
-            speed still swung with a loud few bars. A song's pace is its
-            tempo and its sections, and those last minutes.
-          */
           const evolving = isAutomatedRef.current;
           loudnessRef.current += (energy - loudnessRef.current) * (1 - Math.exp(-realDt / (evolving ? 30 : 8)));
-          // Evolve's hands hear the same half minute (the automation below).
           evolveLoudRef.current += (energy - evolveLoudRef.current) * (1 - Math.exp(-realDt / 30));
           const playing = isActiveRef.current && !!currentAudioData && loudnessRef.current > 0.01;
           const want = tempoMultiplier(lookSpeed(currentSettings), musicPace(bpm, loudnessRef.current, playing),
             currentSettings.tempoSync ?? 0.5, evolving);
           tempoMulRef.current += (want - tempoMulRef.current) * (1 - Math.exp(-realDt / (evolving ? 20 : 3)));
-          for (const f of fluidsRef.current) if (f) f.tempoMul = tempoMulRef.current;
         }
-        dynamicSpeed *= tempoMulRef.current;
         const timeMultiplier = dynamicSpeed * 20.0;
 
         /*
@@ -2836,8 +2759,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             grid: lead?.gpu ? lead.gpu.N : 0,
             dpr: dprRef.current,
             tier, gpu: gpu.renderer?.info.gpuClass ?? 'weak', renderer: gpu.renderer?.info.renderer ?? '',
-            governed: governed || forcedStepDown,
-            steppedDown: forcedStepDown || (governed && governor.steppedDown),
+            governed: governed || faults.forcedStepDown,
+            steppedDown: faults.forcedStepDown || (governed && governor.steppedDown),
             gpuUnavailable,
             frameMs: governor.frameMs,
             simMs: simMsRef.current,
@@ -2876,10 +2799,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           // No reaction on the plate: nothing is printed, and the plate shows the dye itself.
           if (!(chemAmt > 0 || poured)) { leadGpu?.endPrint?.(); turingDriftRef.current = 0; }
           if ((chemAmt > 0 || poured) && lead && isActiveRef.current && drainFrameRef.current === 0) {
-            const bass01 = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
             const g = leadGpu;
             if (g && g.stepChemistry) {
-              if (chemAmt > 0 && (!g.chemLive || (bass01 > 0.5 && DICE.chem.float() < 0.12) || DICE.chem.float() < 0.004)) {
+              if (chemAmt > 0 && !g.chemLive) {
                 g.seedChemistry?.(0.15 + DICE.chem.float() * 0.7, 0.15 + DICE.chem.float() * 0.7, 0.01 + DICE.chem.float() * 0.016);
               }
               // The dividing regime grows at a pace a show can watch; coral is slower than a set.
@@ -3010,7 +2932,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         if (videoPourRef.current && !videoPourRef.current.paused && videoPourRef.current.readyState >= 2) {
           videoPourReadsRef.current++;
           const fluid = fluidsRef.current[0];
-          if (fluid) pourVideoFrame(fluid, videoPourRef.current, videoFlowRef.current, readVideoFrame);
+          if (fluid) pourVideoFrame(fluid, videoPourRef.current, videoFlowRef.current, readVideoFrame, realDt);
         }
 
         // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
@@ -3716,8 +3638,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
     // is a function of its seed, look, settings and song, and not of the evening before it.
     const { resetStamps, resetPlateClocks } = makeClocks({
-      lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, soapAtRef, bzSeedAtRef, liesSeedAtRef,
-      mazeKickRef, magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
+      lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
+      magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
       backHandoffRef, onBackLookClearedRef, externalTiltRef, handTiltRef, journeyRef, flashRef, flashGainRef,
       fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
       melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
@@ -3952,9 +3874,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     if (!isDraftRef.current) (window as unknown as { __chromaglassFrame?: (ts?: number) => void }).__chromaglassFrame = askFrame;
 
     // The `?debug` report and the crash log's provider, moved to the engine as they were
-    // (src/engine/debug.ts, PLAN 50c). The effect's own lets it touches stay here: it reads
-    // `renderer` through a getter and writes the four fault hooks' lets through setters.
+    // (src/engine/debug.ts, PLAN 50c). It reads `renderer` through a getter and writes
+    // the four fault hooks directly on `faults` (PLAN 50c-2a).
     const { unprovide } = attachDebug({
+      faults,
       isDraftRef, engineStatusRef, engineStatusAtRef, onEngineStatusRef, governorRef, gridCapRef, glLostRef,
       activeLayerRef, activeToolRef, wallPointRef, framesDrawnRef, clearTriggerRef, handedRef, lastTimeRef,
       beatClockRef, audioDataRef, hearingRef, ridingRef, simMsRef, stepsPerSecRef, catchUpRef, fluidsRef,
@@ -3970,10 +3893,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     }, {
       getRenderer: () => gpu.renderer,
       getGpuFailure: () => gpu.failure,
-      setThrowFrames: (n) => { throwFrames = n; },
-      setStepDownFrames: (n) => { stepDownFrames = n; },
-      setForcedStepDown: (on) => { forcedStepDown = on; },
-      setStormFrames: (n) => { stormFrames = n; },
     });
 
     // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
@@ -4003,7 +3922,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
       settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
       isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-      blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef,
+      blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef,
       songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
       barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
       autoEventsRef, autoStrokeRef, onManualGestureRef, gestureFrameRef, beadFrameRef,

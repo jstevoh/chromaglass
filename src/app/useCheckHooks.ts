@@ -1,3 +1,4 @@
+import type { HandTool } from './useHand';
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { touch } from '../lib/midiTouch';
 import type { MidiAction } from '../lib/midi';
@@ -30,8 +31,8 @@ interface CheckHooksDeps {
   settingsRef: RefObject<VisualizerSettings>;
   wallRef: RefObject<LiquidVisualizerHandle | null>;
   setAmbientModeRef: RefObject<(on: boolean) => void>;
-  activeTool: "dropper" | "spray" | "splatter" | "pour" | "streak" | "blow" | "press" | "finger" | "magnet" | "spin";
-  setActiveTool: Dispatch<SetStateAction<"dropper" | "spray" | "splatter" | "pour" | "streak" | "blow" | "press" | "finger" | "magnet" | "spin">>;
+  activeTool: HandTool;
+  setActiveTool: Dispatch<SetStateAction<HandTool>>;
   setActiveLayer: Dispatch<SetStateAction<number>>;
   setSelectedLiquidId: Dispatch<SetStateAction<string>>;
   updateLiquidColor: (id: string, color: string) => void;

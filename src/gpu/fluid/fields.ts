@@ -9,10 +9,15 @@ import { RIM_SAMPLES, kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import type { SloshDrive } from '../../lib/slosh';
 import { DISH_GAP_RANGE, dragSeconds } from '../../lib/turntable';
+import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
-import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, type FieldStats } from './constants';
+import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
+import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
 import { FluidCore } from './core';
+
+/** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
+export const MOMENTUM_GAP = 6 / 5;
 import { WARM_FIT } from '../wgsl/thinWarm';
 import { FineDye } from '../fineDye';
 import type { CloseupWindow } from '../closeupWindow';
@@ -25,6 +30,41 @@ export class FluidFields extends FluidCore {
   /** For the harness: whether the phase stage is running at all. */
   get phaseIsLive(): boolean { return this.phaseLive; }
 
+  /** Ferrofluid kinematic viscosity including Shliomis (1972) rotational viscosity under the active magnet (PLAN 38s). */
+  protected ferroNuFor(p: GpuStepParams): number {
+    if (p.ferroViscosity !== undefined) return p.ferroViscosity;
+    if (!(this.phaseLive && p.magnetStrength > 0.0001)) return FERRO_NU;
+    const bShare = fieldOnAxis(p.magnetStrength, p.magnetHeight, p.magnetRadius);
+    return ferroEffectiveNu(FERRO_NU, bShare * SPIKE_B_REF * MAGNET_BR);
+  }
+
+  /** Effective oil kinematic viscosity (m²/s): bottle-poured oil when Oil Thickness is left at its default (PLAN 38s). */
+  protected oilNuEffective(oilThickness?: number): number {
+    if (this.oilNuPoured !== null && (!Number.isFinite(oilThickness) || oilThickness === OIL_THICKNESS)) return this.oilNuPoured;
+    return oilNuOf(oilThickness);
+  }
+
+  /** Effective oil density (g/cm³): bottle-poured oil when Oil Weight is left at its default (PLAN 38s). */
+  protected oilDensityGcm3Effective(oilWeight?: number): number {
+    if (this.oilRhoPoured !== null && (!Number.isFinite(oilWeight) || oilWeight === -0.05)) return this.oilRhoPoured;
+    const w = Number.isFinite(oilWeight) ? Math.max(-1, Math.min(1, oilWeight as number)) : -0.05;
+    return Math.max(0.2, 1 + w * 2.4);
+  }
+
+  /** Effective oil buoyancy offset in dye units for `S.oilRho` (`writeSim`, PLAN 27f-9c, 38s). */
+  protected oilRhoEffective(oilWeight?: number): number {
+    if (this.oilRhoPoured !== null && (!Number.isFinite(oilWeight) || oilWeight === -0.05)) {
+      return 1.25 * (this.oilRhoPoured - 1);
+    }
+    return oilRhoOf(oilWeight);
+  }
+
+  /** ln(ρ_oil · ν_oil / (ρ_w · ν)) for hsPrep, capFaces, and hsLiftRelaxOil (PLAN 38s). */
+  protected oilBodyLnEffective(nu: number, oilThickness?: number, oilWeight?: number): number {
+    if (this.oilNuPoured === null && this.oilRhoPoured === null) return oilBodyLn(nu, oilThickness);
+    return Math.log((this.oilDensityGcm3Effective(oilWeight) * this.oilNuEffective(oilThickness)) / nu);
+  }
+
   /**
    * `arg` with four numbers and no array to carry them: for the multigrids'
    * sweeps, the most asked of all, where the array literal a call is written
@@ -34,6 +74,45 @@ export class FluidFields extends FluidCore {
     const v = this.argScratch;
     v[0] = x; v[1] = y; v[2] = z; v[3] = w; v[4] = 0; v[5] = 0; v[6] = 0; v[7] = 0;
     return this.argWrite(name);
+  }
+
+  /**
+   * The thin gap's momentum carried along itself, ρ(u·∇)u, as the args of the
+   * `phaseMomentum` kernel (wgsl/fluid/phaseForces.ts): [the trace's reach,
+   * every liquid's share (1) or the ferrofluid's alone (0), 0, 0]; a reach of
+   * 0 carries nothing.
+   *
+   * What was there. When the plate became a Hele-Shaw cell (PLAN §18a,
+   * wgsl/thinGap.ts) the velocity stopped carrying itself: in a gap the
+   * inertial term is weighed against the glass's drag, their ratio the
+   * reduced Reynolds number Re·h/L, under a tenth for the oils, and the carry
+   * was dropped for the step's time, a shortcut written down there. Only the
+   * ferrofluid's share was put back (PLAN 29c), because a drop dragged at
+   * the hand's speed outran its own momentum. That left nothing on the plate
+   * able to carry itself, and the Rings tool is nothing else: a vortex pair
+   * is two cores of spin, each moved by the flow of the other, and on the
+   * plate without the carry a pair laid in water (Thickness 0, drag time
+   * 0.33 s) stood where it was laid and faded at the drag time, 0.0002 of the
+   * plate in a second where its own law sends it 0.09 (`npm run rings`, the
+   * control).
+   *
+   * Now. Every liquid's momentum travels, on every thin gap, with the share
+   * of it a gap carries: averaged across a gap whose flow is a parabola, the
+   * momentum flux is 6/5 of ū ū (∫ u² over the gap against ū² h), so the
+   * velocity is traced back 6/5 of a step (MOMENTUM_GAP). Taking the curl, the
+   * spin then rides the flow at 6/5 ū, and a pair's speed is 6/5 Γ/(4πb):
+   * the gap-averaged law (Gondret and Rabaud 1997 take the same 6/5 for the
+   * Kelvin–Helmholtz waves of a Hele-Shaw cell), held by `npm run rings`.
+   * The pressure solve after the forces takes the divergence the carry
+   * leaves, as the old plate's second projection did. One full-grid pass, the
+   * open plate's own first-order carry (H2c-5). The ferrofluid's own carry
+   * is that carry with its share, so with every liquid's momentum carried it
+   * is not run as well; `inertia: 0` is the lab's control, the step before,
+   * and keeps the ferrofluid's share as it was.
+   */
+  protected thinMomentum(p: GpuStepParams, disp: number): [number, number, number, number] {
+    if ((p.inertia ?? 1) > 0) return [disp * MOMENTUM_GAP, 1, 0, 0];
+    return this.phaseLive && (p.phaseMomentum ?? 1) > 0 ? [disp, 0, 0, 0] : [0, 0, 0, 0];
   }
 
   /**
@@ -167,10 +246,10 @@ export class FluidFields extends FluidCore {
   /** The dish's depth for the plate's drawing (red: both layers over the rest depth; green: the oil's share), while it is driven. */
   get sloshDepth(): GPUTexture | null { return this.sloshTex && this.slosh ? this.slosh.depth : null; }
 
-  protected writeSplatArgs(count: number): void {
+  protected writeSplatArgs(count: number, scale = 1): void {
     const buf = new ArrayBuffer(16);
     new Uint32Array(buf, 0, 1)[0] = count;
-    new Float32Array(buf, 4, 3).set([this.N, this.L, 0]);
+    new Float32Array(buf, 4, 3).set([this.N, this.L, scale]);
     this.device.queue.writeBuffer(this.splatArgs, 0, buf);
   }
 
@@ -640,6 +719,8 @@ export class FluidFields extends FluidCore {
       faraday: this.faradayPlate?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
+      /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
+      wet: this.carrierWetLive && this.carrierWet ? this.carrierWet.read : null,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
     };

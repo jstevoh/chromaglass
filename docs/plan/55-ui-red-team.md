@@ -43,10 +43,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Show safety and what the performer sees (ranked)
 
-- ~~**55-1**~~ *Command-R reloads the show in the Electron app.* **Not doing (the owner,
-  2026-12-05: not worth a fix).** Electron's stock View menu (`desktop/main.js:781`) brings
-  Reload (⌘R) and zoom, and R alone records on the desk; the owner judged the risk too small
-  for the work, and Electron leaves at the launch show. Not to be re-proposed.
 - **55-2** *(S, Antigravity; 32)* *An on-air light in the desk's header, and "Live" means
   one thing.* The header's dots show Rec but never the broadcast (`DeskHeader.tsx:196-256`); the
   broadcast's state is only inside the Live Show panel, which may be docked off screen (55-5).

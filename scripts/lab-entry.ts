@@ -1,7 +1,7 @@
 // Bundled into a page by scripts/lab.mjs: the GPU solver on its own, with no
 // canvas, driven step by step so a physics change can be measured on any
 // adapter that computes (a Linux box's software one included).
-import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
+import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, thinGapDragSeconds, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
 import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
 import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
@@ -36,6 +36,8 @@ import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
 import { PRESS_RING, pressDye, pressOil } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
+import { layPair, velocityPerPlateSecond, type VortexPair } from '../src/lib/vortexPair';
+import { RING_B, RING_CORE, RING_SPEED } from '../src/sim/ringsLay';
 import { layBreath, BREATH_STRESS } from '../src/lib/breath';
 import { PlateCaustics } from '../src/gpu/caustic';
 import { WebGPUCamera, fillCameraUniforms } from '../src/gpu/camera';
@@ -199,6 +201,17 @@ const api = {
     const bytes = f32 ? new Float32Array(data).buffer : halves(data);
     solver['device'].queue.writeTexture({ texture: od.read }, bytes, { bytesPerRow: row }, [N, N]);
   },
+  /** A vortex pair laid as the Rings tool lays one (lib/vortexPair.ts, PLAN 56-1a), into the velocity deltas for the next flush. */
+  pair(p: VortexPair) {
+    const { L, velAdd } = lab!;
+    if (!layPair(p, L, (i, j, u, v) => { velAdd[(i + j * L) * 4] += u; velAdd[(i + j * L) * 4 + 1] += v; })) throw new Error('pair: the ring missed the plate');
+  },
+  /** Plates a second per unit of velocity, as the Rings tool sizes its ring (lib/vortexPair.ts). */
+  perPlateSecond(dt: number, advection: number, N: number) { return velocityPerPlateSecond(dt, advection, N, BASE.magnetSeconds ?? 1 / 60); },
+  /** The Rings tool's ring at the default Amount (sim/ringsLay.ts): half-spacing b, core a over b, speed in plates a second. */
+  ring: { b: RING_B, core: RING_CORE, speed: RING_SPEED },
+  /** The thin gap's drag time ρh²/12μ at the rest gap for a Thickness, in seconds (wgsl/thinGap.ts). */
+  dragSeconds(thickness: number) { return thinGapDragSeconds(thickness); },
   /** Any velocity, heat and gap at all, cell for cell: L × L × 4 (vx, vy, temp, gap), added on the next flush. */
   addVel(data: number[]) {
     const { velAdd } = lab!;

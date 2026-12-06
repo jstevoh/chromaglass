@@ -38,26 +38,19 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   Each PR moves one piece (the input writers, the readbacks, the post chain, the governor's
   feed) as a pure move, held against the 26 checks that read the file as text (19ai-3a) and
   `samelook`. Done when `LiquidVisualizer.tsx` is under 40 KB.
-  - **50c-2a. Found along the way: the report writes the loop's state, it does not only
-    read it.** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
-    `errorStorm(n)`) set four of the effect's own `let`s that the guard and the frame read.
+  - ~~**50c-2a. Found along the way: the report writes the loop's state, it does not only
+    read it.**~~ **Shipped:** Its fault hooks (`throwFrames(n)`, `stepDownFrames(n)`, `forceStepDown()`,
+    `errorStorm(n)`) set four of the effect's own `let`s that the frame read and counted down.
     The brief allowed getters only and said a piece that writes waits. Decided 2026-11-27:
-    the `let`s stay in the effect and each write goes through a setter passed beside the
+    the `let`s stayed in the effect and each write went through a setter passed beside the
     getter, the mirror of the getter rule, for a hook's plain assignment off the frame's
-    path (the README's "How a piece moves" says where that stops). Open: those four are the
-    guards' state (the frame's guard and the frame count them down). 50c-3 moved the guards'
-    functions and left these four where they were: the block 50c-3 moved never reads them
-    (the frame does, around `renderFrame`'s catch and the storm count), so their home is
-    the frame's own move (50c-7), and the setters go then.
-  - ~~**50c-3a**~~ (**shipped** in #1106 and #1130): **Found along the way: `scopeSoon` was armed from outside the block.** Five
-    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
-    (the resize, the camera, the post chain, the projector pass, a new picture source), and
-    `scopedFrame` counts it down every frame. A getter and setter every frame would be
-    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
-    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
-    (Verified on `origin/main` `865a5b14`: `src/engine/guards.ts` owns `scopeSoon` and returns
-    `scopeNext(frames)`, and all five sites call `scopeNext(2)` at
-    `src/components/LiquidVisualizer.tsx:4025` and `src/engine/frame/draw.ts:144,160,176,214`.)
+    path (the README's "How a piece moves" says where that stops). 50c-3 moved the guards'
+    functions and left these four where they were because `guards.ts` never reads them.
+    Shipped: moved the four fault fields to `src/engine/faults.ts` (`FaultState`, `makeFaultState()`,
+    matching `gpuState.ts`), passed `faults` to `attachDebug`, removed all four setters from
+    `DebugLets` and `LiquidVisualizer.tsx`, and had `renderFrame` read/count down `faults.*`
+    directly with no per-frame call overhead (`npm run crash` 37/37, `npm run tiers` 19/19,
+    `npm run platekick` all lines pass).
   - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
     look (shipped).** The hooks `gpuRenderer` hands the checks returned `gpuFailure`, the
     component's state as the effect saw it when it ran; a failure set later did not rerun
@@ -89,23 +82,13 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     in steady `stepMusic`). Replace with plain loops / pre-bound helpers and add a
     `makeStepMusic` line to `npm run eargc`. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
-    the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
-    and their setters go with the stage that counts them.
+    the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
+    (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
     crosses a message as it is: the report needs a part that is asked for across the seam
     and a part that stays on the page. Name it in 50d's message shape, beside 50c-1a.
-  - ~~**50c-1a**~~ (**shipped** in #1103 as part of 50d-1): **Found along the way: the pointer reads the frame's box, not its own.** The
-    moved handlers read `stageRef`, `frameRef` and `macroShotRef` as the loop writes them,
-    so in a worker (50d) the page side needs a copy of the camera's shot each frame to map a
-    finger to the plate; today they share one object. Name it in 50d's message shape.
-    (Verified on `origin/main` `69121833`: `src/engine/README.md` "In a worker" lines 83 and
-    88 already name `hands` (`the fingers, mapped to the plate on the page with the last
-    \`shot\` (50c-1a)`) and `shot` (`each frame: the drawn rect, the plate point, the macro
-    camera`), and `docs/plan/archive/50-agent-workflow.md` (`50d-1`, lines 162–174) marks
-    that message shape `Done (#1103)`. Decoupling `pointer.ts` from `macroShotRef` across
-    the message seam belongs to `50d` itself.)
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
   runs in a worker on an `OffscreenCanvas`, so React, the desk, the remote and the page's

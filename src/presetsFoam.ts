@@ -37,7 +37,7 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
     oilTension: 0.1,
     oilBodies: 1,
     filmHold: 1,
-    globalSpeed: 0.0126,
+    globalSpeed: 0.01342,
     surge: 0.2,
     layerCount: 1,
     blendMode: 'screen',

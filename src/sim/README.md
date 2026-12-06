@@ -55,7 +55,8 @@ the component.
   `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap),
   `fineShare` and `perSecond` (a step's share of a sixtieth, and the step's per-step damping and
   pushes held per second above sixty steps a second, PLAN 46e-4; `npm run halfstep`).
-- `tools.ts`: the hands' settle and hold, the bottles' laying and reach (`layBottle`, `areaSink`), remote held-pad tracking (`recordRemoteHold`, `syncBoilHolds`), `kickCenter` (`stirAlongMove` retired in PLAN 15g-9).
+- `ringsLay.ts`: the Rings tool's lay (PLAN 56-1a): `layRing` (a vortex pair through `lib/vortexPair.ts` into the velocity deltas, and the bottle's dye as its slug), `ringShape`, `ringDue` (a held hand's cadence), `RING_B`, `RING_CORE`, `RING_SPEED`, `RINGS_EVERY`. Called from `engine/frame/stepHands.ts` and the visualizer's `performGesture`.
+- `tools.ts`: `HandTool` (every tool a hand can hold, the one list since 56-1a), the hands' settle and hold, the bottles' laying and reach (`layBottle`, `areaSink`), remote held-pad tracking (`recordRemoteHold`, `syncBoilHolds`), `kickCenter` (`stirAlongMove` retired in PLAN 15g-9).
 
 ## Checks
 
