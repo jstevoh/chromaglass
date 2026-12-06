@@ -564,7 +564,7 @@ an unsteady measure says "may vary from take to take", and every word names its 
   47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
   its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
   ends the quarantine here when the pin is raised. The first quarantine ran out 2026-12-06 with
-  the bands still red (also on reelreader 0.3.6); the owner chose (a card, 2026-12-06) a second
+  the bands still red (also on reelreader 0.3.7); the owner chose (a card, 2026-12-06) a second
   one to 2026-12-20, so the 0.3.6 bump could merge. Owed in reelreader: recalibrate the bands.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
@@ -723,6 +723,18 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
   47p-6f, 47x-6b, 47x-9, 47x-17, and 47x-16's bands, whose quarantined check stays here; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
   ids; work on them happens there. What stays here is ChromaGlass's side: the owner's ratings
   for 47x-15, the settings map, and our films as references.
+- ~~**47p-7b**~~ the pin raised 0.2.3 → 0.3.7 (2026-12-06, shipped, this PR): 0.3.7 is the first
+  release that fixes the two things the 0.3.5 try tripped (a failed config no longer sticks, a
+  module loaded twice no longer throws; reelreader R-168, R-169). Our side: `npm run watch` names
+  `reelreader.config.json` (0.3.0 loads a settings map only from a named config), watchconfig
+  (c)(d) expect the quoted fetch paths (R-113), watchcard (h) names the config and its mutant (f)
+  breaks the `bandScore` weight. Measured on 0.3.7: watchconfig 16/16, watchmode 21/21, watchcard
+  13/14, the one red (f2) being 47x-16's, quarantined to 2026-12-20.
+- **47p-7c** adopt 0.3.7's new reads, each its own thread (ranked in
+  /mnt/project-files/reelreader/chromaglass-bump-0.3.5-findings.md and the 12-06 uses scan):
+  the real-show benchmark and compare first, then the frame-cadence read (repeated, skipped and
+  missing frames, reelreader R-166) on our takes for the no-jitter launch bar, lurch and
+  motion p90 and dead stretches, `--metrics-only`, sound in before and after.
 - **47p-5j** the refit only learns "real show or take" when every take is marked below 4: `likedOf`
   takes the clips marked 4 or 5, which were all real shows, so the bands are the real shows'
   again, and the fit cannot see what makes one take better than another. Fit within a group
