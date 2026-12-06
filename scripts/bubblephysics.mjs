@@ -561,6 +561,51 @@ const still = () => [0, 0];
     `ratio ${ratio.toFixed(3)} matches physical ratio 0.625 (moved ${movedViscous.toFixed(1)} vs ${movedDefault.toFixed(1)} cells)`);
 }
 
+// ── 14. On the liquid's own clock at any step rate (PLAN 19ak-38d-2) ──────
+/*
+  The plate hands a pocket and a bead the solver's velocity times
+  `particleFlowScale` (sim/speciesPoll.ts, sim/beadStep.ts). The dye under
+  them moves v·dt·advection·(N−2) cells a step (the solver's advect,
+  `stepDisplacement`; the liquids' own `stepLiquid` disp), and the solver's
+  dt follows the step's seconds (fluidSimulation.ts, `dtSeconds / SIM_STEP`),
+  so the liquid goes as far a second at 30, 60 and 120 steps. A pocket rides
+  at Taylor and Saffman's ratio of that and a bead at 2/(1 + λ), whatever the
+  rate the governor picked: here each is carried a second at three rates on
+  the solver's own dt for each, and its travel over the dye's is the same at
+  all three. Until 12-06 they counted sixty steps a second at any rate, and a
+  pocket on the Air's thirty rode at four times the liquid.
+*/
+{
+  const outScale = 'node_modules/.cache/bubblephysics-constants.mjs';
+  await build({ entryPoints: ['src/sim/constants.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outScale, logLevel: 'warning' });
+  const { particleFlowScale } = await import(`../${outScale}`);
+  const u = 0.5, adv = 0.45, settings = { advection: adv };
+  const at = (rate) => {
+    const dtSeconds = 1 / rate;
+    const fluid = { dt: 0.0004 * (dtSeconds * 60), dtSeconds };   // the solver's dt ∝ the step (well under its cap)
+    const k = particleFlowScale(fluid, settings);
+    const dye = u * fluid.dt * adv * (N - 2) * rate;              // cells the dye goes in a second
+    const f = new BubbleField(N);
+    f.spawn(96, 96, 4, 1, 0);
+    const b = f.bubbles[0], bx = b.x;
+    const beads = new BeadField(N);
+    beads.drops = 0;
+    beads.beads.push({ x: 96, y: 96, r: 3, age: 0, seed: 1 });
+    const bd = beads.beads[0], dx = bd.x;
+    for (let t = 0; t < rate; t++) {
+      f.step(dtSeconds, () => [u * k, 0], 0, 0, 0);
+      beads.step(dtSeconds, () => [u * k, 0], 0, 0);
+    }
+    return { pocket: (b.x - bx) / dye, bead: (bd.x - dx) / dye, dye };
+  };
+  const r = [30, 60, 120].map(at);
+  const even = (key) => Math.max(...r.map((x) => x[key])) / Math.min(...r.map((x) => x[key]));
+  check('a pocket and a bead ride the liquid by their own laws at 30, 60 and 120 steps a second, not by the rate',
+    even('pocket') < 1.01 && even('bead') < 1.01 && r[1].pocket > 1.5 && r[1].pocket <= 2 && Math.abs(r[1].bead - 0.8) < 0.03
+      && Math.max(...r.map((x) => x.dye)) / Math.min(...r.map((x) => x.dye)) < 1.001,
+    `pocket ${r.map((x) => x.pocket.toFixed(3)).join(' / ')}× the dye's ${r[1].dye.toFixed(1)} cells/s, bead ${r.map((x) => x.bead.toFixed(3)).join(' / ')}× (30 / 60 / 120)`);
+}
+
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 process.exit(failed.length ? 1 : 0);
