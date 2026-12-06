@@ -185,3 +185,20 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **19aj-3. Shipped: the pouring tools are held for the plate's steps, not the wall's
   milliseconds** (2026-11-21, found when `npm run tools` "and spreads it out from where it
   lands" went red on both of #897's hosted-Mac runs). Story in `docs/plan-shipped.md` §19aj-3.
+- ~~**19ak-35a** show `phone` "Play: a finger down drops, held still it presses" (press → press →
+  dropper on 48d71d1 and f92d853, green between)~~ **shipped**: a touchstart the page handled
+  more than `HOLD_MS` after its own stamp went straight to the Press, so the plate never drew the
+  dropper and a tap on a stalled phone pressed. PhonePlay.tsx reads a landing as a landing and
+  judges the hold after the plate's next frame. The line now reads the hand the plate drew frame
+  by frame (`scripts/phoneSlowDrag.mjs` `fingerDownLines`, out of phone.mjs), and a new line asks
+  it on a page blocked 600 ms a frame: red before (press → press → dropper, landing handled
+  1200 ms late), green after (cloud 5 of 5; the Air's `PHONE_GPU=1 npm run phone` 395/395).
+- ~~**19ak-36a** browser2 "The rig's wires": docs/osc.md lacked the new `rings-fire` action (36 in
+  RemoteAction)~~ **shipped**: its row in the Actions table, what it does and that it does
+  nothing off the Vortex Rings look.
+- ~~**19ak-36b** lab2 `gridnull` 2: a laid checkerboard became 0.0202 of a stray flow ten steps on in
+  water (bar 0.01)~~ **shipped**: #1255's every-liquid carry (`phaseMomentum` with a.y) clamped its
+  trace a cell in from the wall (1/n, as the ferrofluid's share always had), so every wall cell,
+  even at rest, was averaged with its inner neighbour each step; 99% of the stray flow sat within
+  three cells of the wall. The trace now stops at the outer cells' centres (0.5/n): 0.0012 (carry
+  off 1.6e-4), `gridnull` 4/4, `rings` passes unchanged (0.957 and 0.904 of the law).

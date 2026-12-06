@@ -1074,15 +1074,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
 - **19ak-35. Main's new tools and show reds, and the same-seed render** (the plan run of
   2026-12-05 10:17 PM). Read over main's eight finished deploys since 12-05 12Z (GitHub's Mac VM ran
   every one), then measured on the Air under maclock and in the cloud.
-  - ~~19ak-35a show `phone` "Play: a finger down drops, held still it presses" (press → press →
-    dropper on 48d71d1 and f92d853, green between)~~ **shipped**: a touchstart the page handled
-    more than `HOLD_MS` after its own stamp went straight to the Press, so the plate never drew the
-    dropper and a tap on a stalled phone pressed. PhonePlay.tsx reads a landing as a landing and
-    judges the hold after the plate's next frame. The line now reads the hand the plate drew frame
-    by frame (`scripts/phoneSlowDrag.mjs` `fingerDownLines`, out of phone.mjs), and a new line asks
-    it on a page blocked 600 ms a frame: red before (press → press → dropper, landing handled
-    1200 ms late), green after (cloud 5 of 5; the Air's `PHONE_GPU=1 npm run phone` 395/395).
-  - 19ak-35b, open: show `render-app` same seed / Evolve 240 of 240 differ. Bisected on the Air
+  - **19ak-35b**, open: show `render-app` same seed / Evolve 240 of 240 differ. Bisected on the Air
     (every merge from fe6d15b to ebae11d renders 0 of 240 apart there): first red **6912183**
     (#1234, `thinGapNow.ts`). Not its answers: an instrumented render on the Air logged every
     `thinNow` ask, and A and B (and E1 and E2) get the same answers in the same order past the live
@@ -1092,17 +1084,17 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     ready. Next: log `hsReady` / `thinBuilt()` per step in A and B; the fix is likely to build the
     thin pipelines before a render's first step, or answer thin only once the solver can step thin.
     Scratch: `instrument.patch` in /mnt/project-files/handoff/main-new-reds-19ak35/.
-  - 19ak-35c, open: tools `loopseam --app` red on the Air too, deterministic (seam 0.26 against a
+  - **19ak-35c**, open: tools `loopseam --app` red on the Air too, deterministic (seam 0.26 against a
     median step 0.07, 3.9x; main and a branch that sent every frame through one 2D canvas read the
     same to the digit, so it is not the capture path). Red since f1dfc48 (#1247) halved Classic's
     median step at 16x16 (0.14 → 0.07) while the seam held at 0.23 to 0.26. A seam of a quarter of a
     grey level on a film moving 0.07 a frame looks like the codec: H.264 P-frames hold slow change
     in skipped blocks, and frame 0 is a keyframe. Next: measure the seam on the raw frames before
     the encoder, then try the loop's last frame as a keyframe.
-  - 19ak-35d, open (runner-dependent): tools "Press … and keeps it" loses 13% on most runs and 19
+  - **19ak-35d**, open (runner-dependent): tools "Press … and keeps it" loses 13% on most runs and 19
     to 22% on some (GitHub VM 3 of 7, the Air 1 of 2: 243 → 189, then 310 → 292). The cloud plate is
     too slow to read it (9 steps a hold). Next: print the plate's steps across the hold.
-  - 19ak-35e, open (GitHub VM only, once): wall "the gate skipped a show frame only where an ask
+  - **19ak-35e**, open (GitHub VM only, once): wall "the gate skipped a show frame only where an ask
     drew" 40.1 against 35.2 with the two windows at 40.6 and 35.6 Hz. The gate's arithmetic
     (scratch sim with the wall check's clocks) does it once the show's callbacks run more than a
     refresh behind their stamps: every show offer reads as behind the last ask's draw and none
@@ -1110,16 +1102,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     The Air: 3 of 3 green. Not a bar change without the owner.
 - **19ak-36. The reds the Rings work brought** (the plan run of 2026-12-06 5:17 AM; deploy
   47635743112 at 375c1e5, after #1255 and #1262).
-  - ~~19ak-36a browser2 "The rig's wires": docs/osc.md lacked the new `rings-fire` action (36 in
-    RemoteAction)~~ **shipped**: its row in the Actions table, what it does and that it does
-    nothing off the Vortex Rings look.
-  - ~~19ak-36b lab2 `gridnull` 2: a laid checkerboard became 0.0202 of a stray flow ten steps on in
-    water (bar 0.01)~~ **shipped**: #1255's every-liquid carry (`phaseMomentum` with a.y) clamped its
-    trace a cell in from the wall (1/n, as the ferrofluid's share always had), so every wall cell,
-    even at rest, was averaged with its inner neighbour each step; 99% of the stray flow sat within
-    three cells of the wall. The trace now stops at the outer cells' centres (0.5/n): 0.0012 (carry
-    off 1.6e-4), `gridnull` 4/4, `rings` passes unchanged (0.957 and 0.904 of the law).
-  - 19ak-36c fifth `ferrohold` 3, the momentum control: with every liquid carried, `thinMomentum`
+  - **19ak-36c**, open: fifth `ferrohold` 3, the momentum control: with every liquid carried, `thinMomentum`
     ignored `phaseMomentum`, so the control's run switched nothing (6.86R against 6.83R). Now
     `phaseMomentum: 0` carries every liquid but the ferrofluid (a share of 1 − φ, a.z), which is the
     step the control means; whether the ferrofluid's own carry is still worth 0.16R of lead is read
