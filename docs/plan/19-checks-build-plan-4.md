@@ -160,6 +160,27 @@ What keeps it there is 19ap-1.
   **shipped** (the owner's call 12-06): the quarter judged on the median of three tries, the other
   lines on every try, the draw and quarter lines owed on GitHub's VM; h albumplate Go control at
   its 0.6 on the Air; i (new) a drop's splash still clears and piles by multiplies on any plate.
+- **19ak-39. Main's new cloud reds** (plan run 12-06 1:17 PM, main 9d0a163 and 4634113; the owner's
+  Mac asleep, so cloud and main's GitHub Mac shard only). ~~a-1 lab7 `substeps`~~ **shipped**: "no other
+  kernel builds the thin faces again" named phaseFaces and wetCourant. phaseFaces is 52-13a-6's (landed
+  by #1261): it builds the ferrofluid's faces once a step and phaseAdvect and phaseAdvectPlan, which
+  built them every substep and stood on the allow list, now read them; it takes their place there.
+  wetCourant (the air edge's fastest face, 38r-16) may not read carryFaces: it runs in the `wet` stage
+  before the carries are planned (carryFaces still the step before's), and the edge rides velForced,
+  the glass's drift and all, where carryFaces are built on velRide, the flow less the drift; the
+  reason is written in the check (cloud 14/14). ~~a-2 the jitter run's exit 2 on the tools shard~~
+  **shipped**: GitHub's macOS image has no ffmpeg on the PATH; the run now finds it as reelreader
+  does (the imageio-ffmpeg wheel the tools shard installs), as loopseam already did; its control's
+  lines on GitHub's VM are read on the next deploy (the cloud's SwiftShader recorder fails them on
+  its own floor, 318 hitches/min, which is the check doing its job). a-3 `litstage` "no body pixels"
+  is 36a-3 (Foam Light, the owner's call), not a new crash: `LITSTAGE_ONLY=foam-light` throws it, every
+  other look reads. a-4 the looks browser's flat stills, see 34b-1c.
+- **19ak-39b. Open: the air edge's faces built twice a step and every substep.** wetCourant builds
+  the edge's faces for its Courant number and wetAdvect builds them again in each of its substeps
+  (`flowAt`, `cellFromFlow`, names `substeps`' REBUILDS pattern does not see). Whether the edge can
+  keep them once a step as phaseFaces does for the ferrofluid turns on wetAdvect's gap, which it
+  reads between the gap seen and the gap now at each substep's time (`gapAt`): read that first. And
+  `substeps` could match the edge's helpers too.
 - ~~**19ak-28d. `lavacycle`'s no-cool-glass control, rewritten.**~~ **shipped** (the owner's choice
   on 19ak-28c's card, 2026-12-06): line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap (≥ 0.3
   over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under 0.55" and
