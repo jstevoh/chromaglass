@@ -53,16 +53,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `stepMelodyAndVoices` (`src/sim/noteVoicesStep.ts`) into module helper `computeRoom`
     (`371.8 B/step` → `177.7 B/step` with undefined cords, `469.3 B/step` → `328.6 B/step`
     with empty cords, `0` collections in both).
-  - **50c-7c-4. Found along the way: remaining `stepMusic.ts` closures held by text checks, `eargc` line, and `AreaHands.step` Map allocations.**
-    Left from `50c-7c-3` because two checks grep `stepMusic.ts` literally:
+  - **50c-7c-4. Found along the way: `AreaHands.step` Map and iterator allocations (shipped).**
+    Replaced `AreaHands.step`'s (`src/lib/areaCords.ts`) per-step `this.state.values()` /
+    `this.state` iterators with a dense `entries` array + `stepGen` generation stamp and
+    reused a `twins` `Map` field instead of `new Map()` per step (`AreaHands.step` with `[]`:
+    `184.1 B/step` → `0.0 B/step`; `makeStepMusic` with empty `sceneMappings`:
+    `364.7 B/step` → `208.4 B/step`; `AreaHands.step` with 2 active cords:
+    `1360.2 B/step` → `1200.5 B/step`, `0` collections across all cases).
+  - **50c-7c-5. Found along the way: remaining `stepMusic.ts` closures held by text checks and `eargc` line (Claude).**
+    Split from `50c-7c-4` because modifying checks belongs to Claude (`docs/handoff.md`):
     `scripts/areacords.mjs:524` matches `hands.lay(sink, GRID_SIZE, simStepS, (...) => ...)`
-    (blocking hoisting `(a, k) => …` to `layColour`) and `scripts/musicforce.mjs:111`
-    matches `fluidsRef.current.forEach((pl, li) => {` (blocking a plain `for` loop).
-    Update those two checks alongside the `stepMusic.ts` replacements, add the owed
-    `makeStepMusic` garbage line to `npm run eargc` (`scripts/eargc.mjs`), and clear
-    `AreaHands.step`'s (`src/lib/areaCords.ts`) per-step `this.state.values()` /
-    `this.state` iterators (`177.7 B/step` with undefined `sceneMappings`) and `new Map()`
-    for `twins` (`328.6 B/step` with `[]`). (S)
+    (blocking hoisting `(a, k) => …` to `layColour` in `src/engine/frame/stepMusic.ts`) and
+    `scripts/musicforce.mjs:111` matches `fluidsRef.current.forEach((pl, li) => {`
+    (blocking a plain `for` loop). Update those two checks alongside the `stepMusic.ts`
+    replacements, and add the owed `makeStepMusic` / `AreaHands.step` garbage line to
+    `npm run eargc` (`scripts/eargc.mjs`). (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
