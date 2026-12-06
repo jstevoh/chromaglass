@@ -155,10 +155,9 @@ export class FluidSimulation {
   /**
    * The average colour on this layer, 0..1 per channel.
    *
-   * Summed in the same loops that already sum density, so it costs three
-   * adds per cell and no extra read. It is what a layer *is* rather than a
-   * record of what was dropped on it: a tab can show the colour actually
-   * sitting there, including after it has mixed into something else.
+   * Summed in the loops that already sum density (three adds a cell, no
+   * extra read). What a layer *is*, not a record of what was dropped on it:
+   * a tab shows the colour sitting there, after it has mixed too.
    */
   meanColor: [number, number, number] = [0, 0, 0];
   /** Plate tilt this step, a uniform acceleration set by the show. */
@@ -187,10 +186,10 @@ export class FluidSimulation {
   swingX = 0;
   swingY = 0;
   /**
-    The slosh dish (lib/slosh.ts) runs on the GPU and is never read back, so
-    its clock says when it is driven and when its ring has gone (SloshClock).
-    And the kicks' presses on it (Beat Squeeze, `pressKick`): where each landed,
-    plate units, how deep each of its three discs went, and how long ago.
+    The slosh dish (lib/slosh.ts) runs on the GPU, never read back, so its
+    clock says when it is driven and when its ring has gone (SloshClock).
+    And the kicks' presses on it (Beat Squeeze, `pressKick`): where each
+    landed, plate units, how deep its three discs went, and how long ago.
   */
   private sloshClock = new SloshClock();
   dishKicks: { x: number; y: number; amount: number; radii: number[]; t: number }[] = [];
@@ -283,29 +282,28 @@ export class FluidSimulation {
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
    * after the solver is rebuilt and the look laid.
    *
-   * The render made twice with the same seed on CI's Mac differed on every
-   * frame from the first (`npm run render-app`: "240 of 240 frames differ"),
-   * and these are the plate's share of why. Each of them was written by the
-   * live show in the frames before the render and read by the render's first
-   * step, so the first frame of a film depended on what the evening had been
-   * doing a moment before it:
+   * Two renders of one seed on CI's Mac differed on every frame (`npm run
+   * render-app`: "240 of 240 frames differ"), and these are the plate's share
+   * of why: each was written by the show before the render and read by its
+   * first step, so a film's first frame hung on what the evening had just done:
    *
    *   - `clockLean`, the phrase's slow lean on the timestep (slewed over 2.5
-   *     s, so it is never quite where the render's reset phrase would put
-   *     it): every step's `dt` is multiplied by it;
-   *   - `plateAngle` and the dish's spin, which the frame sets only after
-   *     the solver has stepped, so the render's first steps read the live
-   *     plate's angle (gravity's direction) and spin (the swirl) rather than
-   *     the ones the look was just laid with;
+   *     s, never quite where the render's reset phrase puts it), which
+   *     scales every step's `dt`;
+   *   - `plateAngle` and the dish's spin, set by the frame only after the
+   *     solver steps, so the render's first steps read the live plate's
+   *     angle (gravity's direction) and spin, not the look's just laid;
    *   - the bubbles' bookkeeping (`prevPacked`, `coverPacked`, the holes
    *     still filling, the mirror's sequence the rim deposit keys on): the
-   *     bubbles are cleared with the look, and a list of last frame's bubbles
-   *     that is not cleared with them reads as every one of them popping at
-   *     once, whose holes are then filled from the render's own plate at the
-   *     live bubbles' positions;
+   *     bubbles are cleared with the look, and last frame's list, kept, reads
+   *     as all of them popping at once, their holes then filled from the
+   *     render's plate at the live bubbles' places;
    *   - the mean density the dye regulator reads before the render's first
-   *     readback lands, the step counter a press counts by, and the last
-   *     step's parameters.
+   *     readback lands, a press's step counter, the last step's
+   *     parameters and the species poll's count (speciesPoll.ts);
+   *   - the slosh dish's clock and kicks: a new solver's first step read as
+   *     no thin gap and stopped them until #1234; since, a render opened on
+   *     the last one's ring, still sloshing (PLAN 19ak-35b); the dye's sum.
    *
    * `angle` is the angle the look was laid at (`rotationAnglesRef`), and
    * `viewHalfW`/`viewHalfH` the film's own framing: see the frame's rotation
@@ -320,21 +318,18 @@ export class FluidSimulation {
     this.plateAngle = angle;
     this.viewHalfW = viewHalfW;
     this.viewHalfH = viewHalfH;
-    this.tiltX = 0; this.tiltY = 0; this.rockX = 0; this.rockY = 0; this.coverX = 0; this.coverY = 0;
+    this.tiltX = this.tiltY = this.rockX = this.rockY = this.coverX = this.coverY = this.swingX = this.swingY = 0;
     this.phrase = { drive: 1, gust: 0, drift: 0.5 };
-    this.tempoMul = 1;
-    this.paceMul = 1;
-    this.stepIndex = 0;
-    this.meanDensity = 0;
+    this.tempoMul = this.paceMul = 1;
+    this.stepIndex = this.meanDensity = this.cellClock = this.rbSeq = this.prevCount = this.coverCount = 0;
     this.meanColor = [0, 0, 0];
-    this.lastSettings = null;
-    this.lastStep = null;
-    this.cellClock = 0;
-    this.rbSeq = 0;
+    this.lastSettings = this.lastStep = null;
     this.rimSeq = -1;
-    this.prevCount = 0;
-    this.coverCount = 0;
     this.fillingHoles = [];
+    this.speciesPoll.clear();
+    this.sloshClock.stop();
+    this.dishKicks.length = 0;
+    this.laidMass = this.handMarkMass = this.handBank = 0;
   }
   /**
    * The dye's own travel, counted in plate-seconds at the default Advection
@@ -460,9 +455,9 @@ export class FluidSimulation {
   /*
     The automation's headroom for a thick bottle (lib/liquidPhase.ts,
     gpuShare) reads the GPU's poured share, since on a thin gap nothing
-    fades it (PLAN 18d-2). Read about once a second, never two at once: the
+    fades it (PLAN 18d-2). Read about once a second, one at a time: the
     share moves only as fast as pours and the rim change it, and a read is
-    the species field downsampled to the CPU's grid, about 600 KB.
+    the species field at the CPU's grid, about 600 KB.
   */
   readonly speciesPoll = new SpeciesPoller();
   /** How much faster or slower the music wants this plate than its look (see `lib/tempoPace.ts`); set by the frame. */
@@ -520,15 +515,14 @@ export class FluidSimulation {
       }
       /*
         On a thin gap every bottle's pour is volume (PLAN 18c): it pushes the
-        liquid already there out of its way, radially, and what reaches the
-        rim leaves the dish. A liquid of its own that mixes with the clear
-        one (glycerine, syrup, milk, alcohol) also lands in the species field
-        as its share of the column, and the thin gap's drag takes its own
-        viscosity from there (PLAN 18d, lib/liquidProps.ts); a clear-liquid
-        pour dilutes what it lands in. A held bottle puts down what its
-        stream lets go in the step, a one-shot dose its amount (pourShare).
-        Only on a thin gap: the old plate has no volume to push and no
-        viscosity a cell to give it.
+        liquid there out of its way, radially, and what reaches the rim leaves
+        the dish. A liquid that mixes with the clear one (glycerine, syrup,
+        milk, alcohol) also lands in the species field as its share of the
+        column, where the thin gap's drag takes its viscosity (PLAN 18d,
+        lib/liquidProps.ts); a clear-liquid pour dilutes what it lands in. A
+        held bottle puts down what its stream lets go in the step, a dose its
+        amount (pourShare). Only on a thin gap: the old plate has no volume
+        to push and no viscosity a cell.
       */
       if (this.thinGap && g.pour && push !== false) {
         const L = this.size;

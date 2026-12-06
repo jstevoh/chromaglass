@@ -518,14 +518,15 @@ export class RenderEncoder {
    * further ahead of the encoder than a few frames, and never holds more
    * than that in memory.
    */
-  async addFrame(make: (timestampUs: number, durationUs: number) => VideoFrame): Promise<void> {
+  async addFrame(make: (timestampUs: number, durationUs: number) => VideoFrame, key = false): Promise<void> {
     this.check();
     const { fps, keySeconds = 2, hashFrames } = this.opts;
     const { timestampUs, durationUs } = frameTiming(this.frames, fps);
     const frame = make(timestampUs, durationUs);
     try {
       if (hashFrames) this.frameHashes.push(await hashVideoFrame(frame));
-      this.video.encode(frame, { keyFrame: this.frames % Math.max(1, Math.round(keySeconds * fps)) === 0 });
+      // `key`: a keyframe here as well as every `keySeconds` (a loop's last frame, loopRender.ts says why).
+      this.video.encode(frame, { keyFrame: key || this.frames % Math.max(1, Math.round(keySeconds * fps)) === 0 });
     } finally {
       frame.close();
     }

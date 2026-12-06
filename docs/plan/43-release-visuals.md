@@ -78,6 +78,17 @@ nothing. A loop that needs less of a crossfade (a periodic stir locked to the ba
     apart, the fade reads as a blur once a loop: measure the fade's largest step against
     the median on the Mac once 43b renders, and lengthen the fade or search a wider
     window if it shows. Proposed; after 43b.
+    **Measured, and part shipped (19ak-35c, #1260, 2026-12-06):** on the Air Classic's 4 s
+    loop, its median step halved by #1247 to 0.066 grey levels at 16x16, stepped 0.20 to 0.24
+    a frame through the linear fade and read a seam of 0.26 (3.9x, red). Not the codec's
+    keyframe (the step into frame 60 is 0.082) and not the two canvas paths (0.055 at the
+    switch). The fade now eases in and out (smoothstep: its last step 0.13, its peak 0.30,
+    4.5x), and the loop's last frame is a keyframe like its first: seam 0.20 (3.0x), 4/4 lines.
+  - **43b-4.** The seam passes at exactly 3.0x. What is left is the film's own step at the cut
+    (the check's song kicks every 15 frames, half a second) and two keyframes' coding of it.
+    `pickSeam` picks only on the two frames a loop apart; weighing the step at the cut too
+    (a start whose seam falls between kicks) would give the line room, but the picker's spec
+    in `npm run loopseam` pins its rule, so it is a check change and the owner's call.
   - **43b-2.** A periodic stir locked to the bar, so the plate itself comes back close to
     where it started and the crossfade has less to hide. Proposed; after 43b.
 - **43c. A Release kit: one choice, every file.** *(M.)* "For a release" in Render makes,
