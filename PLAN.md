@@ -189,7 +189,7 @@ here, in a PR, and nowhere else:
 <!-- launch-set -->
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `38w-28` `18a-13h` `52-13a` `47a-4`
-- **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q`
+- **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31`
 - **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10`
 - **G** Gate A, so the launch show plays in the native app: `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7`
 - **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l` `55-34` `55-33`
