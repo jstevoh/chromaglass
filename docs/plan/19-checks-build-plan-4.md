@@ -142,9 +142,17 @@ What keeps it there is 19ap-1.
   had on the drop it was released on (15 to 60 cells a step) and vented at the rim. **d-1 shipped**:
   carried a cell at a time (Air: median 190 → 22 cells/s, splits and vents fewer), still red: every
   music bubble rides out to the rim inside ~5 s (0 on the plate) and "with room" fell to 14 of 15 as
-  they last longer. **d-2 open**: is Classic's steady outward drift real (the music's drops' volume
-  leaving by the open rim) and do rim-side samples read flow outside the dish (old pockets jump 20-28
-  cells at the rim)? ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
+  they last longer. **d-2 in part shipped**: the beads and bubbles counted sixty steps a second
+  (`particleFlowScale`) while the solver's dt follows the step, and the Air steps at 30 under the
+  band (read 12-06, every run), so a pocket rode at 4× the liquid (Taylor-Saffman's law is 2×) and a
+  bead at 1.6× (law 0.8×); now on the step's own seconds (`npm run bubblephysics` 14: pocket
+  3.90/1.97/0.99× the dye at 30/60/120 → 1.97 at all three). Still open: main's Mac shard after #1276
+  still read 0 on the plate (11 of 20, 12-06), so the merged pair's run is owed on main; the Air's
+  readback shows the liquid's own radial speed swinging ±100-200 cells/s on the kicks (Beat Squeeze's
+  press and lift) round a median outward 15-20 cells/s at 50-85 cells out: is that much outward
+  volume (a dish's worth in ~4 s) the music's drops' real volume, or more than a dropper lays (d-2b)?
+  And do ring samples past the rim read flow outside the dish (unmeasured: the per-step probe,
+  /mnt/project-files/handoff/kickbubbles-19ak38d2/, owes its Air run, d-2c)? ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
   squeezeOut's carry moves the palm's colour to the ring (owner's call: conserve); `npm run lift` 33/33
   with the rim rings' empty palm read as no fingers; Air `npm run tools` "keeps it" owed. ~~f
   render-app Evolve~~ **shipped**: broke at #1258 (38u-6 took Evolve's tempo out of dt); the check's

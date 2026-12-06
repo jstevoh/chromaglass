@@ -97,10 +97,24 @@ export const TURING_ITERATIONS_PER_SECOND = 180;
   ignored Speed and Advection. Multiplying the sampled velocity by this puts
   them on the dye's clock without touching their own tuning (the beads' lag,
   the bubbles' lead).
+
+  And on the dye's clock at any step rate (PLAN 19ak-38d-2). The 60 in their
+  conversion is steps a second, written when every plate stepped sixty times
+  a second. Since H2b the solver's dt follows the step (`dt ∝ dtSeconds`, so
+  the liquid travels as far a second at 30, 60 or 120), and the dye moves
+  v·dt·advection·(N−2) cells a step, which is that times the steps it takes
+  a second; the beads and bubbles still counted sixty. So on a plate the
+  governor stepped at thirty, as the Air's does under the band (a 1/30 s
+  step, `npm run kickbubbles`, 12-06), every pocket and bead was carried
+  twice as far a second as the liquid round it, a pocket at four times the
+  liquid where Taylor and Saffman allow two, and at 120 half as far. The
+  share of a sixtieth a step takes (SIM_STEP / dtSeconds) puts them on the
+  liquid's own speed at every rate, and at sixty changes nothing.
 */
-export function particleFlowScale(fluid: { dt: number } | undefined, s: VisualizerSettings): number {
+export function particleFlowScale(fluid: { dt: number; dtSeconds?: number } | undefined, s: VisualizerSettings): number {
   if (!fluid) return 0;
-  return (fluid.dt * Math.max(0, s.advection ?? 1)) / 0.05;
+  const step = Number.isFinite(fluid.dtSeconds) && fluid.dtSeconds! > 0 ? fluid.dtSeconds! : 1 / 60;
+  return ((fluid.dt * Math.max(0, s.advection ?? 1)) / 0.05) * ((1 / 60) / step);
 }
 
 /*
