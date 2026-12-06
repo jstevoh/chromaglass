@@ -64,7 +64,7 @@ Changing a piece is a later PR, never the same one.
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
-| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments. Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
+| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fourteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The rest of the frame, by stage | `renderFrame` (about 1,700 lines left): the sound's cords and the fold before the steps, the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
@@ -159,7 +159,7 @@ until it is measured) the same engine runs on the page and each message is a cal
   uniforms, 52-13l); `rayStats`.
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
-  effect run; returns the arrow the frame calls with its own fifteen values (the step count
+  effect run; returns the arrow the frame calls with its own fourteen values (the step count
   and length, the clocks, the settings and sound, the patch bay, the magnet's walk, the
   room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
   part (the ink title, the room's and the film's stirs, the hue journey, Keep Full and a

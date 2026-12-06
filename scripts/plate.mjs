@@ -33,6 +33,7 @@ import { PALETTE, COLOR_HARMONIES, COLOR_HARMONY_NAMES } from '../src/constants.
 import { BeadField } from '../src/lib/beads.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
 import { LIGHT_LOOKS } from '../src/presetsLight.ts';
+import { plateSource } from './plateSource.mjs';
 import fs from 'node:fs';
 
 const STYLES = ['drop', 'pour', 'spray', 'splatter', 'streak'];
@@ -277,9 +278,9 @@ const behaviourOf = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l.behaviour]));
 // tell the two families apart with no tuning in them at all: the weights at a
 // texel centre, and how steeply the kernel can reconstruct a step edge.
 {
-  // The plate's shader is WGSL since the cutover (docs/webgpu-plan.md, P7);
-  // the GLSL it was read from is gone with the engine that ran it.
-  const src = fs.readFileSync(process.cwd() + '/src/gpu/wgsl/plate.ts', 'utf8');
+  // The plate's shader is WGSL since the cutover (docs/webgpu-plan.md, P7),
+  // split into pass and include modules under src/gpu/wgsl/plate/ (PLAN 50e-1).
+  const src = plateSource();
   // The weights live in bicubicSigned, which the derive pass's signed fields are
   // read through; textureBicubic is the same reconstruction clamped at zero.
   check('the dye is still read through the one reconstruction',

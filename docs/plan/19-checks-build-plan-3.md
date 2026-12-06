@@ -914,3 +914,129 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-30d, open (found on the way): `npm run startup`'s "no pipeline built on a frame" exists
     for exactly 19ak-30b and did not name it on main. Read whether its open shard reached Classic's
     first step with the height field live (the oil is laid on step 1), and if not, why.
+- **19ak-31. Classic's cells and the ferrofluid's rounding, red on Metal since 11-29** (the `open`
+  shard: classicdish's held drops, crisp rims and dark halo; ferrorest's 9ae rounding). The brief
+  blamed 38r-16 (#1195); main's old Mac logs show every line already red on 12-01, gone red on
+  11-28 and 11-29 while main's Mac shards were cancelled on every deploy. A bisect over main's
+  commits on GitHub's Mac (each commit's own check, PR #1228) found three causes:
+  - ~~19ak-31a held drops (10 of 18, 13 of 16; bar 75%)~~ **shipped**: first red at 38e-2c (#1126,
+    18/18 → 11/18). Film Hold's cells read κ at the edge's middle, inside the other edge's band,
+    while Film Hold took back the cell's own κ, and their pull was spread with the body's. Films
+    are now read and laid as threads are (the cell's κ, the thread's kind and spread):
+    15 of 18, 15 of 16; droplaw 14/14, pinch 6/6, beads 5/5, bodies 17/17, rimstir 8/8, filmhold and
+    foam green, as on main (capFace.ts says why).
+  - 19ak-31e, open (found on the way): each half of 19ak-31a alone holds 13 of 18; a film kind of
+    its own spread at the body's width, 13 of 18. Why a film's pull needs the thread's narrow spread
+    and not the body's is not traced; read it, and whether it stays stable at Oil Tension's top.
+  - ~~19ak-31b ferrorest 9ae (τ 21.5% apart at 256²/384², bar 10%)~~ **shipped**: first red at
+    29c-13 (#1142, 2.1% → 16.9%). The rim carry's fitted plane read a window of fixed cells; it is
+    now a stretch of the plate from 256² up (width, reach and floor × n/256): 2.0% apart, ferrokick
+    0.00024 as on main. Scaled down at 128² it broke ferropress's water arm, so not below 256²
+    (phase.ts says why). Thirteen other ferrofluid checks read the same on GitHub's Mac with it
+    as without (ferrohold, domes, fingers, ferrohands, ferrodye, ferropour, ferrodrag, ferro.mjs,
+    ferropress 7/7; ferrodrop's two dome-light lines, magnet's "GPU solver" line and ferrodrift red
+    on both, so not this change's).
+  - ~~19ak-31c dark halo (89.1% against 92%)~~ **shipped**: first red at #1064 (4a-clock-fade,
+    47z-1, 9z: ring 95.1% → 88.0%), which moved Oil Bodies' display from packDyeBodies to
+    packOil + decodeFluidBodies. The ring was not darker: the open water was paler (66 levels
+    against 49), because decodeFluidBodies took the oil fraction as the column's oil cover, and
+    Cahn-Hilliard's tails leave the water a trace of it (2% one cell past a rim, 0.35% at eleven,
+    no oil dye in it) which, as clear oil side by side in linear light, let the bare lamp through.
+    The cover is now the fraction between the band edges Crisp Edges reads as pure
+    (OIL_PURE = (1 − tanh(CRISP_BAND)) / 2, plateInterface.ts says why); each liquid's dye is
+    still split at the fraction, so the oil's dye is never summed into the water (one remap for
+    both read 98.0% but darkened dropcolour's water beside the drop, 0.2045 → 0.1582). Lab,
+    Classic seed 1, 300 steps: ring 88.9% → 102.6%, open water 66.0 → 49.5 levels (49.1 with the
+    decode off), crisp rims median 1 px, 97% kept (80%).
+  - 19ak-31g, open (found on the way): a faint fringe of the oil's own colour stays a cell or two
+    outside each Classic rim (52.7 levels against the open water's 48.5 at 5 px on a 1024 px
+    render), the band's tail at 1 to 2% oil fraction with the oil's dye in it, drawn at its cover
+    in linear light. Read the cover from the distance to the half contour (as crispInterface does:
+    eps = 2s(1 − s)/|∇s|, u = atanh(2s − 1)) rather than from the fraction, within the display's
+    size limit (plateInterface.ts, 47z-1f).
+  - ~~19ak-31f, open (found on the way): classicdish's crisp-rims line is red on its control arm
+    only. With Crisp Edges off it finds 150 rims within 3 px of the oil's half (needs 500) and the
+    gate turned upside down finds 142 (must be under half). The on arm passes (1,829 rims, median
+    1 px, 65% antialiased). Measured where the off arm's green crosses its half level: at an oil
+    fraction of 0.1 to 0.2 with this decode, 0.4 to 0.9 with the old one. The soft band is now
+    mixed side by side in linear light, so its half level in display levels sits where about a
+    fifth of the light is the oil's, about 3 px out from the oil's half, at the gate's edge (any
+    blurred edge's display midpoint sits on its dark side). The old decode passed rises but its
+    off arm's span was 58 levels against RIM_SPAN 60. The owner chose (2026-12-06) to measure
+    the rises in light: the line finds and times each rim on the picture turned back to linear
+    light, bars unchanged (RIM_SHARP, RIM_SOFT, RIM_GATE, RIM_RISES), so a soft band's half level
+    sits at the oil's half again. Needs check-skeptic and `Check changes:` naming the input.~~
+    **shipped**: the line decodes each green byte with the plate's own 2.2 (physLight) and finds,
+    normalises and times the rises in light; RIM_SPAN stays in display bytes; every bar as it
+    was. With it, from check-skeptic: one count per rise (a byte of dither at a dark frame's half
+    level is 0.026 of the span in light, past the 0.02 skip), the oil fraction at the half level
+    printed per arm beside the off arm timed on bytes, and a throw if Classic rests above Light 0.
+    Lab, SwiftShader, 300 steps, off arm: seed 1 118 → 1,576 rims (median 9 → 7 px, gate upside
+    down 139 → 153), seed 2 → 1,857 rims (7 px, 172 upside down); oil at the half level 0.21 on
+    bytes → 0.34 in light (seed 2 0.22 → 0.37); on arm unchanged, median 1 px, 64–65%
+    antialiased, 98% kept.
+  - 19ak-31h, open (found on the way, check-skeptic on 19ak-31f): two things the light read
+    leaves. The off arm's half level in light sits at an oil fraction of 0.34 to 0.37, nearer the
+    half than 0.21 on bytes but not on it: the dye's band and the oil's band are not the same
+    width (the tail 19ak-31g reads), so it is a question for the decode, not the line. And
+    RIM_SHARP's median is a whole number of pixels: an edge blurred by σ 0.6 to 0.7 px reads
+    2 px on bytes and 1 px in light, so in light the on arm passes a slightly softer rim than it
+    did. A bar there is the owner's call (a half-pixel median from interpolated crossings would
+    read it).
+  - 19ak-31d, open (found on the way): ferrorest's 9ae went from 16.9% to 21.5% apart between
+    88c2c5f (11-29) and 9ccaac0 (12-05) with the old window; not bisected. And grainedge throws on
+    Foam Light ("too few to measure", a look with no dye, like litstage's 36a-3), red before that
+    since 11-28 on its own lines 2 and 4. And the wider window costs more loads per ferrofluid rim
+    cell at 512² (45² against 23², about 4×) and 1024² (89², about 15×): read phaseVelocity on
+    ?debug's pass table (14ab-17), worst on a wide soft pour at 1024².
+- **19ak-32. Main's long-red fifth, lab2 and show lines, unowned since 11-28 or earlier** (the
+  plan run of 2026-12-05). Read back over every main deploy's Mac and lab2 jobs to 11-22: each
+  was red on every run that got that far, long before the 12-01 the brief guessed (main's Mac
+  shards are nearly always cancelled, so a week passes unseen).
+  - ~~19ak-32a lab2 `lampzero` "Lamp Ground 0 is the plate before the lamp", red since #1148
+    (11-29)~~ **shipped**: the check never drew. Its control (`scripts/lampcontrol.mjs`, today's
+    `plate.ts` with the lamp's lines taken out) throws when a line has moved, and the plankton
+    glow (48c-3) had moved two: both decodes now run for `U.lampGround > 0.001 || U.glow > 0.001`
+    (the dye filters the glow's blue too), and the lamp's select left the `onGround` call for its
+    own `let glowT0`. The control takes out the lamp's half of the guard and keeps the glow's, and
+    turns `select(a, b, U.lampGround > 0.001)` to `a`. The control builds (it threw "found 0 of
+    2 decodes through the lamp" on every lab2 run since).
+  - ~~19ak-32b fifth `squeeze` "every kick's gap given back", red since #1044 (11-28)~~
+    **shipped**: one kick a run pressed the old plate's discs on Bass Drop's thin gap ("discs:
+    1 kicks"). A solver just attached (the opening's, a new grid's, a new device's) reads
+    `thinGapLive` false until its first step, and a step lays its hands ahead of the solver's
+    step, so on that step a kick pressed discs and a held glass or sheet was forgotten
+    (`liftStep`). `FluidSimulation.thinGap` (`src/sim/thinGapNow.ts`) answers with the look's Thin Gap
+    until the attached solver has stepped. In the cloud app (software WebGPU, its device lost and rebuilt every few
+    seconds) disc kicks went from 5 of 7 to 2 of 8; the two left were steps the new device really
+    ran on the old plate while its thin pipelines built (19ak-32f).
+  - 19ak-32c, **shipped** (the owner lifted it, 2026-12-06: Edge Relief 0 in `base`): fifth `videolamp` "a glycerine pool bends the
+    picture under its rim" (17.37 rim, 5.04 middle, 4.59 away) and its flat-film control (8.68).
+    Bisected in the cloud (it reads the same numbers there): first red at 6d11ce6 (#755, 18e-2,
+    the in-focus rim's pupil loss from |∇OPL|, real optics), 3abbf5b and b9c4f19 green. The
+    rim now loses light out of the lens under any picture, which the control was written to
+    rule out. With Edge Relief 0 in the shots (as the check already lifts the glass's other
+    effects) it reads 19.57 / 3.56 / 3.91 and 0.00, the pre-#755 numbers: the bend itself is
+    unchanged. The owner chose to lift it (a check input, named under Check changes).
+  - 19ak-32d, open, not a steady red: fifth `kickbubbles` "laptop, Audio Impact 0.55: a kick
+    releases air as often as it did" failed on 14 of the 28 fifth runs read (11-28 to 12-05)
+    and passed on the rest (12-05 19:22Z: 58 of 122 kicks, 48% against 45% odds). Read its
+    odds window against a run's kick count before calling it a flake or a fault.
+  - 19ak-32e, open, Mac only: show `render-app` "the same seed twice draws the same frames"
+    (232 of 240 differ, every show run since 1f4bd08, 11-28; green at e0821e3 and before but for
+    one red at ee3020e). The only app change between is a6f4651 (#1053, 31s-2 caustics; it also
+    gave the derive pass the surface height at binding 6). The log says where: A and B part at
+    frame 8 in pixels and at frame 9 in the readback's density (meanDensity 0.82119049 /
+    0.82119030), every CPU input in the digest equal; R (a fresh device after the loss) draws
+    A's first 60 frames exactly; E1 and E2 (both after earlier renders) are one film. So a
+    render on a solver or stage that has rendered before starts from GPU state a fresh one does
+    not have, not from any dice. The cloud cannot run it: the software device is lost during
+    the render ("the plate is not up yet"). A Mac thread: render A, B on a2a0604^ and a6f4651
+    with `FR=16` (the scratch `seedprobe.mjs` in the handoff), then name the state.
+  - 19ak-32f, open (found on the way): a new device's first steps run the old plate while its
+    thin gap's pipelines build (`thinGapOn`, `prepareThinGap`), so a show that loses its GPU
+    plays a few steps of the wrong physics on a thin-gap look. The opening's list exists to
+    prevent it; the rebuilt stage's should build them before its first step too.
+  - 19ak-32g, open (found on the way): `npm run lampzero` dies in a cloud session after its
+    first lab ("Execution context was destroyed") handing ~200 pictures back from the page as
+    arrays; the same check returning them as base64 runs. CI's runner has the room.

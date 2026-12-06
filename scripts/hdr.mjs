@@ -62,6 +62,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -438,7 +439,7 @@ try {
 // ── 12. Wired ────────────────────────────────────────────────────────
 {
   const read = (f) => readFileSync(`src/gpu/wgsl/${f}.ts`, 'utf8');
-  const plate = read('plate'), glint = read('glint'), focus = read('focus'), camera = read('camera'), post = read('post');
+  const plate = plateSource(), glint = read('glint'), focus = read('focus'), camera = read('camera'), post = read('post');
   const miss = [];
   if (!/result\.color = pictureOut\(sceneOf\(outColor\), U\.finishInMain,/.test(plate)) miss.push('the display does not end in pictureOut(sceneOf(...))');
   if (!/outColor = gradeOut\(outColor, U\.saturation\)/.test(plate) || /outColor = saturate3\(/.test(plate)) miss.push("the display's grade is not gradeOut");

@@ -164,12 +164,23 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-12. The frame off the main thread at the screen's rate** (thread "Draw off the main
   thread at 120 Hz"): the GPU frame in a worker with an OffscreenCanvas, beside 50c's engine
   move, paced to 120 Hz where the screen runs it. **Pacing and probe shipped, the move waits
-  on 50c** (#1103): the governor judges a missed frame in steps, not 60 Hz milliseconds
-  (46e; Poster's 1135 skipped steps on a 120 Hz screen go to 0 in the replay), and
-  `npm run offthread` measured the worker before it is built (50d-0: a frame starts 6.8 to
-  10.1 ms late at the 95th on the page, 1.2 ms in a worker). The worker itself waits on the
-  engine moves 50c-3 to 50c-7. Found: 46e-4, sixty steps on 120 Hz is each image drawn
-  twice, so real 120 Hz motion needs a 120 step rate.
+  on 50c, 53-13 and the owner's domain-export OK** (#1103, #1122): the governor judges a missed
+  frame in steps, not 60 Hz milliseconds (46e; Poster's 1135 skipped steps on a 120 Hz screen
+  go to 0 in the replay), `46e-4` (120 steps/s on 120 Hz screens) and `46e-5` shipped (#1122,
+  `npm run rungs` 165/165), and `npm run offthread` measured the worker before it is built
+  (50d-0: a frame starts 6.8 to 10.1 ms late at the 95th on the page, 1.2 ms in a worker;
+  50d-1 wrote the worker message shape in `src/engine/README.md`). Since #1103, `50c-3`
+  through `50c-7c`, `50c-6b` and `50c-7c-2` shipped; `#1230` (`50c-2a`) and `#1232` (`50c-7c-1`)
+  are open in Lane G (`src/components/LiquidVisualizer.tsx`, still 237,360 B against 50c's
+  40 KB target), and `50c-7c-3` is open. The remaining worker move (`50d`) stays open with no
+  code changed because it still needs: (1) `50c-7d onward` to move the rest of `renderFrame`
+  (~1,585 lines) out of React; (2) the owner's `53-13` decision after page-quietening (`46h`
+  #1203, `46p` #1205, `46j` #1045) and the owner's OK on the cross-domain worker message shape
+  (`50d`, `50c-1a`, `50c-2b`, recording `VideoFrame`, video pours, `__chromaglassMirror`, `rays`,
+  `tapFrameCopies`, ear channel); and (3) a real 120 Hz Mac run (`46e-2`, `53-13b`). Note: on
+  `origin/main` `69121833` on this Mac at 30/s refresh (`npm run offthread` under `maclock`),
+  page frames were 19.6 ms late at 95th vs 14.6 ms in the worker (`0 held at this screen's
+  rate`, failing the quarter-lateness bar at 30/s).
 - **52-13a. Why a 768² step costs 88 to 140 ms on the M4** (found by 52-13): the table in
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
@@ -185,6 +196,33 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the
   research note) or half-float work.
+  - **52-13a-5 audit (2026-12-06, `origin/main` `48d71d1f`, no source or check code changed):**
+    remains open and requires an interactive GUI Instruments / Xcode Metal Frame Capture
+    session on a real GPU (matches `#1137`'s finding). On this Apple M4 (`Mac16,12`, macOS
+    `27.2.1` `26B131`, Xcode/Instruments `27.2` `27B52`):
+    1. *Command-line `xctrace` exports no limiter, bandwidth, or latency counters:*
+       `xcrun xctrace record --template "Metal System Trace" --all-processes` exports 0 rows
+       in `gpu-counter-info` and `metal-gpu-counter-intervals`. Adding `--instrument "Metal
+       GPU Counters"` (`--launch -- node scripts/stages.mjs --seconds 8`, under `maclock`)
+       lists `Counter Set: Performance Limiters` and `Shader Timeline: Enabled` in `--toc`,
+       yet `gpu-counter-info` (`table[87]`) exports only `RT Unit Active` (`counter-id = 0`,
+       all `gpu-counter-value` rows `0.000000000`), while `table[86]` (`counter-profile="3"`),
+       `metal-gpu-counter-intervals`, `metal-gpu-counter-profile`, `gpu-aps-stream`, and
+       `metal-shader-profiler-intervals` all export 0 rows. Public Metal `MTLDevice.counterSets`
+       on Apple M4 exposes only `timestamp` (`GPUTimestamp`).
+    2. *Dawn/Chromium shaders cannot be named in the trace:* in `metal-shader-profiler-shader-list`
+       (`table[62]`) and `os-signpost` (`com.apple.Metal.AGXSignposts` / `ShaderTimeline`) from
+       `chrome-headless-shell`, every compiled shader reports `Name=dawn_entry_point`, empty
+       `Label=`, and `Pipeline=Dawn_ComputePipeline`, so individual dispatches cannot be
+       matched by name to the carries (`bodyAdvectSplitOnSub`, `mixAdvectSub`, `carryHeat`,
+       `surfaceAdvectOn`) from CLI trace exports.
+    3. *Current `origin/main` `768²` stage baseline:* `npm run stages -- --grid 768 --seconds 10`
+       prints `19 stages, 137.34 ms a step split, 98.53 ms whole` (`advect dye` `30.923 ms`
+       `22.5%`, `mix` `28.104 ms` `20.5%`, `surfaceHeight` `23.857 ms` `17.4%`, `carry heat`
+       `16.616 ms` `12.1%`, `the drawing 8.83 ms a frame`; pre/post `52-13a-1` stage timings
+       were already measured in `#1137`). Reading whether the carries are load-, bandwidth-, or
+       latency-bound needs the owner to capture and inspect the trace in the Instruments GUI or
+       Xcode Metal Debugger (`.gputrace`).
 - **52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
   52-13a-1): phaseAdvect and its planned substeps (phaseAdvectPlan) still build every face
   in every substep, on their own rest gap (A.a.w), so they cannot read the carries'. A second
