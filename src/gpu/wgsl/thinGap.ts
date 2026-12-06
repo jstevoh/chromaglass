@@ -89,7 +89,7 @@
 import { HAND_GRIP } from '../../lib/handSolid';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { THIN_FACE_WGSL } from './thinFace';
-import { WATER_NU } from '../../lib/liquidProps';
+import { WATER_NU, GLYCERINE_LN_NU, THERMAL_ROOM_C, THERMAL_GLYCERINE_B, THERMAL_GLYCERINE_T0, THERMAL_OIL_E } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
 import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
@@ -425,7 +425,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     var rock = A.b.xy * w;
     // With no oil (A.b.w 2, PLAN 18a-17) Rain Drip's pull down the standing plate joins the tilt's in the circulation.
     let dripClosed = A.b.w > 1.5;
-    let comet = vec2f(S.cometX, S.cometY);
+    let h = S.cover / max(A.a.z, 1e-6);
+    let comet = vec2f(S.cometX, S.cometY) * (h * h);
     let pull = A.b.xy + comet - select(vec2f(0.0), S.up * A.a.x, dripClosed);
     if (A.b.w > 0.0) {
       // u = ∇⊥ψ = (∂ψ/∂y, −∂ψ/∂x), ψ = L_y Ψ_x − L_x Ψ_y with L the colour's pull, by differences a cell of Ψ's grid apart:
@@ -808,25 +809,42 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let mixDims = vec2i(textureDimensions(mixT));
   let oilC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0) * (1.0 - share);
   let oilBody = exp(clamp(oilC * (S.oilVisc - lnClear), -9.0, 9.0));
-  // Clear light mineral oil (Drakeol / baby oil / light paraffin, ~50 cSt at 20°C, 50x water):
-  // the clear film is its own oil, poured from its own bottle, so Oil Thickness (which sets the
-  // coloured oil's drag above, PLAN 38w-31) does not reach it.
+  /*
+    Each liquid's own temperature–viscosity law (PLAN 18f-4, 38v):
+    - Water follows Vogel's equation, μ = 2.414e-5 · 10^(247.8 / (T_K − 140))
+      (3.59× thinner at ΔT = 80 K / 100 °C).
+    - Glycerine (both Thickness > 0 and poured glycerine/syrup species) follows
+      its steeper Vogel law (~4× water's slope near 20 °C).
+    - Mineral oil (clear film, oil bodies, and EFH1 ferrofluid) follows its own
+      Arrhenius law (~2× water's slope near 20 °C).
+    In a layered cell (film), each layer keeps its own temperature-dependent
+    viscosity inside the two-layer Poiseuille flux instead of scaling the
+    whole cold product by water's factor.
+  */
+  let dT = clamp(select(0.0, uf.z, finite1(uf.z)), -15.0, 130.0);
+  let tK = ${(THERMAL_ROOM_C + 273.15).toFixed(2)} + dT;
+  let fWater = pow(10.0, 247.8 / (tK - 140.0) - 247.8 / ${(THERMAL_ROOM_C + 273.15 - 140).toFixed(2)});
+  let fGlyc = exp(${THERMAL_GLYCERINE_B.toFixed(1)} / (tK - ${THERMAL_GLYCERINE_T0.toFixed(1)}) - ${THERMAL_GLYCERINE_B.toFixed(1)} / ${(THERMAL_ROOM_C + 273.15 - THERMAL_GLYCERINE_T0).toFixed(2)});
+  let fOil = exp(${THERMAL_OIL_E.toFixed(1)} / tK - ${THERMAL_OIL_E.toFixed(1)} / ${(THERMAL_ROOM_C + 273.15).toFixed(2)});
+  let fClear = exp(mix(log(fWater), log(fGlyc), clamp(lnClear / ${Math.log(1000).toFixed(6)}, 0.0, 1.0)));
+  let rP = clamp(sp.r, 0.0, 1.0);
+  let gP = clamp(sp.g / ${GLYCERINE_LN_NU.toFixed(6)}, 0.0, rP);
+  let pouredTherm = pow(fWater / fClear, rP - gP) * pow(fGlyc / fClear, gP);
+  let oilTherm = pow(fOil / fClear, oilC);
+  let phaseTherm = pow(fOil / fClear, share);
   // Two layers stacked across a pressure-driven Poiseuille gap (oil thickness fm against one
-  // wall, water depth a = 1 - fm against the other, continuous velocity and shear stress at interface).
-  const OIL_REL_NU: f32 = 50.0;
+  // wall, water depth a = 1 - fm against the other, continuous velocity and shear stress at
+  // the interface): dynamic viscosity ratio μ_oil / μ_carrier = exp(S.oilVisc - lnClear) (PLAN 38s).
+  // Then each liquid's own temperature law above (18f-4): the oil thins by fOil, the carrier by fClear.
+  let oilRelMu = clamp(exp(S.oilVisc - lnClear), 0.01, 1000.0) * fOil / fClear;
   let a_w = 1.0 - fm;
-  let B_poiseuille = (1.0 + (OIL_REL_NU - 1.0) * a_w * a_w) / (2.0 * OIL_REL_NU * (1.0 + (OIL_REL_NU - 1.0) * a_w));
-  let C_poiseuille = 1.0 / (2.0 * OIL_REL_NU) - B_poiseuille;
-  let Q_poiseuille = -a_w * a_w * a_w / 6.0 + OIL_REL_NU * B_poiseuille * a_w * a_w * 0.5
-    - (1.0 - a_w * a_w * a_w) / (6.0 * OIL_REL_NU) + B_poiseuille * (1.0 - a_w * a_w) * 0.5
+  let B_poiseuille = (1.0 + (oilRelMu - 1.0) * a_w * a_w) / (2.0 * oilRelMu * (1.0 + (oilRelMu - 1.0) * a_w));
+  let C_poiseuille = 1.0 / (2.0 * oilRelMu) - B_poiseuille;
+  let Q_poiseuille = -a_w * a_w * a_w / 6.0 + oilRelMu * B_poiseuille * a_w * a_w * 0.5
+    - (1.0 - a_w * a_w * a_w) / (6.0 * oilRelMu) + B_poiseuille * (1.0 - a_w * a_w) * 0.5
     + C_poiseuille * (1.0 - a_w);
   let filmDrag = 1.0 / max(12.0 * Q_poiseuille, 1e-4);
-  /*
-    Water's viscosity falls about 2% per K (PLAN §18f).
-    Warm liquid is less viscous, reducing drag and increasing mobility M.
-  */
-  let tempVisc = exp(-0.02 * clamp(uf.z, 0.0, 50.0));
-  let kdt = A.a.x / (hw * hw) * A.a.y * pow(max(A.b.x, 1e-6), share) * poured * oilBody * filmDrag * tempVisc;
+  let kdt = A.a.x / (hw * hw) * A.a.y * pow(max(A.b.x, 1e-6), share) * phaseTherm * poured * pouredTherm * oilBody * oilTherm * filmDrag * fClear;
   var ustar = u0 + ((um - u0) * A.b.y + (uf.xy - um)) * (A.a.x / (S.cover * S.cover) * A.a.y) + A.b.zw * kdt;
   /*
     A hand in the liquid (PLAN 15b, 18a-3): a solid moving through the

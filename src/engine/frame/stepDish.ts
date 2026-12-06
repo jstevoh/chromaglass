@@ -48,7 +48,7 @@ import type { PlateKick } from '../../lib/plateKick';
 export function makeStepDish(refs: StepRefs) {
   const {
     c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, areasOf, bubblesRef, beadsRef, rockRef,
-    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, barGridRef,
+    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, musicDropsRef, barGridRef,
     accentRef, beadFrameRef
   } = refs;
   return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, kickNow: boolean, plateKick: PlateKick): void => {
@@ -212,19 +212,15 @@ export function makeStepDish(refs: StepRefs) {
         const drive = Math.min(1, Math.max(0, impactNow) / 0.45);
         const mb = musicBubblesRef.current;
         mb.impact = impactNow; mb.drive = drive; mb.amount = bubbleAmt;
-        if (currentAudioData && room && onset) mb.chances++;
-        const kickAir = !!currentAudioData && room && onset && DICE.music.float() < 0.45 * bubbleAmt * drive;
-        const heldAir = !kickAir && !!currentAudioData && room && bass01 > 0.5 && DICE.music.float() < 0.003 * bubbleAmt * drive;
-        if (kickAir || heldAir) {
-          if (kickAir) mb.kicks++; else mb.held++;
-          const dens = fluidsRef.current[0]?.readDensity;
-          let bx = GRID_SIZE / 2, by = GRID_SIZE / 2, best = -1;
-          for (let t = 0; t < 6; t++) {
-            const a = DICE.music.angle(), rr = (6 + DICE.music.float() * 40) * GRID_SCALE;
-            const px = Math.round(GRID_SIZE / 2 + Math.cos(a) * rr), py = Math.round(GRID_SIZE / 2 + Math.sin(a) * rr);
-            const d = dens ? dens[Math.max(0, Math.min(GRID_SIZE - 1, px)) + Math.max(0, Math.min(GRID_SIZE - 1, py)) * GRID_SIZE] : 0;
-            if (d > best) { best = d; bx = px; by = py; }
-          }
+        const drops = musicDropsRef.current;
+        const hasDrops = drops.length > 0;
+        if (currentAudioData && room && (hasDrops || (drive === 0 && onset))) mb.chances++;
+        const kickAir = !!currentAudioData && room && hasDrops && DICE.music.float() < 0.45 * bubbleAmt * drive;
+        if (kickAir) {
+          mb.kicks++;
+          const drop = DICE.music.pick(drops)!;
+          const bx = Math.round(drop.x);
+          const by = Math.round(drop.y);
           bubbles.spawn(bx, by, (0.9 + bass01 * 1.2) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);

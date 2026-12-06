@@ -107,3 +107,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   hands and the music's cords draw in light that fades, and an audience understands it at
   once. Check: no glow on a still plate, glow along a stroke and only there, and a second
   stroke on the same path within the recharge time glows less than the first.
+
+## Second pass: the real phenomena still missing (2026-11-27)
+
+- ~~**48y. Drops drift towards the lamp's heat**~~ **shipped** (`antigravity/pq-heat`; sharpens **18f-2** and **38f**): `mixForce` (`src/gpu/wgsl/fluid/capillary.ts`) adds tangential thermocapillary drift (`OIL_THERMAL_DSIGMA = 6e-5` N/(m·K)) on oil drop rims. Probe: `+0.0160` cells at `1×` gradient, `+0.0315` at `2×` (`1.97×` ratio), `−0.0159` reversed, `−4.3e-7` on uniform plate. Check owed (`scripts/`).

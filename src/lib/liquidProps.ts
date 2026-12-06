@@ -56,7 +56,55 @@ export const SPECIES_SECONDS = 22;
   order as the shelf's own syrup (body 0.5, 111 times water by its real
   numbers).
 */
-const GLYCERINE_LN_NU = Math.log((1412 / 1.261) * 1e-6 / WATER_NU);
+/**
+ * Log kinematic viscosity ratio of pure glycerine (1412 mPa·s at 1.261 g/cm³) to water,
+ * used as `body = 1` in `speciesOf` and to interpolate thermal thinning slopes across
+ * aqueous mixtures in `thinGap.ts` (PLAN 18d, 18f-4).
+ */
+export const GLYCERINE_LN_NU = Math.log((1412 / 1.261) * 1e-6 / WATER_NU);
+
+/** Reference room temperature (°C) for thermal viscosity ratios (`HEAT_ROOM`). */
+export const THERMAL_ROOM_C = 20;
+/** Glycerine Vogel-law B constant (K) fitted to Segur & Oberstar (1951), 20–100 °C. */
+export const THERMAL_GLYCERINE_B = 2250;
+/** Glycerine Vogel-law T0 offset (K). */
+export const THERMAL_GLYCERINE_T0 = 130;
+/** Light mineral oil Arrhenius activation temperature E_a/R (K) (~2× water's room-temp slope). */
+export const THERMAL_OIL_E = 3600;
+/** Interfacial tension temperature slope −dσ/dT (N/(m·K)) for mineral/vegetable oil against water (PLAN 48y). */
+export const OIL_THERMAL_DSIGMA = 6e-5;
+
+/**
+ * Water dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Vogel's equation,
+ * μ = 2.414e-5 · 10^(247.8 / (T_K − 140)) (PLAN 18f-4 / 38v, 0.2785 at ΔT = 80 K).
+ */
+export function waterThermalViscRatio(dT: number): number {
+  const dt = Math.max(-15, Math.min(130, Number.isFinite(dT) ? dT : 0));
+  const tK = THERMAL_ROOM_C + 273.15 + dt;
+  return Math.pow(10, 247.8 / (tK - 140) - 247.8 / (THERMAL_ROOM_C + 273.15 - 140));
+}
+
+/**
+ * Glycerine dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Vogel's equation
+ * (~4× steeper than water near room temperature, ~95× thinner at 100 °C; PLAN 18f-4).
+ */
+export function glycerineThermalViscRatio(dT: number): number {
+  const dt = Math.max(-15, Math.min(130, Number.isFinite(dT) ? dT : 0));
+  const tK = THERMAL_ROOM_C + 273.15 + dt;
+  const refK = THERMAL_ROOM_C + 273.15;
+  return Math.exp(THERMAL_GLYCERINE_B / (tK - THERMAL_GLYCERINE_T0) - THERMAL_GLYCERINE_B / (refK - THERMAL_GLYCERINE_T0));
+}
+
+/**
+ * Light mineral oil dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Arrhenius law
+ * (~2× steeper than water near room temperature; PLAN 18f-4).
+ */
+export function oilThermalViscRatio(dT: number): number {
+  const dt = Math.max(-15, Math.min(130, Number.isFinite(dT) ? dT : 0));
+  const tK = THERMAL_ROOM_C + 273.15 + dt;
+  const refK = THERMAL_ROOM_C + 273.15;
+  return Math.exp(THERMAL_OIL_E / tK - THERMAL_OIL_E / refK);
+}
 
 /** What a bottle puts into the species field, or null when it is not a liquid of its own that mixes with the plate's. */
 export interface Species {
@@ -187,4 +235,53 @@ export function interfacialTension(what: Pick<LiquidBehaviour, 'tension' | 'inte
   if (what?.interfacial && what.interfacial > 0) return what.interfacial * 1e-3;
   if (what?.tension && what.tension > 0) return Math.max(0.001, Math.abs(WATER_SIGMA - what.tension * 1e-3));
   return OIL_SIGMA;
+}
+
+/** Reference liquid densities and EFH1 constants (PLAN 38s, 38k): water, pure glycerine, Ferrotec EFH1 (44 mT saturation, χ_i = 2.64), and mineral oil. */
+export const FERRO_MS_TESLA = 0.044;
+export const FERRO_CHI = 2.64;
+export const WATER_DENSITY_KG = 1000;
+export const GLYCERINE_DENSITY_KG = 1261;
+export const FERRO_DENSITY_KG = 1210;
+export const MINERAL_OIL_DENSITY_KG = 880;
+/** Shliomis (1972) rotational viscosity ceiling Δν/ν₀ = (3/2)φ_h for EFH1 (φ_h ≈ 0.12, +18% at magnetic saturation). */
+export const SHLIOMIS_MAX = 0.18;
+
+/**
+ * Carrier density ρ(t) in kg/m³ along the Thickness scale (0 = water 1000 kg/m³,
+ * 1 = pure glycerine 1261 kg/m³, tracking Segur & Oberstar 1951 glycerine-water mixtures).
+ */
+export function carrierDensity(thickness?: number): number {
+  const t = Math.max(0, Math.min(1, Number.isFinite(thickness) ? (thickness as number) : 0));
+  return WATER_DENSITY_KG + (GLYCERINE_DENSITY_KG - WATER_DENSITY_KG) * Math.pow(t, 0.6);
+}
+
+/** Ferrofluid relative buoyancy Δρ/ρ against a carrier of density `carrierRho` (kg/m³). */
+export function ferroDeltaRhoRatio(carrierRho: number): number {
+  const rho = Math.max(100, Number.isFinite(carrierRho) ? carrierRho : WATER_DENSITY_KG);
+  return (FERRO_DENSITY_KG - rho) / rho;
+}
+
+/**
+ * Effective kinematic viscosity of EFH1 ferrofluid in magnetic field `bTesla` (Shliomis 1972):
+ * ν_eff(B) = ν₀ · (1 + (3/2)φ_h · (ξ − tanh ξ) / (ξ + tanh ξ)), ξ = 3χ_i B / (μ₀ M_s).
+ */
+export function ferroEffectiveNu(baseNu: number, bTesla: number): number {
+  const b = Math.abs(Number.isFinite(bTesla) ? bTesla : 0);
+  if (!(b > 1e-6)) return baseNu;
+  const xi = (3 * FERRO_CHI * b) / FERRO_MS_TESLA;
+  const th = Math.tanh(Math.min(xi, 20));
+  const f = xi < 1e-3 ? (xi * xi) / 6 : (xi - th) / (xi + th);
+  return baseNu * (1 + SHLIOMIS_MAX * f);
+}
+
+/**
+ * Harkins' initial spreading coefficient S₀ = wet · γ_wa − (γ_oa + γ_ow) in N/m (PLAN RM-D, RM-F).
+ * Positive S₀ (> 0) spreads an oil drop into a thin film on clean wet water; S₀ ≤ 0 beads or sits still.
+ */
+export function spreadingCoefficient(what: Pick<LiquidBehaviour, 'tension' | 'interfacial'> | undefined, wet = 1): number {
+  const w = Math.max(0, Math.min(1, Number.isFinite(wet) ? wet : 1));
+  const gammaOa = what?.tension && what.tension > 0 ? what.tension * 1e-3 : 0.033;
+  const gammaOw = interfacialTension(what);
+  return w * WATER_SIGMA - (gammaOa + gammaOw);
 }
