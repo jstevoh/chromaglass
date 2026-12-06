@@ -1040,3 +1040,26 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-32g, open (found on the way): `npm run lampzero` dies in a cloud session after its
     first lab ("Execution context was destroyed") handing ~200 pictures back from the page as
     arrays; the same check returning them as base64 runs. CI's runner has the room.
+- **19ak-33. Stalled PRs of 12-05** (asked 2026-12-06 by the plan run: fourteen Antigravity PRs
+  sat unmerged, owed-claude, review-owed, conflicted or red, so the owner's Mac braked
+  Antigravity all day; and three Claude fix PRs stopped that afternoon). None had a live thread.
+  - ~~19ak-33a the green ones~~ **shipped**: #1232 (50c-7c-1) as `5346478`, #1206 (50e, the plate
+    shader split) as `0d5ecef`, each pinned to its green head.
+  - ~~19ak-33b the ones those merges conflicted, and the conflicted ones~~ **shipped in one
+    re-carry PR**: #1230 (50c-2a), #1198 (38u-6 and ten more), #1201 (18f-1, heat you can see),
+    #1197 (38s, RM-D, RM-F) and #1246 (53-12c), each a merge commit on the branch so a bisect can
+    step through them. #1201 and #1197 had each bound a texture at the derive pass's binding 7;
+    joined, the pass could not build (`npm run derive` lab: "binding 7 UnfilterableFloat used with
+    a filtering sampler"); the wetness moved to binding 8, derive 9/9. #1197's oil/carrier ratio
+    now carries #1201's temperature laws. #1201 and #1202 ported onto 19ak-33a's plate split.
+  - 19ak-33c, open: #1202 (38i, 38r-17, 38h-6, 38h-12, 38v-7, 48n, 31d) held back. At its own
+    green head `bf9e5669` `npm run derive` loses the device (cloud lab, every run of four; main
+    and every other PR here 9/9). A PR runs no lab check, so it went green. Its port onto the split
+    is saved as `/mnt/project-files/handoff/stalled-prs-19ak33/1202-onto-plate-split.patch`; the PR stays open for the fix.
+  - 19ak-33d, open: #1205 (46p remote snapshots) and #1203 (46h desk memo), `CHANGES` (three
+    problems each, on the PRs). #1203's Mac app red was the hosted VM's NDI out; re-run.
+  - 19ak-33e, open: #1248, #1249, #1252, #1254 green but for main's own `watchcard` (f2) line
+    (19ak-34 owns it; red on main itself, `npm run watchcard` in the cloud at `0d5ecef`).
+  - 19ak-33f, open (found on the way): two PRs green alone, joined, broke a lab check no PR runs.
+    `npm run derive` takes about a minute in a cloud lab; a PR that touches `src/gpu/plate.ts` or
+    `src/gpu/wgsl/` could run it (and the other one-minute plate labs) in `Measure`.
