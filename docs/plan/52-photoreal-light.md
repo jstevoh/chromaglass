@@ -164,12 +164,23 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-12. The frame off the main thread at the screen's rate** (thread "Draw off the main
   thread at 120 Hz"): the GPU frame in a worker with an OffscreenCanvas, beside 50c's engine
   move, paced to 120 Hz where the screen runs it. **Pacing and probe shipped, the move waits
-  on 50c** (#1103): the governor judges a missed frame in steps, not 60 Hz milliseconds
-  (46e; Poster's 1135 skipped steps on a 120 Hz screen go to 0 in the replay), and
-  `npm run offthread` measured the worker before it is built (50d-0: a frame starts 6.8 to
-  10.1 ms late at the 95th on the page, 1.2 ms in a worker). The worker itself waits on the
-  engine moves 50c-3 to 50c-7. Found: 46e-4, sixty steps on 120 Hz is each image drawn
-  twice, so real 120 Hz motion needs a 120 step rate.
+  on 50c, 53-13 and the owner's domain-export OK** (#1103, #1122): the governor judges a missed
+  frame in steps, not 60 Hz milliseconds (46e; Poster's 1135 skipped steps on a 120 Hz screen
+  go to 0 in the replay), `46e-4` (120 steps/s on 120 Hz screens) and `46e-5` shipped (#1122,
+  `npm run rungs` 165/165), and `npm run offthread` measured the worker before it is built
+  (50d-0: a frame starts 6.8 to 10.1 ms late at the 95th on the page, 1.2 ms in a worker;
+  50d-1 wrote the worker message shape in `src/engine/README.md`). Since #1103, `50c-3`
+  through `50c-7c`, `50c-6b` and `50c-7c-2` shipped; `#1230` (`50c-2a`) and `#1232` (`50c-7c-1`)
+  are open in Lane G (`src/components/LiquidVisualizer.tsx`, still 237,360 B against 50c's
+  40 KB target), and `50c-7c-3` is open. The remaining worker move (`50d`) stays open with no
+  code changed because it still needs: (1) `50c-7d onward` to move the rest of `renderFrame`
+  (~1,585 lines) out of React; (2) the owner's `53-13` decision after page-quietening (`46h`
+  #1203, `46p` #1205, `46j` #1045) and the owner's OK on the cross-domain worker message shape
+  (`50d`, `50c-1a`, `50c-2b`, recording `VideoFrame`, video pours, `__chromaglassMirror`, `rays`,
+  `tapFrameCopies`, ear channel); and (3) a real 120 Hz Mac run (`46e-2`, `53-13b`). Note: on
+  `origin/main` `69121833` on this Mac at 30/s refresh (`npm run offthread` under `maclock`),
+  page frames were 19.6 ms late at 95th vs 14.6 ms in the worker (`0 held at this screen's
+  rate`, failing the quarter-lateness bar at 30/s).
 - **52-13a. Why a 768² step costs 88 to 140 ms on the M4** (found by 52-13): the table in
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
@@ -185,6 +196,33 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the
   research note) or half-float work.
+  - **52-13a-5 audit (2026-12-06, `origin/main` `48d71d1f`, no source or check code changed):**
+    remains open and requires an interactive GUI Instruments / Xcode Metal Frame Capture
+    session on a real GPU (matches `#1137`'s finding). On this Apple M4 (`Mac16,12`, macOS
+    `27.2.1` `26B131`, Xcode/Instruments `27.2` `27B52`):
+    1. *Command-line `xctrace` exports no limiter, bandwidth, or latency counters:*
+       `xcrun xctrace record --template "Metal System Trace" --all-processes` exports 0 rows
+       in `gpu-counter-info` and `metal-gpu-counter-intervals`. Adding `--instrument "Metal
+       GPU Counters"` (`--launch -- node scripts/stages.mjs --seconds 8`, under `maclock`)
+       lists `Counter Set: Performance Limiters` and `Shader Timeline: Enabled` in `--toc`,
+       yet `gpu-counter-info` (`table[87]`) exports only `RT Unit Active` (`counter-id = 0`,
+       all `gpu-counter-value` rows `0.000000000`), while `table[86]` (`counter-profile="3"`),
+       `metal-gpu-counter-intervals`, `metal-gpu-counter-profile`, `gpu-aps-stream`, and
+       `metal-shader-profiler-intervals` all export 0 rows. Public Metal `MTLDevice.counterSets`
+       on Apple M4 exposes only `timestamp` (`GPUTimestamp`).
+    2. *Dawn/Chromium shaders cannot be named in the trace:* in `metal-shader-profiler-shader-list`
+       (`table[62]`) and `os-signpost` (`com.apple.Metal.AGXSignposts` / `ShaderTimeline`) from
+       `chrome-headless-shell`, every compiled shader reports `Name=dawn_entry_point`, empty
+       `Label=`, and `Pipeline=Dawn_ComputePipeline`, so individual dispatches cannot be
+       matched by name to the carries (`bodyAdvectSplitOnSub`, `mixAdvectSub`, `carryHeat`,
+       `surfaceAdvectOn`) from CLI trace exports.
+    3. *Current `origin/main` `768²` stage baseline:* `npm run stages -- --grid 768 --seconds 10`
+       prints `19 stages, 137.34 ms a step split, 98.53 ms whole` (`advect dye` `30.923 ms`
+       `22.5%`, `mix` `28.104 ms` `20.5%`, `surfaceHeight` `23.857 ms` `17.4%`, `carry heat`
+       `16.616 ms` `12.1%`, `the drawing 8.83 ms a frame`; pre/post `52-13a-1` stage timings
+       were already measured in `#1137`). Reading whether the carries are load-, bandwidth-, or
+       latency-bound needs the owner to capture and inspect the trace in the Instruments GUI or
+       Xcode Metal Debugger (`.gputrace`).
 - **52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
   52-13a-1): phaseAdvect and its planned substeps (phaseAdvectPlan) still build every face
   in every substep, on their own rest gap (A.a.w), so they cannot read the carries'. A second
@@ -232,7 +270,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   (`node scripts/rayfilm.mjs`, the plate shader and the rays from the same fields), read
   by reelreader with `--liquid`, the rays under the default lamp at the `still` tier:
   colourfulness at least the plate's (53 on the 2026-11-29 film, the plate's dye glowing on
-  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q), glints a
+  black; on the lamp, bright field's like-for-like, 51; the rays 25 after 52-13q, 38 after 52-13l), glints a
   frame at least half the plate's (192; the rays 0), specks a frame from grain under 100
   (dark field 3,686, 301 after 52-13w), the illustrated index no higher than the plate's, and in dark
   field a dark-field index above 0.5 (-0.86 today). Then the owner's own pick on a review
@@ -251,6 +289,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   and its margin, the plate its own view. 52-13l (follow the plate's framing) is the step;
   measured after it on the same film, against `plate-lamp.mp4` (`node scripts/rayfilm.mjs`
   now films the plate on the lamp beside the plate as every look ships it).
+  **Measured after 52-13l (Air M4, 2026-12-05, 360 frames, reelreader 0.2.4 `--liquid`):**
+  bright field's colourfulness 25 → 38 (36 to 42) against the plate on the lamp's 51 (49 to
+  53); mean luminance 0.92 against 0.84; specular highlights 0 a frame against 225; dark
+  specks about 10 against 75; illustrated index 0.33 against 0.22. The framing closed half
+  the gap. What is left is a picture brighter than the plate's (0.92 to 0.84) with no
+  glints or fine specks: 52-13o/52-13j (glitter and satellites as small mirrors and
+  spheres) and the dye's depth in the rays against the plate's Lamp Ground (one still frame
+  of each, the same texel's colour, says which) are the next steps. Open until 51.
 - **52-13e. `npm run raytrace` on a Mac shard.** Today its lines that draw are run by hand
   under the Mac lock; CI holds only that the generated optics are current.
 - **52-13f. The meniscus round a bubble.** The liquid's surface is level in the scenes so
@@ -289,13 +335,22 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the show's readbacks are done: a pooled read like the Metal projector's
   (`src/lib/metalProjector.ts`), the three fields copied in one encoder, and the velocity
   sent as two channels on the GPU side rather than four cut to two on the CPU.
-- **52-13l. The rays follow the plate's framing** (found by 52-13d): the rays show the
-  whole dish from straight above (`RayFields.swift`, a camera a metre up), whatever the
-  plate is showing: its zoom, the macro close-up, the turntable's spin, a second plate's
-  throw. The header has three floats kept for it (the view's centre and span); fill them
-  from the frame's view and frame the camera on them, with the lamps resized from the same
-  geometry. Until then the close-up looks (Foam Light) show their foam smaller on the rays'
-  wall than on the plate's.
+- **52-13l. The rays follow the plate's framing** (found by 52-13d). **Shipped (2026-12-05):**
+  the page sends the plate's own view of its lead layer, read from the uniforms the plate
+  was just given (`rayView` in `src/lib/rays.ts`: `uvToFluid`'s centre, Macro Zoom and
+  closeup, the turntable's turn, and `dishToPlate` when the dishes are spread) in the
+  header's four spare words; the app stands its camera a metre over that middle with the
+  picture's height that span, turned with the plate (`RayView`, `RayFields.scene`), and
+  scales the lamps about it so a dark-field ring keeps its angles; the denoiser's motion
+  carries the camera's own move and a cut lets its history go (RayShow). `npm run raytrace`
+  line 0b (the view is the shader's map, anywhere) and line 10 (the Mac: a wash framed on
+  its edge, turned a quarter, the travel and a pan in pixels, the lamps of a framed view).
+  Not followed: the kaleidoscope's fold (a camera cannot fold) and the second plate's
+  throw (the rays draw the lead plate only).
+  - **52-13l-2. A spread dish's disc in the rays.** Under Dish Spread the plate draws the
+    lead dish as a disc and the stage round it; the rays frame the same view but draw the
+    plate's margin past the disc. The disc's edge as the dish's real wall (52-13t's ring of
+    grain is the same wall) is the step.
 - **52-13m. The rays' picture onto the wall as a texture** (found by 52-13d): each frame
   is finished to BGRA bytes in shared memory and pushed through `pushPixels:` (one copy,
   about a millisecond at 1280 × 720), because that is the wall's tested way in. An

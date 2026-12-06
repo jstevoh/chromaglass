@@ -16241,6 +16241,52 @@ closed circulation the oil's lift has), 15e-13 (a bottle's polarity loses its si
 same floor), 15e-14 (a thin gap reads the magnet's and the mix's forces against a different
 drag when no other body force runs that step).
 
+## 38r-16. The pinch and the air edge (G2, 2026-11-27)
+
+Added the air phase directly into the WebGPU Hele-Shaw thin-gap solver (`wgsl/fluid/airEdge.ts`,
+`gpu/fluid/cover.ts`, `wgsl/thinGap.ts`, `wgsl/thinWarm.ts`, `gpu/fluid/passes.ts`):
+
+- A per-cell wet fraction `w` (`1` liquid, `0` air) with `WebGPUFluid.readWet(): Promise<Float32Array>`
+  on the `N×N` grid row by row from `y = 0`, carried by Strang-split (alternating X/Y, Y/X)
+  Courant-substepped fluxes (`wetCourant`, `wetPlan`, `wetAdvect`) and kept sharp via conservative
+  relaxation (`wetRelax`) and isotropic sharpening (`wetSharpen`).
+- Pressure solve: air cells sit at `p_air = 0` with `1/55` water viscosity (`wetPrep` marks air
+  mobility `-55 * |m|`), and the front's liquid side holds the Laplace boundary jump
+  `p_Γ = −2σ cosθ / h + σ κ` (`κ = ∇·n̂`, outward unit normal `n̂` from `wetSmooth`) across
+  `hsDivergence`, `hsGradient`, and `THIN_FACE`, with circular `onRim` / `openWall` handling on
+  the cover boundary.
+- Rim inflow: liquid enters while the ledger's `bead > 0` (`rimBeadShare`) and air enters once
+  empty, with white per-cell ground-rim roughness seeded by `airSeed?: number` on `GpuStepParams`.
+- Dye & display integration: `wetShedDye` moves residual dye out of dry cells into liquid
+  neighbours; `wetToAir` composites `1 − w` into `fields.air` (`AIR_LOOK_BOIL`) so the plate
+  draws air fingers and pinched-off fingers as bubbles without any drawn angle pattern.
+- Verification: `npm run airedge` `rim` and `front` green; `fingers` passes `Thickness 0.6` hard
+  and gentle, growth, cross-seed independence, hard/gentle and `0.6/0.9` ratios; `Thickness 0.9`
+  `-0.4` misses `0.50` band share at `0.45` (`mode 23.6` vs `30.1`, `grew ×18.0`, `corr 0.03`) from
+  nonlinear coarsening over 75 steps (`--owed=fingers` left for Claude bar re-aim, along with
+  dropping the main-ledger branches of `gap` lines 15–16).
+- Landed (#1158's and #1191's work, 2026-12-05). Three causes stood between that build and the
+  check's bars, none of them the bars. (1) The Laplace pressure's curvature, read as the Sobel
+  divergence of the blurred normal, was 12% high on a drawn circle and 3.7% of 1/R higher on
+  the diagonals: a deterministic mode 4 that Saffman–Taylor grew past the rim's white
+  roughness, so the gentle pull's two seeds drew the same square front (correlation 0.57,
+  mode 4 73% of the shared power). `wgsl/fluid/edgeCurvature.ts` reads κ from walked 7-cell
+  height columns (Cummins et al. 2005, Popinet 2009), the circle's κ to 0.1% and mode 4 0.1%,
+  with the Sobel reading only where no column trio holds the edge (38r-16d). An earlier
+  account here credited the ghost faces with mode 4 0.19 → 0.002: that was measured with a
+  stale bind-group cache, the level-0 smoother on one set of faces and the gradient on another.
+  (2) The level-0 face from liquid to a held cell was the harmonic mean, the boundary half a
+  cell out; `wgsl/thinFace.ts` puts it at the edge's PLIC distance, `m/θ`, Gibou's θ = a/(a − b)
+  floored at ½, in every level-0 kernel, keyed by the jump buffer so all share one operator;
+  with no air the solve is bit for bit (`npm run onepass`). Faces between two held cells carry
+  the residue on with the liquid's velocity, so the thick (Darcy) front strands none.
+  (3) The rim's white roughness pushed liquid out past the cover's edge on a gentle pull; with
+  air at the rim the carry holds it (the glass's edge pins the meniscus). `npm run airedge`
+  4/4 in the cloud, no bar moved: rim 99.6% joined; front air within 0.1% of A − wet on the
+  three pulls; fingers hard 27.7/30.6 share 0.62 corr 0.47, gentle 15.0/15.2 share 0.87 corr
+  0.15, thick 28.1/30.1 share 0.69 corr 0.14, hard over gentle 1.84, 0.6 over 0.9 0.98
+  (n_max's 1.02). Left: 38r-16b (the pinned meniscus in the solve), 38r-16d, 38r-16e.
+
 ## 38r-17. The rest gap's other readers, part 1 (2026-11-21)
 
 Wired the seven non-optical readers of the 2 mm rest gap constant to read the solver's live

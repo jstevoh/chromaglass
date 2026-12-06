@@ -156,6 +156,44 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the window at the screen's ratio, or the whole stage), and `npm run desktop`'s NDI line
   reads the wall from the window, not from the largest canvas; `npm run rungs` holds the
   wall's pixels still across every rung.
+- ~~**13.3-9.** The frame read off the frame task~~ **Shipped** (#1172, 2026-12-05). The
+  Mac app job's NDI line failed on six unrelated PRs on GitHub's Mac VM (0 to 2.3 frames a
+  second against its 3). Measured in the line itself: the canvas's VideoFrame `copyTo`
+  read the GPU back inside the frame task (501 of 507 ms a frame there), and the plate
+  fell from 17.1 frames a second with NDI off to 2.6 with it on. On WebGPU the frame is now
+  read the way the pad's picture is (`grabNdiFrame`, gpu/padGrab.ts: a pass into a stage
+  texture at the wall's size (13.3-8), a copy into a buffer that maps when the GPU gets there), and the NDI line
+  requires that road on the WebGPU engine and prints the plate's rate before and during the take.
+  **Owed:** the rate on the owner's Air after it (17 to 24 a second before, against 30),
+  under maclock; and whether the Live Show's and the TV's canvas reads (lib/liveFrame.ts,
+  lib/tvFeed.ts) pay the same toll, which the live line's 189 ms a canvas frame suggests.
+  *The Air's rate, measured 2026-12-05* (four runs alternating, under maclock, load about
+  4.7): the NDI line passed all four, a receiver taking 26.3 and 26.0 a second before and
+  29.0 and 28.7 after; 31 ms of each frame in the frame task before, 0 after; the GPU read
+  itself 70 to 90 ms behind the frame, which is latency, not rate.
+- ~~**13.3-9b.** GitHub's Mac VM stops timing NDI's frames~~ **Shipped** (2026-12-05, the
+  owner's choice on the Air's numbers above). The VM's GPU process stalls on any readback
+  (its plate 0 to 50 a second with NDI off), so its 3-a-second bar measured the VM and went
+  red on unrelated PRs. On GitHub's own runners (`RUNNER_ENVIRONMENT` not `self-hosted`) the
+  NDI line drops the rate and keeps the rest (the source, the size, a lit moving picture of
+  at least two frames, the GPU road, the helper's sends, off); everywhere else it stays 25.
+- ~~**13-native-5**~~ **Shipped** *(built 2026-11-29, PR #1178; the stream measured on the
+  Air 2026-12-04: 600 s, landscape and portrait, 0 dropped, widest skew 0.044 s; the take's
+  length fixed 2026-12-05, below)*: record and live stream. The bridge's `live` is the Electron preload's,
+  member for member; the packets leave by the byte door (`cgframe://frame/live`) as records
+  (`LiveWire.swift`), the RTMP client is `desktop/liveSession.js` unchanged in a Node
+  helper of its own (`LiveHelper.swift`, `Resources/live.mjs`), the keys are in the login
+  Keychain (`LiveKeys.swift`). `npm run macshell` (`scripts/macshell-live.mjs`): in the
+  cloud, known packets through the real bridge, helper and client arrive byte for byte at
+  a local RTMP server (90 of 90 frames each for two outputs, 140 of 140 sound packets),
+  83 of 83; on a Mac, the real plate streamed from the app to a landscape and a portrait
+  destination on Keychain keys, and a take recorded by the Record key, saved and played.
+  `-- --live-seconds 600` is the ten-minute run. The take on the Air played, lit, and read
+  0 s in the page and in ffprobe: MediaRecorder writes a WebM with no Duration (Chromium's
+  does the same, N/A in ffprobe, Infinity in its player). `lib/webmDuration.ts` writes the
+  length into the Info from the file's own block times when Record stops, before the file
+  is saved or shown (`npm run takeduration`: 3.029 s for a 3 s Chromium take, every frame
+  kept), on the desk, the phone and both Mac apps, which share the recorder.
 - ~~**13-native-1f**~~ *(S)* **shipped**: the wall stayed empty on a screen with
   headroom. The Air's run of 2026-12-04 (main 8d56fd6d): Send to wall opened the
   projector, then "drawn  rgba16float" with no size, 596 frames drawn, 0 sent, 0

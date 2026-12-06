@@ -1169,6 +1169,20 @@
       ]
     },
     {
+      "name": "A recorded take has a length",
+      "shard": "logic",
+      "run": "npm run takeduration",
+      "why": [
+        "MediaRecorder's WebM has no Duration, so the native app's take read 0 s and",
+        "Chromium's N/A (PLAN 13-native-5, lib/webmDuration.ts). WebMs built as",
+        "MediaRecorder writes them, with block times whose end is known (3.003 s, not",
+        "the 3.4 s of the wall clock): the Duration written from the blocks, every byte",
+        "after the Info unchanged, the same end in any slicing, a stall before the last",
+        "frame not added, and the files left as they were (a SeekHead, a length already",
+        "kept, an MP4, a byte the walk cannot read). Node, under a second."
+      ]
+    },
+    {
       "name": "The 9:16 share clip",
       "shard": "logic",
       "run": "npm run clip",
@@ -1503,6 +1517,51 @@
       "name": "The licence-key Worker",
       "shard": "logic",
       "run": "npm run license-worker"
+    },
+    {
+      "name": "The licence Worker's Stripe door",
+      "shard": "logic",
+      "run": "npm run stripe-webhook",
+      "why": [
+        "server/stripe-webhook.js (PLAN 54p-1b) through the Worker's own fetch, with",
+        "Stripe's signature made the way Stripe makes it: a signed event now passes and",
+        "its id is remembered 30 days; no header, a wrong secret, a changed body, no t,",
+        "v0 only are refused and touch no KV; 310 s either side is stale, 290 s passes;",
+        "two v1s while a secret rolls pass; a replay and a re-signed retry are duplicates",
+        "that write nothing; 64 KB + 1 is refused before KV; a sandbox event files only",
+        "for TEST_MODE_EMAILS; and nothing is filed. The door is payments' front gate,",
+        "so most of what it proves is what it refuses."
+      ]
+    },
+    {
+      "name": "A paid Stripe checkout files its licence",
+      "shard": "logic",
+      "run": "npm run stripe-checkout",
+      "why": [
+        "server/stripe-checkout.js and the filing both stores share (server/license-filing.js,",
+        "PLAN 54p-1c), through the Worker's own fetch with Stripe's signature and a real",
+        "Ed25519 pair, each key read back from its signed token: Home and Pro file key_<pi>;",
+        "an unlisted or missing link, unpaid, no payment, a subscription, no email are held;",
+        "a payment that clears later is held then filed; an Upgrade turns a Home from either",
+        "store into Pro and keeps it in replaces; the pack goes onto a Home, never a Pro; a",
+        "second delivery, or the Home's event after an Upgrade, writes nothing; a refunded",
+        "payment files nothing. Payments code: what it holds matters as much as what it files."
+      ]
+    },
+    {
+      "name": "A Stripe refund or lost dispute takes its licence back",
+      "shard": "logic",
+      "run": "npm run stripe-refund",
+      "why": [
+        "server/stripe-refund.js and the refund both stores share (refundOrder in",
+        "server/license-filing.js, PLAN 54p-1d), through the Worker's own fetch with Stripe's",
+        "signature and a real Ed25519 pair, each key read back from its signed token: a full",
+        "refund revokes key_<pi>, a partial one changes nothing; a refund before the paid event,",
+        "or of a held order, leaves that event nothing to file; an Upgrade refunded on either",
+        "store gives back a Home bought on either; a pack comes off its key; a lost dispute",
+        "revokes, a won one does not; the same refund twice keeps the revoked record whole.",
+        "Payments code: what it leaves alone matters as much as what it revokes."
+      ]
     },
     {
       "name": "A TV's sign-in by a short code",
@@ -2371,17 +2430,17 @@
       ]
     },
     {
-      "name": "The air edge's fingers, owed until 38r-16 is built",
+      "name": "The air edge: air in at the rim, the ledger's air, and Saffman-Taylor fingers",
       "shard": "lab3",
-      "run": "npm run airedge -- --owed=rim,front,fingers",
+      "run": "npm run airedge",
       "why": [
         "Written before the build (PLAN 38r-16; scripts/airedge.mjs): a lift past",
         "the rim's bead draws air in at the rim only once the bead is empty, the",
         "field's air is the ledger's A - wet, and the front fingers as",
         "Saffman-Taylor in a lifted cell (n_max from the pull, not the viscosity).",
-        "Its finger counter's control runs on main; the GPU lines wait for",
-        "readWet, so on main it takes about two seconds. Lab, so SwiftShader",
-        "runs it once built (four runs at 192 squared, a few hundred steps)."
+        "All lines binding since the curvature from height columns, the",
+        "ghost-fluid faces and the rim's held meniscus (2026-12-05): about",
+        "fifteen minutes on SwiftShader."
       ]
     },
     {
@@ -2627,6 +2686,24 @@
         "plate, three minutes on SwiftShader's fast tier. In lab5 (11 minutes when samelook",
         "is not asked): lab4 was cancelled at its 25-minute bound six minutes into this",
         "check's first, 12 s arm (#780). In lab6 with the thin-gap title since 19k-17."
+      ]
+    },
+    {
+      "name": "NDI Out's frame read on the GPU is the plate's own pixels",
+      "shard": "lab6",
+      "run": "npm run ndigrab",
+      "timeout": 5,
+      "why": [
+        "PLAN 13.3-9 (scripts/ndigrab.mjs). The WebGPU engine reads NDI's frame the way the",
+        "pad's picture is read (gpu/padGrab.ts), since the canvas's VideoFrame read held the",
+        "frame task for the whole readback (the plate down from 17.1 frames a second to 2.6",
+        "on GitHub's Mac VM while NDI was on). That read had only shrunk frames two to eight",
+        "times for a pad; NDI's stage is the frame or a little under it. On a known frame:",
+        "every pixel back exactly at one to one from rgba8unorm and bgra8unorm, shrunk 1.71",
+        "times each pixel the place its centre falls, the pad's read as it was, and each",
+        "instance's slots. `-- --control` (the spread at a quarter pixel whatever the shrink,",
+        "the read before 13.3-9) is red on the one-to-one lines. In lab6, the lightest lab",
+        "part: about half a minute on SwiftShader."
       ]
     },
     {
@@ -3164,6 +3241,20 @@
       ]
     },
     {
+      "name": "A recorded take has a length, in Chromium",
+      "shard": "browser2",
+      "run": "npm run takeduration -- --browser",
+      "timeout": 3,
+      "why": [
+        "The bug itself (PLAN 13-native-5): Chromium records a 2D canvas and a tone",
+        "for three seconds; the WebM as MediaRecorder wrote it reads Infinity in the",
+        "player and N/A in ffprobe, the same take through lib/webmDuration.ts reads",
+        "its own length with every block still there and seeks to its end, and an MP4",
+        "take already has one. ffprobe's line runs where ffprobe is (a cloud session,",
+        "the Mac; not this shard's runner). No GPU."
+      ]
+    },
+    {
       "name": "A palette from a picture or video",
       "shard": "browser2",
       "run": "npm run picturepalette",
@@ -3508,21 +3599,25 @@
     {
       "name": "The opening waits for fewer pipelines, owed",
       "shard": "browser2",
-      "run": "node scripts/openingtime.mjs --bar --runs 1",
+      "run": "node scripts/openingtime.mjs --bar --runs 1 --owed=count",
       "env": {
         "PW_WEBGPU": "1"
       },
       "why": [
         "Classic's opening counted (scripts/openingtime.mjs --bar, PLAN.md 46a):",
         "at most 52 pipelines asked of WebGPU before the first step. Main asks",
-        "for 66 (the app's ledger lists 65; on the owner's Mac, 2026-11-08, they",
-        "built in 13.51 s and the first step came at 15.48 s). A count, not",
+        "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger lists 86,",
+        "plus two later builds that start first; on the owner's Mac, 2026-11-08,",
+        "the old Classic's 65 built in 13.51 s and the first step came at 15.48 s).",
+        "The owner chose on 2026-12-05 to keep 52 and mark it owed (PLAN.md",
+        "19ak-30c): reaching it is the kernel fusion of 53's 12d, and that PR",
+        "takes `--owed=count` out, which the line demands the day it passes. A count, not",
         "seconds, because a cold Mac's opening varies by seconds on one commit",
         "and the Mac's compiler sets the pace (14v-10), so the seconds follow",
         "the count; they are printed beside it. The count is the same on any",
         "GPU, so it runs here on software WebGPU (about ten seconds) rather",
         "than in the Mac's queue, last in browser2, after the part's builds of",
-        "the site. Owed until 46a ships."
+        "the site. Owed until 53's 12d ships."
       ]
     },
     {

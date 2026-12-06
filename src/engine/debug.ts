@@ -22,9 +22,10 @@
  * read the plate, it reaches into the effect's own `let`s, which are not refs
  * and stay in the effect until that state has a home here:
  *
- * - It read `renderer`, which the effect assigns when a device starts and
- *   again after a loss. It comes in as a getter (`getRenderer()`), so a report
- *   asked for after a rebuild still spreads the new renderer's own part.
+ * - It read `renderer` and `gpuFailure`, which the effect assigns when a device
+ *   starts or fails and again after a loss. Both come in as getters
+ *   (`getRenderer()`, `getGpuFailure()`), so a report asked for after a rebuild
+ *   or a post-start failure still reads the live engine state (PLAN 50c-6b).
  * - Its four fault hooks WRITE four of them: `throwFrames(n)`,
  *   `stepDownFrames(n)`, `forceStepDown()` and `errorStorm(n)` set the
  *   counters and the flag the loop's guard and the frame read (`throwFrames`,
@@ -52,6 +53,7 @@ import type { FingerHand, CameraPinch } from './pointer';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
+import type { GpuFailure } from '../gpu/device';
 import type { MacroShot } from '../lib/macroCamera';
 import type { EngineStatus } from '../lib/platform';
 import type { QualityGovernor } from '../lib/governor';
@@ -166,6 +168,7 @@ export interface DebugRefs {
  */
 export interface DebugLets {
   getRenderer: () => PlateRenderer | null;
+  getGpuFailure: () => GpuFailure | null;
   setThrowFrames: (n: number) => void;
   setStepDownFrames: (n: number) => void;
   setForcedStepDown: (on: boolean) => void;
@@ -190,7 +193,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
     livePresetRef, autoEventsRef, flashRef,
     tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, flickSpin, outOfMemory,
   } = refs;
-  const { getRenderer, setThrowFrames, setStepDownFrames, setForcedStepDown, setStormFrames } = lets;
+  const { getRenderer, getGpuFailure, setThrowFrames, setStepDownFrames, setForcedStepDown, setStormFrames } = lets;
   // ── What `?debug` shows ───────────────────────────────────────────
   // One surface whichever engine is drawing: the show's own state here, and
   // whatever the renderer wants to add spread in at the top level, so a
@@ -424,6 +427,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       errorStorm: (n: number) => { setStormFrames(Math.max(0, n | 0)); },
       gridCap: () => gridCapRef.current,
       ladderRungs: () => governorRef.current?.rungs ?? [],
+      gpuFailure: getGpuFailure(),
       ...(getRenderer()?.debug?.() ?? {}),
     });
   if (!isDraftRef.current && new URLSearchParams(window.location.search).has('debug')) {

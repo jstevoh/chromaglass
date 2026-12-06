@@ -4,7 +4,7 @@ import { attachDebug } from '../engine/debug';
 import { makeGuards } from '../engine/guards';
 import { makeGovernor } from '../engine/governor';
 import { makeClocks } from '../engine/clocks';
-import { makeGpuState } from '../engine/gpuState';
+import { makeGpuState, releaseGrabs } from '../engine/gpuState';
 import { startDevice } from '../engine/start';
 import { makeStep } from '../engine/frame/step';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
@@ -3014,7 +3014,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         }
 
         // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
-        stepPlate(simSteps, simStepS, stepRate, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
+        stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
           magnetFor, roomDrive, roomReading, filmDrive, filmReading);
 
         // GPU fields come back to the CPU once per frame for the readers below
@@ -3969,6 +3969,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       outOfMemory: (grid, detail) => outOfMemory(grid, detail),
     }, {
       getRenderer: () => gpu.renderer,
+      getGpuFailure: () => gpu.failure,
       setThrowFrames: (n) => { throwFrames = n; },
       setStepDownFrames: (n) => { stepDownFrames = n; },
       setForcedStepDown: (on) => { forcedStepDown = on; },
@@ -3976,20 +3977,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     });
 
     // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
-    // they were (src/engine/guards.ts, PLAN 50c). They read the effect's own lets through getters;
-    // `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
+    // they were (src/engine/guards.ts, PLAN 50c). They read `gpu` directly and write `gpu.failure`
+    // on an unhealable OOM; `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
     const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
       selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
       // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
       govern: (r, fresh) => govern(r, fresh),
-    }, {
-      getStage: () => gpu.stage,
-      getRenderer: () => gpu.renderer,
-      getCancelled: () => gpu.cancelled,
-      getCamera: () => gpu.camera,
-      getChain: () => gpu.chain,
-      getProjector: () => gpu.projector,
-    });
+    }, gpu);
 
     // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
     // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
@@ -4033,7 +4027,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
       glLostRef, plateKeptRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
       flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
-      plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch, gpuFailure,
+      plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
       healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
     });
 
@@ -4108,8 +4102,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       gpu.projector = null;
       gpu.probe?.dispose();
       gpu.probe = null;
-      gpu.padGrab?.dispose();
-      gpu.padGrab = null;
+      releaseGrabs(gpu);
       gpu.chain?.dispose();
       gpu.chain = null;
       gpu.platePass?.dispose();

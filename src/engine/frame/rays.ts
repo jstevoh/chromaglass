@@ -27,7 +27,7 @@ import type { FrameView } from '../../sim/frameTypes';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import { WebGPUFluid } from '../../gpu/fluid';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from '../../lib/detailFlow';
-import { RAY_FIELDS_ROUTE, encodeRayFields, raysDyeStrength, raysLamp, raysTier } from '../../lib/rays';
+import { RAY_FIELDS_ROUTE, encodeRayFields, raysDyeStrength, raysLamp, raysTier, type RayView } from '../../lib/rays';
 import { askMetalRays, metalProjectorState, metalRaysDrawing } from '../../lib/metalProjector';
 import { lightAmount, physicalLight } from '../../lib/lightModel';
 import { toneKnee } from '../../gpu/wgsl/physicalLight';
@@ -58,8 +58,14 @@ function travel(clock: number): number {
  * dimmed by the one number the plate is, never a second working-out of it
  * (PLAN 52-13q). The knee is the Light dial's, as the plate's finish takes it:
  * at the lamp under Classic, toward half of it on Physical.
+ *
+ * `framing` is the plate's view of its lead layer, read the same way from the
+ * same uniforms (`rayView` in lib/rays.ts, PLAN 52-13l): its centre, Macro
+ * Zoom and closeup, its turn on the turntable and a spread dish, so the rays
+ * frame what the plate frames. A function, asked only on the frames fields
+ * are sent, so a show with Rays off reads nothing more from the uniforms.
  */
-export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], dimmer: number): void {
+export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], dimmer: number, framing?: () => RayView): void {
   if (!metalProjectorState().open) { lastClock = null; return; }
   const s = view.settings;
   askMetalRays(raysTier(s), raysLamp(s));
@@ -72,6 +78,7 @@ export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], d
   const t0 = performance.now();
   const lamp = raysLamp(s), dyeStrength = raysDyeStrength(s), k = travel(view.cellClock);
   const finish = { dimmer, knee: physicalLight(s) ? toneKnee(lightAmount(s)) : 1 };
+  const plateView = framing?.();
   const count = Math.max(0, Math.min(view.bubbles.count, Math.floor(view.bubblePack.packed.length / 4)));
   const packed = view.bubblePack.packed.slice(0, count * 4);
   void Promise.all([solver.readField('dye'), solver.readField('vel'), solver.readSurfaceHeight()])
@@ -81,7 +88,7 @@ export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], d
       // A solver with no surface field hands back zeros: that is level liquid, not liquid at the glass.
       const live = sh && sh.data.some((h) => h > 0);
       const body = encodeRayFields({
-        frame: ++frame, lamp, dyeStrength, travel: k, finish,
+        frame: ++frame, lamp, dyeStrength, travel: k, finish, view: plateView,
         heights: live ? { side: sh.n, data: sh.data } : null,
         dye: { side: side(dye, 4), data: dye },
         vel: { side: side(vel, 4), data: vel },

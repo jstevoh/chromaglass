@@ -182,9 +182,37 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   to 2.1. Not on a thread: there the middle of one edge is within a cell or
   two of the other's, the read mixes both edges' curvature, and pinch's
   long waves grew 36 to 40% over the law and kr 1.5 grew; a thread's κ is
-  carried to its middle as before, which reads the law within 7 to 11%. And along the edge κ still wanders from cell to cell by a percent
-  or so, which the step also walks toward, a wave the spread nearly zeroes
-  at g a step: the current round three still drops crept up from step 20 to
+  carried to its middle as before, which reads the law within 7 to 11%.
+
+  Nor in a film (PLAN 19ak-31), for the same reason, and a film's pull is
+  laid as a thread's is. A film is water held thin between two bodies of
+  oil: Film Hold's cells (filmSqueeze, oil past 0.55 on both sides along a
+  line within FILM_REACH), which Classic's dish is full of, cells laid
+  touching and drops of water laid between and inside them. Its two edges
+  are two or three cells apart, so the middle of one is read inside the
+  other's band, at the waist the blur draws between them; and Film Hold
+  takes back the concave part of the curvature at the cell itself (kappa),
+  which is what its share was measured against (filmhold). From 38e-2c on
+  the films were read at the middle and spread with the body's wide pull,
+  and classicdish on Metal, of the drops of water laid in cells, held 11
+  of 18 and 13 of 16 after five seconds where it had held 18 and 16 (bar
+  75%; red on main from that merge on, by a bisect over main's commits on
+  GitHub's Mac, 12-05). Now a film is not wide: its κ is the cell's,
+  carried as a thread's is, and its kind is the thread's (KIND_SLOW), so
+  its pull is spread only among threads' and films' cells, at their
+  narrower width (A.b.y), not into the body beside it: 15 of 18 and 15 of
+  16, with droplaw 14/14, pinch 6/6, beads 5/5, bodies 17/17, rimstir 8/8,
+  filmhold and foam as on main. Each half alone was measured and is not
+  enough: the cell's κ with the body's kind held 13 of 18 and 14 of 16; a
+  kind of the films' own, spread at the body's width, 13 and 13; taking
+  back the middle read instead (min(k0, 0)), 13 of 18. So what holds the
+  drops is the film's pull kept narrow and apart from the body's, which
+  is the joins rule above for a thread; why the body's width is too wide
+  for a film is not yet traced (19ak-31e).
+
+  And along the edge κ still wanders from cell to cell by a percent or so,
+  which the step also walks toward, a wave the spread nearly zeroes at g a
+  step: the current round three still drops crept up from step 20 to
   40 (R 16 0.009 → 0.015). So the pull leans by CAP_LEAK a step toward the
   spread's own G·K, which is a wave's g/(g + ε(1 − g)) of its law at rest:
   0.98 for R 12's mode 2, a twentieth for the cell-to-cell waves. With both
@@ -332,12 +360,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let kappa = curvature(p, n);
   // A wide body's curvature read at its edge's middle (c̃ ½) along the normal from here (curvMid; the step,
   // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
+  // A film is read and laid as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
-  let wide = tw.x == 0.0 && tw.y > 0.5;
+  let film = A.a.z > 0.0 && filmSqueeze(p, n) > 0.01;
+  let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   var k = capPull(tw, k0);
-  if (A.a.z > 0.0 && filmSqueeze(p, n) > 0.01) { k -= A.a.z * min(kappa, 0.0); }
+  if (film) { k -= A.a.z * min(kappa, 0.0); }
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step

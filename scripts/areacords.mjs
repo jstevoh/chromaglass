@@ -93,6 +93,7 @@ import { reagentArea, AREA_DROP } from '../src/lib/areaCords.ts';
 import { dyeAbsorbances } from '../src/lib/dye.ts';
 import { PALETTE_RGB } from '../src/constants.ts';
 import { frameLoopSource } from './frameloop-source.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -540,7 +541,7 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
   {
     const vinegar = indicatorPH(1), soda = indicatorPH(-1), trace = [indicatorPH(1e-4), indicatorPH(-1e-4)];
     const one = indicatorPH(0.02), ten = indicatorPH(0.2);
-    const plateSrc = readFileSync('src/gpu/wgsl/plate.ts', 'utf8');
+    const plateSrc = plateSource();
     /*
       The shader's twin, run: PH_WGSL turned into JavaScript (WGSL's `let`,
       `var`, `select`, `clamp`, `abs` and `pow` have their plain meanings here)
@@ -553,7 +554,7 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
     const wgslScale = new Function('select', 'clamp', 'abs', 'pow', js)((f, t, c) => (c ? t : f), (v, lo, hi) => Math.min(hi, Math.max(lo, v)), Math.abs, Math.pow);
     const twinWorst = [-1, -0.1, -0.01, -1e-3, -1e-4, 0, 1e-4, 1e-3, 0.01, 0.1, 1].reduce((w, v) => Math.max(w, Math.abs(wgslScale(v) - indicatorScale(v))), 0);
     const twin = twinWorst < 1e-6
-      && /import \{ PH_WGSL \} from '\.\.\/\.\.\/lib\/phIndicator';/.test(plateSrc) && /let a = indicatorScale\(view\.acid\);/.test(plateSrc);
+      && /import \{ PH_WGSL \} from '\.\.\/(?:\.\.\/)+lib\/phIndicator';/.test(plateSrc) && /let a = indicatorScale\(view\.acid\);/.test(plateSrc);
     console.log(`  Red Cabbage's pH: vinegar ${vinegar.toFixed(2)}, washing soda ${soda.toFixed(2)}, a trace ${trace.map(v => v.toFixed(2)).join(' / ')}, a drop's worth ${one.toFixed(2)} and ten ${ten.toFixed(2)}`);
     check('Red Cabbage: the pH is the bottles\' own chemistry (vinegar 2.3 to 2.6, washing soda 11.6 to 12.3, a trace in the juice within 0.1 of 7, ten times the acid at most 1.2 pH lower), and the plate draws it',
       vinegar >= 2.3 && vinegar <= 2.6 && soda >= 11.6 && soda <= 12.3 && trace.every(v => Math.abs(v - 7) <= 0.1) && one - ten > 0 && one - ten <= 1.2 && twin,

@@ -23,6 +23,16 @@
  * frame is 3.7 MB a picture, fifteen a second, where the pad wants a
  * sixtieth of that. The pass costs four texture reads a pixel of a picture
  * at most 480 wide.
+ *
+ * NDI® Out takes the frame the same way (lib/ndiOut.ts `grabNdiFrame`, PLAN
+ * 13.3-9), with its own instance: its label, its own number of slots, and a
+ * picture that is the frame's own size or a little under it (1080p at most,
+ * from a wall that is often 1024 or 1720 wide). The page's other read, a
+ * VideoFrame of a 2D copy and its `copyTo`, held the frame task for the
+ * whole readback: on GitHub's Mac VM 501 of its 507 ms a frame were spent in
+ * the task, and the plate fell from 17 frames a second to 2.6 while NDI was
+ * on (#1172's first run). The `copyTo` promise is asynchronous in name; the
+ * readback behind it, of a GPU-backed frame, is not.
  */
 
 import { Disposer, PipelineCache, bindGroup } from './kit';
@@ -34,8 +44,15 @@ import { PAD_PICTURE_IN_FLIGHT } from '../lib/padPicture';
   pick a texel here and there and shimmer as the liquid moved under it. The
   picture's rows are the frame's rows from the top, as the canvas has them,
   so the pad paints it the right way up without a flip.
+
+  The spread shrinks with the shrink below two (`sx`, `sy`): NDI's picture
+  is the frame itself or a little under it, and four taps a quarter of a
+  frame's texel apart at one to one would blur every edge of the plate for
+  nothing. At one to one the four taps land on the texel's own centre and
+  the picture is the frame's pixels exactly; at two and over (every pad) the
+  spread is the quarter pixel it always was.
 */
-const grabWgsl = (w: number, h: number) => /* wgsl */ `
+const grabWgsl = (w: number, h: number, sx: number, sy: number) => /* wgsl */ `
 @group(0) @binding(0) var frame: texture_2d<f32>;
 @group(0) @binding(1) var soft: sampler;
 
@@ -52,7 +69,7 @@ struct V { @builtin(position) pos: vec4f };
   // The fragment's position is its pixel's centre, from the top left.
   let px = vec2f(${1 / w}, ${1 / h});
   let uv = v.pos.xy * px;
-  let q = px * 0.25;
+  let q = px * 0.25 * vec2f(${sx}, ${sy});
   var c = textureSampleLevel(frame, soft, uv + vec2f(-q.x, -q.y), 0.0);
   c += textureSampleLevel(frame, soft, uv + vec2f(q.x, -q.y), 0.0);
   c += textureSampleLevel(frame, soft, uv + vec2f(-q.x, q.y), 0.0);
@@ -71,8 +88,14 @@ export class WebGPUPadGrab {
   private readonly slots: Slot[] = [];
   private disposed = false;
 
-  constructor(readonly device: GPUDevice) {
-    this.pipelines = PipelineCache.for(device, 'pad picture');
+  private readonly label: string;
+  private readonly most: number;
+
+  /** `label` names its passes and buffers; `slots` is the most pictures out at once (the pad's PAD_PICTURE_IN_FLIGHT unless said). */
+  constructor(readonly device: GPUDevice, { label = 'pad picture', slots = PAD_PICTURE_IN_FLIGHT }: { label?: string; slots?: number } = {}) {
+    this.label = label;
+    this.most = slots;
+    this.pipelines = PipelineCache.for(device, label);
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   }
 
@@ -87,8 +110,10 @@ export class WebGPUPadGrab {
     // The pipeline is per size: the picture's size is a constant in the
     // shader, which keeps the pass to a vertex and a fragment stage and no
     // uniform to write. A pad asks for one width all night.
-    const pipeline = this.pipelines.renderPipeline(`pad picture ${w}x${h}`, (module) => {
-      const code = grabWgsl(w, h);
+    const spread = (k: number) => Math.round(Math.min(1, Math.max(0, k - 1)) * 1000) / 1000;
+    const sx = spread(frame.width / w), sy = spread(frame.height / h);
+    const pipeline = this.pipelines.renderPipeline(`${this.label} ${w}x${h} ${sx},${sy}`, (module) => {
+      const code = grabWgsl(w, h, sx, sy);
       return {
         layout: 'auto' as const,
         vertex: { module: module(code), entryPoint: 'vs' },
@@ -99,9 +124,9 @@ export class WebGPUPadGrab {
     if (!pipeline) return null;
     const slot = this.slot(w, h);
     if (!slot) return null;
-    const encoder = this.device.createCommandEncoder({ label: 'pad picture' });
+    const encoder = this.device.createCommandEncoder({ label: this.label });
     const pass = encoder.beginRenderPass({
-      label: 'pad picture',
+      label: this.label,
       colorAttachments: [{ view: slot.tex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });
     pass.setPipeline(pipeline);
@@ -142,14 +167,14 @@ export class WebGPUPadGrab {
       s.tex.destroy();
       s.buf.destroy();
     }
-    if (this.slots.length >= PAD_PICTURE_IN_FLIGHT) return null;
+    if (this.slots.length >= this.most) return null;
     const row = Math.ceil((w * 4) / 256) * 256;
     const s: Slot = {
       tex: this.device.createTexture({
-        label: 'pad picture', size: [w, h], format: 'rgba8unorm',
+        label: this.label, size: [w, h], format: 'rgba8unorm',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
       }),
-      buf: this.device.createBuffer({ label: 'pad picture', size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
+      buf: this.device.createBuffer({ label: this.label, size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
       w, h, row, busy: false,
     };
     this.slots.push(s);

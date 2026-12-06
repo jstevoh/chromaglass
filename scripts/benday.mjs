@@ -47,6 +47,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -74,8 +75,9 @@ const owedLine = (id, name, ok, detail, mainState) => {
 };
 
 const SIZE = 512;
-const ROWS = Number(/const BENDAY_ROWS: f32 = ([\d.]+);/.exec(readFileSync('src/gpu/wgsl/plate.ts', 'utf8'))?.[1]);
-const DOT = Number(/const BENDAY_DOT: f32 = ([\d.]+);/.exec(readFileSync('src/gpu/wgsl/plate.ts', 'utf8'))?.[1]);
+const plate = plateSource();
+const ROWS = Number(/const BENDAY_ROWS: f32 = ([\d.]+);/.exec(plate)?.[1]);
+const DOT = Number(/const BENDAY_DOT: f32 = ([\d.]+);/.exec(plate)?.[1]);
 if (!Number.isFinite(ROWS) || !Number.isFinite(DOT)) throw new Error(`benday: could not read BENDAY_ROWS (${ROWS}) or BENDAY_DOT (${DOT}) from wgsl/plate.ts`);
 const PITCH = SIZE / ROWS;
 const RED = [0.05, 1.6, 1.6], YELLOW = [0.02, 0.1, 1.6], BLUE = [1.6, 0.9, 0.25];
@@ -169,7 +171,7 @@ try {
   // ── 2. A pale wash prints as even dots ─────────────────────────────
   /*
     Two washes, both in the tint's band (coverage 0.22 to 0.55, read at 0):
-    0.10 reads about 255,166,166 and 0.11 about 255,142,142. Ben-Day dots are
+    0.088 reads about 255,167,167 and 0.096 about 255,149,149. Ben-Day dots are
     one size in both; a halftone's would be about a fifth bigger in the
     deeper one, which is what tells the two apart (on one wash a halftone's
     dots are one size too).
@@ -182,9 +184,22 @@ try {
     factor is a quarter of the optical depth, and 0.14 reads 255,88,88, past
     the band. The washes are the same tints as before, laid thinner; nothing
     the print is asked changed.
+
+    And again by 2026-11-27 (PLAN 19ak-24b): the same 0.10 and 0.11 had come
+    to read 255,132,132 and 255,107,107, coverages 0.48 and 0.58, so the
+    deeper one sat past the band, on the print's solid ramp (BENDAY_SOLID,
+    0.55 to 0.70 in wgsl/plate.ts), which tints the paper between the dots
+    (252,232,232 where the pale wash's is 254,247,247): 33.0% red ink where
+    the dots are 28.1%, the coverage line red on every run since with the
+    dots themselves one size and count. The print did what it is asked for a
+    wash that deep. The washes are laid thinner again, 0.088 and 0.096, which
+    read 255,167,167 and 255,149,149 (0.35 and 0.42, the two tints the lines
+    were written for), and the line after the washes asks that both are in
+    the band, so the next drift of the plate's colour fails as a plate laid
+    out of band and not as a print that covers too much.
   */
   const washes = [];
-  for (const d of [0.10, 0.11]) {
+  for (const d of [0.088, 0.096]) {
     const lay = [[0.5, 0.5, 1.2, RED, d]];
     const on = await render(lay);
     const off = await render(lay, { benDay: 0 });
@@ -197,6 +212,11 @@ try {
     washes.push({ d, on, off, dots, cover, mean, cv });
   }
   const [pale, deep] = washes;
+  // Each wash, unprinted, is a tint: in the band the coverage line is about.
+  const band = washes.map(({ off }) => { const c = at(off, SIZE >> 1, SIZE >> 1); return 1 - Math.min(...c) / Math.max(...c); });
+  check('both washes are laid as tints (a coverage of 0.22 to 0.55 at 0), short of the print\'s solid ramp',
+    band.every((v) => v > 0.22 && v < 0.55),
+    `${band.map((v) => v.toFixed(2)).join(' and ')} at 0`);
   const expected = ((hi - lo) / PITCH) ** 2;
   check('a pale wash prints as separate dots, at the lattice\'s count',
     washes.every(w => w.dots.length > expected * 0.85 && w.dots.length < expected * 1.15),

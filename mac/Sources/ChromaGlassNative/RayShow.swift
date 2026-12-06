@@ -37,6 +37,7 @@ final class RayShow {
     private let row: Int
     private var stats = Stats() // on `queue`
     private var history = false // on `queue`: a frame drawn, so the denoiser has a past
+    private var lastView: RayView? = nil // on `queue`: what the last fields framed (52-13l), for the camera's own motion
 
     private struct Stats {
         var received = 0, bad = 0, drawn = 0, refused = 0
@@ -63,10 +64,13 @@ final class RayShow {
         stats.received += 1
         guard let fields = RayFields(data), let projector else { stats.bad += 1; return }
         renderer.load(fields.scene(aspect: Float(renderer.width) / Float(renderer.height)))
-        if let m = fields.motionPixels(width: renderer.tracedWidth, height: renderer.tracedHeight) { renderer.setMotion(m) }
-        // History is let go when the scene's count of spheres changes by a lot (a look changed, the plate was cleared):
-        // the denoiser's past is then a different picture, and keeping it is a ghost.
-        let reset = !history || abs(fields.spheres.count - stats.spheres) > max(8, stats.spheres / 4)
+        // A cut of the plate's camera (a whip to a new subject, a look's new framing) is a new picture, not a move.
+        let cut = lastView.map { fields.view.cut(from: $0) } ?? false
+        if let m = fields.motionPixels(width: renderer.tracedWidth, height: renderer.tracedHeight, previous: cut ? nil : lastView) { renderer.setMotion(m) }
+        lastView = fields.view
+        // History is let go when the scene's count of spheres changes by a lot (a look changed, the plate was cleared),
+        // or the plate's camera cut: the denoiser's past is then a different picture, and keeping it is a ghost.
+        let reset = !history || cut || abs(fields.spheres.count - stats.spheres) > max(8, stats.spheres / 4)
         let picture = renderer.draw(reset: reset)
         history = true
         stats.toneMs += renderer.tone(picture, finish: fields.finish, into: out, bytesPerRow: row)

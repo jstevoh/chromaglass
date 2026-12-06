@@ -1,0 +1,146 @@
+/**
+ * Layer 1 (back plate) decode, granulation, boundary contrast, lacing,
+ * meniscus, closeup detail and single-lamp / Two Projectors composite
+ * (PLAN 50e, moved verbatim from `DISPLAY_MAIN` in `../plate.ts`).
+ */
+
+export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
+  // ── Layer 1 (if present) ──────────────────────────────────────────
+  if (U.layerCount > 1) {
+    let c1 = cos(-U.rotation1);
+    let s1 = sin(-U.rotation1);
+    var fuv1 = uvToFluid(uv, c1, s1);
+    if (U.dishSpread > 0.001) { fuv1 = dishToPlate(uvScreen, 1, aspect, c1, s1); }
+    if (U.layerZoom1 > 1.001) { fuv1 = (fuv1 - 0.5) / U.layerZoom1 + 0.5 + U.layerDrift1; }
+    fuv1 = backRay(fuv1);
+    let phasePx1 = max(length(dpdx(fuv1)), length(dpdy(fuv1)));
+    var flow1 = vec2f(0.0);
+    if (closeup) {
+      flow1 = fluidFlow(vel1, fuv1) * macroAmt;
+    }
+    var fluid1 = backFluid(fuv1, phasePx1, blurFluid, useBlur, dof);
+    let through1 = dyeThrough;
+    let tint1 = fluid1.rgb;
+    let alpha1 = fluid1.a;
+    var more1 = 1.0;   // throughScaled
+    if (U.dishSpread > 0.001) {
+      dish1 = layerDish(uvScreen, 1, U.resolution.x / U.resolution.y);
+      fluid1.a *= dish1.x;
+      more1 *= dish1.x;
+    }
+    if (U.benDay > 0.001) {
+      benEdge = max(benEdge, benDayEdge(layer1, fuv1, phasePx1) * dish1.x * U.mixLevel.z);
+    }
+
+    let bare1 = fluid1.a;   // the opacity the dye alone gives, for the grain below
+    if (useBlur && fluid1.a > 0.0) {
+      let contrast = 1.2 + U.gooey * 4.0;
+      fluid1.a = clamp((fluid1.a - 0.5) * contrast + 0.5, 0.0, 1.0);
+    }
+
+    // The grain after the edge, not before it, and the lamp's T^grain: see the front plate's.
+    var lampGrain1 = 1.0;
+    if (U.granulation > 0.002 && fluid1.a > 0.004) {
+      let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain1, fuv1) * 1.6);
+      fluid1.a = min(1.0, fluid1.a * grainedDepth(bare1, grain));
+      more1 *= grain;
+      lampGrain1 = grain;
+    }
+
+    let sharp1 = dof < 0.55;
+    var near1 = vec4f(0.0);
+    if (sharp1 && U.derivedOn > 0.5) { near1 = bicubicSigned(derived1, fuv1); }
+    var normal1 = vec3f(0.0, 0.0, 1.0);
+    if (sharp1) {
+      // The back layer's own air (air1): the app cuts bubbles in the lead
+      // layer's dye only and hands this one the 1x1 blank, so nothing is
+      // held here, and the front plate's air, in coordinates a layer zoom or
+      // drift moves, is never read against this layer's dye.
+      if (U.derivedOn > 0.5) { normal1 = gradNormal(near1.xy); } else { normal1 = sobelNormal(layer1, air1, fuv1); }
+    }
+    normal1 = reliefGain(surfaceNormal(1, fuv1, normal1));
+    if (darkBlend) { fluid1.a *= 0.6; }
+
+    if (sharp1 && fluid1.a > 0.03) {
+      if (!isCamera && U.derivedOn > 0.5 && U.lampGround <= 0.001) {
+        fluid1 = vec4f(fluid1.rgb * wallLight1(fuv1), fluid1.a);
+      }
+    }
+    // The per-pixel tests mask the result instead of branching around the
+    // call: lacing measures two widths with fwidth, and WGSL reads a
+    // derivative across the whole quad or not at all.
+    if (U.lacing > 0.005) {
+      let laced1 = lacing(fluid1.rgb, layer1, grain1, fuv1, fluid1.a, U.lacing);
+      if (fluid1.a > 0.02 && sharp1) { fluid1 = vec4f(laced1, fluid1.a); }
+    }
+    if (plateOn && U.edgeRelief > 0.005 && sharp1) {
+      if (isCamera || U.derivedOn <= 0.5) {
+        fluid1 = vec4f(mix(fluid1.rgb, meniscus(fluid1.rgb, normal1, fluid1.a, isCamera), plateAmt), fluid1.a);
+      }
+    }
+
+    if (closeup) {
+      let grad1 = clamp((1.0 - normal1.z) * 5.0, 0.0, 1.0);
+      var camK1 = 0.0;
+      if (sharp1 && U.derivedOn > 0.5 && U.macroRelief > 0.005) { camK1 = camLap(derived1, air1, fuv1, U.macroRelief * CAMERA_DEFOCUS); }
+      fluid1 = mix(fluid1, macroDetail(fluid1.rgb, fluid1.a, grain1, fuv1, flow1, normal1, grad1, dof, camK1), macroAmt);
+    }
+
+    // The mixer's grade and level for the back plate, on its own picture.
+    fluid1 = vec4f(gradeMix(fluid1.rgb, U.mixGrade[2]), fluid1.a * U.mixLevel.z);
+
+    /*
+      The back plate's blend: its own is the Blend Mode under Multi-Layer
+      Mixer, and any other the mixer's row picked lays the plate's dye by
+      that, with the dye's coverage as its alpha, as the Blend Mode does. On
+      paper the plate is lit as a photograph whatever its blend: the dye's
+      light through the drop is worked out first and it is that which is
+      blended, and the drop's rim and its crescent of sky go on after, since
+      they are the glass's and not the picture's. Blending the bare dye there
+      instead drew every drop of the back plate flat and unlit (the pre-push
+      review).
+    */
+    let bm = mixBlendOf(U.backBlend);
+    if (U.photo > 0.5) {
+      let lit1 = pow(fluid1.rgb, vec3f(1.0 + 0.9 * fluid1.a)) * mix(outColor, vec3f(1.0), 0.22 * smoothstep(0.1, 0.6, fluid1.a)) * (1.0 + 0.2 * fluid1.a);
+      if (bm != 0) { outColor = blendRow(outColor, lit1, fluid1.a, bm); } else { outColor = mix(outColor, lit1, fluid1.a); }
+      let rim1 = clamp((1.0 - normal1.z) * 5.0, 0.0, 1.0);
+      outColor *= 1.0 - rim1 * fluid1.a * 0.4;
+      outColor += vec3f(0.95, 0.97, 1.0) * pow(1.0 - clamp(normal1.z, 0.0, 1.0), 3.0) * fluid1.a * 0.15;
+    } else if (bm != 0) {
+      outColor = blendRow(outColor, fluid1.rgb, fluid1.a, bm);
+    } else {
+      let backAlone = U.mixLevel.y <= 0.001;
+      let paintBase = select(outColor, bgColor, backAlone);
+      let blended = select(applyBlend(outColor, fluid1.rgb, U.blendMode), fluid1.rgb, backAlone);
+      var painted1 = mix(paintBase, blended, fluid1.a);
+      let sc1 = max(0.0, tex2(vel1, fuv1).a);
+      if (sc1 > 0.001) {
+        let rKM1 = milkLightOut(milkDiffuseReflectance(sc1, U.layerGapM.y, 1.0, U.particleUm.y));
+        let effBg1 = mix(paintBase, vec3f(1.0), rKM1);
+        painted1 = mix(effBg1, blended, fluid1.a);
+      }
+      let t1 = milkTransmission(through1, vel1, fuv1, U.layerGapM.y, 1.0, U.particleUm.y);
+      if (U.lampGround > 0.001) {
+        let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
+        var lit1 = select(outColor, lampBg, backAlone) * filt1;
+        if (!isCamera && U.derivedOn > 0.5) {
+          lit1 *= pupilLight(near1, normal1, plateOn, plateAmt, 0.0) * wallLight1(fuv1);
+        }
+        if (U.twoProjectors > 0.5 && U.layerCount > 1) {
+          wallB = lampScreen * filt1;
+          if (!isCamera && U.derivedOn > 0.5) { wallB *= pupilLight(near1, normal1, plateOn, plateAmt, 0.0) * wallLight1(fuv1); }
+          lit1 = wallAdd(outColor, wallB);
+        } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
+          wallB = backRingLight(near1, normal1) * filt1;
+          lit1 = wallAdd(lit1, wallB);
+        }
+        outColor = mixLight(painted1, lit1, U.lampGround);
+      } else {
+        outColor = painted1;
+      }
+    }
+    auxN = mix(auxN, -normal1.xy, fluid1.a * 0.5);
+    auxH = max(auxH, fluid1.a);
+  }
+`;

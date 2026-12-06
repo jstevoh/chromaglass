@@ -61,11 +61,17 @@ const S = 640, N = 192;
 const probe = (smooth) => ({
   name: `filmrings-${smooth ? 'smooth' : 'old'}`,
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/ }, (args) => {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]layer0\.ts$/ }, (args) => {
+      let src = readFileSync(args.path, 'utf8');
+      const fs = '@fragment fn fs(in: VsOut) -> FsOut';
+      if (!src.includes(fs)) throw new Error('filmrings: the display pass\'s entry could not be found in plate/layer0.ts');
+      src = src.replace(fs, `var<private> probeFilm: f32 = -1.0;\n${fs}`);
+      return { contents: src, loader: 'ts' };
+    });
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]display\.ts$/ }, (args) => {
       let src = readFileSync(args.path, 'utf8');
       const out = 'var result: FsOut;';
-      const fs = '@fragment fn fs(in: VsOut) -> FsOut';
-      if (!src.includes(out) || !src.includes(fs)) throw new Error('filmrings: the display pass\'s output could not be found in plate.ts');
+      if (!src.includes(out)) throw new Error('filmrings: the display pass\'s output could not be found in plate/display.ts');
       src = src.replace(out, `${out}
   if (probeFilm >= 0.0) {
     let q = floor(clamp(probeFilm * 2.5, 0.0, 1.0) * 65535.0);
@@ -76,7 +82,6 @@ const probe = (smooth) => ({
   result.color = vec4f(0.0, 0.0, 0.0, 1.0);
   result.aux = vec4f(0.0);
   return result;`);
-      src = src.replace(fs, `var<private> probeFilm: f32 = -1.0;\n${fs}`);
       return { contents: src, loader: 'ts' };
     });
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plateThinFilm\.ts$/ }, (args) => {
