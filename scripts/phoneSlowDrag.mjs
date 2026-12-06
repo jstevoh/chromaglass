@@ -113,3 +113,89 @@ export async function slowPageDrag(page, touch, tool, check) {
     await stop();
   }
 }
+
+/*
+  Play's finger down, held still and lifted, read frame by frame (moved here
+  from phone.mjs with PLAN 19ak-35, and asked again on a page blocked 600 ms a
+  frame).
+
+  What was reported: "Play: a finger down drops, held still it presses, and
+  lifted it is a dropper again" read "press → press → dropper" on GitHub's
+  Mac VM (deploys 48d71d1 and f92d853, 2026-12-06), and passed on the deploys
+  between with the same code. What was measured, in the cloud on a page
+  blocked 300 to 600 ms a frame: the touchstart was handled 600 to 1300 ms
+  after its own stamp, so the finger's time down was past `HOLD_MS` on the
+  first read and the hand went straight to the Press, without the plate ever
+  drawing the dropper. A tap on a stalled phone pressed. PhonePlay.tsx now
+  reads a landing as a landing and judges the hold after the plate's next
+  frame.
+
+  Why frame by frame: the line used to read the hand 150 ms of the check's
+  time after the finger went down, and on a slow page that read lands when
+  the page gets to it, after the hold was due, so a correct app could read a
+  press there too. What the plate drew is what a person sees, so the hands
+  are sampled in a frame callback that runs after the plate's own each
+  frame, beside the page's own stamps for the touches.
+*/
+
+/** The hand the plate drew each frame while `run` touches, with when the page handled each touch. */
+async function handsByFrame(page, run) {
+  await page.evaluate(() => {
+    window.__hands = [];
+    window.__handsOn = true;
+    const f = () => { if (!window.__handsOn) return; window.__hands.push({ t: performance.now(), tool: window.chromaglassDebug().tool() }); requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+    window.__touches = [];
+    if (!window.__touchSpy) {
+      window.__touchSpy = true;
+      for (const type of ['touchstart', 'touchend']) addEventListener(type, (e) => { window.__touches.push({ type, stamp: e.timeStamp, handled: performance.now() }); }, { capture: true, passive: true });
+    }
+  });
+  await run();
+  // A frame drawn after the lift, however late the page is.
+  for (let i = 0; i < 40; i++) {
+    const done = await page.evaluate(() => { const end = window.__touches.findLast((e) => e.type === 'touchend'); return !!end && window.__hands.some((h) => h.t > end.handled); });
+    if (done) break;
+    await page.waitForTimeout(100);
+  }
+  return page.evaluate(() => { window.__handsOn = false; return { hands: window.__hands.splice(0), touches: window.__touches.splice(0) }; });
+}
+
+/** What the frames drew: the first after the landing, every one while down, the first after the lift. */
+function readHands({ hands, touches }) {
+  const down = touches.find((e) => e.type === 'touchstart'), up = touches.findLast((e) => e.type === 'touchend');
+  if (!down || !up) return { first: 'no touch', during: [], after: 'no touch', pressAt: null };
+  const during = hands.filter((h) => h.t > down.handled && h.t <= up.handled);
+  const firstPress = during.find((h) => h.tool === 'press');
+  return {
+    first: during[0]?.tool ?? 'no frame',
+    during: [...new Set(during.map((h) => h.tool))],
+    after: hands.find((h) => h.t > up.handled)?.tool ?? 'no frame',
+    // When the plate first drew the Press, on the finger's own clock.
+    pressAt: firstPress ? Math.round(firstPress.t - down.stamp) : null,
+    late: Math.round(down.handled - down.stamp),
+  };
+}
+
+/**
+ * The finger down, held, lifted, on the page as it is and on one blocked 600 ms a frame.
+ * `touch(type, points)` sends one CDP touch event.
+ */
+export async function fingerDownLines(page, touch, check) {
+  const A = { x: 150, y: 360 };
+  const hold = async () => { await touch('touchStart', [A]); await page.waitForTimeout(150 + HOLD_MS + 250); await touch('touchEnd', []); };
+  const says = (r) => `${r.first} → ${r.during.join('/')} → ${r.after}${r.pressAt === null ? '' : `, the Press drawn ${r.pressAt} ms after the finger landed`}, the landing handled ${r.late} ms after its stamp`;
+  const plain = readHands(await handsByFrame(page, hold));
+  check('Play: a finger down drops, held still it presses, and lifted it is a dropper again',
+    plain.first === 'dropper' && plain.during.includes('press') && plain.pressAt >= HOLD_MS && plain.after === 'dropper', says(plain));
+  const stop = await slowFrames(page, 600);
+  try {
+    const slow = readHands(await handsByFrame(page, hold));
+    check('Play: on a page 600 ms late each frame, the finger down still draws the dropper first, and presses only once held',
+      slow.late > HOLD_MS && slow.first === 'dropper' && slow.during.includes('press') && slow.pressAt >= HOLD_MS && slow.after === 'dropper',
+      `${says(slow)} (over ${HOLD_MS}, so the old read went straight to the Press)`);
+  } finally {
+    await touch('touchEnd', []).catch(() => {});
+    await stop();
+  }
+}
