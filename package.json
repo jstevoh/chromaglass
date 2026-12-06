@@ -132,7 +132,7 @@
     "pictureplate": "npm run build && node scripts/pictureplate.mjs",
     "webgpu": "npm run build && node scripts/webgpu-smoke.mjs",
     "crash": "npm run build && node scripts/crash.mjs",
-    "watch": "reelreader",
+    "watch": "reelreader --config reelreader.config.json",
     "watchcard": "node scripts/watchcardtest.mjs",
     "codecblip": "node scripts/codecblip.mjs",
     "moving": "npm run build && node scripts/moving.mjs",
