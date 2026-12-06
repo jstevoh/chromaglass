@@ -645,7 +645,15 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   line ("the film ran and the stream stood still") first. Quarantined on PRs and main's deploys
   2026-11-22 to 2026-12-06 (19ak-18); the entry ran out and was taken out by 19ak-37 (the
   moving line was green on main's deploy of 375c1e5: 12 columns of travel, the film's clock
-  11.72 s). The stall's cause is still open, with no quarantine. The two frame lines beside it
+  11.72 s). The stall's cause is still open, with no quarantine. On the Air (2026-12-06, under
+  maclock, main and 19ak-37's branch alike, four runs) both moving lines were red every time: the
+  film's clock went 0.57 to 0.63 s across the Plate source's 2.1 to 2.4 s stream and 0.00 s across
+  the Mixer stack's, so the bar stood in one column. GitHub's Mac read the same lines green on
+  375c1e5 (film 11.72 s, 3.28 s). So the film stops, not the stream, and only on the Air: next,
+  read the video element's `paused`, `readyState` and the page's `visibilityState` across Go live
+  there (suspect: the headed window occluded on the Air's desktop, which throttles the camera's
+  frames). A frozen film can also redden the Mixer's square line: one Air run stood the bar in
+  column 2, the edge test's inner column, and read "edge columns not the film's from row 6". The two frame lines beside it
   ("the Plate source's frames are the plate", the Mixer stack's "carry the film and are
   square") were red from 88c2c5f (#1177) for another reason: see 19ak-37b.
 - **19ak-22. Open, found on main's deploy of 2026-11-22 (ebfa3324): Classic, calm, moves the
@@ -1115,13 +1123,16 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
 - **19ak-37. Main's quarantined lines after 2026-12-06** (the plan run of 12-06 05:17).
   `MAIN_QUARANTINE_UNTIL` (19ak-18) was 2026-12-06, so main holds every line to its bar again.
   - ~~19ak-37a flick (22s-1)~~ **shipped**: the check measured water's drag time on a thin gap
-    that drags at 22 cSt since 38v-4; it now reads τ off the page (22s-1 above).
+    that drags at 22 cSt since 38v-4; it now reads τ off the page (22s-1 above). Air: 10/10
+    twice on the branch (water τ 0.333 s, liquid 1.135 against the drag time's 1.132; thin gap
+    22.4 cSt, τ 14.9 ms, 0.0285 rad behind the glass against water's 0.379), main 4/8.
   - ~~19ak-37b the Live Show's two frame lines~~ **shipped**: bisected over main's deploy logs to
     88c2c5f (#1177, 14r-7): the photosensitivity card burns an 85% black band top-centre into the
     stream for nine seconds as the show goes on air, over the film's green band those lines read
     (band (58, 148, 49) on e7d6d5d, (44, 57, 43) on every run since). Red from 11-29, hidden first
     behind 19ak-19's quarantine and then the diskfloor exit 2 (19ap-1b). `liveshow --stack` now
-    sets `showWarning: false` with the stack's other rows; the card has its own lines in
+    sets `showWarning: false` with the stack's other rows (Air: main band (44, 57, 43) red; the
+    branch (58, 148, 49) and (58, 148, 48), green twice); the card has its own lines in
     `npm run showwarning`. Idea: a line that the card *is* in the stream when on (the band the
     old run read is that evidence), PLAN 14r-8's neighbour.
   - ~~19ak-37c sound f2 REAL_SHOW_CARDS on main~~ **shipped (a hold, not the fix)**: the owner
