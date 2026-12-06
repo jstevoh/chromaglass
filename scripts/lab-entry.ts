@@ -34,7 +34,7 @@ import { squishDisc, glassSpring, PressLift, KICK_HOLD, KICK_RADII, BassPress, k
 import { layLift } from '../src/sim/pressLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
-import { PRESS_RING, pressDye, pressOil } from '../src/lib/pressRing';
+import { PRESS_RING, pressDye, pressGpuDye, pressOil, pressTake } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
 import { layPair, velocityPerPlateSecond, type VortexPair } from '../src/lib/vortexPair';
 import { RING_B, RING_CORE, RING_SPEED } from '../src/sim/ringsLay';
@@ -805,6 +805,16 @@ const api = {
     const moved = pressDye(dye, N, cx, cy, R, take, out);
     return { moved, mul: Array.from(out.mul), density: Array.from(out.density) };
   },
+  /**
+   * The Press tool's carry on the old plate, as squeezeOut runs it on the
+   * live GPU dye (lib/pressRing.ts squeezeStep: the palm's colour taken and
+   * laid on the ring, the same amount): at (x, y) of the logical L × L plate,
+   * the palm `radius` cells, `amount` the press's step. Since the press stroke
+   * no longer clears the palm or piles the rim by a multiply (PLAN 19ak-38e),
+   * a check that asks for the old plate's rim lays it this way, as the app's
+   * hand does (handPress), or there is no rim. Whether the solver moved it.
+   */
+  pressCarry(x: number, y: number, radius: number, amount: number) { return pressGpuDye(lab!.solver, x, y, Math.max(2, radius), lab!.L, pressTake(amount)); },
   /** What a hand's Finger and Blow carry of the ferrofluid, as the app works it out (lib/handCarry.ts). */
   fingerCarry, blowCarry,
   /**
