@@ -281,7 +281,8 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     = 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
     look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
     RS-27.)
-  - **38h-16. The plate still reads the grid's hole round a bubble** (S–M, nil). Found doing
+  - **38h-16b. The rest of the grid's hole round a bubble** (S–M, nil). 38h-16 made the projected
+    plate's decode read the true column inside the rim; what follows is still open. Found doing
     38h-15. The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
     read, a texel or two outside it. 38h-15 draws the rim from the disc and the camera's
