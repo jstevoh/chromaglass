@@ -12,15 +12,17 @@ if (MODE === 'no-swell') plugins.push(swapIn('no-swell', /src[\\/]gpu[\\/]fluid\
 if (MODE === 'no-cold') plugins.push(swapIn('no-cold', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 'export const LAMP_COOL_FROM = 0.5;', 'export const LAMP_COOL_FROM = 1.5;'));
 // The oil's CH at the old pace, 0.048 a step whatever the grid (before 53-3).
 if (CH === 'old') plugins.push(swapIn('old-ch', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, '(Math.max(MIX_CH_HOLD_GRID, n) / PHASE_CH_GRID)', '1'));
+const HOLD = arg('hold', '');
+if (HOLD) plugins.push(swapIn('hold', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, 'export const MIX_CH_HOLD_GRID = 256;', `export const MIX_CH_HOLD_GRID = ${HOLD};`));
 // 53-3's law alone, no floor (main before this fix).
 if (CH === 'law') plugins.push(swapIn('law-ch', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, 'export const MIX_CH_HOLD_GRID = 256;', 'export const MIX_CH_HOLD_GRID = 1;'));
-const lab = await openLab({ plugins, tag: `diag-${MODE}-${CH}-${N}` });
+const lab = await openLab({ plugins, tag: `diag-${MODE}-${CH}-${N}-${HOLD}` });
 lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) console.log('GPU', m.text().slice(0, 200)); });
 const t0 = Date.now();
 const r = await lab.page.evaluate(measureRun, { seconds: SECONDS, N });
 await lab.close();
 const f = (v) => v.toFixed(2);
-const lines = [`mode ${MODE} ch ${CH} n ${N} ${SECONDS}s wall ${((Date.now() - t0) / 1000).toFixed(0)}s`,
+const lines = [`mode ${MODE} ch ${CH} hold ${HOLD || 256} n ${N} ${SECONDS}s wall ${((Date.now() - t0) / 1000).toFixed(0)}s`,
   `com   ${r.t.map((m) => f(m.oilY)).join(' ')}`,
   `body  ${r.t.map((m) => f(m.bodyY)).join(' ')}`,
   `haze% ${r.t.map((m) => (100 * m.hazeShare).toFixed(0)).join(' ')}`,
