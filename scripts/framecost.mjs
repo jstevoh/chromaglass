@@ -1,0 +1,269 @@
+/**
+ * Where a look's missed refreshes come from (PLAN 47p-7c-2, V1 launch set).
+ *
+ *   npm run framecost                       classic, chemical-clock, lava-lamp
+ *   npm run framecost -- --looks classic --seconds 20
+ *
+ * The jitter run (#1279) counts the refreshes a page's requestAnimationFrame
+ * missed while a look plays: on the Air, Classic 70 a minute and Chemical
+ * Clock 82, Lava Lamp and Ferro Paint none. A count says that a frame was
+ * late and not why. A refresh is missed in one of two ways: the page's main
+ * thread was still busy when the display wanted the next frame (a JavaScript
+ * frame, a garbage collection, a task between frames), or the GPU was still
+ * on the last frame and Chromium held the next one back. The fix is in a
+ * different place for each, so this reads both, per look, with the band
+ * playing as the jitter run plays it, and without the recorder (the jitter
+ * run's take numbers are mostly the recorder's; its page column is not).
+ *
+ * Per look, in order, so one reading does not disturb another:
+ *
+ *   1. quiet   `--seconds` of nothing but two hooks: every refresh stamped,
+ *              and each requestAnimationFrame callback the app asks for
+ *              timed (its main-thread cost a frame). The misses, the frames
+ *              before each, and what the callbacks cost on those frames
+ *              against the rest. Long animation frames (Chromium's own
+ *              report of a frame over 50 ms, with the scripts in it) beside.
+ *   2. passes  the GPU's own timestamps per pass, once a second for ten
+ *              seconds (the governor's profilers, `?debug`), and the grid,
+ *              step rate and frame cost the governor is holding.
+ *   3. stages  the same with the solver timed stage by stage (`?stages`'s
+ *              split, `stageTimings(true)`): which of a step's dispatches
+ *              is the cost.
+ *   4. trace   a Chromium trace of a few seconds: the main thread's tasks
+ *              and the garbage collector's, laid against the misses, so a
+ *              frame lost to a task between frames (a buffer read back, a
+ *              timer) shows as that task.
+ *
+ * It measures and does not gate. Mac only, headed (a headless Chromium paces
+ * requestAnimationFrame by its own timer), under `maclock` on the Air.
+ * Writes `<out>/framecost.json` and prints the summary.
+ */
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launchChromium, port } from './chromium.mjs';
+import { engineQuery } from './frame.mjs';
+import { AUTOPLAY, withBand, untilRunning } from './recorder.mjs';
+import { resolveChromium, startPreviewServer } from './stutter.mjs';
+
+const argv = process.argv.slice(2);
+const arg = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt; };
+const has = name => argv.includes(`--${name}`);
+const SECONDS = Number(arg('seconds', 30));
+const TRACE_SECONDS = Number(arg('trace-seconds', 6));
+const LOOKS = arg('looks', 'classic,chemical-clock,lava-lamp').split(',').map(s => s.trim()).filter(Boolean);
+const EXTRA = arg('query', '');
+const VIEW = { width: 1440, height: 900 };
+const HEADED = !has('headless');
+const sha = (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'tree'; } })();
+const OUT = path.resolve(arg('out', path.join(os.homedir(), 'cg-scratch', 'framecost', `${new Date().toISOString().slice(0, 10)}-${sha}`)));
+fs.mkdirSync(OUT, { recursive: true });
+
+const n1 = x => (Number.isFinite(x) ? x.toFixed(1) : '–');
+const n2 = x => (Number.isFinite(x) ? x.toFixed(2) : '–');
+const pct = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+
+/*
+  The two hooks, installed before the app's own code runs. The stamp tick is
+  registered on the original requestAnimationFrame so it is not counted as
+  the app's; every other callback is wrapped and its run time added to the
+  frame it ran in (keyed by the frame's timestamp, which all callbacks of one
+  frame share).
+*/
+const HOOKS = () => {
+  const raf = window.requestAnimationFrame.bind(window);
+  const stamps = [];
+  const cost = new Map();
+  window.__fc = { stamps, cost, on: true };
+  const tick = t => { if (window.__fc.on) stamps.push(t); raf(tick); };
+  raf(tick);
+  window.requestAnimationFrame = cb => raf(t => {
+    const t0 = performance.now();
+    try { cb(t); } finally {
+      if (window.__fc.on) cost.set(t, (cost.get(t) ?? 0) + (performance.now() - t0));
+    }
+  });
+  window.__fc.loaf = [];
+  try {
+    new PerformanceObserver(list => {
+      if (!window.__fc.on) return;
+      for (const e of list.getEntries()) window.__fc.loaf.push({ t: e.startTime, ms: e.duration, blocking: e.blockingDuration, render: e.renderStart ? e.startTime + e.duration - e.renderStart : 0, scripts: (e.scripts ?? []).map(s => ({ ms: s.duration, fn: s.sourceFunctionName, src: (s.sourceURL ?? '').split('/').pop(), inv: s.invoker })) });
+    }).observe({ type: 'long-animation-frame', buffered: false });
+  } catch { /* not in this Chromium */ }
+};
+
+/** The quiet window: misses from the stamps, and the app's callback cost on each frame. */
+function quietRead(stamps, cost) {
+  const d = [];
+  for (let i = 1; i < stamps.length; i++) d.push(stamps[i] - stamps[i - 1]);
+  const period = pct(d, 0.5);
+  const missAt = [];
+  let missed = 0;
+  for (let i = 1; i < stamps.length; i++) {
+    const x = stamps[i] - stamps[i - 1];
+    if (x >= 1.5 * period) { missed += Math.round(x / period) - 1; missAt.push({ i, t: stamps[i - 1], gap: x }); }
+  }
+  const costs = stamps.map(t => cost.get(t) ?? 0);
+  // The frame that ran long is the one *before* the gap: its callbacks (or the GPU's work on it) held the next refresh.
+  const before = missAt.map(m => costs[m.i - 1]);
+  const missSet = new Set(missAt.map(m => m.i - 1));
+  const rest = costs.filter((_, i) => !missSet.has(i));
+  const seconds = (stamps[stamps.length - 1] - stamps[0]) / 1000;
+  const spacing = [];
+  for (let i = 1; i < missAt.length; i++) spacing.push((missAt[i].t - missAt[i - 1].t) / 1000);
+  return {
+    seconds, hz: 1000 / period, refreshes: stamps.length, missed, perMin: missed / seconds * 60,
+    cbMs: { p50: pct(rest, 0.5), p90: pct(rest, 0.9), p99: pct(rest, 0.99), max: Math.max(...rest, 0) },
+    cbBeforeMiss: { p50: pct(before, 0.5), p90: pct(before, 0.9), max: Math.max(...before, 0) },
+    overBudget: costs.filter(c => c > period * 0.8).length,
+    missGaps: missAt.map(m => +m.gap.toFixed(1)),
+    missTimes: missAt.map(m => +((m.t - stamps[0]) / 1000).toFixed(3)),
+    spacing: { p10: pct(spacing, 0.1), p50: pct(spacing, 0.5), p90: pct(spacing, 0.9) },
+  };
+}
+
+/** A trace's main-thread story: top-level tasks, GC, and what ran across each missed refresh. */
+function traceRead(events, stamps) {
+  const byName = new Map();
+  for (const e of events) if (e.name === 'thread_name') byName.set(`${e.pid}:${e.tid}`, e.args?.name);
+  const main = events.filter(e => byName.get(`${e.pid}:${e.tid}`) === 'CrRendererMain');
+  const mainPid = main[0]?.pid;
+  const mainTid = main[0]?.tid;
+  const onMain = events.filter(e => e.pid === mainPid && e.tid === mainTid && e.ph === 'X' && e.dur);
+  const tasks = onMain.filter(e => e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask');
+  const gc = onMain.filter(e => /^(MajorGC|MinorGC|V8\.GC_|BlinkGC|V8\.GCScavenger|V8\.GCFinalizeMC|V8\.GCIncrementalMarking)/.test(e.name) || e.name === 'MajorGC' || e.name === 'MinorGC');
+  // Children by name inside long tasks, to say what a long task was.
+  const longTasks = tasks.filter(e => e.dur > 8000).map(t => {
+    const inner = onMain.filter(e => e !== t && e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && e.dur > 1000);
+    const top = new Map();
+    for (const e of inner) {
+      const k = e.name === 'FunctionCall' ? `FunctionCall ${e.args?.data?.functionName || ''} ${(e.args?.data?.url || '').split('/').pop()}` : e.name;
+      top.set(k, Math.max(top.get(k) ?? 0, e.dur / 1000));
+    }
+    return { ts: t.ts, ms: t.dur / 1000, inside: [...top.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${v.toFixed(1)}`) };
+  });
+  const gcMs = gc.reduce((s, e) => s + e.dur / 1000, 0);
+  const gpuThreads = [...byName.entries()].filter(([, n]) => /CrGpuMain|VizCompositorThread|GpuMain/.test(n ?? ''));
+  const gpuBusy = {};
+  for (const [key, n] of gpuThreads) {
+    const [pid, tid] = key.split(':').map(Number);
+    const ev = events.filter(e => e.pid === pid && e.tid === tid && e.ph === 'X' && e.dur && (e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask'));
+    const total = ev.reduce((s, e) => s + e.dur / 1000, 0);
+    const span = ev.length ? (ev[ev.length - 1].ts - ev[0].ts) / 1000 : 0;
+    gpuBusy[n] = { tasks: ev.length, busyShare: span ? +(total / span).toFixed(3) : 0, p99: n2(pct(ev.map(e => e.dur / 1000), 0.99)), max: n2(Math.max(0, ...ev.map(e => e.dur / 1000))) };
+  }
+  return {
+    mainTasks: tasks.length, mainTaskP99: pct(tasks.map(e => e.dur / 1000), 0.99), mainTaskMax: Math.max(0, ...tasks.map(e => e.dur / 1000)),
+    gcCount: gc.length, gcMs, gcMax: Math.max(0, ...gc.map(e => e.dur / 1000)),
+    longTasks: longTasks.slice(0, 12), gpuBusy,
+  };
+}
+
+const chromium = await resolveChromium();
+if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
+if (!has('no-build')) execSync('npm run build', { stdio: 'inherit' });
+const PORT = port(4372, 'FRAMECOST_PORT');
+const { stop } = await startPreviewServer(PORT);
+const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED });
+const report = { sha, at: new Date().toISOString(), platform: `${process.platform} ${os.arch()}`, headed: HEADED, query: EXTRA, looks: [] };
+try {
+  for (const look of LOOKS) {
+    const row = { look, problems: [] };
+    report.looks.push(row);
+    const context = await browser.newContext({ viewport: VIEW });
+    try {
+      const page = await context.newPage();
+      page.on('pageerror', e => row.problems.push(`page error: ${e.message.slice(0, 120)}`));
+      await withBand(page);
+      await page.addInitScript(HOOKS);
+      await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
+      await page.waitForTimeout(9000);
+      const running = await untilRunning(page);
+      if (!running.ok) row.problems.push('the show never ran steadily');
+      const snap = () => page.evaluate(() => {
+        const d = window.chromaglassDebug?.();
+        if (!d) return null;
+        const s = d.status ?? {};
+        const g = d.webgpu ?? {};
+        const sv = d.solver?.();
+        return {
+          label: s.label, grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, stepsPerSec: s.stepsPerSec, frameMs: s.frameMs, simMs: s.simMs, otherMs: s.otherMs, layers: s.layers,
+          gpuPasses: s.gpuPasses ?? null, cpuMs: g.cpuMs, gpu: g.label, timestamps: g.timestamps,
+          stage: g.timings ?? null, solver: g.solver ?? null,
+          stepFrames: sv?.stepFrames, late: sv?.lateStepFrames, drawGate: d.drawGate,
+        };
+      });
+      row.start = await snap();
+
+      // 1. quiet
+      await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; });
+      await page.waitForTimeout(SECONDS * 1000);
+      const q = await page.evaluate(() => { window.__fc.on = false; return { stamps: [...window.__fc.stamps], cost: [...window.__fc.cost.entries()], loaf: window.__fc.loaf.slice(0, 40) }; });
+      row.quiet = quietRead(q.stamps, new Map(q.cost));
+      row.loaf = q.loaf;
+      const mid = await snap();
+      row.steps = mid && row.start ? { frames: mid.stepFrames.map((v, i) => v - (row.start.stepFrames?.[i] ?? 0)), late: mid.late - row.start.late } : null;
+
+      // 2. passes, once a second
+      row.passes = [];
+      for (let i = 0; i < 10; i++) { await page.waitForTimeout(1000); row.passes.push(await snap()); }
+
+      // 3. stages
+      await page.evaluate(() => window.chromaglassDebug?.()?.webgpu?.stageTimings?.(true));
+      await page.waitForTimeout(2000);
+      row.stages = [];
+      for (let i = 0; i < 6; i++) { await page.waitForTimeout(1000); row.stages.push(await snap()); }
+      await page.evaluate(() => window.chromaglassDebug?.()?.webgpu?.stageTimings?.(false));
+      await page.waitForTimeout(1500);
+
+      // 4. trace
+      if (TRACE_SECONDS > 0) {
+        const cdp = await context.newCDPSession(page);
+        const events = [];
+        cdp.on('Tracing.dataCollected', p => { for (const e of p.value) events.push(e); });
+        const done = new Promise(r => cdp.once('Tracing.tracingComplete', r));
+        await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.on = true; });
+        await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8', 'v8.execute', 'toplevel', 'gpu', 'blink.user_timing', '__metadata'], recordMode: 'recordContinuously' } });
+        await page.waitForTimeout(TRACE_SECONDS * 1000);
+        await cdp.send('Tracing.end');
+        await done;
+        const t = await page.evaluate(() => { window.__fc.on = false; return [...window.__fc.stamps]; });
+        row.traceQuiet = quietRead(t, new Map());
+        row.trace = traceRead(events, t);
+        if (has('keep-trace')) fs.writeFileSync(path.join(OUT, `${look}.trace.json`), JSON.stringify({ traceEvents: events }));
+      }
+    } catch (e) {
+      row.problems.push(`failed: ${String(e.message).split('\n')[0]}`);
+    } finally { await context.close(); }
+
+    // Summary
+    const q = row.quiet;
+    const last = row.passes?.at(-1);
+    console.log(`\n== ${look} ==  ${last?.label ?? row.start?.label ?? '?'}  grid ${last?.grid} dpr ${last?.dpr} stepRate ${last?.stepRate} sps ${n1(last?.stepsPerSec)} frameMs ${n2(last?.frameMs)} simMs ${n2(last?.simMs)} otherMs ${n2(last?.otherMs)} cpuMs ${n2(last?.cpuMs)}`);
+    if (q) {
+      console.log(`quiet ${n1(q.seconds)} s at ${n1(q.hz)} Hz: missed ${q.missed} (${n1(q.perMin)}/min); gaps ${q.missGaps.slice(0, 16).join(' ')}`);
+      console.log(`  app rAF ms/frame: p50 ${n2(q.cbMs.p50)} p90 ${n2(q.cbMs.p90)} p99 ${n2(q.cbMs.p99)} max ${n2(q.cbMs.max)}; on the frame before a miss p50 ${n2(q.cbBeforeMiss.p50)} p90 ${n2(q.cbBeforeMiss.p90)} max ${n2(q.cbBeforeMiss.max)}; frames over 80% of a refresh ${q.overBudget}`);
+      console.log(`  miss spacing s: p10 ${n2(q.spacing.p10)} p50 ${n2(q.spacing.p50)} p90 ${n2(q.spacing.p90)}; at ${q.missTimes.slice(0, 20).join(' ')}`);
+    }
+    if (row.steps) console.log(`  step frames [0,1,2,3+]: ${row.steps.frames.join(',')} late ${row.steps.late}`);
+    if (row.loaf?.length) console.log(`  long animation frames: ${row.loaf.length}; ${row.loaf.slice(0, 5).map(l => `${n1(l.ms)} ms (render ${n1(l.render)}) [${l.scripts.slice(0, 3).map(s => `${s.fn || s.inv} ${n1(s.ms)}`).join(', ')}]`).join(' | ')}`);
+    const lp = last?.gpuPasses;
+    if (lp?.length) console.log(`  GPU passes ms/frame (total ${n2(lp.reduce((s, p) => s + p.ms, 0))}): ${lp.slice(0, 14).map(p => `${p.label} ${n2(p.ms)}`).join(', ')}`);
+    else if (last) console.log(`  GPU timings: stage ${JSON.stringify(last.stage)} solver ${JSON.stringify(last.solver)}`);
+    const ls = row.stages?.at(-1);
+    if (ls?.solver) console.log(`  solver stages ms/step: ${ls.solver.map((m, i) => m ? `L${i + 1} ` + Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${n2(v)}`).join(', ') : '').join(' | ')}`);
+    if (row.trace) {
+      const t = row.trace;
+      console.log(`  trace ${TRACE_SECONDS} s: missed ${row.traceQuiet?.missed}; main tasks p99 ${n2(t.mainTaskP99)} max ${n2(t.mainTaskMax)}; GC ${t.gcCount} events ${n1(t.gcMs)} ms max ${n2(t.gcMax)}; gpu threads ${JSON.stringify(t.gpuBusy)}`);
+      for (const l of t.longTasks.slice(0, 6)) console.log(`    long task ${n1(l.ms)} ms: ${l.inside.join('; ')}`);
+    }
+    if (row.problems.length) console.log(`  problems: ${row.problems.join('; ')}`);
+  }
+} finally {
+  await browser.close();
+  stop();
+  fs.writeFileSync(path.join(OUT, 'framecost.json'), JSON.stringify(report, null, 1));
+  console.log(`\nwrote ${path.join(OUT, 'framecost.json')}`);
+}
