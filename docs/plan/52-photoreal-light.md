@@ -196,6 +196,33 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the
   research note) or half-float work.
+  - **52-13a-5 audit (2026-12-06, `origin/main` `48d71d1f`, no source or check code changed):**
+    remains open and requires an interactive GUI Instruments / Xcode Metal Frame Capture
+    session on a real GPU (matches `#1137`'s finding). On this Apple M4 (`Mac16,12`, macOS
+    `27.2.1` `26B131`, Xcode/Instruments `27.2` `27B52`):
+    1. *Command-line `xctrace` exports no limiter, bandwidth, or latency counters:*
+       `xcrun xctrace record --template "Metal System Trace" --all-processes` exports 0 rows
+       in `gpu-counter-info` and `metal-gpu-counter-intervals`. Adding `--instrument "Metal
+       GPU Counters"` (`--launch -- node scripts/stages.mjs --seconds 8`, under `maclock`)
+       lists `Counter Set: Performance Limiters` and `Shader Timeline: Enabled` in `--toc`,
+       yet `gpu-counter-info` (`table[87]`) exports only `RT Unit Active` (`counter-id = 0`,
+       all `gpu-counter-value` rows `0.000000000`), while `table[86]` (`counter-profile="3"`),
+       `metal-gpu-counter-intervals`, `metal-gpu-counter-profile`, `gpu-aps-stream`, and
+       `metal-shader-profiler-intervals` all export 0 rows. Public Metal `MTLDevice.counterSets`
+       on Apple M4 exposes only `timestamp` (`GPUTimestamp`).
+    2. *Dawn/Chromium shaders cannot be named in the trace:* in `metal-shader-profiler-shader-list`
+       (`table[62]`) and `os-signpost` (`com.apple.Metal.AGXSignposts` / `ShaderTimeline`) from
+       `chrome-headless-shell`, every compiled shader reports `Name=dawn_entry_point`, empty
+       `Label=`, and `Pipeline=Dawn_ComputePipeline`, so individual dispatches cannot be
+       matched by name to the carries (`bodyAdvectSplitOnSub`, `mixAdvectSub`, `carryHeat`,
+       `surfaceAdvectOn`) from CLI trace exports.
+    3. *Current `origin/main` `768²` stage baseline:* `npm run stages -- --grid 768 --seconds 10`
+       prints `19 stages, 137.34 ms a step split, 98.53 ms whole` (`advect dye` `30.923 ms`
+       `22.5%`, `mix` `28.104 ms` `20.5%`, `surfaceHeight` `23.857 ms` `17.4%`, `carry heat`
+       `16.616 ms` `12.1%`, `the drawing 8.83 ms a frame`; pre/post `52-13a-1` stage timings
+       were already measured in `#1137`). Reading whether the carries are load-, bandwidth-, or
+       latency-bound needs the owner to capture and inspect the trace in the Instruments GUI or
+       Xcode Metal Debugger (`.gputrace`).
 - **52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
   52-13a-1): phaseAdvect and its planned substeps (phaseAdvectPlan) still build every face
   in every substep, on their own rest gap (A.a.w), so they cannot read the carries'. A second
