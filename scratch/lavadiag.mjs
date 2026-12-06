@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { openLab } from '../scripts/lab.mjs';
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split('=')[1] : d; };
-const SECONDS = +arg('seconds', 60), MODE = arg('mode', 'swell'), CH = arg('ch', 'main'), OUT = arg('out', '');
+const N = +arg('n', 128), SECONDS = +arg('seconds', 60), MODE = arg('mode', 'swell'), CH = arg('ch', 'main'), OUT = arg('out', '');
 const swapIn = (name, filter, from, to) => ({ name, setup(b) { b.onLoad({ filter }, (a) => {
   const s = readFileSync(a.path, 'utf8'); const found = s.split(from).length - 1;
   if (found !== 1) throw new Error(`${name}: found ${found}`);
@@ -12,13 +12,13 @@ if (MODE === 'no-swell') plugins.push(swapIn('no-swell', /src[\\/]gpu[\\/]fluid\
 if (MODE === 'no-cold') plugins.push(swapIn('no-cold', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 'export const LAMP_COOL_FROM = 0.5;', 'export const LAMP_COOL_FROM = 1.5;'));
 // The oil's CH at the old pace, 0.048 a step whatever the grid (before 53-3).
 if (CH === 'old') plugins.push(swapIn('old-ch', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, '(Math.max(1, n) / PHASE_CH_GRID)', '1'));
-const lab = await openLab({ plugins, tag: `diag-${MODE}-${CH}` });
+const lab = await openLab({ plugins, tag: `diag-${MODE}-${CH}-${N}` });
 lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) console.log('GPU', m.text().slice(0, 200)); });
 const t0 = Date.now();
-const r = await lab.page.evaluate(measureRun, { seconds: SECONDS });
+const r = await lab.page.evaluate(measureRun, { seconds: SECONDS, N });
 await lab.close();
 const f = (v) => v.toFixed(2);
-const lines = [`mode ${MODE} ch ${CH} ${SECONDS}s wall ${((Date.now() - t0) / 1000).toFixed(0)}s`,
+const lines = [`mode ${MODE} ch ${CH} n ${N} ${SECONDS}s wall ${((Date.now() - t0) / 1000).toFixed(0)}s`,
   `com   ${r.t.map((m) => f(m.oilY)).join(' ')}`,
   `body  ${r.t.map((m) => f(m.bodyY)).join(' ')}`,
   `haze% ${r.t.map((m) => (100 * m.hazeShare).toFixed(0)).join(' ')}`,
@@ -29,8 +29,7 @@ console.log(lines.join('\n'));
 if (OUT) writeFileSync(OUT, lines.join('\n') + '\nDONE\n');
 
 /** In the page: lay the look's wax as the app does (lavawax's lay) and sample the oil's centre of mass once a second. */
-async function measureRun({ seconds }) {
-  const N = 128;
+async function measureRun({ seconds, N }) {
   const look = lab.look('lava-lamp').settings;
   for (const k of ['oilTension', 'oilBodies', 'oilWeight', 'oilThickness', 'solutalBuoyancy', 'heatDecay', 'buoyancy', 'advection', 'damping', 'turbulenceScale', 'doubleDiffusion', 'plateUpright']) {
     if (!Number.isFinite(look[k])) throw new Error(`lavacycle: Lava Lamp's ${k} is ${look[k]}, not a number`);
