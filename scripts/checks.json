@@ -1883,6 +1883,20 @@
       ]
     },
     {
+      "name": "The jitter run's sums",
+      "shard": "logic",
+      "run": "npm run jittermarks",
+      "why": [
+        "The launch measure for no jitter (PLAN.md 47p-7c, V1): `npm run jitter` films each look through the",
+        "Record button and reads every frame with reelreader's frame cadence. Its sums (scripts/jittermarks.mjs)",
+        "against made films with known plants: one missed refresh with the motion kept to time is one hitch (the",
+        "read alone counts a gap and a skip), a picture shown twice is one, the recorder's first instant is left",
+        "out, four misses are one 67 ms hitch that fails on size, the control's floor is taken off the rate, and",
+        "the page's requestAnimationFrame misses are counted in the take's seconds. The run itself is the Mac's",
+        "and never a gate."
+      ]
+    },
+    {
       "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
       "shard": "logic",
       "run": "npm run ndiout",
@@ -5445,6 +5459,19 @@
       "name": "The show keeps moving",
       "shard": "tools",
       "run": "node scripts/moving.mjs"
+    },
+    {
+      "name": "The jitter run finds a dropped frame",
+      "shard": "tools",
+      "run": "npm run jitter -- --control",
+      "why": [
+        "Before any look's take can be trusted (PLAN.md 47p-7c): in the Mac's Chromium, a 2D canvas the take's",
+        "size is recorded as the Record button records the plate, once drawn every refresh (the recorder's own",
+        "floor, printed) and once with three refreshes left undrawn at known times; reelreader's frame cadence",
+        "must find each of the three within 50 ms. Needs Chromium and ffmpeg together, which only the Mac",
+        "shards have: ffmpeg as reelreader finds it ($FFMPEG, the PATH, or the imageio-ffmpeg wheel this shard",
+        "installs, since GitHub's macOS image has none on the PATH; PLAN 19ak-39a)."
+      ]
     },
     {
       "name": "The app renders a Canvas loop with no seam",

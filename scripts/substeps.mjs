@@ -100,12 +100,26 @@ const REBUILDS = /fn tfCell\(|fn tfFlow\(/;
   The kernels that still build their faces, and why each may: carryCourant
   builds the ones the rest read; airGiveThin, bodyAdvectThin and its Air
   kernel carry the hand's sixths and the Labyrinth's path, once a sixth,
-  outside the plan; phaseAdvect and phaseAdvectPlan carry the ferrofluid on
-  its own rest gap (A.a.w) and its own plan (PLAN 52-13a-6 would give them
-  faces of their own). Any other kernel that builds them fails here by name,
-  so a new carry written from THIN_FACE cannot slip past a hand-kept list.
+  outside the plan; phaseFaces builds the ferrofluid's own, once a step,
+  on its own rest gap (A.a.w) and its own phase velocity, and phaseAdvect and
+  phaseAdvectPlan read those (PLAN 52-13a-6, landed by #1261: before it the
+  two carries built them in every substep and stood on this list in its
+  place). wetCourant measures the air edge's fastest face for the wet
+  carry's own substeps (PLAN 38r-16), and may not read carryFaces for two
+  reasons in the physics and the order of the step. It runs in the `wet`
+  stage, before the dye's carries are planned, so carryFaces there still
+  holds the step before's faces (the fault the colour line below catches).
+  And the air edge rides velForced, the glass's drift and all, because the
+  wet field is never shifted by whole cells as the dye is (driftShift):
+  carryFaces are built on velRide, the flow less that drift, so on a
+  drifting glass the two sets of faces differ by the drift itself. Sharing
+  one set would need the carry plan moved ahead of the wet stage and the
+  edge taken onto the dye's ride, a change to how the edge moves, not to
+  this list (PLAN 19ak-39b). Any other kernel that builds them fails here by
+  name, so a new carry written from THIN_FACE cannot slip past a hand-kept
+  list.
 */
-const REBUILD_OK = ['carryCourant', 'airGiveThin', 'bodyAdvectThin', 'bodyAdvectThinAir', 'phaseAdvect', 'phaseAdvectPlan'];
+const REBUILD_OK = ['carryCourant', 'airGiveThin', 'bodyAdvectThin', 'bodyAdvectThinAir', 'phaseFaces', 'wetCourant'];
 const missing = PLANNED.filter((k) => typeof KERNELS[k] !== 'string');
 const rebuilt = PLANNED.filter((k) => typeof KERNELS[k] === 'string' && (REBUILDS.test(KERNELS[k]) || !KERNELS[k].includes(PREBUILT_FACE.trim())));
 check(`every carry in the step's plan reads the faces carryCourant kept (${PLANNED.length} kernels)`, !missing.length && !rebuilt.length && !REBUILDS.test(PREBUILT_FACE),

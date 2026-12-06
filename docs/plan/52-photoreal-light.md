@@ -234,6 +234,37 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
   fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
   why the share fell to the bar.
+  - **52-13a-7 audit (2026-12-06, `origin/main` `375c1e59`, no source or check code changed):**
+    1. *Which way it rounds:* `scripts/oilride.mjs` checks `end.inOil / start.inOil >= KEPT` (`0.99`)
+       and prints `(v * 100).toFixed(1)` (`round half-up`). At `c594a3fc`'s physics (`mixCH = 0.048`,
+       `inertia = 0`), `inOil / start.inOil` measures `98.981%` (`4989.3 → 4938.5`), which rounds up
+       to `99.0%` while failing `< 0.99`.
+    2. *Baseline on `origin/main` `375c1e59`:* Metal `npm run oilride` (`--plate=thin`) `inOil`
+       `4996.1 → 4910.4` (`98.286%`, printed `98.3%` vs `99.0%`, FAIL; SwiftShader `98.2854%`),
+       `--plate=air` `4996.1 → 4881.2` (`97.7%` vs `98.5%`, FAIL), `--plate=old` `4995.6 → 4924.2`
+       (`98.6%` vs `98.5%`, `all 9 ok`). `bodyPartition` (`src/gpu/wgsl/fluid/oil.ts`) is not losing
+       colour to water (`share` `100.02%`, `inWater` `0.36%` vs `1.0%`, `amberOut` `0.36%` vs `2.0%`);
+       rather, `mix.r` (`oilIn`, `c >= 0.5`) fell `4170.0 → 4044.5` (`96.991%`), widening the edge
+       band (`0.05 <= c < 0.5`: `150.7 → 217.8`, `576 → 845` cells) where `bodyPartition` keeps
+       `oilDye ≈ 1.216·c` (`180.8 → 264.9`), plus Gibbs–Thomson solubility (`c < 0.05`: `6.3 → 64.6`,
+       `36.4` across `28,822` cells in `0..0.01`, `53-3d`).
+    3. *Why it fell from `99.3%` (`38w-29`) to `99.0%` (`c594a3fc`) and `98.3%` (`375c1e59`):*
+       (a) `38e-2` (`9e226c1`) / `38e-2b` (`38616e05`, before `c594a3fc`): moving capillary pull from
+       clipped cells (`OIL_CELLS`, `99.352%` / `6×`, `99.328%` at `mixCH=0.048, inertia=0`) to unclipped
+       balanced-force `capFace` (`capCurve`/`capSpread`/`capFace`) moved `oilIn` `97.952% → 97.575%`
+       (`oilBand` `183.4 → 194.8`), pulling `inOil` down `-0.37%` to `98.981%` (`99.0%` rounded, FAIL;
+       also noted in `38w-38`); (b) `53-3` (`90818a03`) + `53-3g` (`440bb50d`): `mixCHPlan` scaling by
+       `max(256, n) / 384` lowered `192²` `M·dt` from `0.048` (`4 × 0.012`) to `0.032` (`3 × 0.01067`),
+       widening `oilBand` (`194.8 → 215.2`) and dropping `inOil` `-0.63%` to `98.348%` (and breaking
+       `--plate=air` `97.7%`); (c) `56-1a` (`9b99d4f1`): thin-gap momentum (`inertia`) moved `-0.062%`
+       to `98.286%` (`98.3%`).
+    4. *Why left open for Claude Code / owner decision:* raising `MIX_CH_HOLD_GRID` above `256` breaks
+       `npm run oilpace`'s Node assertions (`n in [256..1024]`), and adding `53-3h` strain scaling via
+       `carryHeard.speed` restores `--plate=air` (`98.73%–98.83%` vs `98.5%`) yet still leaves
+       `--plate=thin` at `98.974%–98.999%` (`< 0.99`, `endInOil ~4945` vs `startInOil 4996.1`).
+       Resolving `--plate=thin` requires Claude Code to re-read `scripts/oilride.mjs` (`38w-38`;
+       with `kick=0`, `main` already reads `99.066%`, while `kick=0.01` saturates `stampedVolume` to
+       `98.285%`) or an owner/Claude decision on `53-3h` / `mixVolume` (`h·c` carry) / `53-3d`.
 - **52-13b. The Metal side-car, decided on the M5 Max** (found by 52-13): rerun `all.sh`
   there first. Only if the numbers earn it: an N-API addon drawing the plate into its own
   CAMetalLayer from the page's fields over an IOSurface, in steps: (a) the addon, the layer

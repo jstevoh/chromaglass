@@ -138,16 +138,49 @@ What keeps it there is 19ap-1.
   /mnt/project-files/handoff/main-reds-19ak38.md). ~~a ferrodrift~~ **shipped**: pours with Beat
   Squeeze and Plate Rock 0 (a kick's press straddled the first reading), Air 4/4. ~~b qa gpu-pass ×4~~
   **shipped**: rows get their own test ids. c Draw old-pad control and the zoom: VM only. Open:
-  d kickbubbles 0.55, young music bubbles cleared whole within 0.5 s; e Press "keeps it", the old
-  plate's press multiplies dye (×0.95 palm, ×1.01 rim a step): the owner chose 12-06 to make it
-  conserve. Built: the press stroke lays only its dent and squeezeOut's carry moves the colour
-  (patch /mnt/project-files/handoff/main-reds-19ak38/press-19ak38e.patch, lift test's press line
-  rewritten, lab `pressCarry`); owed: the lift lab's old-plate rim-fingers lines were built on the
-  multiplied rim and go red with the real carry (fast glass 0.13 at the spokes against 0.5), and
-  the Air's `tools` read; f render-app Evolve 0/240 on the Air, older than #1260; ~~g offthread~~
+  d kickbubbles 0.55: not cleared, carried. A pocket was moved a whole 1/30 s step at the speed it
+  had on the drop it was released on (15 to 60 cells a step) and vented at the rim. **d-1 shipped**:
+  carried a cell at a time (Air: median 190 → 22 cells/s, splits and vents fewer), still red: every
+  music bubble rides out to the rim inside ~5 s (0 on the plate) and "with room" fell to 14 of 15 as
+  they last longer. **d-2 in part shipped**: the beads and bubbles counted sixty steps a second
+  (`particleFlowScale`) while the solver's dt follows the step, and the Air steps at 30 under the
+  band (read 12-06, every run), so a pocket rode at 4× the liquid (Taylor-Saffman's law is 2×) and a
+  bead at 1.6× (law 0.8×); now on the step's own seconds (`npm run bubblephysics` 14: pocket
+  3.90/1.97/0.99× the dye at 30/60/120 → 1.97 at all three). Still open: main's Mac shard after #1276
+  still read 0 on the plate (11 of 20, 12-06), so the merged pair's run is owed on main; the Air's
+  readback shows the liquid's own radial speed swinging ±100-200 cells/s on the kicks (Beat Squeeze's
+  press and lift) round a median outward 15-20 cells/s at 50-85 cells out: is that much outward
+  volume (a dish's worth in ~4 s) the music's drops' real volume, or more than a dropper lays (d-2b)?
+  And do ring samples past the rim read flow outside the dish (unmeasured: the per-step probe,
+  /mnt/project-files/handoff/kickbubbles-19ak38d2/, owes its Air run, d-2c)? ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
+  squeezeOut's carry moves the palm's colour to the ring (owner's call: conserve); `npm run lift` 33/33
+  with the rim rings' empty palm read as no fingers; Air `npm run tools` "keeps it" owed. ~~f
+  render-app Evolve~~ **shipped**: broke at #1258 (38u-6 took Evolve's tempo out of dt); the check's
+  Evolve pair runs at Evolve Speed full (owner's call), Air run owed. ~~g offthread~~
   **shipped** (the owner's call 12-06): the quarter judged on the median of three tries, the other
   lines on every try, the draw and quarter lines owed on GitHub's VM; h albumplate Go control at
   its 0.6 on the Air; i (new) a drop's splash still clears and piles by multiplies on any plate.
+- **19ak-39. Main's new cloud reds** (plan run 12-06 1:17 PM, main 9d0a163 and 4634113; the owner's
+  Mac asleep, so cloud and main's GitHub Mac shard only). ~~a-1 lab7 `substeps`~~ **shipped**: "no other
+  kernel builds the thin faces again" named phaseFaces and wetCourant. phaseFaces is 52-13a-6's (landed
+  by #1261): it builds the ferrofluid's faces once a step and phaseAdvect and phaseAdvectPlan, which
+  built them every substep and stood on the allow list, now read them; it takes their place there.
+  wetCourant (the air edge's fastest face, 38r-16) may not read carryFaces: it runs in the `wet` stage
+  before the carries are planned (carryFaces still the step before's), and the edge rides velForced,
+  the glass's drift and all, where carryFaces are built on velRide, the flow less the drift; the
+  reason is written in the check (cloud 14/14). ~~a-2 the jitter run's exit 2 on the tools shard~~
+  **shipped**: GitHub's macOS image has no ffmpeg on the PATH; the run now finds it as reelreader
+  does (the imageio-ffmpeg wheel the tools shard installs), as loopseam already did; its control's
+  lines on GitHub's VM are read on the next deploy (the cloud's SwiftShader recorder fails them on
+  its own floor, 318 hitches/min, which is the check doing its job). a-3 `litstage` "no body pixels"
+  is 36a-3 (Foam Light, the owner's call), not a new crash: `LITSTAGE_ONLY=foam-light` throws it, every
+  other look reads. ~~a-4 the looks browser's flat stills~~ **shipped** as 34b-1c (stills read at full size, in colour).
+- **19ak-39b. Open: the air edge's faces built twice a step and every substep.** wetCourant builds
+  the edge's faces for its Courant number and wetAdvect builds them again in each of its substeps
+  (`flowAt`, `cellFromFlow`, names `substeps`' REBUILDS pattern does not see). Whether the edge can
+  keep them once a step as phaseFaces does for the ferrofluid turns on wetAdvect's gap, which it
+  reads between the gap seen and the gap now at each substep's time (`gapAt`): read that first. And
+  `substeps` could match the edge's helpers too.
 - ~~**19ak-28d. `lavacycle`'s no-cool-glass control, rewritten.**~~ **shipped** (the owner's choice
   on 19ak-28c's card, 2026-12-06): line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap (≥ 0.3
   over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under 0.55" and

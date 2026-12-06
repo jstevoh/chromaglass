@@ -112,17 +112,23 @@ console.log('The strokes, as drawn\n');
     And is a press. "Round" is also what a press that lays nothing reads as
     (an empty list has no spread: the check-skeptic's first mutation skipped
     every cell with Fingering up and passed), so the same disc as a plain
-    press, the film thinned the same everywhere, the centre cleared and the
-    rim piled.
+    press, the film thinned the same everywhere. And no dye made or unmade
+    on any cell (PLAN 19ak-38e, the owner's call 2026-12-06): this asked for
+    the centre cleared (×0.95) and the rim piled (×1.01) by multiplies, which
+    is what made the old plate's Press lose a sixth of the plate's dye in
+    the hold and gain a third after it (`npm run tools`, "keeps it", Air).
+    The palm's colour goes to the ring by squeezeOut's carry, which moves it.
   */
   const plainN = lay('press', 0).size;
   const cellAt = (cells, i, j) => cells.get((cx + i) + (cy + j) * S);
   let thinned = 0;
   for (const c of pressCells.values()) if (c.gap === -0.004) thinned++;
-  const centre = cellAt(pressCells, 3, 0)?.m ?? 1, rim = cellAt(pressCells, Math.round(0.8 * R), 0)?.m ?? 1, mid = cellAt(pressCells, Math.round(0.55 * R), 0)?.m ?? 1;
-  check('and it is a press: the whole disc thinned alike, the centre cleared, the dye piled round the rim',
-    pressCells.size === plainN && thinned === plainN && centre < 1 && rim > 1 && mid === 1,
-    `${pressCells.size} cells of ${plainN}, ${thinned} thinned by the amount; dye ×${centre.toFixed(4)} at the centre, ×${mid.toFixed(4)} half way, ×${rim.toFixed(4)} at 0.8 of the press`);
+  let multiplied = 0;
+  for (const c of pressCells.values()) if (c.m !== 1) multiplied++;
+  const centre = cellAt(pressCells, 3, 0)?.m ?? 1, rim = cellAt(pressCells, Math.round(0.8 * R), 0)?.m ?? 1;
+  check('and it is a press: the whole disc thinned alike, and no cell\'s dye multiplied (made or unmade)',
+    pressCells.size === plainN && thinned === plainN && multiplied === 0,
+    `${pressCells.size} cells of ${plainN}, ${thinned} thinned by the amount; ${multiplied} cells multiplied (dye ×${centre.toFixed(4)} at the centre, ×${rim.toFixed(4)} at 0.8 of the press)`);
   const was = roundness(lay('splash', 0.8, 0.004, 0.016));
   check('and the stroke every press drew before is not (the measure sees spokes)', was.spread > 1e-3,
     `largest difference across a ring ${was.spread.toExponential(2)}`);
@@ -528,6 +534,10 @@ console.log('\nThe plate, in the lab\n');
         lab.squish(cx, cy, radii[0], amount, fg, stroke, pile);
         lab.squish(cx, cy, radii[1], amount, fg, stroke);
         lab.squish(cx, cy, radii[2], amount, fg, stroke);
+        // The hand's carry on the old plate (handPress's squeezeOut): the palm's
+        // colour laid on the ring, which is the rim the lift breaks into fingers.
+        // The press stroke cleared and piled it by multiplies until 19ak-38e.
+        if (stroke === 'press' && !kick && !lab.pressCarry(cx, cy, radii[0], amount)) throw new Error('the press carry moved nothing');
         memory.press(cx, cy, radii[0], amount, fg, now);
         lab.flush(over.dt); await lab.step(1, over); now += 1000 / 60;
       }
@@ -537,7 +547,7 @@ console.log('\nThe plate, in the lab\n');
       // While held, the drawing to hold the film against is the one drawn
       // before (the spokes a press thinned the film along, at every radius).
       const drawnBefore = lab.strokeGap(cx, cy, R, amount, fg, 'splash');
-      const look = async (qs, which = 'dye') => {
+      const look = async (qs, which = 'dye', emptyOk = false) => {
         let n, lum;
         if (which === 'dye') {
           const f = await lab.field('dye');
@@ -587,7 +597,19 @@ console.log('\nThe plate, in the lab\n');
             pat.push(cell(t)); turned.push(cell(t + 0.12));
           }
           const mean = s.reduce((a, b) => a + b, 0) / M;
-          if (!(mean > (which === 'dye' ? 0.1 : 0.002))) throw new Error(`nothing in the ${which} round the ring (mean ${mean.toFixed(4)}): nothing to measure`);
+          /*
+            A ring with nothing in it has nothing to measure, and that threw. But
+            since 19ak-38e the press's carry empties the palm (the colour goes
+            to the ring round it, as the app's hand lays it), so a held press's
+            inner rim ring is empty for real: no dye, no fingers, which is the
+            answer to "what does the rim hold before the lift". The rim's rings
+            may be empty (contrast 0); the ring the lift is judged on is the
+            one with the most contrast, and that must have colour (mean, below).
+          */
+          if (!(mean > (which === 'dye' ? 0.1 : 0.002))) {
+            if (emptyOk) return { q, mean, contrast: 0, fingers: 0, atSpokes: 0, turned: 0 };
+            throw new Error(`nothing in the ${which} round the ring (mean ${mean.toFixed(4)}): nothing to measure`);
+          }
           const { bp, band } = bandpass(s);
           const P = bandpass(pat).bp, T = bandpass(turned).bp;
           // A finger is a swing above +5 % of the ring's brightness after one below −5 %.
@@ -597,11 +619,22 @@ console.log('\nThe plate, in the lab\n');
             const v = bp[k % M];
             if (st <= 0 && v > thr) { if (st < 0 && k >= M) fingers++; st = 1; } else if (st >= 0 && v < -thr) st = -1;
           }
-          return { q, contrast: Math.sqrt(band) / mean, fingers, atSpokes: Math.abs(corr(bp, P)), turned: Math.abs(corr(bp, T)) };
+          return { q, mean, contrast: Math.sqrt(band) / mean, fingers, atSpokes: Math.abs(corr(bp, P)), turned: Math.abs(corr(bp, T)) };
         }) };
       };
+      /*
+        The rim's rings stay where they were, 0.9 to 1.1 of the press: the lift
+        draws the carried colour in from the ring there, into the palm the
+        carry emptied, so the fingers are colour on dark glass at 0.9 (1.45 of
+        the ring's brightness at the spokes on the default look's glass, 0.07
+        on the fast one, against 0.04 held). Read further out, 1.2 to 1.5, the
+        biggest swing on the fast glass is the carried ring's own outer edge,
+        the same with the spring alone (0.09 against the lift's 0.075), not
+        fingers. The dye inside was read here too, used by nothing, and threw
+        once the palm was empty.
+      */
       const inside = [0.45, 0.6, 0.75], rim = [0.9, 1.0, 1.1];
-      const held = { inside: await look(inside, 'gap'), rim: await look(rim), dyeInside: await look(inside) };
+      const held = { inside: await look(inside, 'gap'), rim: await look(rim, 'dye', true) };
       let liftSteps = 0, gapMost = 0;
       const sq0 = await lab.squeeze();
       const gapRest = Math.max(...sq0.gap.filter((v, k) => k % sq0.n === 4));
@@ -611,7 +644,7 @@ console.log('\nThe plate, in the lab\n');
         lab.flush(over.dt); await lab.step(1, over); now += 1000 / 60;
         if (s % 5 === 0) for (const v of (await lab.squeeze()).gap) gapMost = Math.max(gapMost, v);
       }
-      const lifted = { rim: await look(rim) };
+      const lifted = { rim: await look(rim, 'dye', true) };
       // The film inside the press once the lift has run: how far the glass came back up there.
       const sq1 = await lab.squeeze();
       let gapInside = 0;

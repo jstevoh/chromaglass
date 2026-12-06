@@ -510,7 +510,10 @@ async function runSuite(mods, dir, clips, only = null) {
     });
     const settingsFile = path.join(dir, 'take-settings.json');
     fs.writeFileSync(settingsFile, JSON.stringify({ dyeBudget: 0.42, transmission: 0.85, saturationBoost: 1.2 }));
-    const rVs = await rw(clips.grey, { out: path.join(dir, 'out-vs'), vs: rPlain.out, settings: settingsFile, rate: 4, quiet: true });
+    // The repository's config is named, as `npm run watch` names it: since
+    // reelreader 0.3.0 a config only found in the folder the run starts from
+    // keeps its places but not its settings map (a found map is someone's code).
+    const rVs = await rw(clips.grey, { out: path.join(dir, 'out-vs'), vs: rPlain.out, settings: settingsFile, rate: 4, quiet: true, config: path.join(HERE, '..', 'reelreader.config.json') });
     const vsSum = fs.readFileSync(path.join(rVs.out, 'summary.md'), 'utf8');
     const setIdx = vsSum.indexOf('## Settings to try');
     const setSec = setIdx >= 0 ? vsSum.slice(setIdx) : '';
@@ -540,7 +543,9 @@ const MUTANTS = [
   { id: 'a', file: 'watchfootage.mjs', find: 'if (!top && !bottom && !left && !right) return null;', replace: 'return null;' },
   { id: 'd', file: 'watchphysics.mjs', find: 'return { cu, cv, speed: Math.hypot(cu, cv), share, rmsFluid: Math.sqrt(rem / n) };', replace: 'return { cu: 0, cv: 0, speed: 0, share: 0, rmsFluid: Math.sqrt(tot / Math.max(1, n)) };' },
   { id: 'e', file: 'watchfootage.mjs', find: 'detailOk = false;', replace: 'detailOk = true;' },
-  { id: 'f', file: 'watchcard.mjs', find: 'const BAND_SCORE = 9.0;', replace: 'const BAND_SCORE = 2.0;' },
+  // (f) since reelreader 0.3.3 (R-150) the card's band score is a weight, `bandScore: 9.0` in
+  // cardWeights, not the constant BAND_SCORE: the mutant breaks the same number where it now lives.
+  { id: 'f', file: 'watchcard.mjs', find: 'bandScore: 9.0,', replace: 'bandScore: 2.0,' },
 ];
 
 async function runMutant(m, clips, tmpRoot) {
@@ -558,11 +563,15 @@ async function runMutant(m, clips, tmpRoot) {
     if (!src.includes(m.find)) return { ok: false, detail: `mutant target missing in ${m.file}` };
     fs.writeFileSync(target, src.replace(m.find, m.replace));
 
-    const q = `?v=${Date.now()}-${m.id}`;
+    // No cache-buster on these imports. Each mutant has a folder of its own
+    // (mkdtemp above), so its modules are new to Node's cache already; and a
+    // `?v=` on watchcard.mjs made it a second copy beside the one watch.mjs
+    // imports plain, which since reelreader 0.3.3 defines the "card" weights
+    // twice. The suite must score with the same card the watch used.
     const [wMod, cMod, sMod] = await Promise.all([
-      import(`${pathToFileURL(path.join(mDir, 'watch.mjs')).href}${q}`),
-      import(`${pathToFileURL(path.join(mDir, 'watchcard.mjs')).href}${q}`),
-      import(`${pathToFileURL(path.join(mDir, 'watchsettings.mjs')).href}${q}`),
+      import(pathToFileURL(path.join(mDir, 'watch.mjs')).href),
+      import(pathToFileURL(path.join(mDir, 'watchcard.mjs')).href),
+      import(pathToFileURL(path.join(mDir, 'watchsettings.mjs')).href),
     ]);
     const outDir = path.join(mDir, 'runs');
     fs.mkdirSync(outDir, { recursive: true });
