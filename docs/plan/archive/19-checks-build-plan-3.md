@@ -209,3 +209,25 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the Air: 6.84R on and off, row for row). Now `phaseMomentum: 0` carries every liquid but the
   ferrofluid (a share of 1 − φ, a.z), the step the control means: the Air's Metal, 7.29R off
   against 6.84R on (difference 0.46R, bar 0.16R), 5/5; the other four lines as on main.
+- ~~**19ak-37. Main's quarantined lines after 2026-12-06**~~ **shipped** (the plan run of 12-06 05:17).
+  `MAIN_QUARANTINE_UNTIL` (19ak-18) was 2026-12-06, so main holds every line to its bar again.
+  - ~~19ak-37a flick (22s-1)~~ **shipped**: the check measured water's drag time on a thin gap
+    that drags at 22 cSt since 38v-4; it now reads τ off the page (22s-1 above). Air: 10/10
+    twice on the branch (water τ 0.333 s, liquid 1.135 against the drag time's 1.132; thin gap
+    22.4 cSt, τ 14.9 ms, 0.0285 rad behind the glass against water's 0.379), main 4/8.
+  - ~~19ak-37b the Live Show's two frame lines~~ **shipped**: bisected over main's deploy logs to
+    88c2c5f (#1177, 14r-7): the photosensitivity card burns an 85% black band top-centre into the
+    stream for nine seconds as the show goes on air, over the film's green band those lines read
+    (band (58, 148, 49) on e7d6d5d, (44, 57, 43) on every run since). Red from 11-29, hidden first
+    behind 19ak-19's quarantine and then the diskfloor exit 2 (19ap-1b). `liveshow --stack` now
+    sets `showWarning: false` with the stack's other rows (Air: main band (44, 57, 43) red; the
+    branch (58, 148, 49) and (58, 148, 48), green twice); the card has its own lines in
+    `npm run showwarning`. Idea: a line that the card *is* in the stream when on (the band the
+    old run read is that evidence), PLAN 14r-8's neighbour.
+  - ~~19ak-37c sound f2 REAL_SHOW_CARDS on main~~ **shipped (a hold, not the fix)**: the owner
+    chose (card, 2026-12-06) that his Dec 20 entry hold on main too, and only that one. An entry
+    may now say `"main": true` (`scripts/checks.mjs`): off a PR it holds to its own end past
+    `MAIN_QUARANTINE_UNTIL`; `checkguard` makes a PR that adds the flag name it. The fix is still
+    reelreader's 47x-16, due before 2026-12-20, when main holds f2 to its bar again.
+  - The other entries that ended on 12-06 (ears 19ad-1, drawwall's camera control 19ak-9,
+    mirror's Classic calm 19ak-22) were green on 375c1e5 and hold nothing now.

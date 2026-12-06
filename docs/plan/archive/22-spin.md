@@ -22,3 +22,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   motor (0.02 to 0.09 rad/s) in one step, which read as several rad/s². Now the dish wakes
   on the liquid's lag behind a change (summed, let go at the dish's drag) past the speed a
   steady spin needs, so no motor wakes it however the frames fall and a flick still does.
+- ~~**22s-1. `npm run flick` still models a flick on water, while the gap drags at 22 cSt.**~~ **Shipped 2026-12-06 (19ak-37):** `flick.mjs` reads τ off the page from `fluids[0].spinDrag(settings)`, the call the frame loop makes; the trailing lines (2 to 5b) run on water with Thin Gap off, where the liquid really trails (1 cSt, τ ≈ 0.33 s under the 2 mm cover); a new line 7 holds the thin gap to its own viscosity (caught the glass by 0.3 s, where water's τ would leave it at about 0.6). On a thin plate a flick does not trail visibly, and that is the physics: 22 cSt in 2 mm spins up in about 15 ms. Main's deploy of 375c1e5 had read 5/8 (the liquid at the glass's 1.790 rad/s 0.54 s on, the picture 0.944 rad with the glass's 0.988 against water's 0.501). The five quarantine entries are out. History:
+  38v-4 (#924) made the thin gap's spin drag read the layer's own viscosity
+  (`layerSpinDrag` in `src/lib/turntable.ts`: `thicknessViscosity`, 22 cSt at the default
+  thickness), so the liquid is dragged up to the dish in about 8 ms. `scripts/flick.mjs`
+  still works its drag time out for water (`TAU.thin`, 1 cSt), about 0.2 s. On main's deploy
+  of 2026-11-22 (ebfa3324) the liquid read 1.826 rad/s 0.33 s after the flick against the
+  dish's 1.825, the check's drag time wanting 1.159; the picture turned 0.590 rad with the
+  glass's 0.609. The physics now does what 38v-4 says; the check measures the old model.
+  *Fix:* read the drag time from `layerSpinDrag` on the page's settings, and ask whether a
+  flick still trails visibly on a thin plate (a thick, water-thin look, or Thin Gap off, if the
+  trailing is the feature to keep). Five lines quarantined on PRs and main's deploys (the turntable line, "a dish the turntable turns drags the same water the same way", passed on ebfa3324's deploy and failed on f825ee6b's, 1.829 rad/s against a drag time wanting 1.132, so it joined the other four the same day)
+  2026-11-22 to 2026-12-06 (19ak-18); `flick.mjs` now prints the "n/m checks passed" tally a
+  quarantine is counted against. The fix takes the entries out.
