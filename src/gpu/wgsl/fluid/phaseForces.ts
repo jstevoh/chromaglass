@@ -180,13 +180,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var phase: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+fn carryShare(phi: f32, all: bool) -> f32 {
+  let f = clamp(phi, 0.0, 1.0);
+  return select(f, select(1.0, 1.0 - f, A.a.z > 0.5), all);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let v = textureLoad(vel, p, 0);
   // A.a.y: every liquid's momentum (share 1 everywhere), the thin gap's whole carry (thinMomentum, fluid/fields.ts).
+  // A.a.z with it: every liquid but the ferrofluid (1 − φ), ferrohold's control (thinMomentum).
   let all = A.a.y > 0.5;
-  let share = select(clamp(textureLoad(phase, p, 0).r, 0.0, 1.0), 1.0, all);
+  let share = carryShare(textureLoad(phase, p, 0).r, all);
   if (share <= 0.001) { textureStore(dst, p, v); return; }
   // Where this cell's liquid was a step ago, and the ferrofluid's own velocity
   // there: its momentum φu over its share φ across the four cells round the
@@ -210,7 +215,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     in six steps (npm run rings). The ferrofluid's share keeps its trace.
   */
   let vh = select(v.xy, bilerpN(vel, uv - v.xy * (0.5 * A.a.x), S.n).xy, all);
-  let pos = clamp(uv - vh * A.a.x, vec2f(1.0 / S.n), vec2f(1.0 - 1.0 / S.n));
+  /*
+    A trace that leaves the plate stops at the outermost cells' centres: no
+    liquid comes in through the wall. It stopped a cell in from the wall
+    (1/n) while only the ferrofluid was carried, which pulled every wall
+    cell's trace halfway into its inner neighbour even at rest, so each step
+    averaged the two; harmless where a ferrofluid seldom reaches the wall,
+    but once every liquid was carried (56-1a) it laid a flow along all four
+    walls that the faces kept, 0.020 of a laid checkerboard ten steps on in
+    water against 1.6e-4 without the carry (npm run gridnull, line 2, bar 0.01;
+    0.0012 now, 19ak-36).
+  */
+  let pos = clamp(uv - vh * A.a.x, vec2f(0.5 / S.n), vec2f(1.0 - 0.5 / S.n));
   let f = pos * S.n - 0.5;
   let fl = floor(f);
   let t = f - fl;
@@ -222,7 +238,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mom = vec2f(0.0);
   var sh = 0.0;
   for (var k = 0; k < 4; k++) {
-    let s = select(clamp(textureLoad(phase, q[k], 0).r, 0.0, 1.0), 1.0, all);
+    let s = carryShare(textureLoad(phase, q[k], 0).r, all);
     let u = textureLoad(vel, q[k], 0).xy;
     mom += w[k] * s * u;
     sh += w[k] * s;

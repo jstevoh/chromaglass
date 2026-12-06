@@ -10,6 +10,7 @@ import { SPIN_AUTO_NAMES } from '../../lib/turntable';
 import { AUDIO_FEATURES } from './patchLists';
 import type { SectionCtx } from './props';
 import { askRingsFire } from '../../lib/ringsFire';
+import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 
 /*
   Motion: how the plate moves by itself. The kaleidoscope, tilt and rock, the plate's
@@ -247,7 +248,9 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
           dimensions. Its look turns it on; any look may. Fire fires a pair
           now (the kick fires one whenever none is running); Edge is the
           race between stretching and viscosity, the Reynolds number.
+          On hold (lib/vortexHold.ts, PLAN 56-1k): not drawn.
         */}
+        {!VORTEX_ON_HOLD && (<>
         <Slider
           label="Vortex Rings"
           value={settings.vortexRings ?? 0}
@@ -331,6 +334,7 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
             />
           </>
         )}
+        </>)}
       </section>
       )}
     </>
