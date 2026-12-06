@@ -11,7 +11,9 @@ const plugins = [];
 if (MODE === 'no-swell') plugins.push(swapIn('no-swell', /src[\\/]gpu[\\/]fluid\.ts$/, 'f[53] = OIL_EXPAND;', 'f[53] = 0;'));
 if (MODE === 'no-cold') plugins.push(swapIn('no-cold', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 'export const LAMP_COOL_FROM = 0.5;', 'export const LAMP_COOL_FROM = 1.5;'));
 // The oil's CH at the old pace, 0.048 a step whatever the grid (before 53-3).
-if (CH === 'old') plugins.push(swapIn('old-ch', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, '(Math.max(1, n) / PHASE_CH_GRID)', '1'));
+if (CH === 'old') plugins.push(swapIn('old-ch', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, '(Math.max(MIX_CH_HOLD_GRID, n) / PHASE_CH_GRID)', '1'));
+// 53-3's law alone, no floor (main before this fix).
+if (CH === 'law') plugins.push(swapIn('law-ch', /src[\\/]gpu[\\/]fluid[\\/]phase\.ts$/, 'export const MIX_CH_HOLD_GRID = 256;', 'export const MIX_CH_HOLD_GRID = 1;'));
 const lab = await openLab({ plugins, tag: `diag-${MODE}-${CH}-${N}` });
 lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) console.log('GPU', m.text().slice(0, 200)); });
 const t0 = Date.now();
