@@ -46,7 +46,10 @@
  *      meniscus's wedge is the same all round); and the control, the plate
  *      reading the grid's hole inside the rim as it did (CONTROL_HOLE), varies
  *      by more than INSIDE_CONTROL_LV on both, the hole's facets and the
- *      relief along them, so the bar is one the old picture failed.
+ *      relief along them, so the bar is one the old picture failed. And the
+ *      wedge is there: the ring at 0.9 of the radius, where the meniscus
+ *      holds most of the gap's liquid, brighter than the window at 0.4 by
+ *      INSIDE_WEDGE_LV, so an inside drawn all air does not pass.
  *
  * Printed, not judged: each bubble's spread and mean, for the record. The
  * closeup's bubble is drawn from the same disc but is not measured here:
@@ -65,7 +68,7 @@ const check = (name, ok, detail = '') => {
 const N = 256, SIZE = 640, ZOOM = 3, RAYS = 96;
 const ROUND_PX = 1.5, CONTROL_PX = 2.5, PLACE_PX = 1.0, GAP_CELLS = 2.5;
 // Line 4: measured 2026-12-06 at 4 to 14 levels on the shader, 74 to 195 on the control.
-const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50;
+const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50, INSIDE_WEDGE_LV = 15;
 // Cells across, and where in a texel each centre falls (so no bubble sits on the grid's symmetry).
 const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0.09]];
 
@@ -142,7 +145,9 @@ const inside = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
     // Outside the rim, the liquid: so a frame with no bubble drawn (all one level) is not a pass.
     let ring = 0;
     for (let k = 0; k < 48; k++) { const t = (k / 48) * Math.PI * 2; ring += lum(cx + Math.cos(t) * 1.3 * R, cy + Math.sin(t) * 1.3 * R) / 48; }
-    out.push({ lag, worst, lo, ring });
+    // The wedge itself: the meniscus's liquid at nine tenths of the radius over the window's air at four tenths (an all-air inside passes the rest).
+    const around = (f) => { let m = 0; for (let k = 0; k < 96; k++) { const t = (k / 96) * Math.PI * 2; m += lum(cx + Math.cos(t) * f * R, cy + Math.sin(t) * f * R) / 96; } return m; };
+    out.push({ lag, worst, lo, ring, wedge: around(0.9) - around(0.4) });
   }
   return out;
 }, { N, SIZE, ZOOM, INSIDE_CELLS, LAG });
@@ -241,7 +246,7 @@ for (const [name, m] of [['the shader', now], ['the control (drawn from the fiel
 
 for (const [name, m] of [['the shader', holeNow], ['the control (the grid\'s hole inside the rim)', holeThen]]) {
   console.log(`   inside the rim, ${name}:`);
-  for (const r of m) console.log(`     hole cut at ${r.lag} of the radius: varies ${r.worst.toFixed(1)} levels round a circle (darkest ${r.lo.toFixed(0)}, the liquid round it ${r.ring.toFixed(0)})`);
+  for (const r of m) console.log(`     hole cut at ${r.lag} of the radius: varies ${r.worst.toFixed(1)} levels round a circle (darkest ${r.lo.toFixed(0)}, the liquid round it ${r.ring.toFixed(0)}, the wedge at 0.9 R over 0.4 R ${r.wedge.toFixed(1)})`);
 }
 
 const worst = (rs, f) => Math.max(...rs.map(f));
@@ -255,6 +260,7 @@ check(`neighbours ${GAP_CELLS} cells apart keep their own rims (worst spread ${w
 const insideNow = Math.max(...holeNow.map((r) => r.worst)), insideThen = Math.min(...holeThen.map((r) => r.worst));
 check(`no grid inside the rim (worst ${insideNow.toFixed(1)} levels round a circle ≤ ${INSIDE_LV}; the bubble drawn, its darkest ${Math.max(...holeNow.map((r) => r.lo)).toFixed(0)} under the liquid round it by 40 or more)`,
   insideNow <= INSIDE_LV && holeNow.every((r) => r.ring - r.lo >= 40));
+check(`the meniscus holds its wedge of liquid (0.9 R brighter than the window at 0.4 R by ${Math.min(...holeNow.map((r) => r.wedge)).toFixed(1)} levels ≥ ${INSIDE_WEDGE_LV})`, holeNow.every((r) => r.wedge >= INSIDE_WEDGE_LV));
 check(`the control reads the grid's hole inside the rim (least ${insideThen.toFixed(1)} levels > ${INSIDE_CONTROL_LV})`, insideThen > INSIDE_CONTROL_LV);
 
 const failed = checks.filter((c) => !c.ok).length;
