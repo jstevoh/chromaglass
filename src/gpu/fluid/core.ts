@@ -331,6 +331,8 @@ export class FluidCore {
   /** The ferrofluid's substeps on a thin gap (phasePlan): one indirect dispatch each, and the share 1/m and m. */
   protected phaseInd: GPUBuffer | null = null;
   protected phaseSub: GPUBuffer | null = null;
+  /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
+  protected phaseFaces: GPUBuffer | null = null;
   /** False until a thin step has recorded the gap, and again whenever the glasses are re-laid rather than pressed. */
   protected hsPrimed = false;
   /** V-cycles a thin solve takes: the old solver's count, which leaves under 2% of the flow's divergence (`npm run thingap`). */
