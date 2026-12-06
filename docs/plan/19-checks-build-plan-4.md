@@ -174,7 +174,7 @@ What keeps it there is 19ap-1.
   lines on GitHub's VM are read on the next deploy (the cloud's SwiftShader recorder fails them on
   its own floor, 318 hitches/min, which is the check doing its job). a-3 `litstage` "no body pixels"
   is 36a-3 (Foam Light, the owner's call), not a new crash: `LITSTAGE_ONLY=foam-light` throws it, every
-  other look reads. a-4 the looks browser's flat stills, see 34b-1c.
+  other look reads. ~~a-4 the looks browser's flat stills~~ **shipped** as 34b-1c (stills read at full size, in colour).
 - **19ak-39b. Open: the air edge's faces built twice a step and every substep.** wetCourant builds
   the edge's faces for its Courant number and wetAdvect builds them again in each of its substeps
   (`flowAt`, `cellFromFlow`, names `substeps`' REBUILDS pattern does not see). Whether the edge can
