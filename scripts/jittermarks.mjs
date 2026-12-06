@@ -44,7 +44,8 @@
  * its refresh (the app or the browser), or the picture stepping unevenly with
  * every refresh on time (the app's step clock), or the recorder alone.
  *
- * The bar (JITTER). At most one hitch a minute above the control, none longer
+ * The bar (JITTER). At most one hitch a minute above the control (whose own
+ * rate counts for at most `floorMax`, one a minute), none longer
  * than two refreshes (34 ms), and the frame clock even (intervals within 5%,
  * reelreader's own `unevenCV`). Why not zero: a dropped frame on a slow liquid
  * plate (a few percent of the picture a frame) is far less visible than on a
@@ -56,7 +57,7 @@
  */
 
 /** The launch bar for "no jitter", and the start the recorder is given. */
-export const JITTER = Object.freeze({ hitchesPerMin: 1, worstMs: 34, intervalCV: 0.05, start: 0.25 });
+export const JITTER = Object.freeze({ hitchesPerMin: 1, worstMs: 34, intervalCV: 0.05, start: 0.25, floorMax: 1 });
 
 /**
  * A cadence read (reelreader's `cadenceFromFrames`/`cadenceRead` result)
@@ -129,7 +130,10 @@ export function rafMisses(stamps, from = -Infinity, to = Infinity) {
  * `{ ok, what, got }`; `pass` is all of them.
  */
 export function verdict(look, control, o = JITTER) {
-  const floor = control ? control.perMin : 0;
+  // The control's rate excuses a look's, but never by more than floorMax: a
+  // recorder that drops frames on its own makes the takes untrustworthy, not
+  // the looks smooth (`npm run jitter -- --control` fails such a machine).
+  const floor = control ? Math.min(control.perMin, o.floorMax) : 0;
   const lines = [];
   if (!look) return { pass: false, lines: [{ ok: false, what: 'the take was read', got: 'no read' }] };
   lines.push({ ok: look.perMin <= floor + o.hitchesPerMin, what: `at most ${o.hitchesPerMin} hitch a minute above the control's ${floor.toFixed(1)}`, got: `${look.perMin.toFixed(1)}/min (${look.count} in ${look.seconds.toFixed(0)} s)` });

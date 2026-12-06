@@ -107,6 +107,12 @@ async function controlTake(browser, name, plant = []) {
       const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
       const rec = new MediaRecorder(c.captureStream(60), { mimeType: mime, videoBitsPerSecond: 12e6 });
       const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      const band = Math.round(w / 4);
+      const tile = document.createElement('canvas'); tile.width = band; tile.height = 1;
+      const tg = tile.getContext('2d'), gr = tg.createLinearGradient(0, 0, band, 0);
+      gr.addColorStop(0, '#f80'); gr.addColorStop(0.5, '#08f'); gr.addColorStop(1, '#f80');
+      tg.fillStyle = gr; tg.fillRect(0, 0, band, 1);
+      const paint = g.createPattern(tile, 'repeat');
       const planted = [], todo = [...plant];
       let first = null;
       const draw = now => {
@@ -114,10 +120,15 @@ async function controlTake(browser, name, plant = []) {
         const t = (now - first) / 1000;
         if (todo.length && t >= todo[0]) { planted.push(t); todo.shift(); }
         else {
-          const x = (t * 0.15 % 1.2 - 0.1) * w;
-          g.fillStyle = '#102030'; g.fillRect(0, 0, w, h);
-          const gr = g.createLinearGradient(x, 0, x + w / 4, h); gr.addColorStop(0, '#f80'); gr.addColorStop(1, '#08f');
-          g.fillStyle = gr; g.fillRect(x, h / 8, w / 4, h * 3 / 4);
+          // A band of colour a quarter of the width wide, repeating, slid
+          // 2 px a refresh: the picture moves the same step every frame and
+          // never jumps (the first version slid one bar across and wrapped it
+          // back every 8 s, which read as a 140 ms skip in every control take
+          // and was the whole of its "floor": the review of #1279).
+          const x = (t * 120) % band;
+          g.setTransform(1, 0, 0, 1, x - band, 0);
+          g.fillStyle = paint; g.fillRect(0, 0, w + band, h);
+          g.setTransform(1, 0, 0, 1, 0, 0);
         }
         if (t < seconds) requestAnimationFrame(draw); else rec.stop();
       };
@@ -155,11 +166,28 @@ try {
   const plantedDrops = dropsOf(await readTake(planted.file));
   report.planted = { at: planted.planted, drops: plantedDrops };
   line(planted.planted.length === 3, 'three refreshes were left undrawn in the control', planted.planted.map(t => `${t.toFixed(3)} s`).join(', '));
+  // Found means the miss as the recorder writes it: a gap in the clock of
+  // about one refresh (8 to 34 ms), within three refreshes of where it was
+  // planted. Any hitch near the time would let a jump in the control's own
+  // picture stand in for the read (the review of #1279 made the old control
+  // pass with nothing planted).
   const tol = 3 / 60;
+  const isMiss = h => h.kind === 'gap' && h.ms >= 8 && h.ms <= JITTER.worstMs;
   for (const t of planted.planted) {
-    const hit = plantedDrops?.hitches.find(h => Math.abs(h.t - t) <= tol);
-    line(!!hit, `the read finds the miss planted at ${t.toFixed(2)} s, within ${(tol * 1000).toFixed(0)} ms`, hit ? `${hit.kind} at ${hit.t.toFixed(3)} s, ${n1(hit.ms)} ms${hit.folded ? ', a skip folded in' : ''}` : `found ${plantedDrops?.hitches.map(h => h.t.toFixed(3)).join(', ') || 'nothing'}`);
+    const hit = plantedDrops?.hitches.find(h => Math.abs(h.t - t) <= tol && isMiss(h));
+    line(!!hit, `the read finds the miss planted at ${t.toFixed(2)} s: a one-refresh gap within ${(tol * 1000).toFixed(0)} ms`, hit ? `${hit.kind} at ${hit.t.toFixed(3)} s, ${n1(hit.ms)} ms${hit.folded ? ', a skip folded in' : ''}` : `found ${plantedDrops?.hitches.map(h => `${h.kind} ${h.t.toFixed(3)}`).join(', ') || 'nothing'}`);
+    const stray = floor?.hitches.find(h => Math.abs(h.t - t) <= tol);
+    line(floor && !stray, `and the clean take has nothing at ${t.toFixed(2)} s`, stray ? `${stray.kind} at ${stray.t.toFixed(3)} s` : floor ? 'nothing' : 'not read');
   }
+  // The clean control must be clean before it serves as a floor: the floor
+  // is what a look's rate is excused by (verdict caps the excuse at
+  // JITTER.floorMax too, so a recorder that drops frames cannot pass looks).
+  // Counted, not rated: in a 12 s control one dropped frame is 5 a minute, so
+  // the clean take may drop one, or floorMax a minute over a longer take.
+  const allowed = floor ? Math.max(1, Math.floor(JITTER.floorMax * floor.seconds / 60)) : 0;
+  line(!!floor && floor.count <= allowed && floor.worstMs <= JITTER.worstMs,
+    `the clean control is clean: at most ${allowed} hitch${allowed > 1 ? 'es' : ''} in its ${CONTROL_SECONDS} s, none over ${JITTER.worstMs} ms (this machine's recorder can be trusted)`,
+    floor ? `${floor.count} (${n1(floor.perMin)}/min), worst ${n1(floor.worstMs)} ms` : `not read: ${cleanRead?.error}`);
   if (CONTROL_ONLY) {
     if (!has('keep')) for (const f of [clean.file, planted.file]) fs.rmSync(f, { force: true });
   } else {

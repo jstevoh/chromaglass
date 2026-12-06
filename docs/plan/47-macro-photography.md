@@ -741,9 +741,11 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     same seconds. The launch bar for "no jitter" is `JITTER` in `scripts/jittermarks.mjs`: at most
     one hitch a minute above the control, none over 34 ms, the frame clock within 5%. Checks:
     `npm run jittermarks` (logic, made films with known plants) and `npm run jitter -- --control`
-    (Mac `tools`: three refreshes left undrawn in a recorded canvas, each found within 50 ms; in a
-    cloud Chromium all three were found, at 2.997, 5.997 and 8.997 s against 3.017, 6.016 and
-    9.016 planted).
+    (Mac `tools`: three refreshes left undrawn in a recorded canvas, each found as a one-refresh gap
+    within 50 ms with nothing there in the clean take, and the clean take itself clean, at most one
+    hitch in its 12 s; in a cloud Chromium all three were found, at 2.997, 5.997 and 8.997 s against
+    3.017, 6.016 and 9.016 planted, and its clean take dropped 1 to 2 frames in 12 s on its own,
+    which the check reads as "this recorder cannot be trusted", so the run is the Mac's).
   - **47p-7c-2** every launch look under the jitter bar on the owner's Macs: the
     first table is the before; each look over it is a V1 item of its own, named by where its
     hitches come from (the page missing refreshes, the step clock with the page on time, or the
@@ -754,7 +756,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
     MediaRecorder's first interval reads as a gap at 0.000 s in every take. `dropsOf` in
     `scripts/jittermarks.mjs` folds the one into the other and leaves out the first 0.25 s; sent
-    to reelreader to do in the read itself. When a release does, drop the fold and keep
+    to reelreader to do in the read itself (its R-195 and R-196). When a release does, drop the fold and keep
     `npm run jittermarks` (b) and (e) as the proof.
 - **47p-5j** the refit only learns "real show or take" when every take is marked below 4: `likedOf`
   takes the clips marked 4 or 5, which were all real shows, so the bands are the real shows'
