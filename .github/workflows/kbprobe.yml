@@ -21,8 +21,8 @@ jobs:
             set: '{}'
           - tag: nosqueeze
             set: '{"beatSqueeze":0}'
-          - tag: norock
-            set: '{"plateRock":0}'
+          - tag: main2
+            set: '{}'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

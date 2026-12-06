@@ -197,6 +197,8 @@ try {
       f.engulf = (x, y, r) => { const before = f.bubbles.slice(); oEng(x, y, r); for (const q of before) if (!f.bubbles.includes(q)) mark('engulf')(q); };
       const oClr = f.clearLooks.bind(f);
       f.clearLooks = () => { const before = f.bubbles.slice(); oClr(); for (const q of before) if (!f.bubbles.includes(q)) mark('cleared')(q); };
+      const fl0 = d.fluids[0]; kb.inj = 0; kb.injAmt = 0; kb.secs = []; kb.lastSec = -1;
+      if (fl0?.autoInject) { const oInj = fl0.autoInject.bind(fl0); fl0.autoInject = (...a) => { kb.inj++; kb.injAmt += +a[3] || 0; return oInj(...a); }; }
       const oStep = f.step.bind(f);
       const v = [0, 0];
       const uAt = (vel, x, y) => { const r = vel(x, y, v); return r ? [r[0] * U, r[1] * U] : [v[0] * U, v[1] * U]; };
@@ -212,6 +214,7 @@ try {
         });
         oStep(dt, vel, tx, ty, ...rest);
         const fl = d.fluids?.[0];
+        { const tn = now(); if (tn - kb.lastSec >= 1) { kb.lastSec = tn; const mb = d.musicBubbles(); kb.secs.push([+tn.toFixed(1), mb.chances, mb.kicks, d.kicks(), +(fl?.meanDensity ?? -1).toFixed(4), +(fl?.seedMean ?? -1).toFixed(4), kb.inj, +kb.injAmt.toFixed(2), f.bubbles.length]); } }
         kb.steps.push([+now().toFixed(3), +dt.toFixed(5), fl?.rbSeq ?? -1, +(fl?.dtSeconds ?? 0).toFixed(5), +tx.toFixed(4), +ty.toFixed(4), ...circ, f.bubbles.length]);
         const ev = f.events.map((e) => e.kind);
         for (const p of before) {
@@ -245,6 +248,7 @@ try {
         const col = S.map((s) => s[i]);
         console.log(`PROBE liquid radial at ${name} of the radius: mean ${mean(col)} median ${med(col)} cells/s, rms ${Math.sqrt(mean(col.map((x) => x * x)) || 0).toFixed(1)}, max ${Math.max(...col).toFixed(1)} min ${Math.min(...col).toFixed(1)}`);
       }
+      for (const r of kb.secs) if (Math.round(r[0]) % 3 === 0) console.log(`PROBE sec ${r.join(' ')}`);
       console.log(`PROBE tilt x mean ${mean(S.map((s) => s[4]))} |x| ${mean(S.map((s) => Math.abs(s[4])))}, y mean ${mean(S.map((s) => s[5]))} |y| ${mean(S.map((s) => Math.abs(s[5])))}`);
       for (const music of [true, false]) {
         const bs = Object.values(kb.bub).filter((b) => b.music === music);
