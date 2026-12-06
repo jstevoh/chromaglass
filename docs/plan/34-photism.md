@@ -178,6 +178,16 @@ a grid of generic stock thumbnails: ours are the plate itself.
   against Moiré Groove at 17.0). Re-rendering the moiré three on software WebGPU gave the same
   spreads, so the lab's 240×150 moiré is itself near-flat: render those stills where the sheets
   resolve (a larger frame scaled down, or a crop on the fringes), not by moving the bar.
+  ~~34b-1c~~ **shipped** (2026-12-06, the owner's choice on a card: "read stills at full size, in
+  colour"): re-rendering, a closer camera and a later moment all failed (19ak-39a), because the stills
+  were never flat, the read was. The `stills` line now reads each still at its own size (240×150,
+  every pixel) and calls it flat only when its luminance spread AND its CIELAB colour spread (RMS ΔE
+  from its mean colour) are both under 20; the bar stays 20. Moiré Star 10.4 → 29.3 luminance at full
+  size, Ripple 10.8 → 24.3, Groove 17.5 → 31.2; Velvet Underground 12.4 luminance but 34.9 colour.
+  The same-picture read moved to full size too: the closest shipped pair 21.9 (Chemical Garden and
+  Moiré Groove / Ripple), where at 32 px the moiré three read 16.9 to 19.8. A grey card, a soft
+  one-colour vignette (7.5 / 5.2) and a duplicated still all still fail. Open idea, 34b-1d: count a
+  still with transparent pixels as a miss (all 49 files are opaque today; the read ignores alpha).
   *34b-6 shipped* (2026-11-27, the owner: "the presets take up a ton of room with the colored icons
   next to them ... maybe a round chip that shows a sample from each look"): the Cues panel's set and
   Your preset palettes, the phone's Looks sheet and its Play strip draw each look as a round chip of
