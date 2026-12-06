@@ -35,9 +35,9 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   14c-4k, 14c-governor, 14b-120, 14c-readout and H2c-10 in another ("Smoother 4K start").
 - **Dropped frames are counted by hand.** `npm run stutter` (Mac only, 14aa-3) counts missed
   refreshes caught up with two steps, on-time two-step frames and climbs undone; it has run
-  on three looks. 14aa-5 (the governor's lines are 60 Hz milliseconds, so a 120 Hz display's
-  missed refresh is not seen as one; its check is written, 46e) and 14aa-4 (a climb's cost guessed from cells and
-  pixels) are open, and are Claude's to write checks for first.
+  on three looks. 14aa-5 (shipped 2026-11-28 as 46e in #1103 and #1122; archived under `46e`)
+  and 14aa-4 (a climb's cost guessed from cells and
+  pixels; open) — 14aa-4 is Claude's to write checks for first.
 
 ## Items
 

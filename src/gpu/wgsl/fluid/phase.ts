@@ -611,7 +611,26 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mxx = vec3f(0.0);
   var mux = vec4f(0.0);
   var vmax = 0.0;
-  let reach = min(phaseReach, n - 1);
+  /*
+    The window the body is read over is a stretch of the plate, not a count
+    of cells, from 256² up (PLAN 19ak-31). The rim is carried at the plane
+    fitted through the body's velocities in this window (below), and the
+    flow a rim answers to (a drop rounding, a press, the magnet's drag) is
+    the same flow in millimetres whatever the grid. A window of fixed cells
+    was a third less of the drop at 384² than at 256², so the plane was
+    fitted over a different part of the same flow: the rounding drop of
+    \`npm run ferrorest\` (9ae) took 1.44 s at 256² and 1.69 s at 384² from
+    29c-13 on (2.1% apart before it, bar 10%), 1.46 and 1.77 by 12-05 on
+    Metal. With the window's width, its reach and the fit's floor all
+    scaled by the grid over 256², 1.46 and 1.49 s (2.0% apart), the kick's
+    pool unmoved (ferrokick 0.00024, as on main). Below 256² the window is
+    not shrunk: scaled to 128² it held only a few cells either way, too few
+    to fit a plane through, and the Press's Saffman–Taylor line went red in
+    water (ferropress, its bumps holding where they should die back), so
+    there the cells a fit needs set the window, as they always did.
+  */
+  let sc = max(1.0, f32(n) / 256.0);
+  let reach = min(i32(ceil(f32(phaseReach) * sc)), n - 1);
   for (var j = -reach; j <= reach; j++) {
     for (var i = -reach; i <= reach; i++) {
       let q = p + vec2i(i, j);
@@ -620,7 +639,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       if (pq < phaseBody) { continue; }
       let r2 = f32(i * i + j * j);
       let b = (pq - phaseBody) / (1.0 - phaseBody);
-      let w = b * exp(-r2 / 64.0);
+      let w = b * exp(-r2 / (64.0 * sc * sc));
       let uq = textureLoad(vel, q, 0).xy;
       vmax = max(vmax, length(uq));
       s += w;
@@ -644,7 +663,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let um0 = mu / s;
   let xm = mx / s;
   var um = um0;
-  let cxx = mxx / s - vec3f(xm.x * xm.x, xm.x * xm.y, xm.y * xm.y) + vec3f(phaseFitFloor, 0.0, phaseFitFloor);
+  let cxx = mxx / s - vec3f(xm.x * xm.x, xm.x * xm.y, xm.y * xm.y) + vec3f(phaseFitFloor, 0.0, phaseFitFloor) * sc * sc;
   let cux = mux / s - vec4f(um0.x * xm.x, um0.x * xm.y, um0.y * xm.x, um0.y * xm.y);
   let det = cxx.x * cxx.z - cxx.y * cxx.y;
   if (det > 1e-6) {

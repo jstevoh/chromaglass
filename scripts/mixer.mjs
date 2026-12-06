@@ -132,8 +132,8 @@ const check = (name, ok, detail = '') => {
     GPU is needed to ask that: it is three places in the source agreeing.
   */
   const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-  const plateSrc = src('src/gpu/wgsl/plate.ts');
-  const finish = plateSrc.slice(plateSrc.indexOf('export const FINISH_WGSL'), plateSrc.indexOf('export const DISPLAY_BINDINGS'));
+  const finishSrc = src('src/gpu/wgsl/plate/finish.ts');
+  const finish = finishSrc.slice(finishSrc.indexOf('export const FINISH_WGSL'));
   const reads = [...new Set([...finish.matchAll(/\bU\.([A-Za-z_]\w*)/g)].map(m => m[1]))];
   const postFields = new Set([...src('src/gpu/wgsl/postFields.ts').matchAll(/name: '(\w+)'/g)].map(m => m[1]));
   const postSrc = src('src/gpu/post.ts');

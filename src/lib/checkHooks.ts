@@ -55,8 +55,8 @@ declare global {
     chromaglassRotation?: (angles: number[]) => void;
     /** The video pour and the film's video, for `npm run myvideo`. */
     __cgVideo?: () => unknown;
-    /** NDI® Out's page side in the Mac app (lib/ndiOut.ts): which read it uses, its mean time a frame (tap to post), frames posted and skipped; `prefer` picks the read, for `npm run desktop` to measure both. */
-    __cgNdi?: (prefer?: 'frame' | 'pixels') => { path: 'frame' | 'pixels'; readMs: number; posted: number; skipped: number };
+    /** NDI® Out's page side in the Mac app (lib/ndiOut.ts): the road the last frame posted took (null before the first), the mean time a frame from tap to post and the first's, the mean time of it spent in the frame task, frames offered, posted and skipped; `prefer` picks the road ('gpu', the engine's read since PLAN 13.3-9, or the canvas's 'frame' or 'pixels'), for `npm run desktop` to measure each. */
+    __cgNdi?: (prefer?: 'gpu' | 'frame' | 'pixels') => { path: 'gpu' | 'frame' | 'pixels' | null; readMs: number; firstMs: number; tapMs: number; offered: number; posted: number; skipped: number };
     /** The projector drawn by Metal, this side's counts (lib/metalProjector.ts, PLAN 13-native-1b). */
     __cgMetalProjector?: () => import('./metalProjector').MetalTapStats;
     /** The film sense (hooks/useFilmSense.ts): whether it runs, the video it reads, and its reading, for `npm run myvideo`. */
@@ -85,7 +85,7 @@ declare global {
     /** The patch sanitiser a saved look goes through (`lib/sanitizePatch`). */
     chromaglassSanitizePatch?: (patch: unknown) => unknown;
     /** Pick the hand's tool: one of the tools `activeTool` names in App. */
-    chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin') => void;
+    chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings') => void;
     /** Pick the layer a tool lays on, 0 or 1. */
     chromaglassLayer?: (layer: number) => void;
     /** Pick the bottle a tool pours from. */

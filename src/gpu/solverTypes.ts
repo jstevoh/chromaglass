@@ -76,10 +76,10 @@ export interface GpuStepParams {
   surfaceClear?: number;
   /**
     The other fingers holding a magnet on a touch screen, up to three, in
-    plate coordinates; each at this magnet's height and strength. Only read
-    while this one is on.
+    plate coordinates; each defaults to this magnet's height and strength when
+    not given its own.
   */
-  extraMagnets?: readonly { x: number; y: number }[];
+  extraMagnets?: readonly { x: number; y: number; height?: number; strength?: number }[];
   /**
     Seconds of real time this step stands for, as the magnet counts it. The
     flow moves by `dt × advection`, which a slow look keeps tiny on purpose;
@@ -181,6 +181,8 @@ export interface GpuStepParams {
   ferroViscosity?: number;
   /** The ferrofluid's momentum carried with it (phaseMomentum), 1 on; 0 is the lab's control, the step without it. */
   phaseMomentum?: number;
+  /** Every liquid's momentum carried along itself on a thin gap (thinMomentum, fluid/fields.ts; PLAN 56-1a), 1 on; 0 is the lab's control, the step before. */
+  inertia?: number;
   /** The moving edge's compression (phaseCompress, PLAN 29c-1) as a share of the strength the step runs at, 1 on; 0 is the lab's control, the step without it. */
   phaseCompress?: number;
   /**

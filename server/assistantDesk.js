@@ -39,7 +39,7 @@ const NO_PANEL = new Set(['fold-all', 'unfold-all', 'deck-fold', 'deck-unfold', 
 export const DESK_SLOTS = ['left', 'right', 'deck'];
 export const DESK_SURFACES = ['perform', 'design'];
 /** The tools, as lib/toolAmount.ts's TOOL_AMOUNT_MEANS lists them (`npm run assistant` holds the two equal). */
-export const DESK_TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin'];
+export const DESK_TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'rings'];
 /** An Amount's range, as TOOL_AMOUNT's (lib/toolAmount.ts). */
 export const AMOUNT_RANGE = [0.05, 5];
 /** A tab's name, as TAB_NAME_MAX (lib/deskTabs.ts); a move, at most the strip's length. */

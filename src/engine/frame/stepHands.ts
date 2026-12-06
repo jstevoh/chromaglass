@@ -38,6 +38,7 @@ import { dropBottle, layStream } from '../../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../../sim/spraySplatter';
 import { toolPourFactor } from '../../lib/liquidProps';
 import { handPress } from '../../sim/pressLay';
+import { layRing, ringDue } from '../../sim/ringsLay';
 import { freshLaid, type DropLaid, syncBoilHolds, LAYING_TOOLS, bottleDye, bottleReach, DROP_EVERY } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 
@@ -242,6 +243,19 @@ export function makeStepHands(refs: StepRefs) {
         } else if (tool === 'pour') {
           const conc = poured.dose * (bottleDye(liq) / 0.8);
           layPour(af, x, y, liq?.injectRadius, liq?.injectAmount, conc, rgb.r, rgb.g, rgb.b, heat, liq?.behaviour, k, currentSettings.dropHeight ?? 0, strokeDx, strokeDy, hand, simStep === 0);
+
+        } else if (tool === 'rings') {
+          /*
+            The Rings tool (PLAN 56-1a, sim/ringsLay.ts): a ring as the hand
+            lands and one every RINGS_EVERY seconds it is held, along the
+            way the hand is moving, or in toward the middle from a hand
+            held still. The bottle's dye rides in it as the slug a nozzle
+            pushes out.
+          */
+          if (ringDue(hand.clock, simStepS)) {
+            const going = Math.hypot(strokeDx, strokeDy) > 0.15;
+            layRing(af, x, y, going ? strokeDx : 0, going ? strokeDy : 0, k, rgb, bottleDye(liq) * poured.dose * kSoft);
+          }
 
         } else if (tool === 'streak') {
           const mvLen = Math.hypot(strokeDx, strokeDy);

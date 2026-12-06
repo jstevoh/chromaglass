@@ -1054,6 +1054,55 @@ let bobProToken = '';
     `take ${wins.join(',')}, keep ${keeps.map((v) => !v).join(',')}`,
   );
 
+  // 13r. The Home's order_created sent again after a pack and an Upgrade (a resend from the
+  // store's dashboard) used to sign the Home back over the Pro key under the same id, packs
+  // gone; the filing shared with Stripe (server/license-filing.js, 54p-1c) answers the key filed.
+  await postWebhook(envP, lsOrder('bea@example.com', 'ord_bea_1', { productId: 777000 }));
+  await postWebhook(envP, moire('bea@example.com', 'ord_bea_m'));
+  await postWebhook(envP, lsOrder('bea@example.com', 'ord_bea_up', { productId: 777002, name: 'ChromaGlass Upgrade' }));
+  const beaBefore = (await keysOf(envP, 'bea@example.com'))[0];
+  const beaResent = await (await postWebhook(envP, lsOrder('bea@example.com', 'ord_bea_1', { productId: 777000 }))).json();
+  const beaAfter = await keysOf(envP, 'bea@example.com');
+  check(
+    '13r. a Home order_created sent again after a pack and an Upgrade leaves the Pro key and its pack as they were',
+    beaResent.ok && beaAfter.length === 1 && beaAfter[0].tier === 'pro' && beaAfter[0].token === beaBefore?.token && (await tokenPacks(beaAfter[0])) === 'moire',
+    `keys ${beaAfter.map((k) => k.tier).join('+')}, same token ${beaAfter[0]?.token === beaBefore?.token}, packs ${await tokenPacks(beaAfter[0])}`,
+  );
+
+  // 13t. That resend's answer names the key as filed (Pro), not the order's product (Home): the
+  // store's delivery log is what the owner reads (the review of #1209).
+  check('13t. the resent Home order is answered with the tier of the key it found (pro), not the order\'s product', beaResent.tier === 'pro' && beaResent.id === beaBefore?.id, JSON.stringify(beaResent));
+
+  // 13s. A Lemon Squeezy Upgrade order sent again (the review of #1209: the shared fileUpgrade's
+  // guard had a check only through Stripe's door). The second delivery writes nothing, so the
+  // Home stays in `replaces` and a refund of the upgrade still gives back the Home's own order.
+  const rawKeys = async (e, email) => JSON.parse((await e.LICENSE_KV.get(`keys:${email}`)) || '[]');
+  await postWebhook(envP, lsOrder('cal@example.com', 'ord_cal_1', { productId: 777000 }));
+  await postWebhook(envP, lsOrder('cal@example.com', 'ord_cal_up', { productId: 777002, name: 'ChromaGlass Upgrade' }));
+  const calOnce = JSON.stringify(await rawKeys(envP, 'cal@example.com'));
+  const calAgain = await (await postWebhook(envP, lsOrder('cal@example.com', 'ord_cal_up', { productId: 777002, name: 'ChromaGlass Upgrade' }))).json();
+  const calTwice = await rawKeys(envP, 'cal@example.com');
+  await postWebhook(envP, lsOrder('cal@example.com', 'ord_cal_up', { productId: 777002, status: 'refunded', event: 'order_refunded' }));
+  const calBack = await keysOf(envP, 'cal@example.com');
+  check(
+    '13s. a Lemon Squeezy Upgrade sent twice writes nothing the second time; refunding it gives back the Home, carrying the Home\'s own order',
+    calAgain.ok && calAgain.tier === 'pro' && JSON.stringify(calTwice) === calOnce && calTwice[0]?.replaces?.orderId === 'ord_cal_1' &&
+      calBack.length === 1 && calBack[0].tier === 'home' && calBack[0].id === 'key_ord_cal_1_home_ord_cal_up' &&
+      JSON.parse((await envP.LICENSE_KV.get('key:key_ord_cal_1_home_ord_cal_up')) || '{}').orderId === 'ord_cal_1',
+    `unchanged ${JSON.stringify(calTwice) === calOnce}, replaces ${calTwice[0]?.replaces?.orderId}, after refund ${calBack.map((k) => `${k.tier}:${k.id}`).join(',')}`,
+  );
+
+  // 13u. The owner's direct JSON upgrade naming a key already Pro writes nothing (it signed the
+  // Pro over itself, `replaces` a copy of the Pro: the review of #1209).
+  await postWebhook(envP, { event: 'order_created', email: 'dot@example.com', orderId: 'dot-pro-1', tier: 'pro', keyId: 'dot-pro-1' });
+  const dotBefore = JSON.stringify(await rawKeys(envP, 'dot@example.com'));
+  const dotUp = await (await postWebhook(envP, { event: 'order_upgraded', email: 'dot@example.com', orderId: 'dot-up-1', keyId: 'dot-pro-1' })).json();
+  check(
+    '13u. a direct upgrade naming a key that is already Pro is answered with it and writes nothing',
+    dotUp.ok && dotUp.tier === 'pro' && dotUp.id === 'dot-pro-1' && JSON.stringify(await rawKeys(envP, 'dot@example.com')) === dotBefore,
+    `${JSON.stringify(dotUp)}, unchanged ${JSON.stringify(await rawKeys(envP, 'dot@example.com')) === dotBefore}`,
+  );
+
   // 13m. A pack product on no list is an unknown product, as any other: held, nothing signed.
   const unlisted = await (await postWebhook(envP, lsOrder('xia@example.com', 'ord_xia_x', { productId: 777099, name: 'Moiré Pack' }))).json();
   check(

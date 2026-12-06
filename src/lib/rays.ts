@@ -113,6 +113,75 @@ export interface RayFinishInput {
   knee: number;
 }
 
+/**
+ * What of the plate the rays frame (PLAN 52-13l): the plate's own view, as the
+ * plate shader's uniforms hold it this frame, so the wall drawn by rays shows
+ * what the plate shows and not the whole dish from a metre up.
+ *
+ * Why it matters. The first rays framed the whole 20 cm dish and its margin
+ * whatever the plate showed, and the plate at its rest zoom shows two thirds
+ * of the dish across the screen's longer side (`uvToFluid` in wgsl/plate.ts:
+ * a screen pixel over 1.5 times the longer side, at Macro Zoom 1). Filmed side
+ * by side on the lamp, the plate's dye filled its frame and the rays' sat in
+ * the middle of a white field: colourfulness 25 against 51 (52-13y), from the
+ * share of the frame the dye covered and not from the finish.
+ *
+ * The plate's framing is an affine map from the screen to the plate: a centre
+ * (the plate uv at the screen's middle), a scale and a turn. It is written as
+ * three numbers and a turn so the app can stand its camera on them:
+ *  - `cx`, `cy`: the plate uv at the picture's middle;
+ *  - `span`: how much of the plate (in uv) the picture's height covers;
+ *  - `turn`: the plate's spin (the turntable, `rotation0`), radians, as
+ *    `uvToFluid` turns the screen by it: plate = centre + R(-turn) (screen
+ *    offset in heights) × span, screen up being the plate's (sin, cos) of it.
+ * Two ways the plate frames layer 0, both read here from its uniforms:
+ *  - the plate's camera (`uvToFluid`): centre `camCenter`, the screen's height
+ *    over 1.5 times its longer side over `camZoom`, which is the Macro Zoom
+ *    and the closeup alike (the camera's shot);
+ *  - the dishes spread (`dishToPlate`, Dish Spread above 0.001): the lead
+ *    dish's own disc, a little right of the middle, the dish's diameter the
+ *    disc's; outside the disc the plate draws the stage, the rays the margin.
+ * The kaleidoscope folds the screen into wedges, which a camera cannot: the
+ * rays frame the plate's unfolded view under it. The second plate's throw is
+ * not followed because the rays draw the lead plate only.
+ *
+ * Each frame the page sends the plate's own numbers, read from the uniforms
+ * the plate was just given (never a second working-out of them, as the
+ * dimmer is not, 52-13q), and the app lays its camera and lamps on them
+ * (RayFields.swift). `span` 0, which an older page sends, is the whole dish.
+ */
+export interface RayView { cx: number; cy: number; span: number; turn: number }
+/** The plate's uniforms that frame layer 0 (wgsl/plate.ts `uvToFluid`, `dishToPlate`), as plateUniforms.ts packs them. */
+export interface RayViewUniforms {
+  /** The plate's canvas, pixels (`resolution`). */
+  width: number; height: number;
+  /** `camCenter`, plate uv, and `camZoom`. */
+  cx: number; cy: number; zoom: number;
+  /** `rotation0`, radians. */
+  rotation: number;
+  /** `dishSpread`, 0 to 1 (already eased out under the closeup). */
+  dishSpread?: number;
+}
+/** The whole dish, as the rays framed it before 52-13l and as a body with no view is read. */
+export const RAY_VIEW_WHOLE: RayView = { cx: 0.5, cy: 0.5, span: 0, turn: 0 };
+const smooth01 = (e0: number, e1: number, x: number) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export function rayView(u: RayViewUniforms): RayView {
+  const fin = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+  const w = Math.max(1, fin(u.width, 1)), h = Math.max(1, fin(u.height, 1)), aspect = w / h, turn = fin(u.rotation, 0);
+  const sp = Math.max(0, Math.min(1, fin(u.dishSpread ?? 0, 0)));
+  if (sp > 0.001) {
+    // dishToPlate for layer 0, its centre, cover and opening as written there.
+    const cen = [0.5 + 0.144 * sp / aspect, 0.5 - 0.02 * sp];
+    const cover = Math.sqrt(aspect * aspect + 1) * 1.02, open = smooth01(0, 0.1, sp);
+    const rad = cover + (0.98 + (0.66 - 0.98) * sp - cover) * open;
+    const dx = (0.5 - cen[0]) * aspect / rad, dy = (0.5 - cen[1]) / rad;
+    const c = Math.cos(-turn), s = Math.sin(-turn);
+    return { cx: 0.5 + c * dx - s * dy, cy: 0.5 + s * dx + c * dy, span: 1 / rad, turn };
+  }
+  const zoom = Math.max(1e-3, fin(u.zoom, 1));
+  return { cx: fin(u.cx, 0.5), cy: fin(u.cy, 0.5), span: h / (Math.max(w, h) * 1.5 * zoom), turn };
+}
+
 /** Bytes before the fields; the app's RayFields.swift reads the same offsets. */
 export const RAY_FIELDS_HEADER = 64;
 /** "CGR1", little-endian. */
@@ -134,6 +203,8 @@ export interface RayFieldsInput {
   dyeStrength: number;
   /** The finish's dials; left out, no tail is written and the app finishes at a dimmer of 1 and the knee at the lamp. */
   finish?: RayFinishInput;
+  /** What of the plate the picture frames (52-13l); left out, the whole dish. */
+  view?: RayView;
   dish?: number;
   depth?: number;
   sentAt?: number;
@@ -144,9 +215,9 @@ export interface RayFieldsInput {
  *
  *   0  u32 magic "CGR1"      4 u32 frame       8 u32 heights' side (0: level)
  *   12 u32 dye's side        16 u32 motion's side (0: none)   20 u32 spheres
- *   24 u32 lamp (0 bright, 1 dark, 2 gels)     28 u32 0
+ *   24 u32 lamp (0 bright, 1 dark, 2 gels)     28 f32 the view's turn, radians
  *   32 f32 dish, m           36 f32 depth, m   40 f32 dye strength
- *   44 f32 0, 48 f32 0, 52 f32 0 (the view's centre and span, 52-13l)
+ *   44 f32 the view's centre u, 48 f32 its v, 52 f32 its span (0: the whole dish), 52-13l
  *   56 f64 sent, ms since the epoch
  *
  * then heights (side² f32, metres), the dye (side² × 4 f32, absorbance a
@@ -173,6 +244,13 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   head.setFloat32(32, dish, true);
   head.setFloat32(36, depth, true);
   head.setFloat32(40, f.dyeStrength, true);
+  // The view (52-13l): a body without one leaves the four zero, which the app reads as the whole dish, as before.
+  if (f.view && Number.isFinite(f.view.span) && f.view.span > 0 && [f.view.cx, f.view.cy, f.view.turn].every(Number.isFinite)) {
+    head.setFloat32(28, f.view.turn, true);
+    head.setFloat32(44, f.view.cx, true);
+    head.setFloat32(48, f.view.cy, true);
+    head.setFloat32(52, f.view.span, true);
+  }
   head.setFloat64(56, f.sentAt ?? 0, true);
   const body = new Float32Array(out.buffer, RAY_FIELDS_HEADER, floats);
   let o = 0;

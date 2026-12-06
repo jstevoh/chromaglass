@@ -53,6 +53,7 @@ import { WebGPUFrameProbe } from '../../gpu/probe';
 import { WebGPUPadGrab } from '../../gpu/padGrab';
 import { WebGPUPostChain, stockOf } from '../../gpu/post';
 import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
+import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
 import { liveFrameSize } from '../../lib/liveFrame';
 import { frameCopiesWanted } from '../../lib/frameTaps';
 import { screenDirect } from '../../lib/screenRange';
@@ -64,6 +65,7 @@ import { syncBubblesGpu } from '../../sim/speciesPoll';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
 import { raysFrame } from './rays';
+import { rayView } from '../../lib/rays';
 
 /** What the draw reads and calls from the component and the effect, each under its own name there. */
 export interface DrawRefs {
@@ -396,9 +398,31 @@ export function makeDraw(
       grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
     }
 
+    // ── What NDI® Out sends ──────────────────────────────
+    // The same frame, read the same way, while the Mac app's NDI is on
+    // (PLAN 13.3-9): the canvas's VideoFrame read held the frame task for
+    // the whole readback (lib/ndiOut.ts says what it cost).
+    if (frame && !isDraftRef.current && ndiWanted()) {
+      if (gpu.ndiGrab && gpu.ndiGrab.device !== s.device) { gpu.ndiGrab.dispose(); gpu.ndiGrab = null; }
+      const grab = gpu.ndiGrab ??= new WebGPUPadGrab(s.device, { label: 'ndi frame', slots: NDI_GPU_IN_FLIGHT });
+      grabNdiFrame((w, h) => grab.grab(frame, w, h), canvas);
+    } else if (gpu.ndiGrab && !ndiWanted()) {
+      // NDI off: its stages (up to 33 MB at 1080p) go now, not at the
+      // visualizer's teardown (engine/gpuState.ts releaseGrabs).
+      gpu.ndiGrab.dispose();
+      gpu.ndiGrab = null;
+    }
+
     // The fields to the Mac app's ray tracer, when it draws the projector (PLAN 52-13d, ./rays.ts).
-    // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q).
-    if (!isDraftRef.current) raysFrame(view, fluids, plate.pack.get('dimmer')[0]);
+    // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q), and framed by
+    // the plate's own view of its lead layer (PLAN 52-13l), both read from the uniforms the plate was given.
+    if (!isDraftRef.current) {
+      const u = (k: string) => plate.pack.get(k);
+      raysFrame(view, fluids, u('dimmer')[0], () => rayView({
+        width: u('resolution')[0], height: u('resolution')[1], cx: u('camCenter')[0], cy: u('camCenter')[1],
+        zoom: u('camZoom')[0], rotation: u('rotation0')[0], dishSpread: u('dishSpread')[0],
+      }));
+    }
 
     // ── What the audience just saw ───────────────────────
     // The delivered frame, reduced on the GPU to an 8×8 grid of tiles of

@@ -14,8 +14,17 @@
 /**
  * Choose a sound source the desk's way: the Settings sheet, its Sound section,
  * the source's button (SoundPanel.tsx, sound-source-<id>), then the sheet shut
- * again. Returns whether that source's button reads as chosen (aria-pressed,
- * the state itself, not its colour: PLAN 35a).
+ * again. Returns whether that source's button reads as chosen: the state
+ * itself, not its colour (PLAN 35a).
+ *
+ * Read as a radio's aria-checked. QA-33b-5 (#1176, 2026-12-01) made every
+ * pick-one row a radiogroup, the sources among them (role="radio",
+ * aria-checked, and no aria-pressed at all), and this went on reading
+ * aria-pressed, which is null on every source: the weekly report of
+ * 2026-12-05 read "volume 35.8 before, Silent not lit, volume null after",
+ * the band stopped and the button lit on the screen, the line red. The
+ * attribute the row now carries is the one read, and a button carrying
+ * neither reads as not chosen, so a row that loses its state still fails.
  */
 export async function chooseSourceOn(page, clickOn, settle, id) {
   await clickOn('open-all-settings');
@@ -24,7 +33,7 @@ export async function chooseSourceOn(page, clickOn, settle, id) {
   await settle(400);
   await clickOn(`sound-source-${id}`);
   await settle(300);
-  const lit = (await page.getByTestId(`sound-source-${id}`).first().getAttribute('aria-pressed')) === 'true';
+  const lit = (await page.getByTestId(`sound-source-${id}`).first().getAttribute('aria-checked')) === 'true';
   await page.keyboard.press('Escape');
   await settle(500);
   return lit;

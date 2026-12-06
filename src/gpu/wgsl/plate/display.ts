@@ -1,0 +1,81 @@
+/**
+ * Assembled `DISPLAY_MAIN` fragment shader for the display pass: joins the
+ * display stages and finishes the stage with projector dish rims, over-plate
+ * polariser and mixer rows, lamp warmth, dish vignette, saturation grade,
+ * Ben-Day print and `FsOut` targets (PLAN 50e, moved verbatim from `../plate.ts`).
+ */
+
+import { DISPLAY_MIXER_WGSL } from './mixer';
+import { DISPLAY_BENDAY_WGSL } from './benDay';
+import { DISPLAY_LAYER0_WGSL } from './layer0';
+import { DISPLAY_PHASE_CHEM_WGSL } from './phaseChem';
+import { DISPLAY_LAYER1_WGSL } from './layer1';
+import { DISPLAY_BUBBLES_DROPS_WGSL } from './bubblesDrops';
+
+/** The display pass: the plate as it reaches the wall. */
+export const DISPLAY_MAIN = /* wgsl */ `${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
+  // ── The projectors' rims ─────────────────────────────────────────
+  if (U.dishSpread > 0.001) {
+    var other = 0.0;
+    if (U.layerCount > 1) { other = dish1.x; }
+    let anyIn = max(dish0.x, other);
+    outColor *= mix(1.0, anyIn, U.dishSpread);
+    var rims = dish0.y;
+    if (U.layerCount > 1) { rims += dish1.y; }
+    // The dish's glass wall throws no light of its own (it was a warm glow,
+    // PLAN 38h): its steep faces bend the lamp out of the pupil, as a drop's
+    // meniscus does, a dark line at the drop band's 0.85.
+    outColor *= 1.0 - 0.85 * clamp(rims, 0.0, 1.0) * U.dishSpread;
+  }
+
+  // ── Over both plates: the film projector, and the mixer's other rows ──
+  if (U.projA.w < 0.5) { outColor *= U.projA.rgb; }
+  outColor = mixSourcesAt(polar(outColor, fuv0), U.mixPos.y + 1.0, 7.0, uv, uvScreen, fluid0, normal0);
+
+  // ── Lamp warmth ──────────────────────────────────────────────────
+  if (U.lampWarmth > 0.001) {
+    let vc = (uv - 0.5) * vec2f(aspect, 1.0);
+    let vig = 1.0 - smoothstep(0.45, 1.05, length(vc) * 1.25) * 0.45;
+    // The tint is the lamp's own colour (the blackbody at the slider's temperature), the whole grade
+    // at this setting. The vignette is the dish's and is blended as it always was,
+    // 1 - w + w*g*vig, which is tint - (tint - (1 - w)) * (1 - vig); past the old end of the travel
+    // (w above 1) it stays full, tint * vig. A separately blended vignette was 4 to 6% too dark in
+    // the corners at the shipped looks (the pre-push review).
+    let tint = vec3f(U.lampTintR, U.lampTintG, U.lampTintB);
+    outColor = outColor * (tint - (tint - vec3f(1.0 - min(U.lampWarmth, 1.0))) * (1.0 - vig));
+  }
+
+  // ── The dish ─────────────────────────────────────────────────────
+  if (U.dish > 0.001) {
+    let dc = (uvScreen - 0.5) * vec2f(aspect, 1.0);
+    let dr = length(dc) / 0.5;
+    let rimR = mix(1.9, 0.98, U.dish);
+    let inside = 1.0 - smoothstep(rimR - 0.015, rimR + 0.01, dr);
+    let rim = smoothstep(rimR - 0.035, rimR - 0.01, dr) * (1.0 - smoothstep(rimR - 0.005, rimR + 0.012, dr));
+    let shade = 1.0 - smoothstep(rimR * 0.55, rimR, dr) * 0.35 * U.dish;
+    outColor = outColor * inside * shade * (1.0 - 0.85 * rim);  // a dark wall, not a glow: see the rims above
+  }
+
+  // ── Saturation grade ──────────────────────────────────────────────
+  outColor = gradeOut(outColor, U.saturation);
+
+  // ── Ben-Day dots: the finished picture, printed as a comic (benDay) ──
+  if (U.benDay > 0.001) {
+    let benPx = vec2f(in.pos.x, select(in.pos.y, U.resolution.y - in.pos.y, FLIP_Y < 0.0));
+    outColor = benDay(outColor, benPx, U.benDay, benEdge);
+  }
+
+  /*
+    No film grain here. A noise of 3% was added on the plate every frame with
+    no camera (PLAN 38h): a lamp through liquid onto a wall has none. Grain is the camera's or the film stock's, and the post
+    chain draws it when either is on (post.ts); the finish's dither keeps
+    the 8-bit steps apart.
+  */
+
+  var result: FsOut;
+  result.color = pictureOut(sceneOf(outColor), U.finishInMain, uvScreen, fragGl, markTex);
+  result.aux = vec4f(clamp(auxN, vec2f(-1.0), vec2f(1.0)) * 0.5 + 0.5, auxH, auxB);
+  result.share = vec4f(wallShare, 1.0);
+  return result;
+}
+`;

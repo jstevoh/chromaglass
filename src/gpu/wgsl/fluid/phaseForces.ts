@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
+import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -115,10 +115,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let n = S.n;
   let v = textureLoad(vel, p, 0);
-  let uv = uvOf(id);
-  let h = 1.0 / n;
-  let gpsi = vec2f(magnetsEnergy(uv + vec2f(h, 0.0), A.a) - magnetsEnergy(uv - vec2f(h, 0.0), A.a),
-                   magnetsEnergy(uv + vec2f(0.0, h), A.a) - magnetsEnergy(uv - vec2f(0.0, h), A.a)) * (0.5 * n);
+  var force = A.a.xy;
+  var ratio = max(A.b.z, 1e-6);
+  if (A.a.w >= 0.0) {
+    let uv = uvOf(id);
+    let h = 1.0 / n;
+    let gpsi = vec2f(magnetsEnergy(uv + vec2f(h, 0.0), A.a) - magnetsEnergy(uv - vec2f(h, 0.0), A.a),
+                     magnetsEnergy(uv + vec2f(0.0, h), A.a) - magnetsEnergy(uv - vec2f(0.0, h), A.a)) * (0.5 * n);
+    force = gpsi * A.b.x;
+  } else {
+    // Tilt and standing-plate weight (PLAN 9ac): slot 4 carries the oil field
+    // (1x1 blank when none), so EFH1 weighs +210 kg/m³ in water and +330 in 0.88 oil.
+    let mDim = vec2i(textureDimensions(stand));
+    let oil = clamp(textureLoad(stand, min(p * mDim / i32(n), mDim - 1), 0).r, 0.0, 1.0);
+    ratio = max(A.b.z * exp(clamp(oil * A.a.z, -9.0, 9.0)), 1e-6);
+    force = (1.0 + A.b.x * oil) * A.a.xy;
+  }
   // The pull is the three-by-three mean's share, so the force fades over
   // the rim instead of stepping at the flux's edge; the factor's exponent
   // is the cell's own share, the one hsPrep's drag is raised to
@@ -130,7 +142,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // and the ratio is under 1, and the factor is still the mixed drag over
   // the ferrofluid's (1e-6 is the drag's own floor).
   // The same under a standing layer: see above.
-  var f = select(1.0, 0.0, phaseOut(p)) * phs(p, n) * pow(max(A.b.z, 1e-6), 1.0 - ph(p, n)) * gpsi * A.b.x;
+  var f = select(1.0, 0.0, phaseOut(p)) * phs(p, n) * pow(ratio, 1.0 - ph(p, n)) * force;
   let fl = length(f);
   if (fl > A.b.y) { f = f * (A.b.y / fl); }
   textureStore(dst, p, safeVel(vec4f(v.xy + f, v.z, v.w)));
@@ -160,9 +172,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     part reads as it was). Before the step's forces, so hsPrep's snapshots
     still read each force apart, and before the projection, which takes the
     divergence the carry leaves out as the old plate's second projection did.
-    Only with ferrofluid on the plate: every other look's step is as it was.
+    With a.y over a half every liquid's share travels (the whole thin gap's
+    momentum, 6/5 of the mean's, with a midpoint trace: thinMomentum in
+    gpu/fluid/fields.ts, PLAN 56-1a); otherwise only the ferrofluid's, as before.
   */
-  phaseMomentum: `${HEAD}
+  phaseMomentum: `${HEAD}${BILERP_N}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var phase: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
@@ -170,7 +184,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let v = textureLoad(vel, p, 0);
-  let share = clamp(textureLoad(phase, p, 0).r, 0.0, 1.0);
+  // A.a.y: every liquid's momentum (share 1 everywhere), the thin gap's whole carry (thinMomentum, fluid/fields.ts).
+  let all = A.a.y > 0.5;
+  let share = select(clamp(textureLoad(phase, p, 0).r, 0.0, 1.0), 1.0, all);
   if (share <= 0.001) { textureStore(dst, p, v); return; }
   // Where this cell's liquid was a step ago, and the ferrofluid's own velocity
   // there: its momentum φu over its share φ across the four cells round the
@@ -186,7 +202,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // drop's trailing edge, phaseCompress below, and the carry's own velocity
   // since dropped, PLAN 29c-4.)
   let uv = uvOf(id);
-  let pos = clamp(uv - v.xy * A.a.x, vec2f(1.0 / S.n), vec2f(1.0 - 1.0 / S.n));
+  /*
+    Every liquid's carry traces back from the step's middle (a midpoint
+    step): a vortex core turns a radian or more a step at a Rings pair's
+    speeds, and a straight trace along the cell's own velocity throws its
+    liquid out of the core, which read as the pair's spin falling to a fifth
+    in six steps (npm run rings). The ferrofluid's share keeps its trace.
+  */
+  let vh = select(v.xy, bilerpN(vel, uv - v.xy * (0.5 * A.a.x), S.n).xy, all);
+  let pos = clamp(uv - vh * A.a.x, vec2f(1.0 / S.n), vec2f(1.0 - 1.0 / S.n));
   let f = pos * S.n - 0.5;
   let fl = floor(f);
   let t = f - fl;
@@ -198,7 +222,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mom = vec2f(0.0);
   var sh = 0.0;
   for (var k = 0; k < 4; k++) {
-    let s = clamp(textureLoad(phase, q[k], 0).r, 0.0, 1.0);
+    let s = select(clamp(textureLoad(phase, q[k], 0).r, 0.0, 1.0), 1.0, all);
     let u = textureLoad(vel, q[k], 0).xy;
     mom += w[k] * s * u;
     sh += w[k] * s;
@@ -224,7 +248,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   phaseRelax: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var stand: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var sq: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 /*
   Under a standing layer (STAND_ASIDE) a cell past full is a dome, so the
   ceiling there is the top glass (standing.ts, FILM_TOP), where the film's
@@ -246,24 +271,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 */
 ${PHASE_TOP}
 // What a cell holds outside 0..its ceiling: above it (positive) or below
-// empty (negative), and whether the neighbour exists at all.
+// empty (negative), and the cell's local gap for conservative volume exchange.
 fn bad(p: vec2i, n: i32) -> vec2f {
   if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
   let c = textureLoad(src, p, 0).r;
-  return vec2f(max(c - phaseTop(p), 0.0) + min(c, 0.0), 1.0);
+  return vec2f(max(c - phaseTop(p), 0.0) + min(c, 0.0), phaseGap(p));
 }
-fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
+fn pairN(a: f32, hp: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
   let q = p + e;
   if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || phaseOut(p) != phaseOut(q)) { return 0.0; }
-  return 0.24 * (a - bad(q, n).x);
+  let b = bad(q, n);
+  return select(0.0, 0.24 * (a - b.x) * min(hp, b.y) / hp, b.y > 0.0);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  let e = bad(p, n).x;
-  let out = pairN(e, p, vec2i(1, 0), n) + pairN(e, p, vec2i(-1, 0), n)
-          + pairN(e, p, vec2i(0, 1), n) + pairN(e, p, vec2i(0, -1), n);
+  let bp = bad(p, n);
+  let e = bp.x;
+  let hp = bp.y;
+  let out = pairN(e, hp, p, vec2i(1, 0), n) + pairN(e, hp, p, vec2i(-1, 0), n)
+          + pairN(e, hp, p, vec2i(0, 1), n) + pairN(e, hp, p, vec2i(0, -1), n);
   let outVal = textureLoad(src, p, 0).r - out;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,

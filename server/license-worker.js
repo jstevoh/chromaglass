@@ -1,7 +1,8 @@
 // Cloudflare Worker — licence keys and machine activations for ChromaGlass (PLAN.md 23.4, 23.12).
 //
 // The merchant of record (Paddle or Lemon Squeezy) POSTs checkout, upgrade and
-// refund events to `/webhook`, signed with `WEBHOOK_SECRET`. Each key is an
+// refund events to `/webhook`, signed with `WEBHOOK_SECRET`; Stripe posts to
+// `/stripe/webhook` (`server/stripe-webhook.js`, PLAN 54p-1). Each key is an
 // Ed25519-signed token (`server/license-key.js`) filed in Workers KV (`LICENSE_KV`)
 // under the buyer's email (`keys:<email>`) and by key id (`key:<id>`).
 //
@@ -24,8 +25,10 @@ import {
 } from './license-key.js';
 import { SYNC_PATH, handleSync } from './cloud-sync.js';
 import { TV_PREFIX, handleTv } from './tv-code.js';
-import { addPack, packFields, packForProduct, removePack } from './license-packs.js';
+import { addPack, packForProduct } from './license-packs.js';
+import { fileNewKey, fileUpgrade, holdRecord, orderRefunded, readEmailKeys, readKeyById, refundOrder } from './license-filing.js';
 import { ipKey, takeMemoryTurn } from './turns.js';
+import { STRIPE_WEBHOOK_PATH, handleStripeWebhook } from './stripe-webhook.js';
 
 const ALLOWED_ORIGINS = [
   /^https:\/\/(www\.)?chromaglass\.art$/,
@@ -66,6 +69,11 @@ export default {
       if (url.pathname === '/webhook') {
         if (request.method !== 'POST') return json({ error: 'POST only' }, 405, cors);
         return await handleWebhook(request, env, cors);
+      }
+      if (url.pathname === STRIPE_WEBHOOK_PATH) {
+        // Stripe's door (server/stripe-webhook.js, PLAN 54p-1b), beside Lemon Squeezy's until 2027-03-31.
+        if (request.method !== 'POST') return json({ error: 'POST only' }, 405, cors);
+        return await handleStripeWebhook(request, env, cors, { json, readCapped, maxBytes: MAX_BYTES });
       }
       if (url.pathname === SYNC_PATH) {
         return await handleSync(request, env, cors, verifyFirebaseIdToken);
@@ -219,10 +227,7 @@ async function handleWebhook(request, env, cors) {
     // took away: the payload still says `paid`, only the order's later events say otherwise
     // (the review of #560). A refund leaves `refunded:<order>`, and a created order whose key id
     // is already revoked is the same order; both are held, not filed.
-    const alreadyRefunded =
-      (orderId && (await env.LICENSE_KV.get(`refunded:${orderId}`))) ||
-      (event === 'order_created' && (await readKeyById(env, keyId))?.revoked);
-    if (alreadyRefunded) {
+    if (await orderRefunded(env, orderId, event === 'order_created' ? keyId : '')) {
       return await holdOrder(env, cors, keyId, { reason: 'order already refunded', email, productId: lsProductId, status: lsStatus });
     }
   }
@@ -230,32 +235,23 @@ async function handleWebhook(request, env, cors) {
   if (event === 'order_created' || event === 'license_created') {
     if (!email || !email.includes('@')) return json({ error: 'missing email' }, 400, cors);
     const tier = (isLs ? productKind === 'pro' : body.tier === 'pro') ? 'pro' : 'home';
-    const now = typeof body.issuedAt === 'number' ? body.issuedAt : Date.now();
-    const updatesUntil = typeof body.updatesUntil === 'number' ? body.updatesUntil : now + ONE_YEAR_MS;
-    const maxMachines = typeof body.maxMachines === 'number' ? body.maxMachines : MAX_MACHINES_PER_KEY;
-
-    const token = await signLicenseKey(
-      { id: keyId, tier, email, issuedAt: now, updatesUntil, maxMachines },
+    // The filing itself is shared with Stripe's door (server/license-filing.js, PLAN 54p-1c).
+    // The answer names the key as filed: an order delivered again after its Home was upgraded
+    // is answered with the Pro key `once` found, and said `home` (the order's own product)
+    // until 2026-12-05, which misled anyone reading the store's delivery log (the review of #1209).
+    const filed = await fileNewKey({
+      env,
       privateJwk,
-    );
-    const record = {
-      id: keyId,
-      orderId: orderId || keyId,
-      tier,
       email,
-      token,
-      issuedAt: now,
-      updatesUntil,
-      maxMachines,
-      revoked: false,
-    };
-
-    const existing = await readEmailKeys(env, email);
-    const filtered = existing.filter((k) => k.id !== keyId && k.orderId !== record.orderId);
-    filtered.push(record);
-    await env.LICENSE_KV.put(`keys:${email}`, JSON.stringify(filtered));
-    await env.LICENSE_KV.put(`key:${keyId}`, JSON.stringify(record));
-    return json({ ok: true, id: keyId, tier }, 200, cors);
+      keyId,
+      orderId,
+      tier,
+      issuedAt: body.issuedAt,
+      updatesUntil: body.updatesUntil,
+      maxMachines: body.maxMachines,
+      once: isLs,
+    });
+    return json({ ok: true, id: filed.id, tier: filed.tier }, 200, cors);
   }
 
   if (event === 'order_pack') {
@@ -269,73 +265,23 @@ async function handleWebhook(request, env, cors) {
 
   if (event === 'order_upgraded') {
     if (!email || !email.includes('@')) return json({ error: 'missing email' }, 400, cors);
-    const existing = await readEmailKeys(env, email);
-    const target = existing.find(
-      (k) =>
-        !k.revoked &&
-        ((body.keyId && k.id === body.keyId) ||
-          (orderId && k.orderId === orderId) ||
-          k.tier === 'home'),
-    );
-    // An Upgrade is priced ($164) as Pro less the Home the buyer already holds. With no Home key
-    // on file for this email it was minting a Pro key anyway, which undercut Pro at $199 (the
-    // security audit, finding 5); now it is held for the owner, who refunds it or files the Home.
-    if (!target) {
-      return await holdOrder(env, cors, keyId, { reason: 'upgrade with no Home key', email, productId: lsProductId, status: lsStatus });
-    }
-    const now = typeof body.issuedAt === 'number' ? body.issuedAt : Date.now();
-    const updatesUntil = typeof body.updatesUntil === 'number' ? body.updatesUntil : now + ONE_YEAR_MS;
-    const maxMachines = target?.maxMachines ?? MAX_MACHINES_PER_KEY;
-    const upgradedId = target?.id ?? keyId;
-
-    const token = await signLicenseKey(
-      {
-        id: upgradedId,
-        tier: 'pro',
-        email,
-        issuedAt: now,
-        updatesUntil,
-        maxMachines,
-        ...(target ? { upgradeFrom: target.id } : {}),
-        // The packs bought on the Home go on with it (Pro includes them anyway, but a refund of
-        // the upgrade alone gives the Home back, packs and all: `replaces` below).
-        ...(packFields(target).packs ? { packs: packFields(target).packs } : {}),
-      },
+    // An Upgrade is priced ($170) as Pro less the Home the buyer already holds, so with no Home
+    // key on file for this email it is held for the owner, who refunds it or files the Home (the
+    // security audit, finding 5). The filing, and that rule, are shared with Stripe's door
+    // (server/license-filing.js, PLAN 54p-1c), where a Home bought here can be upgraded.
+    const up = await fileUpgrade({
+      env,
       privateJwk,
-    );
-    const record = {
-      id: upgradedId,
-      orderId: orderId || target?.orderId || upgradedId,
-      tier: 'pro',
       email,
-      token,
-      issuedAt: now,
-      updatesUntil,
-      maxMachines,
-      upgradeFrom: target?.id ?? null,
-      ...packFields(target),
-      // What the upgrade overwrote, for a refund of just the upgrade to put
-      // back (PLAN.md 23.17i). The Home record shares the Pro key's id, so
-      // nothing else in KV remembers it.
-      ...(target
-        ? {
-            replaces: {
-              id: target.id,
-              orderId: target.orderId ?? null,
-              issuedAt: target.issuedAt,
-              updatesUntil: target.updatesUntil,
-              maxMachines: target.maxMachines,
-              ...packFields(target),
-            },
-          }
-        : {}),
-      revoked: false,
-    };
-
-    const updated = existing.filter((k) => k.id !== upgradedId);
-    updated.push(record);
-    await env.LICENSE_KV.put(`keys:${email}`, JSON.stringify(updated));
-    await env.LICENSE_KV.put(`key:${upgradedId}`, JSON.stringify(record));
+      orderId,
+      keyId: typeof body.keyId === 'string' ? body.keyId : '',
+      issuedAt: body.issuedAt,
+      updatesUntil: body.updatesUntil,
+    });
+    if (up.held) {
+      return await holdOrder(env, cors, keyId, { reason: up.held, email, productId: lsProductId, status: lsStatus });
+    }
+    const upgradedId = up.record.id;
     return json({ ok: true, id: upgradedId, tier: 'pro' }, 200, cors);
   }
 
@@ -349,98 +295,21 @@ async function handleWebhook(request, env, cors) {
       console.log(`licence worker: order_refunded ${orderId || '?'} left alone, order status "${lsStatus || 'missing'}" is not a full refund`);
       return json({ ok: true, ignored: 'not a full refund', status: lsStatus || null }, 200, cors);
     }
-    // Remembered so the same order's `order_created`, delivered again, is not filed (see the
-    // gate above). Written for the owner's direct refund too; only a Lemon Squeezy order reads it.
-    if (orderId) await env.LICENSE_KV.put(`refunded:${orderId}`, JSON.stringify({ at: Date.now() }));
-    // A pack's own order refunded takes the pack off the key it is on and leaves the key
-    // (PLAN.md 45a-2); its order id is no key's, so the lines below would revoke nothing.
-    const unpacked = await removePack({ env, email, orderId, privateJwk, readEmailKeys });
-    if (unpacked) return json({ ok: true, unpacked: unpacked.pack, id: unpacked.record.id }, 200, cors);
-    let targetEmail = email;
-    let targetId = typeof body.keyId === 'string' && body.keyId ? body.keyId.trim() : orderId ? `key_${orderId}` : '';
-
-    if (targetId && !targetEmail) {
-      const stored = await readKeyById(env, targetId);
-      if (stored?.email) targetEmail = stored.email;
-    }
-
-    if (targetEmail) {
-      const existing = await readEmailKeys(env, targetEmail);
-      const removed = existing.filter(
-        (k) => (targetId && k.id === targetId) || (orderId && k.orderId === orderId),
-      );
-      const remaining = existing.filter(
-        (k) => !((targetId && k.id === targetId) || (orderId && k.orderId === orderId)),
-      );
-      // Refunding only an upgrade order: the buyer still has the Home they
-      // paid for (PLAN.md 23.17i). Refunded before, the upgrade took the Home
-      // key with it, because an upgrade files the Pro key over the Home one
-      // under the same id, and the buyer ended with nothing. The Home comes
-      // back under a new id, never the Pro key's: a Mac holding the Pro token
-      // keeps it as long as /keys lists its id (`heldKeyRefunded`,
-      // accountLicense.ts), and the Pro token stays valid offline, so the id
-      // must leave /keys and be revoked. Refunding the Home order itself (the
-      // key's own id, not the upgrade's order) takes both, as before.
-      const refiled = [];
-      for (const r of removed) {
-        if (r.tier === 'pro' && r.upgradeFrom && orderId && r.orderId === orderId) {
-          refiled.push(await refileHome(env, r, orderId, privateJwk));
-        }
-      }
-      remaining.push(...refiled);
-      await env.LICENSE_KV.put(`keys:${targetEmail}`, JSON.stringify(remaining));
-      for (const r of removed) {
-        await env.LICENSE_KV.put(`key:${r.id}`, JSON.stringify({ ...r, revoked: true }));
-        await env.LICENSE_KV.delete?.(`machines:${r.id}`);
-      }
-      for (const h of refiled) await env.LICENSE_KV.put(`key:${h.id}`, JSON.stringify(h));
-      if (!removed.length && targetId) {
-        await env.LICENSE_KV.put(`key:${targetId}`, JSON.stringify({ id: targetId, revoked: true }));
-      }
-      return json({ ok: true, refunded: removed.map((r) => r.id), refiled: refiled.map((h) => h.id) }, 200, cors);
-    }
-
-    if (targetId) {
-      await env.LICENSE_KV.put(`key:${targetId}`, JSON.stringify({ id: targetId, revoked: true }));
-      return json({ ok: true, refunded: [targetId] }, 200, cors);
-    }
-
-    return json({ error: 'missing keyId or email' }, 400, cors);
+    // The refund itself is shared with Stripe's door (server/license-filing.js, PLAN 54p-1d):
+    // it remembers the order, takes a pack's own order off its key, gives back the Home an
+    // upgrade replaced, and revokes the rest.
+    const done = await refundOrder({
+      env,
+      privateJwk,
+      email,
+      orderId,
+      keyId: typeof body.keyId === 'string' && body.keyId ? body.keyId.trim() : orderId ? `key_${orderId}` : '',
+    });
+    if (done.error) return json({ error: done.error }, 400, cors);
+    return json({ ok: true, ...done }, 200, cors);
   }
 
   return json({ error: 'unknown event' }, 400, cors);
-}
-
-/**
- * The Home key an upgrade replaced, filed again after the upgrade alone is
- * refunded. Signed afresh: the old token carries the Pro key's id. A record
- * from before `replaces` existed is rebuilt from the Pro one (its order id is
- * the key id without the `key_` the webhook puts on it).
- */
-async function refileHome(env, pro, upgradeOrderId, privateJwk) {
-  const was = pro.replaces ?? {};
-  const id = `${pro.id}_home_${upgradeOrderId}`;
-  const issuedAt = typeof was.issuedAt === 'number' ? was.issuedAt : pro.issuedAt;
-  const updatesUntil = typeof was.updatesUntil === 'number' ? was.updatesUntil : pro.updatesUntil;
-  const maxMachines = typeof was.maxMachines === 'number' ? was.maxMachines : pro.maxMachines;
-  // The packs the Home carried before the upgrade come back with it (PLAN.md 45a-2).
-  const packs = packFields(was);
-  const token = await signLicenseKey(
-    { id, tier: 'home', email: pro.email, issuedAt, updatesUntil, maxMachines, ...(packs.packs ? { packs: packs.packs } : {}) },
-    privateJwk,
-  );
-  return {
-    id,
-    orderId: was.orderId || String(pro.upgradeFrom).replace(/^key_/, ''),
-    tier: 'home',
-    email: pro.email,
-    token,
-    issuedAt,
-    updatesUntil,
-    maxMachines,
-    ...packs,
-    revoked: false,
-  };
 }
 
 // ── GET /keys ────────────────────────────────────────────────────
@@ -829,9 +698,8 @@ function tooMany(seconds, cors) {
  * store's retries would only repeat the same refusal. `held:<id>` is never read by the Worker.
  */
 async function holdOrder(env, cors, id, why) {
-  console.log(`licence worker: held ${id}: ${JSON.stringify(why)}`);
-  await env.LICENSE_KV.put(`held:${id}`, JSON.stringify({ ...why, id, at: Date.now() }));
-  return json({ ok: true, ignored: why.reason }, 200, cors);
+  const reason = await holdRecord(env, id, why);
+  return json({ ok: true, ignored: reason }, 200, cors);
 }
 
 function productIdIn(list, id, builtIn) {
@@ -840,27 +708,6 @@ function productIdIn(list, id, builtIn) {
   return String(list || '')
     .split(',')
     .some((v) => Number(v.trim()) === id);
-}
-
-async function readEmailKeys(env, email) {
-  const raw = await env.LICENSE_KV.get(`keys:${email}`);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-async function readKeyById(env, id) {
-  const raw = await env.LICENSE_KV.get(`key:${id}`);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
 }
 
 function fromBase64Url(str) {

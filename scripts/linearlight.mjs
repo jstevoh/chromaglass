@@ -37,6 +37,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { plateSource } from './plateSource.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -132,7 +133,7 @@ const base = 2 * n;
 }
 // ── 6. Wired ─────────────────────────────────────────────────────────
 {
-  const plate = readFileSync('src/gpu/wgsl/plate.ts', 'utf8');
+  const plate = plateSource();
   const camera = readFileSync('src/gpu/wgsl/camera.ts', 'utf8');
   const lamp = readFileSync('src/gpu/wgsl/plateLamp.ts', 'utf8');
   const fn = (src, name) => src.match(new RegExp(`fn ${name}\\([\\s\\S]*?\\n\\}`))?.[0] ?? '';

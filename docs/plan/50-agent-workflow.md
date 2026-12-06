@@ -49,28 +49,36 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     functions and left these four where they were: the block 50c-3 moved never reads them
     (the frame does, around `renderFrame`'s catch and the storm count), so their home is
     the frame's own move (50c-7), and the setters go then.
-  - **50c-3a. Found along the way: `scopeSoon` was armed from outside the block.** Five
-    places in the effect wrote `scopeSoon = 2` after building something at the canvas's size
-    (the resize, the camera, the post chain, the projector pass, a new picture source), and
-    `scopedFrame` counts it down every frame. A getter and setter every frame would be
-    ceremony in the frame, so the guards own it and return `scopeNext(frames)`; those five
-    lines read `scopeNext(2)`. When the frame moves (50c-7), they call it as they do now.
   - **50c-6b. Found along the way: the self-test's `gpuFailure` is the effect's first
-    look.** The hooks `gpuRenderer` hands the checks return `gpuFailure`, the component's
-    state as the effect saw it when it ran; a failure set later does not rerun the effect
-    (its keys are the noise and the epoch), so the hook keeps answering null. Moved as it
-    was; read it from a box when the debug report's answers go by message (50c-2b).
-  - **50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**
+    look (shipped).** The hooks `gpuRenderer` hands the checks returned `gpuFailure`, the
+    component's state as the effect saw it when it ran; a failure set later did not rerun
+    the effect (its keys are the noise and the epoch), so the hook kept answering null (and
+    a failure in `WebGPUStage.start` returned before `gpuRenderer` existed). `GpuState`
+    (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
+    directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
+    `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
+  - ~~**50c-7c-1. Found along the way: `stepRate` reaches the steps and nothing reads it.**~~ **Shipped:**
     The third of the fifteen values the frame hands `makeStep`'s arrow, unread since the
-    loop moved (and before: `tsc --noUnusedParameters` names it on main). 46e-7 owes
-    amounts per second, not per step, and is its likely reader; if 46e-7 takes the rate
-    from the step's length instead, drop the argument from the call and the arrow. (S)
-  - **50c-7c-2. Found along the way: the music's hands make a closure every step.**
-    `stepMusic.ts` hands `stepMelodyAndVoices` an arrow written in the call
-    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), so one function object a solver
-    step, sixty to a hundred and twenty a second, on a path whose rule is no ceremony in
-    the frame. It reads only refs, so it can be made once in `makeStepMusic`. Moved as it
-    was; fix beside 46j's garbage, with `eargc` as its check. (S)
+    loop moved (and before: `tsc --noUnusedParameters` named it on main). 46e-7 owes
+    amounts per second, not per step, and every per-second helper in the step loop
+    (`stepHands`, `stepMusic`, `stepDish`, `stepInkTitle`, `stepPump`, `roomStir.apply`,
+    `fluid.stepLiquid`, `fineShare`/`perSecond`) already reads `simStepS` (`1 / stepRate`),
+    so `46e-7` takes the rate from `simStepS` instead. Dropped `stepRate` from `makeStep`'s
+    returned arrow in `src/engine/frame/step.ts` and from the `stepPlate(...)` call in
+    `src/components/LiquidVisualizer.tsx`, and updated `src/engine/README.md` (`fourteen`
+    values). (S)
+  - **50c-7c-2. Found along the way: the music's hands make a closure every step (shipped).**
+    `stepMusic.ts` handed `stepMelodyAndVoices` an arrow written in the call
+    (`(mf, d, gain, room, liq, tool) => layMelodyDrop(…)`), allocating one function object
+    a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
+    Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
+  - **50c-7c-3. Found along the way: remaining per-step closures in `stepMusic.ts` and `stepMelodyAndVoices`.**
+    `stepMusic.ts` still constructs `(m, band) => cordReading(patchCtx, m, patchNow, band)`
+    for `hands.step`, `(a, k) => …` for `hands.lay` when acts fire, and
+    `fluidsRef.current.forEach(…)` each step, and `stepMelodyAndVoices`
+    (`src/sim/noteVoicesStep.ts`) constructs `getRoom` each step (`265.5 B/step` remaining
+    in steady `stepMusic`). Replace with plain loops / pre-bound helpers and add a
+    `makeStepMusic` line to `npm run eargc`. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's four fault `let`s
     and their setters go with the stage that counts them.
@@ -79,10 +87,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
     crosses a message as it is: the report needs a part that is asked for across the seam
     and a part that stays on the page. Name it in 50d's message shape, beside 50c-1a.
-  - **50c-1a. Found along the way: the pointer reads the frame's box, not its own.** The
-    moved handlers read `stageRef`, `frameRef` and `macroShotRef` as the loop writes them,
-    so in a worker (50d) the page side needs a copy of the camera's shot each frame to map a
-    finger to the plate; today they share one object. Name it in 50d's message shape.
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
   runs in a worker on an `OffscreenCanvas`, so React, the desk, the remote and the page's
@@ -93,9 +97,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
     guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
-  Antigravity, a pure move first as 19ai-6 was). `wgsl/plate.ts` into pass files with shared
-  includes; then each look builds only the variants it draws, behind the show like glint's.
-  A faster opening and fewer compile stops when a look turns something on.
+  Antigravity, a pure move first as 19ai-6 was).
+  - **50e-1** **shipped (pure move):** `wgsl/plate.ts` (166,824 → 2,838 bytes; ceiling dropped from `scripts/sizes.json`) split into 13 pass and shared-include files under `src/gpu/wgsl/plate/` (`shared.ts`, `lighting.ts`, `detail.ts`, `derive.ts`, `finish.ts`, `view.ts`, `mixer.ts`, `benDay.ts`, `layer0.ts`, `phaseChem.ts`, `layer1.ts`, `bubblesDrops.ts`, `display.ts`, each 4.4–22.5 KB), with all 80 assembled shader variants byte-for-byte identical (`sha256=8a8d698dae5de6a4`). The 16 text-reading check scripts (`plate.mjs`, `areacords.mjs`, `panel.mjs`, `framesway.mjs`, `cellride.mjs`, `raytrace.mjs`, `linearlight.mjs`, `mixer.mjs`, `benday.mjs`, `lampcontrol.mjs`, `bubblelook.mjs`, `filmrings.mjs`, `airlens.mjs`, `droplens.mjs`, `filmlook.mjs`, `hdr.mjs`) read the moved files via `scripts/plateSource.mjs` (or their target pass module).
+  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
@@ -114,9 +118,47 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   and `FluidSimulation.visc` (829 B trimmed across `src/`, fields set and never read 42 → 33).
   Open: **50g-2** weekly follow-up tidies on the remaining 37 dead exports and 33 unread fields
   once their in-flight callers settle (`hearAheadWorker.ts` waits on 17g).
-- **50h** *The new MacBook Pro as the agents' box* (rank 8, S, Claude over Remote Control once
-  it arrives, 2026-12-04 to 12-11). Two Antigravity lanes in separate worktrees, 50b's table
-  nightly on the machine that is not deploying; the Air keeps the deploy runner. No cloud cost.
+- **50h** *The owner's new Mac as the agents' box* (rank 8, S, Claude over Remote Control once
+  it arrives; lanes live from 2026-12-10). Re-scoped 2026-12-05: between rehearsals the new
+  Mac's hours go to the Mac-GPU queue, where the Air is the bottleneck (about 325 plan items
+  need a real Mac and the Air's maclock runs them one at a time). What the repository owes
+  is below. No cloud cost.
+  - **50h-1** *One runner on the second Mac, one on the Air.* `bash scripts/macrunner-setup.sh
+    <name>` (a second machine on the same `owner-mac` label, one runner, never `--runners 2`
+    there), so a deploy's shards go to whichever Mac is idle; then the Air's second runner
+    (`~/actions-runner-2`) stopped. Why one each: two shards at once on one Mac share its GPU
+    and gave false timing reds (19ak-27); two Macs with one runner each keep the same two at
+    once, each on its own GPU. Done when a deploy runs a shard on each Mac green and the
+    probe (`scripts/macrunner.mjs`) lists two idle runners. Nothing in the hook changes: it
+    still refuses everything but `main`'s `deploy.yml` while the repository is public.
+  - **50h-2** *A maclock lane per Mac.* `scripts/maclock.mjs` already locks per machine
+    (`~/cg-scratch/film.lock`), so each Mac runs one GPU job at a time on its own. The plan
+    runs give every Mac-needing thread a Mac (the new Mac by default for picture and timing
+    work, since it is the show rig; the Air for its own readings, the foreman and
+    Antigravity) and start at most one GPU thread per Mac. Open: a brief header (`mac:`)
+    the picker and the pump read, and maclock's `status --json` naming the machine so a
+    thread can tell which lane it waits in.
+  - **50h-3** *One pause switch.* Today a pause is three steps by hand (stop the runner's
+    service, a hold file, the plan runs' hold), and the only automatic pauses are maclock
+    itself (a film holds its Mac) and `scripts/macbusy.sh` (a shard hands itself back when
+    it finds the app running, at its start only). Wanted: `npm run machold -- on|off|--until
+    <time>` doing all three, maclock starting no new job while held, and the app opened by
+    hand (not under a harness) holding both lanes until ten minutes after it closes, so a
+    rehearsal never meets a check on the GPU. A `--selftest` with known answers.
+  - **50h-4** *A light runner for builds, after the repository goes private.* A second
+    runner on the new Mac labelled `owner-mac-light` (its own port block and npm cache, as
+    19ah-6), for typecheck, build and node harnesses that never open a GPU page, so it can
+    run beside the GPU lane. Waits for private: while public the hook must refuse pull
+    requests' jobs. After launch.
+  - **50h-5** *Mac results say which Mac.* The timing bars were set on the Air; a faster
+    Mac can pass a frame-rate floor the Air fails, and looks paced by the machine (53-3's
+    oil before its fix) move. Every Mac shard's and maclock run's report names the machine
+    class, the first GPU jobs on the new Mac re-shoot the baselines stage H's day-one
+    protocol names (§53), and a bar that differs by Mac is written per Mac, by the owner's
+    answer (a bar is the owner's call).
+  - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
+    not the machine, so a second lane in a separate worktree would not build more. Revisit
+    if the Air is held for days.
 
 - ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:

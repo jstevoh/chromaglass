@@ -6,12 +6,14 @@
  *
  * The road a frame takes, and why each step is where it is:
  *
- *   1. The show page copies the plate inside the frame task that drew it
- *      (src/lib/ndiOut.ts, called from lib/frameTaps.ts): a presented WebGPU
- *      canvas read anywhere else answers black. The copy is a GPU blit into
- *      a stage no bigger than 1920 x 1080, and the stage's pixels come back
- *      through a VideoFrame's asynchronous `copyTo`, so the readback never
- *      stalls the frame that asked for it.
+ *   1. The show page copies the plate as the frame that drew it ends
+ *      (src/lib/ndiOut.ts): on WebGPU a render pass samples the frame into
+ *      a texture no bigger than 1920 x 1080 and a copy puts it in a buffer
+ *      that maps when the GPU gets there (`grabNdiFrame`, from the engine's
+ *      draw; PLAN 13.3-9), so the readback never stalls the frame that asked
+ *      for it. The WebGL engine's copy is the canvas's, in the frame task
+ *      (lib/frameTaps.ts), through a VideoFrame's `copyTo`, whose readback
+ *      holds that task: what WebGPU did until 13.3-9.
  *   2. The page posts the pixels on a MessagePort made here, whose other end
  *      is in the helper (desktop/ndiHelper.js). The frames do not pass
  *      through this process at all: the menu, the show server and the

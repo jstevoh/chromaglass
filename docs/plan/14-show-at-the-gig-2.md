@@ -293,15 +293,19 @@ name; `npm run phone` for two fingers; a load with storage blocked in `npm run p
   busy tab a light look climbs to 768² at thirty steps and sixty never comes back (the old
   governor had it back in about ninety seconds). The second could also be priced: give up
   the rung again when that wins back sixty under budget.
-- **14aa-5** (open): the governor's lines are 60 Hz milliseconds (`SLOW_MS`, `FAST_MS`,
-  `MISSED_MS`): on a 120 Hz display a missed refresh is 8.3 ms late and is not seen as one. Take
-  the refresh from the draw gate (`drawGate.refreshMs`) and draw the lines in refreshes.
-  Its check is written (46e, `npm run rungs -- --owed=120hz`): measured, it is Poster's
-  sixty given up late or never at 120 Hz. Not necessarily via `drawGate.refreshMs`: once
-  every frame steps and takes two refreshes, that median reads the loop's pace (16.7 ms),
-  not the screen's.
 - **14aa-6** (open): `npm run stutter` runs by hand on the Mac (the watcher). Whether it joins
   a Mac shard depends on what the CI runner's GPU makes of Poster, which no run has asked yet.
+  *Measured 2026-12-05 on the owner's Mac (Apple M4, Metal, `4950fa9b`, 3 × 180 s, ~9.5 min):*
+  all 9 lines pass (`poster-1969` 0 late / 0 on-time after opening, 0 climbs, ends `256²@1` 30/s
+  at GPU 7.2 ms/frame, 4.1 ms/step; `classic` 0 / 0, 0 climbs, ends `256²@1` 30/s at 8.4 / 6.7 ms;
+  `neon-coral-reef` 4 late in 170 s, max 2 in 10 s, 0 on-time, 0 climbs, ends `256²@1` 30/s at
+  12.7 / 8.5 ms). *Why it cannot join `macos-15` Mac shards as-is (from deploy `47552930683`,
+  `webgpu-smoke` on `macos-15`):* (1) `macos-15` grants `timestamps false` (so `governor.ts` sees
+  ~0.8 ms JS time, `workAt` cannot price climbs, and `dropping`'s `emaWork > WORK_BUDGET_MS`
+  never fires — needs §53 step 12's timing fallback); (2) the VM's headless display asks for
+  2.7–30 fps (`realDt > 25 ms`, triggering `lateStepFramesRef` even at 30 steps/s); (3) all five
+  Mac shards already run 15–25 min on `macos-15` (over the 18-min bar), leaving no room for a
+  ~9.5-min check without a sixth shard or pinning to `owner-mac` (owner/Claude CI decision).
 
 ## 14ab. What else runs on the CPU every frame (found with 14aa, read in the code)
 
@@ -325,6 +329,26 @@ An inventory of the frame loop's own CPU work, 2026-10-24. Ranked by what a show
   comments say a starved runner's late timers part the two windows' frames by themselves. Find
   a measure of the gate's fault that holds at a quarter of the display's refreshes, or a
   starvation reading that sets the line aside and says so. The bar itself stays where it is.
+  *Checked 2026-12-05 on `origin/main` (`9ccaac03`; no check or code changed — check changes
+  are Claude Code's alone under `docs/handoff.md` and `AGENTS.md`):*
+  (1) *Why Attempt 1 read `20.4 served < 30.1 wallHz` at `0.25 of a refresh behind`:* `measure()`
+  (`scripts/wall.mjs:879-890, 927`) sets `apart = 0.6 * (refreshMs ?? 1000 / 60)` from that
+  2 s window's own `refreshGap()` rather than `displayMs` (unlike `busyRefresh` at line `1279`).
+  When a starved 2 s window has `< 3` single-refresh gaps (`~16.7 ms`), `refreshGap()` falls
+  back to two refreshes (`~33.3 ms`), making `apart ≈ 20.0 ms > 16.67 ms` so `served` collapses
+  consecutive 60 Hz refreshes in `wall` itself into one slot while `DrawGate` (`src/lib/drawGate.ts:343`)
+  lets a clock's own next refresh draw via `ownNext`.
+  (2) *Why Attempt 2 read `1.154x` on `"both windows were handed the same refreshes"`:*
+  `oneMachine = m.servedHz / Math.max(1, m.hz, m.wallHz)` (`scripts/wall.mjs:1338-1341`)
+  mixes the runner's independent per-window frame drops (11–30 of 60 Hz) with `__missBook`'s
+  shared misses, even when `bookEntry` held one book (`b.wallOwn === 0`, `b.both >= 10`,
+  `b.apart.most - b.apart.least <= 4`).
+  (3) *Measured on the owner's Mac (`origin/main` `9ccaac03`, Apple M4, Metal, `npm run wall`):*
+  `236/237 checks passed` (exit 1): `wall 0.25 of a refresh behind` passed at `1.0x` (`37.0 drawn/s`
+  vs `37.0 served`, displays `37.0` and `35.0 Hz`); `wall on its own clock, thread busy` passed
+  at `1.00x` (`17.4 served/s`, windows `17.4` and `16.7 Hz`); `wall on its own clock` failed
+  `"and the gate skipped a show frame only where an ask drew"` (`35.7` show frames skipped/s vs
+  `33.2` asks drawn, `m.skippedFrame <= m.gate.ask + 2`, displays `35.7` and `33.2 Hz`).
 - **14ab-12** (**closed** 2026-10-30, measured on the owner's Mac, #590; found with 14ab-2)
   *A pour's splats fold at once, and the fold runs the step's forces.* `applySplats` ends with
   `foldDeltas`, which besides adding the deltas runs `liquidForces` (a dt-scaled push from the

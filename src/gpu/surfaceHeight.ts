@@ -85,10 +85,33 @@ export class SurfaceHeight {
   /** Check-skeptic control: false turns lubrication levelling off after advection. */
   levellingEnabled = true;
 
-  /** Build all kernels behind the show (`later = true`) so opening never waits on them. */
-  static prepare(device: GPUDevice, _open?: Opening): Prep[] {
+  /**
+   * The height field's kernels, built in the opening when the look opens on
+   * its own oil and behind the show otherwise.
+   *
+   * They were all `later` while the height field lived only on a pour. Since
+   * 27f-9m a look's own oil (Classic, which is Lava Pop since 38w-1, Lava
+   * Lamp, Clock Glass, Splodascope) is laid on the solver's first step
+   * (`layOil`, `Opening.oil`), which seeds the field and sets it live, so the
+   * first step asked for ten of these on the frame: `npm run openingtime`'s
+   * per-pipeline log on main 4950fa9 (software WebGPU, 2026-12-05) read
+   * surfaceSeedMix, surfaceAdvect, surfaceAdvectOn, surfacePrepLevel,
+   * surfaceCoarsenProp, surfaceTail, surfaceSmooth, surfaceRestrict,
+   * surfaceProlong and surfaceFluxFinish built by `createComputePipeline` from
+   * `dispatch2D` / `dispatch1D` between the opening's last build and the
+   * first step, after the opening list (76) was done. On a cold Mac each is
+   * about a third of a second of compile (14v-10's median 0.36 s) with the
+   * frame waiting on it, so about three seconds of a frozen first frame:
+   * the stop `opening.ts` exists to prevent. Built ahead, they compile on the
+   * opening's lanes beside the rest. `surfaceClear` (oil taken away) and
+   * `surfaceSetBuf` (a host's own field, the checks') are never asked in an
+   * opening, so they stay behind the show.
+   */
+  static prepare(device: GPUDevice, open?: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'surfaceHeight');
-    return (Object.keys(SURFACE_KERNELS) as SurfaceKernel[]).map((k) => cache.computePrep(k, SURFACE_KERNELS[k], true));
+    const neverInOpening: ReadonlySet<SurfaceKernel> = new Set(['surfaceClear', 'surfaceSetBuf']);
+    return (Object.keys(SURFACE_KERNELS) as SurfaceKernel[])
+      .map((k) => cache.computePrep(k, SURFACE_KERNELS[k], !open?.oil || neverInOpening.has(k)));
   }
 
   constructor(private readonly device: GPUDevice, readonly n: number) {

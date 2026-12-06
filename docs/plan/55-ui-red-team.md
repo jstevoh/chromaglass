@@ -28,21 +28,21 @@ at both ends) is a state it does not reach. 49a, 49c, 49e, 49f, 49g, 49j and 49l
 shipped. 49k's Mac menus were not seen running.
 
 **Already decided by the owner, not reopened:** no Close-up button, one kind of control per
-panel, Source None when the web app opens, a free site behind a sign-in (2026-10-11), and no
-Send to wall button on the plate bar (2026-10-29). 55-10 and 55-34 ask about the last two
-again with new evidence, as the owner's call.
+panel and Source None when the web app opens. On 2026-12-05 the owner chose all three of this
+section's direction changes: 55-10 (a labelled Send to wall in Preview, reversing 2026-10-29),
+55-33 (a starter desk) and 55-34 (play before the sign-in, reversing 2026-10-11's free site
+behind a sign-in).
+
+**Where the items sit in the plan's order** (the owner, 2026-12-05: "added to the plan in
+reasonable places so they can be picked up as relevant", not as a block at the front). Each
+id is named beside the work it belongs with, in PLAN.md's "Next in" and "The order from here",
+and the section it touches points here: show safety in stage R (§54r), the Mac apps in stage M
+(§54n), the first visit beside 54i-10, the tier locks and the assistant in stage L, and the
+desk and phone polish in the line that runs beside the stages, taken by whichever thread or
+Antigravity job next touches that desk or phone file. The full text stays in this file.
 
 ## Show safety and what the performer sees (ranked)
 
-- **55-1** *(S, Claude; 32)* *Command-R reloads the show in the Electron app.* The
-  Electron menu takes Electron's stock View menu (`desktop/main.js:781`), which brings Reload
-  (⌘R), Force Reload (⇧⌘R), zoom (⌘0, ⌘=, ⌘−) and a Toggle Developer Tools that does nothing in
-  the packed app. On the desk, R alone starts and stops a recording (`src/lib/shortcuts.ts:29`):
-  one slipped ⌘ reloads the show in front of the room. The native app's View menu has none of
-  these, so the two apps also teach different habits. **Fix:** an explicit View menu with no
-  reload, zoom or developer tools; a reload, if kept, behind a confirm while live, recording or
-  on a wall. Until it ships, the show's run card says "never ⌘R". Done when `npm run desktop`
-  reads the menu and finds no accelerator for reload or zoom.
 - **55-2** *(S, Antigravity; 32)* *An on-air light in the desk's header, and "Live" means
   one thing.* The header's dots show Rec but never the broadcast (`DeskHeader.tsx:196-256`); the
   broadcast's state is only inside the Live Show panel, which may be docked off screen (55-5).
@@ -102,14 +102,17 @@ again with new evidence, as the owner's call.
   ⌘W or ⌘Q ends a stream, a recording and the wall with no question. **Fix:** a confirm only
   while live, recording, on a wall or sending NDI, naming what will stop; `npm run desktop`
   gains the line, and the native app's own test the same.
-- **55-10** *(M, the owner's call; 16)* *Previewing is blind to the wall, and sending is a
-  status dot.* In Preview the desk shows the copy being built, and nothing shows what the wall
-  is showing; the send itself is a click on the header's 6 px "Wall" dot, which in Live does
-  something else (brings the projector forward; `DeskHeader.tsx:214-221`). Every VJ tool the
-  owner's buyers know shows program beside preview and has a labelled Take. **Fix, if the owner
-  wants it:** in Preview only, a small live thumbnail of the wall above the plate and a labelled
-  "Send to wall ⌘⏎" beside it, the Wall dot back to status only. This reverses the owner's
-  2026-10-29 call (no Send to wall on the plate bar), so it waits for the owner's choice.
+- **55-10** *(M, Antigravity; 16)* *Previewing sees the wall, and sending is a labelled
+  button.* In Preview the desk shows the copy being built, and nothing shows what the wall is
+  showing; the send itself is a click on the header's 6 px "Wall" dot, which in Live does
+  something else (brings the wall window forward; `DeskHeader.tsx:214-221`). Every VJ tool the
+  buyers know shows program beside preview and has a labelled Take. Chosen by the owner on
+  2026-12-05 ("All three"), which reverses the 2026-10-29 call of no Send to wall on the plate
+  bar. **Fix:** in Preview only, a small live thumbnail of the wall above the plate and a
+  labelled "Send to wall ⌘⏎" beside it; in Live neither shows. The Wall dot goes back to status
+  only. The phone's Preview, where it has one, gets the same button. Pass mark: `npm run desk`
+  finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
+  sends.
 - **55-11** *(M, Antigravity; 13.5)* *Cue chips say their names and are hard to fire by
   slip.* The Cues panel draws the set as 48 unlabelled 40 px circles; the name is a hover tip
   (`DeskPanels.tsx:255-300`), so a touch laptop or an iPad never shows it, and dark looks are
@@ -258,18 +261,107 @@ again with new evidence, as the owner's call.
   new panel on every press (`ShowHost.swift:184-203`). **Fix:** Help → Keyboard Shortcuts and
   Help → Guide in both; one Server Details panel. `npm run desktop` gains the line.
 
-## The owner's calls, and what is parked
+## Where the controls sit (seen on the Mac, 2026-12-05)
 
-- **55-33** *(M, the owner's call)* *A starter desk on the first visit.* 205 controls in 12
-  panels on a new visitor's first screen is a visual search problem before it is a learning
-  problem. A Starter tab (Cues, Tools, Dyes and five Rides, about 40 controls) that the visitor
-  grows with "+ Panel", the full Perform tab one press away, and a returning visitor's own tabs
-  untouched. Waits for the owner's choice.
-- **55-34** *(S, the owner's call)* *Play before the sign-in.* Landing's "Play free" leads to
-  "Sign in to enter the studio" (`main.tsx:357-375`), which the README's "no permission to show
-  you what it is" contradicts. Proposed: two minutes of play on the web before the sign-in
-  appears, with saving and the phone link asking for it. Reverses the owner's 2026-10-11 call
-  that the free site needs a sign-in, so it waits for the owner's choice.
+*Asked 2026-12-05: "use the actual Mac and look at controls spatially and how they're
+organized." The Electron app was driven on the always-on Mac at 1440×833 through each tab
+(Perform, Sequence, Setup and a tab of the owner's own), the deck scrolled and folded. The app
+was one release behind (an update to 1.3.2199 was waiting), so every item below was read again
+in main's code before it was written, and the file and line are main's. The phone has its own
+layout and no deck, so none of these owes a phone half. Screenshots: `ui-redteam-2026-12-05/mac/`
+in the owner's project files.*
+
+What a performer's hand needs from a desk is places that do not change: the same control under
+the same spot on every tab, the show's actions in one group, and what is used during the show
+nearest the plate. The desk mostly keeps Cues as its one anchor and lets everything else drift.
+
+- **55-36** *(S, Antigravity; 27)* *The plate and its bar stay put when the tab changes.* At
+  1440×833 the plate's left edge sits at 288, 288 and 358 px on Perform, Sequence and Setup, and
+  its right edge at 1111, 1020 and 1111; Save jumps from x 1080 to 989 and Record from 664 to 572.
+  Each side column takes the width of its widest panel (`Desk.tsx:68-69`; Songs asks 420,
+  `deskLayout.ts:135`; Sound in 340, `deskLayout.ts:158`), so each tab draws a different frame
+  and the hand that learnt where Live and Save are misses after a tab change. **Fix:** one left
+  and one right width for a window size, the same on every tab (the widest a default tab
+  needs, capped as now at 28%), panels fitting the column. Pass mark: the plate's box and the
+  Save button's box read the same to the pixel on all three tabs at 1440×900 and 1280×800.
+- **55-37** *(S, Antigravity; 27)* *The controller readout never sits on a panel.* It is fixed
+  at the bottom left above everything (`MidiActivity.tsx:100`, `fixed bottom-10 left-4 z-20`),
+  so on Perform its "Controller · Nothing yet…" line sat over Dyes'
+  Palette row and its "Palette from a picture or video…" button, text over text that neither
+  reads; on Setup it sits under a Controller panel of the same name. **Fix:** the last message
+  goes in the footer beside the sound readout, the list in the MIDI panel, and nothing shows
+  until something has come in. Pass mark: no other element under its box on any default tab at
+  1440×900 and 1280×800.
+- **55-38** *(S, Antigravity; 27)* *The Cues panel gives the running order the height.* On Perform at
+  1440×833 the cue list shows 2 of its 44 rows: "Your saved looks" opens by default
+  (`DeskPanels.tsx:171`, `useState(true)`, up to 22vh) and takes the rest of the column above
+  Fade and Go. The set is what a performer reads in the dark; the library is for building.
+  **Fix:** saved looks folded by default where Cues sits in a side column, the choice
+  remembered. Pass mark: at least six cue rows in view at 1440×833 with saved looks present.
+- **55-39** *(S, Antigravity; 27)* *The deck's order follows the show, and names what is off
+  screen.* Perform's deck runs Dyes, Tools, Recipe, Macro, Fluid Physics, Squish, Camera, Video,
+  Patches (`deskTabs.ts:68`). Four fit at 1440, so Patches, the music's hands and a show-time
+  panel, is last and hidden, behind a 28 px arrow, while two building panels of knobs hold the
+  middle. **Fix:** Tools, Dyes and Patches first, the building knobs after; and a row of the
+  deck panels' names along its top edge (the folded strip already names all nine) so any panel
+  is one click away. Pass mark: every deck panel's name in view at 1280×800.
+- **55-40** *(M, Antigravity; 13.5)* *The show's actions in one group; Save apart and quieter.*
+  Blackout is a plain button in the far top-right corner, Record at the left of the plate bar,
+  Live | Preview in its middle, and Save, the desk's one white primary button
+  (`Desk.tsx:556`, `variant="primary"`), right beside Live. The brightest thing on the desk is a
+  building action and the panic action is grey; "+ Panel" and the tab pencil, both layout
+  edits, sit between the tabs and the status dots. **Fix:** one show group at the plate bar's
+  right, always in this order: Live | Preview, Record, Blackout (Blackout with a red edge, the
+  same place on every tab); Save in the default style at the left, beside the look's name it
+  saves; + Panel and the pencil together as the desk's edit group. Goes with 55-2's on-air light
+  and with 55-10. Pass mark: `npm run desk` green and the three show actions
+  inside one 400 px span at 1280×800.
+- **55-41** *(S, Antigravity; 12)* *A panel's header shows its grip and fold until asked for
+  more.* Every panel header carries six targets of about 20 px: grip, the … menu, open in a
+  window, float, fold and close (`ui/index.tsx:925-980`). Perform's twelve panels make about 70
+  of its ~200 visible controls window chrome (55-4 counted 205). **Fix:** grip and fold always;
+  the menu, window, float and close on hover and in the pencil's edit mode. Pass mark: the
+  first-visit count at 1440×900 falls by at least 40.
+- **55-42** *(S, Antigravity; 8)* *Scrolling the deck and folding it are not neighbours.* At
+  the deck's right edge "Scroll deck right" and "Fold the deck" are two 28 px columns side by
+  side (`Desk.tsx:663-672`); aiming at the arrow on the Mac folded the whole deck away.
+  **Fix:** folding goes to a grab bar on the edge between plate and deck (drag to size it,
+  click to fold), and the arrow keeps the deck's full height to itself.
+- **55-43** *(S, Antigravity; 8)* *Deck panels fill their row.* On Setup the Live Show panel is
+  held to 340 px with its destination and rate rows cut off below, beside an empty 340 px
+  "+ Panel here"; Sequence's lone Score leaves two thirds of its row empty (55-31). **Fix:** the
+  last panel in a deck row grows into spare width up to twice its own deck width, and
+  "+ Panel here" shows only in the pencil's edit mode. Covers 55-31.
+- **55-44** *(M, Antigravity; 2)* *A panel keeps its home spot across tabs.* In a tab of the
+  owner's own, Bottles sat bottom right in the deck while Perform keeps it top right, and Rides
+  came first instead of second; nothing ties a panel to one place. **Fix:** a new tab starts
+  from Perform's places, and the edit mode shows a panel's place on Perform as a ghost it snaps
+  to.
+- **55-45** *(S, Antigravity; 1)* *One case for labels.* The MIDI panel's factory map buttons
+  (APC40 MKII, LAUNCHPAD…) and the "Output" and "Controller" headings are set in spaced capitals
+  where every other label is in sentence case. **Fix:** sentence case, the maker's own spelling
+  for model names.
+
+## Chosen on 2026-12-05, and what is parked
+
+- **55-33** *(M, Antigravity)* *A starter desk on the first visit.* 205 controls in 12 panels on
+  a new visitor's first screen is a visual search problem before it is a learning problem.
+  Chosen by the owner on 2026-12-05. **Fix:** a Starter tab in `deskTabs.ts` (Cues, Tools, Dyes
+  and five Rides: Dimmer, Speed, Turbulence, Beat Squeeze, Plate Rock; about 40 controls) that a
+  first visit opens on, grown with "+ Panel", the full Perform tab one press away and named
+  beside it; a returning visitor's own tabs and last tab untouched. The phone already opens on
+  its short layout, so it needs only the same five Rides first. Pass mark: a fresh profile at
+  1440×900 lands on Starter with at most 45 visible controls (55-4's count), and a profile with
+  saved tabs lands where it left off.
+- **55-34** *(S, Claude guard)* *Play before the sign-in.* Landing's "Play free" leads to "Sign
+  in to enter the studio" (`main.tsx:357-375`), which the README's "no permission to show you
+  what it is" contradicts. Chosen by the owner on 2026-12-05, reversing 2026-10-11's free site
+  behind a sign-in (PLAN 7.5's accounts stay; only the order changes). **Fix:** "Play free" opens
+  the desk for two minutes of play on the web with no account; the sign-in sheet then appears
+  over the plate, and saving a look, the phone link and anything a tier gates ask for it at
+  once. The licence and tier gates do not change: a visitor without an account is treated as
+  Free. Pass mark: `npm run signin` passes both ways (fresh visitor reaches the plate
+  without an account; save asks for sign-in), and `tierGates` reads the same.
 - **55-35** *(L, parked)* *One phone surface.* The remote and the phone layout become one
   instrument (the phone layout's sheets driving the laptop when linked). Parked until 55-8 has
   aligned their words and buyers say the split matters.

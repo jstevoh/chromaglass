@@ -13,6 +13,19 @@ Part 3 of 3 of §14; it begins at 14ad (14af sits before it). The section starts
   only the page's own full screen counts. Measure that on the Mac (a popup in green-button
   full screen: is there a bar over the wall?) and, if there is none, count it there as the
   Mac app now does.
+- **14af-3** (S) *The chip stayed up on a screen with a camera notch* (shipped 2026-12-05; found by the
+  Air's run of `npm run desktop`, red the same before and after #1172). macOS keeps a full-screen
+  window below the notch, so the page is short of its screen by the menu bar's height and the
+  app read the window as framed. The app now asks for the title bar itself: a window with no
+  frame (outer size = page size) spanning its screen's width fills it. The same run's other two
+  reds were the run, not the app: from the repo the check never built the Metal wall's add-on
+  (it now builds it, as `npm --prefix desktop start` does), and Syphon is owed (13.2-1) but the
+  run left out desktop.yml's `DESKTOP_OWED=syphon` (the check's head now says so). **Shipped.**
+- **14af-4** (S) *The chip line's window-manager stand-in also runs on a Mac.* When the wall's
+  page stays short of its screen after the window's full screen, `scripts/desktop.mjs` sizes the
+  window to its display itself, meant for Xvfb. On a notched Mac it ran too, and the line's text
+  says "as no window manager did". Hold it to where there is no window manager (a check change:
+  name it under Check changes).
 
 ## 14ad. Any camera, anywhere; the motion camera told apart from the film's Webcam (shipped, asked 2026-10-24)
 - **14ad-1** (S) *The audio input does not come back either* (14g's first half): the same
