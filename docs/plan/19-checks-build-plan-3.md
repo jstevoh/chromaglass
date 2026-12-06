@@ -1062,7 +1062,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - ~~19ak-33b the ones those merges conflicted, and the conflicted ones~~ **shipped in one
     re-carry PR**: #1230 (50c-2a), #1198 (38u-6 and ten more), #1201 (18f-1, heat you can see),
     #1197 (38s, RM-D, RM-F), #1246 (53-12c), and the Claude fixes #1211 (19ap-1b, 34b-1b: the
-    harnesses' exit 2, osc.md, the show-kit line, two stills) and #1215 (53-3f, dropcolour 4/4 in
+    harnesses' exit 2, osc.md, two stills; its show-kit line gave way to 19ak-34b's) and #1215 (53-3f, dropcolour 4/4 in
     the lab after the join), each a merge commit on the branch so a bisect can
     step through them. #1201 and #1197 had each bound a texture at the derive pass's binding 7;
     joined, the pass could not build (`npm run derive` lab: "binding 7 UnfilterableFloat used with
@@ -1075,7 +1075,27 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-33d, open: #1205 (46p remote snapshots) and #1203 (46h desk memo), `CHANGES` (three
     problems each, on the PRs). #1203's Mac app red was the hosted VM's NDI out; re-run.
   - 19ak-33e, open: #1248, #1249, #1252, #1254 green but for main's own `watchcard` (f2) line
-    (19ak-34 owns it; red on main itself, `npm run watchcard` in the cloud at `0d5ecef`).
+    (red on main itself, `npm run watchcard` in the cloud at `0d5ecef`); 19ak-34c moved its
+    quarantine to 2026-12-20, so they merge after a run on that main.
   - 19ak-33f, open (found on the way): two PRs green alone, joined, broke a lab check no PR runs.
     `npm run derive` takes about a minute in a cloud lab; a PR that touches `src/gpu/plate.ts` or
     `src/gpu/wgsl/` could run it (and the other one-minute plate labs) in `Measure`.
+- **19ak-34. Main's new browser and sound reds of 12-05** (the run diff 47559255758 → 0cbac9b).
+  - ~~19ak-34a browser `readable` "no words under 12 px on the desk, the phone or the remote", 684
+    in 38 views~~ (**shipped**): the eighteen bottle names on the desk's Bottles panel, drawn in
+    every desk view, at 11 px since #1148 (48c, the plankton re-carry, 11-29) took them down from
+    12 to fit "Plankton". Back at 12 px; the names still clamp to two lines and still hide under
+    900 px tall (`short-desk`), so `deskreach`'s and `layout`'s short windows do not move. The
+    phone's 24 views and the remote's two were already clean.
+  - ~~19ak-34b browser `showwarning` "storage and show kits both go through the migration"~~
+    (**shipped**, check turned): the line read the show kit's source for `outputForStore` and
+    `outputFromStore`, which the first kit (#1114) called. The kit of 54n-2 (#1175) copies the
+    stores' strings and leaves every upgrade to the store's own loader, by design, so the two
+    regexes went red with nothing wrong. The kit's half now runs instead: a config saved here
+    leaves in the file with its version and comes back with its switch, and a first kit's
+    unversioned config comes back with the guard off. Two mutants (the kit drops the output
+    key; a first kit's config stamped v2) each turn it red.
+  - 19ak-34c sound `watchcard` "(f2) REAL_SHOW_CARDS leave-one-out": nothing changed but the
+    date; its quarantine ran to 2026-12-06. Extended to 2026-12-20 by the owner's own answer
+    (2026-12-06, in the reelreader 0.3.6 bump, PR 1256, which carries the same line). The fix is
+    47x-16 in reelreader: real-show rows; three cannot pass leave-one-out.

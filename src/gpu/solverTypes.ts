@@ -181,6 +181,8 @@ export interface GpuStepParams {
   ferroViscosity?: number;
   /** The ferrofluid's momentum carried with it (phaseMomentum), 1 on; 0 is the lab's control, the step without it. */
   phaseMomentum?: number;
+  /** Every liquid's momentum carried along itself on a thin gap (thinMomentum, fluid/fields.ts; PLAN 56-1a), 1 on; 0 is the lab's control, the step before. */
+  inertia?: number;
   /** The moving edge's compression (phaseCompress, PLAN 29c-1) as a share of the strength the step runs at, 1 on; 0 is the lab's control, the step without it. */
   phaseCompress?: number;
   /**

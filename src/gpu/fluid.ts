@@ -251,7 +251,7 @@ export class WebGPUFluid extends FluidWet {
       ['phaseVelocity', [VEL], open.phase && open.thinGap],
       ['phaseForce', [VEL], open.phase],
       ['phaseCapillary', [VEL], open.phase && open.thinGap],
-      ['phaseMomentum', [VEL], open.phase],
+      ['phaseMomentum', [VEL], open.phase || open.thinGap],
       ['mazeForce', [VEL], open.maze],
       // The ferrofluid pushing the dye (Pushes Dye), on the dye's own grid.
       ['phaseDisplace', [dye], open.displace],
@@ -643,15 +643,12 @@ export class WebGPUFluid extends FluidWet {
       this.jacobi(pass, this.vel, visc, VISC_ITERS, 'vel');
     }, visc.some((v) => v > 0));
 
-    /*
-      The ferrofluid's momentum travels with it (phaseMomentum, and why there):
-      the velocity carried along itself by the ferrofluid's share of each
-      cell, before the snapshot below so every force is still read apart.
-    */
-    stage('phase momentum', (pass) => {
-      this.run(pass, 'phaseMomentum', this.vel.write, [this.vel.read, this.phase.read], this.arg('phase momentum', [disp, 0, 0, 0]));
+    // The liquid's momentum carried along itself, before the forces' snapshot (thinMomentum, fields.ts; PLAN 56-1a).
+    const mom = this.thinMomentum(p, disp);
+    stage('momentum', (pass) => {
+      this.run(pass, 'phaseMomentum', this.vel.write, [this.vel.read, this.phase.read], this.arg('momentum', mom));
       this.vel.swap();
-    }, thin && this.phaseLive && (p.phaseMomentum ?? 1) > 0);
+    }, thin && mom[0] > 0);
 
     /*
       A thin gap keeps the velocity from before the forces, so it can read

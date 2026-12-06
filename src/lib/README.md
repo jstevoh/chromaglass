@@ -6,6 +6,8 @@ Plain TypeScript shared by the app, the lab and the node harnesses. No component
 
 - `platform.ts`: `detectTier`, `GpuClass`, `QualityRung`; `sizeCanvas` sizes a plate's canvas for a rung and keeps its wall's pixels, `wallPixelsOf(canvas)` reads them (the window at the screen's ratio, or the stage, whatever the rung; NDI Out sends at that size, PLAN 13.3-8) and `wallPixelsFor` is the same rule, pure.
 - `lookFade.ts`: `lookOf`, `lookStep`: changing look without a cut.
+- `vortexPair.ts`: a vortex pair, the slice of a smoke ring (PLAN 56-1a): `VortexPair`, `pairVelocity` (two Lamb–Oseen cores as a windowed stream function, free of divergence), `layPair` (each cell's velocity to a caller's deltas), `pairSpeed`, `gammaFor`, `velocityPerPlateSecond`, `aimInward`, `expint1`, `WINDOW_IN`, `WINDOW_OUT`. Pure; `sim/ringsLay.ts` lays it on the plate and `npm run rings` measures it.
+- `padTarget.ts` (since 56-1a): `PAD_EXTRA_TOOLS` (Rings), tools a pad may hold beyond the layouts' eight `PAD_TOOLS`; `PadTool` is both.
 - `sceneMap.ts`: the patch bay, `PATCH_TARGETS`, `cordReading`.
 - `audioFeatures.ts`: named bands and onsets, `SOUND_SOURCES`; it re-exports `analyserEmulator`.
 - `pulseEar.ts`: the beat whatever plays it (`PulseEar`), owned by the ear: the kick where a kick keeps time, the band's whole-range attack (SuperFlux) where none does, entrained to the band's period so a melody note between beats is not the beat; it is the reading's `beat`. `hitSource.ts`'s `beatAt(reading)` is the time of the last beat, `beat ?? onsets.kick`, for the beat clock and Kick hit.

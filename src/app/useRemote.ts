@@ -635,6 +635,13 @@ export function useRemote({
           wallRef.current?.applyGesture({ tool: 'finger', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') });
           break;
         }
+        // A ring fired from the pad (PLAN 56-1a), along its flick turned onto the plate.
+        case 'rings': {
+          const g = parseRemoteGesture(message);
+          if (!g || g.type !== 'rings') break;
+          wallRef.current?.applyGesture({ tool: 'rings', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') });
+          break;
+        }
         // The pad's finger on the dish (PLAN §22): the dish turns under it.
         case 'spin': {
           const g = parseRemoteGesture(message);
