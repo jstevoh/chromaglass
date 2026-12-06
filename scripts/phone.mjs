@@ -51,7 +51,7 @@ import { playHand, DRAG_PX, HOLD_MS } from '../src/lib/playGesture.ts';
 import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
 import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
-import { lateReadLines, slowPageDrag } from './phoneSlowDrag.mjs';
+import { fingerDownLines, lateReadLines, slowPageDrag } from './phoneSlowDrag.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -1437,14 +1437,7 @@ try {
         await page.waitForTimeout(200);
         const playWith = await tool();
         check('Play: coming back from the full layout with the Magnet, the hand is Drop', leftWith === 'magnet' && playWith === 'dropper', `${leftWith} → ${playWith}`);
-        await touch('touchStart', [A]); await page.waitForTimeout(150);
-        const tapTool = await tool();
-        await page.waitForTimeout(HOLD_MS + 250);
-        const holdTool = await tool();
-        await touch('touchEnd', []); await page.waitForTimeout(150);
-        const restTool = await tool();
-        check('Play: a finger down drops, held still it presses, and lifted it is a dropper again',
-          tapTool === 'dropper' && holdTool === 'press' && restTool === 'dropper', `${tapTool} → ${holdTool} → ${restTool}`);
+        await fingerDownLines(page, touch, check);
         await touch('touchStart', [A]); await page.waitForTimeout(60);
         for (let i = 1; i <= 6; i++) { await touch('touchMove', [{ x: A.x + i * 10, y: A.y }]); await page.waitForTimeout(30); }
         const dragTool = await tool();

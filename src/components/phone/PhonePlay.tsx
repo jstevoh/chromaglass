@@ -197,6 +197,25 @@ export function PhonePlay(p: PhonePlayProps) {
     };
     let d0 = 0;
     let timer = 0;
+    let firstFrame = 0;
+    /*
+      A finger that has just landed is a dropper, however late the page took
+      it. What was measured (the Mac's `show` shard on GitHub's VM, deploys
+      48d71d1 and f92d853, "press → press → dropper"; then here, a page
+      blocked 300 to 600 ms a frame): the touchstart is handled 600 to 1300 ms
+      after its own stamp, `now - t0` is past `HOLD_MS` on the very first
+      read, and the hand went straight to the Press. The plate never drew a
+      frame with the dropper, so a tap on a stalled phone (a shader compiling
+      on the first touch) pressed instead of dropping, and a quick tap whose
+      touchend sat queued behind it pressed and let go. So the landing is
+      read as a landing (`landing`, below: no time down yet), and the hold is
+      judged only after the plate's next frame has drawn the dropper (a
+      frame callback asked for now runs after the plate's own, which it
+      asked for a frame earlier), at `HOLD_MS` by the finger's clock or at
+      once if that is already past. A touchend already queued is handled
+      before that, so the tap drops and lifts.
+    */
+    let landing = false;
     const apply = () => {
       const now = performance.now();
       let span = 1;
@@ -205,7 +224,7 @@ export function PhonePlay(p: PhonePlayProps) {
         if (d0 === 0) d0 = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
         span = Math.hypot(a.x - b.x, a.y - b.y) / d0;
       }
-      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span);
+      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: landing ? 0 : now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span);
       if (next !== hand) { hand = next; onToolRef.current(next === 'pinch' ? pickedRef.current : next); }
     };
     const onStart = (e: TouchEvent) => {
@@ -215,9 +234,20 @@ export function PhonePlay(p: PhonePlayProps) {
       if (down.size === 0) hand = pickedRef.current;
       for (const t of Array.from(e.changedTouches)) down.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: now, travel: 0 });
       setTouched(true);
+      landing = true;
       apply();
       window.clearTimeout(timer);
-      timer = window.setTimeout(apply, HOLD_MS + 10);
+      cancelAnimationFrame(firstFrame);
+      firstFrame = requestAnimationFrame(() => {
+        landing = false;
+        if (down.size === 0) return;
+        const t0 = Math.min(...[...down.values()].map(f => f.t0));
+        const left = HOLD_MS + 10 - (performance.now() - t0);
+        // Already due: now, in this frame callback, since a page late with
+        // every frame can run its next frame before a timer.
+        if (left <= 0) apply();
+        else timer = window.setTimeout(apply, left);
+      });
     };
     const onMove = (e: TouchEvent) => {
       let any = false;
@@ -235,7 +265,7 @@ export function PhonePlay(p: PhonePlayProps) {
     const onEnd = (e: TouchEvent) => {
       for (const t of Array.from(e.changedTouches)) down.delete(t.identifier);
       if (down.size < 2) d0 = 0;
-      if (down.size === 0) window.clearTimeout(timer);
+      if (down.size === 0) { window.clearTimeout(timer); cancelAnimationFrame(firstFrame); landing = false; }
       apply();
     };
     window.addEventListener('touchstart', onStart, { passive: true });
@@ -244,6 +274,7 @@ export function PhonePlay(p: PhonePlayProps) {
     window.addEventListener('touchcancel', onEnd, { passive: true });
     return () => {
       window.clearTimeout(timer);
+      cancelAnimationFrame(firstFrame);
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);
