@@ -563,7 +563,9 @@ an unsteady measure says "may vary from take to take", and every word names its 
   film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
   47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
   its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
-  ends the quarantine here when the pin is raised.
+  ends the quarantine here when the pin is raised. The first quarantine ran out 2026-12-06 with
+  the bands still red (also on reelreader 0.3.6); the owner chose (a card, 2026-12-06) a second
+  one to 2026-12-20, so the 0.3.6 bump could merge. Owed in reelreader: recalibrate the bands.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
 
