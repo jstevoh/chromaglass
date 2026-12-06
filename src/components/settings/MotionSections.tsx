@@ -9,6 +9,7 @@ import { Slider, PinChips } from './controls';
 import { SPIN_AUTO_NAMES } from '../../lib/turntable';
 import { AUDIO_FEATURES } from './patchLists';
 import type { SectionCtx } from './props';
+import { askRingsFire } from '../../lib/ringsFire';
 
 /*
   Motion: how the plate moves by itself. The kaleidoscope, tilt and rock, the plate's
@@ -237,6 +238,96 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
               step={0.05}
               onChange={(v: number) => onUpdate({ faradayGain: v })}
               settingKey="faradayGain"
+            />
+          </>
+        )}
+        {/*
+          Vortex Rings (PLAN 56-1b, sim/vortexRingsLayer.ts): two smoke rings
+          fired head on through the water over the plate, in three
+          dimensions. Its look turns it on; any look may. Fire fires a pair
+          now (the kick fires one whenever none is running); Edge is the
+          race between stretching and viscosity, the Reynolds number.
+        */}
+        <Slider
+          label="Vortex Rings"
+          value={settings.vortexRings ?? 0}
+          min={0}
+          max={1}
+          step={1}
+          onChange={(v: number) => onUpdate({ vortexRings: v })}
+          settingKey="vortexRings"
+        />
+        {(settings.vortexRings ?? 0) > 0.5 && (
+          <>
+            <button
+              onClick={askRingsFire}
+              data-testid="vortex-fire"
+              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-[12px] text-text-2 hover:bg-white/10"
+            >
+              Fire
+            </button>
+            <Slider
+              label="Hold Rings"
+              value={settings.vortexHold ?? 0}
+              min={0}
+              max={1}
+              step={1}
+              onChange={(v: number) => onUpdate({ vortexHold: v })}
+              settingKey="vortexHold"
+            />
+            <Slider
+              label="Edge"
+              value={settings.vortexEdge ?? 0.88}
+              min={0}
+              max={1}
+              step={0.01}
+              onChange={(v: number) => onUpdate({ vortexEdge: v })}
+              settingKey="vortexEdge"
+            />
+            <Slider
+              label="Ring Speed"
+              value={settings.vortexSpeed ?? 1}
+              min={0.5}
+              max={2}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ vortexSpeed: v })}
+              settingKey="vortexSpeed"
+            />
+            <Slider
+              label="Collision Angle"
+              value={settings.vortexAngle ?? 0}
+              min={0}
+              max={20}
+              step={1}
+              onChange={(v: number) => onUpdate({ vortexAngle: v })}
+              settingKey="vortexAngle"
+            />
+            <Slider
+              label="Spin Light"
+              value={settings.vortexLight ?? 1}
+              min={0}
+              max={2}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ vortexLight: v })}
+              settingKey="vortexLight"
+            />
+            <Slider
+              label="Ring Dye A"
+              value={settings.vortexHueA ?? 325}
+              min={0}
+              max={360}
+              step={5}
+              onChange={(v: number) => onUpdate({ vortexHueA: v })}
+              settingKey="vortexHueA"
+            />
+            <Slider
+              label="Ring Dye B"
+              value={settings.vortexHueB ?? 190}
+              min={0}
+              max={360}
+              step={5}
+              onChange={(v: number) => onUpdate({ vortexHueB: v })}
+              settingKey="vortexHueB"
             />
           </>
         )}

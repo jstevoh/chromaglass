@@ -3825,6 +3825,22 @@
       ]
     },
     {
+      "name": "Two smoke rings head on in three dimensions",
+      "shard": "logic",
+      "run": "npm run vortexrings",
+      "why": [
+        "The Vortex Rings look's ring model (lib/vortexFilaments.ts) against",
+        "the known answers: a lone ring at Saffman's speed within 5%, a thin",
+        "core nearer the law with more points, head on at Re 50,000 the core",
+        "spin up 2.4x or more before the cores touch and at Re 316 down under",
+        "0.4x, monotone between, the look's step as good as the fine one, dye",
+        "kept round the core; and its layer (sim/vortexRingsLayer.ts): Edge's",
+        "Reynolds numbers, firing on its own, on the kick and on Fire, Hold,",
+        "the bass on the next ring only, the fade, and the slice painted on",
+        "the plate. Node only, a few seconds."
+      ]
+    },
+    {
       "name": "The Finger drags the liquid",
       "shard": "plate",
       "run": "npm run fingerflow",

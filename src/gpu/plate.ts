@@ -34,6 +34,7 @@ import { SOAP_LUT_MAX_NM, SOAP_LUT_STEP_NM, soapFilmLut } from '../lib/soapFilm'
 import { GLINT_SCENE_FORMAT, PlateGlint } from './glint';
 import { FOCUS_SCENE_FORMAT, FOCUS_SHARE_FORMAT, PlateFocus } from './focus';
 import { drawTank, prepareTankDraw } from './tankDraw';
+import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { PlateCaustics, causticDz } from './caustic';
@@ -802,6 +803,18 @@ export class WebGPUPlate {
       if (!asked.includes(kind)) { this.disposer.release(set.buffer); this.sourceSets.delete(kind); }
     }
     if (!asked.length && this.sourceAux) { this.disposer.release(this.sourceAux); this.sourceAux = null; this.sourceAuxSize = [0, 0]; }
+  }
+
+  /**
+   * The Vortex Rings look's rings added onto what `draw` just drew into the
+   * same target (PLAN 56-1b, ringDraw.ts says why a pass of their own),
+   * placed by this frame's own view of the front plate.
+   */
+  drawRings(encoder: GPUCommandEncoder, target: GPUTextureView, size: { width: number; height: number }, toTexture: boolean, format: GPUTextureFormat, list: Float32Array, count: number): void {
+    if (count <= 0) return;
+    const cen = this.pack.get('camCenter');
+    const view = { cx: cen[0], cy: cen[1], zoom: this.pack.get('camZoom')[0], turn: this.pack.get('rotation0')[0] };
+    drawRings(this.device, this.pipelines, encoder, target, size, toTexture, format, list, count, view, this.trackBuf);
   }
 
   private display(

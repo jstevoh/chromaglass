@@ -47,6 +47,8 @@ export type RemoteAction =
   | 'seq-next'
   | 'seq-prev'
   | 'seq-stop'
+  /** The Vortex Rings look's Fire (PLAN 56-1b): two rings head on, now. */
+  | 'rings-fire'
   /** Step through the display's preset list. */
   | 'preset-next'
   | 'preset-prev'

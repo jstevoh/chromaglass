@@ -58,3 +58,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   ahead, the upkeep folders and a folder with a `.keep` stay. `npm run diskfloor -- status`
   shows the space and what a prune would take; `npm run diskfloor -- --selftest` (logic
   shard) proves each rule on a temporary root.
+- **19ap-1b. *Shipped* (2026-12-05): the floor's module ran as a command inside every bundled
+  harness.** `diskfloor.mjs` decided it was the program being run by comparing node's first
+  argument with its own URL. maclock imports it, and most harnesses that take the film lock
+  are bundled by esbuild into one file, where every module's URL is the bundle's, so the
+  test passed, the module found no subcommand, printed its usage and exited 2 nine seconds in.
+  Main's browser shards and the Mac's `tools` shard read red on twelve harnesses from #1188
+  on (the Live Show panel, the iPhone app's remote, the phone controller apps, the 9:16 share
+  clip, the looks browser, the Macro Zoom landing, the music shelf, clicks, follow view and
+  the webpage's films). The test now also asks for its own file name, as maclock's does.

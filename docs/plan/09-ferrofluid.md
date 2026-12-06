@@ -49,10 +49,6 @@ Open, from building 9e (in the order to do them):
   came out about twice the asked period). Every ferrofluid check moves with it
   (`maze`, `fingers`, `domes`, `spikes`, `ferrodye`, `ferropour`), so it is its own PR
   in lane C after 9t. Probes in `/mnt/project-files/clock-ferro-looks/`.
-- ~~**9j. Spikes that follow the music.**~~ **Shipped** with `9af` (`magnet-garden` and `ferro-paint` route `kickHit` through `magnetStrength` cords; height correlation check owed, `41-specs-sound-plates-fluids.md`).
-
-Open, from building 9i:
-
 - **9k. More fingers, and a labyrinth in the middle.** The reference ("Magnetic
   pattern I") has sixty or more fingers round a pool and its middle turns to
   stripes; ours has about sixteen, and the middle stays a field of domes (9e's
@@ -213,9 +209,6 @@ Open, from building 9i:
     face is a fixed 0.06 above it (`MAGNET_FACE`), clamped 0.01 under the liquid.
     Saying the setting as the gap itself would be plainer, but changes every
     saved look's magnet; worth doing with a look version bump.
-- ~~**9af. The magnet's strength and walk ride the music outside the cords**~~ (**shipped**; `check owed`).
-  Removed `mazeKickRef`, audio `energy` scaling on `magnetWalk`, and `magnetPulse` outside cords in `LiquidVisualizer.tsx` (`magnetFor`) and `engine/clocks.ts`; `magnet-garden` and `ferro-paint` now route kicks/levels through `magnetStrength`, `ferroLabyrinth`, and `magnetWalk` cords (`presets.ts`). `Check owed:` automated silence-vs-music magnet invariance and spike-height correlation tests. (38v, from RS-44.)
-
 - **9e-3. A round dome's normals spread from the Laplacian, twice its curvature** (S). The
   ring light (9e-2) spreads each pixel's normals by the height's Laplacian times the pixel,
   which is the curvature across a ridge but twice a round dome's, so a lone round peak's

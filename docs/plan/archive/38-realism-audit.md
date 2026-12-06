@@ -355,3 +355,21 @@ written first. Line numbers are as read on main at d07ac31.
   the cell, ghost-fluid at the PLIC distance, `wgsl/thinFace.ts`; and the rim holds the
   liquid while air stands there, which put the field's volume on the ledger's to 0.05%)
   shipped; follow-up (Claude): drop the main-ledger branches of `gap` lines 15–16.
+
+## The top picks
+
+- ~~**38b-3. Music air reaches the rim**~~ (**shipped**; check owed).
+  With `#603` + `38u-13`, pockets have no timer (`bubbles.ts`), turn over only by flowing out to the rim and merging, and kick air spawns only at bloom drop sites (`musicDropsRef`). `Check owed:` automated Mac count of kick bubbles/min at steady turnover.
+
+## Smaller, each worth doing when its area is open
+
+- ~~**38k-6. One χ for EFH1**~~ (S, with 38s) — **Shipped, this PR** (`CHI0 = FERRO_CHI = 2.64` imported from `wgsl/spikes.ts` in `gpu/standing.ts`; `npm run standing` / `npm run ferrodrop`).
+
+- ~~**38s. One number per liquid**~~ (S each; Low) — **Shipped, this PR** (`lib/liquidProps.ts`, `lib/cover.ts`, `gpu/standing.ts`, `gpu/wgsl/fluid/forces.ts`, `gpu/wgsl/thinGap.ts`, `gpu/fluid/`: cover-glass beads & Stefan settle read carrier density `rho`; ferrofluid centrifuge, Shliomis viscosity & standing film scale by `Δρ = ρ_ferro − ρ_carrier`; poured oil carries shelf viscosity & density into buoyancy, swirl, capillary faces, and Poiseuille `oilRelMu`; note `fluid.ts` dye diffusion unchanged).
+
+## 38u. A third pass: what is still drawn, scripted or pushed by sound (asked 2026-11-13)
+
+- ~~**38u-6. The music speeds and slows the solver's clock**~~ (**shipped**; check owed).
+  `clockLean` (`= 1`), `tempoMul` (`FluidSimulation.step`, `LiquidVisualizer.tsx`), and the `platePressure`/`airVelocity`/`automateRate` terms (`fluidSimulation.ts`, `LiquidVisualizer.tsx`, `tempoPace.ts`) are removed from `dynamicSpeed`, `globalSpeed` is retuned per look across `DEFAULT_SETTINGS` and presets to preserve baseline resting speed, and `Tempo Sync` paces music cords via `setMasters`. Note: open PR #1186 (`53-2`, `53-3`) does not settle `38u-6`. `Check owed:` automated 30 vs 60 fps and quiet-vs-loud dt invariance check.
+- ~~**38u-13. Kicks make air from nowhere**~~ (**shipped**; `npm run kickbubbles` 12/12).
+  Removed `heldAir` and random-center spawns (`step.ts`); kick air now spawns only at bloom drop sites recorded in `musicDropsRef` (`musicSink.drop`, `step.ts`, `engine/clocks.ts`). `38b-3` moved with it. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two random draws a step, up to 1.2 cells a second) **shipped**: a 2 mm pocket between glasses is not shaken by the room's sound (`0.083` cells in two seconds → `0`).

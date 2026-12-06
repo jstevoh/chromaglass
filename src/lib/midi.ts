@@ -45,6 +45,8 @@ export type MidiAction =
    * drop where the whole wall turns back on itself, and a moment wants a pad.
    */
   | 'spin-reverse' | 'spin-auto'
+  /** The Vortex Rings look's Fire (PLAN 56-1b): two rings head on, on a pad. */
+  | 'rings-fire'
   | 'play-toggle' | 'automate-toggle' | 'overlays-toggle'
   | 'seq-play-pause' | 'seq-next' | 'seq-prev' | 'seq-stop'
   | 'preset-next' | 'preset-prev'
@@ -492,7 +494,7 @@ export function targetLabel(
 export const ACTION_LABELS: Record<MidiAction, string> = {
   'seed': 'Seed', 'clear': 'Clear', 'drain': 'Drain', 'lucky': 'Randomise',
   'spin-front': 'Spin Front Plate', 'spin-back': 'Spin Back Plate',
-  'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next',
+  'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next', 'rings-fire': 'Fire Rings',
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
@@ -725,6 +727,15 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'faraday2',        label: 'Second Shake',     min: 0, max: 2 },
   { key: 'faradayRock',     label: 'Rock',             min: 0, max: 2 },
   { key: 'faradayGain',     label: 'Wave Strength',    min: 1, max: 8 },
+  // Vortex Rings (PLAN 56-1b): the look's switch and Hold whole steps; Edge the Reynolds number's race; the rings' speed, tilt, light and dyes.
+  { key: 'vortexRings',     label: 'Vortex Rings',     min: 0, max: 1, step: 1 },
+  { key: 'vortexEdge',      label: 'Edge',             min: 0, max: 1 },
+  { key: 'vortexSpeed',     label: 'Ring Speed',       min: 0.5, max: 2 },
+  { key: 'vortexAngle',     label: 'Collision Angle',  min: 0, max: 20 },
+  { key: 'vortexLight',     label: 'Spin Light',       min: 0, max: 2 },
+  { key: 'vortexHold',      label: 'Hold Rings',       min: 0, max: 1, step: 1 },
+  { key: 'vortexHueA',      label: 'Ring Dye A',       min: 0, max: 360 },
+  { key: 'vortexHueB',      label: 'Ring Dye B',       min: 0, max: 360 },
   // How hard the ferrofluid shoves the colour aside. A fader because riding
   // it is a gesture: down, the black slides over still colour; up, it cuts
   // channels through it and the colour piles along its edges.

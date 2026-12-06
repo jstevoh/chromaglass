@@ -26,6 +26,7 @@ import type { MusicRole } from '../../types';
 /** The music's hands the phone's Sound sheet turns (PLAN 38v-1), each shown where the look has it. */
 const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
 import { PhoneShaker } from './PhoneShaker';
+import { PhoneVortex } from './PhoneVortex';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -1332,6 +1333,8 @@ export function PhoneStage(p: PhoneStageProps) {
             </div>
           ))}
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
+          {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
+          {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/*
             The water's glow (PLAN 48c): plankton that flash blue where the
             music's hands above shear the water, and tire. Glow, and while it

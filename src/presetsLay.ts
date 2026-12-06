@@ -6,6 +6,7 @@ import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
+import { layVortexLooks } from './presetsVortex';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
@@ -17,7 +18,7 @@ import { layLightLooks } from './presetsLight';
   Night Sea, the glow's look, among the house looks after Foam Cells
   (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
-  PLAN 48t); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
+  PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
   the looks the real dye mixing left looking wrong, re-tuned with their own
@@ -40,6 +41,7 @@ export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
+  layVortexLooks(presets);
   layMoireLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);

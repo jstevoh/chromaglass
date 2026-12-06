@@ -118,6 +118,12 @@ const UNITS: Record<string, (v: number) => string> = {
   tankFeed:   v => `${v.toFixed(1)} cm/s`,
   tankWeight: v => `${v.toFixed(2)}%`,
   tankHue:    v => `${Math.round(v)}°`,
+  // Vortex Rings (PLAN 56-1b): Edge as the Reynolds number it sets for a ring at Ring Speed 1.
+  vortexEdge: v => `Re ${Math.round(10 ** (2.5 + 2.5 * v)).toLocaleString('en-US')}`,
+  vortexSpeed: v => `${v.toFixed(2)}×`,
+  vortexAngle: v => `${Math.round(v)}°`,
+  vortexHueA: v => `${Math.round(v)}°`,
+  vortexHueB: v => `${Math.round(v)}°`,
   lfo1Bars: formatLfoBars, lfo2Bars: formatLfoBars, lfo3Bars: formatLfoBars, lfo4Bars: formatLfoBars,
   lfo1Shape: lfoShapeUnit, lfo2Shape: lfoShapeUnit, lfo3Shape: lfoShapeUnit, lfo4Shape: lfoShapeUnit,
   lfo1Restart: lfoRestartUnit, lfo2Restart: lfoRestartUnit, lfo3Restart: lfoRestartUnit, lfo4Restart: lfoRestartUnit,
