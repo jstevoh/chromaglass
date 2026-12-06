@@ -23,6 +23,14 @@
  *    taught before this) shows nothing and costs one comparison a frame;
  *  - settings/MotionSections.tsx, phone/PhoneVortex.tsx and
  *    RemoteControl.tsx: the controls are not drawn.
+ * And the Rings tool (PLAN 56-1a), which the owner chose to hold with it:
+ *  - desk/tools.ts, the R key (app/useCommandPalette.ts), the phone's dock
+ *    (PhoneStage.tsx), the remote pad (RemoteControl.tsx) and MIDI pads
+ *    (lib/padTarget.ts): not offered;
+ *  - sim/ringsLay.ts: `layRing` lays nothing, so a ring asked for by an
+ *    older remote, a take or the assistant does nothing either.
+ * The thin gap's momentum carry that came with the tool is physics every
+ * look keeps, and is not held.
  * The settings keys stay in VisualizerSettings, so a look saved with them
  * still loads and keeps them for when the rings come back.
  */

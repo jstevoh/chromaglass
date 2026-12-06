@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed — Vortex Rings on hold (PLAN 56-1k)
 
-- The Vortex Rings look and its controls are out of the app for now, at the owner's word: no look, no Settings section, nothing on the phone or the remote, and a saved setting that still asks for rings shows none. The code stays, behind one switch (`src/lib/vortexHold.ts`).
+- The Vortex Rings look and its controls are out of the app for now, at the owner's word: no look, no Settings section, nothing on the phone or the remote, and a saved setting that still asks for rings shows none. The **Rings tool** goes with it: off the desk (and the R key), the phone's dock, the remote pad and MIDI pads, and a ring asked for from anywhere lays nothing. The code stays, behind one switch (`src/lib/vortexHold.ts`); the thin gap's momentum carry stays on every look.
 
 ### Added — the Vortex Rings look (PLAN 56-1b)
 

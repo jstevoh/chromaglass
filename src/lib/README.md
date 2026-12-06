@@ -8,7 +8,7 @@ Plain TypeScript shared by the app, the lab and the node harnesses. No component
 - `lookFade.ts`: `lookOf`, `lookStep`: changing look without a cut.
 - `vortexPair.ts`: a vortex pair, the slice of a smoke ring (PLAN 56-1a): `VortexPair`, `pairVelocity` (two Lamb–Oseen cores as a windowed stream function, free of divergence), `layPair` (each cell's velocity to a caller's deltas), `pairSpeed`, `gammaFor`, `velocityPerPlateSecond`, `aimInward`, `expint1`, `WINDOW_IN`, `WINDOW_OUT`. Pure; `sim/ringsLay.ts` lays it on the plate and `npm run rings` measures it.
 - `vortexFilaments.ts`: two smoke rings in three dimensions as vortex filaments (PLAN 56-1b): `Ring`, `Rings`, `RingsSetup`, `MAX_POINTS`, `makeRings`, `stepRings(st, dt, nu, dye)` (Biot–Savart over straight segments with a Gaussian core, RK2, a²L kept plus 4νΔt, re-laid at the core's spacing), `ringsField`, `ringLength`, `ringsGap`, `ringRadius`, `ringCentreZ`, `ringSpin` (the core's spin against the start's), `seedRingDye`, `saffmanSpeed` (the lone ring's speed it is held to). Pure; `sim/vortexRingsLayer.ts` runs it and `npm run vortexrings` measures it.
-- `vortexHold.ts`: `VORTEX_ON_HOLD`, the one switch that keeps the Vortex Rings look and its controls out of the app while it is on hold (PLAN 56-1k).
+- `vortexHold.ts`: `VORTEX_ON_HOLD`, the one switch that keeps the Vortex Rings look, its controls and the Rings tool out of the app while it is on hold (PLAN 56-1k).
 - `ringsFire.ts`: Fire Rings from a MIDI pad, the remote or a button, read once by the frame (`askRingsFire`, `takeRingsFire`).
 - `padTarget.ts` (since 56-1a): `PAD_EXTRA_TOOLS` (Rings), tools a pad may hold beyond the layouts' eight `PAD_TOOLS`; `PadTool` is both.
 - `sceneMap.ts`: the patch bay, `PATCH_TARGETS`, `cordReading`.
