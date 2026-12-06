@@ -17,14 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - tag: main
+          - tag: fixed
             set: '{}'
-          - tag: nobubbles
-            set: '{"bubbles":0}'
-          - tag: nomaps
-            set: '{"sceneMappings":[]}'
-          - tag: impact0
-            set: '{"audioImpact":0}'
+          - tag: fixed2
+            set: '{}'
+          - tag: fixed3
+            set: '{}'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

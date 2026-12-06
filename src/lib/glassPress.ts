@@ -171,6 +171,24 @@ export class GlassPress {
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const idx = i + j * L;
+        /*
+          One glass under one hand: where kicks overlap, the glass sits on
+          the deepest of them, not on their sum (PLAN 19ak-38d-2). A kick
+          that lands while the last is still coming up is the same hand
+          bearing down again on a glass already part way down; it takes the
+          glass to its own depth, and no further, as a palm pushed twice does
+          not go through the first push. Summed, kicks closer than the
+          press's own 0.48 s (0.15 down, 0.33 back) stacked their dents. On
+          a plate that steps slower than the song (GitHub's Mac runs the
+          plate at half pace, so the band's kicks land every 0.27 s of its
+          time) two to seven pressed at once and held the middle at the
+          gap's floor, where the music's drops poured a column into a gap
+          that could not take it: the thin solve's fastest face read 1e29,
+          the carries capped, and the dye went to its cap of 6 over the
+          whole dish (`npm run kickbubbles`, probe runs on PR 1281). At the
+          song's own pace the kicks of 132 bpm overlap by 0.03 s, and the
+          deepest is what the sum was within a few per cent there.
+        */
         let t = 0;
         for (const k of this.kicks) {
           const share = glassDepthShare(k.age, k.down);
@@ -178,7 +196,8 @@ export class GlassPress {
           const dx = i - k.x, dy = j - k.y, d2 = dx * dx + dy * dy;
           let s = 0;
           for (const r of k.radii) { const q = 1 - d2 / (r * r); if (q > 0) s += q * q; }
-          t += k.depth * share * s / k.radii.length;
+          const dent = k.depth * share * s / k.radii.length;
+          if (dent > t) t = dent;
         }
         // No deeper than the floor allows, so nothing is refused and owed (gap.ts's sheet channel).
         const room = rest[idx] - GAP_FLOOR;
