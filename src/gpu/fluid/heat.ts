@@ -25,7 +25,7 @@
  * one diffusion at the sandwich's own κ and leaves nothing accumulated for
  * the first step after the boil ends.
  */
-import { KAPPA_WATER, PLATE_METRES } from './constants';
+import { DYE_WEIGHT, HEAT_LIFT, KAPPA_WATER, LAMP_HEAT, OIL_THERMAL_DSIGMA, oilTensionOf, PLATE_METRES } from './constants';
 
 /**
  * Compute `[nextHeatSeconds, heatVisc]` into `out` with zero per-frame allocations.
@@ -55,4 +55,33 @@ export function heatViscPlan(
   out[0] = nextSeconds;
   out[1] = heatVisc;
   return out;
+}
+
+/**
+ * Pack `mixForce` / `rimLaplace` uniform arguments cleanly (`heat.ts` keeps `../fluid.ts` under 100 KB).
+ */
+export function mixForceArgs(
+  p: { gravityX?: number; gravityY?: number; gravityReach?: number; magnetSeconds?: number },
+  pull: number,
+  cells: number,
+  upright: number,
+  sealed: boolean,
+  buoy: number,
+  oil: number,
+  thin: boolean,
+  coverH2: number,
+  perSecond: number,
+  n: number,
+): [number, number, number, number, number, number, number, number] {
+  const gl = Math.hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
+  const gx = upright * (p.gravityX ?? 0) / gl;
+  const gy = upright * (p.gravityY ?? -1) / gl;
+  const dt = p.magnetSeconds ?? 1 / 60;
+  const lamp = upright > 0.001 ? LAMP_HEAT * upright * dt : 0;
+  const thermoPull = oil * oilTensionOf(OIL_THERMAL_DSIGMA, thin) * (thin ? coverH2 : 1) * perSecond * n * n;
+  const wax = buoy * DYE_WEIGHT * perSecond;
+  const heatLift = buoy * HEAT_LIFT * perSecond;
+  // On a level plate (lamp == 0) A.a.w is unread by mixForce, so pass exact thermoPull; when upright, mixForce derives dσ/dT from A.a.x.
+  const reachOrThermo = lamp > 0 ? Math.max(0.05, Math.min(0.5, p.gravityReach ?? 0.3)) : thermoPull;
+  return [pull, cells, lamp, reachOrThermo, gx, gy, sealed ? 0 : wax, sealed ? 0 : heatLift];
 }

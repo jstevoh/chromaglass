@@ -172,8 +172,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /**
-   * Packs dye (rgba8unorm, square-rooted over DENSITY_SCALE) and velocity +
-   * species scatter (PACKED_VEL_FORMAT) into the composite layers in one pass.
+   * Packs dye (rgba8unorm, square-rooted over DENSITY_SCALE), velocity (.xy raw),
+   * temperature ΔT (.z for derive shadowgraph, PLAN 18e-3 / 18f-3), and
+   * species scatter (.w = sp.b, PLAN 18j) into the composite layers in one pass.
    * The flow is in the solver's own units, signed, in half float; `u_flowRate`
    * turns it into plate-uv per unit of the cell clock in the shader.
    *
@@ -185,13 +186,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<${PACKED_VEL_FORMAT}, write>;
 @group(0) @binding(5) var species: texture_2d<f32>;
+fn finite1(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
   let d = textureLoad(dye, p, 0);
   textureStore(dstDye, p, sqrt(clamp(d / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
   let v = textureLoad(vel, vec2i(id.xy), 0).xy;
+  let temp = textureLoad(vel, p, 0).z;
+  let tempZ = select(0.0, clamp(temp, -60000.0, 60000.0), finite1(temp));
   let sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
-  textureStore(dst, p, vec4f(clamp(v, vec2f(-60000.0), vec2f(60000.0)), 0.0, max(0.0, sp.b)));
+  textureStore(dst, p, vec4f(clamp(v, vec2f(-60000.0), vec2f(60000.0)), tempZ, max(0.0, sp.b)));
 }`,
 };
