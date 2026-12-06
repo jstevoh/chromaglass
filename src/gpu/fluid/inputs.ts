@@ -489,7 +489,7 @@ export class FluidInputs extends FluidPasses {
    * False when nothing was poured (no frame yet, a frame that cannot be
    * read, a kernel not built), so the app can try its own way.
    */
-  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean): boolean {
+  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
     const w = 'videoWidth' in src ? src.videoWidth : src.width;
     const h = 'videoHeight' in src ? src.videoHeight : src.height;
     if (!w || !h) return false;
@@ -519,7 +519,7 @@ export class FluidInputs extends FluidPasses {
       return false;
     }
     const frames = this.videoFrames, dye = this.videoDye!, vel = this.videoVel!;
-    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0));
+    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0), Math.max(0, dt) * 60);
     const enc = d.createCommandEncoder({ label: 'video pour' });
     const pass = enc.beginComputePass({ label: 'video pour' });
     /*
