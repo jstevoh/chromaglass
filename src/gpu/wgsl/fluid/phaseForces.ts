@@ -172,7 +172,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     part reads as it was). Before the step's forces, so hsPrep's snapshots
     still read each force apart, and before the projection, which takes the
     divergence the carry leaves out as the old plate's second projection did.
-    Only with ferrofluid on the plate: every other look's step is as it was.
+    With a.y over a half every liquid's share travels (the whole thin gap's
+    momentum, 6/5 of the mean's, with a midpoint trace: thinMomentum in
+    gpu/fluid/fields.ts, PLAN 56-1a); otherwise only the ferrofluid's, as before.
   */
   phaseMomentum: `${HEAD}${BILERP_N}
 @group(0) @binding(2) var vel: texture_2d<f32>;

@@ -396,11 +396,13 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       A Rings finger fires as it lifts (PLAN 56-1a): from where it landed,
       along the flick to where it lifted, or with no way of its own (a tap,
       a flick under a fiftieth of the pad) in toward the middle, which the
-      display picks (aimInward). Its pressure is the ring's Amount.
+      display picks (aimInward). Its pressure is the ring's Amount. A touch
+      the browser takes back (pointercancel: a scroll, a system gesture) fires
+      nothing.
     */
     const from = ringFrom.current.get(e.pointerId), to = padTouches.current.get(e.pointerId);
     ringFrom.current.delete(e.pointerId);
-    if (from && to && connected) {
+    if (from && to && connected && e.type !== 'pointercancel') {
       const dx = to.x - from.x, dy = to.y - from.y, flick = Math.hypot(dx, dy) > 0.02;
       send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) });
     }
