@@ -757,14 +757,13 @@ export class FluidPasses extends FluidFields {
    * which heatUnpack now does to the nearest half-float itself.
    */
   protected carryHeat(pass: GPUComputePassEncoder, disp: number, argsAt?: GPUBuffer[]): void {
-    const h = this.heatCarried ??= new PingPong(this.device, this.disposer, [this.N, this.N], VEL, 'heat carried');
-    const gap = this.arg('heat gap', [REST_GAP, 0, 0, 0]);
-    this.hsRun(pass, 'heatPack', `heatPack:${this.vel.read.label}:${h.write.label}:${this.squeeze.read.label}`, gap, [this.vel.read, this.squeeze.read, h.write]);
+    const h = this.heatCarried ??= new PingPong(this.device, this.disposer, [this.N, this.N], VEL, 'heat carried'), v = this.vel;
+    this.hsRun(pass, 'heatPack', `heatPack:${v.read.label}:${h.write.label}:${this.squeeze.read.label}`, this.arg('heat pack', [REST_GAP, 0, 0, 0]), [v.read, this.squeeze.read, h.write]);
     h.swap();
     // With the colour's air arguments: a bubble pushes the heat out of its core with the liquid.
     this.carrySubsteps(pass, 'bodyAdvect', h, this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, argsAt);
-    this.hsRun(pass, 'heatUnpack', `heatUnpack:${this.vel.read.label}:${h.read.label}`, gap, [this.vel.read, h.read, this.vel.write]);
-    this.vel.swap();
+    this.hsRun(pass, 'heatPack', `heatUnpack:${v.read.label}:${h.read.label}`, this.arg('heat unpack', [REST_GAP, 1, 0, 0]), [v.read, h.read, v.write]);
+    v.swap();
   }
 
   protected packView(pass: GPUComputePassEncoder, meniscus = 0): void {
@@ -1565,9 +1564,9 @@ export class FluidPasses extends FluidFields {
       last step's P alone was a worse first guess than zero.
     */
     const warmRes = this.hsLevelsOf()[0].warm;
-    this.hsRun(pass, 'hsWarmDot', this.nameOf('hsWarmDot jump ', this.jumpKey()), this.arg4('warm dot', openEdge), warmRes[0], WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarmFit', 'hsWarmFit', this.arg4('none', 0), warmRes[1], 64);
-    this.hsRun(pass, 'hsWarmScale', 'hsWarmScale', this.arg4('none', 0), warmRes[2], this.N * this.N);
+    this.hsRun(pass, 'hsWarm', this.nameOf('hsWarmDot jump ', this.jumpKey()), this.arg4('warm dot', openEdge, 0), warmRes, WARM_GROUPS * 64);
+    this.hsRun(pass, 'hsWarm', 'hsWarmFit', this.arg4('warm fit', 0, 1), warmRes, 64);
+    this.hsRun(pass, 'hsWarm', 'hsWarmScale', this.arg4('warm scale', 0, 2), warmRes, this.N * this.N);
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
@@ -1603,19 +1602,18 @@ export class FluidPasses extends FluidFields {
    * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
    * sweeps' arrays and their closure were 4 KB of a step's 34.
    */
-  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: (GPUBuffer | GPUTexture)[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[][] }[] = [];
+  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[] }[] = [];
 
   private hsLevelsOf(): typeof this.hsLevels {
-    const mob = this.hsMob!;
-    const jump = this.wetJumpBuf();
-    if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob && this.hsLevels[0].smooth[3] === jump) return this.hsLevels;
+    const mob = this.hsMob!, jump = this.wetJumpBuf(), z = this.wetJumpZero, r = this.blank('r');
+    if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob && this.hsLevels[0].smooth[5] === jump) return this.hsLevels;
     this.hsLevels = [];
     for (let l = 0; l <= this.mg.length; l++) {
       const here = l === 0 ? null : this.mg[l - 1];
       const below = l < this.mg.length ? this.mg[l] : null;
       this.hsLevels.push({
         mob,
-        smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1]] : [this.div, this.hsP!, mob, jump],
+        smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1], r, z] : [z, this.hsP!, mob, z, this.div, jump],
         restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b, jump],
         prolong: !below ? [] : here ? [below.p, here.p, this.hsMobC[l - 1]] : [below.p, this.hsP!, mob],
         zero: below ? [below.p] : [],
@@ -1624,8 +1622,8 @@ export class FluidPasses extends FluidFields {
           cells fill the slot too: read twice is allowed, read and written in one dispatch is not.
         */
         coarsen: !below ? [] : here ? [this.hsMobC[l - 1], this.hsFaceC[l - 1], this.hsMobC[l], this.hsFaceC[l]] : [mob, mob, this.hsMobC[0], this.hsFaceC[0]],
-        // The warm start's three (thinProject), on level 0's entry only.
-        warm: here ? [] : [[this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!, jump], [this.hsWarm!], [this.hsP!, this.hsP2!, this.hsWarm!]],
+        // The warm start's three dispatches (thinProject), on level 0's entry only.
+        warm: here ? [] : [this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!, jump],
       });
     }
     return this.hsLevels;
@@ -1638,7 +1636,7 @@ export class FluidPasses extends FluidFields {
     for (let k = 0; k < sweeps; k++) {
       for (let parity = 0; parity < 2; parity++) {
         if (level === 0) {
-          this.hsRun(pass, 'hsSmooth0', this.nameOf('hsSmooth0 jump ', this.jumpKey(), ':', parity), this.arg4(this.nameOf('thin pressure ', parity), parity, openEdge), res, this.N * (this.N / 2));
+          this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth0 jump ', this.jumpKey(), ':', parity), this.arg4(this.nameOf('thin pressure ', parity), 0, parity, openEdge), res, this.N * (this.N / 2));
         } else {
           const lv = this.mg[level - 1];
           // A coarse level's first red half reads its black neighbours as the zero guess (H2c-3, wgsl/thinGap.ts hsSmooth).
@@ -1669,7 +1667,7 @@ export class FluidPasses extends FluidFields {
       this.hsCycle(pass, l + 1);
     }
     if (l === 0) {
-      this.hsRun(pass, 'hsProlong0', 'hsProlong0', this.arg4('none', 0), at.prolong, this.N * this.N);
+      this.hsRun(pass, 'hsProlong', 'hsProlong0', this.arg4('none', 0), at.prolong, this.N * this.N);
     } else {
       const here = this.mg[l - 1];
       this.hsRun(pass, 'hsProlong', this.nameOf('hsProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), at.prolong, here.n * here.n);
