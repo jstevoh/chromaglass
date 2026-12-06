@@ -869,7 +869,9 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
     check-skeptic found the first wording, the rate against the gap's own change, true by
     construction). The 2% is as it was, and with the suction skipped wherever the sheet lays a
     change it reads 95% off, so the line still has its fault to catch.
-  - 19ak-29c, open, the Mac's: `npm run standing`, "turned down under the onset, they lie back
+  - ~~19ak-29c~~ **shipped 2026-12-06 as #1218 (`f196e6d`, merged by 19ak-33)**: every top past 1.05
+    within 0.08 of the magnet must lie within 0.02 of its axis, however many (the owner's choice).
+    Was open, the Mac's: `npm run standing`, "turned down under the onset, they lie back
     down". On GitHub's Mac it passed at c459bba (12 domes; let down, peak 1.08, 365 cells past 1.05
     in 1 top, 0.005 off the axis) and is red from 9506e6f (#1204, 9t-3/9t-8/9ad: 16 domes; let down,
     peak 1.06, 115 cells past 1.05 in 2 tops within 0.012 of the axis, where the line allows the
@@ -1055,10 +1057,13 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   sat unmerged, owed-claude, review-owed, conflicted or red, so the owner's Mac braked
   Antigravity all day; and three Claude fix PRs stopped that afternoon). None had a live thread.
   - ~~19ak-33a the green ones~~ **shipped**: #1232 (50c-7c-1) as `5346478`, #1206 (50e, the plate
-    shader split) as `0d5ecef`, each pinned to its green head.
+    shader split) as `0d5ecef`, #1218 (19ak-29c, the ferrofluid domes) as `f196e6d`, each pinned to
+    its green head.
   - ~~19ak-33b the ones those merges conflicted, and the conflicted ones~~ **shipped in one
     re-carry PR**: #1230 (50c-2a), #1198 (38u-6 and ten more), #1201 (18f-1, heat you can see),
-    #1197 (38s, RM-D, RM-F) and #1246 (53-12c), each a merge commit on the branch so a bisect can
+    #1197 (38s, RM-D, RM-F), #1246 (53-12c), and the Claude fixes #1211 (19ap-1b, 34b-1b: the
+    harnesses' exit 2, osc.md, the show-kit line, two stills) and #1215 (53-3f, dropcolour 4/4 in
+    the lab after the join), each a merge commit on the branch so a bisect can
     step through them. #1201 and #1197 had each bound a texture at the derive pass's binding 7;
     joined, the pass could not build (`npm run derive` lab: "binding 7 UnfilterableFloat used with
     a filtering sampler"); the wetness moved to binding 8, derive 9/9. #1197's oil/carrier ratio
