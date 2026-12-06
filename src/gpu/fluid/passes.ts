@@ -1762,15 +1762,12 @@ export class FluidPasses extends FluidFields {
     this.dye.swap();
     if (bodies) {
       const od = this.oilDye!;
-      // Keep oil's pre-dispersion share in scratchB for bodyUnspread
-      this.run(pass, 'scaleDye', this.scratchB, [od.read], this.arg('scale one', [1, 0, 0, 0]));
+      // od.read holds the pre-dispersion oil share (`kept`); disperse into od.write (`spread`)
+      // without swapping so bodyUnspread reads both directly and od.read stays untouched.
       this.run(pass, 'dyeDisperse', od.write, [od.read, this.velForced, this.squeeze.read],
         this.arg('dye disperse oil', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]));
-      od.swap();
-      this.run(pass, 'bodyUnspread', this.dye.write, [this.dye.read, od.read, this.scratchB], this.arg('unspread dye', [0, 0, 0, 0]));
-      this.run(pass, 'bodyUnspread', od.write, [this.dye.read, od.read, this.scratchB], this.arg('unspread oil', [0, 0, 0, 1]));
+      this.run(pass, 'bodyUnspread', this.dye.write, [this.dye.read, od.write, od.read], this.arg('unspread dye', [0, 0, 0, 0]));
       this.dye.swap();
-      od.swap();
     }
   }
 

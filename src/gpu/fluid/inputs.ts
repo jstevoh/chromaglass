@@ -627,7 +627,7 @@ export class FluidInputs extends FluidPasses {
         od.swap();
         this.oilDyeStale = false;
       }
-      this.run(pass, 'bodyLay', od.write, [od.read, this.deltaDyeTex, this.deltaMulTex, this.deltaOilTex!], this.arg('none', [0, 0, 0, 0]));
+      this.run(pass, 'bodyLand', od.write, [od.read, this.deltaDyeTex, this.deltaMulTex, this.deltaOilTex!], this.arg('body lay', [1, 0, 0, 0]));
       od.swap();
     } else if (this.bodiesWanted && this.mix && this.mixLive && !this.oilDyeStale) {
       const od = this.ensureOilDye();
