@@ -7,9 +7,36 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, PACKED, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, thinFaceWith } from './shared';
+import { HEAD, PACKED, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, prebuiltFaceWith, thinFaceWith } from './shared';
 
 export const PHASE_KERNELS: Record<string, string> = {
+  /*
+    Each cell's east and north face velocity for the ferrofluid's carry on a
+    thin gap (PLAN 52-13a-6), built once a step before phaseAdvectPlan's
+    substeps. Uses thinFaceWith('A.a.w') on the ferrofluid's own phase
+    velocity (phaseVelT), hsFlow, sq and mob, none of which change across the
+    step's substeps, so phaseAdvect and phaseAdvectPlan read them from
+    memory instead of rebuilding thirty-six loads a cell in every substep.
+    Stored as vec2f (east, north): phaseAdvect never reads tfP.
+  */
+  phaseFaces: `${HEAD}
+@group(0) @binding(2) var vel: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(4) var sq: texture_2d<f32>;
+@group(0) @binding(5) var<storage, read> mob: array<f32>;
+@group(0) @binding(6) var<storage, read_write> faces: array<vec2f>;
+${thinFaceWith('A.a.w')}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  var east = 0.0;
+  var north = 0.0;
+  if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); }
+  if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); }
+  faces[p.x + p.y * n] = vec2f(east, north);
+}`,
+
   /*
     The second phase: a heavy, immiscible liquid a magnet can pull (H7,
     docs/bubbles-plan.md B).
@@ -114,7 +141,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(5) var<storage, read> pr: array<f32>;
 @group(0) @binding(6) var sq: texture_2d<f32>;
 @group(0) @binding(7) var<storage, read> gapSeen: array<f32>;
-@group(0) @binding(8) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(8) var<storage, read> flow: array<vec2f>;
 @group(0) @binding(9) var<storage, read> mob: array<f32>;
 @group(0) @binding(10) var stand: texture_2d<f32>;
 ${PACKED}
@@ -232,7 +259,7 @@ fn gapAt(p: vec2i, n: i32, t: f32) -> f32 {
   let q = clamp(p, vec2i(0), vec2i(n - 1));
   return mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(sq, q, 0).r, 0.004), t) / A.a.w;
 }
-${thinFaceWith('A.a.w')}
+${prebuiltFaceWith('A.a.w', false)}
 // The cell's volume flux h·u, in rest gaps: its velocity on the axis times its gap.
 fn cellFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   return dot(textureLoad(vel, a, 0).xy, vec2f(e)) * tfGap(a);

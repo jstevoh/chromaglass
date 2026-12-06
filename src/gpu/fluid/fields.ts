@@ -230,6 +230,14 @@ export class FluidFields extends FluidCore {
     return this.phaseGap;
   }
 
+  /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
+  protected ensurePhaseFaces(): GPUBuffer {
+    if (!this.phaseFaces) {
+      this.phaseFaces = this.disposer.track(this.device.createBuffer({ label: 'phase faces', size: Math.max(16, 2 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
+    }
+    return this.phaseFaces;
+  }
+
   /**
     Drive the slosh dish for the coming step (lib/slosh.ts SloshDrive: the tilt,
     the water's viscosity, the presses, and whether to lay it level first), or

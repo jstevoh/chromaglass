@@ -289,13 +289,16 @@ export class FluidPasses extends FluidFields {
     pass.setBindGroup(0, group);
     pass.dispatchWorkgroups(1);
     const gap = this.ensurePhaseGap();
+    const faces = this.ensurePhaseFaces();
     const there = this.phase.read, back = this.phase.write, ride = this.phaseVel();
+    this.hsRun(pass, 'phaseFaces', `phaseFaces:${this.squeeze.read.label}:${ride.label}`, this.arg('phase faces', [0, 0, 0, REST_GAP]),
+      [ride, this.hsFlow!, this.squeeze.read, this.hsMob!, faces]);
     for (let j = 0; j < CARRY_SUBSTEPS; j++) {
       const a = this.arg(this.nameOf('phase advect plan ', j), [1, j, 0, REST_GAP, 0, disp, 1, 0]);
       const ka = `phaseAdvectPlan:${there.label}:${this.squeeze.read.label}:${a.label}:${stand.label}:${ride.label}`;
       let ga = this.groups.get(ka);
       if (!ga) {
-        ga = bindGroup(this.device, adv, [this.sim, a, there, ride, back, this.press, this.squeeze.read, gap, this.hsFlow!, this.hsMob!, stand, this.phaseSub!]);
+        ga = bindGroup(this.device, adv, [this.sim, a, there, ride, back, this.press, this.squeeze.read, gap, faces, this.hsMob!, stand, this.phaseSub!]);
         this.groups.set(ka, ga);
       }
       pass.setPipeline(adv);
@@ -1762,15 +1765,12 @@ export class FluidPasses extends FluidFields {
     this.dye.swap();
     if (bodies) {
       const od = this.oilDye!;
-      // Keep oil's pre-dispersion share in scratchB for bodyUnspread
-      this.run(pass, 'scaleDye', this.scratchB, [od.read], this.arg('scale one', [1, 0, 0, 0]));
+      // od.read keeps the oil's share before dispersing; disperse into od.write, no swap,
+      // so bodyUnspread reads both and od.read stays as it was.
       this.run(pass, 'dyeDisperse', od.write, [od.read, this.velForced, this.squeeze.read],
         this.arg('dye disperse oil', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]));
-      od.swap();
-      this.run(pass, 'bodyUnspread', this.dye.write, [this.dye.read, od.read, this.scratchB], this.arg('unspread dye', [0, 0, 0, 0]));
-      this.run(pass, 'bodyUnspread', od.write, [this.dye.read, od.read, this.scratchB], this.arg('unspread oil', [0, 0, 0, 1]));
+      this.run(pass, 'bodyUnspread', this.dye.write, [this.dye.read, od.write, od.read], this.arg('unspread dye', [0, 0, 0, 0]));
       this.dye.swap();
-      od.swap();
     }
   }
 

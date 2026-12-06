@@ -380,11 +380,10 @@ export const THIN_FACE = thinFaceWith('A.b.w');
   the face's velocity sets every flux, and the carries conserve to the
   last bits of f32 (#1022).
 */
-export const PREBUILT_FACE = /* wgsl */ `
+export function prebuiltFaceWith(restGap: string, withP = true): string {
+  return /* wgsl */ `
 fn tfIn(q: vec2i, n: i32) -> bool { return q.x >= 0 && q.y >= 0 && q.x < n && q.y < n; }
-fn tfGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.b.w; }
-// The solve's P at a cell (zero past the open rim), which carryCourant kept beside the faces.
-fn tfP(q: vec2i, n: i32) -> f32 { return flow[clamp(q.x, 0, n - 1) + clamp(q.y, 0, n - 1) * n].z; }
+fn tfGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / ${restGap}; }${withP ? '\n// The solve\'s P at a cell (zero past the open rim), which carryCourant kept beside the faces.\nfn tfP(q: vec2i, n: i32) -> f32 { return flow[clamp(q.x, 0, n - 1) + clamp(q.y, 0, n - 1) * n].z; }' : ''}
 // The velocity through the face a → a + e, both cells inside the grid, as carryCourant built it this step.
 fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {
   let s = e.x + e.y;
@@ -393,6 +392,8 @@ fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {
   return f32(s) * select(f.y, f.x, e.x != 0);
 }
 `;
+}
+export const PREBUILT_FACE = prebuiltFaceWith('A.b.w');
 
 /** A carry's kernel with THIN_FACE's rebuild swapped for the faces carryCourant kept (PREBUILT_FACE). */
 export function prebuiltFaces(src: string, name: string): string {
