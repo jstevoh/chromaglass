@@ -180,4 +180,28 @@ What keeps it there is 19ap-1.
   (`flowAt`, `cellFromFlow`, names `substeps`' REBUILDS pattern does not see). Whether the edge can
   keep them once a step as phaseFaces does for the ferrofluid turns on wetAdvect's gap, which it
   reads between the gap seen and the gap now at each substep's time (`gapAt`): read that first. And
-  `substeps` could match the edge's helpers too.
+  `substeps` could match the edge's helpers too.- **19ak-40. Main's Measure parts finish inside their bound** (plan run 12-06 10:17 PM, main
+  445d55f). ~~a the parts cut at 25 minutes~~ **shipped**: from 11-29 to 12-07, 6 to 9 of the 13
+  `Measure ·` parts were cancelled at the bound on every main deploy. Not the runners (layout,
+  phone, renders unchanged from 11-23): the lab's checks grew with the app's grid and substeps
+  (faraday 8.7 → past 24.9, lampzero 3.6 → 11.1, leandisplay 10.5 → its own 15-minute timeout,
+  moire 4.6 → 9.1) and new ones joined parts with no room (airedge, glow, garden, oilpace,
+  surfaceheight). Every check timed on #1299's run, parts packed to about 15 minutes there (main's
+  runners read up to 1.5×), 13 → 32 parts; faraday in four entries (`--part`), leandisplay in two
+  halves (`--share`); the bound stays. Cost: the account's queue runs the parts in two waves.
+  **b open, three checks past 25 minutes alone on SwiftShader, never finished on CI:** faraday's
+  `--part=break` (four dishes of 18 to 38 simulated seconds; ride's 15 s took 8 minutes),
+  `satellites` (cut at 24:43 inside its section B: one 256² plate stepped 4 times and drawn about
+  nine times, so the display's compiles, not the steps) and `foamlight` (its own 20-minute
+  timeout). Each needs a Metal home or a cheaper run; each has a part of its own meanwhile.
+  **c open, reds the cut parts had hidden:** `rimstir` "Turbulence 0.5 keeps the dish's dye" 90.73%
+  against 97%; `foamoptics` and `backfoam` red before measuring, their controls' source text gone
+  from the shader (the plate's pass split, #1206); `frameuploads` (a kick's press wrote nothing,
+  since 12-06 02:34Z). **d open, `encode`:** "a dispatch allocates under 192 bytes" red since
+  H2c-1 (11-29: 212 to 237 B over the 128 direct dispatches, 151 B over all 192 with the 64
+  indirect) and H2c-3's "192 against at most 191" since 56-1a's momentum pass (#1255, 12-06),
+  the owner's card. **e open, `mirror`:** "Classic, calm, layer 1 turned a quarter: and nowhere
+  else" is 19ak-22 back after its quarantine ended 12-06; the cell is the hand's mirror across the
+  middle column, 11.7 to 18.5 past drift on all four drops (16.8 against 14.9), so an echo and not
+  the VM's noise; read on the Air first. **f open:** main's Mac shards `open`, `plate` and `tools`
+  were cut at 25 on the same deploys (GitHub's Mac VMs); not rebalanced here.

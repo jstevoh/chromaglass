@@ -199,6 +199,27 @@ jobs:
     # ahead of holeline's 11. glint went to lab9 (3:50 that day) and bubbleair
     # to lab8 (4:24), which leaves lab4 about the 11 minutes holeline takes on
     # that tier and its other two checks, with 14 minutes to the bound.
+    # Then every part at once (PLAN 19ak-40): from 2026-11-29 to 12-07, 6 to 9
+    # of the 13 parts were cancelled at the bound on every main deploy, so half
+    # of main's cloud checks never reported. Not the runners (layout 3.3 → 3.4
+    # minutes, phone 3.4 → 3.4, renders 2.4 → 2.4 from 11-23 to 12-07): the lab's
+    # checks grew with the app's grid and substeps (faraday 8.7 → past 24.9,
+    # lampzero 3.6 → 11.1, leandisplay 10.5 → its own 15-minute timeout, moire
+    # 4.6 → 9.1), and new ones joined parts with no room (airedge, glow,
+    # garden, oilpace, surfaceheight, nine to fifteen minutes each), so the
+    # checks after them, nine in lab9 alone, had not run on CI since they
+    # were added. Every part was timed on its own runner on #1299's run and
+    # packed to at most about 15 minutes there: main's runners read up to
+    # 1.5 times that (airedge 10.7 there, past 15.3 on main), which still ends
+    # inside 25. Faraday runs as four entries and the lean display as two
+    # halves of the looks. The bound stays, for the reason above. Three checks
+    # run past it alone on SwiftShader and are said so in PLAN 19ak-40b, each
+    # in a part of its own so nothing else is cut with them. The cost is the
+    # account's queue: 32 parts do not all start at once, so the wall time of
+    # a deploy's Measure is two waves, about fifty minutes, where it was one
+    # wave that was cut at 25.
+    # The steps below that install ffmpeg and Chromium read the part's prefix
+    # (`sound…`, `browser…`, `lab…`), so a new part needs no edit here.
     timeout-minutes: 25
     strategy:
       fail-fast: false
