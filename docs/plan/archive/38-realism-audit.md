@@ -373,3 +373,17 @@ written first. Line numbers are as read on main at d07ac31.
   `clockLean` (`= 1`), `tempoMul` (`FluidSimulation.step`, `LiquidVisualizer.tsx`), and the `platePressure`/`airVelocity`/`automateRate` terms (`fluidSimulation.ts`, `LiquidVisualizer.tsx`, `tempoPace.ts`) are removed from `dynamicSpeed`, `globalSpeed` is retuned per look across `DEFAULT_SETTINGS` and presets to preserve baseline resting speed, and `Tempo Sync` paces music cords via `setMasters`. Note: open PR #1186 (`53-2`, `53-3`) does not settle `38u-6`. `Check owed:` automated 30 vs 60 fps and quiet-vs-loud dt invariance check.
 - ~~**38u-13. Kicks make air from nowhere**~~ (**shipped**; `npm run kickbubbles` 12/12).
   Removed `heldAir` and random-center spawns (`step.ts`); kick air now spawns only at bloom drop sites recorded in `musicDropsRef` (`musicSink.drop`, `step.ts`, `engine/clocks.ts`). `38b-3` moved with it. ~~The treble's shake of every pocket~~ (`lib/bubbles.ts`, two random draws a step, up to 1.2 cells a second) **shipped**: a 2 mm pocket between glasses is not shaken by the room's sound (`0.083` cells in two seconds → `0`).
+
+## The top picks
+
+- ~~**38h-16. The plate still reads the grid's hole round a bubble**~~ *shipped 2026-12-06
+  for the projected plate:* the owner, watching the jitter run's takes: "the bubbles are still
+  pixelated around the edges." Oil & Water's big bubbles had a round rim and inside it a band
+  with a faceted inner edge and a bright relief line along it: the grid's hole, lagging a moving
+  bubble by a cell or two, seen through the bubble, which is laid at its strength (0.51 there).
+  Inside a rim the main decode now reads the column that is there (`bubbleColumn`,
+  `src/gpu/wgsl/bubbleShape.ts`): the liquid round the bubble, read radially out past the hole,
+  at the meniscus's share of the gap, 1 − √(1 − t²), none over the window, through
+  `gapScale` (Beer–Lambert's path). `npm run bubbleround` line 4: round a circle inside the rim
+  the picture varies 4 to 14 levels (74 to 195 on the control, the grid's hole). The rest is
+  38h-16b.
