@@ -45,6 +45,15 @@
  *      the air cell counts a held source's whole first-order face as coming
  *      in, and hands on more than it got.
  *
+ *   D. A capped step (PLAN 19ak-38d-2g): A's checkerboard with every face
+ *      asking twice the clamp, 0.9 of a cell. Each face carries 0.45, so a
+ *      source's four carry 1.8 of it and each must be held to a quarter of
+ *      what it holds: the same answer as A. Held over what the faces asked
+ *      (3.6), as #1301 shipped, each source kept half its colour where its
+ *      liquid left it whole. In the planned substeps the step runs the
+ *      solver's carryClamped first, as carryPlan dispatches it past the
+ *      clamp (B too, whose faces reach four times it).
+ *
  * Each for every planned thin-gap carry of an amount the step runs: the
  * colour's (bodyAdvectSub), with the species beside it (bodyAdvectPairSub),
  * the oil's share's (bodyAdvectSharpSub), the dye as its two shares on their
@@ -52,6 +61,17 @@
  * the colour's in the air's room with no air (bodyAdvectSubAir), whose air
  * cells keep their own bound (airLiquid in wgsl/fluid.ts; `npm run
  * bubbledye` holds those with bubbles on the plate).
+ *
+ * And for the carries that build or read their faces with no plan (PLAN
+ * 19ak-38d-2f): the maze's sixths on a thin gap (bodyAdvectThin and its Air
+ * kernel, k at the sixth's displacement, the faces carryCourant kept, the
+ * give by the solver's own airGiveThin), and the old plate's bodyAdvect,
+ * bodyAdvectSharp and both shares' bodyAdvectSplit, whose faces are built
+ * once a step by pressedFaces from a velocity and the packed pressure: A
+ * and D there are a checkerboard of the pressure (the Rhie–Chow term sees
+ * it whole: each face 2P·n), B a random velocity and pressure. First,
+ * pressedFaces itself: its faces against bodyAdvect's own arithmetic done
+ * here.
  *
  * A pipeline that never builds, a carry that writes nothing, or a field that
  * comes back empty fails by name rather than reading as kept.
@@ -68,14 +88,23 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
+// plate: 'plan' the planned substeps (sub bound), 'maze' the maze's sixths (no plan), 'old' the old plate (pressedFaces' kept faces).
 const KINDS = [
-  { name: 'bodyAdvectSub', fields: 1 },
-  { name: 'bodyAdvectSubAir', fields: 1, air: true },
-  { name: 'bodyAdvectPairSub', fields: 2 },
-  { name: 'bodyAdvectSharpSub', fields: 1 },
-  { name: 'bodyAdvectSplitSub', fields: 2, split: true },
-  { name: 'bodyAdvectSplitOnSub', fields: 2, split: true },
+  { name: 'bodyAdvectSub', fields: 1, plate: 'plan' },
+  { name: 'bodyAdvectSubAir', fields: 1, air: true, plate: 'plan' },
+  { name: 'bodyAdvectPairSub', fields: 2, plate: 'plan' },
+  { name: 'bodyAdvectSharpSub', fields: 1, plate: 'plan' },
+  { name: 'bodyAdvectSplitSub', fields: 2, split: true, plate: 'plan' },
+  { name: 'bodyAdvectSplitOnSub', fields: 2, split: true, plate: 'plan' },
+  { name: 'bodyAdvectThin', fields: 1, plate: 'maze' },
+  { name: 'bodyAdvectThinAir', fields: 1, air: true, plate: 'maze' },
+  { name: 'bodyAdvect', fields: 1, plate: 'old' },
+  { name: 'bodyAdvectSharp', fields: 1, plate: 'old' },
+  // Writes the whole dye (both shares) and the oil's share.
+  { name: 'bodyAdvectSplit', fields: 2, split: true, whole: true, plate: 'old' },
 ];
+
+
 
 const { page, close } = await openLab();
 let failed = false;
@@ -123,9 +152,120 @@ try {
   console.log(`carryCourant's outflow: ${kept.moving} cells carry out, largest ${kept.largest.toExponential(3)}, worst difference from its faces ${kept.worst.toExponential(2)}`);
   check('carryCourant keeps each cell\'s summed outflow beside its faces', kept.moving > N * N / 4 && kept.largest > 0 && kept.worst <= 1e-5 * kept.largest, `${kept.worst.toExponential(2)} of ${kept.largest.toExponential(2)}`);
 
+  /*
+    carryPlan sizes carryClamped's dispatch (the indirect slot after the
+    pairs'): workgroups on a step whose largest face asks past the clamp a
+    substep, none on any other. Its own kernel, made largest faces: 0.3 of
+    a cell a step (one substep, under the clamp), 0.8 with up to three
+    substeps (three, 0.27 each, under), and 5 (capped at three, 1.67 each).
+  */
+  const plan = await page.evaluate(async () => {
+    const s = lab.solver();
+    const device = s.device;
+    const pipe = s.thinPipe('carryPlan');
+    if (!pipe) return { error: 'carryPlan is not built' };
+    const PAIRS = 1, W = 8;
+    const out = [];
+    for (const c of [0.3, 0.8, 5]) {
+      const most = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(most, 0, new Float32Array([c, 0, 0, 0]));
+      const ind = device.createBuffer({ size: 12 * (PAIRS + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      const sub = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE });
+      const args = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, W, PAIRS, 0.45, 0, 0, 0]));
+      const back = device.createBuffer({ size: 12 * (PAIRS + 1), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub].map((r, binding) => ({ binding, resource: { buffer: r } })) }));
+      pass.dispatchWorkgroups(1);
+      pass.end();
+      enc.copyBufferToBuffer(ind, 0, back, 0, 12 * (PAIRS + 1));
+      device.queue.submit([enc.finish()]);
+      await back.mapAsync(GPUMapMode.READ);
+      const u = new Uint32Array(back.getMappedRange().slice(0));
+      back.unmap();
+      out.push({ c, slot: [u[3 * PAIRS], u[3 * PAIRS + 1], u[3 * PAIRS + 2]] });
+    }
+    return { out };
+  });
+  if (plan.error) check('carryPlan sizes carryClamped', false, plan.error);
+  else {
+    const [a, b, c] = plan.out;
+    console.log(`carryPlan's slot for carryClamped: ${plan.out.map((o) => `${o.c} -> ${o.slot.join(',')}`).join('; ')}`);
+    check('carryPlan gives carryClamped no workgroups on a step under the clamp', a.slot[0] === 0 && b.slot[0] === 0 && a.slot[1] === 0 && b.slot[1] === 0, `${a.slot} ${b.slot}`);
+    check('carryPlan gives carryClamped the grid on a step past it', c.slot[0] === 8 && c.slot[1] === 8 && c.slot[2] === 1, `${c.slot}`);
+  }
+
+  // pressedFaces: the old plate's faces, built as bodyAdvect builds them.
+  const pf = await page.evaluate(async ({ N }) => {
+    // The packed pressure's index of cell (i, j) (PACKED in src/gpu/wgsl/fluid/shared.ts): by colour, then row, then half the column.
+    const packedIndex = (i, j, n) => ((i + j) & 1) * n * (n / 2) + j * (n / 2) + (i >> 1);
+    const s = lab.solver();
+    const device = s.device;
+    let pipe = null;
+    for (let k = 0; k < 400 && !pipe; k++) {
+      pipe = s.pipeline('pressedFaces', 'r32float');
+      if (!pipe) await new Promise((res) => setTimeout(res, 50));
+    }
+    if (!pipe) return { error: 'pressedFaces never built' };
+    let seed = 777;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    const vel = new Float32Array(N * N * 4).map((_, i) => (i % 4 < 2 ? 2 * (rnd() - 0.5) : 0));
+    const pr = new Float32Array(N * N).map(() => (rnd() - 0.5) / N);
+    const RC = 1.25;
+    const velT = device.createTexture({ size: [N, N], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: velT }, vel, { bytesPerRow: N * 16 }, [N, N]);
+    const prBuf = device.createBuffer({ size: pr.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(prBuf, 0, pr);
+    const argBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(argBuf, 0, new Float32Array([0, 0, 0, 0, 0, 1 / N, RC, 0]));
+    const kept = device.createBuffer({ size: N * N * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const back = device.createBuffer({ size: N * N * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, argBuf, velT, prBuf, kept].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) }));
+    pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
+    pass.end();
+    enc.copyBufferToBuffer(kept, 0, back, 0, N * N * 16);
+    device.queue.submit([enc.finish()]);
+    await back.mapAsync(GPUMapMode.READ);
+    const f = new Float32Array(back.getMappedRange().slice(0));
+    back.unmap();
+    // bodyAdvect's face (src/gpu/wgsl/fluid/carry.ts), done here in doubles.
+    const cl = (v) => Math.max(0, Math.min(N - 1, v));
+    const P = (i, j) => pr[packedIndex(cl(i), cl(j), N)];
+    const V = (i, j, c) => vel[(cl(i) + cl(j) * N) * 4 + c];
+    const face = (i, j, ex, ey) => {
+      const bi = i + ex, bj = j + ey, tx = ey, ty = ex;
+      const va = [0, 1].map((c) => V(i - tx, j - ty, c) + 2 * V(i, j, c) + V(i + tx, j + ty, c));
+      const vb = [0, 1].map((c) => V(bi - tx, bj - ty, c) + 2 * V(bi, bj, c) + V(bi + tx, bj + ty, c));
+      const pa = P(i, j), pb = P(bi, bj);
+      const wide = 0.25 * ((pb - P(i - ex, j - ey)) + (P(bi + ex, bj + ey) - pa));
+      return ((va[0] + vb[0]) * ex + (va[1] + vb[1]) * ey) * 0.125 + (wide - (pb - pa)) * N * RC;
+    };
+    let worstFace = 0, largest = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const q = (i + j * N) * 4;
+      const east = i + 1 < N ? face(i, j, 1, 0) : 0;
+      const north = j + 1 < N ? face(i, j, 0, 1) : 0;
+      largest = Math.max(largest, Math.abs(east), Math.abs(north));
+      worstFace = Math.max(worstFace, Math.abs(f[q] - east), Math.abs(f[q + 1] - north));
+    }
+    return { worstFace, largest };
+  }, { N });
+  if (pf.error) check('pressedFaces ran', false, pf.error);
+  else {
+    console.log(`pressedFaces: largest face ${pf.largest.toFixed(3)}, worst difference from bodyAdvect's face ${pf.worstFace.toExponential(2)}`);
+    check('pressedFaces builds each face as bodyAdvect builds it', pf.largest > 0.5 && pf.worstFace <= 1e-5 * pf.largest, pf.worstFace.toExponential(2));
+  }
+
   for (const kind of KINDS) {
-    for (const made of kind.air ? ['A', 'B', 'C'] : ['A', 'B']) {
+    for (const made of kind.air ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'D']) {
       const r = await page.evaluate(async ({ N, kind, made }) => {
+        // As packedIndex above (the page cannot see this script's functions).
+        const packedIndex = (i, j, n) => ((i + j) & 1) * n * (n / 2) + j * (n / 2) + (i >> 1);
         const s = lab.solver();
         const device = s.device;
         let pipe = null;
@@ -162,9 +302,10 @@ try {
               (0.45), it hands on more than it got and the floor makes colour.
             */
             faces[q] = 0.45; faces[q + 1] = j % 2 === 0 ? 0.45 : -0.45;
-          } else if (made === 'A') {
-            // A checkerboard: (i + j) even cells send out through all four faces, each at the clamp (k = 1).
-            const sgn = (i + j) % 2 === 0 ? 0.45 : -0.45;
+          } else if (made === 'A' || made === 'D') {
+            // A checkerboard: (i + j) even cells send out through all four faces, each at the clamp (k = 1); D at twice it.
+            const at = made === 'D' ? 0.9 : 0.45;
+            const sgn = (i + j) % 2 === 0 ? at : -at;
             faces[q] = sgn; faces[q + 1] = sgn;
           } else {
             faces[q] = 3.6 * (rnd() - 0.5); faces[q + 1] = 3.6 * (rnd() - 0.5);
@@ -185,23 +326,75 @@ try {
         }
         const facesBuf = device.createBuffer({ size: faces.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         device.queue.writeBuffer(facesBuf, 0, faces);
-        // One substep of the whole step (sub[0] = 1).
+        /*
+          The old plate builds its faces itself (pressedFaces) from a velocity
+          and the packed pressure. A and D: no velocity and a checkerboard of
+          pressure ±P, which the Rhie–Chow term sees whole (wide is 0 inside
+          the grid), so every face inside is 2P·n out of the high cells: P for
+          0.45 a face at k = 1, or 0.9. B: a random velocity and pressure.
+        */
+        let oldVel = null, prBuf = null;
+        if (kind.plate === 'old') {
+          const v = new Float32Array(N * N * 4);
+          const pr = new Float32Array(N * N);
+          const P = (made === 'D' ? 0.9 : 0.45) / (2 * N);
+          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+            if (made === 'B') { v[(i + j * N) * 4] = 2 * (rnd() - 0.5); v[(i + j * N) * 4 + 1] = 2 * (rnd() - 0.5); pr[packedIndex(i, j, N)] = 1.2 * (rnd() - 0.5) / N; }
+            else pr[packedIndex(i, j, N)] = (i + j) % 2 === 0 ? P : -P;
+          }
+          oldVel = tex('rgba32float', v);
+          prBuf = device.createBuffer({ size: pr.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(prBuf, 0, pr);
+        }
+        // One substep of the whole step (sub[0] = 1) and its largest face (sub[2]), as carryPlan writes them.
+        let largest = 0;
+        for (let q = 0; q < faces.length; q += 4) largest = Math.max(largest, Math.abs(faces[q]), Math.abs(faces[q + 1]));
         const subBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-        device.queue.writeBuffer(subBuf, 0, new Float32Array([1, 1, 0.45, 0, 0, 0, 0, 0]));
+        device.queue.writeBuffer(subBuf, 0, new Float32Array([1, 1, largest, 0, 0, 0, 0, 0]));
+        /*
+          A planned step past the clamp (B and D: a face asks more than 0.45 a
+          substep) runs the solver's own carryClamped before its carries, as
+          carryPlan's indirect slot dispatches it: each cell's kept outflow
+          made what its faces carry (PLAN 19ak-38d-2g).
+        */
+        let clampPipe = null;
+        if (kind.plate === 'plan' && largest > 0.45) {
+          for (let k = 0; k < 400 && !clampPipe; k++) {
+            clampPipe = s.thinPipe('carryClamped');
+            if (!clampPipe) await new Promise((res) => setTimeout(res, 50));
+          }
+          if (!clampPipe) return { error: 'carryClamped never built' };
+        }
         // A.a: the share of the step done, the air's room (none); A.b.y the displacement, 1/N so a face's k is 1; A.b.w the rest gap.
         const argBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         // C: the air takes all its room (A.a.y = 1), so a cell half air holds half a cell of liquid.
-        device.queue.writeBuffer(argBuf, 0, new Float32Array([0, made === 'C' ? 1 : 0, 0, 0, 0, 1 / N, 1, 0.45]));
+        device.queue.writeBuffer(argBuf, 0, new Float32Array([0, made === 'C' ? 1 : 0, 0, 0, 0, 1 / N, 1, kind.plate === 'old' ? 0 : 0.45]));
         const src = field(1);
         if (made === 'C') for (let j = 2; j < N - 2; j += 4) for (let i = 2; i < N - 2; i += 4) src.fill(0.01, (i + j * N) * 4, (i + j * N) * 4 + 4);
-        const src2 = kind.split ? src.map((v, i) => v * (made === 'A' ? 0.5 : rnd())) : field(1);
+        const src2 = kind.split ? src.map((v, i) => v * (made === 'A' || made === 'D' ? 0.5 : rnd())) : field(1);
         const a = tex('rgba32float', src);
         const dst = tex();
-        const vel = tex('rgba32float', ride);
-        const entries = [s.sim, argBuf, a, vel, dst, facesBuf, subBuf, s.squeeze.read, s.hsMob];
+        const vel = oldVel ?? tex('rgba32float', ride);
         let a2 = null, dst2 = null;
-        if (kind.fields === 2) { a2 = tex('rgba32float', src2); dst2 = tex(); entries.push(a2, dst2); }
-        if (kind.split) entries.push(tex());
+        if (kind.fields === 2) { a2 = tex('rgba32float', src2); dst2 = tex(); }
+        // Bound as each plate's runner binds: carrySubsteps, runThinFaced (no plan), runPressed and runPressed2 (the kept faces in the pressure's slot).
+        let entries, kept = null;
+        if (kind.plate === 'old') {
+          kept = device.createBuffer({ size: N * N * 16, usage: GPUBufferUsage.STORAGE });
+          entries = kind.split ? [s.sim, argBuf, a, a2, vel, dst, dst2, kept] : [s.sim, argBuf, a, vel, dst, kept];
+        } else {
+          entries = [s.sim, argBuf, a, vel, dst, facesBuf, ...(kind.plate === 'plan' ? [subBuf] : []), s.squeeze.read, s.hsMob];
+          if (kind.fields === 2) entries.push(a2, dst2);
+          if (kind.split) entries.push(tex());
+        }
+        let keptPipe = null;
+        if (kept) {
+          for (let k = 0; k < 400 && !keptPipe; k++) {
+            keptPipe = s.pipeline('pressedFaces', 'r32float');
+            if (!keptPipe) await new Promise((res) => setTimeout(res, 50));
+          }
+          if (!keptPipe) return { error: 'pressedFaces never built' };
+        }
         /*
           The air's room. A and B: no air (A.a.y 0), so every liquid is 1 and
           the held faces are the plain carry's. C: lone cells almost all air
@@ -224,10 +417,10 @@ try {
         let givePipe = null;
         if (made === 'C') {
           for (let k = 0; k < 400 && !givePipe; k++) {
-            givePipe = s.airGivePipe(true);
+            givePipe = s.airGivePipe(kind.plate === 'plan');
             if (!givePipe) await new Promise((res) => setTimeout(res, 50));
           }
-          if (!givePipe) return { error: 'airGiveSub never built' };
+          if (!givePipe) return { error: `airGive${kind.plate === 'plan' ? 'Sub' : 'Thin'} never built` };
         }
         let group;
         try {
@@ -238,10 +431,26 @@ try {
         } catch (e) { return { error: `${kind.name}: ${String(e).slice(0, 200)}` }; }
         const enc = device.createCommandEncoder();
         const pass = enc.beginComputePass();
+        if (clampPipe) {
+          pass.setPipeline(clampPipe);
+          pass.setBindGroup(0, device.createBindGroup({
+            layout: clampPipe.getBindGroupLayout(0),
+            entries: [s.sim, argBuf, facesBuf, subBuf].map((res, binding) => ({ binding, resource: { buffer: res } })),
+          }));
+          pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
+        }
+        if (keptPipe) {
+          pass.setPipeline(keptPipe);
+          pass.setBindGroup(0, device.createBindGroup({
+            layout: keptPipe.getBindGroupLayout(0),
+            entries: [s.sim, argBuf, vel, prBuf, kept].map((res, binding) => ({ binding, resource: res instanceof GPUBuffer ? { buffer: res } : res.createView() })),
+          }));
+          pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
+        }
         if (givePipe) {
           const g = device.createBindGroup({
             layout: givePipe.getBindGroupLayout(0),
-            entries: [s.sim, argBuf, vel, give, facesBuf, subBuf, s.squeeze.read, s.hsMob, airWas, airNow, inflow]
+            entries: [s.sim, argBuf, vel, give, facesBuf, ...(kind.plate === 'plan' ? [subBuf] : []), s.squeeze.read, s.hsMob, airWas, airNow, inflow]
               .map((res, binding) => ({ binding, resource: res instanceof GPUBuffer ? { buffer: res } : res.createView() })),
           });
           pass.setPipeline(givePipe);
@@ -262,13 +471,15 @@ try {
         const got = [];
         for (const b of outs) { await b.mapAsync(GPUMapMode.READ); got.push(new Float32Array(b.getMappedRange().slice(0))); b.unmap(); }
         // The colour the carry moves: the whole dye (the split carries write the water's share and the oil's).
-        const before = kind.split && kind.name === 'bodyAdvectSplitSub' ? src : kind.split ? src.map((v, i) => v + src2[i]) : src;
-        const after = kind.split ? got[0].map((v, i) => v + got[1][i]) : got[0];
+        const before = kind.split && (kind.whole || kind.name === 'bodyAdvectSplitSub') ? src : kind.split ? src.map((v, i) => v + src2[i]) : src;
+        const after = kind.split && !kind.whole ? got[0].map((v, i) => v + got[1][i]) : got[0];
         const sum = (d) => d.reduce((t, v) => t + v, 0);
         let least = Infinity, srcMax = 0, srcMin = Infinity, sinkMax = 0, sinkMin = Infinity;
         for (const d of got) for (const v of d) least = Math.min(least, v);
         // Two cells in from the wall: a source on the wall has three faces (1.35, so a third each), and its sinks take that.
-        for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) {
+        // Three on the old plate: the packed pressure is level past the wall, so the faces beside it are three quarters of the rest.
+        const m = kind.plate === 'old' ? 3 : 2;
+        for (let j = m; j < N - m; j++) for (let i = m; i < N - m; i++) {
           const v = after[(i + j * N) * 4];
           if ((i + j) % 2 === 0) { srcMax = Math.max(srcMax, v); srcMin = Math.min(srcMin, v); } else { sinkMax = Math.max(sinkMax, v); sinkMin = Math.min(sinkMin, v); }
         }
@@ -278,7 +489,7 @@ try {
       }, { N, kind, made });
       if (r.error) { check(`${kind.name} ${made}: the carry ran`, false, r.error); continue; }
       const gain = (r.t1 - r.t0) / r.t0;
-      console.log(`${kind.name} ${made}: total ${r.t0.toFixed(3)} -> ${r.t1.toFixed(3)} (${(100 * gain).toFixed(4)}%), least ${r.least.toExponential(2)}${made === 'A' ? `, sources ${r.srcMin.toFixed(4)}..${r.srcMax.toFixed(4)}, sinks ${r.sinkMin.toFixed(4)}..${r.sinkMax.toFixed(4)}` : ''}`);
+      console.log(`${kind.name} ${made}: total ${r.t0.toFixed(3)} -> ${r.t1.toFixed(3)} (${(100 * gain).toFixed(4)}%), least ${r.least.toExponential(2)}${made === 'A' || made === 'D' ? `, sources ${r.srcMin.toFixed(4)}..${r.srcMax.toFixed(4)}, sinks ${r.sinkMin.toFixed(4)}..${r.sinkMax.toFixed(4)}` : ''}`);
       check(`${kind.name} ${made}: the carry moved the colour`, r.moved);
       check(`${kind.name} ${made}: no colour made, the total kept to ${KEPT}`, Math.abs(gain) < KEPT, `${(100 * gain).toFixed(4)}%`);
       check(`${kind.name} ${made}: no cell under nothing`, r.least > -1e-6, r.least.toExponential(2));
@@ -286,10 +497,10 @@ try {
         const g2 = (r.pairAfter - r.pairBefore) / r.pairBefore;
         check(`${kind.name} ${made}: the species beside it kept too`, Math.abs(g2) < KEPT, `${(100 * g2).toFixed(4)}%`);
       }
-      if (made === 'A') {
-        check(`${kind.name} A: every source cell gave all it held and no more`, Math.abs(r.srcMax) < 1e-5 && Math.abs(r.srcMin) < 1e-5, `${r.srcMin.toFixed(5)}..${r.srcMax.toFixed(5)}`);
+      if (made === 'A' || made === 'D') {
+        check(`${kind.name} ${made}: every source cell gave all it held and no more`, Math.abs(r.srcMax) < 1e-5 && Math.abs(r.srcMin) < 1e-5, `${r.srcMin.toFixed(5)}..${r.srcMax.toFixed(5)}`);
         // Twice what each cell held: the split's later substeps carry the water's share and the oil's, 1 and ½.
-        check(`${kind.name} A: every sink took its own and its four quarters, ${r.want}`, Math.abs(r.sinkMax - r.want) < 1e-4 && Math.abs(r.sinkMin - r.want) < 1e-4, `${r.sinkMin.toFixed(5)}..${r.sinkMax.toFixed(5)}`);
+        check(`${kind.name} ${made}: every sink took its own and its four quarters, ${r.want}`, Math.abs(r.sinkMax - r.want) < 1e-4 && Math.abs(r.sinkMin - r.want) < 1e-4, `${r.sinkMin.toFixed(5)}..${r.sinkMax.toFixed(5)}`);
       }
     }
   }

@@ -66,9 +66,9 @@ export class FluidPasses extends FluidFields {
   private readonly airArgNames = Array.from({ length: 1 + 2 * CARRY_PAIRS }, (_, i) => `body advect thin @${i}`);
 
   /**
-   * A carry on a thin gap through the solve's own faces (THIN_FACE in
-   * wgsl/fluid.ts), in one pass: runPressed's bindings with the solve's faces
-   * (hsFlow, PLAN 18a-8) in place of the pressure, then the gap and the mobility.
+   * A carry on a thin gap through the faces carryCourant kept (carryFaces,
+   * held: PLAN 19ak-38d-2f), in one pass: runPressed's bindings with them in
+   * place of the pressure, then the gap and the mobility.
    */
   protected runThinFaced(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, src: GPUTexture, args: GPUBuffer): void {
     // bodyAdvectThin carries amounts, so while there is air it takes it (airLiquid in wgsl/fluid.ts, PLAN 15g-8b);
@@ -84,7 +84,7 @@ export class FluidPasses extends FluidFields {
     const last = this.groupAt(at, ride);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, src, ride, dst, this.hsFlow!, this.squeeze.read, this.hsMob!, ...(air ?? [])]);
+      group = bindGroup(this.device, pipe, [this.sim, args, src, ride, dst, this.carryFaces!, this.squeeze.read, this.hsMob!, ...(air ?? [])]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -197,7 +197,7 @@ export class FluidPasses extends FluidFields {
     const last = this.groupAt(at, air[0]);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], planned ? this.carryFaces! : this.hsFlow!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.carryFaces!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -1104,6 +1104,7 @@ export class FluidPasses extends FluidFields {
       [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
     this.hsRun(pass, 'carryPlan', 'carryPlan', this.arg('carry plan', [CARRY_COURANT, CARRY_SUBSTEPS, Math.ceil(this.N / 8), CARRY_PAIRS, CARRY_CLAMP, 0, 0, 0]),
       [this.carryMost!, this.carryInd!, this.carrySub!], 1);
+    this.clampCarried(pass, disp);
   }
 
   /**

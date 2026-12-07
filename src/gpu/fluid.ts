@@ -197,6 +197,8 @@ export class WebGPUFluid extends FluidWet {
       */
       ['bodyAdvect', [dye], open.maze && !open.thinGap],
       ['bodyAdvectThin', [dye], open.maze && open.thinGap],
+      // The old plate's faces, kept once a step for its held carries (PLAN 19ak-38d-2f).
+      ['pressedFaces', [R32], (open.maze || open.oilBodies) && !open.thinGap],
       ['bodyPartition', [dye], open.oilBodies],
       ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
@@ -1080,6 +1082,7 @@ export class WebGPUFluid extends FluidWet {
         a step, and a carry that cannot keep up leaves the colour behind.
       */
       if (thin) this.planCarry(pass, disp);
+      else this.pressedStale = true;
       if (!bodiesOn && mazeFlow) {
         // The maze's sixths, or as many as a hand in the liquid needs (handSubs), as the ferrofluid takes.
         const flux = this.arg(`dye flux ${handSubs}`, [0, 0, 0, 0, 0, disp / handSubs, 1, thin ? REST_GAP : 0]);

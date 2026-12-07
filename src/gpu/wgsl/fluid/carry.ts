@@ -461,9 +461,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
         + flux(p, vec2i(0, 1), n) - flux(p - vec2i(0, 1), vec2i(0, 1), n);
   // Upwind and limited, but a cell whose faces together carry out more than
   // it holds goes under nothing and the floor makes colour (PLAN 19ak-38d-2e).
-  // The thin gap's planned carries hold each face to its donor's share
-  // (heldOutflow, wgsl/fluid/held.ts) so the floor there is only rounding;
-  // this one, the old plate's and the maze's, is PLAN 19ak-38d-2f.
+  // Every carry built from this one holds each face to its donor's share
+  // (heldOutflow, wgsl/fluid/held.ts; the old plate's and the maze's since
+  // PLAN 19ak-38d-2f), so the floor is only rounding.
   let out = max(textureLoad(src, p, 0) - d, vec4f(0.0));
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
@@ -594,6 +594,12 @@ fn main() {
     ind[3u * k + 1u] = select(0u, w, on);
     ind[3u * k + 2u] = 1u;
   }
+  // And carryClamped's, after the pairs: a step whose largest face asks past the clamp a substep (wgsl/fluid/held.ts, PLAN 19ak-38d-2g).
+  let clamps = c / f32(n) > A.b.x;
+  let at = 3u * u32(A.a.w);
+  ind[at] = select(0u, w, clamps);
+  ind[at + 1u] = select(0u, w, clamps);
+  ind[at + 2u] = 1u;
   sub[0] = 1.0 / f32(n);
   sub[1] = f32(n);
   sub[2] = c;

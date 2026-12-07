@@ -92,15 +92,16 @@ await build({
 const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } = await import(pathToFileURL(out).href);
 // The cap and the clamp in cells a step, from the solver's own constants (PLAN 53-2).
 const BARS_CAP = CARRY_SUBSTEPS, CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
+// And the maze's sixths and their air's give, which run after carryCourant and read its faces too (PLAN 19ak-38d-2f).
 const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
-  'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub'];
+  'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub', 'bodyAdvectThin', 'bodyAdvectThinAir', 'airGiveThin'];
 // What only the rebuild has: the cell's velocity from the solve's faces, and the ride read for the face.
 const REBUILDS = /fn tfCell\(|fn tfFlow\(/;
 /*
   The kernels that still build their faces, and why each may: carryCourant
-  builds the ones the rest read; airGiveThin, bodyAdvectThin and its Air
-  kernel carry the hand's sixths and the Labyrinth's path, once a sixth,
-  outside the plan; phaseFaces builds the ferrofluid's own, once a step,
+  builds the ones the rest read (the hand's sixths and the Labyrinth's
+  path, airGiveThin, bodyAdvectThin and its Air kernel, read them too
+  since PLAN 19ak-38d-2f, and are in PLANNED above); phaseFaces builds the ferrofluid's own, once a step,
   on its own rest gap (A.a.w) and its own phase velocity, and phaseAdvect and
   phaseAdvectPlan read those (PLAN 52-13a-6, landed by #1261: before it the
   two carries built them in every substep and stood on this list in its
@@ -119,7 +120,7 @@ const REBUILDS = /fn tfCell\(|fn tfFlow\(/;
   name, so a new carry written from THIN_FACE cannot slip past a hand-kept
   list.
 */
-const REBUILD_OK = ['carryCourant', 'airGiveThin', 'bodyAdvectThin', 'bodyAdvectThinAir', 'phaseFaces', 'wetCourant'];
+const REBUILD_OK = ['carryCourant', 'phaseFaces', 'wetCourant'];
 const missing = PLANNED.filter((k) => typeof KERNELS[k] !== 'string');
 const rebuilt = PLANNED.filter((k) => typeof KERNELS[k] === 'string' && (REBUILDS.test(KERNELS[k]) || !KERNELS[k].includes(PREBUILT_FACE.trim())));
 check(`every carry in the step's plan reads the faces carryCourant kept (${PLANNED.length} kernels)`, !missing.length && !rebuilt.length && !REBUILDS.test(PREBUILT_FACE),

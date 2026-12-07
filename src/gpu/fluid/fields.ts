@@ -13,7 +13,7 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
+import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, REST_GAP, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -198,15 +198,74 @@ export class FluidFields extends FluidCore {
     return name;
   }
 
-  /** As run, with the pressure buffer bound after the texture written. */
+  /**
+   * carryClamped (wgsl/fluid/held.ts, PLAN 19ak-38d-2g): on a step whose
+   * largest face asks past the clamp, each cell's kept outflow made what its
+   * faces carry, so the planned carries hold each face over that. After
+   * carryPlan, through the indirect slot it sizes after the pairs' (no
+   * workgroups on any other step). Until it is built, the asked sum, which
+   * holds a face tighter than it needs and never makes colour.
+   */
+  protected clampCarried(pass: GPUComputePassEncoder, disp: number): void {
+    const pipe = this.thinPipe('carryClamped');
+    if (!pipe) return;
+    const args = this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
+    const at = this.groupAt(this.groupAt(this.groupRoot, 'carry clamped'), args);
+    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryFaces!, this.carrySub!]);
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, at.group);
+    pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * CARRY_PAIRS);
+  }
+
+  /** A thin-gap kernel's pipeline, prebuilt with the rest (THIN_GAP_KERNELS) under the same key, as hsRun asks it; `npm run carryheld` asks carryPlan and carryClamped by it. */
+  private thinPipe(name: string): GPUComputePipeline | null {
+    return this.pipelines.computePipeline(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
+  }
+
+  /*
+    The old plate's carries of an amount (PLAN 19ak-38d-2f): bodyAdvect, the
+    oil's share's bodyAdvectSharp and both shares' bodyAdvectSplit read the
+    step's faces where pressedFaces kept them, in the pressure's slot, and
+    hold each to its donor's share of what it holds (wgsl/fluid/held.ts). The
+    faces are built once a step, before the first of them: the advect dye
+    stage marks them stale, and none of what they read (the forced velocity,
+    the pressure) changes between its carries. Until pressedFaces is built
+    the carries wait, as they wait for their own pipelines.
+  */
+  private static readonly KEPT_CARRIES = new Set(['bodyAdvect', 'bodyAdvectSharp', 'bodyAdvectSplit']);
+  /** Whether the old plate's kept faces are last step's: set by the advect dye stage, cleared once pressedFaces has run. */
+  protected pressedStale = true;
+  private pressedKept: GPUBuffer | null = null;
+
+  /** What a pressed carry binds after the textures it writes: the pressure, or a held carry's kept faces (null until pressedFaces is built). */
+  private pressSlot(pass: GPUComputePassEncoder, name: string, vel: GPUTexture, args: GPUBuffer): GPUBuffer | null {
+    if (!FluidFields.KEPT_CARRIES.has(name)) return this.press;
+    const pipe = this.pipeline('pressedFaces', 'r32float');
+    if (!pipe) return null;
+    this.pressedKept ??= this.disposer.track(this.device.createBuffer({ label: 'pressed faces', size: Math.max(16, 16 * this.N * this.N), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+    if (this.pressedStale) {
+      const at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'pressed faces'), vel), args);
+      at.group ??= bindGroup(this.device, pipe, [this.sim, args, vel, this.press, this.pressedKept]);
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, at.group);
+      const w = Math.ceil(this.N / 8);
+      pass.dispatchWorkgroups(w, w);
+      this.pressedStale = false;
+    }
+    return this.pressedKept;
+  }
+
+  /** As run, with the pressure buffer bound after the texture written (a held carry: the step's kept faces, pressSlot). */
   protected runPressed(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void {
     const pipe = this.pipeline(name, dst.format);
     if (!pipe) return;
+    const press = this.pressSlot(pass, name, reads[reads.length - 1], args);
+    if (!press) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'press'), pipe), dst), args);
     for (const r of reads) at = this.groupAt(at, r);
     let group = at.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst, this.press]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst, press]);
       at.group = group;
     }
     pass.setPipeline(pipe);
@@ -219,11 +278,13 @@ export class FluidFields extends FluidCore {
   protected runPressed2(pass: GPUComputePassEncoder, name: string, dst0: GPUTexture, dst1: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void {
     const pipe = this.pipeline(name, dst0.format);
     if (!pipe) return;
+    const press = this.pressSlot(pass, name, reads[reads.length - 1], args);
+    if (!press) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'press'), pipe), dst0), dst1), args);
     for (const r of reads) at = this.groupAt(at, r);
     let group = at.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst0, dst1, this.press]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst0, dst1, press]);
       at.group = group;
     }
     pass.setPipeline(pipe);
@@ -615,7 +676,7 @@ export class FluidFields extends FluidCore {
       this.hsMobC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap rim ${lv.n}`, size: Math.max(16, cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST })));
       this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
-      this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * CARRY_PAIRS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
+      this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * (CARRY_PAIRS + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * CARRY_SUBSTEPS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
