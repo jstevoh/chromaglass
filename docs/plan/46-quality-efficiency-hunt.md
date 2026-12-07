@@ -124,7 +124,7 @@ again ten times a second for three meters and a percentage.
   can bail out. The build: the desk's panels behind `memo` with stable props (the handlers
   through one ref'd table), so a setting that moved renders the control that shows it.
   Check to write first (Claude): `renders`' fader phase holds `work` (components rendered a
-  second) to a bar an order under main's, as 46f's lines do for the band.~~ **shipped (#1203)**
+  second) to a bar an order under main's, as 46f's lines do for the band.~~ **shipped (#1203, landed by #1311)**
   (`src/app/useDeskHandlers.ts`, `src/components/desk/deskEqual.ts`, `React.memo` across
   `src/components/desk/`, `src/components/phone/`, `src/components/ui/`,
   `src/components/SettingsPanel.tsx`, `MixerPanel.tsx`, `VideoShelf.tsx`,
@@ -136,7 +136,7 @@ again ten times a second for three meters and a percentage.
   Go crossfade `work` `24623.5 → 6509.5 components/s` (`reactMs` `172.64 → 103.26 ms/s`).
   **Open:** check owed — tighten `renders`' fader bar and add a Go fade phase in
   `scripts/renders.mjs`.
-  Landed by a re-carry of #1203 onto main (PR "lands #1203"), which fixed its review's
+  Landed by a re-carry of #1203 onto main (#1311), which fixed its review's
   three stale panels (Songs/Sequences clocks, Simulation's tier lock, the phone's settings
   list and Tabs) by turning section and phone comparators round: a body skips a render
   only for a setting another panel claims (`sameSettingsBut`), held by `npm run deskmemo`.
