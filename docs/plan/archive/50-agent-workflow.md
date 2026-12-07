@@ -256,3 +256,49 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `184.1 B/step` → `0.0 B/step`; `makeStepMusic` with empty `sceneMappings`:
   `364.7 B/step` → `208.4 B/step`; `AreaHands.step` with 2 active cords:
   `1360.2 B/step` → `1200.5 B/step`, `0` collections across all cases).
+- ~~**50c-7c-5. Found along the way: remaining `stepMusic.ts` closures held by text checks and `eargc` line (Claude).**~~
+  **Shipped** (2026-12-07). `src/engine/frame/stepMusic.ts` makes `layColour` once (it reads
+  the step's plate and dyes from two lets set just before `hands.lay`, as `readCord` does) and
+  hands the bass's press to every plate in a plain `for` loop, not a `forEach` over an arrow
+  holding the press. `scripts/areacords.mjs` now matches `hands.lay(sink, GRID_SIZE, simStepS,
+  layColour, fill, opts);` and `scripts/musicforce.mjs` the loop, both shown red with the line
+  cut. `npm run eargc` 17/17, three new lines on the real step bundled (stand-in refs, Poster's
+  cords and areas), each red on the old code: the music's step with no cords 168-264 B a step
+  against 360-408 on main (bar 310); `AreaHands.step` with no cords 32-64 B against 256-496
+  before 50c-7c-4 (bar 90); the music's step on Poster's five following cords 3,209-3,257 B
+  against 3,393-3,409 (bar 3,320), with exact controls (every dropper pours and every press and
+  note is read every step). No picture change.
+- ~~**50c-7c-6. Found along the way: `AreaHands.step` builds each cord's key and act every step.**~~
+  **Shipped** (2026-12-07, with 50c-7c-7). `AreaHands` keeps the keys of the cord list the
+  settings hand it (twins' turns included) and builds them again only when the list or one of
+  its cords is a new object (one list held, not a `WeakMap`: a look fade builds the cords every
+  frame, and a map would keep an entry and two arrays a frame); its acts are a pool written in
+  place, `hit` always a number (0 where there is none, which `a.hit ?? a.drop` read the same).
+  `lay`, `picked` and `bottle` walk the acts by index. `npm run eargc`, Poster's five following
+  cords: 3,209 to 3,257 B a step before, 633 to 649 after (six runs); the bar 3,320 → 800.
+  What it said before:
+  `keyOf(m)` (`src/lib/areaCords.ts`) is a template string of five fields, built for every
+  cord on every solver step, and each acting cord pushes a fresh act object: about 500 B a
+  cord a step (on Poster's five following cords, most of the music step's 3.2 KB, at up to
+  120 steps a second). Key the cord's state by the cord object once (a `WeakMap` from the
+  `SceneMapping` to its key, rebuilt when the settings hand a new array) and reuse a pool of
+  act objects; lower `eargc`'s third 50c-7c-5 bar to what it then reads. (S)
+- ~~**50c-7c-7. Found along the way: `AreaHands.lay` boxes a number for every cell it heats,
+  pours or blooms.**~~
+  **Shipped** (2026-12-07, with 50c-7c-6). `disc` is two loops, `discHeat` and `discDye`, each
+  calling the sink itself with `Math.sqrt(dx * dx + dy * dy)`; a gated dropper's slug goes
+  through one `bloomAt` and one golden-ratio `walk` the hands own (fields say the sink, size and
+  colour), not two arrows a hit. `npm run eargc` gains two lines: all nine of Poster's hands
+  (heat, the kick's gated pour, the snare's paddle, the bloom, the five that follow; a kick
+  every half second) 122,829 to 122,962 B a step before, 1,409 to 1,425 after, bar 1,700; and
+  the sqrt disc lays every cell hypot did at its hypot weight to 1e-12 (worst 1.1e-15).
+  `areacords`, `musicforce`, `musiccords` and `kickbloom` unchanged. What it said before:
+  `disc` and `scatterBloom` call a closure per cell (`(x, y, wt) =>
+  sink.heat(x, y, k * wt)` and the dye's twin at one call site), so V8 does not inline it and
+  every double passed is a heap number, and `disc`'s `Math.hypot` boxes its two arguments
+  besides. Measured 2026-12-07 with `eargc`'s stand-ins: Poster's bass heat cord alone 26 KB
+  a step, its kick bloom about 1.8 KB a step averaged; a test of the disc alone, 213 KB a call
+  pair with `Math.hypot` against 59 KB with `Math.sqrt`. Fix as `squishDisc` was (46j: one
+  callback with a switch, or the loop written per target) and add the heat cord and the gated
+  cords to `eargc`'s line; `Math.sqrt(dx * dx + dy * dy)` can differ from `Math.hypot` in the
+  last bit, so check the dye laid matches before. (S/M)
