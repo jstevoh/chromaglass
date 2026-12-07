@@ -362,8 +362,10 @@ export const THIN_FACE = thinFaceWith('A.b.w');
 
   So carryCourant, which already works out every cell's east and north face
   to find the largest, keeps them: a vec4f a cell, its east face's
-  velocity, its north's, and the solve's P (tfP, for the oil's lip in
-  mixAdvect), in the binding the solve's faces had. Every carry in the
+  velocity, its north's, the solve's P (tfP, for the oil's lip in
+  mixAdvect), and what its four faces carry out summed (the held outflow's
+  share, wgsl/fluid/held.ts, PLAN 19ak-38d-2e), in the binding the solve's
+  faces had. Every carry in the
   plan reads its faces from there, four loads a cell where there were
   about thirty-six. Every face the carries use is built in the east or
   north direction from its west or south cell, by the same thinFaceVel with

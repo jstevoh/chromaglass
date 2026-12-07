@@ -55,9 +55,10 @@ import { HEAD, PACKED, THIN_FACE, W } from './shared';
   is fast and changes across a cell, so the floor below (there for a half
   float's rounding) now and then lifts a cell that would have gone a hair
   under zero. On the fast ring that added 0.088% of the colour over two
-  hundred steps; at dyeedge's speed, a look's, 0.000%. A limiter on a cell's
-  total outflow (flux-corrected transport) would make it exact at the cost of
-  a second pass; not taken while it reads at that size.
+  hundred steps; at dyeedge's speed, a look's, 0.000%. The planned carries
+  now hold each face to its donor's share of what it holds (wgsl/fluid/held.ts,
+  PLAN 19ak-38d-2e), which also keeps a face from carrying against its flow,
+  so that lift is gone there too (gridiso's ring: colour 0.000%).
 
   `vel` is the cell's flow (on a thin gap hsGradient's, the mean of the solve's
   faces, which is what the transverse share of the donor is), `k` the step's
@@ -458,8 +459,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(S.n);
   let d = flux(p, vec2i(1, 0), n) - flux(p - vec2i(1, 0), vec2i(1, 0), n)
         + flux(p, vec2i(0, 1), n) - flux(p - vec2i(0, 1), vec2i(0, 1), n);
-  // Upwind and limited, so it never takes more than a cell holds; the floor
-  // is only for the rounding in a half-float dye.
+  // Upwind and limited, but a cell whose faces together carry out more than
+  // it holds goes under nothing and the floor makes colour (PLAN 19ak-38d-2e).
+  // The thin gap's planned carries hold each face to its donor's share
+  // (heldOutflow, wgsl/fluid/held.ts) so the floor there is only rounding;
+  // this one, the old plate's and the maze's, is PLAN 19ak-38d-2f.
   let out = max(textureLoad(src, p, 0) - d, vec4f(0.0));
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
@@ -520,7 +524,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     var north = 0.0;
     if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); c = max(c, faceCourant(p, vec2i(1, 0), east, n)); }
     if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); c = max(c, faceCourant(p, vec2i(0, 1), north, n)); }
-    faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, 0.0);
+    // And what all four of its faces carry out, summed, for the carries' held outflow (wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
+    var west = 0.0;
+    var south = 0.0;
+    if (p.x > 0) { west = thinFaceVel(p, vec2i(-1, 0), n); }
+    if (p.y > 0) { south = thinFaceVel(p, vec2i(0, -1), n); }
+    let out = max(east, 0.0) + max(north, 0.0) + max(west, 0.0) + max(south, 0.0);
+    faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, out);
     // A NaN fails this and counts as nothing: safeVel has already zeroed any such cell.
     if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); }
   }
