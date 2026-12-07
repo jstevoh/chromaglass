@@ -526,4 +526,7 @@ export interface EngineStatus {
    * no timestamps at all, empty until the first ones land.
    */
   gpuPasses?: GpuPassTime[] | null;
+  /** The governor's last moves and its GPU frame cost (ms), on the debug page only (`QualityGovernor.trail`). */
+  moves?: string[];
+  workMs?: number;
 }

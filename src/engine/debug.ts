@@ -523,7 +523,7 @@ export function makeStatusPublisher(refs: StatusRefs) {
         // What is not the solver (platform.ts says how).
         otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
       };
-      if (DEBUG_PAGE) status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs);
+      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; }
       engineStatusRef.current = status;
       engineStatusAtRef.current = now;
       onEngineStatusRef.current?.(status);

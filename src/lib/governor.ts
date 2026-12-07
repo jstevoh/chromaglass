@@ -541,6 +541,17 @@ export class QualityGovernor {
   }
 
   /**
+   * The last moves as one line each, `12.4s dropping 512²/60 work 6.1 ms lag
+   * 3.2 ms`, for the debug page's status and `npm run framecost`, which reads
+   * the page every five seconds and so cannot see a move and the move back
+   * between two reads (47p-7c-2n: on the 120 Hz Mac the plate ended two
+   * rungs below its replay and nothing said which rule had taken it there).
+   */
+  get trail(): string[] {
+    return this.moveLog.slice(-12).map(m => `${m.at.toFixed(1)}s ${m.why} ${this.rungs[m.rung]?.grid ?? '?'}²/${m.stepRate} work ${m.workMs.toFixed(1)} ms${m.predictedMs !== null ? ` (predicted ${m.predictedMs.toFixed(1)})` : ''}`);
+  }
+
+  /**
    * Every move it made, with why and what the GPU was spending when it did,
    * the last `MOVE_LOG` of them: `npm run stutter` lays the plate's two-step
    * frames against these to say which move cost them.
