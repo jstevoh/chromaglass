@@ -244,4 +244,65 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let reach = h.rim + COLUMN_HOLE / f32(textureDimensions(air0).x);
   return vec3f(h.centre + off / max(r, 1e-6) * reach, share);
 }
+
+/*
+  Where the plate reads the liquid's relief by a bubble (PLAN 38h-16b): the
+  point to read the derive pass's slopes at (xy), and how much of that relief
+  to keep (z), the point itself and 1 everywhere else.
+
+  What was reported: on the Air's film of 38h-16 (PR 1285, Oil & Water),
+  the meniscus ring of every bubble kept a ripple, its outer edge toothed
+  like a bottle cap, and a dark halo ran round it just outside the rim with
+  the same teeth. Laid in the lab on an oil body (a bubble of 8 cells
+  drifting through the amber oil on Oil & Water's plate), the teeth came one
+  to a texel of the grid, and on the plain water plate line 4 reads they
+  hardly showed: the oil's index (1.47 against the water's 1.33) makes its
+  optical path's step at the hole four times the water's dye alone.
+
+  Why: the relief is the liquid's own surface, read from the derive pass's
+  slopes (near0: the dye's slope for the normal, the optical path's
+  gradient for the light a slope bends out of the lens, pupilLight). Those
+  are worked out on the solver's grid, which takes the liquid out from
+  under a bubble cell by cell, so at every bubble they hold the hole's
+  edge: a slope a texel and a half inside the rim and, through the bicubic
+  read, a texel or two outside it, a facet per texel. 38h-16 took the
+  hole out of the colour inside the rim, but the relief still read it, so
+  the hole's facets came back as light and shade: the toothed ring, and
+  the dark halo where the hole's slope bent the lamp's light out of the
+  lens.
+
+  What is really there: the liquid round the bubble, whole up to the rim,
+  then the meniscus, whose bend of the light the plate already draws from
+  the disc (meniscusBend, darkLight, the rim airHere draws a pixel wide).
+  So inside the rim, and across the hole's ramp outside it, the liquid's
+  relief is the liquid's past the hole: read radially out to RELIEF_HOLE
+  texels past the rim, as the colour's column reads (COLUMN_HOLE). The
+  meniscus's own bend is not lost: it is the bubble's, drawn once.
+
+  Two bubbles closer than the reach: the read radially out from one lands
+  in the other's hole (38h-17's radial streaks, the colour's tried list),
+  so where it does the relief is taken flat (z 0). Between two bubbles a
+  couple of cells apart the liquid is a bridge whose surface is the two
+  menisci, which each bubble draws; the grid's slopes there are the holes.
+
+  A cost of one more gather and up to four reads of the list per pixel,
+  and only within a few cells of a bubble (airHere returns at once where
+  the field names none).
+*/
+const RELIEF_HOLE: f32 = 3.0;
+fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
+  let none = vec3f(fuv, 1.0);
+  if (U.bubbleStrength <= 0.001 || dropCam >= 0.999) { return none; }
+  let h = airHere(fuv, textureGather(3, air0, samp, fuv), textureSampleLevel(air0, samp, fuv, 0.0), spx, 0.0);
+  if (h.rim <= 0.0) { return none; }
+  let off = fuv - h.centre;
+  let r = length(off);
+  let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
+  if (r >= h.rim + hole) { return none; }
+  let at = h.centre + off / max(r, 1e-6) * (h.rim + hole);
+  // The point read lies by another bubble: no relief from the grid there.
+  let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
+  let other = o.rim > 0.0 && distance(o.centre, h.centre) > 1e-6 && distance(at, o.centre) < o.rim + hole;
+  return vec3f(at, select(1.0, 0.0, other));
+}
 `;

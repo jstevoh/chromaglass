@@ -3,7 +3,7 @@
  * The rest of a bubble's air, its checks written before the builds (PLAN
  * 15g-8c, 15g-8e, 15g-8f and 15g-8g in docs/plan/15-tools-on-liquids.md).
  *
- *   npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press
+ *   npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press,refill
  *                             (the lab: any adapter that computes; in Measure's lab8 part)
  *
  * Each line under an id is printed as owed while what it asks for is absent,
@@ -20,6 +20,7 @@
  *   maze      15g-8e   the colour on the maze's own path takes the air
  *   donor     15g-8f   the carry empties a bubble and fills its hole without airShed
  *   press     15g-8g   the app lays no standing press under a bubble
+ *   refill    38h-16b  a shrinking bubble's freed ring fills with the liquid round it, colour and all
  *
  * The plate is bubbledye's (`npm run bubbledye`, PLAN 15g-8b): Classic's step
  * and gap on a 128² grid, a pool of one colour (depth 1) of radius 0.3 in
@@ -117,6 +118,29 @@
  * fills the hole back to it, give or take rounding. And the patch is gone:
  * no `airShed` kernel left. Owed while KERNELS.airShed is in the source.
  *
+ * ## refill (38h-16b)
+ *
+ * What was reported: rimless grey blotches on Oil & Water where a bubble
+ * had been (the Air's film of PR 1285, 2026-12-06), larger than the bubbles
+ * beside them. A bubble in the app shrinks as its air dissolves and moves
+ * on, and the liquid flows back into the ground it leaves by the gap's own
+ * pressure (the air leaving is a sink in hsDivergence), carrying what it
+ * holds: in a pool of one concentration the freed ground comes back at that
+ * concentration, as the pop's hole should (donor, above). Measured in the
+ * lab (2026-12-07, 192², Oil & Water's liquid, a bubble shrinking 8 to 4
+ * cells over 80 steps in an oil body): the liquid is back, but its colour
+ * is 3 to 15% short of the oil's across the freed ring (in water 2 to 4%
+ * short, with a 4% pile at the rim), every total kept, the rest stranded in
+ * the cells at the rim. The same donor rule as the pop's: what comes in is
+ * counted at the least it can be.
+ *
+ * Asked, on this check's 128² plate with the look's liquid (Oil Bodies and
+ * its tension on, the colour laid in the oil) and in water: a bubble of 0.06
+ * shrinking to 0.03 over sixty steps, then ten more, every cell of the freed
+ * ring past two cells from the rim EVEN_LOW to EVEN_HIGH of the pool. Owed
+ * while airShed, the donor's patch, is in the source (15g-8f builds the
+ * donor that takes it out); a donor built that still misses here is red.
+ *
  * ## press (15g-8g)
  *
  * The app lays a standing 'press' squish on every bubble's footprint each
@@ -156,7 +180,7 @@ const FLOW_SAME = 0.02;
 const THROUGH_MOST = 0.01;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const IDS = ['oldplate', 'species', 'mix', 'maze', 'donor', 'press'];
+const IDS = ['oldplate', 'species', 'mix', 'maze', 'donor', 'press', 'refill'];
 const flag = process.argv.find((a) => a.startsWith('--owed='));
 const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boolean) : []);
 let failed = 0, passed = 0;
@@ -331,6 +355,41 @@ try {
   check(`the liquid goes round a drifting bubble the same with the app's press and without it, to ${100 * FLOW_SAME}%`, free.held.round > 0 && rel < FLOW_SAME, `${(100 * rel).toFixed(2)}%`);
   check(`with no press, nothing runs through the bubble: its middle under ${THROUGH_MOST} of the speed round it`, free.held.round > 0 && free.held.through < THROUGH_MOST * free.held.round, `${(free.held.through / Math.max(free.held.round, 1e-12)).toFixed(4)}`);
   line('press', '15g-8g: the app lays no standing press under a bubble: no applySquish with the presser \'bubble\' or a bubble\'s radius in src/', !bubblePress.length, bubblePress.length ? `still in ${bubblePress.join(', ')}` : 'gone', bubblePress.length > 0);
+
+  // ── refill (38h-16b) ──
+  for (const inOil of [false, true]) {
+    const r = await page.evaluate(async ({ inOil }) => {
+      const N = 128;
+      const s = lab.look('oil-and-water').settings;
+      const DT = s.globalSpeed * 0.2;
+      const over = { thinGap: 1, dt: DT, advection: s.advection, bubbleClear: 1,
+        ...(inOil ? { oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure } : {}) };
+      await lab.create(N, N);
+      const pool = new Array(N * N * 4).fill(0);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        if (Math.hypot((i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5) > 0.3) continue;
+        const k = (i + j * N) * 4; pool[k] = 0.2; pool[k + 1] = 0.5; pool[k + 2] = 0.9; pool[k + 3] = 1;
+      }
+      if (inOil) { lab.solver().addMix(0.5, 0.5, 0.3, { oil: 1 }); lab.addOilDye(pool); } else lab.addDye(pool);
+      lab.flush(DT); await lab.step(5, over, true);
+      const put = (rr) => lab.solver().setBubbles(new Float32Array([0.5, 0.5, rr, 1]), 1, 0.25, new Float32Array(4));
+      for (let k = 0; k < 60; k++) { put(0.06 - 0.03 * k / 59); await lab.step(1, over); }
+      await lab.step(10, over);
+      const d = await lab.field('dye');
+      let ref = 0, nr = 0, lo = Infinity, hi = -Infinity, m = 0, nm = 0;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const rr = Math.hypot((i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5), v = d[(i + j * N) * 4 + 3];
+        if (rr > 0.15 && rr < 0.25) { ref += v; nr++; }
+        if (rr > 0.03 + 2 / N && rr < 0.06) { lo = Math.min(lo, v); hi = Math.max(hi, v); m += v; nm++; }
+      }
+      ref /= nr;
+      return { lo: lo / ref, hi: hi / ref, mean: m / nm / ref, n: nm };
+    }, { inOil });
+    const where = inOil ? 'in the oil (Oil Bodies)' : 'in water';
+    console.log(`refill ${where}: the freed ring ${f3(r.lo)} to ${f3(r.hi)} of the pool, mean ${f3(r.mean)} (${r.n} cells)`);
+    if (!(r.n > 50)) check(`refill ${where}: the freed ring has cells to read`, false, `${r.n}`);
+    line('refill', `38h-16b: a bubble shrinking ${where} leaves its freed ring ${EVEN_LOW} to ${EVEN_HIGH} of the pool`, r.lo >= EVEN_LOW && r.hi <= EVEN_HIGH, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
+  }
 
   // ── donor (15g-8f), in a lab without airShed ──
   await opened.close();

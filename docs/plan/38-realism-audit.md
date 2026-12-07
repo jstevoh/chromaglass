@@ -286,6 +286,20 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     38h-15. Seen on the Air's after film (2026-12-06, PR 1285): a faint ripple left on the meniscus
     ring, likely the relief (`normal0`) still read from the grid's slope there; and rimless grey
     blotches where a bubble has left and the liquid has not refilled its hole (15g-8c, the solver's).
+    ~~*The ripple and the halo*~~ *shipped 2026-12-07:* the plate's relief (`near0`, the derive
+    pass's slopes, and the Sobel path) by a bubble is read past the grid's hole (`bubbleRelief`,
+    `wgsl/bubbleShape.ts`), RELIEF_HOLE texels past the rim, flat where that point lies by
+    another bubble. Measured on an oil body on Oil & Water's plate (`npm run bubbleround` line 5):
+    the ring varied 28.5 levels round a circle, 19.4 outside the rim and a 39.4 dark halo, now
+    1.9, 4.0 and 4.9. The oil's index made the hole's optical-path step four times the water's,
+    which is why line 4's water plate never showed it.
+    *The blotches, measured (2026-12-07):* the liquid does come back (the air leaving is a sink
+    in `hsDivergence`), but short of colour: a bubble shrinking 8 to 4 cells in an oil body
+    leaves its freed ring 3 to 15% short of the oil's colour (water 2 to 4% short, a 4% pile at
+    the rim), every total kept. It is 15g-8f's donor (what comes in counted at the least it can
+    be), not a fade. Check written first: `npm run bubbleair` id `refill` (owed with `donor`).
+    Still open here: the camera's inside-rim read, and the liquid under a ball narrower than
+    the gap.
     The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
     read, a texel or two outside it. 38h-15 draws the rim from the disc and the camera's

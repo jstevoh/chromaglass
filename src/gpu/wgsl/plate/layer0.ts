@@ -231,12 +231,14 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
 
   let sharp0 = dof < 0.55;
   var near0 = vec4f(0.0);
-  if (sharp0 && U.derivedOn > 0.5) { near0 = bicubicSigned(derived0, rim0); }
+  // By a bubble the relief is the liquid's past the grid's hole, not the hole's facets (bubbleShape.ts, 38h-16b).
+  let relief0 = bubbleRelief(rim0, px0, dropCam);
+  if (sharp0 && U.derivedOn > 0.5) { near0 = bicubicSigned(derived0, relief0.xy); near0 = vec4f(near0.xyz * relief0.z, near0.w); }
   var normal0 = vec3f(0.0, 0.0, 1.0);
   if (sharp0) {
     // A hole the air cut is the bubble's edge, not the dye's (33b): the slope
     // reads the air as missing dye (plateSlope.ts, 31s-8).
-    if (U.derivedOn > 0.5) { normal0 = gradNormal(near0.xy); } else { normal0 = sobelNormal(layer0, air0, rim0); }
+    if (U.derivedOn > 0.5) { normal0 = gradNormal(near0.xy); } else { normal0 = mix(vec3f(0.0, 0.0, 1.0), sobelNormal(layer0, air0, relief0.xy), relief0.z); }
   }
   normal0 = reliefGain(surfaceNormal(0, fuvSurf, normal0));
   if (darkBlend) { fluid0.a *= 0.6; film0 *= 0.6; }
