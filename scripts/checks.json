@@ -2055,7 +2055,11 @@
         "main: H2c-7's readback straight into its ring, H2c-6's one display target",
         "with the camera off and H2c-9's pack only after a step, the last two on a",
         "plate kept across frames (scripts/lab-plateframes.ts). About half a minute",
-        "more under SwiftShader, the kept plate drawn at 72²."
+        "more under SwiftShader, the kept plate drawn at 72². And 47p-7c-2g: the derive",
+        "and the caustic trace run only after a write (120 layer derives to 30, 60 traces",
+        "to 30, on the same irregular beat), the kept plate's picture still the fresh",
+        "plate's after a step, on a still frame and after a derive's uniform (Dye Index",
+        "Boost) moves with no write."
       ]
     },
     {

@@ -801,6 +801,23 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       surface height 1.9, slosh 1.7 every frame), and the step's mix (3.4), surface height
       (3.4) and dye advection (3.1) lead it. Runs 5 and 8 also read the squeeze stage at
       15–17 ms a step once (0.2 normally): find what made it.
+      **First part shipped (2026-12-07):** the derive (each field's neighbourhood at the grid's
+      size) and the caustic trace ran on every frame, so at thirty steps on sixty hertz every
+      other one redrew the same bytes; they now run only after a write, as the pack does
+      (H2c-9), keyed also on the uniforms the derive's WGSL reads (`deriveKept`, plate.ts).
+      `npm run framereads`: 120 layer derives to 30, 60 traces to 30, pictures equal to a
+      fresh plate's. Its share of the Air's frame is owed a timed run (framecost `--allpasses`
+      before and after); the display pass (6.3 ms) and the step's mix, surface height and
+      advection remain.
+    - **47p-7c-2i** `npm run framereads`'s two-layer controls: `lab-plateframes.ts` `freeze`
+      submits an invalid command buffer under SwiftShader ("plateframes freeze is invalid due to
+      a previous error", on main too), so the frozen first layer may be empty textures, not the
+      fields copied. Find the copy's error (likely a usage or a format the copy refuses) so the
+      "one layer frozen" half of H2c-9's controls measures a frozen field.
+    - **47p-7c-2j** On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
+      kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
+      dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
+      them.
     - ~~**47p-7c-2h**~~ shipped (2026-12-07): The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
       do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
       run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
