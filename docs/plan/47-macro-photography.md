@@ -776,9 +776,19 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       other one redrew the same bytes; they now run only after a write, as the pack does
       (H2c-9), keyed also on the uniforms the derive's WGSL reads (`deriveKept`, plate.ts).
       `npm run framereads`: 120 layer derives to 30, 60 traces to 30, pictures equal to a
-      fresh plate's. Its share of the Air's frame is owed a timed run (framecost `--allpasses`
-      before and after); the display pass (6.3 ms) and the step's mix, surface height and
-      advection remain.
+      fresh plate's. **Air timing (2026-12-07, 3 alternated pairs, Classic `rung=3&steps=30`,
+      384² confirmed, AC, under the film lock):** GPU time per frame fell in every pair,
+      stepping frames 27.8 → 22.7 ms and drawing frames 18.4 → 14.0 ms (medians, mean of 3),
+      whole-GPU busy 90 → 88%; the display pass 3.86 → 3.24 ms (`--allpasses`). Misses per
+      minute did not follow (282 → 239 mean, runs swing 36–566 over the session), and every
+      stepping frame still ends after the 16.7 ms refresh, so 384² is still over the Air:
+      the step itself is next (47p-7c-2g-2).
+    - **47p-7c-2g-2** The squeeze stage is the largest in the Air's step. Under `--allpasses`
+      the after build read 12.58 ms a step in all six samples (equal to two decimals, while its
+      per-frame share moved 6.4–6.6 ms: a stuck reading or a real constant cost), and the before
+      build flipped between 0.13 ms and 9.8 ms (those frames ran 35–47 ms); survey run 8 read
+      12.8. Find which it is, then cut the stage's cost without changing the physics; mix
+      (2.9), surface height (2.9) and dye advection (2.9–3.7) follow it.
     - ~~**47p-7c-2h-1**~~ shipped (2026-12-07): installed on the Air, `hold.sh` named the
       versioned Cellar node (`process.execPath`), which the next `brew upgrade` removes; it now
       names `/opt/homebrew/bin/node` where there is one (`nodeFor`, `npm run macguard` 11/11).
@@ -787,6 +797,10 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       stuck part stops holding while it still runs. Find why parts ran that long on the Air
       (screen locked overnight, load 36), then decide whether a reelreader mark with a live
       worker holds longer.
+    - **47p-7c-2h-3** `runnerhold.mjs` `hold()` waits only while a film holds the lock, not
+      for films already queued in maclock, so a new reelreader part started ahead of a queued
+      film twice on 12-07 (the timing runs waited 41 and 43 min). A part should also wait while
+      maclock's queue is not empty.
     - **47p-7c-2k** (was a second 2i) `npm run framereads`'s two-layer controls: `lab-plateframes.ts` `freeze`
       submits an invalid command buffer under SwiftShader ("plateframes freeze is invalid due to
       a previous error", on main too), so the frozen first layer may be empty textures, not the
