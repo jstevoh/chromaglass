@@ -102,6 +102,9 @@ Left, each its own plan item:
     0.02 left in a whole bubble of radius 0.05 and 0.08 (main 0.026, 0.040; with airShed 0.006,
     0.033), every cell within three radii 0.95–1.05 of the pool thirty steps after the pop (main
     0.68–1.08, 0.58–1.07; with airShed 0.60–1.09), and the airShed kernel gone.
+    The same error is the owner's grey blotches on Oil & Water (38h-16b, 2026-12-07): a
+    bubble shrinking as its air dissolves leaves its freed ring 3 to 15% short of the oil's
+    colour; `npm run bubbleair` id `refill` asks the donor for that ring too.
   - **15g-8g The app still presses the glass under every bubble.** `LiquidVisualizer` lays a
     standing 'press' squish on each bubble's footprint "so the field flows round the bubbles". With
     the solve's air shut (15g-8d) the liquid goes round them by itself; the press is a shortcut that

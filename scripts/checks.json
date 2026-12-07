@@ -1784,8 +1784,12 @@
         "polygon, so the bar is one the old outline failed. Line 4 (PLAN 38h-16,",
         "the owner 2026-12-06 'still pixelated around the edges'): inside the rim",
         "the picture is the same all round a circle, where the grid's hole made a",
-        "faceted band; its control reads the hole as before and must fail. Three",
-        "labs on SwiftShader: beside the moiré check in lab9, which ran alone."
+        "faceted band; its control reads the hole as before and must fail. Line 5",
+        "(PLAN 38h-16b, the Air's film of PR 1285: a toothed ripple on each ring",
+        "and a dark halo outside it): the same bubble in an oil body on Oil &",
+        "Water's plate, the ring and the circles outside the rim the same all",
+        "round, no halo; its control reads the relief off the grid's hole and",
+        "must fail. Four labs on SwiftShader: beside the moiré check in lab9."
       ]
     },
     {
@@ -2475,14 +2479,16 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press",
+      "run": "npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press,refill",
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
         "scripts/bubbleair.mjs): on bubbledye's plate, the old plate's bubbles",
         "keep the colour and fill their holes, the species carried alone, the",
         "oil's mix and the maze's path take the air, the carry empties a bubble",
         "and fills its hole evenly without airShed, and the app lays no press",
-        "under a bubble while the flow round it stays the same. Each owed id",
+        "under a bubble while the flow round it stays the same; and (38h-16b,",
+        "id refill) a bubble shrinking in water and in an oil body leaves its",
+        "freed ring the pool's colour. Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
