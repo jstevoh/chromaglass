@@ -37,6 +37,13 @@
  *   B. A random colour, a random ride (the corner's transverse share) and
  *      random faces up to four times the clamp: the total kept to rounding
  *      and no cell under nothing. Main makes colour here too.
+ *   C. The air's room (bodyAdvectSubAir only): an eastward flow at the clamp
+ *      with every other row also sending out north and south (held), lone
+ *      cells almost all air among those rows, the give and inflow written by
+ *      the solver's own airGiveSub. The total kept and no cell under nothing.
+ *      With a full cell's give left at 1, as before this, it makes colour:
+ *      the air cell counts a held source's whole first-order face as coming
+ *      in, and hands on more than it got.
  *
  * Each for every planned thin-gap carry of an amount the step runs: the
  * colour's (bodyAdvectSub), with the species beside it (bodyAdvectPairSub),
@@ -117,7 +124,7 @@ try {
   check('carryCourant keeps each cell\'s summed outflow beside its faces', kept.moving > N * N / 4 && kept.largest > 0 && kept.worst <= 1e-5 * kept.largest, `${kept.worst.toExponential(2)} of ${kept.largest.toExponential(2)}`);
 
   for (const kind of KINDS) {
-    for (const made of ['A', 'B']) {
+    for (const made of kind.air ? ['A', 'B', 'C'] : ['A', 'B']) {
       const r = await page.evaluate(async ({ N, kind, made }) => {
         const s = lab.solver();
         const device = s.device;
@@ -137,7 +144,7 @@ try {
         };
         const field = (scale) => {
           const d = new Float32Array(N * N * 4);
-          for (let i = 0; i < d.length; i++) d[i] = made === 'A' ? 1 : scale * rnd();
+          for (let i = 0; i < d.length; i++) d[i] = made === 'B' ? scale * rnd() : 1;
           return d;
         };
         // The faces carryCourant keeps: each cell's east and north face, in cells a substep at k = 1.
@@ -145,7 +152,17 @@ try {
         const ride = new Float32Array(N * N * 4);
         for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
           const q = (i + j * N) * 4;
-          if (made === 'A') {
+          if (made === 'C') {
+            /*
+              C: everything runs east at the clamp, and the even rows also send
+              out north and south (1.35 a cell, so held to a third a face), the
+              odd rows take that in. An air cell on an even row (below) takes a
+              third of its west neighbour's colour and sends out 1.35, all it
+              counts as having: with its neighbour counted at the whole face
+              (0.45), it hands on more than it got and the floor makes colour.
+            */
+            faces[q] = 0.45; faces[q + 1] = j % 2 === 0 ? 0.45 : -0.45;
+          } else if (made === 'A') {
             // A checkerboard: (i + j) even cells send out through all four faces, each at the clamp (k = 1).
             const sgn = (i + j) % 2 === 0 ? 0.45 : -0.45;
             faces[q] = sgn; faces[q + 1] = sgn;
@@ -173,8 +190,10 @@ try {
         device.queue.writeBuffer(subBuf, 0, new Float32Array([1, 1, 0.45, 0, 0, 0, 0, 0]));
         // A.a: the share of the step done, the air's room (none); A.b.y the displacement, 1/N so a face's k is 1; A.b.w the rest gap.
         const argBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        device.queue.writeBuffer(argBuf, 0, new Float32Array([0, 0, 0, 0, 0, 1 / N, 1, 0.45]));
+        // C: the air takes all its room (A.a.y = 1), so a cell half air holds half a cell of liquid.
+        device.queue.writeBuffer(argBuf, 0, new Float32Array([0, made === 'C' ? 1 : 0, 0, 0, 0, 1 / N, 1, 0.45]));
         const src = field(1);
+        if (made === 'C') for (let j = 2; j < N - 2; j += 4) for (let i = 2; i < N - 2; i += 4) src.fill(0.01, (i + j * N) * 4, (i + j * N) * 4 + 4);
         const src2 = kind.split ? src.map((v, i) => v * (made === 'A' ? 0.5 : rnd())) : field(1);
         const a = tex('rgba32float', src);
         const dst = tex();
@@ -183,10 +202,32 @@ try {
         let a2 = null, dst2 = null;
         if (kind.fields === 2) { a2 = tex('rgba32float', src2); dst2 = tex(); entries.push(a2, dst2); }
         if (kind.split) entries.push(tex());
+        /*
+          The air's room. A and B: no air (A.a.y 0), so every liquid is 1 and
+          the held faces are the plain carry's. C: lone cells almost all air
+          on C's held rows, and the give and inflow written
+          by the solver's own airGiveSub, as carrySubsteps runs it before each
+          substep: a full source beside an air cell gives it its held share,
+          and the air cell must count that, not the whole first-order face
+          (a give of 1 for full cells counts more than comes and makes colour).
+        */
+        let give = null, airWas = null, airNow = null, inflow = null;
         if (kind.air) {
-          const zero = new Float32Array(N * N);
-          const one = new Float32Array(N * N).fill(1);
-          entries.push(tex('r32float', zero), tex('r32float', zero), tex('r32float', one), tex('rgba32float', new Float32Array(N * N * 4)));
+          const air = new Float32Array(N * N);
+          // C: lone cells almost all air (its liquid 0.01, holding the colour of 0.01 of a cell), each with a full cell west.
+          if (made === 'C') for (let j = 2; j < N - 2; j += 4) for (let i = 2; i < N - 2; i += 4) air[i + j * N] = 0.99;
+          airWas = tex('r32float', air); airNow = tex('r32float', air);
+          give = tex('r32float', new Float32Array(N * N).fill(1));
+          inflow = tex('rgba32float', new Float32Array(N * N * 4));
+          entries.push(airWas, airNow, give, inflow);
+        }
+        let givePipe = null;
+        if (made === 'C') {
+          for (let k = 0; k < 400 && !givePipe; k++) {
+            givePipe = s.airGivePipe(true);
+            if (!givePipe) await new Promise((res) => setTimeout(res, 50));
+          }
+          if (!givePipe) return { error: 'airGiveSub never built' };
         }
         let group;
         try {
@@ -197,6 +238,16 @@ try {
         } catch (e) { return { error: `${kind.name}: ${String(e).slice(0, 200)}` }; }
         const enc = device.createCommandEncoder();
         const pass = enc.beginComputePass();
+        if (givePipe) {
+          const g = device.createBindGroup({
+            layout: givePipe.getBindGroupLayout(0),
+            entries: [s.sim, argBuf, vel, give, facesBuf, subBuf, s.squeeze.read, s.hsMob, airWas, airNow, inflow]
+              .map((res, binding) => ({ binding, resource: res instanceof GPUBuffer ? { buffer: res } : res.createView() })),
+          });
+          pass.setPipeline(givePipe);
+          pass.setBindGroup(0, g);
+          pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
+        }
         pass.setPipeline(pipe);
         pass.setBindGroup(0, group);
         pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));

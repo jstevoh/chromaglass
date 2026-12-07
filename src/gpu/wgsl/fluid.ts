@@ -252,8 +252,10 @@ const AIR_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(
 fn inAt(q: vec2i, n: i32) -> vec4f { return textureLoad(airIn, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
 // What q holds mixed with what its neighbours hand it at their least (all
 // they hold over their room, airGive), per unit of liquid: the least a
-// neighbour q with air hands on this substep. All it holds, first order,
-// where it has no air.
+// neighbour q with air hands on this substep. Where it has no air, all it
+// holds at first order times its give: 1, or in the planned carries its held
+// share where its faces together ask more than it holds (airGive, and
+// wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
 fn airLeast(${tParam}q: vec2i, n: i32) -> vec4f {
   if (liquidAt(q, n) >= 1.0) { return mx(${t}q, n) * giveAt(q, n); }
   let i = inAt(q, n);
