@@ -154,5 +154,6 @@ export function askSongs(m: { do?: unknown; show?: unknown; actionId?: unknown; 
     default: return no(`not a song show call this build knows: ${String(m.do)}`);
   }
 }
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-export const useSongsNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const subscribeSongs = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const readSongs = (): SongsNow => now;
+export const useSongsNow = () => useSyncExternalStore(subscribeSongs, () => now, () => now);

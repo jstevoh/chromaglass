@@ -28,7 +28,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
   2026-11-27); ~~**46h**~~ a MIDI fader or a Go
   fade renders every desk panel, ten to thirty times a second (46h shipped, #1311 landing #1203); **46p** the remote's whole
-  snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
+  snapshot is serialised every 80 ms with no phone connected (46p shipped); **46j** the frame's own
   garbage (46j first three sites shipped, `eargc` 14/14). Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes

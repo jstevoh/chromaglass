@@ -4365,6 +4365,23 @@
       ]
     },
     {
+      "name": "The phone's state comes as deltas that add up",
+      "shard": "logic",
+      "run": "npm run remotedelta",
+      "why": [
+        "PLAN 46p (scripts/remotedelta.mjs): the laptop sends a listening phone only what",
+        "changed. Deltas laid in order give each state exactly; a setting the laptop drops,",
+        "or a part going back to undefined, goes as a whole snapshot (a delta only adds, so",
+        "the first version left the dropped key on the phone and in the relay's copy); a",
+        "delta on the wrong base changes nothing. Then on the real show server with sockets:",
+        "a late phone is served the relay's copy without the laptop being asked, a phone",
+        "that never said it reads deltas gets the merged whole, and a phone's resync is",
+        "answered from the copy, at most once a second. The phone's fold run twice on one",
+        "message (as StrictMode ran the old updater) moves the version on once, and the",
+        "laptop's real builder feeds the relay. Node only, a few seconds, no build."
+      ]
+    },
+    {
       "name": "The ferrofluid maze's period from the Bond number",
       "shard": "logic",
       "run": "npm run bondmaze",
