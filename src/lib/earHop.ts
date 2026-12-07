@@ -17,7 +17,8 @@
 import type { AudioReading } from './audioFeatures.ts';
 
 /** The processor's name, the page's and the worklet's (`earWorkletNode.ts`, `earWorklet.ts`). */
-export const EAR_WORKLET_NAME = 'chromaglass-ear';
+// 'cg-', as the DAW bridge's processor: a 'chromaglass-' string reads to `npm run showkit` as a store's key.
+export const EAR_WORKLET_NAME = 'cg-ear';
 
 /** What the worklet posts: a reading on the context's clock. */
 export interface EarWorkletMessage {
