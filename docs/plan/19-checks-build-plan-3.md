@@ -1124,9 +1124,9 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   - 19ak-33c, open: #1202 (38i, 38r-17, 38h-6, 38h-12, 38v-7, 48n, 31d) held back. At its own
     green head `bf9e5669` `npm run derive` loses the device (cloud lab, every run of four; main
     and every other PR here 9/9). A PR runs no lab check, so it went green. Its port onto the split
-    is saved as `/mnt/project-files/handoff/stalled-prs-19ak33/1202-onto-plate-split.patch`; the PR stays open for the fix.
+    is saved as `/mnt/project-files/handoff/stalled-prs-19ak33/1202-onto-plate-split.patch`; parked 12-07, see 19ak-41.
   - 19ak-33d, open: #1205 (46p remote snapshots) and #1203 (46h desk memo), `CHANGES` (three
-    problems each, on the PRs). #1203's Mac app red was the hosted VM's NDI out; re-run.
+    problems each, on the PRs); 12-07 to landing threads (19ak-41).
   - ~~19ak-33e~~ **shipped in a second re-carry**: #1248 (53-13), #1249 (53-12d-1), #1252
     (52-13a-2), #1254 (52-13a-6), green but for main's own `watchcard` (f2) line, which 19ak-34c
     quarantined to 2026-12-20; a re-run checks out the PR's old merge with main, so they needed a
