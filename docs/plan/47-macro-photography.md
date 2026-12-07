@@ -835,8 +835,9 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       own refresh but run only on the built-in panel. Owed: baselines on that Mac at its Retina scale
       with HDR on, and with the plate on a 60 Hz second display (a projector or a TV standing in),
       each row naming its display (refresh, pixels, SDR or HDR); then fix what they show, one PR each.
-      The projector to plan for (the owner, 12-07): his own home projector, a 60 Hz SDR one at 1080p
-      or 4K (its exact panel read off the Mac's display list when it is attached).
+      The projector to plan for (the owner, 12-07): his own 4K laser projector, 3840×2160 (by XPR),
+      HDR10/HLG over HDMI, 60 Hz (to confirm off the Mac's display list when it is attached): tune
+      the stage's ladder, pacing and HDR canvas for 4K60 HDR on that second display, not 1080p.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
