@@ -738,6 +738,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       twice. Adopt `captureStream(0)` + `requestFrame()` in `useRecorder.ts` (and change its
       macshell-live line with it) only if the submit takes read fewer hitches a minute on the
       looks and the twin at the same `GPU done`; otherwise record why and leave the timer.
+      - *Audit note (`#1308`):* `47p-7c-2i`'s cloud/check part shipped in `#1304` (`979b541a`); if the Air reading adopts `captureStream(0)` + `requestFrame()` in `useRecorder.ts`, driving `track.requestFrame()` after `device.queue.submit(...)` (`src/gpu/stage.ts` / `src/components/LiquidVisualizer.tsx`) also needs a cross-domain hook (`src/lib/frameTaps.ts` ↔ `src/hooks/useRecorder.ts` or `src/app/useRecording.ts`) and paused/proxy/watermarked paths (`paintAgain` / `watermarkRaf`) kept pumping.
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.

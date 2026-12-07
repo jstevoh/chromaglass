@@ -3883,6 +3883,14 @@
       ]
     },
     {
+      "name": "The rim's dark band is whole",
+      "shard": "plate",
+      "run": "npm run rimshadow",
+      "why": [
+        "PLAN 18e-13: every water cell within the derive stencil's reach of an oil rim reads the rim's slope, past where the solver's oil tail is packed as 0, so the pupil-loss band round a drop has no cell-sized pale holes (the owner's beaded pale line between Splodascope's drops); far water reads none and the band peaks on the rim."
+      ]
+    },
+    {
       "name": "Every layer's one real surface",
       "shard": "plate",
       "run": "npm run surface",

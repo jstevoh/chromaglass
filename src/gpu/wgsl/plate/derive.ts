@@ -66,11 +66,30 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let vC = viewProps(in.uv);
   let oC = calcOpl(cC.y, vC, pouredDn(in.uv) + tempDn(in.uv, vC));
 
-  // Each tap's own view and poured index wherever either can differ from
-  // the middle's: oil, a film, or any liquid poured (the species is 1×1
-  // with none, so a plate with nothing poured pays for none of these reads).
-  let poured = textureDimensions(speciesSrc).x > 1u;
-  let perTap = vC.x > 0.001 || vC.z > 0.001 || poured || U.meniscus > 0.001;
+  /*
+    Each tap's own view and poured index, always (PLAN 18e-13). The pass
+    used to read them only where the middle itself had oil, a film or a
+    pour (more than 0.001 of one), and otherwise gave every tap the
+    middle's view, on the reasoning that the oil's tanh never quite
+    reaches 0 beside a drop. It does: the solver's tail runs to zero and a
+    little under it (Splodascope after five seconds in the lab, 192²: of
+    the water within the stencil's three cells of a drop, one cell in eight
+    at 0.001 or less, most of those below zero and packed as 0; three cells
+    out, one in five), and it crosses 0.001 cell by cell, wherever the flow
+    leaves it. A water cell under the
+    line saw no oil in any tap, found no step in the path, and drew none of
+    the pupil loss (oplPupilLoss) its neighbour over the line drew from the
+    same rim three cells away. So the dark band round every drop, the light
+    its curved wall bends past the projector's lens, was punched with
+    cell-sized pale holes, and in the strip of water between two drops,
+    where both bands meet, the holes ran down its middle as a beaded pale
+    line, a cell a bead: what the owner saw between Splodascope's drops on
+    a 120 Hz Retina screen (2026-12-07). A real rim bends the light by its
+    slope, and how much oil a cell three cells away holds has nothing to do
+    with it. Reading the taps' own views costs one packed load a tap (the
+    taps already read the dye and the heat), and the pour's stays free on a
+    plate with nothing poured (pouredDn returns at once on a 1×1 species).
+  */
 
   // The slope and the optical path's gradient from the same taps, at one
   // cell apart with Gaussian weights, each the mean of its cell (sobelGrad
@@ -89,8 +108,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
       let uv = in.uv + k * cell;
       let c = cellDye(src, airSrc, uv, cC, hasAir);
       let d = c.x;
-      var o: f32;
-      if (perTap) { o = oplAt(c.y, uv); } else { o = calcOpl(c.y, vC, tempDn(uv, vC)); }
+      let o = oplAt(c.y, uv);
       gs += k * (w * d);
       go += k * (w * o);
       m2 += f32(i * i) * w;
