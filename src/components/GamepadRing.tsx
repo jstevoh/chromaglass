@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { useRingLook, type CursorStore } from '../hooks/useGamepad';
 
 /**
@@ -11,7 +11,7 @@ import { useRingLook, type CursorStore } from '../hooks/useGamepad';
  * style write straight onto its element, which no render is needed for.
  * `rect` is where the plate is drawn (the cursor's x and y run across it).
  */
-export function GamepadRing({ cursor, rect, colour }: {
+export const GamepadRing = memo(function GamepadRing({ cursor, rect, colour }: {
   cursor: CursorStore;
   rect: () => { left: number; top: number; width: number; height: number };
   colour: string;
@@ -42,4 +42,4 @@ export function GamepadRing({ cursor, rect, colour }: {
       data-testid="gamepad-cursor"
     />
   );
-}
+});

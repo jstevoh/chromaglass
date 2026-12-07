@@ -17,7 +17,7 @@ export const BenchOverlay: React.FC<{
   label: string;
   text: string | null;
   onClose: () => void;
-}> = ({ running, done, total, label, text, onClose }) => {
+}> = React.memo(({ running, done, total, label, text, onClose }) => {
   const [copied, setCopied] = useState(false);
   if (!running && !text) return null;
 
@@ -86,4 +86,4 @@ export const BenchOverlay: React.FC<{
       </div>
     </div>
   );
-};
+});

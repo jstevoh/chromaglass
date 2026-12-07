@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Sparkles, X } from 'lucide-react';
 import type { EngineStatus } from '../lib/platform';
@@ -29,7 +29,7 @@ const readDismissed = (): boolean => {
  * 2x and 1024² at 1x, and on the web adds the Mac app with a window of its own
  * and the projector outputs — and stays hidden once a Pro licence is active.
  */
-export function RunLocallyCard({ status }: { status: EngineStatus | null }) {
+export const RunLocallyCard = memo(function RunLocallyCard({ status }: { status: EngineStatus | null }) {
   const [dismissed, setDismissed] = useState(readDismissed);
   const [licenseInfo, setLicenseInfo] = useState(getActiveLicenseInfo);
 
@@ -133,4 +133,4 @@ export function RunLocallyCard({ status }: { status: EngineStatus | null }) {
       </div>
     </motion.div>
   );
-}
+});

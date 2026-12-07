@@ -35,7 +35,7 @@ export interface PinApi {
 }
 export const PinContext = React.createContext<PinApi | null>(null);
 
-export function PinChips({ settingKey }: { settingKey: keyof VisualizerSettings }) {
+export const PinChips = React.memo(function PinChips({ settingKey }: { settingKey: keyof VisualizerSettings }) {
   const api = React.useContext(PinContext);
   if (!api) return null;
   // Only what a desk can actually draw. A chip on a control the strip would
@@ -67,7 +67,7 @@ export function PinChips({ settingKey }: { settingKey: keyof VisualizerSettings 
       {chip('design', 'Re', 'Recipe')}
     </span>
   );
-}
+});
 
 /**
  * A labelled range. Lives outside the panel: defined inside it, it was a new
@@ -91,7 +91,7 @@ export function PinChips({ settingKey }: { settingKey: keyof VisualizerSettings 
  * meant. The curve comes from `LEARNABLE_SETTINGS` so the phone, a MIDI
  * fader and its LED ring all bend the same way; see `curveOf` in `midi.ts`.
  */
-export const Slider = ({ label, value, min, max, step, onChange, icon: Icon, disabled, settingKey }: { label: string; value: number | undefined; min: number; max: number; step: number; onChange: (v: number) => void; icon?: React.ComponentType<{ size?: number }>; disabled?: string | false; settingKey?: keyof VisualizerSettings }) => {
+export const Slider = React.memo(({ label, value, min, max, step, onChange, icon: Icon, disabled, settingKey }: { label: string; value: number | undefined; min: number; max: number; step: number; onChange: (v: number) => void; icon?: React.ComponentType<{ size?: number }>; disabled?: string | false; settingKey?: keyof VisualizerSettings }) => {
   const safeValue = value ?? 0;
   const curve = settingKey ? curveOf(settingKey) : 1;
   // What the control does, as the desk's hover card says it (PLAN.md 8j); a
@@ -162,4 +162,4 @@ export const Slider = ({ label, value, min, max, step, onChange, icon: Icon, dis
       </PaceTrack>
     </div>
   );
-};
+});

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
 import { TabStrip } from './TabStrip';
@@ -31,7 +31,7 @@ export interface DeskDots {
   recWhat?: string;
 }
 
-export function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onSearch, leading, trailing }: {
+type DeskHeaderProps = {
   breadcrumb: ReactNode;
   /** The owner's tabs (lib/deskTabs.ts), the one up, and the editor's changes. */
   tabs: { id: string; name: string }[];
@@ -69,7 +69,25 @@ export function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel
   leading?: ReactNode;
   /** After the search chip: Blackout, the one action the header carries in every layout. */
   trailing?: ReactNode;
-}) {
+};
+
+function deskHeaderEqual(a: DeskHeaderProps, b: DeskHeaderProps): boolean {
+  for (const key of Object.keys(a) as (keyof DeskHeaderProps)[]) {
+    if (key === 'trailing') continue;
+    if (!Object.is(a[key], b[key])) return false;
+  }
+  for (const key of Object.keys(b) as (keyof DeskHeaderProps)[]) {
+    if (key !== 'trailing' && !(key in a)) return false;
+  }
+  if (Object.is(a.trailing, b.trailing)) return true;
+  if (!isValidElement(a.trailing) || !isValidElement(b.trailing)) return false;
+  if (a.trailing.type !== b.trailing.type) return false;
+  const ap = a.trailing.props as { pressed?: boolean; onClick?: unknown };
+  const bp = b.trailing.props as { pressed?: boolean; onClick?: unknown };
+  return ap.pressed === bp.pressed && ap.onClick === bp.onClick;
+}
+
+export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onSearch, leading, trailing }: DeskHeaderProps) {
   /*
     Whether the status dots' words fit, measured rather than guessed.
 
@@ -391,4 +409,4 @@ export function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel
       </div>
     </header>
   );
-}
+}, deskHeaderEqual);

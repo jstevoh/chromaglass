@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from 'react';
+import { memo, useRef, type CSSProperties } from 'react';
 import { Info } from 'lucide-react';
 import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { helpFor } from '../../lib/controlHelp';
@@ -39,7 +39,7 @@ import { PaceTrack } from './Pace';
 const DOUBLE_TAP_MS = 320;
 const DOUBLE_TAP_PX = 24;
 
-export function TouchSlider({ label, value, min, max, setting, onChange, display, glass, testId, resetTo, help }: {
+export const TouchSlider = memo(function TouchSlider({ label, value, min, max, setting, onChange, display, glass, testId, resetTo, help }: {
   label: string;
   value: number; min: number; max: number;
   /** The setting it rides, for its curve. */
@@ -52,6 +52,7 @@ export function TouchSlider({ label, value, min, max, setting, onChange, display
   resetTo?: number;
   /** What it does, one line. The setting's own line is found by `setting`. */
   help?: string;
+  key?: string | number;
 }) {
   /*
     The label is 84 px and cut to fit, and a phone has no hover. The name is
@@ -116,4 +117,4 @@ export function TouchSlider({ label, value, min, max, setting, onChange, display
       <span className="min-w-11 shrink-0 text-right font-mono text-[12px] text-muted">{display}</span>
     </div>
   );
-}
+});

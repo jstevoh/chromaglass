@@ -69,6 +69,7 @@ comments, which moved with it.
 | `useControllers` | MIDI, the gamepad, the projector window; takes `hand` (useHand) and `setSelectedLiquidId` for the grid's pads (PLAN 30c) |
 | `usePadHits` | The grid's pads held on the plate (PLAN 30c): lib/padHits.ts's holds stepped at 30 Hz while any is held, each pad's tool, liquid and colour filled from the hand at the hit, Track Select's picks, each tool's Amount from the device knobs, the pads' LED colours; opens lib/padDoor.ts for the phone's pads |
 | `useCommandPalette` | the palette's commands, panel/section indexing, the `?` shortcut sheet state, and the keyboard; `openPanelNow`, a desk panel opened or brought forward on the tab in view (the Video dot, PLAN 14ag-9) |
+| `useDeskHandlers` | stable ref-backed callbacks (`handlers`), `ccFor`, `amountOf`, and memoised slices (`status`, `savedLooks`, `savedSetsNames`, `performance`, `cuedLook`, `dyeBottles`, `behaviourBottles`, `swatches`, `screens`, `renderSection`, and phone slices) for the desk and phone (PLAN 46h) |
 | `useCheckHooks` | the checks' `?debug` doors (`lib/checkHooks.ts` declares them) |
 | `useCrashState` | the black box's half from here |
 

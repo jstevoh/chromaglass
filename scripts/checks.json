@@ -157,6 +157,14 @@
       ]
     },
     {
+      "name": "The desk redraws what moved",
+      "shard": "logic",
+      "run": "npm run deskmemo",
+      "why": [
+        "That a memoised desk or phone panel never shows an old value: the phone's comparator covers every setting it reads, settings sections redraw on switches and pickers, and the Songs/Sequences clocks and the licence reach their panels (PLAN 46h, CHANGES on #1203)."
+      ]
+    },
+    {
       "name": "One panel, one kind of control",
       "shard": "logic",
       "run": "npm run panelkinds",

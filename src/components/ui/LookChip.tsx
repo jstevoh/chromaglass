@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useMidiTouch } from '../../hooks/useMidiTouch';
 import { useLookThumb } from '../../lib/lookThumbs';
 import { MIDI_HIT } from './index';
@@ -59,7 +59,7 @@ export interface LookChipProps {
 /** How long a touch is held before it reads as asking for the name, ms. */
 export const LONG_PRESS_MS = 450;
 
-export function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children }: LookChipProps) {
+export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children }: LookChipProps) {
   const still = useLookThumb(lookId);
   const hit = useMidiTouch(midiKey ?? null);
   const [naming, setNaming] = useState(false);
@@ -120,17 +120,17 @@ export function LookChip({ lookId, name, swatch, size = 40, state = 'idle', titl
       )}
     </span>
   );
-}
+});
 
 /** The chip's picture alone, for inside another control (the phone's look button): no button of its own. */
-export function LookPicture({ lookId, swatch, size = 36 }: { lookId: string | null | undefined; swatch: string; size?: number }) {
+export const LookPicture = memo(function LookPicture({ lookId, swatch, size = 36 }: { lookId: string | null | undefined; swatch: string; size?: number }) {
   const still = useLookThumb(lookId);
   return (
     <span aria-hidden className="inline-block shrink-0 overflow-hidden rounded-full ring-1 ring-white/10" style={{ width: size, height: size, background: swatch }}>
       {still && <ChipImage src={still} />}
     </span>
   );
-}
+});
 
 /**
  * The picture itself, gone if it will not load, so the swatch behind it shows

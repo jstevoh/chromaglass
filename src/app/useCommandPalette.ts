@@ -90,6 +90,8 @@ interface CommandPaletteDeps {
   setShowTrackPanel: Dispatch<SetStateAction<boolean>>;
 }
 
+const EMPTY_COMMANDS: Command[] = [];
+
 export function useCommandPalette({
   allPresets, userPresetsRef, performing, cueLook, cuePreset, goLookNow, goLook, revertLook,
   blackout, toggleBlackout, newLook, saveLook, docId, docName, replaceLook, setSeedCount,
@@ -142,6 +144,7 @@ export function useCommandPalette({
   const openPanelNow = useCallback((id: string) => openDeskPanelRef.current(id), []);
 
   const paletteCommands = useMemo<Command[]>(() => {
+    if (!showPalette) return EMPTY_COMMANDS;
     const looks: Command[] = allPresets.map(pr => {
       const contract = isUserPresetId(pr.id)
         ? userPresetsRef.current.find(u => u.id === pr.id)?.contract
@@ -248,11 +251,15 @@ export function useCommandPalette({
 
     return [...looks, ...doing, ...opening, ...panels, ...sections];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allPresets, performing, blackout, isActive, isAutomated, recorder.recording, perfLive, recordingAny, recordChoice, deskTabs.tabs, deskTabs.tab, setDeskTab, docId, docName,
+  }, [showPalette, allPresets, performing, blackout, isActive, isAutomated, recorder.recording, perfLive, recordingAny, recordChoice, deskTabs.tabs, deskTabs.tab, setDeskTab, docId, docName,
       cueLook, cuePreset, goLook, goLookNow, revertLook, toggleBlackout, toggleRecording, togglePerformance, hideOverlays, showActivity]);
+
+  const keysRef = useRef({ performing, designing, deskUp, saveLook, toggleBlackout, togglePerformance, toggleRecording, goLook, revertLook, cueAny });
+  keysRef.current = { performing, designing, deskUp, saveLook, toggleBlackout, togglePerformance, toggleRecording, goLook, revertLook, cueAny };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const k = keysRef.current;
       const tag = (e.target as HTMLElement | null)?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
         || (e.target as HTMLElement | null)?.isContentEditable;
@@ -272,25 +279,25 @@ export function useCommandPalette({
         its own after this one that it never reached (this one took any S
         with ⌘ held); with Save always asking for a name the two are one.
       */
-      if (deskUp && (e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+      if (k.deskUp && (e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        saveLook();
+        k.saveLook();
         return;
       }
       // ⌘⏎ is Send to wall, as the header's Wall is on every tab.
-      if (deskUp && matchesShortcut(e, 'wall')) {
+      if (k.deskUp && matchesShortcut(e, 'wall')) {
         e.preventDefault();
         sendToWallRef.current();
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (matchesShortcut(e, 'blackout')) { toggleBlackout(); return; }
+      if (matchesShortcut(e, 'blackout')) { k.toggleBlackout(); return; }
       if (matchesShortcut(e, 'shortcuts')) {
         e.preventDefault();
         setShowShortcuts(v => !v);
         return;
       }
-      if (!deskUp) return;          // the narrow-screen UI has its own keys
+      if (!k.deskUp) return;          // the narrow-screen UI has its own keys
 
       // The tools are the same letters on both desks; Design has all eight.
       // The Perform desk's four are the ones that work the liquid already on
@@ -303,27 +310,27 @@ export function useCommandPalette({
         return;
       }
       if (matchesShortcut(e, 'freeze')) { setIsActive(v => !v); return; }
-      if (matchesShortcut(e, 'take')) { togglePerformance(); return; }
-      if (matchesShortcut(e, 'record')) { toggleRecording(); return; }
+      if (matchesShortcut(e, 'take')) { k.togglePerformance(); return; }
+      if (matchesShortcut(e, 'record')) { k.toggleRecording(); return; }
 
       // The rest are the show's, and only while the desk is up: on the bench
       // Space should not fire a look change at a room.
       // Nor with the plate in Preview: the bar says "not on wall", so a key
       // that sends a look to the room would make it a lie.
-      if (!performing || designing) return;
-      if (matchesShortcut(e, 'go')) { e.preventDefault(); goLook(); return; }
-      if (matchesShortcut(e, 'back')) { e.preventDefault(); revertLook(); return; }
+      if (!k.performing || k.designing) return;
+      if (matchesShortcut(e, 'go')) { e.preventDefault(); k.goLook(); return; }
+      if (matchesShortcut(e, 'back')) { e.preventDefault(); k.revertLook(); return; }
       // 1–9 arm the first nine cues. Arm, not fire: the number picks the look
       // and Space sends it, which is how a lighting desk has always worked.
       if (e.key >= '1' && e.key <= '9') {
         const cue = cuesRef.current[Number(e.key) - 1];
-        if (cue) cueAny(cue.id);
+        if (cue) k.cueAny(cue.id);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [performing, designing, deskUp, goLook, revertLook, cueAny, toggleBlackout, togglePerformance, toggleRecording]);
+  }, []);
 
   return {
     showPalette, setShowPalette, showShortcuts, setShowShortcuts, paletteCommands, openPanelNow,
