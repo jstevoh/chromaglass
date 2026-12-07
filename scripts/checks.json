@@ -3015,6 +3015,23 @@
       ]
     },
     {
+      "name": "The carry's smear on LeVeque's swirl and Zalesak's slotted disc (53-4)",
+      "shard": "lab8",
+      "run": "npm run smear",
+      "timeout": 20,
+      "why": [
+        "PLAN 53-4 (scripts/smear.mjs): measures numerical smear through the plate's",
+        "real thin-gap carry (carryPlan + multi-substep cornered bodyAdvect, hsMob",
+        "per-face holds, OPEN_RIM, sinusoidal cover drift) at 256², 512² and 768²",
+        "on LeVeque's time-reversed swirl and Zalesak's slotted disc. Prints lost",
+        "contrast and transition edge width in cells at each resolution. Checks that",
+        "contrast loss and L1 error shrink strictly from 256² -> 512² -> 768² with",
+        "zero carry cap/clamp and mass/center-of-mass return, and that a mutant",
+        "skipping the carry's MC slope limiter (let s = vec4f(0.0) in carry.ts)",
+        "loses more contrast and widens the edge on both patterns at 256²."
+      ]
+    },
+    {
       "name": "A poured liquid acts on every step (15e-1)",
       "shard": "lab13",
       "run": "npm run liquidpush",
