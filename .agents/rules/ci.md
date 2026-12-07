@@ -7,8 +7,8 @@ Generated from .claude/rules/ci.md by npm run rules; edit that file, not this on
 
 # CI and the Mac runner
 
-`checks.yml` runs on every PR and before every deploy: `Measure` (ubuntu, thirteen parts)
-and `WebGPU (macOS)` (Metal, sharded). **A PR runs only Measure's `logic` and `sound` (the
+`checks.yml` runs on every PR and before every deploy: `Measure` (ubuntu, 32 parts since PLAN.md 19ak-40)
+and `WebGPU (macOS)` (Metal, sharded). **A PR runs only Measure's `logic`, `sound` and `sound2` (the
 typecheck, the build, the node harnesses) and no Mac shard; the browser, lab and Mac checks
 run on main's deploy only** (PLAN.md 19ak-20, the owner, 2026-11-22). So before pushing a
 change the plate draws, run its lab or harness yourself (`npm run quick`, the `look`

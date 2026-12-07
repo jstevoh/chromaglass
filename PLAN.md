@@ -943,7 +943,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 19 | The checks, the build and the plan itself | [`19-checks-build-plan.md`](docs/plan/19-checks-build-plan.md) | 19a–19k-20 | 28 |
 |  | (continued) | [`19-checks-build-plan-2.md`](docs/plan/19-checks-build-plan-2.md) | 19l–19aa-8 | 22 |
 |  | (continued) | [`19-checks-build-plan-3.md`](docs/plan/19-checks-build-plan-3.md) | 19aa-9–19ak-29 | 62 |
-|  | (continued) | [`19-checks-build-plan-4.md`](docs/plan/19-checks-build-plan-4.md) | 19al-1–19ap-5, 19ak-38 (a, b, d-1, d-2 in part, d-2d, d-2e, e, f, g shipped; c, d-2b, d-2c, d-2f, d-2g, h, i open), 19ak-39 (a-1, a-2, a-4 shipped; a-3 the owner's 36a-3; b open) | 16 |
+|  | (continued) | [`19-checks-build-plan-4.md`](docs/plan/19-checks-build-plan-4.md) | 19al-1–19ap-5, 19ak-38 (a, b, d-1, d-2 in part, d-2d, d-2e, e, f, g shipped; c, d-2b, d-2c, d-2f, d-2g, h, i open), 19ak-39 (a-1, a-2, a-4 shipped; a-3 the owner's 36a-3; b open), 19ak-40 (a shipped; b–f open) | 21 |
 | 20 | Lace and holes: a pale film torn open over colour | [`20-lace-and-holes.md`](docs/plan/20-lace-and-holes.md) |  | 19 |
 | 21 | Looks after painters | [`21-painters.md`](docs/plan/21-painters.md) |  | 3 |
 | 22 | Spin the plate | [`22-spin.md`](docs/plan/22-spin.md) |  | 8 |

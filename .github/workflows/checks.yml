@@ -199,6 +199,28 @@ jobs:
     # ahead of holeline's 11. glint went to lab9 (3:50 that day) and bubbleair
     # to lab8 (4:24), which leaves lab4 about the 11 minutes holeline takes on
     # that tier and its other two checks, with 14 minutes to the bound.
+    # Then every part at once (PLAN 19ak-40): from 2026-11-29 to 12-07, 6 to 9
+    # of the 13 parts were cancelled at the bound on every main deploy, so half
+    # of main's cloud checks never reported. Not the runners (layout 3.3 → 3.4
+    # minutes, phone 3.4 → 3.4, renders 2.4 → 2.4 from 11-23 to 12-07): the lab's
+    # checks grew with the app's grid and substeps (faraday 8.7 → past 24.9,
+    # lampzero 3.6 → 11.1, leandisplay 10.5 → its own 15-minute timeout, moire
+    # 4.6 → 9.1), and new ones joined parts with no room (airedge, glow,
+    # garden, oilpace, surfaceheight, nine to fifteen minutes each), so the
+    # checks after them, nine in lab9 alone, had not run on CI since they
+    # were added. Every check was timed on #1299's two full runs, which drew
+    # runners about 1.6 times apart (glow 9.5 and 15.3 minutes, garden 13.0
+    # and 20.0), and the parts packed so the slower run's sums stay near 14,
+    # with the longest single checks alone (garden, glow, satellites, faraday's
+    # ride, up to 21). Faraday runs as four entries and the lean display as
+    # two halves of the looks. The bound stays, for the reason above. One
+    # entry, faraday's `break`, runs past it alone on SwiftShader and is said
+    # so in PLAN 19ak-40b, in a part of its own so nothing else is cut with
+    # it. The cost is the account's queue: 32 parts do not all start at once,
+    # so a deploy's Measure runs in two waves, about fifty minutes, where it
+    # was one wave cut at 25.
+    # The steps below that install ffmpeg and Chromium read the part's prefix
+    # (`sound…`, `browser…`, `lab…`), so a new part needs no edit here.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -258,13 +280,13 @@ jobs:
       # here and not as four sound checks' FAIL lines.
       - name: Which runner image, for ffmpeg's packages
         id: image
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'sound' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
         run: |
           echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
           echo "version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: ffmpeg's packages, from the cache
         id: ffdebs
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'sound' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
         uses: actions/cache/restore@v4
         with:
           path: ~/ffmpeg-debs
@@ -272,7 +294,7 @@ jobs:
           restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
       - name: ffmpeg, for the shelf and the render's files
         id: ffmpeg
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'sound' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
         timeout-minutes: 4
         run: |
           bash scripts/debcache.sh "$HOME/ffmpeg-debs" ffmpeg
@@ -305,10 +327,10 @@ jobs:
       # the lockfile, so it is the version actually in use.
       - name: Which Playwright
         id: pw
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         run: echo "v=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: The browser, from the cache when it is there
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -317,7 +339,7 @@ jobs:
       # second, and the six minutes are for the cold download the cache misses
       # once a Playwright version.
       - name: Install Chromium
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         timeout-minutes: 6
         run: npx playwright install chromium
       # The system libraries, from apt only when one is missing (PLAN 19ab-2).
@@ -335,7 +357,7 @@ jobs:
       # retries are for a connection that stalls rather than one that is slow:
       # on 2026-10-22 one held the ffmpeg step for 1474 s without a byte.
       - name: Chromium's system libraries, from apt only if one is missing
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         timeout-minutes: 8
         run: |
           node scripts/chromiumlibs.mjs && exit 0

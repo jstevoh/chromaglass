@@ -81,6 +81,29 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openLab } from './lab.mjs';
 
+/*
+  The run in parts (PLAN 19ak-40). On the app's own grid and substeps since
+  52-13a-1 and 46e-4 the whole run took more than the 25 minutes a Measure
+  part is given (24:55 cut in Rock on main's 445d55f deploy, against 8:42 on
+  2026-11-23), so CI runs it as five entries side by side: `--part=onset`
+  (under the threshold, the Mathieu growth, the dispersion relation at 20, 50
+  and 100 Hz, about ten minutes), `--part=top` (the dial's top and Rock,
+  about eleven), `--part=ride` (riding the flow and the stripe's and square's
+  own push, about eight), `--part=break` (the drive that breaks the pattern
+  into motion, the streaming that keeps it moving, the square against it)
+  and `--part=draw` (the plate drawing the shaken dish). `break` steps four
+  dishes for 18 to 38 simulated seconds each and alone runs past 25 minutes
+  on SwiftShader (PLAN 19ak-40b); it reruns ride's dishes for the numbers it
+  is judged against, without their lines. No line moves between parts or
+  changes its bar, and a run with no `--part` runs every line, as before.
+*/
+const PARTS = ['onset', 'top', 'ride', 'break', 'draw'];
+const partArg = process.argv.find((a) => a.startsWith('--part='));
+const only = partArg ? partArg.slice('--part='.length).split(',').filter(Boolean) : PARTS;
+const unknownPart = only.filter((p) => !PARTS.includes(p));
+if (unknownPart.length || !only.length) { console.log(` FAIL --part names ${unknownPart.join(', ') || 'nothing'}: one or more of ${PARTS.join(', ')}`); process.exit(1); }
+const asked = (part) => only.includes(part);
+
 const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok: !!ok });
@@ -295,7 +318,7 @@ try {
   const errs = [];
 
   // --- Under the threshold: nothing stands up ---
-  {
+  if (asked('onset')) {
     const hz = 40, ac = F.faradayThreshold(hz) / G;
     const r = await run({ hz, dt: DT, segments: [[5, 0.7 * ac, true]] });
     errs.push(...r.errors);
@@ -306,7 +329,7 @@ try {
   }
 
   // --- Over it: growth at the Mathieu rate ---
-  {
+  if (asked('onset')) {
     const hz = 40, ac = F.faradayThreshold(hz) / G, k = F.faradayK(hz);
     const shake = 3 * ac;
     const want = F.faradayGrowth(k, shake * G, hz);
@@ -324,7 +347,7 @@ try {
   }
 
   // --- The wavelength is the dispersion relation's, the pattern saturates, and at 50 Hz it dies with the note ---
-  for (const hz of [20, 50, 100]) {
+  if (asked('onset')) for (const hz of [20, 50, 100]) {
     const ac = F.faradayThreshold(hz) / G, want = F.faradayK(hz);
     const shake = Math.min(F.FARADAY_SHAKE_MAX, 4 * ac);
     const grow = F.faradayGrowth(want, shake * G, hz);
@@ -361,7 +384,7 @@ try {
   }
 
   // --- The dial's top holds: the strongest shake at both ends of the Shaker stays a finite, unbroken surface ---
-  for (const [hz, dt] of [[10, DT], [150, DT], [10, 0.1]]) {
+  if (asked('top')) for (const [hz, dt] of [[10, DT], [150, DT], [10, 0.1]]) {
     const shake = F.FARADAY_SHAKE_MAX, k = F.faradayK(hz);
     const r = await run({ hz, dt, segments: [[4, shake, true]] });
     errs.push(...r.errors);
@@ -372,7 +395,7 @@ try {
   }
 
   // --- Rock (48f-6): the strobe slips, the surface drawn trades crest for trough, and the liquid stepped is the same ---
-  {
+  if (asked('top')) {
     const hz = 20, shake = 4 * F.faradayThreshold(hz) / G;
     // Eight seconds still (φ = 0), then a second and a half at 0.5 Hz: φ = π after the second, 3π/2 after the half.
     const segs = (rock) => [[8, shake, true, 0], [1, shake, true, rock], [0.5, shake, true, rock]];
@@ -417,221 +440,227 @@ try {
     check('and the liquid stepped under the rock is the one stepped without it', moved < 1e-6, `differs by ${moved.toExponential(2)} of its r.m.s.`);
   }
 
-  let stripeFlow = NaN;
-  let squareOwn = null;
-  const broke = [];
-  // --- Riding the flow (48f-9): a perfect stripe on a plate flowing 2 mm/s goes with it, and on still water stays put ---
-  {
-    const hz = 20, m = 10, k = (2 * Math.PI * m) / PLATE, shake = 3 * F.faradayThreshold(hz) / G;
-    const v = 0.002, t = 2;
-    const base = { hz, dt: DT, stripe: [m, 20e-6], segments: [[3, shake, false], [t, shake, false]] };
-    const moving = await run({ ...base, flow: v });
-    const still = await run(base);
-    // The square twice: one step after it is laid down, before the cubic has made any harmonic, and after the
-    // same 3 s the stripe had, when it has.
-    const seeded = await run({ ...base, square: true, segments: [[DT, shake, false], [DT, shake, false]] });
-    const square = await run({ ...base, square: true });
-    errs.push(...moving.errors, ...still.errors, ...seeded.errors, ...square.errors);
-    const shift = (r) => { const [a, b] = r.reads.map((q) => Math.atan2(q.mode[1], q.mode[0])); let dp = b - a; dp -= 2 * Math.PI * Math.round(dp / (2 * Math.PI)); return -dp / k; };
-    const w = Math.PI * hz;
-    const u = still.reads[1].rms;
-    const go = shift(moving), stay = shift(still), scale = w * k * u * u;
-    stripeFlow = still.reads[1].flow;
-    // 4 mm is a fifth of the stripe's 20 mm wavelength, so a phase read can neither alias nor round to it by luck;
-    // the semi-Lagrangian carry's interpolation smooths a little, measured 3% short (2026-11-21), so 10%.
-    check(`riding the flow: a stripe on a plate flowing ${v * 1e3} mm/s goes ${(v * t * 1e3).toFixed(0)} mm in ${t} s with it`, Math.abs(go / (v * t) - 1) < 0.1,
-      `moved ${(go * 1e3).toFixed(3)} mm`);
-    // A mode read as nought would have no phase to move (atan2(0, 0) is 0): the stripe must still stand at both reads.
-    const held = (r) => r.reads.every((q) => Math.hypot(q.mode[0], q.mode[1]) > 0.25 * (20e-6 * r.n * r.n) / 2);
-    check('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
-    // A pattern whose every mode sits on the critical ring pushes as a pure gradient, which the projection removes:
-    // ∇²u = −k²u there, so −Γ ∇²u ∇u = Γ k² ∇(u²/2), however tall (wgsl/faraday.ts, faradayForce). A stripe alone
-    // cannot tell that from the projection doing its job (any push that varies along x only is a gradient on a
-    // periodic plate), so the line is held on a square too: two-dimensional, its push a gradient only while every
-    // mode is on the ring. What it catches is a push of the wrong shape (a component taken along the wrong axis,
-    // a term that is not some f(u) times ∇u), not a wrong size: Γ's size and sign keep a gradient a gradient.
-    // Each pattern against its own scale ω k u², u its own r.m.s. Measured 2026-11-21 on Metal: the stripe 3e-5
-    // of it, the square one step after it is laid down 9e-4 (its u is the 20 µm seed, so its scale is 8.5 µm/s
-    // and its flow 0.008), so the bars are 1e-3 and 1e-2.
-    const own = (r) => r.reads[1].flow / (w * k * r.reads[1].rms ** 2);
-    check('a perfect stripe, and a perfect square, drive no mean flow of their own (their push is a gradient)',
-      stripeFlow < 1e-3 * scale && own(seeded) < 1e-2 && Number.isFinite(own(seeded)) && seeded.reads[1].rms > 0.5 * 20e-6,
-      `${(stripeFlow * 1e6).toFixed(3)} µm/s against ω k u² ${(scale * 1e6).toFixed(0)}, and ${(seeded.reads[1].flow * 1e6).toFixed(3)} against ${(w * k * seeded.reads[1].rms ** 2 * 1e6).toFixed(1)}`);
-    squareOwn = { grown: own(square), seeded: own(seeded), flow: square.reads[1].flow, stands: square.reads[1].rms > 0.5 * u };
-  }
+  if (asked('ride') || asked('break') || asked('draw')) {
+    let stripeFlow = NaN;
+    let squareOwn = null;
+    const broke = [];
+    // --- Riding the flow (48f-9): a perfect stripe on a plate flowing 2 mm/s goes with it, and on still water stays put ---
+    // Stepped for `break` too, whose lines are judged against the stripe's flow and the square's; said only for `ride`.
+    const rideCheck = asked('ride') ? check : () => {};
+    if (asked('ride') || asked('break')) {
+      const hz = 20, m = 10, k = (2 * Math.PI * m) / PLATE, shake = 3 * F.faradayThreshold(hz) / G;
+      const v = 0.002, t = 2;
+      const base = { hz, dt: DT, stripe: [m, 20e-6], segments: [[3, shake, false], [t, shake, false]] };
+      const moving = await run({ ...base, flow: v });
+      const still = await run(base);
+      // The square twice: one step after it is laid down, before the cubic has made any harmonic, and after the
+      // same 3 s the stripe had, when it has.
+      const seeded = await run({ ...base, square: true, segments: [[DT, shake, false], [DT, shake, false]] });
+      const square = await run({ ...base, square: true });
+      errs.push(...moving.errors, ...still.errors, ...seeded.errors, ...square.errors);
+      const shift = (r) => { const [a, b] = r.reads.map((q) => Math.atan2(q.mode[1], q.mode[0])); let dp = b - a; dp -= 2 * Math.PI * Math.round(dp / (2 * Math.PI)); return -dp / k; };
+      const w = Math.PI * hz;
+      const u = still.reads[1].rms;
+      const go = shift(moving), stay = shift(still), scale = w * k * u * u;
+      stripeFlow = still.reads[1].flow;
+      // 4 mm is a fifth of the stripe's 20 mm wavelength, so a phase read can neither alias nor round to it by luck;
+      // the semi-Lagrangian carry's interpolation smooths a little, measured 3% short (2026-11-21), so 10%.
+      rideCheck(`riding the flow: a stripe on a plate flowing ${v * 1e3} mm/s goes ${(v * t * 1e3).toFixed(0)} mm in ${t} s with it`, Math.abs(go / (v * t) - 1) < 0.1,
+        `moved ${(go * 1e3).toFixed(3)} mm`);
+      // A mode read as nought would have no phase to move (atan2(0, 0) is 0): the stripe must still stand at both reads.
+      const held = (r) => r.reads.every((q) => Math.hypot(q.mode[0], q.mode[1]) > 0.25 * (20e-6 * r.n * r.n) / 2);
+      rideCheck('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
+      // A pattern whose every mode sits on the critical ring pushes as a pure gradient, which the projection removes:
+      // ∇²u = −k²u there, so −Γ ∇²u ∇u = Γ k² ∇(u²/2), however tall (wgsl/faraday.ts, faradayForce). A stripe alone
+      // cannot tell that from the projection doing its job (any push that varies along x only is a gradient on a
+      // periodic plate), so the line is held on a square too: two-dimensional, its push a gradient only while every
+      // mode is on the ring. What it catches is a push of the wrong shape (a component taken along the wrong axis,
+      // a term that is not some f(u) times ∇u), not a wrong size: Γ's size and sign keep a gradient a gradient.
+      // Each pattern against its own scale ω k u², u its own r.m.s. Measured 2026-11-21 on Metal: the stripe 3e-5
+      // of it, the square one step after it is laid down 9e-4 (its u is the 20 µm seed, so its scale is 8.5 µm/s
+      // and its flow 0.008), so the bars are 1e-3 and 1e-2.
+      const own = (r) => r.reads[1].flow / (w * k * r.reads[1].rms ** 2);
+      rideCheck('a perfect stripe, and a perfect square, drive no mean flow of their own (their push is a gradient)',
+        stripeFlow < 1e-3 * scale && own(seeded) < 1e-2 && Number.isFinite(own(seeded)) && seeded.reads[1].rms > 0.5 * 20e-6,
+        `${(stripeFlow * 1e6).toFixed(3)} µm/s against ω k u² ${(scale * 1e6).toFixed(0)}, and ${(seeded.reads[1].flow * 1e6).toFixed(3)} against ${(w * k * seeded.reads[1].rms ** 2 * 1e6).toFixed(1)}`);
+      squareOwn = { grown: own(square), seeded: own(seeded), flow: square.reads[1].flow, stands: square.reads[1].rms > 0.5 * u };
+    }
 
-  /*
-    --- Breaking into motion (48f-9): the waves' own mean flow, on a pattern grown from the dish's noise ---
-    LOW, the drive a pattern holds its place at. Real dishes hold a still
-    pattern for a range above the threshold, and past it a secondary
-    instability sets the pattern moving (Kudrolli and Gollub 1996). Until
-    PLAN 48f-2 the line held 4×, where that version's cubic picked a still
-    pattern; with the derived cubic and the detuning, 4× is already past it
-    (measured on Metal 2026-11-29: 0.858 over 4 s, and 0.829 with the mean
-    flow cut, so the motion is the pattern's own instability and not the
-    streaming's), so the still pattern is held nearer the threshold.
-  */
-  const LOW = 2;
-  for (const times of [LOW, 12]) {
-    const hz = 20, k = F.faradayK(hz), shake = Math.min(F.FARADAY_SHAKE_MAX, times * F.faradayThreshold(hz) / G);
-    const grow = F.faradayGrowth(k, shake * G, hz);
-    const seconds = Math.min(20, 12 / Math.max(0.5, grow) + 1);
-    // Two more reads ten seconds on, to tell lasting chaos from a pattern reorganising once as it saturates.
-    const segs = [[seconds, shake, true], [4, shake, true], [10, shake, true], [4, shake, true]];
-    const on = await run({ hz, dt: DT, segments: segs });
-    const off = await run({ hz, dt: DT, still: true, segments: segs });
-    errs.push(...on.errors, ...off.errors);
-    const w = Math.PI * hz, u = on.reads[1].rms;
-    const steep = (r) => k * Math.SQRT2 * r.rms;
-    // How far the waves' mean flow carried the pattern: the same dish, same seed, with and without it (Γ = 0
-    // only touches the push, so every difference is the carry's).
-    let dd = 0;
-    for (let i = 0; i < on.reads[1].h.length; i++) dd += (on.reads[1].h[i] - off.reads[1].h[i]) ** 2;
-    broke.push({ times, shake, on: corr(on.reads[0].h, on.reads[1].h), off: corr(off.reads[0].h, off.reads[1].h),
-      lateOn: corr(on.reads[2].h, on.reads[3].h), lateOff: corr(off.reads[2].h, off.reads[3].h),
-      carried: Math.sqrt(dd / on.reads[1].h.length) / u,
-      steeps: [on.reads[1], on.reads[2], on.reads[3], off.reads[1], off.reads[2], off.reads[3]].map(steep),
-      flow: on.reads[1].flow, offFlow: off.reads[1].flow, scale: w * k * u * u, steep: k * Math.SQRT2 * u });
-  }
-  {
-    const [lo, hi] = broke;
-    const say = (b) => `${b.times}×: corr ${b.on.toFixed(3)} (${b.off.toFixed(3)} without the mean flow), flow ${(b.flow * 1e6).toFixed(0)} µm/s, k u ${b.steep.toFixed(2)}`;
-    // Driven hard, a real dish's pattern grows past where it can stand and breaks up, and far past the threshold
-    // it never settles again: defects form, glide and reconnect for as long as the drive lasts (Kudrolli and
-    // Gollub 1996, defect chaos). What keeps them moving is the waves' own mean flow: its progressive part, the
-    // push of the quarter cycle a wave's height turns out of step (Vega, Knobloch and Martel 2001), drives the
-    // defects across the pattern (PLAN 48f-8, 48f-12). Until those shipped this equation's cubic picked a stable
-    // pattern and the late window held its settling (measured 2026-11-21: 0.99 ten seconds on at 12×), which the
-    // line's own words called 48f-12's stand-in. Now it holds the chaos: ten seconds on, 12× is still a different
-    // pattern four seconds later (under 0.9), and the same dish with its mean flow cut (Γ = 0) settles (over 0.9),
-    // so the lasting motion is the streaming's and not a plate that never saturates or was wiped to noise.
-    // A plate that blew up is wiped back to noise by the step's guard (wgsl/faraday.ts, faradayAdvance), and noise
-    // against noise correlates near nought too: every read the correlations rest on must be a standing wave, its
-    // steepness k √2 u between a twentieth and one.
-    const live = (b) => b.steeps.every((x) => Number.isFinite(x) && x > 0.05 && x < 1);
-    const steeps = (b) => b.steeps.map((x) => x.toFixed(2)).join(' ');
-    check(`a pattern at ${lo.times}× the threshold holds its place over 4 s`, live(lo) && lo.on > 0.9 && lo.off > 0.9, `${say(lo)}, steepness ${steeps(lo)}`);
-    check(`and at ${hi.times}× it breaks into motion: 4 s after it grows it is a different pattern, and its own streaming keeps it moving (cut the streaming and it settles)`,
-      live(hi) && hi.on < 0.8 && hi.off < 0.8 && hi.lateOn < 0.9 && hi.lateOff > 0.9,
-      `${say(hi)}, late ${hi.lateOn.toFixed(3)} (${hi.lateOff.toFixed(3)}), steepness ${steeps(hi)}`);
-    // What the mean flow does to the pattern, not only that it exists: the same dish with and without it, where it
-    // holds its place (LOW, so the difference is a carry and not two chaotic runs parting). The carry is the only
-    // road from Γ to the surface (wgsl/faraday.ts, faradayCubic), so cutting it there makes the two runs the same
-    // numbers to the bit; done by hand 2026-11-21 (carried 0). With it, measured 8.6% at 4× and 40% at 12×: the
-    // bar is a third of that.
-    const CARRY_MIN = 0.03;
-    check('and the mean flow moves the pattern: the dish with it is not the dish without it',
-      lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at ${lo.times}× (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)`);
-    // The defects and the amplitude's modulation of a grown pattern are what drive a mean flow; the perfect stripe above
-    // drove none. Measured 350 and 830 µm/s against the stripe's 0.15: the bar is a hundredfold. Γ = 0 being still
-    // only proves the harness's own switch is wired (Γ multiplies the push); what the flow moves is the line above.
-    check('a grown pattern streams: its defects drive a mean flow a perfect stripe does not, rising with the drive',
-      lo.flow > 100 * stripeFlow && hi.flow > lo.flow && lo.offFlow === 0 && hi.offFlow === 0,
-      `${(lo.flow * 1e6).toFixed(0)} and ${(hi.flow * 1e6).toFixed(0)} µm/s against ${(stripeFlow * 1e6).toFixed(2)}, ${hi.offFlow} with Γ = 0`);
     /*
-      And a grown square, whose amplitude is the same everywhere, streams only
-      a little: the mean flow is the amplitude's modulation's (Vega, Knobloch
-      and Martel 2001), and a uniform pattern's push stays nearly the
-      gradient the projection removes, whatever its height. Until PLAN 48f-2
-      the line asked the opposite, that the square's harmonics stream (155
-      µm/s, 3.4% of its scale, measured 2026-11-21): that version's cubic made
-      its cross harmonics (k, 2k) large, and the derived one, at the same
-      drive, makes them a hundredth of that (2.0 µm/s, 0.06%, measured on
-      Metal 2026-11-29). What is held: the grown square's share of its
-      scale ω k u² is over twice the seeded square's (its harmonics stream a
-      little: measured 3.3 times, and a square that streamed nothing at all
-      would pass a bar of "at least"),
-      and under a tenth of the defected pattern's at LOW (each against its own
-      scale), with the square still standing (its r.m.s. over half the
-      stripe's) so a square that died cannot pass by streaming nothing.
+      --- Breaking into motion (48f-9): the waves' own mean flow, on a pattern grown from the dish's noise ---
+      LOW, the drive a pattern holds its place at. Real dishes hold a still
+      pattern for a range above the threshold, and past it a secondary
+      instability sets the pattern moving (Kudrolli and Gollub 1996). Until
+      PLAN 48f-2 the line held 4×, where that version's cubic picked a still
+      pattern; with the derived cubic and the detuning, 4× is already past it
+      (measured on Metal 2026-11-29: 0.858 over 4 s, and 0.829 with the mean
+      flow cut, so the motion is the pattern's own instability and not the
+      streaming's), so the still pattern is held nearer the threshold.
     */
-    const loOwn = lo.flow / lo.scale;
-    check('and a grown square, the same height everywhere, streams a small share of what a pattern with defects does (the mean flow is the amplitude\'s modulation\'s)',
-      squareOwn.stands && squareOwn.grown > 2 * squareOwn.seeded && squareOwn.grown < 0.1 * loOwn && Number.isFinite(squareOwn.grown),
-      `${(squareOwn.flow * 1e6).toFixed(1)} µm/s, ${(squareOwn.grown * 100).toFixed(2)}% of its ω k u² (${(squareOwn.seeded * 100).toFixed(3)}% one step after it was laid down) against ${(loOwn * 100).toFixed(2)}% at ${lo.times}×`);
-  }
+    const LOW = 2;
+    if (asked('break')) for (const times of [LOW, 12]) {
+      const hz = 20, k = F.faradayK(hz), shake = Math.min(F.FARADAY_SHAKE_MAX, times * F.faradayThreshold(hz) / G);
+      const grow = F.faradayGrowth(k, shake * G, hz);
+      const seconds = Math.min(20, 12 / Math.max(0.5, grow) + 1);
+      // Two more reads ten seconds on, to tell lasting chaos from a pattern reorganising once as it saturates.
+      const segs = [[seconds, shake, true], [4, shake, true], [10, shake, true], [4, shake, true]];
+      const on = await run({ hz, dt: DT, segments: segs });
+      const off = await run({ hz, dt: DT, still: true, segments: segs });
+      errs.push(...on.errors, ...off.errors);
+      const w = Math.PI * hz, u = on.reads[1].rms;
+      const steep = (r) => k * Math.SQRT2 * r.rms;
+      // How far the waves' mean flow carried the pattern: the same dish, same seed, with and without it (Γ = 0
+      // only touches the push, so every difference is the carry's).
+      let dd = 0;
+      for (let i = 0; i < on.reads[1].h.length; i++) dd += (on.reads[1].h[i] - off.reads[1].h[i]) ** 2;
+      broke.push({ times, shake, on: corr(on.reads[0].h, on.reads[1].h), off: corr(off.reads[0].h, off.reads[1].h),
+        lateOn: corr(on.reads[2].h, on.reads[3].h), lateOff: corr(off.reads[2].h, off.reads[3].h),
+        carried: Math.sqrt(dd / on.reads[1].h.length) / u,
+        steeps: [on.reads[1], on.reads[2], on.reads[3], off.reads[1], off.reads[2], off.reads[3]].map(steep),
+        flow: on.reads[1].flow, offFlow: off.reads[1].flow, scale: w * k * u * u, steep: k * Math.SQRT2 * u });
+    }
+    if (asked('break')) {
+      const [lo, hi] = broke;
+      const say = (b) => `${b.times}×: corr ${b.on.toFixed(3)} (${b.off.toFixed(3)} without the mean flow), flow ${(b.flow * 1e6).toFixed(0)} µm/s, k u ${b.steep.toFixed(2)}`;
+      // Driven hard, a real dish's pattern grows past where it can stand and breaks up, and far past the threshold
+      // it never settles again: defects form, glide and reconnect for as long as the drive lasts (Kudrolli and
+      // Gollub 1996, defect chaos). What keeps them moving is the waves' own mean flow: its progressive part, the
+      // push of the quarter cycle a wave's height turns out of step (Vega, Knobloch and Martel 2001), drives the
+      // defects across the pattern (PLAN 48f-8, 48f-12). Until those shipped this equation's cubic picked a stable
+      // pattern and the late window held its settling (measured 2026-11-21: 0.99 ten seconds on at 12×), which the
+      // line's own words called 48f-12's stand-in. Now it holds the chaos: ten seconds on, 12× is still a different
+      // pattern four seconds later (under 0.9), and the same dish with its mean flow cut (Γ = 0) settles (over 0.9),
+      // so the lasting motion is the streaming's and not a plate that never saturates or was wiped to noise.
+      // A plate that blew up is wiped back to noise by the step's guard (wgsl/faraday.ts, faradayAdvance), and noise
+      // against noise correlates near nought too: every read the correlations rest on must be a standing wave, its
+      // steepness k √2 u between a twentieth and one.
+      const live = (b) => b.steeps.every((x) => Number.isFinite(x) && x > 0.05 && x < 1);
+      const steeps = (b) => b.steeps.map((x) => x.toFixed(2)).join(' ');
+      check(`a pattern at ${lo.times}× the threshold holds its place over 4 s`, live(lo) && lo.on > 0.9 && lo.off > 0.9, `${say(lo)}, steepness ${steeps(lo)}`);
+      check(`and at ${hi.times}× it breaks into motion: 4 s after it grows it is a different pattern, and its own streaming keeps it moving (cut the streaming and it settles)`,
+        live(hi) && hi.on < 0.8 && hi.off < 0.8 && hi.lateOn < 0.9 && hi.lateOff > 0.9,
+        `${say(hi)}, late ${hi.lateOn.toFixed(3)} (${hi.lateOff.toFixed(3)}), steepness ${steeps(hi)}`);
+      // What the mean flow does to the pattern, not only that it exists: the same dish with and without it, where it
+      // holds its place (LOW, so the difference is a carry and not two chaotic runs parting). The carry is the only
+      // road from Γ to the surface (wgsl/faraday.ts, faradayCubic), so cutting it there makes the two runs the same
+      // numbers to the bit; done by hand 2026-11-21 (carried 0). With it, measured 8.6% at 4× and 40% at 12×: the
+      // bar is a third of that.
+      const CARRY_MIN = 0.03;
+      check('and the mean flow moves the pattern: the dish with it is not the dish without it',
+        lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at ${lo.times}× (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)`);
+      // The defects and the amplitude's modulation of a grown pattern are what drive a mean flow; the perfect stripe above
+      // drove none. Measured 350 and 830 µm/s against the stripe's 0.15: the bar is a hundredfold. Γ = 0 being still
+      // only proves the harness's own switch is wired (Γ multiplies the push); what the flow moves is the line above.
+      check('a grown pattern streams: its defects drive a mean flow a perfect stripe does not, rising with the drive',
+        lo.flow > 100 * stripeFlow && hi.flow > lo.flow && lo.offFlow === 0 && hi.offFlow === 0,
+        `${(lo.flow * 1e6).toFixed(0)} and ${(hi.flow * 1e6).toFixed(0)} µm/s against ${(stripeFlow * 1e6).toFixed(2)}, ${hi.offFlow} with Γ = 0`);
+      /*
+        And a grown square, whose amplitude is the same everywhere, streams only
+        a little: the mean flow is the amplitude's modulation's (Vega, Knobloch
+        and Martel 2001), and a uniform pattern's push stays nearly the
+        gradient the projection removes, whatever its height. Until PLAN 48f-2
+        the line asked the opposite, that the square's harmonics stream (155
+        µm/s, 3.4% of its scale, measured 2026-11-21): that version's cubic made
+        its cross harmonics (k, 2k) large, and the derived one, at the same
+        drive, makes them a hundredth of that (2.0 µm/s, 0.06%, measured on
+        Metal 2026-11-29). What is held: the grown square's share of its
+        scale ω k u² is over twice the seeded square's (its harmonics stream a
+        little: measured 3.3 times, and a square that streamed nothing at all
+        would pass a bar of "at least"),
+        and under a tenth of the defected pattern's at LOW (each against its own
+        scale), with the square still standing (its r.m.s. over half the
+        stripe's) so a square that died cannot pass by streaming nothing.
+      */
+      const loOwn = lo.flow / lo.scale;
+      check('and a grown square, the same height everywhere, streams a small share of what a pattern with defects does (the mean flow is the amplitude\'s modulation\'s)',
+        squareOwn.stands && squareOwn.grown > 2 * squareOwn.seeded && squareOwn.grown < 0.1 * loOwn && Number.isFinite(squareOwn.grown),
+        `${(squareOwn.flow * 1e6).toFixed(1)} µm/s, ${(squareOwn.grown * 100).toFixed(2)}% of its ω k u² (${(squareOwn.seeded * 100).toFixed(3)}% one step after it was laid down) against ${(loOwn * 100).toFixed(2)}% at ${lo.times}×`);
+    }
 
-  /*
-    --- The plate draws it, and only moves the light ---
-    The same dyed plate stepped four seconds still and four seconds on a
-    90 Hz shaker at 1.4 g, through the lab's real solver and plate shader
-    (the field reaching display binding 25 by fields.faraday, the lean gate
-    U.faraday, coversOver): the shaken picture differs from the still one by
-    a lattice, and its mean brightness is the still one's within 2%, the
-    Jacobian of the map back moving the lamp's light and making none (the
-    first version, 1/det at the source, brightened the whole plate by more).
-    Then the shaker off for a frame (its solver goes) and on again with no
-    shake: still water, the still picture again.
-  */
-  await close();
-  ({ page, close } = await openLab());
-  const draw = await page.evaluate(async () => {
-    const cam = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
-    const lay = async () => {
-      await lab.create(256);
-      let s = 7;
-      const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-      for (let i = 0; i < 9; i++) lab.dye(0.2 + 0.6 * r(), 0.2 + 0.6 * r(), 0.08 + 0.1 * r(), [0.3 + 1.2 * r(), 0.3 + 1.2 * r(), 0.3 + 1.2 * r()], 1.2);
-      lab.flush(); await lab.step(10);
-    };
-    const shake = { faradayHz: 90, faraday: 1.4 };
-    await lay(); await lab.step(240);
-    const still = Array.from(await lab.render(256, {}, cam));
-    await lab.step(2);
-    const still2 = Array.from(await lab.render(256, shake, cam));
-    await lay(); await lab.step(240, shake);
-    const shaken = Array.from(await lab.render(256, shake, cam));
-    const shaken4 = Array.from(await lab.render(256, { ...shake, faradayGain: 4 }, cam));
-    // The same plate drawn with the shaker's light off: the dye as the waves' streaming left it, under flat water.
-    const shakenFlat = Array.from(await lab.render(256, {}, cam));
-    await lab.step(1, { faradayHz: 0, faraday: 0 });
-    await lab.step(1, { faradayHz: 90, faraday: 0 });
-    const again = Array.from(await lab.render(256, shake, cam));
-    const againFlat = Array.from(await lab.render(256, {}, cam));
-    // The still plate laid and stepped again: the control that the lab lays and steps one plate the same numbers twice.
-    await lay(); await lab.step(240);
-    const stillB = Array.from(await lab.render(256, {}, cam));
-    return { still, still2, stillB, shaken, shaken4, shakenFlat, again, againFlat };
-  });
-  const meanOf = (px) => { let t = 0; for (let i = 0; i < px.length; i += 4) t += px[i] + px[i + 1] + px[i + 2]; return t / (px.length / 4) / 3; };
-  const diffOf = (a, b) => { let t = 0; for (let i = 0; i < a.length; i += 4) t += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return t / (a.length / 4) / 3; };
-  /*
-    Since PLAN 48f-10 the waves' mean flow is the liquid's too: four seconds
-    shaken, the streaming has carried the dye, as a real shaken dish's does
-    (the flow a standing wave's boundary layers drive, Vega, Knobloch and
-    Martel 2001). So what the waves do to the light is measured against the
-    same plate drawn with their light off (the dye where the streaming left
-    it, under flat water), where until then it was measured against the
-    plate never shaken: that compared two dyes as well as two waters. And
-    the carry is a line of its own: the shaken plate's dye, drawn flat, is
-    not the still plate's.
-  */
-  const mFlat = meanOf(draw.shakenFlat), mShaken = meanOf(draw.shaken);
-  const dShaken = diffOf(draw.shaken, draw.shakenFlat), dAgain = diffOf(draw.again, draw.againFlat);
-  check('the plate draws the shaken dish (90 Hz at 1.4 g, 4 s): the picture differs from the same dye under flat water', dShaken > 2, `mean |Δ| ${dShaken.toFixed(2)} levels`);
-  check('and the light is only moved, never made: the mean brightness held within 2%', Math.abs(mShaken / mFlat - 1) < 0.02, `${mFlat.toFixed(2)} flat, ${mShaken.toFixed(2)} shaken`);
-  const dGain = diffOf(draw.shaken4, draw.shakenFlat), mGain = meanOf(draw.shaken4);
-  // Strength 4 racks the lens four times further past the dye: the same waves bend the light four times as hard
-  // (measured 13.9 levels against 3.3 before 48f-10). The mean is 5% and not 2%: at that throw the steepest slopes tilt
-  // light out of the lens (the aperture's loss, a real projector's) and the folds past a caustic are drawn dark (PLAN 48f-11).
-  check('Strength 4 throws the same waves\' light harder', dGain > 2 * dShaken, `mean |Δ| ${dGain.toFixed(2)} against ${dShaken.toFixed(2)} at 1`);
-  check('and still only moves it: the mean brightness held within 5%', Math.abs(mGain / mFlat - 1) < 0.05, `${mFlat.toFixed(2)} flat, ${mGain.toFixed(2)} at 4`);
-  // The waves are the light's only road to the picture, so off and on again (a new dish, still) the picture is the flat one's.
-  check('the shaker off and on again is still water: the flat picture of the same dye', dAgain < 0.3, `mean |Δ| ${dAgain.toFixed(2)} levels`);
-  /*
-    And the streaming carried the dye (48f-10): the shaken plate's dye, under
-    flat water, against the plate stepped the same 240 steps never shaken.
-    The waves reach the liquid by one road, the mean flow added to the
-    solver's forces (wgsl/fluid/forces.ts addFaraday), and the lab lays and
-    steps a plate deterministically, which the line holds too: the still
-    plate laid and stepped a second time must read near nought against the
-    first.
-    Measured 9.16 levels on Metal (2026-11-28, the PR's again line, which was
-    this difference); the bar is a fifth of that.
-  */
-  const dCarried = diffOf(draw.shakenFlat, draw.still), dSame = diffOf(draw.still, draw.stillB);
-  check('and the waves\' streaming carried the dye: the shaken plate under flat water is not the still one', dCarried > 2 && dSame < 0.3,
-    `mean |Δ| ${dCarried.toFixed(2)} levels (the still plate laid twice ${dSame.toFixed(2)} apart)`);
+    /*
+      --- The plate draws it, and only moves the light ---
+      The same dyed plate stepped four seconds still and four seconds on a
+      90 Hz shaker at 1.4 g, through the lab's real solver and plate shader
+      (the field reaching display binding 25 by fields.faraday, the lean gate
+      U.faraday, coversOver): the shaken picture differs from the still one by
+      a lattice, and its mean brightness is the still one's within 2%, the
+      Jacobian of the map back moving the lamp's light and making none (the
+      first version, 1/det at the source, brightened the whole plate by more).
+      Then the shaker off for a frame (its solver goes) and on again with no
+      shake: still water, the still picture again.
+    */
+    if (asked('draw')) {
+      await close();
+      ({ page, close } = await openLab());
+      const draw = await page.evaluate(async () => {
+        const cam = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
+        const lay = async () => {
+          await lab.create(256);
+          let s = 7;
+          const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+          for (let i = 0; i < 9; i++) lab.dye(0.2 + 0.6 * r(), 0.2 + 0.6 * r(), 0.08 + 0.1 * r(), [0.3 + 1.2 * r(), 0.3 + 1.2 * r(), 0.3 + 1.2 * r()], 1.2);
+          lab.flush(); await lab.step(10);
+        };
+        const shake = { faradayHz: 90, faraday: 1.4 };
+        await lay(); await lab.step(240);
+        const still = Array.from(await lab.render(256, {}, cam));
+        await lab.step(2);
+        const still2 = Array.from(await lab.render(256, shake, cam));
+        await lay(); await lab.step(240, shake);
+        const shaken = Array.from(await lab.render(256, shake, cam));
+        const shaken4 = Array.from(await lab.render(256, { ...shake, faradayGain: 4 }, cam));
+        // The same plate drawn with the shaker's light off: the dye as the waves' streaming left it, under flat water.
+        const shakenFlat = Array.from(await lab.render(256, {}, cam));
+        await lab.step(1, { faradayHz: 0, faraday: 0 });
+        await lab.step(1, { faradayHz: 90, faraday: 0 });
+        const again = Array.from(await lab.render(256, shake, cam));
+        const againFlat = Array.from(await lab.render(256, {}, cam));
+        // The still plate laid and stepped again: the control that the lab lays and steps one plate the same numbers twice.
+        await lay(); await lab.step(240);
+        const stillB = Array.from(await lab.render(256, {}, cam));
+        return { still, still2, stillB, shaken, shaken4, shakenFlat, again, againFlat };
+      });
+      const meanOf = (px) => { let t = 0; for (let i = 0; i < px.length; i += 4) t += px[i] + px[i + 1] + px[i + 2]; return t / (px.length / 4) / 3; };
+      const diffOf = (a, b) => { let t = 0; for (let i = 0; i < a.length; i += 4) t += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return t / (a.length / 4) / 3; };
+      /*
+        Since PLAN 48f-10 the waves' mean flow is the liquid's too: four seconds
+        shaken, the streaming has carried the dye, as a real shaken dish's does
+        (the flow a standing wave's boundary layers drive, Vega, Knobloch and
+        Martel 2001). So what the waves do to the light is measured against the
+        same plate drawn with their light off (the dye where the streaming left
+        it, under flat water), where until then it was measured against the
+        plate never shaken: that compared two dyes as well as two waters. And
+        the carry is a line of its own: the shaken plate's dye, drawn flat, is
+        not the still plate's.
+      */
+      const mFlat = meanOf(draw.shakenFlat), mShaken = meanOf(draw.shaken);
+      const dShaken = diffOf(draw.shaken, draw.shakenFlat), dAgain = diffOf(draw.again, draw.againFlat);
+      check('the plate draws the shaken dish (90 Hz at 1.4 g, 4 s): the picture differs from the same dye under flat water', dShaken > 2, `mean |Δ| ${dShaken.toFixed(2)} levels`);
+      check('and the light is only moved, never made: the mean brightness held within 2%', Math.abs(mShaken / mFlat - 1) < 0.02, `${mFlat.toFixed(2)} flat, ${mShaken.toFixed(2)} shaken`);
+      const dGain = diffOf(draw.shaken4, draw.shakenFlat), mGain = meanOf(draw.shaken4);
+      // Strength 4 racks the lens four times further past the dye: the same waves bend the light four times as hard
+      // (measured 13.9 levels against 3.3 before 48f-10). The mean is 5% and not 2%: at that throw the steepest slopes tilt
+      // light out of the lens (the aperture's loss, a real projector's) and the folds past a caustic are drawn dark (PLAN 48f-11).
+      check('Strength 4 throws the same waves\' light harder', dGain > 2 * dShaken, `mean |Δ| ${dGain.toFixed(2)} against ${dShaken.toFixed(2)} at 1`);
+      check('and still only moves it: the mean brightness held within 5%', Math.abs(mGain / mFlat - 1) < 0.05, `${mFlat.toFixed(2)} flat, ${mGain.toFixed(2)} at 4`);
+      // The waves are the light's only road to the picture, so off and on again (a new dish, still) the picture is the flat one's.
+      check('the shaker off and on again is still water: the flat picture of the same dye', dAgain < 0.3, `mean |Δ| ${dAgain.toFixed(2)} levels`);
+      /*
+        And the streaming carried the dye (48f-10): the shaken plate's dye, under
+        flat water, against the plate stepped the same 240 steps never shaken.
+        The waves reach the liquid by one road, the mean flow added to the
+        solver's forces (wgsl/fluid/forces.ts addFaraday), and the lab lays and
+        steps a plate deterministically, which the line holds too: the still
+        plate laid and stepped a second time must read near nought against the
+        first.
+        Measured 9.16 levels on Metal (2026-11-28, the PR's again line, which was
+        this difference); the bar is a fifth of that.
+      */
+      const dCarried = diffOf(draw.shakenFlat, draw.still), dSame = diffOf(draw.still, draw.stillB);
+      check('and the waves\' streaming carried the dye: the shaken plate under flat water is not the still one', dCarried > 2 && dSame < 0.3,
+        `mean |Δ| ${dCarried.toFixed(2)} levels (the still plate laid twice ${dSame.toFixed(2)} apart)`);
+    }
+  }
 
   check('no GPU errors', errs.length === 0, errs.slice(0, 2).join(' | '));
   const failed = checks.filter((c) => !c.ok).length;
