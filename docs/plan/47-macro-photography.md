@@ -732,14 +732,45 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     hitches come from (the page missing refreshes, the step clock with the page on time, or the
     recorder). Then the same take from the Mac app (Electron, the rehearsal's) and the native
     app's recorder (13-native-5), since a show plays there and not in a test Chromium.
-    - **47p-7c-2b** why the plate's frames reach the recorder unevenly with the page on time
+    - ~~**47p-7c-2b**~~ why the plate's frames reach the recorder unevenly with the page on time
       (ferro paint 313 hitches a minute, 0 refreshes missed): whether the app presents a new
       picture on every refresh (a frame where the plate pass is skipped, or drawn off the
-      refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy.
-      Next: the twin recorded beside a running look (its canvas on the same page, the solver's
-      load on the GPU) and the app's present count per refresh beside the take. Rows over the bar
-      after that are the app's; the run's per-run spread is large too (lava lamp 53 then 325,
-      page missed 0 then 15, the Air busy with other films before), so judge on two runs.
+      refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy
+      (2026-12-06, found, this PR). **Found (`origin/main` `9054cc56`, Mac Metal, headed 1440×900 60 Hz,
+      30 s per take across two runs):** (1) **The app presents on every refresh:** `ferro-paint` and
+      `lava-lamp` both ran `1.0006–1.0012` `getCurrentTexture` calls per rAF refresh with `0`
+      `drawGate` skips and `stage.frames === loopFrames` (`1990/1744` and `1305/1913`); in `lava-lamp`
+      run 2, rAF missed only `3` refreshes (`6.1/min`, `1775/1781` refreshes with 1 present, `1782`
+      presents) yet the WebM carried only `1236` frames (`546` lost, `1090.8 hitches/min`, `602 gaps`).
+      And 30 Hz stepping (`stepFrames` half 0-step) is not dropped: holding the twin's picture every
+      2nd refresh (20 s, `1202` presents) still wrote `1193/1202` frames (`60 tbr`, `12.2/min`, `0 skips`,
+      `5 gaps`). (2) **GPU load delays `captureStream(60)`'s copy:** the twin beside the look on the
+      same page dropped from `1761/1789` frames alone (`60 tbr`, `42.7/min`, `16` rAF missed) to
+      `1179/1480` and `1435/1621` beside `ferro-paint` (`1k tbr`, `635.2` and `606.3/min`) and
+      `1201/1604` and `1242/1614` beside `lava-lamp` (`1k tbr`, `1112.5` and `789.2/min`), though two
+      1440×900 WebGPU canvases on one page also pushed rAF misses to `184–323`. Isolating pure GPU
+      compute load on the twin alone (`0` CPU load, `rafMissed 0`, `1202/1202` presents in 20 s):
+      `0–600` workgroups (`gpuDone` p50 `1.3–4.2 ms`) kept `60 tbr` (`6.1–42.6/min`, `2–16` gaps); at
+      `1200` workgroups (`gpuDone` p50 `7.0 ms`, p90 `7.4 ms`, max `13.6 ms`, still `0` rAF missed)
+      `captureStream(60)` dropped 76 frames (`1126/1202`, `206.6/min`, `74` gaps) and at `1800`
+      workgroups (`9.9 ms` p50, `0` rAF missed) `tbr` turned `1k` (`24.3/min`). On the app itself,
+      `onSubmittedWorkDone` lagged `ferro-paint` by `74.3 ms` p50 / `158.2 ms` p90 and `lava-lamp` by
+      `26.3 ms` p50 / `96.8 ms` p90 (2–8 refreshes behind async `queue.submit`). Replacing
+      `captureStream(60)` with `captureStream(0)` + `track.requestFrame()` right after `submit()`
+      removed the 60 Hz timer race at `1200` workgroups (`1200/1202` frames, `59.94 tbr`, `6.1/min` vs
+      `763.2/min`), while waiting for `onSubmittedWorkDone` before `requestFrame()` worsened it
+      (`152.8/min`); on the real looks, `requestFrame()` at submit recovered frames (`ferro` `940 → 1430`,
+      `lava` `1431 → 1657`) but left `1k tbr` and `478.5 / 392.6` hitches/min while GPU completion
+      remained 2–8 refreshes behind.
+    - **47p-7c-2i** (`V1`, `S`, Claude Code check / `useRecorder`): add `presents/refresh`,
+      `onSubmittedWorkDone` latency, and optional twin-beside-look columns to `scripts/jitter.mjs`,
+      and evaluate `captureStream(0)` + `track.requestFrame()` after `submit()` in
+      `src/hooks/useRecorder.ts` (currently gated by `scripts/macshell-live.mjs:169` asserting
+      `captureStream(fps)`) to remove `captureStream(60)`'s polling race once GPU work finishes
+      within a refresh.
+    - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
+      (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
+      async `rAF` nor `captureStream` falls 2–8 frames behind submission.
     - **47p-7c-2d** (2026-12-06, the probe, PR #1292): `npm run framecost` reads where a look's
       missed refreshes come from (rAF stamps and the app's rAF cost, GPU passes, stage split,
       a Chromium trace, a Record-button take, every pass timed with `--allpasses`). Mac only.
