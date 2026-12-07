@@ -25,9 +25,10 @@ import { layCrowd, layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay'
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
-import { THIN_GAP_THICKNESS, thinGapViscosity, NU_REF } from '../gpu/fluid';
-import { SloshClock, sloshAccel, rockAccel, sloshDrag, sloshNu, glassHeld, SloshSpin, type SloshPress } from '../lib/slosh';
-import { OPEN_RIM, dyeDensityContrast, layerSpinDrag } from '../lib/turntable';
+import { THIN_GAP_THICKNESS, NU_REF } from '../gpu/fluid';
+import { SloshClock, SloshSpin, type SloshDrive, type SloshPress } from '../lib/slosh';
+import { stepPlateSlosh, type DishKick } from './sloshStep';
+import { OPEN_RIM, dyeDensityContrast, layerSpinDrag, type SpinDrag } from '../lib/turntable';
 import { DT_FLOOR, advanceCellClock, stepDisplacement } from '../lib/detailFlow';
 import { stirOf, stirStickPsi } from '../lib/stir';
 import { glassSmearVec } from '../lib/glassSlide';
@@ -43,7 +44,7 @@ import { RhythmSheet } from '../lib/sheet';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
 import { thinNow, stepped } from './thinGapNow';
-import { glassSpring, PressLifts, KickRelease, KICK_HOLD, KICK_RELEASE, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
+import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
 import { showNow } from '../lib/showClock';
@@ -66,6 +67,8 @@ import { captureSimSnapshot, restoreSimSnapshot, restoreReadbackArrays, copySeed
 /** Held to 0..1, absent as 0 (the params builder's dials and a score of others). */
 const c01 = (v: number | undefined) => Math.max(0, Math.min(1, v ?? 0));
 type Noise2D = (x: number, y: number) => number;
+const SPIN_SCRATCH: SpinDrag = { nu: 0, gap: 0, tau: 0 };
+const SMEAR_SCRATCH: [number, number] = [0, 0];
 
 export class FluidSimulation {
   size: number;
@@ -102,6 +105,8 @@ export class FluidSimulation {
   dishSpin = 0;
   liquidSpin = 0;
   private sloshSpin = new SloshSpin();
+  private sloshPresses: SloshPress[] = [];
+  private sloshDrive: SloshDrive = { ax: 0, ay: 0, nu: 0, presses: this.sloshPresses, level: false, spin: 0, spinRate: 0 };
   /**
    * The angle the dish is drawn turned to, and how far down from its centre
    * the plate is still on screen (in plate widths). Gravity is the room's,
@@ -192,7 +197,7 @@ export class FluidSimulation {
     landed, plate units, how deep its three discs went, and how long ago.
   */
   private sloshClock = new SloshClock();
-  dishKicks: { x: number; y: number; amount: number; radii: number[]; t: number }[] = [];
+  dishKicks: DishKick[] = [];
   // Kept for scripts/plateboil.mjs --part=zero (unreachable from step()).
   private readonly CM = GRID_SIZE / 2;
   private cvx = new Float32Array((GRID_SIZE / 2) * (GRID_SIZE / 2));
@@ -737,7 +742,7 @@ export class FluidSimulation {
     }
     const area = count > 0 ? count : GRID_AREA;
     this.meanDensity = sum / area;
-    this.meanColor = [sr / area, sg / area, sb / area];
+    this.meanColor[0] = sr / area; this.meanColor[1] = sg / area; this.meanColor[2] = sb / area;
     this.rbSeq++;
   }
 
@@ -2502,7 +2507,7 @@ export class FluidSimulation {
     this.liftStep();
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
 
-    const p = perSecond(this.deriveStep(settings, time, noise2D), this.dtSeconds);
+    const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
     this.lastStep = p;
     // The closeup's cells ride this: as far as this step moves the dye.
     this.cellClock = advanceCellClock(this.cellClock, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
@@ -2604,52 +2609,30 @@ export class FluidSimulation {
    * screen direction is turned back by it. The reach is how far the screen
    * extends that way from the centre: the lamp sits just past it.
    */
-  private downhill(degrees: number): { gravityX: number; gravityY: number; gravityReach: number } {
+  private downhill(degrees: number, out?: { gravityX?: number; gravityY?: number; gravityReach?: number }): { gravityX: number; gravityY: number; gravityReach: number } {
     const t = (Number.isFinite(degrees) ? degrees : 180) * Math.PI / 180;
     const dx = Math.sin(t), dy = Math.cos(t);
     const c = Math.cos(this.plateAngle), s = Math.sin(this.plateAngle);
-    return {
-      gravityX: dx * c + dy * s,
-      gravityY: -dx * s + dy * c,
-      gravityReach: Math.abs(dx) * this.viewHalfW + Math.abs(dy) * this.viewHalfH,
-    };
+    const gravityX = dx * c + dy * s;
+    const gravityY = -dx * s + dy * c;
+    const gravityReach = Math.abs(dx) * this.viewHalfW + Math.abs(dy) * this.viewHalfH;
+    if (out) { out.gravityX = gravityX; out.gravityY = gravityY; out.gravityReach = gravityReach; return out as { gravityX: number; gravityY: number; gravityReach: number }; }
+    return { gravityX, gravityY, gravityReach };
   }
 
   /** The slosh dish: what drives it (lib/slosh.ts SloshDrive says why). */
   private stepSlosh(settings: VisualizerSettings, p: GpuStepParams) {
-    const gpu = this.gpu;
-    if (!gpu) return;
-    const dt = p.magnetSeconds ?? 1 / 60;
-    // The CPU film and the other layers' solvers without a thin gap ignore it (PLAN 18a-13).
-    if (!this.thinGap) {
-      if (this.sloshClock.live) gpu.setSlosh(null);
-      this.sloshClock.stop();
-      this.dishKicks.length = 0;
-      this.sloshSpin.read(this.dishSpin, 0, 0);
-      return;
-    }
-    const [hx, hy] = sloshAccel(settings.slosh ?? 0, p.plateUpright ?? 0, p.gravityX ?? 0, p.gravityY ?? 0, this.extTiltX, this.extTiltY);
-    const [rx, ry] = rockAccel(this.swingX, this.swingY, frameSway(settings.frameSway));
-    const ax = hx + rx, ay = hy + ry;
-    // The kicks' glass, over the radii the gap was pressed with (kickPress: the sheet's one dent, or the glass's three nested discs on a frame-moving look), held and let go as the thin gap's are.
-    const presses: SloshPress[] = [];
-    for (const k of this.dishKicks) {
-      const held = glassHeld(k.t, KICK_HOLD, KICK_RELEASE);
-      for (const r of k.radii) presses.push({ x: k.x, y: k.y, radius: r / 128, depth: k.amount * held });
-      k.t += dt;
-    }
-    this.dishKicks = this.dishKicks.filter((k) => k.t < KICK_HOLD + KICK_RELEASE + dt);
-    const r = sloshDrag(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS));
-    const sp = this.sloshSpin.read(this.dishSpin, dt, r);
-    const driven = ax !== 0 || ay !== 0 || presses.some((q) => q.depth > 0) || sp.wakes;
-    const tick = this.sloshClock.tick(dt, driven, r);
-    gpu.setSlosh(tick ? { ax, ay, nu: sloshNu(r), presses, level: tick.level, spin: sp.spin, spinRate: sp.rate } : null);
+    stepPlateSlosh(
+      this.gpu, this.thinGap, settings.slosh ?? 0, frameSway(settings.frameSway),
+      this.extTiltX, this.extTiltY, this.swingX, this.swingY, this.dishSpin, p,
+      this.sloshClock, this.sloshSpin, this.dishKicks, this.sloshPresses, this.sloshDrive,
+    );
   }
 
   /** This layer's spin drag (38v-4): ν, gap (m), τ = h²/12ν. */
-  spinDrag(settings: VisualizerSettings) { return layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS); }
+  spinDrag(settings: VisualizerSettings, out?: SpinDrag) { return layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS, out); }
 
-  private deriveStep(settings: VisualizerSettings, time: number, noise2D: Noise2D): GpuStepParams {
+  private deriveStep(settings: VisualizerSettings, time: number, noise2D: Noise2D, out: GpuStepParams | null = null): GpuStepParams {
     const dt = this.dt;
     const visc = settings.viscosity === 'thick' ? 1.5 : 0.5;
 
@@ -2745,7 +2728,8 @@ export class FluidSimulation {
 
     let smearX = 0, smearY = 0;
     if (settings.glassSmear > 0) {
-      [smearX, smearY] = glassSmearVec(settings.glassSmear, settings.glassSmearAngle ?? 0, dt);
+      const sm = glassSmearVec(settings.glassSmear, settings.glassSmearAngle ?? 0, dt, SMEAR_SCRATCH);
+      smearX = sm[0]; smearY = sm[1];
     }
 
     // Self-regulating dye budget: as the plate fills toward saturation,
@@ -2872,173 +2856,160 @@ export class FluidSimulation {
       insurance against something that does not happen.
     */
     const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL);
-    const spin = layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS);
-
-    return {
-      dt, visc, nu,
-      /*
-        A bubble is a hole, so it empties the dye under it (H6 · A).
-
-        1 is the physical answer and the default: this is the change H6
-        exists to make, and every look with bubbles on it is meant to show
-        it. `bubbleClear` is a look setting in the plan, for presets that
-        want some of the old shading back; until the compositor half lands
-        there is nothing to tune it against, so it is not a slider yet.
-      */
-      bubbleClear: 1,
-      diff: settings.diffusionRate,
-      buoyancy: settings.buoyancy,
-      gravity: (settings.centerGravity || 0) * 0.05,
-      tiltX: this.tiltX, tiltY: this.tiltY,
-      cometX: (settings.cometSpeed ?? 0) * 1.5 * Math.cos((settings.cometAngle ?? 0) * Math.PI / 180),
-      cometY: (settings.cometSpeed ?? 0) * 1.5 * Math.sin((settings.cometAngle ?? 0) * Math.PI / 180),
-      advection: settings.advection,
-      // The nine-point stencil pushes about twice as hard per unit as the
-      // four-point one it replaced, so the slider maps to half of what it did.
-      // The curve is chosen to hold the middle and compress the top: at 0.5 it
-      // is the strength that measured well on the projector, and at 1.0 it stops
-      // three-quarters of the way up, short of where a bright rim appears along
-      // boundaries and thin dye goes blocky.
-      sharpness: (s => s * (0.225 - 0.09 * s))(c01(settings.sharpness)),
-      damping: settings.damping || 0.99,
-      heatDecay: settings.heatDecay || 0.98,
-      turbScale, turbDetail, holdApart,
-      /*
-        The two glasses (2026-09-21).
-
-        `plateSpring` is a slider from 0 to 1 and the shader wants a fraction
-        per *step*, so it is converted here rather than there: the ladder
-        gives up the step rate before anything else, and a fixed per-step
-        spring would make a press lift at two speeds on two machines.
-
-        The old behaviour was a flat 0.005 a step over a range of 0.025 —
-        five steps, a twelfth of a second — and a `gapMemory` of 0.5, which
-        is a seventeen-millisecond half-life. Both are far quicker than a
-        hand, which is why a press registered as a flicker.
-      */
-      /*
-        The second phase and the magnet (H7).
-
-        phaseScale is one slider that moves the look from beads to hands, and
-        it does it by setting the tension and the magnet's falloff together —
-        a big domain needs a strong tension to hold its shape and a broad pull
-        to move it, and a bead needs neither. One control, because the two are
-        never independently interesting.
-      */
-      phaseSharp: c01(settings.phaseSharp ?? 0.35),
-      phaseTension: Math.max(0, Math.min(1, (settings.phaseScale ?? 0.4) * 0.45)),
-      magnetX: c01(settings.magnetX ?? 0.5),
-      /*
-        Not flipped, and it was for a while on the strength of a bad reading.
-
-        The phase saturates at 1, so the brightest cell is the first one to get
-        there and says nothing about where the liquid went. Read that way the
-        magnet looked y-flipped and a flip was duly added. Read by centre of
-        mass it was never flipped: the liquid gathers 0.236 from where the
-        magnet was asked for and 0.350 from the mirror of it. The instrument
-        was wrong, not the axis.
-      */
-      magnetY: c01(settings.magnetY ?? 0.5),
-      // Held further away for a bigger look, which is what spreads the pull.
-      magnetHeight: magnetDepth(settings.magnetHeight, settings.phaseScale),
-      magnetStrength: Math.max(0, settings.magnetStrength ?? 0),
-      extraMagnets: this.extraMagnets,
-      magnetRadius: this.magnetRadius,
-      magnetSeconds: Math.max(0, Math.min(0.1, this.dtSeconds)),
-      vorticity: Math.max(0, Math.min(2, settings.vorticityConfinement ?? 0)),
-      oilTension: c01(settings.oilTension),
-      oilBodies: c01(settings.oilBodies),
-      // Oil weight (27f-9c; −0.05 left out), thickness (38w-31).
-      oilThickness: settings.oilThickness,
-      oilWeight: Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05)),
-      filmHold: c01(settings.filmHold),
-      meniscus: c01(settings.meniscus),
-      surfactantFlow: c01(settings.surfactantFlow),
+    const spin = layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS, SPIN_SCRATCH);
+    const sharp01 = c01(settings.sharpness);
+    const p = out ?? ({
       soapBreakdown: c01(settings.soapBreakdown),
-      // The front plate only (solverTypes.ts says why).
-      clearFilm: this.layerIndex === 0 ? c01(settings.clearFilm) : 0,
-      solutalBuoyancy: Math.max(0, Math.min(2, settings.solutalBuoyancy ?? 0)),
-      plateUpright: c01(settings.plateUpright),
-      ...this.downhill(settings.tiltDirection ?? 180),
-      doubleDiffusion: Math.max(0, Math.min(2, settings.doubleDiffusion ?? 0)),
-      ferroLabyrinth: c01(settings.ferroLabyrinth),
-      mazeDetail: c01(settings.mazeDetail),
-      phaseDisplace: Math.max(0, Math.min(2, settings.phaseDisplace ?? 0)),
-      bzReaction: c01(settings.bzReaction),
-      liesegang: c01(settings.liesegang),
-      plateCurve: Math.max(-1, Math.min(1, settings.plateCurve ?? 0)),
-      depthDrag: Math.max(0, Math.min(3, settings.depthDrag ?? 0)),
-      // The plate as a Hele-Shaw cell (PLAN §18a): a switch, and the liquid's thickness for it.
-      thinGap: (settings.thinGap ?? 1) > 0.5 ? 1 : 0,
-      gapThickness: c01(settings.gapThickness ?? THIN_GAP_THICKNESS),
-      liquidMl: settings.liquidMl, coverGrams: settings.coverWeight, coverHand: this.coverHand,
-      /*
-        The half-life the comment above means is in seconds, and `this.dt`
-        is not one: it is the look's step, Speed × 0.2, so on Classic
-        (0.0018 a step) Press Lift's default 1.55 s half-life came out at
-        about fourteen seconds, and the glass was still half down long after
-        the hand had gone. On the old solver that only shapes how long the
-        film stays thin, and every look is tuned on it, so it stays. On a
-        thin gap the glass coming up is what draws the liquid back under the
-        palm, so it rises in the show's seconds, `dtSeconds`, as a hand
-        lets go of it: the ring a press pushed out is a third of the way
-        back in a second and within 3% of where it began once the glass is
-        (`npm run presslift`, Classic's glass; on the look's clock, 4% in
-        that second). Keyed on the thin gap running, not the setting: while
-        its pipelines build, or where it cannot run, the old solver steps,
-        and its glass stays on the clock its looks were tuned on.
-      */
-      gapSpring: glassSpring(settings.plateSpring ?? 0.35, this.thinGap ? this.dtSeconds : this.dt),
-      gapMemory: Math.pow(0.5, this.dt / 0.22),
-      platePressure: c01(settings.platePressure ?? 0.4),
-      vibIntensity, vibFrequency,
-      drip: settings.rainDrip > 0.01 ? settings.rainDrip : 0,
-      smearX, smearY,
-      air: settings.airVelocity > 0.1 ? settings.airVelocity : 0,
-      evapFactor, time,
-      dimmer: typeof settings.dimmer === 'number' ? settings.dimmer : 1,
-      surfaceClear: this.seedMean !== null && this.seedMean > 0 && this.sparseDarkLook ? 1 : 0,
-      // The lasting current. Damping is its drag per step — the first thing that
-      // control has ever visibly done — and the cap keeps a step's travel under
-      // ¾ of a cell whatever the Speed and Advection.
       currentDamp: Math.max(0.8, Math.min(0.999, settings.damping || 0.99)),
-      currentBuoy: Math.max(0, settings.buoyancy ?? 0) * CUR_BUOY,
-      ...rockStep(this.tiltX, this.tiltY, this.rockX, this.rockY, this.rockGain),
-      coverX: this.coverX,
-      coverY: this.coverY,
-      currentGrav: Math.max(0, settings.centerGravity ?? 0) * CUR_GRAV,
-      /*
-        No stir for the look's motor (PLAN 22j). The current had one, a
-        swirl round the middle at rotationSpeed × 30, fastest at the centre
-        and nothing at the rim: a stand-in from when the motor turned the
-        picture rigidly. The motor turns the dish now (22h, dishFrame), and a dish turning steadily
-        under its liquid drags it round through the gap until it turns with
-        the glass, after which there is nothing left to stir: the picture
-        turns, and the liquid in it is still. What the glass does to the
-        liquid while it catches up, or where a palm, a dome or oil grips it
-        harder than the bulk, is the swirl's (spinSwirl), worked out from the
-        gap's drag. The stir was most of what turned some looks (acid-trip's
-        middle at 0.95 rad/s against its motor's 0.001), so their motors
-        were turned up to move the liquid in view as fast (presets.ts, the
-        note on Rotation Speed).
-      */
-      /*
-        The spun dish (PLAN §22): the dish's speed in the liquid's frame,
-        the liquid's own, and this layer's drag (38v-4, layerSpinDrag).
-      */
-      spinDish: this.dishSpin - this.liquidSpin,
-      spinLiquid: this.liquidSpin,
-      spinTau: spin.tau,
-      spinNu: spin.nu,
-      spinDyeWeight: dyeDensityContrast(settings.solutalBuoyancy),
-      particles: settings.particles ?? 0,
-      particleLife: 4,
-      meanDensity: this.meanDensity,
-      maxCurrent: 0.75 / Math.max(1e-6, dt * Math.max(0.01, settings.advection ?? 0.45) * (GRID_SIZE - 2)),
-      heat: Math.max(0, Math.min(1, settings.heat ?? 0)),
-      boilHolds: this.boilHolds,
-      ...besideStep(settings, this.layerIndex),
-    };
+    } as GpuStepParams);
+    p.dt = dt; p.visc = visc; p.nu = nu;
+    /*
+      A bubble is a hole, so it empties the dye under it (H6 · A).
+
+      1 is the physical answer and the default: this is the change H6
+      exists to make, and every look with bubbles on it is meant to show
+      it. `bubbleClear` is a look setting in the plan, for presets that
+      want some of the old shading back; until the compositor half lands
+      there is nothing to tune it against, so it is not a slider yet.
+    */
+    p.bubbleClear = 1;
+    p.diff = settings.diffusionRate; p.buoyancy = settings.buoyancy;
+    p.gravity = (settings.centerGravity || 0) * 0.05;
+    p.tiltX = this.tiltX; p.tiltY = this.tiltY;
+    p.cometX = (settings.cometSpeed ?? 0) * 1.5 * Math.cos((settings.cometAngle ?? 0) * Math.PI / 180);
+    p.cometY = (settings.cometSpeed ?? 0) * 1.5 * Math.sin((settings.cometAngle ?? 0) * Math.PI / 180);
+    p.advection = settings.advection;
+    // The nine-point stencil pushes about twice as hard per unit as the
+    // four-point one it replaced, so the slider maps to half of what it did.
+    // The curve is chosen to hold the middle and compress the top: at 0.5 it
+    // is the strength that measured well on the projector, and at 1.0 it stops
+    // three-quarters of the way up, short of where a bright rim appears along
+    // boundaries and thin dye goes blocky.
+    p.sharpness = sharp01 * (0.225 - 0.09 * sharp01);
+    p.damping = settings.damping || 0.99; p.heatDecay = settings.heatDecay || 0.98;
+    p.turbScale = turbScale; p.turbDetail = turbDetail; p.holdApart = holdApart;
+    /*
+      The two glasses (2026-09-21).
+
+      `plateSpring` is a slider from 0 to 1 and the shader wants a fraction
+      per *step*, so it is converted here rather than there: the ladder
+      gives up the step rate before anything else, and a fixed per-step
+      spring would make a press lift at two speeds on two machines.
+
+      The old behaviour was a flat 0.005 a step over a range of 0.025 —
+      five steps, a twelfth of a second — and a `gapMemory` of 0.5, which
+      is a seventeen-millisecond half-life. Both are far quicker than a
+      hand, which is why a press registered as a flicker.
+    */
+    /*
+      The second phase and the magnet (H7).
+
+      phaseScale is one slider that moves the look from beads to hands, and
+      it does it by setting the tension and the magnet's falloff together —
+      a big domain needs a strong tension to hold its shape and a broad pull
+      to move it, and a bead needs neither. One control, because the two are
+      never independently interesting.
+    */
+    p.phaseSharp = c01(settings.phaseSharp ?? 0.35);
+    p.phaseTension = Math.max(0, Math.min(1, (settings.phaseScale ?? 0.4) * 0.45));
+    p.magnetX = c01(settings.magnetX ?? 0.5);
+    /*
+      Not flipped, and it was for a while on the strength of a bad reading.
+
+      The phase saturates at 1, so the brightest cell is the first one to get
+      there and says nothing about where the liquid went. Read that way the
+      magnet looked y-flipped and a flip was duly added. Read by centre of
+      mass it was never flipped: the liquid gathers 0.236 from where the
+      magnet was asked for and 0.350 from the mirror of it. The instrument
+      was wrong, not the axis.
+    */
+    p.magnetY = c01(settings.magnetY ?? 0.5);
+    // Held further away for a bigger look, which is what spreads the pull.
+    p.magnetHeight = magnetDepth(settings.magnetHeight, settings.phaseScale);
+    p.magnetStrength = Math.max(0, settings.magnetStrength ?? 0);
+    p.extraMagnets = this.extraMagnets; p.magnetRadius = this.magnetRadius;
+    p.magnetSeconds = Math.max(0, Math.min(0.1, this.dtSeconds));
+    p.vorticity = Math.max(0, Math.min(2, settings.vorticityConfinement ?? 0));
+    p.oilTension = c01(settings.oilTension); p.oilBodies = c01(settings.oilBodies);
+    // Oil weight (27f-9c; −0.05 left out), thickness (38w-31).
+    p.oilThickness = settings.oilThickness;
+    p.oilWeight = Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05));
+    p.filmHold = c01(settings.filmHold); p.meniscus = c01(settings.meniscus);
+    p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
+    // The front plate only (solverTypes.ts says why).
+    p.clearFilm = this.layerIndex === 0 ? c01(settings.clearFilm) : 0;
+    p.solutalBuoyancy = Math.max(0, Math.min(2, settings.solutalBuoyancy ?? 0));
+    p.plateUpright = c01(settings.plateUpright);
+    this.downhill(settings.tiltDirection ?? 180, p);
+    p.doubleDiffusion = Math.max(0, Math.min(2, settings.doubleDiffusion ?? 0));
+    p.ferroLabyrinth = c01(settings.ferroLabyrinth); p.mazeDetail = c01(settings.mazeDetail);
+    p.phaseDisplace = Math.max(0, Math.min(2, settings.phaseDisplace ?? 0));
+    p.bzReaction = c01(settings.bzReaction); p.liesegang = c01(settings.liesegang);
+    p.plateCurve = Math.max(-1, Math.min(1, settings.plateCurve ?? 0));
+    p.depthDrag = Math.max(0, Math.min(3, settings.depthDrag ?? 0));
+    // The plate as a Hele-Shaw cell (PLAN §18a): a switch, and the liquid's thickness for it.
+    p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
+    p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);
+    p.liquidMl = settings.liquidMl; p.coverGrams = settings.coverWeight; p.coverHand = this.coverHand;
+    /*
+      The half-life the comment above means is in seconds, and `this.dt`
+      is not one: it is the look's step, Speed × 0.2, so on Classic
+      (0.0018 a step) Press Lift's default 1.55 s half-life came out at
+      about fourteen seconds, and the glass was still half down long after
+      the hand had gone. On the old solver that only shapes how long the
+      film stays thin, and every look is tuned on it, so it stays. On a
+      thin gap the glass coming up is what draws the liquid back under the
+      palm, so it rises in the show's seconds, `dtSeconds`, as a hand
+      lets go of it: the ring a press pushed out is a third of the way
+      back in a second and within 3% of where it began once the glass is
+      (`npm run presslift`, Classic's glass; on the look's clock, 4% in
+      that second). Keyed on the thin gap running, not the setting: while
+      its pipelines build, or where it cannot run, the old solver steps,
+      and its glass stays on the clock its looks were tuned on.
+    */
+    p.gapSpring = glassSpring(settings.plateSpring ?? 0.35, this.thinGap ? this.dtSeconds : this.dt);
+    p.gapMemory = Math.pow(0.5, this.dt / 0.22); p.platePressure = c01(settings.platePressure ?? 0.4);
+    p.vibIntensity = vibIntensity; p.vibFrequency = vibFrequency;
+    p.drip = settings.rainDrip > 0.01 ? settings.rainDrip : 0;
+    p.smearX = smearX; p.smearY = smearY; p.air = settings.airVelocity > 0.1 ? settings.airVelocity : 0;
+    p.evapFactor = evapFactor; p.time = time;
+    p.dimmer = typeof settings.dimmer === 'number' ? settings.dimmer : 1;
+    p.surfaceClear = this.seedMean !== null && this.seedMean > 0 && this.sparseDarkLook ? 1 : 0;
+    // The lasting current. Damping is its drag per step — the first thing that
+    // control has ever visibly done — and the cap keeps a step's travel under
+    // ¾ of a cell whatever the Speed and Advection.
+    p.currentDamp = Math.max(0.8, Math.min(0.999, settings.damping || 0.99));
+    p.currentBuoy = Math.max(0, settings.buoyancy ?? 0) * CUR_BUOY;
+    rockStep(this.tiltX, this.tiltY, this.rockX, this.rockY, this.rockGain, p);
+    p.coverX = this.coverX; p.coverY = this.coverY;
+    p.currentGrav = Math.max(0, settings.centerGravity ?? 0) * CUR_GRAV;
+    /*
+      No stir for the look's motor (PLAN 22j). The current had one, a
+      swirl round the middle at rotationSpeed × 30, fastest at the centre
+      and nothing at the rim: a stand-in from when the motor turned the
+      picture rigidly. The motor turns the dish now (22h, dishFrame), and a dish turning steadily
+      under its liquid drags it round through the gap until it turns with
+      the glass, after which there is nothing left to stir: the picture
+      turns, and the liquid in it is still. What the glass does to the
+      liquid while it catches up, or where a palm, a dome or oil grips it
+      harder than the bulk, is the swirl's (spinSwirl), worked out from the
+      gap's drag. The stir was most of what turned some looks (acid-trip's
+      middle at 0.95 rad/s against its motor's 0.001), so their motors
+      were turned up to move the liquid in view as fast (presets.ts, the
+      note on Rotation Speed).
+    */
+    /*
+      The spun dish (PLAN §22): the dish's speed in the liquid's frame,
+      the liquid's own, and this layer's drag (38v-4, layerSpinDrag).
+    */
+    p.spinDish = this.dishSpin - this.liquidSpin; p.spinLiquid = this.liquidSpin;
+    p.spinTau = spin.tau; p.spinNu = spin.nu;
+    p.spinDyeWeight = dyeDensityContrast(settings.solutalBuoyancy);
+    p.particles = settings.particles ?? 0; p.particleLife = 4; p.meanDensity = this.meanDensity;
+    p.maxCurrent = 0.75 / Math.max(1e-6, dt * Math.max(0.01, settings.advection ?? 0.45) * (GRID_SIZE - 2));
+    p.heat = Math.max(0, Math.min(1, settings.heat ?? 0)); p.boilHolds = this.boilHolds;
+    besideStep(settings, this.layerIndex, p);
+    return p;
   }
 
   // Kept for scripts/plateboil.mjs --part=zero (unreachable from step()).

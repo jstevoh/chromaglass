@@ -112,6 +112,8 @@ type Pictures = { scene: GPUTexture; share: GPUTexture; rowsA: GPUTexture | null
 type Low = { a: GPUTexture; b: GPUTexture; rowsA: GPUTexture; rowsB: GPUTexture; ab: GPUTextureView[][]; rows: GPUTextureView[][]; wall: GPUTextureView[] };
 
 /** Each projector's focus: see the file's header. */
+const FOCUS_SCRATCH: number[] = [];
+
 export class PlateFocus {
   private pics: Pictures | null = null;
   private readonly low = new Map<number, Low>();
@@ -141,7 +143,7 @@ export class PlateFocus {
   }
 
   /** Whether the frame wants the pass: a projector soft by half a pixel or more (`projFocus`, lib/projectorFocus focusWanted). */
-  static wanted(pack: UniformPack): boolean { return focusWanted(pack.get('projFocus')); }
+  static wanted(pack: UniformPack): boolean { return focusWanted(pack.get('projFocus', FOCUS_SCRATCH)); }
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer) {
     this.blank = disposer.track(device.createTexture({ label: 'focus blank', size: [1, 1], format: FOCUS_SCENE_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING }));

@@ -610,6 +610,48 @@ const still = () => [0, 0];
     `pocket ${r.map((x) => x.pocket.toFixed(3)).join(' / ')}× the dye's ${r[1].dye.toFixed(1)} cells/s, bead ${r.map((x) => x.bead.toFixed(3)).join(' / ')}× (30 / 60 / 120); at the dt ceiling bead ${cap.map((x) => x.bead.toFixed(3)).join(' / ')}× over the dye's ${cap.map((x) => x.dye.toFixed(2)).join(' / ')} cells/s`);
 }
 
+// ── 15. A pocket spanning the gap presses nothing (PLAN 15g-8g, 19ak-38d-2) ──
+/*
+  A pocket is air standing between the two glasses: nothing about it pushes
+  the cover down. The app laid a standing squeeze on every pocket's footprint
+  each step "so the field flows round the bubbles", a rate (0.0035 a step at
+  sixty, 0.0063 at GitHub's Mac's 0.03 s) that held the gap under each pocket
+  at the solver's floor, 0.004 of a 0.03 rest. On a thin gap the solve gives
+  standing air no mobility (15g-8d), so the liquid goes round it by itself
+  (`npm run bubbleair`: the same flow round a drifting pocket with the press
+  and without it, to 0.09%); and beside the kick's whole-glass press the dent
+  was a cliff from 0.004 to 0.02 in two cells whose squeezed-out liquid ran a
+  thousand times the plate's speed, capped the carries and, on the Mac, blew
+  the dye up to its cap over the whole dish (kick bubbles 0 on the plate).
+  Asked: the frame's own bubble step (sim/speciesPoll.ts stepPlateBubbles)
+  lays no press under a pocket on a thin gap; the control, the old plate,
+  which keeps the squeeze until its own air lands (15g-8c), lays one per
+  pocket, so a step that never reached the press cannot pass.
+*/
+{
+  const outPoll = 'node_modules/.cache/bubblephysics-speciespoll.mjs';
+  await build({ entryPoints: ['src/sim/speciesPoll.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outPoll, logLevel: 'warning' });
+  // The poll's module reaches the GPU's (an instanceof test against WebGPUFluid): its usage flags, as the lab harnesses stub them.
+  globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+  globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+  globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+  const { stepPlateBubbles } = await import(`../${outPoll}`);
+  const pressesOn = (thin) => {
+    const f = new BubbleField(N);
+    f.spawn(70, 96, 4, 1, 0);
+    f.spawn(120, 96, 4, 1, 0);
+    const pressed = [];
+    const lead = { thinGap: thin, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: (...a) => pressed.push(a) };
+    for (let k = 0; k < 10; k++) stepPlateBubbles(f, lead, { thinGap: thin ? 1 : 0, advection: 0.45 }, 0.03, 0, 0);
+    return { pressed: pressed.length, pockets: f.bubbles.length };
+  };
+  const thin = pressesOn(true), old = pressesOn(false);
+  check('a pocket on a thin gap presses no glass under it; the old plate (the control) still squeezes each one',
+    thin.pressed === 0 && old.pressed >= old.pockets * 10 && old.pockets === 2,
+    `thin gap: ${thin.pressed} presses over 10 steps of ${thin.pockets} pockets; old plate: ${old.pressed} over 10 steps of ${old.pockets}`);
+}
+
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 process.exit(failed.length ? 1 : 0);

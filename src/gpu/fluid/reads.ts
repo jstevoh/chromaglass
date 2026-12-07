@@ -458,8 +458,10 @@ export class FluidReads extends FluidInputs {
       if (!data) continue;
       const src = new Float32Array(data);
       const dst = which === 'dye' ? this.rbDye : this.rbVel;
+      const rowFloats = this.L * 4;
       const stride = this.rbRow / 4;
-      for (let y = 0; y < this.L; y++) dst.set(src.subarray(y * stride, y * stride + this.L * 4), y * this.L * 4);
+      if (stride === rowFloats) dst.set(src);
+      else for (let y = 0; y < this.L; y++) dst.set(src.subarray(y * stride, y * stride + rowFloats), y * rowFloats);
       if (which === 'dye') this.rbDyeSeq = rings.dye.landed;
       fresh = true;
     }

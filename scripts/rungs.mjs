@@ -837,6 +837,84 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     const held = replay(busy, { seconds: 120 });
     check('a plate over the climb budget with every frame on time keeps sixty, and moves nowhere',
       held.moves.length === 0 && held.g.stepRate === 60, `${held.moves.length} moves, at ${held.g.stepRate}/s`);
+
+    /*
+      Classic on the owner's Air (PLAN 47p-7c-2f): at the floor of thirty, a
+      GPU just over its rate drops refreshes the average never sees.
+
+      What was measured (`npm run framecost`, eight runs, 12-06, 384² pinned):
+      a 15.2 ms step every other frame and about 10 ms of drawing every frame
+      (plate 6.3, surface height 1.9, slosh 1.7), which is 1053 ms of GPU a
+      second, the whole GPU 93–97% busy, and Chromium dropping 600 to 1160
+      refreshes a minute; the earlier thread's bad runs, 550–700 a minute,
+      one refresh in six. A run with nothing else on the machine fits, just:
+      the next CPU job tips it back. Replayed here with the GPU's demand a
+      second deciding the share (under 950 ms none, up to 1300 one in six or
+      one in eight, past it more than half), the step growing with the cells
+      and the drawing with the pixels, as the governor scales them. Before this
+      fix the average's own line took the rung at one in six after 9, 33 and
+      118 s (seeds 1-3), at one in eight never in two minutes, about 400
+      dropped refreshes a minute the whole time.
+
+      The control is a plate already at thirty whose GPU cost is under the
+      budget, missing the same one refresh in 4.5 from something else (a busy
+      tab, a collection): a smaller grid buys none of those back, and the
+      rule must not take one.
+    */
+    const airAt = (share) => (rung, rate) => {
+      const draw = 10 * rung.dpr ** 2;
+      const step = 15.2 * (rung.grid / 384) ** 2;
+      const demand = step * rate + draw * 60;
+      return { draw, step, miss: demand <= 950 ? 0 : demand <= 1300 ? share : 0.6 };
+    };
+    const air = airAt(1 / 6);
+    /** Like `replay`, opening on rung `open`, with `extra` missed refreshes from elsewhere on top of the plate's own. */
+    const floorRun = (machine, { open, seconds = 120, seed = 1, extra = 0, pinRate = 0 } = {}) => {
+      const g = new QualityGovernor(ladder, open, 0);
+      const next = stream(seed);
+      let t = 0, last = 0, owed = 0, missesAfter = 0, framesAfter = 0;
+      const moves = [];
+      while (t < seconds * 1000) {
+        const state = machine(g.rung, pinRate || g.stepRate);
+        const miss = next() < state.miss || next() < extra;
+        t += miss ? 2 * R : R;
+        const dt = (t - last) / 1000;
+        last = t;
+        const rate = pinRate || g.stepRate;
+        const stepS = 1 / rate;
+        const catchUp = g.frameMs > 40 ? 1 : g.frameMs > 24 ? 2 : 4;
+        owed = Math.min(owed + dt, stepS * catchUp + 1e-9);
+        const steps = Math.floor(owed / stepS + 1e-9);
+        owed -= steps * stepS;
+        if (t > 20_000) { framesAfter++; if (miss) missesAfter++; }
+        if (g.sample(dt, 1, t / 1000, false, state.draw + state.step * steps, state.step, steps)) {
+          moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
+        }
+      }
+      return { g, moves, missPerMin: missesAfter / Math.max(1, (seconds - 20)) * 60, framesAfter };
+    };
+    const at384 = ladder.findIndex((r) => r.grid === 384 && r.dpr === 1);
+    const said = (r) => `seed ${r.seed}: ${r.moves.map((m) => `${m.at.toFixed(1)}s ${seen(ladder[m.index])} ${m.stepRate}/s`).join(' → ') || 'no moves'}, ${r.missPerMin.toFixed(0)} missed/min after 20 s`;
+    const airRuns = [1 / 6, 1 / 8].flatMap((share) => [1, 2, 3].map((seed) => ({ seed: `${seed}, 1 in ${Math.round(1 / share)}`, ...floorRun(airAt(share), { open: at384, seed }) })));
+    check('47p-7c-2f: Classic on the Air at thirty steps, over its GPU and dropping refreshes under the average\'s line, gives up 384² within 15 s of opening',
+      at384 >= 0 && airRuns.every((r) => r.moves.some((m) => m.stepRate === 30 && ladder[m.index].grid < 384 && m.at <= 15)), airRuns.map(said).join('; '));
+    check('and then drops no refresh of its own, and climbs back to nothing it cannot hold',
+      airRuns.every((r) => r.missPerMin === 0 && ladder[r.g.rungIndex].grid === 256 && undone(r.moves) === 0), airRuns.map(said).join('; '));
+    /*
+      The controls. Classic over the budget at 384², its own frames on time,
+      missing one refresh in twenty from elsewhere for five minutes (the jitter
+      run read about seventy a minute on Classic, one in fifty): no rung is
+      worth giving for those. And a plate under the budget missing one in
+      twelve from elsewhere (a busy tab): a smaller grid buys none of them back.
+    */
+    const fits = (rung, rate) => ({ ...air(rung, rate), miss: 0 });
+    const noisy = [1, 2, 3].map((seed) => ({ seed, ...floorRun(fits, { open: at384, seed, extra: 0.05, seconds: 300 }) }));
+    check('the controls: Classic at 384² missing one refresh in twenty from elsewhere keeps its grid for five minutes',
+      noisy.every((r) => !r.moves.some((m) => ladder[m.index].grid < 384)), noisy.map(said).join('; '));
+    const lightFloor = (rung) => ({ draw: 1.5 * rung.dpr ** 2, step: 2.5 * (rung.grid / 512) ** 2, miss: 0 });
+    const tabbed = [1, 2, 3].map((seed) => ({ seed, ...floorRun(lightFloor, { open: at384, seed, extra: 1 / 12, pinRate: 30 }) }));
+    check('and a plate under the GPU budget missing one in twelve from elsewhere gives up no rung',
+      tabbed.every((r) => !r.moves.some((m) => m.index > at384)), tabbed.map(said).join('; '));
   }
 
   {

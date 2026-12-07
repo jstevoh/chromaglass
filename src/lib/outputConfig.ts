@@ -79,9 +79,26 @@ export const SURFACE_SOURCES: SurfaceSource[] = ['wall', 'front', 'back', 'film'
  * when every surface shows the wall, which is every setup made before this:
  * nothing extra is drawn.
  */
-export function sourcesAskedFor(cfg: OutputConfig): Exclude<SurfaceSource, 'wall'>[] {
-  const asked = new Set(cfg.surfaces.filter(s => s.enabled && s.opacity > 0).map(s => s.source));
-  return (['front', 'back', 'film'] as const).filter(k => asked.has(k));
+const EMPTY_SOURCES: Exclude<SurfaceSource, 'wall'>[] = [];
+
+export function sourcesAskedFor(cfg: OutputConfig, out?: Exclude<SurfaceSource, 'wall'>[]): Exclude<SurfaceSource, 'wall'>[] {
+  let mask = 0;
+  for (const s of cfg.surfaces) {
+    if (!s.enabled || !(s.opacity > 0)) continue;
+    if (s.source === 'front') mask |= 1;
+    else if (s.source === 'back') mask |= 2;
+    else if (s.source === 'film') mask |= 4;
+  }
+  if (!mask) {
+    if (out) { out.length = 0; return out; }
+    return EMPTY_SOURCES;
+  }
+  const dst = out ?? [];
+  dst.length = 0;
+  if (mask & 1) dst.push('front');
+  if (mask & 2) dst.push('back');
+  if (mask & 4) dst.push('film');
+  return dst;
 }
 
 /**

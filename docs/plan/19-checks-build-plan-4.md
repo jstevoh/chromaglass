@@ -152,7 +152,7 @@ What keeps it there is 19ap-1.
   press and lift) round a median outward 15-20 cells/s at 50-85 cells out: is that much outward
   volume (a dish's worth in ~4 s) the music's drops' real volume, or more than a dropper lays (d-2b)?
   And do ring samples past the rim read flow outside the dish (unmeasured: the per-step probe,
-  /mnt/project-files/handoff/kickbubbles-19ak38d2/, owes its Air run, d-2c)? ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
+  /mnt/project-files/handoff/kickbubbles-19ak38d2/, owes its Air run, d-2c)? **d-2d shipped** (PR #1288): on GitHub's Mac (0.03 s steps) the dye blew up to its cap over the whole dish 15-35 s into the band (cells over 2: 0 → 28,000, a face at 1.17e29, carries capped and clamped), then the music's regulator laid no drops and no kick released air. Two Mac rounds pulling one cord at a time: only the kick bloom mattered, and not its drops' volume, its oil dose or the f16 shaders, so it was the bubbles its drops release. Each pocket's standing squeeze (sim/speciesPoll.ts, a rate: 0.0063 a step at 0.03 s) held the gap under it at the floor 0.004 beside the kick's pressed glass at 0.02; the liquid squeezed out ran 1000× the plate's speed three cells from the pocket (lab: 14 capped steps by 3.6 s with it, 0 to 4.6 s without). Now no squeeze on a thin gap (15g-8g's thin half), `npm run bubblephysics` 15. **d-2e** (new): bodyAdvect's floor (`max(src − d, 0)`, wgsl/fluid/carry.ts) makes colour wherever a cell's faces together carry out more than it holds (four faces at the 0.45 clamp, or 0.4 each under a pour's or a press's divergence): the flux step is conservative only while the cell's summed outflow stays under 1, so a capped step mints dye; limit the outflow per cell (the upwind cell's share scaled to what it holds) so a clamped step loses the colour's lead, never makes colour. ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
   squeezeOut's carry moves the palm's colour to the ring (owner's call: conserve); `npm run lift` 33/33
   with the rim rings' empty palm read as no fingers; Air `npm run tools` "keeps it" owed. ~~f
   render-app Evolve~~ **shipped**: broke at #1258 (38u-6 took Evolve's tempo out of dt); the check's
@@ -181,10 +181,3 @@ What keeps it there is 19ap-1.
   keep them once a step as phaseFaces does for the ferrofluid turns on wetAdvect's gap, which it
   reads between the gap seen and the gap now at each substep's time (`gapAt`): read that first. And
   `substeps` could match the edge's helpers too.
-- ~~**19ak-28d. `lavacycle`'s no-cool-glass control, rewritten.**~~ **shipped** (the owner's choice
-  on 19ak-28c's card, 2026-12-06): line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap (≥ 0.3
-  over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under 0.55" and
-  prints the no-cold lowest unbarred; line 5 (no turn in the second minute without the cool glass)
-  is unchanged. The floors held only on 128²'s haze; 256² and 384² turn over without the cool glass
-  (lowest 0.16, 0.23). Air, Metal: 5/7 → 7/7; no-cold 0.52 at 40 s (lit lamp's lowest 0.13), lowest
-  0.40; line 5 no-cold largest fall 0.27, rise 0.06, against the lit lamp's 0.55 and 0.55.

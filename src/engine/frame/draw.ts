@@ -46,7 +46,7 @@ import type { Guards } from '../guards';
 import type { WebGPUStage } from '../../gpu/stage';
 import { WebGPUFluid } from '../../gpu/fluid';
 import { type WebGPUPlate, pictureSize } from '../../gpu/plate';
-import { fillPlateUniforms } from '../../gpu/plateUniforms';
+import { fillPlateUniforms, type PlateContext, type PlateView } from '../../gpu/plateUniforms';
 import { WebGPUCamera, fillCameraUniforms } from '../../gpu/camera';
 import { WebGPUOutput, fillOutputUniforms } from '../../gpu/output';
 import { WebGPUFrameProbe } from '../../gpu/probe';
@@ -58,15 +58,19 @@ import { liveFrameSize } from '../../lib/liveFrame';
 import { frameCopiesWanted } from '../../lib/frameTaps';
 import { screenDirect } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
-import { outputIsIdentity, sourcesAskedFor } from '../../lib/outputConfig';
+import { outputIsIdentity, sourcesAskedFor, type SurfaceSource } from '../../lib/outputConfig';
 import { sourceSettings } from '../../lib/plateSources';
 import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
+import type { VisualizerSettings } from '../../types';
 import { raysFrame } from './rays';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
+
+type SourceKind = Exclude<SurfaceSource, 'wall'>;
+const EMPTY_SOURCES: SourceKind[] = [];
 
 /** What the draw reads and calls from the component and the effect, each under its own name there. */
 export interface DrawRefs {
@@ -94,14 +98,26 @@ export function makeDraw(
   refs: DrawRefs,
 ): PlateRenderer['drawFrame'] {
   const { fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01 } = refs;
+  const fieldsScratch: NonNullable<WebGPUFluid['fields']>[] = [];
+  const liveScratch: NonNullable<WebGPUFluid['fields']>[] = [];
+  const sourcesScratch: SourceKind[] = [];
+  const markRectScratch: number[] = [0, 0, 0, 0];
+  const markGradeScratch: number[] = [1, 1, 1, 1];
+  const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
+    front: { settings: null, view: null, ctx: null },
+    back: { settings: null, view: null, ctx: null },
+    film: { settings: null, view: null, ctx: null },
+  };
   return (view, fluids) => scopedFrame(s.device, () => {
     const t0 = performance.now();
     // Every layer whose solver is the WebGPU one. A field still on
     // the CPU has nothing for the compositor to sample, so it sits
     // this frame out rather than drawing a stale plate.
-    const fields = fluids
-      .map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.fields : null))
-      .filter((f): f is NonNullable<typeof f> => !!f);
+    fieldsScratch.length = 0;
+    for (const f of fluids) {
+      if (f.gpu instanceof WebGPUFluid) fieldsScratch.push(f.gpu.fields);
+    }
+    const fields = fieldsScratch;
     if (fields.length && gpu.stage) {
       // The three pictures the page hands over, on the frames they
       // change: the beads when they moved, the mark on the
@@ -205,35 +221,48 @@ export function makeDraw(
         no chain, so its display pass does its own finish: the dimmer,
         the flash guard's gain and the logo, as the wall has them.
       */
-      const sourcesNow = out ? sourcesAskedFor(view.outputCfg) : [];
+      const sourcesNow = out ? sourcesAskedFor(view.outputCfg, sourcesScratch) : EMPTY_SOURCES;
       // A source picked mid-show allocates two canvas-sized textures on
       // its first frame (the output's and the plate's second target):
       // scope that frame, as a new projector's is, so running out of
       // memory there steps the governor down rather than blacking every
       // projector with a bind group that fails each frame.
-      const sourcesKey = sourcesNow.join(' ');
+      const sourcesKey = sourcesNow.length === 0 ? '' : sourcesNow.length === 1 ? sourcesNow[0] : sourcesNow.join(' ');
       if (sourcesKey !== gpu.sourcesBefore) { if (sourcesNow.some(k => !gpu.sourcesBefore.split(' ').includes(k))) scopeNext(2); gpu.sourcesBefore = sourcesKey; }
       plate.keepSources(sourcesNow);
       out?.keepSources(sourcesNow);
       for (const kind of sourcesNow) {
-        fillPlateUniforms(plate.sourcePack(kind), {
-          view: { ...view, settings: sourceSettings(kind, view.settings) }, fluids,
-          width: canvas.width, height: canvas.height,
-          derived: true,
-          grid: fields[0].dye.width,
-          cameraOn: false,
-          postChain: false,
-        });
+        const sc = sourceScratch[kind];
+        sc.settings = sourceSettings(kind, view.settings, sc.settings ?? ({} as VisualizerSettings));
+        if (!sc.view) sc.view = { ...view, settings: sc.settings };
+        else { Object.assign(sc.view, view); sc.view.settings = sc.settings; }
+        if (!sc.ctx) {
+          sc.ctx = {
+            view: sc.view, fluids,
+            width: canvas.width, height: canvas.height,
+            derived: true, grid: fields[0].dye.width,
+            cameraOn: false, postChain: false,
+          };
+        } else {
+          sc.ctx.view = sc.view;
+          sc.ctx.fluids = fluids;
+          sc.ctx.width = canvas.width;
+          sc.ctx.height = canvas.height;
+          sc.ctx.grid = fields[0].dye.width;
+        }
+        fillPlateUniforms(plate.sourcePack(kind), sc.ctx);
       }
       // What the finish needs, taken from the uniforms the plate was
       // just given rather than worked out a second time here: the
       // dimmer with the flash guard folded in, and the mark's fader
       // and rectangle. One mapping, so the two cannot drift.
-      const [dimmerNow] = plate.pack.get('dimmer');
-      const [markOnNow] = plate.pack.get('markOn');
-      const markRectNow = plate.pack.get('markRect') as [number, number, number, number];
-      const markGradeNow = plate.pack.get('markGrade') as [number, number, number, number];
-      const [markBlendNow] = plate.pack.get('markBlend');
+      const dimmerNow = plate.pack.scalar('dimmer');
+      const markOnNow = plate.pack.scalar('markOn');
+      if (post) {
+        plate.pack.get('markRect', markRectScratch);
+        plate.pack.get('markGrade', markGradeScratch);
+      }
+      const markBlendNow = plate.pack.scalar('markBlend');
       if (cam) {
         fillCameraUniforms(cam.pack, {
           time: view.time,
@@ -263,9 +292,11 @@ export function makeDraw(
           run that had a machine slow enough to change rung while a
           harness was photographing the plate.
         */
-        const live = fluidsRef.current
-          .map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.fields : null))
-          .filter((f): f is NonNullable<typeof f> => !!f);
+        liveScratch.length = 0;
+        for (const f of fluidsRef.current) {
+          if (f.gpu instanceof WebGPUFluid) liveScratch.push(f.gpu.fields);
+        }
+        const live = liveScratch;
         /*
           Nothing to draw from: a rung change disposed the solver and
           the next one is not up yet. Say so rather than returning
@@ -344,8 +375,8 @@ export function makeDraw(
           post.finish(encoder, screen, {
             dimmer: dimmerNow,
             markOn: markOnNow,
-            markRect: markRectNow,
-            markGrade: markGradeNow,
+            markRect: markRectScratch as [number, number, number, number],
+            markGrade: markGradeScratch as [number, number, number, number],
             markBlend: markBlendNow,
             screenTop: s.screenTop,
             screenGamut: s.screenGamut,
@@ -421,10 +452,10 @@ export function makeDraw(
     // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q), and framed by
     // the plate's own view of its lead layer (PLAN 52-13l), both read from the uniforms the plate was given.
     if (!isDraftRef.current) {
-      const u = (k: string) => plate.pack.get(k);
-      raysFrame(view, fluids, u('dimmer')[0], () => rayView({
-        width: u('resolution')[0], height: u('resolution')[1], cx: u('camCenter')[0], cy: u('camCenter')[1],
-        zoom: u('camZoom')[0], rotation: u('rotation0')[0], dishSpread: u('dishSpread')[0],
+      raysFrame(view, fluids, plate.pack.scalar('dimmer'), () => rayView({
+        width: plate.pack.scalar('resolution', 0), height: plate.pack.scalar('resolution', 1),
+        cx: plate.pack.scalar('camCenter', 0), cy: plate.pack.scalar('camCenter', 1),
+        zoom: plate.pack.scalar('camZoom'), rotation: plate.pack.scalar('rotation0'), dishSpread: plate.pack.scalar('dishSpread'),
       }));
     }
 

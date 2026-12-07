@@ -44,12 +44,17 @@ export const GLASS_TRAVEL = 3;
  * The cover glass's per-step slide along `angleDeg` (degrees from +x, PLAN 38u-17).
  * Zero at rest; steady direction `(cos θ, sin θ)` unless a hand or cord turns it.
  */
-export function glassSmearVec(smear: number, angleDeg: number, dt: number): [number, number] {
+export function glassSmearVec(smear: number, angleDeg: number, dt: number, out?: [number, number]): [number, number] {
   const g = Number.isFinite(smear) && smear > 0 ? smear : 0;
-  if (!(g > 0)) return [0, 0];
+  if (!(g > 0)) {
+    if (out) { out[0] = 0; out[1] = 0; return out; }
+    return [0, 0];
+  }
   const rad = ((Number.isFinite(angleDeg) ? angleDeg : 0) * Math.PI) / 180;
   const v = g * 12.0 * dt;
-  return [Math.cos(rad) * v, Math.sin(rad) * v];
+  const x = Math.cos(rad) * v, y = Math.sin(rad) * v;
+  if (out) { out[0] = x; out[1] = y; return out; }
+  return [x, y];
 }
 
 /** The glass's slide as a cord: LFO 1 on Glass Smear, every plate. */

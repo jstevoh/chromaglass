@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { attachPointer } from '../engine/pointer';
-import { attachDebug } from '../engine/debug';
+import { attachDebug, makeStatusPublisher } from '../engine/debug';
 import { makeFaultState } from '../engine/faults';
 import { makeGuards } from '../engine/guards';
 import { makeGovernor } from '../engine/governor';
@@ -34,7 +34,7 @@ import { FlashGuard } from '../lib/flashGuard';
 import { tapFrameCopies } from '../lib/frameTaps';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
 import { BeatClock } from '../lib/beatClock';
-import { AutoSpin, GRIP_SECONDS, SpinHand, dishFollow, dishFrame, lookMotor, lookMotorRate } from '../lib/turntable';
+import { AutoSpin, GRIP_SECONDS, SpinHand, dishFollow, dishFrame, lookMotor, lookMotorRate, type SpinDrag } from '../lib/turntable';
 import { rackDeck, rackStage, stageClocks, turnClocks } from '../lib/stageClocks';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
@@ -76,7 +76,7 @@ import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter'
 import { keepFullState } from '../sim/keepFull';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { engineLabel, DEBUG_PAGE, SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
@@ -2169,6 +2169,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // is sixty allocations a second for a show that runs for hours.
       const patch = patchRef.current!;
       // Kept for the area cords (lib/areaCords.ts), which read the same sources the same way below.
+      const cordGains = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
+      if (currentAudioData) cordGains.audioImpact = (cordGains.audioImpact ?? 0) * tempoMulRef.current;
       const patchCtx: PatchContext = {
         room: clockIsFixed() ? null : sceneRef?.current ?? null,
         film: clockIsFixed() ? null : filmSenseRef?.current ?? null,
@@ -2180,17 +2182,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         filmImpact: settingsRef.current.filmImpact ?? 0,
         soundImpact: settingsRef.current.soundImpact ?? 1,
         shapeImpact: settingsRef.current.shapeImpact ?? 1,
-        /*
-          The masters a cord may ride (PLAN 38v-1, lib/areaCords.ts
-          CORD_MASTERS): Sound Drive over its 0.45 "1x" and the passage's
-          loudness, as the music's hands were scaled when they were a block
-          of their own, and Kick Bloom, 0 to 4. One object, reused.
-        */
-        masters: (() => {
-          const g = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
-          if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
-          return g;
-        })(),
+        // One object, reused (CORD_MASTERS in lib/areaCords.ts).
+        masters: cordGains,
         bassBoost: settingsRef.current.bassBoost,
       };
       const patchNow = showNow();
@@ -2750,35 +2743,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
             onFerrofluidPouredRef.current?.();
           }
         }
-        {
-          const lead = fluidsRef.current[0];
-          const gpuUnavailable = wantRes > 0 && gpuSupportedRef.current === false;
-          const status: EngineStatus = {
-            label: lead?.gpu ? engineLabel({ grid: lead.gpu.N, dpr: dprRef.current, post: governorRef.current, stage: stageRef.current }) : `WebGPU · ${gpuUnavailable ? 'unavailable' : 'starting'}`,
-            engine: lead?.gpu ? 'webgpu' : 'none',
-            grid: lead?.gpu ? lead.gpu.N : 0,
-            dpr: dprRef.current,
-            tier, gpu: gpu.renderer?.info.gpuClass ?? 'weak', renderer: gpu.renderer?.info.renderer ?? '',
-            governed: governed || faults.forcedStepDown,
-            steppedDown: faults.forcedStepDown || (governed && governor.steppedDown),
-            gpuUnavailable,
-            frameMs: governor.frameMs,
-            simMs: simMsRef.current,
-            layers: fluidsRef.current.length,
-            stepsPerSec: stepsPerSecRef.current,
-            stepRate,
-            // What is not the solver (platform.ts says how).
-            otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
-          };
-          const prev = engineStatusRef.current;
-          // The label changes rarely; the frame time ticks over once a second.
-          if (!prev || prev.label !== status.label || prev.steppedDown !== status.steppedDown || now - engineStatusAtRef.current > 1) {
-            if (DEBUG_PAGE) status.gpuPasses = gpu.renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs);
-            engineStatusRef.current = status;
-            engineStatusAtRef.current = now;
-            onEngineStatusRef.current?.(status);
-          }
-        }
+        publishStatus(wantRes, governed, stepRate, now);
 
         // ── Chemistry ─────────────────────────────────────────
         // Boyle's bench: a reaction-diffusion field grows coral and cells in
@@ -2851,12 +2816,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // re-deciding. A reading that has stopped arriving is not the room.
         const roomDrive = c01(currentSettings.sceneDrive ?? 0);
         const roomHands = c01(currentSettings.sceneHands ?? 0);
-        const roomFresh = (() => {
-          if ((roomDrive <= 0 && roomHands <= 0) || !isActiveRef.current || drainFrameRef.current > 0) return null;
+        let roomFresh: SceneReading | null = null;
+        if ((roomDrive > 0 || roomHands > 0) && isActiveRef.current && drainFrameRef.current <= 0) {
           const r = sceneRef?.current ?? null;
-          if (!r || !r.ready || clockIsFixed()) return null;
-          return performance.now() - r.at < ROOM_STALE_MS ? r : null;
-        })();
+          if (r && r.ready && !clockIsFixed() && performance.now() - r.at < ROOM_STALE_MS) roomFresh = r;
+        }
         const roomReading = roomDrive > 0 ? roomFresh : null;
 
         /*
@@ -2873,12 +2837,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           always did.
         */
         const filmDrive = c01(currentSettings.filmDrive ?? 0);
-        const filmReading = (() => {
-          if (filmDrive <= 0 || !isActiveRef.current || drainFrameRef.current > 0) return null;
+        let filmReading: SceneReading | null = null;
+        if (filmDrive > 0 && isActiveRef.current && drainFrameRef.current <= 0) {
           const r = filmSenseRef?.current ?? null;
-          if (!r || !r.ready || clockIsFixed()) return null;
-          return performance.now() - r.at < ROOM_STALE_MS ? r : null;
-        })();
+          if (r && r.ready && !clockIsFixed() && performance.now() - r.at < ROOM_STALE_MS) filmReading = r;
+        }
 
         // ── The room's hands ───────────────────────────────────
         // Everyone the sensor is holding is a projectionist. Standing still is
@@ -3201,7 +3164,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               An angle that accumulates cannot be allowed to go non-finite
               (the note above); dishFrame returns a finite turn or none.
             */
-            const tau = fluidsRef.current[l]?.spinDrag(patch.layer(l)).tau ?? 1;
+            const tau = fluidsRef.current[l]?.spinDrag(patch.layer(l), spinScratch).tau ?? 1;
             const frame = dishFrame(spinVelRef.current[l] ?? 0, dishNow, liquidSpinRef.current[l] ?? 0, realDt, tau);
             if (Number.isFinite(frame.liquid)) liquidSpinRef.current[l] = frame.liquid;
             if (fluidsRef.current[l]) {
@@ -3434,11 +3397,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
           const bubbleAmt = c01(currentSettings.bubbles ?? 0);
           // And the ones blown by hand on a look with none of its own.
           const count = bubbleAmt > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
-          bubbleDebugRef.current = {
-            count: Math.min(MAX_BUBBLES, count),
-            strength: Math.min(0.9, 0.35 + bubbleAmt * 0.8),
-            amount: bubbleAmt,
-          };
+          bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
+          bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + bubbleAmt * 0.8);
+          bubbleDebugRef.current.amount = bubbleAmt;
         }
 
         // The frame the effects run on.
@@ -3893,6 +3854,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     }, {
       getRenderer: () => gpu.renderer,
       getGpuFailure: () => gpu.failure,
+    });
+    const spinScratch: SpinDrag = { nu: 0, gap: 0, tau: 1 };
+    const publishStatus = makeStatusPublisher({
+      faults, fluidsRef, governorRef, dprRef, stageRef, gpuSupportedRef,
+      engineStatusRef, engineStatusAtRef, onEngineStatusRef, simMsRef, stepsPerSecRef, tier,
+      getRenderer: () => gpu.renderer,
     });
 
     // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
