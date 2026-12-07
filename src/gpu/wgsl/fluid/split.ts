@@ -1,4 +1,5 @@
 import { CARRY_KERNELS } from './carry';
+import { HELD_WGSL } from './held';
 import { HEAD, PACKED, PREBUILT_FACE, W } from './shared';
 
 /*
@@ -98,6 +99,27 @@ fn carried(t: i32, p: vec2i, ce: f32, cw: f32, cn: f32, cs: f32, n: i32) -> vec4
 }`;
 
 /*
+  The same on a thin gap with each face held to its donor's share of what
+  the donor holds (wgsl/fluid/held.ts, PLAN 19ak-38d-2e): oe..os are the
+  four faces' donors' outShares, found once for both shares.
+*/
+const CARRIED_HELD = /* wgsl */ `
+fn heldFace(t: i32, a: vec2i, e: vec2i, c: f32, o: f32, n: i32) -> vec4f {
+  let f = flux(t, a, e, c, n);
+  let d = select(a + e, a, c >= 0.0);
+  if (!heldDonor(d, n)) { return f; }
+  return heldTo(f, mx(t, d, n), c, o);
+}
+fn carried(t: i32, p: vec2i, ce: f32, cw: f32, cn: f32, cs: f32, oe: f32, ow: f32, on: f32, os: f32, n: i32) -> vec4f {
+  let x = vec2i(1, 0);
+  let y = vec2i(0, 1);
+  let d = heldFace(t, p, x, ce, oe, n) - heldFace(t, p - x, x, cw, ow, n) + heldFace(t, p, y, cn, on, n) - heldFace(t, p - y, y, cs, os, n);
+  let out = max(mx(t, p, n) - d, vec4f(0.0));
+  return select(vec4f(0.0), out, finite4(out));
+}
+${HELD_WGSL}`;
+
+/*
   On a thin gap, in the substeps carryPlan chose (bodyAdvectSub's and
   bodyAdvectSharpSub's), through the faces the thin solve made conserve
   liquid. Bound as bodyAdvectPairSub is, the oil's share in the second
@@ -145,7 +167,7 @@ fn flux(t: i32, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s - acrossOf(t, b, side, k, n));
 }
-${CARRIED}
+${CARRIED_HELD}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -154,8 +176,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let cw = courant(p - vec2i(1, 0), vec2i(1, 0), n);
   let cn = courant(p, vec2i(0, 1), n);
   let cs = courant(p - vec2i(0, 1), vec2i(0, 1), n);
-  let w = carried(0, p, ce, cw, cn, cs, n);
-  let o = carried(1, p, ce, cw, cn, cs, n);
+  let oe = donorOut(p, vec2i(1, 0), ce, n);
+  let ow = donorOut(p - vec2i(1, 0), vec2i(1, 0), cw, n);
+  let on = donorOut(p, vec2i(0, 1), cn, n);
+  let os = donorOut(p - vec2i(0, 1), vec2i(0, 1), cs, n);
+  let w = carried(0, p, ce, cw, cn, cs, oe, ow, on, os, n);
+  let o = carried(1, p, ce, cw, cn, cs, oe, ow, on, os, n);
   textureStore(dst, p, w);
   textureStore(dst2, p, o);
 }`;

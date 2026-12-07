@@ -128,7 +128,9 @@ const stray = Object.keys(KERNELS).filter((k) => typeof KERNELS[k] === 'string' 
 check(`no other kernel builds the thin faces again (${REBUILD_OK.length} may, each for its reason above)`, !stray.length && REBUILD_OK.every((k) => typeof KERNELS[k] === 'string'),
   stray.length ? `${stray.join(', ')}: read the step's faces (prebuiltFaces), or say here why it may not` : `the ones that may: ${REBUILD_OK.join(', ')}`);
 const cc = KERNELS.carryCourant ?? '';
-check('carryCourant keeps every face it builds, with the solve\'s P', cc.includes(THIN_FACE) && /var<storage, read_write> faces: array<vec4f>/.test(cc) && /faces\[p\.x \+ p\.y \* n\] = vec4f\(east, north, flow\[p\.x \+ p\.y \* n\]\.z, 0\.0\);/.test(cc),
+check('carryCourant keeps every face it builds, with the solve\'s P and the cell\'s summed outflow', cc.includes(THIN_FACE) && /var<storage, read_write> faces: array<vec4f>/.test(cc) && /faces\[p\.x \+ p\.y \* n\] = vec4f\(east, north, flow\[p\.x \+ p\.y \* n\]\.z, out\);/.test(cc)
+  // And beside them what the cell's four faces carry out, which the carries hold each face's share of (PLAN 19ak-38d-2e, `npm run carryheld`).
+  && cc.includes('let out = max(east, 0.0) + max(north, 0.0) + max(west, 0.0) + max(south, 0.0);'),
   'the carries read the buffer it writes; without the write they would read the step before\'s faces');
 // The surface's height carries through its own faces (surfaceHeight.ts): the first substep keeps them, the rest read them.
 const sa = SURFACE_KERNELS.surfaceAdvect ?? '', so = SURFACE_KERNELS.surfaceAdvectOn ?? '';

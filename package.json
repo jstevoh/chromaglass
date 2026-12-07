@@ -481,7 +481,8 @@
     "watchmode": "node scripts/watchmodetest.mjs",
     "structuretargets": "node scripts/structuretargets.mjs",
     "ratepage": "node scripts/ratepagetest.mjs",
-    "takeduration": "node --experimental-strip-types scripts/takeduration.mjs"
+    "takeduration": "node --experimental-strip-types scripts/takeduration.mjs",
+    "carryheld": "node scripts/carryheld.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
