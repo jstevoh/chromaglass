@@ -384,6 +384,8 @@ export class WebGPUFluid extends FluidWet {
     const byName: [string, GPUTextureFormat][] = [
       ['pressureRedBlack', R32], ['squeezeRedBlack', R32],
       ['mgRestrict0', R32], ['mgSmooth', R32], ['mgRestrict', R32], ['mgProlong', R32],
+      // The coarse levels in one dispatch (PLAN H2c-1b, wgsl/fluid/mgTail.ts).
+      ['mgTail', R32],
       // The projection's right-hand side made zero-mean, every step (divTiles).
       ['divTiles', R32], ['divFold', R32], ['divCentre', R32],
       ['squeezeVelBuf', VEL], ['gradientSubtractBuf', VEL],

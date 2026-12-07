@@ -37,6 +37,11 @@
  * all, and the levelling's tail run with no sweeps on its levels above
  * the last must move the height, for the same reason. (Not a sweep fewer at the coarsest level: there sixteen and fifteen
  * sweeps on 4² reach the same f32 fixed point and read equal, measured.)
+ *
+ * And the open plate (PLAN H2c-1b): the old projection's V-cycle runs its
+ * levels of 48² or less in one dispatch as well (src/gpu/wgsl/fluid/mgTail.ts),
+ * and its pressure (`press`, after the thin gap is turned off) is held the
+ * same way on the same three grids, with the same controls but the height's.
  */
 
 import { openLab } from './lab.mjs';
@@ -169,6 +174,84 @@ try {
       check(`control: ${r.n}², the one pass run twice is equal (the lab is deterministic)`, r.again.p.n === 0 && r.again.h.n === 0, `${r.again.p.n} and ${r.again.h.n} words differ`);
       check(`control: ${r.n}², one sweep fewer each way on the tail's levels is seen`, r.fewer.n > 0, `${r.fewer.n} of ${r.fewer.of} words of P differ, the most by ${r.fewer.worst.toExponential(2)}`);
       check(`control: ${r.n}², the levelling's tail with no sweeps on its levels above the last is seen in the height`, r.flat.n > 0, `${r.flat.n} of ${r.flat.of} words of h differ, the most by ${r.flat.worst.toExponential(2)}`);
+    }
+  }
+
+  /*
+    The open plate (PLAN H2c-1b): the old projection's vcycle runs its tail
+    in one dispatch too (wgsl/fluid/mgTail.ts). The same plate laid and
+    stepped with the thin gap off, one pass against level by level, and the
+    projection's pressure (`press`, level 0, packed red and black) after the
+    steps equal word for word, with the same controls as above: counted both
+    ways, not zero, deterministic, and one sweep fewer each way on the tail's
+    levels seen.
+  */
+  const open = await page.evaluate(async ({ grids, steps }) => {
+    const run = async (n, onePass, coarse) => {
+      await lab.create(n, Math.min(n, 192));
+      const s = lab.solver();
+      s.onePass = onePass;
+      lab.dye(0.5, 0.5, 0.3, [1.5, 0.8, 0.3], 1);
+      lab.dye(0.3, 0.65, 0.12, [0.2, 1.2, 1.6], 2);
+      lab.vel(0.4, 0.5, 0.14, [2, 1, 0, 0]);
+      lab.vel(0.62, 0.38, 0.1, [-1, 1.5, 0, 0]);
+      lab.flush();
+      const made = {};
+      const dispatchBuf = s.dispatchBuf.bind(s);
+      s.dispatchBuf = (pass, name, key, ...rest) => { made[`${name}@${key}`] = (made[`${name}@${key}`] ?? 0) + 1; return dispatchBuf(pass, name, key, ...rest); };
+      const write = s.argWrite.bind(s);
+      s.argWrite = (name) => { if (coarse !== undefined && name === 'open tail cycle') s.argScratch[2] = coarse; return write(name); };
+      await lab.step(steps, { thinGap: 0, holdApart: 0.5 });
+      const d = s.device;
+      const rb = d.createBuffer({ size: s.press.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = d.createCommandEncoder();
+      enc.copyBufferToBuffer(s.press, 0, rb, 0, s.press.size);
+      d.queue.submit([enc.finish()]);
+      await rb.mapAsync(GPUMapMode.READ);
+      const p = new Float32Array(rb.getMappedRange().slice(0));
+      rb.unmap(); rb.destroy();
+      const tail = s.tailLevel >= 0 ? s.mg.slice(s.tailLevel).map((lv) => lv.n) : [];
+      return { p: Array.from(p), made, tail, tailLevel: s.tailLevel, thin: s.thinGapLive };
+    };
+    const differ = (a, b) => {
+      const ua = new Uint32Array(new Float32Array(a).buffer), ub = new Uint32Array(new Float32Array(b).buffer);
+      let n = 0, worst = 0;
+      for (let k = 0; k < ua.length; k++) if (ua[k] !== ub[k]) { n++; worst = Math.max(worst, Math.abs(a[k] - b[k])); }
+      return { n, of: ua.length, worst };
+    };
+    const out = [];
+    for (const n of grids) {
+      const one = await run(n, true);
+      const level = await run(n, false);
+      const again = n === grids[0] ? await run(n, true) : null;
+      const fewer = n === grids[0] ? await run(n, true, 1) : null;
+      out.push({
+        n, tail: one.tail, tailLevel: one.tailLevel, thin: one.thin || level.thin,
+        p: differ(one.p, level.p), again: again && differ(one.p, again.p), fewer: fewer && differ(one.p, fewer.p),
+        most: one.p.reduce((m, v) => Math.max(m, Math.abs(v)), 0), one: one.made, level: level.made,
+      });
+    }
+    return out;
+  }, { grids: GRIDS, steps: STEPS });
+  for (const r of open) {
+    console.log(`${r.n}², the open plate: the tail ${r.tail.join(', ')}`);
+    // vcycle's level l is mg[l - 1]: the tail's own sweeps, restrictions and prolongations are keyed from tailLevel + 1 down.
+    const firstTail = r.tailLevel + 1;
+    const onTail = (made) => Object.entries(made).reduce((a, [k, v]) => {
+      const m = /^(mgSmooth|mgRestrict|mgProlong|mgZero)@\w+:(\d+)/.exec(k);
+      return a + (m && Number(m[2]) >= firstTail ? v : 0);
+    }, 0);
+    const oneTail = sum(r.one, /^mgTail@/) / STEPS, levelTail = sum(r.level, /^mgTail@/) / STEPS;
+    const all = (made) => Object.values(made).reduce((a, v) => a + v, 0) / STEPS;
+    console.log(`  a step: one pass ${oneTail} mgTail and ${onTail(r.one) / STEPS} per-level dispatches on the tail's levels (${all(r.one)} buffer dispatches in all); level by level ${levelTail} and ${onTail(r.level) / STEPS} (${all(r.level)})`);
+    check(`${r.n}², open plate: the plate ran without the thin gap, with a tail to run`, !r.thin && r.tail.length >= 2, `tail of ${r.tail.length} levels`);
+    check(`${r.n}², open plate: the one pass ran it, and the level by level run did not`, oneTail >= 4 && onTail(r.one) === 0 && levelTail === 0 && onTail(r.level) > 0,
+      `one pass ${oneTail} mgTail a step and ${onTail(r.one) / STEPS} per-level; level by level ${levelTail} and ${onTail(r.level) / STEPS}`);
+    check(`${r.n}², open plate: there was a pressure to compare`, r.most > 0, `largest |p| ${r.most.toExponential(2)}`);
+    check(`${r.n}², open plate: the projection's pressure, one pass against level by level, equal bit for bit`, r.p.n === 0, `${r.p.n} of ${r.p.of} words differ, the most by ${r.p.worst.toExponential(2)}`);
+    if (r.again) {
+      check(`control: ${r.n}², open plate, the one pass run twice is equal`, r.again.n === 0, `${r.again.n} words differ`);
+      check(`control: ${r.n}², open plate, one sweep fewer each way on the tail's levels is seen`, r.fewer.n > 0, `${r.fewer.n} of ${r.fewer.of} words of p differ, the most by ${r.fewer.worst.toExponential(2)}`);
     }
   }
   check('no GPU error in the console', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));

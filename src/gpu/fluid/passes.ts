@@ -961,8 +961,13 @@ export class FluidPasses extends FluidFields {
       const here = this.mg[l - 1];
       this.dispatchBuf(pass, 'mgRestrict', this.nameOf('mgRestrict:', l), this.arg4(this.nameOf('mg level ', l), here.n), [here.p, here.b, below.b], below.n * below.n);
     }
-    if (!this.foldZero) this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), [below.p], below.n * below.n);
-    this.vcycle(pass, l + 1);
+    if (this.onePass && l === this.tailLevel) {
+      // The levels from here down in one dispatch, its first phase the zeroing (PLAN H2c-1b, mgTail).
+      this.mgTail(pass);
+    } else {
+      if (!this.foldZero) this.dispatchBuf(pass, 'mgZero', this.nameOf('mgZero:', l + 1), this.arg4(this.nameOf('mg zero ', l + 1), below.n * below.n), [below.p], below.n * below.n);
+      this.vcycle(pass, l + 1);
+    }
     if (l === 0) {
       // Into level 0's packed buffer (A.a.y = 1): `mgProlong` in wgsl/fluid.ts.
       this.dispatchBuf(pass, 'mgProlong', 'mgProlong0', this.arg('mg prolong 0', [this.N, 1, 0, 0]), [below.p, this.press], this.N * this.N);
@@ -971,6 +976,20 @@ export class FluidPasses extends FluidFields {
       this.dispatchBuf(pass, 'mgProlong', this.nameOf('mgProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), [below.p, here.p], here.n * here.n);
     }
     smooth(l, MG_SWEEPS, false);
+  }
+
+  /**
+   * The old projection's coarse levels from `tailLevel` down, one V-cycle
+   * in one dispatch of one workgroup (wgsl/fluid/mgTail.ts, PLAN H2c-1b),
+   * as `hsTail` runs the thin solve's: at 512² it was sixty-two dispatches
+   * a V-cycle on levels of 32² and less, four V-cycles a step.
+   */
+  private mgTail(pass: GPUComputePassEncoder): void {
+    const t = this.tailLevel;
+    const top = this.mg[t];
+    const v = this.argScratch;
+    v[0] = top.n; v[1] = this.mg.length - t; v[2] = MG_SWEEPS; v[3] = MG_COARSE_SWEEPS; v[4] = 0; v[5] = 0; v[6] = 0; v[7] = 0;
+    this.dispatchBuf(pass, 'mgTail', 'mgTail', this.argWrite('open tail cycle'), [top.p, top.b], 1);
   }
 
   /**
