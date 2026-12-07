@@ -817,7 +817,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     - **47p-7c-2j** On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
-      them.
+      them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).
     - ~~**47p-7c-2h**~~ shipped (2026-12-07): The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
       do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
       run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
