@@ -77,7 +77,17 @@ const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
 const BEFORE = {
   name: 'before-foamoptics',
   setup(b) {
-    const swap = (filter, swaps) => b.onLoad({ filter }, async (a) => {
+    /*
+      A swap whose file the build never loads changes nothing, and the
+      control is then the shipped build, so a dial-0 hash held against it
+      passes on anything. The plate pass split (#1206) moved plate.ts's
+      shader into plate/*.ts and left exactly that: so every swap's file
+      must be loaded, and the build fails naming the one that was not.
+    */
+    const wanted = [], loaded = new Set();
+    b.onEnd(() => { const missed = wanted.filter((f) => !loaded.has(f)); if (missed.length) throw new Error(`foamoptics: the control's swap matched no file the build loads: ${missed.join(', ')}`); });
+    const swap = (filter, swaps) => { wanted.push(filter); b.onLoad({ filter }, async (a) => {
+      loaded.add(filter);
       const { readFileSync } = await import('node:fs');
       let src = readFileSync(a.path, 'utf8');
       for (const [from, to] of swaps) {
@@ -86,9 +96,9 @@ const BEFORE = {
         src = src.split(from).join(to);
       }
       return { contents: src, loader: 'ts' };
-    });
+    }); };
     swap(/src[\\/]gpu[\\/]wgsl[\\/]plateThinFilm\.ts$/, [['if (U.foamOptics > 0.001) { o = foamOver(o, fuv, pxUv); }', '']]);
-    swap(/src[\\/]gpu[\\/]plate\.ts$/, [["this.pack.get('foamOptics')[0] > 0.001 ? fields[0].mix : null", 'null']]);
+    swap(/src[\\/]gpu[\\/]plate\.ts$/, [["this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null", 'null']]);
   },
 };
 

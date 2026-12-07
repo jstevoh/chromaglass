@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { VisualizerSettings } from '../../types';
 import { keysTilt, onPad, padDot, padTilt, tipGrab, tipLetGo, tipMoved, type TipHold } from '../../lib/tipPad';
 
@@ -20,7 +20,7 @@ import { keysTilt, onPad, padDot, padTilt, tipGrab, tipLetGo, tipMoved, type Tip
 */
 type TipSettings = Pick<VisualizerSettings, 'plateUpright' | 'tiltDirection' | 'slosh'>;
 
-export function TipPad({ settings, onSetting, size = 96, reach, testId = 'tip-pad' }: {
+export const TipPad = memo(function TipPad({ settings, onSetting, size = 96, reach, testId = 'tip-pad' }: {
   settings: Partial<TipSettings>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   /** The pad's width in CSS pixels: 96 on the desk, larger under a thumb. */
@@ -125,4 +125,12 @@ export function TipPad({ settings, onSetting, size = 96, reach, testId = 'tip-pa
       />
     </div>
   );
-}
+}, (a, b) =>
+  a.size === b.size &&
+  a.reach === b.reach &&
+  a.testId === b.testId &&
+  a.onSetting === b.onSetting &&
+  a.settings.plateUpright === b.settings.plateUpright &&
+  a.settings.tiltDirection === b.settings.tiltDirection &&
+  a.settings.slosh === b.settings.slosh,
+);

@@ -3,6 +3,8 @@
  * Foam Light: the meniscus's wall and the foam that holds through the music.
  *
  *   npm run foamlight      (any adapter that computes: scripts/lab.mjs)
+ *   npm run foamlight -- --part=look   (A-D: the wall, with its control)
+ *   npm run foamlight -- --part=cords  (A, B, E: the cords keep the foam)
  *
  * PLAN 47b-6, 47b-7, 47z-9. The owner's macro films of soap foam
  * (2026-11-28, "ours look like sad illustrated versions") draw every border
@@ -86,7 +88,17 @@ const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
 const BEFORE = {
   name: 'before-meniscus',
   setup(b) {
-    const swap = (filter, swaps) => b.onLoad({ filter }, async (a) => {
+    /*
+      A swap whose file the build never loads changes nothing, and the
+      control is then the shipped build, so a dial-0 hash held against it
+      passes on anything. The plate pass split (#1206) moved plate.ts's
+      shader into plate/*.ts and left exactly that: so every swap's file
+      must be loaded, and the build fails naming the one that was not.
+    */
+    const wanted = [], loaded = new Set();
+    b.onEnd(() => { const missed = wanted.filter((f) => !loaded.has(f)); if (missed.length) throw new Error(`foamlight: the control's swap matched no file the build loads: ${missed.join(', ')}`); });
+    const swap = (filter, swaps) => { wanted.push(filter); b.onLoad({ filter }, async (a) => {
+      loaded.add(filter);
       const { readFileSync } = await import('node:fs');
       let src = readFileSync(a.path, 'utf8');
       for (const [from, to] of swaps) {
@@ -94,12 +106,12 @@ const BEFORE = {
         src = src.replace(from, to);
       }
       return { contents: src, loader: 'ts' };
-    });
-    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/, [['poured || U.meniscus > 0.001;', 'poured;']]);
+    }); };
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]derive\.ts$/, [['poured || U.meniscus > 0.001;', 'poured;']]);
     swap(/src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]fields\.ts$/, [['  if (textureDimensions(oilSeen).x > 1u) { m.r = textureLoad(oilSeen, p, 0).r; }\n', '']]);
   },
 };
-const scene = async ({ N, NK, SECONDS, full, cords }) => {
+const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
   const SIZE = 480;
   const lay = async (n = N) => {
     await lab.create(n, n);
@@ -142,15 +154,20 @@ const scene = async ({ N, NK, SECONDS, full, cords }) => {
     return { count, h };
   };
   // C, D: one plate, two seconds on with the dial at 0, then rendered both ways.
-  const s = await lay();
-  await lab.step(1, over(s, { meniscus: 0 }), true); await lab.step(119, over(s, { meniscus: 0 }));
-  const off = new Uint8ClampedArray(await lab.render(SIZE, { ...s, meniscus: 0 }, plain));
-  if (!full) return { offHash: hash(off) };
-  // The derive pass's tap switch alone: the dial up on the view the wall never touched.
-  const tapsOnly = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
-  await lab.step(1, over(s));
-  const on = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
-  const offL = lum(off);
+  let seen = {};
+  if (look) {
+    const s = await lay();
+    await lab.step(1, over(s, { meniscus: 0 }), true); await lab.step(119, over(s, { meniscus: 0 }));
+    const off = new Uint8ClampedArray(await lab.render(SIZE, { ...s, meniscus: 0 }, plain));
+    if (!full) return { offHash: hash(off) };
+    // The derive pass's tap switch alone: the dial up on the view the wall never touched.
+    const tapsOnly = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
+    await lab.step(1, over(s));
+    const on = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
+    const offL = lum(off);
+    seen = { offHash: hash(off), offLit: share(offL, (v) => v > 40), offBlack: share(offL, (v) => v < 16), tapsLit: share(tapsOnly, (v) => v > 40), onLit: share(on, (v) => v > 40), onBlack: share(on, (v) => v < 16) };
+  }
+  if (!kick) return seen;
   /*
     E: the look's own cords, each at its full depth, against none, each run
     from the lay. A hit is up a sixth of a second twice a second (a kick at
@@ -169,23 +186,37 @@ const scene = async ({ N, NK, SECONDS, full, cords }) => {
   };
   const a = await run(false), b = await run(true);
   const still = a.count, kicked = b.count, moved = a.h !== b.h;
-  return { offHash: hash(off), offLit: share(offL, (v) => v > 40), offBlack: share(offL, (v) => v < 16), tapsLit: share(tapsOnly, (v) => v > 40), onLit: share(on, (v) => v > 40), onBlack: share(on, (v) => v < 16), still, kicked, moved };
+  return { ...seen, still, kicked, moved };
 };
 
+/*
+  The parts, for CI's bound (PLAN 19ak-40c): `--part=look` is C and D with
+  their control (two labs, the plate at 384²), `--part=cords` is E (two runs
+  of SECONDS at NK²). Together they took 12.6 minutes on the faster of main's
+  runners and past 20 on the slower, before the control had even built; apart,
+  each sits in its own entry. No flag runs both, as before.
+*/
+const PARTS = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? 'look,cords').split(',');
+for (const p of PARTS) if (p !== 'look' && p !== 'cords') throw new Error(`foamlight: no part "${p}" (look, cords)`);
+const look = PARTS.includes('look'), kick = PARTS.includes('cords');
 const { page, close } = await openLab();
 let out;
-try { out = await page.evaluate(scene, { N, NK, SECONDS, full: true, cords: L.FOAM_LIGHT.settings.sceneMappings }); } finally { await close(); }
-const ctl = await openLab({ plugins: [BEFORE], tag: 'before-meniscus' });
-let before;
-try { before = await ctl.page.evaluate(scene, { N, NK, SECONDS, full: false, cords: [] }); } finally { await ctl.close(); }
+try { out = await page.evaluate(scene, { N, NK, SECONDS, full: true, cords: L.FOAM_LIGHT.settings.sceneMappings, look, kick }); } finally { await close(); }
+if (look) {
+  const ctl = await openLab({ plugins: [BEFORE], tag: 'before-meniscus' });
+  let before;
+  try { before = await ctl.page.evaluate(scene, { N, NK, SECONDS, full: false, cords: [], look: true, kick: false }); } finally { await ctl.close(); }
 
-check('Meniscus 0 is the plate to the byte as before the dial', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
-check(`Meniscus 1 lights the borders across their width: lit share at least ${LIT_GAIN}× Meniscus 0's`, out.onLit >= LIT_GAIN * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.onLit).toFixed(1)}%`);
-check('and not by the derive pass\'s tap switch: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
-check('the near-black share falls by at least 5 points, into the owner\'s film\'s band, 20% to 60%', out.onBlack <= out.offBlack - 0.05 && out.onBlack >= 0.2 && out.onBlack <= 0.6, `${(100 * out.offBlack).toFixed(1)}% → ${(100 * out.onBlack).toFixed(1)}%`);
-check(`the look's cords keep the foam: at least ${KEPT} of the cells kept without them, ${SECONDS} s, and the cords moved the oil`,
-  L.FOAM_LIGHT.settings.sceneMappings.length >= 2 && out.moved && out.still > 10 && out.kicked >= KEPT * out.still,
-  `${out.still} cells still, ${out.kicked} with ${L.FOAM_LIGHT.settings.sceneMappings.map((c) => `${c.feature} on ${c.setting} ${c.depth}`).join(' and ')}; the fields ${out.moved ? 'differ' : 'are the same'}`);
+  check('Meniscus 0 is the plate to the byte as before the dial', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
+  check(`Meniscus 1 lights the borders across their width: lit share at least ${LIT_GAIN}× Meniscus 0's`, out.onLit >= LIT_GAIN * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.onLit).toFixed(1)}%`);
+  check('and not by the derive pass\'s tap switch: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
+  check('the near-black share falls by at least 5 points, into the owner\'s film\'s band, 20% to 60%', out.onBlack <= out.offBlack - 0.05 && out.onBlack >= 0.2 && out.onBlack <= 0.6, `${(100 * out.offBlack).toFixed(1)}% → ${(100 * out.onBlack).toFixed(1)}%`);
+}
+if (kick) {
+  check(`the look's cords keep the foam: at least ${KEPT} of the cells kept without them, ${SECONDS} s, and the cords moved the oil`,
+    L.FOAM_LIGHT.settings.sceneMappings.length >= 2 && out.moved && out.still > 10 && out.kicked >= KEPT * out.still,
+    `${out.still} cells still, ${out.kicked} with ${L.FOAM_LIGHT.settings.sceneMappings.map((c) => `${c.feature} on ${c.setting} ${c.depth}`).join(' and ')}; the fields ${out.moved ? 'differ' : 'are the same'}`);
+}
 
 const failed = results.filter((r) => !r.ok).length;
 console.log(failed ? `\n${failed} failed` : '\nall passed');

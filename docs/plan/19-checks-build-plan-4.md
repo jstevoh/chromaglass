@@ -152,7 +152,7 @@ What keeps it there is 19ap-1.
   press and lift) round a median outward 15-20 cells/s at 50-85 cells out: is that much outward
   volume (a dish's worth in ~4 s) the music's drops' real volume, or more than a dropper lays (d-2b)?
   And do ring samples past the rim read flow outside the dish (unmeasured: the per-step probe,
-  /mnt/project-files/handoff/kickbubbles-19ak38d2/, owes its Air run, d-2c)? **d-2d shipped** (PR #1288): on GitHub's Mac (0.03 s steps) the dye blew up to its cap over the whole dish 15-35 s into the band (cells over 2: 0 → 28,000, a face at 1.17e29, carries capped and clamped), then the music's regulator laid no drops and no kick released air. Two Mac rounds pulling one cord at a time: only the kick bloom mattered, and not its drops' volume, its oil dose or the f16 shaders, so it was the bubbles its drops release. Each pocket's standing squeeze (sim/speciesPoll.ts, a rate: 0.0063 a step at 0.03 s) held the gap under it at the floor 0.004 beside the kick's pressed glass at 0.02; the liquid squeezed out ran 1000× the plate's speed three cells from the pocket (lab: 14 capped steps by 3.6 s with it, 0 to 4.6 s without). Now no squeeze on a thin gap (15g-8g's thin half), `npm run bubblephysics` 15. **d-2e shipped**: bodyAdvect's floor (`max(src − d, 0)`, wgsl/fluid/carry.ts) made colour wherever a cell's faces together carried out more than it held (four faces at the 0.45 clamp, or 0.4 each under a pour's or a press's divergence). Each face's flux is now held to its donor's share of what it holds (its Courant number over the donor's summed outflow, which carryCourant keeps beside the faces once a step; wgsl/fluid/held.ts), in every planned thin-gap carry of an amount and their Air kernels, and the air's room counts a full cell's held share (airGive). `npm run carryheld` (new, lab7): a checkerboard of sources and sinks at the clamp made 38.6% of the colour in one substep on main, random faces up to four times the clamp 5.2%; now 0.0000%, every source empty, every sink exactly twice; carryCourant's sum matches its faces to 7e-9. Cost on SwiftShader: the colour's carry 97 → 102 ms at 256² (`npm run thick`); substeps' MOVED 0.27273 → 0.27255, dyeedge, gridiso, bubbledye unchanged. **d-2f** (new): the same hold for the carries that build their own faces (the old plate's bodyAdvect and bodyAdvectSplit, the maze's bodyAdvectThin and its Air kernel), which run one step or six, not the plan's substeps; their four face numbers a donor cost a rebuild each, so they want the sum kept as carryCourant keeps it for the thin gap. **d-2g** (new): a clamped step (a face past 0.45 a substep, the plan's cap reached) holds each face to its unclamped share, so a source gives 0.45/(its faces' asked sum) of its colour where its liquid leaves whole; the clamped faces' own sum needs each face's number per substep (three loads a donor; tried, it doubled the lab's carry time). ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
+  /mnt/project-files/handoff/kickbubbles-19ak38d2/, owes its Air run, d-2c)? **d-2d shipped** (PR #1288): on GitHub's Mac (0.03 s steps) the dye blew up to its cap over the whole dish 15-35 s into the band (cells over 2: 0 → 28,000, a face at 1.17e29, carries capped and clamped), then the music's regulator laid no drops and no kick released air. Two Mac rounds pulling one cord at a time: only the kick bloom mattered, and not its drops' volume, its oil dose or the f16 shaders, so it was the bubbles its drops release. Each pocket's standing squeeze (sim/speciesPoll.ts, a rate: 0.0063 a step at 0.03 s) held the gap under it at the floor 0.004 beside the kick's pressed glass at 0.02; the liquid squeezed out ran 1000× the plate's speed three cells from the pocket (lab: 14 capped steps by 3.6 s with it, 0 to 4.6 s without). Now no squeeze on a thin gap (15g-8g's thin half), `npm run bubblephysics` 15. **d-2e shipped**: bodyAdvect's floor (`max(src − d, 0)`, wgsl/fluid/carry.ts) made colour wherever a cell's faces together carried out more than it held (four faces at the 0.45 clamp, or 0.4 each under a pour's or a press's divergence). Each face's flux is now held to its donor's share of what it holds (its Courant number over the donor's summed outflow, which carryCourant keeps beside the faces once a step; wgsl/fluid/held.ts), in every planned thin-gap carry of an amount and their Air kernels, and the air's room counts a full cell's held share (airGive). `npm run carryheld` (new, lab7): a checkerboard of sources and sinks at the clamp made 38.6% of the colour in one substep on main, random faces up to four times the clamp 5.2%; now 0.0000%, every source empty, every sink exactly twice; carryCourant's sum matches its faces to 7e-9. Cost on SwiftShader: the colour's carry 97 → 102 ms at 256² (`npm run thick`); substeps' MOVED 0.27273 → 0.27255, dyeedge, gridiso, bubbledye unchanged. **d-2f shipped**: the same hold for the carries with no plan. The maze's sixths on a thin gap (bodyAdvectThin and its Air kernel) now read the faces carryCourant keeps, where they rebuilt them from the solve; the old plate's bodyAdvect, bodyAdvectSharp and both shares' bodyAdvectSplit read faces pressedFaces builds once a step by bodyAdvect's own text (in the pressure's slot, `keptFaces`), where each carry built every face twice; both hold each face over what its donor's four faces carry, read each time (`heldWith(…, exact)`, wgsl/fluid/held.ts), and airGiveThin counts a full cell at that share. `npm run carryheld` grows both plates: with no hold (as main) the old plate made 37.9% of the colour in one pass on a checkerboard at the clamp and 6.0% on random faces, the maze 38.6% and 5.2% (1.6% in the air's room); now 0.0000%, every source empty, every sink exactly 2; pressedFaces' faces match bodyAdvect's arithmetic to 1.3e-7. **d-2g shipped**: on a step whose largest face inside the dish asks past the clamp, carryClamped (sized by carryPlan's new indirect slot, no workgroups on any other step) writes each cell's kept outflow as its faces carry it, so the planned carries hold each face over 0.45 a face and not over what was asked: a source with four faces at 0.9 now gives all it holds (carryheld D: sources 0.5 and sinks 1.5 as #1301 shipped, now 0 and 2, on every carry). Tested face by face inside the carries it cost the colour's carry a fifth on SwiftShader (median 110 → 136 ms), so the test is a pass that runs only on such a step. Faces past the dish's rim are not in carryPlan's largest and keep the tighter hold there. ~~e Press "keeps it"~~ **shipped**: the old plate's press lays only its dent and
   squeezeOut's carry moves the palm's colour to the ring (owner's call: conserve); `npm run lift` 33/33
   with the rim rings' empty palm read as no fingers; Air `npm run tools` "keeps it" owed. ~~f
   render-app Evolve~~ **shipped**: broke at #1258 (38u-6 took Evolve's tempo out of dt); the check's
@@ -192,18 +192,37 @@ What keeps it there is 19ap-1.
   parts in two waves. **b open, `faraday --part=break` past 25 minutes alone on SwiftShader, never
   finished on CI** (four dishes of 18 to 38 simulated seconds; ride's 15 s took 8 to 16 minutes):
   a Metal home or a cheaper run. Near the bound alone on the slow runners: satellites (20.7 green,
-  24.7 cut), garden 20.0, faraday ride and draw 16.1, glow 15.3; darkfield hit its own 6-minute
-  timeout once (3.3 alone). **c open, reds the cut parts had hidden:** `rimstir` "Turbulence 0.5
-  keeps the dish's dye" 90.73% against 97%; `foamlight` red (12.6 minutes, once at its 20-minute
-  timeout); `foamoptics` and `backfoam` red before measuring, their controls' source text gone
-  from the shader (the plate's pass split, #1206); ~~`frameuploads` (a kick's press wrote nothing,
-  since 12-06 02:34Z)~~ **fixed:** #1234 (19ak-32, `thinGapNow.ts`) answers an unstepped
-  solver with the look's thin gap, and the check's keeper never steps, so its old-plate frames
-  pressed the clock glass; the keeper is marked stepped as a show's solver is (12/14 at #1234,
-  14/14 before it and with the mark). **d open, `encode`:** "a dispatch allocates under 192 bytes" red since
+  24.7 cut), garden 20.0, faraday ride and draw 16.1, glow 15.3; ~~darkfield's 6-minute timeout~~
+  **shipped (12-07):** 3.3 minutes on one runner and past 6 on the other and on main, stopped while
+  its control lab compiled the plate a second time; timeout 12, moved from lab12 (20.7 minutes)
+  to lab9 (9.9). ~~**c** the reds the cut parts had hidden~~ **shipped (12-07)**, `frameuploads`
+  fixed beside it (#1234's unstepped keeper pressed the clock glass; the keeper is marked stepped,
+  14/14): `foamoptics` and `backfoam` were red before measuring, their controls'
+  text moved by the plate's pass split (#1206: backfoam's wall into plate/layer1.ts) and by
+  53-13-2 (#1289: `pack.get(k)[0]` became `pack.scalar(k)`); `foamlight`'s too (its `poured ||
+  U.meniscus` into plate/derive.ts), behind a whole check that took 12.6 minutes on the fast
+  runner and past its 20 on the slow. Each control now fails the build when a swap's file is never
+  loaded (a swap whose file moved changed nothing, so the control was the shipped build), and
+  rimstir's two controls the same. foamlight in two entries (`--part=look` lab24, `--part=cords`
+  lab26). `rimstir` "Turbulence 0.5 keeps the dish's dye" 90.71%: bisected on SwiftShader over
+  the 280 commits from 18a-25 to 56-1a (#1255, the thin gap carries the liquid's momentum again):
+  100.02% before it, 90.81% at it, 100.00% on main with `inertia: 0`. The carry of a turning flow
+  flings outward and the gap's solve holds p = 0 at the rim, so its divergence drained through
+  the rim. Now, with Turbulence up, the carry's change goes to the dish as a closed dish lets it
+  (its curl, Φ = 0 on the rim, relaxed in the stir's own Φ's second channel at Gauss–Seidel: at
+  the grid's ω 1.95 eight warm sweeps fed the flow and it blew up, 0.28 → 14): 100.00% at
+  Turbulence 0.5 (the stir's middle 0.278, as carried open), 99.96% at full Turbulence; new line 1b
+  holds the open carry red. rimstir in two entries (`--part=turb` lab11, `--part=comet` lab27):
+  whole it took 10.5 to 18.4 minutes against its 20. **c-2 open:** with Turbulence down the
+  carry still goes in open (closing it there is sixteen new sweeps a step on every look, on the
+  owner's Mac, whose GPU Classic's 384² fills, 47p-7c-2f); measure what a hand or a tilt turning
+  near the rim loses that way, time the closing there, and close it on every look if it fits. ~~**d, `encode`:** "a dispatch allocates under 192 bytes" red since
   H2c-1 (11-29: 212 to 237 B over the 128 direct dispatches, 151 B over all 192 with the 64
-  indirect) and H2c-3's "192 against at most 191" since 56-1a's momentum pass (#1255, 12-06),
-  the owner's card. **e open, `mirror`:** "Classic, calm, layer 1 turned a quarter: and nowhere
+  indirect) and H2c-3's "192 against at most 191" since 56-1a's momentum pass (#1255, 12-06)~~
+  **shipped** (the owner's card 12-07, "count them"): bytes a dispatch now divide by direct and
+  indirect dispatches (encode.mjs), and H2c-3's thin step total is 198 less the six tail zeroings
+  (encode-solve.mjs TAIL_TOTAL, the momentum pass is new physics, not a zeroing back); measured
+  160 B and 192 against 192, `npm run encode -- --owed=h2c2` no FAIL. **e open, `mirror`:** "Classic, calm, layer 1 turned a quarter: and nowhere
   else" is 19ak-22 back after its quarantine ended 12-06; the cell is the hand's mirror across the
   middle column, 11.7 to 18.5 past drift on all four drops (16.8 against 14.9), so an echo and not
   the VM's noise; read on the Air first. **f open:** main's Mac shards `open`, `plate` and `tools`
@@ -217,3 +236,19 @@ What keeps it there is 19ap-1.
   before it: the walls are no faster (0.133 → 0.126 of the salt's) but the salt's own speed
   fell 0.717 → 0.550, the fastest cells no longer minted salt. Bar or reference is the owner's
   card; #1255 had moved it 0.195 → 0.205 and 19ak-36's clamp (#1265) took it back to 0.185.
+- ~~**19ak-41. The weekly PR salvage of 2026-12-07**~~ **shipped.** Nine PRs open, twelve
+  closed unmerged in the week. The closed twelve are all on main (#1258 `47c7b77`, #1261
+  `940e1a0`; #1281's probing landed as #1280, #1288 and #1301). #1291 (52-13a-2b), #1277 (53-4)
+  and #1270 (53-12d-3) were green and held only by main's red gate; joined on main their
+  `derive` lab reads 9/9 (19ak-33f's gap: a PR runs no lab check), so they merge past the gate.
+  #1181 (38e-2d) went back to its item as a week-idle draft, naming its branch. #1203 and #1205
+  (§46, launch V1, 19ak-33d) went whole to one landing thread each: carry onto main, fix the
+  three problems each `CHANGES` verdict names, merge on green (#1205's head is still the
+  reviewed one; #1203's later push only merged main, and its Mac app red was the hosted VM's
+  NDI out).
+- **19ak-41a. Open, after launch: land #1202's seven ids** (38i, 38r-17, 38h-6, 38h-12, 38v-7,
+  48n, 31d; from 19ak-33c). #1202 is closed; the work waits on branch `antigravity/pq-edges` at
+  `829cd80a` (main `0d5ecef6` merged in, on the plate split). At its earlier head `bf9e5669`
+  `npm run derive` lost the GPU device in the cloud lab every run. Start from the branch: bisect
+  the device loss across the seven items, land those that pass, name the one that loses it.
+  #1308 (Antigravity's, today) and #1309 (a live Claude thread's) have owners.

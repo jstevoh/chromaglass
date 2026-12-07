@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Kbd, Sheet } from './ui';
 import { PanelGuard } from './PanelGuard';
@@ -72,7 +73,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** Command palette and keyboard shortcuts sheet, kept beside `App.tsx` so it stays under its size budget. */
-export function CommandAndShortcuts({
+export const CommandAndShortcuts = memo(function CommandAndShortcuts({
   showPalette, onClosePalette, commands, showShortcuts, onCloseShortcuts, showHelp, helpFocus, onCloseHelp,
 }: {
   showPalette: boolean;
@@ -101,4 +102,4 @@ export function CommandAndShortcuts({
       </AnimatePresence>
     </>
   );
-}
+});

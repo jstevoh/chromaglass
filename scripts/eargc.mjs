@@ -1,7 +1,8 @@
 /**
  * Whether the ear's onset detectors decide as they did, and stop making
  * garbage every frame (PLAN.md 14ab-7), with the other per-frame callers 46j
- * cleared (the bubbles, the bass press, the bar grid and the beat clock).
+ * cleared (the bubbles, the bass press, the bar grid and the beat clock) and
+ * the music's step, every solver step (PLAN 50c-7c-4 and 50c-7c-5).
  *
  *   npm run eargc
  *
@@ -363,6 +364,204 @@ if (!gc) {
     const idleB = ci.kb * 1024 / 3000, beatB = cb.kb * 1024 / 3000;
     check('46j: the beat clock makes under 30 B a tick with nothing heard (51 B before 46j) and under 40 B on a 120 bpm kick (61 B before), firing on the beats', ci.during === 0 && cb.during === 0 && idleB < 30 && beatB < 40 && cb.kicks >= 90,
       `${idleB.toFixed(1)} B a tick idle, ${beatB.toFixed(1)} B on the beats, ${ci.during + cb.during} collections, ${cb.kicks} kicks in 50 s`);
+  }
+  /*
+    The music's step (PLAN 50c-7c-4, 50c-7c-5): `makeStepMusic`
+    (src/engine/frame/stepMusic.ts) runs on every solver step, up to 120 a
+    second, and hands the area cords to `AreaHands` (lib/areaCords.ts), whose
+    `step` reads each cord and whose `lay` puts what they ask on the plate.
+    50c-7c-4 took the Map iterators and the twins' Map out of `AreaHands.step`;
+    50c-7c-5 made the two closures the music's step still wrote in its body
+    once (`layColour`, the bottles' colours `lay` pours) or a plain loop (the
+    bass's press handed to every plate, which was a `forEach` over an arrow
+    holding the press). The lines are the step itself, bundled as the app
+    builds it, with every ref the component hands it a plain stand-in: two
+    plates that count their presses, a sink that counts what is poured, and
+    Poster's own cords and areas.
+
+    What each line holds, measured here 2026-12-07 on eight runs each, warm
+    (the measured step's own instance run ten windows first; the least of
+    three), and what it read on the code before. Each reading moves in steps
+    of 32 to 64 B between runs, by what V8 happened to inline, so a bar sits
+    between the worst run of the new code and the best of the old:
+
+      - the music's step with no cords: 168 to 264 B a step, against 360 to
+        408 with main's `forEach` before 50c-7c-5 and 633 to 697 before
+        50c-7c-4; barred at 310. What is left is the melody's walk handed
+        its drop every step (the control that it ran) and the reads around
+        it.
+      - `AreaHands.step` with no cords: 32 to 64 B a step (the clock it adds
+        `dt` to), against 256 to 496 before 50c-7c-4 (the twins' Map, the
+        two iterators); barred at 90.
+      - the music's step on Poster's five cords that follow (the bass's
+        press and its dropper in the middle area, the mids' and the
+        energy's droppers in the other, and the note's hue): 3,209 to 3,257
+        B a step, against 3,393 to 3,409 before 50c-7c-5 and 4,226 before
+        50c-7c-4. Most of that was `AreaHands.step` building each cord's key
+        string and act every step (about 500 B a cord): 50c-7c-6 keys the
+        list once and writes the acts in place, and it reads 633 to 649 B
+        (2026-12-07, six runs); barred at 800, from 3,320.
+      - the music's step on all nine of Poster's hands, the heat cord and
+        the three gated ones (the kick's pour, the snare's paddle and the
+        kick's bloom) with the five above, a kick every half second and a
+        snare between: 1,409 to 1,425 B a step, against 122,829 to 122,962
+        before 50c-7c-6 and 50c-7c-7; barred at 1,700. `lay` handed the
+        heat and the dye a closure that `disc` called for every cell, and
+        with two at its one call site V8 inlined neither and boxed every
+        weight passed (the heat's 204 cells and the gated pour's thousand a
+        step), and `Math.hypot` boxed its two arguments besides. Before
+        50c-7c-7 these hands were left out of the line above, which they
+        would have drowned.
+
+    A last line holds that the disc's `Math.sqrt` lays the cells and weights
+    `Math.hypot` did.
+
+    The controls: the step did its work in the window, counted exactly. With
+    no cords, the melody's queue was laid every step and both plates were let
+    up every step; on Poster's cords each of the three droppers picked its
+    colour through `layColour` and poured on every step, the note's hue read
+    the note every step (a sound with no `features` reads no hits, and the
+    cord would sit dead: the skeptic's catch), the active plate was pressed
+    every step and the other let up every step. A step that returned early would make no garbage and fail
+    these, not pass.
+  */
+  {
+    const out = join(tmpdir(), `eargc-music-${process.pid}.mjs`);
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    await build({
+      stdin: {
+        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS } from './src/lib/plateAreas.ts';",
+        resolveDir: root, loader: 'ts',
+      },
+      bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
+    });
+    const { makeStepMusic, AreaHands, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS } = await import(pathToFileURL(out).href);
+    const poster = PRESETS.find((p) => p.id === 'poster-1969');
+    const areas = PRESET_AREAS['poster-1969'];
+    const following = poster.settings.sceneMappings.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
+    const dyes = [0, 1, 2, 3];
+    const counts = { colours: 0, pressed: 0, letUp: 0, poured: 0, melody: 0, notes: 0, heated: 0, slugs: 0, paddled: 0 };
+    const zero = () => { for (const c in counts) counts[c] = 0; };
+    const plates = [0, 1].map(() => ({ meanDensity: 0.25, seedMean: 0.3, seedBudget: 0.85, pressBass(_x, _y, _r, d) { if (d > 0) counts.pressed++; else counts.letUp++; } }));
+    const sink = { heat() { counts.heated++; }, paddle() { counts.paddled++; }, liquid() {}, dose() {}, dye() { counts.poured++; }, drop(_x, _y, _a, _c, slug) { if (slug) counts.slugs++; else counts.poured++; } };
+    // One melody drop, pushed back on the queue every step: the queue's array keeps its room, so the push makes nothing.
+    const drop = { x: 0.5, y: 0.5, along: 0, pitch: 60, strength: 1, at: 0 };
+    const make = (cords) => {
+      const refs = {
+        fluidsRef: { current: plates }, drainFrameRef: { current: 0 }, backDyesRef: { current: null },
+        harmonyOf: () => dyes, areasOf: () => areas,
+        areaDyeOf: (_l, _a, _s, k) => { counts.colours++; return (k ?? 0) % 6; },
+        layMelodyDrop: () => { counts.melody++; },
+        areaHandsRef: { current: new AreaHands() }, areaSinksRef: { current: new WeakMap(plates.map((p) => [p, sink])) },
+        platesAreaRef: { current: [] }, cordMastersRef: { current: {} }, layOptsRef: { current: {} }, musicSink: (_f, b) => b,
+        areaKicksRef: { current: 0 }, activeLayerRef: { current: 0 }, isActiveRef: { current: true },
+        melodyQueueRef: { current: [] }, melodyLineRef: { current: null }, noteVoicesRef: { current: { slots: [] } },
+        voiceDropsRef: { current: [] }, musicDropsRef: { current: [] },
+      };
+      return { step: makeStepMusic(refs), refs, settings: { ...poster.settings, melodyWalk: 1, sceneMappings: cords } };
+    };
+    // The sound, made before any window: a field written in one would be a number boxed there, the harness's garbage and not the step's.
+    const N = 600;
+    // Each with its `features`: a hits cord (the note's hue) reads nothing from a sound without them (sceneMap.ts), and would act on no step.
+    const sounds = Array.from({ length: N + 200 }, (_, i) => ({ bass: 0.55 + 0.3 * Math.sin(i / 9), mid: 0.45 + 0.2 * Math.sin(i / 13), energy: 0.5 + 0.2 * Math.sin(i / 7), treble: 0.3, volume: 0.5, features: {} }));
+    const feats = { noteClass: 0.25, kickHit: 0, snareHit: 0 };
+    const ctx = { room: null, film: null, shape: null, sound: null, hits: { value: (f) => { counts.notes++; return feats[f] ?? 0; } }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 0 };
+    const play = (m, from, to) => {
+      const q = m.refs.melodyQueueRef.current;
+      for (let i = from; i < to; i++) {
+        const s = sounds[i % sounds.length];
+        ctx.sound = s;
+        q.push(drop);
+        // A kick every half second and a snare between (small integers, so the harness boxes nothing): the gated hands' hits.
+        feats.kickHit = i % 60 === 0 ? 1 : 0;
+        feats.snareHit = i % 60 === 30 ? 1 : 0;
+        m.step(i & 1, 1 / 120, m.settings, s, ctx, 0, false);
+      }
+    };
+    const measure = (cords) => leastOf3(async () => {
+      const m = make(cords);
+      for (let k = 0; k < 10; k++) play(m, 0, N);
+      zero();
+      const r = await kbPerFrame([0], () => play(m, 0, N));
+      return { ...r, ...counts };
+    });
+    for (let k = 0; k < 40; k++) { play(make([]), 0, 800); play(make(following), 0, 800); }
+    const none = await measure([]);
+    const noneB = none.kb * 1024 / N;
+    check('50c-7c-5: the music\'s step makes under 310 B a step with no cords (360 before its plain loop), laying the melody and letting up both plates every step', none.during === 0 && noneB < 310 && none.melody === N && none.letUp === 2 * N && none.pressed === 0,
+      `${noneB.toFixed(1)} B a step, ${none.during} collections; melody laid ${none.melody}, ${none.letUp} let up of ${2 * N}`);
+
+    const hands = new AreaHands();
+    const read = () => null;
+    const handsStep = () => { for (let i = 0; i < N; i++) hands.step([], areas, read, 1 / 120, null, undefined); };
+    for (let k = 0; k < 40; k++) handsStep();
+    const t0 = hands.t;
+    const h = await leastOf3(() => kbPerFrame([0], handsStep));
+    const handsB = h.kb * 1024 / N;
+    // Its clock moved by every step of the three windows: none returned before adding its dt.
+    check('50c-7c-4: AreaHands.step makes under 90 B a step with no cords (496 before 50c-7c-4), and it stepped', h.during === 0 && handsB < 90 && Math.abs(hands.t - t0 - 3 * N / 120) < 1e-6,
+      `${handsB.toFixed(1)} B a step, ${h.during} collections`);
+
+    const BAR = 800;
+    const live = await measure(following);
+    const liveB = live.kb * 1024 / N;
+    check(`50c-7c-6: on Poster's ${following.length} following cords the music's step makes under ${BAR} B a step (3,209 before 50c-7c-6), reading the note every step, pouring, pressing the plate it plays every step and letting up the other`,
+      live.during === 0 && liveB < BAR && following.length === 5 && live.poured === 3 * N && live.colours === 3 * N && live.notes === N && live.pressed === N && live.letUp === N,
+      `${liveB.toFixed(0)} B a step, ${live.during} collections; ${live.poured} pours, ${live.colours} colours, ${live.notes} notes read, ${live.pressed} presses, ${live.letUp} let up`);
+
+    const hand = poster.settings.sceneMappings.filter((m) => isAreaCord(m) || isPlateHand(m));
+    const heats = hand.filter((m) => m.setting === 'areaHeat').length, gates = hand.filter((m) => gated(m)).length;
+    const ALL_BAR = 1700;
+    const all = await measure(hand);
+    const allB = all.kb * 1024 / N;
+    // The heat cord heats its disc every step, the gated pour pours its disc while a kick holds its gate open, the bloom lets go a slug on every kick and the snare's paddle stirs: each lay path ran in the window.
+    check(`50c-7c-6/7: on all ${hand.length} of Poster's hands (its heat cord and its ${gates} gated hands with the ${hand.length - gates - heats} that follow) the music's step makes under ${ALL_BAR.toLocaleString('en-US')} B a step (122,829 before 50c-7c-6/7), heating every step, pouring through a kick's gate, letting go the bloom's drops and stirring on the snare`,
+      all.during === 0 && allB < ALL_BAR && hand.length === 9 && heats === 1 && gates === 3 && all.heated >= 100 * N && all.heated % N === 0 && all.poured > 3 * N && all.slugs >= 5 * (N / 60) && all.paddled > 0 && all.pressed === N && all.letUp === N,
+      `${allB.toFixed(0)} B a step, ${all.during} collections; ${all.heated / N} cells heated a step, ${all.poured} pours, ${all.slugs} bloom drops on ${N / 60} kicks, ${all.paddled} paddle strokes`);
+
+    /*
+      The disc's cells and weights as `Math.hypot` laid them (PLAN 50c-7c-7):
+      Poster's heat cord and a pour with no dropper on its area, stepped once
+      and laid into a sink that writes down every cell. Each cell laid must be
+      one of the cells the old disc would have touched, every one of those
+      must be laid, and each amount over the act's k (read off a cell of the
+      area's core, weight exactly 1) its hypot weight to 1e-12, for the heat
+      and the dye. Weight, not a share of it: near the rim the weight is the
+      square of a difference of two near radii and goes to 0, so a last-bit
+      change in the distance is a large share of a weight of 1e-9 and nothing
+      on the plate.
+    */
+    {
+      const S = 256;
+      const heatCord = hand.find((m) => m.setting === 'areaHeat');
+      const pourCord = { source: 'sound', feature: 'bass', setting: 'areaPour', area: heatCord.area, depth: 1 };
+      const area = areas[heatCord.area];
+      const laid = { heat: new Map(), dye: new Map() };
+      const rec = { heat(x, y, v) { laid.heat.set(x + y * S, v); }, dye(x, y, v) { laid.dye.set(x + y * S, v); }, paddle() {}, drop() {}, liquid() {}, dose() {} };
+      const h = new AreaHands();
+      h.step([heatCord, pourCord], areas, () => 0.8, 1 / 120, null, undefined);
+      h.lay(rec, S, 1 / 120, () => ({ r: 1, g: 0, b: 0 }), 0, {});
+      const worst = (map, cord, spread) => {
+        const cx = area.x * S, cy = area.y * S, R = area.r * S * reachOf(cord) * spread;
+        const x0 = Math.max(1, Math.floor(cx - R)), x1 = Math.min(S - 2, Math.ceil(cx + R));
+        const y0 = Math.max(1, Math.floor(cy - R)), y1 = Math.min(S - 2, Math.ceil(cy + R));
+        const k = map.get(Math.floor(cx) + Math.floor(cy) * S);
+        if (!(Math.abs(k) > 0)) return { want: 0, err: Infinity };
+        let err = 0, want = 0;
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const w = areaWeight(Math.hypot(x + 0.5 - cx, y + 0.5 - cy), R);
+          if (!(w > 0)) continue;
+          want++;
+          const v = map.get(x + y * S);
+          if (v === undefined) return { want, err: Infinity };
+          err = Math.max(err, Math.abs(v / k - w));
+        }
+        return { want, err: want === map.size ? err : Infinity };
+      };
+      const hw = worst(laid.heat, heatCord, 1), dw = worst(laid.dye, pourCord, AREA_POUR_SPREAD);
+      check('50c-7c-7: the disc laid with Math.sqrt heats and dyes the cells Math.hypot did, each at its hypot weight to 1e-12', hw.want > 50 && dw.want > 50 && hw.err < 1e-12 && dw.err < 1e-12,
+        `heat ${laid.heat.size} cells of ${hw.want}, worst ${hw.err.toExponential(1)}; dye ${laid.dye.size} of ${dw.want}, worst ${dw.err.toExponential(1)}`);
+    }
   }
 }
 

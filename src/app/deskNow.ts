@@ -241,6 +241,6 @@ function hand(h: Record<string, unknown>): string | null {
 /** The Amount's range, for the guard's line to hold its own copy to. */
 export const HAND_AMOUNT = TOOL_AMOUNT;
 
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const subscribeDesk = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const readDesk = (): DeskNow => now;
-export const useDeskNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const useDeskNow = () => useSyncExternalStore(subscribeDesk, () => now, () => now);

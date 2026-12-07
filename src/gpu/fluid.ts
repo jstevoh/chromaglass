@@ -197,6 +197,8 @@ export class WebGPUFluid extends FluidWet {
       */
       ['bodyAdvect', [dye], open.maze && !open.thinGap],
       ['bodyAdvectThin', [dye], open.maze && open.thinGap],
+      // The old plate's faces, kept once a step for its held carries (PLAN 19ak-38d-2f).
+      ['pressedFaces', [R32], (open.maze || open.oilBodies) && !open.thinGap],
       ['bodyPartition', [dye], open.oilBodies],
       ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
@@ -382,6 +384,8 @@ export class WebGPUFluid extends FluidWet {
     const byName: [string, GPUTextureFormat][] = [
       ['pressureRedBlack', R32], ['squeezeRedBlack', R32],
       ['mgRestrict0', R32], ['mgSmooth', R32], ['mgRestrict', R32], ['mgProlong', R32],
+      // The coarse levels in one dispatch (PLAN H2c-1b, wgsl/fluid/mgTail.ts).
+      ['mgTail', R32],
       // The projection's right-hand side made zero-mean, every step (divTiles).
       ['divTiles', R32], ['divFold', R32], ['divCentre', R32],
       ['squeezeVelBuf', VEL], ['gradientSubtractBuf', VEL],
@@ -644,12 +648,9 @@ export class WebGPUFluid extends FluidWet {
       this.jacobi(pass, this.vel, visc, VISC_ITERS, 'vel');
     }, visc.some((v) => v > 0));
 
-    // The liquid's momentum carried along itself, before the forces' snapshot (thinMomentum, fields.ts; PLAN 56-1a).
+    // The liquid's momentum carried along itself, before the forces' snapshot (carryMomentum, fluid/cover.ts; PLAN 56-1a, 19ak-40c).
     const mom = this.thinMomentum(p, disp);
-    stage('momentum', (pass) => {
-      this.run(pass, 'phaseMomentum', this.vel.write, [this.vel.read, this.phase.read], this.arg('momentum', mom));
-      this.vel.swap();
-    }, thin && mom[0] > 0);
+    stage('momentum', (pass) => this.carryMomentum(pass, p, mom), thin && mom[0] > 0);
 
     /*
       A thin gap keeps the velocity from before the forces, so it can read
@@ -1080,6 +1081,7 @@ export class WebGPUFluid extends FluidWet {
         a step, and a carry that cannot keep up leaves the colour behind.
       */
       if (thin) this.planCarry(pass, disp);
+      else this.pressedStale = true;
       if (!bodiesOn && mazeFlow) {
         // The maze's sixths, or as many as a hand in the liquid needs (handSubs), as the ferrofluid takes.
         const flux = this.arg(`dye flux ${handSubs}`, [0, 0, 0, 0, 0, disp / handSubs, 1, thin ? REST_GAP : 0]);

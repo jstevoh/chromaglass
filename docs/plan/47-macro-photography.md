@@ -732,43 +732,13 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     hitches come from (the page missing refreshes, the step clock with the page on time, or the
     recorder). Then the same take from the Mac app (Electron, the rehearsal's) and the native
     app's recorder (13-native-5), since a show plays there and not in a test Chromium.
-    - ~~**47p-7c-2b**~~ why the plate's frames reach the recorder unevenly with the page on time
-      (ferro paint 313 hitches a minute, 0 refreshes missed): whether the app presents a new
-      picture on every refresh (a frame where the plate pass is skipped, or drawn off the
-      refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy
-      (2026-12-06, found, this PR). **Found (`origin/main` `9054cc56`, Mac Metal, headed 1440×900 60 Hz,
-      30 s per take across two runs):** (1) **The app presents on every refresh:** `ferro-paint` and
-      `lava-lamp` both ran `1.0006–1.0012` `getCurrentTexture` calls per rAF refresh with `0`
-      `drawGate` skips and `stage.frames === loopFrames` (`1990/1744` and `1305/1913`); in `lava-lamp`
-      run 2, rAF missed only `3` refreshes (`6.1/min`, `1775/1781` refreshes with 1 present, `1782`
-      presents) yet the WebM carried only `1236` frames (`546` lost, `1090.8 hitches/min`, `602 gaps`).
-      And 30 Hz stepping (`stepFrames` half 0-step) is not dropped: holding the twin's picture every
-      2nd refresh (20 s, `1202` presents) still wrote `1193/1202` frames (`60 tbr`, `12.2/min`, `0 skips`,
-      `5 gaps`). (2) **GPU load delays `captureStream(60)`'s copy:** the twin beside the look on the
-      same page dropped from `1761/1789` frames alone (`60 tbr`, `42.7/min`, `16` rAF missed) to
-      `1179/1480` and `1435/1621` beside `ferro-paint` (`1k tbr`, `635.2` and `606.3/min`) and
-      `1201/1604` and `1242/1614` beside `lava-lamp` (`1k tbr`, `1112.5` and `789.2/min`), though two
-      1440×900 WebGPU canvases on one page also pushed rAF misses to `184–323`. Isolating pure GPU
-      compute load on the twin alone (`0` CPU load, `rafMissed 0`, `1202/1202` presents in 20 s):
-      `0–600` workgroups (`gpuDone` p50 `1.3–4.2 ms`) kept `60 tbr` (`6.1–42.6/min`, `2–16` gaps); at
-      `1200` workgroups (`gpuDone` p50 `7.0 ms`, p90 `7.4 ms`, max `13.6 ms`, still `0` rAF missed)
-      `captureStream(60)` dropped 76 frames (`1126/1202`, `206.6/min`, `74` gaps) and at `1800`
-      workgroups (`9.9 ms` p50, `0` rAF missed) `tbr` turned `1k` (`24.3/min`). On the app itself,
-      `onSubmittedWorkDone` lagged `ferro-paint` by `74.3 ms` p50 / `158.2 ms` p90 and `lava-lamp` by
-      `26.3 ms` p50 / `96.8 ms` p90 (2–8 refreshes behind async `queue.submit`). Replacing
-      `captureStream(60)` with `captureStream(0)` + `track.requestFrame()` right after `submit()`
-      removed the 60 Hz timer race at `1200` workgroups (`1200/1202` frames, `59.94 tbr`, `6.1/min` vs
-      `763.2/min`), while waiting for `onSubmittedWorkDone` before `requestFrame()` worsened it
-      (`152.8/min`); on the real looks, `requestFrame()` at submit recovered frames (`ferro` `940 → 1430`,
-      `lava` `1431 → 1657`) but left `1k tbr` and `478.5 / 392.6` hitches/min while GPU completion
-      remained 2–8 refreshes behind.
-    - **47p-7c-2i** (`V1`, `S`, Claude Code check / `useRecorder`): add `presents/refresh`,
-      `onSubmittedWorkDone` latency, and optional twin-beside-look columns to `scripts/jitter.mjs`,
-      and evaluate `captureStream(0)` + `track.requestFrame()` after `submit()` in
-      `src/hooks/useRecorder.ts` (currently gated by `scripts/macshell-live.mjs:169` asserting
-      `captureStream(fps)`) to remove `captureStream(60)`'s polling race once GPU work finishes
-      within a refresh.
-      - *Audit (`origin/main` `a07e4569`, 2026-12-07; no source or check code changed):* still open (`#1295` filed it; `#1298` also reused the id `47p-7c-2i` below for `framereads` `freeze`). Blocked from shipping here by four boundaries: (1) `scripts/jitter.mjs` is a `scripts/checks.json` check (`npm run jitter -- --control`, `tools` shard), owned by Claude Code; (2) changing `src/hooks/useRecorder.ts:309` from `captureStream(fps)` to `captureStream(0)` fails `scripts/macshell-live.mjs:169` (`ENCODER_SITES` rule `/captureStream\(fps\)/.test(t)` under `npm run macshell -- --core`), which also belongs to Claude Code; (3) driving `track.requestFrame()` after `device.queue.submit(...)` (`src/gpu/stage.ts:186` / `src/components/LiquidVisualizer.tsx:3561`) requires a cross-domain export change (`src/lib/frameTaps.ts` ↔ `src/hooks/useRecorder.ts` or `Recorder` / `src/app/useRecording.ts`) and settling paused/proxy/watermarked paths (`paintAgain` / `watermarkRaf`); (4) `47p-7c-2j` (`ferro-paint` `74.3 ms` p50 / `158.2 ms` p90, `lava-lamp` `26.3 ms` p50 / `96.8 ms` p90) is still open, and `47p-7c-2b` already measured `requestFrame()` at `submit()` leaving `1k tbr` and `478.5 / 392.6` hitches/min while GPU completion stays 2–8 refreshes behind.
+    - **47p-7c-2l** (`V1`, `S`, Air): the 2i reading on a real GPU, once "Keep Classic at 384² on
+      the Air" (47p-7c-2g) has freed the Air: under the film lock, `npm run jitter` on the six
+      looks, then `npm run jitter -- --capture submit`, then `-- --twin-beside`, alternated
+      twice. Adopt `captureStream(0)` + `requestFrame()` in `useRecorder.ts` (and change its
+      macshell-live line with it) only if the submit takes read fewer hitches a minute on the
+      looks and the twin at the same `GPU done`; otherwise record why and leave the timer.
+      - *Audit note (`#1308`):* `47p-7c-2i`'s cloud/check part shipped in `#1304` (`979b541a`); if the Air reading adopts `captureStream(0)` + `requestFrame()` in `useRecorder.ts`, driving `track.requestFrame()` after `device.queue.submit(...)` (`src/gpu/stage.ts` / `src/components/LiquidVisualizer.tsx`) also needs a cross-domain hook (`src/lib/frameTaps.ts` ↔ `src/hooks/useRecorder.ts` or `src/app/useRecording.ts`) and paused/proxy/watermarked paths (`paintAgain` / `watermarkRaf`) kept pumping.
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.
@@ -807,26 +777,40 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       other one redrew the same bytes; they now run only after a write, as the pack does
       (H2c-9), keyed also on the uniforms the derive's WGSL reads (`deriveKept`, plate.ts).
       `npm run framereads`: 120 layer derives to 30, 60 traces to 30, pictures equal to a
-      fresh plate's. Its share of the Air's frame is owed a timed run (framecost `--allpasses`
-      before and after); the display pass (6.3 ms) and the step's mix, surface height and
-      advection remain.
-    - **47p-7c-2i** `npm run framereads`'s two-layer controls: `lab-plateframes.ts` `freeze`
+      fresh plate's. **Air timing (2026-12-07, 3 alternated pairs, Classic `rung=3&steps=30`,
+      384² confirmed, AC, under the film lock):** GPU time per frame fell in every pair,
+      stepping frames 27.8 → 22.7 ms and drawing frames 18.4 → 14.0 ms (medians, mean of 3),
+      whole-GPU busy 90 → 88%; the display pass 3.86 → 3.24 ms (`--allpasses`). Misses per
+      minute did not follow (282 → 239 mean, runs swing 36–566 over the session), and every
+      stepping frame still ends after the 16.7 ms refresh, so 384² is still over the Air:
+      the step itself is next (47p-7c-2g-2).
+    - **47p-7c-2g-2** The squeeze stage is the largest in the Air's step. Under `--allpasses`
+      the after build read 12.58 ms a step in all six samples (equal to two decimals, while its
+      per-frame share moved 6.4–6.6 ms: a stuck reading or a real constant cost), and the before
+      build flipped between 0.13 ms and 9.8 ms (those frames ran 35–47 ms); survey run 8 read
+      12.8. Find which it is, then cut the stage's cost without changing the physics; mix
+      (2.9), surface height (2.9) and dye advection (2.9–3.7) follow it.
+    - ~~**47p-7c-2h-1**~~ shipped (2026-12-07): installed on the Air, `hold.sh` named the
+      versioned Cellar node (`process.execPath`), which the next `brew upgrade` removes; it now
+      names `/opt/homebrew/bin/node` where there is one (`nodeFor`, `npm run macguard` 11/11).
+    - **47p-7c-2h-2** On 12-07 at 00:35 the three reelreader parts had run 1 h 17 min to 2 h 33 min
+      (a part takes three to ten), and a mark holds at most 30 min (macdeploy LONGEST_S), so a
+      stuck part stops holding while it still runs. Find why parts ran that long on the Air
+      (screen locked overnight, load 36), then decide whether a reelreader mark with a live
+      worker holds longer.
+    - **47p-7c-2h-3** `runnerhold.mjs` `hold()` waits only while a film holds the lock, not
+      for films already queued in maclock, so a new reelreader part started ahead of a queued
+      film twice on 12-07 (the timing runs waited 41 and 43 min). A part should also wait while
+      maclock's queue is not empty.
+    - **47p-7c-2k** (was a second 2i) `npm run framereads`'s two-layer controls: `lab-plateframes.ts` `freeze`
       submits an invalid command buffer under SwiftShader ("plateframes freeze is invalid due to
       a previous error", on main too), so the frozen first layer may be empty textures, not the
       fields copied. Find the copy's error (likely a usage or a format the copy refuses) so the
       "one layer frozen" half of H2c-9's controls measures a frozen field.
-    - **47p-7c-2j** On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
+    - **47p-7c-2l** (was a second 2j) On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
       them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).
-    - ~~**47p-7c-2h**~~ shipped (2026-12-07): The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
-      do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
-      run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
-      **Shipped:** reelreader's job-started hook runs the host's hold (its R-7d, PR 93), and
-      the Air's hold is `scripts/runnerhold.mjs` (`--install`): a part waits while a live film
-      holds the lock, then writes a deploy-style mark (`kind: reelreader`) that `maclock` and
-      every harness's browser launch wait for (macdeploy.mjs), held while the job's worker
-      lives. `npm run macguard` holds it (10 lines).
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

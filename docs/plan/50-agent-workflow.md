@@ -26,9 +26,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
 - **50a** *Clear the hitches already found* (rank 1, S to M each, Antigravity; §46's items,
   not new ones). In order of what the eye sees: **46m** Tank and the lamp's boil compile 13
   pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
-  2026-11-27); **46h** a MIDI fader or a Go
-  fade renders every desk panel, ten to thirty times a second; **46p** the remote's whole
-  snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
+  2026-11-27); ~~**46h**~~ a MIDI fader or a Go
+  fade renders every desk panel, ten to thirty times a second (46h shipped, #1311 landing #1203); **46p** the remote's whole
+  snapshot is serialised every 80 ms with no phone connected (46p shipped); **46j** the frame's own
   garbage (46j first three sites shipped, `eargc` 14/14). Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
@@ -46,14 +46,14 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-5. Found along the way: remaining `stepMusic.ts` closures held by text checks and `eargc` line (Claude).**
-    Split from `50c-7c-4` because modifying checks belongs to Claude (`docs/handoff.md`):
-    `scripts/areacords.mjs:524` matches `hands.lay(sink, GRID_SIZE, simStepS, (...) => ...)`
-    (blocking hoisting `(a, k) => …` to `layColour` in `src/engine/frame/stepMusic.ts`) and
-    `scripts/musicforce.mjs:111` matches `fluidsRef.current.forEach((pl, li) => {`
-    (blocking a plain `for` loop). Update those two checks alongside the `stepMusic.ts`
-    replacements, and add the owed `makeStepMusic` / `AreaHands.step` garbage line to
-    `npm run eargc` (`scripts/eargc.mjs`). (S)
+  - **50c-7c-8. Found along the way: what the music's step still makes on Poster's hands.**
+    After 50c-7c-6/7, `eargc` reads 633 to 649 B a step on Poster's five following cords
+    against about 200 with none, and 1,409 to 1,425 on all nine: about 90 B a following cord
+    and 190 a heat or gated hand, at up to 120 steps a second (170 KB a second on Poster).
+    Not yet traced: likely the readings handed through `read(m, s.band)` and the sink's
+    calls when V8 does not inline them (a double passed to a call it does not inline is boxed),
+    and `CordGate.step`. Find it with `--trace-deopt`/allocation sampling on `eargc`'s
+    all-hands line, then lower its bar. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.

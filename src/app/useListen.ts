@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   DESIGNED_SEQUENCE, LISTEN_IDLE, designFromMap, listenLine, listenStep, startListening, withDesign,
   type ListenControl, type ListenState,
@@ -142,5 +142,5 @@ export function useListen(d: ListenDeps): ListenControl {
   }, [start, cancel, tag]);
   useEffect(() => { publishListen(d.musicEnabled, state.phase, state.song, line); }, [d.musicEnabled, state.phase, state.song, line]);
 
-  return { state, line, showId, start, cancel, tag };
+  return useMemo(() => ({ state, line, showId, start, cancel, tag }), [state, line, showId, start, cancel, tag]);
 }

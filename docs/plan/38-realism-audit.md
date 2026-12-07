@@ -140,6 +140,14 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     step's own history already carries). And mixFilm's push is a cell force with no clip on
     the open gap since 38e-2b, explicit and stiff at a two-cell film: lay it at the faces on
     the same step. *Measure:* `rimhold` and `filmhold` held, `droplaw` 5 unchanged.
+    *Started:* the rim half is built on branch `claude/project-thread-n0tuds` (draft #1181,
+    last push 2026-11-29 at `964e2abd`, closed 2026-12-07 as a week-idle draft by 19ak-41):
+    rimLaplace takes last step's P times the change in this step's c̃ along the ring, and
+    `airblow` 5 and `rimhold`'s meter carry an oil as thin as the clear liquid, each with a new
+    line holding the looks' oil to the Hele-Shaw drop law 2/(1 + λ) of the thin oil within a
+    fifth (the owner's choice on the 2026-11-29 card). Left: merge `main` into it (it conflicts),
+    Film Hold's push at the faces, and `rimhold` and `airblow` on the Air, where main's own
+    reds on them are what the branch was fixing.
   - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
     slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
     wide body's is not, so where a thread meets a pool the two sides are on two laws, now

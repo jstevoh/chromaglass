@@ -90,6 +90,7 @@ import { DEFAULT_LIQUID_TYPES } from '../bottles.ts';
 import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
+import { discHeat, discDye } from './areaDisc.ts';
 
 /*
   The hands (PLAN 25h; the whole plate and the press, 38v-1).
@@ -403,6 +404,46 @@ export class AreaHands {
   pressAt: PressAt | null = null;
   /** The one PressAt `lay` writes in place (no object a step), `pressAt` pointing at it or null. */
   private readonly press: PressAt = { x: 0, y: 0, r: 0, depth: 0 };
+  /*
+    Each cord's state key, built once for the list the settings hand over
+    and not again every step (PLAN 50c-7c-6). `keyOf` is a template string
+    of five fields and a twin's turn another, and the step built both for
+    every cord on every solver step, up to 120 a second: with the act each
+    cord pushed, about 500 B a cord a step, most of what the music's step
+    made on Poster's cords. The settings hand the same array every step
+    until something in them changes, and a cord is never written in place
+    (sanitizeSettings and the look fade build new objects), so the list's
+    identity and its elements' say the keys still hold.
+
+    One list held, not a `WeakMap` of lists as the plan item first said: a
+    look fade builds the cords again every frame, and a map would keep an
+    entry and two arrays a frame for the collector to find; here a new list
+    writes its keys over the old ones in arrays the hands already own, and
+    makes only the key strings the step made before.
+  */
+  private keyedCords: readonly SceneMapping[] | null = null;
+  private readonly keyedRefs: (SceneMapping | undefined)[] = [];
+  /** `keyedCords`' keys by position, a twin's turn included, or null where the cord is no hand. */
+  private readonly keys: (string | null)[] = [];
+  /*
+    The acts' objects, kept and written in place (PLAN 50c-7c-6): a step
+    hands out the first of them, so a step makes none once a look's hands
+    have acted once. Every field is written every time, `hit` included (0
+    where the act has none, which `lay` reads as `a.hit ?? a.drop` did with
+    `drop` 0): a field that is sometimes undefined is held as a pointer, and
+    every number then written to it is a new boxed number.
+  */
+  private readonly pool: AreaAct[] = [];
+  /** Where a gated dropper's slug lands this hit, read by `bloomAt` (PLAN 50c-7c-7). */
+  private readonly bloom: { sink: AreaSink | null; size: number; rgb: { r: number; g: number; b: number } } = { sink: null, size: 0, rgb: { r: 0, g: 0, b: 0 } };
+  /** One drop of a slug, laid as a drop into `bloom`'s sink: one closure the hands own, not one a hit. */
+  private readonly bloomAt = (x: number, y: number, amt: number): void => {
+    const b = this.bloom;
+    b.sink?.drop?.(clampCell(x, b.size), clampCell(y, b.size), amt, b.rgb, true);
+  };
+  /** The golden-ratio walk a gated dropper's slug is scattered by with no dice given (`walkDice` was a closure a hit). */
+  private walkU = 0;
+  private readonly walk = (): number => (this.walkU = (this.walkU + 0.618034) % 1);
 
   /**
    * Step every area cord by `dt` seconds. `read` is the cord's reading this
@@ -423,7 +464,8 @@ export class AreaHands {
    * through at all.
    */
   step(cords: readonly SceneMapping[] | undefined, areas: readonly PlateArea[] | null, read: (m: SceneMapping, band: BandRange) => number | null, dt: number, plate: PlateArea | null = null, masters?: MasterGains): AreaAct[] {
-    this.acts.length = 0;
+    const acts = this.acts, pool = this.pool;
+    let n = 0;
     this.t += Number.isFinite(dt) && dt > 0 ? dt : 0;
     const gen = ++this.stepGen;
     /*
@@ -432,25 +474,15 @@ export class AreaHands {
       cord does on a look without areas.
     */
     if (cords && cords.length > 0 && (areas || plate)) {
-      /*
-        Two cords alike (same source, reading, act and area, which only a
-        hand-made patch has) each keep a gate of their own: the second is
-        keyed by its turn among its twins. Shared, the one gate was stepped
-        twice a step and rose twice as fast (the review of #454).
-      */
-      const twins = this.twins;
-      if (twins.size > 0) twins.clear();
+      const keys = this.keysFor(cords);
       for (let i = 0; i < cords.length; i++) {
+        const k = keys[i];
+        if (k === null) continue;
         const m = cords[i];
-        if (!m || !m.depth) continue;
         const onPlate = isPlateHand(m);
-        if (!onPlate && !isAreaCord(m)) continue;
         const area = onPlate ? plate : areas?.[m.area!];
         if (!area) continue;
         const index = onPlate ? PLATE_INDEX : m.area!;
-        const base = keyOf(m), turn = twins.get(base) ?? 0;
-        twins.set(base, turn + 1);
-        const k = turn ? `${base}#${turn}` : base;
         let s = this.state.get(k);
         if (!s) {
           s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), angle: 0, dir: 1, held: null, phase: phaseOf(k) };
@@ -460,6 +492,7 @@ export class AreaHands {
           s.seenGen = gen;
         }
         const reading = read(m, s.band);
+        let amount: number, drop = 0, hit = 0;
         /*
           A note's name is not a level (hitSource.ts noteClass): no gate, and
           the class itself is the act, whatever the depth (which only says the
@@ -467,20 +500,27 @@ export class AreaHands {
           to turning through its family.
         */
         if (isClassFeature(m.feature)) {
-          if (reading !== null) this.acts.push({ cord: m, area, index, target: m.setting as AreaTarget, amount: Math.max(0, Math.min(1, reading)), key: k, drop: 0 });
-          continue;
+          if (reading === null) continue;
+          amount = Math.max(0, Math.min(1, reading));
+        } else {
+          const before = s.gate.fires;
+          const v = s.gate.step(reading ?? 0, dt, m);
+          const opened = s.gate.fires > before;
+          // A gated paddle turns back on each hit: a hand folding, not a motor.
+          if (m.setting === 'areaStir' && gated(m) && opened && before > 0) s.dir = -s.dir;
+          const g = gated(m) ? masterGain(m, masters) : 1;
+          hit = m.setting === 'areaPour' && opened ? Math.abs(m.depth) * Math.max(0, reading ?? 0) * g : 0;
+          drop = Math.min(1, hit);
+          amount = v * m.depth * g;
         }
-        const before = s.gate.fires;
-        const v = s.gate.step(reading ?? 0, dt, m);
-        const opened = s.gate.fires > before;
-        // A gated paddle turns back on each hit: a hand folding, not a motor.
-        if (m.setting === 'areaStir' && gated(m) && opened && before > 0) s.dir = -s.dir;
-        const g = gated(m) ? masterGain(m, masters) : 1;
-        const hit = m.setting === 'areaPour' && opened ? Math.abs(m.depth) * Math.max(0, reading ?? 0) * g : 0;
-        this.acts.push({ cord: m, area, index, target: m.setting as AreaTarget, amount: v * m.depth * g, key: k, drop: Math.min(1, hit), hit });
+        const a = pool[n] ??= { cord: m, area, index, target: m.setting as AreaTarget, amount: 0.5, key: k, drop: 0.5, hit: 0.5 };
+        a.cord = m; a.area = area; a.index = index; a.target = m.setting as AreaTarget;
+        a.amount = amount; a.key = k; a.drop = drop; a.hit = hit;
+        acts[n++] = a;
       }
-      if (twins.size > 0) twins.clear();
     }
+    // Cut to this step's acts only where the count changed: a length set to 0 lets the array's room go, and the next push makes it again.
+    if (acts.length !== n) acts.length = n;
     for (let i = this.entries.length - 1; i >= 0; i--) {
       const e = this.entries[i];
       if (e.seenGen !== gen) {
@@ -489,7 +529,41 @@ export class AreaHands {
         if (i < this.entries.length) this.entries[i] = last;
       }
     }
-    return this.acts;
+    return acts;
+  }
+
+  /*
+    The keys of `cords`, from the last list's when it is the same list
+    holding the same cords (PLAN 50c-7c-6). Two cords alike (same source,
+    reading, act and area, which only a hand-made patch has) each keep a
+    gate of their own: the second is keyed by its turn among its twins.
+    Shared, the one gate was stepped twice a step and rose twice as fast
+    (the review of #454). A cord's turn counts only cords that are hands
+    with a depth, as the step's own loop counted them; whether its area is
+    on the plate cannot split twins, since the area is in the key.
+  */
+  private keysFor(cords: readonly SceneMapping[]): (string | null)[] {
+    const refs = this.keyedRefs, keys = this.keys;
+    if (this.keyedCords === cords && refs.length === cords.length) {
+      let same = true;
+      for (let i = 0; i < cords.length; i++) if (refs[i] !== cords[i]) { same = false; break; }
+      if (same) return keys;
+    }
+    const twins = this.twins;
+    twins.clear();
+    refs.length = cords.length;
+    keys.length = cords.length;
+    for (let i = 0; i < cords.length; i++) {
+      const m = cords[i];
+      refs[i] = m;
+      if (!m || !m.depth || !isHandCord(m)) { keys[i] = null; continue; }
+      const base = keyOf(m), turn = twins.get(base) ?? 0;
+      twins.set(base, turn + 1);
+      keys[i] = turn ? `${base}#${turn}` : base;
+    }
+    twins.clear();
+    this.keyedCords = cords;
+    return keys;
   }
 
   /** How many times a cord's gate has opened (for the check). */
@@ -509,6 +583,9 @@ export class AreaHands {
     this.state.clear();
     this.entries.length = 0;
     this.twins.clear();
+    this.keyedCords = null;
+    this.keyedRefs.length = 0;
+    this.keys.length = 0;
     this.stepGen = 0;
     this.acts.length = 0;
     this.t = 0;
@@ -538,7 +615,9 @@ export class AreaHands {
       as one cord rather than fading one out and four in.
     */
     let plate: AreaAct | null = null;
-    for (const a of this.acts) {
+    const acts = this.acts;
+    for (let i = 0; i < acts.length; i++) {
+      const a = acts[i];
       if (a.target !== 'areaHue') continue;
       if (a.index === index) return this.pickOf(a, n);
       if (a.index === PLATE_INDEX && !plate) plate = a;
@@ -570,7 +649,9 @@ export class AreaHands {
     const n = areaFamily(area).length;
     const held = this.picked(index, area);
     if (held !== null) return held;
-    for (const a of this.acts) {
+    const acts = this.acts;
+    for (let i = 0; i < acts.length; i++) {
+      const a = acts[i];
       if (a.index !== index || a.target !== 'areaPour') continue;
       const fires = this.state.get(a.key)?.gate.fires ?? 0;
       return gated(a.cord) ? Math.max(0, fires - 1) % n : 0;
@@ -601,9 +682,9 @@ export class AreaHands {
   lay(sink: AreaSink, size: number, dt: number, colour: (area: PlateArea, k: number) => { r: number; g: number; b: number }, fill = 0, opts: LayOptions = {}): void {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
     let press: PressAt | null = null;
-    const pressOut = this.press;
-    for (const a of this.acts) {
-      const { area } = a;
+    const pressOut = this.press, acts = this.acts;
+    for (let i = 0; i < acts.length; i++) {
+      const a = acts[i], area = a.area;
       /*
         Where the hand is and how far it reaches (38v-1): its area's middle,
         or a point roaming the area (`wander`, on a path of its own, a hand
@@ -628,7 +709,7 @@ export class AreaHands {
       if (a.target === 'areaHeat') {
         const k = AREA_HEAT_RATE * a.amount * dt;
         if (k === 0) continue;
-        disc(cx, cy, R, size, (x, y, wt) => sink.heat(x, y, k * wt));
+        discHeat(sink, cx, cy, R, size, k);
       } else if (a.target === 'areaPour' && (a.cord.liquid || reagentArea(area))) {
         if (!(a.drop > 0) || !sink.liquid) continue;
         const n = this.state.get(a.key)?.gate.fires ?? 1;
@@ -663,8 +744,19 @@ export class AreaHands {
           const total = DROP_AMOUNT * vol * h * hit;
           if (!(total > 0)) continue;
           const n = Math.max(1, Math.min(16, Math.round(Number.isFinite(a.cord.drops) ? a.cord.drops as number : 1)));
-          const dice = opts.dice ?? walkDice(st);
-          scatterBloom((x, y, amt) => sink.drop!(clampCell(x, size), clampCell(y, size), amt, rgb, true), dice, cx, cy, R, total, n);
+          /*
+            The slug's drops through the hands' one `bloomAt`, aimed at this
+            sink and colour through fields (PLAN 50c-7c-7), and the walk's
+            dice the hands' one `walk`: an arrow written here was a new
+            closure on every hit, and its call site in scatterBloom saw a new
+            one each time.
+          */
+          const bl = this.bloom;
+          bl.sink = sink; bl.size = size; bl.rgb = rgb;
+          let dice = opts.dice;
+          if (!dice) { this.walkU = ((st?.gate.fires ?? 0) * 0.618034) % 1; dice = this.walk; }
+          scatterBloom(this.bloomAt, dice, cx, cy, R, total, n);
+          bl.sink = null;
           sink.dose?.(cx, cy, Math.min(1, 2 * h), area === opts.plate ? null : area);
         } else {
           const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * held;
@@ -684,7 +776,7 @@ export class AreaHands {
         let b = this.bottle(a.index, area);
         if (s && gated(a.cord)) { if (a.drop > 0 || s.held === null) s.held = b; else b = s.held; }
         const rgb = colour(area, this.bottleFor(a, b));
-        disc(cx, cy, R * AREA_POUR_SPREAD, size, (x, y, wt) => sink.dye(x, y, k * wt, rgb));
+        discDye(sink, cx, cy, R * AREA_POUR_SPREAD, size, k, rgb);
       } else if (a.target === 'areaStir') {
         const s = this.state.get(a.key);
         if (!s || a.amount === 0) continue;
@@ -751,20 +843,4 @@ function phaseOf(key: string): number {
   return ((h >>> 0) % 6283) / 1000;
 }
 
-/** Without the plate's dice, a fixed walk (golden-ratio steps), so a check reads the same scatter each run. */
-function walkDice(st: CordState | undefined): () => number {
-  let u = ((st?.gate.fires ?? 0) * 0.618034) % 1;
-  return () => (u = (u + 0.618034) % 1);
-}
-
 const clampCell = (v: number, size: number): number => Math.max(2, Math.min(size - 3, Math.floor(v)));
-
-/** Every cell of a disc of radius R (cells) round (cx, cy), with its weight, off the plate's border. */
-function disc(cx: number, cy: number, R: number, size: number, at: (x: number, y: number, w: number) => void): void {
-  const x0 = Math.max(1, Math.floor(cx - R)), x1 = Math.min(size - 2, Math.ceil(cx + R));
-  const y0 = Math.max(1, Math.floor(cy - R)), y1 = Math.min(size - 2, Math.ceil(cy + R));
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const w = areaWeight(Math.hypot(x + 0.5 - cx, y + 0.5 - cy), R);
-    if (w > 0) at(x, y, w);
-  }
-}

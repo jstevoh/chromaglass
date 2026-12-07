@@ -167,7 +167,7 @@ fn hsGap(g: f32, h0: f32) -> f32 { return max(g, 0.004) / h0; }
     old projection's Neumann wall, now only in the plate's corners, which are
     past the rim anyway). \`cell\` is negative on a cell held at p = 0.
   */
-  const ROWS = /* wgsl */ `
+  const rowsWith = (pName = 'p', cellName = 'cell') => /* wgsl */ `
 fn hsRowSums(x: i32, y: i32, n: i32) -> vec2f {
   let nn = n * n;
   let i = x + y * n;
@@ -180,11 +180,12 @@ fn hsRowSums(x: i32, y: i32, n: i32) -> vec2f {
   for (var k = 0; k < 4; k++) {
     if (f[k] <= 0.0) { continue; }
     den += f[k];
-    if (cell[q[k]] >= 0.0) { num += f[k] * p[q[k]]; }
+    if (${cellName}[q[k]] >= 0.0) { num += f[k] * ${pName}[q[k]]; }
   }
   return vec2f(den, num);
 }
 `;
+  const ROWS = rowsWith();
 
 
   /*
@@ -572,7 +573,8 @@ fn inside(q: vec2i, here: f32, m: i32) -> f32 {
       slowly; a few sweeps a step keep up with it. And Ψ anywhere short of
       converged is still a circulation with nothing through the rim, so a
       lag is a lens a little slow, never the frame moving.
-      A.a = (m, the colour, the over-relaxation ω, 0).
+      A.a = (m, the colour, the over-relaxation ω, the second Ψ's ω if over 0:
+      the momentum carry's, which the stir relaxes beside its own, PLAN 19ak-40c).
     */
     hsLiftRelax: `${HEAD}
 @group(0) @binding(2) var<storage, read> src: array<vec2f>;
@@ -593,7 +595,7 @@ fn at(q: vec2i, m: i32) -> vec2f {
   let i = x + y * m;
   if (!liftIn(q, m)) { psi[i] = vec2f(0.0); return; }
   let gs = 0.25 * (at(q + vec2i(1, 0), m) + at(q - vec2i(1, 0), m) + at(q + vec2i(0, 1), m) + at(q - vec2i(0, 1), m) + src[i]);
-  psi[i] = psi[i] + A.a.z * (gs - psi[i]);
+  psi[i] = psi[i] + vec2f(A.a.z, select(A.a.z, A.a.w, A.a.w > 0.0)) * (gs - psi[i]);
 }`,
     /*
       The same sweep with the oil's drag on Ψ's faces (hsBody says why):
@@ -1046,29 +1048,42 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
     /*
-      Red-black Gauss-Seidel on level 0, packed as pressureRedBlack is, with
-      the mobility's face coefficients. A.a.x is the parity. A cell past the
-      rim is held at zero.
+      Red-black Gauss-Seidel on level 0 (packed pressure, A.a.x == 0) and on
+      row-major coarse levels (A.a.x == n). A.a = (n or 0 for level 0, parity,
+      openEdge on level 0 / first on coarse). Fused into one entry point so cold
+      open compiles one pipeline.
     */
-    hsSmooth0: `${HEAD}${COMMON}
-@group(0) @binding(2) var dv: texture_2d<f32>;
+    hsSmooth: `${HEAD}${COMMON}
+@group(0) @binding(2) var<storage, read> b: array<f32>;
 @group(0) @binding(3) var<storage, read_write> pr: array<f32>;
 @group(0) @binding(4) var<storage, read> mob: array<f32>;
-@group(0) @binding(5) var<storage, read> wetJump: array<f32>;
+@group(0) @binding(5) var<storage, read> fc: array<f32>;
+@group(0) @binding(6) var dv: texture_2d<f32>;
+@group(0) @binding(7) var<storage, read> wetJump: array<f32>;
 ${ROWS0}
+${rowsWith('pr', 'mob')}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(S.n);
-  let half = n / 2;
+  let fine = A.a.x < 0.5;
+  let n = select(i32(A.a.x), i32(S.n), fine);
+  let half = (n + 1) / 2;
   let i = i32(id.x);
   if (i >= n * half) { return; }
-  let parity = i32(A.a.x);
+  let parity = i32(A.a.y);
   let y = i / half;
   let x = 2 * (i % half) + ((y + parity) & 1);
+  if (x >= n) { return; }
   let mi = mob[x + y * n];
-  if (mi < 0.0) { pr[parity * n * half + i] = 0.0; return; }
-  let s = hsSums0(x, y, n, mi, A.a.y > 0.5);
-  pr[parity * n * half + i] = select(0.0, (textureLoad(dv, vec2i(x, y), 0).r + s.y) / s.x, s.x > 0.0);
+  if (fine) {
+    if (mi < 0.0) { pr[parity * n * half + i] = 0.0; return; }
+    let s = hsSums0(x, y, n, mi, A.a.z > 0.5);
+    pr[parity * n * half + i] = select(0.0, (textureLoad(dv, vec2i(x, y), 0).r + s.y) / s.x, s.x > 0.0);
+    return;
+  }
+  if (mi < 0.0) { pr[x + y * n] = 0.0; return; }
+  let s = hsRowSums(x, y, n);
+  let num = select(s.y, 0.0, A.a.z > 0.5);
+  pr[x + y * n] = select(0.0, (b[x + y * n] + num) / s.x, s.x > 0.0);
 }`,
 
     /*
@@ -1197,36 +1212,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
     /*
-      Red-black on a row-major coarse level. A.a = (n, parity, first).
-      `first` on the red half of a level's first sweep (H2c-3, `mgSmooth`
-      in wgsl/fluid/pressure.ts on why): the black neighbours are the zero
-      guess, so their sum is 0.0 and `p` is not read. Unlike the open
-      plate's, this operator has no clamped read of the cell itself (a wall
-      is a face of zero, skipped), so the black half reads only red cells
-      the red half has written and needs no flag.
+      A coarse level's residual, summed down to the next. A.a.x = n.
     */
-    hsSmooth: `${HEAD}${COMMON}
-@group(0) @binding(2) var<storage, read> b: array<f32>;
-@group(0) @binding(3) var<storage, read_write> p: array<f32>;
-@group(0) @binding(4) var<storage, read> cell: array<f32>;
-@group(0) @binding(5) var<storage, read> fc: array<f32>;
-${ROWS}
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(A.a.x);
-  let half = (n + 1) / 2;
-  let i = i32(id.x);
-  if (i >= n * half) { return; }
-  let y = i / half;
-  let x = 2 * (i % half) + ((y + i32(A.a.y)) & 1);
-  if (x >= n) { return; }
-  if (cell[x + y * n] < 0.0) { p[x + y * n] = 0.0; return; }
-  let s = hsRowSums(x, y, n);
-  let num = select(s.y, 0.0, A.a.z > 0.5);
-  p[x + y * n] = select(0.0, (b[x + y * n] + num) / s.x, s.x > 0.0);
-}`,
-
-    // A coarse level's residual, summed down to the next. A.a.x = n.
     hsRestrict: `${HEAD}${COMMON}
 @group(0) @binding(2) var<storage, read> p: array<f32>;
 @group(0) @binding(3) var<storage, read> b: array<f32>;
@@ -1253,16 +1240,17 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     /*
       The coarse correction brought up, bilinear between cell centres as
       mgProlong does, and never onto a cell held at the rim's pressure. A.a.x
-      is the fine level's size.
+      is the fine level's size, or 0 for level 0's packed pressure.
     */
-    hsProlong: `${HEAD}
+    hsProlong: `${HEAD}${COMMON}
 @group(0) @binding(2) var<storage, read> e: array<f32>;
 @group(0) @binding(3) var<storage, read_write> p: array<f32>;
 @group(0) @binding(4) var<storage, read> m: array<f32>;
 fn ec(x: i32, y: i32, k: i32) -> f32 { return e[clamp(x, 0, k - 1) + clamp(y, 0, k - 1) * k]; }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(A.a.x);
+  let fine = A.a.x < 0.5;
+  let n = select(i32(A.a.x), i32(S.n), fine);
   let k = (n + 1) / 2;
   let i = i32(id.x);
   if (i >= n * n) { return; }
@@ -1272,31 +1260,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = (vec2f(f32(x), f32(y)) + 0.5) * 0.5 - 0.5;
   let c0 = vec2i(floor(c));
   let f = c - vec2f(c0);
-  p[i] = p[i] + mix(mix(ec(c0.x, c0.y, k), ec(c0.x + 1, c0.y, k), f.x),
+  let j = select(i, hsPacked(x, y, n), fine);
+  p[j] = p[j] + mix(mix(ec(c0.x, c0.y, k), ec(c0.x + 1, c0.y, k), f.x),
                     mix(ec(c0.x, c0.y + 1, k), ec(c0.x + 1, c0.y + 1, k), f.x), f.y);
-}`,
-
-    // The same into level 0's packed pressure.
-    hsProlong0: `${HEAD}${COMMON}
-@group(0) @binding(2) var<storage, read> e: array<f32>;
-@group(0) @binding(3) var<storage, read_write> pr: array<f32>;
-@group(0) @binding(4) var<storage, read> mob: array<f32>;
-fn ec(x: i32, y: i32, k: i32) -> f32 { return e[clamp(x, 0, k - 1) + clamp(y, 0, k - 1) * k]; }
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(S.n);
-  let k = (n + 1) / 2;
-  let i = i32(id.x);
-  if (i >= n * n) { return; }
-  if (mob[i] < 0.0) { return; }
-  let x = i % n;
-  let y = i / n;
-  let c = (vec2f(f32(x), f32(y)) + 0.5) * 0.5 - 0.5;
-  let c0 = vec2i(floor(c));
-  let f = c - vec2f(c0);
-  let j = hsPacked(x, y, n);
-  pr[j] = pr[j] + mix(mix(ec(c0.x, c0.y, k), ec(c0.x + 1, c0.y, k), f.x),
-                      mix(ec(c0.x, c0.y + 1, k), ec(c0.x + 1, c0.y + 1, k), f.x), f.y);
 }`,
 
     /*

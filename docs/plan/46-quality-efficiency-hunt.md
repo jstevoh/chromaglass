@@ -116,7 +116,7 @@ and the raw list are in the project's shared files, `perf-2026-11-13/`):
 So the largest single cost on a page with music was not the plate: it was the shell drawn
 again ten times a second for three meters and a percentage.
 
-- **46h · A ride and a fade still render the whole shell** (M; 14u names the fade). A MIDI
+- ~~**46h · A ride and a fade still render the whole shell** (M; 14u names the fade). A MIDI
   fader tells React ten times a second and a Go fade thirty, each a render of every desk
   panel: 14.3 ms on the owner's Mac, more than half of it the commit (React 19 updates every
   DOM element under a component that rendered). No component under `src/components` is
@@ -124,7 +124,28 @@ again ten times a second for three meters and a percentage.
   can bail out. The build: the desk's panels behind `memo` with stable props (the handlers
   through one ref'd table), so a setting that moved renders the control that shows it.
   Check to write first (Claude): `renders`' fader phase holds `work` (components rendered a
-  second) to a bar an order under main's, as 46f's lines do for the band.
+  second) to a bar an order under main's, as 46f's lines do for the band.~~ **shipped (#1203, landed by #1311)**
+  (`src/app/useDeskHandlers.ts`, `src/components/desk/deskEqual.ts`, `React.memo` across
+  `src/components/desk/`, `src/components/phone/`, `src/components/ui/`,
+  `src/components/SettingsPanel.tsx`, `MixerPanel.tsx`, `VideoShelf.tsx`,
+  `settings/controls.tsx`, and stable hook outputs in `useFilm`/`useListen`/`useRecording`/
+  `useRowFades`/`useCommandPalette`/`useWakeLock`; `App.tsx` `151,826 → 150,077` B). Measured
+  on Mac GPU against `origin/main` (`add8af585`): `npm run renders` 10 Hz fader laptop `work`
+  `7755.0 / 7759.1 → 449.1 / 449.6 components/s` (`reactMs` `83.36 → 27.50 ms/s`), phone
+  `work` `679.4 / 679.6 → 270.5 / 279.6 components/s` (`reactMs` `16.11 → 12.29 ms/s`); 4 s
+  Go crossfade `work` `24623.5 → 6509.5 components/s` (`reactMs` `172.64 → 103.26 ms/s`).
+  **Open:** check owed — tighten `renders`' fader bar and add a Go fade phase in
+  `scripts/renders.mjs`.
+  Landed by a re-carry of #1203 onto main (#1311), which fixed its review's
+  three stale panels (Songs/Sequences clocks, Simulation's tier lock, the phone's settings
+  list and Tabs) by turning section and phone comparators round: a body skips a render
+  only for a setting another panel claims (`sameSettingsBut`), held by `npm run deskmemo`.
+- **46h-2 · A settings section that reads another section's knob can still go stale** (S).
+  `sameSettingsBut` skips a setting claimed by another panel, so a control a section shows
+  or greys on a *different* section's knob (a cross-section gate) redraws late unless that
+  knob is in the section's embed list in `deskEqual.ts`. `npm run deskmemo` scans the
+  phone's files for this but not `src/components/settings/*Sections.tsx`: extend the scan
+  to map each section's markup to its id and fail on an unlisted claimed read.
 - **46i · State nobody reads, set many times a second** (S, partly shipped in 50g): ~~`useFilmSense` sets
   `{energy, ms}` every 150 ms though the App reads only its ref~~ (shipped, 50g); `useSceneCamera` sets its
   readout every 120 ms though only Settings' Room section shows it; ~~`ControllerSurface`
@@ -161,10 +182,7 @@ again ten times a second for three meters and a percentage.
   the aux target stored where nothing reads it (`storeOp: 'discard'`, an interim to H2c-6);
   derive drawn on frames H2c-9 skips the pack; `packDye` and `packVel` as one kernel.
   `framereads`, `framegroups`, `encode`, `samelook`.
-- **46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):
-  `useRemote` rebuilds it (every preset with it) on any settings change and
-  `useRemoteLink` stringifies it whether or not anything is connected. Send to somebody,
-  and the lists only when they change.
+- ~~**46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):~~ **shipped** (`src/app/remoteSnapshot.ts`, `src/app/useRemote.ts`, `src/hooks/useRemoteLink.ts`, `src/lib/remoteProtocol.ts`, `src/components/RemoteControl.tsx`, `server/remote-server.js`, and lazy `subscribe*`/`read*` store exports in `src/app/*Now.ts`, `src/lib/liveShow.ts`, `src/lib/liveStandby.ts`): nothing is subscribed to, built, stringified, or sent while no peer (phone, assistant, or TV) is connected; once connected, `diffRemoteState` sends versioned deltas (`applyRemoteState` on `RemoteControl`, relay `displayStates` cache serves late-joining peers a full snapshot once and translates for legacy/assistant peers, preset/set/song/bench/sequencer lists keep stable references across settings changes). Measured 30 s with the simulated band + fader sweep (`scratch/measure-46p.mjs`): with no phone connected `301` → `0` snapshots stringified/sent (`17.90 ms` → `0.00 ms`, `7,070,180` → `0` bytes); with one remote connected over 15 s `234,837.7` → `848.4` bytes/s (`19.70 ms` → `1.10 ms` stringify). Landed by Claude Code as the PR that "lands #1205", with the three problems of the 12-06 review fixed: the phone folds each state message outside a React updater (StrictMode ran the old updater twice and dropped deltas it recorded as applied), a removed setting or state part goes as a whole snapshot (a delta only adds, so a dropped key stayed on the phone and in the relay's copy), a released slider's own value is let go a second after the finger lifts if the laptop never echoes it, and a phone that drops a delta asks the relay for a `resync`. Check `npm run remotedelta` (30 lines, node only: the protocol, the phone's fold, the laptop's real builder, the relay; its first 18 lines were 6 red on #1205's own head). **Open:** 46p-2, the idle line (no state built, stringified or sent with no peer) as a check: the branch measured it with a throwaway script, `301` → `0`, and only the relay half is asked by `remotedelta`; the released slider let go after a second (`releaseLater` in `RemoteControl.tsx`) has no check either, and wants one in `npm run phone`. 46p-3: with two display tabs open each numbers its own versions and the relay keeps one copy (the last display added), so a phone answering one display's deltas with a resync is served the other's state; a delta should name its display and the relay answer from that display's copy (the resync is held to once a second per phone meanwhile, so this costs at most one whole state a second, not one a frame).
 - **46q · For the owner's eyes, not built without them:** `backdrop-blur` over the moving
   plate (the phone's dock, the top bar, the music player, the cue bar) is composited again
   every frame, and an opaque fill would not be; the desk's preview canvas is sized from the

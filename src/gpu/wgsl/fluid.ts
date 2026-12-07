@@ -6,6 +6,7 @@ import { PHASE_KERNELS } from './fluid/phase';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
 import { LABYRINTH_KERNELS } from './fluid/labyrinth';
 import { PRESSURE_KERNELS } from './fluid/pressure';
+import { MG_TAIL_KERNELS } from './fluid/mgTail';
 import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { OIL_KERNELS } from './fluid/oil';
@@ -22,7 +23,7 @@ import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
-import { HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_WGSL, heldOutflow } from './fluid/held';
+import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
 import { filmKernels } from './film';
@@ -41,6 +42,7 @@ export const KERNELS: Record<string, string> = {
   ...PHASE_FORCE_KERNELS,
   ...LABYRINTH_KERNELS,
   ...PRESSURE_KERNELS,
+  ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
@@ -253,9 +255,9 @@ fn inAt(q: vec2i, n: i32) -> vec4f { return textureLoad(airIn, clamp(q, vec2i(0)
 // What q holds mixed with what its neighbours hand it at their least (all
 // they hold over their room, airGive), per unit of liquid: the least a
 // neighbour q with air hands on this substep. Where it has no air, all it
-// holds at first order times its give: 1, or in the planned carries its held
-// share where its faces together ask more than it holds (airGive, and
-// wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
+// holds at first order times its give: 1, or its held share where its faces
+// together ask more than it holds (airGive, and wgsl/fluid/held.ts, PLAN
+// 19ak-38d-2e; the maze's sixths too since 2f).
 fn airLeast(${tParam}q: vec2i, n: i32) -> vec4f {
   if (liquidAt(q, n) >= 1.0) { return mx(${t}q, n) * giveAt(q, n); }
   let i = inAt(q, n);
@@ -299,8 +301,12 @@ fn airDonor(${tParam}a: vec2i, n: i32) -> vec4f {
   where that is more (the comment above airLiquid). 1 where the cell has no
   air. Run before each substep of an amount's carry while there is air on
   the plate, so a carry reads its neighbours' without rebuilding their faces.
-  In the planned carries a cell with no air writes its held share instead,
-  one over its summed outflow where that is past 1 (PLAN 19ak-38d-2e).
+  A cell with no air writes its held share instead, one over its summed
+  outflow where that is past 1 (PLAN 19ak-38d-2e), the sum its carry holds
+  its faces by: in the planned carries the kept one (.w, carryCourant's, or
+  carryClamped's past the clamp), in the maze's sixths what its faces carry
+  this sixth, as the clamp leaves them (PLAN 19ak-38d-2f, 2g). Both kernels
+  read the step's kept faces (PREBUILT_FACE): the maze's sixths now do too.
 */
 function airGiveKernel(planned: boolean): string {
   const sub = planned ? '@group(0) @binding(5) var<storage, read> sub: array<f32>;\n' : '';
@@ -314,7 +320,7 @@ ${sub}@group(0) @binding(${b}) var sq: texture_2d<f32>;
 @group(0) @binding(${b + 2}) var airWas: texture_2d<f32>;
 @group(0) @binding(${b + 3}) var airNow: texture_2d<f32>;
 @group(0) @binding(${b + 4}) var inflow: texture_storage_2d<rgba32float, write>;
-${planned ? PREBUILT_FACE : THIN_FACE}
+${PREBUILT_FACE}
 ${airLiquidAt(planned ? 'A.a.x * sub[0]' : 'A.a.x')}
 ${airFaceShares(planned ? 'sub[0]' : '1.0')}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -326,13 +332,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let out = dot(max(o, vec4f(0.0)), vec4f(1.0));
   let room = max(l + dot(max(-o, vec4f(0.0)), vec4f(1.0)), out);
   /*
-    A cell with no air hands on all it holds at first order, or, in the
-    planned carries, where its faces together ask more than it holds, its
-    share of it (HELD_WGSL in wgsl/fluid/held.ts, PLAN 19ak-38d-2e): what
-    the carry's held faces bring a cell with air, so its neighbours count
-    that and not more.
+    A cell with no air hands on all it holds at first order, or, where its
+    faces together carry more than it holds, its share of it (heldWith in
+    wgsl/fluid/held.ts, PLAN 19ak-38d-2e, 2g): what the carry's held faces
+    bring a cell with air, so its neighbours count that and not more.
   */
-  let full = ${planned ? '1.0 / max(flow[p.x + p.y * n].w * (A.b.y * sub[0] * f32(n)), 1.0)' : '1.0'};
+  let full = 1.0 / max(${planned ? 'flow[p.x + p.y * n].w * (A.b.y * sub[0] * f32(n))' : 'out'}, 1.0);
   textureStore(give, p, vec4f(select(1.0 / room, full, l >= 1.0), 0.0, 0.0, 1.0));
   textureStore(inflow, p, max(-o, vec4f(0.0)));
 }`;
@@ -571,8 +576,14 @@ for (const name of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub']) {
   KERNELS[name] = monomorph(KERNELS[name], name);
 }
 
-KERNELS.bodyAdvectThin = cornered(thinFaced(KERNELS.bodyAdvect, 'bodyAdvectThin'), 'bodyAdvectThin');
+// The maze's sixths read the step's kept faces and hold them as the planned carries do (PLAN 19ak-38d-2f, wgsl/fluid/held.ts).
+KERNELS.bodyAdvectThin = heldOutflow(prebuiltFaces(cornered(thinFaced(KERNELS.bodyAdvect, 'bodyAdvectThin'), 'bodyAdvectThin'), 'bodyAdvectThin'), 'bodyAdvectThin', heldWith('1.0', 'flow', true));
 KERNELS.bodyAdvectThinAir = airLiquid(KERNELS.bodyAdvectThin, 'bodyAdvectThinAir', 'A.a.x');
+// And the old plate's: its faces built once a step by pressedFaces, every carry held (PLAN 19ak-38d-2f). Last: the thin kernels above derive from these.
+KERNELS.pressedFaces = pressedFaces(KERNELS.bodyAdvect);
+// The planned substeps' kept outflow on a step past the clamp (PLAN 19ak-38d-2g).
+KERNELS.carryClamped = CARRY_CLAMPED;
+for (const name of ['bodyAdvect', 'bodyAdvectSharp']) KERNELS[name] = heldOutflow(keptFaces(KERNELS[name], name), name, HELD_KEPT);
 
 /*
   The ferrofluid's carry on a thin gap in as many substeps as the step's flow

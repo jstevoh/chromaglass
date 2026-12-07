@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LifeBuoy } from 'lucide-react';
 import { Button, Sheet } from './ui';
@@ -31,7 +31,7 @@ const CHIP_MS = 12_000;
 export const OPEN_CRASH_REPORT = 'chromaglass:crash-report';
 export const openCrashReport = () => window.dispatchEvent(new Event(OPEN_CRASH_REPORT));
 
-export function CrashReportButton({ floating = false, tile = false }: {
+export const CrashReportButton = memo(function CrashReportButton({ floating = false, tile = false }: {
   /**
    * Where no button is drawn (Play on a phone, clean screen, or the phone
    * stage while More is closed): no button, only the chip when there is news,
@@ -115,7 +115,7 @@ export function CrashReportButton({ floating = false, tile = false }: {
       {sheet}
     </div>
   );
-}
+});
 
 /**
  * The quiet one: a dot in the corner that saves a report in one click.
@@ -130,7 +130,7 @@ export function CrashReportButton({ floating = false, tile = false }: {
  *
  * Faint on purpose, and fixed in the corner so it sits over no control.
  */
-export function QuickReportDot() {
+export const QuickReportDot = memo(function QuickReportDot() {
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   useEffect(() => {
     if (state !== 'saved' && state !== 'failed') return;
@@ -169,7 +169,7 @@ export function QuickReportDot() {
       )}
     </button>
   );
-}
+});
 
 function ReportSheet({ fatal, onClose, onDone }: { fatal: crashLog.CrashEntry | null; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');

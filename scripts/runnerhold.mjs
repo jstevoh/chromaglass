@@ -162,6 +162,17 @@ async function begin() {
   await hold({ runner, worker: workerPid() });
 }
 
+/**
+ * The node hold.sh runs. Homebrew's stable link, not this process's own
+ * binary: `process.execPath` is the versioned Cellar path
+ * (/opt/homebrew/Cellar/node/25.8.2/bin/node on the Air, 2026-12-07), which
+ * the next `brew upgrade` deletes, and every part's hold would then fail
+ * (a warning in reelreader's hook, and no part waiting for a film again).
+ */
+export function nodeFor(execPath = process.execPath, exists = existsSync) {
+  return ['/opt/homebrew/bin/node', '/usr/local/bin/node'].find((p) => exists(p)) ?? execPath;
+}
+
 function install() {
   if (process.platform !== 'darwin') { console.error('runnerhold --install is for the owner\'s Mac'); process.exit(2); }
   const home = homedir();
@@ -171,7 +182,7 @@ function install() {
   const rr = join(home, '.reelreader-runner');
   mkdirSync(rr, { recursive: true });
   const sh = join(rr, 'hold.sh');
-  const node = process.execPath;
+  const node = nodeFor();
   writeFileSync(`${sh}.tmp`, `#!/usr/bin/env bash\n# ChromaGlass's hold for reelreader's Mac parts (chromaglass scripts/runnerhold.mjs, PLAN 47p-7c-2h).\nexec "${node}" "${join(dir, 'runnerhold.mjs')}" begin\n`);
   chmodSync(`${sh}.tmp`, 0o755);
   renameSync(`${sh}.tmp`, sh);
@@ -269,6 +280,11 @@ async function selftest() {
     });
     const jm = JSON.parse(readFileSync(markPath('air-reelreader-2'), 'utf8'));
     ok(job.status === 0 && jm.kind === 'reelreader' && jm.run === '9' && typeof jm.began === 'number', `as the hook runs it: exit ${job.status}, a mark for run ${jm.run}`);
+    // 9. hold.sh names Homebrew's stable node, not the versioned Cellar binary a brew upgrade removes.
+    const cellar = '/opt/homebrew/Cellar/node/25.8.2/bin/node';
+    ok(nodeFor(cellar, (p) => p === '/opt/homebrew/bin/node') === '/opt/homebrew/bin/node'
+      && nodeFor(cellar, (p) => p === '/usr/local/bin/node') === '/usr/local/bin/node'
+      && nodeFor(cellar, () => false) === cellar, 'hold.sh names the stable node link where there is one, this node where there is none');
   } finally {
     worker.kill();
     rmSync(tmp, { recursive: true, force: true });
