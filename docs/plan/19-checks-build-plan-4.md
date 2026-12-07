@@ -192,12 +192,30 @@ What keeps it there is 19ap-1.
   parts in two waves. **b open, `faraday --part=break` past 25 minutes alone on SwiftShader, never
   finished on CI** (four dishes of 18 to 38 simulated seconds; ride's 15 s took 8 to 16 minutes):
   a Metal home or a cheaper run. Near the bound alone on the slow runners: satellites (20.7 green,
-  24.7 cut), garden 20.0, faraday ride and draw 16.1, glow 15.3; darkfield hit its own 6-minute
-  timeout once (3.3 alone). **c open, reds the cut parts had hidden:** `rimstir` "Turbulence 0.5
-  keeps the dish's dye" 90.73% against 97%; `foamlight` red (12.6 minutes, once at its 20-minute
-  timeout); `foamoptics` and `backfoam` red before measuring, their controls' source text gone
-  from the shader (the plate's pass split, #1206); `frameuploads` (a kick's press wrote nothing,
-  since 12-06 02:34Z). **d open, `encode`:** "a dispatch allocates under 192 bytes" red since
+  24.7 cut), garden 20.0, faraday ride and draw 16.1, glow 15.3; ~~darkfield's 6-minute timeout~~
+  **shipped (12-07):** 3.3 minutes on one runner and past 6 on the other and on main, stopped while
+  its control lab compiled the plate a second time; timeout 12, moved from lab12 (20.7 minutes)
+  to lab9 (9.9). ~~**c** the reds the cut parts had hidden~~ **shipped (12-07) but `frameuploads`
+  (the plan run's own thread for it):** `foamoptics` and `backfoam` were red before measuring, their controls'
+  text moved by the plate's pass split (#1206: backfoam's wall into plate/layer1.ts) and by
+  53-13-2 (#1289: `pack.get(k)[0]` became `pack.scalar(k)`); `foamlight`'s too (its `poured ||
+  U.meniscus` into plate/derive.ts), behind a whole check that took 12.6 minutes on the fast
+  runner and past its 20 on the slow. Each control now fails the build when a swap's file is never
+  loaded (a swap whose file moved changed nothing, so the control was the shipped build), and
+  rimstir's two controls the same. foamlight in two entries (`--part=look` lab24, `--part=cords`
+  lab26). `rimstir` "Turbulence 0.5 keeps the dish's dye" 90.71%: bisected on SwiftShader over
+  the 280 commits from 18a-25 to 56-1a (#1255, the thin gap carries the liquid's momentum again):
+  100.02% before it, 90.81% at it, 100.00% on main with `inertia: 0`. The carry of a turning flow
+  flings outward and the gap's solve holds p = 0 at the rim, so its divergence drained through
+  the rim. Now, with Turbulence up, the carry's change goes to the dish as a closed dish lets it
+  (its curl, Φ = 0 on the rim, relaxed in the stir's own Φ's second channel at Gauss–Seidel: at
+  the grid's ω 1.95 eight warm sweeps fed the flow and it blew up, 0.28 → 14): 100.00% at
+  Turbulence 0.5 (the stir's middle 0.278, as carried open), 99.96% at full Turbulence; new line 1b
+  holds the open carry red. rimstir in two entries (`--part=turb` lab11, `--part=comet` lab27):
+  whole it took 10.5 to 18.4 minutes against its 20. **c-2 open:** with Turbulence down the
+  carry still goes in open (closing it there is sixteen new sweeps a step on every look, on the
+  owner's Mac, whose GPU Classic's 384² fills, 47p-7c-2f); measure what a hand or a tilt turning
+  near the rim loses that way, time the closing there, and close it on every look if it fits. **d open, `encode`:** "a dispatch allocates under 192 bytes" red since
   H2c-1 (11-29: 212 to 237 B over the 128 direct dispatches, 151 B over all 192 with the 64
   indirect) and H2c-3's "192 against at most 191" since 56-1a's momentum pass (#1255, 12-06),
   the owner's card. **e open, `mirror`:** "Classic, calm, layer 1 turned a quarter: and nowhere

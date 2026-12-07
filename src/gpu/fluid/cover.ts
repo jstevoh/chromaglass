@@ -12,7 +12,7 @@ import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
-import { THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
+import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
@@ -26,6 +26,9 @@ import { carrierDensity } from '../../lib/liquidProps';
 export function airEdgeBuilds(dye: string): [string, string][] {
   return [...AIR_EDGE_KERNELS.map(([name, f]): [string, string] => [`${name}:${f}`, kernel(name, f)]), [`wetShedDye:${dye}`, kernel('wetShedDye', dye)]];
 }
+
+/** The over-relaxation of the carry's channel of the stir's Φ: Gauss–Seidel (carryMomentum says why). */
+const CARRY_OMEGA = 1;
 
 export class FluidCover extends FluidReads {
   /** The liquid's ledger under the glass (lib/cover.ts); null until the first step, and again after a clear. */
@@ -344,5 +347,112 @@ export class FluidCover extends FluidReads {
     const existing = this.air?.any ? this.air.field : this.blank('rgba');
     this.run(pass, 'wetToAir', this.airOutTex, [this.wet.read, existing], this.arg('wet to air', [this.air?.any ? 1 : 0, 0, 0, 0]));
     this.airOutLive = true;
+  }
+
+  /**
+   * The liquid's momentum carried along itself on the thin gap (PLAN 56-1a,
+   * thinMomentum in fields.ts), held inside the dish (PLAN 19ak-40c).
+   *
+   * What was measured. From the step that put the carry on every thin gap
+   * (#1255, 12-06) `npm run rimstir`'s Turbulence 0.5 kept 90.71% of the
+   * dish's dye in 600 steps, against 100.02% the commit before and 100.00%
+   * on main with the carry off (`inertia: 0`); bisected on SwiftShader over
+   * the 280 commits from 18a-25, every one before #1255 at 100.02%. The
+   * loss starts slow and grows (99.46% at 200 steps, 96.76% at 400), and
+   * the velocity past the rim stays ~1e-3 of the rim band's: nothing comes
+   * in from the corners, it goes out through the rim.
+   *
+   * Why. A flow that turns, carried along itself, flings outward: traced
+   * back along a curved streamline, each cell reads velocity pointing a
+   * little across the curve, the centrifugal part of (u·∇)u. A real dish
+   * answers that with pressure, higher toward the outside of each turn, and
+   * the meniscus at the rim bears its share of it by bulging a hair: the
+   * liquid's edge stays put, u·n = 0, as stir.ts says of the stir itself.
+   * Our gap's solve holds p = 0 at the rim instead (open, so a press can
+   * squeeze liquid out and draw it back, wgsl/thinGap.ts), and with p = 0
+   * there the divergence the carry leaves inside drains through the rim: out
+   * beside each eddy that turns near it, clear liquid in elsewhere, and
+   * decayDye clears what is past the rim. A press changes the dish's volume
+   * and needs the open rim; the carry changes none and should not have it.
+   *
+   * So the carry's change δ goes to the dish as a closed dish lets it
+   * through: its curl ω = ∇×δ, Φ with −∇²Φ = ω inside and Φ = 0 on the rim,
+   * and ∇⊥Φ added to the velocity in δ's place. Inside, that is the same
+   * change the gap's projection would have kept of δ on an even gap (its
+   * curl is the same, and the part with no curl is the pressure's); at the rim
+   * it carries nothing across. Φ is relaxed on the stir's own buffers and
+   * sweeps, in their second channel (stirSource), so with Turbulence up the
+   * closing costs no relaxation of its own; then stirClosed lays the stir from
+   * the same Φ without relaxing again. That channel relaxes by plain
+   * Gauss–Seidel (CARRY_OMEGA), not at the grid's best over-relaxation: the
+   * stir's source drifts slowly, but the carry's is a new step's change each
+   * step, and eight sweeps at ω 1.95, warm, left most of each step's error in
+   * (about 0.95⁸ of it) turned against the flow, which fed it: at Turbulence
+   * 0.5 the middle's speed went 0.28 → 14 in 600 steps and the dish kept
+   * 30.89%. Forty sweeps held it (100.00%, speed 0.277), as did ω 1.5 and
+   * ω 1 at eight (100.00%, 0.280 and 0.278, against 0.278 carried open):
+   * Gauss–Seidel damps each sweep and never overshoots, so a slow scale of
+   * the carry lags a few steps and never turns.
+   *
+   * Not with Turbulence down, for now: there the carry goes in open as
+   * #1255 laid it, and the sweeps the closing needs (sixteen over the lift's
+   * grid a step) would be new work on every look's step, on the owner's
+   * Mac, whose GPU Classic's 384² already fills (47p-7c-2f). The comet's straight
+   * pull keeps 99.96% of the dish carried open (rimstir 4); a hand or a
+   * tilt turning near the rim is the same leak in kind, unmeasured: PLAN
+   * 19ak-40c-2 measures it and closes the carry on every look once the cost
+   * is timed on the owner's Mac.
+   */
+  protected carryMomentum(pass: GPUComputePassEncoder, p: GpuStepParams, mom: number[]): void {
+    if (!this.stirWanted(p)) {
+      this.run(pass, 'phaseMomentum', this.vel.write, [this.vel.read, this.phase.read], this.arg('momentum', mom));
+      this.vel.swap();
+      return;
+    }
+    this.run(pass, 'phaseMomentum', this.carryTex(), [this.vel.read, this.phase.read], this.arg('momentum change', [mom[0], mom[1], mom[2], 1]));
+    this.stirRelax(pass, true);
+    this.hsRun(pass, 'stirFlow', `carryFlow:${this.vel.read.label}`, this.arg('carry flow', [this.liftN, 0, 1, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.vel.swap();
+    this.stirRelaxed = true;
+  }
+
+  /** The carry's change for stirSource to read (carryMomentum); made with the stir's first relaxation. */
+  private carryChange: GPUTexture | null = null;
+  private carryTex(): GPUTexture {
+    this.carryChange ??= this.disposer.track(this.device.createTexture({
+      label: 'momentum change', size: [this.N, this.N], format: VEL, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+    }));
+    return this.carryChange;
+  }
+
+  /**
+   * Turbulence's stir on the thin gap, as the closed dish lets it turn
+   * (PLAN 18a-25, wgsl/fluid/stir.ts): Φ with −∇²Φ = −∇²ψ inside the rim, 0 on
+   * it, relaxed warm LIFT_SWEEPS sweeps a step (stirRelax: at the momentum
+   * stage when the carry is closed with it, carryMomentum), then
+   * ∇⊥Φ into the velocity before the gap's solve. Laid open the lab's dish
+   * kept 7% of its dye in 600 steps at Turbulence 0.5. Until the kernels are
+   * built (behind the show, or asked for once, off the frame) it is not laid.
+   */
+  protected stirClosed(pass: GPUComputePassEncoder, p: GpuStepParams): void {
+    if (!this.stirWanted(p)) return;
+    if (!this.stirRelaxed) this.stirRelax(pass, false);
+    this.stirRelaxed = false;
+    this.hsRun(pass, 'stirFlow', `stirFlow:${this.vel.read.label}`, this.arg('stir flow', [this.liftN, 1, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.vel.swap();
+  }
+  protected stirRelaxed = false;
+  protected stirWanted(p: GpuStepParams): boolean { return (p.turbScale ?? 0) > 0.005 && this.stirReady(); }
+  /** The stir's Φ for this step; with `carry` the carry's in .y (stirSource). */
+  protected stirRelax(pass: GPUComputePassEncoder, carry: boolean): void {
+    this.ensureThinGap();
+    const m = this.liftN, c = this.carryTex();
+    this.hsRun(pass, 'stirSource', `stirSource:${c.label}`, this.arg('stir source', [m, carry ? 1 : 0, 0, 0]), [c, this.hsStirSrc!], m * m);
+    const omega = 2 / (1 + Math.sin(Math.PI / m));
+    for (let k = 0; k < LIFT_SWEEPS; k++) {
+      for (const parity of [0, 1]) {
+        this.hsRun(pass, 'hsLiftRelax', `stirRelax:${parity}`, this.arg(`stir relax ${parity}`, [m, parity, omega, carry ? CARRY_OMEGA : 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
+      }
+    }
   }
 }

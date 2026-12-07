@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Turbulence and the comet's pull stir the dish without emptying it (PLAN
- * 18a-25; `npm run rimstir`, the lab, about twelve minutes on SwiftShader,
- * seconds on Metal).
+ * 18a-25; `npm run rimstir`, the lab, 10 to 18 minutes on SwiftShader,
+ * seconds on Metal; `-- --part=turb` or `-- --part=comet` for half each).
  *
  * What was reported (the looks' re-tune, 28i-8, 2026-11-27): Lacing Run
  * stayed dim whatever its dials did. Measured on the owner's Mac, on
@@ -23,7 +23,10 @@
  *     plate), so a lab on the deep plate, which has no open rim, or an empty
  *     plate cannot pass 1.
  *  1. Turbulence 0.5 (Detail 4, the dial through stirOf) keeps the dish's dye
- *     (at least 97%; 7% before).
+ *     (at least 97%; 7% before), with the liquid's momentum carried (56-1a).
+ *  1b. Control: the stir closed but the momentum carry laid into the open
+ *     solve as #1255 laid it loses dye (under 97%; 90.71% on 12-07), so 1
+ *     sees the carry's closing (gpu/fluid/cover.ts carryMomentum, 19ak-40c).
  *  2. And still stirs: the flow's rms in the middle of the dish (r < 0.3)
  *     within a quarter of the open curl's there (the control's, below), and
  *     the dye's picture moved against the still plate's.
@@ -35,7 +38,7 @@
  *     and moves its colour along +x against the draught alone.
  *  5. And the comet alone still pulls: the colour's middle moves along +x,
  *     at least PULL of the plate further than the still plate's.
- *  6. The control: the same lab with both laid open again (forcesB's curl on
+ *  6a, 6b. The control: the same lab with both laid open again (forcesB's curl on
  *     the thin gap and the closed stir off; the comet straight into the open
  *     solve: build-time edits, as draught.mjs's controls are) loses both
  *     dishes, so 1 and 4 can fail.
@@ -43,12 +46,22 @@
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
-/** One build-time edit of a file: `at` must match once. */
-const edit = (b, file, edits) => b.onLoad({ filter: new RegExp(`src[\\\\/]gpu[\\\\/]${file.split('/').map((p) => p.replace('.', '\\.')).join('[\\\\/]')}$`) }, (a) => {
+/**
+ * One build-time edit of a file: `at` must match once, and the build must
+ * load the file (`loaded`: an edit of a file it never loads changes nothing,
+ * and the control would be the shipped build; PLAN 19ak-40c).
+ */
+const loaded = (b, name) => {
+  const t = { wanted: [], edited: new Set() };
+  b.onEnd(() => { const missed = t.wanted.filter((f) => !t.edited.has(f)); if (missed.length) throw new Error(`rimstir: the ${name}'s edit matched no file the build loads: ${missed.join(', ')}`); });
+  return t;
+};
+const edit = (b, t, file, edits) => t.wanted.push(file) && b.onLoad({ filter: new RegExp(`src[\\\\/]gpu[\\\\/]${file.split('/').map((p) => p.replace('.', '\\.')).join('[\\\\/]')}$`) }, (a) => {
+  t.edited.add(file);
   let s = readFileSync(a.path, 'utf8');
   for (const [at, to] of edits) {
     const found = s.split(at).length - 1;
-    if (found !== 1) throw new Error(`rimstir: the open control found ${found} of 1 "${at}" in ${file}`);
+    if (found !== 1) throw new Error(`rimstir: a control found ${found} of 1 "${at}" in ${file}`);
     s = s.replace(at, to);
   }
   return { contents: s, loader: 'ts' };
@@ -57,9 +70,20 @@ const edit = (b, file, edits) => b.onLoad({ filter: new RegExp(`src[\\\\/]gpu[\\
 const OPEN = {
   name: 'open-stir',
   setup(b) {
-    edit(b, 'wgsl/fluid/forces.ts', [['S.turbScale > 0.005 && A.a.x < 0.5', 'S.turbScale > 0.005']]);
-    edit(b, 'fluid/passes.ts', [['if (!((p.turbScale ?? 0) > 0.005) || !this.stirReady()) return;', 'return;']]);
-    edit(b, 'wgsl/thinGap.ts', [['let pull = A.b.xy + comet -', 'let pull = A.b.xy -'], ['select(comet * w, vec2f(0.0), A.b.w > 0.0)', 'comet * w']]);
+    const t = loaded(b, 'open control');
+    edit(b, t, 'wgsl/fluid/forces.ts', [['S.turbScale > 0.005 && A.a.x < 0.5', 'S.turbScale > 0.005']]);
+    // The closed stir off, and with it the closed carry (PLAN 19ak-40c): both as before 18a-25.
+    edit(b, t, 'fluid/cover.ts', [['return (p.turbScale ?? 0) > 0.005 && this.stirReady();', 'return false;']]);
+    edit(b, t, 'wgsl/thinGap.ts', [['let pull = A.b.xy + comet -', 'let pull = A.b.xy -'], ['select(comet * w, vec2f(0.0), A.b.w > 0.0)', 'comet * w']]);
+  },
+};
+
+/** The control for 1b: the stir closed as now, the momentum carry laid in open whatever Turbulence is (gpu/fluid/cover.ts carryMomentum's first branch, PLAN 19ak-40c). */
+const OPEN_CARRY = {
+  name: 'open-carry',
+  setup(b) {
+    const t = loaded(b, 'carry control');
+    edit(b, t, 'fluid/cover.ts', [['    if (!this.stirWanted(p)) {\n      this.run(pass, \'phaseMomentum\'', '    if (true) {\n      this.run(pass, \'phaseMomentum\'']]);
   },
 };
 
@@ -102,31 +126,51 @@ const run = (page, over) => page.evaluate(async ({ over, steps }) => {
   return { before: before.s, kept: after.s / before.s, dx: after.cx - before.cx, thin: lab.thinLive(), ...sp, field: Array.from(after.f) };
 }, { over, steps: STEPS });
 
-let still, turb, draught, comet, pull, openTurb, openComet;
+/*
+  The parts, for CI's bound (PLAN 19ak-40c): whole, the seven runs (eight
+  with 1b's) took 10.5 to 18.4 minutes on main's runners against a 20-minute
+  timeout. `--part=turb` is the stir's lines (0-3, 1b, 6's first half),
+  `--part=comet` the comet's (0, 4, 5, 6's second half); no flag runs both.
+*/
+const PARTS = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? 'turb,comet').split(',');
+for (const q of PARTS) if (q !== 'turb' && q !== 'comet') throw new Error(`rimstir: no part "${q}" (turb, comet)`);
+const T = PARTS.includes('turb'), C = PARTS.includes('comet');
+let still, turb, draught, comet, pull, openTurb, openComet, openCarry;
 {
   const { page, close } = await openLab();
   try {
     still = await run(page, {});
-    turb = await run(page, { turbScale: TURB, turbDetail: 4 });
-    draught = await run(page, { air: 0.35 });
-    comet = await run(page, { air: 0.35, cometX: COMET });
-    pull = await run(page, { cometX: COMET });
+    if (T) turb = await run(page, { turbScale: TURB, turbDetail: 4 });
+    if (C) {
+      draught = await run(page, { air: 0.35 });
+      comet = await run(page, { air: 0.35, cometX: COMET });
+      pull = await run(page, { cometX: COMET });
+    }
   } finally { await close(); }
 }
 {
   const { page, close } = await openLab({ plugins: [OPEN], tag: 'open-stir' });
   try {
-    openTurb = await run(page, { turbScale: TURB, turbDetail: 4 });
-    openComet = await run(page, { air: 0.35, cometX: COMET });
+    if (T) openTurb = await run(page, { turbScale: TURB, turbDetail: 4 });
+    if (C) openComet = await run(page, { air: 0.35, cometX: COMET });
   } finally { await close(); }
+}
+if (T) {
+  const { page, close } = await openLab({ plugins: [OPEN_CARRY], tag: 'open-carry' });
+  try { openCarry = await run(page, { turbScale: TURB, turbDetail: 4 }); } finally { await close(); }
 }
 {
   const pct = (x) => `${(100 * x).toFixed(2)}%`;
-  const all = [still, turb, draught, comet, pull, openTurb, openComet];
+  const all = [still, turb, draught, comet, pull, openTurb, openComet, openCarry].filter(Boolean);
   check('0. every run ran the thin gap and laid the disc', all.every((r) => r.thin && Math.abs(r.before / DISC - 1) < 0.01),
     `thin ${all.map((r) => r.thin).join('/')}; laid ${all.map((r) => r.before.toFixed(1)).join('/')} against the disc's ${DISC.toFixed(1)}`);
+}
+if (T) {
+  const pct = (x) => `${(100 * x).toFixed(2)}%`;
   check('1. Turbulence 0.5 keeps the dish\'s dye', turb.kept >= 0.97,
     `${pct(turb.kept)} left after ${STEPS} steps (bar 97%; laid open ${pct(openTurb.kept)}; still ${pct(still.kept)})`);
+  check('1b. control: the stir closed but the momentum carry laid open, as #1255 laid it, loses dye', openCarry.kept < 0.97,
+    `${pct(openCarry.kept)} left (the carry closed: ${pct(turb.kept)})`);
   let moved = 0, total = 0;
   for (let k = 0; k < turb.field.length; k++) { moved += Math.abs(turb.field[k] - still.field[k]); total += still.field[k]; }
   check('2a. and still stirs the middle as hard as the open curl did', Math.abs(turb.mid / openTurb.mid - 1) <= 0.25 && turb.mid > 10 * still.mid,
@@ -136,12 +180,15 @@ let still, turb, draught, comet, pull, openTurb, openComet;
   const ringOf = (r) => r.ring / r.mid;
   check('3. with no ring at the rim: its wall flow against the middle\'s no more than half again the open curl\'s', ringOf(turb) < 1.5 * ringOf(openTurb),
     `rms between r 0.38 and 0.49 over the middle's: ${ringOf(turb).toFixed(2)}, the open curl's ${ringOf(openTurb).toFixed(2)} (bar 1.5x it)`);
+  check('6a. control: the stir laid open again loses its dish', openTurb.kept < 0.5, `${pct(openTurb.kept)} left`);
+}
+if (C) {
+  const pct = (x) => `${(100 * x).toFixed(2)}%`;
   check('4. the comet\'s pull 1.5 keeps the dish\'s dye, and pulls it', comet.kept >= 0.97 && comet.dx - draught.dx >= PULL,
     `${pct(comet.kept)} left (bar 97%; laid open ${pct(openComet.kept)}); its middle moved ${comet.dx.toFixed(4)} in x against the draught alone's ${draught.dx.toFixed(4)}`);
   check('5. and the comet alone still pulls the colour along +x', pull.kept >= 0.97 && pull.dx - still.dx >= PULL,
     `${pct(pull.kept)} left; its middle moved ${pull.dx.toFixed(4)} in x against the still plate's ${still.dx.toFixed(4)} (bar ${PULL} further)`);
-  check('6. control: both laid open again lose their dishes', openTurb.kept < 0.5 && openComet.kept < 0.5,
-    `Turbulence ${pct(openTurb.kept)}, comet ${pct(openComet.kept)} left`);
+  check('6b. control: the comet laid open again loses its dish', openComet.kept < 0.5, `${pct(openComet.kept)} left`);
 }
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

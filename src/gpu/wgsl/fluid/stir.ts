@@ -64,7 +64,7 @@
  * oil's lift and the seal: exact on an even gap.
  */
 
-import { HEAD, W } from './shared';
+import { BILERP_N, HEAD, W } from './shared';
 import { LIFT_GRID } from '../thinGap';
 
 /*
@@ -117,11 +117,19 @@ export const STIR_KERNELS: Record<string, string> = {
     hsLiftRelax's form (its sweep is Φ = (ΣΦ_neighbours + src)/4): src =
     4ψ − Σψ_neighbours, ψ at the cell's middle and its four neighbours'
     whether or not they are in the dish, so the relaxation's fixed point is
-    ψ less the harmonic part that matches ψ at the wall. In .x; .y is 0.
-    A.a = (m, 0, 0, 0).
+    ψ less the harmonic part that matches ψ at the wall. In .x.
+
+    In .y, with A.a.y over a half, the curl of the step's momentum carry
+    (`carry`, the change phaseMomentum would have made to the velocity,
+    PLAN 19ak-40c; carryMomentum in gpu/fluid/cover.ts says why): its Φ is
+    the part of that change a closed dish lets through, relaxed by the same
+    sweeps as the stir's, so it costs no pass. h²ω with ω by differences a
+    lift cell apart, ω = ∂v/∂x − ∂u/∂y, in the units stirFlow's ∇⊥ undoes.
+    A.a = (m, carry on, 0, 0).
   */
-  stirSource: `${HEAD}${STIR_PSI}
-@group(0) @binding(2) var<storage, read_write> src: array<vec2f>;
+  stirSource: `${HEAD}${STIR_PSI}${BILERP_N}
+@group(0) @binding(2) var carry: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read_write> src: array<vec2f>;
 ${LIFT_GRID}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(A.a.x);
@@ -133,16 +141,25 @@ ${LIFT_GRID}
   let p = (vec2f(q) + 0.5) * h;
   let lap = 4.0 * stirPsi(p) - stirPsi(p + vec2f(h, 0.0)) - stirPsi(p - vec2f(h, 0.0))
           - stirPsi(p + vec2f(0.0, h)) - stirPsi(p - vec2f(0.0, h));
-  src[k] = vec2f(select(0.0, lap, finite1(lap)), 0.0);
+  var c = 0.0;
+  if (A.a.y > 0.5) {
+    let e = 1.0 / f32(m);
+    let uv = (vec2f(q) + 0.5) * e;
+    let dv = bilerpN(carry, uv + vec2f(e, 0.0), S.n).y - bilerpN(carry, uv - vec2f(e, 0.0), S.n).y;
+    let du = bilerpN(carry, uv + vec2f(0.0, e), S.n).x - bilerpN(carry, uv - vec2f(0.0, e), S.n).x;
+    c = 0.5 * h * (dv - du);
+  }
+  src[k] = vec2f(select(0.0, lap, finite1(lap)), select(0.0, c, finite1(c)));
 }`,
 
   /*
     The closed stir added to the flow: u = ∇⊥Φ = (∂Φ/∂y, −∂Φ/∂x), by
     differences a cell of Φ's grid apart, in the plate's cells (Φ is in
     ψ's units, cells·speed), at Turbulence's strength as forcesB laid the
-    open curl (S.turbScale × 0.5/3). Into the velocity the gap's solve then
-    takes, as forcesB's was.
-    A.a = (m, 0, 0, 0).
+    open curl (S.turbScale × 0.5/3) times A.a.y. Into the velocity the gap's
+    solve then takes, as forcesB's was. And the carry's Φ (.y) times A.a.z,
+    once, at the momentum stage (carryMomentum).
+    A.a = (m, the stir's weight, the carry's weight, 0).
   */
   stirFlow: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
@@ -151,7 +168,7 @@ ${LIFT_GRID}
 ${LIFT_GRID}
 fn phiAtCell(q: vec2i, m: i32) -> f32 {
   if (!liftIn(q, m)) { return 0.0; }
-  return psi[q.x + q.y * m].x;
+  return dot(psi[q.x + q.y * m], vec2f(A.a.y * S.turbScale * (0.5 / 3.0), A.a.z));
 }
 // Φ at a point of the plate, bilinear between its cell middles, zero past the rim.
 fn phiAt(uv: vec2f, m: i32) -> f32 {
@@ -171,7 +188,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // ∂/∂u over the plate's width, then per cell of it (S.l across).
   let dx = (phiAt(uv + vec2f(e, 0.0), m) - phiAt(uv - vec2f(e, 0.0), m)) * (0.5 * f32(m)) / S.l;
   let dy = (phiAt(uv + vec2f(0.0, e), m) - phiAt(uv - vec2f(0.0, e), m)) * (0.5 * f32(m)) / S.l;
-  v = vec4f(v.xy + vec2f(dy, -dx) * (S.turbScale * (0.5 / 3.0)), v.z, v.w);
+  v = vec4f(v.xy + vec2f(dy, -dx), v.z, v.w);
   textureStore(dst, q, safeVel(v));
 }`,
 };

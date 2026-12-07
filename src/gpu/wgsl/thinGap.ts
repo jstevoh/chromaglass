@@ -572,7 +572,8 @@ fn inside(q: vec2i, here: f32, m: i32) -> f32 {
       slowly; a few sweeps a step keep up with it. And Ψ anywhere short of
       converged is still a circulation with nothing through the rim, so a
       lag is a lens a little slow, never the frame moving.
-      A.a = (m, the colour, the over-relaxation ω, 0).
+      A.a = (m, the colour, the over-relaxation ω, the second Ψ's ω if over 0:
+      the momentum carry's, which the stir relaxes beside its own, PLAN 19ak-40c).
     */
     hsLiftRelax: `${HEAD}
 @group(0) @binding(2) var<storage, read> src: array<vec2f>;
@@ -593,7 +594,7 @@ fn at(q: vec2i, m: i32) -> vec2f {
   let i = x + y * m;
   if (!liftIn(q, m)) { psi[i] = vec2f(0.0); return; }
   let gs = 0.25 * (at(q + vec2i(1, 0), m) + at(q - vec2i(1, 0), m) + at(q + vec2i(0, 1), m) + at(q - vec2i(0, 1), m) + src[i]);
-  psi[i] = psi[i] + A.a.z * (gs - psi[i]);
+  psi[i] = psi[i] + vec2f(A.a.z, select(A.a.z, A.a.w, A.a.w > 0.0)) * (gs - psi[i]);
 }`,
     /*
       The same sweep with the oil's drag on Ψ's faces (hsBody says why):

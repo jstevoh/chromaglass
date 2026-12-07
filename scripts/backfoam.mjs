@@ -79,7 +79,17 @@ const RACK_KNOB = -dz / (2 * L.RACK_M);
 const BEFORE = {
   name: 'before-backfoam',
   setup(b) {
-    const swap = (filter, swaps) => b.onLoad({ filter }, async (a) => {
+    /*
+      A swap whose file the build never loads changes nothing, and the
+      control is then the shipped build, so a dial-0 hash held against it
+      passes on anything. The plate pass split (#1206) moved plate.ts's
+      shader into plate/*.ts and left exactly that: so every swap's file
+      must be loaded, and the build fails naming the one that was not.
+    */
+    const wanted = [], loaded = new Set();
+    b.onEnd(() => { const missed = wanted.filter((f) => !loaded.has(f)); if (missed.length) throw new Error(`backfoam: the control's swap matched no file the build loads: ${missed.join(', ')}`); });
+    const swap = (filter, swaps) => { wanted.push(filter); b.onLoad({ filter }, async (a) => {
+      loaded.add(filter);
       const { readFileSync } = await import('node:fs');
       let src = readFileSync(a.path, 'utf8');
       for (const [from, to] of swaps) {
@@ -88,11 +98,11 @@ const BEFORE = {
         src = src.split(from).join(to);
       }
       return { contents: src, loader: 'ts' };
-    });
-    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate\.ts$/, [['} else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {\n          wallB = backRingLight(near1, normal1) * filt1;\n          lit1 = wallAdd(lit1, wallB);\n        }', '}']]);
+    }); };
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]layer1\.ts$/, [['} else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {\n          wallB = backRingLight(near1, normal1) * filt1;\n          lit1 = wallAdd(lit1, wallB);\n        }', '}']]);
     swap(/src[\\/]gpu[\\/]wgsl[\\/]projectors\.ts$/, [['U.projA.w < 0.5 && U.backRing < 0.5', 'U.projA.w < 0.5']]);
     swap(/src[\\/]gpu[\\/]wgsl[\\/]focus\.ts$/, [['return U.projA.w > 0.5 || U.backRing > 0.5;', 'return U.projA.w > 0.5;']]);
-    swap(/src[\\/]gpu[\\/]plate\.ts$/, [[" || this.pack.get('backRing')[0] > 0.5", '']]);
+    swap(/src[\\/]gpu[\\/]plate\.ts$/, [[" || this.pack.scalar('backRing') > 0.5", '']]);
     swap(/src[\\/]gpu[\\/]plateUniforms\.ts$/, [['const backRing = backRingOn(', 'const backRing = false && backRingOn(']]);
   },
 };
