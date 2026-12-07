@@ -881,7 +881,7 @@ export class FluidPasses extends FluidFields {
   protected stepSurfaceHeight(enc: GPUCommandEncoder, p: GpuStepParams): void {
     const sh = this.surfaceHeight;
     if (!sh || !sh.live) return;
-    const thin = this.thinLive && !!this.hsP && !!this.hsMob && !!this.carrySub && !!this.carryInd;
+    const thin = this.thinLive && !!this.carryFaces && !!this.carrySub && !!this.carryInd;
     const disp = stepDisplacement(p.dt, p.advection, this.N);
     const vel = thin ? this.ride() : this.velForced;
     const mix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
@@ -893,7 +893,7 @@ export class FluidPasses extends FluidFields {
       vel,
       mix,
       gapThickness: p.gapThickness,
-      thin: thin ? { pr: this.hsP!, sq: this.squeeze.read, mob: this.hsMob!, sub: this.carrySub!, ind: this.carryInd! } : null,
+      thin: thin ? { faces: this.carryFaces!, sub: this.carrySub!, ind: this.carryInd! } : null,
       advectSubsteps: maxCells,
     }, this.profiler.pass('surfaceHeight'));
   }
