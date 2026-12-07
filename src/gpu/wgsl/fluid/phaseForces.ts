@@ -192,7 +192,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // A.a.z with it: every liquid but the ferrofluid (1 − φ), ferrohold's control (thinMomentum).
   let all = A.a.y > 0.5;
   let share = carryShare(textureLoad(phase, p, 0).r, all);
-  if (share <= 0.001) { textureStore(dst, p, v); return; }
+  // A.a.w: the change alone, for the dish to close (carryMomentum, gpu/fluid/cover.ts; PLAN 19ak-40c).
+  let change = A.a.w > 0.5;
+  if (share <= 0.001) { textureStore(dst, p, select(v, vec4f(0.0), change)); return; }
   // Where this cell's liquid was a step ago, and the ferrofluid's own velocity
   // there: its momentum φu over its share φ across the four cells round the
   // point. Momentum arrives with ferrofluid, so where the trace lands on next
@@ -244,7 +246,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     sh += w[k] * s;
   }
   let back = (mom + max(0.25 - sh, 0.0) * v.xy) / max(sh, 0.25);
-  textureStore(dst, p, safeVel(vec4f(mix(v.xy, back, share), v.z, v.w)));
+  let nv = safeVel(vec4f(mix(v.xy, back, share), v.z, v.w));
+  textureStore(dst, p, select(nv, vec4f(nv.xy - v.xy, 0.0, 0.0), change));
 }`,
 
   /*

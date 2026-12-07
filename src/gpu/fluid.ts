@@ -644,12 +644,9 @@ export class WebGPUFluid extends FluidWet {
       this.jacobi(pass, this.vel, visc, VISC_ITERS, 'vel');
     }, visc.some((v) => v > 0));
 
-    // The liquid's momentum carried along itself, before the forces' snapshot (thinMomentum, fields.ts; PLAN 56-1a).
+    // The liquid's momentum carried along itself, before the forces' snapshot (carryMomentum, fluid/cover.ts; PLAN 56-1a, 19ak-40c).
     const mom = this.thinMomentum(p, disp);
-    stage('momentum', (pass) => {
-      this.run(pass, 'phaseMomentum', this.vel.write, [this.vel.read, this.phase.read], this.arg('momentum', mom));
-      this.vel.swap();
-    }, thin && mom[0] > 0);
+    stage('momentum', (pass) => this.carryMomentum(pass, p, mom), thin && mom[0] > 0);
 
     /*
       A thin gap keeps the velocity from before the forces, so it can read
