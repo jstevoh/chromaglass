@@ -207,10 +207,20 @@ const LOST_S = 4;
 export class PulseEar {
   /** The ear's own median-and-MAD detector, the same arithmetic every region's onsets use. */
   private readonly det: OnsetDetector;
-  constructor(det: OnsetDetector) { this.det = det; }
-  /** Last frame's spectrum, kept raw and floored with each frame's own floor (as the ear does). */
-  private prev = new Float64Array(0);
+  /**
+   * How many frames back the flux looks (AudioFeaturesOptions.lag): 1 when the
+   * ear reads once a display frame, about a 60th of a second's worth on the
+   * audio clock, so the thresholds set on 60 Hz frames still hold.
+   */
+  private readonly lag: number;
+  constructor(det: OnsetDetector, lag = 1) { this.det = det; this.lag = Math.max(1, Math.round(lag)); }
+  /** The last `lag` frames' spectra, kept raw and floored with each frame's own floor (as the ear does). */
+  private prevRing: Float64Array[] = [];
+  private prevPos = 0;
+  private prevCount = 0;
   private hasPrev = false;
+  /** The last `lag` frames' flux, for an attack's whole rise. */
+  private odfRing = new Float64Array(1);
   /** The last kick's time, and when the kick's present run of steady hits began. */
   private lastKick = -Infinity;
   private steadySince = Infinity;
@@ -220,7 +230,6 @@ export class PulseEar {
   /** The last ACCENT_OF attacks' rises (Infinity where none yet), and a scratch copy to sort. */
   private rises = new Float64Array(ACCENT_OF).fill(Infinity);
   private scratch = new Float64Array(ACCENT_OF);
-  private prevOdf = 0;
   /** The beat's period the ear has entrained to, seconds (0: none yet), from the last ACCENT_OF gaps. */
   private period = 0;
   private periods = new Float64Array(ACCENT_OF).fill(Infinity);
@@ -235,13 +244,15 @@ export class PulseEar {
   reset(): void {
     this.det.reset();
     this.hasPrev = false;
+    this.prevPos = 0;
+    this.prevCount = 0;
+    this.odfRing.fill(0);
     this.lastKick = -Infinity;
     this.steadySince = Infinity;
     this.at = null;
     this.last = 0;
     this.pulses = 0;
     this.rises.fill(Infinity);
-    this.prevOdf = 0;
     this.period = 0;
     this.periods.fill(Infinity);
     this.gaps = 0;
@@ -275,13 +286,24 @@ export class PulseEar {
    * the music's beat.
    */
   update(db: Float64Array, hzPerBin: number, top: number, floor: number, time: number, kick: OnsetState, waking: boolean, hand: boolean): OnsetState {
-    if (this.prev.length !== db.length) { this.prev = new Float64Array(db.length); this.hasPrev = false; }
+    if (this.prevRing.length !== this.lag || this.prevRing[0].length !== db.length) {
+      this.prevRing = Array.from({ length: this.lag }, () => new Float64Array(db.length));
+      this.odfRing = new Float64Array(this.lag);
+      this.prevPos = 0; this.prevCount = 0; this.hasPrev = false;
+    }
     const lo = Math.max(1, Math.round(PULSE_LO_HZ / hzPerBin));
     const hi = Math.min(top - 1, Math.round(PULSE_HI_HZ / hzPerBin));
     const n = Math.max(1, hi - lo + 1);
-    const flux = this.hasPrev ? superFlux(db, this.prev, lo, hi, floor) : 0;
+    // Against the frame `lag` back (the last one, reading once a display frame).
+    const pos = this.prevPos;
+    const was = this.prevRing[this.prevCount < this.lag ? 0 : pos];
+    const flux = this.hasPrev ? superFlux(db, was, lo, hi, floor) : 0;
     const first = !this.hasPrev;
-    this.prev.set(db);
+    // The flux `lag` frames back, before this frame's takes its slot.
+    const prevOdf = this.odfRing[pos];
+    this.prevRing[pos].set(db);
+    this.prevPos = (pos + 1) % this.lag;
+    if (this.prevCount < this.lag) this.prevCount++;
     this.hasPrev = true;
 
     if (kick.hit) {
@@ -297,12 +319,12 @@ export class PulseEar {
         pulse = true; pulseStrength = this.det.fire(time, odf); this.pulses++;
         // The attack's whole rise: this frame's and the one before, since an
         // attack that falls across the frame boundary is split between two.
-        rise = odf + this.prevOdf;
+        rise = odf + prevOdf;
         typical = medianOf(this.rises, this.scratch);
         this.rises[this.pulses % ACCENT_OF] = rise;
       }
     }
-    this.prevOdf = odf;
+    this.odfRing[pos] = odf;
 
     // Where the kick keeps time the beat is the kick, to the frame. Where it
     // does not, the band's pulse is the beat, and a lone kick (a stab, a

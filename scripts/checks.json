@@ -764,6 +764,22 @@
       ]
     },
     {
+      "name": "Onsets on the audio clock",
+      "shard": "sound2",
+      "run": "npm run onsettime",
+      "why": [
+        "Onsets on the audio clock (PLAN.md 54i-3): a 120 bpm click track of",
+        "kicks and 30 ms hats, nudged to every phase of a display's frames,",
+        "through the frame-read ear at 60 and 30 reads a second (the control:",
+        "at 30 it misses hats, 14d) and the worklet's ear every 5 ms: every hit",
+        "heard, nothing extra, dated earlier and within one hop; the band once",
+        "round firing every source as often as at 60 reads (flux one hop back,",
+        "the control, loses snares and notes); then through the page's side with",
+        "messages delivered late, every hit read once and its dating kept; and a",
+        "hop's cost. At 48 and 44.1 kHz. About thirty seconds."
+      ]
+    },
+    {
       "name": "The one",
       "shard": "sound2",
       "run": "npm run downbeat",
@@ -3752,6 +3768,19 @@
         "the plate as an instrument with its start and stop, and a track taking over",
         "from it. It looked for a Sound tab the desk no longer has and sat in no",
         "shard, red unseen (PLAN 35c-5). Media and the DOM, not the plate: no GPU."
+      ]
+    },
+    {
+      "name": "Onsets on the audio clock, in the app",
+      "shard": "browser4",
+      "run": "npm run onsettime -- --app",
+      "why": [
+        "The same in the app (scripts/onsettime.mjs --app): the click track",
+        "through a stand-in microphone, first with ?earframes (the ear reading",
+        "the analyser on frames, the control), then with the worklet: its",
+        "readings are what the ear hands on, every kick and hat heard, the",
+        "spread under two hops and half the frame ear's; on the phone's layout",
+        "too, and the simulated band heard through it. No GPU: it reads the ear."
       ]
     },
     {
