@@ -484,6 +484,8 @@ export interface EngineStatus {
   gpuUnavailable: boolean;
   /** Smoothed frame interval, milliseconds. */
   frameMs: number;
+  /** How far the GPU runs behind the frames' submits (ms, the governor's average; PLAN 47p-7c-2n), 0 where it cannot say. */
+  gpuLagMs?: number;
   /** Cost of one solver step across every layer, milliseconds. */
   simMs: number;
   /** How many plates are being solved — the solver's cost is per layer. */

@@ -515,6 +515,7 @@ export function makeStatusPublisher(refs: StatusRefs) {
         steppedDown,
         gpuUnavailable,
         frameMs: governor.frameMs,
+        gpuLagMs: governor.lagMs,
         simMs: simMsRef.current,
         layers: fluidsRef.current.length,
         stepsPerSec: stepsPerSecRef.current,

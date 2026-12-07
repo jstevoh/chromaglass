@@ -796,6 +796,47 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
       them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).
+    - **47p-7c-2n** (`V1`, `S`, 2026-12-07) Lava Lamp stuttered on the owner's new 120 Hz Mac: the
+      governor took 1024² at sixty steps and held it with frames done 47.5 ms after their submit (p50,
+      five and a half refreshes), the GPU 94% busy and 1745 refreshes a minute missed, while its
+      average frame read 8 to 16 ms (`npm run framecost`, the Mac's first baselines). Cause: its GPU
+      budget was a 60 Hz frame's 9 ms on every screen at sixty steps and below, so on 120 Hz a
+      frame's 6.4 ms predicted cost (77% of the GPU) read as room. **Built (this PR):** the budget is
+      the same 54% share of the screen's refresh on every screen (4.5 ms at 120 Hz, 9 at 60 as
+      before), and the GPU's own lag behind its submits (`queue.onSubmittedWorkDone`, one probe in
+      flight, `src/gpu/gpuLag.ts`) steps down past 2 refreshes and blocks a climb past 1.5. `npm run
+      rungs` 171/171 (Lava never takes 1024² on the Mac's measured costs, Chemical Clock still
+      does; 6 lines red on main); the 120 Hz controls now hold calm plates to their 60 Hz moves up
+      to the first their GPU cannot draw at that refresh. **Owed:** `npm run framecost` on the new
+      Mac (Lava, Chemical Clock, Classic) showing the lag column and Lava's misses gone, under that
+      Mac's own film lock; results name the Mac (50h-5).
+    - **47p-7c-2o** (`V1`, `S`, 2026-12-07) `npm run jitter`'s control on a 120 Hz screen: the take is
+      captured at 60 a second, so a planted miss of one 120 Hz refresh is half a captured frame and
+      no read can see it (the new Mac found 0 of 3), and the twin control read 22 hitches a minute
+      with a 39% clock there. **Built (this PR):** the control reads the page's refresh first and a
+      planted miss leaves one captured frame's refreshes undrawn (two at 120 Hz). **Owed:** `npm run
+      jitter -- --control` and the full run on the new Mac; if the twin is still over the floor
+      there, try the twin at `captureStream(0)` + `requestFrame` per paint, else run that Mac's
+      baselines with its display set to 60 Hz and say so on the table.
+    - **47p-7c-2p** (`V1`, after 2n's Mac reading) On a 120 Hz screen at sixty steps every image is
+      drawn twice, and the second draw is half the GPU a heavy look spends (Lava at 1024²: 120 × 2 ms
+      of drawing beside 60 × 12.8 of steps). Since 2n a plate whose drawing does not fit 120 times a
+      second gives up its rung there. The look-first lever is to draw at the step rate instead
+      (the draw gate's ambient pacing, 60 draws a second) before any rung, keeping the pointer and
+      camera moves at 120 only where they fit; a governor lever beside the step rate, replayed in
+      `npm run rungs` against the 60 Hz moves.
+    - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
+      display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
+      so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion
+      and the HDR/P3 canvas are unmeasured, and a show usually plays on a 60 Hz projector on a second
+      display. What follows the display the plate is drawn on, and what does not yet: the governor's
+      refresh since 2n is the plate's own cadence (so a window on a 60 Hz projector is judged at 60
+      Hz), the ladder is the stage's (14c); `npm run framecost` and `npm run jitter` read the page's
+      own refresh but run only on the built-in panel. Owed: baselines on that Mac at its Retina scale
+      with HDR on, and with the plate on a 60 Hz second display (a projector or a TV standing in),
+      each row naming its display (refresh, pixels, SDR or HDR); then fix what they show, one PR each.
+      The projector to plan for (the owner, 12-07): his own home projector, a 60 Hz SDR one at 1080p
+      or 4K (its exact panel read off the Mac's display list when it is attached).
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

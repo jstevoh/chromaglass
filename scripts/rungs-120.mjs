@@ -210,6 +210,31 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   const isPoster = (r) => r.name.startsWith('Poster');
   const undone = (moves) => moves.filter((m, i) => i > 0 && i < moves.length - 1
     && (m.index < moves[i - 1].index || m.stepRate > moves[i - 1].stepRate) && moves[i + 1].at - m.at < 10).length;
+  /*
+    What the GPU can give a plate on a screen of `hz` (PLAN 47p-7c-2n): the
+    drawing every refresh and `rate` steps a second, as a share of the GPU's
+    time, held to the share the 60 Hz budget is of a 60 Hz frame (9 ms of
+    16.7, 54 %). The controls below were first written to the 60 Hz budget
+    in milliseconds, so a calm plate made its 60 Hz moves on every screen:
+    light climbed to 512²@2 on a 120 Hz screen, 6 ms of drawing 120 times a
+    second and 2.5 ms of step 60 times, 870 ms of GPU a second. This replay
+    holds the loop for a frame's cost and no more, a shortcut it names (the
+    header), so it never saw that as overload; the owner's new Mac did:
+    Lava Lamp, on the 60 Hz budget, climbed to a 1024² that needed 94 % of
+    its GPU, and every frame finished five refreshes after its submit
+    (`npm run framecost`, 12-07). So the moves a calm plate makes at 60 Hz
+    are held on another screen up to the first that would not fit there
+    (`upToFit`), and none past it; the picture it keeps is the most the GPU
+    can draw at that refresh, which is still the look first.
+  */
+  const fitsShare = (machine, rung, rate, hz) => {
+    const m = machine(rung, rate, 0);
+    return m.draw + m.step * rate / hz <= 9 * Math.min(1, 60 / hz) + 1e-9;
+  };
+  const upToFit = (moves, machine, hz) => {
+    const i = moves.findIndex((m) => !fitsShare(machine, ladder[m.index], m.stepRate, hz));
+    return i < 0 ? moves : moves.slice(0, i);
+  };
 
   /*
     The instrument first, on the screen whose answer is known: at 60 Hz every
@@ -254,9 +279,9 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     move for move.
   */
   const before120 = (moves) => moves.length && moves[moves.length - 1].stepRate === 120 ? moves.slice(0, -1) : moves;
-  check('46e: and at 120 Hz each calm plate makes the moves it makes at 60 Hz (then at most the climb to 120 steps), and Poster never drops below its 60 Hz picture, with no climb undone within 10 s',
+  check('46e: and at 120 Hz each calm plate makes the moves it makes at 60 Hz up to the first its GPU cannot draw 120 times a second (47p-7c-2n; then at most the climb to 120 steps), and Poster never drops below its 60 Hz picture, with no climb undone within 10 s',
     at120.every((r, i) => undone(r.moves) === 0
-      && (isPoster(r) ? lowest(r) <= lowest(at60[i]) : sameMoves(before120(r.moves), at60[i].moves))),
+      && (isPoster(r) ? lowest(r) <= lowest(at60[i]) : sameMoves(before120(r.moves), upToFit(at60[i].moves, r.machine, 120)))),
     at120.map((r, i) => `${r.name}: ${movesText(r)} (60 Hz ${movesText(at60[i])})`).join('; '));
 
   /*
@@ -321,9 +346,14 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     dense144.every((r, i) => r.skipped === 0 && lowest(r) <= lowest(dense60[i])),
     dense144.map((r, i) => `${r.name}: ${movesText(r)}, ${r.skipped} skipped (60 Hz ${movesText(dense60[i])})`).join('; '));
   const named = (runs, name) => runs.filter((r) => r.name.startsWith(name));
-  check('46e-3: at 90, 144 and 165 Hz no plate ends on a lower rung than at 60 Hz, light and feather make their 60 Hz moves, and Classic keeps sixty at 144 Hz',
-    odd.every(({ hz, runs }) => runs.every((r, i) => lowest(r) <= lowest(at60[i]) && undone(r.moves) === 0
-      && (!/^(light|feather)/.test(r.name) || sameMoves(r.moves, at60[i].moves))))
+  // The 60 Hz run's lowest rung, or where its moves end once cut at the first the GPU cannot draw at `hz` (47p-7c-2n).
+  const keptLowest = (r, i, hz) => {
+    const kept = upToFit(at60[i].moves, r.machine, hz);
+    return kept.length === at60[i].moves.length ? lowest(at60[i]) : Math.max(start, ...kept.map((m) => m.index));
+  };
+  check('46e-3: at 90, 144 and 165 Hz no plate ends on a lower rung than at 60 Hz, nor light and feather on one other than their 60 Hz moves reach up to the first the GPU cannot draw at that refresh (47p-7c-2n), and Classic keeps sixty at 144 Hz',
+    odd.every(({ hz, runs }) => runs.every((r, i) => lowest(r) <= keptLowest(r, i, hz) && undone(r.moves) === 0
+      && (!/^(light|feather)/.test(r.name) || sameMoves(r.moves, upToFit(at60[i].moves, r.machine, hz)))))
       && named(odd[1].runs, 'Classic').every((r) => r.moves.length === 0 && r.g.stepRate === 60),
     odd.map(({ hz, runs }) => `${hz} Hz: ` + runs.filter((r) => !isPoster(r)).map((r) => `${r.name}: ${movesText(r)}`).join('; ')).join(' | '));
   check('46e-3: at 90 and 165 Hz no plate skips a step after the opening',
@@ -366,9 +396,20 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   */
   const at120Rate = (r) => r.g.stepRate === 120 || r.moves.some((m) => m.stepRate === 120);
   const elsewhere = [{ hz: 60, runs: at60 }, ...odd];
-  const feather120 = named(at120, 'feather');
-  check('46e-4: 120 steps a second only on a 120 Hz screen, and there for the plate that fits it (feather) and no other',
-    feather120.every((r) => r.g.stepRate === 120) && at120.filter((r) => !r.name.startsWith('feather')).every((r) => !at120Rate(r))
+  /*
+    Which plates fit is the share's (47p-7c-2n): feather after its rungs, and
+    light, which at 120 Hz stays on 512²@1 (its 512²@2 is 870 ms of GPU a
+    second there) where one step and the drawing are 4.0 ms of the 4.5. A
+    plate fits if, on the rung its 60 Hz moves leave it at that screen, a
+    frame of one step and the drawing fits the share; Classic and Poster do not.
+  */
+  const fits120 = (r, i) => {
+    const kept = upToFit(at60[i].moves, r.machine, 120);
+    const rung = kept.length ? ladder[kept[kept.length - 1].index] : ladder[start];
+    return !isPoster(r) && fitsShare(r.machine, rung, 120, 120);
+  };
+  check('46e-4: 120 steps a second only on a 120 Hz screen, and there for the plates whose step and drawing fit its share (feather, light) and no other',
+    at120.every((r, i) => (r.g.stepRate === 120) === fits120(r, i)) && at120.some((r, i) => fits120(r, i))
       && elsewhere.every(({ runs }) => runs.every((r) => !at120Rate(r))),
     `120 Hz: ${at120.filter(at120Rate).map((r) => r.name).join(', ') || 'none'} at 120/s; ` +
     elsewhere.map(({ hz, runs }) => `${hz} Hz: ${runs.filter(at120Rate).length} at 120/s`).join(', '));
@@ -397,9 +438,12 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     `fastScreen` holds it at sixty; and at 240 Hz, a whole multiple of 120,
     where 120 steps is one step every second refresh, it climbs. Then the
     budget, apart from the screen: mid (0.75 ms and 1.5 ms, 6.4 ms at
-    768²@2) draws every refresh of a 120 Hz screen but is over 4.5 ms, so it
-    never climbs; a governor that judged 120 against the 60 Hz budget's 9 ms
-    passes every line above and fails this one.
+    768²@2) draws every refresh of a 120 Hz screen but is over 4.5 ms there,
+    so it never climbs to 120 on that rung; a governor that judged 120
+    against the 60 Hz budget's 9 ms passes every line above and fails this
+    one. Since 47p-7c-2n the rung itself is held to the share too (768²@2 at
+    sixty steps is 4.7 ms of a 120 Hz frame), so what is judged is that every
+    mid run ends where its rung and rate fit the GPU's share at its screen.
   */
   const wisp = (rung) => ({ draw: 0.2 * rung.dpr ** 2, step: 0.25 * (rung.grid / 512) ** 2 });
   const mid = (rung) => ({ draw: 0.75 * rung.dpr ** 2, step: 1.5 * (rung.grid / 512) ** 2 });
@@ -409,8 +453,8 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   const wispOn = [120, 240].flatMap((hz) => runsOf('wisp', wisp, hz));
   const midAt = [120, 240].flatMap((hz) => runsOf('mid', mid, hz));
   check('46e-4: a plate light enough for any screen is at 120 steps only on a whole multiple of 120 Hz (120, 240), and one over 4.5 ms never is, though it draws every refresh',
-    wispOff.every((r) => !at120Rate(r)) && wispOn.every((r) => r.g.stepRate === 120) && midAt.every((r) => !at120Rate(r))
-      && midAt.some((r) => r.hz === 120 && r.g.rung.grid === 768 && r.g.rung.dpr === 2),
+    wispOff.every((r) => !at120Rate(r)) && wispOn.every((r) => r.g.stepRate === 120)
+      && midAt.every((r) => fitsShare(mid, r.g.rung, r.g.stepRate, r.hz)),
     [...wispOff, ...wispOn, ...midAt].map((r) => `${r.name.replace(' ms', '')}: ${where(r)}`).join('; '));
   /*
     And a load that misses only now and then: feather from 60 s at 4.9 ms a
@@ -447,6 +491,60 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   check('46e-5: the visualizer hands the governor the step clock\'s late, as the replay does',
     /gpuStepMs, stepsThisFrame, stepClockRef\.current\?\.late\)/.test(viz),
     'src/components/LiquidVisualizer.tsx: `governorRef.current.sample(…, stepsThisFrame, stepClockRef.current?.late)`');
+
+  /*
+    47p-7c-2n: Lava Lamp on the owner's new Mac, 120.5 Hz, one pixel (the
+    framecost run's window, 1440×900 at 1x). Measured there (`npm run
+    framecost`, 12-07): at 768² a step 5.7 ms (solver 4.8, surface height
+    0.9) and the drawing 1.3; at 1024² a step 12.8 (10.9 and 1.9), 2.25×
+    the 768² step for 1.78× the cells (the cache cliff `workAt` warns of),
+    the drawing 1.5 to 2.3. The governor on the 60 Hz budget took 1024²
+    from 768² (predicted 1.3 + 10.2 × ½ = 6.4 ms a frame, under 9) and held
+    it with the whole GPU 94% busy, frames done 47.5 ms after their submit
+    and 1745 refreshes a minute missed, its average frame 8 to 16 ms. On
+    the share it does not climb (6.4 of 4.5 ms), and Chemical Clock's
+    1024² (a step 3.5 ms at 768², drawing 1.2: 4.3 ms) still does.
+  */
+  const { rungs: mac1x } = ladderAt('local', 'strong', 1, { width: 1440, height: 900 });
+  const at768 = mac1x.findIndex((r) => r.grid === 768 && r.dpr === 1);
+  const has1024 = mac1x.some((r) => r.grid === 1024);
+  const onMac = (step768, draw, step1024) => (rung) => ({ draw: draw * rung.dpr ** 2, step: rung.grid === 1024 ? step1024 : step768 * (rung.grid / 768) ** 2 });
+  const lavaMac = onMac(5.7, 1.3, 12.8), clockMac = onMac(3.5, 1.2, 6.2);
+  const macRun = (machine, seed) => replayAt({ QualityGovernor, DrawGate, ladder: mac1x, start: at768, machine, hz: 120.5, seconds: 120, seed });
+  const lavaRuns = [1, 2].map((seed) => macRun(lavaMac, seed)), clockRuns = [1, 2].map((seed) => macRun(clockMac, seed));
+  const macText = (r) => r.moves.map((m) => `${m.at.toFixed(1)}s ${seen(mac1x[m.index])} ${m.stepRate}/s`).join(' → ') || 'no moves';
+  check('47p-7c-2n: on the owner\'s 120 Hz screen Lava Lamp, opened at 768², never takes the 1024² its GPU cannot draw 120 times a second; Chemical Clock still does',
+    at768 >= 0 && has1024 && lavaRuns.every((r) => ![r.g.rung, ...r.moves.map((m) => mac1x[m.index])].some((x) => x.grid === 1024))
+      && clockRuns.every((r) => r.g.rung.grid === 1024),
+    `ladder ${mac1x.map(seen).join(' ')}; Lava ${lavaRuns.map(macText).join('; ')}; Chemical Clock ${clockRuns.map(macText).join('; ')}`);
+  /*
+    And the GPU's own word (`lagMs`, `LAG_BEHIND`): fed what the Mac read,
+    120 Hz frames on time with the GPU's work done 47.5 ms after their
+    submit, the governor gives something up within the settling period and
+    a second and a half; fed Chemical Clock's 9.5 ms (1.1 refreshes) for a
+    minute it moves nothing; and a plate at 1.6 refreshes, fast and under its
+    budget in every other way, never climbs (`LAG_CLIMB`). With no lag (0,
+    an engine that cannot say) the same frames climb, so the line is the lag.
+  */
+  const fedLag = (lagMs, seconds = 60) => {
+    const g = new QualityGovernor(mac1x, at768, 0);
+    const R = 1000 / 120.5;
+    for (let k = 1, last = 0; k * R < seconds * 1000; k++) {
+      const t = Math.round(k * R * 10) / 10;
+      const steps = k % 2;
+      g.hearLag(lagMs);
+      g.sample((t - last) / 1000, 0.5, t / 1000, false, 1.0 + 2.0 * steps, 2.0, steps, false);
+      last = t;
+    }
+    return g;
+  };
+  const behind = fedLag(47.5), onTime = fedLag(9.5), queued = fedLag(13.3), free = fedLag(0);
+  const firstMove = (g) => g.moveLog[0];
+  const lagText = (name, g) => `${name}: ${g.moveLog.map((m) => `${m.at.toFixed(1)} s ${m.why} ${seen(mac1x[m.rung])} ${m.stepRate}/s`).join(', ') || 'no moves'}`;
+  check('47p-7c-2n: a GPU 47.5 ms behind its submits on a 120 Hz screen gives something up within 4.5 s; at Chemical Clock\'s 9.5 ms nothing moves down; at 1.6 refreshes nothing climbs, where with no lag reading it climbs',
+    firstMove(behind)?.why === 'dropping' && firstMove(behind).at <= 4.5
+      && onTime.moveLog.every((m) => m.why === 'fast') && queued.moveLog.length === 0 && free.moveLog.some((m) => m.why === 'fast'),
+    [lagText('47.5 ms', behind), lagText('9.5 ms', onTime), lagText('13.3 ms', queued), lagText('none', free)].join('; '));
 
   /*
     The owed lines: Poster at 120 Hz does what it does at 60 Hz. Main's state

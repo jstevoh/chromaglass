@@ -394,7 +394,7 @@ try {
       row.sys = [];
       const sysTimer = process.platform === 'darwin' ? setInterval(() => { const x = sysSample(); if (x) row.sys.push(x); }, 1000) : null;
       row.timeline = [];
-      const lite = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.status ?? {}; return { t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, frameMs: +(s.frameMs ?? 0).toFixed(2), simMs: +(s.simMs ?? 0).toFixed(2) }; });
+      const lite = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.status ?? {}; return { t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, frameMs: +(s.frameMs ?? 0).toFixed(2), simMs: +(s.simMs ?? 0).toFixed(2), lagMs: +(s.gpuLagMs ?? 0).toFixed(1) }; });
       for (let t = 0; t < SECONDS; t += 5) { await page.waitForTimeout(Math.min(5, SECONDS - t) * 1000); row.timeline.push(await lite()); }
       if (sysTimer) clearInterval(sysTimer);
       row.sysAfter = sysOnce();
@@ -504,7 +504,7 @@ try {
       for (const l of t.longTasks.slice(0, 6)) console.log(`    long task ${n1(l.ms)} ms: ${l.inside.join('; ')}`);
     }
     if (row.allpasses) console.log(`  every unlabelled pass, ${row.allpasses.seconds} s (ms a second, count, worst): ${row.allpasses.passes.slice(0, 16).map(p => `${p.label} ${n1(p.perSec)} ×${p.n} ≤${n1(p.max)}`).join(' | ')}${row.allpasses.lost ? ` (lost ${row.allpasses.lost})` : ''}`);
-    if (row.timeline?.length) console.log(`  governor (quiet, every 5 s): ${row.timeline.map(t => `${t.grid}²/${t.stepRate}/${t.frameMs}`).join(' ')}`);
+    if (row.timeline?.length) console.log(`  governor (quiet, every 5 s, grid/steps/frame ms/GPU lag ms): ${row.timeline.map(t => `${t.grid}²/${t.stepRate}/${t.frameMs}/${t.lagMs ?? '–'}`).join(' ')}`);
     const rc = row.record;
     if (rc) {
       console.log(`  RECORDING ${n1(rc.seconds)} s at ${n1(rc.hz)} Hz: missed ${rc.missed} (${n1(rc.perMin)}/min); gaps ${rc.missGaps.slice(0, 16).join(' ')}`);
