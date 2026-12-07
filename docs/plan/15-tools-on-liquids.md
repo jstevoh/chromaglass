@@ -110,7 +110,7 @@ Left, each its own plan item:
     a bubble is the same. Measured (`npm run bubbleair`): in the lab the flow round a drifting
     bubble is the same with the app's press and without it to 0.09%, nothing runs through it
     either way, and the press dents the gap under it 0.0300 → 0.0273, so it goes; owed id `press`
-    (no applySquish with the presser 'bubble' left in src/). Still the Mac's `bubbles`/`tools`.
+    (no applySquish with the presser 'bubble' left in src/). Still the Mac's `bubbles`/`tools`. **Thin-gap half shipped** (PR #1288, 19ak-38d-2d): no squeeze under a pocket on a thin gap (it held the gap at the solver's floor and, beside the kick's pressed glass, blew the dye up on GitHub's Mac; `npm run bubblephysics` 15). The old plate keeps it until its own air carries the colour (15g-8c), so the owed `press` line stays owed.
 - **15g-10 The drop's splash presses as the hand.** `applySquish` with the `splash` stroke
   (`src/sim/fluidSimulation.ts`, the drop's landing) takes the default presser, the hand, so a
   drop falling during a Blow stroke would count in `npm run tools`' "presses no glass along
