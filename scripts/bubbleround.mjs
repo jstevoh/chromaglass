@@ -51,6 +51,18 @@
  *      holds most of the gap's liquid, brighter than the window at 0.4 by
  *      INSIDE_WEDGE_LV, so an inside drawn all air does not pass.
  *
+ *   5. no grid in the relief by a bubble (PLAN 38h-16b: the Air's film of
+ *      PR 1285 kept a toothed ripple on each ring and a dark halo outside
+ *      it): line 4's bubble laid in an oil body on Oil & Water's plate, Oil
+ *      Bodies on, whose index makes the optical path's step at the grid's
+ *      hole four times the water's. Round every circle on the ring (0.85 to
+ *      0.97 of the radius) and outside it (half a cell to three cells past
+ *      the rim) the picture varies by no more than RELIEF_LV, and the darkest
+ *      of the outer circles is under the liquid four cells out by no more
+ *      than HALO_LV; and the control, the relief read off the grid's hole
+ *      (CONTROL_RELIEF), varies by more than RELIEF_CONTROL_LV with a halo
+ *      over HALO_CONTROL_LV.
+ *
  * Printed, not judged: each bubble's spread and mean, for the record. The
  * closeup's bubble is drawn from the same disc but is not measured here:
  * a ball narrower than the gap shows the camera the liquid above and below
@@ -69,6 +81,8 @@ const N = 256, SIZE = 640, ZOOM = 3, RAYS = 96;
 const ROUND_PX = 1.5, CONTROL_PX = 2.5, PLACE_PX = 1.0, GAP_CELLS = 2.5;
 // Line 4: measured 2026-12-06 at 4 to 14 levels on the shader, 74 to 195 on the control.
 const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50, INSIDE_WEDGE_LV = 15;
+// Line 5: measured 2026-12-07 at 1.9 (ring), 4.0 (outside) and a 4.9 halo on the shader; 28.5, 19.4 and 39.4 on the control.
+const RELIEF_LV = 8, RELIEF_CONTROL_LV = 15, HALO_LV = 12, HALO_CONTROL_LV = 25;
 // Cells across, and where in a texel each centre falls (so no bubble sits on the grid's symmetry).
 const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0.09]];
 
@@ -107,6 +121,79 @@ const CONTROL_HOLE = {
     });
   },
 };
+
+/*
+  Line 5's control: the relief read at the point itself by a bubble, the
+  grid's hole and all, as before 38h-16b (bubbleRelief says no bubble).
+*/
+const RELIEF_LINE = 'fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {\n';
+const CONTROL_RELIEF = {
+  name: 'grid-relief',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(RELIEF_LINE).length - 1;
+      if (found !== 1) throw new Error(`bubbleround: the relief's control found ${found} of 1 "${RELIEF_LINE.trim()}" in wgsl/bubbleShape.ts`);
+      return { contents: s.replace(RELIEF_LINE, `${RELIEF_LINE}  if (spx > -1.0) { return vec3f(fuv, 1.0); }\n`), loader: 'ts' };
+    });
+  },
+};
+
+/*
+  Line 5: the same bubble, its hole cut at LAG of its radius, laid in an oil
+  body on Oil & Water's plate with the look's oil (Oil Bodies, its tension),
+  where the oil's index makes the optical path's step at the grid's hole
+  the plate's relief reads. On the ring (0.85 to 0.97 of the radius) and
+  outside the rim (half a cell to three cells past it) the most the picture
+  varies round a circle; and the halo, the darkest of the circles outside
+  the rim under the liquid four cells out.
+*/
+const relief = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG }) => {
+  const PER = SIZE * 1.5 * ZOOM;
+  await lab.create(N, N);
+  const s = { ...lab.look('oil-and-water').settings };
+  const DT = s.globalSpeed * 0.2;
+  const over = { thinGap: 1, dt: DT, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
+    oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, diff: s.diffusionRate };
+  if (!(s.oilBodies > 0.5 && s.oilTension > 0)) throw new Error(`bubbleround: Oil & Water lays no oil bodies (oilBodies ${s.oilBodies}, oilTension ${s.oilTension})`);
+  // Teal water, an amber oil body of radius 0.2 round the middle, each with its own colour.
+  const water = new Array(N * N * 4).fill(0), oil = new Array(N * N * 4).fill(0);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N, y = (j + 0.5) / N, k = (i + j * N) * 4, rr = Math.hypot(x - 0.5, y - 0.5);
+    if (rr > 0.45) continue;
+    const [d, a] = rr < 0.2 ? [oil, [0.15, 0.6, 1.6]] : [water, [0.9, 0.25, 0.35]];
+    for (let c = 0; c < 3; c++) d[k + c] = 1.3 * a[c];
+    d[k + 3] = 1.3;
+  }
+  lab.solver().addMix(0.5, 0.5, 0.2, { oil: 1 });
+  lab.addDye(water); lab.addOilDye(oil);
+  lab.flush(DT); await lab.step(10, over, true);
+  const mix = await lab.chemistry('mix');
+  const mid = mix ? mix.data[(Math.floor(mix.n / 2) + Math.floor(mix.n / 2) * mix.n) * 4] : 0;
+  if (!(mid > 0.9)) throw new Error(`bubbleround: line 5's bubble does not sit in oil (the mix ${mid} at the middle)`);
+  const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
+  const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  lay(INSIDE_CELLS * LAG);
+  await lab.step(20, { ...over, bubbleClear: 1 });
+  lay(INSIDE_CELLS);
+  await lab.step(1, { ...over, bubbleClear: 0 });
+  const p = new Uint8ClampedArray(await lab.render(SIZE, s, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 }));
+  if (p.length !== SIZE * SIZE * 4) throw new Error(`bubbleround: a picture came back ${p.length} bytes`);
+  const lum = (x, y) => {
+    const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
+    const at = (i, j) => { const k = 4 * (i + j * SIZE); return 0.299 * p[k] + 0.587 * p[k + 1] + 0.114 * p[k + 2]; };
+    return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+  };
+  const cell = PER / N, cx = SIZE / 2 + (u - 0.5) * PER, cy = SIZE / 2 - (v - 0.5) * PER, R = INSIDE_CELLS * cell;
+  if (R + 5 * cell > SIZE / 2 - 4) throw new Error(`bubbleround: line 5's bubble and its surround (${(R + 5 * cell).toFixed(0)} px) do not fit a ${SIZE} px frame`);
+  const circle = (rad) => { let a = Infinity, b = -Infinity, m = 0; for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; const l = lum(cx + Math.cos(t) * rad, cy + Math.sin(t) * rad); a = Math.min(a, l); b = Math.max(b, l); m += l / 192; } return { spread: b - a, mean: m }; };
+  let ring = 0, out = 0, darkest = Infinity;
+  for (let f = 0.85; f <= 0.971; f += 0.01) ring = Math.max(ring, circle(f * R).spread);
+  for (let d = 0.5; d <= 3.001; d += 0.1) { const c = circle(R + d * cell); out = Math.max(out, c.spread); darkest = Math.min(darkest, c.mean); }
+  const liquid = circle(R + 4 * cell).mean;
+  return { ring, out, halo: liquid - darkest, liquid };
+}, { N, SIZE, ZOOM, INSIDE_CELLS, LAG });
 
 /*
   Line 4: the most the picture varies round any circle inside the rim, for
@@ -224,13 +311,19 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
 }, { N, SIZE, ZOOM, RAYS, BUBS, GAP_CELLS, strict });
 
 const plain = await openLab();
-let now, then, holeNow, holeThen;
-try { now = await measure(plain.page, true); holeNow = await inside(plain.page); } finally { await plain.close(); }
+let now, then, holeNow, holeThen, reliefNow, reliefThen;
+try { now = await measure(plain.page, true); holeNow = await inside(plain.page); reliefNow = await relief(plain.page); } finally { await plain.close(); }
 const control = await openLab({ plugins: [CONTROL], tag: 'field-outline' });
 try {
   if (control.js === plain.js) throw new Error('bubbleround: the control built the same bundle as the plain lab (its edit matched nothing)');
   then = await measure(control.page, false);
 } finally { await control.close(); }
+
+const flat = await openLab({ plugins: [CONTROL_RELIEF], tag: 'grid-relief' });
+try {
+  if (flat.js === plain.js) throw new Error('bubbleround: the relief\'s control built the same bundle as the plain lab (its edit matched nothing)');
+  reliefThen = await relief(flat.page);
+} finally { await flat.close(); }
 
 const hole = await openLab({ plugins: [CONTROL_HOLE], tag: 'grid-hole' });
 try {
@@ -262,6 +355,14 @@ check(`no grid inside the rim (worst ${insideNow.toFixed(1)} levels round a circ
   insideNow <= INSIDE_LV && holeNow.every((r) => r.ring - r.lo >= 40));
 check(`the meniscus holds its wedge of liquid (0.9 R brighter than the window at 0.4 R by ${Math.min(...holeNow.map((r) => r.wedge)).toFixed(1)} levels ≥ ${INSIDE_WEDGE_LV})`, holeNow.every((r) => r.wedge >= INSIDE_WEDGE_LV));
 check(`the control reads the grid's hole inside the rim (least ${insideThen.toFixed(1)} levels > ${INSIDE_CONTROL_LV})`, insideThen > INSIDE_CONTROL_LV);
+
+for (const [name, r] of [['the shader', reliefNow], ['the control (the relief read off the grid\'s hole)', reliefThen]]) {
+  console.log(`   by a bubble in oil, ${name}: the ring varies ${r.ring.toFixed(1)} levels round a circle, outside the rim ${r.out.toFixed(1)}, the halo ${r.halo.toFixed(1)} under the liquid four cells out (${r.liquid.toFixed(0)})`);
+}
+check(`in oil, no grid in the relief by a bubble (the ring ${reliefNow.ring.toFixed(1)}, outside the rim ${reliefNow.out.toFixed(1)} levels round a circle ≤ ${RELIEF_LV}; the halo ${reliefNow.halo.toFixed(1)} ≤ ${HALO_LV})`,
+  reliefNow.ring <= RELIEF_LV && reliefNow.out <= RELIEF_LV && reliefNow.halo <= HALO_LV);
+check(`the control reads the grid's hole in the relief (worst ${Math.max(reliefThen.ring, reliefThen.out).toFixed(1)} levels > ${RELIEF_CONTROL_LV}, the halo ${reliefThen.halo.toFixed(1)} > ${HALO_CONTROL_LV})`,
+  Math.max(reliefThen.ring, reliefThen.out) > RELIEF_CONTROL_LV && reliefThen.halo > HALO_CONTROL_LV);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);

@@ -97,7 +97,7 @@ export async function untilMacDeployDone(what = 'this harness') {
       return;
     }
     if (Date.now() - said >= 60e3) {
-      console.log(` --   a deploy holds the owner's Mac (run ${m.run || '?'} on ${m.runner}: ${says(m, now)}); ${what} waits for it, so neither measures the other's GPU (PLAN.md 19ah-9a)`);
+      console.log(` --   ${m.kind === 'reelreader' ? 'a reelreader test part (scripts/runnerhold.mjs)' : 'a deploy'} holds the owner's Mac (run ${m.run || '?'} on ${m.runner}: ${says(m, now)}); ${what} waits for it, so neither measures the other's GPU (PLAN.md 19ah-9a)`);
       said = Date.now();
     }
     await new Promise((r) => setTimeout(r, 5000));
