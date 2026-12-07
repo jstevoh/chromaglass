@@ -15,7 +15,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -662,7 +662,7 @@
     },
     {
       "name": "Watching footage, report card & settings",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run watchcard",
       "quarantine": [
         { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
@@ -694,7 +694,7 @@
     },
     {
       "name": "The kicks",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run kicks",
       "why": [
         "The kicks (PLAN.md §14d): the show's own band, its score rendered to",
@@ -708,7 +708,7 @@
     },
     {
       "name": "The beat without a kick drum",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run pulse",
       "why": [
         "The beat (src/lib/pulseEar.ts, PLAN.md 30-pulse): a synthetic 78 (banjo,",
@@ -727,7 +727,7 @@
     },
     {
       "name": "The breakdown",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run breakdown",
       "why": [
         "A breakdown is quieter on the plate (PLAN 28d): the band's chorus, its",
@@ -740,7 +740,7 @@
     },
     {
       "name": "A click is not a beat",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run clicks",
       "why": [
         "A click is not a beat (PLAN.md 14x): the ear in arithmetic, a click a",
@@ -753,7 +753,7 @@
     },
     {
       "name": "The one",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run downbeat",
       "why": [
         "The one (PLAN.md §10, step 3): the beats and which of them is the one,",
@@ -770,7 +770,7 @@
     },
     {
       "name": "Pacing",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run pacing",
       "why": [
         "Pacing (PLAN.md §10, step 1): a running sequence's stages played as",
@@ -783,7 +783,7 @@
     },
     {
       "name": "Slow Evolve",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run slowevolve",
       "why": [
         "Slow Evolve (PLAN.md §10, step 8): one move at a time, each glided 30 to 90 s,",
@@ -795,7 +795,7 @@
     },
     {
       "name": "The render's clock, ear and file",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run render",
       "why": [
         "A song render's arithmetic (PLAN.md §6): the show clock is the frame",
@@ -810,7 +810,7 @@
     },
     {
       "name": "A Canvas loop with no seam",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run loopseam",
       "why": [
         "A Spotify Canvas loop is an edit of the finished film, never of the",
@@ -825,7 +825,7 @@
     },
     {
       "name": "The TV's calm loops: their judge",
-      "shard": "sound",
+      "shard": "sound2",
       "run": "npm run tvloops -- --controls",
       "why": [
         "The TV's half-hour loops (PLAN 12-tv-loops) are made on a Mac by the",
@@ -1754,9 +1754,9 @@
       ]
     },
     {
-      "name": "The lean display draws every look as the whole one does",
-      "shard": "lab9",
-      "run": "npm run leandisplay",
+      "name": "The lean display draws every look as the whole one does, share 1 of 2",
+      "shard": "lab24",
+      "run": "npm run leandisplay -- --share 1/2",
       "timeout": 15,
       "why": [
         "The opening compiles the plate's display with only the effects its look can reach",
@@ -1766,13 +1766,34 @@
         "unless the lean display is the one that drew (a look whose uniforms reach past what",
         "displayMayMask says its settings can) and the bytes are the same; every gate must be",
         "found in the shader's text. Controls: a gate the look uses taken out differs; Classic",
-        "with Lacing up falls back to the whole display and matches it. In lab9 beside the",
-        "bubble and bead outlines, both plate-shader checks of a few minutes."
+        "with Lacing up falls back to the whole display and matches it. In two shares since",
+        "PLAN.md 19ak-40 (`--share k/n`, every other look, the controls in both): the whole",
+        "list ran past the entry's 15-minute timeout on main's deploys of 2026-12-06 (about",
+        "10 1/2 minutes on 2026-11-23), red with every look it reached passing."
+      ]
+    },
+    {
+      "name": "The lean display draws every look as the whole one does, share 2 of 2",
+      "shard": "lab25",
+      "run": "npm run leandisplay -- --share 2/2",
+      "timeout": 15,
+      "why": [
+        "The opening compiles the plate's display with only the effects its look can reach",
+        "(src/gpu/displayLean.ts, PLAN.md 14v-12: on software WebGPU the display was 7.63 s",
+        "of a 9.61 s opening, and a lean one compiles in a third of the time). This draws every",
+        "shipped look lean and whole in the lab, on the plate and in a close-up, and fails",
+        "unless the lean display is the one that drew (a look whose uniforms reach past what",
+        "displayMayMask says its settings can) and the bytes are the same; every gate must be",
+        "found in the shader's text. Controls: a gate the look uses taken out differs; Classic",
+        "with Lacing up falls back to the whole display and matches it. In two shares since",
+        "PLAN.md 19ak-40 (`--share k/n`, every other look, the controls in both): the whole",
+        "list ran past the entry's 15-minute timeout on main's deploys of 2026-12-06 (about",
+        "10 1/2 minutes on 2026-11-23), red with every look it reached passing."
       ]
     },
     {
       "name": "A bubble's outline is round at the screen's resolution",
-      "shard": "lab9",
+      "shard": "lab14",
       "run": "npm run bubbleround",
       "why": [
         "The owner, 2026-11-11: bubbles 'look like a old computer drew them'",
@@ -1790,7 +1811,7 @@
     },
     {
       "name": "A bead's outline is round at the screen's resolution",
-      "shard": "lab9",
+      "shard": "lab14",
       "run": "npm run beadround",
       "why": [
         "The owner, 2026-11-11: 'Fix the small bubbles as well' (PLAN 38h-17,",
@@ -2039,7 +2060,7 @@
     },
     {
       "name": "The frame reads back what the solver wrote, once",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run framereads",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -2068,7 +2089,7 @@
     },
     {
       "name": "Half precision and subgroups: asked for, compiled in, the picture unchanged",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run gpufeat",
       "why": [
         "PLAN 52-11 (scripts/gpufeat.mjs): the compile-time cut (src/gpu/shaderCaps.ts) keeps the",
@@ -2081,7 +2102,7 @@
     },
     {
       "name": "The CPU hands the solver only the rows it wrote",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run frameuploads",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -2095,7 +2116,7 @@
     },
     {
       "name": "The video pour's dye and flow on the GPU",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run videoflow",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -2110,7 +2131,7 @@
     },
     {
       "name": "The oil beads' mask drawn on the GPU",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run beadmask",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -2125,7 +2146,7 @@
     },
     {
       "name": "The slosh dish on the GPU",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run sloshgpu",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -2169,7 +2190,7 @@
     },
     {
       "name": "The closeup's relief is the liquid's path",
-      "shard": "lab9",
+      "shard": "lab14",
       "run": "npm run camrelief",
       "timeout": 12,
       "why": [
@@ -2185,9 +2206,9 @@
       ]
     },
     {
-      "name": "Faraday waves stand up from the liquid's physics (SwiftShader)",
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): the threshold, the growth and the wavelength",
       "shard": "lab5",
-      "run": "npm run faraday",
+      "run": "npm run faraday -- --part=onset",
       "why": [
         "The dish on a shaker (PLAN 48f, src/gpu/faraday.ts), the standing wave the",
         "music's cord on Shake grows, on the app's own grid and substeps on the GPU",
@@ -2199,8 +2220,57 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "In lab5 beside the tank's GPU check: it opens the lab page and asks for a",
-        "WebGPU adapter. About twelve minutes on SwiftShader in a cloud session."
+        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
+        "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
+        "and asks for a WebGPU adapter.",
+        "In lab5: the lines under the threshold, the Mathieu growth and the dispersion",
+        "relation at 20, 50 and 100 Hz with the ring-down, about ten minutes."
+      ]
+    },
+    {
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): the dial's top and Rock",
+      "shard": "lab19",
+      "run": "npm run faraday -- --part=top",
+      "why": [
+        "The dish on a shaker (PLAN 48f, src/gpu/faraday.ts), the standing wave the",
+        "music's cord on Shake grows, on the app's own grid and substeps on the GPU",
+        "(scripts/faraday.mjs): no pattern at 0.7 of the threshold and its light",
+        "invisible; at 3x the threshold growth at the Mathieu equation's Floquet rate",
+        "within 20%; the pattern's wavelength within 10% of the dispersion relation's",
+        "root at 20, 50 and 100 Hz, saturated and finite under breaking steepness; and",
+        "the ring-down at the water's damping within 25% once the shake stops; the",
+        "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
+        "unbroken; and the lab's real plate drawing it, its mean brightness held",
+        "within 2%, still again after the shaker goes off and on.",
+        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
+        "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
+        "and asks for a WebGPU adapter.",
+        "In lab19: the dial's top and Rock's strobe, about eleven minutes."
+      ]
+    },
+    {
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): riding the flow, and the plate draws it",
+      "shard": "lab20",
+      "run": "npm run faraday -- --part=flow",
+      "why": [
+        "The dish on a shaker (PLAN 48f, src/gpu/faraday.ts), the standing wave the",
+        "music's cord on Shake grows, on the app's own grid and substeps on the GPU",
+        "(scripts/faraday.mjs): no pattern at 0.7 of the threshold and its light",
+        "invisible; at 3x the threshold growth at the Mathieu equation's Floquet rate",
+        "within 20%; the pattern's wavelength within 10% of the dispersion relation's",
+        "root at 20, 50 and 100 Hz, saturated and finite under breaking steepness; and",
+        "the ring-down at the water's damping within 25% once the shake stops; the",
+        "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
+        "unbroken; and the lab's real plate drawing it, its mean brightness held",
+        "within 2%, still again after the shaker goes off and on.",
+        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
+        "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
+        "and asks for a WebGPU adapter.",
+        "In lab20 beside the tank's GPU check: riding the flow, the streaming, the square",
+        "and the lab's plate drawing the shaken dish."
       ]
     },
     {
@@ -2233,7 +2303,7 @@
     },
     {
       "name": "The water's bioluminescence",
-      "shard": "lab4",
+      "shard": "lab17",
       "run": "npm run glow",
       "why": [
         "Glow lights the water where the flow shears it past a threshold (PLAN 48c,",
@@ -2247,7 +2317,7 @@
     },
     {
       "name": "Dark field and Rheinberg light",
-      "shard": "lab9",
+      "shard": "lab26",
       "run": "npm run darkfield",
       "timeout": 6,
       "why": [
@@ -2261,7 +2331,7 @@
     },
     {
       "name": "Foam Light and the Meniscus",
-      "shard": "lab9",
+      "shard": "lab27",
       "run": "npm run foamlight",
       "timeout": 20,
       "why": [
@@ -2275,7 +2345,7 @@
     },
     {
       "name": "Foam Optics",
-      "shard": "lab9",
+      "shard": "lab26",
       "run": "npm run foamoptics",
       "timeout": 15,
       "why": [
@@ -2288,7 +2358,7 @@
     },
     {
       "name": "Satellite bubbles",
-      "shard": "lab9",
+      "shard": "lab28",
       "run": "npm run satellites",
       "timeout": 25,
       "why": [
@@ -2303,7 +2373,7 @@
     },
     {
       "name": "The back foam a layer down",
-      "shard": "lab9",
+      "shard": "lab29",
       "run": "npm run backfoam",
       "timeout": 20,
       "why": [
@@ -2317,7 +2387,7 @@
     },
     {
       "name": "Polarised light",
-      "shard": "lab9",
+      "shard": "lab14",
       "run": "npm run polar",
       "timeout": 6,
       "why": [
@@ -2336,7 +2406,7 @@
     },
     {
       "name": "The tank on the GPU (SwiftShader)",
-      "shard": "lab5",
+      "shard": "lab20",
       "run": "npm run tankgpu",
       "why": [
         "The tank's GPU solver (PLAN 47n, src/gpu/tank.ts) against its CPU",
@@ -2381,7 +2451,7 @@
     },
     {
       "name": "The dials held in the plate shader reach their tops, owed",
-      "shard": "lab4",
+      "shard": "lab18",
       "run": "npm run shaderdials -- --owed=droplets,cells,gloss,glow,gate",
       "timeout": 6,
       "why": [
@@ -2409,7 +2479,7 @@
     },
     {
       "name": "The colour's carry spreads it the same whichever way the flow crosses the grid",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run gridiso",
       "why": [
         "PLAN.md 18a-8 and 18c-8 (scripts/gridiso.mjs): a thin ring on Galaxy's gap turned two",
@@ -2421,7 +2491,7 @@
     },
     {
       "name": "The thin gap's flow has no mode the pressure cannot see",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run gridnull",
       "why": [
         "PLAN.md 18a-8 (scripts/gridnull.mjs): with the faces as the flow's state, a checkerboard",
@@ -2432,7 +2502,7 @@
     },
     {
       "name": "A thin gap takes the lasting current into its own field",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run thincurrent",
       "why": [
         "PLAN.md 18a-4 (scripts/thincurrent.mjs): a thin gap's step dispatches none of the current's",
@@ -2444,7 +2514,7 @@
     },
     {
       "name": "A bubble's colour goes with its liquid",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run bubbledye",
       "why": [
         "On a thin gap a bubble's colour goes where its liquid goes and none is",
@@ -2460,7 +2530,7 @@
     },
     {
       "name": "The air edge: air in at the rim, the ledger's air, and Saffman-Taylor fingers",
-      "shard": "lab3",
+      "shard": "lab15",
       "run": "npm run airedge",
       "why": [
         "Written before the build (PLAN 38r-16; scripts/airedge.mjs): a lift past",
@@ -2489,7 +2559,7 @@
     },
     {
       "name": "No line round a bubble's hole",
-      "shard": "lab4",
+      "shard": "lab18",
       "run": "npm run holeline",
       "why": [
         "No line round a bubble's hole in one dye (PLAN.md 33a,",
@@ -2515,7 +2585,7 @@
     },
     {
       "name": "The soap is kept",
-      "shard": "lab3",
+      "shard": "lab16",
       "run": "npm run soap",
       "why": [
         "The mix's soap is conserved and spreads in metres and seconds (PLAN 38c,",
@@ -2532,7 +2602,7 @@
     },
     {
       "name": "Soap Breakdown keeps a long show bursting",
-      "shard": "lab3",
+      "shard": "lab16",
       "run": "npm run soapbreak",
       "timeout": 8,
       "why": [
@@ -2739,7 +2809,7 @@
     },
     {
       "name": "A bubble's middle is the plate",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run bubblelook",
       "why": [
         "A bubble's clear middle is the plate (PLAN.md 33e, scripts/bubblelook.mjs).",
@@ -2754,7 +2824,7 @@
     },
     {
       "name": "Thin Film's rings are round",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run filmrings",
       "why": [
         "Thin Film's rings read the film's amount through a B-spline (PLAN 1i): the film itself, probed",
@@ -2763,7 +2833,7 @@
     },
     {
       "name": "Sign-in",
-      "shard": "lab2",
+      "shard": "lab13",
       "run": "npm run signin",
       "why": [
         "Sign-in and account management (PLAN.md 23.10, scripts/signin.mjs):",
@@ -2773,7 +2843,7 @@
     },
     {
       "name": "One address",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run onehost",
       "why": [
         "One address (PLAN.md 23.16, scripts/onehost.mjs): chromaglass.web.app and",
@@ -2786,7 +2856,7 @@
     },
     {
       "name": "Linking devices by account",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run accountlink",
       "why": [
         "Linking devices by account (PLAN.md 23.14, scripts/accountlink.mjs):",
@@ -2798,7 +2868,7 @@
     },
     {
       "name": "Licensing and tiers",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run tiers",
       "why": [
         "Licensing and tiers (PLAN.md 23.2, 23.4, 23.5, 23.6, 23.11,",
@@ -2809,7 +2879,7 @@
     },
     {
       "name": "The dish that boils on the GPU (control)",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run boilgpu -- --selftest",
       "timeout": 6,
       "why": [
@@ -2826,7 +2896,7 @@
     },
     {
       "name": "Heat 0 keeps today's current (the plate's boil, 36e-2b)",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run plateboil -- --part=zero",
       "timeout": 6,
       "why": [
@@ -2840,7 +2910,7 @@
     },
     {
       "name": "One args name, one value a step (46r)",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run argnames",
       "timeout": 6,
       "why": [
@@ -2890,7 +2960,7 @@
     },
     {
       "name": "A poured liquid acts on every step (15e-1)",
-      "shard": "lab2",
+      "shard": "lab14",
       "run": "npm run liquidpush",
       "timeout": 6,
       "why": [
@@ -2906,7 +2976,7 @@
     },
     {
       "name": "A heavy bottle slides down a rocked thin gap at Hele-Shaw's speed (15e-10)",
-      "shard": "lab4",
+      "shard": "lab18",
       "run": "npm run liquidfall",
       "timeout": 6,
       "why": [
@@ -3000,7 +3070,7 @@
     },
     {
       "name": "Settings → Feedback on the desk and the phone",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run feedbackpane",
       "why": [
         "PLAN 39a (scripts/feedbackpane.mjs, apart from phone.mjs, which may not",
@@ -3013,7 +3083,7 @@
     },
     {
       "name": "The looks browser: stills and one preview, owed",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run looksgrid -- --owed=preview",
       "why": [
         "PLAN 34b written ahead of its build (scripts/looksgrid.mjs): every shipped",
@@ -3028,7 +3098,7 @@
     },
     {
       "name": "The Tip pad on the desk and the phone",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run tippad",
       "why": [
         "PLAN 18a-13j (scripts/tippad.mjs, apart from phone.mjs, which may not",
@@ -3042,7 +3112,7 @@
     },
     {
       "name": "The whole show in one file, in the app",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run showkitapp",
       "why": [
         "The backup through the app (PLAN 54n-2, scripts/showkitapp.mjs): the phone's",
@@ -3053,7 +3123,7 @@
     },
     {
       "name": "The phone",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run phone",
       "why": [
         "The phone (scripts/phone.mjs): on an emulated phone, in portrait and",
@@ -3065,7 +3135,7 @@
     },
     {
       "name": "Readable in a dark room",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "node scripts/readable.mjs",
       "why": [
         "PLAN 49i-guard (scripts/readable.mjs): 49i's floor kept. Every desk tab, the",
@@ -3079,7 +3149,7 @@
     },
     {
       "name": "Saving presets",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "node scripts/saves.mjs",
       "why": [
         "Saving a preset under a name (scripts/saves.mjs, PLAN.md QA-18): on both",
@@ -3092,7 +3162,7 @@
     },
     {
       "name": "Switches read on and off",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "node scripts/switches.mjs",
       "why": [
         "Every switch and chosen state reads on and off (scripts/switches.mjs,",
@@ -3105,7 +3175,7 @@
     },
     {
       "name": "The load",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run loadtime",
       "why": [
         "The load (scripts/loadtime.mjs, PLAN.md 14v): the built site served",
@@ -3121,7 +3191,7 @@
     },
     {
       "name": "The webpage's films",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run landingfilms",
       "why": [
         "The webpage's looks as films (scripts/landingfilms.mjs, PLAN.md 34a-6):",
@@ -3136,7 +3206,7 @@
     },
     {
       "name": "The webpage's moving hero and music clip",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "npm run landinghero",
       "why": [
         "The webpage's hero loop, looks grid and music clip (scripts/landinghero.mjs,",
@@ -3154,7 +3224,7 @@
     },
     {
       "name": "The security headers",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "node scripts/csp.mjs",
       "why": [
         "The site's security headers (scripts/csp.mjs, PLAN.md 19ag): firebase.json's",
@@ -3169,7 +3239,7 @@
     },
     {
       "name": "The intro",
-      "shard": "browser",
+      "shard": "browser3",
       "run": "node scripts/intro.mjs",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -3342,7 +3412,7 @@
     },
     {
       "name": "The owner's assistant link",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run assistant",
       "why": [
         "The assistant role and its guard (PLAN 44b-44d, 44g; scripts/assistant.mjs): the real",
@@ -3357,7 +3427,7 @@
     },
     {
       "name": "The assistant link needs a Home or Pro key",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run assistantlicence",
       "why": [
         "PLAN 44l-1 (scripts/assistant-licence.mjs): the link is published as an open package",
@@ -3372,7 +3442,7 @@
     },
     {
       "name": "The owner's YouTube connector",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run youtube",
       "why": [
         "The seam to the sendreel package (PLAN 44i-2i; scripts/youtube.mjs). The uploader is the",
@@ -3389,7 +3459,7 @@
     },
     {
       "name": "The owner's assistant over the internet",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run relay",
       "why": [
         "The relay Worker (PLAN 44h; scripts/relay.mjs): mcp/tunnel-worker.js in Node,",
@@ -3592,7 +3662,7 @@
     },
     {
       "name": "The music shelf reaches the show",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run shelf",
       "why": [
         "The tracks that ship play from the show's own origin and drive the plate",
@@ -3605,7 +3675,7 @@
     },
     {
       "name": "The Source opens on Off",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run opensource",
       "why": [
         "The app opens with the sound Source on Off (scripts/opensource.mjs,",
@@ -3617,7 +3687,7 @@
     },
     {
       "name": "Following a song, on the desk and the phone",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "npm run followview",
       "why": [
         "Following a known song by ear (PLAN.md 28g-2): the app's own band",
@@ -3629,7 +3699,7 @@
     },
     {
       "name": "The opening waits for fewer pipelines, owed",
-      "shard": "browser2",
+      "shard": "browser4",
       "run": "node scripts/openingtime.mjs --bar --runs 1 --owed=count",
       "env": {
         "PW_WEBGPU": "1"
@@ -3962,7 +4032,7 @@
     },
     {
       "name": "The ouzo clouds on its measured curve, and Louche's cloud leads",
-      "shard": "lab",
+      "shard": "lab10",
       "run": "npm run ouzo",
       "timeout": 15,
       "why": [
@@ -3975,7 +4045,7 @@
     },
     {
       "name": "The chemical garden grows fingered walls and keeps its metal",
-      "shard": "lab6",
+      "shard": "lab22",
       "run": "npm run garden",
       "timeout": 25,
       "why": [
@@ -3992,7 +4062,7 @@
     },
     {
       "name": "Chemical Garden's pump left running keeps the liquid",
-      "shard": "lab5",
+      "shard": "lab21",
       "run": "npm run gardenpump",
       "timeout": 12,
       "why": [
@@ -4007,7 +4077,7 @@
     },
     {
       "name": "Lava Pop's colour stays in its dish",
-      "shard": "lab",
+      "shard": "lab11",
       "run": "npm run rimdye",
       "timeout": 15,
       "why": [
@@ -4019,7 +4089,7 @@
     },
     {
       "name": "Turbulence and the comet stir the dish without emptying it",
-      "shard": "lab",
+      "shard": "lab12",
       "run": "npm run rimstir",
       "timeout": 20,
       "why": [
@@ -4569,7 +4639,7 @@
     },
     {
       "name": "The oil un-mixes in real seconds",
-      "shard": "lab7",
+      "shard": "lab23",
       "run": "npm run oilpace",
       "timeout": 25,
       "why": [

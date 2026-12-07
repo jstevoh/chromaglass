@@ -258,13 +258,13 @@ jobs:
       # here and not as four sound checks' FAIL lines.
       - name: Which runner image, for ffmpeg's packages
         id: image
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'sound' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
         run: |
           echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
           echo "version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: ffmpeg's packages, from the cache
         id: ffdebs
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'sound' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
         uses: actions/cache/restore@v4
         with:
           path: ~/ffmpeg-debs
@@ -272,7 +272,7 @@ jobs:
           restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
       - name: ffmpeg, for the shelf and the render's files
         id: ffmpeg
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 'sound' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
         timeout-minutes: 4
         run: |
           bash scripts/debcache.sh "$HOME/ffmpeg-debs" ffmpeg
@@ -305,10 +305,10 @@ jobs:
       # the lockfile, so it is the version actually in use.
       - name: Which Playwright
         id: pw
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         run: echo "v=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: The browser, from the cache when it is there
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -317,7 +317,7 @@ jobs:
       # second, and the six minutes are for the cold download the cache misses
       # once a Playwright version.
       - name: Install Chromium
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         timeout-minutes: 6
         run: npx playwright install chromium
       # The system libraries, from apt only when one is missing (PLAN 19ab-2).
@@ -335,7 +335,7 @@ jobs:
       # retries are for a connection that stalls rather than one that is slow:
       # on 2026-10-22 one held the ffmpeg step for 1474 s without a byte.
       - name: Chromium's system libraries, from apt only if one is missing
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && contains(fromJSON('["browser","browser2","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9"]'), matrix.part) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         timeout-minutes: 8
         run: |
           node scripts/chromiumlibs.mjs && exit 0

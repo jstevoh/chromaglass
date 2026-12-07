@@ -51,6 +51,21 @@ const arg = (name, fallback) => {
   return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : fallback;
 };
 const LOOKS = arg('looks', '').split(',').filter(Boolean);
+/*
+  `--share k/n` draws the k-th of n even shares of the looks (every n-th
+  look of the lab's list, from the k-th), the controls on Classic in every
+  share. Two entries in the manifest, `--share 1/2` and `--share 2/2`, run
+  side by side on CI (PLAN 19ak-40): the whole list ran past this entry's
+  15-minute timeout on main's deploys of 2026-12-06 (10:31 on 2026-11-23),
+  so it was red with every look it reached passing, and the looks after the
+  timeout never drawn. The two shares are every look, each once.
+*/
+const SHARE = (() => {
+  const m = /^(\d+)\/(\d+)$/.exec(arg('share', '1/1'));
+  const k = m ? Number(m[1]) : 0, n = m ? Number(m[2]) : 0;
+  if (!(n >= 1 && k >= 1 && k <= n)) { console.log(`FAIL --share is k/n with 1 <= k <= n — ${arg('share', '')}`); process.exit(1); }
+  return { k, n };
+})();
 const GRID = 128;
 const SIZE = 160;
 /*
@@ -76,8 +91,8 @@ try {
     ? `not found: ${missing.map((c) => c.test).join(', ')}`
     : `${counts.length} gates in ${counts.reduce((a, c) => a + c.places, 0)} places`);
 
-  const res = await page.evaluate(async ({ LOOKS, GRID, SIZE, STEPS }) => {
-    const ids = LOOKS.length ? LOOKS : lab.lookIds();
+  const res = await page.evaluate(async ({ LOOKS, GRID, SIZE, STEPS, SHARE }) => {
+    const ids = (LOOKS.length ? LOOKS : lab.lookIds()).filter((_, i) => i % SHARE.n === SHARE.k - 1);
     const N = GRID;
     const base = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3, meanDensity: 0, maxCurrent: 0.75 / (0.003 * 0.45 * (N - 2)), currentDamp: 0.99 };
     const PHYSICS = ['buoyancy', 'phaseSharp', 'magnetX', 'magnetY', 'magnetHeight', 'magnetStrength', 'oilTension', 'oilBodies',
@@ -155,9 +170,10 @@ try {
       control: { dropped, droppedGate, droppedDrew, lacedFallback: same(lacedWhole, lacedLean), lacedDrew, lacingShows: same(whole, lacedWhole),
         behindDrewBefore, behindBefore: same(lacedWhole, behindLaced), behindDrewAfter, behindAfter: same(lacedWhole, lacedBehind) },
     };
-  }, { LOOKS, GRID, SIZE, STEPS });
+  }, { LOOKS, GRID, SIZE, STEPS, SHARE });
 
   const pixels = SIZE * SIZE;
+  if (SHARE.n > 1) console.log(`  share ${SHARE.k} of ${SHARE.n}: ${new Set(res.looks.map((l) => l.id)).size} looks`);
   for (const l of res.looks) {
     const lean = / lean /.test(l.drew);
     check(lean && l.differ === 0, `${l.id} (${l.cam}): drawn by its lean display, the same bytes as the whole one`,
