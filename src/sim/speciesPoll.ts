@@ -138,13 +138,39 @@ export function stepPlateBubbles(
     sampleVx = undefined;
     sampleVy = undefined;
   }
-  // A bubble is air between the plates: the dye cannot sit under
-  // it. A standing squeeze on each footprint keeps pumping the
-  // dye out to the rim, so the field flows round the bubbles
-  // instead of sliding underneath them as if they were painted on.
-  // The bubble's press, not the hand's (lib/squish.ts Presser): a held Blow's straw bubble is one, and `npm run tools` counts the hand's alone.
-  // Held every step, so laid as this step's share of a rate (bubbleSqueeze, PLAN 18a-5).
-  if (lead) {
+  /*
+    A bubble is air between the plates: the dye cannot sit under it. On the
+    old plate (Thin Gap off) a standing squeeze on each footprint keeps
+    pumping the dye out to the rim, so the field flows round the bubbles
+    instead of sliding underneath them as if they were painted on. The
+    bubble's press, not the hand's (lib/squish.ts Presser): a held Blow's
+    straw bubble is one, and `npm run tools` counts the hand's alone. Held
+    every step, so laid as this step's share of a rate (bubbleSqueeze, PLAN
+    18a-5).
+
+    Not on a thin gap (PLAN 15g-8g, 19ak-38d-2). A bubble there spans the
+    gap: it is air standing between the two glasses, and nothing about it
+    presses the cover down. The solve already gives standing air no
+    mobility (15g-8d), so the liquid goes round it by itself, and the lab
+    measured the flow round a drifting bubble the same with the press and
+    without it to 0.09% (`npm run bubbleair`). What the press did add was a
+    dent: at sixty steps a second 0.0035 a step against the gap's spring,
+    and on a slow machine twice that and more (a rate, so 0.0063 a step at
+    GitHub's Mac's 0.03 s), which held the gap under every bubble at the
+    solver's floor (0.004 of a 0.03 rest). Beside the kick's whole-glass
+    press that was a cliff from 0.004 to 0.02 within two cells, and the
+    liquid squeezed out of the dent ran through the cells at its edge at up
+    to a thousand times the plate's speed (the lab, Classic's dish, the
+    kicks and their bubbles at the Mac's pace: the fastest cell always three
+    cells from a bubble's middle, the carries capped from the third second).
+    On GitHub's Mac the face reached 1e29, the carries clamped, the colour's
+    floor made dye until the whole dish sat at its cap of 6, and the music's
+    regulator, seeing a full plate, laid no more drops, so no kick released
+    air (`npm run kickbubbles`, 0 on the plate). With the press gone only
+    there, bubbles alone and the glass alone, both of which never capped a
+    carry, are what the two together are.
+  */
+  if (lead && !lead.thinGap) {
     const squeeze = bubbleSqueeze(simStepS);
     const bs = bubbles.bubbles;
     for (let i = 0; i < bs.length; i++) {
