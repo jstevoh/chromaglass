@@ -4062,6 +4062,19 @@
       ]
     },
     {
+      "name": "The clock glass's step is cheap and lays what it laid",
+      "shard": "open",
+      "run": "npm run glassfast",
+      "timeout": 2,
+      "why": [
+        "Beat Squeeze's clock glass on Classic (PLAN 47p-7c-2): the step worked each",
+        "kick's depth share and bowl again at every one of the 192² cells, every step,",
+        "while Classic missed 625 refreshes a minute on the Air with the squeeze on.",
+        "Now worked once; against the step as it was, every cell laid bit for bit over",
+        "900 steps on four plates, and the step at most 0.8 of its old cost."
+      ]
+    },
+    {
       "name": "The rhythm sheet is solved",
       "shard": "open",
       "run": "npm run sheet",

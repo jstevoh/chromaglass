@@ -78,7 +78,47 @@ export function glassDepth(amount: number, discs: number): number {
   return stampedDepth(amount * Math.max(1, discs));
 }
 
-interface GlassKick { x: number; y: number; radii: number[]; reach: number; depth: number; down: number; age: number }
+/*
+  Each kick's bowl, kept (PLAN 47p-7c-2). What was wrong: on Classic, Beat
+  Squeeze's glass missed a refresh about every fifth frame on the Air at a
+  pinned 384² grid (625 a minute against none with the squeeze off), and the
+  CPU's step went from 1.0 to 4.4 ms. This loop was most of the difference:
+  the glass reaches across the dish (KICK_RADII, 96 cells of a 192 grid), so
+  every step visited all 36,864 cells, and at each one, for each live kick,
+  worked the kick's depth share again (a cosine that is the same for every
+  cell) and its bowl again (three clamped quadratics that never change while
+  the kick lives). Both are now worked once: the share once a step, the bowl
+  once for each set of radii, about its own middle, in doubles so each cell's sum is the same
+  arithmetic in the same order as before and the gap laid is bit for bit
+  what it was (`npm run glassfast` holds that, and times it). The physics is
+  untouched: the same rigid glass, the same target − held, the same spring.
+*/
+interface GlassKick { x: number; y: number; radii: number[]; reach: number; depth: number; down: number; age: number; bowl: Bowl; share: number }
+
+/**
+ * The bowl of a set of discs about its own middle, the sum over them of
+ * (1 − r²/R²)² clamped at zero, on a (2R + 1)² square: the same for every
+ * kick with those radii, wherever it lands, so it is worked once and kept.
+ * Kept as doubles, as the sum was in the loop it replaces, so nothing rounds.
+ */
+interface Bowl { reach: number; side: number; s: Float64Array }
+const bowls = new Map<string, Bowl>();
+function bowlFor(radii: readonly number[], reach: number): Bowl {
+  const key = radii.join(' ');
+  let b = bowls.get(key);
+  if (b) return b;
+  const side = 2 * reach + 1, out = new Float64Array(side * side);
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      const d2 = dx * dx + dy * dy;
+      let s = 0;
+      for (const r of radii) { const q = 1 - d2 / (r * r); if (q > 0) s += q * q; }
+      out[dx + reach + (dy + reach) * side] = s;
+    }
+  }
+  bowls.set(key, b = { reach, side, s: out });
+  return b;
+}
 
 export class GlassPress {
   private kicks: GlassKick[] = [];
@@ -115,7 +155,7 @@ export class GlassPress {
   press(L: number, x: number, y: number, radii: readonly number[], depth: number, down = GLASS_DOWN): { cells: number; depth: number } {
     if (!(depth > 0) || radii.length === 0) return { cells: 0, depth: 0 };
     const rs = radii.map((r) => Math.max(1, Math.round(r)));
-    const k = { x: Math.round(x), y: Math.round(y), radii: rs, reach: Math.max(...rs), depth, down, age: 0 };
+    const k = { x: Math.round(x), y: Math.round(y), radii: rs, reach: Math.max(...rs), depth, down, age: 0, bowl: bowlFor(rs, Math.max(...rs)), share: 0 };
     this.kicks.push(k);
     this.kicksPressed++;
     let cells = 0, sum = 0;
@@ -159,8 +199,11 @@ export class GlassPress {
     // The cells to visit: wherever the glass was held last step, and wherever a kick bears now.
     let i0 = this.bi0, i1 = this.bi1, j0 = this.bj0, j1 = this.bj1;
     let rising = false;
+    const live: GlassKick[] = [];
     for (const k of this.kicks) {
       k.age += dt;
+      k.share = glassDepthShare(k.age, k.down);
+      if (k.share > 0) live.push(k);
       if (k.age > KICK_HOLD) rising = true;
       const R = k.reach;
       i0 = Math.min(i0 > i1 ? L : i0, Math.max(0, k.x - R)); i1 = Math.max(i1, Math.min(L - 1, k.x + R));
@@ -172,13 +215,11 @@ export class GlassPress {
       for (let i = i0; i <= i1; i++) {
         const idx = i + j * L;
         let t = 0;
-        for (const k of this.kicks) {
-          const share = glassDepthShare(k.age, k.down);
-          if (share <= 0) continue;
-          const dx = i - k.x, dy = j - k.y, d2 = dx * dx + dy * dy;
-          let s = 0;
-          for (const r of k.radii) { const q = 1 - d2 / (r * r); if (q > 0) s += q * q; }
-          t += k.depth * share * s / k.radii.length;
+        for (let n = 0; n < live.length; n++) {
+          // Outside a kick's reach its bowl is nothing, and adding nothing to a sum of non-negative terms leaves it as it was.
+          const k = live[n], R = k.reach, dx = i - k.x, dy = j - k.y;
+          if (dx < -R || dx > R || dy < -R || dy > R) continue;
+          t += k.depth * k.share * k.bowl.s[dx + R + (dy + R) * k.bowl.side] / k.radii.length;
         }
         // No deeper than the floor allows, so nothing is refused and owed (gap.ts's sheet channel).
         const room = rest[idx] - GAP_FLOOR;
