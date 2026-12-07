@@ -255,6 +255,124 @@ export interface RemoteState {
   desk?: DeskNow;
 }
 
+/**
+ * Incremental snapshot update: only the top-level fields of `RemoteState`
+ * that changed since the previous version, with `settings` holding only the
+ * changed keys. A delta never removes a key (see `diffRemoteState`).
+ */
+export type RemoteStateDelta = Omit<Partial<RemoteState>, 'settings'> & {
+  settings?: Partial<VisualizerSettings>;
+};
+
+/**
+ * Apply a `state` message (full snapshot or versioned delta) onto the
+ * receiver's held `RemoteState`. Ignores a delta whose `base` does not match
+ * `prevV` so a phone that connects late waits safely for its full snapshot.
+ */
+export function applyRemoteState(
+  prev: RemoteState | null,
+  prevV: number | null,
+  message: Extract<RemoteMessage, { type: 'state' }>,
+): { state: RemoteState | null; v: number | null } {
+  if (message.base === undefined) {
+    return { state: message.state, v: message.v ?? null };
+  }
+  if (!prev || prevV !== message.base) {
+    return { state: prev, v: prevV };
+  }
+  const nextSettings = message.state.settings && prev.settings
+    ? ({ ...prev.settings, ...message.state.settings } as VisualizerSettings)
+    : ((message.state.settings as VisualizerSettings | undefined) ?? prev.settings);
+  return {
+    state: { ...prev, ...message.state, settings: nextSettings },
+    v: message.v,
+  };
+}
+
+/** What a phone holds of the laptop's state: the state, its version, and whether it is waiting for a whole one. */
+export interface HeldRemoteState { state: RemoteState | null; v: number | null; awaitingFull: boolean }
+
+/**
+ * Fold one `state` message into what a phone holds. Pure, so the phone calls
+ * it once per message outside React and hands `setState` the result: the
+ * first version of 46p folded inside a `setState` updater that also wrote the
+ * version, and StrictMode's second run of that updater saw a base mismatch
+ * and kept the old state, so the delta was dropped and recorded as applied
+ * (the 12-06 review of #1205). `applied` says whether the state moved on;
+ * `resync` is true once, on the first delta that does not fit, and the phone
+ * then lays no deltas until a whole snapshot comes.
+ */
+export function foldRemoteState(
+  held: HeldRemoteState,
+  message: Extract<RemoteMessage, { type: 'state' }>,
+): { held: HeldRemoteState; applied: boolean; resync: boolean } {
+  const isFull = message.base === undefined;
+  if (!isFull && (held.awaitingFull || !held.state || held.v !== message.base)) {
+    // Before any whole snapshot there is nothing to ask for: the one the
+    // join brings is on its way.
+    const resync = !held.awaitingFull && held.state !== null;
+    return { held: { ...held, awaitingFull: held.awaitingFull || held.state !== null }, applied: false, resync };
+  }
+  const next = applyRemoteState(held.state, held.v, message);
+  return { held: { state: next.state, v: next.v, awaitingFull: false }, applied: true, resync: false };
+}
+
+/**
+ * Compute the minimal delta between two `RemoteState` snapshots where
+ * unchanged sections keep their previous object references. Returns null
+ * when nothing changed, and `'full'` when the change is one a delta cannot
+ * carry, so the sender sends a whole snapshot instead.
+ *
+ * A delta only ever adds or replaces: the receiver and the relay both lay it
+ * over what they hold (`{ ...prev, ...delta }`, and the same for settings).
+ * So a key that was there and is now gone, a setting the laptop dropped or a
+ * part of the state that went back to undefined (`desk` before its hook has
+ * run, say), cannot be said as a delta at all. JSON drops an undefined value,
+ * and sending the whole settings object in its place still left the old key
+ * on the phone and in the relay's cache that a late joiner is served from (the
+ * 12-06 review of #1205). Removals are rare (a look retired, a hook not yet
+ * mounted), so a whole snapshot for them costs nothing that matters, and it
+ * keeps one meaning for a delta rather than a flag every reader must honour.
+ */
+export function diffRemoteState(prev: RemoteState, next: RemoteState): RemoteStateDelta | 'full' | null {
+  const delta: RemoteStateDelta = {};
+  let changed = false;
+
+  if (next.settings !== prev.settings) {
+    const prevS = prev.settings as unknown as Record<string, unknown>;
+    const nextS = next.settings as unknown as Record<string, unknown>;
+    for (const k in prevS) {
+      if (prevS[k] !== undefined && nextS[k] === undefined) return 'full';
+    }
+    const patch: Record<string, unknown> = {};
+    let anySetting = false;
+    for (const k in nextS) {
+      const v = nextS[k];
+      if (v !== undefined && !Object.is(v, prevS[k])) {
+        patch[k] = v;
+        anySetting = true;
+      }
+    }
+    if (anySetting) {
+      delta.settings = patch as Partial<VisualizerSettings>;
+      changed = true;
+    }
+  }
+
+  for (const k of Object.keys(prev) as (keyof RemoteState)[]) {
+    if (prev[k] !== undefined && next[k] === undefined) return 'full';
+  }
+  for (const k of Object.keys(next) as (keyof RemoteState)[]) {
+    if (k === 'settings') continue;
+    if (!Object.is(next[k], prev[k])) {
+      (delta as Record<string, unknown>)[k] = next[k];
+      changed = true;
+    }
+  }
+
+  return changed ? delta : null;
+}
+
 /** One panel on a tab: where it is (a column, the deck, floating) and whether it is folded to its header. */
 export interface DeskPanelNow { id: string; name: string; where: 'left' | 'right' | 'deck' | 'float'; folded: boolean }
 /** The desk as the page holds it (PLAN 44k-16, 44k-17, app/deskNow.ts); each part null until its hook has run. */
@@ -333,6 +451,8 @@ export type RemoteMessage =
       type: 'hello'; role: 'display' | 'controller' | 'mirror' | 'assistant' | 'tv'; key?: string;
       /** A TV with no key asking to pair by four digits (PLAN 12-tv-2, server/tv-pairing.js). */
       pair?: boolean;
+      /** Controller (RemoteControl) supports versioned incremental `state` deltas. */
+      deltas?: boolean;
     }
   /**
    * Relay → a client it is turning away, before it closes it: the wrong key, or
@@ -356,6 +476,8 @@ export type RemoteMessage =
   | { type: 'mirrors'; count: number }
   /** Relay → display: how many phones (controllers) are connected. */
   | { type: 'controllers'; count: number }
+  /** Relay → display: how many assistants are connected. */
+  | { type: 'assistants'; count: number }
   /**
    * Relay → display: Ableton Link (PLAN.md 13.5-link), sent on connect and,
    * while it is on, twenty times a second. `beat` is the session's beat at the
@@ -444,8 +566,16 @@ export type RemoteMessage =
   | { type: 'osc-out-enable'; on: boolean; target?: string }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
-  /** Display → controllers. */
-  | { type: 'state'; state: RemoteState }
+  /** Display → controllers (full snapshot, or incremental delta from `base` to `v`). */
+  | { type: 'state'; state: RemoteState; v?: number; base?: undefined }
+  | { type: 'state'; state: RemoteStateDelta; v: number; base: number }
+  /**
+   * Controller → relay: this phone dropped a delta whose `base` was not the
+   * version it holds, so send it one whole snapshot. The relay answers from
+   * the copy it keeps of each display's state, so a phone asking costs the
+   * laptop nothing, and only asks the laptop when it has no copy yet.
+   */
+  | { type: 'resync' }
   /** Controller → display. */
   | { type: 'patch'; settings: Partial<VisualizerSettings> }
   /**

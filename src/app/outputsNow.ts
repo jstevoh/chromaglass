@@ -128,7 +128,7 @@ export function midiDoorOf(read: () => { enabled: boolean; open: boolean; error:
   };
 }
 
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const subscribeOutputs = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 /** The copy the state carries, for the check. */
 export const readOutputs = (): OutputsNow => now;
-export const useOutputsNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const useOutputsNow = () => useSyncExternalStore(subscribeOutputs, () => now, () => now);

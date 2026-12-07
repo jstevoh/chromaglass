@@ -157,5 +157,6 @@ export function usePlayerReport(o: {
   useEffect(() => { setLoopDoor(setLoop); return () => setLoopDoor(null); }, [setLoop]);
 }
 
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-export const usePlayerNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const subscribePlayer = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const readPlayer = (): PlayerNow => now;
+export const usePlayerNow = () => useSyncExternalStore(subscribePlayer, () => now, () => now);
