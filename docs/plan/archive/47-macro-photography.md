@@ -545,7 +545,7 @@ blur.
   p50 / p90 after each 'frame' submit and the p90 in refreshes (`gpuDoneRead`), and with
   `--twin-beside` the twin recorded on the look's own page; `--capture submit` records every
   take (and the controls) with `captureStream(0)` and `requestFrame()` after each 'frame'
-  submit, in the harness only, so one build reads both ways. `npm run jittermarks` 16 → 22
+  submit, in the harness only, so one build reads both ways. `npm run jittermarks` 16 → 23
   known answers. **Cloud reading** (Linux, SwiftShader, `--control` alternated three and two
   times): the 2D control drops less with the submit capture (`266 / 15 / 31` hitches a minute
   on the timer, `10 / 0 / 10` at submit) but the WebGPU twin drops more (`5 / 0` on the timer,
