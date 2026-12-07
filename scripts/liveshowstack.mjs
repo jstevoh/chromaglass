@@ -234,6 +234,40 @@ export function barMovesProof() {
 }
 
 /**
+ * `stackJudge`'s square, proved on made-up frames of the film (the 16 x 9
+ * grid as `gridOfPixels` reads it, the bar's third from `filmRow`), on every
+ * frame of the loop: each square frame must read square wherever its bar is,
+ * and each with a pillarbox (both edge columns black), a wedge (the bottom
+ * third's edge cells at a third of their brightness, as a keystone left on
+ * would) or a hard tint on one edge must not. Before the bar's cells were
+ * stepped past, the square frames with the bar at column 2 or 13 read as not
+ * square (the fifth shard's red of 2026-12-07).
+ */
+export function stackJudgeProof() {
+  const cols = 16, rows = 9, wrong = [];
+  const frame = (i, edit = null) => {
+    const grid = [];
+    for (let y = 0; y < rows; y++) {
+      const row = y < 3 ? Array.from({ length: cols }, () => FILM_BAND) : y >= 6 ? filmRow(i) : Array.from({ length: cols }, (_, x) => (x < 8 ? FILM_LEFT : FILM_RIGHT));
+      grid.push(...row.map((c, x) => (edit ? edit(x, y, c) : c)));
+    }
+    return { w: 1920, h: 1080, cols, rows, grid };
+  };
+  const pillar = (x, _y, c) => (x === 0 || x === cols - 1 ? [0, 0, 0] : c);
+  const wedge = (x, y, c) => ((x === 0 || x === cols - 1) && y >= 6 ? c.map(v => v / 3) : c);
+  const tint = (x, _y, c) => (x === cols - 1 ? [c[0], c[1], Math.min(255, c[2] + 120)] : c);
+  let bars = 0;
+  for (let i = 0; i < FRAMES; i++) {
+    const col = barColumnOfRow(filmRow(i));
+    if (col === 2 || col === 13) bars++;
+    if (!stackJudge(frame(i)).square) wrong.push(`square, bar at ${col}, read not square`);
+    for (const [name, e] of [['pillarbox', pillar], ['wedge', wedge], ['tinted edge', tint]])
+      if (stackJudge(frame(i, e)).square) wrong.push(`${name}, bar at ${col}, read square`);
+  }
+  return { ok: wrong.length === 0 && bars > 0, frames: FRAMES, bars, wrong };
+}
+
+/**
  * One frame, judged against `ref` (the plate read in its own frame, when
  * given). `film`: the band green across the top and not the bottom, the
  * halves blue then orange below it (the right way up and the right way
@@ -254,9 +288,24 @@ export function stackJudge(f, ref = null) {
   const topDark = p.dark.tl && p.dark.tr && !p.dark.bl && !p.dark.br;
   const r = ref?.grid ? partsOf(ref) : null;
   const keystoned = topDark && (!r || Object.keys(p.dark).every(k => p.dark[k] === r.dark[k]));
+  /*
+    The cell an edge is held to is two columns in, except where the film's
+    own bar is: the bar crosses the bottom third (rows 6 to 8 of 9) over
+    columns 2 to 13, so on a frame where it sat at column 2 or 13 the cell
+    two in was the bar's white and the edge, rightly the half's colour, read
+    as "not the film's from row 6". Main's fifth shard on GitHub's Mac VM,
+    2026-12-07 (bc1235c): bar at column 2, red; the runs before it with the
+    bar at 3, 6, 11 and 12 green, the same build of the stack. So in the
+    bar's third the reference steps in past the bar and the cell either side
+    of it (the bar's one column wide and may straddle two): a pillarbox or a
+    wedge still darkens the edge against a cell of the same half. Proved on
+    made-up frames at every bar column by `stackJudgeProof`.
+  */
+  const bar = barColumnOfRow(Array.from({ length: p.cols }, (_, x) => p.at(x, 7)));
+  const inner = (y, x, step) => { if (y >= Math.floor((2 * p.rows) / 3) && bar !== null) while (Math.abs(x - bar) <= 1) x += step; return x; };
   let edge = Infinity;
-  for (let y = 0; y < p.rows; y++) for (const [x, inner] of [[0, 2], [p.cols - 1, p.cols - 3]]) {
-    const c = p.at(x, y), d = p.at(inner, y);
+  for (let y = 0; y < p.rows; y++) for (const [x, d0] of [[0, inner(y, 2, 1)], [p.cols - 1, inner(y, p.cols - 3, -1)]]) {
+    const c = p.at(x, y), d = p.at(d0, y);
     const ok = bright(c) >= 0.6 * bright(d) && apart(c, d) <= 60;
     if (!ok) edge = Math.min(edge, y);
   }
