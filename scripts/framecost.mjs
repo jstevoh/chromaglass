@@ -59,6 +59,8 @@ const HEADED = !has('headless');
 /** Also play the look through the Record button, as the jitter run does (its page-missed column was read while recording). */
 const RECORD = !has('no-record');
 const ALLPASSES = Number(arg('allpasses', 8));
+/** Seconds to let the governor settle after the show runs, before the quiet window (unpinned runs: it moves in the first ten or so). */
+const SETTLE = Number(arg('settle', 0));
 const sha = (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'tree'; } })();
 const OUT = path.resolve(arg('out', path.join(os.homedir(), 'cg-scratch', 'framecost', `${new Date().toISOString().slice(0, 10)}-${sha}`)));
 fs.mkdirSync(OUT, { recursive: true });
@@ -369,6 +371,7 @@ try {
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);
       if (!running.ok) row.problems.push('the show never ran steadily');
+      if (SETTLE > 0) await page.waitForTimeout(SETTLE * 1000);
       const snap = () => page.evaluate(() => {
         const d = window.chromaglassDebug?.();
         if (!d) return null;
