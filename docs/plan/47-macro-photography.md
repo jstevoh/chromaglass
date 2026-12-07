@@ -751,6 +751,31 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     hitches come from (the page missing refreshes, the step clock with the page on time, or the
     recorder). Then the same take from the Mac app (Electron, the rehearsal's) and the native
     app's recorder (13-native-5), since a show plays there and not in a test Chromium.
+    - ~~**47p-7c-2a**~~ the control made the way the app makes its take (2026-12-06, shipped, this
+      PR). The first Air table (#1279) could not tell the recorder from the app: its control was a
+      2D canvas painting a flat band with no sound, the take a WebGPU canvas with the band's sound
+      and a detailed picture. The control now takes a kind (2D or WebGPU, flat or detailed, silent
+      or with an AudioContext track) at the page's pixels with the app's MIME, bitrates and
+      chunking, and a full run records four, one change at a time; the last, the take's twin, is
+      the floor and takes the planted misses. `--control` (the `tools` check) keeps the plain
+      canvas. Air, 0b4ed47, 30 s a control: 2D flat silent 0/min; WebGPU flat silent 338.8/min;
+      WebGPU flat with sound 0/min; the twin (WebGPU, detailed, sound) 0/min, planted 3 of 3. So
+      the recorder is clean on the take's own path, and the takes' hitches are not its floor. The
+      looks, same run (hitches/min, page missed in 60 s): classic 156 (2), soap film 76 (8), oil
+      and water 124 (6), chemical clock 443 (76), lava lamp 325 (15), ferro paint 313 (0); all
+      takes 1440×900 (the Playwright window is at 1x, so the run's takes were never at device
+      pixels 2). Takes carry an uneven frame clock (ffmpeg reads 1k tbr, the twin 60), so the
+      plate's frames reach the recorder unevenly while the page's own refresh is on time.
+      Trap: a WebGPU canvas recorded with no sound track reads 339 hitches a minute in Chromium
+      on the Air and the same canvas with sound 0; the app always records with sound, the twin does too.
+    - **47p-7c-2b** why the plate's frames reach the recorder unevenly with the page on time
+      (ferro paint 313 hitches a minute, 0 refreshes missed): whether the app presents a new
+      picture on every refresh (a frame where the plate pass is skipped, or drawn off the
+      refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy.
+      Next: the twin recorded beside a running look (its canvas on the same page, the solver's
+      load on the GPU) and the app's present count per refresh beside the take. Rows over the bar
+      after that are the app's; the run's per-run spread is large too (lava lamp 53 then 325,
+      page missed 0 then 15, the Air busy with other films before), so judge on two runs.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

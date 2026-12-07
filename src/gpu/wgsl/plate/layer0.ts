@@ -128,7 +128,11 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   gapScale *= 1.0 - view.film;
   let layerGap0 = gapScale;
   filmWater = 1.0 - view.film;
-  var fluid0 = decodeFluidParts(layer0, parts0, fuv0, blurFluid, useBlur, dof, 0);
+  // Inside a bubble's rim the column is air and the meniscus's wedge, not the grid's hole (bubbleShape.ts, 38h-16).
+  let col0 = bubbleColumn(fuv0, px0, dropCam);
+  gapScale *= col0.z;
+  filmWater *= col0.z;
+  var fluid0 = decodeFluidParts(layer0, parts0, col0.xy, blurFluid, useBlur, dof, 0);
   gapScale = 1.0;
   filmWater = 1.0;
   // What the lamp gets through, and the decode it came with (onGround).
