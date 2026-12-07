@@ -236,3 +236,19 @@ What keeps it there is 19ap-1.
   before it: the walls are no faster (0.133 → 0.126 of the salt's) but the salt's own speed
   fell 0.717 → 0.550, the fastest cells no longer minted salt. Bar or reference is the owner's
   card; #1255 had moved it 0.195 → 0.205 and 19ak-36's clamp (#1265) took it back to 0.185.
+- ~~**19ak-41. The weekly PR salvage of 2026-12-07**~~ **shipped.** Nine PRs open, twelve
+  closed unmerged in the week. The closed twelve are all on main (#1258 `47c7b77`, #1261
+  `940e1a0`; #1281's probing landed as #1280, #1288 and #1301). #1291 (52-13a-2b), #1277 (53-4)
+  and #1270 (53-12d-3) were green and held only by main's red gate; joined on main their
+  `derive` lab reads 9/9 (19ak-33f's gap: a PR runs no lab check), so they merge past the gate.
+  #1181 (38e-2d) went back to its item as a week-idle draft, naming its branch. #1203 and #1205
+  (§46, launch V1, 19ak-33d) went whole to one landing thread each: carry onto main, fix the
+  three problems each `CHANGES` verdict names, merge on green (#1205's head is still the
+  reviewed one; #1203's later push only merged main, and its Mac app red was the hosted VM's
+  NDI out).
+- **19ak-41a. Open, after launch: land #1202's seven ids** (38i, 38r-17, 38h-6, 38h-12, 38v-7,
+  48n, 31d; from 19ak-33c). #1202 is closed; the work waits on branch `antigravity/pq-edges` at
+  `829cd80a` (main `0d5ecef6` merged in, on the plate split). At its earlier head `bf9e5669`
+  `npm run derive` lost the GPU device in the cloud lab every run. Start from the branch: bisect
+  the device loss across the seven items, land those that pass, name the one that loses it.
+  #1308 (Antigravity's, today) and #1309 (a live Claude thread's) have owners.
