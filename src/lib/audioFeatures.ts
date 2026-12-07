@@ -575,6 +575,30 @@ function spectralCentroid(db: Float64Array, top: number, hzPerBin: number, peak:
   return acc[1] > 0 ? acc[0] / acc[1] : 0;
 }
 
+/** How an `AudioFeatures` is read (PLAN 54i-3). */
+export interface AudioFeaturesOptions {
+  /**
+   * How many frames back a frame's flux is measured against, and how often
+   * the slow parts run: 1 (the default) when the ear reads once a display
+   * frame, as it always has; about a 60th of a second's worth of frames when
+   * it reads on the audio clock, every 5 ms (`earWorklet.ts`: 3 frames of
+   * 256 samples at 44.1 and 48 kHz).
+   *
+   * Why a lag and not the flux from one 5 ms frame to the next: every
+   * threshold here (ODF_MIN_DB, ODF_NOISE_DB, PRESENCE, the tilts) was set on
+   * frames a 60th of a second apart, and a hit's rise through the analyser's
+   * 21 ms window and its smoothing is spread over about that long. A sharp
+   * hit (a kick, a hat) clears them either way, but a slower one does not:
+   * on the band once round, flux from one 5 ms frame to the next found 114
+   * snares and no melody notes where 60 reads a second find 183 and 95.
+   * Measured against the frame a 60th of a second back a hit rises as far as
+   * it always did (177 and 89), and the ear sees it three times as often, so
+   * it fires on the first 5 ms frame whose last 60th of a second holds it
+   * (`npm run onsettime`).
+   */
+  lag?: number;
+}
+
 /**
  * The analyser: spectrum frames in, readings out.
  *
@@ -589,9 +613,20 @@ export class AudioFeatures {
   private top = 1;
   private hzPerBin = 1;
   private db = new Float64Array(0);
-  /** Last frame's spectrum, dB, unfloored. */
-  private prev = new Float64Array(0);
+  /**
+   * The last `lag` frames' spectra, dB, unfloored: flux is taken against the
+   * oldest of them (see `AudioFeaturesOptions.lag`). One frame, the last,
+   * unless the ear runs on the audio clock.
+   */
+  private prevRing: Float64Array[] = [];
+  private prevPos = 0;
+  private prevCount = 0;
   private hasPrev = false;
+  /** How many frames back flux looks, and how often the slow parts run (`AudioFeaturesOptions.lag`). */
+  readonly lag: number;
+  private calls = 0;
+  private maxHps = -Infinity;
+  private chromaNow: number[] = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   private ref = ABS_FLOOR_DB;
   private prevPeak = ABS_FLOOR_DB;
   private lastTime: number | null = null;
@@ -615,7 +650,12 @@ export class AudioFeatures {
 
   private readonly chromaEar = new ChromaEar();
   /** The beat where there is no kick drum to carry it (`pulseEar.ts`). */
-  private readonly pulseEar = new PulseEar(new OnsetDetector());
+  private readonly pulseEar: PulseEar;
+
+  constructor(options: AudioFeaturesOptions = {}) {
+    this.lag = Math.max(1, Math.round(options.lag ?? 1));
+    this.pulseEar = new PulseEar(new OnsetDetector(), this.lag);
+  }
   pitch = 0;
   pitchClass = 0;
   pitchFine = 0;
@@ -625,6 +665,11 @@ export class AudioFeatures {
 
   reset(): void {
     this.hasPrev = false;
+    this.prevPos = 0;
+    this.prevCount = 0;
+    this.calls = 0;
+    this.maxHps = -Infinity;
+    this.chromaNow = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     this.ref = ABS_FLOOR_DB;
     this.prevPeak = ABS_FLOOR_DB;
     this.lastTime = null;
@@ -662,7 +707,9 @@ export class AudioFeatures {
     this.ranges = SOURCE_NAMES.map(() => new AutoRange({ minSpan: LEVEL_MIN_SPAN_DB }));
     this.heard.fill(0);
     this.db = new Float64Array(count);
-    this.prev = new Float64Array(count);
+    this.prevRing = Array.from({ length: this.lag }, () => new Float64Array(count));
+    this.prevPos = 0;
+    this.prevCount = 0;
     this.levelDb = new Float64Array(R);
     this.odf = new Float64Array(R);
     this.fresh = new Float64Array(R);
@@ -710,75 +757,87 @@ export class AudioFeatures {
     // A stall or a restarted clock is not the ear's rate.
     if (dt > 0 && dt < 0.25) this.intervalS = this.intervalS === 0 ? dt : this.intervalS + (dt - this.intervalS) * 0.1;
 
-    const ring = this.specRing[this.specRingPos];
-    ring.set(db);
-    this.specRingPos = (this.specRingPos + 1) % 15;
-
     FACC[4] = ABS_FLOOR_DB;
     for (let k = 1; k <= this.top; k++) if (db[k] > FACC[4]) FACC[4] = db[k];
     const peak = FACC[4];
     const silent = peak < SILENCE_DB;
 
-    const hDb = this.hDb;
-    const vals = this.vals;
-    for (let k = 0; k <= this.top; k++) {
-      for (let i = 0; i < 15; i++) {
-        vals[i] = this.specRing[i][k];
-      }
-      // Insertion sort is much faster for 15 elements than V8's typed array sort overhead
-      for (let i = 1; i < 15; i++) {
-        FACC[5] = vals[i];
-        let j = i - 1;
-        while (j >= 0 && vals[j] > FACC[5]) {
-          vals[j + 1] = vals[j];
-          j--;
-        }
-        vals[j + 1] = FACC[5];
-      }
-      hDb[k] = vals[7];
-    }
     this.brightness = silent ? 0 : spectralCentroid(db, this.top, this.hzPerBin, peak);
     this.timbre = timbreFromHz(this.brightness);
 
-    if (frame.timeDomainData && frame.timeDomainData.length > 1) {
-      const td = frame.timeDomainData;
-      let zcr = 0;
-      for (let i = 1; i < td.length; i++) {
-        const prev = td[i - 1] - 128;
-        const curr = td[i] - 128;
-        if ((prev >= 0 && curr < 0) || (prev < 0 && curr >= 0)) zcr++;
-      }
-      const rawComplexity = zcr / (td.length - 1);
-      this.complexity = this.hasPrev ? this.complexity + (rawComplexity - this.complexity) * 0.15 : rawComplexity;
-    } else {
-      this.complexity = 0;
-    }
+    /*
+      The slow parts (the fifteen-frame median spectrum, the pitch and the
+      harmony read from it, the waveform's complexity) on every `lag`th frame:
+      every frame as the ear always ran them, and on the audio clock's 5 ms
+      frames every third, so their fifteen frames are still a quarter second
+      and their per-frame smoothing still per 60th of a second.
+    */
+    const slow = this.calls++ % this.lag === 0;
+    const hDb = this.hDb;
+    if (slow) {
+      const ring = this.specRing[this.specRingPos];
+      ring.set(db);
+      this.specRingPos = (this.specRingPos + 1) % 15;
 
-    const minHpsBin = Math.max(1, Math.floor(55 / this.hzPerBin));
-    const maxHpsBin = Math.min(this.top, Math.ceil(1000 / this.hzPerBin));
-    FACC[4] = -Infinity;
-    let bestBin = -1;
-    for (let b = minHpsBin; b <= maxHpsBin; b++) {
-      FACC[5] = hDb[b];
-      if (2 * b <= this.top) FACC[5] += hDb[2 * b];
-      if (3 * b <= this.top) FACC[5] += hDb[3 * b];
-      if (4 * b <= this.top) FACC[5] += hDb[4 * b];
-      if (FACC[5] > FACC[4]) {
-        FACC[4] = FACC[5];
-        bestBin = b;
+      const vals = this.vals;
+      for (let k = 0; k <= this.top; k++) {
+        for (let i = 0; i < 15; i++) {
+          vals[i] = this.specRing[i][k];
+        }
+        // Insertion sort is much faster for 15 elements than V8's typed array sort overhead
+        for (let i = 1; i < 15; i++) {
+          FACC[5] = vals[i];
+          let j = i - 1;
+          while (j >= 0 && vals[j] > FACC[5]) {
+            vals[j + 1] = vals[j];
+            j--;
+          }
+          vals[j + 1] = FACC[5];
+        }
+        hDb[k] = vals[7];
+      }
+
+      if (frame.timeDomainData && frame.timeDomainData.length > 1) {
+        const td = frame.timeDomainData;
+        let zcr = 0;
+        for (let i = 1; i < td.length; i++) {
+          const prev = td[i - 1] - 128;
+          const curr = td[i] - 128;
+          if ((prev >= 0 && curr < 0) || (prev < 0 && curr >= 0)) zcr++;
+        }
+        const rawComplexity = zcr / (td.length - 1);
+        this.complexity = this.hasPrev ? this.complexity + (rawComplexity - this.complexity) * 0.15 : rawComplexity;
+      } else {
+        this.complexity = 0;
+      }
+
+      const minHpsBin = Math.max(1, Math.floor(55 / this.hzPerBin));
+      const maxHpsBin = Math.min(this.top, Math.ceil(1000 / this.hzPerBin));
+      FACC[4] = -Infinity;
+      let bestBin = -1;
+      for (let b = minHpsBin; b <= maxHpsBin; b++) {
+        FACC[5] = hDb[b];
+        if (2 * b <= this.top) FACC[5] += hDb[2 * b];
+        if (3 * b <= this.top) FACC[5] += hDb[3 * b];
+        if (4 * b <= this.top) FACC[5] += hDb[4 * b];
+        if (FACC[5] > FACC[4]) {
+          FACC[4] = FACC[5];
+          bestBin = b;
+        }
+      }
+      this.maxHps = FACC[4];
+      if (!silent && bestBin >= 1 && this.maxHps > -Infinity) {
+        this.pitch = subBinPitch(hDb, this.top, this.hzPerBin, SILENCE_DB);
+        // The melody's own pitch, between the bins and above a kick's body (lib/pitchFine.ts).
+        this.pitchFine = finePitch(hDb, this.top, this.hzPerBin, maxHpsBin);
+        this.pitchClass = this.pitch > 0 ? ((Math.round(this.pitch) % 12) + 12) % 12 : 0;
+      } else {
+        this.pitch = 0;
+        this.pitchClass = 0;
+        this.pitchFine = 0;
       }
     }
-    const maxHps = FACC[4];
-    if (!silent && bestBin >= 1 && maxHps > -Infinity) {
-      this.pitch = subBinPitch(hDb, this.top, this.hzPerBin, SILENCE_DB);
-      // The melody's own pitch, between the bins and above a kick's body (lib/pitchFine.ts).
-      this.pitchFine = finePitch(hDb, this.top, this.hzPerBin, maxHpsBin);
-      this.pitchClass = this.pitch > 0 ? ((Math.round(this.pitch) % 12) + 12) % 12 : 0;
-    } else {
-      this.pitch = 0;
-      this.pitchClass = 0;
-      this.pitchFine = 0;
-    }
+    const maxHps = this.maxHps;
 
     this.ref = Math.max(peak, this.ref - REF_FALL_DB_PER_S * dt);
     const floor = this.ref - FLOOR_BELOW_REF_DB;
@@ -788,6 +847,9 @@ export class AudioFeatures {
     // under it rising, and the first sound after silence rise from -140 dB,
     // a flux ten times any real hit's that then set the scale for `strength`.
     const first = !this.hasPrev;
+    // The frame `lag` back, or the oldest kept while fewer have come: the last
+    // frame when the ear reads once a frame.
+    const was = this.prevRing[this.prevCount < this.lag ? 0 : this.prevPos];
     // Out of digital silence only `level` may fire: see SILENCE_DB.
     const waking = first || this.prevPeak < SILENCE_DB;
     this.prevPeak = peak;
@@ -800,7 +862,7 @@ export class AudioFeatures {
       for (let bi = 0; bi < bins.length; bi++) {
         const k = bins[bi];
         const srcNow = isTonal ? hDb[k] : db[k];
-        const srcWas = this.prev[k]; // odf is technically mismatched for tonal sources but it doesn't matter much as they don't fire hits well
+        const srcWas = was[k]; // odf is technically mismatched for tonal sources but it doesn't matter much as they don't fire hits well
         FACC[5] = srcNow > floor ? srcNow : floor;
         FACC[6] = srcWas > floor ? srcWas : floor;
         FACC[7] = Math.pow(10, FACC[5] / 10);
@@ -817,7 +879,9 @@ export class AudioFeatures {
       this.odf[r] = FACC[1] / bins.length;
       this.fresh[r] = FACC[2] / bins.length;
     }
-    this.prev.set(db);
+    this.prevRing[this.prevPos].set(db);
+    this.prevPos = (this.prevPos + 1) % this.lag;
+    if (this.prevCount < this.lag) this.prevCount++;
     this.hasPrev = true;
 
     const values = this.valsOut;
@@ -852,8 +916,12 @@ export class AudioFeatures {
     }
 
     // Seeded with a non-Smi float so V8 allocates PACKED_DOUBLE_ELEMENTS once with no holey transition.
-    const chroma = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    this.chromaEar.push(db, this.hzPerBin, time, chroma);
+    let chroma = this.chromaNow;
+    if (slow) {
+      chroma = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      this.chromaEar.push(db, this.hzPerBin, time, chroma);
+      this.chromaNow = chroma;
+    }
     const beat = this.pulseEar.update(db, this.hzPerBin, this.top, floor, time, onsets.kick, waking, hand);
     const l = this.levelDb;
 
@@ -868,7 +936,7 @@ export class AudioFeatures {
       pitch: this.pitch,
       pitchClass: this.pitchClass,
       pitchFine: this.pitchFine,
-      pitchSettleS: 8 * this.intervalS,
+      pitchSettleS: 8 * this.intervalS * this.lag,
       chroma,
       brightness: this.brightness,
       timbre: this.timbre,
