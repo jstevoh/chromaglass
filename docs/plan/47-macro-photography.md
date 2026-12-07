@@ -787,7 +787,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     - **47p-7c-2j** On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
-      them.
+      them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
