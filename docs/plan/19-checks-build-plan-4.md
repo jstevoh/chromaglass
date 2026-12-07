@@ -186,16 +186,16 @@ What keeps it there is 19ap-1.
   phone, renders unchanged from 11-23): the lab's checks grew with the app's grid and substeps
   (faraday 8.7 → past 24.9, lampzero 3.6 → 11.1, leandisplay 10.5 → its own 15-minute timeout,
   moire 4.6 → 9.1) and new ones joined parts with no room (airedge, glow, garden, oilpace,
-  surfaceheight). Every check timed on #1299's run, parts packed to about 15 minutes there (main's
-  runners read up to 1.5×), 13 → 32 parts; faraday in four entries (`--part`), leandisplay in two
-  halves (`--share`); the bound stays. Cost: the account's queue runs the parts in two waves.
-  **b open, three checks past 25 minutes alone on SwiftShader, never finished on CI:** faraday's
-  `--part=break` (four dishes of 18 to 38 simulated seconds; ride's 15 s took 8 minutes),
-  `satellites` (cut at 24:43 inside its section B: one 256² plate stepped 4 times and drawn about
-  nine times, so the display's compiles, not the steps) and `foamlight` (its own 20-minute
-  timeout). Each needs a Metal home or a cheaper run; each has a part of its own meanwhile.
-  **c open, reds the cut parts had hidden:** `rimstir` "Turbulence 0.5 keeps the dish's dye" 90.73%
-  against 97%; `foamoptics` and `backfoam` red before measuring, their controls' source text gone
+  surfaceheight). Every check timed on #1299's two full runs (runners 1.6× apart: garden 13.0 and
+  20.0), parts packed to about 14 minutes on the slower, 13 → 32 parts; faraday in four entries
+  (`--part`), leandisplay in two halves (`--share`); the bound stays. Cost: the queue runs the
+  parts in two waves. **b open, `faraday --part=break` past 25 minutes alone on SwiftShader, never
+  finished on CI** (four dishes of 18 to 38 simulated seconds; ride's 15 s took 8 to 16 minutes):
+  a Metal home or a cheaper run. Near the bound alone on the slow runners: satellites (20.7 green,
+  24.7 cut), garden 20.0, faraday ride and draw 16.1, glow 15.3; darkfield hit its own 6-minute
+  timeout once (3.3 alone). **c open, reds the cut parts had hidden:** `rimstir` "Turbulence 0.5
+  keeps the dish's dye" 90.73% against 97%; `foamlight` red (12.6 minutes, once at its 20-minute
+  timeout); `foamoptics` and `backfoam` red before measuring, their controls' source text gone
   from the shader (the plate's pass split, #1206); `frameuploads` (a kick's press wrote nothing,
   since 12-06 02:34Z). **d open, `encode`:** "a dispatch allocates under 192 bytes" red since
   H2c-1 (11-29: 212 to 237 B over the 128 direct dispatches, 151 B over all 192 with the 64

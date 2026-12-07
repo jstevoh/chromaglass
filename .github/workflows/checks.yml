@@ -208,16 +208,17 @@ jobs:
     # 4.6 → 9.1), and new ones joined parts with no room (airedge, glow,
     # garden, oilpace, surfaceheight, nine to fifteen minutes each), so the
     # checks after them, nine in lab9 alone, had not run on CI since they
-    # were added. Every part was timed on its own runner on #1299's run and
-    # packed to at most about 15 minutes there: main's runners read up to
-    # 1.5 times that (airedge 10.7 there, past 15.3 on main), which still ends
-    # inside 25. Faraday runs as four entries and the lean display as two
-    # halves of the looks. The bound stays, for the reason above. Three checks
-    # run past it alone on SwiftShader and are said so in PLAN 19ak-40b, each
-    # in a part of its own so nothing else is cut with them. The cost is the
-    # account's queue: 32 parts do not all start at once, so the wall time of
-    # a deploy's Measure is two waves, about fifty minutes, where it was one
-    # wave that was cut at 25.
+    # were added. Every check was timed on #1299's two full runs, which drew
+    # runners about 1.6 times apart (glow 9.5 and 15.3 minutes, garden 13.0
+    # and 20.0), and the parts packed so the slower run's sums stay near 14,
+    # with the longest single checks alone (garden, glow, satellites, faraday's
+    # ride, up to 21). Faraday runs as four entries and the lean display as
+    # two halves of the looks. The bound stays, for the reason above. One
+    # entry, faraday's `break`, runs past it alone on SwiftShader and is said
+    # so in PLAN 19ak-40b, in a part of its own so nothing else is cut with
+    # it. The cost is the account's queue: 32 parts do not all start at once,
+    # so a deploy's Measure runs in two waves, about fifty minutes, where it
+    # was one wave cut at 25.
     # The steps below that install ffmpeg and Chromium read the part's prefix
     # (`sound…`, `browser…`, `lab…`), so a new part needs no edit here.
     timeout-minutes: 25

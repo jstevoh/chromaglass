@@ -15,7 +15,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2047,7 +2047,7 @@
     },
     {
       "name": "A frame's passes make no bind group they had",
-      "shard": "lab",
+      "shard": "lab9",
       "run": "npm run framegroups",
       "env": {"PW_WEBGPU":"1"},
       "why": [
@@ -2269,7 +2269,7 @@
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
-        "In lab17 beside the tank's GPU check: riding the flow, the stripe's and the",
+        "In lab17 alone (the tank's GPU check went to lab5): riding the flow, the stripe's and the",
         "square's own push, and the lab's plate drawing the shaken dish."
       ]
     },
@@ -2342,7 +2342,7 @@
     },
     {
       "name": "Dark field and Rheinberg light",
-      "shard": "lab23",
+      "shard": "lab12",
       "run": "npm run darkfield",
       "timeout": 6,
       "why": [
@@ -2431,7 +2431,7 @@
     },
     {
       "name": "The tank on the GPU (SwiftShader)",
-      "shard": "lab17",
+      "shard": "lab5",
       "run": "npm run tankgpu",
       "why": [
         "The tank's GPU solver (PLAN 47n, src/gpu/tank.ts) against its CPU",
@@ -2476,7 +2476,7 @@
     },
     {
       "name": "The dials held in the plate shader reach their tops, owed",
-      "shard": "lab14",
+      "shard": "lab15",
       "run": "npm run shaderdials -- --owed=droplets,cells,gloss,glow,gate",
       "timeout": 6,
       "why": [
@@ -2487,7 +2487,7 @@
         "the picture by a quarter of what the first does (Gate Edge, in the post chain the",
         "lab does not draw, by its shader's mix held at 1 and its width growing). --owed:",
         "each line is excused only in main's state; the PR that builds it takes its id",
-        "out. About a minute on SwiftShader (cloud, 2026-11-07), in lab14 beside glow (19ak-40)."
+        "out. About a minute on SwiftShader (cloud, 2026-11-07), in lab15 since 19ak-40."
       ]
     },
     {
@@ -3001,7 +3001,7 @@
     },
     {
       "name": "A heavy bottle slides down a rocked thin gap at Hele-Shaw's speed (15e-10)",
-      "shard": "lab14",
+      "shard": "lab15",
       "run": "npm run liquidfall",
       "timeout": 6,
       "why": [
@@ -4057,7 +4057,7 @@
     },
     {
       "name": "The ouzo clouds on its measured curve, and Louche's cloud leads",
-      "shard": "lab10",
+      "shard": "lab12",
       "run": "npm run ouzo",
       "timeout": 15,
       "why": [
