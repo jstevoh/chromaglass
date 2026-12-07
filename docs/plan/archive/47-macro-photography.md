@@ -506,3 +506,59 @@ blur.
   plate's frames reach the recorder unevenly while the page's own refresh is on time.
   Trap: a WebGPU canvas recorded with no sound track reads 339 hitches a minute in Chromium
   on the Air and the same canvas with sound 0; the app always records with sound, the twin does too.
+- ~~**47p-7c-2b**~~ why the plate's frames reach the recorder unevenly with the page on time
+  (ferro paint 313 hitches a minute, 0 refreshes missed): whether the app presents a new
+  picture on every refresh (a frame where the plate pass is skipped, or drawn off the
+  refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy
+  (2026-12-06, found, this PR). **Found (`origin/main` `9054cc56`, Mac Metal, headed 1440×900 60 Hz,
+  30 s per take across two runs):** (1) **The app presents on every refresh:** `ferro-paint` and
+  `lava-lamp` both ran `1.0006–1.0012` `getCurrentTexture` calls per rAF refresh with `0`
+  `drawGate` skips and `stage.frames === loopFrames` (`1990/1744` and `1305/1913`); in `lava-lamp`
+  run 2, rAF missed only `3` refreshes (`6.1/min`, `1775/1781` refreshes with 1 present, `1782`
+  presents) yet the WebM carried only `1236` frames (`546` lost, `1090.8 hitches/min`, `602 gaps`).
+  And 30 Hz stepping (`stepFrames` half 0-step) is not dropped: holding the twin's picture every
+  2nd refresh (20 s, `1202` presents) still wrote `1193/1202` frames (`60 tbr`, `12.2/min`, `0 skips`,
+  `5 gaps`). (2) **GPU load delays `captureStream(60)`'s copy:** the twin beside the look on the
+  same page dropped from `1761/1789` frames alone (`60 tbr`, `42.7/min`, `16` rAF missed) to
+  `1179/1480` and `1435/1621` beside `ferro-paint` (`1k tbr`, `635.2` and `606.3/min`) and
+  `1201/1604` and `1242/1614` beside `lava-lamp` (`1k tbr`, `1112.5` and `789.2/min`), though two
+  1440×900 WebGPU canvases on one page also pushed rAF misses to `184–323`. Isolating pure GPU
+  compute load on the twin alone (`0` CPU load, `rafMissed 0`, `1202/1202` presents in 20 s):
+  `0–600` workgroups (`gpuDone` p50 `1.3–4.2 ms`) kept `60 tbr` (`6.1–42.6/min`, `2–16` gaps); at
+  `1200` workgroups (`gpuDone` p50 `7.0 ms`, p90 `7.4 ms`, max `13.6 ms`, still `0` rAF missed)
+  `captureStream(60)` dropped 76 frames (`1126/1202`, `206.6/min`, `74` gaps) and at `1800`
+  workgroups (`9.9 ms` p50, `0` rAF missed) `tbr` turned `1k` (`24.3/min`). On the app itself,
+  `onSubmittedWorkDone` lagged `ferro-paint` by `74.3 ms` p50 / `158.2 ms` p90 and `lava-lamp` by
+  `26.3 ms` p50 / `96.8 ms` p90 (2–8 refreshes behind async `queue.submit`). Replacing
+  `captureStream(60)` with `captureStream(0)` + `track.requestFrame()` right after `submit()`
+  removed the 60 Hz timer race at `1200` workgroups (`1200/1202` frames, `59.94 tbr`, `6.1/min` vs
+  `763.2/min`), while waiting for `onSubmittedWorkDone` before `requestFrame()` worsened it
+  (`152.8/min`); on the real looks, `requestFrame()` at submit recovered frames (`ferro` `940 → 1430`,
+  `lava` `1431 → 1657`) but left `1k tbr` and `478.5 / 392.6` hitches/min while GPU completion
+  remained 2–8 refreshes behind.
+- ~~**47p-7c-2i**~~ shipped (2026-12-07, the cloud part): add `presents/refresh`,
+  `onSubmittedWorkDone` latency, and optional twin-beside-look columns to `scripts/jitter.mjs`,
+  and evaluate `captureStream(0)` + `track.requestFrame()` after `submit()` in
+  `src/hooks/useRecorder.ts` (gated by `scripts/macshell-live.mjs` asserting
+  `captureStream(fps)`). **Shipped:** every look row of `npm run jitter` now has
+  `presents/refresh` (with refreshes given none and extra ones, `presentsRead`), `GPU done`
+  p50 / p90 after each 'frame' submit and the p90 in refreshes (`gpuDoneRead`), and with
+  `--twin-beside` the twin recorded on the look's own page; `--capture submit` records every
+  take (and the controls) with `captureStream(0)` and `requestFrame()` after each 'frame'
+  submit, in the harness only, so one build reads both ways. `npm run jittermarks` 16 → 22
+  known answers. **Cloud reading** (Linux, SwiftShader, `--control` alternated three and two
+  times): the 2D control drops less with the submit capture (`266 / 15 / 31` hitches a minute
+  on the timer, `10 / 0 / 10` at submit) but the WebGPU twin drops more (`5 / 0` on the timer,
+  `10 / 21` at submit, worst `63` and `134 ms`). The app records a WebGPU canvas, so
+  **not adopted** in `useRecorder.ts`; macshell-live keeps `captureStream(fps)`. The app's own
+  looks cannot be read here (the page starves on software WebGPU, on main too), and headless
+  SwiftShader refuses `onSubmittedWorkDone` (headed into Xvfb, `PW_PRESENT=1`, it reads:
+  `46 / 56 ms` for a bare clear). The Mac reading is 47p-7c-2l.
+- ~~**47p-7c-2h**~~ shipped (2026-12-07): The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
+  do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
+  run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
+  **Shipped:** reelreader's job-started hook runs the host's hold (its R-7d, PR 93), and
+  the Air's hold is `scripts/runnerhold.mjs` (`--install`): a part waits while a live film
+  holds the lock, then writes a deploy-style mark (`kind: reelreader`) that `maclock` and
+  every harness's browser launch wait for (macdeploy.mjs), held while the job's worker
+  lives. `npm run macguard` holds it (10 lines).
