@@ -801,9 +801,14 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       surface height 1.9, slosh 1.7 every frame), and the step's mix (3.4), surface height
       (3.4) and dye advection (3.1) lead it. Runs 5 and 8 also read the squeeze stage at
       15–17 ms a step once (0.2 normally): find what made it.
-    - **47p-7c-2h** The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
+    - ~~**47p-7c-2h**~~ shipped (2026-12-07): The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
       do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
       run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
+      **Shipped:** reelreader's job-started hook runs the host's hold (its R-7d, PR 93), and
+      the Air's hold is `scripts/runnerhold.mjs` (`--install`): a part waits while a live film
+      holds the lock, then writes a deploy-style mark (`kind: reelreader`) that `maclock` and
+      every harness's browser launch wait for (macdeploy.mjs), held while the job's worker
+      lives. `npm run macguard` holds it (10 lines).
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
