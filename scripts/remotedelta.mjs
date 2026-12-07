@@ -61,8 +61,10 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { applyRemoteState, diffRemoteState, foldRemoteState } from '../src/lib/remoteProtocol.ts';
 import { createRemoteSnapshotBuilder } from '../src/app/remoteSnapshot.ts';
+import { port } from './ports.mjs';
 
-const PORT = Number(process.env.REMOTEDELTA_PORT ?? 4231);
+/** Moved with the runner, so two runners on one Mac never share it (`ports.mjs`). */
+const PORT = port(4231, 'REMOTEDELTA_PORT');
 /*
   The relay refuses to start without a built app to serve, and this check
   asks nothing of the app: an empty folder stands in for dist/ so it needs no
