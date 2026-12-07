@@ -723,34 +723,29 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
   47p-6f, 47x-6b, 47x-9, 47x-17, and 47x-16's bands, whose quarantined check stays here; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
   ids; work on them happens there. What stays here is ChromaGlass's side: the owner's ratings
   for 47x-15, the settings map, and our films as references.
-- ~~**47p-7b**~~ the pin raised 0.2.3 → 0.3.7 (2026-12-06, shipped, this PR): 0.3.7 is the first
-  release that fixes the two things the 0.3.5 try tripped (a failed config no longer sticks, a
-  module loaded twice no longer throws; reelreader R-168, R-169). Our side: `npm run watch` names
-  `reelreader.config.json` (0.3.0 loads a settings map only from a named config), watchconfig
-  (c)(d) expect the quoted fetch paths (R-113), watchcard (h) names the config and its mutant (f)
-  breaks the `bandScore` weight. Measured on 0.3.7: watchconfig 16/16, watchmode 21/21, watchcard
-  13/14, the one red (f2) being 47x-16's, quarantined to 2026-12-20.
 - **47p-7c** adopt 0.3.7's new reads, each its own thread (ranked in the owner's 0.3.5 findings
   and the 12-06 uses scan): the real-show benchmark and compare first, then the frame-cadence
   read on our takes, lurch and motion p90 and dead stretches, `--metrics-only`, sound in before
   and after.
-  - ~~**47p-7c-1**~~ the jitter run (2026-12-06, shipped, this PR): `npm run jitter` films each
-    look through the Record button and reads every frame with reelreader's frame cadence
-    (repeated, skipped and missing frames, R-166), against a control canvas recorded the same way
-    (the browser's and recorder's floor) and the page's own requestAnimationFrame misses in the
-    same seconds. The launch bar for "no jitter" is `JITTER` in `scripts/jittermarks.mjs`: at most
-    one hitch a minute above the control, none over 34 ms, the frame clock within 5%. Checks:
-    `npm run jittermarks` (logic, made films with known plants) and `npm run jitter -- --control`
-    (Mac `tools`: three refreshes left undrawn in a recorded canvas, each found as a one-refresh gap
-    within 50 ms with nothing there in the clean take, and the clean take itself clean, at most one
-    hitch in its 12 s; in a cloud Chromium all three were found, at 2.997, 5.997 and 8.997 s against
-    3.017, 6.016 and 9.016 planted, and its clean take dropped 1 to 2 frames in 12 s on its own,
-    which the check reads as "this recorder cannot be trusted", so the run is the Mac's).
   - **47p-7c-2** every launch look under the jitter bar on the owner's Macs: the
     first table is the before; each look over it is a V1 item of its own, named by where its
     hitches come from (the page missing refreshes, the step clock with the page on time, or the
     recorder). Then the same take from the Mac app (Electron, the rehearsal's) and the native
     app's recorder (13-native-5), since a show plays there and not in a test Chromium.
+    - **47p-7c-2a** (2026-12-06, the probe, this PR): `npm run framecost` reads where a look's
+      missed refreshes come from (rAF stamps and the app's rAF cost, GPU passes, stage split,
+      a Chromium trace, a Record-button take, every pass timed with `--allpasses`). Mac only.
+    - **47p-7c-2c** Classic's misses are not Beat Squeeze. Five alternated Air runs (12-06,
+      384² pinned, 30 steps a second, on AC): squeeze on, before and after 2b, 0 misses a
+      minute in all four; squeeze off, 556. Earlier runs read the reverse (625/710 on, 0/108
+      off). A run misses about none or about 550-700 a minute, whatever the squeeze does; in
+      the missing run the app's own CPU was the lowest of the five and Chromium's GPU thread
+      was 59% busy (10-30% in the others), mostly in IOSurface scheduling. Next: time each
+      frame's GPU completion (onSubmittedWorkDone after each rAF) in both states, read the
+      GPU's clock state (does the GPU lower its clock under an average load that the step
+      frames then overflow?), and try submitting the step after the frame's present so no
+      frame carries a whole step on top of a draw. Chemical Clock's sheet step is 2.7 ms in
+      node (exp per cell, two FFTs): a cost to take later if the CPU turns out to matter.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

@@ -67,3 +67,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   on (the Live Show panel, the iPhone app's remote, the phone controller apps, the 9:16 share
   clip, the looks browser, the Macro Zoom landing, the music shelf, clicks, follow view and
   the webpage's films). The test now also asks for its own file name, as maclock's does.
+- ~~**19ak-28d. `lavacycle`'s no-cool-glass control, rewritten.**~~ **shipped** (the owner's choice
+  on 19ak-28c's card, 2026-12-06): line 1 keeps the no-cold peak (≥ 0.6) and its 40 s gap (≥ 0.3
+  over the lit lamp's lowest) and drops "over 0.55 at 40 s"; line 2 drops "never under 0.55" and
+  prints the no-cold lowest unbarred; line 5 (no turn in the second minute without the cool glass)
+  is unchanged. The floors held only on 128²'s haze; 256² and 384² turn over without the cool glass
+  (lowest 0.16, 0.23). Air, Metal: 5/7 → 7/7; no-cold 0.52 at 40 s (lit lamp's lowest 0.13), lowest
+  0.40; line 5 no-cold largest fall 0.27, rise 0.06, against the lit lamp's 0.55 and 0.55.

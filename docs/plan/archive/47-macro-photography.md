@@ -464,3 +464,28 @@ blur.
   (38h-15, 38h-17) draws bubbles and beads at the screen's resolution rather than the bead
   mask's grid, which is part (b). Judge the bead rims on the owner's Mac once both are on main;
   if scallops remain, reopen this with the spacing measured.
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-7b**~~ the pin raised 0.2.3 → 0.3.7 (2026-12-06, shipped, this PR): 0.3.7 is the first
+  release that fixes the two things the 0.3.5 try tripped (a failed config no longer sticks, a
+  module loaded twice no longer throws; reelreader R-168, R-169). Our side: `npm run watch` names
+  `reelreader.config.json` (0.3.0 loads a settings map only from a named config), watchconfig
+  (c)(d) expect the quoted fetch paths (R-113), watchcard (h) names the config and its mutant (f)
+  breaks the `bandScore` weight. Measured on 0.3.7: watchconfig 16/16, watchmode 21/21, watchcard
+  13/14, the one red (f2) being 47x-16's, quarantined to 2026-12-20.
+- ~~**47p-7c-1**~~ the jitter run (2026-12-06, shipped, this PR): `npm run jitter` films each
+  look through the Record button and reads every frame with reelreader's frame cadence
+  (repeated, skipped and missing frames, R-166), against a control canvas recorded the same way
+  (the browser's and recorder's floor) and the page's own requestAnimationFrame misses in the
+  same seconds. The launch bar for "no jitter" is `JITTER` in `scripts/jittermarks.mjs`: at most
+  one hitch a minute above the control, none over 34 ms, the frame clock within 5%. Checks:
+  `npm run jittermarks` (logic, made films with known plants) and `npm run jitter -- --control`
+  (Mac `tools`: three refreshes left undrawn in a recorded canvas, each found as a one-refresh gap
+  within 50 ms with nothing there in the clean take, and the clean take itself clean, at most one
+  hitch in its 12 s; in a cloud Chromium all three were found, at 2.997, 5.997 and 8.997 s against
+  3.017, 6.016 and 9.016 planted, and its clean take dropped 1 to 2 frames in 12 s on its own,
+  which the check reads as "this recorder cannot be trusted", so the run is the Mac's).
+- ~~**47p-7c-2b**~~ (shipped, this PR) the clock glass's step (Classic's Beat Squeeze)
+  works each kick's bowl once and its depth share once a step instead of at every one of
+  the 192² cells: bit for bit the same gap, 1.8 → 0.85 ms a step in node (`npm run glassfast`).

@@ -79,19 +79,25 @@ export function glassDepth(amount: number, discs: number): number {
 }
 
 /*
-  Each kick's bowl, kept (PLAN 47p-7c-2). What was wrong: on Classic, Beat
-  Squeeze's glass missed a refresh about every fifth frame on the Air at a
-  pinned 384² grid (625 a minute against none with the squeeze off), and the
-  CPU's step went from 1.0 to 4.4 ms. This loop was most of the difference:
+  Each kick's bowl, kept (PLAN 47p-7c-2). What was seen: on the Air at a
+  pinned 384² grid, Classic with Beat Squeeze missed 625 and 710 refreshes a
+  minute in two runs and the CPU's step went from 1.0 to 4.4 ms, so the
+  squeeze's step was suspected. This loop was the obvious part of that cost:
   the glass reaches across the dish (KICK_RADII, 96 cells of a 192 grid), so
   every step visited all 36,864 cells, and at each one, for each live kick,
   worked the kick's depth share again (a cosine that is the same for every
   cell) and its bowl again (three clamped quadratics that never change while
   the kick lives). Both are now worked once: the share once a step, the bowl
-  once for each set of radii, about its own middle, in doubles so each cell's sum is the same
-  arithmetic in the same order as before and the gap laid is bit for bit
-  what it was (`npm run glassfast` holds that, and times it). The physics is
-  untouched: the same rigid glass, the same target − held, the same spring.
+  once for each set of radii, about its own middle, in doubles, so each
+  cell's sum is the same arithmetic in the same order as before and the gap
+  laid is bit for bit what it was (`npm run glassfast` holds that, and times
+  it: 1.8 ms a step to 0.85 in node). The physics is untouched: the same
+  rigid glass, the same target − held, the same spring.
+  The misses were not this. Five alternated runs on the Air afterwards
+  (2026-12-06) missed none with the squeeze on, before and after this, and
+  556 a minute with it off: a run misses about none or about 600 a minute
+  whatever the squeeze does, with Chromium's GPU thread the busy one, and
+  that is PLAN 47p-7c-2c. This stays because it is cheaper and lays the same.
 */
 interface GlassKick { x: number; y: number; radii: number[]; reach: number; depth: number; down: number; age: number; bowl: Bowl; share: number }
 

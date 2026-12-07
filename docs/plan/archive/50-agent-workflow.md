@@ -242,3 +242,17 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   a solver step (`321.5 B/step` before → `265.5 B/step` after, saving `56 B/step`).
   Hoisted `layMelody` once in `makeStepMusic` (`src/engine/frame/stepMusic.ts`).
 - **50e-1** **shipped (pure move):** `wgsl/plate.ts` (166,824 → 2,838 bytes; ceiling dropped from `scripts/sizes.json`) split into 13 pass and shared-include files under `src/gpu/wgsl/plate/` (`shared.ts`, `lighting.ts`, `detail.ts`, `derive.ts`, `finish.ts`, `view.ts`, `mixer.ts`, `benDay.ts`, `layer0.ts`, `phaseChem.ts`, `layer1.ts`, `bubblesDrops.ts`, `display.ts`, each 4.4–22.5 KB), with all 80 assembled shader variants byte-for-byte identical (`sha256=8a8d698dae5de6a4`). The 16 text-reading check scripts (`plate.mjs`, `areacords.mjs`, `panel.mjs`, `framesway.mjs`, `cellride.mjs`, `raytrace.mjs`, `linearlight.mjs`, `mixer.mjs`, `benday.mjs`, `lampcontrol.mjs`, `bubblelook.mjs`, `filmrings.mjs`, `airlens.mjs`, `droplens.mjs`, `filmlook.mjs`, `hdr.mjs`) read the moved files via `scripts/plateSource.mjs` (or their target pass module).
+- **50c-7c-3. Found along the way: remaining per-step closures in `stepMusic.ts` and `stepMelodyAndVoices` (shipped).**
+  Hoisted the `(m, band) => cordReading(patchCtx, m, patchNow, band)` arrow out of
+  `hands.step` into pre-bound `readCord` in `makeStepMusic`
+  (`src/engine/frame/stepMusic.ts`), and hoisted `getRoom` out of
+  `stepMelodyAndVoices` (`src/sim/noteVoicesStep.ts`) into module helper `computeRoom`
+  (`371.8 B/step` → `177.7 B/step` with undefined cords, `469.3 B/step` → `328.6 B/step`
+  with empty cords, `0` collections in both).
+- **50c-7c-4. Found along the way: `AreaHands.step` Map and iterator allocations (shipped).**
+  Replaced `AreaHands.step`'s (`src/lib/areaCords.ts`) per-step `this.state.values()` /
+  `this.state` iterators with a dense `entries` array + `stepGen` generation stamp and
+  reused a `twins` `Map` field instead of `new Map()` per step (`AreaHands.step` with `[]`:
+  `184.1 B/step` → `0.0 B/step`; `makeStepMusic` with empty `sceneMappings`:
+  `364.7 B/step` → `208.4 B/step`; `AreaHands.step` with 2 active cords:
+  `1360.2 B/step` → `1200.5 B/step`, `0` collections across all cases).
