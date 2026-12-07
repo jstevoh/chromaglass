@@ -103,15 +103,6 @@ export function makeDraw(
   const sourcesScratch: SourceKind[] = [];
   const markRectScratch: number[] = [0, 0, 0, 0];
   const markGradeScratch: number[] = [1, 1, 1, 1];
-  const postFinishScratch = {
-    dimmer: 1,
-    markOn: 0,
-    markRect: markRectScratch as [number, number, number, number],
-    markGrade: markGradeScratch as [number, number, number, number],
-    markBlend: 0,
-    screenTop: 1,
-    screenGamut: 0,
-  };
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
     back: { settings: null, view: null, ctx: null },
@@ -381,12 +372,15 @@ export function makeDraw(
             film, which is the look this is here to avoid.
           */
           post.stock(encoder, view.fxSeed, stockOf(view.settings, view.fxFrame));
-          postFinishScratch.dimmer = dimmerNow;
-          postFinishScratch.markOn = markOnNow;
-          postFinishScratch.markBlend = markBlendNow;
-          postFinishScratch.screenTop = s.screenTop;
-          postFinishScratch.screenGamut = s.screenGamut;
-          post.finish(encoder, screen, postFinishScratch, gpu.stage?.profiler.renderPass('finish'), !!out);
+          post.finish(encoder, screen, {
+            dimmer: dimmerNow,
+            markOn: markOnNow,
+            markRect: markRectScratch as [number, number, number, number],
+            markGrade: markGradeScratch as [number, number, number, number],
+            markBlend: markBlendNow,
+            screenTop: s.screenTop,
+            screenGamut: s.screenGamut,
+          }, gpu.stage?.profiler.renderPass('finish'), !!out);
         }
         // Each projector source, from the plates this frame just packed
         // and derived: only the full-screen display again, timed on its
