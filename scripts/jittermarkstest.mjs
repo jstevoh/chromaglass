@@ -14,7 +14,7 @@
  * encoder starting), a long gap, and many misses (more than the read lists).
  */
 import { cadenceFromFrames } from 'reelreader/scripts/watchcadence.mjs';
-import { JITTER, dropsOf, rafMisses, verdict } from './jittermarks.mjs';
+import { JITTER, dropsOf, gpuDoneRead, presentsRead, rafMisses, verdict } from './jittermarks.mjs';
 
 let failed = 0;
 const check = (ok, what, got) => {
@@ -119,6 +119,38 @@ check(!rawSkip || gap.hitches[0].ms >= rawSkip.ms, '(k) the folded gap keeps the
 // (l) Only the start is left out: a gap at 0.5 s is kept.
 const early = dropsOf(read({ gaps: [0.5] }));
 check(early.count === 1 && Math.abs(early.hitches[0].t - 0.5) < P / 2, `(l) a gap at 0.50 s, past the ${JITTER.start} s start, is kept`, `${early.count}`);
+
+// (m) Presents a refresh, binned by the frame they were drawn in: one in every
+// frame reads 1.00 with none missing; a frame left without one and a frame
+// given two are each counted, presents outside the take's seconds are not, and
+// a refresh the page missed (an interval of two periods) is one given none.
+{
+  const st = Array.from({ length: 601 }, (_, k) => k * 1000 / 60);
+  const every = st.slice(0, -1);
+  const one = presentsRead(st, every);
+  check(one.refreshes === 600 && one.presents === 600 && one.none === 0 && one.extra === 0, '(m) a present in every frame reads 1 a refresh, none missing', `${one.presents}/${one.refreshes}, ${one.none} none, ${one.extra} extra`);
+  const odd = every.filter((_, i) => i !== 100).concat([every[200], -50, 99999]);
+  const r = presentsRead(st, odd);
+  check(r.none === 1 && r.extra === 1 && r.presents === 600, '(m) one frame left bare and one given two read 1 none and 1 extra; presents outside the take are left out', `${r.presents}/${r.refreshes}, ${r.none} none, ${r.extra} extra`);
+  const part = presentsRead(st, every, 0, 5000);
+  check(part.refreshes === 300 && part.presents === 300, '(m) only the take\'s seconds are counted', `${part.presents}/${part.refreshes}`);
+  const gapped = st.filter((_, i) => i !== 300);
+  const g = presentsRead(gapped, gapped.slice(0, -1));
+  check(g.refreshes === 600 && g.presents === 599 && g.none === 1 && g.extra === 0, '(m) a refresh the page missed is a refresh given none, not a frame on time', `${g.presents}/${g.refreshes}, ${g.none} none`);
+}
+
+// (n) GPU done: 90 frames done in 5 ms and 10 in 80 ms read p50 5, p90 80 (4.8
+// refreshes behind), a tenth over a refresh; an unsettled frame is left out and counted.
+{
+  const rows = Array.from({ length: 100 }, (_, k) => ({ sub: k * 16.7, done: k % 10 === 9 ? 80 : 5 })).concat([{ sub: 1700, done: null }]);
+  const g = gpuDoneRead(rows);
+  check(g.p50 === 5 && g.p90 === 80 && g.max === 80 && Math.abs(g.overRefresh - 0.1) < 1e-9 && g.unsettled === 1 && Math.abs(g.behind - 4.8) < 1e-9,
+    '(n) 90 frames done in 5 ms and 10 in 80: p50 5, p90 80 (4.8 refreshes), a tenth over a refresh, one unsettled', `p50 ${g.p50}, p90 ${g.p90}, over ${g.overRefresh}, unsettled ${g.unsettled}, behind ${g.behind.toFixed(2)}`);
+  check(gpuDoneRead(rows.slice(0, 5)) === null, '(n) too few frames to say is no read');
+  const refusedAll = gpuDoneRead(rows.map(r => ({ ...r, done: -1 })));
+  const someRefused = gpuDoneRead(rows.concat([{ sub: 1710, done: -1 }]));
+  check(refusedAll === null && someRefused.refused === 1 && someRefused.unsettled === 1 && someRefused.p90 === 80, '(n) a frame the queue refused is left out and counted apart; all refused is no read', someRefused && `refused ${someRefused.refused}, unsettled ${someRefused.unsettled}`);
+}
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);
