@@ -98,7 +98,7 @@ export class PlateGlint {
   /** Whether the frame wants the pass: Glitter, Side Light or (unless `sats` is false) Satellites above nothing (lib/glint glintWanted). */
   static wanted(pack: UniformPack, sats = true): boolean {
     // The pack holds the side lamp's radiance (Side Light × SIDE_RADIANCE); the threshold is the dial's.
-    return glintWanted(pack.get('glitter')[0], pack.get('sideLight')[0] / SIDE_RADIANCE, sats ? pack.get('satellites')[0] : 0);
+    return glintWanted(pack.scalar('glitter'), pack.scalar('sideLight') / SIDE_RADIANCE, sats ? pack.scalar('satellites') : 0);
   }
 
   /** The satellite bubbles (PLAN 47b-8), stepped and splatted inside this pass: `gpu/satellites.ts`. */
@@ -194,7 +194,7 @@ export class PlateGlint {
    * glints, or null while the satellites' pipelines are not there.
    */
   satellitesInto(encoder: GPUCommandEncoder, pack: UniformPack, uniforms: GPUBuffer, sampler: GPUSampler, vel: GPUTexture, view: GPUTexture, scene: GPUTexture, width: number, height: number): GPUTexture | null {
-    const sats = satelliteCount(pack.get('satellites')[0]);
+    const sats = satelliteCount(pack.scalar('satellites'));
     if (sats <= 0 || !this.sats.ready()) return null;
     // The lens pass's own picture is not drawn on this path: let it go, and size the glints to the frame.
     if (this.scene) { this.disposer.release(this.scene); this.scene = null; this.sceneFormat = null; }
@@ -204,8 +204,8 @@ export class PlateGlint {
       label: 'glints', size: [width, height], format: GLINT_FORMAT,
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     }));
-    const dt = this.frameSeconds(pack.get('time')[0]);
-    const disp = this.frameDisp(pack.get('cellClock')[0]);
+    const dt = this.frameSeconds(pack.scalar('time'));
+    const disp = this.frameDisp(pack.scalar('cellClock'));
     this.sats.step(encoder, sats, disp, dt, sampler, vel, view);
     const rp = encoder.beginRenderPass({
       label: 'satellite splat',
@@ -241,10 +241,10 @@ export class PlateGlint {
   ): void {
     if (!this.scene) return;
     const [width, height] = this.size;
-    const count = speckCount(pack.get('glitter')[0]);
-    const sats = satelliteCount(pack.get('satellites')[0]);
-    const dt = this.frameSeconds(pack.get('time')[0]);
-    const disp = this.frameDisp(pack.get('cellClock')[0]);
+    const count = speckCount(pack.scalar('glitter'));
+    const sats = satelliteCount(pack.scalar('satellites'));
+    const dt = this.frameSeconds(pack.scalar('time'));
+    const disp = this.frameDisp(pack.scalar('cellClock'));
     let glints = this.blank;
     if (count > 0 || sats > 0) {
       if (count > 0 && !this.specks) {

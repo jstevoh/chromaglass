@@ -400,6 +400,8 @@ export type Presser = 'hand' | 'kick' | 'bubble';
  * to the memory of the same presser at the same place, and a press anywhere
  * else is a memory of its own. At most eight, the oldest let go first.
  */
+const EMPTY_LIFTS: { x: number; y: number; radius: number; amount: number; fingering: number }[] = Object.freeze([]) as unknown as { x: number; y: number; radius: number; amount: number; fingering: number }[];
+
 export class PressLifts {
   private list: { who: Presser; m: PressLift }[] = [];
 
@@ -417,6 +419,7 @@ export class PressLifts {
 
   /** The lifts to lay this step, one for each press that has let go and not yet finished lifting. */
   step(nowMs: number, dtSeconds: number): { x: number; y: number; radius: number; amount: number; fingering: number }[] {
+    if (this.list.length === 0) return EMPTY_LIFTS;
     const out = [];
     for (const { m } of this.list) {
       const l = m.step(nowMs, dtSeconds);
@@ -632,6 +635,7 @@ export class KickRelease {
    * past its hold gives back its share of the gap, through `cell`.
    */
   step(S: number, dtSeconds: number, cell: SquishCell, spring = 0): void {
+    if (this.list.length === 0) return;
     const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
     const hold = Number.isFinite(spring) && spring > 0 ? spring / STEFAN_FILM ** 3 : 0;
     for (const k of this.list) {

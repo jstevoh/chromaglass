@@ -108,7 +108,7 @@ until it is measured) the same engine runs on the page and each message is a cal
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
   effect's own `let`s it still reads (`getRenderer`, `getGpuFailure`); its four fault hooks write `faults`
-  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. The page's, like `pointer.ts`: it
+  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). The page's, like `pointer.ts`: it
   writes `window` and makes a canvas from `document`.
 - `faults.ts`: `FaultState`, `makeFaultState()`: the loop's four fault-injection fields
   (`throwFrames`, `stepDownFrames`, `forcedStepDown`, `stormFrames`) moved out of the
