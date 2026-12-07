@@ -17,11 +17,11 @@
  * times a second and one on time about once a frame. The two callbacks are
  * made once, here, so a probe allocates nothing of ours (the promise is the
  * browser's). A device that refuses the call (headless SwiftShader rejects
- * it, 47p-7c-2i) or is lost turns the probe off for good: 0 is "cannot say",
- * and the governor then judges by the timestamps as before.
+ * it, 47p-7c-2i) or is lost turns the probe off for good and answers -1 from
+ * then on, which zeroes the governor's lag: it judges by the timestamps as before.
  */
 export class GpuLag {
-  /** The last lag read (ms), 0 until one has landed or where the device cannot say. */
+  /** The last lag read (ms), 0 until one has landed. */
   private ms = 0;
   /** When the probe in flight was asked for (ms, `performance.now()`), -1 with none in flight. */
   private sentAt = -1;
@@ -29,9 +29,10 @@ export class GpuLag {
   private readonly done = () => { this.ms = performance.now() - this.sentAt; this.sentAt = -1; };
   private readonly lost = () => { this.off = true; this.ms = 0; this.sentAt = -1; };
 
-  /** Called once a frame after its submits: asks for a reading if none is in flight, and answers the latest (ms). */
+  /** Called once a frame after its submits: asks for a reading if none is in flight, and answers the latest (ms), -1 once the device cannot say. */
   probe(queue: GPUQueue | null | undefined): number {
-    if (queue && !this.off && this.sentAt < 0) {
+    if (this.off) return -1;
+    if (queue && this.sentAt < 0) {
       this.sentAt = performance.now();
       queue.onSubmittedWorkDone().then(this.done, this.lost);
     }

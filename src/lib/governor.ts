@@ -574,17 +574,22 @@ export class QualityGovernor {
     return this.everSteppedDown && this.rungIndex > this.start;
   }
 
-  /** Each frame, before `sample`: what the solver's carries said (the renderer's `carry`, PLAN 53-2), heard on `sample`'s clock. */
   /**
-   * The GPU's latest lag behind a frame's submit (ms), heard once a drawn
-   * frame, after its draw (`gpu/gpuLag.ts`, by the engine's `drawFrame`,
-   * engine/start.ts); 0 where the engine cannot say, which changes nothing
-   * (47p-7c-2n, `LAG_BEHIND`). Averaged over about ten frames.
+   * The GPU's latest lag behind a frame's submit (ms), heard after each draw
+   * (`gpu/gpuLag.ts`, by the engine's `drawFrame`, engine/start.ts); 0 while
+   * none has landed, negative once the device cannot say (47p-7c-2n,
+   * `LAG_BEHIND`). Kept, like the carries' reading, until `sample` folds it
+   * in, so the draws of a film render, which `sample` never sees, leave
+   * only their last reading, averaged in at a tenth like any other.
    */
   hearLag(ms: number): void {
-    if (ms > 0) this.emaLag += (ms - this.emaLag) * (this.emaLag > 0 ? 0.1 : 1);
+    this.lagNext = ms;
   }
+  private lagNext = 0;
+  /** Whether a lag has ever been folded in: the first is taken whole, every later one at a tenth, a move's reset included. */
+  private lagSeen = false;
 
+  /** Each frame, before `sample`: what the solver's carries said (the renderer's `carry`, PLAN 53-2), heard on `sample`'s clock. */
   hearCarry(r: CarryReading | null | undefined): void {
     this.carryNext = r;
   }
@@ -618,6 +623,9 @@ export class QualityGovernor {
    * (46e-5): with the carry, `steps` alone no longer says so.
    */
   sample(frameS: number, workMs: number, now: number, held = false, gpuMs = 0, stepMs = 0, steps = 0, late = false): boolean {
+    if (this.lagNext < 0) this.emaLag = 0;
+    else if (this.lagNext > 0) { this.emaLag += (this.lagNext - this.emaLag) * (this.lagSeen ? 0.1 : 1); this.lagSeen = true; }
+    this.lagNext = 0;
     this.carries.hear(this.carryNext, now);
     this.carryNext = null;
     if (!this.ambient) return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
@@ -984,12 +992,18 @@ export class QualityGovernor {
    * holds it (2 misses a minute). On a 60 Hz screen it is 9 ms, as it was.
    *
    * The frame's time is the screen's refresh (`screenS`), as 46e-4's was,
-   * and not the average frame: an overloaded plate's frames stretch, and a
-   * budget that stretched with them would let the overload in. Until the
-   * refresh is judged, the average frame stands in.
+   * and not the average frame: a plate missing refreshes at random has
+   * frames that stretch, and a budget that stretched with them would let the
+   * overload in. (A plate that settles to every other refresh of a 120 Hz
+   * screen is judged a 60 Hz one by the cadence, and given a 60 Hz frame's
+   * budget, which is what it is then drawing.) Until the refresh is judged,
+   * the average frame stands in. Within 2 % of 60 Hz it is 60 Hz: Chrome's
+   * stamps are rounded to 0.1 ms, so a 60 Hz median reads 16.6 as often as
+   * 16.7, and the 60 Hz budget is 9 ms exactly, as it always was.
    */
   private budget(): number {
-    return WORK_BUDGET_MS * Math.min(1, (this.screenS > 0 ? this.screenS : this.emaFrame * 0.001) * STEP_RATES[SIXTY]);
+    const share = (this.screenS > 0 ? this.screenS : this.emaFrame * 0.001) * STEP_RATES[SIXTY];
+    return share >= 0.98 ? WORK_BUDGET_MS : WORK_BUDGET_MS * share;
   }
 
   /** The plate's screen refresh in ms (`screenS`), a 60 Hz one until it is judged. */
@@ -1103,7 +1117,8 @@ export class QualityGovernor {
     // downward move isn't judged again on stale slowness.
     this.emaFrame = 16.7;
     this.emaWork = Math.min(this.emaWork, WORK_BUDGET_MS);
-    // The old rung's queue drains through the settling period; its lag is not the new rung's.
+    // The old rung's queue drains through the settling period: the lag starts again from none and is
+    // averaged up at a tenth a frame, so the old rung's last reading does not seed the new rung's.
     this.emaLag = 0;
     return true;
   }

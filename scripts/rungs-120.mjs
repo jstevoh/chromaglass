@@ -229,7 +229,7 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   */
   const fitsShare = (machine, rung, rate, hz) => {
     const m = machine(rung, rate, 0);
-    return m.draw + m.step * rate / hz <= 9 * Math.min(1, 60 / hz) + 1e-9;
+    return m.draw + m.step * rate / hz < 9 * Math.min(1, 60 / hz);
   };
   const upToFit = (moves, machine, hz) => {
     const i = moves.findIndex((m) => !fitsShare(machine, ladder[m.index], m.stepRate, hz));
@@ -452,9 +452,9 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   const wispOff = [60, 90, 144, 165].flatMap((hz) => runsOf('wisp', wisp, hz));
   const wispOn = [120, 240].flatMap((hz) => runsOf('wisp', wisp, hz));
   const midAt = [120, 240].flatMap((hz) => runsOf('mid', mid, hz));
-  check('46e-4: a plate light enough for any screen is at 120 steps only on a whole multiple of 120 Hz (120, 240), and one over 4.5 ms never is, though it draws every refresh',
+  check('46e-4: a plate light enough for any screen is at 120 steps only on a whole multiple of 120 Hz (120, 240), and mid, over 4.5 ms on every rung that fits a 120 Hz frame, never is there, though it draws every refresh; every mid run ends where it fits the GPU\'s share',
     wispOff.every((r) => !at120Rate(r)) && wispOn.every((r) => r.g.stepRate === 120)
-      && midAt.every((r) => fitsShare(mid, r.g.rung, r.g.stepRate, r.hz)),
+      && midAt.every((r) => fitsShare(mid, r.g.rung, r.g.stepRate, r.hz)) && midAt.filter((r) => r.hz === 120).every((r) => !at120Rate(r)),
     [...wispOff, ...wispOn, ...midAt].map((r) => `${r.name.replace(' ms', '')}: ${where(r)}`).join('; '));
   /*
     And a load that misses only now and then: feather from 60 s at 4.9 ms a

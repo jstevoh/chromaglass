@@ -294,12 +294,14 @@ async function controlPage({ seconds, plant, kind, capture, beside = false, key 
     run there found 0 of 3. So the page's refresh is read first (the median of
     thirty intervals), and a miss leaves undrawn as many refreshes as one
     captured frame spans (two at 120 Hz). Captured at each submit, every
-    drawn refresh is a frame, and one refresh is one frame again.
+    drawn refresh is a frame, and one refresh is one frame again. Rounded up
+    (less a twentieth, for a 60 Hz median read a touch short), so at 144 Hz
+    it is three refreshes, 20.8 ms, never less than a captured frame.
   */
   const gaps = [];
   for (let prev = await new Promise(requestAnimationFrame); gaps.length < 30;) { const t = await new Promise(requestAnimationFrame); gaps.push(t - prev); prev = t; }
   const refreshMs = gaps.sort((a, b) => a - b)[gaps.length >> 1];
-  const per = capture === 'submit' ? 1 : Math.max(1, Math.round(1000 / 60 / refreshMs));
+  const per = capture === 'submit' ? 1 : Math.max(1, Math.ceil(1000 / 60 / refreshMs - 0.05));
   const planted = [], todo = [...plant];
   let first = null, skip = 0;
   const draw = now => {
