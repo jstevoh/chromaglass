@@ -28,7 +28,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
   2026-11-27); **46h** a MIDI fader or a Go
   fade renders every desk panel, ten to thirty times a second; **46p** the remote's whole
-  snapshot is serialised every 80 ms with no phone connected; **46j** the frame's own
+  snapshot is serialised every 80 ms with no phone connected (46p shipped); **46j** the frame's own
   garbage (46j first three sites shipped, `eargc` 14/14). Each already names its check or the check Claude writes first. The cheapest
   smoothness there is, because the causes are found and placed.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
@@ -46,14 +46,35 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-5. Found along the way: remaining `stepMusic.ts` closures held by text checks and `eargc` line (Claude).**
-    Split from `50c-7c-4` because modifying checks belongs to Claude (`docs/handoff.md`):
-    `scripts/areacords.mjs:524` matches `hands.lay(sink, GRID_SIZE, simStepS, (...) => ...)`
-    (blocking hoisting `(a, k) => …` to `layColour` in `src/engine/frame/stepMusic.ts`) and
-    `scripts/musicforce.mjs:111` matches `fluidsRef.current.forEach((pl, li) => {`
-    (blocking a plain `for` loop). Update those two checks alongside the `stepMusic.ts`
-    replacements, and add the owed `makeStepMusic` / `AreaHands.step` garbage line to
-    `npm run eargc` (`scripts/eargc.mjs`). (S)
+  - ~~**50c-7c-5. Found along the way: remaining `stepMusic.ts` closures held by text checks and `eargc` line (Claude).**~~
+    **Shipped** (2026-12-07). `src/engine/frame/stepMusic.ts` makes `layColour` once (it reads
+    the step's plate and dyes from two lets set just before `hands.lay`, as `readCord` does) and
+    hands the bass's press to every plate in a plain `for` loop, not a `forEach` over an arrow
+    holding the press. `scripts/areacords.mjs` now matches `hands.lay(sink, GRID_SIZE, simStepS,
+    layColour, fill, opts);` and `scripts/musicforce.mjs` the loop, both shown red with the line
+    cut. `npm run eargc` 17/17, three new lines on the real step bundled (stand-in refs, Poster's
+    cords and areas), each red on the old code: the music's step with no cords 168-264 B a step
+    against 360-408 on main (bar 310); `AreaHands.step` with no cords 32-64 B against 256-496
+    before 50c-7c-4 (bar 90); the music's step on Poster's five following cords 3,209-3,257 B
+    against 3,393-3,409 (bar 3,320), with exact controls (every dropper pours and every press and
+    note is read every step). No picture change.
+  - **50c-7c-6. Found along the way: `AreaHands.step` builds each cord's key and act every step.**
+    `keyOf(m)` (`src/lib/areaCords.ts`) is a template string of five fields, built for every
+    cord on every solver step, and each acting cord pushes a fresh act object: about 500 B a
+    cord a step (on Poster's five following cords, most of the music step's 3.2 KB, at up to
+    120 steps a second). Key the cord's state by the cord object once (a `WeakMap` from the
+    `SceneMapping` to its key, rebuilt when the settings hand a new array) and reuse a pool of
+    act objects; lower `eargc`'s third 50c-7c-5 bar to what it then reads. (S)
+  - **50c-7c-7. Found along the way: `AreaHands.lay` boxes a number for every cell it heats,
+    pours or blooms.** `disc` and `scatterBloom` call a closure per cell (`(x, y, wt) =>
+    sink.heat(x, y, k * wt)` and the dye's twin at one call site), so V8 does not inline it and
+    every double passed is a heap number, and `disc`'s `Math.hypot` boxes its two arguments
+    besides. Measured 2026-12-07 with `eargc`'s stand-ins: Poster's bass heat cord alone 26 KB
+    a step, its kick bloom about 1.8 KB a step averaged; a test of the disc alone, 213 KB a call
+    pair with `Math.hypot` against 59 KB with `Math.sqrt`. Fix as `squishDisc` was (46j: one
+    callback with a switch, or the loop written per target) and add the heat cord and the gated
+    cords to `eargc`'s line; `Math.sqrt(dx * dx + dy * dy)` can differ from `Math.hypot` in the
+    last bit, so check the dye laid matches before. (S/M)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.

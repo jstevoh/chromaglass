@@ -24,11 +24,16 @@
  *
  * The lines are the loop's, two spaces to the left: they were six in under
  * the `for` and are four in as this arrow's body. Nothing was renamed,
- * copied or reordered.
+ * copied or reordered in the move. Since then the closures it made every
+ * step are made once, above the arrow (`layMelody`, `readCord`, `layColour`)
+ * or are a plain loop (the bass's press), PLAN 50c-7c-2, -3 and -5, held by
+ * `npm run eargc`: the music's step runs on every solver step, up to 120 a
+ * second, and each closure was garbage the frame's collector had to clear.
  */
 import type { StepRefs } from './stepRefs';
 import { PALETTE_RGB } from '../../constants';
 import { plateArea } from '../../lib/areaCords';
+import type { PlateArea } from '../../lib/plateAreas';
 import type { BandRange } from '../../lib/audioFeatures';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { cordReading, type PatchContext } from '../../lib/sceneMap';
@@ -57,6 +62,20 @@ export function makeStepMusic(refs: StepRefs) {
   let curPatchNow = 0;
   const readCord = (m: SceneMapping, band: BandRange): number | null =>
     cordReading(curPatchCtx, m, curPatchNow, band);
+  /*
+    The bottles' colours the hands pour (PLAN 50c-7c-5), made once here for
+    the reason `readCord` is: written in the call, the arrow was a new
+    closure every step a cord acted, holding the step's plate and its dyes.
+    It reads them from these two, set just before `hands.lay` calls it, and
+    `lay` calls it only inside that call, so it sees this step's plate as
+    the inline arrow did. The active layer is read when it is called, as
+    the inline arrow read it.
+  */
+  let curPlate: PlateArea | null = null;
+  let curPlateDyes: number[] = [];
+  const layColour = (a: PlateArea, k: number): { r: number; g: number; b: number } => (a === curPlate
+    ? PALETTE_RGB[curPlateDyes[k % curPlateDyes.length] ?? 0]
+    : PALETTE_RGB[areaDyeOf(activeLayerRef.current, a, 0, k)]);
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
     if (isActiveRef.current && drainFrameRef.current === 0) {
       /*
@@ -126,9 +145,9 @@ export function makeStepMusic(refs: StepRefs) {
           // 38x-5: dropper pours by volume/s regardless of gel pace.
           const opts = layOptsRef.current;
           opts.plate = plate;
-          hands.lay(sink, GRID_SIZE, simStepS, (a, k) => (a === plate
-            ? PALETTE_RGB[plateDyes[k % plateDyes.length] ?? 0]
-            : PALETTE_RGB[areaDyeOf(activeLayerRef.current, a, 0, k)]), fill, opts);
+          curPlate = plate;
+          curPlateDyes = plateDyes;
+          hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
           bassPressAt = hands.pressAt;
         }
       }
@@ -148,11 +167,17 @@ export function makeStepMusic(refs: StepRefs) {
         nothing; the first running step after lets it up if the music
         has gone, and a drain's clear forgets it.
       */
-      fluidsRef.current.forEach((pl, li) => {
-        if (!pl) return;
+      /*
+        A plain loop and not `forEach` (PLAN 50c-7c-5): the arrow held
+        `bassPressAt`, so it was a new closure every running step.
+      */
+      const plates = fluidsRef.current;
+      for (let li = 0; li < plates.length; li++) {
+        const pl = plates[li];
+        if (!pl) continue;
         const on = bassPressAt && li === activeLayerRef.current;
         pl.pressBass(on ? bassPressAt!.x : 0, on ? bassPressAt!.y : 0, on ? bassPressAt!.r : 1, on ? bassPressAt!.depth : 0);
-      });
+      }
     }
   };
 }

@@ -41,7 +41,7 @@ import { spawn } from 'node:child_process';
 import { launchChromium } from './chromium.mjs';
 import { engineQuery, installFrameReader } from './frame.mjs';
 import { presentsInXvfb, port } from './chromium.mjs';
-import { filmFile, stackJudge, gridOfPixels, barColumnOfRow, barMoves, barMovesProof, STACK_KEYSTONE } from './liveshowstack.mjs';
+import { filmFile, stackJudge, gridOfPixels, barColumnOfRow, barMoves, barMovesProof, stackJudgeProof, STACK_KEYSTONE } from './liveshowstack.mjs';
 import { narrowLines } from './liveshownarrow.mjs';
 import {
   cleanDestination, needKbps, uploadAdvice, noteUpload, chosenFor, keyProblem, liveOptionsFor, HEADROOM, AUDIO_KBPS, loadFormat,
@@ -619,6 +619,13 @@ async function stackLines() {
     const p = barMovesProof();
     check('the moving judgement passes every made-up moving stream and fails every frozen one, including those first-against-last read as still', p.ok,
       `${p.cases} streams; ${p.aliased} moving ones read as still by first against last; ${p.wrong.length ? `wrong on ${p.wrong.length}: ${p.wrong.slice(0, 3).join('; ')}` : 'wrong on none'}`);
+  }
+  {
+    // The square judgement, proved on made-up frames as the moving one is
+    // (stackJudgeProof says why: the film's own bar beside the edge).
+    const p = stackJudgeProof();
+    check('the square judgement reads every made-up square frame square wherever its bar is, and no pillarboxed, wedged or tinted one', p.ok,
+      `${p.frames} frames, ${p.bars} with the bar at column 2 or 13; ${p.wrong.length ? `wrong on ${p.wrong.length}: ${p.wrong.slice(0, 3).join('; ')}` : 'wrong on none'}`);
   }
   // `line` is written out whole at each call, so a quarantine on it
   // (scripts/checks.json) finds its text in this file.

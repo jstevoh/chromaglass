@@ -15,7 +15,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2354,10 +2354,14 @@
     },
     {
       "name": "Dark field and Rheinberg light",
-      "shard": "lab12",
+      "shard": "lab9",
       "run": "npm run darkfield",
-      "timeout": 6,
+      "timeout": 12,
       "why": [
+        "Ran 3 min 18 s on one of #1299's full runs and past its old 6-minute timeout on the other",
+        "and on main (bc1235c), stopped while its control lab compiled: the runners differ about",
+        "1.6× and the two labs each build the whole plate on SwiftShader. 12 minutes holds the slow",
+        "runner's twice over; out of lab12 (20.7 minutes) into lab9 (9.9) (PLAN 19ak-40c).",
         "PLAN 47b (gpu/wgsl/plateDarkField.ts, lib/darkField.ts), after the owner's macro foam",
         "films: level liquid catches none of the ring, no bend makes light, a gentle bend reaches",
         "the inner zone first, the gels clear at 0. Then the real shaders: Dark Field 0 is the",
@@ -2369,7 +2373,7 @@
     {
       "name": "Foam Light and the Meniscus",
       "shard": "lab24",
-      "run": "npm run foamlight",
+      "run": "npm run foamlight -- --part=look",
       "timeout": 20,
       "why": [
         "PLAN 47b-6, 47b-7, 47z-9 (gpu/wgsl/fluid/meniscus.ts, presetsFoam.ts), after the owner's",
@@ -2377,7 +2381,20 @@
         "press or bloom on the music; Meniscus 0 is the plate to the byte against a control with",
         "packView and the derive pass's tap test put back; Meniscus 1 lights more of Foam Light's",
         "plate under Dark Field at the app's 384 and leaves 20% to 60% near black (the owner's film's",
-        "band); the look's kick keeps nine in ten of the cells over six seconds."
+        "band). Its cords are their own entry since PLAN 19ak-40c: whole, it took 12.6 minutes on",
+        "main's faster runner and past its 20 on the slower before the control had built."
+      ]
+    },
+    {
+      "name": "Foam Light's cords keep the foam",
+      "shard": "lab26",
+      "run": "npm run foamlight -- --part=cords",
+      "timeout": 20,
+      "why": [
+        "PLAN 47z-9 (presetsFoam.ts), foamlight's E apart from its plate (PLAN 19ak-40c): the",
+        "wall's law and the looks' quiet cords again, then Foam Light at 256² stepped six seconds",
+        "with each of its own cords at full depth keeps nine in ten of the cells it kept without",
+        "them, and the cords moved the oil (the two runs' fields differ)."
       ]
     },
     {
@@ -2995,6 +3012,23 @@
         "level, 256 and 130 (odd levels), open plate at 128 and 130: the pressure and",
         "the velocity equal word for word. Controls: each way counted by its zeroings,",
         "a pressure to compare, the folded run twice equal, the zeroings dropped seen."
+      ]
+    },
+    {
+      "name": "The carry's smear on LeVeque's swirl and Zalesak's slotted disc (53-4)",
+      "shard": "lab8",
+      "run": "npm run smear",
+      "timeout": 20,
+      "why": [
+        "PLAN 53-4 (scripts/smear.mjs): measures numerical smear through the plate's",
+        "real thin-gap carry (carryPlan + multi-substep cornered bodyAdvect, hsMob",
+        "per-face holds, OPEN_RIM, sinusoidal cover drift) at 256², 512² and 768²",
+        "on LeVeque's time-reversed swirl and Zalesak's slotted disc. Prints lost",
+        "contrast and transition edge width in cells at each resolution. Checks that",
+        "contrast loss and L1 error shrink strictly from 256² -> 512² -> 768² with",
+        "zero carry cap/clamp and mass/center-of-mass return, and that a mutant",
+        "skipping the carry's MC slope limiter (let s = vec4f(0.0) in carry.ts)",
+        "loses more contrast and widens the edge on both patterns at 256²."
       ]
     },
     {
@@ -4129,13 +4163,27 @@
     {
       "name": "Turbulence and the comet stir the dish without emptying it",
       "shard": "lab11",
-      "run": "npm run rimstir",
+      "run": "npm run rimstir -- --part=turb",
       "timeout": 20,
       "why": [
         "Lacing Run and Classical Vibe left dim (PLAN 18a-25): the Turbulence's",
         "curl noise and the comet's pull were laid into the open-rim solve as",
         "through-flows and ran the dish out over its rim (7% and 0.04% left in",
-        "the lab); both are now the closed dish's circulation, as strong inside."
+        "the lab); both are now the closed dish's circulation, as strong inside.",
+        "The stir's half, with the momentum carry closed on the dish beside it",
+        "(PLAN 19ak-40c: carried open, as #1255 laid it, 90.71% left; 1b holds",
+        "that control red)."
+      ]
+    },
+    {
+      "name": "The comet's pull keeps the dish's dye",
+      "shard": "lab27",
+      "run": "npm run rimstir -- --part=comet",
+      "timeout": 20,
+      "why": [
+        "rimstir's comet half (PLAN 18a-25, split for CI's bound in 19ak-40c: whole",
+        "it took 10.5 to 18.4 minutes against its 20): the comet's pull 1.5 keeps",
+        "97% of the dish and pulls its colour along +x, and laid open it loses it."
       ]
     },
     {
@@ -4306,6 +4354,23 @@
       "why": [
         "The ferrofluid is drawn with an edge: a line at any zoom, black all",
         "through, a thin film still visible, the glint fixed as the plate turns."
+      ]
+    },
+    {
+      "name": "The phone's state comes as deltas that add up",
+      "shard": "logic",
+      "run": "npm run remotedelta",
+      "why": [
+        "PLAN 46p (scripts/remotedelta.mjs): the laptop sends a listening phone only what",
+        "changed. Deltas laid in order give each state exactly; a setting the laptop drops,",
+        "or a part going back to undefined, goes as a whole snapshot (a delta only adds, so",
+        "the first version left the dropped key on the phone and in the relay's copy); a",
+        "delta on the wrong base changes nothing. Then on the real show server with sockets:",
+        "a late phone is served the relay's copy without the laptop being asked, a phone",
+        "that never said it reads deltas gets the merged whole, and a phone's resync is",
+        "answered from the copy, at most once a second. The phone's fold run twice on one",
+        "message (as StrictMode ran the old updater) moves the version on once, and the",
+        "laptop's real builder feeds the relay. Node only, a few seconds, no build."
       ]
     },
     {

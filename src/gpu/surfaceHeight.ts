@@ -296,7 +296,7 @@ export class SurfaceHeight {
       vel: GPUTexture;
       mix: GPUTexture;
       gapThickness?: number;
-      thin?: { pr: GPUBuffer; sq: GPUTexture; mob: GPUBuffer; sub: GPUBuffer; ind: GPUBuffer } | null;
+      thin?: { faces: GPUBuffer; sub: GPUBuffer; ind: GPUBuffer } | null;
       advectSubsteps?: number;
     },
     timing?: GPUComputePassTimestampWrites,
@@ -308,17 +308,14 @@ export class SurfaceHeight {
 
     // 1. Conservative flux-form advection on scalar f32 height buffers, ending in `this.scratchH`.
     const thin = opts.thin;
-    const advPr = thin?.pr ?? this.dummyF32;
-    const advSq = thin?.sq ?? opts.mix;
-    const advMob = thin?.mob ?? this.dummyF32;
     if (thin) {
       const u = this.uni(this.n, 0, 1, 0, opts.disp, opts.gapThickness);
-      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.hState, this.scratchH, opts.vel, thin.faces, thin.sub, this.faces]);
       // The rest read the faces the first kept (surfaceAdvectOn).
       const advPipe = this.pipelines.computePipeline('surfaceAdvectOn', SURFACE_KERNELS.surfaceAdvectOn);
       if (advPipe) {
-        const toH = groupOf(this.device, advPipe, [u, this.scratchH, this.hState, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
-        const toScratch = groupOf(this.device, advPipe, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, thin.sub, this.faces]);
+        const toH = groupOf(this.device, advPipe, [u, this.scratchH, this.hState, this.faces]);
+        const toScratch = groupOf(this.device, advPipe, [u, this.hState, this.scratchH, this.faces]);
         pass.setPipeline(advPipe);
         for (let k = 0; k < Math.floor(CARRY_SUBSTEPS / 2); k++) {
           pass.setBindGroup(0, toH);
@@ -330,10 +327,10 @@ export class SurfaceHeight {
     } else {
       const subs = Math.max(1, Math.min(7, (opts.advectSubsteps ?? 1) | 1));
       const u = this.uni(this.n, 0, 0, 0, opts.disp / subs, opts.gapThickness);
-      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
+      this.dispatch2D(pass, 'surfaceAdvect', this.n, [u, this.hState, this.scratchH, opts.vel, this.dummyF32, this.defaultSub, this.faces]);
       for (let k = 1; k < subs; k += 2) {
-        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.scratchH, this.hState, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
-        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.hState, this.scratchH, opts.vel, advPr, advSq, advMob, this.defaultSub, this.faces]);
+        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.scratchH, this.hState, this.faces]);
+        this.dispatch2D(pass, 'surfaceAdvectOn', this.n, [u, this.hState, this.scratchH, this.faces]);
       }
     }
 

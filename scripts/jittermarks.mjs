@@ -141,3 +141,67 @@ export function verdict(look, control, o = JITTER) {
   lines.push({ ok: look.intervalCV != null && look.intervalCV < o.intervalCV, what: `the frame clock even (intervals within ${o.intervalCV * 100}%)`, got: look.intervalCV == null ? 'not read' : `${(look.intervalCV * 100).toFixed(1)}%` });
   return { pass: lines.every(l => l.ok), lines };
 }
+
+/**
+ * Whether the app put a new picture in its canvas on every refresh of the
+ * take (PLAN 47p-7c-2i). `stamps` are the page's requestAnimationFrame
+ * stamps; `presents` are, for each new texture the app's canvas handed out
+ * (`getCurrentTexture`, which WebGPU presents at the end of that task), the
+ * stamp of the frame it was asked in. Binned by frame, not by time: a stamp
+ * is the frame's vsync, and a callback that runs past the next vsync would
+ * put its own present in the next interval and read as one refresh with none
+ * and one with two (the review of 2i). Refreshes are the display's: an
+ * interval of n periods (the median) is n refreshes, and the ones the page
+ * missed count among those given none (the page-missed column says which).
+ *
+ * Why it sits beside the take's hitches: a take can only be as smooth as the
+ * pictures the page gives it. With the page on time and one present to every
+ * refresh, a hitch in the take is the capture's (2b found exactly this,
+ * `1.0006–1.0012` presents a refresh on Ferro Paint and Lava Lamp, and the
+ * WebM still a third short); a refresh with none is a picture never drawn,
+ * and two in one frame is the loop catching up, the first of which no
+ * screen ever shows.
+ */
+export function presentsRead(stamps, presents, from = -Infinity, to = Infinity) {
+  const s = stamps.filter(t => t >= from && t <= to);
+  if (s.length < 8) return null;
+  const d = [];
+  for (let i = 1; i < s.length; i++) d.push(s[i] - s[i - 1]);
+  const period = [...d].sort((a, b) => a - b)[Math.floor(d.length / 2)];
+  if (!(period > 0)) return null;
+  const per = new Map();
+  for (const t of presents) per.set(t, (per.get(t) ?? 0) + 1);
+  let refreshes = 0, count = 0, none = 0, extra = 0;
+  for (let i = 0; i + 1 < s.length; i++) {
+    const n = Math.max(1, Math.round(d[i] / period)), k = per.get(s[i]) ?? 0;
+    refreshes += n; count += k;
+    if (k === 0) none += n; else { none += n - 1; extra += k - 1; }
+  }
+  return { refreshes, presents: count, perRefresh: count / refreshes, none, extra };
+}
+
+/**
+ * How long after each frame was submitted the GPU finished it and everything
+ * queued before it (`queue.onSubmittedWorkDone`, PLAN 47p-7c-2i). `rows` are
+ * `{ sub, done }` in ms on the page's clock, `done` null for a promise that
+ * had not settled when the take ended (left out and counted as `unsettled`), -1
+ * for one the queue refused (counted as `refused`: headless SwiftShader in a
+ * cloud box rejects every one, so the cloud reads none), and
+ * `period` the refresh in ms. 2b read Ferro Paint's frames done 74 ms p50 and
+ * 158 ms p90 after submit, four to nine refreshes behind, with the page on
+ * time: the GPU's queue, not the page, is what a frame waited on, and a
+ * capture that copies the canvas on its own timer finds it unfinished.
+ * `behind` is the p90 in refreshes, the column's short form.
+ */
+export function gpuDoneRead(rows, period = 1000 / 60, from = -Infinity, to = Infinity) {
+  const inside = rows.filter(r => r.sub >= from && r.sub <= to);
+  const d = inside.filter(r => r.done != null && r.done >= 0).map(r => r.done).sort((a, b) => a - b);
+  if (d.length < 8) return null;
+  const pct = q => d[Math.min(d.length - 1, Math.floor(q * d.length))];
+  return {
+    frames: inside.length, unsettled: inside.filter(r => r.done == null).length, refused: inside.filter(r => r.done != null && r.done < 0).length,
+    p50: pct(0.5), p90: pct(0.9), max: d[d.length - 1],
+    overRefresh: d.filter(x => x > period).length / d.length,
+    behind: pct(0.9) / period,
+  };
+}

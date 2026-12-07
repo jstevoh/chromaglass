@@ -73,8 +73,15 @@ const TAIL_THIN_ZEROS = 6;
   folded into another dispatch, which takes no dispatch off, is not a pass
   (the check-skeptic, 2026-11-29): against main's 334 the clause held at 197
   with nothing built.
+  198 since 56-1a (#1255, 2026-12-05): phaseMomentum, the pass that lets the
+  thin gap carry its momentum, now runs on every thin-gap step, so with
+  H2c-3 built a thin step is 192 (128 direct and 64 indirect) against
+  the 191 that 197 left. That dispatch is new work the physics
+  asks for, not a zeroing put back, so the bar takes it (PLAN.md 19ak-40d,
+  the owner's choice, 2026-12-07); mgZero must still be 0 and the six tail
+  zeroings still gone, which is what H2c-3 bought.
 */
-const TAIL_TOTAL = 197;
+const TAIL_TOTAL = 198;
 /*
   And the indirect dispatches (the carries' substeps), 64 a thin step on main:
   each owed line counts both, so work moved from one kind to the other is not

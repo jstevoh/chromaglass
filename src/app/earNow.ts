@@ -80,11 +80,13 @@ export function publishListen(detector: boolean, phase: ListenPhase, song: { tit
 /** The copy as it stands (`npm run assistant` counts its publishes by it). */
 export function readEar(): EarNow { return now; }
 
+export function subscribeEar(l: () => void): () => void {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
+
 export function useEarNow(): EarNow {
-  return useSyncExternalStore(
-    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    () => now,
-  );
+  return useSyncExternalStore(subscribeEar, () => now);
 }
 
 /** Longest title or artist Name it takes, as the Songs panel's boxes are read. */

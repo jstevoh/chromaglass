@@ -11,6 +11,8 @@
  *   npm run jitter -- --control --control-kind twin  the same in the take's twin (WebGPU, detail, sound)
  *   npm run jitter -- --out ~/cg-scratch/jitter-1  where the table and the takes go
  *   npm run jitter -- --no-build                   the looks on the dist/ already built
+ *   npm run jitter -- --twin-beside                the twin recorded on each look's page too
+ *   npm run jitter -- --capture submit             every take captured at the frame's submit, not on a timer
  *
  * On the Air, under the film lock (it holds the GPU for about two minutes a look):
  *
@@ -40,7 +42,42 @@
  *                 stepped unevenly (the step clock) or the recorder dropped it;
  *   two-step      frames the step clock gave two or more steps, and of those
  *                 the late ones (after a long frame), as `npm run stutter`
- *                 counts them, over the take.
+ *                 counts them, over the take;
+ *   presents      new pictures the app put in its canvas a refresh, with the
+ *                 refreshes given none and the extra ones (`presentsRead`);
+ *   GPU done      how long after the frame's submit the GPU had finished it,
+ *                 p50 and p90 in ms and the p90 in refreshes (`gpuDoneRead`);
+ *   twin beside   with `--twin-beside`, the control's twin recorded on the
+ *                 look's own page in the same seconds: its hitches a minute.
+ *
+ * Why the last three (PLAN 47p-7c-2i). The first table's Ferro Paint hitched
+ * 313 times a minute with the page missing no refresh, and the page clock
+ * alone could not say whose those were. 2b read it by hand on the Air: the app
+ * presents once every refresh, but its frames finish on the GPU 74 ms (p50)
+ * after their submit, and `captureStream(60)` copies the canvas on its own
+ * timer, so it keeps finding the last picture still in the queue; the same
+ * twin that records clean alone drops a third of its frames beside the look.
+ * Those were three probes run once; they are now three columns of every run,
+ * so a look's row says which of the page, the GPU's queue and the capture
+ * holds its hitches, and the fix for each (47p-7c-2j, the capture) can be
+ * read off the next table rather than a new probe. The twin beside is off by
+ * default: two full-size WebGPU canvases on one page cost the look refreshes
+ * of its own (2b: 184 to 323 missed), so it says what a look's GPU load does
+ * to a capture, not how the look records.
+ *
+ * And `--capture submit`, the other capture (47p-7c-2i): the take's stream is
+ * made with `captureStream(0)` and asked for a frame (`track.requestFrame()`)
+ * right after each of the app's frames is submitted, so a frame is copied
+ * once per picture the app made, never by a 60 Hz timer racing the queue. It
+ * is the harness's, not the app's: an init script turns the Record button's
+ * `captureStream(fps)` into that (`LOOK_HOOKS`), and the controls are recorded
+ * the same way, so the floor is the same capture's. 2b tried it once by hand:
+ * on a GPU-loaded twin it took 763 hitches a minute to 6, and on the looks it
+ * recovered frames (Ferro 940 to 1430 of 1800) but left them hitching
+ * (478 and 393 a minute) while their frames finished two to eight refreshes
+ * late. Whether the app's recorder (`src/hooks/useRecorder.ts`) should do it
+ * is a reading of this run on the Air with and without, not a guess: until
+ * then `scripts/macshell-live.mjs` keeps holding it to `captureStream(fps)`.
  *
  * And the control. Before the looks, in the same browser, a canvas the size
  * of the take draws a moving band every refresh and is recorded the way the
@@ -70,7 +107,7 @@ import { launchChromium, port } from './chromium.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
-import { JITTER, dropsOf, rafMisses, verdict } from './jittermarks.mjs';
+import { JITTER, dropsOf, gpuDoneRead, presentsRead, rafMisses, verdict } from './jittermarks.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt; };
@@ -78,6 +115,9 @@ const has = name => argv.includes(`--${name}`);
 const CONTROL_ONLY = has('control');
 const SECONDS = Number(arg('seconds', 60));
 const CONTROL_SECONDS = Number(arg('control-seconds', CONTROL_ONLY ? 12 : 30));
+const TWIN_BESIDE = has('twin-beside');
+const CAPTURE = arg('capture', 'timer');
+if (!['timer', 'submit'].includes(CAPTURE)) { console.error('--capture is timer (the app\'s captureStream(fps)) or submit (captureStream(0) and a frame asked for at each submit)'); process.exit(2); }
 const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
 const VIEW = { width: 1440, height: 900 };
 /*
@@ -157,6 +197,131 @@ const FLOOR = CONTROLS.find(k => k.name === arg('control-kind', CONTROL_ONLY ? '
 if (!FLOOR) { console.error(`--control-kind is one of ${CONTROLS.map(k => k.name).join(', ')}`); process.exit(2); }
 
 /**
+ * The control's page side, run in the page by `page.evaluate`: a canvas of the
+ * kind asked, drawn every refresh for `seconds` but at `plant`, recorded the
+ * app's way, the take left on `window.__cgTakes[key]` for `pullTake`.
+ * `beside` puts it under a look's own page instead of on an empty one (the
+ * twin beside, fixed behind the plate, its context and canvas marked so the
+ * look's hooks count none of its presents and leave its capture alone).
+ * `capture` 'submit' asks the track for each frame after its paint, as
+ * `LOOK_HOOKS` does for the app's take.
+ */
+async function controlPage({ seconds, plant, kind, capture, beside = false, key }) {
+  const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.dataset.cgTwin = '1';
+  c.style.cssText = beside ? 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:-1;pointer-events:none' : 'width:100vw;height:100vh;display:block';
+  document.body.appendChild(c);
+  // The tile: the band's gradient, a quarter of the width wide, times
+  // noise at three scales when busy (256 rows of it, repeating down).
+  const band = Math.round(w / 4), th = kind.busy ? 256 : 1;
+  const tile = document.createElement('canvas'); tile.width = band; tile.height = th;
+  const tg = tile.getContext('2d'), gr = tg.createLinearGradient(0, 0, band, 0);
+  gr.addColorStop(0, '#f80'); gr.addColorStop(0.5, '#08f'); gr.addColorStop(1, '#f80');
+  tg.fillStyle = gr; tg.fillRect(0, 0, band, th);
+  if (kind.busy) {
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const layer = cell => { const cw = Math.ceil(band / cell) + 1, ch = Math.ceil(th / cell) + 1; const v = Float32Array.from({ length: cw * ch }, rnd); return (x, y) => { const i = Math.floor(x / cell), j = Math.floor(y / cell), fx = x / cell - i, fy = y / cell - j; const at = (a, b) => v[(b % ch) * cw + (a % cw)]; return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy; }; };
+    const coarse = layer(9), mid = layer(3), fine = layer(1);
+    const img = tg.getImageData(0, 0, band, th);
+    for (let y = 0; y < th; y++) for (let x = 0; x < band; x++) {
+      const k = 0.35 + 0.45 * coarse(x, y) + 0.35 * mid(x, y) + 0.25 * fine(x, y), o = (y * band + x) * 4;
+      for (let ch = 0; ch < 3; ch++) img.data[o + ch] = Math.min(255, img.data[o + ch] * k);
+    }
+    tg.putImageData(img, 0, 0);
+  }
+  let used = kind.canvas, paint;
+  if (kind.canvas === 'webgpu') {
+    const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+    if (!adapter) used = '2d (no WebGPU adapter here)';
+    else {
+      const device = await adapter.requestDevice();
+      const ctx = c.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
+      ctx.configure({ device, format, alphaMode: 'opaque' });
+      window.__cgTwinCtx = ctx;
+      const tex = device.createTexture({ size: [band, th], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+      device.queue.copyExternalImageToTexture({ source: tile }, { texture: tex }, [band, th]);
+      const ubuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const mod = device.createShaderModule({ code: `
+        struct U { off: f32, band: f32, th: f32, pad: f32 };
+        @group(0) @binding(0) var<uniform> u: U;
+        @group(0) @binding(1) var s: sampler;
+        @group(0) @binding(2) var t: texture_2d<f32>;
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+          var p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+          return vec4f(p[i], 0.0, 1.0);
+        }
+        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+          return textureSample(t, s, vec2f((p.x - u.off) / u.band, p.y / u.th));
+        }` });
+      const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
+      const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: ubuf } },
+        { binding: 1, resource: device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat' }) },
+        { binding: 2, resource: tex.createView() },
+      ] });
+      paint = x => {
+        device.queue.writeBuffer(ubuf, 0, new Float32Array([x, band, th, 0]));
+        const enc = device.createCommandEncoder();
+        const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+        pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+        device.queue.submit([enc.finish()]);
+      };
+    }
+  }
+  if (!paint) {
+    const g = c.getContext('2d'), pattern = g.createPattern(tile, 'repeat');
+    paint = x => { g.setTransform(1, 0, 0, 1, x - band, 0); g.fillStyle = pattern; g.fillRect(0, 0, w + band, h); g.setTransform(1, 0, 0, 1, 0, 0); };
+  }
+  // The app's choices: its MIME lists, its bitrates, its chunking.
+  const mime = (kind.audio ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(m => MediaRecorder.isTypeSupported(m));
+  const stream = c.captureStream(capture === 'submit' ? 0 : 60), track = stream.getVideoTracks()[0];
+  let ac = null;
+  if (kind.audio) {
+    ac = new AudioContext(); await ac.resume();
+    const osc = ac.createOscillator(), amp = ac.createGain(), dest = ac.createMediaStreamDestination();
+    osc.frequency.value = 110; amp.gain.value = 0.2; osc.connect(amp).connect(dest); osc.start();
+    for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
+  }
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12e6, ...(kind.audio ? { audioBitsPerSecond: 320000 } : {}) });
+  const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const planted = [], todo = [...plant];
+  let first = null;
+  const draw = now => {
+    if (first === null) first = now;
+    const t = (now - first) / 1000;
+    if (todo.length && t >= todo[0]) { planted.push(t); todo.shift(); }
+    else { paint((t * 120) % band); if (capture === 'submit') track.requestFrame?.(); }
+    if (t < seconds) requestAnimationFrame(draw); else rec.stop();
+  };
+  rec.start(1000); requestAnimationFrame(draw);
+  await new Promise(r => { rec.onstop = r; });
+  for (const t of stream.getTracks()) t.stop();
+  await ac?.close();
+  (window.__cgTakes ??= {})[key] = new Uint8Array(await new Blob(chunks).arrayBuffer());
+  return { mime, planted, used, w, h, dpr: devicePixelRatio };
+}
+
+/*
+  A take left in the page, brought out 8 MB at a time. A minute at 12 Mb/s is
+  90 MB, 120 MB as one base64 string through the DevTools protocol, which the
+  30 s controls got away with and a minute's twin beside a look need not.
+*/
+async function pullTake(page, key) {
+  const parts = [];
+  for (let at = 0; ; at += 8 << 20) {
+    const b64 = await page.evaluate(({ key, at }) => {
+      const buf = window.__cgTakes[key], end = Math.min(buf.length, at + (8 << 20));
+      if (at >= buf.length) { delete window.__cgTakes[key]; return null; }
+      let s = ''; for (let i = at; i < end; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, Math.min(end, i + 0x8000)));
+      return btoa(s);
+    }, { key, at });
+    if (b64 === null) return Buffer.concat(parts);
+    parts.push(Buffer.from(b64, 'base64'));
+  }
+}
+
+/**
  * One control take: the kind above, drawn every refresh but at `plant`
  * seconds, where one refresh is left undrawn. Resolves to the take's file,
  * where each miss was planted (seconds from the recorder's first frame), the
@@ -170,103 +335,69 @@ async function controlTake(browser, kind, name, plant = []) {
     const page = await context.newPage();
     await page.route('http://localhost/jitter-control', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0;background:#000;overflow:hidden"></body>' }));
     await page.goto('http://localhost/jitter-control');
-    const got = await page.evaluate(async ({ seconds, plant, kind }) => {
-      const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      c.style.cssText = 'width:100vw;height:100vh;display:block'; document.body.appendChild(c);
-      // The tile: the band's gradient, a quarter of the width wide, times
-      // noise at three scales when busy (256 rows of it, repeating down).
-      const band = Math.round(w / 4), th = kind.busy ? 256 : 1;
-      const tile = document.createElement('canvas'); tile.width = band; tile.height = th;
-      const tg = tile.getContext('2d'), gr = tg.createLinearGradient(0, 0, band, 0);
-      gr.addColorStop(0, '#f80'); gr.addColorStop(0.5, '#08f'); gr.addColorStop(1, '#f80');
-      tg.fillStyle = gr; tg.fillRect(0, 0, band, th);
-      if (kind.busy) {
-        let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-        const layer = cell => { const cw = Math.ceil(band / cell) + 1, ch = Math.ceil(th / cell) + 1; const v = Float32Array.from({ length: cw * ch }, rnd); return (x, y) => { const i = Math.floor(x / cell), j = Math.floor(y / cell), fx = x / cell - i, fy = y / cell - j; const at = (a, b) => v[(b % ch) * cw + (a % cw)]; return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy; }; };
-        const coarse = layer(9), mid = layer(3), fine = layer(1);
-        const img = tg.getImageData(0, 0, band, th);
-        for (let y = 0; y < th; y++) for (let x = 0; x < band; x++) {
-          const k = 0.35 + 0.45 * coarse(x, y) + 0.35 * mid(x, y) + 0.25 * fine(x, y), o = (y * band + x) * 4;
-          for (let ch = 0; ch < 3; ch++) img.data[o + ch] = Math.min(255, img.data[o + ch] * k);
-        }
-        tg.putImageData(img, 0, 0);
-      }
-      let used = kind.canvas, paint;
-      if (kind.canvas === 'webgpu') {
-        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-        if (!adapter) used = '2d (no WebGPU adapter here)';
-        else {
-          const device = await adapter.requestDevice();
-          const ctx = c.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
-          ctx.configure({ device, format, alphaMode: 'opaque' });
-          const tex = device.createTexture({ size: [band, th], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
-          device.queue.copyExternalImageToTexture({ source: tile }, { texture: tex }, [band, th]);
-          const ubuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-          const mod = device.createShaderModule({ code: `
-            struct U { off: f32, band: f32, th: f32, pad: f32 };
-            @group(0) @binding(0) var<uniform> u: U;
-            @group(0) @binding(1) var s: sampler;
-            @group(0) @binding(2) var t: texture_2d<f32>;
-            @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-              var p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-              return vec4f(p[i], 0.0, 1.0);
-            }
-            @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-              return textureSample(t, s, vec2f((p.x - u.off) / u.band, p.y / u.th));
-            }` });
-          const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
-          const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
-            { binding: 0, resource: { buffer: ubuf } },
-            { binding: 1, resource: device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat' }) },
-            { binding: 2, resource: tex.createView() },
-          ] });
-          paint = x => {
-            device.queue.writeBuffer(ubuf, 0, new Float32Array([x, band, th, 0]));
-            const enc = device.createCommandEncoder();
-            const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
-            pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
-            device.queue.submit([enc.finish()]);
-          };
-        }
-      }
-      if (!paint) {
-        const g = c.getContext('2d'), pattern = g.createPattern(tile, 'repeat');
-        paint = x => { g.setTransform(1, 0, 0, 1, x - band, 0); g.fillStyle = pattern; g.fillRect(0, 0, w + band, h); g.setTransform(1, 0, 0, 1, 0, 0); };
-      }
-      // The app's choices: its MIME lists, its bitrates, its chunking.
-      const mime = (kind.audio ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(m => MediaRecorder.isTypeSupported(m));
-      const stream = c.captureStream(60);
-      let ac = null;
-      if (kind.audio) {
-        ac = new AudioContext(); await ac.resume();
-        const osc = ac.createOscillator(), amp = ac.createGain(), dest = ac.createMediaStreamDestination();
-        osc.frequency.value = 110; amp.gain.value = 0.2; osc.connect(amp).connect(dest); osc.start();
-        for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
-      }
-      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12e6, ...(kind.audio ? { audioBitsPerSecond: 320000 } : {}) });
-      const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-      const planted = [], todo = [...plant];
-      let first = null;
-      const draw = now => {
-        if (first === null) first = now;
-        const t = (now - first) / 1000;
-        if (todo.length && t >= todo[0]) { planted.push(t); todo.shift(); }
-        else paint((t * 120) % band);
-        if (t < seconds) requestAnimationFrame(draw); else rec.stop();
-      };
-      rec.start(1000); requestAnimationFrame(draw);
-      await new Promise(r => { rec.onstop = r; });
-      for (const t of stream.getTracks()) t.stop();
-      await ac?.close();
-      const buf = new Uint8Array(await new Blob(chunks).arrayBuffer());
-      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return { b64: btoa(s), mime, planted, used, w, h, dpr: devicePixelRatio };
-    }, { seconds: CONTROL_SECONDS, plant, kind });
+    const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name });
+    const bytes = await pullTake(page, name);
     const file = path.join(OUT, `control-${name}.webm`);
-    fs.writeFileSync(file, Buffer.from(got.b64, 'base64'));
+    fs.writeFileSync(file, bytes);
     return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr };
   } finally { await context.close(); }
+}
+
+/*
+  The look page's hooks (PLAN 47p-7c-2i), put in before the app loads. The
+  page's refresh stamps, as before. Each new texture the app's canvas hands
+  out (`getCurrentTexture`, one per picture presented; a twin beside is left
+  out by its context), under the stamp of the frame it came in. Each 'frame' command buffer's submit (the label
+  stage.ts gives the picture's encoder, as `npm run framecost` tags them) and
+  when the queue said it had done it. And with `capture` 'submit', the Record
+  button's `captureStream(fps)` made `captureStream(0)`, its track asked for a
+  frame right after each 'frame' submit: the capture 2b tried by hand, in the
+  harness and not the app, so a run with and a run without read the same
+  build. A canvas marked as the twin keeps the capture it asked for.
+*/
+function LOOK_HOOKS({ capture }) {
+  window.__cgRafStamps = [];
+  window.__cgPresents = [];
+  window.__cgGpu = [];
+  const raf = window.requestAnimationFrame.bind(window);
+  const tick = t => { window.__cgRafStamps.push(t); raf(tick); };
+  raf(tick);
+  if (typeof GPUCanvasContext !== 'undefined') {
+    const gct = GPUCanvasContext.prototype.getCurrentTexture;
+    // The frame's own stamp, not the time: `tick` was asked first, so it runs
+    // first in every frame, and the present is binned by the frame it was
+    // drawn in however late in the callback it came (presentsRead).
+    GPUCanvasContext.prototype.getCurrentTexture = function () { if (this !== window.__cgTwinCtx) window.__cgPresents.push(window.__cgRafStamps[window.__cgRafStamps.length - 1] ?? -1); return gct.call(this); };
+  }
+  if (typeof GPUQueue !== 'undefined') {
+    const label = new WeakMap();
+    const fin = GPUCommandEncoder.prototype.finish;
+    GPUCommandEncoder.prototype.finish = function (d) { const cb = fin.call(this, d); label.set(cb, this.label); return cb; };
+    const sub = GPUQueue.prototype.submit;
+    GPUQueue.prototype.submit = function (cbs) {
+      const r = sub.call(this, cbs);
+      if ([...cbs].some(cb => label.get(cb) === 'frame')) {
+        const row = { sub: performance.now(), done: null };
+        window.__cgGpu.push(row);
+        // Caught: under headless SwiftShader in a cloud box the promise
+        // rejects ("A valid external Instance reference no longer exists"),
+        // and an uncaught rejection is a page error on every frame of the look.
+        this.onSubmittedWorkDone().then(() => { row.done = performance.now() - row.sub; }, () => { row.done = -1; });
+        window.__cgCaptureTrack?.readyState === 'live' && window.__cgCaptureTrack.requestFrame?.();
+      }
+      return r;
+    };
+  }
+  if (capture === 'submit') {
+    const cs = HTMLCanvasElement.prototype.captureStream;
+    HTMLCanvasElement.prototype.captureStream = function (fps) {
+      if (this.dataset.cgTwin) return cs.call(this, fps);
+      const stream = cs.call(this, 0);
+      window.__cgCaptureTrack = stream.getVideoTracks()[0];
+      window.__cgCaptured = { asked: fps ?? null, width: this.width, height: this.height };
+      return stream;
+    };
+  }
 }
 
 /** A take's picture size, as ffmpeg reads its video stream ("1440×900"), or null. */
@@ -279,7 +410,7 @@ function pixelsOf(file) {
 const chromium = await resolveChromium();
 if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
 const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED });
-const report = { sha, at: new Date().toISOString(), headed: HEADED, platform: `${process.platform} ${os.arch()}`, bar: JITTER, seconds: SECONDS, control: null, planted: null, looks: [] };
+const report = { sha, at: new Date().toISOString(), headed: HEADED, platform: `${process.platform} ${os.arch()}`, bar: JITTER, seconds: SECONDS, capture: CAPTURE, twinBeside: TWIN_BESIDE, control: null, planted: null, looks: [] };
 let failed = 0;
 const line = (ok, what, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${got !== undefined ? ` (${got})` : ''}`); };
 
@@ -340,16 +471,14 @@ try {
       report.looks.push(row);
       const take = path.join(OUT, `${look}.webm`);
       const context = await browser.newContext({ viewport: VIEW, acceptDownloads: true });
+      // Each page error once, with its count: a software plate that lost its
+      // device threw the same line hundreds of times and drowned the row.
+      const errors = new Map();
       try {
         const page = await context.newPage();
-        page.on('pageerror', e => row.problems.push(`page error: ${e.message.slice(0, 120)}`));
+        page.on('pageerror', e => { const k = e.message.slice(0, 120); errors.set(k, (errors.get(k) ?? 0) + 1); });
         await withBand(page);
-        await page.addInitScript(() => {
-          window.__cgRafStamps = [];
-          const raf = window.requestAnimationFrame.bind(window);
-          const tick = t => { window.__cgRafStamps.push(t); raf(tick); };
-          raf(tick);
-        });
+        await page.addInitScript(LOOK_HOOKS, { capture: CAPTURE });
         await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}`, { waitUntil: 'load' });
         await page.waitForTimeout(9000);
         const running = await untilRunning(page);
@@ -359,19 +488,39 @@ try {
         if (!running.ok) row.problems.push('the show never ran steadily');
         const counters = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.solver?.(); return s ? { frames: [...s.stepFrames], late: s.lateStepFrames } : null; });
         const before = await counters();
+        // The twin beside starts with the take and ends a second before it,
+        // so its file is out before the Record button's download is waited on.
+        const twin = TWIN_BESIDE ? page.evaluate(controlPage, { seconds: SECONDS - 1, plant: [], kind: TWIN, capture: CAPTURE, beside: true, key: 'beside' }).catch(e => ({ error: String(e.message).split('\n')[0] })) : null;
         const got = await recordTake(page, SECONDS, take);
         const after = await counters();
+        if (twin) {
+          const t = await twin;
+          if (t.error) row.problems.push(`twin beside failed: ${t.error}`);
+          else {
+            const file = path.join(OUT, `${look}-twin-beside.webm`);
+            fs.writeFileSync(file, await pullTake(page, 'beside'));
+            row.beside = { canvas: t.used, drops: dropsOf(await readTake(file)) };
+            if (has('no-keep')) fs.rmSync(file, { force: true });
+          }
+        }
         if (!got.ok) row.problems.push(got.reason);
         const origin = await page.evaluate(() => performance.timeOrigin);
-        const stamps = await page.evaluate(() => window.__cgRafStamps.splice(0));
-        row.page = rafMisses(stamps, got.t0 - origin + JITTER.start * 1000, got.t0 - origin + SECONDS * 1000);
+        const hooked = await page.evaluate(() => ({ stamps: window.__cgRafStamps.splice(0), presents: window.__cgPresents.splice(0), gpu: window.__cgGpu.splice(0), captured: window.__cgCaptured ?? null }));
+        const from = got.t0 - origin + JITTER.start * 1000, to = got.t0 - origin + SECONDS * 1000;
+        row.page = rafMisses(hooked.stamps, from, to);
+        row.presents = presentsRead(hooked.stamps, hooked.presents, from, to);
+        row.gpuDone = gpuDoneRead(hooked.gpu, row.page ? 1000 / row.page.hz : 1000 / 60, from, to);
+        if (CAPTURE === 'submit' && !hooked.captured) row.problems.push('the Record button never called captureStream: the take is not the submit capture');
         if (before && after) {
           const d = after.frames.map((v, i) => v - (before.frames[i] ?? 0));
           row.steps = { frames: d, twoStep: (d[2] ?? 0) + (d[3] ?? 0), late: after.late - before.late };
         }
       } catch (e) {
         row.problems.push(`take failed: ${String(e.message).split('\n')[0]}`);
-      } finally { await context.close(); }
+      } finally {
+        for (const [k, n] of errors) row.problems.push(`page error${n > 1 ? ` ×${n}` : ''}: ${k}`);
+        await context.close();
+      }
       if (fs.existsSync(take)) {
         // The twin is only the take's twin at the take's size: a look whose
         // take came out another size (the governor below its top rung, a
@@ -384,7 +533,8 @@ try {
         if (has('no-keep')) fs.rmSync(take, { force: true });
       }
       const d = row.drops;
-      console.log(`${row.verdict?.pass ? 'ok  ' : 'over'} ${look}: ${d ? `${n1(d.perMin)} hitches/min${d.estimated ? ' (estimated)' : ''}, worst ${n1(d.worstMs)} ms${d.worst ? ` at ${d.worst.t.toFixed(2)} s (${d.worst.kind})` : ''}, clock ${n1((d.intervalCV ?? NaN) * 100)}%` : 'not read'}; page missed ${row.page ? `${row.page.missed} at ${n1(row.page.hz)} Hz` : '–'}; two-step ${row.steps ? `${row.steps.twoStep} (${row.steps.late} late)` : '–'}${row.problems.length ? ` — ${row.problems.join('; ')}` : ''}`);
+      const extra = `; presents ${presentsCell(row.presents)}; GPU done ${gpuCell(row.gpuDone)}${TWIN_BESIDE ? `; twin beside ${row.beside?.drops ? `${n1(row.beside.drops.perMin)}/min` : '–'}` : ''}`;
+      console.log(`${row.verdict?.pass ? 'ok  ' : 'over'} ${look}: ${d ? `${n1(d.perMin)} hitches/min${d.estimated ? ' (estimated)' : ''}, worst ${n1(d.worstMs)} ms${d.worst ? ` at ${d.worst.t.toFixed(2)} s (${d.worst.kind})` : ''}, clock ${n1((d.intervalCV ?? NaN) * 100)}%` : 'not read'}; page missed ${row.page ? `${row.page.missed} at ${n1(row.page.hz)} Hz` : '–'}; two-step ${row.steps ? `${row.steps.twoStep} (${row.steps.late} late)` : '–'}${extra}${row.problems.length ? ` — ${row.problems.join('; ')}` : ''}`);
       writeTable();
     }
   }
@@ -394,16 +544,21 @@ try {
   writeTable();
 }
 
+/** "1.00 (0 none, 2 extra)": presents a refresh, and the refreshes with none and the extra ones. */
+function presentsCell(p) { return p ? `${p.perRefresh.toFixed(2)} (${p.none} none, ${p.extra} extra)` : '–'; }
+/** "74.3 / 158.2 ms (9.5)": GPU done p50 / p90 after submit, and the p90 in refreshes. */
+function gpuCell(g) { return g ? `${n1(g.p50)} / ${n1(g.p90)} ms (${g.behind.toFixed(1)})` : '–'; }
+
 function writeTable() {
   const f = report.control?.drops;
   const rows = report.looks.map(r => {
     const d = r.drops;
-    return `| ${r.look} | ${r.verdict ? (r.verdict.pass ? 'under' : '**over**') : '–'} | ${r.pixels ?? '–'} | ${d ? n1(d.perMin) : '–'} | ${d?.worst ? `${n1(d.worstMs)} ms at ${d.worst.t.toFixed(1)} s (${d.worst.kind})` : '–'} | ${d ? `${n1((d.intervalCV ?? NaN) * 100)}%` : '–'} | ${r.page ? `${r.page.missed} (${n1(r.page.hz)} Hz)` : '–'} | ${r.steps ? `${r.steps.twoStep} (${r.steps.late} late)` : '–'} | ${r.problems.join('; ')} |`;
+    return `| ${r.look} | ${r.verdict ? (r.verdict.pass ? 'under' : '**over**') : '–'} | ${r.pixels ?? '–'} | ${d ? n1(d.perMin) : '–'} | ${d?.worst ? `${n1(d.worstMs)} ms at ${d.worst.t.toFixed(1)} s (${d.worst.kind})` : '–'} | ${d ? `${n1((d.intervalCV ?? NaN) * 100)}%` : '–'} | ${r.page ? `${r.page.missed} (${n1(r.page.hz)} Hz)` : '–'} | ${r.steps ? `${r.steps.twoStep} (${r.steps.late} late)` : '–'} | ${presentsCell(r.presents)} | ${gpuCell(r.gpuDone)} |${TWIN_BESIDE ? ` ${r.beside?.drops ? n1(r.beside.drops.perMin) : '–'} |` : ''} ${r.problems.join('; ')} |`;
   });
   const md = [
     `# Jitter, ${report.at.slice(0, 16).replace('T', ' ')} UTC, ${sha}`,
     '',
-    `${report.platform}, Chromium ${report.headed ? 'headed' : 'headless'}, ${SECONDS} s a look through the Record button, read frame by frame with reelreader's frame cadence (\`scripts/jitter.mjs\`). Bar: at most ${JITTER.hitchesPerMin} hitch a minute above the control, none over ${JITTER.worstMs} ms, clock within ${JITTER.intervalCV * 100}% (\`scripts/jittermarks.mjs\`).`,
+    `${report.platform}, Chromium ${report.headed ? 'headed' : 'headless'}, ${SECONDS} s a look through the Record button (${CAPTURE === 'submit' ? 'captured at each frame\'s submit, `captureStream(0)` and `requestFrame()`, controls too' : 'captured as the app does, `captureStream(fps)`'}), read frame by frame with reelreader's frame cadence (\`scripts/jitter.mjs\`). Bar: at most ${JITTER.hitchesPerMin} hitch a minute above the control, none over ${JITTER.worstMs} ms, clock within ${JITTER.intervalCV * 100}% (\`scripts/jittermarks.mjs\`).`,
     '',
     `Controls, ${CONTROL_SECONDS} s each, drawn every refresh and recorded with the app's MIME, bitrates and chunking, one change at a time; the last, the take's twin, is the floor (\`controlTake\` in \`scripts/jitter.mjs\`):`,
     '',
@@ -413,8 +568,8 @@ function writeTable() {
     '',
     `Floor (${report.control?.label ?? '–'}): ${f ? `${n1(f.perMin)} hitches/min, worst ${n1(f.worstMs)} ms` : 'not read'}. Planted misses found in it: ${report.planted ? `${report.planted.at.filter(t => report.planted.drops?.hitches.some(h => Math.abs(h.t - t) <= 0.05)).length} of ${report.planted.at.length}` : '–'}.`,
     '',
-    '| look | bar | pixels | hitches/min | worst | clock | page missed | two-step (late) | problems |',
-    '|---|---|---|---|---|---|---|---|---|',
+    `| look | bar | pixels | hitches/min | worst | clock | page missed | two-step (late) | presents/refresh | GPU done p50 / p90 (refreshes) |${TWIN_BESIDE ? ' twin beside /min |' : ''} problems |`,
+    `|---|---|---|---|---|---|---|---|---|---|${TWIN_BESIDE ? '---|' : ''}---|`,
     ...rows,
     '',
   ].join('\n');
