@@ -90,7 +90,8 @@ export const cameraName = (id: string): string | null => (id ? cams.find(c => c.
 export function setMediaDoor<K extends keyof MediaDoors>(k: K, d: MediaDoors[K] | null): void { doors[k] = d as never; }
 /** The copy as it stands (`npm run assistant` reads it). */
 export const readMedia = (): MediaNow => now;
-export const useMediaNow = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => now, () => now);
+export const subscribeMedia = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const useMediaNow = () => useSyncExternalStore(subscribeMedia, () => now, () => now);
 
 /**
  * Whether a served video opens in this browser: null once its first frame

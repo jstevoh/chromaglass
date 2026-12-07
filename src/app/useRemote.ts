@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { type RemoteState, parseRemoteGesture, type RemoteMessage } from '../lib/remoteProtocol';
-import { isUserPresetId } from '../lib/userPresets';
 import type { VisualizerSettings, LiquidType } from '../types';
 import { sanitizePatch } from '../lib/sanitizeSettings';
 import { PadPictureSender, setPadPictureSender } from '../lib/padPicture';
@@ -21,22 +20,20 @@ import type { CastState } from '../lib/castProtocol';
 import type { MidiAction } from '../lib/midi';
 import type { TempoSource } from '../lib/tempo';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
-import { useLiveShow, useLiveSetup, onAir, stopLive, startSavedLive, setLiveStandby } from '../lib/liveShow';
-import { useStandby } from '../lib/liveStandby';
-import { useSoundNow, askSound } from './soundNow';
-import { usePlayerNow, askMusic } from './musicNow';
-import { useEarNow, askEar } from './earNow';
-import { useRecordNow, askRecord } from './recordNow';
-import { useMediaNow, askMedia } from './mediaNow';
-import { useOutputsNow, askOutputs } from './outputsNow';
-import { useProjectorNow, askProjector } from './projectorNow';
-import { useDeskNow, askDesk } from './deskNow';
-import { useTempoNow, askTempo, askLink } from './tempoNow';
-import { useSetNow, askSet, armSetItem } from './setNow';
+import { useLiveShow, stopLive, startSavedLive, setLiveStandby } from '../lib/liveShow';
+import { askSound } from './soundNow';
+import { askMusic } from './musicNow';
+import { askEar } from './earNow';
+import { askRecord } from './recordNow';
+import { askMedia } from './mediaNow';
+import { askOutputs } from './outputsNow';
+import { askProjector } from './projectorNow';
+import { askDesk } from './deskNow';
+import { askTempo, askLink } from './tempoNow';
+import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
-import { songLabel } from '../lib/songRef';
-import { useSongsNow, askSongs } from './songShowNow';
-import { livePresetId } from '../presets';
+import { askSongs } from './songShowNow';
+import { createRemoteSnapshotBuilder, subscribeRemoteStores, type RemoteSnapshotDeps } from './remoteSnapshot';
 import { assistantLook } from '../lib/assistantLook';
 import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
 import { parseSongAction } from '../lib/songShows';
@@ -146,7 +143,6 @@ export function useRemote({
     state between those seconds.
   */
   const liveShow = useLiveShow();
-  const standby = useStandby();
   /*
     The Live Show's titles (PLAN 37x-10): when the identified song changes
     and the Title switch is on (the phone's, beside the controls below, or
@@ -174,86 +170,23 @@ export function useRemote({
   useLogoMelt(wallRef, { live: liveShow.phase === 'live', recording: recorder.recording }, !!settings.logoMelt);
   // And the photosensitivity warning on the same two edges (PLAN 14r-7): on unless switched off, so a look saved before it keeps the card.
   useShowWarning({ live: liveShow.phase === 'live', recording: recorder.recording }, settings.showWarning !== false);
-  // Each destination's health too (PLAN 44j), rounded to what a reader acts
-  // on, so the key turns over with the clock's second and not with each byte.
-  const liveKey = onAir(liveShow)
-    ? JSON.stringify({
-      test: liveShow.test, seconds: liveShow.seconds, names: liveShow.names, trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live'),
-      destinations: liveShow.destinations.map(d => ({ name: d.name, phase: d.phase, kbps: Math.round(d.kbps), secondsBehind: Math.round(d.secondsBehind * 10) / 10, dropping: d.dropping, reconnects: d.reconnects, error: d.error })),
-      skipped: liveShow.skipped,
-      standby: standby.on,
-    })
-    : '';
-  const live = useMemo<RemoteState['live']>(() => (liveKey ? JSON.parse(liveKey) : null), [liveKey]);
-  // What can be streamed to before going live, and what the show hears: the
-  // owner's assistant reads both from here (PLAN 44j). Neither carries an
-  // address or a key.
-  const liveSetup = useLiveSetup();
-  const sound = useSoundNow();
-  const player = usePlayerNow();
-  const ear = useEarNow();
-  const record = useRecordNow();
-  const media = useMediaNow();
-  const outputs = useOutputsNow();
-  const projector = useProjectorNow();
-  const desk = useDeskNow();
-  const tempo = useTempoNow();
-  // The bench, for the state: it re-sends when a bottle changes (PLAN 44k-6).
-  const bench = useMemo<RemoteState['bench']>(() => ({
-    bottles: liquidTypes.map(l => ({ id: l.id, name: l.name, color: l.color })), inHand: selectedLiquidId,
-  }), [liquidTypes, selectedLiquidId]);
-  /*
-    The set list, numbered as the desk lists it, and the song shows in brief
-    (PLAN 44k-3, 44k-5), for the owner's assistant. An item's name is the
-    desk's (App's `cues`): its own, else its look's, else its sequence's.
-  */
-  const setNow = useSetNow();
-  const songs = useSongsNow();
-  const set = useMemo<RemoteState['set']>(() => {
-    const items = setNow.list.items.map((item, i) => {
-      const seq = item.kind === 'sequence' ? sequencer.sequences.find(q => q.id === item.ref) : undefined;
-      const look = item.kind === 'sequence' ? undefined : allPresets.find(p => p.id === (isUserPresetId(item.ref) ? item.ref : livePresetId(item.ref)));
-      return { n: i + 1, name: item.name ?? look?.name ?? seq?.name ?? item.ref, kind: item.kind, look: look?.id ?? null, fade: item.fade ?? null, missing: item.kind === 'sequence' ? !seq : !look, song: item.song ? songLabel(item.song) : null };
-    });
-    const armed = setNow.armedItem ? setNow.list.items.findIndex(i => i.id === setNow.armedItem) : -1;
-    // The kept sets by name, for set_list_edit's open (PLAN 44k-16a).
-    return { name: setNow.list.name, items, armed: armed >= 0 ? armed + 1 : null, fadeSeconds: setNow.fadeSeconds, saved: setNow.saved.map(x => ({ name: x.name, items: x.items.length })) };
-  }, [setNow, sequencer.sequences, allPresets]);
-  /*
-    The same set and shows as the phone controller lists them (PLAN 12-ctl-1):
-    rows by id with the desk's names, and what is on stage, armed and running
-    as the desk has it, so the phone's marks follow the laptop and never the
-    phone's own tap.
-  */
-  const setList = useMemo<RemoteState['setList']>(() => ({
-    name: setNow.list.name,
-    items: setNow.list.items.map((item, i) => ({ id: item.id, name: set?.items[i]?.name ?? item.ref })),
-    liveId: setNow.liveItem,
-    cuedId: setNow.armedItem,
-  }), [setNow, set]);
-  const songList = useMemo<RemoteState['songs']>(() => ({
-    shows: songs.shows.map(s => ({ id: s.id, title: s.title })),
-    runningId: songs.running?.showId ?? null,
-    follow: songs.follow,
-  }), [songs]);
-  const remoteState = useMemo<RemoteState>(() => ({
+
+  // Keep latest props in a ref and build/diff `RemoteState` lazily only while
+  // a peer (phone, assistant, or TV) is connected (PLAN 46p). While idle,
+  // nothing maps presets or set lists and nothing subscribes to the 13 `*Now`
+  // / live stores.
+  const snapshotDepsRef = useRef<RemoteSnapshotDeps | null>(null);
+  snapshotDepsRef.current = {
     settings,
     activePresetId,
     isActive,
     isAutomated,
     overlaysVisible,
     trackName: musicIntel.state.track?.title ?? null,
-    sequencer: {
-      name: sequencer.status.name,
-      running: sequencer.status.running,
-      stageIndex: sequencer.status.stageIndex,
-      stageName: sequencer.status.stageName,
-      progress: Math.round(sequencer.status.progress * 100) / 100,
-      stages: sequencer.status.stages.map(st => ({ name: st.name, seconds: st.seconds })),
-      sequences: sequencer.sequences.map(q => ({ id: q.id, name: q.name, stages: q.stages.length, builtIn: !!q.builtIn, loop: q.loop, song: q.song ? songLabel(q.song) : null })),
-      selectedId: sequencer.selectedId,
-    },
-    presets: allPresets.map(p => ({ id: p.id, name: p.name, macro: !!p.settings.macroMode, user: isUserPresetId(p.id) })),
+    seqStatus: sequencer.status,
+    seqSequences: sequencer.sequences,
+    seqSelectedId: sequencer.selectedId,
+    allPresets,
     blackout,
     recording: recorder.recording ? recorder.seconds : null,
     cuedPresetId: cued?.id ?? null,
@@ -263,22 +196,12 @@ export function useRemote({
     filmLoaded: filmSource !== 'none',
     markLoaded,
     rowFading,
-    live,
-    liveSetup,
-    sound,
-    bench,
-    tempo,
-    set,
-    setList,
-    songs: songList,
-    songShows: songs,
-    player,
-    ear,
-    record,
-    media,
-    outputs,
-    projector, desk,
-  }), [settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel.state.track?.title, sequencer.status, sequencer.sequences, sequencer.selectedId, allPresets, blackout, recorder.recording, recorder.seconds, cued, fadeSeconds, undoNotice, filmSource, markLoaded, rowFading, live, liveSetup, sound, bench, tempo, set, setList, songList, songs, player, ear, record, media, outputs, projector, desk]);
+    liveShow,
+    liquidTypes,
+    selectedLiquidId,
+  };
+  const snapshotBuilderRef = useRef<ReturnType<typeof createRemoteSnapshotBuilder> | null>(null);
+  if (!snapshotBuilderRef.current) snapshotBuilderRef.current = createRemoteSnapshotBuilder();
 
   // Patches from a phone arrive at the rate of a thumb on a slider; apply
   // them in batches so the show isn't re-rendered thirty times a second.
@@ -328,6 +251,10 @@ export function useRemote({
   // TVs at home showing the plate (PLAN 12-tv), and how many, for the cast menu.
   const tvFeedRef = useRef<TvFeedSender | null>(null);
   const [tvCount, setTvCount] = useState(0);
+  const [peerPhones, setPeerPhones] = useState(0);
+  const [assistantCount, setAssistantCount] = useState(0);
+  const fullListening = peerPhones > 0 || assistantCount > 0;
+  const peerListening = fullListening || tvCount > 0;
   // TVs asking to pair by four digits, and how many hold a key (PLAN 12-tv-2).
   const [tvPairing, setTvPairing] = useState<{ asks: { id: string; code: string }[]; paired: number }>({ asks: [], paired: 0 });
   const linkAskedRef = useRef(-Infinity);
@@ -352,7 +279,8 @@ export function useRemote({
 
   const remoteLink = useRemoteLink({
     role: 'display',
-    state: remoteState,
+    listening: peerListening,
+    buildState: (full) => (snapshotDepsRef.current ? snapshotBuilderRef.current!.buildMessage(snapshotDepsRef.current, full) : null),
     onBinary: (data) => {
       if (canUseHomeFeature()) dawTapRef.current?.feed(data);
     },
@@ -362,7 +290,11 @@ export function useRemote({
           setMirrorCount(message.count);
           break;
         case 'controllers':
+          setPeerPhones(message.count);
           setPhoneCount(message.count);
+          break;
+        case 'assistants':
+          setAssistantCount(message.count);
           break;
         case 'request-cast':
           relaySendRef.current?.({ type: 'cast', message: { type: 'state', state: castState } });
@@ -754,6 +686,27 @@ export function useRemote({
       }
     },
   });
+  const { notifyStateChanged } = remoteLink;
+  useEffect(() => {
+    if (remoteLink.status !== 'connected') {
+      setPeerPhones(0);
+      setAssistantCount(0);
+      snapshotBuilderRef.current?.reset();
+    }
+  }, [remoteLink.status]);
+  useEffect(() => {
+    if (!peerListening) snapshotBuilderRef.current?.reset();
+  }, [peerListening]);
+  useEffect(() => {
+    if (!fullListening) return;
+    return subscribeRemoteStores(() => notifyStateChanged(!snapshotBuilderRef.current?.hasSent()));
+  }, [fullListening, notifyStateChanged]);
+  useEffect(() => {
+    if (fullListening) notifyStateChanged(!snapshotBuilderRef.current?.hasSent());
+  });
+  useEffect(() => {
+    if (peerListening && !fullListening) notifyStateChanged(!snapshotBuilderRef.current?.hasSent());
+  }, [peerListening, fullListening, activePresetId, allPresets, notifyStateChanged]);
   usePublishAccountShow(!phone && remoteLink.status === 'connected', pinnedLookName);
 
   runActionRef.current = runAction;

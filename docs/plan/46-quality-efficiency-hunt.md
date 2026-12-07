@@ -161,10 +161,7 @@ again ten times a second for three meters and a percentage.
   the aux target stored where nothing reads it (`storeOp: 'discard'`, an interim to H2c-6);
   derive drawn on frames H2c-9 skips the pack; `packDye` and `packVel` as one kernel.
   `framereads`, `framegroups`, `encode`, `samelook`.
-- **46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):
-  `useRemote` rebuilds it (every preset with it) on any settings change and
-  `useRemoteLink` stringifies it whether or not anything is connected. Send to somebody,
-  and the lists only when they change.
+- ~~**46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):~~ **shipped** (`src/app/remoteSnapshot.ts`, `src/app/useRemote.ts`, `src/hooks/useRemoteLink.ts`, `src/lib/remoteProtocol.ts`, `src/components/RemoteControl.tsx`, `server/remote-server.js`, and lazy `subscribe*`/`read*` store exports in `src/app/*Now.ts`, `src/lib/liveShow.ts`, `src/lib/liveStandby.ts`): nothing is subscribed to, built, stringified, or sent while no peer (phone, assistant, or TV) is connected; once connected, `diffRemoteState` sends versioned deltas (`applyRemoteState` on `RemoteControl`, relay `displayStates` cache serves late-joining peers a full snapshot once and translates for legacy/assistant peers, preset/set/song/bench/sequencer lists keep stable references across settings changes). Measured 30 s with the simulated band + fader sweep (`scratch/measure-46p.mjs`): with no phone connected `301` → `0` snapshots stringified/sent (`17.90 ms` → `0.00 ms`, `7,070,180` → `0` bytes); with one remote connected over 15 s `234,837.7` → `848.4` bytes/s (`19.70 ms` → `1.10 ms` stringify). **Open:** check owed — no state built/stringified/sent while idle, incremental deltas on settings changes, and late-joiner full snapshot.
 - **46q · For the owner's eyes, not built without them:** `backdrop-blur` over the moving
   plate (the phone's dock, the top bar, the music player, the cue bar) is composited again
   every frame, and an opaque fill would not be; the desk's preview canvas is sized from the

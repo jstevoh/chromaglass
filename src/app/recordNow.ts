@@ -95,11 +95,13 @@ export function publishRecord(next: RecordNow): void {
 /** The copy as it stands (`npm run assistant` reads it). */
 export function readRecord(): RecordNow { return now; }
 
+export function subscribeRecord(l: () => void): () => void {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
+
 export function useRecordNow(): RecordNow {
-  return useSyncExternalStore(
-    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    () => now,
-  );
+  return useSyncExternalStore(subscribeRecord, () => now);
 }
 
 const MAKES: RecordMakes[] = ['video', 'take', 'both'];

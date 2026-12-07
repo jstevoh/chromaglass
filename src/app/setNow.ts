@@ -110,5 +110,5 @@ export function askSet(m: { do?: unknown; item?: unknown; look?: unknown; second
     default: return `not a set list call this build knows: ${String(m.do)}`;
   }
 }
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-export const useSetNow = () => useSyncExternalStore(subscribe, () => now, () => now);
+export const subscribeSet = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const useSetNow = () => useSyncExternalStore(subscribeSet, () => now, () => now);

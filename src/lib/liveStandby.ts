@@ -151,5 +151,6 @@ export function subscribeStandby(fn: () => void): () => void {
   return () => { listeners.delete(fn); };
 }
 const read = () => (snap.on === on && snap.error === error ? snap : (snap = { on, error }));
+export const readStandby = (): StandbyNow => read();
 /** Stand-by as the desk and the remote read it. */
 export const useStandby = () => useSyncExternalStore(subscribeStandby, read, read);

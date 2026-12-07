@@ -255,6 +255,87 @@ export interface RemoteState {
   desk?: DeskNow;
 }
 
+/**
+ * Incremental snapshot update: only the top-level fields of `RemoteState`
+ * that changed since the previous version, with `settings` holding only the
+ * changed keys unless a key was removed.
+ */
+export type RemoteStateDelta = Omit<Partial<RemoteState>, 'settings'> & {
+  settings?: Partial<VisualizerSettings>;
+};
+
+/**
+ * Apply a `state` message (full snapshot or versioned delta) onto the
+ * receiver's held `RemoteState`. Ignores a delta whose `base` does not match
+ * `prevV` so a phone that connects late waits safely for its full snapshot.
+ */
+export function applyRemoteState(
+  prev: RemoteState | null,
+  prevV: number | null,
+  message: Extract<RemoteMessage, { type: 'state' }>,
+): { state: RemoteState | null; v: number | null } {
+  if (message.base === undefined) {
+    return { state: message.state, v: message.v ?? null };
+  }
+  if (!prev || prevV !== message.base) {
+    return { state: prev, v: prevV };
+  }
+  const nextSettings = message.state.settings && prev.settings
+    ? ({ ...prev.settings, ...message.state.settings } as VisualizerSettings)
+    : ((message.state.settings as VisualizerSettings | undefined) ?? prev.settings);
+  return {
+    state: { ...prev, ...message.state, settings: nextSettings },
+    v: message.v,
+  };
+}
+
+/**
+ * Compute the minimal delta between two `RemoteState` snapshots where
+ * unchanged sections keep their previous object references. Returns null
+ * when nothing changed.
+ */
+export function diffRemoteState(prev: RemoteState, next: RemoteState): RemoteStateDelta | null {
+  const delta: RemoteStateDelta = {};
+  let changed = false;
+
+  if (next.settings !== prev.settings) {
+    const prevS = prev.settings as unknown as Record<string, unknown>;
+    const nextS = next.settings as unknown as Record<string, unknown>;
+    let deleted = false;
+    for (const k in prevS) {
+      if (prevS[k] !== undefined && nextS[k] === undefined) { deleted = true; break; }
+    }
+    if (deleted) {
+      delta.settings = next.settings;
+      changed = true;
+    } else {
+      const patch: Record<string, unknown> = {};
+      let anySetting = false;
+      for (const k in nextS) {
+        const v = nextS[k];
+        if (v !== undefined && !Object.is(v, prevS[k])) {
+          patch[k] = v;
+          anySetting = true;
+        }
+      }
+      if (anySetting) {
+        delta.settings = patch as Partial<VisualizerSettings>;
+        changed = true;
+      }
+    }
+  }
+
+  for (const k of Object.keys(next) as (keyof RemoteState)[]) {
+    if (k === 'settings') continue;
+    if (!Object.is(next[k], prev[k])) {
+      (delta as Record<string, unknown>)[k] = next[k];
+      changed = true;
+    }
+  }
+
+  return changed ? delta : null;
+}
+
 /** One panel on a tab: where it is (a column, the deck, floating) and whether it is folded to its header. */
 export interface DeskPanelNow { id: string; name: string; where: 'left' | 'right' | 'deck' | 'float'; folded: boolean }
 /** The desk as the page holds it (PLAN 44k-16, 44k-17, app/deskNow.ts); each part null until its hook has run. */
@@ -333,6 +414,8 @@ export type RemoteMessage =
       type: 'hello'; role: 'display' | 'controller' | 'mirror' | 'assistant' | 'tv'; key?: string;
       /** A TV with no key asking to pair by four digits (PLAN 12-tv-2, server/tv-pairing.js). */
       pair?: boolean;
+      /** Controller (RemoteControl) supports versioned incremental `state` deltas. */
+      deltas?: boolean;
     }
   /**
    * Relay → a client it is turning away, before it closes it: the wrong key, or
@@ -356,6 +439,8 @@ export type RemoteMessage =
   | { type: 'mirrors'; count: number }
   /** Relay → display: how many phones (controllers) are connected. */
   | { type: 'controllers'; count: number }
+  /** Relay → display: how many assistants are connected. */
+  | { type: 'assistants'; count: number }
   /**
    * Relay → display: Ableton Link (PLAN.md 13.5-link), sent on connect and,
    * while it is on, twenty times a second. `beat` is the session's beat at the
@@ -444,8 +529,9 @@ export type RemoteMessage =
   | { type: 'osc-out-enable'; on: boolean; target?: string }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
-  /** Display → controllers. */
-  | { type: 'state'; state: RemoteState }
+  /** Display → controllers (full snapshot, or incremental delta from `base` to `v`). */
+  | { type: 'state'; state: RemoteState; v?: number; base?: undefined }
+  | { type: 'state'; state: RemoteStateDelta; v: number; base: number }
   /** Controller → display. */
   | { type: 'patch'; settings: Partial<VisualizerSettings> }
   /**
