@@ -174,6 +174,7 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   'platePressure', 'rainDrip', 'rotationSpeed', 'sharpness', 'turbulenceDetail',
   'turbulenceScale', 'vibrationFrequency',
 ]);
+const PER_LAYER_KEYS = Array.from(PER_LAYER);
 
 /** Everything a patch can be plugged into on one side. */
 export interface PatchContext {
@@ -231,6 +232,8 @@ function cordBandRange(m: SceneMapping): BandRange {
   return b;
 }
 
+const cordScratch = { value: 0, impact: 0 };
+
 /**
  * Is this source saying anything right now?
  *
@@ -243,9 +246,10 @@ function liveValue(
   ctx: PatchContext,
   m: SceneMapping,
   now: number,
-  bandRange?: BandRange | null,
-): { value: number; impact: number } | null {
-  const got = sourceReading(ctx, m, now, bandRange);
+  bandRange: BandRange | null | undefined,
+  out: { value: number; impact: number },
+): boolean {
+  if (!sourceReading(ctx, m, now, bandRange, out)) return false;
   /*
     The dials the cord rides as masters (38v-1), on its source's own master.
     Not on a gated hand's: the hands gate the reading times its impact
@@ -255,20 +259,21 @@ function liveValue(
     The fold here gates the bare value and puts the impact on after, so it
     can take them in the impact.
   */
-  if (got && m.masters && m.masters.length > 0 && !(gated(m) && isHandCord(m))) got.impact *= masterGain(m, ctx.masters);
-  return got;
+  if (m.masters && m.masters.length > 0 && !(gated(m) && isHandCord(m))) out.impact *= masterGain(m, ctx.masters);
+  return true;
 }
 
 function sourceReading(
   ctx: PatchContext,
   m: SceneMapping,
   now: number,
-  bandRange?: BandRange | null,
-): { value: number; impact: number } | null {
+  bandRange: BandRange | null | undefined,
+  out: { value: number; impact: number },
+): boolean {
   const source = sourceOf(m);
   const feature = m.feature;
   if (source === 'sound') {
-    if (ctx.soundImpact <= 0 || !ctx.sound) return null;
+    if (ctx.soundImpact <= 0 || !ctx.sound) return false;
     /*
       Bass Boost as a gain (PLAN 27g, 38v-1): the analyser's bass carries the
       slider as a multiplier, which pins a cord reading it at its ceiling at
@@ -282,7 +287,9 @@ function sourceReading(
     if (m.gain !== undefined && Number.isFinite(m.gain)) {
       value = Math.min(1, Math.max(0, value * m.gain));
     }
-    return { value, impact: ctx.soundImpact * (boosted ? bassBoostGain(ctx.bassBoost) : 1) };
+    out.value = value;
+    out.impact = ctx.soundImpact * (boosted ? bassBoostGain(ctx.bassBoost) : 1);
+    return true;
   }
   // The sound by name (or a dragged `[loHz, hiHz]` band, PLAN 30a): read raw
   // from the analyser's reading of this frame, no smoothing, because a mapping
@@ -294,23 +301,25 @@ function sourceReading(
   // fold and gate from the wire levels (PLAN 30a-1).
   if (source === 'bands') {
     const reading = ctx.sound?.features;
-    if (ctx.soundImpact <= 0 || !reading) return null;
+    if (ctx.soundImpact <= 0 || !reading) return false;
     let value: number;
     if (validBand(m.band)) {
       value = (bandRange ?? cordBandRange(m)).read(reading, m.band);
     } else {
-      if (!NAMED.has(feature)) return null;
+      if (!NAMED.has(feature)) return false;
       value = sourceValue(reading, feature as SourceName);
     }
     if (m.gain !== undefined && Number.isFinite(m.gain)) {
       value = Math.min(1, Math.max(0, value * m.gain));
     }
-    return { value, impact: ctx.soundImpact };
+    out.value = value;
+    out.impact = ctx.soundImpact;
+    return true;
   }
   // The hits, read as `bands` is: nothing to say with no reading this frame
   // (the source has let its values fall by then anyway).
   if (source === 'hits') {
-    if (ctx.soundImpact <= 0 || !ctx.hits || !ctx.sound?.features) return null;
+    if (ctx.soundImpact <= 0 || !ctx.hits || !ctx.sound?.features) return false;
     // A note is a name (hitSource.ts noteClass): Sound Impact at zero still
     // silences it, but turned half down it would read as another note.
     let value = ctx.hits.value(feature);
@@ -318,23 +327,31 @@ function sourceReading(
     if (!named && m.gain !== undefined && Number.isFinite(m.gain)) {
       value = Math.min(1, Math.max(0, value * m.gain));
     }
-    return { value, impact: named ? 1 : ctx.soundImpact };
+    out.value = value;
+    out.impact = named ? 1 : ctx.soundImpact;
+    return true;
   }
   if (source === 'notes') {
-    if (!ctx.notes) return null;
-    return { value: ctx.notes.value(feature), impact: 1 };
+    if (!ctx.notes) return false;
+    out.value = ctx.notes.value(feature);
+    out.impact = 1;
+    return true;
   }
   // Shapes have no staleness: an LFO is never out of date, and an envelope
   // that has not been fired reads zero, which is already "nothing to say".
   if (source === 'shape') {
-    if (ctx.shapeImpact <= 0 || !ctx.shape) return null;
-    return { value: ctx.shape.value(feature as ModulatorFeature), impact: ctx.shapeImpact };
+    if (ctx.shapeImpact <= 0 || !ctx.shape) return false;
+    out.value = ctx.shape.value(feature as ModulatorFeature);
+    out.impact = ctx.shapeImpact;
+    return true;
   }
   const reading = source === 'film' ? ctx.film : ctx.room;
   const impact = source === 'film' ? ctx.filmImpact : ctx.roomImpact;
-  if (impact <= 0 || !reading || !reading.ready) return null;
-  if (now - reading.at > ROOM_STALE_MS) return null;
-  return { value: getSceneValue(reading, feature as SceneFeature), impact };
+  if (impact <= 0 || !reading || !reading.ready) return false;
+  if (now - reading.at > ROOM_STALE_MS) return false;
+  out.value = getSceneValue(reading, feature as SceneFeature);
+  out.impact = impact;
+  return true;
 }
 
 /**
@@ -353,8 +370,8 @@ function sourceReading(
  */
 export function cordReading(ctx: PatchContext, m: SceneMapping, now: number = performance.now(), band?: BandRange | null): number | null {
   if (!m || m.feature === 'none') return null;
-  const got = liveValue(ctx, m, now, band);
-  return got ? got.value * got.impact : null;
+  if (!liveValue(ctx, m, now, band, cordScratch)) return null;
+  return cordScratch.value * cordScratch.impact;
 }
 
 /** A cord the fold rides: aimed at a setting, not at an area (`AreaTarget`s are not settings). */
@@ -362,13 +379,24 @@ const onSetting = (m: SceneMapping): m is SceneMapping & { setting: keyof Visual
   m.area === undefined && !!SETTING_TRAVEL[m.setting as keyof VisualizerSettings];
 
 interface BayCordState {
+  source: PatchSource;
+  hasBand: boolean;
+  bandLo: number;
+  bandHi: number;
+  feature: string;
+  setting: keyof VisualizerSettings;
+  layer: number | 'all';
+  mode: string;
   gate: CordGate;
   band: BandRange | null;
   seen: boolean;
 }
 
-const bayKeyOf = (m: SceneMapping): string =>
-  `${m.source ?? 'room'}|${m.source === 'bands' && validBand(m.band) ? `${m.band[0]}-${m.band[1]}` : m.feature}|${String(m.setting)}|${layerOf(m)}|${m.mode ?? 'follow'}`;
+interface LiveCord {
+  m: SettingCord | null;
+  value: number;
+  impact: number;
+}
 
 /**
  * The patch bay, folded.
@@ -387,19 +415,139 @@ export class PatchBay {
   /** [global, layer 0, layer 1, …]. Entries alias `base` when nothing folded. */
   readonly out: VisualizerSettings[];
   private readonly scratch: VisualizerSettings[];
-  /** Per-cord gate envelope and dragged-band range (PLAN 30a), keyed by what the cord is. */
-  private readonly cords = new Map<string, BayCordState>();
+  /**
+   * Per-cord gate envelope and dragged-band range (PLAN 30a), held in order so
+   * matching the first unseen entry with the same key fields keeps twin cords
+   * distinct without building key strings, Maps, or iterators per step (PLAN 53-13-1).
+   */
+  private readonly cords: BayCordState[] = [];
+  private readonly live: LiveCord[] = [];
+  private liveCount = 0;
+  private readonly touched: Uint8Array;
+  private readonly readingScratch = { value: 0, impact: 0 };
   private lastNow: number | null = null;
+  private lastGlobalBase: VisualizerSettings | null = null;
+  private readonly dirtyKeys: (keyof VisualizerSettings)[][];
+  private readonly dirtyCounts: Int32Array;
+  private readonly gPrevDirty: (keyof VisualizerSettings)[] = [];
+  private gPrevCount = 0;
+  private readonly layerBase: (VisualizerSettings | null)[];
+  private readonly layerGlobalBase: (VisualizerSettings | null)[];
+  private readonly layerMine: (VisualizerSettings | null | undefined)[];
 
   constructor(base: VisualizerSettings, maxLayers = 3) {
-    this.scratch = Array.from({ length: maxLayers + 1 }, () => ({ ...base }));
+    const slots = maxLayers + 1;
+    this.scratch = Array.from({ length: slots }, () => ({ ...base }));
     this.out = this.scratch.map(() => base);
+    this.touched = new Uint8Array(Math.max(1, maxLayers));
+    this.dirtyKeys = Array.from({ length: slots }, () => []);
+    this.dirtyCounts = new Int32Array(slots);
+    this.layerBase = Array.from({ length: maxLayers }, () => null);
+    this.layerGlobalBase = Array.from({ length: maxLayers }, () => null);
+    this.layerMine = Array.from({ length: maxLayers }, () => undefined);
+  }
+
+  private markDirty(slot: number, key: keyof VisualizerSettings): void {
+    const keys = this.dirtyKeys[slot];
+    const n = this.dirtyCounts[slot];
+    for (let i = 0; i < n; i++) if (keys[i] === key) return;
+    keys[n] = key;
+    this.dirtyCounts[slot] = n + 1;
   }
 
   /** The picture: everything not aimed at one plate. */
   get global(): VisualizerSettings { return this.out[0]; }
   /** How plate `i` should move. */
   layer(i: number): VisualizerSettings { return this.out[Math.min(this.out.length - 1, 1 + Math.max(0, i))]; }
+
+  private pushLive(m: SettingCord, value: number, impact: number): void {
+    let slot = this.live[this.liveCount];
+    if (!slot) {
+      slot = { m, value, impact };
+      this.live[this.liveCount] = slot;
+    } else {
+      slot.m = m;
+      slot.value = value;
+      slot.impact = impact;
+    }
+    this.liveCount++;
+  }
+
+  private collectCord(
+    m: SceneMapping,
+    ctx: PatchContext,
+    layers: number,
+    now: number,
+    dt: number,
+  ): boolean {
+    if (!m || m.feature === 'none' || !m.depth) return false;
+    // A cord aimed at an area is a hand there (lib/areaCords.ts), not a setting.
+    if (!onSetting(m)) return false;
+    const where = layerOf(m);
+    // A patch aimed at a plate that is not on the stage tonight is simply
+    // not applied. Silently, because layer count is a property of the look
+    // and an operator who drops to one layer has not made a mistake.
+    if (where !== 'all' && where >= layers) return false;
+    const src = sourceOf(m);
+    const isSoundCord = src === 'sound' || src === 'bands' || (src === 'hits' && !isClassFeature(m.feature));
+    const isGated = isSoundCord && m.mode === 'gate';
+    const hasDragBand = src === 'bands' && validBand(m.band);
+    let state: BayCordState | undefined;
+    if (isGated || hasDragBand) {
+      const mode = m.mode ?? 'follow';
+      const bandLo = hasDragBand ? m.band![0] : 0;
+      const bandHi = hasDragBand ? m.band![1] : 0;
+      for (let i = 0; i < this.cords.length; i++) {
+        const s = this.cords[i];
+        if (
+          !s.seen &&
+          s.source === src &&
+          s.setting === m.setting &&
+          s.layer === where &&
+          s.mode === mode &&
+          s.hasBand === hasDragBand &&
+          (hasDragBand ? (s.bandLo === bandLo && s.bandHi === bandHi) : s.feature === m.feature)
+        ) {
+          state = s;
+          break;
+        }
+      }
+      if (!state) {
+        state = {
+          source: src,
+          hasBand: hasDragBand,
+          bandLo,
+          bandHi,
+          feature: m.feature,
+          setting: m.setting,
+          layer: where,
+          mode,
+          gate: new CordGate(),
+          band: hasDragBand ? new BandRange() : null,
+          seen: true,
+        };
+        this.cords.push(state);
+      } else {
+        state.seen = true;
+        if (hasDragBand && !state.band) state.band = new BandRange();
+      }
+    }
+    const ok = liveValue(ctx, m, now, state?.band, this.readingScratch);
+    if (isGated && state) {
+      const impact = ok ? this.readingScratch.impact : ctx.soundImpact;
+      if (impact <= 0) return false;
+      const value = state.gate.step(ok ? this.readingScratch.value : 0, dt, m);
+      this.pushLive(m, value, impact);
+      if (where === 'all') return true;
+      this.touched[where] = 1;
+      return false;
+    }
+    if (!ok) return false;
+    this.pushLive(m, this.readingScratch.value, this.readingScratch.impact);
+    if (where === 'all') return true;
+    this.touched[where] = 1;
+    return false;
+  }
 
   fold(
     base: VisualizerSettings,
@@ -436,71 +584,68 @@ export class PatchBay {
     if (plates) for (let i = 0; i < layers; i++) if (plates[i]) anyOwn = true;
 
     const own = base.sceneMappings;
-    const maps = extra && extra.length > 0 ? (own && own.length > 0 ? [...own, ...extra] : extra) : (own ?? []);
-    if (maps.length === 0 && !anyOwn) {
-      this.cords.clear();
+    const ownLen = own ? own.length : 0;
+    const extraLen = extra ? extra.length : 0;
+    if (ownLen === 0 && extraLen === 0 && !anyOwn) {
+      this.cords.length = 0;
+      for (let i = 0; i < this.live.length; i++) this.live[i].m = null;
+      this.liveCount = 0;
       return;
     }
 
     // One pass to find what is actually live, so a patch list with nothing
     // plugged in on the other end costs a walk and no copying.
-    for (const s of this.cords.values()) s.seen = false;
-    const twins = new Map<string, number>();
-    const live: { m: SettingCord; value: number; impact: number }[] = [];
+    for (let i = 0; i < this.cords.length; i++) this.cords[i].seen = false;
+    for (let i = 0; i < layers; i++) this.touched[i] = 0;
+    this.liveCount = 0;
     let anyGlobal = false;
-    const touched = new Set<number>();
-    for (const m of maps) {
-      if (!m || m.feature === 'none' || !m.depth) continue;
-      // A cord aimed at an area is a hand there (lib/areaCords.ts), not a setting.
-      if (!onSetting(m)) continue;
-      const where = layerOf(m);
-      // A patch aimed at a plate that is not on the stage tonight is simply
-      // not applied. Silently, because layer count is a property of the look
-      // and an operator who drops to one layer has not made a mistake.
-      if (where !== 'all' && where >= layers) continue;
-      const src = sourceOf(m);
-      const isSoundCord = src === 'sound' || src === 'bands' || (src === 'hits' && !isClassFeature(m.feature));
-      const isGated = isSoundCord && m.mode === 'gate';
-      const hasDragBand = src === 'bands' && validBand(m.band);
-      let state: BayCordState | undefined;
-      if (isGated || hasDragBand) {
-        const baseKey = bayKeyOf(m);
-        const turn = twins.get(baseKey) ?? 0;
-        twins.set(baseKey, turn + 1);
-        const k = turn ? `${baseKey}#${turn}` : baseKey;
-        state = this.cords.get(k);
-        if (!state) {
-          state = { gate: new CordGate(), band: hasDragBand ? new BandRange() : null, seen: true };
-          this.cords.set(k, state);
-        } else {
-          state.seen = true;
-          if (hasDragBand && !state.band) state.band = new BandRange();
-        }
+    if (own) {
+      for (let i = 0; i < ownLen; i++) {
+        if (this.collectCord(own[i], ctx, layers, now, dt)) anyGlobal = true;
       }
-      const got = liveValue(ctx, m, now, state?.band);
-      if (isGated && state) {
-        const impact = got ? got.impact : ctx.soundImpact;
-        if (impact <= 0) continue;
-        const value = state.gate.step(got ? got.value : 0, dt, m);
-        if (where === 'all') anyGlobal = true; else touched.add(where);
-        live.push({ m, value, impact });
-        continue;
-      }
-      if (!got) continue;
-      if (where === 'all') anyGlobal = true; else touched.add(where);
-      live.push({ m, value: got.value, impact: got.impact });
     }
-    for (const [k, s] of this.cords) if (!s.seen) this.cords.delete(k);
-    if (live.length === 0 && !anyOwn) return;
+    if (extra) {
+      for (let i = 0; i < extraLen; i++) {
+        if (this.collectCord(extra[i], ctx, layers, now, dt)) anyGlobal = true;
+      }
+    }
+    let write = 0;
+    for (let i = 0; i < this.cords.length; i++) {
+      const s = this.cords[i];
+      if (s.seen) this.cords[write++] = s;
+    }
+    this.cords.length = write;
+    for (let i = this.liveCount; i < this.live.length; i++) this.live[i].m = null;
+    if (this.liveCount === 0 && !anyOwn) return;
 
     // The picture first: the global fold is what a layer fold starts from, so
     // a patch on "all" reaches every plate through it rather than being
     // applied twice.
     const g = this.scratch[0];
+    this.gPrevCount = 0;
     if (anyGlobal) {
-      Object.assign(g, base);
-      for (const l of live) if (layerOf(l.m) === 'all') this.ride(g, l);
-      this.land(g, live, 'all');
+      if (this.lastGlobalBase === base) {
+        const gDst = g as unknown as Record<string, unknown>;
+        const gSrc = base as unknown as Record<string, unknown>;
+        const keys = this.dirtyKeys[0];
+        const n = this.dirtyCounts[0];
+        for (let k = 0; k < n; k++) {
+          const key = keys[k];
+          gDst[key] = gSrc[key];
+          this.gPrevDirty[k] = key;
+        }
+        this.gPrevCount = n;
+        this.dirtyCounts[0] = 0;
+      } else {
+        Object.assign(g, base);
+        this.lastGlobalBase = base;
+        this.dirtyCounts[0] = 0;
+      }
+      for (let j = 0; j < this.liveCount; j++) {
+        const l = this.live[j];
+        if (layerOf(l.m!) === 'all') this.ride(g, l, 0);
+      }
+      this.land(g, 'all', 0);
       this.out[0] = g;
     }
     const pictureFor = this.out[0];
@@ -508,23 +653,67 @@ export class PatchBay {
     for (let i = 0; i < layers; i++) {
       this.out[1 + i] = pictureFor;
       const mine = plates?.[i];
-      if (!touched.has(i) && !mine) continue;
-      const s = this.scratch[1 + i];
-      Object.assign(s, pictureFor);
-      if (mine) {
-        // The global fold again, from this plate's own solver settings: what
-        // the picture's fold put on a `PER_LAYER` key it put on the front's
-        // value, so that key goes back to this plate's look and the patches
-        // aimed at every plate ride it from there. Keys the picture reads
-        // stay as the picture folded them.
-        const into = s as unknown as Record<string, unknown>;
-        const from = mine as unknown as Record<string, unknown>;
-        for (const key of PER_LAYER) if (key in from) into[key] = from[key];
-        for (const l of live) if (layerOf(l.m) === 'all' && PER_LAYER.has(l.m.setting)) this.ride(s, l);
-        this.land(s, live, 'all');
+      if (!this.touched[i] && !mine) {
+        this.layerBase[i] = null;
+        continue;
       }
-      for (const l of live) if (layerOf(l.m) === i) this.ride(s, l);
-      this.land(s, live, i);
+      const s = this.scratch[1 + i];
+      const slot = 1 + i;
+      if (this.layerBase[i] === pictureFor && this.layerGlobalBase[i] === base && this.layerMine[i] === mine) {
+        const sDst = s as unknown as Record<string, unknown>;
+        const picSrc = pictureFor as unknown as Record<string, unknown>;
+        const mineSrc = mine ? (mine as unknown as Record<string, unknown>) : null;
+        const lKeys = this.dirtyKeys[slot];
+        const lCount = this.dirtyCounts[slot];
+        for (let k = 0; k < lCount; k++) {
+          const key = lKeys[k];
+          sDst[key] = (mineSrc && PER_LAYER.has(key) && key in mineSrc) ? mineSrc[key] : picSrc[key];
+        }
+        this.dirtyCounts[slot] = 0;
+        if (anyGlobal) {
+          for (let k = 0; k < this.gPrevCount; k++) {
+            const key = this.gPrevDirty[k];
+            sDst[key] = (mineSrc && PER_LAYER.has(key) && key in mineSrc) ? mineSrc[key] : picSrc[key];
+          }
+          const gKeys = this.dirtyKeys[0];
+          const gCount = this.dirtyCounts[0];
+          for (let k = 0; k < gCount; k++) {
+            const key = gKeys[k];
+            sDst[key] = (mineSrc && PER_LAYER.has(key) && key in mineSrc) ? mineSrc[key] : picSrc[key];
+          }
+        }
+      } else {
+        Object.assign(s, pictureFor);
+        this.layerBase[i] = pictureFor;
+        this.layerGlobalBase[i] = base;
+        this.layerMine[i] = mine;
+        this.dirtyCounts[slot] = 0;
+        if (mine) {
+          // The global fold again, from this plate's own solver settings: what
+          // the picture's fold put on a `PER_LAYER` key it put on the front's
+          // value, so that key goes back to this plate's look and the patches
+          // aimed at every plate ride it from there. Keys the picture reads
+          // stay as the picture folded them.
+          const into = s as unknown as Record<string, unknown>;
+          const from = mine as unknown as Record<string, unknown>;
+          for (let k = 0; k < PER_LAYER_KEYS.length; k++) {
+            const key = PER_LAYER_KEYS[k];
+            if (key in from) into[key] = from[key];
+          }
+        }
+      }
+      if (mine) {
+        for (let j = 0; j < this.liveCount; j++) {
+          const l = this.live[j];
+          if (layerOf(l.m!) === 'all' && PER_LAYER.has(l.m!.setting)) this.ride(s, l, slot);
+        }
+        this.land(s, 'all', slot);
+      }
+      for (let j = 0; j < this.liveCount; j++) {
+        const l = this.live[j];
+        if (layerOf(l.m!) === i) this.ride(s, l, slot);
+      }
+      this.land(s, i, slot);
       this.out[1 + i] = s;
     }
   }
@@ -537,13 +726,15 @@ export class PatchBay {
    * Only what was aimed at `where`, so a setting no patch here touched is left
    * exactly as the look has it.
    */
-  private land(into: VisualizerSettings, live: { m: SettingCord }[], where: number | 'all'): void {
-    for (const l of live) {
-      if (layerOf(l.m) !== where) continue;
-      const travel = SETTING_TRAVEL[l.m.setting];
-      const v = into[l.m.setting];
+  private land(into: VisualizerSettings, where: number | 'all', slot: number): void {
+    for (let j = 0; j < this.liveCount; j++) {
+      const m = this.live[j].m!;
+      if (layerOf(m) !== where) continue;
+      const travel = SETTING_TRAVEL[m.setting];
+      const v = into[m.setting];
       if (!travel?.step || typeof v !== 'number') continue;
-      (into as unknown as Record<string, number>)[l.m.setting] = onStep(travel, v);
+      this.markDirty(slot, m.setting);
+      (into as unknown as Record<string, number>)[m.setting] = onStep(travel, v);
     }
   }
 
@@ -557,15 +748,14 @@ export class PatchBay {
    * by `two patches add` in `scripts/scene.mjs`, which is the one check that
    * could see it.
    */
-  private ride(
-    into: VisualizerSettings,
-    l: { m: SettingCord; value: number; impact: number },
-  ): void {
-    const travel = SETTING_TRAVEL[l.m.setting]!;
-    const current = into[l.m.setting];
+  private ride(into: VisualizerSettings, l: LiveCord, slot: number): void {
+    const m = l.m!;
+    const travel = SETTING_TRAVEL[m.setting]!;
+    const current = into[m.setting];
     if (typeof current !== 'number') return;
-    const moved = current + l.value * l.m.depth * l.impact * (travel.max - travel.min);
-    (into as unknown as Record<string, number>)[l.m.setting] =
+    this.markDirty(slot, m.setting);
+    const moved = current + l.value * m.depth * l.impact * (travel.max - travel.min);
+    (into as unknown as Record<string, number>)[m.setting] =
       moved < travel.min ? travel.min : moved > travel.max ? travel.max : moved;
   }
 }

@@ -5,7 +5,7 @@
  * ceiling and hands the field the live glass gap, carrier and oil viscosities,
  * density contrast, and plate tilt sine each step.
  */
-import { beadPopulation, type BeadField } from '../lib/beads';
+import { beadPopulation, type BeadField, type BeadLiquid } from '../lib/beads';
 import { WATER_AIR } from '../lib/bubbles';
 import { DISH_GAP_METRES, carrierViscosity, thicknessViscosity } from '../lib/turntable';
 import type { VisualizerSettings } from '../types';
@@ -16,6 +16,54 @@ import type { FluidSimulation } from './fluidSimulation';
 const OIL_BEAD_MU = 0.049;
 const OIL_BEAD_RHO = 920;
 const OIL_WATER_SIGMA = 0.033;
+
+/**
+ * Reused scratch objects and module-level sampler state for `stepPlateBeads`
+ * so stepping beads allocates no liquid object, tuple, or closure per step
+ * (PLAN 53-13-1, matching `stepPlateBubbles` in `speciesPoll.ts`).
+ */
+const liquidScratch: BeadLiquid = {
+  gapMetres: DISH_GAP_METRES,
+  muOut: WATER_AIR.rho * 0.001,
+  muIn: OIL_BEAD_MU,
+  deltaRho: OIL_BEAD_RHO - WATER_AIR.rho,
+  sigma: OIL_WATER_SIGMA,
+};
+const popScratch: [number, number] = [0, 1];
+const paletteScratch: { r: number; g: number; b: number }[] = [];
+
+let sampleVx: Float32Array | undefined;
+let sampleVy: Float32Array | undefined;
+let sampleBk = 0;
+let sampleDens: Float32Array | undefined;
+
+function sampleBeadCell(v: number): number {
+  return Number.isFinite(v) ? Math.max(0, Math.min(GRID_SIZE - 1, Math.round(v))) : -1;
+}
+
+function sampleBeadVelocity(bx: number, by: number, out: [number, number]): void {
+  if (!sampleVx || !sampleVy) { out[0] = 0; out[1] = 0; return; }
+  /*
+    The clamp has to reject NaN, which the obvious one does not.
+    `Math.round(NaN)` is NaN, `Math.min` and `Math.max` pass NaN through,
+    an array indexed by NaN is `undefined` and `undefined * bk` is NaN —
+    so a bead that went bad once was fed NaN for ever, and the gradient
+    `beads.ts` draws it with throws inside the frame loop.
+  */
+  const ix = sampleBeadCell(bx);
+  const iy = sampleBeadCell(by);
+  if (ix < 0 || iy < 0) { out[0] = 0; out[1] = 0; return; }
+  const vx = sampleVx[ix + iy * GRID_SIZE] * sampleBk;
+  const vy = sampleVy[ix + iy * GRID_SIZE] * sampleBk;
+  out[0] = Number.isFinite(vx) ? vx : 0;
+  out[1] = Number.isFinite(vy) ? vy : 0;
+}
+
+function sampleBeadDensity(bx: number, by: number): number {
+  const ix = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(bx)));
+  const iy = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(by)));
+  return sampleDens![ix + iy * GRID_SIZE];
+}
 
 /**
  * Populate (every thirtieth frame while active) and advance `beads` for one
@@ -45,49 +93,45 @@ export function stepPlateBeads(
   // new look eases toward its colours over RECOLOUR_S rather than cutting.
   beads.drops = settings.beadDrops ?? 0;
   if (simStep === 0 && (beadFrame % 30 === 0 || !beads.hasPalette) && beads.drops > 0) {
-    beads.setPalette(harmony.map(i => paletteRgb[i] ?? paletteRgb[0]));
+    for (let i = 0; i < harmony.length; i++) {
+      paletteScratch[i] = paletteRgb[harmony[i]] ?? paletteRgb[0];
+    }
+    paletteScratch.length = harmony.length;
+    beads.setPalette(paletteScratch);
   }
   const tickFrame = simStep === 0;
   if (tickFrame && beadFrame % 30 === 0) {
+    beadPopulation(beadAmt, settings.macroMode, popScratch);
     const dens = lead?.readDensity;
-    beads.populate(
-      ...beadPopulation(beadAmt, settings.macroMode),
-      dens ? (bx, by) => dens[Math.max(0, Math.min(GRID_SIZE - 1, Math.round(bx))) + Math.max(0, Math.min(GRID_SIZE - 1, Math.round(by))) * GRID_SIZE] : undefined,
-      // Held to the dial's oil, not its count: merges coarsen the field.
-      true,
-    );
+    sampleDens = dens;
+    try {
+      beads.populate(
+        popScratch[0],
+        popScratch[1],
+        dens ? sampleBeadDensity : undefined,
+        // Held to the dial's oil, not its count: merges coarsen the field.
+        true,
+      );
+    } finally {
+      sampleDens = undefined;
+    }
   }
   if (running) {
     const carrierNu = (settings.thinGap ?? 1) > 0
       ? thicknessViscosity(Number.isFinite(settings.gapThickness) ? settings.gapThickness! : 0.45)
       : carrierViscosity(settings.viscosity);
-    beads.setLiquid({
-      gapMetres: lead?.gpu?.coverMetres ?? DISH_GAP_METRES,
-      muOut: WATER_AIR.rho * carrierNu,
-      muIn: OIL_BEAD_MU,
-      deltaRho: OIL_BEAD_RHO - WATER_AIR.rho,
-      sigma: OIL_WATER_SIGMA,
-    });
-    const bvx = lead?.readVx, bvy = lead?.readVy;
-    const bk = particleFlowScale(lead, settings);
-    beads.step(simStepS, (bx, by) => {
-      if (!bvx || !bvy) return [0, 0];
-      /*
-        The clamp has to reject NaN, which the obvious one does not.
-        `Math.round(NaN)` is NaN, `Math.min` and `Math.max` pass NaN through,
-        an array indexed by NaN is `undefined` and `undefined * bk` is NaN —
-        so a bead that went bad once was fed NaN for ever, and the gradient
-        `beads.ts` draws it with throws inside the frame loop.
-      */
-      const cell = (v: number): number =>
-        Number.isFinite(v) ? Math.max(0, Math.min(GRID_SIZE - 1, Math.round(v))) : -1;
-      const ix = cell(bx);
-      const iy = cell(by);
-      if (ix < 0 || iy < 0) return [0, 0];
-      const vx = bvx[ix + iy * GRID_SIZE] * bk;
-      const vy = bvy[ix + iy * GRID_SIZE] * bk;
-      return [Number.isFinite(vx) ? vx : 0, Number.isFinite(vy) ? vy : 0];
-    }, sinX, sinY);
+    liquidScratch.gapMetres = lead?.gpu?.coverMetres ?? DISH_GAP_METRES;
+    liquidScratch.muOut = WATER_AIR.rho * carrierNu;
+    beads.setLiquid(liquidScratch);
+    sampleVx = lead?.readVx;
+    sampleVy = lead?.readVy;
+    sampleBk = particleFlowScale(lead, settings);
+    try {
+      beads.step(simStepS, sampleBeadVelocity, sinX, sinY);
+    } finally {
+      sampleVx = undefined;
+      sampleVy = undefined;
+    }
   }
   return tickFrame;
 }
