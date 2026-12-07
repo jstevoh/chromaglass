@@ -59,6 +59,8 @@ const HEADED = !has('headless');
 /** Also play the look through the Record button, as the jitter run does (its page-missed column was read while recording). */
 const RECORD = !has('no-record');
 const ALLPASSES = Number(arg('allpasses', 8));
+/** Seconds to let the governor settle after the show runs, before the quiet window (unpinned runs: it moves in the first ten or so). */
+const SETTLE = Number(arg('settle', 0));
 const sha = (() => { try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'tree'; } })();
 const OUT = path.resolve(arg('out', path.join(os.homedir(), 'cg-scratch', 'framecost', `${new Date().toISOString().slice(0, 10)}-${sha}`)));
 fs.mkdirSync(OUT, { recursive: true });
@@ -84,10 +86,49 @@ const HOOKS = () => {
   raf(tick);
   window.requestAnimationFrame = cb => raf(t => {
     const t0 = performance.now();
+    window.__fc.cur = t;
     try { cb(t); } finally {
       if (window.__fc.on) cost.set(t, (cost.get(t) ?? 0) + (performance.now() - t0));
     }
   });
+  /*
+    When each frame's GPU work finished (PLAN 47p-7c-2f). A run of Classic
+    misses about none or about 600 refreshes a minute, whatever is set, and
+    in a missing run Chromium's GPU thread is busy waiting for commands to be
+    scheduled while the page's own CPU is the lowest: the GPU, not the main
+    thread, holds the frame. So every command buffer is tagged with its
+    encoder's label ('step' is a solver step, fluid.ts; 'frame' the picture,
+    stage.ts), and when a 'frame' is submitted the queue is asked when it
+    has done everything so far. done - submit is how long the GPU took to
+    clear this frame and whatever was queued before it; with the step flag
+    it says whether a stepping frame overflows a refresh where a drawing
+    one does not, and in which kind of run.
+  */
+  const label = new WeakMap();
+  window.__fc.gpu = [];
+  window.__fc.cur = 0;
+  let stepAt = 0;
+  if (typeof GPUQueue !== 'undefined') {
+  const fin = GPUCommandEncoder.prototype.finish;
+  GPUCommandEncoder.prototype.finish = function (d) { const cb = fin.call(this, d); label.set(cb, this.label); return cb; };
+  const sub = GPUQueue.prototype.submit;
+  GPUQueue.prototype.submit = function (cbs) {
+    const r = sub.call(this, cbs);
+    if (!window.__fc.on) return r;
+    const t = performance.now();
+    for (const cb of cbs) {
+      const l = label.get(cb);
+      if (l === 'step') stepAt = t;
+      else if (l === 'frame') {
+        const row = { f: window.__fc.cur, sub: t, step: stepAt ? +(t - stepAt).toFixed(2) : -1, done: 0 };
+        stepAt = 0;
+        window.__fc.gpu.push(row);
+        this.onSubmittedWorkDone().then(() => { row.done = +(performance.now() - t).toFixed(2); });
+      }
+    }
+    return r;
+  };
+  }
   window.__fc.loaf = [];
   try {
     new PerformanceObserver(list => {
@@ -212,6 +253,56 @@ function quietRead(stamps, cost) {
   };
 }
 
+/**
+ * Each frame's GPU completion, split by whether a step was submitted before
+ * it, and on the frames before a miss against the rest (PLAN 47p-7c-2f).
+ * `done` is submit to onSubmittedWorkDone in ms; a frame whose promise had
+ * not settled when the window closed is left out and counted.
+ */
+function gpuRead(rows, stamps) {
+  const d = [];
+  for (let i = 1; i < stamps.length; i++) d.push(stamps[i] - stamps[i - 1]);
+  const period = pct(d, 0.5);
+  const beforeMiss = new Set();
+  for (let i = 1; i < stamps.length; i++) if (stamps[i] - stamps[i - 1] >= 1.5 * period) beforeMiss.add(stamps[i - 1]);
+  const ok = rows.filter(r => r.done > 0);
+  const sum = a => ({ n: a.length, p50: pct(a, 0.5), p90: pct(a, 0.9), p99: pct(a, 0.99), max: Math.max(0, ...a), overRefresh: a.filter(x => x > period).length });
+  const step = ok.filter(r => r.step >= 0).map(r => r.done);
+  const draw = ok.filter(r => r.step < 0).map(r => r.done);
+  const miss = ok.filter(r => beforeMiss.has(r.f));
+  return {
+    period, unsettled: rows.length - ok.length, framesWithGpu: rows.length,
+    stepFrames: sum(step), drawFrames: sum(draw),
+    beforeMiss: { ...sum(miss.map(r => r.done)), withStep: miss.filter(r => r.step >= 0).length },
+    // A second frame submitted inside one refresh callback is the loop catching up; none are expected at 30 steps on 60 Hz.
+    framesPerRaf: rows.length / Math.max(1, new Set(rows.map(r => r.f)).size),
+  };
+}
+
+/*
+  The machine around the page, sampled from node while the quiet window runs
+  (macOS only): the whole GPU's utilisation from the accelerator's own
+  statistics (`ioreg`, no root needed; counts every process's work, so a
+  busy GPU with our frames unchanged is someone else's load or a lower
+  clock), the processes using the most CPU, and power and thermal state.
+*/
+function sysSample() {
+  if (process.platform !== 'darwin') return null;
+  const run = c => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 }).toString(); } catch { return ''; } };
+  const io = run('ioreg -r -d 1 -w 0 -c IOAccelerator');
+  const num = k => { const m = io.match(new RegExp(`"${k}"=(\\d+)`)); return m ? Number(m[1]) : null; };
+  return { t: Date.now(), device: num('Device Utilization %'), renderer: num('Renderer Utilization %'), tiler: num('Tiler Utilization %') };
+}
+function sysOnce() {
+  if (process.platform !== 'darwin') return null;
+  const run = c => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 }).toString(); } catch { return ''; } };
+  return {
+    batt: run('pmset -g batt').split('\n').slice(0, 2).join(' ').replace(/\s+/g, ' ').trim(),
+    therm: run('pmset -g therm').replace(/\s+/g, ' ').trim().slice(0, 200),
+    top: run('ps -Ao pcpu=,comm= -r').split('\n').slice(0, 10).map(l => l.trim().replace(/^(\S+)\s+.*\/([^/]+)$/, '$1 $2')).filter(Boolean),
+  };
+}
+
 /** A trace's main-thread story: top-level tasks, GC, and what ran across each missed refresh. */
 function traceRead(events, stamps) {
   const byName = new Map();
@@ -280,6 +371,7 @@ try {
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);
       if (!running.ok) row.problems.push('the show never ran steadily');
+      if (SETTLE > 0) await page.waitForTimeout(SETTLE * 1000);
       const snap = () => page.evaluate(() => {
         const d = window.chromaglassDebug?.();
         if (!d) return null;
@@ -296,12 +388,20 @@ try {
       row.start = await snap();
 
       // 1. quiet
-      await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; });
+      await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; if (window.__fc.gpu) window.__fc.gpu.length = 0; });
+      row.screen = await page.evaluate(() => ({ hdr: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, x: screenX, y: screenY, screenW: screen.width, screenH: screen.height, hidden: document.hidden, focus: document.hasFocus() }));
+      row.sysBefore = sysOnce();
+      row.sys = [];
+      const sysTimer = process.platform === 'darwin' ? setInterval(() => { const x = sysSample(); if (x) row.sys.push(x); }, 1000) : null;
       row.timeline = [];
       const lite = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.status ?? {}; return { t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, frameMs: +(s.frameMs ?? 0).toFixed(2), simMs: +(s.simMs ?? 0).toFixed(2) }; });
       for (let t = 0; t < SECONDS; t += 5) { await page.waitForTimeout(Math.min(5, SECONDS - t) * 1000); row.timeline.push(await lite()); }
-      const q = await page.evaluate(() => { window.__fc.on = false; return { stamps: [...window.__fc.stamps], cost: [...window.__fc.cost.entries()], loaf: window.__fc.loaf.slice(0, 40) }; });
+      if (sysTimer) clearInterval(sysTimer);
+      row.sysAfter = sysOnce();
+      const q = await page.evaluate(async () => { window.__fc.on = false; await new Promise(r => setTimeout(r, 300)); return { stamps: [...window.__fc.stamps], cost: [...window.__fc.cost.entries()], loaf: window.__fc.loaf.slice(0, 40), gpu: (window.__fc.gpu ?? []).map(r => ({ ...r })) }; });
       row.quiet = quietRead(q.stamps, new Map(q.cost));
+      row.gpuDone = q.gpu.length ? gpuRead(q.gpu, q.stamps) : null;
+      if (has('keep-frames')) fs.writeFileSync(path.join(OUT, `${look}.frames.json`), JSON.stringify({ stamps: q.stamps, cost: q.cost, gpu: q.gpu }));
       row.loaf = q.loaf;
       const mid = await snap();
       row.steps = mid && row.start ? { frames: mid.stepFrames.map((v, i) => v - (row.start.stepFrames?.[i] ?? 0)), late: mid.late - row.start.late } : null;
@@ -382,6 +482,15 @@ try {
       console.log(`  app rAF ms/frame: p50 ${n2(q.cbMs.p50)} p90 ${n2(q.cbMs.p90)} p99 ${n2(q.cbMs.p99)} max ${n2(q.cbMs.max)}; on the frame before a miss p50 ${n2(q.cbBeforeMiss.p50)} p90 ${n2(q.cbBeforeMiss.p90)} max ${n2(q.cbBeforeMiss.max)}; frames over 80% of a refresh ${q.overBudget}`);
       console.log(`  miss spacing s: p10 ${n2(q.spacing.p10)} p50 ${n2(q.spacing.p50)} p90 ${n2(q.spacing.p90)}; at ${q.missTimes.slice(0, 20).join(' ')}`);
     }
+    const gd = row.gpuDone;
+    const gs = x => `n ${x.n} p50 ${n2(x.p50)} p90 ${n2(x.p90)} p99 ${n2(x.p99)} max ${n2(x.max)} over a refresh ${x.overRefresh}`;
+    if (gd) console.log(`  GPU done after submit, ms: stepping frames ${gs(gd.stepFrames)} | drawing frames ${gs(gd.drawFrames)} | before a miss ${gs(gd.beforeMiss)} (with a step ${gd.beforeMiss.withStep}); frames/rAF ${n2(gd.framesPerRaf)} unsettled ${gd.unsettled}`);
+    if (row.sys?.length) {
+      const ut = k => row.sys.map(x => x[k]).filter(Number.isFinite);
+      console.log(`  whole GPU % (ioreg, 1/s): device p50 ${pct(ut('device'), 0.5)} max ${Math.max(0, ...ut('device'))}; renderer p50 ${pct(ut('renderer'), 0.5)}; tiler p50 ${pct(ut('tiler'), 0.5)}`);
+    }
+    if (row.screen) console.log(`  screen ${JSON.stringify(row.screen)}`);
+    if (row.sysBefore) console.log(`  power ${row.sysBefore.batt}; top CPU before: ${row.sysBefore.top.slice(0, 6).join(', ')}; after: ${row.sysAfter?.top.slice(0, 6).join(', ')}`);
     if (row.steps) console.log(`  step frames [0,1,2,3+]: ${row.steps.frames.join(',')} late ${row.steps.late}`);
     if (row.loaf?.length) console.log(`  long animation frames: ${row.loaf.length}; ${row.loaf.slice(0, 5).map(l => `${n1(l.ms)} ms (render ${n1(l.render)}) [${l.scripts.slice(0, 3).map(s => `${s.fn || s.inv} ${n1(s.ms)}`).join(', ')}]`).join(' | ')}`);
     const lp = last?.gpuPasses;
