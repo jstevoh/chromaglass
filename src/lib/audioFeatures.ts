@@ -892,36 +892,53 @@ export class BandRange {
   private readonly range = new AutoRange({ minSpan: LEVEL_MIN_SPAN_DB });
   private heard = false;
   private lastTime: number | null = null;
-  private binsKey = '';
+  // Scalar cache keys instead of a `${lo}|${hi}|${hzPerBin}|${top}` string so an active
+  // dragged-band cord allocates nothing on steady-state frames (PLAN 53-13-1b).
+  private hasBins = false;
+  private lastLo = 0;
+  private lastHi = 0;
+  private lastHzPerBin = 0;
+  private lastTop = 0;
   private bins: number[] = [];
 
   reset(): void {
     this.range.reset();
     this.heard = false;
     this.lastTime = null;
-    this.binsKey = '';
+    this.hasBins = false;
+    this.lastLo = 0;
+    this.lastHi = 0;
+    this.lastHzPerBin = 0;
+    this.lastTop = 0;
     this.bins = [];
   }
 
-  read(reading: AudioReading, [lo, hi]: readonly [number, number]): number {
+  read(reading: AudioReading, band: readonly [number, number]): number {
+    const lo = band[0];
+    const hi = band[1];
     const spec = reading.spectrum;
     const hzPerBin = reading.hzPerBin;
     if (!spec || !hzPerBin || spec.length < 2) {
       return sourceValue(reading, bandForHz(Math.sqrt(Math.max(1, lo) * Math.max(1, hi))));
     }
     const top = spec.length - 1;
-    const key = `${lo}|${hi}|${hzPerBin}|${top}`;
-    if (key !== this.binsKey) {
-      this.binsKey = key;
-      this.bins = binsFor([lo, hi], hzPerBin, top);
+    if (!this.hasBins || lo !== this.lastLo || hi !== this.lastHi || hzPerBin !== this.lastHzPerBin || top !== this.lastTop) {
+      this.hasBins = true;
+      this.lastLo = lo;
+      this.lastHi = hi;
+      this.lastHzPerBin = hzPerBin;
+      this.lastTop = top;
+      this.bins = binsFor(band, hzPerBin, top);
     }
     const floor = reading.floor ?? (ABS_FLOOR_DB - FLOOR_BELOW_REF_DB);
+    const bins = this.bins;
     let power = 0;
-    for (const k of this.bins) {
-      const now = Math.max(spec[k], floor);
+    for (let i = 0; i < bins.length; i++) {
+      const s = spec[bins[i]];
+      const now = s > floor ? s : floor;
       power += Math.pow(10, now / 10);
     }
-    const levelDb = toDb(power / this.bins.length);
+    const levelDb = toDb(power / bins.length);
     const dt = this.lastTime === null ? 0 : Math.max(0, reading.time - this.lastTime);
     this.lastTime = reading.time;
     if (!reading.silent) {
