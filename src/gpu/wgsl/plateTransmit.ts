@@ -360,13 +360,31 @@ fn camShadow(lapK: f32, relief: f32) -> f32 {
   logicalGrid. Where the column's gradient comes from dye, normal0 carries both
   airNear's bubble-hole mask (33b) and Glossiness's relief gain (38h), so the
   path gradient scales with the masked normal's slope over the raw dye slope
-  (1 on a clear pour or oil drop, 0 at an air hole's false dye ramp). Kept the
+  (Glossiness's gain alone on a clear pour or oil drop, 0 at an air hole's
+  false dye ramp). Kept the
   same at every Focus so the in-focus rim and the defocused shadowgraph separate.
+
+  The ratio has no value where the dye is flat (0 over 0), and it was
+  taken as 1 there: 1 under a raw slope of 1e-4, the ratio over it. But
+  the ratio is Glossiness's gain wherever the normal is the plain dye
+  normal (reliefGain over gradNormal: 1 + RELIEF_GAIN * glossiness, 1.9 at
+  Splodascope's 0.3), times the bubble mask where there is air; so the 1
+  stepped the loss down by the whole gain wherever every tap of the derive
+  stencil read the same 8-bit dye code, which on a drop's flat middle
+  happens in patches with cell-sized stair edges (PLAN 18e-13). In the lab
+  (Splodascope, 192², five seconds) every big drop drew a bright core with
+  a staircase rim inside a band of 1.9 times the loss; at Glossiness 0 the
+  drops are even. So the gain is taken as the limit the ratio has on the
+  plain normal, and only the mask (the ratio over the gain) falls back to
+  1 where the dye cannot measure it. At Glossiness 0 nothing changes. That
+  the gain reaches the oil's and the gap's slope at all, and not only the
+  dye's, is older than this and open (18e-13c).
 */
 fn oplTheta(oplGrad: f32, dyeGrad: vec2f, normal0: vec3f) -> f32 {
   let gRaw = length(dyeGrad);
   let gMod = length(normal0.xy) / (0.9 * max(normal0.z, 1e-4));
-  let grad = abs(oplGrad) * select(1.0, gMod / gRaw, gRaw > 1e-4);
+  let gain = select(1.0, 1.0 + RELIEF_GAIN * U.glossiness, U.glossiness >= 0.005);
+  let grad = abs(oplGrad) * select(gain, gMod / gRaw, gRaw > 1e-4);
   return grad * ${DISH_REST_GAP} * U.logicalGrid;
 }
 fn oplPupilLoss(oplGrad: f32, dyeGrad: vec2f, normal0: vec3f, plateOn: bool, plateAmt: f32) -> f32 {
