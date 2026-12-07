@@ -281,7 +281,8 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
 
   Two bubbles closer than the reach: the read radially out from one lands
   in the other's hole (38h-17's radial streaks, the colour's tried list),
-  so where it does the relief is taken flat (z 0). Between two bubbles a
+  so where it does the relief is taken flat (z 0), eased back over a
+  texel past the other's reach. Between two bubbles a
   couple of cells apart the liquid is a bridge whose surface is the two
   menisci, which each bubble draws; the grid's slopes there are the holes.
 
@@ -300,9 +301,9 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
   if (r >= h.rim + hole) { return none; }
   let at = h.centre + off / max(r, 1e-6) * (h.rim + hole);
-  // The point read lies by another bubble: no relief from the grid there.
+  // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
-  let other = o.rim > 0.0 && distance(o.centre, h.centre) > 1e-6 && distance(at, o.centre) < o.rim + hole;
-  return vec3f(at, select(1.0, 0.0, other));
+  if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }
+  return vec3f(at, clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0));
 }
 `;

@@ -137,7 +137,8 @@
  * Asked, on this check's 128² plate with the look's liquid (Oil Bodies and
  * its tension on, the colour laid in the oil) and in water: a bubble of 0.06
  * shrinking to 0.03 over sixty steps, then ten more, every cell of the freed
- * ring past two cells from the rim EVEN_LOW to EVEN_HIGH of the pool. Owed
+ * ring past two cells from the rim REFILL_LOW to REFILL_HIGH of the pool
+ * (128², main: water 0.955 to 0.981, oil 0.939 to 0.973). Owed
  * while airShed, the donor's patch, is in the source (15g-8f builds the
  * donor that takes it out); a donor built that still misses here is red.
  *
@@ -178,6 +179,9 @@ const MATCH_MOST = 0.005;
 const GAP_DENT = 0.001;
 const FLOW_SAME = 0.02;
 const THROUGH_MOST = 0.01;
+// The refill's bar: the pool is one concentration with no diffusion, so a carry that brings the liquid's colour with it fills the ring back to it, to the dye's half floats and the grid's rounding (EVEN_LOW's 5% let main's 2-4% through in water).
+const REFILL_LOW = 0.98;
+const REFILL_HIGH = 1.02;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IDS = ['oldplate', 'species', 'mix', 'maze', 'donor', 'press', 'refill'];
@@ -388,7 +392,7 @@ try {
     const where = inOil ? 'in the oil (Oil Bodies)' : 'in water';
     console.log(`refill ${where}: the freed ring ${f3(r.lo)} to ${f3(r.hi)} of the pool, mean ${f3(r.mean)} (${r.n} cells)`);
     if (!(r.n > 50)) check(`refill ${where}: the freed ring has cells to read`, false, `${r.n}`);
-    line('refill', `38h-16b: a bubble shrinking ${where} leaves its freed ring ${EVEN_LOW} to ${EVEN_HIGH} of the pool`, r.lo >= EVEN_LOW && r.hi <= EVEN_HIGH, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
+    line('refill', `38h-16b: a bubble shrinking ${where} leaves its freed ring ${REFILL_LOW} to ${REFILL_HIGH} of the pool`, r.lo >= REFILL_LOW && r.hi <= REFILL_HIGH, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
   }
 
   // ── donor (15g-8f), in a lab without airShed ──

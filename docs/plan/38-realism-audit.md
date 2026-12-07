@@ -298,8 +298,12 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     leaves its freed ring 3 to 15% short of the oil's colour (water 2 to 4% short, a 4% pile at
     the rim), every total kept. It is 15g-8f's donor (what comes in counted at the least it can
     be), not a fade. Check written first: `npm run bubbleair` id `refill` (owed with `donor`).
-    Still open here: the camera's inside-rim read, and the liquid under a ball narrower than
-    the gap.
+    Still open here: the camera's inside-rim read, the liquid under a ball narrower than
+    the gap, and two more reads of the grid's hole by a bubble: the back plate's relief
+    (`layer1.ts`, `near1` and its Sobel at `fuv1`) and a video in the lamp's bend
+    (`lampBendAt` at `fuv0`, the derive pass's path), each wanting `bubbleRelief`'s point.
+    Line 5 holds the hole's facets out of the relief, not that the liquid's own relief past
+    the hole is kept (its oil is one colour there); a sloped dye across the bubble would.
     The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
     read, a texel or two outside it. 38h-15 draws the rim from the disc and the camera's
