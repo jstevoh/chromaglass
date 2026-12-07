@@ -216,10 +216,13 @@ What keeps it there is 19ap-1.
   whole it took 10.5 to 18.4 minutes against its 20. **c-2 open:** with Turbulence down the
   carry still goes in open (closing it there is sixteen new sweeps a step on every look, on the
   owner's Mac, whose GPU Classic's 384² fills, 47p-7c-2f); measure what a hand or a tilt turning
-  near the rim loses that way, time the closing there, and close it on every look if it fits. **d open, `encode`:** "a dispatch allocates under 192 bytes" red since
+  near the rim loses that way, time the closing there, and close it on every look if it fits. ~~**d, `encode`:** "a dispatch allocates under 192 bytes" red since
   H2c-1 (11-29: 212 to 237 B over the 128 direct dispatches, 151 B over all 192 with the 64
-  indirect) and H2c-3's "192 against at most 191" since 56-1a's momentum pass (#1255, 12-06),
-  the owner's card. **e open, `mirror`:** "Classic, calm, layer 1 turned a quarter: and nowhere
+  indirect) and H2c-3's "192 against at most 191" since 56-1a's momentum pass (#1255, 12-06)~~
+  **shipped** (the owner's card 12-07, "count them"): bytes a dispatch now divide by direct and
+  indirect dispatches (encode.mjs), and H2c-3's thin step total is 198 less the six tail zeroings
+  (encode-solve.mjs TAIL_TOTAL, the momentum pass is new physics, not a zeroing back); measured
+  160 B and 192 against 192, `npm run encode -- --owed=h2c2` no FAIL. **e open, `mirror`:** "Classic, calm, layer 1 turned a quarter: and nowhere
   else" is 19ak-22 back after its quarantine ended 12-06; the cell is the hand's mirror across the
   middle column, 11.7 to 18.5 past drift on all four drops (16.8 against 14.9), so an echo and not
   the VM's noise; read on the Air first. **f open:** main's Mac shards `open`, `plate` and `tools`

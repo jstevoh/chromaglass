@@ -200,8 +200,17 @@ try {
   }, { steps: 10, waste: true });
 
   const perStep = (v, r = run) => v / r.steps;
-  const perDispatch = (v, r = run) => v / Math.max(1, r.dispatches);
-  console.log(`  ${N}², thin gap, ${run.steps} steps: ${perStep(run.dispatches).toFixed(0)} dispatches a step`);
+  // Every dispatch the step encodes, direct and indirect, since PLAN.md 19ak-40d
+  // (the owner's choice, 2026-12-07). The bytes are spent encoding each one,
+  // whichever call launches it, and since the carries' substeps moved to
+  // dispatchWorkgroupsIndirect (64 a thin step at 512²) dividing by the 128
+  // direct ones alone read 212-237 B a dispatch for the same allocations that
+  // read about 150 B over all 192: the line went red on H2c-1 (2026-11-29)
+  // because the denominator lost a third of the step, not because a dispatch
+  // grew. The control counts only direct dispatches (it wraps that call and
+  // has no indirect ones), so its reading does not move.
+  const perDispatch = (v, r = run) => v / Math.max(1, r.dispatches + (r.indirect ?? 0));
+  console.log(`  ${N}², thin gap, ${run.steps} steps: ${perStep(run.dispatches).toFixed(0)} direct and ${perStep(run.indirect).toFixed(0)} indirect dispatches a step`);
   console.log(`  allocated ${(perStep(run.bytes) / 1024).toFixed(1)} KB a step (${perDispatch(run.bytes).toFixed(0)} B a dispatch); ${perStep(run.writes).toFixed(0)} writeBuffer a step`);
   console.log(`  main thread in step(): median ${run.msMedian.toFixed(2)} ms, longest ${run.msMax.toFixed(2)} ms (printed only)`);
   console.log(`  the most allocated by: ${run.top.map(([f, b]) => `${f} ${(perStep(b) / 1024).toFixed(1)} KB`).join(', ')}`);
