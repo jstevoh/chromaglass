@@ -195,8 +195,9 @@ What keeps it there is 19ap-1.
   24.7 cut), garden 20.0, faraday ride and draw 16.1, glow 15.3; ~~darkfield's 6-minute timeout~~
   **shipped (12-07):** 3.3 minutes on one runner and past 6 on the other and on main, stopped while
   its control lab compiled the plate a second time; timeout 12, moved from lab12 (20.7 minutes)
-  to lab9 (9.9). ~~**c** the reds the cut parts had hidden~~ **shipped (12-07) but `frameuploads`
-  (the plan run's own thread for it):** `foamoptics` and `backfoam` were red before measuring, their controls'
+  to lab9 (9.9). ~~**c** the reds the cut parts had hidden~~ **shipped (12-07)**, `frameuploads`
+  fixed beside it (#1234's unstepped keeper pressed the clock glass; the keeper is marked stepped,
+  14/14): `foamoptics` and `backfoam` were red before measuring, their controls'
   text moved by the plate's pass split (#1206: backfoam's wall into plate/layer1.ts) and by
   53-13-2 (#1289: `pack.get(k)[0]` became `pack.scalar(k)`); `foamlight`'s too (its `poured ||
   U.meniscus` into plate/derive.ts), behind a whole check that took 12.6 minutes on the fast
@@ -222,4 +223,13 @@ What keeps it there is 19ap-1.
   else" is 19ak-22 back after its quarantine ended 12-06; the cell is the hand's mirror across the
   middle column, 11.7 to 18.5 past drift on all four drops (16.8 against 14.9), so an echo and not
   the VM's noise; read on the Air first. **f open:** main's Mac shards `open`, `plate` and `tools`
-  were cut at 25 on the same deploys (GitHub's Mac VMs); not rebalanced here.
+  were cut at 25 on the same deploys (GitHub's Mac VMs); not rebalanced here. ~~`fifth`'s
+  "the Mixer stack source's frames carry the film and are square"~~ **fixed** (GitHub's Mac
+  VM, bc1235c): the square read held each edge to the cell two columns in, which is the film's
+  own bar when the bar sits at column 2 or 13 (red with the bar at 2; green at 3, 6, 11, 12 on
+  the runs before); in the bar's third it now steps past the bar, proved on all 45 made-up
+  frames (`stackJudgeProof`, 7 wrong before, 0 after; pillarbox, wedge and tint still fail).
+  **g open, `garden` 4:** "the walls hold" 0.229 against 0.2 since #1301 (19ak-38d-2e), 0.185
+  before it: the walls are no faster (0.133 → 0.126 of the salt's) but the salt's own speed
+  fell 0.717 → 0.550, the fastest cells no longer minted salt. Bar or reference is the owner's
+  card; #1255 had moved it 0.195 → 0.205 and 19ak-36's clamp (#1265) took it back to 0.185.

@@ -60,10 +60,10 @@ globalThis.GPUMapMode = { READ: 1, WRITE: 2 };
 globalThis.GPUShaderStage = { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const out = 'node_modules/.cache/frameuploads-sim.mjs';
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation';\nexport { rowsToWrite, bands } from './src/lib/deltaRows';\nexport { GRID_SIZE } from './src/sim/constants';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation';\nexport { rowsToWrite, bands } from './src/lib/deltaRows';\nexport { GRID_SIZE } from './src/sim/constants';\nexport { stepped } from './src/sim/thinGapNow';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { FluidSimulation, rowsToWrite, bands, GRID_SIZE } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { FluidSimulation, rowsToWrite, bands, GRID_SIZE, stepped } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 const L = GRID_SIZE, AREA = L * L;
 
 /** A solver that keeps what it is handed as its textures would: the rows it is told (rowsToWrite), or every row. */
@@ -112,6 +112,18 @@ const allRest = (sim) => writtenRows(sim).length === 0 && sim.dyeAdd.every((v) =
   a thin gap the carries keep a bubble's colour and the CPU stands down, so
   their frames are laid on the old plate, the one place they still write,
   and one more check below asks that on a thin gap they write nothing.
+*/
+/*
+  The old plate is asked by the solver's own flag, and since PLAN 19ak-32
+  (thinGapNow.ts, #1234) that flag is the answer only once the solver has
+  stepped: one just attached is answered with what the look asks, which with
+  no settings yet is a thin gap. This keeper never steps, so turning its flag
+  off reached nothing and the kick's frames pressed the clock glass, which is
+  not a squish writer, and "wrote nothing" (19ak-40c, 47p-7c-2j). A show's
+  writers run between steps of a solver that has run, so `run` marks it as
+  stepped, as FluidSimulation.step does after every gpu.step. Measured:
+  this script before #1234 14/14, at #1234 12/14 (the two kick lines), with
+  this mark 14/14.
 */
 const oldPlate = (lay) => (s) => { s.gpu.thinGapLive = false; try { lay(s); } finally { s.gpu.thinGapLive = true; } };
 /** The frames: what a show's writers do between two steps, each a few rows somewhere, and once the whole plate. */
@@ -179,6 +191,7 @@ function run({ whole = false, forget = false, record = null } = {}) {
   const sim = new FluidSimulation(L, 0, 0, 0.1);
   const gpu = keeper({ forget });
   sim.attachGpu(gpu);
+  stepped(gpu);   // between a show's steps, as the step marks it (oldPlate says why)
   if (whole) sim.rows.rows = () => null;
   sim.flushDeltas(0.01);
   const per = [];
