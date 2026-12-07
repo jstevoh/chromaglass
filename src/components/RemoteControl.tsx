@@ -9,7 +9,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, presetSwatch } from './ui/Playful';
-import { applyRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
+import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
 import { PAD_PICTURE_RENEW_MS, type PadPictureMessage } from '../lib/padPicture';
 import type { VisualizerSettings } from '../types';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -125,7 +125,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     phone holds; it asks the relay once for a whole snapshot and lays no more
     deltas until one comes.
   */
-  const heldRef = useRef<{ state: RemoteState | null; v: number | null; awaitingFull: boolean }>({ state: null, v: null, awaitingFull: false });
+  const heldRef = useRef<HeldRemoteState>({ state: null, v: null, awaitingFull: false });
   /** Draw's painter for the wall's picture, when Draw is up: handed each one without a render here. */
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
   const { status, send, retry } = useRemoteLink({
@@ -133,19 +133,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
       if (message.type !== 'state') return;
-      const held = heldRef.current;
+      // A delta from a version this phone is not at cannot be laid on what
+      // is held: the fold asks once for a whole one, and the next full
+      // snapshot, asked for or not, puts the phone back in step.
+      const folded = foldRemoteState(heldRef.current, message);
+      heldRef.current = folded.held;
+      if (folded.resync) send({ type: 'resync' });
+      if (!folded.applied) return;
       const isFull = message.base === undefined;
-      if (!isFull && (held.awaitingFull || !held.state || held.v !== message.base)) {
-        // A delta from a version this phone is not at: it cannot be laid on
-        // what is held. Ask once for a whole one; the next full snapshot,
-        // asked for or not, puts the phone back in step.
-        if (!held.awaitingFull && held.state) send({ type: 'resync' });
-        held.awaitingFull = held.awaitingFull || !!held.state;
-        return;
-      }
-      const next = applyRemoteState(held.state, held.v, message);
-      heldRef.current = { state: next.state, v: next.v, awaitingFull: false };
-      setState(next.state);
+      setState(folded.held.state);
       // Only clear non-dragged overrides for keys this state update actually covers:
       // an unrelated delta (e.g. tempo or blackout) must not snap back a recently
       // released slider before the laptop's echo arrives. A key the laptop never

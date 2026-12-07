@@ -289,6 +289,34 @@ export function applyRemoteState(
   };
 }
 
+/** What a phone holds of the laptop's state: the state, its version, and whether it is waiting for a whole one. */
+export interface HeldRemoteState { state: RemoteState | null; v: number | null; awaitingFull: boolean }
+
+/**
+ * Fold one `state` message into what a phone holds. Pure, so the phone calls
+ * it once per message outside React and hands `setState` the result: the
+ * first version of 46p folded inside a `setState` updater that also wrote the
+ * version, and StrictMode's second run of that updater saw a base mismatch
+ * and kept the old state, so the delta was dropped and recorded as applied
+ * (the 12-06 review of #1205). `applied` says whether the state moved on;
+ * `resync` is true once, on the first delta that does not fit, and the phone
+ * then lays no deltas until a whole snapshot comes.
+ */
+export function foldRemoteState(
+  held: HeldRemoteState,
+  message: Extract<RemoteMessage, { type: 'state' }>,
+): { held: HeldRemoteState; applied: boolean; resync: boolean } {
+  const isFull = message.base === undefined;
+  if (!isFull && (held.awaitingFull || !held.state || held.v !== message.base)) {
+    // Before any whole snapshot there is nothing to ask for: the one the
+    // join brings is on its way.
+    const resync = !held.awaitingFull && held.state !== null;
+    return { held: { ...held, awaitingFull: held.awaitingFull || held.state !== null }, applied: false, resync };
+  }
+  const next = applyRemoteState(held.state, held.v, message);
+  return { held: { state: next.state, v: next.v, awaitingFull: false }, applied: true, resync: false };
+}
+
 /**
  * Compute the minimal delta between two `RemoteState` snapshots where
  * unchanged sections keep their previous object references. Returns null

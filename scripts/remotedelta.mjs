@@ -16,10 +16,9 @@
  * is served from that copy without the laptop being asked.
  *
  * The 12-06 review of #1205 found three ways a phone could end up holding
- * something the laptop does not. Two are the protocol's and are asked here;
- * the third (the phone folding its state inside a React updater, which
- * StrictMode runs twice) is the component's, and is written up where it was
- * fixed in `RemoteControl.tsx`:
+ * something the laptop does not. The first two are asked here; the third (a
+ * released slider the laptop never echoes, let go a second later in
+ * `RemoteControl.tsx`) is a component timer and is not:
  *
  *   chain     a delta laid on the state it was made from gives the new state,
  *             exactly, for a run of changes: a setting moved, a list replaced,
@@ -31,23 +30,37 @@
  *             settings object" left the dropped key on the phone and in the
  *             relay's copy. Red on that version: `ghost` survives.
  *   stale     a delta whose base is not the version held changes nothing
+ *   fold      the phone's own fold (`foldRemoteState`, what RemoteControl
+ *             calls once per message): run twice on one message, as
+ *             StrictMode ran the old updater, it gives the same answer and
+ *             moves the version on once; a delta that misses asks for a
+ *             resync once and lays nothing until a whole snapshot
+ *   builder   the laptop's real builder (`createRemoteSnapshotBuilder`): a
+ *             moved setting goes as a delta of that key, a dropped one as a
+ *             whole snapshot at the next version, and the delta after it is
+ *             based on that version
  *   relay     on the real show server, with a display and phones as
  *             sockets: a delta reaches a delta phone as it was sent and a
  *             phone that never said it reads deltas as the merged whole; a
  *             phone joining late gets one whole snapshot at the current
  *             version from the relay's copy, with the dropped key gone, and
  *             the laptop is not asked; a `resync` from a phone is answered
- *             the same way, and one from a display is ignored
+ *             the same way (a second ask inside the second is answered
+ *             when the second is up, not dropped), and one from a display
+ *             is ignored
  *
- * No browser and no build of the app: the protocol module is bundled by
- * esbuild (it imports without extensions) and the relay runs as itself.
+ * No browser and no build of the app: the protocol and the builder are
+ * bundled by esbuild (they import without extensions) and the relay runs as
+ * itself. The relay's half is fed by the real builder, so a slip in its
+ * whole-snapshot branch shows there too.
  */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { applyRemoteState, diffRemoteState } from '../src/lib/remoteProtocol.ts';
+import { applyRemoteState, diffRemoteState, foldRemoteState } from '../src/lib/remoteProtocol.ts';
+import { createRemoteSnapshotBuilder } from '../src/app/remoteSnapshot.ts';
 
 const PORT = Number(process.env.REMOTEDELTA_PORT ?? 4231);
 /*
@@ -139,6 +152,54 @@ const base = () => ({
   check('stale: a delta before any whole snapshot changes nothing', none.state === null && none.v === null);
 }
 
+// ── fold: the phone's own fold, run as StrictMode ran the old updater ──
+{
+  const s0 = base();
+  const s1 = { ...s0, blackout: true };
+  const empty = { state: null, v: null, awaitingFull: false };
+  const whole = { type: 'state', state: s0, v: 1 };
+  const once = foldRemoteState(empty, whole);
+  check('fold: a whole snapshot is laid', once.applied && once.held.state === s0 && once.held.v === 1 && !once.resync);
+  const delta = { type: 'state', state: { blackout: true }, v: 2, base: 1 };
+  const a = foldRemoteState(once.held, delta);
+  const b = foldRemoteState(once.held, delta);
+  check('fold: run twice on one delta it gives the same answer, the version moved on once',
+    a.applied && b.applied && a.held.v === 2 && b.held.v === 2 && isDeepStrictEqual(a.held.state, s1) && isDeepStrictEqual(b.held.state, s1)
+      && once.held.v === 1,
+    `first v ${a.held.v}, second v ${b.held.v}, held before still v ${once.held.v}`);
+  const miss = foldRemoteState(a.held, { type: 'state', state: { blackout: false }, v: 9, base: 8 });
+  check('fold: a delta that misses is not laid and asks for a resync', !miss.applied && miss.resync && miss.held.awaitingFull && miss.held.state === a.held.state);
+  const miss2 = foldRemoteState(miss.held, { type: 'state', state: { blackout: false }, v: 3, base: 2 });
+  check('fold: while it waits it asks no more and lays no delta, even one that fits', !miss2.applied && !miss2.resync);
+  const back = foldRemoteState(miss2.held, { type: 'state', state: s0, v: 9 });
+  check('fold: the next whole snapshot puts it back in step', back.applied && !back.held.awaitingFull && back.held.v === 9);
+  const early = foldRemoteState(empty, delta);
+  check('fold: a delta before any whole snapshot asks nothing', !early.applied && !early.resync && !early.held.awaitingFull);
+}
+
+// ── builder: the laptop's real snapshot builder ───────────────────────
+/** What `useRemote` hands the builder, with nothing in the show. */
+const deps = (settings) => ({
+  settings, activePresetId: null, isActive: true, isAutomated: false, overlaysVisible: true, trackName: null,
+  seqStatus: { name: null, running: false, stageIndex: 0, stageName: null, progress: 0, stages: [] },
+  seqSequences: [], seqSelectedId: null, allPresets: [], blackout: false, recording: null, cuedPresetId: null,
+  cuedName: null, fadeSeconds: 2, undo: null, filmLoaded: false, markLoaded: false, rowFading: {},
+  liveShow: { phase: 'off' }, liquidTypes: [], selectedLiquidId: 'oil',
+});
+{
+  const b = createRemoteSnapshotBuilder();
+  const m1 = b.buildMessage(deps({ speed: 0.5, ghost: 0.7 }), false);
+  const m2 = b.buildMessage(deps({ speed: 0.6, ghost: 0.7 }), false);
+  const m3 = b.buildMessage(deps({ speed: 0.6 }), false);
+  const m4 = b.buildMessage(deps({ speed: 0.8 }), false);
+  const m5 = b.buildMessage(deps({ speed: 0.8 }), false);
+  check('builder: the first message is whole', m1 && m1.base === undefined && m1.v === 1);
+  check('builder: a moved setting goes as that setting alone', m2 && m2.base === 1 && m2.v === 2 && isDeepStrictEqual(m2.state, { settings: { speed: 0.6 } }), JSON.stringify(m2?.state));
+  check('builder: a dropped setting goes whole, without it', m3 && m3.base === undefined && m3.v === 3 && isDeepStrictEqual(m3.state.settings, { speed: 0.6 }), JSON.stringify(m3?.state?.settings));
+  check('builder: the delta after it is based on that version', m4 && m4.base === 3 && m4.v === 4, `base ${m4?.base}, v ${m4?.v}`);
+  check('builder: nothing changed builds no message', m5 === null);
+}
+
 // ── relay: the real show server ───────────────────────────────────────
 function startRelay() {
   const proc = spawn(process.execPath, ['server/remote-server.js'], {
@@ -188,21 +249,16 @@ try {
   relay = await startRelay();
   const info = await (await fetch(`http://localhost:${PORT}/remote-info.json`)).json();
   const display = await client({ type: 'hello', role: 'display', key: info.displayKey });
-  const s0 = base();
-  const s1 = { ...s0, settings: { ...s0.settings, speed: 0.9 } };
-  const s2 = { ...s1, settings: { speed: 0.9, viscosity: 0.2 } };   // ghost dropped
-
-  /** What the display sends for the step from `prev` to `next`, as `buildMessage` does. */
-  const stepMessage = (prev, next, v) => {
-    const d = diffRemoteState(prev, next);
-    return d === 'full' ? { type: 'state', state: next, v } : { type: 'state', state: d, v, base: v - 1 };
-  };
+  // The display's messages come from the real builder, as `useRemote` makes them.
+  const builder = createRemoteSnapshotBuilder();
+  const say = (settings) => { const m = builder.buildMessage(deps(settings), false); display.send(m); return m; };
 
   // A delta phone first: the relay has no copy yet, so it asks the laptop.
   const phoneA = await client({ type: 'hello', role: 'controller', key: KEY, deltas: true });
   const asked = await display.next('request-state');
   check('relay: the first phone makes the relay ask the laptop', asked !== null);
-  display.send({ type: 'state', state: s0, v: 1 });
+  const m1 = say({ speed: 0.5, viscosity: 0.2, ghost: 0.7 });
+  const s0 = JSON.parse(JSON.stringify(m1.state));
   const aFull = await phoneA.next('state');
   check('relay: the first phone gets the whole state', aFull && aFull.base === undefined && aFull.v === 1 && isDeepStrictEqual(aFull.state, s0));
 
@@ -212,14 +268,16 @@ try {
   check('relay: a late phone is served the relay\'s copy', oldJoin && oldJoin.v === 1 && isDeepStrictEqual(oldJoin.state, s0));
   check('relay: a late phone does not make the relay ask the laptop', (await display.next('request-state', QUIET_MS)) === null);
 
-  display.send(stepMessage(s0, s1, 2));
+  const s1 = { ...s0, settings: { speed: 0.9, viscosity: 0.2, ghost: 0.7 } };
+  say(s1.settings);
   const aDelta = await phoneA.next('state');
   check('relay: a delta phone gets the delta as sent', aDelta && aDelta.base === 1 && aDelta.v === 2 && isDeepStrictEqual(aDelta.state, { settings: { speed: 0.9 } }), JSON.stringify(aDelta?.state));
   const oldWhole = await phoneOld.next('state');
   check('relay: a phone that never said it reads deltas gets the merged whole', oldWhole && oldWhole.base === undefined && isDeepStrictEqual(oldWhole.state, s1));
 
   // The laptop drops a setting: the step goes whole, and the relay's copy loses it.
-  display.send(stepMessage(s1, s2, 3));
+  const s2 = { ...s1, settings: { speed: 0.9, viscosity: 0.2 } };   // ghost dropped
+  say(s2.settings);
   await phoneA.next('state');
   await phoneOld.next('state');
   const phoneLate = await client({ type: 'hello', role: 'controller', key: KEY, deltas: true });
@@ -233,6 +291,14 @@ try {
   const re = await phoneA.next('state');
   check('relay: a phone\'s resync is answered with the whole state', re && re.base === undefined && re.v === 3 && isDeepStrictEqual(re.state, s2));
   check('relay: a resync answered from the copy does not ask the laptop', (await display.next('request-state', QUIET_MS)) === null);
+  const askedAt = Date.now();
+  phoneA.send({ type: 'resync' });
+  phoneA.send({ type: 'resync' });
+  const re2 = await phoneA.next('state', HEAR_MS);
+  const waited = Date.now() - askedAt;
+  const extra = await phoneA.next('state', 1500);
+  check('relay: a resync inside the second is answered when it is up, once', re2 && re2.v === 3 && waited >= 250 && extra === null,
+    `answered after ${waited} ms, ${extra ? 'and again' : 'once'}`);
   display.send({ type: 'resync' });
   check('relay: a resync from a display is not passed to phones', (await phoneLate.next('resync', QUIET_MS)) === null && (await phoneLate.next('state', QUIET_MS)) === null);
 

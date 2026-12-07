@@ -500,8 +500,10 @@ const displayStates = new Map();
 const deltaControllers = new WeakSet();
 /** Delta controllers that skipped a frame under backpressure and need one full state next to resync. */
 const needsFullState = new WeakSet();
-/** When each phone last made the relay ask the laptop for a whole snapshot on a `resync`. */
+/** When each phone's last `resync` was answered, so a phone asks at most once a second. */
 const resyncAskedAt = new WeakMap();
+/** Phones whose `resync` came inside the second and waits for it to be up. */
+const resyncPending = new WeakSet();
 
 // ── TVs at home (PLAN 12-tv) ───────────────────────────────────────────
 // A TV plays the display's plate as a WebRTC video (src/lib/tvFeed.ts); the
@@ -1000,17 +1002,30 @@ wss.on('connection', (socket, req) => {
     // nothing. Only with no copy (the first phone, a display just back) does
     // the laptop hear a request-state, and then at most once a second per
     // phone, so a phone stuck asking cannot make the laptop build a snapshot
-    // every frame.
+    // every frame. The copy is answered at most once a second per phone as
+    // well: a whole state is tens of kilobytes, and a phone looping on
+    // resync (with two displays open, each numbering its own versions, every
+    // delta from the other one misses: PLAN 46p-3) would otherwise pull one
+    // every frame, which is what 46p took away.
+    // An ask inside the second is not dropped but answered when the second
+    // is up, since the phone asks once and then waits.
     if (message.type === 'resync') {
-      if (from !== 'controller') return;
-      const cached = [...displayStates.values()].at(-1);
-      if (cached) {
-        needsFullState.delete(socket);
-        sendTo(socket, { type: 'state', state: cached.state, v: cached.v ?? undefined });
-      } else if (Date.now() - (resyncAskedAt.get(socket) ?? 0) > 1000) {
+      if (from !== 'controller' || resyncPending.has(socket)) return;
+      const answer = () => {
+        resyncPending.delete(socket);
+        if (socket.readyState !== 1) return;
         resyncAskedAt.set(socket, Date.now());
-        broadcastTo('display', JSON.stringify({ type: 'request-state' }));
-      }
+        const cached = [...displayStates.values()].at(-1);
+        if (cached) {
+          needsFullState.delete(socket);
+          sendTo(socket, { type: 'state', state: cached.state, v: cached.v ?? undefined });
+        } else {
+          broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+        }
+      };
+      const wait = 1000 - (Date.now() - (resyncAskedAt.get(socket) ?? 0));
+      if (wait <= 0) answer();
+      else { resyncPending.add(socket); setTimeout(answer, wait).unref?.(); }
       return;
     }
     // Displays talk to phones; phones talk to displays. A phone's patch is

@@ -4351,7 +4351,9 @@
         "delta on the wrong base changes nothing. Then on the real show server with sockets:",
         "a late phone is served the relay's copy without the laptop being asked, a phone",
         "that never said it reads deltas gets the merged whole, and a phone's resync is",
-        "answered from the copy. Node only, a few seconds, no build."
+        "answered from the copy, at most once a second. The phone's fold run twice on one",
+        "message (as StrictMode ran the old updater) moves the version on once, and the",
+        "laptop's real builder feeds the relay. Node only, a few seconds, no build."
       ]
     },
     {
