@@ -754,6 +754,25 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       frames then overflow?), and try submitting the step after the frame's present so no
       frame carries a whole step on top of a draw. Chemical Clock's sheet step is 2.7 ms in
       node (exp per cell, two FFTs): a cost to take later if the CPU turns out to matter.
+      **Found (12-06, thread 3):** the GPU. Eight runs at 384² pinned with each frame's GPU
+      completion timed (`npm run framecost`, now in its quiet window) read the whole GPU 93–97%
+      busy (`ioreg`) and every frame done 50–97 ms after its submit, four to six refreshes
+      behind: Classic asks 1053 ms of GPU a second (a 15.2 ms step at thirty, about 10 ms of
+      drawing at sixty), just over the Air's rate, so whatever else warms the fanless Air (the
+      reelreader runners, an ffmpeg, a backup) decides whether it fits (none missed) or not
+      (600–1160 a minute). The governor held the rung: at thirty steps a missed refresh owes no
+      second step, so its miss share never moved, and the average wandered either side of 22 ms.
+      **Shipped:** at the floor, a share of missed refreshes over one in ten (about 200 frames)
+      with the GPU over budget gives the next rung (lib/governor.ts, `npm run rungs` replays).
+    - **47p-7c-2g** Classic at 384² on the Air is about 5% over the GPU even when nothing else
+      runs; the fix gives up the grid. To keep 384² there instead, cut the frame's GPU work:
+      the drawing at sixty redraws a field that changes thirty times a second (plate 6.3 ms,
+      surface height 1.9, slosh 1.7 every frame), and the step's mix (3.4), surface height
+      (3.4) and dye advection (3.1) lead it. Runs 5 and 8 also read the squeeze stage at
+      15–17 ms a step once (0.2 normally): find what made it.
+    - **47p-7c-2h** The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
+      do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
+      run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
