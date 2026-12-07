@@ -23,14 +23,15 @@
  *
  *   1. Bit for bit. Over 900 steps at 30 a second, kicks twice a second at
  *      shifting centres (some hanging off the grid's edge, some overlapping
- *      the last one's release), on a flat plate and a bowed one, with the
+ *      the last one's release, once with other discs of the same reach, so
+ *      the kept bowls cannot be mixed up), on a flat plate and a bowed one, with the
  *      spring off and on, and with one disc as well as three: every cell of
  *      the gap laid, each step, equal to the reference's, and the counts
  *      (laid, closed, opened, deepest, cells) equal.
  *   2. Cheaper. The mean step over the same run against the reference's,
  *      the two alternated five times in this process so the machine's own
- *      drift falls on both: at most 0.8 of it (measured 0.6 in the cloud,
- *      1.7 ms down to 1.0 a step).
+ *      drift falls on both: at most 0.8 of it (measured 0.45-0.6 in the cloud,
+ *      1.8 ms down to 0.85 a step).
  *
  * The physics is not asked again here: the glass's own checks (`npm run
  * clockglass`, `npm run sheet`) hold what the glass does, and since what it
@@ -126,7 +127,7 @@ let fails = 0;
 const ok = (good, line) => { console.log(`${good ? 'ok  ' : 'FAIL'} ${line}`); if (!good) fails++; };
 
 const CASES = [
-  { name: 'three discs, spring on, flat', spring: 0.02, curve: 0, radii: [96, 66, 36] },
+  { name: 'three discs, spring on, flat (a two-disc glass of the same reach between)', spring: 0.02, curve: 0, radii: [96, 66, 36], alt: [96, 50] },
   { name: 'three discs, spring on, bowed', spring: 0.02, curve: 0.4, radii: [96, 66, 36] },
   { name: 'three discs, spring off', spring: 0, curve: -0.3, radii: [96, 66, 36] },
   { name: 'one disc, spring on', spring: 0.05, curve: 0, radii: [30] },
@@ -142,7 +143,7 @@ for (const c of CASES) {
       const x = 20 + ((s * 37) % 160), y = 10 + ((s * 23) % 175), d = glassDepth(0.004 + 0.002 * ((s / 15) % 3), c.radii.length);
       ref.press(L, x, y, c.radii, d); g.press(L, x, y, c.radii, d);
     }
-    if (s % 45 === 7) { const d = glassDepth(0.003, c.radii.length); ref.press(L, 180, 100, c.radii, d); g.press(L, 180, 100, c.radii, d); }
+    if (s % 45 === 7) { const r = c.alt ?? c.radii, d = glassDepth(0.003, r.length); ref.press(L, 180, 100, r, d); g.press(L, 180, 100, r, d); }
     refCells += ref.step(L, DT, c.spring, refOut, c.curve);
     cells += g.step(L, DT, c.spring, out, c.curve);
     let bad = 0;
