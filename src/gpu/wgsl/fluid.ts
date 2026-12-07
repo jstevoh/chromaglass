@@ -22,6 +22,7 @@ import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
+import { HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_WGSL, heldOutflow } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
 import { filmKernels } from './film';
@@ -251,10 +252,12 @@ const AIR_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(
 fn inAt(q: vec2i, n: i32) -> vec4f { return textureLoad(airIn, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
 // What q holds mixed with what its neighbours hand it at their least (all
 // they hold over their room, airGive), per unit of liquid: the least a
-// neighbour q with air hands on this substep. All it holds, first order,
-// where it has no air.
+// neighbour q with air hands on this substep. Where it has no air, all it
+// holds at first order times its give: 1, or in the planned carries its held
+// share where its faces together ask more than it holds (airGive, and
+// wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
 fn airLeast(${tParam}q: vec2i, n: i32) -> vec4f {
-  if (liquidAt(q, n) >= 1.0) { return mx(${t}q, n); }
+  if (liquidAt(q, n) >= 1.0) { return mx(${t}q, n) * giveAt(q, n); }
   let i = inAt(q, n);
   var held = mx(${t}q, n);
   // Loops, not four terms written out: the pair carry calls this through
@@ -276,7 +279,9 @@ fn airDonor(${tParam}a: vec2i, n: i32) -> vec4f {
   return held * giveAt(a, n);
 }
 `;
+  // A held carry's donor with air in it keeps the air's own bound (wgsl/fluid/held.ts).
   return (src.slice(0, at) + liquid + src.slice(at))
+    .replace(HELD_DONOR_ANY, HELD_DONOR_LIQUID)
     .replace(outA, `let la = liquidAt(a, n);
     let lb = liquidAt(b, n);
     if (la >= 1.0 && lb >= 1.0) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
@@ -294,6 +299,8 @@ fn airDonor(${tParam}a: vec2i, n: i32) -> vec4f {
   where that is more (the comment above airLiquid). 1 where the cell has no
   air. Run before each substep of an amount's carry while there is air on
   the plate, so a carry reads its neighbours' without rebuilding their faces.
+  In the planned carries a cell with no air writes its held share instead,
+  one over its summed outflow where that is past 1 (PLAN 19ak-38d-2e).
 */
 function airGiveKernel(planned: boolean): string {
   const sub = planned ? '@group(0) @binding(5) var<storage, read> sub: array<f32>;\n' : '';
@@ -316,8 +323,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(S.n);
   let l = liquidAt(p, n);
   let o = airFaces(p, n);
-  let room = max(l + dot(max(-o, vec4f(0.0)), vec4f(1.0)), dot(max(o, vec4f(0.0)), vec4f(1.0)));
-  textureStore(give, p, vec4f(select(1.0 / room, 1.0, l >= 1.0), 0.0, 0.0, 1.0));
+  let out = dot(max(o, vec4f(0.0)), vec4f(1.0));
+  let room = max(l + dot(max(-o, vec4f(0.0)), vec4f(1.0)), out);
+  /*
+    A cell with no air hands on all it holds at first order, or, in the
+    planned carries, where its faces together ask more than it holds, its
+    share of it (HELD_WGSL in wgsl/fluid/held.ts, PLAN 19ak-38d-2e): what
+    the carry's held faces bring a cell with air, so its neighbours count
+    that and not more.
+  */
+  let full = ${planned ? '1.0 / max(flow[p.x + p.y * n].w * (A.b.y * sub[0] * f32(n)), 1.0)' : '1.0'};
+  textureStore(give, p, vec4f(select(1.0 / room, full, l >= 1.0), 0.0, 0.0, 1.0));
   textureStore(inflow, p, max(-o, vec4f(0.0)));
 }`;
 }
@@ -401,7 +417,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 KERNELS.airShedSplit = perShare(KERNELS.airShed, 'airShedSplit');
 KERNELS.airGiveSub = airGiveKernel(true);
 KERNELS.airGiveThin = airGiveKernel(false);
-KERNELS.bodyAdvectSub = prebuiltFaces(cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub');
+KERNELS.bodyAdvectSub = heldOutflow(prebuiltFaces(cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub');
 /*
   Each carry of amounts twice: as it was, which every step with no air on
   the plate runs, and taking the air (the Air kernels, airCarry in
@@ -469,6 +485,14 @@ fn flux(t: texture_2d<f32>, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let s = mm(mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s - acrossPair(t, b, side, n));
 }
+// A face's flux held to its donor's share, o its donor's outShare (HELD_WGSL in wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
+fn held(t: texture_2d<f32>, a: vec2i, e: vec2i, c: f32, o: f32, n: i32) -> vec4f {
+  let f = flux(t, a, e, c, n);
+  let d = select(a + e, a, c >= 0.0);
+  if (!heldDonor(d, n)) { return f; }
+  return heldTo(f, mx(t, d, n), c, o);
+}
+${HELD_WGSL}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -479,9 +503,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let cw = courant(p - x, x, n);
   let cn = courant(p, y, n);
   let cs = courant(p - y, y, n);
-  let d = flux(src, p, x, ce, n) - flux(src, p - x, x, cw, n) + flux(src, p, y, cn, n) - flux(src, p - y, y, cs, n);
+  // Each face's donor's outShare once, for both fields.
+  let oe = donorOut(p, x, ce, n);
+  let ow = donorOut(p - x, x, cw, n);
+  let on = donorOut(p, y, cn, n);
+  let os = donorOut(p - y, y, cs, n);
+  let d = held(src, p, x, ce, oe, n) - held(src, p - x, x, cw, ow, n) + held(src, p, y, cn, on, n) - held(src, p - y, y, cs, os, n);
   textureStore(dst, p, max(textureLoad(src, p, 0) - d, vec4f(0.0)));
-  let d2 = flux(src2, p, x, ce, n) - flux(src2, p - x, x, cw, n) + flux(src2, p, y, cn, n) - flux(src2, p - y, y, cs, n);
+  let d2 = held(src2, p, x, ce, oe, n) - held(src2, p - x, x, cw, ow, n) + held(src2, p, y, cn, on, n) - held(src2, p - y, y, cs, os, n);
   textureStore(dst2, p, max(textureLoad(src2, p, 0) - d2, vec4f(0.0)));
 }`;
 KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectPairSubAir', 'A.a.x * sub[0]');
@@ -527,7 +556,7 @@ KERNELS.bodyAdvectSharp = KERNELS.bodyAdvect.replace(MC_SLOPE, `fn sb1(a: f32, b
   return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
 }
 fn mm(a: vec4f, b: vec4f) -> vec4f { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }`);
-KERNELS.bodyAdvectSharpSub = prebuiltFaces(thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub');
+KERNELS.bodyAdvectSharpSub = heldOutflow(prebuiltFaces(thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub');
 /*
   And taking the air (PLAN 38w-32): the oil's colour with a bubble on the
   plate, the same room the water's colour is carried in (airLiquid), so the
