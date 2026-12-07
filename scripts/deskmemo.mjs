@@ -93,16 +93,20 @@ check('phone still skips a knob it does not draw (the 46h speedup)',
   !!notOnPhone && samePhoneStageSettings(base, bump(base, notOnPhone)), `${notOnPhone}`);
 
 // The phone's Tabs draw whole settings sections: their switches and pickers too.
-const layersSwitches = ['ledMode', 'cometSpeed'].filter(k => k in base);
-for (const k of layersSwitches) {
-  check(`phone with Layers on a tab redraws when ${k} changes`, !samePhoneStageSettings(base, bump(base, k), ['layers']));
-}
+// A claimed setting of Layers the phone does not draw itself, so only the tab can be
+// what makes it redraw (an unclaimed one, like ledMode, redraws with or without it).
+const layersKey = [...sectionOwnKeys('layers')].find(k => claimed.has(k) && !PHONE_STAGE_SETTING_KEYS.includes(k) && k in base);
+check('phone with Layers on a tab redraws on a Layers setting it does not draw itself',
+  !!layersKey && !samePhoneStageSettings(base, bump(base, layersKey), ['layers']), `${layersKey}`);
+check('phone without the Layers tab still skips it', !!layersKey && samePhoneStageSettings(base, bump(base, layersKey), []), `${layersKey}`);
 const ferroKnob = (SECTION_SETTING_KEYS.get('ferro') ?? []).map(String).find(k => !PHONE_STAGE_SETTING_KEYS.includes(k) && k in base);
 check('phone with a Ferro tab redraws on a Ferro knob', !!ferroKnob && !samePhoneStageSettings(base, bump(base, ferroKnob), ['ferro']), `${ferroKnob}`);
 check('phone without it still skips that knob', !!ferroKnob && samePhoneStageSettings(base, bump(base, ferroKnob), []), `${ferroKnob}`);
 
 // ── 3. Settings sections: redraw on their own and unclaimed, skip the rest ───
-const sectionIds = [...PANEL_BY_ID.values()].filter(s => s.kind === 'section' || s.kind === 'knobs').map(s => s.id);
+// Only the panels drawn whole as settings sections reach `sectionBodyEqual` on the desk;
+// a knobs panel goes to `knobsEqual`, which draws exactly its section's knobs.
+const sectionIds = [...PANEL_BY_ID.values()].filter(s => s.kind === 'section').map(s => s.id);
 const renderSection = () => null;
 const deskP = settings => ({ settings, sheetOpen: false, renderSection });
 const unclaimed = Object.keys(base).filter(k => !claimed.has(k) && k !== 'sceneMappings');
@@ -122,6 +126,25 @@ check('a settings section redraws when a setting no panel claims changes (switch
 check('a settings section still skips a setting another panel claims (the 46h speedup)', skipMiss.length === 0,
   skipMiss.length ? skipMiss.slice(0, 8).join(', ') : `${sectionIds.length} sections`);
 check('a setting absent on one side counts as a change', !sameSettingsBut(base, { ...base, zzNewSetting: 1 }, new Set()));
+
+// Scene cords (sceneMappings) are compared field by field, not by identity, so a cord
+// rebuilt with the same values does not redraw. Every field of SceneMapping, read from
+// its interface, must count: the first version named seventeen and missed `liquid`.
+const typesSrc = readFileSync('src/types.ts', 'utf8');
+const cordBlock = typesSrc.slice(typesSrc.indexOf('export interface SceneMapping {'));
+const cordFields = [...cordBlock.slice(0, cordBlock.indexOf('\n}')).matchAll(/^  (\w+)\??:/gm)].map(m => m[1]);
+const cord = Object.fromEntries(cordFields.map(f => [f, f === 'masters' || f === 'band' ? [1, 2] : 0.5]));
+const withCord = c => ({ ...base, sceneMappings: [c] });
+const cordMiss = cordFields.filter(f => {
+  const changed = { ...cord, [f]: Array.isArray(cord[f]) ? [1, 3] : 'other' };
+  return sectionBodyEqual('room', deskP(withCord(cord)), deskP(withCord(changed)))
+    || samePhoneStageSettings(withCord(cord), withCord(changed));
+});
+check('a scene cord changed in any one field redraws the Room section and the phone',
+  cordFields.length >= 15 && cordFields.includes('liquid') && cordMiss.length === 0,
+  cordMiss.length ? `missed: ${cordMiss.join(', ')}` : `${cordFields.length} fields`);
+check('a scene cord rebuilt with the same values still skips',
+  sectionBodyEqual('room', deskP(withCord(cord)), deskP(withCord({ ...cord, masters: [...cord.masters ?? []] }))));
 
 // ── 4. The review's other two: what the embeds and sections are memoised on ──
 //

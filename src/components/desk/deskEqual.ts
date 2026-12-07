@@ -200,25 +200,24 @@ export function samePhoneStageSettings(
   return sameSettingsBut(a, b, own);
 }
 
+/**
+ * Two scene cords are the same when every field is: compared field by field over both
+ * objects' keys, arrays (`masters`, `band`) element by element. The first version named
+ * its seventeen fields and missed `liquid` (the bottle a hand cord pours, read by
+ * `HandControls`), so changing it left the Room section and the phone showing the old
+ * one; a field added to `SceneMapping` later would have gone the same way.
+ */
 function sameMapping(a: SceneMapping, b: SceneMapping): boolean {
   if (a === b) return true;
-  if (
-    a.source !== b.source || a.feature !== b.feature || a.setting !== b.setting ||
-    a.depth !== b.depth || a.layer !== b.layer || a.area !== b.area ||
-    a.role !== b.role || a.mode !== b.mode || a.gain !== b.gain ||
-    a.threshold !== b.threshold || a.attack !== b.attack || a.release !== b.release ||
-    a.size !== b.size || a.volume !== b.volume || a.drops !== b.drops ||
-    a.wander !== b.wander || a.bottle !== b.bottle
-  ) return false;
-  const am = a.masters, bm = b.masters;
-  if (am !== bm) {
-    if (!am || !bm || am.length !== bm.length) return false;
-    for (let i = 0; i < am.length; i++) if (am[i] !== bm[i]) return false;
+  const ar = a as unknown as Record<string, unknown>, br = b as unknown as Record<string, unknown>;
+  for (const k in ar) if (!(k in br) && ar[k] !== undefined) return false;
+  for (const k in br) {
+    const x = ar[k], y = br[k];
+    if (Object.is(x, y)) continue;
+    if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!Object.is(x[i], y[i])) return false;
   }
-  const ab = a.band, bb = b.band;
-  if (ab === bb) return true;
-  if (!ab || !bb || ab.length !== bb.length) return false;
-  return ab[0] === bb[0] && ab[1] === bb[1];
+  return true;
 }
 
 function sameSceneMappings(a?: SceneMapping[], b?: SceneMapping[]): boolean {
