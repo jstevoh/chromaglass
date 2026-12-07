@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Camera, Disc3, Droplets, Film, Lamp, MonitorPlay, Square, SquareStack } from 'lucide-react';
 import { LIT } from './ui';
 import { filmPlaceOf, filmPlacePatch, type FilmPlace } from '../lib/mixer';
@@ -107,7 +107,7 @@ export function videoDoing(filming: boolean, place: FilmPlace, pouring: boolean,
   return shown || pour || 'loaded, not showing';
 }
 
-export function VideoShelf({ name, kind = 'file', filming, pouring, pourName, onFilm, onPour, preview, mixOrder, filmRing, onPlace, size = 'desk', prefix = '' }: VideoShelfProps & PlaceProps & { size?: 'desk' | 'phone'; prefix?: string }) {
+export const VideoShelf = memo(function VideoShelf({ name, kind = 'file', filming, pouring, pourName, onFilm, onPour, preview, mixOrder, filmRing, onPlace, size = 'desk', prefix = '' }: VideoShelfProps & PlaceProps & { size?: 'desk' | 'phone'; prefix?: string }) {
   if (!name) return null;
   const place = filmPlaceOf(mixOrder, filmRing);
   const phone = size === 'phone';
@@ -176,4 +176,4 @@ export function VideoShelf({ name, kind = 'file', filming, pouring, pourName, on
       </div>
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { useCameras } from '../hooks/useCameras';
 import { cameraChoices, cameraPresent } from '../lib/cameras';
 import type { VideoShelfProps } from '../components/VideoShelf';
@@ -224,29 +224,45 @@ export function useFilm({
     playing, Play unlit, and the camera had no Pour (the owner, 2026-11-27:
     "hard to understand and control what is on screen").
   */
-  const video: VideoShelfProps = liveName ? {
+  const videoActionsRef = useRef({ clearFilm, stopPour, wallRef, liveKey, pourStream, liveName, filmSource, loaded, filmLoaded, pourLoaded });
+  videoActionsRef.current = { clearFilm, stopPour, wallRef, liveKey, pourStream, liveName, filmSource, loaded, filmLoaded, pourLoaded };
+  const onLiveFilm = useCallback(() => videoActionsRef.current.clearFilm(), []);
+  const onLivePour = useCallback(() => {
+    const c = videoActionsRef.current;
+    if (pourName !== null && pourLive) { c.stopPour(); return; }
+    const s = c.wallRef.current?.filmVideoEl()?.srcObject;
+    if (s instanceof MediaStream && c.liveName) { pourKeyRef.current = c.liveKey; c.pourStream(s, c.liveName); }
+  }, [pourName, pourLive]);
+  const onFileFilm = useCallback(() => {
+    const c = videoActionsRef.current;
+    if (c.filmSource === 'file') c.clearFilm();
+    else if (c.loaded) void c.filmLoaded(c.loaded);
+  }, []);
+  const onFilePour = useCallback(() => {
+    const c = videoActionsRef.current;
+    if (pourName !== null) c.stopPour();
+    else if (c.loaded) c.pourLoaded(c.loaded);
+  }, [pourName]);
+
+  const video: VideoShelfProps = useMemo(() => (liveName ? {
     name: liveName,
     kind: filmSource === 'camera' ? 'camera' : 'window',
     filming: true,
     // Lit only while this picture pours; a file still pouring from before is said, and Pour swaps to the camera.
     pouring: pourName !== null && pourLive,
     pourName: pourLive ? null : pourName,
-    onFilm: () => clearFilm(),
-    onPour: () => {
-      if (pourName !== null && pourLive) { stopPour(); return; }
-      const s = wallRef.current?.filmVideoEl()?.srcObject;
-      if (s instanceof MediaStream) { pourKeyRef.current = liveKey; pourStream(s, liveName); }
-    },
+    onFilm: onLiveFilm,
+    onPour: onLivePour,
     preview: filmPreview,
   } : {
     name: loaded?.name ?? null,
     kind: 'file',
     filming: filmSource === 'file',
     pouring: pourName !== null,
-    onFilm: () => { if (filmSource === 'file') clearFilm(); else if (loaded) void filmLoaded(loaded); },
-    onPour: () => { if (pourName !== null) stopPour(); else if (loaded) pourLoaded(loaded); },
+    onFilm: onFileFilm,
+    onPour: onFilePour,
     preview: filmPreview,
-  };
+  }), [liveName, filmSource, pourName, pourLive, onLiveFilm, onLivePour, filmPreview, loaded?.name, onFileFilm, onFilePour]);
 
   return {
     filmSource, filmName, loadFilm, cameras, filmCameraId, filmCamera, filmCameraLost,

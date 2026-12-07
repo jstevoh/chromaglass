@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+/**
+ * Does every memoised desk and phone surface redraw when what it shows changes?
+ *
+ *   npm run deskmemo
+ *
+ * PLAN 46h put the desk's panels and the phone behind `React.memo`, so a MIDI fader
+ * (ten flushes a second) or a Go fade (thirty steps a second) re-renders only the
+ * controls whose values moved: on the owner's Mac `npm run renders` counted about
+ * 7,750 components a second on a fader before and about 450 after. The price of a
+ * comparator is that it can say "nothing changed" when something did, and then the
+ * panel draws an old value until something else makes it render. That is silent: no
+ * error, no blank, just a slider that is not where the sound is taking it.
+ *
+ * The review of the first version (CHANGES on #1203) found three of them, all of one
+ * shape. The Songs and Sequences panels were memoised on the fields that name the show,
+ * not the clock and progress bar they draw; the Simulation section did not hear a Pro
+ * unlock; and the phone's list of the settings it reads left out Glass Smear, the second
+ * Faraday tone and the show warning, while its Tabs compared only the knobs of the
+ * sections they show, not their switches and pickers. This holds each of those, and the
+ * rule that replaced the lists for settings sections (`sameSettingsBut`): a body may skip
+ * a render only for a setting some *other* panel claims, so a switch, a picker or next
+ * month's new setting re-renders, and costs a render rather than showing a stale value.
+ *
+ * Every "redraws" line below has its partner "still skips" line, because a comparator
+ * that always says "changed" passes the first kind trivially and throws away the speedup
+ * 46h was for. And the source scan has a control: it is run once against the list with a
+ * key taken out, and must fail.
+ */
+
+import { readFileSync } from 'node:fs';
+import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { PINNABLE } from '../src/lib/deskPins.ts';
+import { PANEL_BY_ID } from '../src/lib/deskLayout.ts';
+import {
+  MIXER_SETTING_KEYS, PHONE_STAGE_SETTING_KEYS, SECTION_SETTING_KEYS,
+  samePhoneStageSettings, sameSettingsBut, sectionBodyEqual, sectionOwnKeys,
+} from '../src/components/desk/deskEqual.ts';
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok });
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const claimed = new Set([...PINNABLE.map(s => String(s.key)), ...MIXER_SETTING_KEYS.map(String)]);
+const bump = (s, k) => {
+  const v = s[k];
+  const next = typeof v === 'number' ? v + 0.137 : typeof v === 'boolean' ? !v : typeof v === 'string' ? `${v}~` : 1;
+  return { ...s, [k]: next };
+};
+const base = { ...DEFAULT_SETTINGS };
+
+// ── 1. The phone reads nothing its comparator leaves out ─────────────────────
+//
+// The phone's own surfaces and the leaves PhoneStage hands the whole settings object
+// to. Unclaimed settings need not be listed (`sameSettingsBut` redraws on them), so
+// only a claimed setting the phone reads and the list misses can go stale.
+const PHONE_FILES = [
+  'src/components/phone/PhoneStage.tsx',
+  'src/components/phone/PhoneMoire.tsx',
+  'src/components/phone/PhoneShaker.tsx',
+  'src/components/phone/PhoneVortex.tsx',
+  'src/components/phone/PhoneInkTitle.tsx',
+  'src/components/ui/TipPad.tsx',
+];
+const READ = /(?:\bsettings\??\.|\bpinSlider\(\s*'|\bpin\(\s*')([A-Za-z0-9_]+)/g;
+const phoneReads = new Map();
+for (const f of PHONE_FILES) {
+  const src = readFileSync(f, 'utf8');
+  for (const m of src.matchAll(READ)) {
+    if (!claimed.has(m[1])) continue;
+    if (!phoneReads.has(m[1])) phoneReads.set(m[1], f.split('/').pop());
+  }
+}
+const missingFrom = list => [...phoneReads].filter(([k]) => !list.includes(k));
+const missing = missingFrom(PHONE_STAGE_SETTING_KEYS.map(String));
+check('the scan sees the phone read claimed settings (not measuring nothing)',
+  phoneReads.size >= 20 && phoneReads.has('glassSmear') && phoneReads.has('faraday2') && phoneReads.has('plateUpright'),
+  `${phoneReads.size} claimed settings read across ${PHONE_FILES.length} files`);
+check('every claimed setting the phone reads is in PHONE_STAGE_SETTING_KEYS', missing.length === 0,
+  missing.length ? missing.map(([k, f]) => `${k} (${f})`).join(', ') : `${phoneReads.size}/${phoneReads.size}`);
+const control = missingFrom(PHONE_STAGE_SETTING_KEYS.map(String).filter(k => k !== 'glassSmear'));
+check('control: the same scan fails with Glass Smear taken out of the list',
+  control.some(([k]) => k === 'glassSmear'), control.map(([k]) => k).join(', ') || 'passed: the scan measures nothing');
+
+// ── 2. The phone redraws on the review's three settings, and still skips ─────
+for (const k of ['glassSmear', 'glassSmearAngle', 'faraday2', 'faradayHz2', 'showWarning']) {
+  check(`phone redraws when ${k} changes`, !samePhoneStageSettings(base, bump(base, k)));
+}
+const notOnPhone = PINNABLE.map(s => String(s.key)).find(k => !PHONE_STAGE_SETTING_KEYS.includes(k) && k in base);
+check('phone still skips a knob it does not draw (the 46h speedup)',
+  !!notOnPhone && samePhoneStageSettings(base, bump(base, notOnPhone)), `${notOnPhone}`);
+
+// The phone's Tabs draw whole settings sections: their switches and pickers too.
+const layersSwitches = ['ledMode', 'cometSpeed'].filter(k => k in base);
+for (const k of layersSwitches) {
+  check(`phone with Layers on a tab redraws when ${k} changes`, !samePhoneStageSettings(base, bump(base, k), ['layers']));
+}
+const ferroKnob = (SECTION_SETTING_KEYS.get('ferro') ?? []).map(String).find(k => !PHONE_STAGE_SETTING_KEYS.includes(k) && k in base);
+check('phone with a Ferro tab redraws on a Ferro knob', !!ferroKnob && !samePhoneStageSettings(base, bump(base, ferroKnob), ['ferro']), `${ferroKnob}`);
+check('phone without it still skips that knob', !!ferroKnob && samePhoneStageSettings(base, bump(base, ferroKnob), []), `${ferroKnob}`);
+
+// ── 3. Settings sections: redraw on their own and unclaimed, skip the rest ───
+const sectionIds = [...PANEL_BY_ID.values()].filter(s => s.kind === 'section' || s.kind === 'knobs').map(s => s.id);
+const renderSection = () => null;
+const deskP = settings => ({ settings, sheetOpen: false, renderSection });
+const unclaimed = Object.keys(base).filter(k => !claimed.has(k) && k !== 'sceneMappings');
+let ownMiss = [], unclaimedMiss = [], skipMiss = [];
+for (const id of sectionIds) {
+  const own = sectionOwnKeys(id);
+  for (const k of own) if (k in base && sectionBodyEqual(id, deskP(base), deskP(bump(base, k)))) ownMiss.push(`${id}:${k}`);
+  for (const k of unclaimed) if (sectionBodyEqual(id, deskP(base), deskP(bump(base, k)))) unclaimedMiss.push(`${id}:${k}`);
+  const other = [...claimed].find(k => !own.has(k) && k in base);
+  if (!other || !sectionBodyEqual(id, deskP(base), deskP(bump(base, other)))) skipMiss.push(`${id}:${other}`);
+}
+check('a settings section redraws when one of its own settings changes', ownMiss.length === 0,
+  ownMiss.length ? ownMiss.slice(0, 8).join(', ') : `${sectionIds.length} sections`);
+check('a settings section redraws when a setting no panel claims changes (switches, pickers, new ones)',
+  unclaimed.length > 0 && unclaimedMiss.length === 0,
+  unclaimedMiss.length ? unclaimedMiss.slice(0, 8).join(', ') : `${unclaimed.length} unclaimed settings, e.g. ${unclaimed.slice(0, 4).join(', ')}`);
+check('a settings section still skips a setting another panel claims (the 46h speedup)', skipMiss.length === 0,
+  skipMiss.length ? skipMiss.slice(0, 8).join(', ') : `${sectionIds.length} sections`);
+check('a setting absent on one side counts as a change', !sameSettingsBut(base, { ...base, zzNewSetting: 1 }, new Set()));
+
+// ── 4. The review's other two: what the embeds and sections are memoised on ──
+//
+// These are hook dependency lists, which no node harness can run; the source is
+// what can be held. The status objects are `useState` values that change exactly
+// when anything in them does, so depending on the whole object is the fix, and a
+// dependency on one of their fields is the bug coming back.
+const handlers = readFileSync('src/app/useDeskHandlers.ts', 'utf8');
+const depsOf = name => {
+  const at = handlers.indexOf(`const ${name} = useMemo(`);
+  if (at < 0) return '';
+  const open = handlers.indexOf('[', handlers.indexOf('\n', at));
+  return handlers.slice(open, handlers.indexOf(']);', open));
+};
+const songsDeps = depsOf('songsEmbed'), seqDeps = depsOf('sequencesEmbed'), embedDeps = depsOf('embedDeps');
+check('the Songs panel is memoised on its whole running status (clock, last cue)',
+  /\bd\.songRuntimeStatus\b(?!\.|\?)/.test(songsDeps), songsDeps ? 'songsEmbed' : 'songsEmbed not found');
+check('the Sequences panel is memoised on its whole status (stage, progress bar)',
+  /\bd\.sequencerStatus\b(?!\.)/.test(seqDeps), seqDeps ? 'sequencesEmbed' : 'sequencesEmbed not found');
+check('embedded sections redraw on a licence change (Simulation\'s 1024² lock)',
+  /\bd\.licenseTick\b/.test(embedDeps) && /\blicenseTick\b/.test(readFileSync('src/App.tsx', 'utf8').match(/const \[([^\]]*)\] = useState\(0\);\s*\n\s*useEffect\(\(\) => \{\s*\n\s*const onLicense/)?.[1] ?? ''),
+  embedDeps ? 'embedDeps' : 'embedDeps not found');
+
+console.log('');
+const failed = checks.filter(c => !c.ok);
+console.log(`${checks.length - failed.length}/${checks.length} checks passed`);
+process.exit(failed.length === 0 ? 0 : 1);
