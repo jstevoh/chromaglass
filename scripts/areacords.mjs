@@ -520,8 +520,8 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
     const heldFree = laidAt(heldCords, 0), heldAt1 = laidAt(heldCords, 1);
     const vizSrc = frameLoopSource();
     const handed = /const fill = af\.meanDensity \/ Math\.max\(0\.06, dyeLookTarget\(af\.seedMean, currentSettings\.dyeBudget \?\? 0\.85, af\.seedBudget\)\);/.test(vizSrc)
-      // The call spans lines since 38v-1 (the whole plate's bottles, and its options last).
-      && /hands\.lay\(sink, GRID_SIZE, simStepS, \([^)]*\) => [\s\S]{0,300}?, fill, opts\);/.test(vizSrc);
+      // The whole plate's bottles and its options last since 38v-1; the colours are `layColour`, made once in stepMusic.ts since 50c-7c-5.
+      && /hands\.lay\(sink, GRID_SIZE, simStepS, layColour, fill, opts\);/.test(vizSrc);
     console.log(`  Poster's kicks with the regulator live: dye laid ${(at96 / free).toFixed(2)} of a free plate's at 0.96 full, ${(at1 / free).toFixed(2)} at its target, ${(over / free).toFixed(2)} at 1.2; a held pour ${(heldAt1 / Math.max(1e-9, heldFree)).toFixed(2)} at its target; a minute of kicks peaks at fill ${settle.fill.toFixed(3)}, where a hit pours ${settle.room.toFixed(2)} of itself`);
     check('Poster: with the regulator live, each kick still pours on a plate at its own fill target (at least 0.9 of itself) and a minute of kicks later (at least 0.7), none 20% over it, and a held pour none at its target (the control)',
       free > 0 && at96 >= 0.9 * free && at1 >= 0.9 * free && settle.room >= 0.7 && over === 0 && heldFree > 0 && heldAt1 === 0 && handed,

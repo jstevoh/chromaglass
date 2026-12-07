@@ -105,10 +105,11 @@ const { BassPress, bassPressDepth, BASS_PRESS, BASS_STEP, stirOf, stirCordDepth,
   old hand did at its deepest.
 */
 {
-  const src = frameLoopSource();   // the bass's press is in src/engine/frame/step.ts since PLAN 50c-7b
+  const src = frameLoopSource();   // the bass's press is in src/engine/frame/stepMusic.ts since PLAN 50c-7c
   const decl = src.indexOf('let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;');
   const set = src.indexOf('bassPressAt = hands.pressAt;', decl);
-  const each = src.indexOf('fluidsRef.current.forEach((pl, li) => {', set);
+  // A plain loop over the plates since PLAN 50c-7c-5 (it was a forEach, a closure every step).
+  const each = src.indexOf('for (let li = 0; li < plates.length; li++) {', set);
   const hand = src.indexOf('pl.pressBass(', each);
   check("the frame loop: the press set from the hands' Press cords and handed to every plate after them; no burst",
     decl > 0 && set > decl && each > set && hand > each && hand - each < 400 && !src.includes('if (vel01 > 0.25 && !activeFluid.thinGap) {'),
