@@ -789,9 +789,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       build flipped between 0.13 ms and 9.8 ms (those frames ran 35–47 ms); survey run 8 read
       12.8. Find which it is, then cut the stage's cost without changing the physics; mix
       (2.9), surface height (2.9) and dye advection (2.9–3.7) follow it.
-    - ~~**47p-7c-2h-1**~~ shipped (2026-12-07): installed on the Air, `hold.sh` named the
-      versioned Cellar node (`process.execPath`), which the next `brew upgrade` removes; it now
-      names `/opt/homebrew/bin/node` where there is one (`nodeFor`, `npm run macguard` 11/11).
     - **47p-7c-2h-2** On 12-07 at 00:35 the three reelreader parts had run 1 h 17 min to 2 h 33 min
       (a part takes three to ten), and a mark holds at most 30 min (macdeploy LONGEST_S), so a
       stuck part stops holding while it still runs. Find why parts ran that long on the Air
@@ -801,11 +798,11 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       for films already queued in maclock, so a new reelreader part started ahead of a queued
       film twice on 12-07 (the timing runs waited 41 and 43 min). A part should also wait while
       maclock's queue is not empty.
-    - **47p-7c-2k** (was a second 2i) `npm run framereads`'s two-layer controls: `lab-plateframes.ts` `freeze`
-      submits an invalid command buffer under SwiftShader ("plateframes freeze is invalid due to
-      a previous error", on main too), so the frozen first layer may be empty textures, not the
-      fields copied. Find the copy's error (likely a usage or a format the copy refuses) so the
-      "one layer frozen" half of H2c-9's controls measures a frozen field.
+    - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
+      `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
+      buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
+      check (Claude Code) that `freeze` records no validation error and copies non-empty
+      fields.
     - **47p-7c-2l** (was a second 2j) On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
