@@ -1,7 +1,8 @@
 import { PhonePads } from './PhonePads';
 import { PhoneDawBridge } from './PhoneDawBridge';
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
+import { phoneStageEqual } from '../desk/deskEqual';
 import { linkLine, tempoSourceName, type TempoLabel, type TempoReading } from '../../lib/tempo';
 import type { MixTakes } from '../../lib/mixFade';
 import {
@@ -430,7 +431,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
 }
 
 /** A square button for a sheet's grid: icon over a word, 64 tall. */
-function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph }: {
+const Tile = memo(function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph }: {
   icon: ComponentType<{ size?: number }>; label: string; on?: boolean; onPress: () => void; testId?: string; tone?: 'live';
   /** A picture in place of the icon (Record's tape reels). */
   glyph?: ReactNode;
@@ -450,9 +451,9 @@ function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph }: {
       <span className="tabular-nums">{label}</span>
     </button>
   );
-}
+});
 
-export function PhoneStage(p: PhoneStageProps) {
+export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const onMoreOpenRef = useRef(p.onMoreOpen);
   onMoreOpenRef.current = p.onMoreOpen;
@@ -479,6 +480,17 @@ export function PhoneStage(p: PhoneStageProps) {
   /** The Looks sheet's name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
   const open = (s: SheetName) => { setAmountOpen(false); setSaveName(null); if (s === 'looks') { setPrinting(p.benDay > 0.001); setReacting(p.reaction.on); } setSheet(cur => (cur === s ? null : s)); };
+  const livePhoneRef = useRef({ open, onTool: p.onTool });
+  livePhoneRef.current = { open, onTool: p.onTool };
+  const openSheet = useCallback((s: SheetName) => livePhoneRef.current.open(s), []);
+  const onOpenLooks = useCallback(() => livePhoneRef.current.open('looks'), []);
+  const onToggleZoom = useCallback(() => setZoomOpen(o => !o), []);
+  const onToolTap = useCallback((id: PhoneTool, on: boolean) => {
+    // Tapping the tool already in hand opens its Amount: the strength a mouse cannot give, one tap from the tool.
+    if (on) { setAmountOpen(v => !v); setSheet(null); return; }
+    livePhoneRef.current.onTool(id);
+    setAmountOpen(false);
+  }, []);
   const liquid = p.liquids.find(l => l.id === p.selectedLiquidId);
   const zoomed = p.zoom > 1.05;
   /*
@@ -518,60 +530,21 @@ export function PhoneStage(p: PhoneStageProps) {
         `npm run phone`'s plate share, which read 50% there with the
         two-row dock until the band went.
       */}
-      <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
-        <button
-          onClick={() => open('looks')}
-          className="pointer-events-auto flex h-12 min-w-0 max-w-[60%] items-center gap-2 rounded-full border border-border-strong bg-black/55 pl-1.5 pr-3 backdrop-blur-xl active:bg-black/70"
-          data-testid="phone-look-button"
-          aria-label="Choose a look"
-        >
-          <LookPicture lookId={p.activeLookId} swatch={p.lookSwatch} size={36} />
-          <span className="truncate text-[14px] font-medium text-text">{p.lookName ?? 'Custom'}</span>
-          <span className="shrink-0 text-muted"><SlideTray at={p.lookSlot ?? null} size={20} /></span>
-          <ChevronDown size={16} className="shrink-0 text-muted" />
-        </button>
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-border-strong bg-black/55 p-0.5 backdrop-blur-xl">
-          {p.onOpenAccount && (
-            <button
-              type="button"
-              onClick={p.onOpenAccount}
-              aria-label={signedOut ? 'Sign in' : 'Account'}
-              data-cg-account-open=""
-              data-cg-account-signin={signedOut ? '' : undefined}
-              className={`flex h-12 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${signedOut ? 'bg-primary text-on-primary' : 'text-text-2 active:bg-active'}`}
-            >
-              {signedOut ? <LogIn size={15} className="shrink-0" /> : <User size={15} className="shrink-0 text-muted" />}
-              <span>{signedOut ? 'Sign in' : 'Account'}</span>
-            </button>
-          )}
-          <button
-            onClick={() => setZoomOpen(o => !o)}
-            aria-expanded={zoomOpen}
-            aria-label="Macro Zoom"
-            data-testid="phone-zoom"
-            className={`flex h-12 w-12 items-center justify-center rounded-full ${zoomOpen || zoomed ? LIT : 'text-text-2 active:bg-active'}`}
-          >
-            <Microscope size={20} />
-          </button>
-          <button
-            onClick={p.onPlay}
-            aria-label={p.playing ? 'Pause the plate' : 'Paused. Play the plate'}
-            aria-pressed={!p.playing}
-            data-testid="phone-play"
-            className={`flex h-12 w-12 items-center justify-center rounded-full ${p.playing ? 'text-text-2 active:bg-active' : LIT}`}
-          >
-            {p.playing ? <Pause size={20} /> : <Play size={20} fill="currentColor" />}
-          </button>
-          <button
-            onClick={p.onHide}
-            aria-label="Clean screen: hide everything. Hold a finger still on the plate to bring it back."
-            data-testid="phone-hide"
-            className="flex h-12 w-12 items-center justify-center rounded-full text-text-2 active:bg-active"
-          >
-            <EyeOff size={20} />
-          </button>
-        </div>
-      </div>
+      <PhoneHeader
+        activeLookId={p.activeLookId}
+        lookSwatch={p.lookSwatch}
+        lookName={p.lookName}
+        lookSlot={p.lookSlot}
+        signedOut={signedOut}
+        zoomOpen={zoomOpen}
+        zoomed={zoomed}
+        playing={p.playing}
+        onOpenLooks={onOpenLooks}
+        onOpenAccount={p.onOpenAccount}
+        onToggleZoom={onToggleZoom}
+        onPlay={p.onPlay}
+        onHide={p.onHide}
+      />
 
       {zoomOpen && (
         <div className="pointer-events-auto mx-3 mt-2 rounded-xl border border-border-strong bg-surface/90 px-4 pt-3 backdrop-blur-xl" data-testid="phone-zoom-panel">
@@ -735,78 +708,21 @@ export function PhoneStage(p: PhoneStageProps) {
         beside the sheets twelve need 620 px of the row, so the side-by-side
         row starts at 912 (index.css), 49 px each on a 932 phone.
       */}
-      <div
-        className="pointer-events-auto flex flex-col gap-1.5 landscape:gap-1 border-t border-border bg-black/55 px-2 pt-1.5 backdrop-blur-xl wide-land:flex-row wide-land:items-center"
-        style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
-        data-testid="phone-dock"
-      >
-        <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
-          <div className="contents" role="radiogroup" aria-label="Tools">
-          {TOOLS.map(({ id, label }) => {
-            const on = p.tool === id;
-            return (
-              <button
-                key={id}
-                onClick={() => {
-                  // Tapping the tool already in hand opens its Amount: the
-                  // strength a mouse cannot give, one tap from the tool.
-                  if (on) { setAmountOpen(v => !v); setSheet(null); return; }
-                  p.onTool(id);
-                  setAmountOpen(false);
-                }}
-                role="radio"
-                aria-checked={on}
-                aria-label={on ? `${label}, in hand. Tap again for its amount` : label}
-                data-testid={`phone-tool-${id}`}
-                className={`relative flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${
-                  on ? `${LIT} translate-y-[2px]` : 'border-transparent text-text-2 active:bg-active'
-                }`}
-              >
-                <ToolGlyph id={id} size={20} />
-                <span>{label}</span>
-                {on && Math.abs(p.amount - 1) > 0.01 && (
-                  <span className="absolute right-0.5 top-0.5 rounded-xs bg-black/60 px-1 font-mono text-[12px] text-text">{p.amount.toFixed(1)}</span>
-                )}
-              </button>
-            );
-          })}
-          </div>
-          <button
-            onClick={() => open('dye')}
-            aria-pressed={sheet === 'dye'}
-            aria-label={`Dye: ${liquid?.name ?? 'none'}. Choose a bottle and its colour`}
-            data-testid="phone-open-dye"
-            className={`flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${sheet === 'dye' ? LIT : 'border-transparent text-text-2 active:bg-active'}`}
-          >
-            {/* The bottle in hand, filled to what is left of the Dye Budget (PLAN 35e); it leans while its sheet is open. */}
-            <LiveBottle colour={liquid ? bottleSwatch(liquid).backgroundColor : '#fff'} read={p.dyeRoom} height={20} tipped={sheet === 'dye'} testId="phone-dye-bottle" />
-            <span className="max-w-full truncate px-0.5">{liquid?.name ?? 'Dye'}</span>
-          </button>
-        </div>
-        <div className="grid shrink-0 grid-cols-5 gap-1 border-t border-border pt-1.5 landscape:pt-1 wide-land:w-[264px] wide-land:border-l wide-land:border-t-0 wide-land:pl-1.5 wide-land:pt-0">
-          {([
-            ['looks', 'Looks', Palette],
-            ['sound', 'Sound', Music],
-            ['play', 'Motion', Waves],
-            ['mix', 'Mix', SlidersVertical],
-            ['more', 'More', MoreHorizontal],
-          ] as const).map(([name, label, Icon]) => (
-            <button
-              key={name}
-              onClick={() => open(name)}
-              aria-pressed={sheet === name}
-              data-testid={`phone-open-${name}`}
-              className={`relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[12px] ${sheet === name ? `border ${LIT}` : 'border border-transparent text-text-2 active:bg-active'}`}
-            >
-              <Icon size={18} />
-              <span>{label}</span>
-              {name === 'play' && (p.evolving || p.tilt.on) && <span className={`absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full ${sheet === name ? 'bg-on-lit' : 'bg-accent'}`} />}
-              {name === 'sound' && p.audioSource !== 'none' && <span className={`absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full ${p.deaf ? 'bg-warn' : 'bg-ok'}`} data-testid="phone-sound-dot" data-deaf={p.deaf ? 'true' : undefined} />}
-              {name === 'more' && p.recording.on && <span className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-live" />}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PhoneDock
+        tool={p.tool}
+        amount={p.amount}
+        liquidName={liquid?.name ?? null}
+        liquidColour={liquid ? bottleSwatch(liquid).backgroundColor : '#fff'}
+        dyeRoom={p.dyeRoom}
+        sheet={sheet}
+        evolving={p.evolving}
+        tiltOn={p.tilt.on}
+        audioOn={p.audioSource !== 'none'}
+        deaf={p.deaf}
+        recordingOn={p.recording.on}
+        onToolTap={onToolTap}
+        onOpen={openSheet}
+      />
 
       {/* ── The sheets ── */}
       {sheet === 'dye' && (
@@ -1744,4 +1660,166 @@ export function PhoneStage(p: PhoneStageProps) {
       )}
     </div>
   );
-}
+}, phoneStageEqual);
+
+const PhoneHeader = memo(function PhoneHeader(p: {
+  activeLookId: string | null;
+  lookSwatch: string;
+  lookName: string | null;
+  lookSlot?: number | null;
+  signedOut: boolean;
+  zoomOpen: boolean;
+  zoomed: boolean;
+  playing: boolean;
+  onOpenLooks: () => void;
+  onOpenAccount?: () => void;
+  onToggleZoom: () => void;
+  onPlay: () => void;
+  onHide: () => void;
+}) {
+  const { signedOut } = p;
+  return (
+    <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
+      <button
+        onClick={p.onOpenLooks}
+        className="pointer-events-auto flex h-12 min-w-0 max-w-[60%] items-center gap-2 rounded-full border border-border-strong bg-black/55 pl-1.5 pr-3 backdrop-blur-xl active:bg-black/70"
+        data-testid="phone-look-button"
+        aria-label="Choose a look"
+      >
+        <LookPicture lookId={p.activeLookId} swatch={p.lookSwatch} size={36} />
+        <span className="truncate text-[14px] font-medium text-text">{p.lookName ?? 'Custom'}</span>
+        <span className="shrink-0 text-muted"><SlideTray at={p.lookSlot ?? null} size={20} /></span>
+        <ChevronDown size={16} className="shrink-0 text-muted" />
+      </button>
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-border-strong bg-black/55 p-0.5 backdrop-blur-xl">
+        {p.onOpenAccount && (
+          <button
+            type="button"
+            onClick={p.onOpenAccount}
+            aria-label={signedOut ? 'Sign in' : 'Account'}
+            data-cg-account-open=""
+            data-cg-account-signin={signedOut ? '' : undefined}
+            className={`flex h-12 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${signedOut ? 'bg-primary text-on-primary' : 'text-text-2 active:bg-active'}`}
+          >
+            {signedOut ? <LogIn size={15} className="shrink-0" /> : <User size={15} className="shrink-0 text-muted" />}
+            <span>{signedOut ? 'Sign in' : 'Account'}</span>
+          </button>
+        )}
+        <button
+          onClick={p.onToggleZoom}
+          aria-expanded={p.zoomOpen}
+          aria-label="Macro Zoom"
+          data-testid="phone-zoom"
+          className={`flex h-12 w-12 items-center justify-center rounded-full ${p.zoomOpen || p.zoomed ? LIT : 'text-text-2 active:bg-active'}`}
+        >
+          <Microscope size={20} />
+        </button>
+        <button
+          onClick={p.onPlay}
+          aria-label={p.playing ? 'Pause the plate' : 'Paused. Play the plate'}
+          aria-pressed={!p.playing}
+          data-testid="phone-play"
+          className={`flex h-12 w-12 items-center justify-center rounded-full ${p.playing ? 'text-text-2 active:bg-active' : LIT}`}
+        >
+          {p.playing ? <Pause size={20} /> : <Play size={20} fill="currentColor" />}
+        </button>
+        <button
+          onClick={p.onHide}
+          aria-label="Clean screen: hide everything. Hold a finger still on the plate to bring it back."
+          data-testid="phone-hide"
+          className="flex h-12 w-12 items-center justify-center rounded-full text-text-2 active:bg-active"
+        >
+          <EyeOff size={20} />
+        </button>
+      </div>
+    </div>
+  );
+});
+
+const DOCK_SHEETS = [
+  ['looks', 'Looks', Palette],
+  ['sound', 'Sound', Music],
+  ['play', 'Motion', Waves],
+  ['mix', 'Mix', SlidersVertical],
+  ['more', 'More', MoreHorizontal],
+] as const;
+
+const PhoneDock = memo(function PhoneDock(p: {
+  tool: PhoneTool;
+  amount: number;
+  liquidName: string | null;
+  liquidColour: string;
+  dyeRoom?: () => number;
+  sheet: SheetName | null;
+  evolving: boolean;
+  tiltOn: boolean;
+  audioOn: boolean;
+  deaf: boolean;
+  recordingOn: boolean;
+  onToolTap: (id: PhoneTool, on: boolean) => void;
+  onOpen: (s: SheetName) => void;
+}) {
+  const { sheet } = p;
+  return (
+    <div
+      className="pointer-events-auto flex flex-col gap-1.5 landscape:gap-1 border-t border-border bg-black/55 px-2 pt-1.5 backdrop-blur-xl wide-land:flex-row wide-land:items-center"
+      style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
+      data-testid="phone-dock"
+    >
+      <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
+        <div className="contents" role="radiogroup" aria-label="Tools">
+        {TOOLS.map(({ id, label }) => {
+          const on = p.tool === id;
+          return (
+            <button
+              key={id}
+              onClick={() => p.onToolTap(id, on)}
+              role="radio"
+              aria-checked={on}
+              aria-label={on ? `${label}, in hand. Tap again for its amount` : label}
+              data-testid={`phone-tool-${id}`}
+              className={`relative flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${
+                on ? `${LIT} translate-y-[2px]` : 'border-transparent text-text-2 active:bg-active'
+              }`}
+            >
+              <ToolGlyph id={id} size={20} />
+              <span>{label}</span>
+              {on && Math.abs(p.amount - 1) > 0.01 && (
+                <span className="absolute right-0.5 top-0.5 rounded-xs bg-black/60 px-1 font-mono text-[12px] text-text">{p.amount.toFixed(1)}</span>
+              )}
+            </button>
+          );
+        })}
+        </div>
+        <button
+          onClick={() => p.onOpen('dye')}
+          aria-pressed={sheet === 'dye'}
+          aria-label={`Dye: ${p.liquidName ?? 'none'}. Choose a bottle and its colour`}
+          data-testid="phone-open-dye"
+          className={`flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${sheet === 'dye' ? LIT : 'border-transparent text-text-2 active:bg-active'}`}
+        >
+          {/* The bottle in hand, filled to what is left of the Dye Budget (PLAN 35e); it leans while its sheet is open. */}
+          <LiveBottle colour={p.liquidColour} read={p.dyeRoom} height={20} tipped={sheet === 'dye'} testId="phone-dye-bottle" />
+          <span className="max-w-full truncate px-0.5">{p.liquidName ?? 'Dye'}</span>
+        </button>
+      </div>
+      <div className="grid shrink-0 grid-cols-5 gap-1 border-t border-border pt-1.5 landscape:pt-1 wide-land:w-[264px] wide-land:border-l wide-land:border-t-0 wide-land:pl-1.5 wide-land:pt-0">
+        {DOCK_SHEETS.map(([name, label, Icon]) => (
+          <button
+            key={name}
+            onClick={() => p.onOpen(name)}
+            aria-pressed={sheet === name}
+            data-testid={`phone-open-${name}`}
+            className={`relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[12px] ${sheet === name ? `border ${LIT}` : 'border border-transparent text-text-2 active:bg-active'}`}
+          >
+            <Icon size={18} />
+            <span>{label}</span>
+            {name === 'play' && (p.evolving || p.tiltOn) && <span className={`absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full ${sheet === name ? 'bg-on-lit' : 'bg-accent'}`} />}
+            {name === 'sound' && p.audioOn && <span className={`absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full ${p.deaf ? 'bg-warn' : 'bg-ok'}`} data-testid="phone-sound-dot" data-deaf={p.deaf ? 'true' : undefined} />}
+            {name === 'more' && p.recordingOn && <span className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-live" />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+});

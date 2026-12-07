@@ -157,6 +157,14 @@
       ]
     },
     {
+      "name": "The desk redraws what moved",
+      "shard": "logic",
+      "run": "npm run deskmemo",
+      "why": [
+        "That a memoised desk or phone panel never shows an old value: the phone's comparator covers every setting it reads, settings sections redraw on switches and pickers, and the Songs/Sequences clocks and the licence reach their panels (PLAN 46h, CHANGES on #1203)."
+      ]
+    },
+    {
       "name": "One panel, one kind of control",
       "shard": "logic",
       "run": "npm run panelkinds",
@@ -4754,7 +4762,13 @@
         "and sinks with every face at the clamp (main made 38.6% of the colour in",
         "one substep) and random faces up to four times it (5.2%), each carry kept",
         "to rounding, every source empty and every sink exactly twice; and",
-        "carryCourant keeps each cell's summed outflow beside its faces. Two minutes."
+        "carryCourant keeps each cell's summed outflow beside its faces.",
+        "PLAN 19ak-38d-2f: the same for the maze's sixths (bodyAdvectThin, its Air",
+        "kernel) and the old plate's bodyAdvect, bodyAdvectSharp, bodyAdvectSplit",
+        "on pressedFaces' faces (with no hold, 37.9-38.6% made); pressedFaces against",
+        "bodyAdvect's own arithmetic. PLAN 19ak-38d-2g: D, every face at twice the",
+        "clamp (#1301's rule left sources half full), carryClamped run as carryPlan's",
+        "slot dispatches it, and that slot read for three made steps. Two minutes."
       ]
     },
     {

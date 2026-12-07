@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { ArrowUp, ArrowDown, ChevronDown, RotateCcw } from 'lucide-react';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { Slider, LIT } from './ui';
+import { sameMixerSettings } from './desk/deskEqual';
 import {
   MIX_SOURCE_INFO, MIX_GRADES, MIX_CONTROLS, MIX_LAMP, MIX_BLENDS, MIX_BLEND_LABEL, OWN_BLEND,
   blendKey, fadeKey, gradeKey, gradeLabel, mixStack, moveInMix, MIX_FADE_KEYS,
@@ -87,7 +88,7 @@ const BLEND_HINT: Record<Exclude<MixBlend, 'own'>, string> = {
 
 const SPEC = (key: keyof VisualizerSettings) => PIN_RANGE.get(String(key)) ?? { min: 0, max: 1 };
 
-export function MixerPanel({ settings, onSetting, hasFilm, hasMark, touch = false, chips, onFade, fading = {}, backLook, testId = 'mixer' }: MixerPanelProps) {
+export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFilm, hasMark, touch = false, chips, onFade, fading = {}, backLook, testId = 'mixer' }: MixerPanelProps) {
   const [open, setOpen] = useState<MixSource | null>(null);
   const stack = mixStack(settings.mixOrder);
   const rows = [...stack].reverse();
@@ -341,4 +342,15 @@ export function MixerPanel({ settings, onSetting, hasFilm, hasMark, touch = fals
       })}
     </div>
   );
-}
+}, (a, b) =>
+  a.hasFilm === b.hasFilm &&
+  a.hasMark === b.hasMark &&
+  a.touch === b.touch &&
+  a.chips === b.chips &&
+  a.onFade === b.onFade &&
+  a.fading === b.fading &&
+  a.backLook === b.backLook &&
+  a.testId === b.testId &&
+  a.onSetting === b.onSetting &&
+  sameMixerSettings(a.settings, b.settings),
+);

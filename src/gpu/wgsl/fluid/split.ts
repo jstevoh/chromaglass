@@ -1,5 +1,5 @@
 import { CARRY_KERNELS } from './carry';
-import { HELD_WGSL } from './held';
+import { HELD_KEPT, HELD_WGSL, keptFaces } from './held';
 import { HEAD, PACKED, PREBUILT_FACE, W } from './shared';
 
 /*
@@ -88,22 +88,15 @@ fn mm(t: i32, a: vec4f, b: vec4f) -> vec4f {
 `;
 }
 
-/** A share carried from a cell's four faces at their Courant numbers, floored at 0 as each carry floors. */
-const CARRIED = /* wgsl */ `
-fn carried(t: i32, p: vec2i, ce: f32, cw: f32, cn: f32, cs: f32, n: i32) -> vec4f {
-  let x = vec2i(1, 0);
-  let y = vec2i(0, 1);
-  let d = flux(t, p, x, ce, n) - flux(t, p - x, x, cw, n) + flux(t, p, y, cn, n) - flux(t, p - y, y, cs, n);
-  let out = max(mx(t, p, n) - d, vec4f(0.0));
-  return select(vec4f(0.0), out, finite4(out));
-}`;
-
 /*
-  The same on a thin gap with each face held to its donor's share of what
-  the donor holds (wgsl/fluid/held.ts, PLAN 19ak-38d-2e): oe..os are the
-  four faces' donors' outShares, found once for both shares.
+  A share carried from a cell's four faces at their Courant numbers, floored
+  at 0 as each carry floors, each face held to its donor's share of what
+  the donor holds (wgsl/fluid/held.ts, PLAN 19ak-38d-2e, 2f): oe..os are
+  the four faces' donors' outShares, found once for both shares; `held` is
+  heldWith's WGSL for where the carry's faces are kept.
 */
-const CARRIED_HELD = /* wgsl */ `
+function carriedHeld(held: string): string {
+  return /* wgsl */ `
 fn heldFace(t: i32, a: vec2i, e: vec2i, c: f32, o: f32, n: i32) -> vec4f {
   let f = flux(t, a, e, c, n);
   let d = select(a + e, a, c >= 0.0);
@@ -117,7 +110,9 @@ fn carried(t: i32, p: vec2i, ce: f32, cw: f32, cn: f32, cs: f32, oe: f32, ow: f3
   let out = max(mx(t, p, n) - d, vec4f(0.0));
   return select(vec4f(0.0), out, finite4(out));
 }
-${HELD_WGSL}`;
+${held}`;
+}
+const CARRIED_HELD = carriedHeld(HELD_WGSL);
 
 /*
   On a thin gap, in the substeps carryPlan chose (bodyAdvectSub's and
@@ -191,7 +186,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   On the old plate (Thin Gap off), in one step through bodyAdvect's own
   faces (the cells' velocities and the packed pressure's Rhie–Chow term),
   neither share with the corner, as there. Bound as runPressed2 binds: the
-  dye and the oil's share, the velocity, the two written, the pressure.
+  dye and the oil's share, the velocity, the two written, and in the
+  pressure's slot the faces pressedFaces kept this step (keptFaces), each
+  held to its donor's share (PLAN 19ak-38d-2f, wgsl/fluid/held.ts).
 */
 const SPLIT_OLD = `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -224,7 +221,7 @@ fn flux(t: i32, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s);
 }
-${CARRIED}
+${carriedHeld(HELD_KEPT)}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -233,8 +230,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let cw = courant(p - vec2i(1, 0), vec2i(1, 0), n);
   let cn = courant(p, vec2i(0, 1), n);
   let cs = courant(p - vec2i(0, 1), vec2i(0, 1), n);
-  let w = carried(0, p, ce, cw, cn, cs, n);
-  let o = carried(1, p, ce, cw, cn, cs, n);
+  let oe = donorOut(p, vec2i(1, 0), ce, n);
+  let ow = donorOut(p - vec2i(1, 0), vec2i(1, 0), cw, n);
+  let on = donorOut(p, vec2i(0, 1), cn, n);
+  let os = donorOut(p - vec2i(0, 1), vec2i(0, 1), cs, n);
+  let w = carried(0, p, ce, cw, cn, cs, oe, ow, on, os, n);
+  let o = carried(1, p, ce, cw, cn, cs, oe, ow, on, os, n);
   textureStore(dst, p, w + o);
   textureStore(dst2, p, o);
 }`;
@@ -371,6 +372,6 @@ export const SPLIT_KERNELS: Record<string, string> = {
   splitJoin: SPLIT_JOIN,
   bodyAdvectSplitSub: splitSub(true),
   bodyAdvectSplitOnSub: splitSub(false),
-  bodyAdvectSplit: monomorph(SPLIT_OLD, 'bodyAdvectSplit'),
+  bodyAdvectSplit: monomorph(keptFaces(SPLIT_OLD, 'bodyAdvectSplit'), 'bodyAdvectSplit'),
   driftShiftSplit: perShare(CARRY_KERNELS.driftShift, 'driftShiftSplit'),
 };

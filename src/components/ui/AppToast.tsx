@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { ToastItem } from '../../app/useToast';
 
 interface AppToastProps {
@@ -11,7 +12,7 @@ interface AppToastProps {
  * Floating plate toast pill with an optional interactive Undo action (PLAN 49a).
  * Positioned clear of the bottom dock/tray on desktop, phone and remote alike.
  */
-export function AppToast({ toast, onAction, phone = false, bottomClass }: AppToastProps) {
+export const AppToast = memo(function AppToast({ toast, onAction, phone = false, bottomClass }: AppToastProps) {
   if (!toast) return null;
   const hasAction = Boolean(toast.actionLabel);
   const bottom = bottomClass ?? (phone ? 'bottom-44' : 'bottom-20');
@@ -38,4 +39,4 @@ export function AppToast({ toast, onAction, phone = false, bottomClass }: AppToa
       )}
     </div>
   );
-}
+});
