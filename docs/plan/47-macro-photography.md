@@ -732,11 +732,19 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     hitches come from (the page missing refreshes, the step clock with the page on time, or the
     recorder). Then the same take from the Mac app (Electron, the rehearsal's) and the native
     app's recorder (13-native-5), since a show plays there and not in a test Chromium.
-    - **47p-7c-2a** (2026-12-06, the probe, this PR): `npm run framecost` reads where a look's
+    - **47p-7c-2b** why the plate's frames reach the recorder unevenly with the page on time
+      (ferro paint 313 hitches a minute, 0 refreshes missed): whether the app presents a new
+      picture on every refresh (a frame where the plate pass is skipped, or drawn off the
+      refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy.
+      Next: the twin recorded beside a running look (its canvas on the same page, the solver's
+      load on the GPU) and the app's present count per refresh beside the take. Rows over the bar
+      after that are the app's; the run's per-run spread is large too (lava lamp 53 then 325,
+      page missed 0 then 15, the Air busy with other films before), so judge on two runs.
+    - **47p-7c-2d** (2026-12-06, the probe, PR #1292): `npm run framecost` reads where a look's
       missed refreshes come from (rAF stamps and the app's rAF cost, GPU passes, stage split,
       a Chromium trace, a Record-button take, every pass timed with `--allpasses`). Mac only.
-    - **47p-7c-2c** Classic's misses are not Beat Squeeze. Five alternated Air runs (12-06,
-      384² pinned, 30 steps a second, on AC): squeeze on, before and after 2b, 0 misses a
+    - **47p-7c-2f** Classic's misses are not Beat Squeeze. Five alternated Air runs (12-06,
+      384² pinned, 30 steps a second, on AC): squeeze on, before and after 2e, 0 misses a
       minute in all four; squeeze off, 556. Earlier runs read the reverse (625/710 on, 0/108
       off). A run misses about none or about 550-700 a minute, whatever the squeeze does; in
       the missing run the app's own CPU was the lowest of the five and Chromium's GPU thread

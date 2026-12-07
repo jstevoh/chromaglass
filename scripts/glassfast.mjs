@@ -15,7 +15,7 @@
  * life). Now the share is worked once a step and the bowl once for each set
  * of radii. (The misses turned out not to be this: alternated Air runs
  * afterwards missed none with the squeeze on, before and after, and 556 a
- * minute with it off, PLAN 47p-7c-2c. The step stays cheaper all the same.)
+ * minute with it off, PLAN 47p-7c-2f. The step stays cheaper all the same.)
  *
  * Asked here, in node, against the step as it was, written out below from
  * the code before the change (the reference: the same loop, the share and the

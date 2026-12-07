@@ -97,7 +97,7 @@ export function glassDepth(amount: number, discs: number): number {
   (2026-12-06) missed none with the squeeze on, before and after this, and
   556 a minute with it off: a run misses about none or about 600 a minute
   whatever the squeeze does, with Chromium's GPU thread the busy one, and
-  that is PLAN 47p-7c-2c. This stays because it is cheaper and lays the same.
+  that is PLAN 47p-7c-2f. This stays because it is cheaper and lays the same.
 */
 interface GlassKick { x: number; y: number; radii: number[]; reach: number; depth: number; down: number; age: number; bowl: Bowl; share: number }
 

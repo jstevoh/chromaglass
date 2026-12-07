@@ -35,6 +35,22 @@
  *      place on the side facing the other. (Closer than about two cells the
  *      grid leaves no dye between them to see an edge against.)
  *
+ *   4. no grid inside the rim (PLAN 38h-16, the owner 2026-12-06: "the
+ *      bubbles are still pixelated around the edges"): a bubble of
+ *      INSIDE_CELLS on Oil & Water's plate at its strength (0.51), the
+ *      solver's hole cut at LAG of the radius and the bubble then drawn at
+ *      its full radius with no clearing, a hole that lags its bubble as a
+ *      moving one's does in the app; and the same bubble with its hole cut
+ *      whole. On every circle from 0.3 to 0.95 of the radius round the laid
+ *      centre, the picture varies by no more than INSIDE_LV levels (the
+ *      meniscus's wedge is the same all round); and the control, the plate
+ *      reading the grid's hole inside the rim as it did (CONTROL_HOLE), varies
+ *      by more than INSIDE_CONTROL_LV on both, the hole's facets and the
+ *      relief along them, so the bar is one the old picture failed. And the
+ *      wedge is there: the ring at 0.9 of the radius, where the meniscus
+ *      holds most of the gap's liquid, brighter than the window at 0.4 by
+ *      INSIDE_WEDGE_LV, so an inside drawn all air does not pass.
+ *
  * Printed, not judged: each bubble's spread and mean, for the record. The
  * closeup's bubble is drawn from the same disc but is not measured here:
  * a ball narrower than the gap shows the camera the liquid above and below
@@ -51,6 +67,8 @@ const check = (name, ok, detail = '') => {
 
 const N = 256, SIZE = 640, ZOOM = 3, RAYS = 96;
 const ROUND_PX = 1.5, CONTROL_PX = 2.5, PLACE_PX = 1.0, GAP_CELLS = 2.5;
+// Line 4: measured 2026-12-06 at 4 to 14 levels on the shader, 74 to 195 on the control.
+const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50, INSIDE_WEDGE_LV = 15;
 // Cells across, and where in a texel each centre falls (so no bubble sits on the grid's symmetry).
 const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0.09]];
 
@@ -71,6 +89,68 @@ const CONTROL = {
     });
   },
 };
+
+/*
+  Line 4's control: the plate reads the grid's hole inside the rim, as it
+  did before 38h-16 (bubbleColumn says no bubble anywhere).
+*/
+const COLUMN_LINE = 'fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {\n';
+const CONTROL_HOLE = {
+  name: 'grid-hole',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(COLUMN_LINE).length - 1;
+      if (found !== 1) throw new Error(`bubbleround: the hole's control found ${found} of 1 "${COLUMN_LINE.trim()}" in wgsl/bubbleShape.ts`);
+      return { contents: s.replace(COLUMN_LINE, `${COLUMN_LINE}  if (spx > -1.0) { return vec3f(fuv, 1.0); }\n`), loader: 'ts' };
+    });
+  },
+};
+
+/*
+  Line 4: the most the picture varies round any circle inside the rim, for
+  a hole cut at `lag` of the radius (1 whole) and then drawn at the full one.
+*/
+const inside = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG }) => {
+  const PER = SIZE * 1.5 * ZOOM;
+  const out = [];
+  for (const lag of [LAG, 1]) {
+    await lab.create(N);
+    lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
+    lab.flush(); await lab.step(10, { thinGap: 1 });
+    // Off the grid's symmetry by a fraction of a texel, as line 1's.
+    const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
+    const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    lay(INSIDE_CELLS * lag);
+    await lab.step(20, { bubbleClear: 1, thinGap: 1 });
+    lay(INSIDE_CELLS);
+    await lab.step(1, { bubbleClear: 0, thinGap: 1 });
+    const s = { ...lab.look('oil-and-water').settings };
+    const p = new Uint8ClampedArray(await lab.render(SIZE, s, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 }));
+    if (p.length !== SIZE * SIZE * 4) throw new Error(`bubbleround: a picture came back ${p.length} bytes`);
+    const lum = (x, y) => {
+      const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
+      const at = (i, j) => { const k = 4 * (i + j * SIZE); return 0.299 * p[k] + 0.587 * p[k + 1] + 0.114 * p[k + 2]; };
+      return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+    };
+    const cx = SIZE / 2 + (u - 0.5) * PER, cy = SIZE / 2 - (v - 0.5) * PER, R = INSIDE_CELLS * PER / N;
+    if (R > SIZE / 2 - 4) throw new Error(`bubbleround: line 4's bubble (${R.toFixed(0)} px) does not fit a ${SIZE} px frame`);
+    let worst = 0, lo = Infinity, hi = 0;
+    for (let f = 0.3; f <= 0.951; f += 0.01) {
+      let a = Infinity, b = -Infinity;
+      for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; const l = lum(cx + Math.cos(t) * f * R, cy + Math.sin(t) * f * R); a = Math.min(a, l); b = Math.max(b, l); }
+      worst = Math.max(worst, b - a); lo = Math.min(lo, a); hi = Math.max(hi, b);
+    }
+    // Outside the rim, the liquid: so a frame with no bubble drawn (all one level) is not a pass.
+    let ring = 0;
+    for (let k = 0; k < 48; k++) { const t = (k / 48) * Math.PI * 2; ring += lum(cx + Math.cos(t) * 1.3 * R, cy + Math.sin(t) * 1.3 * R) / 48; }
+    // The wedge itself: the meniscus's liquid at nine tenths of the radius over the window's air at four tenths (an all-air inside passes the rest).
+    const around = (f) => { let m = 0; for (let k = 0; k < 96; k++) { const t = (k / 96) * Math.PI * 2; m += lum(cx + Math.cos(t) * f * R, cy + Math.sin(t) * f * R) / 96; } return m; };
+    out.push({ lag, worst, lo, ring, wedge: around(0.9) - around(0.4) });
+  }
+  return out;
+}, { N, SIZE, ZOOM, INSIDE_CELLS, LAG });
 
 const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BUBS, GAP_CELLS, strict }) => {
   const PER = SIZE * 1.5 * ZOOM; // screen pixels per plate uv (the frame shows 1/1.5 of the plate)
@@ -144,18 +224,29 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
 }, { N, SIZE, ZOOM, RAYS, BUBS, GAP_CELLS, strict });
 
 const plain = await openLab();
-let now, then;
-try { now = await measure(plain.page, true); } finally { await plain.close(); }
+let now, then, holeNow, holeThen;
+try { now = await measure(plain.page, true); holeNow = await inside(plain.page); } finally { await plain.close(); }
 const control = await openLab({ plugins: [CONTROL], tag: 'field-outline' });
 try {
   if (control.js === plain.js) throw new Error('bubbleround: the control built the same bundle as the plain lab (its edit matched nothing)');
   then = await measure(control.page, false);
 } finally { await control.close(); }
 
+const hole = await openLab({ plugins: [CONTROL_HOLE], tag: 'grid-hole' });
+try {
+  if (hole.js === plain.js) throw new Error('bubbleround: the hole\'s control built the same bundle as the plain lab (its edit matched nothing)');
+  holeThen = await inside(hole.page);
+} finally { await hole.close(); }
+
 const row = (r) => `${String(r.cells).padStart(4)} cells (${r.rad.toFixed(1)} px): spread ${r.spread.toFixed(2)} px, mean ${r.mean.toFixed(2)} px`;
 for (const [name, m] of [['the shader', now], ['the control (drawn from the field)', then]]) {
   console.log(`   ${name}:`);
   for (const k of ['plate', 'pair']) for (const r of m[k]) console.log(`     ${k.padEnd(7)} ${row(r)}`);
+}
+
+for (const [name, m] of [['the shader', holeNow], ['the control (the grid\'s hole inside the rim)', holeThen]]) {
+  console.log(`   inside the rim, ${name}:`);
+  for (const r of m) console.log(`     hole cut at ${r.lag} of the radius: varies ${r.worst.toFixed(1)} levels round a circle (darkest ${r.lo.toFixed(0)}, the liquid round it ${r.ring.toFixed(0)}, the wedge at 0.9 R over 0.4 R ${r.wedge.toFixed(1)})`);
 }
 
 const worst = (rs, f) => Math.max(...rs.map(f));
@@ -165,6 +256,12 @@ const ctrlBig = then.plate.filter((r) => r.cells >= 2.5);
 check(`the control is a polygon on the bubbles of 2.5 cells and more (least spread ${Math.min(...ctrlBig.map(sp)).toFixed(2)} px > ${CONTROL_PX})`, ctrlBig.length >= 3 && Math.min(...ctrlBig.map(sp)) > CONTROL_PX);
 check(`at the laid radius on the plate (worst ${worst(now.plate, off).toFixed(2)} px off ≤ ${PLACE_PX})`, worst(now.plate, off) <= PLACE_PX);
 check(`neighbours ${GAP_CELLS} cells apart keep their own rims (worst spread ${worst(now.pair, sp).toFixed(2)} px ≤ ${ROUND_PX}, worst ${worst(now.pair, off).toFixed(2)} px off ≤ ${PLACE_PX})`, worst(now.pair, sp) <= ROUND_PX && worst(now.pair, off) <= PLACE_PX);
+
+const insideNow = Math.max(...holeNow.map((r) => r.worst)), insideThen = Math.min(...holeThen.map((r) => r.worst));
+check(`no grid inside the rim (worst ${insideNow.toFixed(1)} levels round a circle ≤ ${INSIDE_LV}; the bubble drawn, its darkest ${Math.max(...holeNow.map((r) => r.lo)).toFixed(0)} under the liquid round it by 40 or more)`,
+  insideNow <= INSIDE_LV && holeNow.every((r) => r.ring - r.lo >= 40));
+check(`the meniscus holds its wedge of liquid (0.9 R brighter than the window at 0.4 R by ${Math.min(...holeNow.map((r) => r.wedge)).toFixed(1)} levels ≥ ${INSIDE_WEDGE_LV})`, holeNow.every((r) => r.wedge >= INSIDE_WEDGE_LV));
+check(`the control reads the grid's hole inside the rim (least ${insideThen.toFixed(1)} levels > ${INSIDE_CONTROL_LV})`, insideThen > INSIDE_CONTROL_LV);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);

@@ -486,6 +486,23 @@ blur.
   hitch in its 12 s; in a cloud Chromium all three were found, at 2.997, 5.997 and 8.997 s against
   3.017, 6.016 and 9.016 planted, and its clean take dropped 1 to 2 frames in 12 s on its own,
   which the check reads as "this recorder cannot be trusted", so the run is the Mac's).
-- ~~**47p-7c-2b**~~ (shipped, this PR) the clock glass's step (Classic's Beat Squeeze)
+- ~~**47p-7c-2e**~~ (shipped, PR #1292) the clock glass's step (Classic's Beat Squeeze)
   works each kick's bowl once and its depth share once a step instead of at every one of
   the 192² cells: bit for bit the same gap, 1.8 → 0.85 ms a step in node (`npm run glassfast`).
+- ~~**47p-7c-2a**~~ the control made the way the app makes its take (2026-12-06, shipped, this
+  PR). The first Air table (#1279) could not tell the recorder from the app: its control was a
+  2D canvas painting a flat band with no sound, the take a WebGPU canvas with the band's sound
+  and a detailed picture. The control now takes a kind (2D or WebGPU, flat or detailed, silent
+  or with an AudioContext track) at the page's pixels with the app's MIME, bitrates and
+  chunking, and a full run records four, one change at a time; the last, the take's twin, is
+  the floor and takes the planted misses. `--control` (the `tools` check) keeps the plain
+  canvas. Air, 0b4ed47, 30 s a control: 2D flat silent 0/min; WebGPU flat silent 338.8/min;
+  WebGPU flat with sound 0/min; the twin (WebGPU, detailed, sound) 0/min, planted 3 of 3. So
+  the recorder is clean on the take's own path, and the takes' hitches are not its floor. The
+  looks, same run (hitches/min, page missed in 60 s): classic 156 (2), soap film 76 (8), oil
+  and water 124 (6), chemical clock 443 (76), lava lamp 325 (15), ferro paint 313 (0); all
+  takes 1440×900 (the Playwright window is at 1x, so the run's takes were never at device
+  pixels 2). Takes carry an uneven frame clock (ffmpeg reads 1k tbr, the twin 60), so the
+  plate's frames reach the recorder unevenly while the page's own refresh is on time.
+  Trap: a WebGPU canvas recorded with no sound track reads 339 hitches a minute in Chromium
+  on the Air and the same canvas with sound 0; the app always records with sound, the twin does too.

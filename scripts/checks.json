@@ -1781,8 +1781,11 @@
         "texel; now from the bubble's own disc, named by the field. Reads each",
         "rim's radius along 96 rays on the real plate shader and on a lab built",
         "with the index taken out (the field's drawing), which must still be a",
-        "polygon, so the bar is one the old outline failed. Two labs of four",
-        "plates on SwiftShader: beside the moiré check in lab9, which ran alone."
+        "polygon, so the bar is one the old outline failed. Line 4 (PLAN 38h-16,",
+        "the owner 2026-12-06 'still pixelated around the edges'): inside the rim",
+        "the picture is the same all round a circle, where the grid's hole made a",
+        "faceted band; its control reads the hole as before and must fail. Three",
+        "labs on SwiftShader: beside the moiré check in lab9, which ran alone."
       ]
     },
     {
@@ -5483,7 +5486,9 @@
         "floor, printed) and once with three refreshes left undrawn at known times; reelreader's frame cadence",
         "must find each of the three within 50 ms. Needs Chromium and ffmpeg together, which only the Mac",
         "shards have: ffmpeg as reelreader finds it ($FFMPEG, the PATH, or the imageio-ffmpeg wheel this shard",
-        "installs, since GitHub's macOS image has none on the PATH; PLAN 19ak-39a)."
+        "installs, since GitHub's macOS image has none on the PATH; PLAN 19ak-39a). The plain canvas, not the",
+        "take's twin (a WebGPU canvas with detail and sound, 47p-7c-2a): the check proves the read, and a VM's",
+        "own drops in a WebGPU capture would say nothing about it; `--control-kind twin` runs the twin by hand."
       ]
     },
     {

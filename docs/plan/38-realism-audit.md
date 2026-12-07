@@ -281,8 +281,12 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     = 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
     look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
     RS-27.)
-  - **38h-16. The plate still reads the grid's hole round a bubble** (S–M, nil). Found doing
-    38h-15. The solver cuts the dye out under a bubble on its grid, so the dye the plate
+  - **38h-16b. The rest of the grid's hole round a bubble** (S–M, nil). 38h-16 made the projected
+    plate's decode read the true column inside the rim; what follows is still open. Found doing
+    38h-15. Seen on the Air's after film (2026-12-06, PR 1285): a faint ripple left on the meniscus
+    ring, likely the relief (`normal0`) still read from the grid's slope there; and rimless grey
+    blotches where a bubble has left and the liquid has not refilled its hole (15g-8c, the solver's).
+    The solver cuts the dye out under a bubble on its grid, so the dye the plate
     decodes is thinned over a texel and a half inside each rim and, through the bicubic
     read, a texel or two outside it. 38h-15 draws the rim from the disc and the camera's
     view through the wall reads past the ramp outside the rim (`airLiquid`). Inside the rim
