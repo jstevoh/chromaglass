@@ -140,7 +140,9 @@ try {
     // Every click waits its turn behind the plate's first step in software (PLAN.md 19l): 25 to 100 s.
     if (presentsInXvfb()) page.setDefaultTimeout(300_000);
     page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
-    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&play=0${engineQuery()}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&play=0${engineQuery()}${process.env.KB_URL || ''}`, { waitUntil: 'load' });
+    if (process.env.KB_JS) await page.evaluate(process.env.KB_JS);
+    console.log(`PROBE ${process.env.KB_TAG} adapter ${await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter(); return a ? [...a.features].filter((f) => /f16|subgroup/.test(f)).join(',') : 'none'; })}`);
     await page.waitForFunction(() => typeof window.chromaglassSettings === 'function' && typeof window.chromaglassDebug === 'function', null, { timeout: 60_000 });
     await settlePlate(page, 6000);
     await waitForEngine(page);
