@@ -639,24 +639,12 @@ export class BubbleField {
         speed Taylor and Saffman's 2U is twice. Eight points, a cell and a
         half past the rim, so none lands in the rim's soft edge.
       */
-      let vx = 0, vy = 0;
-      const ring = b.r + 1.5;
-      for (let k = 0; k < 8; k++) {
-        const res = velocity(b.x + ring * RING_COS[k], b.y + ring * RING_SIN[k], v);
-        const ux = res ? res[0] : v[0];
-        const uy = res ? res[1] : v[1];
-        vx += ux * 0.125;
-        vy += uy * 0.125;
-      }
       /*
         Taylor and Saffman: a pocket of inviscid air spanning the gap runs at
         twice the depth-mean liquid speed, slowed by the drag of the film it
         leaves on each glass (FILM_DRAG). It was 1.5 for 2, tuned so the
         bubbles kept the show's pace; the real 2 is the law here (PLAN 38n).
       */
-      const vMag = Math.hypot(vx, vy) * CELLS_PER_UNIT;
-      const Ca = (mu * vMag * m) / sigma;
-      const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
       /*
         Nothing shakes a pocket (PLAN 38u-13). Until 2026-11-13 the treble
         did: two random draws a step, up to 1.2 cells a second at full
@@ -670,10 +658,43 @@ export class BubbleField {
         moves with the flow, up the tilt and off a press, and with nothing
         else.
       */
-      const dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
-      const dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
-      b.x += dx * dt;
-      b.y += dy * dt;
+      /*
+        Carried in steps of at most a cell (PLAN 19ak-38d). The pocket's speed
+        was read once where it stood and held for the whole step, and a step
+        is 1/30 s: a pocket released on a kick sits on the drop the music
+        has just laid, whose liquid spreads out from it fast and slows as
+        it goes (a source's flow falls as 1/r), and held at the speed it had
+        at the drop it jumped 15 to 60 cells in one step, a third of the
+        dish, from 30 cells out straight past the rim, where it vented. On
+        the Air (`npm run kickbubbles`, two runs, 12-06) the young music
+        bubbles moved at a median 190 to 420 cells a second, and half of
+        those that went were vents from a single step's jump: none were left
+        on the plate at the end of the minute. A pocket follows the liquid
+        round it, so it is read again every cell it travels, which is an
+        honest integration of its path and changes nothing for a pocket
+        that moves under a cell a step (all of them, at the speeds a calm
+        plate has). Capped at 32 pieces a step, the rest at the last speed.
+      */
+      let dx = 0, dy = 0, left = dt;
+      for (let piece = 0; piece < 32 && left > 1e-9; piece++) {
+        let vx = 0, vy = 0;
+        const ring = b.r + 1.5;
+        for (let k = 0; k < 8; k++) {
+          const res = velocity(b.x + ring * RING_COS[k], b.y + ring * RING_SIN[k], v);
+          vx += (res ? res[0] : v[0]) * 0.125;
+          vy += (res ? res[1] : v[1]) * 0.125;
+        }
+        const vMag = Math.hypot(vx, vy) * CELLS_PER_UNIT;
+        const Ca = (mu * vMag * m) / sigma;
+        const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
+        dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
+        dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
+        const fast = Math.hypot(dx, dy);
+        const h = piece === 31 || fast * left <= 1 ? left : 1 / fast;
+        b.x += dx * h;
+        b.y += dy * h;
+        left -= h;
+      }
       const speed = Math.hypot(dx, dy);
       const R = b.r * m;
 

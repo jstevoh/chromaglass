@@ -228,6 +228,9 @@ export class WebGPUPlate {
   private readonly sourceSets = new Map<string, { pack: UniformPack; buffer: GPUBuffer }>();
   private sourceAux: GPUTexture | null = null;
   private sourceAuxSize = [0, 0];
+  private readonly magnetsScratch: number[] = [];
+  private readonly projFocusScratch: number[] = [];
+  private readonly camCenterScratch: number[] = [];
   /** A stand-in for a texture the frame does not have: one transparent texel. */
   private readonly blank: GPUTexture;
   /** The same, for the packed view (unsigned integers). */
@@ -521,21 +524,21 @@ export class WebGPUPlate {
     */
     const satsOnly = wanted && PlateFocus.wanted(this.pack) && !PlateGlint.wanted(this.pack, false);
     const lensPipe = wanted && !satsOnly
-      && this.glint.ready(format, toTexture, this.pack.get('glitter')[0] > 0.001, this.pack.get('satellites')[0] > 0.001)
+      && this.glint.ready(format, toTexture, this.pack.scalar('glitter') > 0.001, this.pack.scalar('satellites') > 0.001)
       ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false) : null;
     const lensOn = !!lensPipe;
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
     if (!wanted && this.glint.holding) this.glint.release();
     // Each projector's focus (gpu/focus.ts, PLAN 51b), which lays the finish.
     // B's own light: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts).
-    const two = this.pack.get('projA')[3] > 0.5 || this.pack.get('backRing')[0] > 0.5;
+    const two = this.pack.scalar('projA', 3) > 0.5 || this.pack.scalar('backRing') > 0.5;
     const soft = PlateFocus.wanted(this.pack);
     const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two)
       ? this.sceneDisplayFor(this.pack.bytes, focusName, FOCUS_SCENE_FORMAT, true) : null;
     const focusOn = !!focusPipe;
     // Off: its pictures go (130 MB at 2560 by 1600 with two).
     if (!focusOn && this.focus.holding) this.focus.release();
-    const finish = this.pack.get('finishInMain')[0];
+    const finish = this.pack.scalar('finishInMain');
     if (lensOn || focusOn) this.pack.set('finishInMain', 0);
     this.device.queue.writeBuffer(this.uniformBuffer, 0, this.pack.bytes);
     if (lensOn || focusOn) this.pack.set('finishInMain', finish);
@@ -555,7 +558,7 @@ export class WebGPUPlate {
     */
     const leadView = fields[0].view;
     const dropWanted = !!leadView && leadView.width === grid
-      && FerroDrop.wanted(this.pack.get('macroOn')[0], this.pack.get('macroRelief')[0], this.pack.get('phaseAmount')[0]);
+      && FerroDrop.wanted(this.pack.scalar('macroOn'), this.pack.scalar('macroRelief'), this.pack.scalar('phaseAmount'));
     if (!dropWanted) this.drop.cool();
     const bodiesOf = fields.map((f) => {
       const { oilDye, mix } = f;
@@ -602,7 +605,7 @@ export class WebGPUPlate {
       }
       const packPass = encoder.beginComputePass({ label: 'pack' });
       const groups = Math.ceil(grid / 8);
-      const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.get('macroRelief')[0], this.pack.get('magnets'), fields[0].coverMetres) : null;
+      const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.scalar('macroRelief'), this.pack.get('magnets', this.magnetsScratch), fields[0].coverMetres) : null;
       for (let i = 0; i < fields.length; i++) {
         if (!packLayer[i]) continue;
         const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
@@ -669,7 +672,7 @@ export class WebGPUPlate {
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
     // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
     this.surfaceBuf = null;
-    const surfaced = derive && !this.surfaceHeld && this.pack.get('lightModel')[0] > 0.001 && this.pack.get('photo')[0] <= 0.5 && this.pack.get('macroOn')[0] <= 0.001;
+    const surfaced = derive && !this.surfaceHeld && this.pack.scalar('lightModel') > 0.001 && this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001;
     if (!surfaced) this.surface.drop();
     else {
       const n = Math.min(2, fields.length);
@@ -692,15 +695,15 @@ export class WebGPUPlate {
       27, which nothing drew (31s-1a): a pack a frame for no picture.
     */
     this.causticLight = derive && !this.surfaceBuf ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.path), causticDz({
-      projectorFocus: this.pack.get('projectorFocus')[0],
-      boundaryContrast: this.pack.get('boundaryContrast')[0],
-      camera: this.pack.get('photo')[0] > 0.5 || this.pack.get('macroOn')[0] > 0.001,
-      derived: this.pack.get('derivedOn')[0] > 0.5,
+      projectorFocus: this.pack.scalar('projectorFocus'),
+      boundaryContrast: this.pack.scalar('boundaryContrast'),
+      camera: this.pack.scalar('photo') > 0.5 || this.pack.scalar('macroOn') > 0.001,
+      derived: this.pack.scalar('derivedOn') > 0.5,
     })) : null;
 
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
-      this.pack.get('foamOptics')[0] > 0.001 ? fields[0].mix : null, this.pack.get('foamBorder')[0] * FOAM_BORDER_MAX);
+      this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -713,7 +716,7 @@ export class WebGPUPlate {
       camera's state is the plate's own uniform (LiquidVisualizer's `!!cam`).
     */
     const tank = fields[0]?.tank;
-    this.keepAux(size, this.pack.get('cameraOn')[0] > 0.5 || lensOn || focusOn || !!tank);
+    this.keepAux(size, this.pack.scalar('cameraOn') > 0.5 || lensOn || focusOn || !!tank);
     const aux = this.aux ? viewOf(this.aux) : null;
 
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
@@ -729,7 +732,7 @@ export class WebGPUPlate {
       const glints = satsOnly && this.focus.scene
         ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, this.focus.scene, size.width, size.height)
         : null;
-      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus'), glints);
+      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus', this.projFocusScratch), glints);
       return;
     }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
@@ -812,8 +815,8 @@ export class WebGPUPlate {
    */
   drawRings(encoder: GPUCommandEncoder, target: GPUTextureView, size: { width: number; height: number }, toTexture: boolean, format: GPUTextureFormat, list: Float32Array, count: number): void {
     if (count <= 0) return;
-    const cen = this.pack.get('camCenter');
-    const view = { cx: cen[0], cy: cen[1], zoom: this.pack.get('camZoom')[0], turn: this.pack.get('rotation0')[0] };
+    const cen = this.pack.get('camCenter', this.camCenterScratch);
+    const view = { cx: cen[0], cy: cen[1], zoom: this.pack.scalar('camZoom'), turn: this.pack.scalar('rotation0') };
     drawRings(this.device, this.pipelines, encoder, target, size, toTexture, format, list, count, view, this.trackBuf);
   }
 

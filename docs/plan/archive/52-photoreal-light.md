@@ -229,3 +229,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the whole dish where the plate is framed closer, so the dye is about half the share of
   the frame (52-13l). The bar's colourfulness of 53 is the plate's dye glowing on black
   (Lamp Ground 0); bright field's like-for-like is the plate on the lamp, 51.
+- ~~**52-13a-2. The surface's height as one float**~~ **shipped (2026-12-06)** (found by 52-13a-1): `surfaceHeight`'s advected state is now scalar `f32` (`hState`/`scratchH`, 4 B/cell instead of `vec4f`, cutting height reads/writes 4×), while warm-start `p` stays undisturbed in `levels[0].state.y` across advection substeps (`src/gpu/surfaceHeight.ts`, `src/gpu/wgsl/surfaceHeight.ts`). Lossless: software WebGPU height hashes match `origin/main` `f1dfc482` bit-for-bit across thin/open, 60/30 Hz, add-seed, `setFromHost`, and `clear` (`p1=0befc1ee p2=c9444588 p3=be760eb9 p4=6a19d434`), `npm run surfaceheight` 5/5, `npm run onepass` 21/21; isolated Metal 768² `surfaceHeight.step` (`n=33`) `17.80 ms → 11.50 ms` (−35.4%). The second half (carrying through the dye's faces) is split to `52-13a-2b` below.
+- ~~**52-13a-6. The ferrofluid's carry through faces of its own, built once** (found by
+  52-13a-1)~~ **shipped**: `phaseFaces` (`src/gpu/wgsl/fluid/phase.ts`) builds the
+  ferrofluid's east and north face velocities once a step (`vec2f`, on `A.a.w = REST_GAP`
+  over `phaseVelT`, `hsFlow`, `sq` and `mob`) into `phaseFaces` (`FluidFields.ensurePhaseFaces`,
+  allocated lazily only for ferrofluid thin-gap looks, prepared ahead when `open.phase &&
+  open.thinGap`), and `phaseAdvect` / `phaseAdvectPlan` read them via
+  `prebuiltFaceWith('A.a.w', false)` instead of rebuilding every face in every substep.
+  Check update owed: `scripts/substeps.mjs` (`REBUILD_OK` swaps `phaseAdvect`,
+  `phaseAdvectPlan` for `phaseFaces`, and asserts `phaseAdvect` / `phaseAdvectPlan` read
+  prebuilt faces). Isolated 768² `runPhasePlanned` on Metal (`m=33`): 99.67, 86.06 ms →
+  71.26, 77.03 ms; `samelook` 0.00% across all 6 looks, `ferropress` 7/7, `ferrohold` 5/5,
+  `ferrodrag --thinoff` 5/5, `ferrokick` 2/2, `ferrorest` 6/6, `spikes` 7/7.

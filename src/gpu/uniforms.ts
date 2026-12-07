@@ -200,16 +200,27 @@ export class UniformPack {
     return this;
   }
 
-  get(name: string): number[] {
+  /** Read a scalar element of a uniform field without allocating an array. */
+  scalar(name: string, index = 0): number {
+    const f = this.fieldOf(name);
+    if (index === 0) return this.targetOf(f)[f.offset / 4];
+    const width = WIDTH[f.type];
+    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
+    const el = Math.floor(index / width);
+    return this.targetOf(f)[f.offset / 4 + el * stride + (index % width)];
+  }
+
+  get(name: string, out?: number[]): number[] {
     const f = this.layout.byName.get(name);
     if (!f) throw new Error(`no such uniform: ${name}`);
     const width = WIDTH[f.type];
     const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
     const target = f.type === 'i32' ? this.i32 : f.type === 'u32' ? this.u32 : this.f32;
     const base = f.offset / 4;
-    const out: number[] = [];
-    for (let el = 0; el < f.count; el++) for (let i = 0; i < width; i++) out.push(target[base + el * stride + i]);
-    return out;
+    const dst = out ?? [];
+    dst.length = 0;
+    for (let el = 0; el < f.count; el++) for (let i = 0; i < width; i++) dst.push(target[base + el * stride + i]);
+    return dst;
   }
 
   /** Which fields have never been set — a harness's way of finding a forgotten one. */

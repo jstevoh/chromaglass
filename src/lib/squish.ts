@@ -216,9 +216,10 @@ export function liftShare(dx: number, dy: number, radius: number, reach: number,
  * One stroke over a disc of `radius` cells at (x, y) on an S × S grid,
  * reported cell by cell to `cell`.
  *
- * - `press`: the film thins evenly by `amount`; with Fingering the centre
- *   clears and, in a press's first moments (`pile` > 0), the dye piles into
- *   a round rim. No spokes: the stable stroke.
+ * - `press`: the film thins evenly by `amount`, and that is all: the dye
+ *   leaves the palm by the flow on a thin gap and by squeezeOut's carry on
+ *   the old plate, never by a multiply (PLAN 19ak-38e). No spokes: the
+ *   stable stroke.
  * - `lift`: `amount` is the lift's strength this step. Along the spokes,
  *   from the rim inward, the gap opens and the liquid is drawn toward the
  *   centre; between them nothing. The disc is a little wider than the
@@ -298,33 +299,42 @@ export function squishDisc(
         cell(idx, -3 * amount * q * q, 0, 0, 1);
         continue;
       }
+      /*
+        A press on the old plate lays its dent and nothing else (PLAN 19ak-38e,
+        the owner's call, 2026-12-06: make it conserve). It used to clear the
+        palm and pile a rim by multiplying the dye there, ×0.95 under the palm
+        and ×1.01 on the rim every step it was held, which is dye unmade under
+        the hand and made at the rim, in no proportion to each other: `npm run
+        tools`' "keeps it" read the plate's total 303 → 253 in the hold on the
+        Air, then 415 three seconds after the hand had gone. Liquid under a
+        closing glass leaves with its colour; it is not bleached. The old
+        plate's move is squeezeOut's carry (squeezeStep, lib/pressRing.ts), which lifts the
+        colour under the palm and lays the same amount on the ring, read from
+        one mirror, so the palm still clears and the rim still piles, once,
+        with the dye it had. A thin gap's press already lays only its bowl
+        (above), and the splash below keeps its multiplies (PLAN 19ak-38i).
+      */
+      if (stroke === 'press') { cell(idx, -amount, 0, 0, 1); continue; }
       let a = amount, vx = 0, vy = 0, mul = 1;
       if (fingering > 0 && d2 > 0) {
         const dist = Math.sqrt(d2);
-        // Under the palm the glass clears: the dye is pushed out and the
-        // centre reads as near-black glass. Round, on either stroke.
+        // Under the impact the glass clears: the dye is pushed out and the
+        // centre reads as near-black glass.
         if (dist < radius * 0.3) mul *= 1 - Math.min(0.05, amount * 1.4) * fingering * (1 - dist / (radius * 0.3));
-        if (stroke === 'press') {
-          // The pile as a round rim: the dye the palm drove out, stood up at
-          // the front, the same all the way round (the stable stroke).
-          const rimW = pile > 0 ? Math.max(0, 1 - Math.abs(dist - radius * 0.8) / (radius * 0.2)) : 0;
-          if (rimW > 0) mul *= 1 + pile * 0.5 * rimW;
-        } else {
-          const { ang, prop } = onSpoke(Math.atan2(j, i), sp, false);
-          a *= Math.max(0.05, 1 + spokeGain * ang * prop.k);
-          // The rim at the finger's end: a band hugging this spoke's own
-          // tip, where the dye pushed along the channel piles up.
-          const tipW = pile > 0 && ang > 0.1 ? Math.max(0, 1 - Math.abs(dist - radius * prop.len) / (radius * 0.2)) : 0;
-          if (ang > 0 && dist < radius * prop.len) {
-            const push = amount * 8 * ang * fingering * prop.k;
-            vx = (i / dist) * push;
-            vy = (j / dist) * push;
-            if (ang > 0.25 && tipW === 0) {
-              mul *= 1 - Math.min(0.08, amount * 2.2) * fingering * prop.k * (ang - 0.25) / 0.75 * (0.25 + 0.75 * dist / (radius * prop.len));
-            }
+        const { ang, prop } = onSpoke(Math.atan2(j, i), sp, false);
+        a *= Math.max(0.05, 1 + spokeGain * ang * prop.k);
+        // The rim at the finger's end: a band hugging this spoke's own
+        // tip, where the dye pushed along the channel piles up.
+        const tipW = pile > 0 && ang > 0.1 ? Math.max(0, 1 - Math.abs(dist - radius * prop.len) / (radius * 0.2)) : 0;
+        if (ang > 0 && dist < radius * prop.len) {
+          const push = amount * 8 * ang * fingering * prop.k;
+          vx = (i / dist) * push;
+          vy = (j / dist) * push;
+          if (ang > 0.25 && tipW === 0) {
+            mul *= 1 - Math.min(0.08, amount * 2.2) * fingering * prop.k * (ang - 0.25) / 0.75 * (0.25 + 0.75 * dist / (radius * prop.len));
           }
-          if (tipW > 0) mul *= 1 + pile * prop.k * ang * tipW;
         }
+        if (tipW > 0) mul *= 1 + pile * prop.k * ang * tipW;
       }
       cell(idx, -a, vx, vy, mul);
     }
@@ -390,6 +400,8 @@ export type Presser = 'hand' | 'kick' | 'bubble';
  * to the memory of the same presser at the same place, and a press anywhere
  * else is a memory of its own. At most eight, the oldest let go first.
  */
+const EMPTY_LIFTS: { x: number; y: number; radius: number; amount: number; fingering: number }[] = Object.freeze([]) as unknown as { x: number; y: number; radius: number; amount: number; fingering: number }[];
+
 export class PressLifts {
   private list: { who: Presser; m: PressLift }[] = [];
 
@@ -407,6 +419,7 @@ export class PressLifts {
 
   /** The lifts to lay this step, one for each press that has let go and not yet finished lifting. */
   step(nowMs: number, dtSeconds: number): { x: number; y: number; radius: number; amount: number; fingering: number }[] {
+    if (this.list.length === 0) return EMPTY_LIFTS;
     const out = [];
     for (const { m } of this.list) {
       const l = m.step(nowMs, dtSeconds);
@@ -622,6 +635,7 @@ export class KickRelease {
    * past its hold gives back its share of the gap, through `cell`.
    */
   step(S: number, dtSeconds: number, cell: SquishCell, spring = 0): void {
+    if (this.list.length === 0) return;
     const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
     const hold = Number.isFinite(spring) && spring > 0 ? spring / STEFAN_FILM ** 3 : 0;
     for (const k of this.list) {

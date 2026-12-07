@@ -1781,8 +1781,11 @@
         "texel; now from the bubble's own disc, named by the field. Reads each",
         "rim's radius along 96 rays on the real plate shader and on a lab built",
         "with the index taken out (the field's drawing), which must still be a",
-        "polygon, so the bar is one the old outline failed. Two labs of four",
-        "plates on SwiftShader: beside the moiré check in lab9, which ran alone."
+        "polygon, so the bar is one the old outline failed. Line 4 (PLAN 38h-16,",
+        "the owner 2026-12-06 'still pixelated around the edges'): inside the rim",
+        "the picture is the same all round a circle, where the grid's hole made a",
+        "faceted band; its control reads the hole as before and must fail. Three",
+        "labs on SwiftShader: beside the moiré check in lab9, which ran alone."
       ]
     },
     {
@@ -1880,6 +1883,20 @@
         "stream gap, missing frames, a reconnect or a skew past the panel's 0.5 s",
         "fails; a run too short for an hour's slope skips both slopes. In node, under",
         "a second."
+      ]
+    },
+    {
+      "name": "The jitter run's sums",
+      "shard": "logic",
+      "run": "npm run jittermarks",
+      "why": [
+        "The launch measure for no jitter (PLAN.md 47p-7c, V1): `npm run jitter` films each look through the",
+        "Record button and reads every frame with reelreader's frame cadence. Its sums (scripts/jittermarks.mjs)",
+        "against made films with known plants: one missed refresh with the motion kept to time is one hitch (the",
+        "read alone counts a gap and a skip), a picture shown twice is one, the recorder's first instant is left",
+        "out, four misses are one 67 ms hitch that fails on size, the control's floor is taken off the rate, and",
+        "the page's requestAnimationFrame misses are counted in the take's seconds. The run itself is the Mac's",
+        "and never a gate."
       ]
     },
     {
@@ -4048,6 +4065,19 @@
       ]
     },
     {
+      "name": "The clock glass's step is cheap and lays what it laid",
+      "shard": "open",
+      "run": "npm run glassfast",
+      "timeout": 2,
+      "why": [
+        "Beat Squeeze's clock glass on Classic (PLAN 47p-7c-2): the step worked each",
+        "kick's depth share and bowl again at every one of the 192² cells, every step,",
+        "while Classic missed 625 refreshes a minute on the Air with the squeeze on.",
+        "Now worked once; against the step as it was, every cell laid bit for bit over",
+        "900 steps on four plates, and the step at most 0.8 of its old cost."
+      ]
+    },
+    {
       "name": "The rhythm sheet is solved",
       "shard": "open",
       "run": "npm run sheet",
@@ -5445,6 +5475,21 @@
       "name": "The show keeps moving",
       "shard": "tools",
       "run": "node scripts/moving.mjs"
+    },
+    {
+      "name": "The jitter run finds a dropped frame",
+      "shard": "tools",
+      "run": "npm run jitter -- --control",
+      "why": [
+        "Before any look's take can be trusted (PLAN.md 47p-7c): in the Mac's Chromium, a 2D canvas the take's",
+        "size is recorded as the Record button records the plate, once drawn every refresh (the recorder's own",
+        "floor, printed) and once with three refreshes left undrawn at known times; reelreader's frame cadence",
+        "must find each of the three within 50 ms. Needs Chromium and ffmpeg together, which only the Mac",
+        "shards have: ffmpeg as reelreader finds it ($FFMPEG, the PATH, or the imageio-ffmpeg wheel this shard",
+        "installs, since GitHub's macOS image has none on the PATH; PLAN 19ak-39a). The plain canvas, not the",
+        "take's twin (a WebGPU canvas with detail and sound, 47p-7c-2a): the check proves the read, and a VM's",
+        "own drops in a WebGPU capture would say nothing about it; `--control-kind twin` runs the twin by hand."
+      ]
     },
     {
       "name": "The app renders a Canvas loop with no seam",

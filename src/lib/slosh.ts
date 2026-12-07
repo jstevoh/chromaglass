@@ -326,7 +326,12 @@ export class SloshSpin {
   private was = 0;
   private lag = 0;
   /** `dt` 0 is a frame the dish is not stepped in (off the thin gap): the speed is kept, the lag forgotten. */
-  read(spin: number, dt: number, r: number): { spin: number; rate: number; wakes: boolean } {
+  read(
+    spin: number,
+    dt: number,
+    r: number,
+    out?: { spin: number; rate: number; wakes: boolean },
+  ): { spin: number; rate: number; wakes: boolean } {
     const w = Number.isFinite(spin) ? spin : 0;
     const stepped = dt > 0 && Number.isFinite(dt);
     const change = w - this.was;
@@ -335,7 +340,9 @@ export class SloshSpin {
     const rate = Number.isFinite(q) ? q : 0;
     const lag = stepped ? (this.lag + change) * Math.exp(-Math.max(0, r) * dt) : 0;
     this.lag = Number.isFinite(lag) ? lag : 0;
-    return { spin: w, rate, wakes: spinWakes(w, this.lag) };
+    const wakes = spinWakes(w, this.lag);
+    if (out) { out.spin = w; out.rate = rate; out.wakes = wakes; return out; }
+    return { spin: w, rate, wakes };
   }
   reset(): void { this.was = 0; this.lag = 0; }
 }
@@ -370,11 +377,13 @@ export function sloshNu(r: number, restDepth = SLOSH_REST_DEPTH): number {
  * axis (the remote's, faded out by the visualizer a couple of seconds after the
  * last reading), which is a tilt of the same size at full.
  */
-export function sloshAccel(slosh: number, upright: number, dirX: number, dirY: number, extX = 0, extY = 0): [number, number] {
+export function sloshAccel(slosh: number, upright: number, dirX: number, dirY: number, extX = 0, extY = 0, out?: [number, number]): [number, number] {
   const k = SLOSH_G * SLOSH_LEAN * clamp01(slosh);
   const u = clamp01(upright);
   const tx = u * fin(dirX) + clampUnit(extX), ty = u * fin(dirY) + clampUnit(extY);
-  return [k * tx, k * ty];
+  const ax = k * tx, ay = k * ty;
+  if (out) { out[0] = ax; out[1] = ay; return out; }
+  return [ax, ay];
 }
 
 /**
@@ -396,9 +405,11 @@ export function sloshAccel(slosh: number, upright: number, dirX: number, dirY: n
  * which no projectionist does. So the rock tips the dish as far as the hand's
  * own dial can, and no further.
  */
-export function rockAccel(swingX: number, swingY: number, sway: number): [number, number] {
+export function rockAccel(swingX: number, swingY: number, sway: number, out?: [number, number]): [number, number] {
   const k = SLOSH_G * SLOSH_LEAN * clamp01(sway);
-  return [k * clampUnit(swingX), k * clampUnit(swingY)];
+  const ax = k * clampUnit(swingX), ay = k * clampUnit(swingY);
+  if (out) { out[0] = ax; out[1] = ay; return out; }
+  return [ax, ay];
 }
 
 /**
@@ -529,6 +540,9 @@ export function glassHeld(t: number, hold: number, release: number): number {
  * so a dish nobody is tilting or pressing costs nothing. `tick` says whether to
  * step it this frame and whether to lay it level first.
  */
+const SLOSH_TICK_LEVEL = Object.freeze({ level: true });
+const SLOSH_TICK_CONT = Object.freeze({ level: false });
+
 export class SloshClock {
   private quiet = Infinity;
   private running = false;
@@ -537,12 +551,12 @@ export class SloshClock {
       this.quiet = 0;
       const level = !this.running;
       this.running = true;
-      return { level };
+      return level ? SLOSH_TICK_LEVEL : SLOSH_TICK_CONT;
     }
     if (!this.running) return null;
     this.quiet += Math.max(0, Number.isFinite(seconds) ? seconds : 0);
     if (this.quiet > sloshRingSeconds(r)) { this.running = false; return null; }
-    return { level: false };
+    return SLOSH_TICK_CONT;
   }
   /** Stop at once (the dial taken away, the solver gone): the next drive lays it level. */
   stop(): void { this.running = false; this.quiet = Infinity; }

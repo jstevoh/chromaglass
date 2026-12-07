@@ -167,11 +167,19 @@ export function layerSpinDrag(
   settings: { thinGap?: number; gapThickness?: number; viscosity?: string },
   coverMetres?: number,
   defaultThickness = 0.45,
+  out?: SpinDrag,
 ): SpinDrag {
   const t = Number.isFinite(settings.gapThickness) ? settings.gapThickness! : defaultThickness;
   const nu = (settings.thinGap ?? 1) > 0.5 ? thicknessViscosity(t) : carrierViscosity(settings.viscosity);
   const gap = Number.isFinite(coverMetres) ? coverMetres! : DISH_GAP_METRES;
-  return { nu, gap, tau: (gap * gap) / (12 * Math.max(1e-9, nu)) };
+  const tau = (gap * gap) / (12 * Math.max(1e-9, nu));
+  if (out) {
+    out.nu = nu;
+    out.gap = gap;
+    out.tau = tau;
+    return out;
+  }
+  return { nu, gap, tau };
 }
 
 /**

@@ -67,7 +67,7 @@ import * as crashLog from '../lib/crashLog';
 import { pipelinesSeen } from '../gpu/prepare';
 import { magnetsOnPlate } from '../gpu/plateUniforms';
 import { GRID_SIZE } from '../sim/constants';
-import { PINNED_STEP_RATE } from '../sim/stepping';
+import { DEBUG_PAGE, engineLabel, PINNED_STEP_RATE } from '../sim/stepping';
 import type { DropLaid } from '../sim/tools';
 
 /** A gesture from a hand that is not the pointer, as the component's `performGesture` takes it. */
@@ -451,4 +451,81 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
   });
   if (!isDraftRef.current) crashLog.provideReport({ debug: debugState });
   return { debugState, unprovide };
+}
+
+/** Boxes and getters needed to track and publish `EngineStatus` without per-frame allocations. */
+export interface StatusRefs {
+  faults: FaultState;
+  fluidsRef: Box<FluidSimulation[]>;
+  governorRef: Box<QualityGovernor | null>;
+  dprRef: Box<number>;
+  stageRef: Box<{ width: number; height: number } | null>;
+  gpuSupportedRef: Box<boolean | null>;
+  engineStatusRef: Box<EngineStatus | null>;
+  engineStatusAtRef: Box<number>;
+  onEngineStatusRef: Box<((status: EngineStatus) => void) | undefined>;
+  simMsRef: Box<number>;
+  stepsPerSecRef: Box<number>;
+  tier: EngineStatus['tier'];
+  getRenderer: () => PlateRenderer | null;
+}
+
+/**
+ * Publish engine status when its label, step-down state, or 1 Hz cadence changes,
+ * without building an `EngineStatus` or `engineLabel` string on steady frames.
+ */
+export function makeStatusPublisher(refs: StatusRefs) {
+  const {
+    faults, fluidsRef, governorRef, dprRef, stageRef, gpuSupportedRef,
+    engineStatusRef, engineStatusAtRef, onEngineStatusRef, simMsRef, stepsPerSecRef, tier, getRenderer,
+  } = refs;
+  let lastHasGpu = false, lastGrid = -1, lastDpr = -1, lastPostLevel = -1, lastStageOn = false, lastGpuUnavailable = false;
+  let lastLabel = '';
+  return (wantRes: number, governed: boolean, stepRate: number, now: number): void => {
+    const governor = governorRef.current;
+    if (!governor) return;
+    const lead = fluidsRef.current[0];
+    const hasGpu = !!lead?.gpu;
+    const grid = lead?.gpu ? lead.gpu.N : 0;
+    const dpr = dprRef.current;
+    const postLevel = governor.postLevel ?? 0;
+    const stageOn = Boolean(stageRef.current);
+    const gpuUnavailable = wantRes > 0 && gpuSupportedRef.current === false;
+    const steppedDown = faults.forcedStepDown || (governed && governor.steppedDown);
+    const prev = engineStatusRef.current;
+    const labelInputsChanged = hasGpu !== lastHasGpu || grid !== lastGrid || dpr !== lastDpr
+      || postLevel !== lastPostLevel || stageOn !== lastStageOn || gpuUnavailable !== lastGpuUnavailable;
+    if (prev && !labelInputsChanged && prev.steppedDown === steppedDown && now - engineStatusAtRef.current <= 1) return;
+    if (labelInputsChanged || !lastLabel) {
+      lastHasGpu = hasGpu; lastGrid = grid; lastDpr = dpr;
+      lastPostLevel = postLevel; lastStageOn = stageOn; lastGpuUnavailable = gpuUnavailable;
+      lastLabel = hasGpu
+        ? engineLabel({ grid, dpr, post: governor, stage: stageRef.current })
+        : `WebGPU · ${gpuUnavailable ? 'unavailable' : 'starting'}`;
+    }
+    if (!prev || prev.label !== lastLabel || prev.steppedDown !== steppedDown || now - engineStatusAtRef.current > 1) {
+      const renderer = getRenderer();
+      const status: EngineStatus = {
+        label: lastLabel,
+        engine: hasGpu ? 'webgpu' : 'none',
+        grid,
+        dpr,
+        tier, gpu: renderer?.info.gpuClass ?? 'weak', renderer: renderer?.info.renderer ?? '',
+        governed: governed || faults.forcedStepDown,
+        steppedDown,
+        gpuUnavailable,
+        frameMs: governor.frameMs,
+        simMs: simMsRef.current,
+        layers: fluidsRef.current.length,
+        stepsPerSec: stepsPerSecRef.current,
+        stepRate,
+        // What is not the solver (platform.ts says how).
+        otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
+      };
+      if (DEBUG_PAGE) status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs);
+      engineStatusRef.current = status;
+      engineStatusAtRef.current = now;
+      onEngineStatusRef.current?.(status);
+    }
+  };
 }

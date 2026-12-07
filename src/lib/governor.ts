@@ -78,6 +78,27 @@ const MISS_STEPS = 1.45;
  * on the owner's Mac drew, sits at 0.2.
  */
 const MISS_SHARE = 0.06;
+/**
+ * The same line for missed refreshes at the floor of thirty (PLAN 47p-7c-2f),
+ * drawn higher, at one frame in ten. There it costs a rung, which is seen and
+ * which a plate over the climb budget does not get back this session, and the
+ * overload it is for is not marginal: a GPU over its rate drops one refresh
+ * in four to six (the owner's Air, Classic at 384², eight runs), a GPU under
+ * it none, with nothing between. The ones and twos in a hundred that a
+ * collection or the window server takes (the jitter run's 70 a minute on
+ * Classic) stay under it however its average wanders: at 0.06 a true share of
+ * three in a hundred crossed it within 13 s on every seed of the replay.
+ */
+const FLOOR_MISS_SHARE = 0.1;
+/**
+ * And followed over about two hundred frames, not forty: at forty, three
+ * misses in a hundred bunch into four in forty often enough to cross even
+ * one in ten (the replay: within 15 s on one seed in three, and every seed
+ * at five in a hundred). Over two hundred a true share of one in twenty sits
+ * four and a half deviations under the line, and an overloaded plate's one
+ * in six still crosses it about four seconds after it starts.
+ */
+const FLOOR_MISS_K = 0.005;
 const MISS_K = 0.025;
 /** How long a verdict must hold before acting on it. */
 const DOWN_AFTER_S = 1.5;
@@ -233,6 +254,15 @@ export class QualityGovernor {
   private costRung: QualityRung;
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
+  /**
+   * The share of frames that missed a refresh of the plate's own cadence
+   * (an interval a refresh and a half or more of `cadence.refreshS`), which
+   * at thirty steps is not `missShare`: there a missed refresh owes no second
+   * step, so `missShare` never moves (PLAN 47p-7c-2f). Not followed while the
+   * cadence is not believed (a plate drawing at its own pace has no refresh
+   * to miss, and one missing a quarter of them is the average's to judge).
+   */
+  private refreshMissShare = 0;
   private slowSince: number | null = null;
   private droppingSince: number | null = null;
   private fastSince: number | null = null;
@@ -581,6 +611,8 @@ export class QualityGovernor {
     this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
     this.costs(gpuMs, stepMs, steps);
     this.missShare += ((steps >= 2 || late || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;
+    const refreshMs = this.cadence.refreshS * 1000;
+    if (refreshMs > 0) this.refreshMissShare += ((frameMs >= 1.5 * refreshMs ? 1 : 0) - this.refreshMissShare) * FLOOR_MISS_K;
 
     /*
       120 steps a second only while the plate draws every refresh of a 120 Hz
@@ -658,20 +690,58 @@ export class QualityGovernor {
       a frame let go at 1.7 s with 23 steps drawn two to a frame while the
       verdict waited; the share crosses its line in about a fifth of that.
     */
-    const missing = this.droppingSince === null ? this.missShare > MISS_SHARE : this.missShare > MISS_SHARE / 2;
-    if (missing && (this.emaWork > WORK_BUDGET_MS || this.steps < SIXTY) && this.steps < STEP_RATES.length - 1) {
+    /*
+      And at the floor of thirty, the next rung down (PLAN 47p-7c-2f).
+
+      This rule used to stop at thirty, leaving the rungs to the average's
+      line, on the reasoning above that a missed refresh there only holds the
+      plate a frame. On the owner's Air it is worse than that, and the
+      average never sees it. Classic at 384² and thirty steps asks the GPU
+      for a 15 ms step every other frame and about 10 ms of drawing every
+      frame: 17.6 ms a refresh of 16.7, the whole GPU 93–97% busy (`ioreg`,
+      eight runs of `npm run framecost`, 12-06). Over the GPU's rate, the
+      frames queue four to six deep (each one done 50–97 ms after it was
+      submitted) and Chromium drops 600 to 1160 refreshes a minute. Each
+      dropped refresh adds one interval, so with one refresh in six or eight
+      dropped the average wanders either side of `SLOW_MS`, and each dip
+      under it starts its second and a half over: replayed (`npm run rungs`),
+      the old rule let go of 384² after 9 to 118 s at one in six and never
+      at one in eight, 400 dropped refreshes a minute all the while. (The
+      eight runs above were pinned to 384², which is how they could read it
+      at all.) And it sits on a knife's
+      edge: when nothing else on the machine wants the GPU it just fits and
+      drops none, and a CPU job heating the fanless Air (the reelreader
+      runners, an ffmpeg, a backup) tips it over. That is the run that
+      flipped between none and six hundred whatever was set (Beat Squeeze
+      was blamed twice and cleared by alternated runs, 47p-7c-2f).
+
+      The share of missed refreshes with the GPU over its budget is the
+      reading that does see it (not the share of missed steps, which at
+      thirty a missed refresh does not make: `refreshMissShare`), and at the floor the only thing left to give is the picture, so
+      it gives the next rung, as the average's verdict would. Not on a share
+      alone: under the budget a miss is a collection pause or another tab,
+      which a smaller grid does not buy back (the control in `npm run
+      rungs`). The rung's retry clock and the climb's prediction then keep it
+      from coming straight back to a grid that cannot hold its refreshes.
+    */
+    const floor = this.steps >= STEP_RATES.length - 1;
+    const share = floor ? this.refreshMissShare : this.missShare;
+    const line = floor ? FLOOR_MISS_SHARE : MISS_SHARE;
+    const missing = this.droppingSince === null ? share > line : share > line / 2;
+    if (missing && (this.emaWork > WORK_BUDGET_MS || this.steps < SIXTY) && (!floor || this.index < this.rungs.length - 1)) {
       this.fastSince = null;
       this.slowSince ??= now;
       this.droppingSince ??= now;
       if (now - this.droppingSince >= DOWN_AFTER_S || this.steps < SIXTY) {
         // Half the rate would cap the carries (PLAN 53-2): a smaller grid goes instead, where there is one to give.
-        const grid = this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
+        // At the floor there is no half rate: the next rung, whatever it gives up.
+        const grid = floor ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
         if (grid > 0) {
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
           this.index = grid;
           this.everSteppedDown = true;
-          return this.moved(now, 'carry');
+          return this.moved(now, floor ? 'dropping' : 'carry');
         }
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
@@ -932,6 +1002,7 @@ export class QualityGovernor {
     this.slowSince = null;
     this.droppingSince = null;
     this.missShare = 0;
+    this.refreshMissShare = 0;
     this.fastSince = null;
     // The averages carry the old rung's numbers; restart them at "fine" so a
     // downward move isn't judged again on stale slowness.

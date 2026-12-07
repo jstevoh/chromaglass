@@ -164,4 +164,84 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   let at = select(uv, h.centre + off / max(r, 1e-6) * reach, h.rim > 0.0 && r >= h.rim && r < reach);
   return decodeFluid(layer0, at, 0.0, false);
 }
+
+/*
+  The column of liquid the plate decodes at a point inside a bubble's rim
+  (PLAN 38h-16): where to read the liquid (xy) and what share of the gap it
+  fills there (z), 1 and the point itself everywhere else.
+
+  What was reported (the owner, 2026-12-06, watching the jitter run's
+  takes): "the bubbles are still pixelated around the edges." Cropped from
+  those takes, Oil & Water's big bubbles had a round outer rim (38h-15
+  draws it from the disc) and inside it a band with a ragged, faceted inner
+  edge and a bright line along it: the solver grid's hole, a polygon with a
+  corner every texel, a dozen screen pixels each at the app's sizes.
+
+  Why it showed: the plate decodes the dye at each pixel from the grid, and
+  the solver takes the liquid out from under a bubble on that grid, so the
+  hole has the grid's edge, and on a moving bubble it lags the disc by a
+  cell or two, leaving a crescent of liquid inside the rim. The bubble is
+  then laid over that picture at its strength, 0.35 to 0.9 (0.51 on Oil &
+  Water), so half of every bubble pixel was the grid's hole, its facets and
+  the relief the slope read off them.
+
+  What is really there. A bubble between two glasses is a pancake of air
+  whose edge is a meniscus: a half-round of radius ρ, half the gap, the
+  liquid wetting both glasses (dropBand, view.ts, gives where across it a
+  point is, 0 at its inner edge, 1 at the rim; a ball narrower than the gap
+  is all meniscus, its half-round its own radius). Looking straight down
+  through a pancake, the light crosses air for 2ρ·√(1 − t²) of the gap's
+  2ρ and liquid for the rest. So the liquid's share of the column is
+  1 − √(1 − t²): none over the flat window, where the glasses hold only
+  air, rising to the whole gap at the rim. Beer and
+  Lambert make the dye's absorbance go as the path, and every decode scales
+  its amount by gapScale (filmWater on the defocused path), so the share
+  goes there, and the plate draws the meniscus's own thin wedge of dye with
+  no grid in it at all.
+
+  The liquid in that wedge is the liquid round the bubble, read radially
+  out to where the grid's hole ends (COLUMN_HOLE texels past the rim), as
+  the camera's airLiquid does. Only inside the rim: taking the reads outside it
+  radially out too drew streaks between two bubbles a few cells apart
+  (38h-16's tried list), and outside the rim the liquid really is the
+  whole gap. The rim itself stays the one-pixel edge airHere draws.
+
+  A shortcut, named (38h-16b): a ball narrower than the gap is drawn as if
+  it spanned it, its middle all air. Really it rides up against the top
+  glass with liquid under it, 1 − (R/ρ)·√(1 − t²) of the column at its
+  middle, which would dim the pin-point of light at a small bubble's centre
+  by what that liquid absorbs. The solver's column has no liquid there
+  either (it takes the whole footprint out), npm run airlens holds the
+  pin-point as bright as a big bubble's window, and the camera's airColumn
+  is where the liquid above and below is put back; the three move together
+  in 38h-16b.
+
+  The camera's bubble (dropCam) reads its own wall (airLiquid, airColumn)
+  and keeps the field's hole inside the rim for now, its npm run airlens
+  line still to be re-derived from a traced ray (38h-16's rest).
+*/
+/*
+  How far past the rim, in texels, the wedge reads the liquid round it: a
+  texel more than the camera's AIR_HOLE. The hole's ramp runs a texel or
+  two outside the rim through the bicubic read, and in the lab (a bubble
+  of 8 cells on Oil & Water's plate) the brightness round a circle inside
+  the rim still varied by 11 to 14 levels read 2 texels out, 8 to 10 read
+  3 out, the rest the dye's own slope across the bubble.
+*/
+const COLUMN_HOLE: f32 = 3.0;
+fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
+  let none = vec3f(fuv, 1.0);
+  if (U.bubbleStrength <= 0.001 || dropCam >= 0.999) { return none; }
+  let h = airHere(fuv, textureGather(3, air0, samp, fuv), textureSampleLevel(air0, samp, fuv, 0.0), spx, 0.0);
+  if (h.rim <= 0.0) { return none; }
+  let off = fuv - h.centre;
+  let r = length(off);
+  if (r >= h.rim) { return none; }
+  let R = h.geo.z;
+  let rho = dropHalfGap(fuv);
+  let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
+  let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
+  let reach = h.rim + COLUMN_HOLE / f32(textureDimensions(air0).x);
+  return vec3f(h.centre + off / max(r, 1e-6) * reach, share);
+}
 `;

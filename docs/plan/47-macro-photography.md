@@ -563,7 +563,9 @@ an unsteady measure says "may vary from take to take", and every word names its 
   film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
   47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
   its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
-  ends the quarantine here when the pin is raised.
+  ends the quarantine here when the pin is raised. The first quarantine ran out 2026-12-06 with
+  the bands still red (also on reelreader 0.3.7); the owner chose (a card, 2026-12-06) a second
+  one to 2026-12-20, so the reelreader bump could merge (main carries it, #1257, #1264). Owed in reelreader: recalibrate the bands.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
 
@@ -721,6 +723,63 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
   47p-6f, 47x-6b, 47x-9, 47x-17, and 47x-16's bands, whose quarantined check stays here; and 47p-5j, written here after the move, to carry over) now live in jstevoh/reelreader's PLAN.md under the same
   ids; work on them happens there. What stays here is ChromaGlass's side: the owner's ratings
   for 47x-15, the settings map, and our films as references.
+- **47p-7c** adopt 0.3.7's new reads, each its own thread (ranked in the owner's 0.3.5 findings
+  and the 12-06 uses scan): the real-show benchmark and compare first, then the frame-cadence
+  read on our takes, lurch and motion p90 and dead stretches, `--metrics-only`, sound in before
+  and after.
+  - **47p-7c-2** every launch look under the jitter bar on the owner's Macs: the
+    first table is the before; each look over it is a V1 item of its own, named by where its
+    hitches come from (the page missing refreshes, the step clock with the page on time, or the
+    recorder). Then the same take from the Mac app (Electron, the rehearsal's) and the native
+    app's recorder (13-native-5), since a show plays there and not in a test Chromium.
+    - **47p-7c-2b** why the plate's frames reach the recorder unevenly with the page on time
+      (ferro paint 313 hitches a minute, 0 refreshes missed): whether the app presents a new
+      picture on every refresh (a frame where the plate pass is skipped, or drawn off the
+      refresh, gives the capture nothing new), or the solver's GPU load delays the capture's copy.
+      Next: the twin recorded beside a running look (its canvas on the same page, the solver's
+      load on the GPU) and the app's present count per refresh beside the take. Rows over the bar
+      after that are the app's; the run's per-run spread is large too (lava lamp 53 then 325,
+      page missed 0 then 15, the Air busy with other films before), so judge on two runs.
+    - **47p-7c-2d** (2026-12-06, the probe, PR #1292): `npm run framecost` reads where a look's
+      missed refreshes come from (rAF stamps and the app's rAF cost, GPU passes, stage split,
+      a Chromium trace, a Record-button take, every pass timed with `--allpasses`). Mac only.
+    - **47p-7c-2f** Classic's misses are not Beat Squeeze. Five alternated Air runs (12-06,
+      384² pinned, 30 steps a second, on AC): squeeze on, before and after 2e, 0 misses a
+      minute in all four; squeeze off, 556. Earlier runs read the reverse (625/710 on, 0/108
+      off). A run misses about none or about 550-700 a minute, whatever the squeeze does; in
+      the missing run the app's own CPU was the lowest of the five and Chromium's GPU thread
+      was 59% busy (10-30% in the others), mostly in IOSurface scheduling. Next: time each
+      frame's GPU completion (onSubmittedWorkDone after each rAF) in both states, read the
+      GPU's clock state (does the GPU lower its clock under an average load that the step
+      frames then overflow?), and try submitting the step after the frame's present so no
+      frame carries a whole step on top of a draw. Chemical Clock's sheet step is 2.7 ms in
+      node (exp per cell, two FFTs): a cost to take later if the CPU turns out to matter.
+      **Found (12-06, thread 3):** the GPU. Eight runs at 384² pinned with each frame's GPU
+      completion timed (`npm run framecost`, now in its quiet window) read the whole GPU 93–97%
+      busy (`ioreg`) and every frame done 50–97 ms after its submit, four to six refreshes
+      behind: Classic asks 1053 ms of GPU a second (a 15.2 ms step at thirty, about 10 ms of
+      drawing at sixty), just over the Air's rate, so whatever else warms the fanless Air (the
+      reelreader runners, an ffmpeg, a backup) decides whether it fits (none missed) or not
+      (600–1160 a minute). The governor held the rung: at thirty steps a missed refresh owes no
+      second step, so its miss share never moved, and the average wandered either side of 22 ms.
+      **Shipped:** at the floor, a share of missed refreshes over one in ten (about 200 frames)
+      with the GPU over budget gives the next rung (lib/governor.ts, `npm run rungs` replays).
+    - **47p-7c-2g** Classic at 384² on the Air is about 5% over the GPU even when nothing else
+      runs; the fix gives up the grid. To keep 384² there instead, cut the frame's GPU work:
+      the drawing at sixty redraws a field that changes thirty times a second (plate 6.3 ms,
+      surface height 1.9, slosh 1.7 every frame), and the step's mix (3.4), surface height
+      (3.4) and dye advection (3.1) lead it. Runs 5 and 8 also read the squeeze stage at
+      15–17 ms a step once (0.2 normally): find what made it.
+    - **47p-7c-2h** The reelreader Actions runners on the Air (three, `~/actions-runner-reelreader*`)
+      do not take the Mac lock, and three cores of node plus ffmpeg ran through every timed
+      run of 12-06. Teach them `maclock` (or `macbusy`), or the timed checks read the runners.
+  - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
+    the frame that closes it, because a step is judged per frame and not per second (a made film
+    with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
+    MediaRecorder's first interval reads as a gap at 0.000 s in every take. `dropsOf` in
+    `scripts/jittermarks.mjs` folds the one into the other and leaves out the first 0.25 s; sent
+    to reelreader to do in the read itself (its R-195 and R-196). When a release does, drop the fold and keep
+    `npm run jittermarks` (b) and (e) as the proof.
 - **47p-5j** the refit only learns "real show or take" when every take is marked below 4: `likedOf`
   takes the clips marked 4 or 5, which were all real shows, so the bands are the real shows'
   again, and the fit cannot see what makes one take better than another. Fit within a group

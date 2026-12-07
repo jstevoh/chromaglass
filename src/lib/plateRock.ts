@@ -303,8 +303,23 @@ export function plateSin(hold: number, swing: number): number {
  * stack, so a patch aimed at one plate's Plate Rock would change its slide
  * and not its swing.
  */
-export function rockStep(holdX: number, holdY: number, swingX: number, swingY: number, gain = 1): { rockX: number; rockY: number; rockGain: number } {
-  return { rockX: plateSin(holdX, swingX), rockY: plateSin(holdY, swingY), rockGain: gain };
+export function rockStep(
+  holdX: number,
+  holdY: number,
+  swingX: number,
+  swingY: number,
+  gain = 1,
+  out?: { rockX: number; rockY: number; rockGain?: number },
+): { rockX: number; rockY: number; rockGain: number } {
+  const rockX = plateSin(holdX, swingX);
+  const rockY = plateSin(holdY, swingY);
+  if (out) {
+    out.rockX = rockX;
+    out.rockY = rockY;
+    out.rockGain = gain;
+    return out as { rockX: number; rockY: number; rockGain: number };
+  }
+  return { rockX, rockY, rockGain: gain };
 }
 const G = 9.81;
 /**

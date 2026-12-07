@@ -137,7 +137,8 @@ try {
       settings: JSON.stringify(window.chromaglassCastState().settings), seed: window.__cgSeed, w: canvas?.width, h: canvas?.height,
       playing: !!audio() && !audio().paused, pending: window.chromaglassRenderPending(), beat: window.chromaglassDebug().beat,
     });
-    if (o.evolve) window.chromaglassAction('automate-toggle');
+    const rate0 = window.chromaglassCastState().settings.automateRate;
+    if (o.evolve) { window.chromaglassSettings({ automateRate: 1 }); window.chromaglassAction('automate-toggle'); }
     if (o.music) {
       // A track from the shelf, playing, so the render has a song to pause and give back.
       window.chromaglassMusic();
@@ -165,7 +166,7 @@ try {
     const r = await job;
     const ms = performance.now() - t0;
     const after = state();
-    if (o.evolve) window.chromaglassAction('automate-toggle');
+    if (o.evolve) { window.chromaglassAction('automate-toggle'); if (typeof rate0 === 'number') window.chromaglassSettings({ automateRate: rate0 }); }
     // The live loop draws again: the frame counter moves in the next half second.
     // A lost device first has to come back (a new device, a new stage) before it
     // can draw, and how long that takes is the runner's: so after L the half
@@ -200,6 +201,19 @@ try {
     ['B: seed 7 again', { seed: SEED, w: W, h: H, fps: FPS }],
     ['C: seed 8', { seed: OTHER_SEED, w: W, h: H, fps: FPS }],
     ['S: seed 7, silence', { seed: SEED, w: W, h: H, fps: FPS, silent: true }],
+    /*
+      Evolve at its full speed (PLAN 19ak-38f). At the look's own speed (Classic
+      0.06) Evolve's first move starts four seconds in and glides over a minute
+      or more, so by the end of an eight-second render it has taken Classic's
+      dials under 1 % of the way (scratch run of SlowEvolve, 12-06), and its
+      per-frame part, the tempo's scale on Audio Impact, scales Classic's 0.
+      Until #1258 (38u-6) Evolve's tempo also scaled the solver's dt, which
+      showed at once; 38u-6 took it out (the liquid runs in real seconds), and
+      the Air's bisect puts the first 0-of-240 there. Evolve was there and too
+      slow to show (the owner's call, 2026-12-06: run it at full speed). At full
+      speed it moves at once and glides over seconds, which is what "Evolve
+      plays in a render" can see in eight.
+    */
     ['E1: seed 7, Evolve', { seed: SEED, w: W, h: H, fps: FPS, evolve: true }],
     ['E2: seed 7, Evolve again', { seed: SEED, w: W, h: H, fps: FPS, evolve: true }],
     ['F: seed 7 at 60 fps', { seed: SEED, w: W, h: H, fps: 60 }],

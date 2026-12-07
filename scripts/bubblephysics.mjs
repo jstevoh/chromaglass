@@ -561,6 +561,97 @@ const still = () => [0, 0];
     `ratio ${ratio.toFixed(3)} matches physical ratio 0.625 (moved ${movedViscous.toFixed(1)} vs ${movedDefault.toFixed(1)} cells)`);
 }
 
+// ── 14. On the liquid's own clock at any step rate (PLAN 19ak-38d-2) ──────
+/*
+  The plate hands a pocket and a bead the solver's velocity times
+  `particleFlowScale` (sim/speciesPoll.ts, sim/beadStep.ts). The dye under
+  them moves v·dt·advection·(N−2) cells a step (the solver's advect,
+  `stepDisplacement`; the liquids' own `stepLiquid` disp), and the solver's
+  dt follows the step's seconds (fluidSimulation.ts, `dtSeconds / SIM_STEP`),
+  so the liquid goes as far a second at 30, 60 and 120 steps. A pocket rides
+  at Taylor and Saffman's ratio of that and a bead at 2/(1 + λ), whatever the
+  rate the governor picked: here each is carried a second at three rates on
+  the solver's own dt for each, and its travel over the dye's is the same at
+  all three. Until 12-06 they counted sixty steps a second at any rate, and a
+  pocket on the Air's thirty rode at four times the liquid.
+*/
+{
+  const outScale = 'node_modules/.cache/bubblephysics-constants.mjs';
+  await build({ entryPoints: ['src/sim/constants.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outScale, logLevel: 'warning' });
+  const { particleFlowScale } = await import(`../${outScale}`);
+  const u = 0.5, adv = 0.45, settings = { advection: adv };
+  // `capped`: the solver's dt held at its ceiling (fluidSimulation.ts, `0.05 · fineShare`), so the
+  // liquid goes less far a second at the slower rates; the bead must still ride it at 0.8, which a
+  // scale that ignored the solver's own dt (and only matched the uncapped case) would not.
+  const at = (rate, capped = false) => {
+    const dtSeconds = 1 / rate;
+    const fluid = { dt: capped ? 0.0004 : 0.0004 * (dtSeconds * 60), dtSeconds };   // ∝ the step under the cap
+    const k = particleFlowScale(fluid, settings);
+    const dye = u * fluid.dt * adv * (N - 2) * rate;              // cells the dye goes in a second
+    const f = new BubbleField(N);
+    f.spawn(96, 96, 4, 1, 0);
+    const b = f.bubbles[0], bx = b.x;
+    const beads = new BeadField(N);
+    beads.drops = 0;
+    beads.beads.push({ x: 96, y: 96, r: 3, age: 0, seed: 1 });
+    const bd = beads.beads[0], dx = bd.x;
+    for (let t = 0; t < rate; t++) {
+      f.step(dtSeconds, () => [u * k, 0], 0, 0, 0);
+      beads.step(dtSeconds, () => [u * k, 0], 0, 0);
+    }
+    return { pocket: (b.x - bx) / dye, bead: (bd.x - dx) / dye, dye };
+  };
+  const r = [30, 60, 120].map((rate) => at(rate));
+  const cap = [30, 60, 120].map((rate) => at(rate, true));
+  const even = (key) => Math.max(...r.map((x) => x[key])) / Math.min(...r.map((x) => x[key]));
+  check('a pocket and a bead ride the liquid by their own laws at 30, 60 and 120 steps a second, not by the rate',
+    even('pocket') < 1.01 && even('bead') < 1.01 && r[1].pocket > 1.5 && r[1].pocket <= 2 && Math.abs(r[1].bead - 0.8) < 0.03
+      && cap.every((x) => Math.abs(x.bead - 0.8) < 0.03),
+    `pocket ${r.map((x) => x.pocket.toFixed(3)).join(' / ')}× the dye's ${r[1].dye.toFixed(1)} cells/s, bead ${r.map((x) => x.bead.toFixed(3)).join(' / ')}× (30 / 60 / 120); at the dt ceiling bead ${cap.map((x) => x.bead.toFixed(3)).join(' / ')}× over the dye's ${cap.map((x) => x.dye.toFixed(2)).join(' / ')} cells/s`);
+}
+
+// ── 15. A pocket spanning the gap presses nothing (PLAN 15g-8g, 19ak-38d-2) ──
+/*
+  A pocket is air standing between the two glasses: nothing about it pushes
+  the cover down. The app laid a standing squeeze on every pocket's footprint
+  each step "so the field flows round the bubbles", a rate (0.0035 a step at
+  sixty, 0.0063 at GitHub's Mac's 0.03 s) that held the gap under each pocket
+  at the solver's floor, 0.004 of a 0.03 rest. On a thin gap the solve gives
+  standing air no mobility (15g-8d), so the liquid goes round it by itself
+  (`npm run bubbleair`: the same flow round a drifting pocket with the press
+  and without it, to 0.09%); and beside the kick's whole-glass press the dent
+  was a cliff from 0.004 to 0.02 in two cells whose squeezed-out liquid ran a
+  thousand times the plate's speed, capped the carries and, on the Mac, blew
+  the dye up to its cap over the whole dish (kick bubbles 0 on the plate).
+  Asked: the frame's own bubble step (sim/speciesPoll.ts stepPlateBubbles)
+  lays no press under a pocket on a thin gap; the control, the old plate,
+  which keeps the squeeze until its own air lands (15g-8c), lays one per
+  pocket, so a step that never reached the press cannot pass.
+*/
+{
+  const outPoll = 'node_modules/.cache/bubblephysics-speciespoll.mjs';
+  await build({ entryPoints: ['src/sim/speciesPoll.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outPoll, logLevel: 'warning' });
+  // The poll's module reaches the GPU's (an instanceof test against WebGPUFluid): its usage flags, as the lab harnesses stub them.
+  globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+  globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+  globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+  const { stepPlateBubbles } = await import(`../${outPoll}`);
+  const pressesOn = (thin) => {
+    const f = new BubbleField(N);
+    f.spawn(70, 96, 4, 1, 0);
+    f.spawn(120, 96, 4, 1, 0);
+    const pressed = [];
+    const lead = { thinGap: thin, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: (...a) => pressed.push(a) };
+    for (let k = 0; k < 10; k++) stepPlateBubbles(f, lead, { thinGap: thin ? 1 : 0, advection: 0.45 }, 0.03, 0, 0);
+    return { pressed: pressed.length, pockets: f.bubbles.length };
+  };
+  const thin = pressesOn(true), old = pressesOn(false);
+  check('a pocket on a thin gap presses no glass under it; the old plate (the control) still squeezes each one',
+    thin.pressed === 0 && old.pressed >= old.pockets * 10 && old.pockets === 2,
+    `thin gap: ${thin.pressed} presses over 10 steps of ${thin.pockets} pockets; old plate: ${old.pressed} over 10 steps of ${old.pockets}`);
+}
+
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 process.exit(failed.length ? 1 : 0);
