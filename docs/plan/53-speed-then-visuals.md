@@ -121,7 +121,7 @@ and step 7 do not hold the gate.
 | 5 | **Four probes.** **P1 shipped 2026-12-06** (the per-pass readout PR #642 already landed as `14ab-17` #1164; 256² and 512² pass costs and pass counts at fixed 60 steps/s measured on Apple M4 Metal below), **53-5d (P2) shipped 2026-12-06** (pass count per tile at 512² and 768² measured below), and **P4 (`53-5f`) shipped 2026-12-06** (the 128 empty indirect dispatches cost ~0.7–1.2 ms GPU time on M4 Metal; step 10 should skip them). Remaining piece split to its own item below: **53-5e** (P3: governor log of one two-hour set, warm, in the Mac app, at the projector's size, with the Mac's thermal state, on battery and on power). | the real 512² split; which carry road; what small tiers thin | S each (P1 S to M) | 5, plus 3 to 4 for P3 | P3's projector: owner | 46d, 52-13a-5; 14j |
 | 5b | **Measure the governor's budget. Measured 2026-12-06 (`WORK_BUDGET_MS` raise split to `53-5b-2`).** On the Air (headed Metal Chromium, `Classic`, `steps=60`): cool/uncontended held `0/481` (`0.0%`) missed refreshes (`> 24.2 ms`) at `11.74`, `12.08`, `12.93`, `13.67` and `13.91 ms`, jumping to `74/402` (`18.4%`) at `15.11 ms` single-step (`workMs=16.47`); sustained/loaded 1 s bins measured **11 ms** `2.80%` (`42/1500` by `workMs`) / `4.61%` (`72/1562` by `stepMs + drawMs`), **12 ms** `6.19%` (`58/937`) / `9.33%` (`77/825`), **13 ms** `15.30%` (`108/706`) / `18.85%` (`223/1183`), **14 ms** `16.76%` (`114/680`) / `29.47%` (`160/543`). Governed `WORK_BUDGET_MS = 9` baseline (`1280×800`, `2x`): `poster-1969` (`121s`) and `classic` (`127s`) end at `256²@1` `30/s` (`workMs=8.20/8.23 ms`, `step=7.53/9.70`, `draw=4.24/3.63`), `npm run stutter -- --seconds 90 --looks poster-1969,classic` `6/6` ok (`256²@1` `30/s`). Raising `WORK_BUDGET_MS` `9 → 11` locally failed 6/165 lines in `scripts/rungs-120.mjs` (`46e`/`46e-3`/`46e-4`/`46e-5`), split to `53-5b-2` for Claude Code; candidate Stage B target stays `384²` at 60 (`≤ 11 ms`). | whether stage B's goal is real (`11 ms` sustainable) | S | 1 | none | new; 14j |
 | 5c | **A step-time gate.** The 768² step went from 8.7 ms (September) to 88 to 140 ms (November) on the same Air and no check went red. A Mac-shard line: Classic, a fixed seed, 256² and 512², alternating pairs against main, median of five, red at more than 10% slower. | every later saving stays saved | S | 1 | none | new; 52-13a |
-| 6 | **Today's baseline, per look.** Pace and form size (the 2026-11-12 read predates four merges that moved pace); drops alive after 30 s at two grids and two rates, with what kills them (ripening, the carry's smear, the open rim's leak, merging); the detail spectrum slope (how fast fine detail falls away with size: a free browser smoke fluid reads −1.45, real shows −2.7 to −3.2, measured). Known answers for the solver itself from The Well (expert solvers' output, CC-BY-4.0: shear flow, Rayleigh-Bénard cells, Gray-Scott patterns), compared by growth rates, spectra and pattern wavelengths, never by pixels. **Drops alive (30 s) measured 2026-12-06 below; per-look film baseline running; The Well split to `53-6b`.** | step 14's targets; which rung of step 16 | S | 3 (an afternoon behind the queue) | 3; 1b if built | new |
+| 6 | **Today's baseline, per look.** **Shipped 2026-12-06** (41 house looks pace/form/spectrum + 30 s drops alive measured below; The Well split to `53-6b`; `filmHold` `512²` instability filed as `53-16a`; `npm run film` bundler fix filed as `53-6c`). | step 14's targets; which rung of step 16 | S | 3 (an afternoon behind the queue) | 3; 1b if built | new |
 | 7 | **Judging tools.** With the owner: a forced choice of ours against real show footage with grain, framing, colour and compression matched (about 150 trials to tell 60% from 50% at power 0.8, counted), and paired preference between our own variants for small steps, which the forced choice sits too near ceiling to see. reelreader calibrated on 8 real shows, not 3, and its pace bar on more than two performances. | the scores every visual step tries to move | S | 0 | owner | new; reelreader |
 
 New items from steps 2 and 3 (2026-11-29):
@@ -207,6 +207,51 @@ New items and P1 measurements from step 5 (2026-12-06):
 
 New baseline measurements and split items from `53-6` (2026-12-06, `origin/main` `c895d7e2`, Apple M4 Metal):
 
+- **53-6 (pace, form size, and detail spectrum slope per look, 41 house looks):** measured 2026-12-06 on `origin/main` (`c895d7e2`, Apple M4 Metal, `60 s` takes on `seed=1` via `scripts/film.mjs` with `--external:reelreader`, `gpu=mid&tier=local`, simulated audio, `4` samples/s in `reelreader 0.3.7`; `*` marks 4 takes with `spectrum.reliable=false`):
+  - **Summary (`41` looks vs real shows `REAL_SHOWS` `turnover 1.51–2.43 s`, `spectrum -2.7 to -3.2`):** median `turnover = 3.67 s` (`28/41 > 2.43 s`, `23/41 > 3.0 s`, `5/41` in `1.5–2.43 s`, `8/41 < 1.5 s`); median `scaleX = 5.0%`; median `spectrum = -3.16` (`9/41` inside `-2.7..-3.2`, `13/41 > -2.7` shallower/too noisy or dotted, `19/41 < -3.2` steeper/too smooth). Hero `classic`: `turnover 4.82 s` (was `10.7 s` on 2026-11-12), `own 2.82 %/s`, `whole 0.45`, `13.6%×27.3%`, `spectrum -2.08`.
+  - | Look | turn (s) | own (%/s) | whole | scaleX%×Y% | forms | edge% | spec | col | swells/m | calm |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | acid-trip | 0.49 | 9.60 | 0.44 | 4.7×4.6 | 12 | 2.32 | -2.61 | 74.4 | 2.0 | 6% |
+    | aurora-borealis | 2.73 | 1.32 | 0.12 | 3.6×11.3 | 8 | 1.44 | -3.23 | 141.9 | 1.0 | 5% |
+    | bass-drop | 1.75 | 3.96 | 0.61 | 6.9×7.1 | 3 | 2.12 | -4.25 | 139.1 | 0.0 | 4% |
+    | cell-bloom | 3.07 | 2.66 | 0.77 | 8.2×10.0 | 4 | 4.14 | -2.09* | 139.2 | 2.0 | 28% |
+    | chemical-clock | 4.98 | 2.26 | 0.42 | 11.3×10.4 | 5 | 3.69 | -3.86 | 98.9 | 1.0 | 3% |
+    | chemical-garden | 90.09 | 0.10 | 0.31 | 9.4×7.4 | 1 | 1.59 | -4.69 | 65.2 | 5.9 | 58% |
+    | classic | 4.82 | 2.82 | 0.45 | 13.6×27.3 | 2 | 3.58 | -2.08 | 106.5 | 1.0 | 24% |
+    | classical-vibe | 0.70 | 4.86 | 0.38 | 3.4×3.6 | 32 | 1.56 | -3.16 | 98.6 | 0.0 | 0% |
+    | clock-glass | 2.26 | 1.84 | 0.38 | 4.2×4.2 | 11 | 2.41 | -3.21 | 81.0 | 2.0 | 8% |
+    | comet | 22.43 | 0.82 | 0.30 | 18.4×11.4 | 10 | 2.69 | -3.22 | 91.1 | 2.0 | 14% |
+    | crowd-plate | 4.54 | 2.86 | 0.44 | 13.0×10.1 | 5 | 4.54 | -4.09 | 112.8 | 0.0 | 2% |
+    | cyberpunk | 0.79 | 4.85 | 0.56 | 3.8×3.5 | 11 | 2.51 | -3.54 | 80.2 | 2.0 | 20% |
+    | ferro-paint | 1.62 | 2.48 | 0.31 | 4.0×4.5 | 26 | 1.86 | -3.43 | 100.5 | 4.9 | 50% |
+    | foam-cells | 19.00 | 0.17 | 0.18 | 3.2×4.9 | 16 | 1.98 | -2.44 | 117.8 | 3.0 | 20% |
+    | foam-light | 7.46 | 0.25 | 0.16 | 1.9×2.1 | 17 | 0.96 | -0.91 | 61.9 | 1.0 | 14% |
+    | fractal-dream | 0.40 | 9.24 | 0.09 | 3.7×4.3 | 13 | 2.12 | -2.80* | 44.8 | 3.9 | 58% |
+    | galaxy | 11.37 | 0.50 | 0.36 | 5.7×18.4 | 11 | 1.78 | -2.99 | 107.9 | 1.0 | 26% |
+    | home-movie | 2.74 | 2.85 | 0.34 | 7.8×9.0 | 3 | 3.88 | -3.30 | 124.6 | 0.0 | 6% |
+    | jellyfish-bloom | 3.09 | 1.38 | 0.13 | 4.3×4.9 | 1 | 2.25 | -3.18 | 151.0 | 3.0 | 14% |
+    | lace-run | 0.64 | 9.66 | 0.34 | 6.2×9.0 | 2 | 2.66 | -3.42 | 114.0 | 1.0 | 18% |
+    | lava-lamp | 6.58 | 1.34 | 0.49 | 8.8×9.3 | 1 | 2.47 | -2.97* | 88.8 | 1.0 | 33% |
+    | louche | 18.86 | 0.52 | 0.34 | 9.9×7.1 | 4 | 2.51 | -4.43 | 108.7 | 1.0 | 18% |
+    | macro-bead | 0.47 | 10.23 | 0.37 | 4.8×5.2 | 9 | 2.19 | -3.00 | 92.3 | 2.0 | 20% |
+    | magnet-garden | 5.50 | 0.71 | 0.32 | 3.9×4.3 | 9 | 3.41 | -3.58 | 99.7 | 3.9 | 30% |
+    | microscopic-chaos | 4.39 | 1.36 | 0.86 | 6.0×5.6 | 17 | 2.97 | -4.14* | 100.8 | 0.0 | 8% |
+    | milk-marble | 44.12 | 0.39 | 0.21 | 17.3×15.0 | 3 | 2.81 | -3.89 | 122.1 | 0.0 | 12% |
+    | mushy-mushy | 2.90 | 2.86 | 0.47 | 8.3×9.5 | 22 | 1.48 | -1.17 | 48.0 | 1.0 | 4% |
+    | neon-coral-reef | 2.60 | 2.24 | 0.13 | 5.8×8.7 | 17 | 2.29 | -3.59 | 174.8 | 3.0 | 12% |
+    | night-sea | 9.12 | 0.55 | 0.33 | 5.0×8.1 | 3 | 2.33 | -3.14 | 100.9 | 1.0 | 14% |
+    | oil-and-water | 2.25 | 2.11 | 0.29 | 4.7×6.7 | 12 | 1.93 | -3.63 | 118.8 | 0.0 | 2% |
+    | poster-1969 | 4.41 | 1.65 | 0.28 | 7.3×6.5 | 6 | 3.22 | -4.37 | 138.6 | 2.1 | 20% |
+    | red-cabbage | 4.91 | 2.25 | 0.29 | 11.0×13.0 | 4 | 4.29 | -3.02 | 115.7 | 1.0 | 5% |
+    | roy | 3.67 | 0.76 | 0.33 | 2.8×2.8 | 38 | 0.63 | -1.05 | 158.8 | 0.0 | 12% |
+    | saffron-lace | 11.18 | 0.49 | 0.25 | 5.4×6.9 | 7 | 2.65 | -2.40 | 110.7 | 2.0 | 20% |
+    | soap-film | 2.91 | 0.78 | 0.35 | 2.3×2.2 | 16 | 1.16 | -1.93 | 107.0 | 0.0 | 9% |
+    | soapy-mess | 1.27 | 2.37 | 0.54 | 3.0×3.2 | 30 | 0.96 | -2.18 | 48.1 | 0.0 | 2% |
+    | solar-flare | 1.54 | 3.27 | 0.33 | 5.0×4.3 | 12 | 1.88 | -2.59 | 124.6 | 3.0 | 17% |
+    | splodascope | 5.64 | 0.63 | 0.23 | 3.5×4.3 | 10 | 2.09 | -2.77 | 81.2 | 0.0 | 12% |
+    | stardust-collapse | 1.32 | 3.28 | 0.52 | 4.3×4.4 | 15 | 1.49 | -1.92 | 111.9 | 0.0 | 0% |
+    | turing-print | 9.04 | 0.25 | 0.28 | 2.3×2.1 | 23 | 0.70 | -2.48 | 80.1 | 0.0 | 7% |
+    | velvet-underground | 14.23 | 0.58 | 0.95 | 8.3×8.1 | 5 | 2.05 | -3.61 | 132.5 | 0.0 | 12% |
 - **53-6 (30 s drops alive at two grids × two rates, with what kills them):** measured on `splodascope` (`filmHold=1`, `oilTension=0.9`, `plateRock=0.45`, `rotationSpeed=0.04`) and `classic` (`filmHold=0.8`, `oilTension=0.9`, `plateRock=0.3`, `beatSqueeze=1` at 120 bpm), counting 4-connected oil bodies (`c >= 0.5`, physical min area `>= 6 * (N/256)^2` cells; raw `>= 6` cells also tracked), core oil (`c >= 0.5`), diffuse haze (`0.005 <= c < 0.5`), and open-rim oil loss (`1 - Σc(30s)/Σc(0s)`):
   - **`splodascope` (`35` drops laid):**
     - `256² @60/s` baseline: `35 → 34` (`97%`), `oil 100.00%` (`rimLoss 0.00%`), `core 97.8%`, `haze 3.8%→5.4%`. Control `still` (`rock=0, rot=0`): `35 → 33` (`94%`, `oil 100.00%`, `core 98.1%`, `haze 3.8%→5.1%`). Control `noHold` (`filmHold=0`): `35 → 13` (`37%`, `oil 100.00%`, `core 99.9%`, `haze 3.2%`, `maxArea 273→858e-4` — pure **merging**). Control `stillNoHold`: `35 → 19` (`54%`, `oil 100.00%`, `core 99.2%`, `haze 3.9%` — touching merges + ripening).
