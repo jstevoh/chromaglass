@@ -500,6 +500,8 @@ const displayStates = new Map();
 const deltaControllers = new WeakSet();
 /** Delta controllers that skipped a frame under backpressure and need one full state next to resync. */
 const needsFullState = new WeakSet();
+/** When each phone last made the relay ask the laptop for a whole snapshot on a `resync`. */
+const resyncAskedAt = new WeakMap();
 
 // ── TVs at home (PLAN 12-tv) ───────────────────────────────────────────
 // A TV plays the display's plate as a WebRTC video (src/lib/tvFeed.ts); the
@@ -991,6 +993,26 @@ wss.on('connection', (socket, req) => {
       return;
     }
     if (from === 'mirror') return;   // a display only listens
+    // A phone that dropped a delta it could not lay on what it holds (PLAN
+    // 46p, the 12-06 review of #1205) asks for one whole snapshot. The relay
+    // already keeps the last whole state of each display, laid up to the
+    // version it last passed on, so it answers from that and the laptop does
+    // nothing. Only with no copy (the first phone, a display just back) does
+    // the laptop hear a request-state, and then at most once a second per
+    // phone, so a phone stuck asking cannot make the laptop build a snapshot
+    // every frame.
+    if (message.type === 'resync') {
+      if (from !== 'controller') return;
+      const cached = [...displayStates.values()].at(-1);
+      if (cached) {
+        needsFullState.delete(socket);
+        sendTo(socket, { type: 'state', state: cached.state, v: cached.v ?? undefined });
+      } else if (Date.now() - (resyncAskedAt.get(socket) ?? 0) > 1000) {
+        resyncAskedAt.set(socket, Date.now());
+        broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+      }
+      return;
+    }
     // Displays talk to phones; phones talk to displays. A phone's patch is
     // the performer's hand, which the assistant then leaves alone.
     if (from === 'controller') guard.onPerformer(message);

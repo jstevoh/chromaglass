@@ -258,7 +258,7 @@ export interface RemoteState {
 /**
  * Incremental snapshot update: only the top-level fields of `RemoteState`
  * that changed since the previous version, with `settings` holding only the
- * changed keys unless a key was removed.
+ * changed keys. A delta never removes a key (see `diffRemoteState`).
  */
 export type RemoteStateDelta = Omit<Partial<RemoteState>, 'settings'> & {
   settings?: Partial<VisualizerSettings>;
@@ -292,39 +292,48 @@ export function applyRemoteState(
 /**
  * Compute the minimal delta between two `RemoteState` snapshots where
  * unchanged sections keep their previous object references. Returns null
- * when nothing changed.
+ * when nothing changed, and `'full'` when the change is one a delta cannot
+ * carry, so the sender sends a whole snapshot instead.
+ *
+ * A delta only ever adds or replaces: the receiver and the relay both lay it
+ * over what they hold (`{ ...prev, ...delta }`, and the same for settings).
+ * So a key that was there and is now gone, a setting the laptop dropped or a
+ * part of the state that went back to undefined (`desk` before its hook has
+ * run, say), cannot be said as a delta at all. JSON drops an undefined value,
+ * and sending the whole settings object in its place still left the old key
+ * on the phone and in the relay's cache that a late joiner is served from (the
+ * 12-06 review of #1205). Removals are rare (a look retired, a hook not yet
+ * mounted), so a whole snapshot for them costs nothing that matters, and it
+ * keeps one meaning for a delta rather than a flag every reader must honour.
  */
-export function diffRemoteState(prev: RemoteState, next: RemoteState): RemoteStateDelta | null {
+export function diffRemoteState(prev: RemoteState, next: RemoteState): RemoteStateDelta | 'full' | null {
   const delta: RemoteStateDelta = {};
   let changed = false;
 
   if (next.settings !== prev.settings) {
     const prevS = prev.settings as unknown as Record<string, unknown>;
     const nextS = next.settings as unknown as Record<string, unknown>;
-    let deleted = false;
     for (const k in prevS) {
-      if (prevS[k] !== undefined && nextS[k] === undefined) { deleted = true; break; }
+      if (prevS[k] !== undefined && nextS[k] === undefined) return 'full';
     }
-    if (deleted) {
-      delta.settings = next.settings;
+    const patch: Record<string, unknown> = {};
+    let anySetting = false;
+    for (const k in nextS) {
+      const v = nextS[k];
+      if (v !== undefined && !Object.is(v, prevS[k])) {
+        patch[k] = v;
+        anySetting = true;
+      }
+    }
+    if (anySetting) {
+      delta.settings = patch as Partial<VisualizerSettings>;
       changed = true;
-    } else {
-      const patch: Record<string, unknown> = {};
-      let anySetting = false;
-      for (const k in nextS) {
-        const v = nextS[k];
-        if (v !== undefined && !Object.is(v, prevS[k])) {
-          patch[k] = v;
-          anySetting = true;
-        }
-      }
-      if (anySetting) {
-        delta.settings = patch as Partial<VisualizerSettings>;
-        changed = true;
-      }
     }
   }
 
+  for (const k of Object.keys(prev) as (keyof RemoteState)[]) {
+    if (prev[k] !== undefined && next[k] === undefined) return 'full';
+  }
   for (const k of Object.keys(next) as (keyof RemoteState)[]) {
     if (k === 'settings') continue;
     if (!Object.is(next[k], prev[k])) {
@@ -532,6 +541,13 @@ export type RemoteMessage =
   /** Display → controllers (full snapshot, or incremental delta from `base` to `v`). */
   | { type: 'state'; state: RemoteState; v?: number; base?: undefined }
   | { type: 'state'; state: RemoteStateDelta; v: number; base: number }
+  /**
+   * Controller → relay: this phone dropped a delta whose `base` was not the
+   * version it holds, so send it one whole snapshot. The relay answers from
+   * the copy it keeps of each display's state, so a phone asking costs the
+   * laptop nothing, and only asks the laptop when it has no copy yet.
+   */
+  | { type: 'resync' }
   /** Controller → display. */
   | { type: 'patch'; settings: Partial<VisualizerSettings> }
   /**

@@ -660,6 +660,8 @@ export function useRemote({
           `cast` is the mirror's, and `CastDisplay` has it.
           `tv-code` and `tv-key` are a pairing TV's (TvDisplay); `tv-allow`,
           `tv-refuse` and `tv-forget` this display sends (PLAN 12-tv-2).
+          `resync` is a phone's to the relay, which answers it from its own
+          copy of this display's state and never passes it on (PLAN 46p).
         */
         case 'hello':
         case 'denied':
@@ -681,6 +683,7 @@ export function useRemote({
         case 'tv-allow':
         case 'tv-refuse':
         case 'tv-forget':
+        case 'resync':
           break;
         default: unhandled('a message from the phone', message);
       }

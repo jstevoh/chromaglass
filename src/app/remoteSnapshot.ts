@@ -450,6 +450,13 @@ export function createRemoteSnapshotBuilder() {
       }
       const delta = diffRemoteState(lastSent, next);
       if (!delta) return null;
+      if (delta === 'full') {
+        // A key went away: a delta can only add, so the whole snapshot goes.
+        const v = ++version;
+        lastSent = next;
+        lastV = v;
+        return { type: 'state', state: next, v };
+      }
       const base = lastV;
       const v = ++version;
       lastSent = next;

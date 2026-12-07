@@ -111,7 +111,21 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const draggingRef = useRef<Set<keyof VisualizerSettings>>(new Set());
   const [localValues, setLocalValues] = useState<Partial<VisualizerSettings>>({});
 
-  const lastVRef = useRef<number | null>(null);
+  /*
+    The state this phone holds and the version it is at, kept in a ref and
+    folded here, outside React, rather than inside a `setState` updater. An
+    updater must be pure: React calls it twice under StrictMode (main.tsx) and
+    may replay it in production, and the first version of 46p wrote the
+    version from inside one. The first call moved the version on, the second
+    then saw a delta whose base no longer matched and kept the old state, so
+    the phone dropped the delta while recording it as applied, and the fields
+    it carried stayed stale until they next changed (the 12-06 review of
+    #1205). Folding once per message and handing React only the result has no
+    such second run. `awaitingFull` is set when a delta does not fit what the
+    phone holds; it asks the relay once for a whole snapshot and lays no more
+    deltas until one comes.
+  */
+  const heldRef = useRef<{ state: RemoteState | null; v: number | null; awaitingFull: boolean }>({ state: null, v: null, awaitingFull: false });
   /** Draw's painter for the wall's picture, when Draw is up: handed each one without a render here. */
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
   const { status, send, retry } = useRemoteLink({
@@ -119,15 +133,23 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
       if (message.type !== 'state') return;
-      setState((prev) => {
-        const next = applyRemoteState(prev, lastVRef.current, message);
-        lastVRef.current = next.v;
-        return next.state;
-      });
+      const held = heldRef.current;
+      const isFull = message.base === undefined;
+      if (!isFull && (held.awaitingFull || !held.state || held.v !== message.base)) {
+        // A delta from a version this phone is not at: it cannot be laid on
+        // what is held. Ask once for a whole one; the next full snapshot,
+        // asked for or not, puts the phone back in step.
+        if (!held.awaitingFull && held.state) send({ type: 'resync' });
+        held.awaitingFull = held.awaitingFull || !!held.state;
+        return;
+      }
+      const next = applyRemoteState(held.state, held.v, message);
+      heldRef.current = { state: next.state, v: next.v, awaitingFull: false };
+      setState(next.state);
       // Only clear non-dragged overrides for keys this state update actually covers:
       // an unrelated delta (e.g. tempo or blackout) must not snap back a recently
-      // released slider before the laptop's echo arrives.
-      const isFull = message.base === undefined;
+      // released slider before the laptop's echo arrives. A key the laptop never
+      // echoes (it clamped or refused the value) is let go by `releaseLater`.
       const patchedSettings = isFull ? null : message.state.settings;
       setLocalValues((prev) => {
         const next: Partial<VisualizerSettings> = {};
@@ -141,7 +163,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     },
   });
   useEffect(() => {
-    if (status !== 'connected') lastVRef.current = null;
+    if (status !== 'connected') heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
   }, [status]);
 
   const settings = state?.settings;
@@ -182,10 +204,41 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       patch(p);
     }, 50);
   }, [patch]);
+  /*
+    A released slider keeps showing the phone's own value until the laptop's
+    state carries that key, so the thumb does not jump back before the echo
+    arrives. Before 46p every state message was a whole snapshot and cleared
+    it; with deltas only one that carries the key does, and if the laptop
+    clamps or refuses the value no delta ever will, so the phone would show
+    its own number until the next whole snapshot (the 12-06 review of #1205).
+    So a released key is let go a second after the finger lifts, if no finger
+    is back on it. A second is several of the laptop's 80 ms snapshots and a
+    slow Wi-Fi round trip: an echo that is coming has come, and one that has
+    not is not coming.
+  */
+  const releaseTimers = useRef<Map<keyof VisualizerSettings, ReturnType<typeof setTimeout>>>(new Map());
+  const releaseLater = useCallback((keys: Iterable<keyof VisualizerSettings>) => {
+    for (const key of keys) {
+      const timers = releaseTimers.current;
+      const old = timers.get(key);
+      if (old) clearTimeout(old);
+      timers.set(key, setTimeout(() => {
+        timers.delete(key);
+        if (draggingRef.current.has(key)) return;
+        setLocalValues((prev) => {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }, 1000));
+    }
+  }, []);
+  useEffect(() => () => { for (const t of releaseTimers.current.values()) clearTimeout(t); }, []);
   const onSliderDrag = useCallback((field: keyof VisualizerSettings, dragging: boolean) => {
     if (dragging) draggingRef.current.add(field);
-    else draggingRef.current.delete(field);
-  }, []);
+    else { draggingRef.current.delete(field); releaseLater([field]); }
+  }, [releaseLater]);
   const onSliderChange = useCallback((field: keyof VisualizerSettings, v: number) => {
     setLocalValues((prev) => ({ ...prev, [field]: v }));
     patchThrottled({ [field]: v } as Partial<VisualizerSettings>);
@@ -212,9 +265,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     mixerHoldRef.current = setTimeout(() => {
       mixerHoldRef.current = null;
       for (const k of mixerHeldRef.current) draggingRef.current.delete(k);
+      releaseLater(mixerHeldRef.current);
       mixerHeldRef.current.clear();
     }, 400);
-  }, [patchThrottled]);
+  }, [patchThrottled, releaseLater]);
   useEffect(() => () => { if (mixerHoldRef.current) clearTimeout(mixerHoldRef.current); }, []);
 
   const [localUndo, setLocalUndo] = useState<{ id: number; title: string } | null>(null);

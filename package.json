@@ -394,6 +394,7 @@
     "soundowed": "node scripts/soundowed.mjs",
     "backplate": "node scripts/backplate.mjs",
     "remotemix": "npm run build && node --experimental-strip-types scripts/remotemix.mjs",
+    "remotedelta": "esbuild scripts/remotedelta.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:ws --outfile=node_modules/.cache/remotedelta.mjs && node node_modules/.cache/remotedelta.mjs",
     "phonelink": "npm run build && node --experimental-strip-types scripts/phonelink.mjs",
     "netdisplay": "npm run build && node scripts/netdisplay.mjs",
     "press": "npm run build && node scripts/press.mjs",
