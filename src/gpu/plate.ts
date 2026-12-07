@@ -93,6 +93,28 @@ export function pictureSize(image: CanvasImageSource): [number, number] {
   read with textureLoad). Binding 7, the packed velocity and heat (18e-3),
   is half float and sampled, so it stays filterable.
 */
+/*
+  The plate uniforms' words the derive pass reads (PLAN 47p-7c-2g): every
+  `U.<name>` in its WGSL, the included helpers' as well, each from its own
+  offset to the next field's, so a field's padding comes along and a vector or
+  an array is whole. Worked out once, from the shader's own text, so a uniform
+  a later change makes the derive read is in the key without anyone listing
+  it. Eighteen fields on 2026-12-07 (the grid, the projectors and the lamp
+  ground, the film's level and gain, the camera's, the dye index), none of
+  them the frame's clock.
+*/
+const DERIVE_WORDS: Uint32Array = (() => {
+  const names = new Set([...DERIVE_WGSL.matchAll(/\bU\.([A-Za-z_]\w*)/g)].map((m) => m[1]));
+  const sorted = [...PLATE_LAYOUT.fields].sort((a, b) => a.offset - b.offset);
+  const words: number[] = [];
+  for (let k = 0; k < sorted.length; k++) {
+    if (!names.has(sorted[k].name)) continue;
+    const end = k + 1 < sorted.length ? sorted[k + 1].offset : PLATE_LAYOUT.size;
+    for (let b = sorted[k].offset; b < end; b += 4) words.push(b / 4);
+  }
+  return Uint32Array.from(words);
+})();
+
 function deriveLayout(device: GPUDevice): GPUBindGroupLayout {
   const entries = layoutEntries(DERIVE_WGSL, GPUShaderStage.FRAGMENT)
     .map((e) => (e.binding === 4 || e.binding === 6 || e.binding === 8 ? { ...e, texture: { sampleType: 'unfilterable-float' as GPUTextureSampleType } } : e));
@@ -258,6 +280,34 @@ export class WebGPUPlate {
   /** The lamp's light traced through the liquid to the wall (PLAN 31s-2), or null when this frame traced none. */
   private readonly caustics: PlateCaustics;
   private causticLight: GPUBuffer | null = null;
+  /**
+   * What each layer's derive last ran on (PLAN 47p-7c-2g), so a frame that
+   * draws a field the solver has not written since skips it, as the pack does
+   * (H2c-9). The derive is the field's neighbourhood at the grid's own size:
+   * a step's worth of work, and at thirty steps on a sixty hertz display it
+   * ran twice on every field, the second time to the same bytes. Kept when
+   * its layer was not packed this frame (no write counted and the same
+   * textures, `packLayer`), its other sources are the same textures, its
+   * target is the same, and the uniform words it reads (DERIVE_WORDS) hold
+   * what they held; otherwise it runs. One object a layer, filled in place:
+   * the frame makes none (gpu.md).
+   */
+  private derivedState: ({
+    derived: GPUTexture; view: GPUTexture; species: GPUTexture; air: GPUTexture; height: GPUTexture; wet: GPUTexture; words: Uint32Array; valid: boolean;
+  })[] = [];
+  private readonly packWords: Uint32Array;
+  /**
+   * What the caustic light was last traced from: its depth, how many layers
+   * and their paths. A frame that derived no layer and asks for the same
+   * trace keeps the light it has (the trace reads only the paths and its own
+   * params, gpu/caustic.ts); the display reads the same buffer.
+   */
+  private causticDzAt = NaN;
+  private causticCount = 0;
+  private causticPath0: GPUTexture | null = null;
+  private causticPath1: GPUTexture | null = null;
+  /** Checks only: how many layers this plate derived, and caustic traces it ran, since it was made (npm run framereads, 47p-7c-2g). */
+  readonly fieldRate = { derives: 0, traces: 0 };
   // Each layer's surface under Light = Physical (PLAN 52-4, surface.ts), null under Classic.
   private readonly surface: PlateSurface;
   private surfaceBuf: GPUBuffer | null = null;
@@ -333,6 +383,7 @@ export class WebGPUPlate {
   constructor(private readonly device: GPUDevice, readonly format: GPUTextureFormat) {
     this.pipelines = PipelineCache.for(device, 'plate');
     this.pack = new UniformPack(PLATE_LAYOUT);
+    this.packWords = new Uint32Array(this.pack.bytes);
     this.drop = new FerroDrop(device, this.pipelines, this.disposer);
     this.beads = new BeadMask(device, this.pipelines, this.disposer);
     this.glint = new PlateGlint(device, this.pipelines, this.disposer);
@@ -649,8 +700,12 @@ export class WebGPUPlate {
     }
     // ── Derive ──────────────────────────────────────────────────────
     const derive = this.pipelines.renderPipeline('derive', deriveRecipe(this.device));
+    let derivedAny = false;
     if (derive) {
       for (let i = 0; i < fields.length; i++) {
+        if (this.deriveKept(i, fields[i], packLayer[i])) continue;
+        derivedAny = true;
+        this.fieldRate.derives++;
         const pass = encoder.beginRenderPass({
           label: `derive ${i}`,
           colorAttachments: [
@@ -694,12 +749,24 @@ export class WebGPUPlate {
       replaced 31s-1's whole-grid pack of the surface height into binding
       27, which nothing drew (31s-1a): a pack a frame for no picture.
     */
-    this.causticLight = derive && !this.surfaceBuf ? this.caustics.trace(encoder, this.layers.slice(0, fields.length).map((l) => l.path), causticDz({
-      projectorFocus: this.pack.scalar('projectorFocus'),
-      boundaryContrast: this.pack.scalar('boundaryContrast'),
-      camera: this.pack.scalar('photo') > 0.5 || this.pack.scalar('macroOn') > 0.001,
-      derived: this.pack.scalar('derivedOn') > 0.5,
-    })) : null;
+    if (!derive || this.surfaceBuf) this.causticLight = null;
+    else {
+      const dz = causticDz({
+        projectorFocus: this.pack.scalar('projectorFocus'),
+        boundaryContrast: this.pack.scalar('boundaryContrast'),
+        camera: this.pack.scalar('photo') > 0.5 || this.pack.scalar('macroOn') > 0.001,
+        derived: this.pack.scalar('derivedOn') > 0.5,
+      });
+      const count = fields.length;
+      const p0 = this.layers[0]?.path ?? null, p1 = count > 1 ? this.layers[1]?.path ?? null : null;
+      // The light already traced from these paths at this depth, when no layer's path was derived again (47p-7c-2g).
+      const kept = !derivedAny && !!this.causticLight && dz === this.causticDzAt && count === this.causticCount && p0 === this.causticPath0 && p1 === this.causticPath1;
+      if (!kept) {
+        this.causticLight = this.caustics.trace(encoder, this.layers.slice(0, count).map((l) => l.path), dz);
+        if (this.causticLight) this.fieldRate.traces++;
+        this.causticDzAt = dz; this.causticCount = count; this.causticPath0 = p0; this.causticPath1 = p1;
+      }
+    }
 
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
@@ -736,6 +803,33 @@ export class WebGPUPlate {
       return;
     }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
+  }
+
+  /**
+   * Whether layer `i`'s derive from an earlier frame still holds (47p-7c-2g,
+   * `derivedState` says when), and if not, note what this frame's derive
+   * reads so the next frame can ask. `packed` is the layer's `packLayer`: true
+   * when a write was counted, a texture was handed over, or the caller gave
+   * no count (`writes` absent), and then the derive runs as it always did.
+   */
+  private deriveKept(i: number, f: { view: GPUTexture | null; species?: GPUTexture | null; air: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null }, packed: boolean): boolean {
+    const derived = this.layers[i].derived;
+    const view = f.view ?? this.blankU, species = f.species ?? this.blankSpecies, air = f.air ?? this.blank;
+    const height = f.surfaceHeight ?? this.blankSpecies, wet = f.wet ?? this.blankSpecies;
+    let st = this.derivedState[i];
+    if (!st) {
+      st = { derived, view, species, air, height, wet, words: new Uint32Array(DERIVE_WORDS.length), valid: false };
+      this.derivedState[i] = st;
+    }
+    const w = this.packWords;
+    let same = !packed && st.valid && st.derived === derived && st.view === view && st.species === species
+      && st.air === air && st.height === height && st.wet === wet;
+    for (let k = 0; same && k < DERIVE_WORDS.length; k++) same = st.words[k] === w[DERIVE_WORDS[k]];
+    if (same) return true;
+    st.derived = derived; st.view = view; st.species = species; st.air = air; st.height = height; st.wet = wet;
+    for (let k = 0; k < DERIVE_WORDS.length; k++) st.words[k] = w[DERIVE_WORDS[k]];
+    st.valid = true;
+    return false;
   }
 
   /** Make the aux at the frame's size when `wanted`, let it go when not (H2c-6). */

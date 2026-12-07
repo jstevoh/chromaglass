@@ -192,6 +192,7 @@ export async function owedLines(page, check) {
       // plate that packs on a stride of its own cannot fall in step with them.
       const stepsOn = (i) => [0, 1, 3].includes(i % 6);
       let packing = 0, packs = 0, steps = 0;
+      const derives0 = f.plate.fieldRate.derives;
       for (let i = 0; i < frames; i++) {
         if (stepsOn(i)) { await lab.step(1, p); steps++; }
         zero(); c.on = true;
@@ -200,6 +201,7 @@ export async function owedLines(page, check) {
         if (c.dispatches) packing++;
         packs += c.dispatches;
       }
+      const derives = f.plate.fieldRate.derives - derives0;
       const same = (x, y) => { let n = 0; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) n++; return n; };
       // The kept plate's next frame against a fresh plate's of the same fields.
       const compare = async () => {
@@ -240,8 +242,41 @@ export async function owedLines(page, check) {
       const swappedAgain = await compare();
       s.dye.swap();
       const swap = { off: swapped.off + swappedAgain.off, moved: same(swapped.fresh, lastPour.fresh), counted: typeof writesBefore !== 'number' || s.fieldWrites !== writesBefore };
+      /*
+        47p-7c-2g, the caustic trace: Projector Focus off its middle asks the
+        lamp's light traced through the derived path (gpu/caustic.ts). The
+        same irregular beat, one layer: the trace runs only on a frame whose
+        derive ran, and the kept plate's picture is still the fresh plate's on
+        the frame after a step and on a still one. Both settle first, so the
+        trace's pipelines are built on both plates before a picture is read.
+      */
+      const oc = { writes: true, settings: { projectorFocus: 0.85 } };
+      for (let k = 0; k < 4; k++) { await f.draw(size, oc); await f.draw(size, { ...oc, fresh: true }); }
+      const traces0 = f.plate.fieldRate.traces, cDerives0 = f.plate.fieldRate.derives;
+      let cSteps = 0;
+      for (let i = 0; i < frames; i++) {
+        if (stepsOn(i)) { await lab.step(1, p); cSteps++; }
+        await f.draw(size, oc);
+      }
+      const traces = f.plate.fieldRate.traces - traces0, cDerives = f.plate.fieldRate.derives - cDerives0;
+      const cCompare = async () => same(await f.draw(size, { ...oc, read: true }), await f.draw(size, { ...oc, read: true, fresh: true }));
+      await lab.step(1, p);
+      const cStepped = await cCompare();
+      const cStill = await cCompare();
+      /*
+        A uniform the derive reads, moved with no write to count (Dye Index
+        Boost, which the optical path takes): the kept derive must not survive
+        it. Twice running, once on each side of the change.
+      */
+      const ob = { writes: true, settings: { projectorFocus: 0.85, dyeIndexBoost: 2500 } };
+      const boostKept = await f.draw(size, { ...ob, read: true });
+      const boostFresh = await f.draw(size, { ...ob, read: true, fresh: true });
+      const cBoost = same(boostKept, boostFresh), boostMoved = same(boostFresh, await f.draw(size, { ...oc, read: true, fresh: true }));
+      const plain = await f.draw(size, { writes: true, read: true });
+      const focused = await f.draw(size, { ...oc, read: true });
+      const caustic = { traces, derives: cDerives, steps: cSteps, stepped: cStepped, still: cStill, moved: same(plain, focused), boost: cBoost, boostMoved };
       f.dispose();
-      const pack = { packing, packs, steps, stepped, stillOff: still.off, poured, pourMoved: same(still.kept, firstPour.fresh), swap, pixels: still.kept.length / 4, writes: typeof s.fieldWrites };
+      const pack = { derives, caustic, packing, packs, steps, stepped, stillOff: still.off, poured, pourMoved: same(still.kept, firstPour.fresh), swap, pixels: still.kept.length / 4, writes: typeof s.fieldWrites };
       return { ring, aux, pack };
     } finally {
       for (const undo of hooks.reverse()) undo();
@@ -285,4 +320,17 @@ export async function owedLines(page, check) {
     pack.packing <= most && pack.packs <= 2 * most + 2,
     `${pack.packing} frames packed with ${pack.packs} dispatches (at most ${most} and ${2 * most + 2}; main ${FRAMES} and ${4 * FRAMES})`,
     pack.packing === FRAMES && pack.packs === 4 * FRAMES);
+
+  // 47p-7c-2g: the field's neighbourhood and the light traced through it, once per write, not once per frame.
+  const c = pack.caustic;
+  console.log(`  the derive: ${pack.derives} layer derives in the pack's ${FRAMES} frames (two layers, ${pack.steps} steps); with Projector Focus 0.85, ${c.traces} caustic traces and ${c.derives} derives in ${FRAMES} frames (${c.steps} steps)`);
+  check(`47p-7c-2g: a layer is derived again only after a write to it (at most ${most} of ${2 * FRAMES} layer frames; main ${2 * FRAMES})`,
+    pack.derives <= most && pack.derives >= pack.steps, `${pack.derives} derives for ${pack.steps} steps`);
+  check(`47p-7c-2g: the caustic light is traced again only after a derive (at most ${c.steps + 1} of ${FRAMES} frames; main ${FRAMES}), and the trace is there to count`,
+    c.traces >= c.steps && c.traces <= c.steps + 1 && c.traces === c.derives && c.moved > 0,
+    `${c.traces} traces and ${c.derives} derives for ${c.steps} steps; the focus moved the picture by ${c.moved} pixels`);
+  check('control: with the caustic trace kept, the kept plate draws what a fresh plate draws after a step and on a still frame',
+    c.stepped === 0 && c.still === 0, `${c.stepped} and ${c.still} pixels differ`);
+  check('47p-7c-2g: a uniform the derive reads, changed with no write (Dye Index Boost), is drawn as a fresh plate draws it',
+    c.boost === 0 && c.boostMoved > 0, `${c.boost} pixels differ from the fresh plate's; the boost moved the picture by ${c.boostMoved}`);
 }

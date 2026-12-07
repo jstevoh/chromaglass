@@ -1,8 +1,9 @@
 /**
  * One plate kept across frames, for the checks that ask what the plate does
  * on the frame after the last (`npm run framereads`, scripts/framereads-owed.mjs:
- * PLAN H2c-6, the aux target with the camera off, and H2c-9, the pack only
- * after a step).
+ * PLAN H2c-6, the aux target with the camera off, H2c-9, the pack only
+ * after a step, and 47p-7c-2g, the derive and the caustic trace only after
+ * one).
  *
  * `lab.render` makes a fresh WebGPUPlate for every picture and disposes of it,
  * which is right for a look (no frame before it can leak into it) and wrong
@@ -48,6 +49,8 @@ export type PlateFrameOptions = {
    * write to the second.
    */
   two?: boolean;
+  /** Settings over the defaults, for a frame that asks for a pass the defaults leave off (Projector Focus's caustic trace, 47p-7c-2g). */
+  settings?: Partial<VisualizerSettings>;
 };
 
 /** The frozen layer's count of writes: it never changes, because nothing writes to the copy. */
@@ -69,7 +72,7 @@ export function plateFrames(get: () => LabState) {
     const l = get();
     const device = l.solver['device'] as GPUDevice;
     fillPlateUniforms(plate.pack, {
-      view: view(l, { ...DEFAULT_SETTINGS } as VisualizerSettings), fluids: o.two ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }],
+      view: view(l, { ...DEFAULT_SETTINGS, ...(o.settings ?? {}) } as VisualizerSettings), fluids: o.two ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }],
       width: size, height: size, derived: true, grid: l.N, cameraOn: !!o.camera,
     });
     const s = l.solver as unknown as { fields: { dye: GPUTexture; view: GPUTexture; species: GPUTexture }; velForced: GPUTexture; fieldWrites?: number };

@@ -454,7 +454,11 @@
         "the mark a shard writes holds a harness's launch while its worker lives and",
         "for a grace after it ends, never for a shard that gave up or died; macbusy.sh's",
         "own marks read back; the last step fails when a look between the checks found",
-        "the Mac busy, and the watchdog reads that failure as busy too."
+        "the Mac busy, and the watchdog reads that failure as busy too. And 47p-7c-2h",
+        "(scripts/runnerhold.mjs): a reelreader test part waits while a live film holds",
+        "the lock, never for a dead or stale one, then marks the Mac as a shard does;",
+        "a film's lock that lands in the settle takes the mark back; the mark ends with",
+        "the job's worker; past the cap the part goes on, marked; outside a job, nothing."
       ]
     },
     {
@@ -2055,7 +2059,11 @@
         "main: H2c-7's readback straight into its ring, H2c-6's one display target",
         "with the camera off and H2c-9's pack only after a step, the last two on a",
         "plate kept across frames (scripts/lab-plateframes.ts). About half a minute",
-        "more under SwiftShader, the kept plate drawn at 72²."
+        "more under SwiftShader, the kept plate drawn at 72². And 47p-7c-2g: the derive",
+        "and the caustic trace run only after a write (120 layer derives to 30, 60 traces",
+        "to 30, on the same irregular beat), the kept plate's picture still the fresh",
+        "plate's after a step, on a still frame and after a derive's uniform (Dye Index",
+        "Boost) moves with no write."
       ]
     },
     {

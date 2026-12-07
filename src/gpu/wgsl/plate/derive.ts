@@ -10,8 +10,10 @@ import { DYE_INDEX_WGSL } from '../dyeIndex';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
 
 /**
- * The derive pass: the neighbourhood of each texel, worked out once a frame at
- * the plate's own resolution. The display interpolates it.
+ * The derive pass: the neighbourhood of each texel, worked out at the plate's
+ * own resolution once each time the field is written (a frame with no write
+ * and the same uniforms keeps the last, `deriveKept` in ../../plate.ts, PLAN
+ * 47p-7c-2g). The display interpolates it.
  */
 export const DERIVE_WGSL = `${HEAD}${SAMPLING}${DECODE}${VERT}
 @group(0) @binding(2) var src: texture_2d<f32>;
