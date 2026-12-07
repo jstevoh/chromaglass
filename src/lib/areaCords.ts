@@ -371,7 +371,8 @@ export function fluidSink<F extends AreaFluid>(f: F, gridScale: number, pour?: (
 }
 
 interface CordState {
-  gate: CordGate; band: BandRange; angle: number; dir: number; seen: boolean;
+  key: string; seenGen: number;
+  gate: CordGate; band: BandRange; angle: number; dir: number;
   /** Where this hand's roam starts on its path (38v-1): its key's own, so two hands roam apart. */
   phase: number;
   /** The bottle a gated pour took up when its gate opened, which it pours from until the next opening. */
@@ -390,6 +391,10 @@ const keyOf = (m: SceneMapping): string =>
  */
 export class AreaHands {
   private readonly state = new Map<string, CordState>();
+  // Dense array + generation stamp avoid per-step MapIterator and [k, s] tuple allocations (PLAN 50c-7c-4).
+  private readonly entries: CordState[] = [];
+  private readonly twins = new Map<string, number>();
+  private stepGen = 0;
   /** This step's acts, for `lay` and for a check to read. */
   acts: AreaAct[] = [];
   /** Seconds the hands have stepped, the clock a roaming hand's path and the plate's bottle walk are read on. */
@@ -420,21 +425,23 @@ export class AreaHands {
   step(cords: readonly SceneMapping[] | undefined, areas: readonly PlateArea[] | null, read: (m: SceneMapping, band: BandRange) => number | null, dt: number, plate: PlateArea | null = null, masters?: MasterGains): AreaAct[] {
     this.acts.length = 0;
     this.t += Number.isFinite(dt) && dt > 0 ? dt : 0;
-    for (const s of this.state.values()) s.seen = false;
+    const gen = ++this.stepGen;
     /*
       `plate` is the whole plate as an area (plateArea), which a hand with no
       area works (38v-1); with none given those hands do nothing, as an area
       cord does on a look without areas.
     */
-    if (cords && (areas || plate)) {
+    if (cords && cords.length > 0 && (areas || plate)) {
       /*
         Two cords alike (same source, reading, act and area, which only a
         hand-made patch has) each keep a gate of their own: the second is
         keyed by its turn among its twins. Shared, the one gate was stepped
         twice a step and rose twice as fast (the review of #454).
       */
-      const twins = new Map<string, number>();
-      for (const m of cords) {
+      const twins = this.twins;
+      if (twins.size > 0) twins.clear();
+      for (let i = 0; i < cords.length; i++) {
+        const m = cords[i];
         if (!m || !m.depth) continue;
         const onPlate = isPlateHand(m);
         if (!onPlate && !isAreaCord(m)) continue;
@@ -445,8 +452,13 @@ export class AreaHands {
         twins.set(base, turn + 1);
         const k = turn ? `${base}#${turn}` : base;
         let s = this.state.get(k);
-        if (!s) { s = { gate: new CordGate(), band: new BandRange(), angle: 0, dir: 1, seen: true, held: null, phase: phaseOf(k) }; this.state.set(k, s); }
-        s.seen = true;
+        if (!s) {
+          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), angle: 0, dir: 1, held: null, phase: phaseOf(k) };
+          this.state.set(k, s);
+          this.entries.push(s);
+        } else {
+          s.seenGen = gen;
+        }
         const reading = read(m, s.band);
         /*
           A note's name is not a level (hitSource.ts noteClass): no gate, and
@@ -467,8 +479,16 @@ export class AreaHands {
         const hit = m.setting === 'areaPour' && opened ? Math.abs(m.depth) * Math.max(0, reading ?? 0) * g : 0;
         this.acts.push({ cord: m, area, index, target: m.setting as AreaTarget, amount: v * m.depth * g, key: k, drop: Math.min(1, hit), hit });
       }
+      if (twins.size > 0) twins.clear();
     }
-    for (const [k, s] of this.state) if (!s.seen) this.state.delete(k);
+    for (let i = this.entries.length - 1; i >= 0; i--) {
+      const e = this.entries[i];
+      if (e.seenGen !== gen) {
+        this.state.delete(e.key);
+        const last = this.entries.pop()!;
+        if (i < this.entries.length) this.entries[i] = last;
+      }
+    }
     return this.acts;
   }
 
@@ -487,6 +507,9 @@ export class AreaHands {
    */
   forget(): void {
     this.state.clear();
+    this.entries.length = 0;
+    this.twins.clear();
+    this.stepGen = 0;
     this.acts.length = 0;
     this.t = 0;
     this.pressAt = null;

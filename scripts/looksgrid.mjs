@@ -35,10 +35,11 @@
  *            path, so they cannot drift). Each file is in the built site
  *            (served from `public/`, not a data URL in source: `npm run
  *            sizes`), is a WebP, is at most STILL_MAX_BYTES, and its longest
- *            side is STILL_SIDE px. Decoded in the page: no still is flat
- *            (luminance spread over STILL_MIN_SPREAD of 255 at 32 x 32) and no
- *            two are the same picture (every pair differs by more than
- *            STILL_MIN_APART of 255 on average per channel at 32 x 32). That is
+ *            side is STILL_SIDE px. Decoded in the page at the still's own size
+ *            and in colour: no still is flat (flat = its luminance spread AND
+ *            its CIELAB colour spread both under STILL_MIN_SPREAD) and no two
+ *            are the same picture (every pair differs by more than
+ *            STILL_MIN_APART of 255 on average per channel at full size). That is
  *            as close as a line gets to "the plate itself, not stock art": one
  *            grey card or one placeholder for all fails, a real render of each
  *            look passes, and whether each is that look's plate is the
@@ -104,13 +105,48 @@ import { PRESETS } from '../src/presets.ts';
 const STILL_MAX_BYTES = 20_000;
 const STILL_SIDE = [160, 320];
 /**
- * Luminance standard deviation, of 255, at 32 x 32. A flat card is under 2;
- * the eight looks' renders the landing page carries (public/landing/looks/)
- * measure 38 to 91, so 20 passes a real plate and refuses a soft placeholder.
+ * A still is flat when it has neither light-and-dark nor colour: its luminance
+ * standard deviation (of 255) AND its CIELAB colour spread (the root mean
+ * square ΔE76 of every pixel from the still's mean colour) are both under 20,
+ * read at the still's own size (240 x 150 today), every pixel of it.
+ *
+ * Why both, and why full size (34b-1c, the owner's choice 2026-12-06). Until
+ * then the line read luminance alone on the still shrunk to 32 x 32, and that
+ * failed four real renders. The three moiré looks are fine interference
+ * fringes, a few pixels a period: shrinking 240 px to 32 averages each fringe
+ * with its neighbour, so Moiré Star read 10.4 at 32 px and 29.3 at its own
+ * size (Ripple 10.8 → 24.3, Groove 17.5 → 31.2). Velvet Underground is a
+ * colour picture, deep violet against rose at nearly the same brightness:
+ * its luminance spread is 12 at any size, its colour spread 34.9. A
+ * luminance-only read calls a picture of two colours at one brightness grey,
+ * which is a fact about luminance, not about the picture. Re-rendering them,
+ * a closer camera and a later moment were all tried first and none lifted
+ * the 32 px luminance read past 20 (19ak-39a handoff), because the stills
+ * were never flat: the read was. ΔE is the colour difference a viewer sees
+ * (CIELAB is built so equal steps look equal; ΔE about 2.3 is a just
+ * noticeable difference), so 20 of it is plainly visible colour.
+ *
+ * Measured 2026-12-06 on the 48 shipped looks' stills (public/looks/ holds
+ * 49 files; Vortex Rings is held off the list): lowest luminance
+ * Velvet 12.4 (colour 34.9, passes on colour), lowest colour Lava Lamp 11.8
+ * (luminance 20.5, passes on light), Moiré Ripple 24.3 / 13.2. The landing's
+ * renders (public/landing/looks/) measure luminance 48 to 82, colour 32 to
+ * 61. A grey card is 0 and 0; a soft one-colour placeholder (a vignette, a
+ * blur) stays under 20 on both and still fails. What the pair cannot refuse
+ * is a placeholder with real contrast or colour in it, and that is what the
+ * "the same picture" read below and the reviewer's eye are for.
  */
 const STILL_MIN_SPREAD = 20;
-/** Mean per-channel difference, of 255, at 32 x 32, between any two stills: the same file twice is 0, the landing's closest two renders 62.5. */
+/**
+ * Mean per-channel difference, of 255, between any two stills, at full size
+ * (each still drawn at STILL_PAIR_SIZE, which is every still's own size today;
+ * one of another size is resampled to it). The same file twice is 0. At
+ * 32 x 32 Moiré Ripple and Moiré Star read 19.7 (a fail, the fringes averaged
+ * to the same grey); at full size the closest two shipped looks are Chemical
+ * Garden and Moiré Groove / Ripple at 21.9, and the landing's renders 62.2.
+ */
 const STILL_MIN_APART = 20;
+const STILL_PAIR_SIZE = [240, 150];
 const PLAYS_WITHIN_MS = 15_000;
 const LEAVE_MS = 1_500;
 const BUDGET_WINDOW_MS = 6_000;
@@ -259,28 +295,65 @@ function webpSize(buf) {
   return null;
 }
 
-/** Each still decoded at 32 x 32 in the page: its luminance spread, and its pixels for the pairwise read. */
-const decode = (page, srcs) => page.evaluate(async (srcs) => {
-  const out = {};
+/**
+ * Each still decoded in the page at its own size, every pixel: its luminance
+ * spread and its CIELAB colour spread (see STILL_MIN_SPREAD), and the mean
+ * per-channel difference of every pair at STILL_PAIR_SIZE. The pairs are read
+ * in the page so a hundred thousand values a still never cross to node.
+ */
+const decode = (page, srcs, pairSize) => page.evaluate(async ([srcs, [pw, ph]]) => {
+  // sRGB (D65) to CIELAB, the standard formulas: linearise, to XYZ, to L*a*b*.
+  const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const pixels = (img, w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    return g.getImageData(0, 0, w, h).data;
+  };
+  const stills = {};
+  const px = {};
   for (const src of srcs) {
     try {
       const img = new Image();
       img.src = src;
       await img.decode();
-      const c = document.createElement('canvas');
-      c.width = c.height = 32;
-      const g = c.getContext('2d', { willReadFrequently: true });
-      g.drawImage(img, 0, 0, 32, 32);
-      const d = g.getImageData(0, 0, 32, 32).data;
-      const lum = [];
-      for (let i = 0; i < d.length; i += 4) lum.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
-      const mean = lum.reduce((a, b) => a + b, 0) / lum.length;
-      const spread = Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length);
-      out[src] = { spread, px: [...d].filter((_, i) => i % 4 !== 3) };
-    } catch { out[src] = null; }
+      const w = img.naturalWidth, h = img.naturalHeight;
+      const d = pixels(img, w, h);
+      const n = w * h;
+      const lum = new Float64Array(n), L = new Float64Array(n), A = new Float64Array(n), B = new Float64Array(n);
+      let mLum = 0, mL = 0, mA = 0, mB = 0;
+      for (let i = 0; i < n; i++) {
+        const r = d[4 * i], gr = d[4 * i + 1], b = d[4 * i + 2];
+        lum[i] = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+        const R = lin(r), G = lin(gr), Bl = lin(b);
+        const fx = f((0.4124 * R + 0.3576 * G + 0.1805 * Bl) / 0.95047);
+        const fy = f(0.2126 * R + 0.7152 * G + 0.0722 * Bl);
+        const fz = f((0.0193 * R + 0.1192 * G + 0.9505 * Bl) / 1.08883);
+        L[i] = 116 * fy - 16; A[i] = 500 * (fx - fy); B[i] = 200 * (fy - fz);
+        mLum += lum[i]; mL += L[i]; mA += A[i]; mB += B[i];
+      }
+      mLum /= n; mL /= n; mA /= n; mB /= n;
+      let sLum = 0, sLab = 0;
+      for (let i = 0; i < n; i++) {
+        sLum += (lum[i] - mLum) ** 2;
+        sLab += (L[i] - mL) ** 2 + (A[i] - mA) ** 2 + (B[i] - mB) ** 2;
+      }
+      stills[src] = { w, h, spread: Math.sqrt(sLum / n), colour: Math.sqrt(sLab / n) };
+      px[src] = w === pw && h === ph ? d : pixels(img, pw, ph);
+    } catch { stills[src] = null; }
   }
-  return out;
-}, srcs);
+  const ok = srcs.filter((s) => px[s]);
+  const pairs = [];
+  for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) {
+    const a = px[ok[i]], b = px[ok[j]];
+    let sum = 0, cnt = 0;
+    for (let k = 0; k < a.length; k++) if (k % 4 !== 3) { sum += Math.abs(a[k] - b[k]); cnt++; }
+    pairs.push([ok[i], ok[j], sum / cnt]);
+  }
+  return { stills, pairs };
+}, [srcs, pairSize]);
 
 /**
  * The three surfaces of `stills`: how each is opened, the grid's test id and
@@ -414,7 +487,7 @@ try {
     {
       const all = opened.flatMap((o) => o.cards);
       const srcs = [...new Set(all.map((c) => c.src).filter(Boolean))];
-      const pics = srcs.length ? await decode(desk.page, srcs) : {};
+      const { stills: pics, pairs } = srcs.length ? await decode(desk.page, srcs, STILL_PAIR_SIZE) : { stills: {}, pairs: [] };
       const files = Object.fromEntries(srcs.map((src) => {
         const file = join(DIST, src);
         if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) return [src, null];
@@ -454,24 +527,21 @@ try {
       const sized = srcs.filter((s) => files[s]?.size).map((s) => [s, Math.max(...files[s].size)]);
       const offSize = sized.filter(([, n]) => n < STILL_SIDE[0] || n > STILL_SIDE[1]).map(([s, n]) => `${s} ${n} px`);
       const undecoded = srcs.filter((s) => !pics[s]);
-      const flat = srcs.filter((s) => pics[s] && pics[s].spread < STILL_MIN_SPREAD).map((s) => `${s} ${pics[s].spread.toFixed(1)}`);
-      const near = [];
-      let closest = Infinity;
-      const ok = srcs.filter((s) => pics[s]);
-      for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) {
-        const a = pics[ok[i]].px, b = pics[ok[j]].px;
-        let d = 0;
-        for (let k = 0; k < a.length; k++) d += Math.abs(a[k] - b[k]);
-        closest = Math.min(closest, d / a.length);
-        if (d / a.length <= STILL_MIN_APART) near.push(`${ok[i]} ~ ${ok[j]} ${(d / a.length).toFixed(1)}`);
-      }
+      // Flat only with neither light-and-dark nor colour (STILL_MIN_SPREAD says why both).
+      const flat = srcs.filter((s) => pics[s] && pics[s].spread < STILL_MIN_SPREAD && pics[s].colour < STILL_MIN_SPREAD)
+        .map((s) => `${s} luminance ${pics[s].spread.toFixed(1)} colour ${pics[s].colour.toFixed(1)}`);
+      const near = pairs.filter(([, , d]) => d <= STILL_MIN_APART).map(([a, b, d]) => `${a} ~ ${b} ${d.toFixed(1)}`);
+      const closest = pairs.reduce((m, [, , d]) => Math.min(m, d), Infinity);
+      const decoded = srcs.filter((s) => pics[s]);
+      const leastLum = Math.min(...decoded.map((s) => pics[s].spread));
+      const leastColour = Math.min(...decoded.map((s) => pics[s].colour));
       for (const [bad, say] of [
         [unserved.length, `not in the built site: ${list(unserved)}`],
         [notWebp.length, `not WebP: ${list(notWebp)}`],
         [heavy.length, `over ${STILL_MAX_BYTES} bytes: ${list(heavy)}`],
         [offSize.length, `longest side outside ${STILL_SIDE.join('–')} px: ${list(offSize)}`],
         [undecoded.length, `would not decode: ${list(undecoded)}`],
-        [flat.length, `flat (luminance spread under ${STILL_MIN_SPREAD}): ${list(flat)}`],
+        [flat.length, `flat (luminance and colour spread both under ${STILL_MIN_SPREAD}, at full size): ${list(flat)}`],
         [near.length, `the same picture (${STILL_MIN_APART} or less apart): ${list(near)}`],
       ]) if (bad) misses.push(say);
       const sizes = sized.map(([, n]) => n);
@@ -480,7 +550,7 @@ try {
       const mainState = opened.slice(1).every((o) => o.grid && o.cards.filter((c) => c.card).length === IDS.length) && !srcs.length;
       line('stills', `every shipped look's card shows a still of its plate, lazy, a small WebP, the same on the desk, the narrow window and the phone (34b-1)`,
         misses.length === 0,
-        misses.length ? misses.join('; ') : `${srcs.length} looks on 3 surfaces, ${Math.min(...sizes)}–${Math.max(...sizes)} px, ${Math.min(...bytes)}–${Math.max(...bytes)} bytes, the closest two ${closest.toFixed(1)} apart`,
+        misses.length ? misses.join('; ') : `${srcs.length} looks on 3 surfaces, ${Math.min(...sizes)}–${Math.max(...sizes)} px, ${Math.min(...bytes)}–${Math.max(...bytes)} bytes, the closest two ${closest.toFixed(1)} apart, least luminance spread ${leastLum.toFixed(1)}, least colour spread ${leastColour.toFixed(1)}`,
         mainState);
     }
 
