@@ -46,20 +46,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-3. Found along the way: remaining per-step closures in `stepMusic.ts` and `stepMelodyAndVoices` (shipped).**
-    Hoisted the `(m, band) => cordReading(patchCtx, m, patchNow, band)` arrow out of
-    `hands.step` into pre-bound `readCord` in `makeStepMusic`
-    (`src/engine/frame/stepMusic.ts`), and hoisted `getRoom` out of
-    `stepMelodyAndVoices` (`src/sim/noteVoicesStep.ts`) into module helper `computeRoom`
-    (`371.8 B/step` → `177.7 B/step` with undefined cords, `469.3 B/step` → `328.6 B/step`
-    with empty cords, `0` collections in both).
-  - **50c-7c-4. Found along the way: `AreaHands.step` Map and iterator allocations (shipped).**
-    Replaced `AreaHands.step`'s (`src/lib/areaCords.ts`) per-step `this.state.values()` /
-    `this.state` iterators with a dense `entries` array + `stepGen` generation stamp and
-    reused a `twins` `Map` field instead of `new Map()` per step (`AreaHands.step` with `[]`:
-    `184.1 B/step` → `0.0 B/step`; `makeStepMusic` with empty `sceneMappings`:
-    `364.7 B/step` → `208.4 B/step`; `AreaHands.step` with 2 active cords:
-    `1360.2 B/step` → `1200.5 B/step`, `0` collections across all cases).
   - **50c-7c-5. Found along the way: remaining `stepMusic.ts` closures held by text checks and `eargc` line (Claude).**
     Split from `50c-7c-4` because modifying checks belongs to Claude (`docs/handoff.md`):
     `scripts/areacords.mjs:524` matches `hands.lay(sink, GRID_SIZE, simStepS, (...) => ...)`

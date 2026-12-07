@@ -464,3 +464,45 @@ blur.
   (38h-15, 38h-17) draws bubbles and beads at the screen's resolution rather than the bead
   mask's grid, which is part (b). Judge the bead rims on the owner's Mac once both are on main;
   if scallops remain, reopen this with the spacing measured.
+
+## 47p. Packaging the link watcher for anyone (the owner's pick, 2026-11-28) (M)
+
+- ~~**47p-7b**~~ the pin raised 0.2.3 → 0.3.7 (2026-12-06, shipped, this PR): 0.3.7 is the first
+  release that fixes the two things the 0.3.5 try tripped (a failed config no longer sticks, a
+  module loaded twice no longer throws; reelreader R-168, R-169). Our side: `npm run watch` names
+  `reelreader.config.json` (0.3.0 loads a settings map only from a named config), watchconfig
+  (c)(d) expect the quoted fetch paths (R-113), watchcard (h) names the config and its mutant (f)
+  breaks the `bandScore` weight. Measured on 0.3.7: watchconfig 16/16, watchmode 21/21, watchcard
+  13/14, the one red (f2) being 47x-16's, quarantined to 2026-12-20.
+- ~~**47p-7c-1**~~ the jitter run (2026-12-06, shipped, this PR): `npm run jitter` films each
+  look through the Record button and reads every frame with reelreader's frame cadence
+  (repeated, skipped and missing frames, R-166), against a control canvas recorded the same way
+  (the browser's and recorder's floor) and the page's own requestAnimationFrame misses in the
+  same seconds. The launch bar for "no jitter" is `JITTER` in `scripts/jittermarks.mjs`: at most
+  one hitch a minute above the control, none over 34 ms, the frame clock within 5%. Checks:
+  `npm run jittermarks` (logic, made films with known plants) and `npm run jitter -- --control`
+  (Mac `tools`: three refreshes left undrawn in a recorded canvas, each found as a one-refresh gap
+  within 50 ms with nothing there in the clean take, and the clean take itself clean, at most one
+  hitch in its 12 s; in a cloud Chromium all three were found, at 2.997, 5.997 and 8.997 s against
+  3.017, 6.016 and 9.016 planted, and its clean take dropped 1 to 2 frames in 12 s on its own,
+  which the check reads as "this recorder cannot be trusted", so the run is the Mac's).
+- ~~**47p-7c-2e**~~ (shipped, PR #1292) the clock glass's step (Classic's Beat Squeeze)
+  works each kick's bowl once and its depth share once a step instead of at every one of
+  the 192² cells: bit for bit the same gap, 1.8 → 0.85 ms a step in node (`npm run glassfast`).
+- ~~**47p-7c-2a**~~ the control made the way the app makes its take (2026-12-06, shipped, this
+  PR). The first Air table (#1279) could not tell the recorder from the app: its control was a
+  2D canvas painting a flat band with no sound, the take a WebGPU canvas with the band's sound
+  and a detailed picture. The control now takes a kind (2D or WebGPU, flat or detailed, silent
+  or with an AudioContext track) at the page's pixels with the app's MIME, bitrates and
+  chunking, and a full run records four, one change at a time; the last, the take's twin, is
+  the floor and takes the planted misses. `--control` (the `tools` check) keeps the plain
+  canvas. Air, 0b4ed47, 30 s a control: 2D flat silent 0/min; WebGPU flat silent 338.8/min;
+  WebGPU flat with sound 0/min; the twin (WebGPU, detailed, sound) 0/min, planted 3 of 3. So
+  the recorder is clean on the take's own path, and the takes' hitches are not its floor. The
+  looks, same run (hitches/min, page missed in 60 s): classic 156 (2), soap film 76 (8), oil
+  and water 124 (6), chemical clock 443 (76), lava lamp 325 (15), ferro paint 313 (0); all
+  takes 1440×900 (the Playwright window is at 1x, so the run's takes were never at device
+  pixels 2). Takes carry an uneven frame clock (ffmpeg reads 1k tbr, the twin 60), so the
+  plate's frames reach the recorder unevenly while the page's own refresh is on time.
+  Trap: a WebGPU canvas recorded with no sound track reads 339 hitches a minute in Chromium
+  on the Air and the same canvas with sound 0; the app always records with sound, the twin does too.

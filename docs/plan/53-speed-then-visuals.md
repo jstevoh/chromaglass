@@ -157,14 +157,6 @@ New items from steps 2 and 3 (2026-11-29):
   half full grows from 13% to 52% in a minute and the warm water carries it up: the centre of mass
   climbs on haze. 256² (11%) and 384² (9%) hold. Not 53-3c's per-step numbers: the edge's relaxation
   against the flow's strain, which the ε² law lowers with the cell.
-- ~~**53-3g** Hold the oil's edge below 256²~~ **Shipped 2026-12-06.** The phase field's mobility has
-  two bounds (Jacqmin 1999): small enough to ripen as the sharp limit does (53-3's M ∝ ε²), and large
-  enough that the edge stays in equilibrium against the flow's strain, a rate in seconds the grid
-  does not change. mixCHPlan holds the relaxation at least at 256²'s a second (MIX_CH_HOLD_GRID);
-  256² and finer are 53-3's to the bit, so `oilpace` reads the same (6/6 on the Air). 128² on the Air,
-  Lava Lamp: haze with the swelling out 52% → 19%, its lift 0.30 → 0.15 (bar 0.25); the lit lamp's
-  haze 42–49% → 18–20%, its swings 0.19–0.65 → 0.13–0.73. Swept: holds of 160, 192 and 224 still
-  haze (46%, 37%, 32% by a minute), 288 and up do not (15% or less).
 - **53-3h** Read the flow's strain for the hold instead of one grid (53-3g's floor is one number for
   every flow: a stirred plate strains the edge harder than a lamp's convection). The relaxation a
   second in cells, M·dt, against the largest |∇u| the carries already see, with a margin measured
