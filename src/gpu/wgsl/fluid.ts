@@ -6,6 +6,7 @@ import { PHASE_KERNELS } from './fluid/phase';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
 import { LABYRINTH_KERNELS } from './fluid/labyrinth';
 import { PRESSURE_KERNELS } from './fluid/pressure';
+import { MG_TAIL_KERNELS } from './fluid/mgTail';
 import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { OIL_KERNELS } from './fluid/oil';
@@ -41,6 +42,7 @@ export const KERNELS: Record<string, string> = {
   ...PHASE_FORCE_KERNELS,
   ...LABYRINTH_KERNELS,
   ...PRESSURE_KERNELS,
+  ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
   ...FORCE_KERNELS,
   ...OIL_KERNELS,

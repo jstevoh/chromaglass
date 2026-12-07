@@ -103,6 +103,8 @@ const TAIL_TOTAL = 198;
   H2c-1 at most 239 (was 270), H2c-3 320 (was 351), H2c-2 184 (was 215).
 */
 const MAIN_TOTAL = 334;
+/* The open plate's step on main before H2c-1b (2026-12-07, 512², the lab): its dispatches, direct. */
+const MAIN_OPEN = 465;
 const MAIN_RESIDUAL_THIN = 6.393e-2;
 const MAIN_RESIDUAL_OPEN = 2.071e-3;
 
@@ -248,6 +250,21 @@ export async function solveLines(page, run, check) {
     `${mgZero.toFixed(0)} mgZero a step on the two plates, ${thinTotal.toFixed(0)} dispatches a thin step against at most ${TAIL_TOTAL - TAIL_THIN_ZEROS}`, zeroThin === TAIL_THIN_ZEROS);
   line('h2c2', 'H2c-2: one V-cycle a projection, and a step at least 150 fewer dispatches than main', cyclesThin === 1 && cyclesOpen === 1 && thinTotal <= MAIN_TOTAL - 150,
     `${cyclesThin} and ${cyclesOpen} cycles, ${thinTotal.toFixed(0)} dispatches against at most ${MAIN_TOTAL - 150}`, cyclesThin === 2 && cyclesOpen === 2);
+  /*
+    H2c-1b (2026-12-07): the open plate's V-cycle runs its levels of 48² or
+    less in one dispatch (wgsl/fluid/mgTail.ts), one a cycle, two cycles a
+    projection and two projections a step. Main made 465 a step at 512²
+    before it (2026-12-07, this file's open count), sixty-two of them a
+    cycle on 32², 16², 8² and 4² (ten on each of the first three, thirty-two
+    on 4²), so the step is at least sixty-one lighter for each mgTail. Both
+    clauses, so a tail that ran beside the old levels, or levels that went
+    missing without a tail, does not read as a pass; the residual lines
+    above hold the solve to main's, and `npm run onepass` to the bit.
+  */
+  const tails = per(open.by, 'mgTail');
+  check('H2c-1b: the open plate runs its coarse levels in one dispatch a V-cycle, and its step that many dispatches lighter',
+    tails === 2 * cyclesOpen && open.dispatches <= MAIN_OPEN - 61 * tails,
+    `${tails} mgTail a step for ${cyclesOpen} V-cycles a projection, ${open.dispatches.toFixed(0)} dispatches a step against at most ${MAIN_OPEN - 61 * tails} (main ${MAIN_OPEN})`);
   return { owed, line, rt };
 }
 

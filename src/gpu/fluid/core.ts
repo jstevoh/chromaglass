@@ -67,9 +67,9 @@ export class FluidCore {
   protected readonly press: GPUBuffer;
   /** The multigrid's coarse levels (level 0 is `press` itself): each half the size of the one above. */
   protected readonly mg: { n: number; p: GPUBuffer; b: GPUBuffer }[] = [];
-  /** The index in `mg` of the first level the thin solve runs in one pass (wgsl/thinCoarse.ts, PLAN H2c-1), or -1. */
+  /** The index in `mg` of the first level both solves run in one pass (wgsl/thinCoarse.ts, PLAN H2c-1; wgsl/fluid/mgTail.ts, H2c-1b), or -1. */
   protected tailLevel = -1;
-  /** The thin solve's coarse levels in one pass; false runs them level by level, for `npm run onepass` only. */
+  /** Both solves' coarse levels in one pass; false runs them level by level, for `npm run onepass` only. */
   onePass = true;
   /** Each level's first sweep reads a zero guess in place of an `mgZero` dispatch (H2c-3); false zeroes first, for `npm run foldzero` only. */
   foldZero = true;
@@ -662,10 +662,11 @@ export class FluidCore {
       The first level of ONE_PASS_N or fewer cells a side holds every level
       below it too, each after the one above (PLAN H2c-1): the thin solve
       runs those levels in one dispatch (wgsl/thinCoarse.ts), which can bind
-      four buffers and not four a level. Everything else binds the buffer
-      whole and reads its first n² as before. The levels below keep their
-      own buffers for the old projection's vcycle and for the thin solve
-      run level by level (`onePass` off, `npm run onepass`).
+      four buffers and not four a level, and so does the old projection's
+      vcycle since PLAN H2c-1b (wgsl/fluid/mgTail.ts, two of them).
+      Everything else binds the buffer whole and reads its first n² as
+      before. The levels below keep their own buffers for both solves run
+      level by level (`onePass` off, `npm run onepass`).
     */
     const sizes: number[] = [];
     for (let n = this.N; Math.ceil(n / 2) >= 4;) sizes.push(n = Math.ceil(n / 2));

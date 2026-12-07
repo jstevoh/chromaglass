@@ -27,7 +27,8 @@
  * level by level (`onePass` off, so every level is entered through the
  * folded sweep), at 256² with the one-pass tail below 64², and at 130²,
  * whose levels halve oddly (65, 33, 17: the last column of a level is a
- * clamped read); and the open plate's packed `press` at 128² and 130².
+ * clamped read); and the open plate's packed `press` at 128² and 130² with
+ * its one-pass tail (PLAN H2c-1b), and at 128² level by level.
  *
  * And the open plate's projection by sweeps alone, the other caller.
  *
@@ -64,6 +65,7 @@ const PLATES = [
   { n: 130, thin: true, onePass: true },
   { n: 128, thin: false, onePass: true, again: true, stale: ['zero', 'clear'] },
   { n: 130, thin: false, onePass: true },
+  { n: 128, thin: false, onePass: false },
   { n: 128, thin: false, onePass: true, sweeps: true, stale: ['clear'] },
 ];
 const STEPS = 5;
@@ -140,18 +142,20 @@ try {
   }, { plates: PLATES, steps: STEPS });
 
   for (const r of rows) {
-    const what = `${r.n}² ${r.thin ? `thin gap${r.onePass ? '' : ', level by level'}` : `open plate${r.sweeps ? ', sweeps alone' : ''}`}`;
+    const what = `${r.n}² ${r.thin ? `thin gap${r.onePass ? '' : ', level by level'}` : `open plate${r.sweeps ? ', sweeps alone' : r.onePass ? '' : ', level by level'}`}`;
     console.log(`${what}: levels ${r.levels.join(', ')}; folded ${r.fold.zero} mgZero and ${r.fold.clear} clears in ${STEPS} steps, zeroing ${r.zero.zero} and ${r.zero.clear}`);
     check(`${what}: the plate ran as asked`, r.thinLive === r.thin, `thin gap ${r.thinLive}`);
     /*
-      The levels each cycle enters through a folded sweep: every coarse level
-      on the open plate (its cycle has no one-pass tail yet, H2c-1b), and on the
-      thin gap those above the tail, whose top level is zeroed inside hsTail.
+      The levels each cycle enters through a folded sweep: those above the
+      one-pass tail, whose top level is zeroed inside hsTail on the thin gap and
+      inside mgTail on the open plate (H2c-1b, 2026-12-07; until then the open
+      plate entered every coarse level), and every coarse level run level by
+      level.
       The zeroing run's count must be a whole number of cycles over those, so a
       run that entered fewer levels than the grid has does not read as a pass.
     */
-    const entered = r.sweeps ? 0 : r.thin && r.onePass ? r.tailLevel : r.levels.length;
-    const tailAsked = r.thin && r.onePass ? r.tailLevel >= 1 : true;
+    const entered = r.sweeps ? 0 : r.onePass ? r.tailLevel : r.levels.length;
+    const tailAsked = r.onePass && !r.sweeps ? r.tailLevel >= 1 : true;
     const zeroOk = entered === 0 ? r.zero.zero === 0 : r.zero.zero > 0 && r.zero.zero % (entered * STEPS) === 0;
     check(`${what}: the folded run made no zeroing dispatch, the zeroing run made them, level by level`,
       tailAsked && r.fold.zero === 0 && r.fold.clear === 0 && zeroOk && (r.thin || r.zero.clear > 0),
