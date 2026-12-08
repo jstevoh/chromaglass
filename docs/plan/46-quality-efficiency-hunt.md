@@ -80,20 +80,18 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 - **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
   refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
   a miss counted in the opening. Costs no picture and no step; find which frame it is.
-- **46e-7 · Found (46e-4's read, 2026-11-29): what the frame loop does a step, tuned at sixty.**
-  In `LiquidVisualizer.tsx`'s step loop, which a change first moves to its own module
-  (`.claude/rules/gpu.md`), so a PR of its own after the move: the Spray, Splatter, Pour and
-  Streak tools' dye and push (fixed amounts a step, twice a second at 120; their liquid,
-  `layBottle`, is already per second); the held dropper's `DROP_EVERY` (ten steps, so twice the
-  drops); Evolve's drop and blow dice, the thin-patch and auto-stroke dice and the stroke's
-  1.6 cells a step, the held air's bubble dice (all rolled a step); `chemDt` and `evolveDt`
-  (`af.dt / 0.05`, read a frame); the gesture readout's `% 4` (~15 Hz). In the solver: the old
-  plate's turbulence push and `GRID_DAMP`, the dye sharpen (a step, against advection's
-  softening, also a step: likely right, to be judged), `liquid.stir` under a finger. And every
-  one of these, and the ones `perSecond` holds above sixty, at thirty, the other way (twice a
-  step's share of a second), never fixed when thirty came in (H2b): judged separately, since a
-  larger factor a step is a stability question. A 120 Hz screen reaches 120 only on a light
-  plate (4.5 ms), so these show first on the owner's ProMotion laptop with a hand tool held.
+- **46e-7b · Found (46e-7, 2026-12-08): thirty's amounts and pushes.** At thirty a step is two
+  sixtieths but `fineShare` never passes one, so the Streak's, Spray's and Splatter's throws,
+  the Pour's push, the stream off a thin gap and the solver's per-step pushes lay half a second
+  what sixty does (the Air steps at thirty under the band). The clocks and dice count seconds
+  there now (46e-7); these are a larger push a step, a stability question: judge each at twice
+  a step's share on the Air before raising it.
+- **46e-7c · Found (46e-7, 2026-12-08): the music's air rolls every step, not on a kick.**
+  `stepDish.ts`'s `kickAir` rolls while `musicDropsRef` holds any drop, and nothing takes a drop
+  off it but a show reset (`clocks.ts`), so after the first slug drop the dish rolls 0.45 a
+  sixtieth (about 27 a second at full) for as long as the show runs, held only by the bubble
+  room. Its comment says a kick releases the air. Read whether it should roll on `onset`, and
+  what the kickbubbles and mirror checks hold it to.
 - **46-1 · Found:** 19d-lazy (the first load's script, 527 KB gzipped) waits on 14h's precache
   and its offline line, so it is not in this hunt yet.
 

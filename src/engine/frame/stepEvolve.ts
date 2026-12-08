@@ -29,7 +29,7 @@ import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { pickArea, pointInArea } from '../../lib/plateAreas';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
-import { EVOLVE_FLOODS } from '../../sim/stepping';
+import { EVOLVE_FLOODS, SIM_STEP, chanceIn, speedShare } from '../../sim/stepping';
 import { doseLiquid } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 
@@ -40,10 +40,18 @@ export function makeStepEvolve(refs: StepRefs) {
     bubblesRef, isAutomatedRef, isActiveRef, evolveLoudRef, songShapeRef, phraseRef, lastFloodRef,
     floodPour, paceNowRef, lastThinRef, autoEventsRef, autoStrokeRef
   } = refs;
-  return (now: number, currentSettings: VisualizerSettings): void => {
+  return (now: number, currentSettings: VisualizerSettings, simStepS: number): void => {
     // ── Automation logic ───────────────────────────────────
     if (isAutomatedRef.current && isActiveRef.current && drainFrameRef.current === 0) {
       const rate = Math.max(0, Math.min(3, currentSettings.automateRate ?? 0.12));
+      /*
+        Every chance below is a chance a sixtieth of a second, rolled a step
+        as `chanceIn` of it, and the stroke goes its 1.6 cells a sixtieth
+        (PLAN 46e-7). They were chances and cells a step, tuned at sixty, so
+        on a 120 Hz screen Evolve dropped, breathed, thinned and stroked
+        twice as often a second, and at thirty (the Air under the band) half.
+      */
+      const sixtieths = simStepS / SIM_STEP;
       /*
         What the hands hear: the song over the last half minute, and its
         section. Not the frame's energy, treble and spectral centroid,
@@ -115,7 +123,7 @@ export function makeStepEvolve(refs: StepRefs) {
         projector does — slowly, in small places. `EVOLVE_FLOODS` brings
         it back.
       */
-      if (EVOLVE_FLOODS && ph.gust > 0.45 && now - lastFloodRef.current > 4.5 && DICE.evolve.float() < 0.06) {
+      if (EVOLVE_FLOODS && ph.gust > 0.45 && now - lastFloodRef.current > 4.5 && DICE.evolve.float() < chanceIn(0.06, simStepS)) {
         lastFloodRef.current = now;
         autoEventsRef.current.poured++;
         floodPour(ph.gust, energy, currentSettings.bubbles ?? 0, DICE.evolve);
@@ -125,7 +133,7 @@ export function makeStepEvolve(refs: StepRefs) {
       // about one a second at full — against two or three a
       // second before, each of them large.
       // A paced scene's rests are rests for the automation's hands too.
-      if (DICE.evolve.float() < rate * (0.012 + energy * 0.03) * sectionRate * ph.drive * paceNowRef.current.activity) {
+      if (DICE.evolve.float() < chanceIn(rate * (0.012 + energy * 0.03) * sectionRate * ph.drive * paceNowRef.current.activity, simStepS)) {
         const af = DICE.evolve.pick(fluidsRef.current);
         if (af) {
           // A look built on areas tends them: the drop lands in one of
@@ -154,7 +162,8 @@ export function makeStepEvolve(refs: StepRefs) {
             const clearPhase = af.seedMean === 0 && (currentSettings.phaseAmount ?? 0) > 0.002;
             const lookTarget = dyeLookTarget(af.seedMean, currentSettings.dyeBudget ?? 0.85, af.seedBudget);
             const evolveRoom = clearPhase ? 0 : Math.max(0, Math.min(1, (1.0 - af.meanDensity / Math.max(0.06, lookTarget)) * 2.5));
-            const evolveDt = Math.min(1, Math.max(0.08, af.dt / 0.05)) * evolveRoom;
+            // The look's Speed, the step's length taken out (speedShare): a drop is the same drop at any rate, now that it comes as often a second.
+            const evolveDt = Math.min(1, Math.max(0.08, speedShare(af.dt, af.dtSeconds))) * evolveRoom;
             // A gust is a bigger pour, not just a more frequent one:
             // an even scatter of identical drops is the flatness this
             // is here to break.
@@ -190,7 +199,7 @@ export function makeStepEvolve(refs: StepRefs) {
         Rarer than a pour and gentler: a fifth off the middle of a patch
         at most, softened to nothing at its rim.
       */
-      if (now - lastThinRef.current > 9 && DICE.evolve.float() < rate * 0.004) {
+      if (now - lastThinRef.current > 9 && DICE.evolve.float() < chanceIn(rate * 0.004, simStepS)) {
         lastThinRef.current = now;
         autoEventsRef.current.thinned++;
         const af = DICE.evolve.pick(fluidsRef.current);
@@ -215,7 +224,7 @@ export function makeStepEvolve(refs: StepRefs) {
         person reaches for when a plate has gone static, which is exactly
         when this should be reaching for it.
       */
-      if (!autoStrokeRef.current && DICE.evolve.float() < rate * 0.003) {
+      if (!autoStrokeRef.current && DICE.evolve.float() < chanceIn(rate * 0.003, simStepS)) {
         autoEventsRef.current.stroked++;
         const a = DICE.evolve.angle();
         autoStrokeRef.current = {
@@ -229,12 +238,12 @@ export function makeStepEvolve(refs: StepRefs) {
       if (stroke) {
         const af = fluidsRef.current[0];
         if (af) {
-          af.fingerDrag(stroke.x, stroke.y, 7, 0.07, stroke.dx * 3, stroke.dy * 3, false, { x: stroke.dx * 1.6, y: stroke.dy * 1.6 });
+          af.fingerDrag(stroke.x, stroke.y, 7, 0.07, stroke.dx * 3, stroke.dy * 3, false, { x: stroke.dx * 1.6 * sixtieths, y: stroke.dy * 1.6 * sixtieths });
         }
-        stroke.x += stroke.dx * 1.6;
-        stroke.y += stroke.dy * 1.6;
-        // Off the plate, or done: the hand lifts.
-        if (--stroke.left <= 0 || stroke.x < 8 || stroke.y < 8 ||
+        stroke.x += stroke.dx * 1.6 * sixtieths;
+        stroke.y += stroke.dy * 1.6 * sixtieths;
+        // Off the plate, or done (`left` is sixtieths): the hand lifts.
+        if ((stroke.left -= sixtieths) <= 0 || stroke.x < 8 || stroke.y < 8 ||
             stroke.x > GRID_SIZE - 8 || stroke.y > GRID_SIZE - 8) {
           autoStrokeRef.current = null;
         }

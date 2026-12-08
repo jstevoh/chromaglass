@@ -31,7 +31,7 @@ export const HAND_STILL_HOLD = 0.35;
 /** Frame widths a second above which a person is blowing rather than pressing. */
 export const HAND_MOVING = 0.06;
 
-/** With Drop Height up, a held dropper lets go of a drop every this many solver steps (six a second). */
+/** With Drop Height up, a held dropper lets go of a drop every this many sixtieths of a second (six a second at any step rate, PLAN 46e-7). */
 export const DROP_EVERY = 10;
 
 /*

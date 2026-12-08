@@ -2157,7 +2157,7 @@ export class FluidSimulation {
       const m = moved ?? { x: dx, y: dy };
       if (!this.hands) this.hands = new Float32Array(GRID_AREA * 4);
       if (layFinger(this.hands, this.size, x, y, r, m.x, m.y, handEdge(this.size, this.gpu.coverMetres)) > 0) { this.rows.disc(y, r); this.handsLaid = true; }
-      this.liquid.stir(x, y, r, Math.min(0.5, strength * 2.5));
+      this.liquid.stir(x, y, r, strength, this.dtSeconds);
       return;
     }
     for (let j = -r; j <= r; j++) {
@@ -2230,7 +2230,7 @@ export class FluidSimulation {
     const fc = carried && phase && this.gpu?.carryPhase ? fingerCarry(x, y, radius, strength, dx, dy, this.size) : null;
     if (fc) this.gpu!.carryPhase!(fc.x, fc.y, fc.r, fc.ux, fc.uy, fc.take, fc.hop, fc.outward);
     // And the chemistry under it is averaged, which is the mixing.
-    this.liquid.stir(x, y, r, Math.min(0.5, strength * 2.5));
+    this.liquid.stir(x, y, r, strength, this.dtSeconds);
   }
 
   /**

@@ -206,6 +206,69 @@ export const fineShare = (dtSeconds: number): number =>
   Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(1, dtSeconds / SIM_STEP) : 1;
 
 /**
+ * A chance a step, from the chance a sixtieth of a second it was tuned at
+ * (PLAN 46e-7): the same events a second at any step rate.
+ *
+ * The frame loop's dice (Evolve's drop, breath, thinning and stroke, the
+ * air a music drop lets go of) were each a chance a step, tuned at sixty,
+ * so at 120 they came twice as often a second and at thirty half as often.
+ * A step rolls once and makes one event at most, so the events a second are
+ * the steps a second times the chance: `p` a sixtieth is 60p a second, and
+ * a step of `dt` holds it at p × 60 dt. That is `p` itself at sixty
+ * (returned as it is, so sixty rolls the same dice against the same odds,
+ * byte for byte), half at 120, twice at thirty, and one at most.
+ *
+ * Not the Poisson form 1 − (1 − p)^(60 dt), which holds the chance of one
+ * or more in a sixtieth rather than the count: with one event a step at
+ * most, it gives 120 steps a second p(1 − p/4)·120 events a second against
+ * sixty's 60p, 2 % more for Evolve's drop at full rate (`npm run toolrate`
+ * read 1.020 with it). A chance a step is no stability question: it never
+ * pushes harder, only more or less often.
+ */
+export function chanceIn(p: number, dtSeconds: number): number {
+  const s = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds / SIM_STEP : 1;
+  if (s === 1 || !(p > 0)) return p;
+  return Math.min(1, p * s);
+}
+
+/**
+ * Whether a hand held `clock` steps (0 on the step it landed) does its
+ * once-every-`seconds` thing this step: on the first, then every `seconds`
+ * at any step rate (PLAN 46e-7), as `ringDue` (sim/ringsLay.ts) does for the
+ * Rings tool. At sixty with `seconds` k sixtieths it is `clock % k === 0`
+ * exactly, which is what the dropper's `DROP_EVERY` and the gesture
+ * readout's `% 4` were: steps, tuned at sixty, so twice as often at 120.
+ * The steps between two is rounded to a millionth, so that a sixth of a
+ * second over a 120th, which floating point makes 20.000000000000004, is 20
+ * and the twentieth step is not missed.
+ */
+export function everyDue(clock: number, seconds: number, stepSeconds: number): boolean {
+  if (clock <= 0) return true;
+  const every = Math.round((seconds / Math.max(1e-6, stepSeconds)) * 1e6) / 1e6;
+  return Math.floor(clock / every) > Math.floor((clock - 1) / every);
+}
+
+/**
+ * The solver's `dt` as a share of the most a step at sixty may take (0.05),
+ * the step's length taken out: 1 at full Speed's ceiling, whatever the step
+ * rate (PLAN 46e-7).
+ *
+ * Evolve's drop and the chemistry's deposit size themselves by `dt / 0.05`,
+ * which was the look's Speed when every step was a sixtieth. But `dt`
+ * follows the step (`dt = Speed × 0.2 × dt/SIM_STEP`, its ceiling
+ * 0.05 × fineShare), so at 120 the same Speed read half: an Evolve drop,
+ * rolled per second now, was half the dye at 120, and the chemistry's
+ * deposit, already a frame's sixtieths, was halved again. Over the step's
+ * own share it is Speed's again. At sixty and thirty the share is one, so
+ * nothing there moves.
+ */
+export const speedShare = (dt: number, dtSeconds: number): number => dt / (0.05 * fineShare(dtSeconds));
+
+/** The chemistry's deposit on a seeded reef, by Speed and the room the dye has left (the frame loop's `chemDt`, 46e-7: `speedShare`, not the step's `dt`). */
+export const chemDtOf = (seededReef: boolean, lead: { dt: number; dtSeconds: number }, room: number): number =>
+  seededReef ? Math.min(1, Math.max(0.05, speedShare(lead.dt, lead.dtSeconds))) * room : 1;
+
+/**
  * The step's parameters held per second above sixty (46e-4), in place: no
  * new object in the step. The read of every per-step constant (46e-4, in the
  * plan) found these in what `deriveStep` hands the GPU solver as it is:
@@ -227,6 +290,14 @@ export function perSecond(p: GpuStepParams, dtSeconds: number): GpuStepParams {
   if (p.vorticity) p.vorticity *= share;
   p.vibIntensity *= share;
   p.drip *= share;
+  /*
+    The old plate's Turbulence (PLAN 46e-7): forcesB adds the stir's curl to
+    the velocity a step, against the damping above, so it is a push a step
+    like confinement. On a thin gap the same number is the closed stir's
+    stream function, a velocity the gap's solve takes (stirFlow), not added
+    to a step's, so it is left as it is there.
+  */
+  if (!((p.thinGap ?? 0) > 0.5)) p.turbScale *= share;
   return p;
 }
 

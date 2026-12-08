@@ -87,8 +87,16 @@ export const BLOW_LEASH = 4;
  * `firstStep` is the frame's first solver step, which is the one that
  * counts a frame with no move. `leash` is BLOW_LEASH in the plate's cells.
  */
-export function blowStep(dir: BlowDir | undefined, x: number, y: number, dx: number, dy: number, now: number, firstStep: boolean, leash: number): BlowDir {
-  const still = Math.hypot(dx, dy) < 0.75;
+export function blowStep(dir: BlowDir | undefined, x: number, y: number, dx: number, dy: number, now: number, firstStep: boolean, leash: number, share = 1): BlowDir {
+  /*
+    Still under 0.75 cells a sixtieth of a second, 45 cells a second, at any
+    step rate (PLAN 46e-7): `share` is the step's share of a sixtieth when
+    the move is a step's (the hands' step passes `fineShare`), 1 when it is a
+    pointer event's. It was 0.75 a step, so on a 120 Hz screen a hand going
+    at 60 cells a second read as held: the Pour lost its throw along the
+    hand and a slow Blow turned into the straw.
+  */
+  const still = Math.hypot(dx, dy) < 0.75 * share;
   // The press counts as a move, with no direction; its step starts the frame count at 0 rather than counting itself.
   if (!dir) return { x: 0, y: 0, at: now, still: 0, moved: !still, ax: x - dx, ay: y - dy };
   if (still) { if (firstStep) dir.still++; }

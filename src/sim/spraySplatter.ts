@@ -85,6 +85,8 @@ export function layVolumeDisc(
 /**
  * Fine mist spray (`18k`, `18c-3b`, `18c-5`): vertical droplets with log-normal
  * sizes (`dropRadius`), pouring real volume on a thin gap with no velocity fling.
+ * `seconds` is how long the throw stands for, the step's by default; the hand
+ * throws once a sixtieth and passes a sixtieth at 120 steps a second (PLAN 46e-7).
  */
 export function laySpray(
   sim: FluidSimulation,
@@ -92,6 +94,7 @@ export function laySpray(
   amount: number, dyeStrength: number, r: number, g: number, b: number,
   count: number, rand: () => number,
   volume = true, what?: LiquidDeposit, reachR = 2 * GRID_SCALE, depositRate = 1, kRate = 1, heat = 0,
+  seconds = sim.dtSeconds,
 ): void {
   const N = sim.size;
   const pours = volume && pouring(sim) && kRate > 0;
@@ -116,7 +119,7 @@ export function laySpray(
 
   for (const d of drops) {
     if (pours) {
-      const share = pourShare(d.rCell / N, rate * (d.rCell * d.rCell / Math.max(1e-6, sumR2)), sim.dtSeconds, gCover);
+      const share = pourShare(d.rCell / N, rate * (d.rCell * d.rCell / Math.max(1e-6, sumR2)), seconds, gCover);
       if (share > 0) {
         sim.gpu!.pour!((d.px + 0.5) / N, (d.py + 0.5) / N, d.rCell / N, share, sp, true, what);
         if (colDye > 0) layDomeDye(sim, d.px, d.py, d.rCell, colDye * share, r, g, b);
@@ -140,13 +143,14 @@ export function laySpray(
   }
   if (what) {
     const first = drops[0];
-    sim.liquid.deposit(first.px, first.py, reachR, what, depositRate * (1 - first.distFrac), sim.dtSeconds, !pours);
+    sim.liquid.deposit(first.px, first.py, reachR, what, depositRate * (1 - first.distFrac), seconds, !pours);
   }
 }
 
 /**
  * Splatter droplets (`18k`, `18c-3b`): scattered droplets of log-normal size
  * (`dropRadius`) landing vertically as small volume sources with no velocity fling.
+ * `seconds` as the spray's.
  */
 export function laySplatter(
   sim: FluidSimulation,
@@ -154,6 +158,7 @@ export function laySplatter(
   amount: number, dyeStrength: number, r: number, g: number, b: number,
   rand: () => number,
   volume = true, what?: LiquidDeposit, reachR = 3 * GRID_SCALE, depositRate = 1, kRate = 1,
+  seconds = sim.dtSeconds,
 ): void {
   const N = sim.size;
   const pours = volume && pouring(sim) && kRate > 0;
@@ -178,7 +183,7 @@ export function laySplatter(
 
   for (const d of drops) {
     if (pours) {
-      const share = pourShare(d.dropR / N, rate * (d.dropR * d.dropR / Math.max(1e-6, sumR2)), sim.dtSeconds, gCover);
+      const share = pourShare(d.dropR / N, rate * (d.dropR * d.dropR / Math.max(1e-6, sumR2)), seconds, gCover);
       if (share > 0) {
         sim.gpu!.pour!((d.px + 0.5) / N, (d.py + 0.5) / N, d.dropR / N, share, sp, true, what);
         if (colDye > 0) layDomeDye(sim, d.px, d.py, d.dropR, colDye * share, r, g, b);
@@ -199,19 +204,21 @@ export function laySplatter(
   }
   if (what) {
     const first = drops[0];
-    sim.liquid.deposit(first.px, first.py, reachR, what, depositRate, sim.dtSeconds, !pours);
+    sim.liquid.deposit(first.px, first.py, reachR, what, depositRate, seconds, !pours);
   }
 }
 
 /**
  * Streak (`18c-3b`): volume poured along a drawn stroke with tangential brush
- * momentum along the stroke axis (no radial velocity kick).
+ * momentum along the stroke axis (no radial velocity kick). `seconds` as the
+ * spray's: the hand's streak is a sixtieth's, once a sixtieth (PLAN 46e-7).
  */
 export function layStreak(
   sim: FluidSimulation,
   x: number, y: number, dx: number, dy: number, len: number,
   amount: number, dyeStrength: number, r: number, g: number, b: number,
   volume = true, what?: LiquidDeposit, reachR = 2 * GRID_SCALE, depositRate = 1, kRate = 1, vScale = 1,
+  seconds = sim.dtSeconds,
 ): void {
   const N = sim.size;
   const mvLen = Math.hypot(dx, dy) || 1;
@@ -231,7 +238,7 @@ export function layStreak(
       const sy = Math.round(y + nyDir * u * len * 0.75);
       if (sx < 1 || sx >= N - 1 || sy < 1 || sy >= N - 1) continue;
       const wt = Math.max(0.25, 1 - Math.abs(u) * 0.7);
-      const share = pourShare(segR / N, (rate / segs) * wt, sim.dtSeconds, gCover);
+      const share = pourShare(segR / N, (rate / segs) * wt, seconds, gCover);
       if (share > 0) {
         sim.gpu!.pour!((sx + 0.5) / N, (sy + 0.5) / N, segR / N, share, sp, true, what);
         if (colDye > 0) layDomeDye(sim, sx, sy, segR, colDye * share, r, g, b);
@@ -248,18 +255,19 @@ export function layStreak(
       sim.addVelocity(sx, sy, nxDir * 0.3 * w * vScale, nyDir * 0.3 * w * vScale);
     }
   }
-  if (what) sim.liquid.deposit(x, y, reachR, what, depositRate, sim.dtSeconds, !pours);
+  if (what) sim.liquid.deposit(x, y, reachR, what, depositRate, seconds, !pours);
 }
 
 /**
  * Jug/stream horizontal impact momentum (`18a-20`): when pouring while dragging
  * the hand (`dx, dy`), the stream lands with horizontal momentum scaled by
  * stream rate and fall speed (height × tilt aimed by drag), throwing liquid along the drag.
+ * A push a step, so `share` of it (the step's share of a sixtieth, PLAN 46e-7).
  */
 export function streamMomentum(
   sim: FluidSimulation,
   x: number, y: number, radius: number, rate: number, dropHeight: number,
-  dx: number, dy: number,
+  dx: number, dy: number, share = 1,
 ): void {
   const drag = Math.hypot(dx, dy);
   if (!(drag > 1e-4) || !(rate > 0)) return;
@@ -268,7 +276,7 @@ export function streamMomentum(
   const H = Math.max(0, Math.min(2, dropHeight)) * DROP_HEIGHT_METRES;
   const vFall = Math.sqrt(2 * 9.81 * H);
   // Tilted impact factor from drag aim plus carry speed from hand motion.
-  const mag = (0.08 + 0.05 * vFall) * Math.min(2.5, Math.max(0.4, rate));
+  const mag = (0.08 + 0.05 * vFall) * Math.min(2.5, Math.max(0.4, rate)) * share;
   const E = Math.max(1, Math.round(radius));
   for (let ddy = -E; ddy <= E; ddy++) {
     for (let ddx = -E; ddx <= E; ddx++) {
@@ -285,6 +293,9 @@ export function streamMomentum(
 /**
  * Shared held/replayed bottle pour (`18c-5`, `18c-11`, `18a-20`): volume stream
  * via `layStream` plus horizontal impact momentum from hand drag & height.
+ * `share` is the step's share of a sixtieth, for the push a step (the stream
+ * holds its own per second): a held pour passes `fineShare` (PLAN 46e-7), a
+ * replayed gesture, laid once an event, 1.
  */
 export function layPour(
   sim: FluidSimulation,
@@ -292,6 +303,7 @@ export function layPour(
   dyeConc: number, r: number, g: number, b: number, heat: number,
   what: LiquidDeposit | undefined, kAmount: number, dropHeight: number,
   dx: number, dy: number, handDir?: { blowDir?: BlowDir }, isFirstStep = false, stationaryRing = false,
+  share = 1,
 ): void {
   const pourR = Math.max(4 * GRID_SCALE, Math.round((injectRadius ?? 4) * GRID_SCALE));
   const rate = kAmount * toolPourFactor('pour');
@@ -300,17 +312,17 @@ export function layPour(
   let aimDx = dx, aimDy = dy;
   if (handDir) {
     const now = performance.now();
-    const dir = handDir.blowDir = blowStep(handDir.blowDir, x, y, dx, dy, now, isFirstStep, 0.25);
+    const dir = handDir.blowDir = blowStep(handDir.blowDir, x, y, dx, dy, now, isFirstStep, 0.25, share);
     const aim = blowGoing(dir, now);
     if (aim) { aimDx = dir.x; aimDy = dir.y; }
   }
   if (aimDx || aimDy) {
-    streamMomentum(sim, x, y, pourR, rate, dropHeight, aimDx, aimDy);
+    streamMomentum(sim, x, y, pourR, rate, dropHeight, aimDx, aimDy, share);
   } else if (stationaryRing) {
     const S = sim.size;
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const px = x + ox, py = y + oy;
-      if (px >= 1 && px < S - 1 && py >= 1 && py < S - 1) sim.addVelocity(px, py, ox * 0.05, oy * 0.05);
+      if (px >= 1 && px < S - 1 && py >= 1 && py < S - 1) sim.addVelocity(px, py, ox * 0.05 * share, oy * 0.05 * share);
     }
   }
 }
