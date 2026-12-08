@@ -139,6 +139,12 @@ until it is measured) the same engine runs on the page and each message is a cal
   frame's CPU cost, the two recovery timers, the device still being prepared and `failure`). Its
   header says why an object the engine owns and not getters and setters: in a worker
   (50d) these are the worker's and cannot cross a message.
+- `solverSwap.ts`: `makeSolverSwap(device, build, failed)` (`SolverSwap`: `move`, `drop`,
+  `building`), a grid move made beside the show (PLAN 47p-7c-2t): the new solver built
+  while the old one plays on, the plate carried across once the GPU has made it; one
+  layer's solver at a time, and an allocation that fails leaves the old one playing.
+  `start.ts`'s `attachSolver` makes every move from a live solver through it (`?swap=0`
+  makes them in place, `npm run gridmove`'s control).
 - `start.ts`: `startDevice(canvas, gpu, refs)` (`StartRefs`): `startWith`, then the device
   asked for, the pipelines built ahead (`gpu/prepare.ts`), the stage, its error storm and
   out-of-memory watch, the crash log's GPU part, its loss and the recovery's backoff, and

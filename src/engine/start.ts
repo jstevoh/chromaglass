@@ -44,6 +44,8 @@ import { WebGPUStage } from '../gpu/stage';
 import { WebGPUFluid } from '../gpu/fluid';
 import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
 import { GpuLag } from '../gpu/gpuLag';
+import { moveWay } from '../gpu/fluid/move';
+import { makeSolverSwap } from './solverSwap';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
@@ -58,7 +60,7 @@ import type { FlashGuard } from '../lib/flashGuard';
 import type { QualityGovernor } from '../lib/governor';
 import type { CarryReading } from '../lib/carryWatch';
 import { GRID_SIZE } from '../sim/constants';
-import { STAGE_TIMINGS, PREPARE_OFF, RECOVERY_TRIES, ERROR_STORM } from '../sim/stepping';
+import { STAGE_TIMINGS, PREPARE_OFF, SWAP_OFF, RECOVERY_TRIES, ERROR_STORM } from '../sim/stepping';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { FrameView, LookPhase, PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
@@ -142,6 +144,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     // measures the freeze it guards against as well as its absence.
     // The thin gap's pipelines too, which otherwise wait for nothing but
     // build behind the old plate (WebGPUFluid.buildAhead says why).
+    // `?swap=0`: a grid move as it was made before PLAN 47p-7c-2t, `npm run gridmove`'s control.
+    if (SWAP_OFF) { moveWay.ahead = false; moveWay.beside = false; }
     if (PREPARE_OFF) { WebGPUFluid.buildAhead = false; return s; }
     /*
       Never the reason the show does not open. The builds themselves cannot
@@ -241,6 +245,22 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       grab: () => (gpu.stage === s ? s.grabFrame() : null),
     });
 
+    /*
+      A solver at a grid, inside its own out-of-memory scope (see attachSolver
+      below): a texture the GPU cannot hold comes back invalid, not thrown.
+    */
+    const buildSolver = (grid: number) => {
+      s.device.pushErrorScope('out-of-memory');
+      let solver: WebGPUFluid;
+      try {
+        solver = new WebGPUFluid(s.device, grid, GRID_SIZE, { float32Filterable: s.gpu.float32Filterable, timestamps: s.gpu.timestamps });
+      } catch (err) { void s.device.popErrorScope().catch(() => {}); throw err; }
+      solver.stageTimings = STAGE_TIMINGS;
+      return { solver, oom: s.device.popErrorScope() };
+    };
+    // A grid move made beside the show (PLAN 47p-7c-2t, engine/solverSwap.ts).
+    const swap = makeSolverSwap(s.device, buildSolver, (grid, why) => { if (!gpu.cancelled && gpu.stage === s) outOfMemory(grid, why); });
+
     /**
      * The GPU, taken away (docs/webgpu-plan.md, P4).
      *
@@ -255,6 +275,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
      * destroying the device, so a normal unmount goes quietly.
      */
     s.lost.then((info) => {
+      swap.drop();
       if (gpu.cancelled) return;
       console.error('WebGPU device lost:', info.reason, info.message);
       crashLog.deviceLost(info.reason);
@@ -339,20 +360,26 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       resize: () => { size(); },
       attachSolver(fluid, wantRes) {
         if (wantRes <= 0) {
+          swap.drop(fluid);
           if (fluid.gpu) fluid.detachGpu(false);
           return true;
         }
-        if (fluid.gpu && fluid.gpu.N === wantRes) return true;
-        /*
-          The old solver goes before the new one is built, not after: at
-          the top rungs a solver is a couple of hundred megabytes a layer,
-          and holding both across the swap doubled the peak at exactly the
-          moment the governor had decided there was room — the moment most
-          likely to find there was not. `detachGpu` carries the field to
-          the CPU arrays, and the new solver starts from them as before.
-        */
-        if (fluid.gpu) fluid.detachGpu();
+        if (fluid.gpu && fluid.gpu.N === wantRes) { swap.drop(fluid); return true; }
         try {
+          /*
+            A move from a grid the plate is playing on is made beside it: the
+            new solver built while the old one plays on, and the plate carried
+            across a frame or two later (engine/solverSwap.ts, which says why
+            the peak this costs is one layer's and not the show's).
+          */
+          if (fluid.gpu && moveWay.beside) { swap.move(fluid, wantRes); return true; }
+          /*
+            The first solver, a new device's, a render's, and `?swap=0`'s
+            control: the old solver, if any, goes before the new one is built.
+            `detachGpu` carries the field to the CPU arrays, and the new solver
+            starts from them as before.
+          */
+          if (fluid.gpu) fluid.detachGpu();
           /*
             And out of memory is not an exception. A texture the GPU cannot
             hold comes back as an invalid object, silently, and every frame
@@ -361,19 +388,14 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
             heard: if it catches one, this solver is dropped and the
             governor steps down (see `outOfMemory`).
           */
-          s.device.pushErrorScope('out-of-memory');
-          const solver = new WebGPUFluid(s.device, wantRes, GRID_SIZE, {
-            float32Filterable: s.gpu.float32Filterable,
-            timestamps: s.gpu.timestamps,
-          });
-          solver.stageTimings = STAGE_TIMINGS;
+          const { solver, oom } = buildSolver(wantRes);
           fluid.attachGpu(solver);
-          void s.device.popErrorScope().then((oom) => {
-            if (!oom || gpu.cancelled || gpu.stage !== s) return;
+          void oom.then((err) => {
+            if (!err || gpu.cancelled || gpu.stage !== s) return;
             // Keeping the plate: this solver never spoke, so what comes back
             // is the seed it opened on, and the smaller one opens on that.
             if (fluid.gpu === solver) fluid.dropGpu(true);
-            outOfMemory(wantRes, oom.message);
+            outOfMemory(wantRes, err.message);
           }, () => { /* the device went; the loss handler has it */ });
           return true;
         } catch (err) {
@@ -390,7 +412,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
             So say so instead. A machine that cannot run the solver gets
             the same screen as a machine with no WebGPU at all.
           */
-          fluid.dropGpu();
+          // A move beside that would not build leaves the plate on the grid it was playing.
+          if (!(fluid.gpu && moveWay.beside)) fluid.dropGpu();
           /*
             But first, smaller. A grid that will not allocate is far more
             often a GPU short of memory — a projector's framebuffer added
