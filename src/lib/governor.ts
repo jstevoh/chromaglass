@@ -548,7 +548,7 @@ export class QualityGovernor {
    * rungs below its replay and nothing said which rule had taken it there).
    */
   get trail(): string[] {
-    return this.moveLog.slice(-12).map(m => `${m.at.toFixed(1)}s ${m.why} ${this.rungs[m.rung]?.grid ?? '?'}²/${m.stepRate} work ${m.workMs.toFixed(1)} ms${m.predictedMs !== null ? ` (predicted ${m.predictedMs.toFixed(1)})` : ''}`);
+    return [...(this.climbNote ? [this.climbNote] : []), ...this.moveLog.slice(-12).map(m => `${m.at.toFixed(1)}s ${m.why} ${this.rungs[m.rung]?.grid ?? '?'}²/${m.stepRate} work ${m.workMs.toFixed(1)} ms${m.predictedMs !== null ? ` (predicted ${m.predictedMs.toFixed(1)})` : ''}`)];
   }
 
   /**
@@ -599,6 +599,8 @@ export class QualityGovernor {
   private lagNext = 0;
   /** Whether a lag has ever been folded in: the first is taken whole, every later one at a tenth, a move's reset included. */
   private lagSeen = false;
+  /** The last time the climb clock ran out with nothing to climb to, and why (`trail`). */
+  private climbNote = '';
 
   /** Each frame, before `sample`: what the solver's carries said (the renderer's `carry`, PLAN 53-2), heard on `sample`'s clock. */
   hearCarry(r: CarryReading | null | undefined): void {
@@ -965,6 +967,8 @@ export class QualityGovernor {
           return this.moved(now, 'fast', fastWork);
         }
         this.fastSince = now;   // nothing to climb to; keep the clock fresh
+        // Why not, for the debug page (`trail`): on the 120 Hz Mac the plate sat at its opening rung with every frame on time, and nothing said which gate held it.
+        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${this.workAt(this.rungs[above], this.stepRate).toFixed(2)} of ${budget.toFixed(2)} ms, carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms`;
       }
       return false;
     }
