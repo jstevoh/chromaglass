@@ -286,7 +286,10 @@ What keeps it there is 19ap-1.
   was" 5.05e-4 against 5e-4 in the cloud, on the edge on every machine (green on GitHub's Mac
   and the MBP 12-07, red on both 12-08): find which merge moved it from well under. **f**
   `lace` 2 (a thick film's wave): the bump moved 0.89 of the dye's cells at ba72499a, 0.60 on
-  main (want 0.96), every machine. **g** `renders` on the Air (first Air run of it this week):
+  main (want 0.96), every machine. Bisected in the cloud to #1258 (19ak-33b, seven stalled PRs
+  landed; cafc9702 0.88, #1258 0.60), whose clear film's oil ratio carries both #1201's (18f-1
+  heat you can see) and #1197's (38s, RM-D, RM-F) physics: split it by those two to find
+  which slows the wave. **g** `renders` on the Air (first Air run of it this week):
   0.7 App renders a second against 0.5, laptop and phone gamepad sweeps and the phone Perform
   desk; 0.0 on the MBP and GitHub's Mac. Re-run on the Air before calling it the Air's pace.
   **h** `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
