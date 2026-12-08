@@ -804,6 +804,12 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
       check (Claude Code) that `freeze` records no validation error and copies non-empty
       fields.
+      **Audit (2026-12-08, `origin/main` `bcc8020c`):** `47p-7c-2k` shipped in `#1323` (`cec46573`,
+      `src/gpu/fluid/passes.ts:772` `FIELD_USAGE`), and `npm run framereads` passes `23/23` on Metal
+      with zero `[lab] gpu error` lines, while `scripts/lab-plateframes.ts:122-136` `freeze()` still
+      has no `validation` error scope or byte check and `scripts/framereads-owed.mjs:188` asserts
+      neither (nor is `viewTex` in `scripts/mutants.json`). Left with no code or check edits because
+      adding/editing checks in `scripts/` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - ~~**47p-7c-2l** (was a second 2j) On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
