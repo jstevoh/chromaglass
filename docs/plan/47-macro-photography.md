@@ -827,6 +827,19 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       slot on every thin step). Claude Code / the owner's card decides whether `scripts/encode-solve.mjs`
       `TAIL_TOTAL` moves `198 → 199` (check-owned) or whether `carryClamped` avoids an indirect
       dispatch when no face exceeds the clamp.
+      **Audit (2026-12-08, `origin/main` `ae9287e9`):** `npm run encode -- --owed=h2c2` still
+      reads `21/22 checks passed` (`128 direct and 65 indirect dispatches a step`, `107 B a dispatch`),
+      `FAIL H2c-3` (`193 dispatches a thin step against at most 192`). `clampCarried`
+      (`src/gpu/fluid/fields.ts:209-218`, called by `planCarry` at `src/gpu/fluid/passes.ts:1125`)
+      records `pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * CARRY_PAIRS)` on the CPU in
+      the same compute pass right after `carryPlan`, before `carryCourant`/`carryPlan` execute on
+      the GPU (it executes `(0, 0, 1)` workgroups when `clamps` is false, and cannot be skipped
+      on the CPU without a mid-step GPU readback stall, while `#1309` already showed in `npm run
+      thick` that checking the clamp inside the planned carries is slower). Because `scripts/encode.mjs:136-143`
+      counts every `dispatchWorkgroupsIndirect` call, resolving `H2c-3` requires updating
+      `scripts/encode-solve.mjs:84` (`TAIL_TOTAL` `198 → 199`) or how `scripts/encode.mjs`
+      counts 0-workgroup indirect dispatches. Left with no source or check edits because
+      changing checks in `scripts/` belongs to Claude Code / the owner's card (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2n** (`V1`, `S`, 2026-12-07) Lava Lamp stuttered on the owner's new 120 Hz Mac: the
       governor took 1024² at sixty steps and held it with frames done 47.5 ms after their submit (p50,
       five and a half refreshes), the GPU 94% busy and 1745 refreshes a minute missed, while its
