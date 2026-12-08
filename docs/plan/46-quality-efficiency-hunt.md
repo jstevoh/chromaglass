@@ -183,9 +183,26 @@ again ten times a second for three meters and a percentage.
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
   when the surface is not the wall. `samelook`, `lamp`, `spikes`, `ferrolook`, `wall`.
 - ~~**46m · Tank and the lamp's boil compile on the frame that turns them on** (S):~~ **shipped** (`TankPlate.prepare` in `src/gpu/tankPlate.ts`, `prepareTankDraw` in `src/gpu/tankDraw.ts` + `src/gpu/plate.ts`, `preparePlateBoil` in `src/gpu/lampBoil.ts`, `air boil` in `src/gpu/air.ts`, and `prepareAirCarry` (`bodyAdvectSubAir`/`bodyAdvectPairSubAir`/`bodyAdvectThinAir`/`airShed`) in `src/gpu/prepare.ts`, all with `later = true` so Classic's opening count stays unchanged; cold-cache 3 s Tank/boil frame gaps dropped to `16.8 ms` (`builtOnFrame=0`), `samelook` 0.00 %, `wgsl` 224/224, `tankgpu` 24/24). **Open:** check owed — `startup`-style line turning Tank then boil on after the opening and counting none built on a frame.
-- **46n · Device calls a frame can lose** (S each): up to eight `queue.submit` a frame (the
-  readback's and the probe's into the frame's encoder; the deltas' needs its own copy of
-  `sim`); the flash guard's probe encoding both dispatches with every ring slot busy and
+- **46n · Device calls a frame can lose** (S each): ~~up to eight `queue.submit` a frame (the
+  readback's and the probe's into the frame's encoder~~ **shipped 2026-12-08**: the stage's
+  `riders` carry each solver's readback before the picture and the flash guard's probe after
+  it in the frame's own encoder and submit (`FrameRider`, `frameRider`/`armRide` in
+  `gpu/fluid/reads.ts`, the probe's `arm`/`after`/`submitted`); a read asked and not carried, a
+  new solver's first and every read after `forgetReadbacks` go in their own submit as before.
+  `npm run submits` (new, browser4) counts the built app's submits a frame by encoder: Classic
+  with the guard on and Poster, 0 readback and 0 probe submits in 46 frames, the downsamples
+  before the picture's render passes and the probe after them, no probe with the guard off,
+  no GPU error and no counted submit to a lost device, a Classic frame only its steps, its
+  flushes and itself (at most 3); 5/5, and red on a copy with the probe before the paint and
+  no `armRide`. Before: the readback a submit of its own
+  on every frame that read and the probe on every frame; `npm run framereads` 23 → 27 lines
+  (carried, not carried, after `forgetReadbacks`, and the carried probe reading what its own
+  measure reads of the last frame's picture, bit for bit; each read lit and moved). `eargc`
+  also holds `lay`'s reads of volume, wander, bottle and drops on a list handed again. **Open 46n-b:** the deltas' flush into the step's encoder needs
+  its own copy of `sim`; **46n-c:** the pad's picture and NDI's grab (`WebGPUPadGrab.grab`)
+  still submit on their own while a remote or NDI asks; **46n-d:** in a cloud box the app's
+  mapped reads under Xvfb never land (the instance is lost: `mapAsync` aborts), so `submits`
+  cannot ask the app's probe for a luminance; its lab twin does; the flash guard's probe encoding both dispatches with every ring slot busy and
   making its args and groups again each frame; the post chain writing its uniforms up to
   three times before one submit; `readbackAsync` rewriting the 224-byte `sim` (with H2c-7);
   ~~`activeMat` (two grids, never read or written) and `chem` allocated with chemistry off~~ (shipped, 50g: 10 MB per solver layer at 512²);

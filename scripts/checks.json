@@ -3837,6 +3837,23 @@
       ]
     },
     {
+      "name": "A frame submits what it needs and no more",
+      "shard": "browser4",
+      "run": "node scripts/submits.mjs",
+      "timeout": 20,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "What the frame hands the GPU's queue, submit by submit (scripts/submits.mjs, PLAN 46n):",
+        "the built app, Classic with the flash guard on and Poster's hands, its submits cut into",
+        "frames by encoder. The readback and the probe ride in the frame's own submit, never one",
+        "of their own; a Classic frame submits only its steps, its delta flushes and itself;",
+        "control: a frame that makes a solver reads in a submit of its own. That what rides",
+        "still reads is `npm run framereads`' lab lines."
+      ]
+    },
+    {
       "name": "The shaders compile",
       "shard": "show",
       "run": "npm run wgsl",

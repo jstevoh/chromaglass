@@ -791,6 +791,9 @@ export function trackReadbacks(on: boolean): void {
 /** Every ring reports nothing until a copy asked for from now on lands. */
 export function forgetReadbacks(): void { epoch++; }
 
+/** How many times `forgetReadbacks` has run: a solver's reads ride the frame only within the epoch a frame armed them in (fluid/reads.ts). */
+export function readbackEpoch(): number { return epoch; }
+
 /**
  * A read that is not a ring's, waited for by a render as a ring's is: the
  * promise should settle only once whatever acts on the read has acted.

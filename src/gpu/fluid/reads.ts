@@ -4,7 +4,8 @@
  * chain; the map is at the top of `gpu/fluid.ts`.
  */
 
-import { PingPong, ReadbackRing, bindGroup } from '../kit';
+import { PingPong, ReadbackRing, bindGroup, readbackEpoch } from '../kit';
+import type { FrameRider } from '../stage';
 import { STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
 import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
@@ -423,34 +424,93 @@ export class FluidReads extends FluidInputs {
 
   // ── What the CPU reads ────────────────────────────────────────────
 
+  /*
+    The read rides the frame's own encoder (PLAN 46n). It was a submit of
+    its own, the frame's second or third (the step's, this, then the
+    frame's, and the flash guard's probe after): each submit is a command
+    buffer the driver commits and schedules on its own, and the read did
+    nothing the frame's encoder could not carry, since the downsample reads
+    only the grid's two sizes from `sim` (the same in every copy any writer
+    leaves there) and the fields the steps already wrote. So once the draw
+    has carried a read (`armRide`, from engine/frame/draw.ts), the next
+    `readbackAsync` only asks, and the stage's frame encodes it before its
+    paint (`frameRider.before`, the read's old place: after the steps,
+    before the picture) and collects it after its submit. A read asked and
+    not carried (no frame drawn: a draft, a stopped stage) goes as its own
+    submit at the next ask, as it always did, and so does every read after
+    `forgetReadbacks` (a render's start, which waits on its reads with no
+    frame between) until a frame carries one again, and `readback()`'s.
+  */
+  private rideEpoch = -1;
+  private readAsked = false;
+  private readonly readBufs: [GPUBuffer | null, GPUBuffer | null] = [null, null];
+  /** What the stage's frame carries for this solver: the asked read, encoded before the paint, collected after the submit. */
+  readonly frameRider: FrameRider = {
+    before: (enc) => {
+      if (!this.readAsked) return;
+      this.readAsked = false;
+      this.encodeRead(enc);
+    },
+    submitted: () => this.collectRead(),
+  };
+
+  /** The draw carries this solver's reads from the next frame on (until `forgetReadbacks`). */
+  armRide(): void { this.rideEpoch = readbackEpoch(); }
+
+  /** Both fields downsampled and copied into a free slot each, in `enc`; false with no free slot. */
+  private encodeRead(enc: GPUCommandEncoder): boolean {
+    const rings = this.rbRings;
+    if (!rings.dye.hasFree || !rings.vel.hasFree) return false;
+    const dyeBuf = rings.dye.reserve()!;
+    const velBuf = rings.vel.reserve()!;
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    const none = this.arg('none', [0, 0, 0, 0]);
+    for (let k = 0; k < 2; k++) {
+      const dye = k === 0;
+      const pass = enc.beginComputePass({ label: dye ? 'downsample dye' : 'downsample vel' });
+      this.run(pass, 'downsample', this.readTarget, [dye ? this.dye.read : this.velForced], none, this.L);
+      pass.end();
+      enc.copyTextureToBuffer({ texture: this.readTarget }, { buffer: dye ? dyeBuf : velBuf, bytesPerRow: this.rbRow }, [this.L, this.L]);
+    }
+    this.readBufs[0] = dyeBuf; this.readBufs[1] = velBuf;
+    this.reads.askedNow();
+    return true;
+  }
+
+  /** After the submit that carried `encodeRead`'s commands: both slots' reads started. */
+  private collectRead(): void {
+    const b = this.readBufs;
+    if (b[0]) this.rbRings.dye.collect(b[0]);
+    if (b[1]) this.rbRings.vel.collect(b[1]);
+    b[0] = null; b[1] = null;
+  }
+
   /**
    * Start a read of both fields, downsampled to the logical grid, and take
    * whatever has come back. The readers (the bead camera, the dye regulator)
    * see a field a frame or two old, as they did on WebGL.
    */
-  readbackAsync(): boolean {
+  readbackAsync(): boolean { return this.askRead(true); }
+
+  private askRead(ride: boolean): boolean {
     // Asked only after a write and while both rings have a free slot, each
     // field copied straight from readTarget into its slot (`ReadGate`, PLAN
     // 14ab-3, H2c-7): when a ring is full, nothing is encoded and askedNow is
     // held back so the next frame asks again.
     const rings = this.rbRings;
     if (this.reads.wants([rings.dye, rings.vel]) && rings.dye.hasFree && rings.vel.hasFree) {
-      const dyeBuf = rings.dye.reserve()!;
-      const velBuf = rings.vel.reserve()!;
-      this.simF[0] = this.N; this.simF[1] = this.L;
-      this.device.queue.writeBuffer(this.sim, 0, this.simData);
-      const none = this.arg('none', [0, 0, 0, 0]);
-      const enc = this.device.createCommandEncoder({ label: 'readback' });
-      for (const [which, buf] of [['dye', dyeBuf], ['vel', velBuf]] as const) {
-        const pass = enc.beginComputePass({ label: `downsample ${which}` });
-        this.run(pass, 'downsample', this.readTarget, [which === 'dye' ? this.dye.read : this.velForced], none, this.L);
-        pass.end();
-        enc.copyTextureToBuffer({ texture: this.readTarget }, { buffer: buf, bytesPerRow: this.rbRow }, [this.L, this.L]);
+      if (ride && !this.readAsked && this.rideEpoch === readbackEpoch()) {
+        this.readAsked = true;
+      } else {
+        // Not carried since it was asked (or not to be carried): its own submit, and no ride until a frame arms one again.
+        if (this.readAsked) this.rideEpoch = -1;
+        this.readAsked = false;
+        const enc = this.device.createCommandEncoder({ label: 'readback' });
+        this.encodeRead(enc);
+        this.submitRead(enc);
+        this.collectRead();
       }
-      this.submitRead(enc);
-      rings.dye.collect(dyeBuf);
-      rings.vel.collect(velBuf);
-      this.reads.askedNow();
     }
     let fresh = false;
     for (const which of ['dye', 'vel'] as const) {
@@ -566,7 +626,7 @@ export class FluidReads extends FluidInputs {
    * one. Call `readbackAsync` first if the age matters.
    */
   readback(): { dye: Float32Array; vel: Float32Array } {
-    this.readbackAsync();
+    this.askRead(false);
     return { dye: this.rbDye, vel: this.rbVel };
   }
 
