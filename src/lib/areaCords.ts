@@ -90,7 +90,7 @@ import { DEFAULT_LIQUID_TYPES } from '../bottles.ts';
 import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
-import { discHeat, discDye } from './areaDisc.ts';
+import { discHeat, discDye, type Disc } from './areaDisc.ts';
 
 /*
   The hands (PLAN 25h; the whole plate and the press, 38v-1).
@@ -254,6 +254,9 @@ export function areaWeight(d: number, r: number): number {
 export const gated = (m: SceneMapping): boolean =>
   m.mode === 'gate' || (m.mode !== 'follow' && (m.threshold !== undefined || m.attack !== undefined || m.release !== undefined));
 
+/** A gated cord's threshold as its gate reads it: 0..1, 0 when it has none. */
+const gateThreshold = (m: SceneMapping): number => Math.max(0, Math.min(1, m.threshold ?? 0));
+
 /**
  * One cord's gate and envelope (the least of PLAN 30a).
  *
@@ -269,21 +272,44 @@ export class CordGate {
   /** Times the gate opened. */
   fires = 0;
   private height = 0;
+  /*
+    `stepIn`'s inputs (PLAN 50c-7c-8): the reading, and the cord's threshold
+    held to 0..1 and attack and release at 0 or more, written here by the
+    caller and read by the step, not passed. A fraction handed to a call V8
+    does not inline is a new boxed number, and the area hands step every
+    gate on every solver step, up to 120 a second: the reading alone was a
+    box a cord a step. `step` reads them off the cord, as it always did, for
+    the patch bay's gated setting cords (sceneMap.ts). They start as
+    fractions so each field is held as a number from the first.
+  */
+  x = 0.5;
+  th = 0.5;
+  attack = 0.5;
+  release = 0.5;
 
   step(reading: number, dt: number, m: SceneMapping): number {
-    const x = Number.isFinite(reading) ? reading : 0;
-    if (!gated(m)) { this.env = x; return x; }
-    const th = Math.max(0, Math.min(1, m.threshold ?? 0));
+    this.x = reading;
+    if (!gated(m)) { this.stepIn(dt, false); return this.env; }
+    this.th = gateThreshold(m);
+    this.attack = Math.max(0, m.attack ?? 0);
+    this.release = Math.max(0, m.release ?? 0);
+    this.stepIn(dt, true);
+    return this.env;
+  }
+
+  /** The step on `x`, `th`, `attack` and `release` as written; it answers in `env`, as a returned fraction would be boxed too. */
+  stepIn(dt: number, isGated: boolean): void {
+    const x = Number.isFinite(this.x) ? this.x : 0;
+    if (!isGated) { this.env = x; return; }
+    const th = this.th, attack = this.attack, release = this.release;
     if (!this.open && x > th) { this.open = true; this.fires++; this.height = x; }
     else if (this.open && x < th - GATE_HYSTERESIS) this.open = false;
     if (this.open) this.height = Math.max(this.height, x);
-    const attack = Math.max(0, m.attack ?? 0), release = Math.max(0, m.release ?? 0);
     if (this.open) {
       this.env = attack > 0 ? Math.min(this.height, this.env + this.height * dt / attack) : this.height;
     } else {
       this.env = release > 0 ? Math.max(0, this.env - this.height * dt / release) : 0;
     }
-    return this.env;
   }
 }
 
@@ -292,6 +318,8 @@ export interface AreaAct {
   cord: SceneMapping;
   area: PlateArea;
   index: number;
+  /** The cord's place in the list the step was handed: where `lay` finds its numbers (PLAN 50c-7c-8). */
+  slot: number;
   target: AreaTarget;
   /** The envelope times the cord's depth: −1..1 at full. */
   amount: number;
@@ -390,6 +418,39 @@ const keyOf = (m: SceneMapping): string =>
  * what the cord is, not where it sits in the list, so a cord added or removed
  * leaves the others' envelopes alone; a cord gone from the list is forgotten.
  */
+/*
+  A cord's numbers, read once a cord list into a Float64Array the hands own
+  (PLAN 50c-7c-8). Every look writes its cords as object literals with the
+  keys each needs (a pour's volume and wander, a gate's threshold and
+  release), so the step's reads of them meet a dozen shapes and V8 reads
+  them through its generic path, which hands back a field holding a
+  fraction as a new boxed number on every read: `m.depth`, `reachOf`'s size,
+  `dropperOf`'s volume (read four times a step on each dropper), the wander,
+  a gate's threshold, attack and release. On Poster's five following cords
+  that was most of the 649 B a step `eargc` read after 50c-7c-6, and more on
+  the gated hands. Read here when `keysFor` keys a new list (a look change,
+  an edit, or each frame of a look fade, which builds its cords again), and
+  by slot on every step and lay.
+*/
+const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10;
+const CORD_NUMS = 11;
+
+function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
+  out[o + N_DEPTH] = m.depth;
+  out[o + N_REACH] = reachOf(m);
+  out[o + N_WANDER] = Math.max(0, Math.min(1, Number.isFinite(m.wander) ? m.wander as number : 0));
+  out[o + N_ROAM] = (m.wander ?? 0) > 0 ? 1 : 0;
+  out[o + N_VOLUME] = dropperOf(m);
+  out[o + N_DROPS] = Math.max(1, Math.min(16, Math.round(Number.isFinite(m.drops) ? m.drops as number : 1)));
+  const off = m.bottle;
+  out[o + N_BOTTLE] = Number.isFinite(off) && off ? Math.round(off as number) : 0;
+  const g = gated(m);
+  out[o + N_GATED] = g ? 1 : 0;
+  out[o + N_THRESH] = g ? gateThreshold(m) : 0;
+  out[o + N_ATTACK] = g ? Math.max(0, m.attack ?? 0) : 0;
+  out[o + N_RELEASE] = g ? Math.max(0, m.release ?? 0) : 0;
+}
+
 export class AreaHands {
   private readonly state = new Map<string, CordState>();
   // Dense array + generation stamp avoid per-step MapIterator and [k, s] tuple allocations (PLAN 50c-7c-4).
@@ -425,6 +486,8 @@ export class AreaHands {
   private readonly keyedRefs: (SceneMapping | undefined)[] = [];
   /** `keyedCords`' keys by position, a twin's turn included, or null where the cord is no hand. */
   private readonly keys: (string | null)[] = [];
+  /** `keyedCords`' numbers, `CORD_NUMS` a cord by position (`readCordNums`); grown, never shrunk. */
+  private nums = new Float64Array(8 * CORD_NUMS);
   /*
     The acts' objects, kept and written in place (PLAN 50c-7c-6): a step
     hands out the first of them, so a step makes none once a look's hands
@@ -434,6 +497,8 @@ export class AreaHands {
     every number then written to it is a new boxed number.
   */
   private readonly pool: AreaAct[] = [];
+  /** The disc `lay` hands discHeat and discDye, written in place (PLAN 50c-7c-8); its fields start as fractions, so each is held as a number. */
+  private readonly disc: Disc = { cx: 0.5, cy: 0.5, R: 0.5, size: 0.5, k: 0.5 };
   /** Where a gated dropper's slug lands this hit, read by `bloomAt` (PLAN 50c-7c-7). */
   private readonly bloom: { sink: AreaSink | null; size: number; rgb: { r: number; g: number; b: number } } = { sink: null, size: 0, rgb: { r: 0, g: 0, b: 0 } };
   /** One drop of a slug, laid as a drop into `bloom`'s sink: one closure the hands own, not one a hit. */
@@ -475,6 +540,7 @@ export class AreaHands {
     */
     if (cords && cords.length > 0 && (areas || plate)) {
       const keys = this.keysFor(cords);
+      const nums = this.nums;
       for (let i = 0; i < cords.length; i++) {
         const k = keys[i];
         if (k === null) continue;
@@ -503,18 +569,21 @@ export class AreaHands {
           if (reading === null) continue;
           amount = Math.max(0, Math.min(1, reading));
         } else {
-          const before = s.gate.fires;
-          const v = s.gate.step(reading ?? 0, dt, m);
-          const opened = s.gate.fires > before;
+          const o = i * CORD_NUMS, isGated = nums[o + N_GATED] === 1, depth = nums[o + N_DEPTH];
+          const gate = s.gate, before = gate.fires;
+          gate.x = reading ?? 0; gate.th = nums[o + N_THRESH]; gate.attack = nums[o + N_ATTACK]; gate.release = nums[o + N_RELEASE];
+          gate.stepIn(dt, isGated);
+          const v = gate.env;
+          const opened = gate.fires > before;
           // A gated paddle turns back on each hit: a hand folding, not a motor.
-          if (m.setting === 'areaStir' && gated(m) && opened && before > 0) s.dir = -s.dir;
-          const g = gated(m) ? masterGain(m, masters) : 1;
-          hit = m.setting === 'areaPour' && opened ? Math.abs(m.depth) * Math.max(0, reading ?? 0) * g : 0;
+          if (m.setting === 'areaStir' && isGated && opened && before > 0) s.dir = -s.dir;
+          const g = isGated ? masterGain(m, masters) : 1;
+          hit = m.setting === 'areaPour' && opened ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0;
           drop = Math.min(1, hit);
-          amount = v * m.depth * g;
+          amount = v * depth * g;
         }
-        const a = pool[n] ??= { cord: m, area, index, target: m.setting as AreaTarget, amount: 0.5, key: k, drop: 0.5, hit: 0.5 };
-        a.cord = m; a.area = area; a.index = index; a.target = m.setting as AreaTarget;
+        const a = pool[n] ??= { cord: m, area, index, slot: i, target: m.setting as AreaTarget, amount: 0.5, key: k, drop: 0.5, hit: 0.5 };
+        a.cord = m; a.area = area; a.index = index; a.slot = i; a.target = m.setting as AreaTarget;
         a.amount = amount; a.key = k; a.drop = drop; a.hit = hit;
         acts[n++] = a;
       }
@@ -553,10 +622,13 @@ export class AreaHands {
     twins.clear();
     refs.length = cords.length;
     keys.length = cords.length;
+    if (this.nums.length < cords.length * CORD_NUMS) this.nums = new Float64Array(2 * cords.length * CORD_NUMS);
+    const nums = this.nums;
     for (let i = 0; i < cords.length; i++) {
       const m = cords[i];
       refs[i] = m;
       if (!m || !m.depth || !isHandCord(m)) { keys[i] = null; continue; }
+      readCordNums(m, nums, i * CORD_NUMS);
       const base = keyOf(m), turn = twins.get(base) ?? 0;
       twins.set(base, turn + 1);
       keys[i] = turn ? `${base}#${turn}` : base;
@@ -636,7 +708,7 @@ export class AreaHands {
   */
   private pickOf(a: AreaAct, n: number): number {
     const own = Math.min(n - 1, Math.floor(Math.min(1, Math.abs(a.amount)) * n));
-    if (!((a.cord.wander ?? 0) > 0)) return own;
+    if (this.nums[a.slot * CORD_NUMS + N_ROAM] !== 1) return own;
     return (Math.floor(this.t / PLATE_BOTTLE_WALK_S) + own) % n;
   }
 
@@ -654,17 +726,17 @@ export class AreaHands {
       const a = acts[i];
       if (a.index !== index || a.target !== 'areaPour') continue;
       const fires = this.state.get(a.key)?.gate.fires ?? 0;
-      return gated(a.cord) ? Math.max(0, fires - 1) % n : 0;
+      return this.nums[a.slot * CORD_NUMS + N_GATED] === 1 ? Math.max(0, fires - 1) % n : 0;
     }
     return 0;
   }
 
   /** The bottle one act pours from: the area's (`bottle`), moved on by the cord's own `bottle` (38v-1). */
   private bottleFor(a: AreaAct, b: number): number {
-    const off = a.cord.bottle;
-    if (!Number.isFinite(off) || !off) return b;
+    const off = this.nums[a.slot * CORD_NUMS + N_BOTTLE];
+    if (!off) return b;
     const n = areaFamily(a.area).length;
-    return (((b + Math.round(off as number)) % n) + n) % n;
+    return (((b + off) % n) + n) % n;
   }
 
   /**
@@ -682,9 +754,9 @@ export class AreaHands {
   lay(sink: AreaSink, size: number, dt: number, colour: (area: PlateArea, k: number) => { r: number; g: number; b: number }, fill = 0, opts: LayOptions = {}): void {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
     let press: PressAt | null = null;
-    const pressOut = this.press, acts = this.acts;
+    const pressOut = this.press, acts = this.acts, nums = this.nums;
     for (let i = 0; i < acts.length; i++) {
-      const a = acts[i], area = a.area;
+      const a = acts[i], area = a.area, o = a.slot * CORD_NUMS, isGated = nums[o + N_GATED] === 1;
       /*
         Where the hand is and how far it reaches (38v-1): its area's middle,
         or a point roaming the area (`wander`, on a path of its own, a hand
@@ -692,9 +764,9 @@ export class AreaHands {
         cord's `size`. Absent, the middle and the whole area, as before.
       */
       const R0 = area.r * size;
-      const R = R0 * reachOf(a.cord);
+      const R = R0 * nums[o + N_REACH];
       const st = this.state.get(a.key);
-      const w = Math.max(0, Math.min(1, Number.isFinite(a.cord.wander) ? a.cord.wander as number : 0));
+      const w = nums[o + N_WANDER];
       let cx = area.x * size, cy = area.y * size;
       if (w > 0) {
         const t = this.t * WANDER_PACE, ph = st?.phase ?? 0;
@@ -709,14 +781,16 @@ export class AreaHands {
       if (a.target === 'areaHeat') {
         const k = AREA_HEAT_RATE * a.amount * dt;
         if (k === 0) continue;
-        discHeat(sink, cx, cy, R, size, k);
+        const dk = this.disc;
+        dk.cx = cx; dk.cy = cy; dk.R = R; dk.size = size; dk.k = k;
+        discHeat(sink, dk);
       } else if (a.target === 'areaPour' && (a.cord.liquid || reagentArea(area))) {
         if (!(a.drop > 0) || !sink.liquid) continue;
         const n = this.state.get(a.key)?.gate.fires ?? 1;
         const ang = n * 2.399963, d = R * 0.5 * Math.sqrt(((n - 1) % 6) / 6);
         // Not under the dye's regulator: a reagent or liquid dose is not dye, and pourLiquid keeps its own headroom (38v-3).
         sink.liquid(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, a.cord.liquid ?? area.liquid, AREA_DROP * a.drop);
-      } else if (a.target === 'areaPour' && dropperOf(a.cord) > 0 && sink.drop) {
+      } else if (a.target === 'areaPour' && nums[o + N_VOLUME] > 0 && sink.drop) {
         /*
           A dropper (38v-1): liquid, brought in as drops are, not dye washed
           over the reach. Gated, each hit lets go a slug of `volume` drops'
@@ -726,7 +800,7 @@ export class AreaHands {
           takes out) and doses the bottle's own liquid where it lands;
           following, it pours `volume` drops' worth a second at full.
         */
-        const vol = dropperOf(a.cord);
+        const vol = nums[o + N_VOLUME];
         const s = st;
         /*
           Its bottle: the Bottle cord's, else on a gated dropper the next in
@@ -735,15 +809,15 @@ export class AreaHands {
         */
         const n = areaFamily(area).length;
         let b = this.picked(a.index, area)
-          ?? (gated(a.cord) ? Math.max(0, (s?.gate.fires ?? 1) - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
-        if (s && gated(a.cord)) { if ((a.hit ?? a.drop) > 0 || s.held === null) s.held = b; else b = s.held; }
+          ?? (isGated ? Math.max(0, (s?.gate.fires ?? 1) - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
+        if (s && isGated) { if ((a.hit ?? a.drop) > 0 || s.held === null) s.held = b; else b = s.held; }
         const rgb = colour(area, this.bottleFor(a, b));
-        if (gated(a.cord)) {
+        if (isGated) {
           const h = a.hit ?? a.drop;
           if (!(h > 0)) continue;
           const total = DROP_AMOUNT * vol * h * hit;
           if (!(total > 0)) continue;
-          const n = Math.max(1, Math.min(16, Math.round(Number.isFinite(a.cord.drops) ? a.cord.drops as number : 1)));
+          const n = nums[o + N_DROPS];
           /*
             The slug's drops through the hands' one `bloomAt`, aimed at this
             sink and colour through fields (PLAN 50c-7c-7), and the walk's
@@ -764,7 +838,7 @@ export class AreaHands {
           sink.drop(cx, cy, k, rgb, false);
         }
       } else if (a.target === 'areaPour') {
-        const k = AREA_POUR_RATE * Math.max(0, a.amount) * dt * (gated(a.cord) ? hit : held);
+        const k = AREA_POUR_RATE * Math.max(0, a.amount) * dt * (isGated ? hit : held);
         if (!(k > 0)) continue;
         /*
           A gated pour is a bottle picked up on the hit and poured until the
@@ -774,9 +848,11 @@ export class AreaHands {
         */
         const s = this.state.get(a.key);
         let b = this.bottle(a.index, area);
-        if (s && gated(a.cord)) { if (a.drop > 0 || s.held === null) s.held = b; else b = s.held; }
+        if (s && isGated) { if (a.drop > 0 || s.held === null) s.held = b; else b = s.held; }
         const rgb = colour(area, this.bottleFor(a, b));
-        discDye(sink, cx, cy, R * AREA_POUR_SPREAD, size, k, rgb);
+        const dk = this.disc;
+        dk.cx = cx; dk.cy = cy; dk.R = R * AREA_POUR_SPREAD; dk.size = size; dk.k = k;
+        discDye(sink, dk, rgb);
       } else if (a.target === 'areaStir') {
         const s = this.state.get(a.key);
         if (!s || a.amount === 0) continue;

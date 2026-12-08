@@ -46,14 +46,15 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-8. Found along the way: what the music's step still makes on Poster's hands.**
-    After 50c-7c-6/7, `eargc` reads 633 to 649 B a step on Poster's five following cords
-    against about 200 with none, and 1,409 to 1,425 on all nine: about 90 B a following cord
-    and 190 a heat or gated hand, at up to 120 steps a second (170 KB a second on Poster).
-    Not yet traced: likely the readings handed through `read(m, s.band)` and the sink's
-    calls when V8 does not inline them (a double passed to a call it does not inline is boxed),
-    and `CordGate.step`. Find it with `--trace-deopt`/allocation sampling on `eargc`'s
-    all-hands line, then lower its bar. (S)
+  - **50c-7c-9. Found along the way: the reading still boxed, and the sink's calls.** What is
+    left on the following cords (about 30 B a cord a step) is the reading handed back through
+    `AreaHands.step`'s `read` (a number or null, so a box where it is merged) and the patch
+    bay's `out.value` store; folding it needs `read` to answer into a field, a change of
+    `AreaHands.step`'s shape between `lib` and `engine` (the owner's call under CLAUDE.md).
+    Beside it, unseen by `eargc`: the app's sink (`fluidSink`, the solver's `addTemp` and
+    `addDensity`) is called once a cell with a fraction, boxed whenever V8 does not inline
+    the solver's method (the heat cord's 204 cells a step); `eargc`'s sink is a stub V8
+    inlines. A line with the app's own sink would say. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
