@@ -80,8 +80,17 @@ const TAIL_THIN_ZEROS = 6;
   asks for, not a zeroing put back, so the bar takes it (PLAN.md 19ak-40d,
   the owner's choice, 2026-12-07); mgZero must still be 0 and the six tail
   zeroings still gone, which is what H2c-3 bought.
+  199 since 19ak-38d-2f/2g (#1309, 2026-12-07): carryClamped, the pass that
+  empties a carry's source when the carry runs past the clamp (so a capped
+  carry moves dye rather than minting it), is dispatched on every thin-gap
+  step through carryPlan's indirect slot, with no workgroups when nothing
+  clamps. So with H2c-3 built a thin step is 193 (128 direct and 65
+  indirect) against the 192 that 198 left. Like phaseMomentum, that is new
+  work the physics asks for, not a zeroing put back, so the bar takes it
+  (PLAN.md 19ak-42c, the owner's choice, 2026-12-08); mgZero must still be 0
+  and the six tail zeroings still gone.
 */
-const TAIL_TOTAL = 198;
+const TAIL_TOTAL = 199;
 /*
   And the indirect dispatches (the carries' substeps), 64 a thin step on main:
   each owed line counts both, so work moved from one kind to the other is not
