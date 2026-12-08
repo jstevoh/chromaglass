@@ -83,9 +83,15 @@ try {
     process.exit(2);
   }
   const look = JSON.parse(readFileSync(process.env.WASH_LOOK, 'utf8'));
+  /*
+    Through the app's own setter, a new settings object, not written into
+    the one the frame holds (PLAN 19ak-43c-2): since 53-13-1 (#1278) the
+    patch bay's fold refreshes only the keys a cord rides of an object it
+    has seen, so a look replayed in place would reach the step only in part
+    on a look with cords live, which is the question this asks of it.
+  */
   await page.evaluate(([l, imm]) => {
-    Object.assign(window.chromaglassDebug().settings, l);
-    if (imm !== null) window.chromaglassDebug().settings.holdApart = imm;
+    window.chromaglassSettings(imm === null ? l : { ...l, holdApart: imm });
   }, [look, IMM === undefined ? null : Number(IMM)]);
 
   console.log(`  a plate poured on almost never${IMM === undefined ? '' : `, Hold Apart ${IMM}`}\n`);

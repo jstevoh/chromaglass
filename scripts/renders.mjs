@@ -262,8 +262,54 @@ async function open(browser, screen, { source, desk, fader = false, pad = false 
       clock now are, and where a leaf grown into a shell would show.
     */
     window.__workApp = 0;
+    /*
+      And why the App rendered: its state hooks whose value changed in this
+      commit, beside its label (PLAN 19ak-43g). On the Mac, with a plate
+      drawing, the App renders now and then for reasons of its own: two in a
+      three-second window read 0.7 a second against the quiet page's 0.5 on
+      the Air (8e04983, the no-sound desk and the gamepad sweep) and on the
+      MacBook Pro (5ae6dfd, the bottle in hand), and green on the run beside
+      each. The label said only `{no props}<div.relative>`, which is the App
+      and not why. A hook's name does not survive the production build, but
+      its place in the App's list does, and so do the keys and values of
+      what it holds: `#12 384→512` or `#40 {gridN: 384→512}` says which
+      state moved and to what. Only state hooks are read (a useState or
+      useReducer, whose queue dispatches; a store's snapshot, whose queue
+      reads one): an effect's record and a memo's pair change whenever
+      their inputs do and would bury the cause under its consequences.
+      Printed only; no line reads it.
+    */
+    const sayValue = (v) => {
+      if (typeof v === 'number') return String(Math.round(v * 1000) / 1000);
+      if (typeof v === 'string') return JSON.stringify(v.length > 24 ? v.slice(0, 24) + '…' : v);
+      if (v === null || v === undefined || typeof v === 'boolean') return String(v);
+      if (typeof v === 'function') return 'fn';
+      if (Array.isArray(v)) return `[${v.length}]`;
+      return `{${Object.keys(v).slice(0, 3).join(',')}${Object.keys(v).length > 3 ? ',…' : ''}}`;
+    };
+    const sayChange = (a, b) => {
+      if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+        const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !Object.is(a[k], b[k]));
+        return `{${keys.slice(0, 3).map(k => `${k}: ${sayValue(a[k])}→${sayValue(b[k])}`).join(', ')}${keys.length > 3 ? `, +${keys.length - 3}` : ''}}`;
+      }
+      return `${sayValue(a)}→${sayValue(b)}`;
+    };
+    const stateMoved = (f) => {
+      const out = [];
+      let h = f.memoizedState, p = f.alternate?.memoizedState;
+      for (let i = 0; h && p && i < 500; i++, h = h.next, p = p.next) {
+        const q = h.queue;
+        const state = !!q && (typeof q.dispatch === 'function' || typeof q.getSnapshot === 'function');
+        if (state && !Object.is(h.memoizedState, p.memoizedState)) out.push(`#${i} ${sayChange(p.memoizedState, h.memoizedState)}`);
+      }
+      return out.length ? ` [${out.slice(0, 4).join('; ')}${out.length > 4 ? `; +${out.length - 4}` : ''}]` : '';
+    };
     let appSeen = 0;
     const tops = (root) => {
+      let app = appSeen;
+      try { app = window.chromaglassCastState?.().appRenders ?? appSeen; } catch { /* before the App's first render */ }
+      // Only a commit the App rendered in is asked why: the clock's tick and the ear's readers say it by their own labels.
+      const asked = app !== appSeen;
       const now = new Set();
       const out = [];
       let n = 0;
@@ -277,14 +323,16 @@ async function open(browser, screen, { source, desk, fader = false, pad = false 
           // components ran, and a count of commits cannot tell one leaf from
           // the whole shell (PLAN 46f; `work` below).
           if (worked) n++;
-          if (worked && !under) out.push(label(f));
+          if (worked && !under) {
+            let why = '';
+            try { why = asked && typeof f.type === 'function' && f.memoizedState && typeof f.memoizedState === 'object' && 'next' in f.memoizedState ? stateMoved(f) : ''; } catch { why = ' [the hook walk threw]'; }
+            out.push(label(f) + why);
+          }
           if (f.child) stack.push([f.child, under || worked]);
         }
       }
       seen = now;
-      let app = appSeen;
-      try { app = window.chromaglassCastState?.().appRenders ?? appSeen; } catch { /* before the App's first render */ }
-      if (app !== appSeen) window.__workApp += n; else window.__work += n;
+      if (asked) window.__workApp += n; else window.__work += n;
       appSeen = app;
       // A commit whose only work was a mount, or a render that bailed out, names no one, and says so.
       return out.length ? out : ['(no component re-rendered: a mount or a bail-out)'];
@@ -377,7 +425,8 @@ async function whoBetween(page, a, b) {
   return ([...n].sort((p, q) => q[1] - p[1]).map(([k, v]) => `${k} ×${v}`).join(', ') || 'nothing') + (lost ? `, ${lost} GPU device${lost > 1 ? 's' : ''} lost` : '');
 }
 /** Printed beside a commits ceiling: who, for each window, when anything besides the App's own renders committed. */
-const whoFor = (w) => (w.some(x => x.commits > x.renders + 0.2) ? `; committed: ${w.map(x => x.who).join(' | ')}` : '');
+// And whenever the App rendered at all, so its state hooks that moved are named on a touch screen too (PLAN 19ak-43g).
+const whoFor = (w) => (w.some(x => x.commits > x.renders + 0.2 || x.renders > 0) ? `; committed: ${w.map(x => x.who).join(' | ')}` : '');
 async function measure(page) {
   const out = [];
   for (let i = 0; i < 2; i++) {

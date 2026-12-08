@@ -187,10 +187,19 @@ try {
     the ferrofluid gathered 0.25 away). In the lab, where nothing else moves,
     a held magnet gathers 123 -> 317 in three seconds.
   */
+  /*
+    Every setting here goes through the app's own setter, a new settings
+    object, never written into the one the frame already holds (PLAN
+    19ak-43c-2). Since 53-13-1 (#1278) the patch bay's fold keeps its copy
+    of a settings object it has seen and refreshes only the keys a cord
+    rides, so a value written in place reaches the step only while no cord
+    is live on the plate: this check was green on that alone, and the same
+    write made `pools` read Turbulence 0.5 as 0 (#1347).
+  */
   await page.evaluate(() => {
-    const d = window.chromaglassDebug();
-    Object.assign(d.settings, {
-      rotationSpeed: 0, audioMappings: { ...(d.settings.audioMappings ?? {}), rotation: 'none' },
+    const s = window.chromaglassSettings();
+    window.chromaglassSettings({
+      rotationSpeed: 0, audioMappings: { ...(s.audioMappings ?? {}), rotation: 'none' },
       turbulenceScale: 0, audioImpact: 0, plateRock: 0, beatSqueeze: 0, buoyancy: 0,
       /*
         And an ordinary plate clock. The magnet acts in plate time, and
@@ -202,6 +211,8 @@ try {
       globalSpeed: 0.025,
     });
   });
+  // The setter applies on the next render; let it land before the first touch.
+  await page.waitForTimeout(200);
 
   const box = await plateBox(page);
   // A third of the way down the window. This was meant to keep the drag off
@@ -535,7 +546,7 @@ try {
   */
   const probe = await page.evaluate(([x, y]) => window.chromaglassDebug().plateAt?.(x, y) ?? null, at(0.85));
   const corner = { x: (probe?.x ?? 0.5) > 0.5 ? 0.1 : 0.9, y: (probe?.y ?? 0.5) > 0.5 ? 0.1 : 0.9 };
-  await page.evaluate((c) => Object.assign(window.chromaglassDebug().settings, { magnetX: c.x, magnetY: c.y }), corner);
+  await page.evaluate((c) => { window.chromaglassSettings({ magnetX: c.x, magnetY: c.y }); }, corner);
   await settlePlate(page, 1000);
   const home = await readStep();
   check('the look\'s own magnet is where the check put it, in the far corner',
@@ -571,7 +582,7 @@ try {
     from the hand's, so a magnet still at the hand is 0.4 off in y at least.
   */
   const across = corner.x > 0.5 ? 0.3 : 0.7;
-  await page.evaluate((x) => { window.chromaglassDebug().settings.magnetX = x; }, across);
+  await page.evaluate((x) => { window.chromaglassSettings({ magnetX: x }); }, across);
   await settlePlate(page, 1000);
   const placed = await readStep();
   check('moving Magnet Across takes it from where the hand left it',

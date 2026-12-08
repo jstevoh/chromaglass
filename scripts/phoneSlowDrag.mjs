@@ -183,7 +183,26 @@ function readHands({ hands, touches }) {
  */
 export async function fingerDownLines(page, touch, check) {
   const A = { x: 150, y: 360 };
-  const hold = async () => { await touch('touchStart', [A]); await page.waitForTimeout(150 + HOLD_MS + 250); await touch('touchEnd', []); };
+  /*
+    The finger is held from when the page has handled its landing and drawn
+    a frame since (PLAN 19ak-43m), not from when the check sent it. On a page
+    600 ms late a frame the landing was handled 1.2 to 1.8 s after it was
+    sent (GitHub's Mac, the Air and the MacBook Pro, 12-08), after the
+    check's 1.25 s hold had already sent the lift, so no frame fell inside
+    the hold at all and the line read "no frame": the check raced itself,
+    not the app (green once, when the Press happened to be drawn at 4.2 s).
+    The hold is the same 150 + HOLD_MS + 250 ms counted from there, the
+    same bars read; on the page as it is the landing is handled at once and
+    the hold is what it was.
+  */
+  const landed = async () => {
+    for (let i = 0; i < 100; i++) {
+      const seen = await page.evaluate(() => { const d = window.__touches.find((e) => e.type === 'touchstart'); return !!d && window.__hands.some((h) => h.t > d.handled); });
+      if (seen) return;
+      await page.waitForTimeout(50);
+    }
+  };
+  const hold = async () => { await touch('touchStart', [A]); await landed(); await page.waitForTimeout(150 + HOLD_MS + 250); await touch('touchEnd', []); };
   const says = (r) => `${r.first} → ${r.during.join('/')} → ${r.after}${r.pressAt === null ? '' : `, the Press drawn ${r.pressAt} ms after the finger landed`}, the landing handled ${r.late} ms after its stamp`;
   const plain = readHands(await handsByFrame(page, hold));
   check('Play: a finger down drops, held still it presses, and lifted it is a dropper again',
