@@ -311,7 +311,7 @@ are in the file named.
 | **M** | *Launch: G (Gate A) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
 | **A** | *Launch: V2.* Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
 | **I** | *Launch: V1 for 54i-1, 54i-2, 54i-3 and 14k; the rest after launch.* The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor and a labelled Send to wall in Preview, chosen 2026-12-05) | as "Next in" reaches it |
-| **B** | *Launch: V2.* The step cheap and right | §53 steps 8 to 11 | Wave 4's ~~H2c-1b~~ (shipped 2026-12-07) and H2c-2; §46's 46s and 46e-7; 52-13a-2c | after Gate 1 |
+| **B** | *Launch: V2.* The step cheap and right | §53 steps 8 to 11 | Wave 4's ~~H2c-1b~~ (shipped 2026-12-07) and H2c-2 (tried 2026-12-08, misses its residual bar; H2c-2b is the owner's call); §46's 46s and 46e-7; 52-13a-2c | after Gate 1 |
 | **C** | *Launch: V1.* Every machine at the grid it can hold, without jitter | §53 steps 12 to 13b | 14j, 50e, 46h, 46j, 46n, 46p, Wave 3 as 50c, 50d = 52-12 | beside B |
 | **D** | *Launch: V3.* What every viewer sees | §53 steps 14 to 19 | 48q, 38w, 47f, 47g, 38e, 47z, 48u, 18l, 47c | after step 6's baseline |
 | **E** | *Launch: its four steps (V3); the family items after launch.* Each liquid family | §53 steps 20 to 23 | §32, §33, 47b, §09, §29, 38d | as threads free |
@@ -631,6 +631,9 @@ The owner's hunt (2026-11-09) takes this wave's written items to Antigravity und
   open plate's) **shipped** 2026-12-07 (`mgTail`, `onepass` bit for bit, `encode` open 465 → 221 a step
   at 512², the residual the same to the digit; Air timing owed, H2c-1c). H2c-3 **shipped** 2026-11-29 (each level's first sweep reads its zero
   guess, `npm run foldzero` bit for bit, mgZero 36 → 0 a step, thin 133 → 127, open 495 → 465).
+  H2c-2 **tried 2026-12-08 and not shipped**: one V-cycle leaves 16x (thin) and 100x (open) main's
+  residual whatever the warm start, against a 1.5x bar; numbers, and the owner's call it leaves
+  (H2c-2b), in `docs/plan/40-specs-frame-gig-desk.md`.
 - **4.3** **14j with H2c-9** and ~~**14b-120**~~ (M): a draw cap, readbacks only after a step, pack only
   after a step, a heat-aware governor. (The governor's doubling retry shipped with 14aa; **14b-120** shipped, `npm run rungs`: 60.0 to 60.0/s over ten phases; story in `docs/plan-shipped.md`.)
   H2c-9 **shipped** (pack only after a write, `framereads` 30 packs in 60 frames, main 60). H2c-9b
