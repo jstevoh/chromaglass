@@ -285,12 +285,30 @@ async function controlPage({ seconds, plant, kind, capture, beside = false, key 
   }
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12e6, ...(kind.audio ? { audioBitsPerSecond: 320000 } : {}) });
   const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  /*
+    A planted miss is one frame of the take, not one refresh of the screen
+    (PLAN 47p-7c-2o). The take is captured at 60 a second (`captureStream(60)`,
+    the app's), so on a 60 Hz screen one undrawn refresh is one missing frame;
+    on the owner's 120 Hz screen it is half of one, and the capture copies the
+    canvas a refresh older, which no read of a 60 fps file can see: the first
+    run there found 0 of 3. So the page's refresh is read first (the median of
+    thirty intervals), and a miss leaves undrawn as many refreshes as one
+    captured frame spans (two at 120 Hz). Captured at each submit, every
+    drawn refresh is a frame, and one refresh is one frame again. Rounded up
+    (less a twentieth, for a 60 Hz median read a touch short), so at 144 Hz
+    it is three refreshes, 20.8 ms, never less than a captured frame.
+  */
+  const gaps = [];
+  for (let prev = await new Promise(requestAnimationFrame); gaps.length < 30;) { const t = await new Promise(requestAnimationFrame); gaps.push(t - prev); prev = t; }
+  const refreshMs = gaps.sort((a, b) => a - b)[gaps.length >> 1];
+  const per = capture === 'submit' ? 1 : Math.max(1, Math.ceil(1000 / 60 / refreshMs - 0.05));
   const planted = [], todo = [...plant];
-  let first = null;
+  let first = null, skip = 0;
   const draw = now => {
     if (first === null) first = now;
     const t = (now - first) / 1000;
-    if (todo.length && t >= todo[0]) { planted.push(t); todo.shift(); }
+    if (todo.length && t >= todo[0]) { planted.push(t); todo.shift(); skip = per - 1; }
+    else if (skip > 0) skip--;
     else { paint((t * 120) % band); if (capture === 'submit') track.requestFrame?.(); }
     if (t < seconds) requestAnimationFrame(draw); else rec.stop();
   };
@@ -299,7 +317,7 @@ async function controlPage({ seconds, plant, kind, capture, beside = false, key 
   for (const t of stream.getTracks()) t.stop();
   await ac?.close();
   (window.__cgTakes ??= {})[key] = new Uint8Array(await new Blob(chunks).arrayBuffer());
-  return { mime, planted, used, w, h, dpr: devicePixelRatio };
+  return { mime, planted, used, w, h, dpr: devicePixelRatio, hz: 1000 / refreshMs, per };
 }
 
 /*
@@ -339,7 +357,7 @@ async function controlTake(browser, kind, name, plant = []) {
     const bytes = await pullTake(page, name);
     const file = path.join(OUT, `control-${name}.webm`);
     fs.writeFileSync(file, bytes);
-    return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr };
+    return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr, hz: got.hz, per: got.per };
   } finally { await context.close(); }
 }
 
@@ -436,7 +454,7 @@ try {
   const planted = await controlTake(browser, FLOOR, 'planted', at);
   const plantedDrops = dropsOf(await readTake(planted.file));
   report.planted = { at: planted.planted, drops: plantedDrops };
-  line(planted.planted.length === 3, 'three refreshes were left undrawn in the control', planted.planted.map(t => `${t.toFixed(3)} s`).join(', '));
+  line(planted.planted.length === 3, `three captured frames were left undrawn in the control (${planted.per} refresh${planted.per > 1 ? 'es' : ''} each at ${n1(planted.hz)} Hz)`, planted.planted.map(t => `${t.toFixed(3)} s`).join(', '));
   // Found means the miss as the recorder writes it: a gap in the clock of
   // about one refresh (8 to 34 ms), within three refreshes of where it was
   // planted. Any hitch near the time would let a jump in the control's own
