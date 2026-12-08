@@ -43,15 +43,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Show safety and what the performer sees (ranked)
 
-- **55-2** *(S, Antigravity; 32)* *An on-air light in the desk's header, and "Live" means
-  one thing.* The header's dots show Rec but never the broadcast (`DeskHeader.tsx:196-256`); the
-  broadcast's state is only inside the Live Show panel, which may be docked off screen (55-5).
-  Meanwhile the plate bar's Live | Preview switch (`Desk.tsx:539`) uses "Live" for the plate's
-  target, so "am I live?" has two answers on one screen. **Fix:** an "On air m:ss" pill in the
-  header in the live tone while any destination is sending, red when one is retrying or refused,
-  pressing it opens the Live Show panel; rename the plate switch Wall | Preview on the desk,
-  the phone and in the guide. Pass mark: `npm run liveshow`, `npm run layout`, `npm run phone`
-  and `npm run guidenames` green.
 - **55-3** *(S, Antigravity; 27)* *The phone's Looks sheet opens on its looks.* It opens on
   Random look and Save, then Lamp Ground, two Moiré sheet pickers, Moiré Sheets, Turn, Spin,
   Two Projectors, the projectors' Focus, Dye Index Boost and Heat, and only then the 48 looks

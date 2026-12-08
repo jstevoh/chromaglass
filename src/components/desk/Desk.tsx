@@ -59,7 +59,7 @@ const STRIP_H = 36;
 const SCREENS = new Set(['songs', 'sequences']);
 const FLEX_COLUMN_PANELS = new Set(['cues', 'rides', 'recipe', 'audio-input']);
 const COLUMN_W = { left: LEFT_WIDTH, right: RIDES_WIDTH } as const;
-const PLATE_MODE_OPTIONS = [['live', 'Live'], ['preview', 'Preview']] as const;
+const PLATE_MODE_OPTIONS = [['live', 'Wall'], ['preview', 'Preview']] as const;
 const DEFAULT_RECORD_CHOICE = { video: true, take: false };
 const NOOP = () => {};
 
@@ -397,12 +397,29 @@ export function Desk(p: DeskProps) {
     : rawDeckH;
   const left = l.left.length > 0, right = l.right.length > 0;
   const live = l.plateMode === 'live';
-  // Live, the plate is the wall's look; in Preview, the look being built.
+  // Wall (plateMode === 'live'), the plate is the wall's look; in Preview, the look being built.
   const plateName = live ? (p.liveName ?? p.lookName ?? '—') : (p.lookName ?? 'Untitled');
   const tabName = p.tabs.find(t => t.id === p.tab)?.name ?? '';
   const nPanels = openPanels(l).length;
 
   const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
+  const onLiveShow = useCallback(() => {
+    const win = poppedRef.current.live;
+    if (win && !win.closed) { win.focus(); return; }
+    set(x => {
+      const next = whereIs(x, 'live') ? x : openPanel(x, 'live', 'deck');
+      const uncollapsed = next.collapsed.includes('live')
+        ? { ...next, collapsed: next.collapsed.filter(id => id !== 'live') }
+        : next;
+      const unfoldedDeck = whereIs(uncollapsed, 'live') === 'deck' && uncollapsed.deckCollapsed
+        ? { ...uncollapsed, deckCollapsed: false }
+        : uncollapsed;
+      return whereIs(uncollapsed, 'live') === 'float' ? raiseFloating(unfoldedDeck, 'live') : unfoldedDeck;
+    });
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[data-panel="live"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    });
+  }, [set]);
   const breadcrumb = useMemo(() => (
     <DocMenu
       crumb="Look"
@@ -489,6 +506,7 @@ export function Desk(p: DeskProps) {
         wallSends={!live && !!p.dots.wall}
         onMidi={p.onMidi}
         onRecord={p.onRecordOptions ?? p.onToggleRecord}
+        onLiveShow={onLiveShow}
         onSearch={p.onSearch}
         leading={headerLeading}
         trailing={(
@@ -521,7 +539,7 @@ export function Desk(p: DeskProps) {
         {/*
           The plate bar. It wraps rather than runs under a column: at 1024 in
           Gig the plate is 440 px wide and its bar holds the name, Record, the
-          layers, Live | Preview and Save.
+          layers, Wall | Preview and Save.
         */}
         <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
           {/* The name gives way first, so the bar is one row wherever the plate is wider than about 930 px. */}
@@ -529,7 +547,7 @@ export function Desk(p: DeskProps) {
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: live ? 'var(--color-live)' : 'var(--color-accent)' }} />
             <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
             <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
-              {live ? <>live · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
+              {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
             </span>
           </span>
           <RecordControls
@@ -552,7 +570,7 @@ export function Desk(p: DeskProps) {
           />
           <span className="flex shrink-0 items-center gap-2">
             {/*
-              Live | Preview: the whole of the old Perform/Design split.
+              Wall | Preview: the whole of the old Perform/Design split.
               Preview holds the sequencer, a song's show and a new song's
               look off, so a look is not rewritten while it is being built,
               and with a wall up builds on a copy the wall does not see until
@@ -560,9 +578,10 @@ export function Desk(p: DeskProps) {
 
               Send to wall was a button here too until 2026-10-29, when the
               owner asked why it was there with Wall in the bar above it, and
-              to take it away. In Live the two did the same thing, open the
-              projector; only in Preview with a wall up did the button do
-              something of its own, and Wall does that now (`wallSends`).
+              to take it away. In Wall (plateMode === 'live') the two did the
+              same thing, open the projector; only in Preview with a wall up
+              did the button do something of its own, and Wall does that now
+              (`wallSends`).
             */}
             <Segmented
               value={l.plateMode}

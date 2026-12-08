@@ -1,5 +1,6 @@
 import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
+import { onAir, useLiveShow } from '../../lib/liveShow';
 import { StatusDot } from '../ui';
 import { TabStrip } from './TabStrip';
 import type { TabEdit } from '../../hooks/useDeskLayout';
@@ -64,6 +65,8 @@ type DeskHeaderProps = {
   onPhone?: () => void;
   /** Open the Record panel (what Record makes, and what it made). */
   onRecord?: () => void;
+  /** Open the Live Show panel (when clicking the On air pill). */
+  onLiveShow?: () => void;
   onSearch: () => void;
   /** Before the dots: the desk's + Panel. */
   leading?: ReactNode;
@@ -87,7 +90,7 @@ function deskHeaderEqual(a: DeskHeaderProps, b: DeskHeaderProps): boolean {
   return ap.pressed === bp.pressed && ap.onClick === bp.onClick;
 }
 
-export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onSearch, leading, trailing }: DeskHeaderProps) {
+export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onLiveShow, onSearch, leading, trailing }: DeskHeaderProps) {
   /*
     Whether the status dots' words fit, measured rather than guessed.
 
@@ -187,7 +190,14 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     fold it folds without a frame shown unfolded. Recording is a dot or none,
     not its clock: the clock ticks every second and would re-measure with it.
   */
-  const dotSet = `${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
+  const live = useLiveShow();
+  const liveOnAir = onAir(live);
+  // Retrying or refused destinations turn the pill solid red so stream trouble stands out over normal live-tone sending.
+  const liveTrouble = liveOnAir && live.destinations.some(d =>
+    d.phase === 'waiting' || d.phase === 'lost' || d.phase === 'refused' || d.phase === 'gave up' || d.retryInMs != null || (d.phase === 'connecting' && !!d.error),
+  );
+  const liveClock = `${Math.floor(live.seconds / 60)}:${String(live.seconds % 60).padStart(2, '0')}`;
+  const dotSet = `${!!onWall}|${!!onPhone}|${!!dots.rec}|${liveOnAir}|${midiName ?? ''}`;
   const lastSet = useRef(dotSet);
   useLayoutEffect(() => {
     if (lastSet.current === dotSet) return;
@@ -210,6 +220,28 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key); };
   }, [folded, openDots]);
+
+  const onAirPill = liveOnAir && (
+    <button
+      type="button"
+      onClick={onLiveShow}
+      data-testid="on-air-pill"
+      data-state={liveTrouble ? 'trouble' : 'live'}
+      title={
+        liveTrouble
+          ? `On air (${liveClock}) — a destination is retrying or refused. Click to open the Live Show panel.`
+          : `On air${live.test ? ' (test)' : ''} (${liveClock})${live.names.length ? ` to ${live.names.join(', ')}` : ''}. Click to open the Live Show panel.`
+      }
+      className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[12px] font-medium transition-colors hover:opacity-90 ${
+        liveTrouble
+          ? 'border-live bg-live text-bg'
+          : 'border-live-border bg-live-bg text-live'
+      }`}
+    >
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${liveTrouble ? 'bg-bg' : 'bg-live'}`} aria-hidden />
+      <span>On air <span className="font-mono tabular-nums">{liveClock}</span></span>
+    </button>
+  );
 
   /** Every dot, beside one another in the bar or down the folded list. */
   const dotsAt = (t: boolean) => (
@@ -273,6 +305,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           testId="dot-rec"
         />
       )}
+      {onAirPill}
     </>
   );
   const recording = !!dots.rec;
@@ -360,16 +393,22 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           <div ref={foldRef} className="relative">
             <button
               onClick={() => setOpenDots(v => !v)}
-              className="inline-flex h-8 items-center gap-2 rounded-md px-2 text-[12px] text-text-2 transition-colors hover:bg-hover"
-              title={`${connected} connected${recording ? ', recording' : ''}. Click for each one.`}
+              className={`inline-flex h-8 items-center gap-2 rounded-md px-2 text-[12px] transition-colors ${
+                liveOnAir
+                  ? liveTrouble
+                    ? 'border border-live bg-live text-bg hover:opacity-90'
+                    : 'border border-live-border bg-live-bg text-live hover:opacity-90'
+                  : 'text-text-2 hover:bg-hover'
+              }`}
+              title={`${liveOnAir ? `On air (${liveClock})${liveTrouble ? ', destination retrying or refused' : ''}, ` : ''}${connected} connected${recording ? ', recording' : ''}. Click for each one.`}
               aria-expanded={openDots}
               data-testid="dot-fold"
             >
               <span
                 className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ background: recording ? 'var(--color-live)' : connected > 0 ? 'var(--color-ok)' : 'var(--color-knob-off)' }}
+                style={{ background: liveOnAir ? (liveTrouble ? 'var(--color-bg)' : 'var(--color-live)') : recording ? 'var(--color-live)' : connected > 0 ? 'var(--color-ok)' : 'var(--color-knob-off)' }}
               />
-              Status
+              {liveOnAir ? <>On air <span className="font-mono tabular-nums">{liveClock}</span></> : 'Status'}
             </button>
             {openDots && (
               <div
