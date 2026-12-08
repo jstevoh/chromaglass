@@ -183,6 +183,7 @@
     "jitter": "node scripts/jitter.mjs",
     "jittermarks": "node scripts/jittermarkstest.mjs",
     "framecost": "node scripts/framecost.mjs",
+    "displayname": "node scripts/displaytest.mjs",
     "gridmove": "node scripts/gridmove.mjs",
     "smooth": "npm run build && esbuild scripts/smooth.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/smooth.mjs && node node_modules/.cache/smooth.mjs",
     "map": "node --experimental-strip-types scripts/map.mjs",
