@@ -154,3 +154,37 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the more accurate physics; or the display drawn between two steps' fields. The owed replay
   of the step clock and governor with a 120 rung is 46e-3's (`rungs-120.mjs`), and the read
   of the solver's per-step constants for any that assume sixty is 46e-7. 50f's to spend once 50d frees the frame.
+- **46e-7 · Found (46e-4's read, 2026-11-29): what the frame loop does a step, tuned at sixty.** **shipped** (2026-12-08, `npm run toolrate` 16/16; main reads 120/60 about 2 on its eleven tool and Evolve lines, the Pour's throw 0).
+  In `LiquidVisualizer.tsx`'s step loop, which a change first moves to its own module
+  (`.claude/rules/gpu.md`), so a PR of its own after the move: the Spray, Splatter, Pour and
+  Streak tools' dye and push (fixed amounts a step, twice a second at 120; their liquid,
+  `layBottle`, is already per second); the held dropper's `DROP_EVERY` (ten steps, so twice the
+  drops); Evolve's drop and blow dice, the thin-patch and auto-stroke dice and the stroke's
+  1.6 cells a step, the held air's bubble dice (all rolled a step); `chemDt` and `evolveDt`
+  (`af.dt / 0.05`, read a frame); the gesture readout's `% 4` (~15 Hz). In the solver: the old
+  plate's turbulence push and `GRID_DAMP`, the dye sharpen (a step, against advection's
+  softening, also a step: likely right, to be judged), `liquid.stir` under a finger. And every
+  one of these, and the ones `perSecond` holds above sixty, at thirty, the other way (twice a
+  step's share of a second), never fixed when thirty came in (H2b): judged separately, since a
+  larger factor a step is a stability question. A 120 Hz screen reaches 120 only on a light
+  plate (4.5 ms), so these show first on the owner's ProMotion laptop with a hand tool held.
+  **What shipped.** The move was 50c-7b/7c (the step loop is `src/engine/frame/`), so one PR.
+  A throw (the Spray's dozen drops, the Splatter's five, the Streak's brush) is thrown once a
+  sixtieth (`everyDue`) and stands for that sixtieth (each lay function's new trailing
+  `seconds`): drops a second, their size, colour, heat, liquid and push are sixty's at 120. The
+  Pour's throw along the hand is a step's share (`layPour`'s and `streamMomentum`'s `share`).
+  The held dropper's drop and the gesture readout count sixtieths (`everyDue`, six and 15 a
+  second). Evolve's dice and the music's air are a chance a sixtieth times the step's
+  sixtieths (`chanceIn`: the events a second, not the Poisson chance of one or more, which read
+  1.020 on Evolve's drop), its stroke 1.6 cells and `left` in sixtieths. `chemDt` and `evolveDt`
+  read Speed over the step's share (`speedShare`, `chemDtOf`): the chemistry's deposit was
+  halved twice at 120. `liquid.stir` takes the hand's strength and the step's seconds (a pull
+  1 − (1 − w)^(60 dt)). The old plate's Turbulence push is `perSecond`'s (a thin gap's stir is a
+  stream function, left). Found and fixed on the way: `blowStep`'s "still" was 0.75 cells a
+  step, so at 120 a hand at 45 to 90 cells a second read as held (the Pour lost its throw, a
+  slow Blow made the straw): now 0.75 a sixtieth. Sixty is byte for byte as it was (the toolrate
+  column at sixty is the same on both builds). Left a step, on purpose: the dye sharpen and
+  `GRID_DAMP`, which answer a step's own numerical error (advection's softening, the
+  pressure's checkerboard) made once a step, so a fixed share a step holds the same balance at
+  any rate (a share a second would let the checkerboard grow twice as fast as it is taken out
+  at 120).

@@ -1336,6 +1336,22 @@
       ]
     },
     {
+      "name": "The tools and Evolve lay as much a second at 120 as at sixty",
+      "shard": "logic",
+      "run": "npm run toolrate",
+      "why": [
+        "PLAN 46e-7: the real hands' and Evolve's step parts on a plate that",
+        "counts what it is handed, a hand held for ten seconds and Evolve for",
+        "200,000, at 60 and 120 steps a second: the Spray, Splatter, Streak and",
+        "Pour's colour, heat, push, drops and a bottle's liquid, the held",
+        "dropper's drops, the gesture readout, Evolve's drops, breaths, bubbles,",
+        "thins and strokes within 5 %, the dish's music air, the finger's stir",
+        "through fingerDrag, the look's Speed (chemDtOf) and the old plate's",
+        "Turbulence. On main the eleven tool and",
+        "Evolve lines read 120/60 about 2, the Pour's throw 0."
+      ]
+    },
+    {
       "name": "The music stirs only through a cord",
       "shard": "logic",
       "run": "npm run musicstir",

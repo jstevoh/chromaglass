@@ -160,7 +160,7 @@ export function makeStep(refs: StepRefs) {
       handsStep(simStep, simStepS, currentSettings);
 
       // Evolve, the slow hand: its drops and breaths, floods, thinning and strokes (`stepEvolve.ts`).
-      evolveStep(now, currentSettings);
+      evolveStep(now, currentSettings, simStepS);
 
       // The hue journey: a set drifts its colours over minutes (sim/hueJourney.ts). And Keep Full (sim/keepFull.ts, PLAN 18a-22).
       if (isActiveRef.current && drainFrameRef.current === 0) {
