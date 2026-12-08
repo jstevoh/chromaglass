@@ -158,8 +158,10 @@ until it is measured) the same engine runs on the page and each message is a cal
   `drawFrame` for one device, made once in `startDevice` and called every frame: the beads,
   mark and film uploaded (fenced), the camera, post chain and projector built on `gpu` when
   the settings ask and let go when not, the plate's and each projector source's uniforms,
-  the stage's painter, the bubbles to the solver, the submit, then the pad's picture and
-  the flash probe's luminance (its return).
+  the stage's painter, the bubbles to the solver, the stage's `riders` (each solver's
+  readback before the picture and the flash probe after it, in the frame's own submit,
+  then each solver armed to ride the next: PLAN 46n), the submit, then the pad's picture
+  and the flash probe's luminance (its return).
 - `frame/rays.ts`: `raysFrame(view, fluids, dimmer, framing)`, called by the draw each frame: with Rays above
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
   reads the solver's dye, velocity and heights and POSTs them to `cgframe://frame/fields`

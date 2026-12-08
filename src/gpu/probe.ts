@@ -18,13 +18,14 @@
 import type { FlashGuardTiles } from '../lib/flashGuard';
 import { Disposer, PipelineCache, type Prep, ReadbackRing, bindGroup } from './kit';
 import { PROBE_GROUPS, PROBE_KERNELS, SOLID_WGSL } from './wgsl/probe';
+import type { FrameRider } from './stage';
 
 /** Four 32-bit floats per tile: linear R, G, B sums and the tile's pixel count. */
 const RESULT_BYTES = 16;
 /** `ProbeArgs` in `wgsl/probe.ts`: four u32s, then the top and three pads as f32s. */
 const ARGS_BYTES = 32;
 
-export class WebGPUFrameProbe {
+export class WebGPUFrameProbe implements FrameRider {
   private readonly disposer = new Disposer();
   private readonly pipelines: PipelineCache;
   private readonly args: GPUBuffer;
@@ -114,9 +115,35 @@ export class WebGPUFrameProbe {
   measure(frame: GPUTexture, gamut = 0, top = 1): void {
     const encoder = this.device.createCommandEncoder({ label: 'probe' });
     this.encode(encoder, frame, gamut, top);
-    const slot = this.ring.copyFrom(encoder, this.result);
+    this.slot = this.ring.copyFrom(encoder, this.result);
     this.device.queue.submit([encoder.finish()]);
-    if (slot) this.ring.collect(slot);
+    this.submitted();
+  }
+
+  /*
+    The same measure carried by the frame's own encoder and submit (PLAN
+    46n), the stage calling `after` once the picture is encoded and
+    `submitted` once it has gone: the probe was the frame's last submit of
+    its own, one dispatch and a kilobyte's copy behind the picture's. `arm`
+    says the next frame is to be measured, and how its screen shows it; a
+    frame drawn unarmed (a harness's `grabFrame`) is not.
+  */
+  private armed = false;
+  private gamut = 0;
+  private top = 1;
+  private slot: GPUBuffer | null = null;
+
+  arm(gamut = 0, top = 1): void { this.armed = true; this.gamut = gamut; this.top = top; }
+
+  after(encoder: GPUCommandEncoder, target: GPUTexture): void {
+    if (!this.armed) return;
+    this.armed = false;
+    this.encode(encoder, target, this.gamut, this.top);
+    this.slot = this.ring.copyFrom(encoder, this.result);
+  }
+
+  submitted(): void {
+    if (this.slot) { this.ring.collect(this.slot); this.slot = null; }
     const latest = this.ring.latest;
     if (latest) {
       const lum = WebGPUFrameProbe.unpack(new Float32Array(latest), this.tileStore);
