@@ -868,14 +868,35 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       run rungs` 174/174, three new lines in `scripts/rungs-measured.mjs` replaying each grid's
       measured costs, lag and misses (red on main: both stay at 512²): Lava 512²→768² at 10.5 s
       and stays; the Clock 512²→768² at 10.5 s, tries 1024² at 21 s, back at 25 s (3.5-4.0 s
-      there), never again; a lighter look after the Clock gets 1024² back. **Owed:** the MBP run
-      unpinned (framecost `--settle 40`).
+      there), never again; a lighter look after the Clock gets 1024² back. Then, after the
+      check-skeptic (one 10 ms hitch in the step's timing wiped the memory): a drift must hold 3 s,
+      the try gate reads draw + step × rate × frame (the average frame swings ±0.3 ms at 120 Hz),
+      0.75/1.4 → 0.9/1.6 from the Mac's recorded range, and the replay carries ±10% scatter and a
+      hitch every 10 s for 600 s. **Measured on the MBP** (39b26ae, framecost `--settle 40`,
+      ~/cg-scratch/climb-2r/run1): Lava quiet 512²→768² at 101.6 s, then 0 misses at 768² (87 in
+      the window, all one 724 ms freeze at the climb itself: 47p-7c-2t); Lava recording held 512²
+      (its 512² step read 5.74 ms recording, so 768² priced 7.84 of 4.54, 1.73, over the 1.6 cap);
+      the Clock quiet 512²→768² (24 s)→1024² (34.8 s)→back `over` at 61.6 s and held 768² with
+      1024² priced at what it measured, 0 misses; the Clock recording tried 1024², fell behind,
+      and the GPU-behind rule gave up sixty steps (`1024²/30` for 33 s, 143 misses a minute). Fixed
+      in the same PR: on a rung above the opening one, a GPU behind its submits gives back the
+      rung it climbed from, not the rate (not for a busy tab, whose rate is still the free thing:
+      rungs.mjs's control); replayed as "Chemical Clock, recording, behind at 1024²" (red without
+      it: `dropping 1024²/30`). **Owed:** a second MBP run of the Clock recording; Lava recording
+      at 768² is the 1.6 cap's trade (Lava's 1024² from 768² prices 1.71 the same way).
     - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
       governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
       3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
       measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
       dropped when the app's build changes the solver, so the try is once per machine, not per show;
       or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
+    - **47p-7c-2t** (`V1`, 2026-12-08, found by 2r's MBP run) A rung change freezes the plate: Lava Lamp's
+      climb 512²→768² on the new Mac was a 724 ms gap (one 729 ms animation frame, the GPU's work done
+      745 ms after its submit), 87 refreshes in one go. Every rung move pays it, and 2r makes more of
+      them (the Clock moves three times in its first minute). Find what the 0.7 s is (pipelines
+      rebuilt for the new size, the regrid copy, textures allocated) with `npm run framecost`'s trace
+      across a pinned move, and make a move cost a frame: build the new grid's resources beside the
+      old one and swap. Bar: no gap over 2 refreshes at a move.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

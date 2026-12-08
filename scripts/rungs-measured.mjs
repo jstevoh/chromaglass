@@ -71,6 +71,19 @@ const clockQuiet = {
   draw: 1.22,
   grids: { 512: { step: 3.64, lag: 6.2, misses: 0 }, 768: { step: 4.0, lag: 5.9, misses: 0 }, 1024: { step: 11.2, lag: 11.1, misses: 1 } },
 };
+/**
+ * And the Clock recording as the Mac's second run saw it (39b26ae, 12-08):
+ * its 1024² try fell behind before its work read over `LEAVE_OVER` (8.9 ms
+ * at the move, below it a moment before), and the rule that answers a GPU
+ * behind its submits gave up sixty steps, holding 1024² at thirty for 33 s
+ * with 143 refreshes a minute missed. Here 1024² costs 1.04 of the share
+ * with the lag and misses the recording measured, so only that rule sees it.
+ */
+const clockBehind = {
+  name: 'Chemical Clock, recording, behind at 1024²',
+  draw: 1.41,
+  grids: { 512: { step: 3.68, lag: 7.1, misses: 1 }, 768: { step: 2.8, lag: 7.3, misses: 0 }, 1024: { step: 6.5, lag: 61, misses: 854 } },
+};
 const clockRecording = {
   name: 'Chemical Clock, recording',
   draw: 1.41,
@@ -130,7 +143,7 @@ export function linesMeasured({ check, ladderAt, QualityGovernor }) {
     opens512 && lavaRuns.every((r) => r.g.rung.grid === 768 && sixty(r) && visits(r) === 0 && r.moves[0]?.grid === 768 && r.moves[0].at <= 20),
     `ladder ${grids}, opens ${ladder[start]?.grid}²; ${lavaRuns.map(text).join('; ')}`);
 
-  const clockRuns = runs([clockQuiet, clockRecording]);
+  const clockRuns = runs([clockQuiet, clockRecording, clockBehind]);
   check('47p-7c-2r: Chemical Clock, quiet or recording, ends at 768², never under sixty steps; 1024² is tried at most once in ten minutes, for at most 5 s, and never settled on',
     opens512 && clockRuns.every((r) => r.g.rung.grid === 768 && sixty(r) && visits(r) <= 1 && r.on1024 <= 5),
     clockRuns.map(text).join('; '));

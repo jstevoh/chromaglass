@@ -917,13 +917,18 @@ export class QualityGovernor {
       if (now - this.droppingSince >= DOWN_AFTER_S || this.steps < SIXTY) {
         // Half the rate would cap the carries (PLAN 53-2): a smaller grid goes instead, where there is one to give.
         // At the floor there is no half rate: the next rung, whatever it gives up.
-        const grid = floor ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
+        // Above the rung it opened on, the rung it climbed from (PLAN 47p-7c-2r): the owner's new Mac, Chemical Clock recording,
+        // tried 1024² and fell behind, gave up sixty steps for it here, and held 1024² at thirty for 33 s, 143 refreshes a minute missed.
+        // Only on the GPU's own word that it is behind (`LAG_BEHIND`): a tab that takes the machine for a while misses refreshes
+        // too, and there the rate is still the free thing to give (rungs.mjs, "a busy tab"). And not at 120 steps: sixty is the same picture.
+        const climbed = behind && this.index < this.start && this.steps >= SIXTY;
+        const grid = floor || climbed ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
         if (grid > 0) {
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
           this.index = grid;
-          this.everSteppedDown = true;
-          return this.moved(now, floor ? 'dropping' : 'carry');
+          if (grid > this.start) this.everSteppedDown = true;
+          return this.moved(now, floor || climbed ? 'dropping' : 'carry');
         }
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
