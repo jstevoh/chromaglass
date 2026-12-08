@@ -78,25 +78,38 @@ const LAG_CLIMB = 1.5;
  * So each grid's step, as it stood once the plate had settled there, is kept
  * (`stepAt`), and a grid that has been measured is priced at what it cost.
  * One that has never been run is still priced by its cells, and tried anyway
- * when the plate has room well to spare (`EXPLORE_UNDER` of the budget) and
- * the cells do not say it is far over (`EXPLORE_OVER`): on Lava 512² is
- * 2.8 ms of 4.48 (0.64), the Clock's 3.0 (0.68), and 768²'s prices 1.25 and
- * 1.21 of the budget, so both try it; Lava's 1024² from 768² is priced 1.7
- * of it and is never tried. A try that settles well over the budget
- * (`LEAVE_OVER`) goes back, and its measured step keeps it from being tried
- * again: Lava at 768² measured 4.2 to 4.8 ms (up to 1.07 of the budget) and
- * stays, the Clock's 1024² (9.8 ms a step, 6.1 a frame, 1.37) does not.
+ * when the plate has room to spare (`EXPLORE_UNDER` of the budget) and the
+ * cells do not say it is far over (`EXPLORE_OVER`). A bigger grid runs the
+ * same passes over more cells, so it cannot cost less than this one: the
+ * try's floor is the work now, and the room is what a wrong guess has to
+ * spend before it is seen. The Mac's readings (run5, 12-07, the governor's
+ * own trail at 512²): Lava's work 2.7 to 3.0 ms of 4.48 quiet and 3.4 to 3.9
+ * recording (the recorder's copy is drawing), the Clock's 2.8 to 3.2 and 3.0
+ * to 3.3, so 0.9 lets both try while recording too; 768² priced at 5.0 to
+ * 6.7 ms (1.12 to 1.49 of the budget), so 1.6 lets them, where Lava's 1024²
+ * from 768² is priced 7.7 (1.71) and more recording, and is never tried. A
+ * try that settles well over the budget (`LEAVE_OVER`) goes back, and its
+ * measured step keeps it from being tried again: Lava at 768² measured 4.6
+ * ms quiet and recording (1.03 of the budget) and stays, the Clock's 1024²
+ * (6.8 ms quiet, 1.52; 14.4 recording) does not.
  *
  * A step measured on another plate is not this one's. A look's layers are
- * the step, so when the step on the grid the plate is on moves by more than
- * `MEMO_DRIFT` from what was kept for it, the plate has changed (a new look,
- * a layer on, a GPU gone hot) and every grid's measurement is let go: Lava's
- * 768² step is 7.7 ms and the Clock's 3.6, so a change of look is seen.
+ * the step, so when the step on the grid the plate is on stays more than
+ * `MEMO_DRIFT` from what was kept for it for `MEMO_DRIFT_S`, the plate has
+ * changed (a new look, a layer on, a GPU gone hot) and every grid's
+ * measurement is let go: Lava's 768² step is about 7.8 ms and the Clock's
+ * 4.0, so a change of look is seen. Held for seconds, because the average
+ * is noisy: on one plate the Mac's read 3.6 to 5.0 ms at 512² over a minute
+ * (up to 17% from its mean), and one hitch of 25 ms in the GPU's timing
+ * moves it 25% for a few frames (the check-skeptic: a jump of one frame
+ * cleared the memory, and the Clock went back to a 1024² it had measured
+ * over).
  */
-const EXPLORE_UNDER = 0.75;
-const EXPLORE_OVER = 1.4;
+const EXPLORE_UNDER = 0.9;
+const EXPLORE_OVER = 1.6;
 const LEAVE_OVER = 1.2;
 const MEMO_DRIFT = 0.35;
+const MEMO_DRIFT_S = 3;
 /**
  * A missed step: a frame interval that owes a step and a half or more, or a
  * frame that drew two steps (one the audience never saw). Either way the
@@ -332,6 +345,8 @@ export class QualityGovernor {
   private readonly stepAt = new Map<number, number>();
   /** Since when a rung above the opening one has cost more than `LEAVE_OVER` of the budget. */
   private overSince: number | null = null;
+  /** Since when the step on this grid has been more than `MEMO_DRIFT` from the one kept for it. */
+  private driftSince: number | null = null;
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   /**
@@ -751,7 +766,7 @@ export class QualityGovernor {
     // Taken every frame, so a capped step from before a move or inside its settling is not acted on after it.
     const capped = this.carries.takeCapped();
     if (now < this.settleUntil) return false;
-    this.remember();
+    this.remember(now);
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();
 
     /*
@@ -983,8 +998,10 @@ export class QualityGovernor {
         // And never to a grid where the carries' peak would cap them (PLAN 53-2).
         // Or, a grid never measured, while this one leaves room well to spare and its cells do not price it far over (PLAN 47p-7c-2r, `EXPLORE_UNDER`).
         const price = above >= 0 ? this.workAt(this.rungs[above], this.stepRate) : Infinity;
+        // The room is read off the step and the drawing (`workAt`'s own sum for this rung), not the average frame, which at sixty steps on a 120 Hz screen swings ±0.3 ms between frames with a step and frames without.
+        const here = this.emaStep > 0 ? this.emaDraw + this.emaStep * this.stepRate * this.emaFrame * 0.001 : this.emaWork;
         const untried = above >= 0 && this.rungs[above].grid !== this.costRung.grid && !this.stepAt.has(this.rungs[above].grid)
-          && this.emaWork < EXPLORE_UNDER * budget && price < EXPLORE_OVER * budget;
+          && here < EXPLORE_UNDER * budget && price < EXPLORE_OVER * budget;
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
           && (price < budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
@@ -1175,17 +1192,22 @@ export class QualityGovernor {
    * 47p-7c-2r). Kept once a visit, when the settling ends, and again as it
    * leaves (`moved`), and not every frame: a value that followed the step
    * frame by frame could never be seen to change. Measured against it, a
-   * step that has moved more than `MEMO_DRIFT` is a different plate, and
-   * every grid's measurement goes with the one that changed.
+   * step that has stayed more than `MEMO_DRIFT` away for `MEMO_DRIFT_S` is a
+   * different plate, and every grid's measurement goes with the one that
+   * changed. Leaving, the step is kept as it stands, with no verdict on it.
    */
-  private remember(leaving = false): void {
+  private remember(now: number, leaving = false): void {
     // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
     if (!(this.emaStep > 0) || (!leaving && this.costRung !== this.rung)) return;
     const grid = this.costRung.grid;
     const kept = this.stepAt.get(grid);
-    const drifted = kept !== undefined && Math.abs(this.emaStep / kept - 1) > MEMO_DRIFT;
-    if (drifted) this.stepAt.clear();
-    if (kept === undefined || drifted || leaving) this.stepAt.set(grid, this.emaStep);
+    if (kept === undefined || leaving) { this.stepAt.set(grid, this.emaStep); return; }
+    if (Math.abs(this.emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return; }
+    this.driftSince ??= now;
+    if (now - this.driftSince < MEMO_DRIFT_S) return;
+    this.stepAt.clear();
+    this.stepAt.set(grid, this.emaStep);
+    this.driftSince = null;
   }
 
   /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */
@@ -1217,7 +1239,8 @@ export class QualityGovernor {
 
   private moved(now: number, why: GovernorMove['why'], predictedMs: number | null = null): boolean {
     // What the rung it leaves cost, settled (`stepAt`): measured on it since the last move and past that move's settling.
-    if (now >= this.settleUntil) this.remember(true);
+    if (now >= this.settleUntil) this.remember(now, true);
+    this.driftSince = null;
     this.lastMoveAt = now;
     this.overSince = null;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });
