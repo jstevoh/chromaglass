@@ -941,6 +941,26 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       rebuilt for the new size, the regrid copy, textures allocated) with `npm run framecost`'s trace
       across a pinned move, and make a move cost a frame: build the new grid's resources beside the
       old one and swap. Bar: no gap over 2 refreshes at a move.
+      **Built (this PR, `npm run gridmove`):** the 0.7 s was compiles first. A move carries the plate
+      with `takeOver`, which projects the carried flow with the old plate's projection; a thin plate
+      (every look) never runs it in a step, so `prepare` stopped building it for a thin opening, and
+      the first move of every show compiled eleven pipelines on its frame (the lab: the old way builds
+      all eleven at the first move, the Air's app the same, 11 on every first move under `?swap=0`).
+      Now they are built behind the show (`gpu/fluid/move.ts`), and the new solver is built beside the
+      playing one and the plate carried across once the GPU has made it (`engine/solverSwap.ts`, one
+      layer at a time; an allocation that fails leaves the old solver playing). Physics unchanged.
+      **Measured on the Air** (d49bf81, Lava Lamp and Classic, 60 Hz): 256²↔384² every move 1.01
+      refreshes, nothing built on the frame, 25/25 (the old way builds the 11 there, gaps 1.01 on a warm
+      shader cache: the stop is the cold-cache case the new Mac hit); 384²↔512² cannot be judged on
+      the Air, which does not hold 512² (settled gaps 3 to 6 refreshes, the GPU process waiting on a
+      full queue, `WaitForCommandsToBeScheduled`), and the check fails naming the grid rather than
+      pass. Owed: 47p-7c-2t-b.
+    - **47p-7c-2t-b** (`V1`, 2026-12-08, from 2t) The new Mac's own move, 512²→768² at 120 Hz, with
+      `npm run gridmove -- --grids 512,768 --looks lava-lamp,chemical-clock` and `--query swap=0`
+      beside it: the bar (no gap over 2 refreshes at the move) on the machine that reported 724 ms.
+      The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
+      the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
+      build beside saves is only seen where a solver is hundreds of megabytes.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
