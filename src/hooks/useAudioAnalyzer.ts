@@ -5,6 +5,7 @@ import {
   AudioFeatures, ANALYSER_FFT_SIZE, ANALYSER_SMOOTHING, type AudioReading,
 } from '../lib/audioFeatures';
 import { EarClock, onWallAsk, onPlateFrame } from '../lib/earClock';
+import { EarWorklet } from '../lib/earWorkletNode';
 import { pumpShowIntervals } from '../lib/showClock';
 import { handSounds, listenForHands } from '../lib/handSounds';
 import { installLiveConsole, setLiveAudio } from '../lib/liveShow';
@@ -196,6 +197,8 @@ export function useAudioAnalyzer(
   const deafRef = useRef(false);
   const earRef = useRef<EarClock | null>(null);
   const tickerRef = useRef<Worker | null>(null);
+  /** The ear on the audio clock (lib/earWorklet.ts, PLAN 54i-3), once it has started; null reads on frames. */
+  const workletRef = useRef<EarWorklet | null>(null);
   const unlistenRef = useRef<(() => void) | null>(null);
   // Live trims are read from refs inside the analysis loop: rebuilding the
   // AudioContext every time a slider moves would glitch the audio and throw
@@ -222,6 +225,8 @@ export function useAudioAnalyzer(
     unlistenRef.current?.();
     unlistenRef.current = null;
     earRef.current = null;
+    workletRef.current?.stop();
+    workletRef.current = null;
     // Unplug the nodes before letting go: closing a context of the ear's own
     // frees them, but a context it was handed stays open, and an analyser left
     // in it is pulled every quantum until the source changes (a restart on
@@ -285,8 +290,35 @@ export function useAudioAnalyzer(
 
       const ear = new EarClock();
       earRef.current = ear;
+      /*
+        The onsets on the audio clock (PLAN 54i-3, lib/earWorklet.ts): a
+        worklet beside the analyser hears every sample and finds the hits
+        every 5 ms, stamped with when they were heard, where the frame-read
+        ear stamped them with whichever frame came next (up to 17 ms late at
+        60 frames a second, 33 at 30, and a 30 ms hat between two 30 fps reads
+        never heard). While it is hearing, each read below takes its latest
+        reading instead of reading the analyser's spectrum itself; until it
+        starts, wherever worklets are missing, and whenever it falls silent
+        for a quarter second, the ear reads on frames exactly as before.
+        `?earframes` keeps it off: the control `npm run onsettime` compares.
+      */
+      if (!new URLSearchParams(window.location.search).has('earframes')) {
+        void EarWorklet.start(audioContext, source, handSounds, () => paramsRef.current.hearsRoom).then((w) => {
+          if (earRef.current === ear) workletRef.current = w; else w?.stop();
+        });
+      }
       // Kick onsets this ear reported, for `npm run clicks` beside what it swallowed.
       let kicksHeard = 0, lastKickAt: number | null = null;
+      // `npm run onsettime`: every kick and hat onset's time, and which ear heard it (?debug only).
+      const debugEar = new URLSearchParams(window.location.search).has('debug');
+      const onsetTimes = { kick: [] as number[], hats: [] as number[], clocked: 0, frames: 0 };
+      const onsetLog = debugEar ? (r: { onsets: Record<string, { hit: boolean; at: number | null }> }, clocked: boolean) => {
+        if (clocked) onsetTimes.clocked++; else onsetTimes.frames++;
+        for (const k of ['kick', 'hats'] as const) {
+          const o = r.onsets[k];
+          if (o.hit && o.at !== null) { onsetTimes[k].push(o.at); if (onsetTimes[k].length > 4096) onsetTimes[k].shift(); }
+        }
+      } : null;
       const update = (frameTs?: number) => {
         const analyser = analyzerRef.current;
         if (!analyser) return;
@@ -308,11 +340,16 @@ export function useAudioAnalyzer(
         // time constant once per render quantum however many reads there are.
         analyser.getFloatFrequencyData(floatData);
         analyser.getByteTimeDomainData(timeDomainData);
-        const reading = features.update(
+        // The worklet's reading while it hears (its hits already stamped on
+        // this clock, and the hand's taken out); the analyser's otherwise.
+        const worklet = workletRef.current;
+        const clocked = worklet && audioContext.state === 'running' && worklet.live(nowSec) ? worklet.readings.takeOrHold() : null;
+        const reading = clocked ?? features.update(
           { bins: floatData, timeDomainData, scale: 'db', sampleRate: audioContext.sampleRate, fftSize: analyser.fftSize },
           nowSec,
           room && handSounds.covers(nowSec),
         );
+        if (onsetLog) onsetLog(reading, clocked !== null);
         if (reading.onsets.kick.hit) { kicksHeard++; lastKickAt = nowSec; }
         const win = levels.calibrate(floatData, dt, autoCal);
         if (autoCal) {
@@ -412,7 +449,11 @@ export function useAudioAnalyzer(
         w.__earContext = audioContext;
         // `npm run clicks`: the gestures marked, the kicks this ear swallowed in their moments and the ones it heard.
         (window as unknown as { __hands?: () => unknown }).__hands = () => ({
-          marks: handSounds.count, swallowed: features.swallowed.kick, kicks: kicksHeard, lastKickAt, hearsRoom: paramsRef.current.hearsRoom,
+          marks: handSounds.count, swallowed: features.swallowed.kick + (workletRef.current?.readings.swallowed.kick ?? 0), kicks: kicksHeard, lastKickAt, hearsRoom: paramsRef.current.hearsRoom,
+        });
+        (window as unknown as { __onsets?: () => unknown }).__onsets = () => ({
+          kick: onsetTimes.kick.slice(), hats: onsetTimes.hats.slice(), clocked: onsetTimes.clocked, frames: onsetTimes.frames,
+          worklet: !!workletRef.current, hops: workletRef.current?.readings.hops ?? 0,
         });
       }
 

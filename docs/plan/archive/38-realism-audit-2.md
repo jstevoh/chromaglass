@@ -188,3 +188,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 
 - ~~**38w-5. The song's chorus stirs a dish that does not stir**~~ (**shipped**; check owed). `useMusicIntelligence.ts` no longer injects chorus turbulence/impact overrides, so mapped songs do not stir Classic or Lava Lamp outside cords. `Check owed:` mapped-chorus `classicdish` verification.
 - ~~**38w-6. The snare's swirl is vorticity confinement**~~ (**shipped**; check owed). Classic's snare cord now drives a gated, roaming `areaStir` finger flick (`presets.ts`) instead of `vorticityConfinement`; `npm run classicdish` keeps 133/133 and 135/134 cells apart. `Check owed:` snare-run cell survival check.
+- ~~**38w-13. The solver's seed survives a regrid and a lost device**~~ (S; Medium) **shipped**. Classic's
+  dye lives only in the solver's texture: a regrid (Quality) or a device loss rebuilds the
+  solver from the CPU's fields, which never held it, so the dish comes back empty. `SolverSeeds`
+  keeps the laid arrays per captured seed (`WeakMap`) and for unsynced plain lays, resampling
+  to the new grid by area (`resampleRgba`) and replaying oil splats after device loss (`check owed: a regrid keeps Classic's dye`).
+- ~~**38w-14. One seed texture for every capture**~~ (S; Low) **shipped**. SolverSeeds keeps a single seed, so a
+  second Classic captured later (a set list arming it twice with different seeds) overwrites the
+  first. `SolverSeeds` keeps each captured seed's laid arrays in its `WeakMap` and uploads the
+  requested seed before `layShare`.

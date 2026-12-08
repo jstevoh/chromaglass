@@ -21,7 +21,7 @@ import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { findPreset } from '../presets';
 import { plateLook } from '../presetPlate';
-import { layCrowd, layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
+import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
@@ -57,7 +57,7 @@ import { DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
 import { layDrop, stepPlateDrops } from './dropSplash';
 import { laySpray, laySplatter, layStreak, layVolumeDisc } from './spraySplatter';
 import { layLift, layPress, type SpokesLay } from './pressLay';
-import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, OwedLay, dishMean, layPlainPreset } from './solverLay';
+import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, dropFromGpu, OwedLay, dishMean, layPlainPreset, layOilCrowdPreset } from './solverLay';
 import { makeDropQueue, dropsLive } from '../lib/dropImpact';
 import { besideStep } from '../gpu/besidePlate';
 import { mixWait } from './mixWait';
@@ -611,7 +611,7 @@ export class FluidSimulation {
     gpu.clear();
     this.carried = !!this.carry && !!gpu.takeOver?.(this.carry);
     this.wait.play(gpu);
-    this.owed.take(!this.carried, (l, n, d) => this.layLook(l, n, d));
+    this.seeds.onAttach(gpu, this.carried, () => this.owed.take(!this.carried, (l, n, d) => this.layLook(l, n, d)));
     // Its readings count from nothing again, and whatever was pending went with the last solver.
     this.dyeMoveAfter = 0; this.dyeMovePending = false; this.oilPressAfter = 0;
     this.keepSeed();
@@ -674,24 +674,25 @@ export class FluidSimulation {
    */
   dropGpu(keepPlate = false): boolean {
     const gpu = this.gpu;
-    let kept = false;
-    if (gpu && keepPlate) {
-      kept = this.gpuLanded ? this.restoreFrom(gpu.rbDyeView, gpu.rbVelView) : this.restoreSeed();
-    }
-    gpu?.dispose();
+    const kept = dropFromGpu(this.seeds, gpu, keepPlate, this.gpuLanded,
+      () => this.restoreFrom(gpu!.rbDyeView, gpu!.rbVelView),
+      () => this.restoreSeed(),
+      () => { clearCarriedArrays(this.dye(), [this.vx, this.vy, this.temp]); this.restAfterRestore(); });
     this.gpu = null;
     return kept;
   }
 
+  private seedFields() { return [this.densityR, this.densityG, this.densityB, this.density, this.vx, this.vy, this.temp]; }
+
   /** The state a new solver opens on, kept for `restoreSeed`. */
   private keepSeed() {
-    this.seed = copySeedArrays([this.densityR, this.densityG, this.densityB, this.density, this.vx, this.vy, this.temp], this.seed);
+    this.seed = copySeedArrays(this.seedFields(), this.seed);
     this.seedOil = this.oilAdd?.slice() ?? null;
   }
 
   /** Put the attached solver's opening state back; for a solver that never handed anything back. */
   private restoreSeed(): boolean {
-    return applySeedArrays([this.densityR, this.densityG, this.densityB, this.density, this.vx, this.vy, this.temp], this.seed, () => {
+    return applySeedArrays(this.seedFields(), this.seed, () => {
       this.oilAdd = this.seedOil?.slice() ?? null; this.wait.putBack(); this.restAfterRestore();
     });
   }
@@ -719,6 +720,7 @@ export class FluidSimulation {
     // One frame of latency instead of a pipeline stall every frame.
     if (!this.gpu.readbackAsync()) return;
     this.gpuLanded = true;
+    this.seeds.landed(this.gpu);
     // This solver has spoken, and has whatever it was handed: the copies can go.
     if (this.carry) { this.carry.destroy(); this.carry = null; }
     const dye = this.gpu.rbDyeView, vel = this.gpu.rbVelView;
@@ -1206,9 +1208,10 @@ export class FluidSimulation {
   /** A still picture poured as dye, into the middle of the dish (lib/videoFlow.ts). */
   injectImage(imgData: ImageData) { pourPictureCpu(this, imgData, this.size); }
 
-  clearChemistry() { this.wait.drop(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
+  clearChemistry() { this.wait.drop(); this.seeds.clearPlain(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {
     this.owed.clear();
+    this.seed = this.seedOil = null;
     this.liquid.clear();
     this.speciesPoll.clear();
     this.gpu?.clear();
@@ -1319,6 +1322,7 @@ export class FluidSimulation {
   }
 
   private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null): number[] {
+    this.seeds.beginLay();
     const presetId = plateLook(look);
     const S = this.size;
     const cx = S / 2, cy = S / 2;
@@ -1864,19 +1868,13 @@ export class FluidSimulation {
 
       case 'clock-glass':
       case 'splodascope':
-      case 'classic': {
+      case 'classic':
         // Oil and coloured water (oilLay.ts); Classic re-lays on solver (OwedLay), crowds hold in `wait`.
-        const water = col(0);
-        const g = presetId === 'classic' && this.seeds.lay(this.gpu, S, this.rng.float, harmony.length, col, this.dishArea);
-        if (g) { this.laidMass += g; break; }
-        const put = presetId === 'classic'
-          ? (x: number, y: number, r: number, oil: number) => this.gpu?.addMix?.(x, y, r, { oil })
-          : (x: number, y: number, r: number, oil: number) => this.wait.lay(x, y, r, { oil });
-        layCrowd(presetId === 'clock-glass' || presetId === 'classic' ? presetId : 'splodascope', S, this.rng.float, harmony.length, put,
-          (x, y, d) => this.addDensity(x, y, d, water.r, water.g, water.b),
-          (x, y, d, dye) => { const c = col(dye); this.addOilDensity(x, y, d, c.r, c.g, c.b); });
+        this.laidMass += layOilCrowdPreset(presetId, this.seeds, this.gpu, S, this.rng.float, harmony.length, col, this.dishArea,
+          (x, y, r, o) => this.wait.lay(x, y, r, o),
+          (x, y, d, r, g, b) => this.addDensity(x, y, d, r, g, b),
+          (x, y, d, r, g, b) => this.addOilDensity(x, y, d, r, g, b));
         break;
-      }
 
       case 'foam-cells': case 'foam-light':
         layFoamCells(this.rng.float, harmony.length, this.gpu?.N ?? S, S, (f) => this.gpu?.layOil?.(f), (x, y, d, k) => {

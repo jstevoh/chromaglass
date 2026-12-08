@@ -149,6 +149,9 @@ const RIM_SPAN = 60;    // display levels (bytes) of green between the 10th and 
 */
 const HALO = 0.92;
 const HALO_OLD = 0.6;   // the Edge Relief Classic had before 38w-23, whose halo the instrument must see
+const WEB_SPREAD = 10;  // display levels (p95 - p5) in water >= 4 solver cells from any rim (main read ~20.8 with classicWash pours; 38w-17)
+const WEB_DARK = 0.02;  // share of those water pixels more than 6 levels under the water's median (main read ~15.9%)
+const WEB_CLEAR_SPREAD = 2;  // control with the wash dye cleared: only the lamp hotspot's gentle falloff (~1.2 levels)
 /*
   The spread of the oil's cover over the frame's boxes (PLAN 38w-22). The bar
   was chosen on the laid discs, before any step: the round-three packing read
@@ -626,9 +629,50 @@ try {
         ring: ring.length, open: open.length, bare: look.water, look: look.ratio, old: old.ratio,
       };
     };
+    window.waterWeb = async () => {
+      const s = lab.look('classic').settings, n = RIM_PX;
+      const m = await lab.chemistry('mix');
+      if (!m) return null;
+      const fn = m.n, M = m.data;
+      const at = (i, j) => M[(Math.min(fn - 1, Math.max(0, j)) * fn + Math.min(fn - 1, Math.max(0, i))) * 4];
+      const oil = (u, v) => {
+        const x = u * fn - 0.5, y = v * fn - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+        return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+      };
+      const px = await lab.render(n, s, { zoom: 1, macroAmount: 0 });
+      const O = new Uint8Array(n * n);
+      for (let y = 0; y < n; y++) {
+        const v = 0.5 - ((y + 0.5) / n - 0.5) / RIM_VIEW;
+        for (let x = 0; x < n; x++) O[y * n + x] = oil(0.5 + ((x + 0.5) / n - 0.5) / RIM_VIEW, v) >= 0.5 ? 1 : 0;
+      }
+      const near = (r) => {
+        const h = new Uint8Array(n * n), out = new Uint8Array(n * n);
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let mk = 0; for (let k = Math.max(0, x - r); k <= Math.min(n - 1, x + r) && !mk; k++) mk = O[y * n + k]; h[y * n + x] = mk; }
+        for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) { let mk = 0; for (let k = Math.max(0, y - r); k <= Math.min(n - 1, y + r) && !mk; k++) mk = h[k * n + x]; out[y * n + x] = mk; }
+        return out;
+      };
+      const in4c = near(Math.ceil(4 * n / (fn * RIM_VIEW)));
+      const lumas = [];
+      for (let y = 0; y < n; y++) {
+        const pv = 0.5 - ((y + 0.5) / n - 0.5) / RIM_VIEW;
+        for (let x = 0; x < n; x++) {
+          const pu = 0.5 + ((x + 0.5) / n - 0.5) / RIM_VIEW;
+          if (Math.hypot(pu - 0.5, pv - 0.5) > 0.42) continue;
+          const q = y * n + x;
+          if (in4c[q]) continue;
+          lumas.push(0.2126 * px[q * 4] + 0.7152 * px[q * 4 + 1] + 0.0722 * px[q * 4 + 2]);
+        }
+      }
+      lumas.sort((a, b) => a - b);
+      const med = lumas[lumas.length >> 1] ?? 0;
+      const p5 = lumas[Math.floor(lumas.length * 0.05)] ?? 0;
+      const p95 = lumas[Math.floor(lumas.length * 0.95)] ?? 0;
+      const dark6 = lumas.length ? lumas.filter((l) => l < med - 6).length / lumas.length : 0;
+      return { count: lumas.length, p5, med, p95, spread: p95 - p5, dark6 };
+    };
   }, { RIM_PX, RIM_GATE, RIM_VIEW, HALO_OLD });
-  const nows = [], rims = [];
-  for (let i = 0; i < SEEDS.length; i++) { nows.push(await run('now', lays[i])); rims.push(await page.evaluate(() => window.rimMeasure())); }
+  const nows = [], rims = [], webs = [];
+  for (let i = 0; i < SEEDS.length; i++) { nows.push(await run('now', lays[i])); rims.push(await page.evaluate(() => window.rimMeasure())); webs.push(await page.evaluate(() => window.waterWeb())); }
   const before = await run('before', null);
   /*
     The control: the first dish again with the look's oil physics off (Film
@@ -637,6 +681,8 @@ try {
     this plate passes is a line that reads the lay, not the liquid.
   */
   const bare = await run('bare', lays[0], { filmHold: 0, oilBodies: 0 });
+  await run('now', { ...lays[0], water: new Array(lays[0].water.length).fill(0) });
+  const clearWeb = await page.evaluate(() => window.waterWeb());
   nows.forEach((r, i) => console.log(`  now, seed ${SEEDS[i]}: ${fmt(r)}`));
   console.log(`  before: ${fmt(before)}\n  bare (no Film Hold, no Oil Bodies): ${fmt(bare)}`);
   if (DUMP) for (const [name, r] of [['now', nows[0]], ['before', before], ['bare', bare]]) writeFileSync(`${DUMP}/classicdish-${name}.png`, Buffer.from(r.png, 'base64'));
@@ -675,6 +721,10 @@ try {
     rims.map((r, i) => r ? `seed ${SEEDS[i]}: ${pc(r.look)} at Edge Relief ${r.edgeRelief}, ${pc(r.old)} at ${HALO_OLD}, over ${r.ring} px of ring against ${r.open} px of open water at ${r.bare.toFixed(0)} levels` : 'none').join('; '));
   check('the lines read the liquid: with Film Hold and Oil Bodies off the same dish fails them', !kept(bare) && bare.carried < CARRIED,
     `${bare.cells} of ${bare.laidCells} cells apart, ${pc(bare.carried)} carried`);
+  check(`the water away from the rims is flat dyed water, not a darker mottled web: luminance spread at most ${WEB_SPREAD} levels and at most ${pc(WEB_DARK)} over 6 levels under median (PLAN 38w-17)`,
+    webs.every((w) => w && w.count >= 10000 && w.spread <= WEB_SPREAD && w.dark6 <= WEB_DARK)
+    && !!clearWeb && clearWeb.count >= 10000 && clearWeb.spread <= WEB_CLEAR_SPREAD && clearWeb.dark6 === 0,
+    `${webs.map((w, i) => w ? `seed ${SEEDS[i]}: spread ${w.spread.toFixed(2)} (p5 ${w.p5.toFixed(1)}, med ${w.med.toFixed(1)}, p95 ${w.p95.toFixed(1)}), ${pc(w.dark6)} < med-6 (${w.count} px)` : 'none').join('; ')}; control (wash cleared): spread ${clearWeb ? clearWeb.spread.toFixed(2) : 'none'}, ${clearWeb ? pc(clearWeb.dark6) : 'none'} < med-6`);
 } finally {
   await close();
 }

@@ -23,11 +23,12 @@
  *      master the look holds at 0 (Sound Drive, Kick Bloom); and Foam Light is Foam Cells' plate (same lay) under Dark Field
  *      and Meniscus 1.
  *   C. Meniscus 0 is the plate to the byte as it was before the dial was
- *      built (a control with packView reading the phase field and the derive
- *      pass's tap test put back), on Foam Light's own plate.
+ *      built (a control with packView's read of the phase field taken out; the
+ *      derive pass's tap test it also put back is gone since 18e-13), on
+ *      Foam Light's own plate.
  *   C and D on the app's own grid, 384². D. Meniscus 1 lights the borders across their width: under Dark Field the
  *      share of the plate lit at least LIT_GAIN of Meniscus 0's, and not by
- *      the derive pass's tap switch (the dial up on a view the wall never
+ *      the dial elsewhere (the dial up on a view the wall never
  *      touched gains under 5%); the near-black share falls by 5 points or
  *      more, into the reelreader read's band for the owner's film (20% to
  *      60%).
@@ -107,7 +108,17 @@ const BEFORE = {
       }
       return { contents: src, loader: 'ts' };
     }); };
-    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]derive\.ts$/, [['poured || U.meniscus > 0.001;', 'poured;']]);
+    /*
+      The dial once had a second hand in the plate: the derive pass read
+      each tap's own view only where the middle cell had oil, a film or a
+      pour, or the Meniscus dial was up, and this control took the dial's
+      term back out of that test. Since 18e-13 (#1319) the pass reads every
+      tap's own view always, on every plate, so the dial has no hand there
+      left to take out, and the derive pass the control builds is the
+      shipped one. What the control holds against Meniscus 0 is now the
+      one place the dial still reaches the plate's inputs, packView's read
+      of the phase field below.
+    */
     swap(/src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]fields\.ts$/, [['  if (textureDimensions(oilSeen).x > 1u) { m.r = textureLoad(oilSeen, p, 0).r; }\n', '']]);
   },
 };
@@ -160,7 +171,7 @@ const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
     await lab.step(1, over(s, { meniscus: 0 }), true); await lab.step(119, over(s, { meniscus: 0 }));
     const off = new Uint8ClampedArray(await lab.render(SIZE, { ...s, meniscus: 0 }, plain));
     if (!full) return { offHash: hash(off) };
-    // The derive pass's tap switch alone: the dial up on the view the wall never touched.
+    // The dial alone, apart from the wall: up on the view the wall never touched (once the derive pass's tap switch, gone since 18e-13).
     const tapsOnly = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
     await lab.step(1, over(s));
     const on = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
@@ -209,7 +220,7 @@ if (look) {
 
   check('Meniscus 0 is the plate to the byte as before the dial', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
   check(`Meniscus 1 lights the borders across their width: lit share at least ${LIT_GAIN}× Meniscus 0's`, out.onLit >= LIT_GAIN * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.onLit).toFixed(1)}%`);
-  check('and not by the derive pass\'s tap switch: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
+  check('and not by the dial elsewhere: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
   check('the near-black share falls by at least 5 points, into the owner\'s film\'s band, 20% to 60%', out.onBlack <= out.offBlack - 0.05 && out.onBlack >= 0.2 && out.onBlack <= 0.6, `${(100 * out.offBlack).toFixed(1)}% → ${(100 * out.onBlack).toFixed(1)}%`);
 }
 if (kick) {

@@ -121,11 +121,14 @@ until it is measured) the same engine runs on the page and each message is a cal
   `upload` (a picture upload fenced, logged once per kind), with their own counters. Reads
   `gpu` (`GpuState`) directly and writes `gpu.failure` through `failGpu` on an unhealable
   OOM. Also returns `scopeNext(frames)`, the way in to `scopeSoon`.
-- `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)`, the quality ladder for the
-  canvas's target (the laptop's screen or a projector's pixels) and the governor rebuilt
+- `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)` and `syncLook()`, the quality ladder for the
+  canvas's target (the laptop's screen or a projector's pixels), the governor rebuilt
   when its rungs change, keeping the rung it is on when that rung is still on the new
-  ladder. Owns `ladderKey`. `refs` are `governorRef`, `stageRef`, `gridCapRef` and the
-  effect's `tier`. Never called in a frame.
+  ladder, and per-GPU, per-look step measurements (`StepMemo`) persisted in `localStorage`
+  and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). Owns `ladderKey`. `refs`
+  (`GovernorRefs`, `GovernorFeed`) are `governorRef`, `stageRef`, `gridCapRef`, `tier`, and
+  optional `livePresetRef`, `handoffRef`. `govern` is never called in a frame; `syncLook` is a
+  single string check unless the look changed.
 - `clocks.ts`: `makeClocks(refs)`: `resetStamps` (every stamp on the clock being left: the
   timers' stamps, Evolve's, the beat clock, sound learn, the song's shape, the bar, the
   melody walk, the back look let go) and `resetPlateClocks` (that, and everything the frame
@@ -139,6 +142,12 @@ until it is measured) the same engine runs on the page and each message is a cal
   frame's CPU cost, the two recovery timers, the device still being prepared and `failure`). Its
   header says why an object the engine owns and not getters and setters: in a worker
   (50d) these are the worker's and cannot cross a message.
+- `solverSwap.ts`: `makeSolverSwap(device, build, failed)` (`SolverSwap`: `move`, `drop`,
+  `building`), a grid move made beside the show (PLAN 47p-7c-2t): the new solver built
+  while the old one plays on, the plate carried across once the GPU has made it; one
+  layer's solver at a time, and an allocation that fails leaves the old one playing.
+  `start.ts`'s `attachSolver` makes every move from a live solver through it (`?swap=0`
+  makes them in place, `npm run gridmove`'s control).
 - `start.ts`: `startDevice(canvas, gpu, refs)` (`StartRefs`): `startWith`, then the device
   asked for, the pipelines built ahead (`gpu/prepare.ts`), the stage, its error storm and
   out-of-memory watch, the crash log's GPU part, its loss and the recovery's backoff, and

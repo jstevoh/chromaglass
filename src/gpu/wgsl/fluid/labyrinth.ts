@@ -68,16 +68,30 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var psi: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rg32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+var<workgroup> tcMu: array<f32, 100>;
+var<workgroup> tcClose: f32;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let lid = vec2i(local_id.xy);
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = S.n;
+  if (tid == 0u) { tcClose = spikesClose(A.a); }
+  for (var k = tid; k < 100u; k += 64u) {
+    let lx = i32(k % 10u) - 1;
+    let ly = i32(k / 10u) - 1;
+    tcMu[k] = cc(base + vec2i(lx, ly), n);
+  }
+  workgroupBarrier();
+  let close = workgroupUniformLoad(&tcClose);
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let n = S.n;
-  let c = cc(p, n);
-  let lap = cc(p + vec2i(1, 0), n) + cc(p - vec2i(1, 0), n) + cc(p + vec2i(0, 1), n) + cc(p - vec2i(0, 1), n) - 4.0 * c;
+  let ic = (lid.y + 1) * 10 + (lid.x + 1);
+  let c = tcMu[ic];
+  let lap = tcMu[ic + 1] + tcMu[ic - 1] + tcMu[ic + 10] + tcMu[ic - 10] - 4.0 * c;
   let uv = uvOf(id);
   let e = magnetsEnergy(uv, A.a);
   let sat = e / (e + 800.0);
-  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * spikesClose(A.a))) * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
+  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * close)) * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
   let w = textureLoad(psi, p, 0).r;
   /*
     Under the hand's magnet the push moves the liquid by flow and not by
@@ -108,7 +122,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     finger's tip and left the rest grey: the surface tension goes as √W,
     and pulled the fingers back in.
   */
-  let close = spikesClose(A.a);
   let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
   let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
@@ -245,21 +258,41 @@ fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).
 // A face's mobility, 0..1 of A.b.x: 4c(1 - c) at the two cells' mean share, 1 at
 // an edge and nothing between two cells of one liquid (the comment above).
 fn mob(cp: f32, cq: f32) -> f32 { let m = 0.5 * (cp + cq); return 4.0 * m * (1.0 - m); }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+var<workgroup> chC: array<f32, 100>;
+var<workgroup> chU: array<f32, 100>;
+var<workgroup> chH: array<f32, 100>;
+var<workgroup> chS: array<f32, 100>;
+var<workgroup> chO: array<u32, 100>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let lid = vec2i(local_id.xy);
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = S.n;
+  for (var k = tid; k < 100u; k += 64u) {
+    let lx = i32(k % 10u) - 1;
+    let ly = i32(k / 10u) - 1;
+    let qc = clampP(base + vec2i(lx, ly), n);
+    chC[k] = cc(qc, n);
+    chU[k] = uu(qc, n);
+    chH[k] = hh(qc, n);
+    chS[k] = textureLoad(stand, qc, 0).r;
+    chO[k] = select(0u, 1u, phaseOut(qc));
+  }
+  workgroupBarrier();
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let n = S.n;
-  let hp = hh(p, n);
-  let up = uu(p, n);
-  let cp = cc(p, n);
+  let ic = (lid.y + 1) * 10 + (lid.x + 1);
+  let hp = chH[ic];
+  let up = chU[ic];
+  let cp = chC[ic];
+  let stp = chS[ic];
+  let po = chO[ic];
   let ni = i32(n);
-  let po = phaseOut(p);
   var flow = 0.0;
-  for (var k = 0; k < 4; k++) {
-    let q = p + select(vec2i(0, 1 - 2 * (k & 1)), vec2i(1 - 2 * (k & 1), 0), k < 2);
-    if (q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni || po != phaseOut(q)) { continue; }
-    flow += aside(p, q, n) * mob(cp, cc(q, n)) * (uu(q, n) - up) * min(hp, hh(q, n));
-  }
+  if (p.x + 1 < ni && po == chO[ic + 1]) { flow += (1.0 - max(stp, chS[ic + 1])) * mob(cp, chC[ic + 1]) * (chU[ic + 1] - up) * min(hp, chH[ic + 1]); }
+  if (p.x > 0 && po == chO[ic - 1]) { flow += (1.0 - max(stp, chS[ic - 1])) * mob(cp, chC[ic - 1]) * (chU[ic - 1] - up) * min(hp, chH[ic - 1]); }
+  if (p.y + 1 < ni && po == chO[ic + 10]) { flow += (1.0 - max(stp, chS[ic + 10])) * mob(cp, chC[ic + 10]) * (chU[ic + 10] - up) * min(hp, chH[ic + 10]); }
+  if (p.y > 0 && po == chO[ic - 10]) { flow += (1.0 - max(stp, chS[ic - 10])) * mob(cp, chC[ic - 10]) * (chU[ic - 10] - up) * min(hp, chH[ic - 10]); }
   let outVal = textureLoad(src, p, 0).r + A.b.x * flow / hp;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,

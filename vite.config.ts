@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync } from 'fs';
+import { createHash } from 'crypto';
+import { readdirSync, readFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
@@ -88,9 +89,36 @@ const appVersion = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'chromaglass-version', content: APP_VERSION }, injectTo: 'head' }],
 });
 
+/**
+ * Digest of the GPU solver and passes (`src/gpu/**`), so the governor's
+ * saved per-grid step measurements are dropped whenever a build changes the
+ * solver, and kept across UI-only deploys (PLAN 47p-7c-2s).
+ */
+function solverBuildHash(rootDir: string): string {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.ts')) files.push(full);
+    }
+  };
+  walk(rootDir);
+  files.sort();
+  const h = createHash('sha256');
+  for (const f of files) {
+    h.update(path.relative(rootDir, f).replace(/\\/g, '/'));
+    h.update('\0');
+    h.update(readFileSync(f));
+    h.update('\0');
+  }
+  return h.digest('hex').slice(0, 16);
+}
+const SOLVER_BUILD = solverBuildHash(path.resolve(__dirname, 'src/gpu'));
+
 export default defineConfig(({ mode }) => ({
   // The webpage exists only in a build with a sign-in (main.tsx, LazySignIn).
-  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __SOLVER_BUILD__: JSON.stringify(SOLVER_BUILD) },
   plugins: [react(), tailwindcss(), appVersion(), preloadApp(Boolean(loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_API_KEY))],
   resolve: {
     alias: {

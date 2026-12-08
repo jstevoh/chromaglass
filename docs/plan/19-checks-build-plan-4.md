@@ -236,19 +236,30 @@ What keeps it there is 19ap-1.
   before it: the walls are no faster (0.133 → 0.126 of the salt's) but the salt's own speed
   fell 0.717 → 0.550, the fastest cells no longer minted salt. Bar or reference is the owner's
   card; #1255 had moved it 0.195 → 0.205 and 19ak-36's clamp (#1265) took it back to 0.185.
-- ~~**19ak-41. The weekly PR salvage of 2026-12-07**~~ **shipped.** Nine PRs open, twelve
-  closed unmerged in the week. The closed twelve are all on main (#1258 `47c7b77`, #1261
-  `940e1a0`; #1281's probing landed as #1280, #1288 and #1301). #1291 (52-13a-2b), #1277 (53-4)
-  and #1270 (53-12d-3) were green and held only by main's red gate; joined on main their
-  `derive` lab reads 9/9 (19ak-33f's gap: a PR runs no lab check), so they merge past the gate.
-  #1181 (38e-2d) went back to its item as a week-idle draft, naming its branch. #1203 and #1205
-  (§46, launch V1, 19ak-33d) went whole to one landing thread each: carry onto main, fix the
-  three problems each `CHANGES` verdict names, merge on green (#1205's head is still the
-  reviewed one; #1203's later push only merged main, and its Mac app red was the hosted VM's
-  NDI out).
 - **19ak-41a. Open, after launch: land #1202's seven ids** (38i, 38r-17, 38h-6, 38h-12, 38v-7,
   48n, 31d; from 19ak-33c). #1202 is closed; the work waits on branch `antigravity/pq-edges` at
   `829cd80a` (main `0d5ecef6` merged in, on the plate split). At its earlier head `bf9e5669`
   `npm run derive` lost the GPU device in the cloud lab every run. Start from the branch: bisect
   the device loss across the seven items, land those that pass, name the one that loses it.
   #1308 (Antigravity's, today) and #1309 (a live Claude thread's) have owners.
+- **19ak-42. Main's foam reds from the rim fix** (plan run 12-07 10:17 PM; main ae9287e).
+  ~~a~~ `foamlight`'s control (lab24) failed to build: #1319 took the derive pass's tap test out,
+  so the dial's term it took back out has nowhere left; the control now swaps packView's phase
+  read alone, and "Meniscus 0 is the plate to the byte as before the dial" holds. ~~b~~
+  `backfoam` D (lab22, 22.2% against 25%) and `foamlight`'s near-black band (75.7% → 70.5%
+  against 20% to 60%) were #1319's oplTheta taking Glossiness's gain on flat dye, which on Foam
+  Light is the oil's own meniscus walls: run at #1319's parent and at it, near-black 47.0% →
+  72.3%. Fixed as 18e-13c: the derive pass gives Glossiness's gain to the dye's own share of
+  the path's slope alone, so the oil's and the gap's bend at their real slope (taking the gain
+  out of the bend altogether gave the parent's foam to the byte, but left Glossiness drawing
+  nothing on the projected plate, `nolight` line 2). ~~c~~ `encode-solve` H2c-3 reads 193 dispatches a thin step
+  against 192: the 65th indirect is #1309's carryClamped (19ak-38d-2f/2g, a carry past the
+  clamp empties its source), dispatched every step through carryPlan's slot, no workgroups
+  when nothing clamps. New work the physics asks for, like phaseMomentum's in 19ak-40d; the
+  owner's choice (card 12-08): the bar takes it, TAIL_TOTAL 198 → 199, shipped. **d** `backfoam` E and F (the depth is the lens's law;
+  Focus A racked swaps them) were red before #1319, from the check's first full read (858088e,
+  12-07: law 0.118 against 0.75 of back-sharp's 0.154; racked 0.127 against 0.75 of both-soft's
+  0.163), and #1319's black plate turned them green by accident (law 0.127 against 0.267).
+  With b they read red again, as at #1319's parent. The check did not build from #1206 to
+  #1306, so the merge that moved them is somewhere after 47b-11 shipped: bisect it on the lab
+  (`npm run backfoam`, about 12 minutes a run in the cloud).

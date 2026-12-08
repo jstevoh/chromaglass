@@ -768,8 +768,8 @@ export class FluidPasses extends FluidFields {
 
   protected packView(pass: GPUComputePassEncoder, meniscus = 0): void {
     if (!this.viewTex) {
-      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
-      this.viewTex = this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage }));
+      // FIELD_USAGE gives COPY_SRC for snapshots/freeze (47p-7c-2k).
+      this.viewTex = this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage: FIELD_USAGE }));
     }
     this.blank('r');
     const has = [this.phaseLive, this.mixLive && !!this.mix, this.rxnLive && !!this.rxn, this.liesLive && !!this.lies];

@@ -10,6 +10,14 @@ import { MOIRE_WGSL } from './plateMoire';
  * shader's VIEW block (plate.ts), after the drops' constants it reads
  * (DROP_CORE) and the noise's hashes, and before dropLens.
  */
+/**
+ * How much steeper than the field Glossiness (the plate) and Macro Relief
+ * (the closeup) may make the dye's surface: 1 to 1 + this times. The derive
+ * pass takes it too, on the dye's own share of the optical path's slope
+ * (plate/derive.ts, PLAN 18e-13c).
+ */
+export const RELIEF_GAIN = 3;
+
 export const TRANSMIT_WGSL = /* wgsl */ `
 /*
   Glossiness, as the relief of the dye's surface (PLAN 38h). It was a lamp
@@ -312,7 +320,7 @@ const N_AIR: f32 = 1.0;
 */
 const CAMERA_FILL: f32 = 2.6;
 /** How much steeper than the field Glossiness (the plate) and Macro Relief (the closeup) may make the surface: 1 to 1 + this times. */
-const RELIEF_GAIN: f32 = 3.0;
+const RELIEF_GAIN: f32 = ${RELIEF_GAIN.toFixed(1)};
 fn edgePass(bend: f32, cam: f32) -> f32 {
   let p = pupilPass(vec3f(bend, bend, 0.0), vec3f(${BULB_FILL.toFixed(6)}, CAMERA_FILL, CAMERA_FILL));
   // p.z is the light box's share on a level plate (1/fill², the lens being smaller than its cone).
@@ -359,14 +367,46 @@ fn camShadow(lapK: f32, relief: f32) -> f32 {
   width multiplies by DISH_REST_GAP / (1 / logicalGrid) = DISH_REST_GAP *
   logicalGrid. Where the column's gradient comes from dye, normal0 carries both
   airNear's bubble-hole mask (33b) and Glossiness's relief gain (38h), so the
-  path gradient scales with the masked normal's slope over the raw dye slope
-  (1 on a clear pour or oil drop, 0 at an air hole's false dye ramp). Kept the
+  path gradient takes the mask alone: the masked normal's slope over the raw
+  dye slope, over Glossiness's gain (1 on a clear pour or oil drop, 0 at an
+  air hole's false dye ramp). Kept the
   same at every Focus so the in-focus rim and the defocused shadowgraph separate.
+
+  The ratio has no value where the dye is flat (0 over 0), and it was
+  taken as 1 there: 1 under a raw slope of 1e-4, the ratio over it. But
+  the ratio is Glossiness's gain wherever the normal is the plain dye
+  normal (reliefGain over gradNormal: 1 + RELIEF_GAIN * glossiness, 1.9 at
+  Splodascope's 0.3), times the bubble mask where there is air; so the 1
+  stepped the loss down by the whole gain wherever every tap of the derive
+  stencil read the same 8-bit dye code, which on a drop's flat middle
+  happens in patches with cell-sized stair edges (PLAN 18e-13). In the lab
+  (Splodascope, 192², five seconds) every big drop drew a bright core with
+  a staircase rim inside a band of 1.9 times the loss; at Glossiness 0 the
+  drops are even.
+
+  18e-13 (#1319) made the two sides agree by taking the gain everywhere,
+  flat dye included, and so on slopes no dye made: on Foam Light, whose
+  cells are each one flat dye, every meniscus wall (the oil's and the gap's
+  own shape) bent the ring's light 1.9 times its Snell angle under Dark
+  Field, past the catch, and the foam went black (near-black 47.0% of the
+  frame on one plate, 72.3% after; out of the owner's film's band, npm run
+  foamlight); and every look's flat water darkened wherever the gap curves
+  (one Splodascope drop in its cobalt wash, 192², 150 steps, 384 px: the
+  water at 1.3 drop radii 57.9 levels with the gain there and 69.7 without,
+  the plate's edge 74 and 94). The gain is the dye's surface's (reliefGain above), so it
+  now steepens the dye's own share of the path and nothing else, in the
+  derive pass, which can tell that share from the oil's and the gap's
+  (plate/derive.ts, PLAN 18e-13c). What is left here is the bubble mask:
+  the masked normal's slope over the plain one's (the ratio over the
+  gain), 1 where the dye cannot measure it, as before. A drop's middle
+  reads 1 in its flat patches and in its sloped ones, so no stair.
+  At Glossiness 0 nothing changes.
 */
 fn oplTheta(oplGrad: f32, dyeGrad: vec2f, normal0: vec3f) -> f32 {
   let gRaw = length(dyeGrad);
   let gMod = length(normal0.xy) / (0.9 * max(normal0.z, 1e-4));
-  let grad = abs(oplGrad) * select(1.0, gMod / gRaw, gRaw > 1e-4);
+  let gain = select(1.0, 1.0 + RELIEF_GAIN * U.glossiness, U.glossiness >= 0.005);
+  let grad = abs(oplGrad) * select(1.0, gMod / (gRaw * gain), gRaw > 1e-4);
   return grad * ${DISH_REST_GAP} * U.logicalGrid;
 }
 fn oplPupilLoss(oplGrad: f32, dyeGrad: vec2f, normal0: vec3f, plateOn: bool, plateAmt: f32) -> f32 {

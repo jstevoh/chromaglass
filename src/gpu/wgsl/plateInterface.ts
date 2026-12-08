@@ -208,11 +208,14 @@ export const OIL_DECODE_WGSL = /* wgsl */ `
   (Crisp Edges off), the defocus taps and the back plate.
 */
 const OIL_PURE = 0.0121;
-struct OilSample {
+struct OilWholeC {
   whole: vec4f,
+  c: f32,
+};
+
+struct OilMix {
   oil: vec4f,
   water: vec4f,
-  c: f32,
 };
 
 struct BodyDecode {
@@ -227,17 +230,23 @@ fn dyeTexelVal(t: texture_2d<f32>, p: vec2i, n: u32) -> vec4f {
   return v * v * DENSITY_SCALE;
 }
 
-// The oil's dye, the water's dye and the oil's share (in .x) of one texel.
-fn oilBufTexelVal(p: vec2i, off: u32, n: u32) -> array<vec4f, 3> {
+// The oil's share of one texel (packed word 2, PLAN 47z-1b): read on every pixel before oil/water dye words.
+fn oilFracTexelVal(p: vec2i, off: u32, n: u32) -> f32 {
+  let c = clamp(p, vec2i(0), vec2i(i32(n) - 1));
+  let k = off + ${OIL_PACK_WORDS}u * (u32(c.y) * n + u32(c.x));
+  return clamp(unpack2x16unorm(oilDyeBuf[k + 2u]).x, 0.0, 1.0);
+}
+
+// The oil's dye and the water's dye of one texel, read only on mixed interface pixels.
+fn oilMixTexelVal(p: vec2i, off: u32, n: u32) -> OilMix {
   let c = clamp(p, vec2i(0), vec2i(i32(n) - 1));
   let k = off + ${OIL_PACK_WORDS}u * (u32(c.y) * n + u32(c.x));
   let o = unpack4x8unorm(oilDyeBuf[k]);
   let w = unpack4x8unorm(oilDyeBuf[k + 1u]);
-  let f = unpack2x16unorm(oilDyeBuf[k + 2u]).x;
-  return array<vec4f, 3>(o * o * DENSITY_SCALE, w * w * DENSITY_SCALE, vec4f(clamp(f, 0.0, 1.0), 0.0, 0.0, 0.0));
+  return OilMix(o * o * DENSITY_SCALE, w * w * DENSITY_SCALE);
 }
 
-fn sampleBodiesBilin(t: texture_2d<f32>, fuv: vec2f, off: u32, n: u32) -> OilSample {
+fn sampleBodiesWholeC(t: texture_2d<f32>, fuv: vec2f, off: u32, n: u32) -> OilWholeC {
   let q = fuv * f32(n) - 0.5;
   let i = vec2i(floor(q));
   let f = q - floor(q);
@@ -245,19 +254,34 @@ fn sampleBodiesBilin(t: texture_2d<f32>, fuv: vec2f, off: u32, n: u32) -> OilSam
   let w10 = dyeTexelVal(t, i + vec2i(1, 0), n);
   let w01 = dyeTexelVal(t, i + vec2i(0, 1), n);
   let w11 = dyeTexelVal(t, i + vec2i(1, 1), n);
-  let o00 = oilBufTexelVal(i, off, n);
-  let o10 = oilBufTexelVal(i + vec2i(1, 0), off, n);
-  let o01 = oilBufTexelVal(i + vec2i(0, 1), off, n);
-  let o11 = oilBufTexelVal(i + vec2i(1, 1), off, n);
+  let f00 = oilFracTexelVal(i, off, n);
+  let f10 = oilFracTexelVal(i + vec2i(1, 0), off, n);
+  let f01 = oilFracTexelVal(i + vec2i(0, 1), off, n);
+  let f11 = oilFracTexelVal(i + vec2i(1, 1), off, n);
   let k00 = (1.0 - f.x) * (1.0 - f.y);
   let k10 = f.x * (1.0 - f.y);
   let k01 = (1.0 - f.x) * f.y;
   let k11 = f.x * f.y;
   let whole = w00 * k00 + w10 * k10 + w01 * k01 + w11 * k11;
-  let oil = o00[0] * k00 + o10[0] * k10 + o01[0] * k01 + o11[0] * k11;
-  let water = o00[1] * k00 + o10[1] * k10 + o01[1] * k01 + o11[1] * k11;
-  let c = o00[2].x * k00 + o10[2].x * k10 + o01[2].x * k01 + o11[2].x * k11;
-  return OilSample(whole, oil, water, c);
+  let c = f00 * k00 + f10 * k10 + f01 * k01 + f11 * k11;
+  return OilWholeC(whole, c);
+}
+
+fn sampleBodiesMix(fuv: vec2f, off: u32, n: u32) -> OilMix {
+  let q = fuv * f32(n) - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let m00 = oilMixTexelVal(i, off, n);
+  let m10 = oilMixTexelVal(i + vec2i(1, 0), off, n);
+  let m01 = oilMixTexelVal(i + vec2i(0, 1), off, n);
+  let m11 = oilMixTexelVal(i + vec2i(1, 1), off, n);
+  let k00 = (1.0 - f.x) * (1.0 - f.y);
+  let k10 = f.x * (1.0 - f.y);
+  let k01 = (1.0 - f.x) * f.y;
+  let k11 = f.x * f.y;
+  let oil = m00.oil * k00 + m10.oil * k10 + m01.oil * k01 + m11.oil * k11;
+  let water = m00.water * k00 + m10.water * k10 + m01.water * k01 + m11.water * k11;
+  return OilMix(oil, water);
 }
 
 fn decodeBodyLiquid(d: vec4f) -> BodyDecode {
@@ -302,43 +326,49 @@ fn decodeBodyLiquid(d: vec4f) -> BodyDecode {
 fn decodeFluidBodies(t: texture_2d<f32>, fuv: vec2f, dof: f32, layer: i32, extra: vec4f) -> vec4f {
   let off = oilDyeBuf[u32(layer) * 2u];
   let n = oilDyeBuf[u32(layer) * 2u + 1u];
-  var s: OilSample;
+  var wc: OilWholeC;
+  var r = 0.0;
+  let taps = array<vec2f, 5>(vec2f(0.0), vec2f(1.0, 0.0), vec2f(-1.0, 0.0), vec2f(0.0, 1.0), vec2f(0.0, -1.0));
   if (dof < 0.02) {
-    s = sampleBodiesBilin(t, fuv, off, n);
+    wc = sampleBodiesWholeC(t, fuv, off, n);
   } else {
-    let r = dof * 0.022 / (1.5 * U.camZoom);
+    r = dof * 0.022 / (1.5 * U.camZoom);
     /*
       The five taps in a loop, not written out: the display is compiled
-      whole, and a written-out tap is five copies of sampleBodiesBilin's
-      eight loads in it (see above for why its size matters). The sums run in the same order as the written-out ones,
+      whole, and a written-out tap is five copies of sampleBodiesWholeC's
+      loads in it (see above for why its size matters). The sums run in the same order as the written-out ones,
       and the fifth is taken once at the end, so the picture is the same.
     */
-    let taps = array<vec2f, 5>(vec2f(0.0), vec2f(r, 0.0), vec2f(-r, 0.0), vec2f(0.0, r), vec2f(0.0, -r));
-    s = OilSample(vec4f(0.0), vec4f(0.0), vec4f(0.0), 0.0);
+    wc = OilWholeC(vec4f(0.0), 0.0);
     for (var j = 0; j < 5; j++) {
-      let sj = sampleBodiesBilin(t, fuv + taps[j], off, n);
-      s.whole += sj.whole;
-      s.oil += sj.oil;
-      s.water += sj.water;
-      s.c += sj.c;
+      let sj = sampleBodiesWholeC(t, fuv + taps[j] * r, off, n);
+      wc.whole += sj.whole;
+      wc.c += sj.c;
     }
-    s = OilSample(s.whole * 0.2, s.oil * 0.2, s.water * 0.2, s.c * 0.2);
+    wc = OilWholeC(wc.whole * 0.2, wc.c * 0.2);
   }
-  let whole = s.whole + extra;
-  // What the particles or the closeup's fine detail add (extra) is the water's, as it was when the water was the rest.
-  let water = s.water + extra;
-  let oil = s.oil;
-  let c = clamp(s.c, 0.0, 1.0);
-  if (c <= 0.001) {
+  let whole = wc.whole + extra;
+  let c = clamp(wc.c, 0.0, 1.0);
+  if (c <= 0.001 || c >= 0.999) {
     let w = decodeBodyLiquid(whole);
     dyeThrough = w.through;
     return vec4f(w.lt, w.alpha);
   }
-  if (c >= 0.999) {
-    let o = decodeBodyLiquid(whole);
-    dyeThrough = o.through;
-    return vec4f(o.lt, o.alpha);
+  var ow: OilMix;
+  if (dof < 0.02) {
+    ow = sampleBodiesMix(fuv, off, n);
+  } else {
+    ow = OilMix(vec4f(0.0), vec4f(0.0));
+    for (var j = 0; j < 5; j++) {
+      let mj = sampleBodiesMix(fuv + taps[j] * r, off, n);
+      ow.oil += mj.oil;
+      ow.water += mj.water;
+    }
+    ow = OilMix(ow.oil * 0.2, ow.water * 0.2);
   }
+  // What the particles or the closeup's fine detail add (extra) is the water's, as it was when the water was the rest.
+  let water = ow.water + extra;
+  let oil = ow.oil;
   // Each liquid's dye at its own share of the column (c), as before; each
   // liquid's light at the cover the pixel shows (k, the note above).
   let oOut = decodeBodyLiquid(oil / c);

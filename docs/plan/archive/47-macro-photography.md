@@ -562,3 +562,23 @@ blur.
   holds the lock, then writes a deploy-style mark (`kind: reelreader`) that `maclock` and
   every harness's browser launch wait for (macdeploy.mjs), held while the job's worker
   lives. `npm run macguard` holds it (10 lines).
+- ~~**47p-7c-2h-1**~~ shipped (2026-12-07): installed on the Air, `hold.sh` named the
+  versioned Cellar node (`process.execPath`), which the next `brew upgrade` removes; it now
+  names `/opt/homebrew/bin/node` where there is one (`nodeFor`, `npm run macguard` 11/11).
+- ~~**47p-7c-2k**~~ shipped (2026-12-07): `viewTex` (`src/gpu/fluid/passes.ts` `packView`)
+  was created with `STORAGE_BINDING | TEXTURE_BINDING` without `COPY_SRC`, so
+  `lab-plateframes.ts` `freeze` failed WebGPU validation on `copyTextureToTexture` for
+  `"view"` and invalidated the whole `"plateframes freeze"` command buffer (leaving all
+  four frozen textures at 0 non-zero bytes). Using `FIELD_USAGE` on `viewTex` clears the
+  validation error (`freeze validation error: null`) and copies all four fields
+  (`npm run framereads` 23/23).
+- ~~**47p-7c-2l** (was a second 2j) On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
+  kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
+  dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
+  them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).~~
+  **Already shipped:** `frameuploads` bisected to `#1234` and fixed in `#1303` (`19ak-40c`,
+  now `14/14 checks passed` on `origin/main` `bcc8020c`); `encode` (`H2c-1` indirect
+  dispatches in the dispatch-byte denominator and `56-1a` `#1255` `phaseMomentum` `TAIL_TOTAL`
+  197 → 198) shipped in `#1307` (`19ak-40d`). See `47p-7c-2l-2` for the newer `193` vs `192`
+  indirect dispatch count on `origin/main` (`bcc8020c`). (Note: `47p-7c-2l` above at line 735
+  is a separate open item for the Air `npm run jitter` reading.)

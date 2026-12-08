@@ -345,18 +345,24 @@ fn rimHeld(q: vec2i, n: f32) -> f32 {
 `;
 export const FILM_REACH = 6;
 export const FILM_DECAY = 2.5;
+const reachFloor = Math.exp(-(FILM_REACH - 1) / FILM_DECAY);
 const filmDecays = (len: number) =>
-  Array.from({ length: FILM_REACH }, (_, i) => Math.exp(-((i + 1) * len - 1) / FILM_DECAY).toFixed(8)).join(', ');
+  Array.from({ length: FILM_REACH }, (_, i) => {
+    const d = (i + 1) * len;
+    return Math.max(0, (Math.exp(-(d - 1) / FILM_DECAY) - reachFloor) / (1 - reachFloor)).toFixed(8);
+  }).join(', ');
 export const FILM_WGSL = /* wgsl */ `
 const FILM_AX = array<f32, ${FILM_REACH}>(${filmDecays(1)});
 const FILM_DG = array<f32, ${FILM_REACH}>(${filmDecays(Math.SQRT2)});
+// Weights vanish continuously at FILM_REACH rather than stepping across pockets ~FILM_REACH cells across (PLAN 38w-17b).
 fn filmReach(p: vec2i, e: vec2i, n: f32) -> f32 {
   let diag = e.x != 0 && e.y != 0;
   var m = 0.0;
   for (var k = 1; k <= ${FILM_REACH}; k++) {
+    let w = select(FILM_AX[k - 1], FILM_DG[k - 1], diag);
+    if (w <= 0.0) { break; }
     let c = cc(p + e * k, n);
     if (c > 0.55) {
-      let w = select(FILM_AX[k - 1], FILM_DG[k - 1], diag);
       m = max(m, smoothstep(0.55, 0.9, c) * w);
       if (c >= 0.9) { break; }
     }
@@ -712,10 +718,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     FILM_REACH cells, stronger the thinner the film. The two faces of a film
     are pushed apart alike, so it makes no momentum.
 
-    Each edge cell looks out along its own normal through the water: past
-    the edge it is on (the oil falling under a half) to where oil rises over
-    a half again, and the distance h there sets the push,
-    exp(−h / FILM_DECAY), times how much edge the cell holds (|∇c̃|).
+    Each edge cell on the oil's side looks out along its own normal through
+    the water: past the edge it is on (the oil falling under a half) to where
+    oil rises over a half again, and the distance h there sets the push,
+    exp(−h / FILM_DECAY) tapered smoothly to zero at FILM_REACH, times how
+    much edge the cell holds (|∇c̃|). Reading the facing rim bilinearly,
+    tapering the cutoff at FILM_REACH, and gating on the interface (c > 0.10)
+    avoid cell-scale shear eddies at the reach cutoff in open pockets
+    ~FILM_REACH cells across while keeping close drops from stretching
+    (PLAN 38w-17b).
 
     A.a.x = the push at h = 0 per unit of edge (σ's own scale times Film
     Hold), A.a.y = the most a cell may add, as mixForce's; negative, the open
@@ -728,7 +739,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var mix: texture_2d<f32>;
 @group(0) @binding(4) var soft: texture_2d<f32>;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
-fn oilAt(q: vec2f, n: f32) -> f32 { return textureLoad(mix, clampP(vec2i(floor(q)), n), 0).r; }
+fn oilCell(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
+fn oilAt(q: vec2f, n: f32) -> f32 {
+  let g = q - 0.5;
+  let c0 = vec2i(floor(g));
+  let f = g - floor(g);
+  let a = oilCell(c0, n) + (oilCell(c0 + vec2i(1, 0), n) - oilCell(c0, n)) * f.x;
+  let b = oilCell(c0 + vec2i(0, 1), n) + (oilCell(c0 + vec2i(1, 1), n) - oilCell(c0 + vec2i(0, 1), n)) * f.x;
+  return a + (b - a) * f.y;
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -748,7 +767,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       else if (c > 0.5) { h = d; break; }
     }
     if (h > 0.0) {
-      var f = A.a.x * exp(-h / ${FILM_DECAY.toFixed(2)}) * g;
+      let cp = oilCell(p, n);
+      let taper = smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2.0).toFixed(1)}, h);
+      let wFilm = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.10, 0.35, cp);
+      var f = A.a.x * wFilm * g;
       let l = length(f);
       if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }
       v = vec4f(v.xy + f, v.zw);

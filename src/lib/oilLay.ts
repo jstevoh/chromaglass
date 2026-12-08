@@ -608,8 +608,12 @@ export function layCrowd(look: 'clock-glass' | 'splodascope' | 'classic', n: num
   for (const b of bodies) oil(b.x, b.y, b.r, b.oil ?? 1);
   if (!glass) {
     const classic = look === 'classic';
+    // 38w-17: Classic's water wash is flat CLASSIC_WASH across the dish (matching
+    // classicCell and splodascope), not four Gaussian pours that darkened the
+    // water in blotches (1024 px seed 1: spread 20.76 → 5.93, pixels >6 levels
+    // under median 15.87% → 0.00%).
     layDiscs(n, bodies as readonly OilDisc[], classic ? CLASSIC_REACH : SPLOD_REACH,
-      classic ? classicWash(float) : () => SPLOD_WASH, classic ? CLASSIC_BODY_DYE : SPLOD_BODY_DYE, water,
+      () => (classic ? CLASSIC_WASH : SPLOD_WASH), classic ? CLASSIC_BODY_DYE : SPLOD_BODY_DYE, water,
       (x, y, amount, q) => inOil(x, y, amount, bodies[q].dye));
     return;
   }
@@ -657,31 +661,11 @@ function layDiscs(n: number, discs: readonly OilDisc[], reach: number, wash: (u:
 }
 
 /*
-  Classic's water is not one depth of dye. In every still the magenta runs
-  from a pale rose to a red nearly black, in broad sweeps a third of the
-  frame across, where the dye was poured into the water and has not yet
-  spread: a dye's diffusion in water is about 10⁻⁹ m²/s, a millimetre in
-  fifteen minutes, so a pour stays where it fell for the whole of a show and
-  only the flow moves it. Lit through, a deeper water is a darker one
-  (Beer–Lambert), and those dark sweeps are where the references' quarter
-  of uncoloured frame comes from: the first lay's even wash coloured every
-  pixel (the watch tool's coloured share, 1.00 against Liquid Loops' 0.77).
-  So the wash is the water's base depth and four pours on it, each a broad
-  Gaussian (0.08 to 0.2 of the plate), from half of CLASSIC_WASH to about
-  twice it, never under the depth a wet dish needs (classicdish's WET).
+  38w-17: classicWash used to lay four Gaussian pours (0.55 to 2× CLASSIC_WASH)
+  over the dish, creating broad dark blotches in the water (20.76 levels p95-p5
+  spread, 15.87% >6 levels below median on seed 1 at 1024 px). Flat CLASSIC_WASH
+  keeps the water evenly dyed as in classicCell and the reference dishes.
 */
-export const CLASSIC_POURS = 4;
-function classicWash(float: () => number): (u: number, v: number) => number {
-  const pours = Array.from({ length: CLASSIC_POURS }, () => {
-    const a = float() * Math.PI * 2, d = CLASSIC_REACH * Math.sqrt(float());
-    return { x: 0.5 + Math.cos(a) * d, y: 0.5 + Math.sin(a) * d, s: 0.08 + 0.12 * float(), k: 0.4 + 0.6 * float() };
-  });
-  return (u, v) => {
-    let w = 0.55;
-    for (const p of pours) w += p.k * Math.exp(-((u - p.x) ** 2 + (v - p.y) ** 2) / (2 * p.s * p.s));
-    return CLASSIC_WASH * Math.min(2, w);
-  };
-}
 
 /*
   Foam Cells (PLAN 47z-5): a packed emulsion, oil cells pressed into

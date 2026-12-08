@@ -466,7 +466,12 @@
         "(scripts/runnerhold.mjs): a reelreader test part waits while a live film holds",
         "the lock, never for a dead or stale one, then marks the Mac as a shard does;",
         "a film's lock that lands in the settle takes the mark back; the mark ends with",
-        "the job's worker; past the cap the part goes on, marked; outside a job, nothing."
+        "the job's worker; past the cap the part goes on, marked; outside a job, nothing.",
+        "And 50h-9 (scripts/macrunner.mjs --selftest): the probe counts a runner busy with",
+        "an older deploy this run cancels as free, the night of 2026-12-07 with a control.",
+        "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
+        "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
+        "registers again a runner GitHub deleted, and --dry changes nothing."
       ]
     },
     {
@@ -761,6 +766,22 @@
         "a click's moment at 10 to 200 ms of input latency, every kick of the",
         "band outside one still heard, and the beat clock firing the band's",
         "kicks through them. At 48 and 44.1 kHz. About a minute and a half."
+      ]
+    },
+    {
+      "name": "Onsets on the audio clock",
+      "shard": "sound2",
+      "run": "npm run onsettime",
+      "why": [
+        "Onsets on the audio clock (PLAN.md 54i-3): a 120 bpm click track of",
+        "kicks and 30 ms hats, nudged to every phase of a display's frames,",
+        "through the frame-read ear at 60 and 30 reads a second (the control:",
+        "at 30 it misses hats, 14d) and the worklet's ear every 5 ms: every hit",
+        "heard, nothing extra, dated earlier and within one hop; the band once",
+        "round firing every source as often as at 60 reads (flux one hop back,",
+        "the control, loses snares and notes); then through the page's side with",
+        "messages delivered late, every hit read once and its dating kept; and a",
+        "hop's cost. At 48 and 44.1 kHz. About thirty seconds."
       ]
     },
     {
@@ -3755,6 +3776,19 @@
       ]
     },
     {
+      "name": "Onsets on the audio clock, in the app",
+      "shard": "browser4",
+      "run": "npm run onsettime -- --app",
+      "why": [
+        "The same in the app (scripts/onsettime.mjs --app): the click track",
+        "through a stand-in microphone, first with ?earframes (the ear reading",
+        "the analyser on frames, the control), then with the worklet: its",
+        "readings are what the ear hands on, every kick and hat heard, the",
+        "spread under two hops and half the frame ear's; on the phone's layout",
+        "too, and the simulated band heard through it. No GPU: it reads the ear."
+      ]
+    },
+    {
       "name": "The Source opens on Off",
       "shard": "browser4",
       "run": "npm run opensource",
@@ -3851,6 +3885,14 @@
       "why": [
         "The plate's relief (slopes, edges) is worked out where the dye is, not at its mirror.",
         "--owed=grad: the derive pass writes |∇OPL| in .z (PLAN 18e-2), written ahead of its build."
+      ]
+    },
+    {
+      "name": "The rim's dark band is whole",
+      "shard": "plate",
+      "run": "npm run rimshadow",
+      "why": [
+        "PLAN 18e-13: every water cell within the derive stencil's reach of an oil rim reads the rim's slope, past where the solver's oil tail is packed as 0, so the pupil-loss band round a drop has no cell-sized pale holes (the owner's beaded pale line between Splodascope's drops); far water reads none and the band peaks on the rim."
       ]
     },
     {
@@ -5206,6 +5248,22 @@
         "that live only on the GPU: the ferrofluid and the mix in the same",
         "amounts and shape, the reactions value for value (PLAN 9w). In the",
         "open shard: the plate shard is near its timeout."
+      ]
+    },
+    {
+      "name": "A grid move keeps the plate moving",
+      "shard": "open",
+      "run": "npm run gridmove",
+      "timeout": 12,
+      "why": [
+        "A governor's grid move does not stop the plate (PLAN 47p-7c-2t): in the",
+        "lab, with the show's own lists built ahead and behind, a move up and",
+        "back down builds no pipeline on the frame, against a control that",
+        "builds the carried flow's projection there; in the app on Metal, Lava",
+        "Lamp's 256² to 384² and back (grids every runner holds) builds nothing",
+        "on the frame, is made beside the show, and makes no frame gap over two",
+        "refreshes at the move. In the open shard, beside regrid, which asks the",
+        "same move what it carries."
       ]
     },
     {

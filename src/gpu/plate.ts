@@ -100,8 +100,8 @@ export function pictureSize(image: CanvasImageSource): [number, number] {
   an array is whole. Worked out once, from the shader's own text, so a uniform
   a later change makes the derive read is in the key without anyone listing
   it. Eighteen fields on 2026-12-07 (the grid, the projectors and the lamp
-  ground, the film's level and gain, the camera's, the dye index), none of
-  them the frame's clock.
+  ground, the film's level and gain, the camera's, the dye index), and
+  Glossiness since 18e-13c (2026-12-08), none of them the frame's clock.
 */
 const DERIVE_WORDS: Uint32Array = (() => {
   const names = new Set([...DERIVE_WGSL.matchAll(/\bU\.([A-Za-z_]\w*)/g)].map((m) => m[1]));

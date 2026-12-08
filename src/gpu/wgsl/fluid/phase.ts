@@ -293,19 +293,101 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let c = clamp(face * A.b.y * f32(n) / h, -0.45, 0.45);
   return packDamp(a, b, c) * h * c * upwind(a, e, c, n);
 }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
+var<workgroup> tSrc: array<f32, 144>;
+var<workgroup> tGap0: array<f32, 100>;
+var<workgroup> tGap1: array<f32, 100>;
+var<workgroup> tStand: array<f32, 100>;
+var<workgroup> tFlow: array<vec2f, 100>;
+var<workgroup> tOut: array<u32, 100>;
+var<workgroup> tTop: array<f32, 100>;
+var<workgroup> tFX: array<f32, 72>;
+var<workgroup> tFY: array<f32, 72>;
+var<workgroup> tHasPh: atomic<u32>;
+var<workgroup> tHasFlag: u32;
+fn upwindTile(va: f32, vb: f32, vm: f32, vp: f32, c: f32) -> f32 {
+  if (c >= 0.0) { return va + 0.5 * (1.0 - c) * minmod(va - vm, vb - va); }
+  return vb - 0.5 * (1.0 + c) * minmod(vb - va, vp - vb);
+}
+fn tileFaceFlux(a: vec2i, b: vec2i, ia: i32, ib: i32, sa: i32, stepS: i32, velVal: f32, e: vec2i, t0: f32, disp: f32, n: i32) -> f32 {
+  if (a.x < 0 || a.y < 0 || b.x >= n || b.y >= n || tOut[ia] != tOut[ib]) { return 0.0; }
+  var face = velVal * 0.5 * (tGap1[ia] + tGap1[ib]);
+  let s = max(tStand[ia], tStand[ib]);
+  if (s > 0.0) { face = mix(face, boxFlux(a, e, face, n), s); }
+  let h = 0.5 * (mix(tGap0[ia], tGap1[ia], t0) + mix(tGap0[ib], tGap1[ib], t0));
+  let c = clamp(face * disp * f32(n) / h, -0.45, 0.45);
+  let sb = sa + stepS;
+  let topD = select(tTop[ia], tTop[ib], c >= 0.0);
+  let phD = select(tSrc[sa], tSrc[sb], c >= 0.0);
+  let pd = clamp(1.0 - max(phD - topD, 0.0) / 0.05, 0.0, 1.0);
+  return pd * h * c * upwindTile(tSrc[sa], tSrc[sb], tSrc[sa - stepS], tSrc[sb + stepS], c);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  // Not clamped at zero: that made ferrofluid wherever the limiter
-  // undershot. phaseRelax fills a dip below empty from its neighbours instead.
   if (A.a.x > 0.5) {
-    let d = volumeFlux(p, vec2i(1, 0), n) - volumeFlux(p - vec2i(1, 0), vec2i(1, 0), n)
-          + volumeFlux(p, vec2i(0, 1), n) - volumeFlux(p - vec2i(0, 1), vec2i(0, 1), n);
-    let val = (ph(p, n) * gapAt(p, n, A.a.y) - d) / gapAt(p, n, A.a.z);
+    let lid = vec2i(local_id.xy);
+    let tid = local_id.y * 8u + local_id.x;
+    let base = vec2i(wg_id.xy) * 8;
+    let t0 = A.a.y;
+    let t1 = A.a.z;
+    let disp = A.b.y;
+    if (tid == 0u) { atomicStore(&tHasPh, 0u); }
+    workgroupBarrier();
+    var anyPh = false;
+    for (var k = tid; k < 144u; k += 64u) {
+      let lx = i32(k % 12u) - 2;
+      let ly = i32(k / 12u) - 2;
+      let gp = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+      let v = textureLoad(src, gp, 0).r;
+      tSrc[k] = v;
+      if (v != 0.0) { anyPh = true; }
+    }
+    if (anyPh) { atomicStore(&tHasPh, 1u); }
+    workgroupBarrier();
+    if (tid == 0u) { tHasFlag = atomicLoad(&tHasPh); }
+    if (workgroupUniformLoad(&tHasFlag) == 0u) {
+      if (inGrid(id)) { textureStore(dst, p, vec4f(0.0)); }
+      return;
+    }
+    for (var k = tid; k < 100u; k += 64u) {
+      let lx = i32(k % 10u) - 1;
+      let ly = i32(k / 10u) - 1;
+      let qc = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+      let gNow = max(textureLoad(sq, qc, 0).r, 0.004);
+      let gSeen = max(gapSeen[qc.x + qc.y * n], 0.004);
+      let st = textureLoad(stand, qc, 0).r;
+      tGap0[k] = gSeen / A.a.w;
+      tGap1[k] = gNow / A.a.w;
+      tStand[k] = st;
+      tFlow[k] = flow[qc.x + qc.y * n];
+      tOut[k] = select(0u, 1u, phaseOut(qc));
+      tTop[k] = phaseTopAt(gNow, st);
+    }
+    workgroupBarrier();
+    for (var k = tid; k < 72u; k += 64u) {
+      let fx = i32(k % 9u) - 1;
+      let fy = i32(k / 9u);
+      let aE = base + vec2i(fx, fy);
+      let iaE = (fy + 1) * 10 + (fx + 1);
+      tFX[k] = tileFaceFlux(aE, aE + vec2i(1, 0), iaE, iaE + 1, (fy + 2) * 12 + (fx + 2), 1, tFlow[iaE].x, vec2i(1, 0), t0, disp, n);
+
+      let nx = i32(k % 8u);
+      let ny = i32(k / 8u) - 1;
+      let aN = base + vec2i(nx, ny);
+      let iaN = (ny + 1) * 10 + (nx + 1);
+      tFY[k] = tileFaceFlux(aN, aN + vec2i(0, 1), iaN, iaN + 10, (ny + 2) * 12 + (nx + 2), 12, tFlow[iaN].y, vec2i(0, 1), t0, disp, n);
+    }
+    workgroupBarrier();
+    if (!inGrid(id)) { return; }
+    let ic = (lid.y + 1) * 10 + (lid.x + 1);
+    let sc = (lid.y + 2) * 12 + (lid.x + 2);
+    let d = tFX[lid.y * 9 + lid.x + 1] - tFX[lid.y * 9 + lid.x]
+          + tFY[(lid.y + 1) * 8 + lid.x] - tFY[lid.y * 8 + lid.x];
+    let val = (tSrc[sc] * mix(tGap0[ic], tGap1[ic], t0) - d) / mix(tGap0[ic], tGap1[ic], t1);
     textureStore(dst, p, select(vec4f(0.0), vec4f(val, 0.0, 0.0, 0.0), finite1(val)));
     return;
   }
+  if (!inGrid(id)) { return; }
   let dx = flux(p, vec2i(1, 0), n) - flux(p - vec2i(1, 0), vec2i(1, 0), n);
   let dy = flux(p, vec2i(0, 1), n) - flux(p - vec2i(0, 1), vec2i(0, 1), n);
   let val = ph(p, n) - dx - dy;
@@ -742,20 +824,72 @@ ${PHASE_MEAN3}
 fn gapAt(q: vec2i, n: i32) -> f32 {
   return mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(gapNow, q, 0).r, 0.004), A.a.x);
 }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
+var<workgroup> tgSrc: array<f32, 144>;
+var<workgroup> tgM3: array<f32, 100>;
+var<workgroup> tgGap: array<f32, 100>;
+var<workgroup> tgSt: array<f32, 100>;
+var<workgroup> tgOut: array<u32, 100>;
+var<workgroup> tgHas: atomic<u32>;
+var<workgroup> tgHasFlag: u32;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let lid = vec2i(local_id.xy);
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  let c = raw(p);
-  let sp = mean3(p, n);
-  let hp = gapAt(p, n);
-  let po = phaseOut(p);
+  let tGap = A.a.x;
+  if (tid == 0u) { atomicStore(&tgHas, 0u); }
+  workgroupBarrier();
+  var anyNZ = false;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let v = textureLoad(src, q, 0).r;
+    tgSrc[k] = v;
+    if (v != 0.0) { anyNZ = true; }
+  }
+  if (anyNZ) { atomicStore(&tgHas, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { tgHasFlag = atomicLoad(&tgHas); }
+  if (workgroupUniformLoad(&tgHasFlag) == 0u) {
+    if (inGrid(id)) { textureStore(dst, p, vec4f(0.0)); }
+    return;
+  }
+  for (var k = tid; k < 100u; k += 64u) {
+    let lx = i32(k % 10u) - 1;
+    let ly = i32(k / 10u) - 1;
+    let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    tgGap[k] = mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(gapNow, q, 0).r, 0.004), tGap);
+    tgSt[k] = textureLoad(stand, q, 0).r;
+    tgOut[k] = select(0u, 1u, phaseOut(q));
+    let sc0 = (ly + 2) * 12 + (lx + 2);
+    let r0 = clamp(tgSrc[sc0 - 13], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0 - 12], 0.0, 1.0) + clamp(tgSrc[sc0 - 11], 0.0, 1.0);
+    let r1 = clamp(tgSrc[sc0 - 1], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0], 0.0, 1.0) + clamp(tgSrc[sc0 + 1], 0.0, 1.0);
+    let r2 = clamp(tgSrc[sc0 + 11], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0 + 12], 0.0, 1.0) + clamp(tgSrc[sc0 + 13], 0.0, 1.0);
+    tgM3[k] = (r0 + 2.0 * r1 + r2) / 16.0;
+  }
+  workgroupBarrier();
+  if (!inGrid(id)) { return; }
+  let ic = (lid.y + 1) * 10 + (lid.x + 1);
+  let sc = (lid.y + 2) * 12 + (lid.x + 2);
+  let c = tgSrc[sc];
+  let sp = tgM3[ic];
+  let hp = tgGap[ic];
+  let po = tgOut[ic];
+  let stp = tgSt[ic];
   var d = 0.0;
-  for (var k = 0; k < 4; k++) {
-    let e = select(vec2i(0, 1 - 2 * (k & 1)), vec2i(1 - 2 * (k & 1), 0), k < 2);
-    let q = p + e;
-    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || po != phaseOut(q)) { continue; }
-    d += aside(p, q, S.n) * 0.125 * ((raw(q) - c) - (mean3(q, n) - sp)) * min(hp, gapAt(q, n));
+  if (p.x + 1 < n && po == tgOut[ic + 1]) {
+    d += (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgM3[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
+  }
+  if (p.x > 0 && po == tgOut[ic - 1]) {
+    d += (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgM3[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
+  }
+  if (p.y + 1 < n && po == tgOut[ic + 10]) {
+    d += (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 12] - c) - (tgM3[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
+  }
+  if (p.y > 0 && po == tgOut[ic - 10]) {
+    d += (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 12] - c) - (tgM3[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
   }
   let outVal = c + d / hp;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));

@@ -7,6 +7,7 @@
 import { SURFACE_PATH_WGSL } from '../caustic';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from '../plateView';
 import { DYE_INDEX_WGSL } from '../dyeIndex';
+import { RELIEF_GAIN } from '../plateTransmit';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
 
 /**
@@ -66,19 +67,40 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let vC = viewProps(in.uv);
   let oC = calcOpl(cC.y, vC, pouredDn(in.uv) + tempDn(in.uv, vC));
 
-  // Each tap's own view and poured index wherever either can differ from
-  // the middle's: oil, a film, or any liquid poured (the species is 1×1
-  // with none, so a plate with nothing poured pays for none of these reads).
-  let poured = textureDimensions(speciesSrc).x > 1u;
-  let perTap = vC.x > 0.001 || vC.z > 0.001 || poured || U.meniscus > 0.001;
+  /*
+    Each tap's own view and poured index, always (PLAN 18e-13). The pass
+    used to read them only where the middle itself had oil, a film or a
+    pour (more than 0.001 of one), and otherwise gave every tap the
+    middle's view, on the reasoning that the oil's tanh never quite
+    reaches 0 beside a drop. It does: the solver's tail runs to zero and a
+    little under it (Splodascope after five seconds in the lab, 192²: of
+    the water within the stencil's three cells of a drop, one cell in eight
+    at 0.001 or less, most of those below zero and packed as 0; three cells
+    out, one in five), and it crosses 0.001 cell by cell, wherever the flow
+    leaves it. A water cell under the
+    line saw no oil in any tap, found no step in the path, and drew none of
+    the pupil loss (oplPupilLoss) its neighbour over the line drew from the
+    same rim three cells away. So the dark band round every drop, the light
+    its curved wall bends past the projector's lens, was punched with
+    cell-sized pale holes, and in the strip of water between two drops,
+    where both bands meet, the holes ran down its middle as a beaded pale
+    line, a cell a bead: what the owner saw between Splodascope's drops on
+    a 120 Hz Retina screen (2026-12-07). A real rim bends the light by its
+    slope, and how much oil a cell three cells away holds has nothing to do
+    with it. Reading the taps' own views costs one packed load a tap (the
+    taps already read the dye and the heat), and the pour's stays free on a
+    plate with nothing poured (pouredDn returns at once on a 1×1 species).
+  */
 
   // The slope and the optical path's gradient from the same taps, at one
   // cell apart with Gaussian weights, each the mean of its cell (sobelGrad
   // says why: taps that see only part of the plate copy every narrow drop
   // to where they stand, eight times round it). No dial is in the path
   // (38u-10): Boundary Contrast is defocusShadow's gain, not an index.
+  // Glossiness enters only after the loop, on the dye's share (18e-13c).
   var gs = vec2f(0.0);
   var go = vec2f(0.0);
+  var gd = vec2f(0.0);
   var m2 = 0.0;
   for (var j = -3; j <= 3; j++) {
     for (var i = -3; i <= 3; i++) {
@@ -89,17 +111,48 @@ fn deriveTexel(in: VsOut) -> vec4f {
       let uv = in.uv + k * cell;
       let c = cellDye(src, airSrc, uv, cC, hasAir);
       let d = c.x;
-      var o: f32;
-      if (perTap) { o = oplAt(c.y, uv); } else { o = calcOpl(c.y, vC, tempDn(uv, vC)); }
+      let o = oplAt(c.y, uv);
       gs += k * (w * d);
       go += k * (w * o);
+      // The dye's own share, on the middle's column (18e-13c below).
+      gd += k * (w * (calcOpl(c.y, vC, 0.0) - calcOpl(0.0, vC, 0.0)));
       m2 += f32(i * i) * w;
     }
   }
   // Inside a bubble's air there is no dye column to slope.
   let dyeHere = 1.0 - airAt(airSrc, in.uv);
   let g = gs * (3.0 / m2) * dyeHere;
-  let oplGrad = length(go * (3.0 / m2) * dyeHere);
+  /*
+    Glossiness on the dye's share of the bend, and only there (PLAN
+    18e-13c). Glossiness is the relief of the dye's surface (reliefGain,
+    plateTransmit.ts): 0 is the real relief, and past it a show asks for a
+    dye surface steeper than the liquid makes, 1 to 1 + RELIEF_GAIN times.
+    The bend the pupil loss and Dark Field read (oplTheta) took that gain
+    as the dye normal's slope over the raw dye slope, applied to the whole
+    path's gradient: so the oil's rim, a film's wall and the gap's own
+    curve bent the light 1.9 times their Snell angle at Splodascope's 0.3
+    wherever a dye sloped beside them, and 1 times where it did not. That
+    switch drew stair-edged cores where a drop's 8-bit dye was flat in
+    patches (18e-13); #1319 took the gain on flat dye too, and with it on
+    slopes no dye made at all: Foam Light's cells are each one flat dye, its
+    meniscus walls the oil's and the gap's own shape, and under Dark Field
+    the ring's light, bent 1.9 times, fell past the catch and the foam went
+    black (one plate's near-black 47.0% of the frame before #1319, 72.3%
+    after: npm run backfoam's scene, 384²). Here the dial reaches what it is
+    the dial of: the taps measure the dye's own share of the path beside
+    the whole, each tap's dye index through the middle's own column (so the
+    share's slope is the dye's alone: a tap's own gap and oil would bring
+    the gap's curve and the oil's rim back in under a dyed column, scaled by
+    the dye's index, which a high Dye Index Boost makes large), and the
+    gain steepens that share alone, as a vector, so where the dye and the oil slope the same way the bend is
+    exactly the whole with the dye's part made steeper. Flat dye gains
+    nothing and goes to nothing smoothly as its slope does (no switch, so
+    no stair); an oil rim and a film's wall bend at their real slope; at
+    Glossiness 0 the path is the one it was. oplTheta then takes only the
+    bubble mask from the normal.
+  */
+  let more = select(0.0, ${RELIEF_GAIN.toFixed(1)} * U.glossiness, U.glossiness >= 0.005);
+  let oplGrad = length((go + more * gd) * (3.0 / m2) * dyeHere);
 
   return vec4f(g, oplGrad, surfacePath(oC, vC, in.uv) - N_CLEAR);
 }
