@@ -857,6 +857,25 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       failure, so a wrong guess costs one settling period and is not retried on the same costs.
       Replay the Mac's measured costs in `npm run rungs` (Lava and Clock end at 768², neither parks
       at 1024²) and keep every Air line. Then the same on the Retina and projector displays (2q).
+      **Built (this PR):** the governor keeps each grid's step as it stood once settled (`stepAt`,
+      kept at the end of the settling and again on leaving) and prices a climb to a measured grid at
+      that; a grid never measured is tried when the plate's work is under 0.75 of the budget and
+      its cells price it under 1.4 (Lava 768² from 512² 1.25, the Clock's 1.21; Lava's 1024² from
+      768² 1.7, never tried); a rung above the opening one whose work stays over 1.2 of the budget
+      for 1.5 s after its settling goes back (`'over'`), the grid and not the step rate, and its
+      measured step keeps it from being tried again; a step on the current grid that moves more
+      than 35% from the one kept (a new look, a layer on) lets every grid's measurement go. `npm
+      run rungs` 174/174, three new lines in `scripts/rungs-measured.mjs` replaying each grid's
+      measured costs, lag and misses (red on main: both stay at 512²): Lava 512²→768² at 10.5 s
+      and stays; the Clock 512²→768² at 10.5 s, tries 1024² at 21 s, back at 25 s (3.5-4.0 s
+      there), never again; a lighter look after the Clock gets 1024² back. **Owed:** the MBP run
+      unpinned (framecost `--settle 40`).
+    - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
+      governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
+      3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
+      measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
+      dropped when the app's build changes the solver, so the try is once per machine, not per show;
+      or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

@@ -32,6 +32,7 @@
  */
 
 import { lines120 } from './rungs-120.mjs';
+import { linesMeasured } from './rungs-measured.mjs';
 
 export const RUNGS_OWED = ['4k', 'governor', '120', 'readout', 'grid32', '120hz', '144hz'];
 
@@ -251,4 +252,7 @@ export async function owedLines({ check, ladderAt, canvasPixelsFor, CAP, WINDOW,
 
   // ── 46e / 14aa-5: the plate on a 120 Hz screen (scripts/rungs-120.mjs says why) ──
   lines120({ line, check, ladderAt, QualityGovernor, DrawGate });
+
+  // ── 47p-7c-2r: the owner's 120 Hz Mac replayed from what each grid measured (scripts/rungs-measured.mjs says why) ──
+  linesMeasured({ check, ladderAt, QualityGovernor });
 }
