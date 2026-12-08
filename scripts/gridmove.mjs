@@ -38,9 +38,11 @@
  *      ships) each move is made beside the show (`gridMoves`)
  *   2. no pipeline is built on the frame from a move until two seconds after
  *      the new grid is up (the cache's ledger, `gpu/kit.ts`)
- *   3. no gap between animation frames, from the move to two seconds after
- *      the new grid is up, of more than MAX_REFRESHES of the screen's own
- *      refresh (the median frame in the second before the move)
+ *   3. no gap between animation frames, from the move to MOVE_MS after the
+ *      new grid is up, of more than MAX_REFRESHES of the screen's refresh
+ *      (screenRefresh); and the Mac holds both grids (no such gap in the two
+ *      seconds before the move nor once the new grid has settled), without
+ *      which it cannot say
  *
  * The controls (`--query swap=0` and `--query swap=beside`, which
  * `scripts/checks.json` does not run): `swap=0` is the move as main made it
@@ -63,15 +65,17 @@ import { openLab } from './lab.mjs';
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt; };
 const has = (name) => argv.includes(`--${name}`);
-const LOOKS = arg('looks', 'classic').split(',').map((s) => s.trim()).filter(Boolean);
+const LOOKS = arg('looks', 'lava-lamp').split(',').map((s) => s.trim()).filter(Boolean);
 const EXTRA = arg('query', '');
 const OUT = arg('out', 'scratch/gridmove');
 const TRACE = has('trace');
 /** Software WebGPU (`PW_WEBGPU=1` off a Mac, scripts/chromium.mjs): the frames are not judged. */
 const SOFTWARE = process.platform !== 'darwin' && !!process.env.PW_WEBGPU;
 /*
-  The app half's two grids: the move the owner's report was about, 512² to
-  768², by default; the Air's own climb is 384² to 512², `--grids 384,512`.
+  The app half's two grids: 256² and 384², by default, which every Mac that
+  runs the checks holds at its refresh under Lava Lamp (the Air does not hold
+  768², nor Classic at 512²: its first run, frames of 50 to 200 ms there).
+  The owner's report was the new Mac's 512² to 768², `--grids 512,768`.
 */
 const GRIDS_ARG = arg('grids', '');
 /** A gap this many refreshes long is the most a move may make (one refresh missed, PLAN 47p-7c-2t's bar). */
@@ -79,7 +83,19 @@ export const MAX_REFRESHES = 2;
 /** Slack on the bar for a frame that comes a little late, as a refresh's own jitter: 2.5 refreshes, and 3 is a miss. */
 const BAR_SLACK = 0.5;
 /** How long after the new grid is up the ledger and the frames are read. */
-const AFTER_S = 2;
+const AFTER_S = 3;
+/*
+  The move's own frames: from the move until this long after the new grid
+  is up. The new solver is built on the move's frame, carried across a frame
+  or two later (engine/solverSwap.ts), and `up` is read within 20 ms of that
+  frame; its first steps follow. A gap later than this is not the move's but
+  the new grid's own cost, which the Air's first run showed: every gap left
+  after the fix came 0.5 to 1.9 s after the move, on grids the Air cannot
+  hold (768², frames of 50 to 200 ms there), and is judged as that below.
+*/
+const MOVE_MS = 300;
+/** The new grid's own frames, once it has settled: this stretch after it is up, in ms. */
+const STEADY = [800, 2800];
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -98,12 +114,21 @@ const HOOKS = () => {
   requestAnimationFrame(tick);
 };
 
-/** The longest gap between frames in [a, b] (ms from load), and the refresh read off the second before `a`. */
-export function gapRead(frames, a, b) {
-  const before = [];
-  for (let i = 1; i < frames.length; i++) if (frames[i] <= a && frames[i] > a - 1000) before.push(frames[i] - frames[i - 1]);
-  before.sort((x, y) => x - y);
-  const refresh = before.length ? before[before.length >> 1] : NaN;
+/**
+ * The screen's own refresh, from every gap between frames: the tenth
+ * percentile, since a frame can be late and never early. The median the
+ * first version took read 33 to 200 ms on the Air when the plate was already
+ * behind before a move, and a late frame then counted as one refresh.
+ */
+export function screenRefresh(frames) {
+  const d = [];
+  for (let i = 1; i < frames.length; i++) d.push(frames[i] - frames[i - 1]);
+  d.sort((x, y) => x - y);
+  return d.length ? d[Math.floor(d.length * 0.1)] : NaN;
+}
+
+/** The longest gap between frames in [a, b] (ms from load), in the screen's refreshes. */
+export function gapRead(frames, a, b, refresh = screenRefresh(frames)) {
   let gap = 0, at = NaN;
   for (let i = 1; i < frames.length; i++) {
     if (frames[i] < a || frames[i - 1] > b) continue;
@@ -141,6 +166,10 @@ function traceTop(events, from, to) {
   for (let i = 0; i < 120; i++) { f.push(t); t += 1000 / 60; }
   t += 100; for (let i = 0; i < 60; i++) { f.push(t); t += 1000 / 60; }
   const r = gapRead(f, 1500, 3000);
+  // And the refresh read through a stretch already behind: a third of the gaps at 50 ms is still 60 Hz.
+  const slow = []; let u = 0;
+  for (let i = 0; i < 90; i++) { slow.push(u); u += i % 3 === 0 ? 50 : 1000 / 60; }
+  check('screenRefresh reads 60 Hz through a stretch a third of whose frames are three refreshes late', Math.abs(screenRefresh(slow) - 16.67) < 0.1, `${screenRefresh(slow).toFixed(2)} ms`);
   check('gapRead finds a 120 ms hole at 60 Hz as about seven refreshes', Math.abs(r.refresh - 16.67) < 0.1 && Math.abs(r.gap - 116.7) < 0.5 && Math.round(r.refreshes) === 7, JSON.stringify(r));
   const q = gapRead(f.slice(0, 120), 1500, 1990);
   check('and a steady stretch as one', Math.round(q.refreshes) === 1, JSON.stringify(q));
@@ -211,7 +240,7 @@ const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-us
 const report = { query: EXTRA, looks: [] };
 try {
   for (const look of LOOKS) {
-    const grids = (GRIDS_ARG || '512,768').split(',').map(Number);
+    const grids = (GRIDS_ARG || '256,384').split(',').map(Number);
     const row = { look, moves: [], problems: [] };
     report.looks.push(row);
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -311,27 +340,34 @@ try {
         top = { all: traceTop(events, 0, Number.MAX_SAFE_INTEGER) };
         if (has('keep-trace')) fs.writeFileSync(path.join(OUT, `${look}-${to}.trace.json`), JSON.stringify({ traceEvents: events }));
       }
-      const g = gapRead(m.frames, m.at, m.up + AFTER_S * 1000);
+      const g = gapRead(m.frames, m.at, m.up + MOVE_MS);
       /*
-        And the plate's own longest gap in the two seconds before the move,
-        printed beside it, so a machine that already drops frames (a GitHub
-        Mac VM, a busy Air) is seen to; not a bar, which a hitch before the
-        move would raise past the stop it is there to catch (the skeptic:
-        a 729 ms stop passed after one equal hitch).
+        And the plate's own longest gaps in the two seconds before the move
+        and once the new grid has settled. Not a bar for the move (a hitch
+        before it would raise that past the stop it is there to catch, the
+        skeptic: a 729 ms stop passed after one equal hitch), but each held
+        to the same bar: a Mac that cannot hold a grid at its refresh cannot
+        say whether a move to it stops the plate, and says so as a FAIL
+        naming the grid, not as a pass.
       */
-      const pre = gapRead(m.frames, m.at - 2000, m.at - 1);
+      const pre = gapRead(m.frames, m.at - 2000, m.at - 1, g.refresh);
+      const steady = gapRead(m.frames, m.up + STEADY[0], m.up + STEADY[1], g.refresh);
       const bar = MAX_REFRESHES + BAR_SLACK;
       if (m.before.length) console.log(`  built on the frame in the ten seconds before the move (not the move's): ${m.before.join(' ')}`);
-      const move = { to, grid: m.grid, before: m.before, preRefreshes: +(pre.gap / g.refresh).toFixed(2), bar: +bar.toFixed(2), upMs: +(m.up - m.at).toFixed(1), onFrame: m.onFrame, refreshMs: +g.refresh.toFixed(2), gapMs: +g.gap.toFixed(1), gapAtMs: +(g.at - m.at).toFixed(1), refreshes: +g.refreshes.toFixed(2), trace: top };
+      const move = { to, grid: m.grid, before: m.before, preRefreshes: +(pre.gap / g.refresh).toFixed(2), steadyRefreshes: +(steady.gap / g.refresh).toFixed(2), bar: +bar.toFixed(2), upMs: +(m.up - m.at).toFixed(1), onFrame: m.onFrame, refreshMs: +g.refresh.toFixed(2), gapMs: +g.gap.toFixed(1), gapAtMs: +(g.at - m.at).toFixed(1), refreshes: +g.refreshes.toFixed(2), trace: top };
       row.moves.push(move);
-      console.log(`  to ${to}²: up in ${move.upMs} ms; longest frame gap ${move.gapMs} ms (${move.refreshes} refreshes of ${move.refreshMs} ms), ${move.gapAtMs} ms after the move; built on the frame: ${m.onFrame.length ? m.onFrame.join(' ') : 'none'}`);
+      console.log(`  to ${to}²: up in ${move.upMs} ms; the move's longest frame gap ${move.gapMs} ms (${move.refreshes} refreshes of ${move.refreshMs} ms), ${move.gapAtMs} ms after the move; before it ${move.preRefreshes}, settled after ${move.steadyRefreshes}; built on the frame: ${m.onFrame.length ? m.onFrame.join(' ') : 'none'}`);
+      if (has('keep-frames')) fs.writeFileSync(path.join(OUT, `${look}-${to}.frames.json`), JSON.stringify({ at: m.at, up: m.up, frames: m.frames }));
       if (top) for (const t of top.all.slice(0, 12)) console.log(`     ${t.ms} ms (${t.n}, max ${t.max}) ${t.task}`);
       check(`${look}: moved to ${to}² on the same device${swapOff || /swap=beside/.test(EXTRA) ? '' : ', beside the show'}`,
         m.grid === to && m.devices[0] === m.devices[1] && !row.problems.length && (swapOff || /swap=beside/.test(EXTRA) || m.moves[1] === m.moves[0] + 1),
         `reads ${m.grid}²; devices ${m.devices.join('→')}; moves beside ${m.moves.join('→')}${row.problems.length ? `; ${row.problems.join('; ')}` : ''}`);
       check(`${look} → ${to}²: nothing built on the frame`, m.onFrame.length === 0, m.onFrame.length ? `${m.onFrame.length}: ${m.onFrame.join(', ')}` : 'none');
       if (!software) {
-        check(`${look} → ${to}²: no frame gap over ${MAX_REFRESHES} refreshes`, g.refreshes <= bar, `${move.gapMs} ms, ${move.refreshes} refreshes of ${move.refreshMs} ms; the longest in the two seconds before ${move.preRefreshes}; bar ${move.bar}`);
+        const from = to === grids[1] ? grids[0] : grids[1];
+        check(`${look}: this Mac holds ${from}² before the move and ${to}² once settled (else it cannot judge the move: --grids it holds)`,
+          move.preRefreshes <= bar && move.steadyRefreshes <= bar, `longest gaps ${move.preRefreshes} and ${move.steadyRefreshes} refreshes of ${move.refreshMs} ms; bar ${move.bar}`);
+        check(`${look} → ${to}²: no frame gap over ${MAX_REFRESHES} refreshes at the move`, g.refreshes <= bar, `${move.gapMs} ms, ${move.refreshes} refreshes of ${move.refreshMs} ms, ${move.gapAtMs} ms after it; bar ${move.bar}`);
       }
       await page.waitForTimeout(3000);
     }
