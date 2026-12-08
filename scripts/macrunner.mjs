@@ -28,9 +28,34 @@
 // OWNER_MAC_SHARDS (a count) sends only the first so many in checks.json's
 // order, the rest to GitHub, for when the Mac is wanted for something else.
 //
+// Busy with the run this one replaces (PLAN.md 50h-9, found 2026-12-07). The
+// evening of 2026-12-07 three merges came within an hour, and the last one's
+// probe, at 04:04:16Z, read "owner-mac: online, busy · owner-mac-b: online,
+// busy" and sent every Mac shard to GitHub's Mac VM. Both runners were busy
+// with the shards of the deploy before it (run 47980637156), and that run's
+// checks were about to be cancelled by this one's: `checks` sits in the
+// `main-checks` concurrency group with cancel-in-progress, but it needs this
+// probe, so it joins the group, and cancels the older checks, only after the
+// probe has answered. The cancel landed at 04:05:15Z and 04:05:31Z, a minute
+// after the probe looked. So on any two merges close together the probe saw
+// the Macs busy with work it was itself about to end, and the newest tree, the
+// only one whose answer is wanted, went to the slower Macs every time.
+//
+// So "busy" is asked one question further: busy with what? A runner whose job
+// belongs to an older deploy run on main is as good as free, because this
+// run's checks will cancel that job before its own shards are given out, and
+// the shards queue on the label for the minute that takes. Only a job of an
+// older deploy.yml run on main counts: the job-started hook refuses every
+// other job on these runners, so nothing else can hold them, and if something
+// ever did, it reads as busy, as before. The jobs are read with the run's own
+// GITHUB_TOKEN (actions: read), since the probe's token reads runners only. If
+// the queued shards still found the Mac gone, the watchdog sends them to
+// GitHub after 15 minutes, as for any stale answer.
+//
 //   GH_TOKEN=<token> node scripts/macrunner.mjs        (in CI: the probe)
 //   GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs --dry
 //                                    (by hand: what a deploy now would do)
+//   node scripts/macrunner.mjs --selftest   (the decision, on known answers)
 
 import { readFileSync, appendFileSync } from 'node:fs';
 import { ghCurlSync } from './ghapi.mjs';
@@ -38,6 +63,87 @@ import { ghCurlSync } from './ghapi.mjs';
 const LABEL = 'owner-mac';
 const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/chromaglass';
 const dry = process.argv.includes('--dry');
+
+/**
+ * Where the Mac shards go, from what the APIs said. Pure, so the selftest can
+ * ask it the night of 2026-12-07 again. `older` is the names of the runners
+ * running a job of an older deploy run on main (this run's checks cancel
+ * those); null when they could not be read.
+ */
+function decide({ runners, older, all, raw }) {
+  const ours = runners.filter((r) => r.labels.some((l) => l.name === LABEL));
+  const lines = ours.map((r) => `runner ${r.name}: ${r.status}${r.busy ? ', busy' : ''}${r.busy && older?.includes(r.name) ? ' (with an older deploy this run cancels)' : ''}`);
+  const out = (shards, why) => ({ shards, why, lines });
+  if (!ours.length) return out([], `no runner labelled ${LABEL} is registered; shards go to GitHub's Macs`);
+  const online = ours.filter((r) => r.status === 'online');
+  const idle = online.filter((r) => !r.busy);
+  const freeing = online.filter((r) => r.busy && older?.includes(r.name));
+  const free = [...idle, ...freeing];
+  if (!free.length) return out([], `the owner's Mac is ${online.length ? 'busy' : 'offline or asleep'}; shards go to GitHub's Macs`);
+  const count = raw ? Number(raw) : all.length;
+  if (!Number.isInteger(count) || count < 0) return out([], `OWNER_MAC_SHARDS is "${raw}", not a count; shards go to GitHub's Macs`);
+  const how = idle.length ? 'online and idle' : 'online, finishing an older deploy this run cancels';
+  return out(all.slice(0, count), `the owner's Mac is ${how} (${free.map((r) => r.name).join(', ')}): ${Math.min(count, all.length)} of ${all.length} shards run there`);
+}
+
+/**
+ * The runners running a job of a deploy.yml run on main older than this one,
+ * read with the run's own token. null when there is no run or no token (by
+ * hand, or a read refused), so a busy runner stays busy.
+ */
+function olderDeployRunners() {
+  const run = Number(process.env.GITHUB_RUN_ID);
+  const token = process.env.RUN_TOKEN;
+  if (!run || !token) return null;
+  const probe = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = token;
+  try {
+    const api = `https://api.github.com/repos/${repo}/actions`;
+    const runs = JSON.parse(ghCurlSync(`${api}/workflows/deploy.yml/runs?branch=main&status=in_progress&per_page=20`)).workflow_runs;
+    const names = [];
+    for (const r of runs.filter((r) => r.id < run)) {
+      const jobs = JSON.parse(ghCurlSync(`${api}/runs/${r.id}/jobs?filter=latest&per_page=100`)).jobs;
+      for (const j of jobs) if (j.status === 'in_progress' && j.runner_name) names.push(j.runner_name);
+    }
+    return names;
+  } catch (e) {
+    console.log(`the older deploys' jobs could not be read (${String(e.message).split('\n')[0]}); a busy runner counts as busy`);
+    return null;
+  } finally {
+    process.env.GH_TOKEN = probe;
+  }
+}
+
+function selftest() {
+  const all = ['open', 'tools', 'show', 'plate', 'fifth'];
+  const mac = (name, status, busy) => ({ name, status, busy, labels: [{ name: 'self-hosted' }, { name: LABEL }] });
+  const night = [mac('owner-mac', 'online', true), mac('owner-mac-2', 'offline', false), mac('owner-mac-b', 'online', true)];
+  const cases = [
+    // The probe of run 47982992034 at 04:04:16Z, 2026-12-07 (Pacific evening):
+    // both Macs running run 47980637156's open and fifth, which this run cancels.
+    ['busy with the deploy this run replaces', { runners: night, older: ['owner-mac', 'owner-mac-b', 'GitHub Actions 1000060575'] }, all],
+    // The control: the same runners with nothing known about their jobs (the
+    // probe before this change), and with the jobs of something else.
+    ['busy, jobs unknown', { runners: night, older: null }, []],
+    ['busy with jobs of no older deploy', { runners: night, older: ['GitHub Actions 1000060575'] }, []],
+    ['one idle, one busy with something else', { runners: [mac('owner-mac', 'online', false), mac('owner-mac-b', 'online', true)], older: [] }, all],
+    ['offline, even if an older run names it', { runners: [mac('owner-mac', 'offline', false)], older: ['owner-mac'] }, []],
+    ['no runner with the label', { runners: [{ name: 'x', status: 'online', busy: false, labels: [{ name: 'other' }] }], older: [] }, []],
+    ['OWNER_MAC_SHARDS 2', { runners: night, older: ['owner-mac'], raw: '2' }, ['open', 'tools']],
+    ['OWNER_MAC_SHARDS not a count', { runners: night, older: ['owner-mac'], raw: 'all' }, []],
+  ];
+  let bad = 0;
+  for (const [name, input, want] of cases) {
+    const got = decide({ all, raw: '', ...input });
+    const ok = JSON.stringify(got.shards) === JSON.stringify(want);
+    if (!ok) bad++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(got.shards)} (${got.why})`);
+  }
+  console.log(bad ? `FAIL macrunner: ${bad} of ${cases.length} wrong` : `ok macrunner: ${cases.length} of ${cases.length}`);
+  process.exit(bad ? 1 : 0);
+}
+
+if (process.argv.includes('--selftest')) selftest();
 
 const answer = (shards, why, level = 'notice') => {
   const json = JSON.stringify(shards);
@@ -59,13 +165,9 @@ try {
   // ghapi.mjs has already taken any token out of the message.
   answer([], `the runners API did not answer (${String(e.message).split('\n')[0]}); an expired or refused MAC_RUNNER_PROBE reads this way. Shards go to GitHub's Macs`, 'warning');
 }
+// Only worth the two reads when every runner of ours is busy.
 const ours = runners.filter((r) => r.labels.some((l) => l.name === LABEL));
-for (const r of ours) console.log(`runner ${r.name}: ${r.status}${r.busy ? ', busy' : ''}`);
-const free = ours.filter((r) => r.status === 'online' && !r.busy);
-if (!ours.length) answer([], `no runner labelled ${LABEL} is registered; shards go to GitHub's Macs`);
-if (!free.length) answer([], `the owner's Mac is ${ours.some((r) => r.status === 'online') ? 'busy' : 'offline or asleep'}; shards go to GitHub's Macs`);
-
-const raw = process.env.MAC_SHARDS?.trim();
-const count = raw ? Number(raw) : all.length;
-if (!Number.isInteger(count) || count < 0) answer([], `OWNER_MAC_SHARDS is "${raw}", not a count; shards go to GitHub's Macs`, 'warning');
-answer(all.slice(0, count), `the owner's Mac is online and idle (${free.map((r) => r.name).join(', ')}): ${Math.min(count, all.length)} of ${all.length} shards run there`);
+const older = ours.some((r) => r.status === 'online' && !r.busy) ? [] : olderDeployRunners();
+const d = decide({ runners, older, all, raw: process.env.MAC_SHARDS?.trim() });
+for (const l of d.lines) console.log(l);
+answer(d.shards, d.why, /not a count/.test(d.why) ? 'warning' : 'notice');

@@ -466,7 +466,12 @@
         "(scripts/runnerhold.mjs): a reelreader test part waits while a live film holds",
         "the lock, never for a dead or stale one, then marks the Mac as a shard does;",
         "a film's lock that lands in the settle takes the mark back; the mark ends with",
-        "the job's worker; past the cap the part goes on, marked; outside a job, nothing."
+        "the job's worker; past the cap the part goes on, marked; outside a job, nothing.",
+        "And 50h-9 (scripts/macrunner.mjs --selftest): the probe counts a runner busy with",
+        "an older deploy this run cancels as free, the night of 2026-12-07 with a control.",
+        "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
+        "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
+        "registers again a runner GitHub deleted, and --dry changes nothing."
       ]
     },
     {
