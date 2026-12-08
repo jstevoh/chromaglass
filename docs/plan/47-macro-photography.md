@@ -861,6 +861,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (the draw gate's ambient pacing, 60 draws a second) before any rung, keeping the pointer and
       camera moves at 120 only where they fit; a governor lever beside the step rate, replayed in
       `npm run rungs` against the 60 Hz moves.
+      **Blocked on check ownership & cross-domain seam (2026-12-08 audit on `ae9287e9`):** no
+      source or check code changed here. (1) `npm run rungs` (`176/176`) has no red or `--owed`
+      check for `47p-7c-2p`; instead, `scripts/rungs-120.mjs` (`fitsShare`, `upToFit`, lines
+      230–237, 282–285, 350–358, 406–415, 455–458) asserts the `47p-7c-2n` rule that `light`
+      at 120 Hz stops at `512²@1` (120 steps/s) rather than climbing to `512²@2` at 60 draws/s
+      and `mid` stays under the 4.5 ms 120 Hz share, and `replayAt` (`scripts/rungs-120.mjs:130–165`)
+      does not wire any governor draw-pacing lever into `DrawGate`. Claude Code must write/update
+      the `scripts/rungs-120.mjs` checks first (`AGENTS.md`, `docs/handoff.md`). (2) Wiring a
+      new draw-pacing export from `QualityGovernor` (`src/lib/governor.ts`) to `DrawGate`
+      (`src/lib/drawGate.ts`) crosses into `src/components/LiquidVisualizer.tsx` (`drawGate` at
+      `:2037`, `:2070`, `:3818`; `governorRef` at `:1086`, `:3592`) and `src/engine/debug.ts`,
+      and needs a decision on how pointer/camera moves hold 120 Hz where they fit alongside
+      `47p-7c-2r` (`#1328`, where Lava's `1024²` step measured `24 ms` on the MBP so `1024²`
+      no longer fits even at 60 draws/s, making Retina/4K/draw-bound plates like `47p-7c-2q` the
+      primary target).
     - **47p-7c-2r** (`V1`, 2026-12-07, found by 2n's Mac reading) On the new Mac the governor opens
       Lava and Chemical Clock at 512² and never climbs, though 768² holds for both (pinned, 60 s:
       0 refreshes missed quiet and while recording; Lava GPU work 4.2-4.8 ms of a 4.48 budget, lag
