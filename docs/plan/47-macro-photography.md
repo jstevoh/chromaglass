@@ -960,6 +960,14 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       The projector to plan for (the owner, 12-07): his own 4K laser projector, 3840×2160 (by XPR),
       HDR10/HLG over HDMI, 60 Hz (to confirm off the Mac's display list when it is attached): tune
       the stage's ladder, pacing and HDR canvas for 4K60 HDR on that second display, not 1080p.
+      Tooling built (2026-12-08, this PR): `--display native` (no viewport emulation, the window
+      fullscreen, so the scale, canvas pixels, refresh and HDR are the screen's) and `--screen
+      internal|external|<label words>` (the window put on that screen before the app loads, since
+      the stage picks its canvas format once) on both runs, and every row names its display
+      (`scripts/display.mjs`: label, built in or not, points and pixels, scale, refresh from the
+      page's own stamps, SDR/HDR and P3, the plate canvas and whether the app's canvas is HDR this
+      frame, beside macOS's own display list); `npm run displayname` holds its sums to known
+      answers. Rows owed: the MBP's Retina panel, then the projector.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

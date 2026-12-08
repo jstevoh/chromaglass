@@ -1939,6 +1939,20 @@
       ]
     },
     {
+      "name": "A measuring run names the display it ran on",
+      "shard": "logic",
+      "run": "npm run displayname",
+      "why": [
+        "PLAN.md 47p-7c-2q: `npm run framecost` and `npm run jitter` take `--display native` (the screen's own scale,",
+        "fullscreen) and `--screen internal|external|<label words>` (the window on that screen before the app loads),",
+        "and every row names its display (scripts/display.mjs). Against known answers: the refresh is the median of the",
+        "page's stamps (two misses at 120 Hz still read 120, the mean would not), internal, external and a label's words",
+        "pick the screen they name and a projector not plugged in picks nothing, macOS's display list gives each",
+        "display's pixels and refresh, a row's name works pixels out from points and scale, and --screen on the old",
+        "1440x900 page is refused. The runs themselves are the Mac's and never a gate."
+      ]
+    },
+    {
       "name": "The jitter run's sums",
       "shard": "logic",
       "run": "npm run jittermarks",

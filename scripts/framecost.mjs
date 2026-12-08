@@ -3,6 +3,8 @@
  *
  *   npm run framecost                       classic, chemical-clock, lava-lamp
  *   npm run framecost -- --looks classic --seconds 20
+ *   npm run framecost -- --display native                the screen's own scale, fullscreen (Retina: 2 px, HDR)
+ *   npm run framecost -- --screen external               fullscreen on the projector, at its own scale
  *
  * The jitter run (#1279) counts the refreshes a page's requestAnimationFrame
  * missed while a look plays: on the Air, Classic 70 a minute and Chemical
@@ -43,6 +45,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
+import { contextOptions, displayOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, untilRunning, recordTake } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -54,7 +57,14 @@ const SECONDS = Number(arg('seconds', 30));
 const TRACE_SECONDS = Number(arg('trace-seconds', 6));
 const LOOKS = arg('looks', 'classic,chemical-clock,lava-lamp').split(',').map(s => s.trim()).filter(Boolean);
 const EXTRA = arg('query', '');
-const VIEW = { width: 1440, height: 900 };
+/*
+  The page: the old 1440×900 at one pixel, or (`--display native`, `--screen
+  internal|external|<label words>`) the screen's own scale, fullscreen on the
+  screen asked for, every row naming its display (scripts/display.mjs, PLAN
+  47p-7c-2q: the owner's Retina panel at two pixels, 120 Hz and HDR, and the
+  4K60 projector, which the old page never measured).
+*/
+const DISPLAY = (() => { try { return displayOptions(argv); } catch (e) { console.error(e.message); process.exit(2); } })();
 const HEADED = !has('headless');
 /** Also play the look through the Record button, as the jitter run does (its page-missed column was read while recording). */
 const RECORD = !has('no-record');
@@ -355,18 +365,21 @@ if (!has('no-build')) execSync('npm run build', { stdio: 'inherit' });
 const PORT = port(4372, 'FRAMECOST_PORT');
 const { stop } = await startPreviewServer(PORT);
 const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED });
-const report = { sha, at: new Date().toISOString(), platform: `${process.platform} ${os.arch()}`, headed: HEADED, query: EXTRA, looks: [] };
+const report = { sha, at: new Date().toISOString(), platform: `${process.platform} ${os.arch()}`, headed: HEADED, query: EXTRA, display: DISPLAY, macDisplays: readMacDisplays(), looks: [] };
+for (const d of report.macDisplays) console.log(`macOS display: ${d.name}${d.internal ? ' (built in)' : ''}${d.main ? ' (main)' : ''}: ${d.pixels ?? '?'} px, looks like ${d.looksLike ?? '?'}, ${d.hz ?? '?'} Hz${d.hdr ? `, HDR ${d.hdr}` : ''}${d.mirror ? ', mirrored' : ''}`);
 try {
   for (const look of LOOKS) {
     const row = { look, problems: [] };
     report.looks.push(row);
-    const context = await browser.newContext({ viewport: VIEW, acceptDownloads: true });
+    const context = await browser.newContext({ ...contextOptions(DISPLAY), acceptDownloads: true });
     try {
       const page = await context.newPage();
       page.on('pageerror', e => row.problems.push(`page error: ${e.message.slice(0, 120)}`));
       await withBand(page);
       await page.addInitScript(HOOKS);
       await page.addInitScript(PASSPROF);
+      row.placed = await placeWindow(context, page, `http://localhost:${PORT}`, DISPLAY);
+      if (row.placed?.problem) row.problems.push(row.placed.problem);
       await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);
@@ -389,6 +402,7 @@ try {
 
       // 1. quiet
       await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; if (window.__fc.gpu) window.__fc.gpu.length = 0; });
+      row.display = await readDisplay(page);
       row.screen = await page.evaluate(() => ({ hdr: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, x: screenX, y: screenY, screenW: screen.width, screenH: screen.height, hidden: document.hidden, focus: document.hasFocus() }));
       row.sysBefore = sysOnce();
       row.sys = [];
@@ -489,6 +503,7 @@ try {
       const ut = k => row.sys.map(x => x[k]).filter(Number.isFinite);
       console.log(`  whole GPU % (ioreg, 1/s): device p50 ${pct(ut('device'), 0.5)} max ${Math.max(0, ...ut('device'))}; renderer p50 ${pct(ut('renderer'), 0.5)}; tiler p50 ${pct(ut('tiler'), 0.5)}`);
     }
+    console.log(`  display ${row.display?.name ?? 'not read'}`);
     if (row.screen) console.log(`  screen ${JSON.stringify(row.screen)}`);
     if (row.sysBefore) console.log(`  power ${row.sysBefore.batt}; top CPU before: ${row.sysBefore.top.slice(0, 6).join(', ')}; after: ${row.sysAfter?.top.slice(0, 6).join(', ')}`);
     if (row.steps) console.log(`  step frames [0,1,2,3+]: ${row.steps.frames.join(',')} late ${row.steps.late}`);
