@@ -39,18 +39,29 @@ try {
   check('the page is running the build that was just made', has, has ? 'flick() present' : 'stale bundle');
   if (!has) process.exit(1);
 
+  /*
+    Every setting goes through the app's own setter, a new settings object,
+    never written into the one the frame already holds (PLAN 19ak-43c-2).
+    Since 53-13-1 (#1278) the patch bay's fold keeps its copy of a settings
+    object it has seen and refreshes only the keys a cord rides, so a value
+    written in place reaches the step only on a look with no cord live: the
+    same write made `pools` read Turbulence 0.5 as 0 (#1347). The app only
+    ever hands the fold a new object (setSettings), and so does this. The
+    setter applies on the next render, so a read straight after it waits a
+    frame or two (`setFrame`).
+  */
+  const set = (p) => page.evaluate((p) => { window.chromaglassSettings(p); }, p);
+  const setFrame = async (p) => { await set(p); await page.waitForTimeout(150); };
+
   // Two plates, no motor, so a flick is the only thing turning them.
-  await page.evaluate(() => {
-    const d = window.chromaglassDebug();
-    d.settings.layerCount = 2;
-    d.settings.rotationSpeed = 0;
-    d.settings.automateRate = 0;
-    d.settings.audioMappings = { ...(d.settings.audioMappings ?? {}), rotation: 'none' };
+  await set({
+    layerCount: 2, rotationSpeed: 0, automateRate: 0,
+    audioMappings: { ...(await page.evaluate(() => window.chromaglassSettings().audioMappings ?? {})), rotation: 'none' },
   });
   await page.waitForTimeout(2500);
 
   const spin = () => page.evaluate(() => [...(window.chromaglassDebug().spin.current ?? [])]);
-  const setDrag = (v) => page.evaluate((v) => { window.chromaglassDebug().settings.spinDrag = v; }, v);
+  const setDrag = (v) => setFrame({ spinDrag: v });
 
   const rest = await spin();
   check('both plates start at rest', rest.length >= 2 && rest.every(v => Math.abs(v) < 1e-3),
@@ -132,7 +143,7 @@ try {
     asked.
   */
   const settle = async (patch) => {
-    await page.evaluate((p) => Object.assign(window.chromaglassDebug().settings, p), patch);
+    await setFrame(patch);
     await page.evaluate(() => { const d = window.chromaglassDebug(); d.spin.current.fill(0); });
     await page.waitForTimeout(1600);
   };
@@ -205,11 +216,9 @@ try {
 
   // ── 7: the audio route exists and is reachable ──
   await settle({ spinWander: 0, rotationSpeed: 0 });
-  const routed = await page.evaluate(() => {
-    const d = window.chromaglassDebug();
-    d.settings.audioMappings = { ...d.settings.audioMappings, rotation: 'bass' };
-    return d.settings.audioMappings.rotation;
-  });
+  await setFrame({ audioMappings: { ...(await page.evaluate(() => window.chromaglassSettings().audioMappings ?? {})), rotation: 'bass' } });
+  // Read back from what the app holds after the render, not from the patch.
+  const routed = await page.evaluate(() => window.chromaglassSettings().audioMappings?.rotation);
   check('the plate can be driven by a band of the music', routed === 'bass',
     `audioMappings.rotation is ${routed}`);
 } finally { await browser.close(); stop(); }

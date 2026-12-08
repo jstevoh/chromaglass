@@ -298,8 +298,16 @@ export class LiquidPhase {
    *
    * `repel` goes down as well, because a pool that has been dragged through
    * has had its edge broken, and that is the same gesture.
+   *
+   * How hard: `strength` is the hand's (its Amount), a pull of
+   * min(0.5, 2.5 × strength) of the way to the mean at the finger's middle
+   * in a sixtieth of a second, and `seconds` is the step's (PLAN 46e-7). A
+   * pull a step was tuned at sixty and at 120 pulled twice as far a second;
+   * a share `w` of the way in a sixtieth is 1 − (1 − w)^(60 × seconds) of it
+   * in a step, which is `w` itself at sixty (taken as it is there, so sixty
+   * stirs byte for byte as it did) and never past the mean at any rate.
    */
-  stir(cx: number, cy: number, radius: number, amount: number): void {
+  stir(cx: number, cy: number, radius: number, strength: number, seconds = 1 / 60): void {
     const s = this.size;
     const r = Math.max(1, radius);
     const r2 = r * r;
@@ -317,21 +325,23 @@ export class LiquidPhase {
     }
     if (k === 0) return;
     mw /= k; mp /= k;
-    const take = Math.max(0, Math.min(1, amount));
+    const take = Math.max(0, Math.min(0.5, strength * 2.5));
+    const steps = Number.isFinite(seconds) && seconds > 0 ? seconds * 60 : 1;
     let touched = 0;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dx = x - cx, dy = y - cy;
         const d2 = dx * dx + dy * dy;
         if (d2 > r2) continue;
-        const w = (1 - Math.sqrt(d2) / r) * take;
+        const w60 = (1 - Math.sqrt(d2) / r) * take;
+        const w = steps === 1 ? w60 : 1 - (1 - w60) ** steps;
         const i = x + y * s;
         this.weight[i] += (mw - this.weight[i]) * w;
         this.polarity[i] += (mp - this.polarity[i]) * w;
         // The edge of a pool does not survive being dragged through.
         if (this.repel[i] > 0) {
           const was = this.repel[i];
-          this.repel[i] = was * (1 - w * 0.5);
+          this.repel[i] = was * (steps === 1 ? 1 - w60 * 0.5 : (1 - w60 * 0.5) ** steps);
           this.totals.repel += this.repel[i] - was;
         }
         touched += Math.abs(this.weight[i]) + Math.abs(this.polarity[i]);

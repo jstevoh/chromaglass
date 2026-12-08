@@ -36,6 +36,7 @@ import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
+import { musicAirRolls } from '../../sim/musicAir';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
 import { kickCenter } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
@@ -215,7 +216,8 @@ export function makeStepDish(refs: StepRefs) {
         const drops = musicDropsRef.current;
         const hasDrops = drops.length > 0;
         if (currentAudioData && room && (hasDrops || (drive === 0 && onset))) mb.chances++;
-        const kickAir = !!currentAudioData && room && hasDrops && DICE.music.float() < 0.45 * bubbleAmt * drive;
+        // A chance a sixtieth of a second, rolled a step (sim/musicAir.ts, PLAN 46e-7): it was a step's, so twice the air a second at 120.
+        const kickAir = !!currentAudioData && room && hasDrops && musicAirRolls(DICE.music, bubbleAmt, drive, simStepS);
         if (kickAir) {
           mb.kicks++;
           const drop = DICE.music.pick(drops)!;

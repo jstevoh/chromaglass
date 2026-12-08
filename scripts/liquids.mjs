@@ -306,7 +306,8 @@ console.log('');
 
   const stirred = lay();
   // A finger drawn across the boundary, the way a hand goes.
-  for (let k = 0; k <= 10; k++) stirred.stir(N * (0.42 + 0.016 * k), N / 2, 10, 0.35);
+  // A hand's strength 0.14 is a pull of 0.35 a sixtieth (stir takes the hand's strength and the step's seconds since 46e-7).
+  for (let k = 0; k <= 10; k++) stirred.stir(N * (0.42 + 0.016 * k), N / 2, 10, 0.14);
   const mixed = sep(stirred);
 
   check('a finger mixes two liquids that refuse each other',

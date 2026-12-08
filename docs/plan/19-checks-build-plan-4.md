@@ -277,8 +277,11 @@ What keeps it there is 19ap-1.
   bay's fold refreshes only cord-ridden keys of an object it has seen, so 0.5 reached the step
   as 0 and the old-stir control could not drain. Set through `chromaglassSettings` (a new
   object, as the app does): 8/8 on the Air (93.2/95.4/92.5% kept; the stir drains to 39%).
-  `spin`, `magnet` and `wash` still write in place: **c-2** move them too (magnet is green
-  today only because no cord is live on its plate).
+  ~~**c-2**~~ `spin`, `magnet` and `wash` wrote in place too (magnet green only because no cord
+  is live on its plate): **shipped**, all three set through `chromaglassSettings` (Air 12-08 from
+  the branch: magnet 16/16, spin all 16). **c-3** (new): `gallery`, `killer`, `flick`, `evolve`, `handpour`, `ferro`, `ferrodrift`,
+  `plates`, `evolving` and `webgpu-smoke` still write `chromaglassDebug().settings` in place: move
+  each with a run of its own (a look with cords live reads them as not written).
   **Open, new since 11-29**: **d** `oilride --plate=air` 98.6% → 97.8% (bar 98.5%), bisected on
   the Air to #1186 (53-2/53-3, the oil un-mixes in real seconds; two clean levels, no noise):
   find whether the leak past a bubble is the real-seconds law or the step it is taken in
@@ -292,8 +295,24 @@ What keeps it there is 19ap-1.
   which slows the wave. **g** `renders` on the Air (first Air run of it this week):
   0.7 App renders a second against 0.5, laptop and phone gamepad sweeps and the phone Perform
   desk; 0.0 on the MBP and GitHub's Mac. Re-run on the Air before calling it the Air's pace.
-  **h** `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
+  **Found** (`renders` now names the App's state hooks that moved in each App render): not the
+  Air's pace and not Air-only (the MBP read it at 5ae6dfd). On the Air from this branch, 3 runs,
+  37/40, 39/40, 38/40: every red window holds the same two App renders, both of state #212, the
+  engine status (useBench): `steppedDown` false → true as the governor steps down from 512², then
+  the label and grid 512 → 384 when the new grid swaps in (#1339 builds it behind). Two renders of
+  the whole App (about 530 components on the laptop) in one three-second window read 0.7 against
+  0.5; the run where the step-down fell across two windows, or before the first, was green. The
+  ear's beat label (#159/#160) renders it too, inside the band's own allowance. **g-2** (next,
+  V1): the engine status as a store its three readers subscribe to (the header via the desk,
+  RunLocallyCard, Stage settings), as the ear's view is (46f), so a grid move renders those
+  three and not the whole shell on the frame it is already slowest; one publish per step-down
+  rather than two. It changes the Desk's and SettingsPanel's props (an edge between `src/app`
+  and `src/components`), so its own PR. The check's bar stays.
+  ~~**h**~~ `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
   MBP (#1339's grid move or #1342 are the merges since its last green tools run there).
+  **Closed, not a merge**: green on the MBP's own tools shard at e2e9473 (bare 0.547/0.463) and
+  5ae6dfd (0.342/0.426), and on the Air's at 0bf278f (0.265/0.387), all after #1339 and #1342:
+  a one-run dark plate at 8e04983, no bisect.
   **MBP-only, the bar set on the Air (50h-5, the owner's call; per-Mac bars shipped, 50h-5 PR)**: `thick` "the species riding
   the colour's carry costs under three quarters" 0.90 on the MBP (Air 0.60 on 11-29: the MBP's
   colour carry is 1.0 ms, so the species' fixed cost is a larger share); `jitter --control` at
@@ -305,3 +324,32 @@ What keeps it there is 19ap-1.
   then, 3.91 now: worse, **i** bisect), `grainedge`, `startup` (pipelines asked for not waited
   for), `tools` Press keeps it (19ak-35d), `loopseam --app` (19ak-35c), `offthread` quarter
   (19ak-27c), `rimhold` (38e-2d), `mirror` quarter turn (19ak-22, its quarantine ran out 12-06).
+  **Main e2e9473's deploy (12-08 15:59Z, shards moved: open and fifth on the Air, show, plate and
+  tools on the MBP)**: 26 red checks, 22 the lines above. Four new, each read against both Macs:
+  ~~**j**~~ `foam` 4 "the junctions are three-way, and still there": 44 junctions → 38 (29 or 30
+  read of the lay's 35, want 29.75) on every machine and in the cloud, from #1343 (38w-17b): its
+  new interface gate on mixFilm, smoothstep(0.10, 0.35, c), took the water half of each film's
+  faces out of the disjoining push, so thin films drained and short ones closed (the filmReach
+  taper alone moves nothing: 38 junctions; with no gate 43). **Shipped**: the fade runs from c = 0
+  to 0.10 (bare water only): foam 41 junctions, 36 read, 72% within 10°, median 7.1° in the cloud.
+  MBP at c485f38: foam 7/7 (41 of 41, 36 read, 75% within 10°); classicdish's water web
+  (38w-17b's own measure) seeds 2.93 and 2.07 against 2.36 and 2.00 on main (bar 10; 9.87 and 4.79
+  before 38w-17b). **j-2**, MBP only and the same on main: classicdish's wash-cleared control
+  reads a dark share of about 0.1% where the line asks for exactly 0 (spread 1.21, the Air 0.0%):
+  print the raw share and pixel count, then the bar is the owner's (50h-5). **i** (heat) found: #1258 (18f-4, 38v) gave each liquid its own
+  viscosity–temperature law; the check pours Thickness 0.45, a carrier 22× water whose law mixes
+  toward glycerine's, so +30 °C now thins it ~3.7× (3.93 read; water's old flat 2%/K back gives
+  1.89). Real physics, so the check is what is wrong: with plain water poured (Thickness 0) the
+  probe reads 1.29, under water's own 1.83, because 30 steps of water are not drag-limited. Next:
+  a drag-limited read (a steady push, mobility = speed / force) against the poured liquid's own
+  law; the bar is the owner's. **k** `lavacycle` 5 is red on the MBP alone, bit for bit the same at
+  ce4a1bd and e2e9473 (its no-cool-glass control falls 0.45 and rises 0.68 in the second minute;
+  the Air reads 0.08 and 0.18): the MBP's GPU sends the control's wax round. Not a merge: the
+  control's physics on Apple's newer GPU, after launch unless 50h-5 says otherwise. **l** `squeeze`
+  "every kick reaches the plate": the Air let 2 of 42 go with 1 stall, 1 with none; the MBP at the
+  same commit 43 of 43 and 42 of 42 with 0 stalls. Runner-dependent (the Air, 47p-7c-2h). ~~**m**~~
+  `phone` "Play: on a page 600 ms late": a race in the check, red on GitHub's Mac, the Air and the
+  MBP, green once (the Press drawn at 4.2 s): when the landing is handled after the finger has
+  lifted (1.2 to 1.8 s against a hold of 0.85 s) no frame falls inside the hold. **Shipped**: the
+  hold counts from the landing handled and drawn, then the same 150 + HOLD_MS + 250 ms; HOLD_MS and
+  every read unchanged (Air 12-08 from the branch: phone 404/404 twice, the slow page's landing handled 1.24 s late and the dropper drawn first; magnet 16/16, spin all).

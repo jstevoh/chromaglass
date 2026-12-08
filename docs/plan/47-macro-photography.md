@@ -1038,6 +1038,47 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       The projector to plan for (the owner, 12-07): his own 4K laser projector, 3840×2160 (by XPR),
       HDR10/HLG over HDMI, 60 Hz (to confirm off the Mac's display list when it is attached): tune
       the stage's ladder, pacing and HDR canvas for 4K60 HDR on that second display, not 1080p.
+      Tooling built (2026-12-08, this PR): `--display native` (no viewport emulation, the window
+      fullscreen, so the scale, canvas pixels, refresh and HDR are the screen's) and `--screen
+      internal|external|<label words>` (the window put on that screen before the app loads, since
+      the stage picks its canvas format once) on both runs, and every row names its display
+      (`scripts/display.mjs`: label, built in or not, points and pixels, scale, refresh from the
+      page's own stamps, SDR/HDR and P3, the plate canvas and whether the app's canvas is HDR this
+      frame, beside macOS's own display list); `npm run displayname` holds its sums to known
+      answers. Retina rows measured 2026-12-08 on dda12c2 (MBP, built-in XDR 3024×1986 px at 2x,
+      120.5 Hz, HDR and P3 read true once Playwright's sRGB flag was dropped; window 1512×771 pt,
+      canvas 3024×1542 rgba16float, see 2q-c; two framecost runs native, one on the old page):
+
+      | look | native 2x: grid, quiet misses, GPU work / budget, recording misses | old 1x page: grid, recording misses |
+      |---|---|---|
+      | Classic | 512², 0/min, 4.2-4.3 / 4.48 ms, 74/min then 0 | 512², 410/min (a run of 60 Hz presents from 8 s) |
+      | Lava Lamp | 512² (drawn 1x), 0/min, 3.1 / 4.48, 0 | 768², 0 |
+      | Chemical Clock | 512² (drawn 1x), 0/min, 3.0 / 4.48, 0 | 768² (tried 1024²), 2.2/min |
+
+      So at the show's scale nothing misses a refresh quietly, but the 2x canvas costs Lava and the
+      Clock their 768² rung, Classic runs at the budget's edge, and the HDR canvas is never shown as
+      HDR (2q-a). Owed: the projector's rows (4K60 on a second display), then 2q-a..d.
+    - **47p-7c-2q-a** (`V1`, 2026-12-08, from 2q's Retina rows) On the XDR panel the stage builds the
+      HDR canvas (rgba16float, headroom read) but every frame of all three looks read `hdrNow` false
+      ("SDR now") with nothing recording: one of `screenDirect`'s inputs (`src/engine/frame/draw.ts`:
+      a projector pass from a non-identity wall output, a camera without the chain, a draft, a frame
+      copy wanted) holds the show SDR on the owner's own screen, so 52-3's highlights never reach it.
+      Expose which in `chromaglassDebug().webgpu.screen` (a `why`), read it on the MBP, fix the
+      cause; bar: `now` true on all three looks in the quiet phase of `framecost --display native`.
+    - **47p-7c-2q-b** (`V1`, 2026-12-08) At the Retina's 2x the governor holds 512² where the 1x page
+      held 768² (Lava's 768² priced 4.95-5.9 of 4.48 ms, the Clock's 6.8-7.1), and Lava and the Clock
+      draw the plate at 1x (their takes 1512×771) while Classic draws 2x at 4.2-4.3 of 4.48 ms (one run
+      burst 74 misses/min while recording, the next 0). Decide the Retina trade by look (draw scale
+      vs grid, 2p's draw rate), from the measured passes (`plate` 1.8 ms at 2x vs 0.5 at 1x on Classic).
+    - **47p-7c-2q-c** (`V1`, harness) On macOS the harness cannot make its window fullscreen: CDP's
+      window state, the page's `requestFullscreen()` with a gesture, `--start-fullscreen` and `--kiosk`
+      all leave a maximised 1512×771 pt window (Playwright's Chromium is never the frontmost app). Rows
+      say so ("window not fullscreen"); 78% of the screen's pixels. Try an app-mode window (no tab
+      strip or address bar) or activating the browser first, then retake the Retina rows.
+    - **47p-7c-2q-d** (`V1`, harness) The jitter run at 2x: the twin control was not clean (8.1
+      hitches/min, clock 6.4%; at 1x on the Air 0), and Lava's and the Clock's takes came out
+      1512×771 against 3024×1542 controls (the app draws them at 1x). Size the twin to each look's
+      canvas, not the window, and find what the recorder drops at 3024×1542 before reading 2x takes.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

@@ -710,10 +710,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     oil rises over a half again, and the distance h there sets the push,
     exp(−h / FILM_DECAY) tapered smoothly to zero at FILM_REACH, times how
     much edge the cell holds (|∇c̃|). Reading the facing rim bilinearly,
-    tapering the cutoff at FILM_REACH, and gating on the interface (c > 0.10)
-    avoid cell-scale shear eddies at the reach cutoff in open pockets
-    ~FILM_REACH cells across while keeping close drops from stretching
-    (PLAN 38w-17b).
+    tapering the cutoff at FILM_REACH, and fading the push out over the bare
+    water beyond the interface (c under 0.10) avoid cell-scale shear eddies
+    at the reach cutoff in open pockets ~FILM_REACH cells across while
+    keeping close drops from stretching (PLAN 38w-17b).
+
+    The fade starts at c = 0, not inside the interface (PLAN 19ak-43j).
+    A disjoining pressure acts on the whole of each face of a film, and a
+    smoothed face is a few cells deep, half of them on the water's side.
+    38w-17b first gated the push from c = 0.10 to 0.35, which took that
+    water half away: a film two to four cells across lost most of the push
+    holding its faces apart, drained, and the short films between small
+    cells closed. Foam Cells kept 38 junctions of its 44 (npm run foam, 30
+    read of the lay's 35 against 29.75 wanted; 29 on the Macs). Fading only
+    under 0.10 keeps the interface whole and still quiets the bare water's
+    tail: foam 41 junctions, 36 read, 72% within 10°, median 7.1°.
 
     A.a.x = the push at h = 0 per unit of edge (σ's own scale times Film
     Hold), A.a.y = the most a cell may add, as mixForce's; negative, the open
@@ -756,7 +767,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     if (h > 0.0) {
       let cp = oilCell(p, n);
       let taper = smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2.0).toFixed(1)}, h);
-      let wFilm = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.10, 0.35, cp);
+      let wFilm = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.0, 0.10, cp);
       var f = A.a.x * wFilm * g;
       let l = length(f);
       if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }

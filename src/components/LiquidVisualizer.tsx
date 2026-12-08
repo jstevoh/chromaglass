@@ -76,7 +76,7 @@ import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter'
 import { keepFullState } from '../sim/keepFull';
 import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP } from '../sim/stepping';
+import { SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, SIM_MAX_CATCHUP, LOCKSTEP, chemDtOf } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent, queueMelodyDrops } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
@@ -2800,7 +2800,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
               const seededReef = lead.seedMean !== null && lead.seedMean > 0 && print === 0;
               const chemTarget = dyeLookTarget(seededReef ? lead.seedMean : null, currentSettings.dyeBudget ?? 0.85, lead.seedBudget);
               const chemRoom = seededReef ? Math.max(0, Math.min(1, (1.0 - lead.meanDensity / Math.max(0.06, chemTarget)) * 2.5)) : 1;
-              const chemDt = seededReef ? Math.min(1, Math.max(0.05, lead.dt / 0.05)) * chemRoom : 1;
+              const chemDt = chemDtOf(seededReef, lead, chemRoom);
               const amount = (chemAmt > 0 ? chemAmt : 0.6) * 0.02 * sixtieths * chemDt;
               g.depositChemistry?.(g.chem.read, amount, [c.r, c.g, c.b], 0.22, print, chemAmt > 0 ? 1 : 0, seededReef ? 1 : 0);
             }

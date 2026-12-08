@@ -40,6 +40,7 @@ import { toolPourFactor } from '../../lib/liquidProps';
 import { handPress } from '../../sim/pressLay';
 import { layRing, ringDue } from '../../sim/ringsLay';
 import { freshLaid, type DropLaid, syncBoilHolds, LAYING_TOOLS, bottleDye, bottleReach, DROP_EVERY } from '../../sim/tools';
+import { SIM_STEP, fineShare, everyDue } from '../../sim/stepping';
 import type { VisualizerSettings } from '../../types';
 
 /** The hands' step: made once in `makeStep`, called once a solver step, first of the parts. */
@@ -51,6 +52,32 @@ export function makeStepHands(refs: StepRefs) {
     dropLaidRef, magnetHandRef, remoteHoldsRef, handPoursFerro
   } = refs;
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings): void => {
+    /*
+      What a step lays, a second (PLAN 46e-7). The tools were tuned at sixty
+      steps a second and laid a fixed amount a step, so on a 120 Hz screen,
+      which steps at 120, every hand poured twice as much a second. Their
+      liquid on a thin gap was already a volume a second (pourShare over the
+      step's seconds) and so was the dropper's stream (layStream); what was
+      not: the colour, heat and push off a thin gap, the streak's and the
+      pour's push on one, the spray's and splatter's drops (a dozen and five
+      a step), the streak's brush, the held dropper's drop every ten steps
+      and the readout's every fourth. Now:
+
+        - a throw (the spray's and splatter's drops, the streak's brush
+          along the stroke) is thrown once a sixtieth of a second, standing
+          for that sixtieth (its `seconds`): on every step at sixty and
+          thirty as before, every other one at 120, so the drops a second,
+          each drop's size, the streak's length and the colour, liquid and
+          push a second are sixty's;
+        - a push laid with a held stream every step (the pour's throw along
+          the hand) is a step's share of a sixtieth's (`share`, fineShare);
+        - a clock (the held dropper's drop, the readout) counts seconds.
+
+      Thirty stays as it was for the amounts and pushes (fineShare is never
+      above one): twice a step's share there is a larger push a step, a
+      stability question of its own (46e-7b). Its clocks count seconds too.
+    */
+    const share = fineShare(simStepS);
     // ── Manual injection ───────────────────────────────────
     /*
       The dropper's clock: the steps a hand has held it, 0 on the step
@@ -146,7 +173,8 @@ export function makeStepHands(refs: StepRefs) {
         }
 
         // Feed the performance recorder (~15 Hz while painting)
-        if (primary && onManualGestureRef.current && gestureFrameRef.current++ % 4 === 0) {
+        // Four sixtieths, at any step rate (everyDue; it was every fourth step, ~30 Hz at 120).
+        if (primary && onManualGestureRef.current && everyDue(gestureFrameRef.current++, 4 * SIM_STEP, simStepS)) {
           const gmx = mousePosRef.current.x - (lastMousePosRef.current?.x ?? x);
           const gmy = mousePosRef.current.y - (lastMousePosRef.current?.y ?? y);
           const gLen = Math.sqrt(gmx * gmx + gmy * gmy) || 1;
@@ -201,7 +229,7 @@ export function makeStepHands(refs: StepRefs) {
             single straw bubble), so the first finger blows it.
           */
           const now = performance.now();
-          const dir = hand.blowDir = blowStep(hand.blowDir, x, y, strokeDx, strokeDy, now, simStep === 0, BLOW_LEASH * GRID_SCALE);
+          const dir = hand.blowDir = blowStep(hand.blowDir, x, y, strokeDx, strokeDy, now, simStep === 0, BLOW_LEASH * GRID_SCALE, share);
           const aim = blowAim(dir, now, af.thinGap);
           // The ferrofluid, straw or wind (PLAN.md §9n): along the hand's way while the wind has one (and for the hold's moment after, off a thin gap), a hole under a breath with none.
           const way = aim || blowGoing(dir, now);
@@ -235,14 +263,15 @@ export function makeStepHands(refs: StepRefs) {
           smoothPointerFinger(remoteHandsRef.current, af, primary ? mousePosRef : hand, x, y, k, strokeDx, strokeDy, simStepS);
 
         } else if (tool === 'spray') {
-          laySpray(af, x, y, 10 * GRID_SCALE * kSoft, 0.4 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 1.5 * GRID_SCALE), k, k, heat);
+          // A sixtieth's throw, once a sixtieth (see `share` above): the drops a second, their size and their colour are sixty's at any rate.
+          if (everyDue(hand.clock, SIM_STEP, simStepS)) laySpray(af, x, y, 10 * GRID_SCALE * kSoft, 0.4 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 1.5 * GRID_SCALE), k, k, heat, simStepS / share);
 
         } else if (tool === 'splatter') {
-          laySplatter(af, x, y, Math.max(1, Math.round(5 * k)), 3, 15, 1.5 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 3 * GRID_SCALE), k, k);
+          if (everyDue(hand.clock, SIM_STEP, simStepS)) laySplatter(af, x, y, Math.max(1, Math.round(5 * k)), 3, 15, 1.5 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 3 * GRID_SCALE), k, k, simStepS / share);
 
         } else if (tool === 'pour') {
           const conc = poured.dose * (bottleDye(liq) / 0.8);
-          layPour(af, x, y, liq?.injectRadius, liq?.injectAmount, conc, rgb.r, rgb.g, rgb.b, heat, liq?.behaviour, k, currentSettings.dropHeight ?? 0, strokeDx, strokeDy, hand, simStep === 0);
+          layPour(af, x, y, liq?.injectRadius, liq?.injectAmount, conc, rgb.r, rgb.g, rgb.b, heat, liq?.behaviour, k, currentSettings.dropHeight ?? 0, strokeDx, strokeDy, hand, simStep === 0, false, share);
 
         } else if (tool === 'rings') {
           /*
@@ -258,21 +287,26 @@ export function makeStepHands(refs: StepRefs) {
           }
 
         } else if (tool === 'streak') {
-          const mvLen = Math.hypot(strokeDx, strokeDy);
-          const streakLen = Math.min(12 * GRID_SCALE, Math.max(3, mvLen * 2));
-          layStreak(af, x, y, mvLen > 0 ? strokeDx : 1, mvLen > 0 ? strokeDy : 0, streakLen, 0.6 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, true, liq?.behaviour, bottleReach(liq, 2 * GRID_SCALE), k, k, kSoft);
+          // A sixtieth's streak once a sixtieth, as the spray's throw, over the stroke a sixtieth makes (this step's over `share`).
+          if (everyDue(hand.clock, SIM_STEP, simStepS)) {
+            const mvLen = Math.hypot(strokeDx, strokeDy) / share;
+            const streakLen = Math.min(12 * GRID_SCALE, Math.max(3, mvLen * 2));
+            layStreak(af, x, y, mvLen > 0 ? strokeDx : 1, mvLen > 0 ? strokeDy : 0, streakLen, 0.6 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, true, liq?.behaviour, bottleReach(liq, 2 * GRID_SCALE), k, k, kSoft, simStepS / share);
+          }
 
         } else if ((currentSettings.dropHeight ?? 0) > 0.02) {
           // Held above the plate the dropper lets go of drops, not a
           // stream: one as the press lands, then one every DROP_EVERY
-          // steps, each with the dye the stream would have laid, landing
-          // from the height (sim/dropSplash.ts).
+          // sixtieths of a second (six a second at any step rate, 46e-7),
+          // each with the dye the stream would have laid, landing from the
+          // height (sim/dropSplash.ts), and the bottle's liquid of those
+          // seconds with it.
           hand.laid.steps++;
-          if (hand.clock % DROP_EVERY === 0) {
+          if (everyDue(hand.clock, DROP_EVERY * SIM_STEP, simStepS)) {
             const amt = (liq?.injectAmount ?? 0.8) * DROP_EVERY * k;
             hand.laid.drops++;
             hand.laid.dye += amt * poured.dose;
-            dropBottle(af, x, y, amt, rgb.r, rgb.g, rgb.b, poured.dose, liq?.behaviour, Math.round((liq?.injectRadius ?? 3) * GRID_SCALE), k, DROP_EVERY * af.dtSeconds);
+            dropBottle(af, x, y, amt, rgb.r, rgb.g, rgb.b, poured.dose, liq?.behaviour, Math.round((liq?.injectRadius ?? 3) * GRID_SCALE), k, DROP_EVERY * SIM_STEP);
             if (heat > 0) af.addTemp(x, y, heat * 2);
           }
         } else {

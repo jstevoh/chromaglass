@@ -1336,6 +1336,22 @@
       ]
     },
     {
+      "name": "The tools and Evolve lay as much a second at 120 as at sixty",
+      "shard": "logic",
+      "run": "npm run toolrate",
+      "why": [
+        "PLAN 46e-7: the real hands' and Evolve's step parts on a plate that",
+        "counts what it is handed, a hand held for ten seconds and Evolve for",
+        "200,000, at 60 and 120 steps a second: the Spray, Splatter, Streak and",
+        "Pour's colour, heat, push, drops and a bottle's liquid, the held",
+        "dropper's drops, the gesture readout, Evolve's drops, breaths, bubbles,",
+        "thins and strokes within 5 %, the dish's music air, the finger's stir",
+        "through fingerDrag, the look's Speed (chemDtOf) and the old plate's",
+        "Turbulence. On main the eleven tool and",
+        "Evolve lines read 120/60 about 2, the Pour's throw 0."
+      ]
+    },
+    {
       "name": "The music stirs only through a cord",
       "shard": "logic",
       "run": "npm run musicstir",
@@ -1941,6 +1957,20 @@
         "stream gap, missing frames, a reconnect or a skew past the panel's 0.5 s",
         "fails; a run too short for an hour's slope skips both slopes. In node, under",
         "a second."
+      ]
+    },
+    {
+      "name": "A measuring run names the display it ran on",
+      "shard": "logic",
+      "run": "npm run displayname",
+      "why": [
+        "PLAN.md 47p-7c-2q: `npm run framecost` and `npm run jitter` take `--display native` (the screen's own scale,",
+        "fullscreen) and `--screen internal|external|<label words>` (the window on that screen before the app loads),",
+        "and every row names its display (scripts/display.mjs). Against known answers: the refresh is the median of the",
+        "page's stamps (two misses at 120 Hz still read 120, the mean would not), internal, external and a label's words",
+        "pick the screen they name and a projector not plugged in picks nothing, macOS's display list gives each",
+        "display's pixels and refresh, a row's name works pixels out from points and scale, and --screen on the old",
+        "1440x900 page is refused. The runs themselves are the Mac's and never a gate."
       ]
     },
     {
