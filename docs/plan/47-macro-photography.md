@@ -961,6 +961,14 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
       the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
       build beside saves is only seen where a solver is hundreds of megabytes.
+    - **47p-7c-2t-c** (`V1`, 2026-12-08, from the closed Antigravity PR 1341 on 2t) If 2t-b still
+      finds a gap at the swap frame, three costs that PR named are left on it: `attachGpu` clears a
+      solver the constructor already cleared (and that the build beside already waited on); `clear()`
+      fills mix, liquids and species twice (drop the first block only: rxn and lies, and their Live
+      flags, are reset only there, which that PR's trim lost); and the new grid's textures fault in
+      on first use (its idea: clear them in slices across frames before the swap). Its other idea,
+      skipping `project()` on a Thin Gap carry, changes the carried flow: only with a check that the
+      thin solve's first step leaves the same field.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
