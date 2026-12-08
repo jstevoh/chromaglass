@@ -173,10 +173,8 @@ is in the project's files).
   the lay put it (`classicCell` in `src/lib/oilLay.ts`). A drop of dyed oil is one colour to
   its rim. Lay each cell's oil dye to fill its disc, and measure the dye's spread inside each
   cell (its coefficient of variation) in classicdish.
-- **38w-17. A darker mottled network in Classic's water** (S; Medium). In the 1024 render the
-  water between cells shows a faint darker web, which the references' flat dyed water does not.
-  Suspects: the wash's dye pooling in the films between cells, or the relief's shading. Measure
-  the water's luminance spread away from the rims, find which field carries it, fix it there.
+- ~~**38w-17. A darker mottled network in Classic's water**~~ **shipped** (`npm run classicdish`; S; Medium). Measured on seed 1 (1024 px, ≥4 cells from any rim): `main` spread `p95 − p5` was `20.76` levels with `15.87%` of water pixels >6 levels below median; relief shading off gave the same `20.76` / `15.87%` (`edgeRelief` is already 0); clearing the wash's dye read `1.21` / `0.00%`. `classicWash` in `src/lib/oilLay.ts` laid four Gaussian pours (`0.55–2× CLASSIC_WASH`), darkening the water in blotches; laying flat `CLASSIC_WASH` as `classicCell` and `splodascope` do drops seed 1 spread to `9.87` levels (seed 2: `4.79`) and `0.0%` >6 levels below median in `npm run classicdish`.
+  - **38w-17b. Pale `filmSqueeze` pocket halos in Classic's water** (S; Low, found with 38w-17). Even with flat `CLASSIC_WASH`, 300 solver steps raise `p95` from `46.5–47.5` to `56.4` on seed 1 (`51.3` on seed 2) at open pockets ~6 cells across (`FILM_REACH = 6`): `mixMu`'s `filmSqueeze` cutoff pumps `mix.r` to `~0.031 > OIL_PURE (0.0121)`, drawn as faint pale clear-oil smudges (`filmHold: 0` drops spread to `2.07`).
 - **38w-18. The oil/water interface sharp in the solver** (L; Low). 38w-15 draws the rim sharp
   from the solver's tanh band; the solver still carries the band (Cahn–Hilliard's width is set
   by the grid). A conservative level set or a volume-of-fluid interface would carry the step
