@@ -345,21 +345,33 @@ fn rimHeld(q: vec2i, n: f32) -> f32 {
 `;
 export const FILM_REACH = 6;
 export const FILM_DECAY = 2.5;
+const filmDecays = (len: number) =>
+  Array.from({ length: FILM_REACH }, (_, i) => Math.exp(-((i + 1) * len - 1) / FILM_DECAY).toFixed(8)).join(', ');
 export const FILM_WGSL = /* wgsl */ `
+const FILM_AX = array<f32, ${FILM_REACH}>(${filmDecays(1)});
+const FILM_DG = array<f32, ${FILM_REACH}>(${filmDecays(Math.SQRT2)});
 fn filmReach(p: vec2i, e: vec2i, n: f32) -> f32 {
-  let len = length(vec2f(e));
+  let diag = e.x != 0 && e.y != 0;
   var m = 0.0;
   for (var k = 1; k <= ${FILM_REACH}; k++) {
-    let d = f32(k) * len;
-    m = max(m, smoothstep(0.55, 0.9, cc(p + e * k, n)) * exp(-(d - 1.0) / ${FILM_DECAY.toFixed(2)}));
+    let c = cc(p + e * k, n);
+    if (c > 0.55) {
+      let w = select(FILM_AX[k - 1], FILM_DG[k - 1], diag);
+      m = max(m, smoothstep(0.55, 0.9, c) * w);
+      if (c >= 0.9) { break; }
+    }
   }
   return m;
 }
 fn filmSqueeze(p: vec2i, n: f32) -> f32 {
-  var s = min(filmReach(p, vec2i(1, 0), n), filmReach(p, vec2i(-1, 0), n));
-  s = max(s, min(filmReach(p, vec2i(0, 1), n), filmReach(p, vec2i(0, -1), n)));
-  s = max(s, min(filmReach(p, vec2i(1, 1), n), filmReach(p, vec2i(-1, -1), n)));
-  s = max(s, min(filmReach(p, vec2i(1, -1), n), filmReach(p, vec2i(-1, 1), n)));
+  let r0p = filmReach(p, vec2i(1, 0), n);
+  var s = select(0.0, min(r0p, filmReach(p, vec2i(-1, 0), n)), r0p > 0.0);
+  let r1p = filmReach(p, vec2i(0, 1), n);
+  if (r1p > s) { s = max(s, min(r1p, filmReach(p, vec2i(0, -1), n))); }
+  let r2p = filmReach(p, vec2i(1, 1), n);
+  if (r2p > s) { s = max(s, min(r2p, filmReach(p, vec2i(-1, -1), n))); }
+  let r3p = filmReach(p, vec2i(1, -1), n);
+  if (r3p > s) { s = max(s, min(r3p, filmReach(p, vec2i(-1, 1), n))); }
   return s;
 }
 `;
@@ -425,7 +437,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mu = select(well, -well, c > 0.5) - lap;
   // In the water only: an edge cell on the oil's side sees its own oil
   // both ways along the edge's tangent, and is not in a film.
-  if (A.a.x > 0.0) { mu += A.a.x * filmSqueeze(p, n) * (1.0 - smoothstep(0.15, 0.5, c)); }
+  if (A.a.x > 0.0 && c < 0.5) { mu += A.a.x * filmSqueeze(p, n) * (1.0 - smoothstep(0.15, 0.5, c)); }
   let outVal = vec4f(m.rgb, mu);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
 }`,

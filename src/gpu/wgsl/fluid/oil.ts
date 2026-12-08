@@ -328,17 +328,25 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     colour rightly. Handed over below a tenth, as it first was, it drained
     the body's colour into the water through its own rim every step.
   */
+  let needOil = h.f > 0.99 && any(h.w > vec4f(0.0));
+  let needWater = h.f < 0.01 && any(h.o > vec4f(0.0));
   var lo = 1.0;
   var hi = 0.0;
-  for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
-    let c = clamp(textureLoad(mixT, clampP(p + vec2i(i, j), S.n), 0).r, 0.0, 1.0);
-    lo = min(lo, c);
-    hi = max(hi, c);
-  } }
-  let toOil = A.a.y * smoothstep(0.99, 0.998, lo) * h.w;
-  let toWater = A.a.y * (1.0 - smoothstep(0.002, 0.01, hi)) * h.o;
-  w += toWater - toOil;
-  o += toOil - toWater;
+  if (needOil || needWater) {
+    for (var j = -2; j <= 2; j++) {
+      for (var i = -2; i <= 2; i++) {
+        let c = clamp(textureLoad(mixT, clampP(p + vec2i(i, j), S.n), 0).r, 0.0, 1.0);
+        lo = min(lo, c);
+        hi = max(hi, c);
+        if ((needOil && lo <= 0.99) || (needWater && hi >= 0.01)) { break; }
+      }
+      if ((needOil && lo <= 0.99) || (needWater && hi >= 0.01)) { break; }
+    }
+    let toOil = select(vec4f(0.0), A.a.y * smoothstep(0.99, 0.998, lo) * h.w, needOil);
+    let toWater = select(vec4f(0.0), A.a.y * (1.0 - smoothstep(0.002, 0.01, hi)) * h.o, needWater);
+    w += toWater - toOil;
+    o += toOil - toWater;
+  }
   let out = select(w + o, o, A.a.w > 0.5);
   textureStore(dst, p, select(vec4f(0.0), max(out, vec4f(0.0)), finite4(out)));
 }`,
@@ -506,13 +514,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   mixSmooth: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+var<workgroup> tile: array<f32, 144>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(local_invocation_index) lidx: u32) {
+  let base = vec2i(wg.xy) * 8 - 2;
+  for (var idx = i32(lidx); idx < 144; idx += 64) {
+    let tp = base + vec2i(idx % 12, idx / 12);
+    tile[idx] = clamp(textureLoad(src, clampP(tp, S.n), 0).r, 0.0, 1.0);
+  }
+  workgroupBarrier();
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
+  let lx = i32(lid.x) + 2;
+  let ly = i32(lid.y) + 2;
   let w = array<f32, 5>(1.0, 4.0, 6.0, 4.0, 1.0);
   var t = 0.0;
   for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
-    t += w[i + 2] * w[j + 2] * clamp(textureLoad(src, clampP(p + vec2i(i, j), S.n), 0).r, 0.0, 1.0);
+    t += w[i + 2] * w[j + 2] * tile[(ly + j) * 12 + (lx + i)];
   } }
   textureStore(dst, p, vec4f(t / 256.0, 0.0, 0.0, 0.0));
 }`,
