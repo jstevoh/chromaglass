@@ -896,7 +896,14 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       visit's lowest step instead): all four phases ended 768²/60 with 0 misses, no long frames,
       neither look on 1024² recording; but the lowest step priced the Clock's 1024² at 4.18 of
       4.48 (it left at 6.3: its cost there grows over the visit), so it would be back at every
-      retry, and the step at leaving is kept again. `npm run rungs` 175/175.
+      retry, and the step at leaving is kept again. **Fourth MBP run** (4c02b1a, settle 120 s):
+      Lava quiet 768² 0 misses; the Clock's 1024² was retaken at its retry clock (measured step
+      priced 4.41 of 4.48 with that moment's drawing) and left again, a 217 ms frame and 83
+      misses; Lava recording left 768² `over` at 5.4 ms (1.2) without a miss. Fixed in the same
+      PR: a measured grid the plate has left is retaken only under 0.85 of the budget (`RETAKE`),
+      and the first rung's cells-price retry only follows a leave more than 2 times over
+      (`SUSPECT_OVER`, the recorder's start was 8). `npm run rungs` 176/176 (the retake line red
+      without `RETAKE`). Open from that run: 47p-7c-2u.
     - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
       governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
       3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
@@ -910,6 +917,12 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       rebuilt for the new size, the regrid copy, textures allocated) with `npm run framecost`'s trace
       across a pinned move, and make a move cost a frame: build the new grid's resources beside the
       old one and swap. Bar: no gap over 2 refreshes at a move.
+    - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
+      minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
+      its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
+      Clock's cost and flow growing with the reaction (more front, faster carries), and does main
+      do the same at 512² past three minutes? Run framecost `--settle 240` on main and on 2r, and
+      read `carries` beside the work. The fix is the reaction's, not the governor's, if main does.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

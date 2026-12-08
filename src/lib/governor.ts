@@ -130,6 +130,26 @@ const LEAVE_OVER = 1.2;
 const MEMO_DRIFT = 0.35;
 const MEMO_DRIFT_S = 5;
 /**
+ * A measured grid this plate has left is taken again only where it prices
+ * under `RETAKE` of the budget, and the one rung above the opening one is
+ * tried again on its cells' price only if it was left more than
+ * `SUSPECT_OVER` times over the budget (PLAN 47p-7c-2r).
+ *
+ * Every move costs the picture a freeze while the solver is rebuilt (100 to
+ * 700 ms on the owner's new Mac, 47p-7c-2t), so a retry has to be worth one.
+ * Chemical Clock's 1024² there costs about 7.7 ms a step for its first
+ * seconds and 12 by the time it leaves (12-08 run4): measured on leaving,
+ * priced with that moment's drawing, it came to 4.41 ms of 4.48, under the
+ * budget, and it was taken again at the retry clock and left again, with
+ * a 217 ms frame and 83 refreshes missed. At 0.85 that is not retaken.
+ * And a rung left a little over (Lava recording, 768² left at 5.4 ms, 1.2)
+ * is not a transient: what was measured stands. One left far over is (the
+ * Clock's 768² left at 36 ms of work as the recorder started, 8 times): its
+ * reading is suspect, so it is priced again by its cells.
+ */
+const RETAKE = 0.85;
+const SUSPECT_OVER = 2;
+/**
  * A missed step: a frame interval that owes a step and a half or more, or a
  * frame that drew two steps (one the audience never saw). Either way the
  * liquid stops and then jumps (PLAN.md 14aa-3).
@@ -366,6 +386,8 @@ export class QualityGovernor {
   private overSince: number | null = null;
   /** Since when the step on this grid has been more than `MEMO_DRIFT` from the one kept for it. */
   private driftSince: number | null = null;
+  /** How far over the budget each grid was when a climb to it was undone (`SUSPECT_OVER`). */
+  private readonly leftAt = new Map<number, number>();
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   /**
@@ -917,6 +939,7 @@ export class QualityGovernor {
       if (now - this.overSince >= DOWN_AFTER_S) {
         this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('rung', this.index, held);
+        this.leftAt.set(this.rung.grid, this.emaWork / this.budget());
         this.index += 1;
         return this.moved(now, 'over');
       }
@@ -945,6 +968,7 @@ export class QualityGovernor {
         if (grid > 0) {
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
+          if (climbed) this.leftAt.set(this.rung.grid, this.emaWork / this.budget());
           this.index = grid;
           if (grid > this.start) this.everSteppedDown = true;
           return this.moved(now, floor || climbed ? 'dropping' : 'carry');
@@ -1030,9 +1054,10 @@ export class QualityGovernor {
           ? this.emaDraw * (this.rungs[above].dpr / this.costRung.dpr) ** 2 + this.emaStep * (this.rungs[above].grid / this.costRung.grid) ** 2 * this.stepRate * this.emaFrame * 0.001
           : price;
         const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid
+          && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER)
           && here < EXPLORE_UNDER * budget && byCells < EXPLORE_OVER * budget;
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
-          && (price < budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
+          && (price < (failedAt === undefined ? 1 : RETAKE) * budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
           this.index = above;
           return this.moved(now, 'fast', price);
@@ -1236,6 +1261,7 @@ export class QualityGovernor {
     this.driftSince ??= now;
     if (now - this.driftSince < MEMO_DRIFT_S) return;
     this.stepAt.clear();
+    this.leftAt.clear();
     this.stepAt.set(grid, this.emaStep);
     this.driftSince = null;
   }

@@ -102,9 +102,10 @@ function feed({ QualityGovernor, ladder, start, plate, seconds = SECONDS, seed =
   const g = new QualityGovernor(ladder, start, 0);
   const moves = [];
   let on1024 = 0;
-  let t = 0, owed = 0, k = 0, hitch = 0, nextHitch = 10_000;
+  let t = 0, owed = 0, k = 0, hitch = 0, nextHitch = 10_000, since = 0;
   while (t < seconds * 1000) {
-    const p = plate(t / 1000);
+    // The plate may depend on how long it has been on this rung (`since`, seconds): Chemical Clock's 1024² grows dearer over a visit.
+    const p = plate(t / 1000, t / 1000 - since);
     const m = p.grids[g.rung.grid] ?? { step: p.grids[512].step * (g.rung.grid / 512) ** 2, lag: 6, misses: 0 };
     // A refresh missed: the frame comes a refresh late (Chrome's stamps rounded to a tenth of a ms).
     const held = rand() < m.misses / (60 * MAC_HZ) ? 2 : 1;
@@ -121,8 +122,9 @@ function feed({ QualityGovernor, ladder, start, plate, seconds = SECONDS, seed =
     if (steps > 0 && hitch > 0) hitch -= 1;
     g.hearLag(m.lag);
     if (g.rung.grid === 1024) on1024 += dtS;
-    if (g.sample(dtS, 0.5, t / 1000, false, p.draw + read * steps, read, steps, steps >= 2)) {
+    if (g.sample(dtS, m.js ?? 0.5, t / 1000, false, p.draw + read * steps, read, steps, steps >= 2)) {
       moves.push({ at: t / 1000, grid: g.rung.grid, stepRate: g.stepRate, why: g.moveLog[g.moveLog.length - 1]?.why });
+      since = t / 1000;
     }
   }
   return { g, moves, on1024 };
@@ -163,6 +165,25 @@ export function linesMeasured({ check, ladderAt, QualityGovernor }) {
   check('47p-7c-2r: a 768² left on a transient (the recorder\'s start) is tried again when its retry clock runs out, and the Clock ends on it',
     left !== undefined && hitched.moves.some((m) => m.grid === 768 && m.at > left.at && m.at - left.at <= 100) && hitched.g.rung.grid === 768,
     text(hitched));
+
+  /*
+    A grid left over the budget whose measured step prices just under it
+    (`RETAKE`, 12-08 run4): the Clock left 1024² at 5.6 ms of work while its
+    step read about 7.7 (the frame's own work, long frames of 60 to 220 ms
+    among them, was the rest), and with the drawing of a later moment (0.55
+    ms) that step priced 4.41 of 4.48; it was taken again and left again,
+    with 83 refreshes missed. Here the Clock draws 0.6 ms, its 768² step
+    reads 3.0 so 1024² is taken by its cells, and on 1024² a step is 7.6 ms
+    (4.4 a frame) with the frame's JavaScript at 6 ms after its first 8 s.
+    Over ten minutes it is not taken again: each retake is a solver rebuilt,
+    a freeze of up to 700 ms on the Mac (47p-7c-2t). Without `RETAKE` it is
+    back at every retry clock (90 s, doubling).
+  */
+  const grows = { ...clockQuiet, name: 'Chemical Clock, 1024² left over, priced just under', draw: 0.6, grids: { ...clockQuiet.grids, 768: { step: 3.0, lag: 5.9, misses: 0 } } };
+  const growing = { name: grows.name, ...feed({ QualityGovernor, ladder, start, plate: (s, since) => ({ ...grows, grids: { ...grows.grids, 1024: { step: 7.6, lag: 9, misses: since < 8 ? 0 : 60, js: since < 8 ? 0.5 : 6 } } }) }) };
+  check('47p-7c-2r: a 1024² left over the budget, its step priced just under it, is tried once in ten minutes and not retaken',
+    visits(growing) === 1 && growing.g.rung.grid === 768,
+    text(growing));
 
   /*
     What a grid cost is the plate's (`MEMO_DRIFT`): Chemical Clock for two
