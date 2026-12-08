@@ -121,11 +121,14 @@ until it is measured) the same engine runs on the page and each message is a cal
   `upload` (a picture upload fenced, logged once per kind), with their own counters. Reads
   `gpu` (`GpuState`) directly and writes `gpu.failure` through `failGpu` on an unhealable
   OOM. Also returns `scopeNext(frames)`, the way in to `scopeSoon`.
-- `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)`, the quality ladder for the
-  canvas's target (the laptop's screen or a projector's pixels) and the governor rebuilt
+- `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)` and `syncLook()`, the quality ladder for the
+  canvas's target (the laptop's screen or a projector's pixels), the governor rebuilt
   when its rungs change, keeping the rung it is on when that rung is still on the new
-  ladder. Owns `ladderKey`. `refs` are `governorRef`, `stageRef`, `gridCapRef` and the
-  effect's `tier`. Never called in a frame.
+  ladder, and per-GPU, per-look step measurements (`StepMemo`) persisted in `localStorage`
+  and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). Owns `ladderKey`. `refs`
+  (`GovernorRefs`, `GovernorFeed`) are `governorRef`, `stageRef`, `gridCapRef`, `tier`, and
+  optional `livePresetRef`, `handoffRef`. `govern` is never called in a frame; `syncLook` is a
+  single string check unless the look changed.
 - `clocks.ts`: `makeClocks(refs)`: `resetStamps` (every stamp on the clock being left: the
   timers' stamps, Evolve's, the beat clock, sound learn, the song's shape, the bar, the
   melody walk, the back look let go) and `resetPlateClocks` (that, and everything the frame

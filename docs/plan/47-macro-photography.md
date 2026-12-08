@@ -971,6 +971,17 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
       dropped when the app's build changes the solver, so the try is once per machine, not per show;
       or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
+      **Built (this PR):** `QualityGovernor` (`src/lib/governor.ts`) exposes `StepMemo` (`stepAt`,
+      `leftAt`), `memo`, `loadMemo`, `setHandover` (pausing `MEMO_DRIFT` during a crossfade so an
+      outgoing look does not wipe the incoming look's memo), and `onMemo` (called only when `stepAt`
+      or `leftAt` changes, zero work on steady frames); `rungFree` also applies `RETAKE` when a grid
+      was previously left (`leftAt.has(grid)`). `src/engine/governor.ts` persists entries per
+      `(gpu, look)` in `localStorage` (`chromaglass-governor-steps`, listed in `LEFT_OUT` of
+      `src/lib/showKit.ts`), keyed by `SOLVER_BUILD` (`src/lib/appVersion.ts`, SHA-256 of
+      `src/gpu/**/*.ts` defined in `vite.config.ts`) so solver-changing builds drop old entries, and
+      `syncLook` swaps memos when `livePresetRef` changes. **Check owed:** add the two-session
+      `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
+      costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
     - **47p-7c-2t** (`V1`, 2026-12-08, found by 2r's MBP run) A rung change freezes the plate: Lava Lamp's
       climb 512²→768² on the new Mac was a 724 ms gap (one 729 ms animation frame, the GPU's work done
       745 ms after its submit), 87 refreshes in one go. Every rung move pays it, and 2r makes more of
