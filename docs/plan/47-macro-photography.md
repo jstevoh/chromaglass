@@ -790,9 +790,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       build flipped between 0.13 ms and 9.8 ms (those frames ran 35–47 ms); survey run 8 read
       12.8. Find which it is, then cut the stage's cost without changing the physics; mix
       (2.9), surface height (2.9) and dye advection (2.9–3.7) follow it.
-    - ~~**47p-7c-2h-1**~~ shipped (2026-12-07): installed on the Air, `hold.sh` named the
-      versioned Cellar node (`process.execPath`), which the next `brew upgrade` removes; it now
-      names `/opt/homebrew/bin/node` where there is one (`nodeFor`, `npm run macguard` 11/11).
     - **47p-7c-2h-2** On 12-07 at 00:35 the three reelreader parts had run 1 h 17 min to 2 h 33 min
       (a part takes three to ten), and a mark holds at most 30 min (macdeploy LONGEST_S), so a
       stuck part stops holding while it still runs. Find why parts ran that long on the Air
@@ -802,15 +799,83 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       for films already queued in maclock, so a new reelreader part started ahead of a queued
       film twice on 12-07 (the timing runs waited 41 and 43 min). A part should also wait while
       maclock's queue is not empty.
-    - **47p-7c-2k** (was a second 2i) `npm run framereads`'s two-layer controls: `lab-plateframes.ts` `freeze`
-      submits an invalid command buffer under SwiftShader ("plateframes freeze is invalid due to
-      a previous error", on main too), so the frozen first layer may be empty textures, not the
-      fields copied. Find the copy's error (likely a usage or a format the copy refuses) so the
-      "one layer frozen" half of H2c-9's controls measures a frozen field.
+    - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
+      `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
+      buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
+      check (Claude Code) that `freeze` records no validation error and copies non-empty
+      fields.
+      **Audit (2026-12-08, `origin/main` `bcc8020c`):** `47p-7c-2k` shipped in `#1323` (`cec46573`,
+      `src/gpu/fluid/passes.ts:772` `FIELD_USAGE`), and `npm run framereads` passes `23/23` on Metal
+      with zero `[lab] gpu error` lines, while `scripts/lab-plateframes.ts:122-136` `freeze()` still
+      has no `validation` error scope or byte check and `scripts/framereads-owed.mjs:188` asserts
+      neither (nor is `viewTex` in `scripts/mutants.json`). Left with no code or check edits because
+      adding/editing checks in `scripts/` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2l** (was a second 2j) On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
       kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
       dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
       them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).
+    - **47p-7c-2n** (`V1`, `S`, 2026-12-07) Lava Lamp stuttered on the owner's new 120 Hz Mac: the
+      governor took 1024² at sixty steps and held it with frames done 47.5 ms after their submit (p50,
+      five and a half refreshes), the GPU 94% busy and 1745 refreshes a minute missed, while its
+      average frame read 8 to 16 ms (`npm run framecost`, the Mac's first baselines). Cause: its GPU
+      budget was a 60 Hz frame's 9 ms on every screen at sixty steps and below, so on 120 Hz a
+      frame's 6.4 ms predicted cost (77% of the GPU) read as room. **Built (this PR):** the budget is
+      the same 54% share of the screen's refresh on every screen (4.5 ms at 120 Hz, 9 at 60 as
+      before), and the GPU's own lag behind its submits (`queue.onSubmittedWorkDone`, one probe in
+      flight, `src/gpu/gpuLag.ts`) steps down past 2 refreshes and blocks a climb past 1.5. `npm run
+      rungs` 171/171 (Lava never takes 1024² on the Mac's measured costs, Chemical Clock still
+      does; 6 lines red on main); the 120 Hz controls now hold calm plates to their 60 Hz moves up
+      to the first their GPU cannot draw at that refresh. **Measured** on the new Mac (120.5 Hz panel,
+      1440×900 at one pixel, unpinned): Lava 0 refreshes missed a minute (was 1745), GPU lag 5-8 ms,
+      device 47%; Chemical Clock 0; Classic 512² 0. The debug status now carries the governor's
+      moves and, when the climb clock runs out with nothing taken, why (`trail`; framecost prints
+      it). Both looks hold 512², not the 768² the replay expected: see 47p-7c-2r.
+    - **47p-7c-2o** (`V1`, `S`, 2026-12-07) `npm run jitter`'s control on a 120 Hz screen: the take is
+      captured at 60 a second, so a planted miss of one 120 Hz refresh is half a captured frame and
+      no read can see it (the new Mac found 0 of 3), and the twin control read 22 hitches a minute
+      with a 39% clock there. **Built (this PR):** the control reads the page's refresh first and a
+      planted miss leaves one captured frame's refreshes undrawn (two at 120 Hz). The new Mac then
+      found 1 of 3 (the clean control clean): two undrawn refreshes at 120 Hz hold the canvas three
+      refreshes, which a 60 a second capture can land either side of; try leaving `2 × per - 1`
+      undrawn (a repeat at either capture phase) before anything else. **Owed:** `npm run
+      jitter -- --control` and the full run on the new Mac; if the twin is still over the floor
+      there, try the twin at `captureStream(0)` + `requestFrame` per paint, else run that Mac's
+      baselines with its display set to 60 Hz and say so on the table.
+    - **47p-7c-2p** (`V1`, after 2n's Mac reading) On a 120 Hz screen at sixty steps every image is
+      drawn twice, and the second draw is half the GPU a heavy look spends (Lava at 1024²: 120 × 2 ms
+      of drawing beside 60 × 12.8 of steps). Since 2n a plate whose drawing does not fit 120 times a
+      second gives up its rung there. The look-first lever is to draw at the step rate instead
+      (the draw gate's ambient pacing, 60 draws a second) before any rung, keeping the pointer and
+      camera moves at 120 only where they fit; a governor lever beside the step rate, replayed in
+      `npm run rungs` against the 60 Hz moves.
+    - **47p-7c-2r** (`V1`, 2026-12-07, found by 2n's Mac reading) On the new Mac the governor opens
+      Lava and Chemical Clock at 512² and never climbs, though 768² holds for both (pinned, 60 s:
+      0 refreshes missed quiet and while recording; Lava GPU work 4.2-4.8 ms of a 4.48 budget, lag
+      ~10 ms, device 64%; Clock work ~3.0, device 48%). 1024² holds for neither (Lava work 20-26 ms,
+      825 missed a minute; Clock clean quiet but 854 a minute while recording). The gate is the
+      climb's prediction (`workAt`), which scales a step by the cells: from 512², 768² predicted
+      5.61 ms for Lava (step 4.28, draw 0.71) and 5.41 for the Clock (step 3.64, draw 1.22), against
+      measured steps 512→768 ×1.8 (Lava) and ×1.0 (Clock), not ×2.25, and 768→1024 ×5.6 and ×2.7
+      (a big GPU's cost is part fixed per pass and part cache, not cells alone). Fix to build: the
+      governor keeps each grid's measured step and predicts from it where it has one; a never-tried
+      rung may be tried while the GPU's work is well under its budget (a share to set from these
+      runs); and a rung whose settled work comes out well over the budget is left at once as a
+      failure, so a wrong guess costs one settling period and is not retried on the same costs.
+      Replay the Mac's measured costs in `npm run rungs` (Lava and Clock end at 768², neither parks
+      at 1024²) and keep every Air line. Then the same on the Retina and projector displays (2q).
+    - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
+      display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
+      so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion
+      and the HDR/P3 canvas are unmeasured, and a show usually plays on a 60 Hz projector on a second
+      display. What follows the display the plate is drawn on, and what does not yet: the governor's
+      refresh since 2n is the plate's own cadence (so a window on a 60 Hz projector is judged at 60
+      Hz), the ladder is the stage's (14c); `npm run framecost` and `npm run jitter` read the page's
+      own refresh but run only on the built-in panel. Owed: baselines on that Mac at its Retina scale
+      with HDR on, and with the plate on a 60 Hz second display (a projector or a TV standing in),
+      each row naming its display (refresh, pixels, SDR or HDR); then fix what they show, one PR each.
+      The projector to plan for (the owner, 12-07): his own 4K laser projector, 3840×2160 (by XPR),
+      HDR10/HLG over HDMI, 60 Hz (to confirm off the Mac's display list when it is attached): tune
+      the stage's ladder, pacing and HDR canvas for 4K60 HDR on that second display, not 1080p.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

@@ -43,6 +43,7 @@ import { makeDraw } from './frame/draw';
 import { WebGPUStage } from '../gpu/stage';
 import { WebGPUFluid } from '../gpu/fluid';
 import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
+import { GpuLag } from '../gpu/gpuLag';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
@@ -59,7 +60,7 @@ import type { CarryReading } from '../lib/carryWatch';
 import { GRID_SIZE } from '../sim/constants';
 import { STAGE_TIMINGS, PREPARE_OFF, RECOVERY_TRIES, ERROR_STORM } from '../sim/stepping';
 import type { FluidSimulation } from '../sim/fluidSimulation';
-import type { LookPhase, PlateRenderer } from '../sim/frameTypes';
+import type { FrameView, LookPhase, PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
 
 /** What the device's start reads and calls from the component and the effect, each under its own name there. */
@@ -412,9 +413,18 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           return false;
         }
       },
-      drawFrame: makeDraw(canvas, s, plate, gpu, {
+      /*
+        And after each frame's draw, the last of its submits, how far the GPU
+        runs behind them, for the governor (PLAN 47p-7c-2n, gpu/gpuLag.ts):
+        one probe in flight, the two closures made once per device.
+      */
+      drawFrame: ((draw, lag) => (view: FrameView, fluids: FluidSimulation[]) => {
+        const seen = draw(view, fluids);
+        governorRef.current?.hearLag(lag.probe(gpu.stage?.device.queue));
+        return seen;
+      })(makeDraw(canvas, s, plate, gpu, {
         fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01,
-      }),
+      }), new GpuLag()),
       /*
         What the GPU spent, from the profilers (`gpu/gpuTimes.ts`, whose
         arithmetic `npm run passtimes` holds in node): the drawing plus one

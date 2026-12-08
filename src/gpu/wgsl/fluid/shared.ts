@@ -494,10 +494,13 @@ export const PHASE_TOP = /* wgsl */ `
 fn phaseGap(p: vec2i) -> f32 {
   return select(S.cover, max(textureLoad(sq, p, 0).r, 0.004), S.thinGap > 0.5);
 }
-fn phaseTop(p: vec2i) -> f32 {
-  let g = phaseGap(p);
+fn phaseTopAt(gRaw: f32, st: f32) -> f32 {
+  let g = select(S.cover, gRaw, S.thinGap > 0.5);
   let ft = max(1.0, ((g * ${DISH_GAP_FIELD_UV / (SPIKE_PITCH / (2 * Math.PI))} - 0.03) / ${FILM_H0}) * (S.cover / g));
-  return select(1.0, ft, textureLoad(stand, p, 0).r > 0.99);
+  return select(1.0, ft, st > 0.99);
+}
+fn phaseTop(p: vec2i) -> f32 {
+  return phaseTopAt(max(textureLoad(sq, p, 0).r, 0.004), textureLoad(stand, p, 0).r);
 }
 `;
 
