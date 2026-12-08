@@ -313,8 +313,11 @@ What keeps it there is 19ap-1.
   faces out of the disjoining push, so thin films drained and short ones closed (the filmReach
   taper alone moves nothing: 38 junctions; with no gate 43). **Shipped**: the fade runs from c = 0
   to 0.10 (bare water only): foam 41 junctions, 36 read, 72% within 10°, median 7.1° in the cloud.
-  **j-2** confirm classicdish's water web (38w-17b's own measure, 2.36/2.00 on the Air) holds with
-  it on the Macs. **i** (heat) found: #1258 (18f-4, 38v) gave each liquid its own
+  MBP at c485f38: foam 7/7 (41 of 41, 36 read, 75% within 10°); classicdish's water web
+  (38w-17b's own measure) seeds 2.93 and 2.07 against 2.36 and 2.00 on main (bar 10; 9.87 and 4.79
+  before 38w-17b). **j-2**, MBP only and the same on main: classicdish's wash-cleared control
+  reads a dark share of about 0.1% where the line asks for exactly 0 (spread 1.21, the Air 0.0%):
+  print the raw share and pixel count, then the bar is the owner's (50h-5). **i** (heat) found: #1258 (18f-4, 38v) gave each liquid its own
   viscosity–temperature law; the check pours Thickness 0.45, a carrier 22× water whose law mixes
   toward glycerine's, so +30 °C now thins it ~3.7× (3.93 read; water's old flat 2%/K back gives
   1.89). Real physics, so the check is what is wrong: with plain water poured (Thickness 0) the
