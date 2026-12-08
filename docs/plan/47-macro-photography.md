@@ -903,7 +903,12 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       PR: a measured grid the plate has left is retaken only under 0.85 of the budget (`RETAKE`),
       and the first rung's cells-price retry only follows a leave more than 2 times over
       (`SUSPECT_OVER`, the recorder's start was 8). `npm run rungs` 176/176 (the retake line red
-      without `RETAKE`). Open from that run: 47p-7c-2u.
+      without `RETAKE`). Open from that run: 47p-7c-2u. **Fifth MBP run** (d20f3e3, settle 120 s):
+      0 misses in all four phases, no long frames, sixty steps throughout; the Clock held 768²
+      quiet and recording and never retook 1024² (measured 4.72-5.48 of 4.48); Lava recording
+      768²; but Lava quiet held 512² for 200 s, its 512² step reading 5.8-6.2 ms that run (3.6-4.3
+      in others) so 768² priced 7.76-8.30 (1.73-1.85), over the 1.6 try cap. `EXPLORE_OVER` 1.6
+      → 2: with tries only one rung above the opening one, the cap no longer guards Lava's 1024².
     - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
       governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
       3.5-4 s there before it is measured over, missing refreshes while recording. Keep the

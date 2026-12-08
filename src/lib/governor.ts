@@ -86,8 +86,11 @@ const LAG_CLIMB = 1.5;
  * own trail at 512²): Lava's work 2.7 to 3.0 ms of 4.48 quiet and 3.4 to 3.9
  * recording (the recorder's copy is drawing), the Clock's 2.8 to 3.2 and 3.0
  * to 3.3, so 0.9 lets both try while recording too; 768² priced at 5.0 to
- * 6.7 ms (1.12 to 1.49 of the budget), so 1.6 lets them, where Lava's 1024²
- * from 768² is priced 7.7 (1.71) and more recording, and is never tried. A
+ * 8.3 ms (1.12 to 1.85 of the budget: Lava's own 512² step read 3.6 ms in
+ * one run and 6.2 in another, 12-08 run5, where 1.6 held it at 512² for
+ * 200 s of a quiet run it held 768² in every other), so 2 lets them. Only
+ * the one rung above the opening one is tried this way (below), so Lava's
+ * 1024², priced the same 1.4 to 1.7 from 768², never is. A
  * try that settles well over the budget (`LEAVE_OVER`) goes back, and its
  * measured step keeps it from being tried again: Lava at 768² measured 4.6
  * ms quiet and recording (1.03 of the budget) and stays, the Clock's 1024²
@@ -125,7 +128,7 @@ const LAG_CLIMB = 1.5;
  * at every retry.)
  */
 const EXPLORE_UNDER = 0.9;
-const EXPLORE_OVER = 1.6;
+const EXPLORE_OVER = 2;
 const LEAVE_OVER = 1.2;
 const MEMO_DRIFT = 0.35;
 const MEMO_DRIFT_S = 5;

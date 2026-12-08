@@ -61,6 +61,8 @@ const lavaQuiet = {
   draw: 0.71,
   grids: { 512: { step: 4.28, lag: 8.1, misses: 0 }, 768: { step: 7.8, lag: 9.5, misses: 0 }, 1024: { step: 24, lag: 102, misses: 824 } },
 };
+/** Lava as the Mac's fifth run read it (12-08, d20f3e3): its 512² step 5.8 to 6.2 ms, so 768² prices 1.73 to 1.85 of the budget by its cells. */
+const lavaDear512 = { ...lavaQuiet, name: 'Lava Lamp, quiet, 512² read dear', draw: 0.94, grids: { ...lavaQuiet.grids, 512: { step: 6.0, lag: 8.4, misses: 0 } } };
 const lavaRecording = {
   name: 'Lava Lamp, recording',
   draw: 1.54,
@@ -140,7 +142,7 @@ export function linesMeasured({ check, ladderAt, QualityGovernor }) {
   const sixty = (r) => r.g.stepRate >= STEP_RATE && r.moves.every((m) => m.stepRate >= STEP_RATE);
 
   const opens512 = ladder[start]?.grid === 512 && ladder.some((r) => r.grid === 768) && ladder.some((r) => r.grid === 1024);
-  const lavaRuns = runs([lavaQuiet, lavaRecording]);
+  const lavaRuns = runs([lavaQuiet, lavaRecording, lavaDear512]);
   check('47p-7c-2r: on the owner\'s 120 Hz Mac Lava Lamp, quiet or recording, opened at 512², climbs to the 768² it holds within 20 s, ends there, never goes under sixty steps and never takes 1024² (ten minutes, its steps read with scatter and hitches)',
     opens512 && lavaRuns.every((r) => r.g.rung.grid === 768 && sixty(r) && visits(r) === 0 && r.moves[0]?.grid === 768 && r.moves[0].at <= 20),
     `ladder ${grids}, opens ${ladder[start]?.grid}²; ${lavaRuns.map(text).join('; ')}`);
