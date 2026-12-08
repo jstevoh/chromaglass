@@ -263,3 +263,42 @@ What keeps it there is 19ap-1.
   With b they read red again, as at #1319's parent. The check did not build from #1206 to
   #1306, so the merge that moved them is somewhere after 47b-11 shipped: bisect it on the lab
   (`npm run backfoam`, about 12 minutes a run in the cloud).
+- **19ak-43. Main's Mac reds now both Macs run them** (plan run 12-08 5:17 AM; main 8e04983,
+  deploy 48022314295, the first whose five Mac shards all ran on our own runners: show and open
+  on the Air, tools, fifth and plate on the MacBook Pro). 25 red lines over 18 checks, each read
+  against the Air's last full run of the same shard (61d3459, 11-29), GitHub's Mac and the MBP.
+  **Shipped**: ~~a~~ `dispersion` line 6 read the heat's κ off its peak as a Gaussian's; since
+  38f-3 (#1134, bisected in the cloud) rounds the temperature at random, the peak carries noise
+  and a flat-topped spot's peak hardly falls (1.7e-8 in the cloud and on the MBP; the Air's
+  1.34e-7 before was Metal's truncation). Now by the heat's mean squared radius (4κt): 1.37e-7,
+  water's 1.4e-7, same bar; 5/5 cloud and Air. ~~b~~ `oillift`'s phone-tilt line read
+  rockStep's object literal, which 53-13-2 (#1289) made a const (pure refactor); 9/9 on the Air.
+  ~~c~~ `pools` wrote Turbulence into the settings in place; since 53-13-1 (#1278) the patch
+  bay's fold refreshes only cord-ridden keys of an object it has seen, so 0.5 reached the step
+  as 0 and the old-stir control could not drain. Set through `chromaglassSettings` (a new
+  object, as the app does): 8/8 on the Air (93.2/95.4/92.5% kept; the stir drains to 39%).
+  `spin`, `magnet` and `wash` still write in place: **c-2** move them too (magnet is green
+  today only because no cord is live on its plate).
+  **Open, new since 11-29**: **d** `oilride --plate=air` 98.6% → 97.8% (bar 98.5%), bisected on
+  the Air to #1186 (53-2/53-3, the oil un-mixes in real seconds; two clean levels, no noise):
+  find whether the leak past a bubble is the real-seconds law or the step it is taken in
+  before any bar moves (a bar is the owner's call). **e** `ferrokick` "comes back where it
+  was" 5.05e-4 against 5e-4 in the cloud, on the edge on every machine (green on GitHub's Mac
+  and the MBP 12-07, red on both 12-08): find which merge moved it from well under. **f**
+  `lace` 2 (a thick film's wave): the bump moved 0.89 of the dye's cells at ba72499a, 0.60 on
+  main (want 0.96), every machine. **g** `renders` on the Air (first Air run of it this week):
+  0.7 App renders a second against 0.5, laptop and phone gamepad sweeps and the phone Perform
+  desk; 0.0 on the MBP and GitHub's Mac. Re-run on the Air before calling it the Air's pace.
+  **h** `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
+  MBP (#1339's grid move or #1342 are the merges since its last green tools run there).
+  **MBP-only, the bar set on the Air (50h-5, the owner's call)**: `thick` "the species riding
+  the colour's carry costs under three quarters" 0.90 on the MBP (Air 0.60 on 11-29: the MBP's
+  colour carry is 1.0 ms, so the species' fixed cost is a larger share); `jitter --control` at
+  120 Hz (27 hitches a minute in 12 s, worst 9.7 ms; the planted one-refresh gaps are 8 ms and
+  not found) and on GitHub's Mac.
+  **Old reds, red on the Air 11-29 as well (same lines)**: `forces` Hold Apart on the old plate
+  (identical numbers), `airlens` closeup camera 1.58, `airblow` ferro under wind (rimhold/airblow
+  since #946), `oilride` 99.0% bar (98.8 then, 98.3 now), `heat` thin-gap mobility (ratio 1.89
+  then, 3.91 now: worse, **i** bisect), `grainedge`, `startup` (pipelines asked for not waited
+  for), `tools` Press keeps it (19ak-35d), `loopseam --app` (19ak-35c), `offthread` quarter
+  (19ak-27c), `rimhold` (38e-2d), `mirror` quarter turn (19ak-22, its quarantine ran out 12-06).

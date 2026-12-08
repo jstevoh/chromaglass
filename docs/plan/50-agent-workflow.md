@@ -130,6 +130,10 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     class, the first GPU jobs on the new Mac re-shoot the baselines stage H's day-one
     protocol names (§53), and a bar that differs by Mac is written per Mac, by the owner's
     answer (a bar is the owner's call).
+    First lines that differ by Mac, from 19ak-43 (main 8e04983, the first deploy on both Macs):
+    `thick`'s species carry share (0.90 on the MBP, 0.60 on the Air: the M5's colour carry is
+    1.0 ms, so a fixed cost is a larger share) and `jitter --control` at 120 Hz (also red on
+    GitHub's Mac). Both wait on the owner's card for a per-Mac bar.
   - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.
@@ -163,7 +167,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     07:06:20Z 2026-12-08) found the Macs busy with run 48004139261 and sent its shards to
     GitHub. It now reads every older run on main that has not completed (`--selftest` 10 of
     10, the old filter as control).
-  - **50h-9b** *Did the queued shards wait only the minute?* Read the next close pair of merges'
+  - ~~**50h-9b**~~ *Did the queued shards wait only the minute?* **Confirmed 12-08** (19ak-43): main 8e04983's deploy (48022314295, its Build and deploy done 08:47:42 UTC) started show and open on owner-mac and tools, fifth and plate on owner-mac-b at 08:48:27, under a minute, no watchdog move; each Mac ran its shards one after another (the Air's open at 09:03, the MBP's fifth 09:04 and plate 09:17). Read the next close pair of merges'
     deploys: the Mac shards should start on owner-mac/owner-mac-b within about two minutes of
     the probe, and no watchdog move. If a cancelled job's cleanup holds a runner longer, the
     watchdog's 15 minutes cover it, but say so here.
