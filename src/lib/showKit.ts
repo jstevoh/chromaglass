@@ -137,6 +137,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-redirect-pending': 'a sign-in in flight',
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
+  'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
 };
 
 export interface KeyStore {

@@ -9,6 +9,8 @@
 #   bash scripts/macrunner-setup.sh                 (the runner is named owner-mac)
 #   bash scripts/macrunner-setup.sh --runners 2     (and owner-mac-2 beside it)
 #   bash scripts/macrunner-setup.sh other-mac       (a second machine, same label)
+#   bash scripts/macrunner-setup.sh --dry ...       (says what each step would do,
+#                                                    and changes nothing)
 #
 # More than one runner on one Mac (PLAN.md 19ah-6): the first lives in
 # ~/actions-runner, the second in ~/actions-runner-2, and so on up to three,
@@ -29,9 +31,11 @@ set -euo pipefail
 REPO=jstevoh/chromaglass
 NAME=owner-mac
 RUNNERS=1
+DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --runners) RUNNERS="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
+    --dry) DRY=1; shift ;;
     -*) echo "unknown option $1"; exit 1 ;;
     *) NAME="$1"; shift ;;
   esac
@@ -49,16 +53,23 @@ echo "1. Pull requests from outside contributors wait for your approval before a
 # brings its own workflow, which could ask for this runner by name. Approval
 # for every outside contributor, not only first-timers, is GitHub's own
 # advice for a public repository with a self-hosted runner.
-gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" -f approval_policy=all_external_contributors
+[ "$DRY" = 1 ] || gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" -f approval_policy=all_external_contributors
 echo "   approval_policy: $(gh api "repos/$REPO/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy)"
 
 HOOKDIR="$HOME/.chromaglass-runner"
-mkdir -p "$HOOKDIR"
+[ "$DRY" = 1 ] || mkdir -p "$HOOKDIR"
+[ "$DRY" = 0 ] || echo "   (a dry run: from here on nothing is changed, each step says what it would do)"
+
+# The runners GitHub has for the repository, read once: step 3 asks it
+# whether a runner this Mac thinks is registered still is (PLAN.md 50h-8).
+# Empty when the API did not answer, and step 3 then reads the runner's own log.
+gh_runners=$(gh api "repos/$REPO/actions/runners?per_page=100" --jq '.runners[] | "\(.id) \(.name) \(.status)"' 2> /dev/null) || gh_runners=""
 
 # One line of the runner's .env, which it reads when it starts and gives to
 # every job; marks the runner for a restart when it changed.
 setenv() {
   if ! grep -qx "$1=$2" .env 2> /dev/null; then
+    [ "$DRY" = 0 ] || { echo "   would set $1=$2 in $DIR/.env (and restart the runner)"; restart=1; return; }
     touch .env
     grep -v "^$1=" .env > .env.new || true
     echo "$1=$2" >> .env.new
@@ -78,6 +89,10 @@ runner() {
   [ "$i" = 1 ] || { DIR="$HOME/actions-runner-$i"; name="$NAME-$i"; }
   echo "== runner $i of $RUNNERS: $name"
   echo "2. The runner, in $DIR"
+  if [ "$DRY" = 1 ] && [ ! -x "$DIR/config.sh" ]; then
+    echo "   not unpacked: would download the latest runner, check its checksum and register it as $name"
+    return
+  fi
   mkdir -p "$DIR"
   cd "$DIR"
   if [ ! -x ./config.sh ]; then
@@ -95,7 +110,54 @@ runner() {
   fi
 
   echo "3. Registered with the repository as $name, label $LABEL"
-  if [ ! -f .runner ]; then
+  # A registration GitHub no longer has (PLAN.md 50h-8). GitHub deletes a
+  # self-hosted runner that has been offline long enough: the Air's owner-mac,
+  # offline from 2026-11-30, was gone by 2026-12-07. The runner then starts,
+  # logs "The runner registration has been deleted from the server" in _diag
+  # and stops, and this script used to skip step 3 because .runner was still
+  # there, so running it again changed nothing. It took `./svc.sh stop` and
+  # `./config.sh remove --local` by hand. So the id in .runner is looked up in
+  # GitHub's list, and when GitHub answered and has no runner with that id,
+  # the local registration is taken away (--local: GitHub has nothing left to
+  # remove) and made again. When the API did not answer, the newest _diag log
+  # decides instead, because a runner that is merely offline is still listed
+  # and must not be registered twice.
+  local reregistered=0
+  if [ -f .runner ]; then
+    local id
+    id=$(LC_ALL=C tr -d '\357\273\277' < .runner | jq -r '.agentId // empty' 2> /dev/null || true)
+    local gone=""
+    if [ -n "$gh_runners" ]; then
+      if [ -n "$id" ] && awk -v id="$id" '$1 == id { found = 1 } END { exit !found }' <<< "$gh_runners"; then
+        echo "   GitHub has it: $(awk -v id="$id" '$1 == id { print $2 ", " $3 }' <<< "$gh_runners")"
+      else
+        gone="GitHub lists no runner with this one's id (${id:-unreadable})"
+      fi
+    else
+      # Its logs are named by the time they began (Runner_20261207-…-utc.log),
+      # so the glob's last, in name order, is the newest.
+      local log="" f
+      for f in _diag/Runner_*.log; do [ -e "$f" ] && log="$f"; done
+      if [ -n "$log" ] && grep -q 'registration has been deleted from the server' "$log"; then
+        gone="GitHub's list did not answer, and $log says the registration was deleted from the server"
+      else
+        echo "   GitHub's list did not answer; the runner's own log names no deleted registration"
+      fi
+    fi
+    if [ -n "$gone" ]; then
+      echo "   $gone"
+      if [ "$DRY" = 1 ]; then
+        echo "   would stop it, take the old registration away (config.sh remove --local) and register it again"
+      else
+        ./svc.sh stop > /dev/null 2>&1 || true
+        ./config.sh remove --local
+        reregistered=1
+      fi
+    fi
+  fi
+  if [ "$DRY" = 1 ]; then
+    [ -f .runner ] || echo "   not registered: would register it as $name"
+  elif [ ! -f .runner ]; then
     tok=$(gh api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token)
     ./config.sh --unattended --url "https://github.com/$REPO" --token "$tok" --name "$name" --labels "$LABEL" --work _work --replace
     unset tok
@@ -111,11 +173,15 @@ runner() {
   # step. The copy that runs lives in ~/.chromaglass-runner, outside the runner's
   # folder, where no job's checkout and no runner update writes; it is copied
   # from this checkout, so run this script from main.
-  [ "$i" != 1 ] || {
+  if [ "$i" = 1 ] && [ "$DRY" = 1 ]; then
+    cmp -s "$here/scripts/macrunner-hook.sh" "$HOOKDIR/job-started.sh" && echo "   the hook is this checkout's" ||
+      echo "   would copy this checkout's hook to $HOOKDIR/job-started.sh (the copy there differs or is missing)"
+  fi
+  [ "$i" != 1 ] || [ "$DRY" = 1 ] || {
     install -m 755 "$here/scripts/macrunner-hook.sh" "$HOOKDIR/job-started.sh"
     bash "$HOOKDIR/job-started.sh" --selftest | tail -1
   }
-  restart=0
+  restart=$reregistered
   setenv ACTIONS_RUNNER_HOOK_JOB_STARTED "$HOOKDIR/job-started.sh"
   # Its own block of harness ports, and from the second on its own npm cache
   # (the header says why). The first keeps ~/.npm, which it has always used.
@@ -125,19 +191,56 @@ runner() {
   echo "5. Started now and at every login (a LaunchAgent, as you)"
   # The runner reads .env when it starts, so a running one is restarted when
   # step 4 changed it.
-  if ./svc.sh status 2> /dev/null | grep -q 'Started'; then
-    [ "$restart" = 0 ] || { ./svc.sh stop; ./svc.sh start; }
-  else
-    ./svc.sh install > /dev/null 2>&1 || true
-    ./svc.sh start
+  #
+  # Which LaunchAgent is this runner's, exactly (PLAN.md 50h-7). This step
+  # used to ask `./svc.sh status | grep Started`, but svc.sh finds its service
+  # with `launchctl list | grep <its name>`, and the name of owner-mac's
+  # service is the start of owner-mac-2's: on the Air on 2026-12-07, with
+  # owner-mac-2 loaded and owner-mac not, owner-mac read "Started", step 5
+  # skipped `svc.sh start`, and the runner had to be started by hand. So the
+  # label is read from svc.sh itself (its SVC_NAME line), and launchctl's list
+  # is matched on that whole label in its third column, whose first column is
+  # the process id, or "-" for a service loaded but not running.
+  local label
+  label=$(sed -n 's/^SVC_NAME="\(.*\)"$/\1/p' svc.sh 2> /dev/null | head -1)
+  [ -n "$label" ] || label="actions.runner.${REPO/\//-}.$name"
+  local pid
+  pid=$(launchctl list | awk -v l="$label" '$3 == l { print $1 }')
+  if [ "$DRY" = 1 ]; then
+    case "$pid" in
+      "") echo "   $label is not loaded: would start it" ;;
+      -) echo "   $label is loaded but not running: would stop and start it" ;;
+      *) echo "   $label is running (process $pid)$([ "$restart" = 0 ] || echo ': would restart it')" ;;
+    esac
+    return
   fi
-  ./svc.sh status | grep -E 'Started|Stopped|not installed' || true
+  case "$pid" in
+    "")
+      [ -f "$HOME/Library/LaunchAgents/$label.plist" ] || ./svc.sh install > /dev/null
+      ./svc.sh start > /dev/null
+      ;;
+    -) ./svc.sh stop > /dev/null 2>&1 || true; ./svc.sh start > /dev/null ;;
+    *) [ "$restart" = 0 ] || { ./svc.sh stop > /dev/null; ./svc.sh start > /dev/null; } ;;
+  esac
+  sleep 2
+  pid=$(launchctl list | awk -v l="$label" '$3 == l { print $1 }')
+  case "$pid" in
+    "" | -) echo "   $label did not start: see $DIR/_diag, the newest Runner_*.log"; return 1 ;;
+    *) echo "   $label running (process $pid)" ;;
+  esac
 }
 
 for i in $(seq 1 "$RUNNERS"); do runner "$i"; done
 cd "$here"
 
 echo "6. The deploy's probe can see the runner"
+if [ "$DRY" = 1 ]; then
+  gh secret list --env mac-runner --repo "$REPO" | grep -q '^MAC_RUNNER_PROBE' &&
+    echo "   MAC_RUNNER_PROBE is set" || echo "   MAC_RUNNER_PROBE is not set: would ask for a token"
+  echo "7. What a deploy would do now"
+  GH_TOKEN=$(gh auth token) node "$here/scripts/macrunner.mjs" --dry
+  exit 0
+fi
 # The environment only main can use, so a branch's workflow cannot read it.
 gh api -X PUT "repos/$REPO/environments/mac-runner" --input - > /dev/null <<< '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
 gh api "repos/$REPO/environments/mac-runner/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qx main ||

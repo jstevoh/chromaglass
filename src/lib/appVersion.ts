@@ -14,5 +14,8 @@
  * is a version nobody shipped.
  */
 declare const __APP_VERSION__: string;
+declare const __SOLVER_BUILD__: string;
 
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0-dev';
+/** Digest of `src/gpu/**` at build time, for invalidating persisted governor measurements when the solver changes (PLAN 47p-7c-2s). */
+export const SOLVER_BUILD: string = typeof __SOLVER_BUILD__ === 'string' ? __SOLVER_BUILD__ : 'dev';

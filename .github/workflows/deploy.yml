@@ -143,6 +143,10 @@ jobs:
     environment: mac-runner
     permissions:
       contents: read
+      # To read the older deploys' jobs with the run's own token when every
+      # runner is busy: busy with a deploy this run's checks cancel counts as
+      # free (PLAN.md 50h-9, the head of macrunner.mjs).
+      actions: read
     outputs:
       shards: ${{ steps.probe.outputs.shards }}
     steps:
@@ -152,6 +156,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
           MAC_SHARDS: ${{ vars.OWNER_MAC_SHARDS }}
+          RUN_TOKEN: ${{ github.token }}
         run: node scripts/macrunner.mjs
 
   # The probe's answer can go stale: the Mac can sleep in the minute between
