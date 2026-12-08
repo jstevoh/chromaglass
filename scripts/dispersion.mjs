@@ -188,16 +188,19 @@ try {
     const v = await lab.field('vel');
     const d = await lab.field('dye');
     const L = 128;
-    let peakTemp = 0, peakDye = 0;
+    let peakTemp = 0, peakDye = 0, heat = 0, heatR2 = 0;
     for (let j = 0; j < L; j++) {
       for (let i = 0; i < L; i++) {
         const t = v[(i + j * L) * 4 + 2];
         const dyeVal = d[(i + j * L) * 4 + 3];
         if (t > peakTemp) peakTemp = t;
         if (dyeVal > peakDye) peakDye = dyeVal;
+        const x = (i + 0.5) / L - 0.5, y = (j + 0.5) / L - 0.5;
+        heat += t;
+        heatR2 += t * (x * x + y * y);
       }
     }
-    return { peakTemp, peakDye };
+    return { peakTemp, peakDye, heat, r2: heatR2 / Math.max(1e-12, heat) };
   });
 
   const hd0 = await readHeatAndDye();
@@ -208,18 +211,30 @@ try {
   const heatSpread = (hd0.peakTemp - hd1.peakTemp) / hd0.peakTemp;
   const dyeSpread = (hd0.peakDye - hd1.peakDye) / hd0.peakDye;
 
-  // Estimated physical kappa: for 2D spot of radius r0 = 0.08 * 0.20 m = 0.016 m,
-  // effective Gaussian width sigma0 ≈ r0 / 2 = 0.008 m, sigma0^2 = 6.4e-5 m^2.
-  // Over dt = 90 * (1/60) = 1.5 s:
-  // kappa_meas = (heatSpread * sigma0^2) / (2 * dt)
+  /*
+    κ from the spot's second moment, not its peak (PLAN 19ak-43a). In two
+    dimensions diffusion grows the mean squared radius of the heat, weighted
+    by the heat, by exactly 4κt, whatever the spot's shape and whatever is
+    lost evenly through the glass (the weights are normalised). Until 12-08
+    this line read κ off the peak's fall as a Gaussian's, 2κt/σ², with σ
+    guessed from the splat's radius: a flat-topped spot's peak hardly falls
+    at all until the spread reaches its middle, and since 38f-3 (#1134) the
+    temperature is rounded to a half float at random every step (heatRound),
+    which puts a part of a bit of noise on the peak, the one cell a maximum
+    reads. The peak read 1.7e-8 in the cloud and on the MacBook Pro with the
+    heat spreading at 1.32e-7 by its moment (water is 1.4e-7); the Air's
+    1.34e-7 by the peak before #1134 was Metal truncating every sweep's
+    store, which pulled the peak down, not the diffusion. The bar is the
+    one it always was, within a factor of two of water's.
+  */
   const dtSeconds = 90 * (1 / 60);
-  const sigma0_sq = ((0.08 * 0.20) / 2) ** 2;
-  const kappaMeas = (heatSpread * sigma0_sq) / (2 * dtSeconds);
+  const PLATE_M = 0.20;   // the plate's width in metres, PLATE_METRES in src/gpu/fluid/constants.ts
+  const kappaMeas = (hd1.r2 - hd0.r2) * PLATE_M * PLATE_M / (4 * dtSeconds);
 
   check(
     'heat spreads at water thermal diffusivity even when dye Diffusion Rate is zero',
     kappaMeas >= 0.7e-7 && kappaMeas <= 2.1e-7 && dyeSpread < 0.001,
-    `measured kappa ${kappaMeas.toExponential(2)} m²/s (peak dropped ${(heatSpread * 100).toFixed(2)}%), dye peak dropped ${(dyeSpread * 100).toFixed(2)}%`
+    `measured kappa ${kappaMeas.toExponential(2)} m²/s by the heat's mean squared radius over ${dtSeconds} s (its peak dropped ${(heatSpread * 100).toFixed(2)}%, ${(hd1.heat / hd0.heat * 100).toFixed(2)}% of it kept), dye peak dropped ${(dyeSpread * 100).toFixed(2)}%`
   );
 
 } finally {
