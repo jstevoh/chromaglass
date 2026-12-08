@@ -45,7 +45,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
-import { contextOptions, displayOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
+import { contextOptions, displayOptions, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, untilRunning, recordTake } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -364,7 +364,7 @@ if (!chromium) { console.error('playwright is not installed.'); process.exit(2);
 if (!has('no-build')) execSync('npm run build', { stdio: 'inherit' });
 const PORT = port(4372, 'FRAMECOST_PORT');
 const { stop } = await startPreviewServer(PORT);
-const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED });
+const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) });
 const report = { sha, at: new Date().toISOString(), platform: `${process.platform} ${os.arch()}`, headed: HEADED, query: EXTRA, display: DISPLAY, macDisplays: readMacDisplays(), looks: [] };
 for (const d of report.macDisplays) console.log(`macOS display: ${d.name}${d.internal ? ' (built in)' : ''}${d.main ? ' (main)' : ''}: ${d.pixels ?? '?'} px, looks like ${d.looksLike ?? '?'}, ${d.hz ?? '?'} Hz${d.hdr ? `, HDR ${d.hdr}` : ''}${d.mirror ? ', mirrored' : ''}`);
 try {

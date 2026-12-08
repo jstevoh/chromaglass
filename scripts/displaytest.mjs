@@ -25,12 +25,18 @@
  *   name      a Retina HDR row and a projector SDR row each read as the
  *             line a person would write, pixels worked out from points
  *             and scale.
+ *   window    a fullscreen window fills its screen; the MBP's first run's
+ *             1200×727 window on a 1512×993 screen, and a window under the
+ *             menu bar, do not; a row names a window smaller than its screen.
+ *   colour    a native run drops Playwright's --force-color-profile=srgb
+ *             (it told the XDR panel's page it was SDR and sRGB); the old
+ *             page keeps it.
  *   options   `--screen` alone means the screen's own scale; `--screen`
  *             with the old harness page is refused (it would measure
  *             1440×900 and name the projector); nothing given is the old
  *             page, so old and new rows compare.
  */
-import { contextOptions, displayName, displayOptions, HARNESS_VIEW, macDisplays, pickScreen, refreshOf } from './display.mjs';
+import { contextOptions, displayName, displayOptions, fillsScreen, HARNESS_VIEW, launchOptions, macDisplays, pickScreen, refreshOf } from './display.mjs';
 
 let failed = 0;
 const line = (ok, what, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${got !== undefined ? ` (${got})` : ''}`); };
@@ -77,6 +83,18 @@ const wall = displayName({ label: 'NEBULA X1', internal: false, w: 1920, h: 1080
 line(wall === 'NEBULA X1, external: 1920×1080 pt at 2x = 3840×2160 px, 60 Hz, SDR; canvas 3840×2160 bgra8unorm SDR now', 'a projector SDR row names itself', wall);
 line(displayName({ w: 1440, h: 900, dpr: 1, hz: 120 }).startsWith('screen unnamed: 1440×900 pt at 1x = 1440×900 px, 120 Hz, SDR'), 'a row with no label says so', displayName({ w: 1440, h: 900, dpr: 1, hz: 120 }));
 line(displayName(null) === 'display not read', 'a row with nothing read says so');
+
+// window
+line(fillsScreen([1512, 993], [1512, 993]), 'a fullscreen window fills its screen');
+line(!fillsScreen([1200, 727], [1512, 993]), 'the first MBP run\'s 1200×727 window on a 1512×993 screen does not');
+line(!fillsScreen([1512, 900], [1512, 993]), 'nor does one under the menu bar');
+line(!fillsScreen(null, [1512, 993]), 'nor one not read');
+const small = displayName({ label: 'Built-in Retina Display', internal: true, w: 1512, h: 993, dpr: 2, hz: 120.5, inner: '1200×727', canvas: '2400×1454' });
+line(small.includes('window 1200×727 pt'), 'a row in a window smaller than its screen says so', small);
+
+// colour
+line(launchOptions({ display: 'native' }).ignoreDefaultArgs?.includes('--force-color-profile=srgb'), 'a native run drops Playwright\'s sRGB colour profile');
+line(!launchOptions({ display: 'harness' }).ignoreDefaultArgs, 'the old page keeps it');
 
 // options
 const o1 = displayOptions([]);

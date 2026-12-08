@@ -95,6 +95,23 @@ export function pickScreen(screens, which) {
   return screens.find(s => words.every(w => (s.label ?? '').toLowerCase().includes(w))) ?? null;
 }
 
+/** Whether a window's inside fills its screen (both within 3%): fullscreen, not a window under the menu bar. */
+export function fillsScreen(inner, screen) {
+  return !!inner && !!screen && inner[0] >= screen[0] * 0.97 && inner[1] >= screen[1] * 0.97;
+}
+
+/**
+ * Playwright starts Chromium with `--force-color-profile=srgb`, so pages
+ * render the same on every machine. It also tells every page the screen is
+ * sRGB and SDR: on the owner's XDR panel the first native run read
+ * `(dynamic-range: high)` false, `(color-gamut: p3)` false and a bgra8unorm
+ * canvas (2026-12-08). The show's browser has no such flag, so a native run
+ * drops it; the old harness page keeps it, as every old row had it.
+ */
+export function launchOptions(opts) {
+  return opts.display === 'native' ? { ignoreDefaultArgs: ['--force-color-profile=srgb'] } : {};
+}
+
 /**
  * What macOS lists for each attached display, from
  * `system_profiler SPDisplaysDataType -json`: name, built in or not, the
@@ -132,8 +149,9 @@ export function displayName(d) {
   const px = d.w && d.h && d.dpr ? `${Math.round(d.w * d.dpr)}×${Math.round(d.h * d.dpr)} px` : '? px';
   const where = d.label ? `${d.label}${d.internal === true ? ', built in' : d.internal === false ? ', external' : ''}` : 'screen unnamed';
   const range = `${d.hdr ? 'HDR' : 'SDR'}${d.p3 ? ', P3' : ''}`;
+  const win = d.inner && d.w && d.h && d.inner !== `${d.w}×${d.h}` ? `; window ${d.inner} pt` : '';
   const canvas = d.canvas ? `; canvas ${d.canvas}${d.format ? ` ${d.format}` : ''}${d.hdrNow === true ? ' HDR now' : d.hdrNow === false ? ' SDR now' : ''}` : '';
-  return `${where}: ${pt} at ${d.dpr ?? '?'}x = ${px}, ${d.hz ?? '?'} Hz, ${range}${canvas}`;
+  return `${where}: ${pt} at ${d.dpr ?? '?'}x = ${px}, ${d.hz ?? '?'} Hz, ${range}${win}${canvas}`;
 }
 
 /** macOS's list, or [] off a Mac or if it cannot be read. */
@@ -168,22 +186,38 @@ export async function placeWindow(context, page, origin, opts) {
       await cdp.send('Browser.grantPermissions', { origin, permissions: ['windowManagement'], browserContextId: targetInfo.browserContextId });
     } catch (e) { found.problem = `window-management not granted: ${String(e.message).split('\n')[0]}`; }
     await page.goto(blank);
-    found.screens = await page.evaluate(async () => {
-      if (!window.getScreenDetails) return [];
+    const read = await page.evaluate(async () => {
+      if (!window.getScreenDetails) return { screens: [], current: -1 };
       // A prompt nobody answers never settles: five seconds, then none.
       const d = await Promise.race([window.getScreenDetails(), new Promise((_, no) => setTimeout(() => no(new Error('getScreenDetails() did not answer in 5 s')), 5000))]);
-      return d.screens.map(s => ({ label: s.label, isInternal: s.isInternal, isPrimary: s.isPrimary, left: s.left, top: s.top, width: s.width, height: s.height, dpr: s.devicePixelRatio }));
-    }).catch(e => { found.problem ??= `screens not read: ${String(e.message).split('\n')[0]}`; return []; });
-    const chosen = opts.screen ? pickScreen(found.screens, opts.screen) : null;
+      return { screens: d.screens.map(s => ({ label: s.label, isInternal: s.isInternal, isPrimary: s.isPrimary, left: s.left, top: s.top, width: s.width, height: s.height, dpr: s.devicePixelRatio })), current: d.screens.indexOf(d.currentScreen) };
+    }).catch(e => { found.problem ??= `screens not read: ${String(e.message).split('\n')[0]}`; return { screens: [], current: -1 }; });
+    found.screens = read.screens;
+    // No screen asked for is the screen the window opened on: it is still
+    // made to fill it. (The first MBP run, 2026-12-08, chose nothing here and
+    // only asked for fullscreen, which macOS did not give a window it had not
+    // focused: the plate ran in a 1200×727 window and said nothing.)
+    const chosen = opts.screen ? pickScreen(found.screens, opts.screen) : found.screens[read.current] ?? null;
     if (opts.screen && !chosen) found.problem ??= `no screen matches "${opts.screen}" among ${found.screens.map(s => s.label || '?').join(', ') || 'none read'}`;
     found.chosen = chosen;
     const { windowId } = await cdp.send('Browser.getWindowForTarget');
-    // A window has to be normal to be moved, and is moved before it fills.
+    // A window has to be normal to be moved. It is moved onto the screen and
+    // sized to all of it (macOS keeps it under the menu bar), then made
+    // fullscreen, which on a Mac is a transition of a second or so; asked
+    // twice, as a window that was not frontmost can ignore the first.
     await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
-    if (chosen) await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: chosen.left + 40, top: chosen.top + 40, width: Math.min(1200, chosen.width - 80), height: Math.min(800, chosen.height - 80) } });
+    await page.bringToFront();
+    const area = chosen ?? await page.evaluate(() => ({ left: screen.availLeft ?? 0, top: screen.availTop ?? 0, width: screen.availWidth, height: screen.availHeight }));
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: area.left, top: area.top, width: area.width, height: area.height } });
     await page.waitForTimeout(500);
-    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } });
-    await page.waitForTimeout(1500);
+    const full = () => page.evaluate(() => ({ inner: [innerWidth, innerHeight], screen: [screen.width, screen.height] }));
+    for (let i = 0; i < 2; i++) {
+      await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } });
+      await page.waitForTimeout(2500);
+      found.window = await full();
+      if (fillsScreen(found.window.inner, found.window.screen)) break;
+    }
+    if (!fillsScreen(found.window.inner, found.window.screen)) found.problem ??= `window not fullscreen: ${found.window.inner.join('×')} on a ${found.window.screen.join('×')} screen`;
     await cdp.detach().catch(() => {});
   } catch (e) {
     found.problem ??= `window not placed: ${String(e.message).split('\n')[0]}`;
@@ -206,7 +240,10 @@ export async function readDisplay(page) {
     await new Promise(res => { const f = t => { stamps.push(t); if (stamps.length < 90) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); setTimeout(res, 3000); });
     let current = null;
     try {
-      if (window.getScreenDetails && (await navigator.permissions.query({ name: 'window-management' })).state === 'granted') {
+      // No permission query first: its name has moved between Chromium
+      // versions and the MBP's answered without it (the label came back
+      // while the query said otherwise). A short race instead.
+      if (window.getScreenDetails) {
         const s = (await Promise.race([window.getScreenDetails(), new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 3000))])).currentScreen;
         current = { label: s.label, internal: s.isInternal, primary: s.isPrimary };
       }

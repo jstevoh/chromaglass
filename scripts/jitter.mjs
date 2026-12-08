@@ -106,7 +106,7 @@ import path from 'node:path';
 import { cadenceRead } from 'reelreader/scripts/watchcadence.mjs';
 import { findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { launchChromium, port } from './chromium.mjs';
-import { contextOptions, displayOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
+import { contextOptions, displayOptions, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -439,7 +439,7 @@ function pixelsOf(file) {
 
 const chromium = await resolveChromium();
 if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
-const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED });
+const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) });
 const report = { sha, at: new Date().toISOString(), headed: HEADED, platform: `${process.platform} ${os.arch()}`, display: DISPLAY, macDisplays: readMacDisplays(), bar: JITTER, seconds: SECONDS, capture: CAPTURE, twinBeside: TWIN_BESIDE, control: null, planted: null, looks: [] };
 let failed = 0;
 const line = (ok, what, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${got !== undefined ? ` (${got})` : ''}`); };
