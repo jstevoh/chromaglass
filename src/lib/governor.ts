@@ -106,20 +106,23 @@ const LAG_CLIMB = 1.5;
  * over). Five seconds, not three: starting the recorder on the Mac slows
  * every pass for about three (long frames of 100 to 140 ms, 12-08 run2).
  *
- * And what is kept on leaving a grid is the lowest the settled step read on
- * that visit, not the last: a transient only ever makes a step dearer, never
- * cheaper. On the Mac (12-08 run2) the Clock climbed to 768² as the recorder
- * started, the start's three seconds read its step at about 26 ms, it left
- * `over`, and 768² was then priced at 14.4 ms a frame for the rest of the
- * session, a grid it holds at 3 to 4.
- *
- * And only one rung of curiosity: a grid never measured is tried only from
- * the rung the plate opened on. Past that the cells say nothing either way:
+ * And only one rung of curiosity, from the rung the plate opened on. Past
+ * that the cells say nothing either way:
  * on the Mac Lava's 512²→768² and its 768²→1024² both price at 1.4 to 1.7
  * of the budget, and the first holds (4.6 ms) while the second costs 24 ms a
  * step and misses 824 refreshes a minute (it was tried once in run2's
  * recording, 4 s at 19.7 ms of work). A rung further up is taken only where
- * its price is under the budget, as before 2r.
+ * its price, measured or by its cells, is under the budget, as before 2r.
+ * That one rung is tried by its cells' price even once it has been measured,
+ * when its retry clock (90 s, doubling) runs out: a reading taken in a
+ * transient would otherwise shut it for the session. On the Mac (12-08
+ * run2) the Clock climbed to 768² as the recorder started, the start's three
+ * seconds read its step at about 26 ms, it left `over`, and 768² was priced
+ * at 14.4 ms a frame for the rest of the session, a grid it holds at 3 to 4.
+ * (Keeping the visit's lowest step instead, run3, priced the Clock's 1024²
+ * at 4.18 ms of 4.48, its first seconds there, where it left at 6.3: the
+ * Clock's cost there grows over the visit, so the lowest would have it back
+ * at every retry.)
  */
 const EXPLORE_UNDER = 0.9;
 const EXPLORE_OVER = 1.6;
@@ -363,8 +366,6 @@ export class QualityGovernor {
   private overSince: number | null = null;
   /** Since when the step on this grid has been more than `MEMO_DRIFT` from the one kept for it. */
   private driftSince: number | null = null;
-  /** The lowest this grid's settled step has read on this visit (`remember`): what is kept on leaving it. */
-  private visitLow = Number.POSITIVE_INFINITY;
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   /**
@@ -1023,8 +1024,13 @@ export class QualityGovernor {
         const price = above >= 0 ? this.workAt(this.rungs[above], this.stepRate) : Infinity;
         // The room is read off the step and the drawing (`workAt`'s own sum for this rung), not the average frame, which at sixty steps on a 120 Hz screen swings ±0.3 ms between frames with a step and frames without.
         const here = this.emaStep > 0 ? this.emaDraw + this.emaStep * this.stepRate * this.emaFrame * 0.001 : this.emaWork;
-        const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid && !this.stepAt.has(this.rungs[above].grid)
-          && here < EXPLORE_UNDER * budget && price < EXPLORE_OVER * budget;
+        // The one rung above the opening one is priced by its cells for this, measured or not, so a reading taken in a transient
+        // (the recorder's start) does not shut it for the session: its retry clock, doubling, is what holds it off (`EXPLORE_UNDER`).
+        const byCells = above >= 0 && this.emaStep > 0
+          ? this.emaDraw * (this.rungs[above].dpr / this.costRung.dpr) ** 2 + this.emaStep * (this.rungs[above].grid / this.costRung.grid) ** 2 * this.stepRate * this.emaFrame * 0.001
+          : price;
+        const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid
+          && here < EXPLORE_UNDER * budget && byCells < EXPLORE_OVER * budget;
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
           && (price < budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
@@ -1217,15 +1223,13 @@ export class QualityGovernor {
    * frame by frame could never be seen to change. Measured against it, a
    * step that has stayed more than `MEMO_DRIFT` away for `MEMO_DRIFT_S` is a
    * different plate, and every grid's measurement goes with the one that
-   * changed. Leaving, the lowest the visit read is kept (`visitLow`), with no
-   * verdict on it.
+   * changed. Leaving, the step is kept as it stands, with no verdict on it.
    */
   private remember(now: number, leaving = false): void {
     // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
     if (!(this.emaStep > 0) || (!leaving && this.costRung !== this.rung)) return;
     const grid = this.costRung.grid;
-    if (leaving) { this.stepAt.set(grid, Math.min(this.visitLow, this.emaStep)); return; }
-    this.visitLow = Math.min(this.visitLow, this.emaStep);
+    if (leaving) { this.stepAt.set(grid, this.emaStep); return; }
     const kept = this.stepAt.get(grid);
     if (kept === undefined) { this.stepAt.set(grid, this.emaStep); return; }
     if (Math.abs(this.emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return; }
@@ -1233,7 +1237,6 @@ export class QualityGovernor {
     if (now - this.driftSince < MEMO_DRIFT_S) return;
     this.stepAt.clear();
     this.stepAt.set(grid, this.emaStep);
-    this.visitLow = this.emaStep;
     this.driftSince = null;
   }
 
@@ -1268,7 +1271,6 @@ export class QualityGovernor {
     // What the rung it leaves cost, settled (`stepAt`): measured on it since the last move and past that move's settling.
     if (now >= this.settleUntil) this.remember(now, true);
     this.driftSince = null;
-    this.visitLow = Number.POSITIVE_INFINITY;
     this.lastMoveAt = now;
     this.overSince = null;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });

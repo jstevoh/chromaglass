@@ -887,11 +887,16 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the recorder's start (100-140 ms frames for about 3 s) and ended at 512²: the Clock left
       768² `over` at 36 ms of work, a transient, and then priced 768² at 14.4 ms for the session;
       Lava tried 1024² from 768² (priced 1.41 of the budget, 4 s at 19.7 ms). Fixed in the same
-      PR: what is kept on leaving a grid is the lowest settled step of the visit (`visitLow`: a
-      transient only makes a step dearer); a drift must hold 5 s, past the recorder's start;
-      and a never-measured grid is tried only from the opening rung (Lava's 512²→768² and
-      768²→1024² price the same 1.4-1.7, so the cells say nothing past one rung). With that the
-      46e-4 mid plate is back on its share (174/174). **Owed:** a third MBP run of the recordings.
+      PR: a drift must hold 5 s, past the recorder's start; an untried grid is tried only from the
+      opening rung (Lava's 512²→768² and 768²→1024² price the same 1.4-1.7, so the cells say
+      nothing past one rung), and that one rung is tried again on its cells' price when its
+      retry clock runs out, measured or not, so a transient reading does not shut it for the
+      session (`npm run rungs` "a 768² left on a transient", red without it: ends 512²). With
+      that the 46e-4 mid plate is back on its share. **Third MBP run** (80ef458, which kept a
+      visit's lowest step instead): all four phases ended 768²/60 with 0 misses, no long frames,
+      neither look on 1024² recording; but the lowest step priced the Clock's 1024² at 4.18 of
+      4.48 (it left at 6.3: its cost there grows over the visit), so it would be back at every
+      retry, and the step at leaving is kept again. `npm run rungs` 175/175.
     - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
       governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
       3.5-4 s there before it is measured over, missing refreshes while recording. Keep the

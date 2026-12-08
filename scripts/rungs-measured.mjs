@@ -149,6 +149,22 @@ export function linesMeasured({ check, ladderAt, QualityGovernor }) {
     clockRuns.map(text).join('; '));
 
   /*
+    A transient read as the grid's cost (12-08 run2): the Clock climbs to
+    768² just as the recorder starts, whose first seconds slow every pass
+    (here 768²'s step reads 26 ms from 18 to 25 s, about what the Mac read),
+    so it leaves 768² `over` with that reading kept. The one rung above the
+    opening one is tried again on its cells' price when its retry clock runs
+    out, and holds: it is back on 768² within 100 s of leaving and ends there.
+    Kept as the measured price alone, it stayed at 512² for the session.
+  */
+  const startHitch = { ...clockRecording, grids: { ...clockRecording.grids, 768: { step: 26, lag: 30, misses: 0 } } };
+  const hitched = { name: 'the Clock climbing into the recorder\'s start', ...feed({ QualityGovernor, ladder, start, plate: (s) => (s >= 18 && s < 25 ? startHitch : clockRecording), seconds: 300 }) };
+  const left = hitched.moves.find((m) => m.grid === 512 && m.at < 40);
+  check('47p-7c-2r: a 768² left on a transient (the recorder\'s start) is tried again when its retry clock runs out, and the Clock ends on it',
+    left !== undefined && hitched.moves.some((m) => m.grid === 768 && m.at > left.at && m.at - left.at <= 100) && hitched.g.rung.grid === 768,
+    text(hitched));
+
+  /*
     What a grid cost is the plate's (`MEMO_DRIFT`): Chemical Clock for two
     and a half minutes, its 768² step read low enough that 1024² prices
     under the budget by its cells (it takes it, measures it over, and comes
