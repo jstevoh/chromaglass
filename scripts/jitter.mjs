@@ -108,6 +108,10 @@ import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
 import { JITTER, dropsOf, gpuDoneRead, presentsRead, rafMisses, verdict } from './jittermarks.mjs';
+import { barFor, barLine, whichMac } from './macbars.mjs';
+
+/* The control's plant and its read, the Mac's own where it has them (PLAN 50h-5, scripts/macbars.mjs). */
+const JC = barFor('jitterControl').value;
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt; };
@@ -206,7 +210,7 @@ if (!FLOOR) { console.error(`--control-kind is one of ${CONTROLS.map(k => k.name
  * `capture` 'submit' asks the track for each frame after its paint, as
  * `LOOK_HOOKS` does for the app's take.
  */
-async function controlPage({ seconds, plant, kind, capture, beside = false, key }) {
+async function controlPage({ seconds, plant, kind, capture, beside = false, key, perRefreshes = null }) {
   const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   c.dataset.cgTwin = '1';
@@ -297,11 +301,15 @@ async function controlPage({ seconds, plant, kind, capture, beside = false, key 
     drawn refresh is a frame, and one refresh is one frame again. Rounded up
     (less a twentieth, for a 60 Hz median read a touch short), so at 144 Hz
     it is three refreshes, 20.8 ms, never less than a captured frame.
+    A Mac with its own bar names the count (`perRefreshes`, PLAN 50h-5): on
+    the 120 Hz MacBook Pro two were not enough, because the capture's own
+    limiter already leaves three-refresh intervals in a clean take (see
+    scripts/macbars.mjs), so a two-refresh hole could read as one of them.
   */
   const gaps = [];
   for (let prev = await new Promise(requestAnimationFrame); gaps.length < 30;) { const t = await new Promise(requestAnimationFrame); gaps.push(t - prev); prev = t; }
   const refreshMs = gaps.sort((a, b) => a - b)[gaps.length >> 1];
-  const per = capture === 'submit' ? 1 : Math.max(1, Math.ceil(1000 / 60 / refreshMs - 0.05));
+  const per = capture === 'submit' ? 1 : perRefreshes ?? Math.max(1, Math.ceil(1000 / 60 / refreshMs - 0.05));
   const planted = [], todo = [...plant];
   let first = null, skip = 0;
   const draw = now => {
@@ -353,7 +361,7 @@ async function controlTake(browser, kind, name, plant = []) {
     const page = await context.newPage();
     await page.route('http://localhost/jitter-control', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0;background:#000;overflow:hidden"></body>' }));
     await page.goto('http://localhost/jitter-control');
-    const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name });
+    const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name, perRefreshes: plant.length ? JC.plantRefreshes : null });
     const bytes = await pullTake(page, name);
     const file = path.join(OUT, `control-${name}.webm`);
     fs.writeFileSync(file, bytes);
@@ -460,12 +468,20 @@ try {
   // planted. Any hitch near the time would let a jump in the control's own
   // picture stand in for the read (the review of #1279 made the old control
   // pass with nothing planted).
+  //
+  // How long a gap must be to be a miss, and how long a clean take's gap may
+  // be and still be the recorder's own wobble, are the Mac's (PLAN 50h-5):
+  // 8 ms and nothing excused as it was set; on the 120 Hz MacBook Pro the
+  // capture limiter's one-refresh wobble (8.3 to 9.7 ms) is excused and a
+  // miss must be over a refresh and a half. scripts/macbars.mjs says why.
+  console.log(barLine('jitterControl', whichMac()));
   const tol = 3 / 60;
-  const isMiss = h => h.kind === 'gap' && h.ms >= 8 && h.ms <= JITTER.worstMs;
+  const isMiss = h => h.kind === 'gap' && h.ms >= JC.missMs && h.ms <= JITTER.worstMs;
+  const wobble = h => h.kind === 'gap' && h.ms < JC.wobbleMs;
   for (const t of planted.planted) {
     const hit = plantedDrops?.hitches.find(h => Math.abs(h.t - t) <= tol && isMiss(h));
     line(!!hit, `the read finds the miss planted at ${t.toFixed(2)} s: a one-refresh gap within ${(tol * 1000).toFixed(0)} ms`, hit ? `${hit.kind} at ${hit.t.toFixed(3)} s, ${n1(hit.ms)} ms${hit.folded ? ', a skip folded in' : ''}` : `found ${plantedDrops?.hitches.map(h => `${h.kind} ${h.t.toFixed(3)}`).join(', ') || 'nothing'}`);
-    const stray = floor?.hitches.find(h => Math.abs(h.t - t) <= tol);
+    const stray = floor?.hitches.find(h => Math.abs(h.t - t) <= tol && !wobble(h));
     line(floor && !stray, `and the clean take has nothing at ${t.toFixed(2)} s`, stray ? `${stray.kind} at ${stray.t.toFixed(3)} s` : floor ? 'nothing' : 'not read');
   }
   // The clean control must be clean before it serves as a floor: the floor
@@ -473,10 +489,15 @@ try {
   // JITTER.floorMax too, so a recorder that drops frames cannot pass looks).
   // Counted, not rated: in a 12 s control one dropped frame is 5 a minute, so
   // the clean take may drop one, or floorMax a minute over a longer take.
+  // A Mac whose recorder wobbles by a refresh (its own bar) has those gaps
+  // set aside and counted beside, never more than the read listed: a read
+  // past its list (estimated) is held to its whole count.
   const allowed = floor ? Math.max(1, Math.floor(JITTER.floorMax * floor.seconds / 60)) : 0;
-  line(!!floor && floor.count <= allowed && floor.worstMs <= JITTER.worstMs,
-    `the clean control is clean: at most ${allowed} hitch${allowed > 1 ? 'es' : ''} in its ${CONTROL_SECONDS} s, none over ${JITTER.worstMs} ms (this machine's recorder can be trusted)`,
-    floor ? `${floor.count} (${n1(floor.perMin)}/min), worst ${n1(floor.worstMs)} ms` : `not read: ${cleanRead?.error}`);
+  const wobbles = floor && !floor.estimated ? floor.hitches.filter(wobble).length : 0;
+  const counted = floor ? floor.count - wobbles : 0;
+  line(!!floor && counted <= allowed && floor.worstMs <= JITTER.worstMs,
+    `the clean control is clean: at most ${allowed} hitch${allowed > 1 ? 'es' : ''} in its ${CONTROL_SECONDS} s${JC.wobbleMs ? ` past the recorder's own wobble (gaps under ${JC.wobbleMs} ms)` : ''}, none over ${JITTER.worstMs} ms (this machine's recorder can be trusted)`,
+    floor ? `${counted}${JC.wobbleMs ? ` (and ${wobbles} wobble${wobbles === 1 ? '' : 's'} set aside)` : ''} of ${floor.count} (${n1(floor.perMin)}/min), worst ${n1(floor.worstMs)} ms` : `not read: ${cleanRead?.error}`);
   if (CONTROL_ONLY) {
     if (!has('keep')) for (const f of [clean.file, planted.file]) fs.rmSync(f, { force: true });
   } else {

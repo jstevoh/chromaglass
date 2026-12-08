@@ -182,6 +182,7 @@
     "offthread": "node scripts/offthread.mjs",
     "jitter": "node scripts/jitter.mjs",
     "jittermarks": "node scripts/jittermarkstest.mjs",
+    "macbars": "node scripts/macbars.mjs --selftest",
     "framecost": "node scripts/framecost.mjs",
     "gridmove": "node scripts/gridmove.mjs",
     "smooth": "npm run build && esbuild scripts/smooth.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/smooth.mjs && node node_modules/.cache/smooth.mjs",

@@ -130,6 +130,7 @@
  * Linux box's software WebGPU anywhere else (PW_WEBGPU=1).
  */
 import { openLab } from './lab.mjs';
+import { barFor, barLine, whichMac } from './macbars.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -282,9 +283,15 @@ try {
     Number.isFinite(c.ms) && c.ms > 0,
     `carried alone (18d-1's way) ${f(c.ms, 3)} ms a step at ${c.grid}² (the three: ${c.all.map((x) => f(x, 3)).join(', ')}), against ${f(c.dye, 3)} ms for the colour's own carry on the same GPU (${f(c.ms / c.dye, 2)} of it), in ${c.carry?.n ?? '?'} substeps`);
   const extra = c.pair - c.dye;
-  check('the species riding the colour\'s carry costs under three quarters of carrying it alone',
-    Number.isFinite(c.pair) && c.pair > c.dye * 0.9 && extra < 0.75 * c.ms,
-    `the colour's carry with the species ${f(c.pair, 3)} ms (the three: ${c.pairAll.map((x) => f(x, 3)).join(', ')}), so the species adds ${f(extra, 3)} ms (${f(extra / c.dye, 2)} of the colour's carry), against ${f(c.ms, 3)} carried alone`);
+  // The share is the Mac's own where it has one (scripts/macbars.mjs, PLAN
+  // 50h-5): three quarters everywhere it was set, 0.95 on the MacBook Pro,
+  // whose colour carry is so quick that the faces the pair saves are a small
+  // part of it. Printed, so a reading says which bar it was held to.
+  const share = barFor('speciesShare').value;
+  console.log(`      ${barLine('speciesShare', whichMac())}`);
+  check(`the species riding the colour's carry costs under ${share === 0.75 ? 'three quarters' : share} of carrying it alone`,
+    Number.isFinite(c.pair) && c.pair > c.dye * 0.9 && extra < share * c.ms,
+    `the colour's carry with the species ${f(c.pair, 3)} ms (the three: ${c.pairAll.map((x) => f(x, 3)).join(', ')}), so the species adds ${f(extra, 3)} ms (${f(extra / c.dye, 2)} of the colour's carry, ${f(extra / c.ms, 2)} of its own stage), against ${f(c.ms, 3)} carried alone`);
   const sd = r.same.dye, ss = r.same.species, sm = r.same;
   check('the species riding the colour\'s carry moves both exactly as carried apart',
     sm.how[0] === 'pair' && sm.how[1] === 'alone' && sd.m > 0.5 && ss.m > 1 && sm.prior === 0 && sm.missed > 10 * ss.m / 1024
