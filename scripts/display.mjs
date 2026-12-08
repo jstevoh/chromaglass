@@ -217,7 +217,9 @@ export async function placeWindow(context, page, origin, opts) {
       found.window = await full();
       if (fillsScreen(found.window.inner, found.window.screen)) break;
     }
-    if (!fillsScreen(found.window.inner, found.window.screen)) found.problem ??= `window not fullscreen: ${found.window.inner.join('×')} on a ${found.window.screen.join('×')} screen`;
+    // Not a problem yet: `fillScreen` asks the loaded page for its own
+    // fullscreen, and says so if that does not take either.
+    found.windowFull = fillsScreen(found.window.inner, found.window.screen);
     await cdp.detach().catch(() => {});
   } catch (e) {
     found.problem ??= `window not placed: ${String(e.message).split('\n')[0]}`;
@@ -228,13 +230,40 @@ export async function placeWindow(context, page, origin, opts) {
 }
 
 /**
+ * Make the app's own page fill its screen, after it has loaded: on the
+ * owner's Mac the window-state fullscreen `placeWindow` asks for is not
+ * taken (the second MBP run, 2026-12-08: the window sat maximised under the
+ * menu bar and toolbar, 1512×771 on a 1512×993 screen). What a person does
+ * at a show is the page's own fullscreen, so that is what is asked:
+ * `requestFullscreen()` on the document, through CDP with `userGesture`, as
+ * the browser lets only a gesture ask for it. It is asked on the loaded app
+ * because a navigation leaves element fullscreen; the canvas follows the
+ * window as it does for a person, and the stage's HDR choice is the
+ * screen's, not the window's size. Returns a problem, or null when the page
+ * fills the screen.
+ */
+export async function fillScreen(context, page, opts) {
+  if (opts.display !== 'native') return null;
+  const size = () => page.evaluate(() => ({ inner: [innerWidth, innerHeight], screen: [screen.width, screen.height] }));
+  let got = await size();
+  if (fillsScreen(got.inner, got.screen)) return null;
+  try {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Runtime.evaluate', { expression: 'document.documentElement.requestFullscreen().then(() => true, e => String(e))', userGesture: true, awaitPromise: true });
+    await cdp.detach().catch(() => {});
+  } catch (e) { return `fullscreen not asked: ${String(e.message).split('\n')[0]}`; }
+  for (let i = 0; i < 6 && !fillsScreen(got.inner, got.screen); i++) { await page.waitForTimeout(500); got = await size(); }
+  return fillsScreen(got.inner, got.screen) ? null : `window not fullscreen: ${got.inner.join('×')} on a ${got.screen.join('×')} screen`;
+}
+
+/**
  * The display the page is on now, read in the page: a second of its
  * requestAnimationFrame stamps for the refresh, the screen's report, the
  * plate canvas (the largest canvas's backing pixels) and the app's own canvas
  * format and range (`chromaglassDebug().webgpu`). Then `name` is the one
  * line `displayName` makes of it.
  */
-export async function readDisplay(page) {
+export async function readDisplay(page, placed = null) {
   const d = await page.evaluate(async () => {
     const stamps = [];
     await new Promise(res => { const f = t => { stamps.push(t); if (stamps.length < 90) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); setTimeout(res, 3000); });
@@ -247,7 +276,7 @@ export async function readDisplay(page) {
         const s = (await Promise.race([window.getScreenDetails(), new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 3000))])).currentScreen;
         current = { label: s.label, internal: s.isInternal, primary: s.isPrimary };
       }
-    } catch { /* no permission or no API: the row says unnamed */ }
+    } catch (e) { current = { screenError: String(e?.message ?? e).slice(0, 80) }; }
     let big = null;
     for (const c of document.querySelectorAll('canvas')) if (!big || c.width * c.height > big.width * big.height) big = c;
     const gpu = window.chromaglassDebug?.()?.webgpu ?? null;
@@ -262,6 +291,11 @@ export async function readDisplay(page) {
   });
   const { stamps, ...rest } = d;
   const out = { ...rest, hz: refreshOf(stamps) };
+  // The screen as placed, when the page's own read came back without a
+  // name (the MBP's second run: placed named "Built-in Retina Display", the
+  // app's page read nothing): said so, so a row never names a screen it
+  // only guessed.
+  if (!out.label && placed?.chosen?.label) { out.label = placed.chosen.label; out.internal = placed.chosen.isInternal; out.labelFrom = 'placed'; }
   out.name = displayName(out);
   return out;
 }

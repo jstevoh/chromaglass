@@ -106,7 +106,7 @@ import path from 'node:path';
 import { cadenceRead } from 'reelreader/scripts/watchcadence.mjs';
 import { findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { launchChromium, port } from './chromium.mjs';
-import { contextOptions, displayOptions, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
+import { contextOptions, displayOptions, fillScreen, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -364,12 +364,13 @@ async function controlTake(browser, kind, name, plant = []) {
     const placed = await placeWindow(context, page, 'http://localhost', DISPLAY);
     await page.route('http://localhost/jitter-control', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0;background:#000;overflow:hidden"></body>' }));
     await page.goto('http://localhost/jitter-control');
-    const display = await readDisplay(page);
+    const unfilled = await fillScreen(context, page, DISPLAY);
+    const display = await readDisplay(page, placed);
     const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name });
     const bytes = await pullTake(page, name);
     const file = path.join(OUT, `control-${name}.webm`);
     fs.writeFileSync(file, bytes);
-    return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr, hz: got.hz, per: got.per, display, placeProblem: placed?.problem ?? null };
+    return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr, hz: got.hz, per: got.per, display, placeProblem: placed?.problem ?? unfilled ?? null };
   } finally { await context.close(); }
 }
 
@@ -512,9 +513,11 @@ try {
         const placed = await placeWindow(context, page, `http://localhost:${PORT}`, DISPLAY);
         if (placed?.problem) row.problems.push(placed.problem);
         await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}`, { waitUntil: 'load' });
+        const unfilled = await fillScreen(context, page, DISPLAY);
+        if (unfilled) row.problems.push(unfilled);
         await page.waitForTimeout(9000);
         const running = await untilRunning(page);
-        row.display = (await readDisplay(page)).name;
+        row.display = (await readDisplay(page, placed)).name;
         const gpu = await page.evaluate(() => window.chromaglassDebug?.()?.webgpu ?? null);
         row.gpu = gpu?.label ?? null;
         if (!gpu || gpu.fallback || /swiftshader/i.test(gpu.label ?? '')) row.problems.push(`no hardware WebGPU (${gpu?.label ?? 'none'}): the numbers are a software plate's`);

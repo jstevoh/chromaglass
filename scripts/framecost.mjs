@@ -45,7 +45,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
-import { contextOptions, displayOptions, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
+import { contextOptions, displayOptions, fillScreen, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, untilRunning, recordTake } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -381,6 +381,8 @@ try {
       row.placed = await placeWindow(context, page, `http://localhost:${PORT}`, DISPLAY);
       if (row.placed?.problem) row.problems.push(row.placed.problem);
       await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
+      const unfilled = await fillScreen(context, page, DISPLAY);
+      if (unfilled) row.problems.push(unfilled);
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);
       if (!running.ok) row.problems.push('the show never ran steadily');
@@ -402,7 +404,7 @@ try {
 
       // 1. quiet
       await page.evaluate(() => { window.__fc.stamps.length = 0; window.__fc.cost.clear(); window.__fc.loaf.length = 0; if (window.__fc.gpu) window.__fc.gpu.length = 0; });
-      row.display = await readDisplay(page);
+      row.display = await readDisplay(page, row.placed);
       row.screen = await page.evaluate(() => ({ hdr: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, x: screenX, y: screenY, screenW: screen.width, screenH: screen.height, hidden: document.hidden, focus: document.hasFocus() }));
       row.sysBefore = sysOnce();
       row.sys = [];
