@@ -133,6 +133,18 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.
+  - **50h-7** *`macrunner-setup.sh` starts the wrong runner's check* (found 2026-12-07 on the
+    Air). Step 5 asks `./svc.sh status | grep -q Started`, but `svc.sh status` for `owner-mac`
+    also lists `owner-mac-2` (the launchd search matches the name as a prefix), so with the
+    second runner loaded the script took `owner-mac` as started and never ran `svc.sh start`;
+    it had to be started by hand. Match the exact service label, or a process id on that one
+    line.
+  - **50h-8** *A runner GitHub dropped cannot be set up again by the script.* The Air's
+    `owner-mac` sat offline from 2026-11-30 and GitHub deleted its registration ("The runner
+    registration has been deleted from the server"); `svc.sh start` then does nothing, and the
+    script skips `config.sh` while `.runner` exists. It took `./svc.sh stop && ./config.sh
+    remove --local` before the script would register it again. The script should notice a
+    registration GitHub no longer has (the runner list, or that line in `_diag`) and redo it.
 
 - ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:
