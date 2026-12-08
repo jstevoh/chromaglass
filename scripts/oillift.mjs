@@ -304,13 +304,14 @@ check('a lens rises uphill at Hele-Shaw\'s speed, Δρ g sinθ h²/12μ shared b
 
     Since PLAN 53-13-2 (#1289) rockStep writes into a caller's object
     instead of making one each step, so its plateSin(holdX, swingX) is a
-    const both ways out (the caller's object and the new one) read, not an
-    object literal's field; the chain is the same (PLAN 19ak-43).
+    const read where it goes out into the caller's object (the step's own
+    params, `p`, which the solver now hands it), and the arguments' order is
+    pinned, since a swapped hold and swing would still compile (PLAN 19ak-43).
   */
   check('the phone\'s tilt lifts the oil too: the step lifts by its rockX, and the frame loop\'s rockX carries the phone\'s tilt',
     /ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockX : 0, rockOn \? ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockY : 0, \.\.\.closed\]/.test(fluid) && /tipPlate\(fluid, hand, swingX, swingY\)/.test(vis)
       && /h\[PHONE_X\] = ext\.x \* k/.test(hand) && /let x = h\[PHONE_X\] \+/.test(hand) && /p\.rockX = swingX \+ x \* PHONE_ROCK/.test(hand) && /PHONE_ROCK = 1\.1\b/.test(hand)
-      && /rockStep\(this\.tiltX, this\.tiltY, this\.rockX, this\.rockY/.test(solver) && /const rockX = plateSin\(holdX, swingX\)/.test(rock) && /out\.rockX = rockX;/.test(rock) && /return \{ rockX, rockY, rockGain: gain \}/.test(rock),
+      && /rockStep\(this\.tiltX, this\.tiltY, this\.rockX, this\.rockY, this\.rockGain, p\)/.test(solver) && /const rockX = plateSin\(holdX, swingX\)/.test(rock) && /if \(out\) \{\s*out\.rockX = rockX;/.test(rock) && /rockStep\(\s*holdX: number,\s*holdY: number,\s*swingX: number,/.test(rock),
     'fluid.ts hands hsBody the tilt × rockGain × p.rockX, which turns the circulation of the oil and the colour together; LiquidVisualizer: tipPlate(fluid, hand, swingX, swingY), lib/handTilt.ts: rockX = swingX + (phone + knobs) × 1.1; sim/fluidSimulation.ts: the step rockStep(tiltX, …, rockX, …), lib/plateRock.ts: rockX = plateSin(tiltX, rockX)');
 }
 

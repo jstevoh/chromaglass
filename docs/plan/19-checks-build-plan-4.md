@@ -270,8 +270,8 @@ What keeps it there is 19ap-1.
   **Shipped**: ~~a~~ `dispersion` line 6 read the heat's κ off its peak as a Gaussian's; since
   38f-3 (#1134, bisected in the cloud) rounds the temperature at random, the peak carries noise
   and a flat-topped spot's peak hardly falls (1.7e-8 in the cloud and on the MBP; the Air's
-  1.34e-7 before was Metal's truncation). Now by the heat's mean squared radius (4κt): 1.37e-7,
-  water's 1.4e-7, same bar; 5/5 cloud and Air. ~~b~~ `oillift`'s phone-tilt line read
+  1.34e-7 before was Metal's truncation). Now by the heat's mean squared radius (4κt), the lamp off: 1.32e-7,
+  water's 1.4e-7, same bar, and a Double Diffusion 1 control reads 1.33e-5; 6/6 in the cloud. ~~b~~ `oillift`'s phone-tilt line read
   rockStep's object literal, which 53-13-2 (#1289) made a const (pure refactor); 9/9 on the Air.
   ~~c~~ `pools` wrote Turbulence into the settings in place; since 53-13-1 (#1278) the patch
   bay's fold refreshes only cord-ridden keys of an object it has seen, so 0.5 reached the step
