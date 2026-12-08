@@ -1988,6 +1988,18 @@
       ]
     },
     {
+      "name": "Each Mac is held to its own timing bars",
+      "shard": "logic",
+      "run": "npm run macbars",
+      "why": [
+        "Per-Mac bars (PLAN.md 50h-5, scripts/macbars.mjs): the chip says which Mac a check runs on (an M4 is the",
+        "Air, an M5 Max the MacBook Pro, a virtual Mac GitHub's, anything else other), the Air, GitHub's Mac and any",
+        "Mac without a row get every bar as it was set, and the MacBook Pro's own rows (thick's species share, the",
+        "jitter control's plant and read at 120 Hz) still ask what the check is for: the pair saves something, a",
+        "miss is found above the recorder's own one-refresh wobble, and the plant leaves a captured frame out. Node only."
+      ]
+    },
+    {
       "name": "NDI out hands the plate to NDI as drawn, and to nobody below Pro",
       "shard": "logic",
       "run": "npm run ndiout",

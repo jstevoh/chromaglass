@@ -313,7 +313,7 @@ What keeps it there is 19ap-1.
   **Closed, not a merge**: green on the MBP's own tools shard at e2e9473 (bare 0.547/0.463) and
   5ae6dfd (0.342/0.426), and on the Air's at 0bf278f (0.265/0.387), all after #1339 and #1342:
   a one-run dark plate at 8e04983, no bisect.
-  **MBP-only, the bar set on the Air (50h-5, the owner's call)**: `thick` "the species riding
+  **MBP-only, the bar set on the Air (50h-5, the owner's call; per-Mac bars shipped, 50h-5 PR)**: `thick` "the species riding
   the colour's carry costs under three quarters" 0.90 on the MBP (Air 0.60 on 11-29: the MBP's
   colour carry is 1.0 ms, so the species' fixed cost is a larger share); `jitter --control` at
   120 Hz (27 hitches a minute in 12 s, worst 9.7 ms; the planted one-refresh gaps are 8 ms and

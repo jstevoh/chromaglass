@@ -857,6 +857,9 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       jitter -- --control` and the full run on the new Mac; if the twin is still over the floor
       there, try the twin at `captureStream(0)` + `requestFrame` per paint, else run that Mac's
       baselines with its display set to 60 Hz and say so on the table.
+      **Per-Mac (50h-5 PR):** on the MacBook Pro the control now plants three refreshes (`2 × per
+      - 1`, as above) and sets the clean take's one-refresh wobble aside (`scripts/macbars.mjs`);
+      the cause of the wobble is 47p-7c-2v.
       **Audit (2026-12-08, `origin/main` `ae9287e9`):** checked `#1316` (`6b64ea80`) and
       `scripts/jitter.mjs:278,304,310-312`: `controlPage` still sets `skip = per - 1` and
       records with `captureStream(60)` by default. On this 60 Hz Mac (`59.5 Hz`, `per = 1`, where
@@ -1007,6 +1010,15 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       on first use (its idea: clear them in slices across frames before the swap). Its other idea,
       skipping `project()` on a Thin Gap carry, changes the carried flow: only with a check that the
       thin solve's first step leaves the same field.
+    - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
+      screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
+      paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two
+      refreshes are 16.6 ms, a hair under, so it keeps every second paint or every third, and a
+      clean 2D control's 60 fps file has intervals of 16.6 and 24.9 ms (clock 20-21%, 8 to 27
+      one-refresh gaps in 12 s on the MacBook Pro, CI 8e04983 and ce4a1bd). A plate take there
+      carries the same wobble before the app adds any. Try capture at each kept paint
+      (`captureStream(0)` + `requestFrame` on every second refresh, by the refresh clock), or
+      capture at the screen's own rate, and read the control's clock under 5% on that Mac.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
