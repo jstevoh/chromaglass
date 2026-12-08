@@ -305,3 +305,31 @@ What keeps it there is 19ap-1.
   then, 3.91 now: worse, **i** bisect), `grainedge`, `startup` (pipelines asked for not waited
   for), `tools` Press keeps it (19ak-35d), `loopseam --app` (19ak-35c), `offthread` quarter
   (19ak-27c), `rimhold` (38e-2d), `mirror` quarter turn (19ak-22, its quarantine ran out 12-06).
+  **Main e2e9473's deploy (12-08 15:59Z, shards moved: open and fifth on the Air, show, plate and
+  tools on the MBP)**: 26 red checks, 22 the lines above. Four new, each read against both Macs:
+  ~~**j**~~ `foam` 4 "the junctions are three-way, and still there": 44 junctions → 38 (29 or 30
+  read of the lay's 35, want 29.75) on every machine and in the cloud, from #1343 (38w-17b): its
+  new interface gate on mixFilm, smoothstep(0.10, 0.35, c), took the water half of each film's
+  faces out of the disjoining push, so thin films drained and short ones closed (the filmReach
+  taper alone moves nothing: 38 junctions; with no gate 43). **Shipped**: the fade runs from c = 0
+  to 0.10 (bare water only): foam 41 junctions, 36 read, 72% within 10°, median 7.1° in the cloud.
+  MBP at c485f38: foam 7/7 (41 of 41, 36 read, 75% within 10°); classicdish's water web
+  (38w-17b's own measure) seeds 2.93 and 2.07 against 2.36 and 2.00 on main (bar 10; 9.87 and 4.79
+  before 38w-17b). **j-2**, MBP only and the same on main: classicdish's wash-cleared control
+  reads a dark share of about 0.1% where the line asks for exactly 0 (spread 1.21, the Air 0.0%):
+  print the raw share and pixel count, then the bar is the owner's (50h-5). **i** (heat) found: #1258 (18f-4, 38v) gave each liquid its own
+  viscosity–temperature law; the check pours Thickness 0.45, a carrier 22× water whose law mixes
+  toward glycerine's, so +30 °C now thins it ~3.7× (3.93 read; water's old flat 2%/K back gives
+  1.89). Real physics, so the check is what is wrong: with plain water poured (Thickness 0) the
+  probe reads 1.29, under water's own 1.83, because 30 steps of water are not drag-limited. Next:
+  a drag-limited read (a steady push, mobility = speed / force) against the poured liquid's own
+  law; the bar is the owner's. **k** `lavacycle` 5 is red on the MBP alone, bit for bit the same at
+  ce4a1bd and e2e9473 (its no-cool-glass control falls 0.45 and rises 0.68 in the second minute;
+  the Air reads 0.08 and 0.18): the MBP's GPU sends the control's wax round. Not a merge: the
+  control's physics on Apple's newer GPU, after launch unless 50h-5 says otherwise. **l** `squeeze`
+  "every kick reaches the plate": the Air let 2 of 42 go with 1 stall, 1 with none; the MBP at the
+  same commit 43 of 43 and 42 of 42 with 0 stalls. Runner-dependent (the Air, 47p-7c-2h). **m**
+  `phone` "Play: on a page 600 ms late": a race in the check, red on GitHub's Mac, the Air and the
+  MBP, green once (the Press drawn at 4.2 s): when the landing is handled after the finger has
+  lifted (1.2 to 1.8 s against a hold of 0.85 s) no frame falls inside the hold. Next: hold until
+  the landing is handled, then HOLD_MS (the check's input: the owner's call).
