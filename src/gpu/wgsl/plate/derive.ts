@@ -7,6 +7,7 @@
 import { SURFACE_PATH_WGSL } from '../caustic';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from '../plateView';
 import { DYE_INDEX_WGSL } from '../dyeIndex';
+import { RELIEF_GAIN } from '../plateTransmit';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
 
 /**
@@ -96,8 +97,10 @@ fn deriveTexel(in: VsOut) -> vec4f {
   // says why: taps that see only part of the plate copy every narrow drop
   // to where they stand, eight times round it). No dial is in the path
   // (38u-10): Boundary Contrast is defocusShadow's gain, not an index.
+  // Glossiness enters only after the loop, on the dye's share (18e-13c).
   var gs = vec2f(0.0);
   var go = vec2f(0.0);
+  var gd = vec2f(0.0);
   var m2 = 0.0;
   for (var j = -3; j <= 3; j++) {
     for (var i = -3; i <= 3; i++) {
@@ -111,13 +114,45 @@ fn deriveTexel(in: VsOut) -> vec4f {
       let o = oplAt(c.y, uv);
       gs += k * (w * d);
       go += k * (w * o);
+      // The dye's own share, on the middle's column (18e-13c below).
+      gd += k * (w * (calcOpl(c.y, vC, 0.0) - calcOpl(0.0, vC, 0.0)));
       m2 += f32(i * i) * w;
     }
   }
   // Inside a bubble's air there is no dye column to slope.
   let dyeHere = 1.0 - airAt(airSrc, in.uv);
   let g = gs * (3.0 / m2) * dyeHere;
-  let oplGrad = length(go * (3.0 / m2) * dyeHere);
+  /*
+    Glossiness on the dye's share of the bend, and only there (PLAN
+    18e-13c). Glossiness is the relief of the dye's surface (reliefGain,
+    plateTransmit.ts): 0 is the real relief, and past it a show asks for a
+    dye surface steeper than the liquid makes, 1 to 1 + RELIEF_GAIN times.
+    The bend the pupil loss and Dark Field read (oplTheta) took that gain
+    as the dye normal's slope over the raw dye slope, applied to the whole
+    path's gradient: so the oil's rim, a film's wall and the gap's own
+    curve bent the light 1.9 times their Snell angle at Splodascope's 0.3
+    wherever a dye sloped beside them, and 1 times where it did not. That
+    switch drew stair-edged cores where a drop's 8-bit dye was flat in
+    patches (18e-13); #1319 took the gain on flat dye too, and with it on
+    slopes no dye made at all: Foam Light's cells are each one flat dye, its
+    meniscus walls the oil's and the gap's own shape, and under Dark Field
+    the ring's light, bent 1.9 times, fell past the catch and the foam went
+    black (one plate's near-black 47.0% of the frame before #1319, 72.3%
+    after: npm run backfoam's scene, 384²). Here the dial reaches what it is
+    the dial of: the taps measure the dye's own share of the path beside
+    the whole, each tap's dye index through the middle's own column (so the
+    share's slope is the dye's alone: a tap's own gap and oil would bring
+    the gap's curve and the oil's rim back in under a dyed column, scaled by
+    the dye's index, which a high Dye Index Boost makes large), and the
+    gain steepens that share alone, as a vector, so where the dye and the oil slope the same way the bend is
+    exactly the whole with the dye's part made steeper. Flat dye gains
+    nothing and goes to nothing smoothly as its slope does (no switch, so
+    no stair); an oil rim and a film's wall bend at their real slope; at
+    Glossiness 0 the path is the one it was. oplTheta then takes only the
+    bubble mask from the normal.
+  */
+  let more = select(0.0, ${RELIEF_GAIN.toFixed(1)} * U.glossiness, U.glossiness >= 0.005);
+  let oplGrad = length((go + more * gd) * (3.0 / m2) * dyeHere);
 
   return vec4f(g, oplGrad, surfacePath(oC, vC, in.uv) - N_CLEAR);
 }

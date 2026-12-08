@@ -8,8 +8,13 @@
 import './lab-entry.ts';
 import { plateFrames } from './lab-plateframes';
 import type { WebGPUFluid } from '../src/gpu/fluid';
+import { WebGPUFrameProbe } from '../src/gpu/probe';
+import { forgetReadbacks } from '../src/gpu/kit';
 
-const w = window as unknown as { lab: { solver(): WebGPUFluid; frames?: ReturnType<typeof plateFrames> } };
+const w = window as unknown as { lab: { solver(): WebGPUFluid; frames?: ReturnType<typeof plateFrames>; probe?: (d: GPUDevice) => WebGPUFrameProbe; forgetReadbacks?: () => void } };
+// PLAN 46n's lines: the frame's probe and the kit's forgetting, for the reads the frame carries.
+w.lab.probe = (d) => new WebGPUFrameProbe(d);
+w.lab.forgetReadbacks = forgetReadbacks;
 w.lab.frames = plateFrames(() => {
   const solver = w.lab.solver();
   return { solver, N: solver.N, time: 0, cellClock: 0, magnets: [] };

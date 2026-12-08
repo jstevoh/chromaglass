@@ -74,3 +74,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   is unchanged. The floors held only on 128²'s haze; 256² and 384² turn over without the cool glass
   (lowest 0.16, 0.23). Air, Metal: 5/7 → 7/7; no-cold 0.52 at 40 s (lit lamp's lowest 0.13), lowest
   0.40; line 5 no-cold largest fall 0.27, rise 0.06, against the lit lamp's 0.55 and 0.55.
+- ~~**19ak-41. The weekly PR salvage of 2026-12-07**~~ **shipped.** Nine PRs open, twelve
+  closed unmerged in the week. The closed twelve are all on main (#1258 `47c7b77`, #1261
+  `940e1a0`; #1281's probing landed as #1280, #1288 and #1301). #1291 (52-13a-2b), #1277 (53-4)
+  and #1270 (53-12d-3) were green and held only by main's red gate; joined on main their
+  `derive` lab reads 9/9 (19ak-33f's gap: a PR runs no lab check), so they merge past the gate.
+  #1181 (38e-2d) went back to its item as a week-idle draft, naming its branch. #1203 and #1205
+  (§46, launch V1, 19ak-33d) went whole to one landing thread each: carry onto main, fix the
+  three problems each `CHANGES` verdict names, merge on green (#1205's head is still the
+  reviewed one; #1203's later push only merged main, and its Mac app red was the hosted VM's
+  NDI out).

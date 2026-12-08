@@ -13,6 +13,8 @@
  *   npm run jitter -- --no-build                   the looks on the dist/ already built
  *   npm run jitter -- --twin-beside                the twin recorded on each look's page too
  *   npm run jitter -- --capture submit             every take captured at the frame's submit, not on a timer
+ *   npm run jitter -- --display native             the screen's own scale, fullscreen (Retina: 2 px; controls too)
+ *   npm run jitter -- --screen external            fullscreen on the projector, at its own scale (controls too)
  *
  * On the Air, under the film lock (it holds the GPU for about two minutes a look):
  *
@@ -104,6 +106,7 @@ import path from 'node:path';
 import { cadenceRead } from 'reelreader/scripts/watchcadence.mjs';
 import { findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { launchChromium, port } from './chromium.mjs';
+import { contextOptions, displayOptions, fillScreen, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -119,7 +122,14 @@ const TWIN_BESIDE = has('twin-beside');
 const CAPTURE = arg('capture', 'timer');
 if (!['timer', 'submit'].includes(CAPTURE)) { console.error('--capture is timer (the app\'s captureStream(fps)) or submit (captureStream(0) and a frame asked for at each submit)'); process.exit(2); }
 const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
-const VIEW = { width: 1440, height: 900 };
+/*
+  The page, the controls' as well as the looks' so the twin stays the take's
+  size: the old 1440×900 at one pixel, or (`--display native`, `--screen
+  internal|external|<label words>`) the screen's own scale, fullscreen on the
+  screen asked for, each row naming its display (scripts/display.mjs, PLAN
+  47p-7c-2q).
+*/
+const DISPLAY = (() => { try { return displayOptions(argv); } catch (e) { console.error(e.message); process.exit(2); } })();
 /*
   ffmpeg as reelreader finds it: $FFMPEG, the PATH, then the static build the
   imageio-ffmpeg wheel ships. GitHub's macOS image has no ffmpeg on the PATH,
@@ -348,16 +358,19 @@ async function pullTake(page, key) {
 async function controlTake(browser, kind, name, plant = []) {
   // A context like a look's, so the window, its pixel ratio and the flags are
   // the take's; on a localhost page, as the app is, since WebGPU wants a secure origin.
-  const context = await browser.newContext({ viewport: VIEW });
+  const context = await browser.newContext(contextOptions(DISPLAY));
   try {
     const page = await context.newPage();
+    const placed = await placeWindow(context, page, 'http://localhost', DISPLAY);
     await page.route('http://localhost/jitter-control', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0;background:#000;overflow:hidden"></body>' }));
     await page.goto('http://localhost/jitter-control');
+    const unfilled = await fillScreen(context, page, DISPLAY);
+    const display = await readDisplay(page, placed);
     const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name });
     const bytes = await pullTake(page, name);
     const file = path.join(OUT, `control-${name}.webm`);
     fs.writeFileSync(file, bytes);
-    return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr, hz: got.hz, per: got.per };
+    return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr, hz: got.hz, per: got.per, display, placeProblem: placed?.problem ?? unfilled ?? null };
   } finally { await context.close(); }
 }
 
@@ -427,8 +440,8 @@ function pixelsOf(file) {
 
 const chromium = await resolveChromium();
 if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
-const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED });
-const report = { sha, at: new Date().toISOString(), headed: HEADED, platform: `${process.platform} ${os.arch()}`, bar: JITTER, seconds: SECONDS, capture: CAPTURE, twinBeside: TWIN_BESIDE, control: null, planted: null, looks: [] };
+const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) });
+const report = { sha, at: new Date().toISOString(), headed: HEADED, platform: `${process.platform} ${os.arch()}`, display: DISPLAY, macDisplays: readMacDisplays(), bar: JITTER, seconds: SECONDS, capture: CAPTURE, twinBeside: TWIN_BESIDE, control: null, planted: null, looks: [] };
 let failed = 0;
 const line = (ok, what, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${got !== undefined ? ` (${got})` : ''}`); };
 
@@ -442,7 +455,7 @@ try {
     const take = await controlTake(browser, kind, kind.name);
     const read = await readTake(take.file);
     const drops = dropsOf(read);
-    report.controls.push({ name: kind.name, label: kind.label, canvas: take.canvas, pixels: take.pixels, dpr: take.dpr, mime: take.mime, drops });
+    report.controls.push({ name: kind.name, label: kind.label, canvas: take.canvas, pixels: take.pixels, dpr: take.dpr, mime: take.mime, drops, display: take.display?.name, placeProblem: take.placeProblem });
     console.log(`control ${kind.name}, ${CONTROL_SECONDS} s, ${kind.label}: ${take.canvas} canvas ${take.pixels} at ${take.dpr}x, ${take.mime}: ${drops ? `${n1(drops.perMin)} hitches/min, worst ${n1(drops.worstMs)} ms, clock ${n1((drops.intervalCV ?? NaN) * 100)}%` : `not read: ${read?.error}`}`);
     if (kind === FLOOR) { clean = take; cleanRead = read; floor = drops; }
     else if (has('no-keep')) fs.rmSync(take.file, { force: true });
@@ -488,7 +501,7 @@ try {
       const row = { look, problems: [] };
       report.looks.push(row);
       const take = path.join(OUT, `${look}.webm`);
-      const context = await browser.newContext({ viewport: VIEW, acceptDownloads: true });
+      const context = await browser.newContext({ ...contextOptions(DISPLAY), acceptDownloads: true });
       // Each page error once, with its count: a software plate that lost its
       // device threw the same line hundreds of times and drowned the row.
       const errors = new Map();
@@ -497,9 +510,14 @@ try {
         page.on('pageerror', e => { const k = e.message.slice(0, 120); errors.set(k, (errors.get(k) ?? 0) + 1); });
         await withBand(page);
         await page.addInitScript(LOOK_HOOKS, { capture: CAPTURE });
+        const placed = await placeWindow(context, page, `http://localhost:${PORT}`, DISPLAY);
+        if (placed?.problem) row.problems.push(placed.problem);
         await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}`, { waitUntil: 'load' });
+        const unfilled = await fillScreen(context, page, DISPLAY);
+        if (unfilled) row.problems.push(unfilled);
         await page.waitForTimeout(9000);
         const running = await untilRunning(page);
+        row.display = (await readDisplay(page, placed)).name;
         const gpu = await page.evaluate(() => window.chromaglassDebug?.()?.webgpu ?? null);
         row.gpu = gpu?.label ?? null;
         if (!gpu || gpu.fallback || /swiftshader/i.test(gpu.label ?? '')) row.problems.push(`no hardware WebGPU (${gpu?.label ?? 'none'}): the numbers are a software plate's`);
@@ -589,6 +607,12 @@ function writeTable() {
     `| look | bar | pixels | hitches/min | worst | clock | page missed | two-step (late) | presents/refresh | GPU done p50 / p90 (refreshes) |${TWIN_BESIDE ? ' twin beside /min |' : ''} problems |`,
     `|---|---|---|---|---|---|---|---|---|---|${TWIN_BESIDE ? '---|' : ''}---|`,
     ...rows,
+    '',
+    'Displays (scripts/display.mjs; the page ' + (DISPLAY.display === 'native' ? `at the screen's own scale, fullscreen${DISPLAY.screen ? ` on "${DISPLAY.screen}"` : ''}` : 'at 1440×900, one pixel to the point') + '):',
+    '',
+    ...(report.macDisplays ?? []).map(d => `- macOS: ${d.name}${d.internal ? ' (built in)' : ''}${d.main ? ' (main)' : ''}, ${d.pixels ?? '?'} px, looks like ${d.looksLike ?? '?'}, ${d.hz ?? '?'} Hz${d.hdr ? `, HDR ${d.hdr}` : ''}`),
+    ...(report.controls ?? []).slice(-1).map(c => `- control ${c.name}: ${c.display ?? 'not read'}${c.placeProblem ? ` (${c.placeProblem})` : ''}`),
+    ...report.looks.map(r => `- ${r.look}: ${r.display ?? 'not read'}`),
     '',
   ].join('\n');
   fs.writeFileSync(path.join(OUT, 'jitter.md'), md);

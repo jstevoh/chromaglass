@@ -46,14 +46,15 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (`src/engine/gpuState.ts`) now holds `failure` via `failGpu`, `makeGuards` reads `gpu`
     directly, `gpuRenderer.debug()` reads `gpu.failure`, and `attachDebug` reads
     `getGpuFailure()`; `50c-2b` carries that answer across the worker message seam.
-  - **50c-7c-8. Found along the way: what the music's step still makes on Poster's hands.**
-    After 50c-7c-6/7, `eargc` reads 633 to 649 B a step on Poster's five following cords
-    against about 200 with none, and 1,409 to 1,425 on all nine: about 90 B a following cord
-    and 190 a heat or gated hand, at up to 120 steps a second (170 KB a second on Poster).
-    Not yet traced: likely the readings handed through `read(m, s.band)` and the sink's
-    calls when V8 does not inline them (a double passed to a call it does not inline is boxed),
-    and `CordGate.step`. Find it with `--trace-deopt`/allocation sampling on `eargc`'s
-    all-hands line, then lower its bar. (S)
+  - **50c-7c-9. Found along the way: the reading still boxed, and the sink's calls.** What is
+    left on the following cords (about 30 B a cord a step) is the reading handed back through
+    `AreaHands.step`'s `read` (a number or null, so a box where it is merged) and the patch
+    bay's `out.value` store; folding it needs `read` to answer into a field, a change of
+    `AreaHands.step`'s shape between `lib` and `engine` (the owner's call under CLAUDE.md).
+    Beside it, unseen by `eargc`: the app's sink (`fluidSink`, the solver's `addTemp` and
+    `addDensity`) is called once a cell with a fraction, boxed whenever V8 does not inline
+    the solver's method (the heat cord's 204 cells a step); `eargc`'s sink is a stub V8
+    inlines. A line with the app's own sink would say. (S)
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
@@ -130,6 +131,10 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     class, the first GPU jobs on the new Mac re-shoot the baselines stage H's day-one
     protocol names (§53), and a bar that differs by Mac is written per Mac, by the owner's
     answer (a bar is the owner's call).
+    First lines that differ by Mac, from 19ak-43 (main 8e04983, the first deploy on both Macs):
+    `thick`'s species carry share (0.90 on the MBP, 0.60 on the Air: the M5's colour carry is
+    1.0 ms, so a fixed cost is a larger share) and `jitter --control` at 120 Hz (also red on
+    GitHub's Mac). Both wait on the owner's card for a per-Mac bar.
   - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.
@@ -156,7 +161,14 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     run's `checks` cancelled a minute later). A runner busy with a job of an older deploy run on
     main now counts as free (`scripts/macrunner.mjs`, `--selftest` 8 of 8 with the old answer
     as control; the probe job gets `actions: read`).
-  - **50h-9b** *Did the queued shards wait only the minute?* Read the next close pair of merges'
+  - ~~**50h-9c**~~ **Shipped (50h-9c PR).** *50h-9's first version read no older run.* It
+    asked the API for deploys with `status=in_progress`, but a run with a job queued reads
+    `queued` as a whole while its other jobs run, and a deploy's five Mac shards on two
+    runners always leave some queued: the first probe after the merge (run 48007055085,
+    07:06:20Z 2026-12-08) found the Macs busy with run 48004139261 and sent its shards to
+    GitHub. It now reads every older run on main that has not completed (`--selftest` 10 of
+    10, the old filter as control).
+  - ~~**50h-9b**~~ *Did the queued shards wait only the minute?* **Confirmed 12-08** (19ak-43): main 8e04983's deploy (48022314295, its Build and deploy done 08:47:42 UTC) started show and open on owner-mac and tools, fifth and plate on owner-mac-b at 08:48:27, under a minute, no watchdog move; each Mac ran its shards one after another (the Air's open at 09:03, the MBP's fifth 09:04 and plate 09:17). Read the next close pair of merges'
     deploys: the Mac shards should start on owner-mac/owner-mac-b within about two minutes of
     the probe, and no watchdog move. If a cancelled job's cleanup holds a runner longer, the
     watchdog's 15 minutes cover it, but say so here.

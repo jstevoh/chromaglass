@@ -3577,6 +3577,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       // refresh: two clocks each managing thirty read as one holding sixty,
       // and it never stepped down while the wall was up.
       if (frameS > 0 && governorRef.current && !rendering) {
+        syncLook();
         // No heavy post pass yet; the carries' reading (53-2).
         governorRef.current.heavyPost = false;
         governorRef.current.hearCarry(gpu.renderer?.carry?.());
@@ -3871,9 +3872,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       govern: (r, fresh) => govern(r, fresh),
     }, gpu);
 
-    // The governor's feed, moved to the engine as it was (src/engine/governor.ts, PLAN 50c):
-    // the ladder for the canvas's target, and the governor rebuilt when its rungs change.
-    const { govern } = makeGovernor({ governorRef, stageRef, gridCapRef, tier });
+    // The governor's feed and per-look step memory (src/engine/governor.ts, PLAN 50c, 47p-7c-2s).
+    const { govern, syncLook } = makeGovernor({ governorRef, stageRef, gridCapRef, tier, livePresetRef, handoffRef });
     reladderRef.current = () => { if (gpu.renderer && !gpu.cancelled) govern(gpu.renderer, false); };
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
