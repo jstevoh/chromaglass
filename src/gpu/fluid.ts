@@ -49,10 +49,11 @@ import { stepDisplacement } from '../lib/detailFlow';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_CARRY, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_PUSH, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
+import { FluidFilmCarry } from './fluid/filmCarry';
 import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, mixCHPlan, phaseTiltDrive, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
@@ -63,7 +64,7 @@ import { OPEN_RIM } from '../lib/turntable';
 export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, DISPLACE_INSIDE } from './fluid/constants';
 export type { FieldStats } from './fluid/constants';
 
-export class WebGPUFluid extends FluidWet {
+export class WebGPUFluid extends FluidFilmCarry {
   /**
    * For `npm run swirlcost` (PLAN 22k): the same plate with the swirl held
    * off, to read what it costs, and how many steps ran it of how many were
@@ -219,6 +220,7 @@ export class WebGPUFluid extends FluidWet {
       ['carryArea', [R32, RGBA32, VEL], false],
       // The clear film (§20b), if a look lays one (Opening.film).
       ['filmAdvect', [RGBA32], open.film],
+      ['filmAdvectPlan', [RGBA32], open.film],
       ['filmMu', [R32], open.film],
       ['filmUpdate', [RGBA32], open.film],
       ['filmSplat', [RGBA32], false],
@@ -1503,11 +1505,7 @@ export class WebGPUFluid extends FluidWet {
         f.swap();
         this.filmLaid = filmWant;
       }
-      const carry = this.arg('film carry', [(disp / FILM_CARRY) * n, 0, 0, 0]);
-      for (let k = 0; k < FILM_CARRY; k++) {
-        this.run(pass, 'filmAdvect', f.write, [f.read, this.velForced], carry, n);
-        f.swap();
-      }
+      this.carryFilm(pass, f, disp * n, n);   // in the colour's planned substeps (fluid/filmCarry.ts)
       const span = FILM_RATE * Math.max(0, p.magnetSeconds ?? 1 / 60);
       const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(span / FILM_DT)));
       const dust = this.arg('film dust', [Math.max(0, p.filmDust ?? 1), 0, 0, 0]);

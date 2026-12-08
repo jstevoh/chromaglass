@@ -75,20 +75,41 @@ const F_KM: f32 = 30.0;         // Marangoni: film moved per unit of solvent gra
 const F_DUST: f32 = 0.3;        // how much stronger the disjoining is on a speck of dust
 fn fIn(p: vec2i, n: i32) -> bool { return p.x >= 0 && p.y >= 0 && p.x < n && p.y < n; }
 `;
-  return {
-    /*
+  /*
       The film carried by the plate's flow, in flux form (see the header for
       why its flux is U (3h² − 2h³)). Its solvent rides the water, at U.
 
       MUSCL with a minmod slope, as mixAdvect carries the oil, so a hole's
       edge stays a cell or two wide rather than smearing a cell a step. The
       velocity is the dye grid's, read between its texels at each face of the
-      film's grid; the film's Courant number is a third of the dye's at most
-      (384 cells against the dye's 1024), and it is taken in FILM_CARRY
-      substeps and clamped at 0.45 like the oil's.
+      film's grid, clamped at 0.45 of a cell a substep like the oil's.
 
-      A.a.x = seconds of displacement for this substep times the film grid
-      (velocity × A.a.x = cells moved).
+      How many substeps (PLAN 19ak-43f). It was FILM_CARRY, two, on the
+      reasoning that the film's grid is a third of the dye's (384 cells
+      against 1024), so its Courant number is too. Not on the grids the
+      looks run on: the film's grid is the solver's whenever that is 384² or
+      under (every rung of the Air's, and the lab's 128²), so the film's
+      Courant number is the dye's own. And since 38s (#1197) the clear film
+      drags as clear mineral oil over the plate's own carrier, about twice
+      the default clear liquid's viscosity rather than a fixed fifty times
+      water's, so the flow under a film is as fast as the plate's: measured
+      in \`npm run lace\` (128², a 0.8 film stirred), the dye went 11.8 cells
+      in three seconds where it went 1.0 before. A kick's first steps ask
+      the film for more than two clamped substeps can carry, so the film
+      fell behind the very flow that carries it: a bump on it went 0.60 of
+      the dye's way where the wave on the film goes 0.96 (and 0.96 on a 0.4
+      film where it goes 1.44). The clamp is a limit of the step, not of the
+      film. So, planned (\`filmAdvectPlan\`), the film takes the substeps the
+      colour's carry planned this step (carryPlan, wgsl/fluid/carry.ts,
+      Courant 0.4 on the solver's grid, so at most that on the film's, which
+      is never finer; the plan reads the flow less a drifting glass's drift,
+      so while the glass drifts the film counts its own, fluid/filmCarry.ts):
+      \`plan[0]\` is 1/m of the step each. FILM_CARRY stays for a plate with
+      no plan (the old plate). With the plan: 0.88 and 1.55,
+      as the law asks within 12%, and with eight fixed substeps the same.
+
+      A.a.x = seconds of displacement for the whole step (or, unplanned, this
+      substep) times the film grid (velocity × A.a.x = cells moved).
 
       The faces' velocities are the collocated grid's, averaged, and those are
       not divergence free: the projection keeps the flow free of divergence on
@@ -105,11 +126,12 @@ fn fIn(p: vec2i, n: i32) -> bool { return p.x >= 0 && p.y >= 0 && p.x < n && p.y
       where the flow is free of divergence, and no longer conservative to the
       last digit where it is not. *A shortcut, named in PLAN 20b-10*: the film
       carried on the projection's own faces would be both.
-    */
-    filmAdvect: `${HEAD}
+  */
+  const advect = (planned: boolean) => `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
+${planned ? '@group(0) @binding(5) var<storage, read> plan: array<f32>;' : ''}
 ${COMMON}
 fn at(p: vec2i, n: i32) -> vec2f { return textureLoad(src, clamp(p, vec2i(0), vec2i(n - 1)), 0).rg; }
 fn velAt(uv: vec2f) -> vec2f {
@@ -130,12 +152,14 @@ fn carried(v: vec2f) -> vec2f {
   let h = clamp(v.x, 0.0, 1.0);
   return vec2f(h * h * (3.0 - 2.0 * h), max(v.y, 0.0));
 }
+// Cells this substep moves per unit of velocity: the whole step's over the planned substeps.
+var<private> stepCells: f32;
 // What crosses the face from a to a + e, as (film, solvent, the face's Courant number).
 fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {
   let b = a + e;
   if (!fIn(a, n) || !fIn(b, n)) { return vec3f(0.0); }
   let uv = (vec2f(a) + 0.5 + 0.5 * vec2f(e)) / f32(n);
-  let c = clamp(dot(velAt(uv), vec2f(e)) * A.a.x, -0.45, 0.45);
+  let c = clamp(dot(velAt(uv), vec2f(e)) * stepCells, -0.45, 0.45);
   var v: vec2f;
   if (c >= 0.0) { v = at(a, n) + 0.5 * (1.0 - c) * mm(at(a, n) - at(a - e, n), at(b, n) - at(a, n)); }
   else { v = at(b, n) - 0.5 * (1.0 + c) * mm(at(b, n) - at(a, n), at(b + e, n) - at(b, n)); }
@@ -145,6 +169,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(textureDimensions(src).x);
   let p = vec2i(id.xy);
   if (!fIn(p, n)) { return; }
+  stepCells = A.a.x${planned ? ' * plan[0]' : ''};
   let here = textureLoad(src, p, 0);
   let d = flux(p, vec2i(1, 0), n) - flux(p - vec2i(1, 0), vec2i(1, 0), n)
         + flux(p, vec2i(0, 1), n) - flux(p - vec2i(0, 1), vec2i(0, 1), n);
@@ -153,7 +178,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // gradients move it (see the comment above).
   let m = d.xy - d.z * carried(here.rg);
   textureStore(dst, p, vec4f(here.r - m.x, max(here.g - m.y, 0.0), here.b, here.a));
-}`,
+}`;
+  return {
+    // The film carried (see advect above): as many substeps as FILM_CARRY, or, planned, the colour's own.
+    filmAdvect: advect(false),
+    filmAdvectPlan: advect(true),
 
     /*
       The film's pressure: surface tension, the disjoining pressure (with the
