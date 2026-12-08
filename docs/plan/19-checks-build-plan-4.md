@@ -252,11 +252,11 @@ What keeps it there is 19ap-1.
   72.3%. Fixed as 18e-13c: the derive pass gives Glossiness's gain to the dye's own share of
   the path's slope alone, so the oil's and the gap's bend at their real slope (taking the gain
   out of the bend altogether gave the parent's foam to the byte, but left Glossiness drawing
-  nothing on the projected plate, `nolight` line 2). **c** `encode-solve` H2c-3 reads 193 dispatches a thin step
+  nothing on the projected plate, `nolight` line 2). ~~c~~ `encode-solve` H2c-3 reads 193 dispatches a thin step
   against 192: the 65th indirect is #1309's carryClamped (19ak-38d-2f/2g, a carry past the
   clamp empties its source), dispatched every step through carryPlan's slot, no workgroups
   when nothing clamps. New work the physics asks for, like phaseMomentum's in 19ak-40d; the
-  bar is the owner's call (card 12-08). **d** `backfoam` E and F (the depth is the lens's law;
+  owner's choice (card 12-08): the bar takes it, TAIL_TOTAL 198 → 199, shipped. **d** `backfoam` E and F (the depth is the lens's law;
   Focus A racked swaps them) were red before #1319, from the check's first full read (858088e,
   12-07: law 0.118 against 0.75 of back-sharp's 0.154; racked 0.127 against 0.75 of both-soft's
   0.163), and #1319's black plate turned them green by accident (law 0.127 against 0.267).
