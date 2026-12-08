@@ -68,6 +68,32 @@ const LAYERS_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
   'centerGravity', 'cometSpeed', 'cometAngle', 'gooeyEffect', 'blendMode', 'twoProjectors',
 ];
 
+// Cross-section reads: controls a section shows or greys on another section's
+// claimed knob (directly or via `settingDisabledReason`, PLAN 46h-2).
+const LOOK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'stock', 'layerCount', 'renderStyle', 'macroZoom', 'gooeyEffect',
+];
+
+const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'layerCount',
+];
+
+const CAMERA_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'renderStyle', 'macroZoom', 'iridescence',
+];
+
+const MACRO_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'frameSway',
+];
+
+const SPIN_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'layerCount',
+];
+
+const OIL_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'lampGround',
+];
+
 export function sameSettingsKeys(
   a: VisualizerSettings,
   b: VisualizerSettings,
@@ -160,6 +186,12 @@ const SECTION_EMBED_KEYS: Record<string, readonly (keyof VisualizerSettings)[]> 
   simulation: SIMULATION_EMBED_KEYS,
   layers: LAYERS_EMBED_KEYS,
   projectors: MIXER_SETTING_KEYS,
+  look: LOOK_EMBED_KEYS,
+  show: SHOW_EMBED_KEYS,
+  camera: CAMERA_EMBED_KEYS,
+  macro: MACRO_EMBED_KEYS,
+  spin: SPIN_EMBED_KEYS,
+  oil: OIL_EMBED_KEYS,
 };
 const sectionOwn = new Map<string, ReadonlySet<string>>();
 export function sectionOwnKeys(id: string): ReadonlySet<string> {
