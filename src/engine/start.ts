@@ -44,6 +44,7 @@ import { WebGPUStage } from '../gpu/stage';
 import { WebGPUFluid } from '../gpu/fluid';
 import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
 import { GpuLag } from '../gpu/gpuLag';
+import { makeRegrid } from './regrid';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
@@ -269,6 +270,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       const keep = recentHeals < 2;
       let kept = fluidsRef.current.length > 0;
       for (const fluid of fluidsRef.current) kept = fluid.dropGpu(keep) && kept;
+      regrid.dispose();
       plateKeptRef.current = keep && kept;
       gpu.camera = null;
       gpu.projector = null;
@@ -313,6 +315,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
      */
     const plate = new WebGPUPlate(s.device, s.format);
     gpu.platePass = plate;
+    const regrid = makeRegrid(s, gpu, plate, outOfMemory);
     /*
       Every layer's carries as one reading (PLAN 53-2, lib/carryWatch.ts): the
       fastest face of any, and the capped steps of all. One object for the
@@ -339,18 +342,19 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       resize: () => { size(); },
       attachSolver(fluid, wantRes) {
         if (wantRes <= 0) {
+          regrid.cancel(fluid);
           if (fluid.gpu) fluid.detachGpu(false);
           return true;
         }
-        if (fluid.gpu && fluid.gpu.N === wantRes) return true;
-        /*
-          The old solver goes before the new one is built, not after: at
-          the top rungs a solver is a couple of hundred megabytes a layer,
-          and holding both across the swap doubled the peak at exactly the
-          moment the governor had decided there was room — the moment most
-          likely to find there was not. `detachGpu` carries the field to
-          the CPU arrays, and the new solver starts from them as before.
-        */
+        if (fluid.gpu && fluid.gpu.N === wantRes) {
+          regrid.cancel(fluid);
+          return true;
+        }
+        // Build the new grid beside the old solver across frames and swap in one frame (PLAN 47p-7c-2t).
+        if (fluid.gpu instanceof WebGPUFluid) {
+          return regrid.step(fluid, wantRes, fluidsRef.current.length);
+        }
+        regrid.cancel(fluid);
         if (fluid.gpu) fluid.detachGpu();
         try {
           /*
@@ -365,6 +369,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           const solver = new WebGPUFluid(s.device, wantRes, GRID_SIZE, {
             float32Filterable: s.gpu.float32Filterable,
             timestamps: s.gpu.timestamps,
+            skipClear: true,
           });
           solver.stageTimings = STAGE_TIMINGS;
           fluid.attachGpu(solver);

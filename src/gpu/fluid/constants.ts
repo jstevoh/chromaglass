@@ -58,6 +58,8 @@ export interface FieldCarry extends SolverCarry {
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;
+  /** Whether the outgoing solver was running Thin Gap (skips old-plate project() on takeOver). */
+  readonly thin?: boolean;
   /** Clear carrier wetness mask (PLAN RM-F), carried across a rung change only while live. */
   readonly carrierWet: GPUTexture | null;
 }

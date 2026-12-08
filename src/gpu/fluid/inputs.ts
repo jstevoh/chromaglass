@@ -1360,6 +1360,7 @@ export class FluidInputs extends FluidPasses {
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
       carrierWet: copy(this.carrierWet, this.carrierWetLive),
+      thin: this.thinLive,
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
     this.submit(enc);
@@ -1396,7 +1397,10 @@ export class FluidInputs extends FluidPasses {
     if (carry.vel) {
       this.run(pass, 'carryArea', this.vel.write, [carry.vel], this.arg('carry vel', [carry.n, this.N, 0, 0]));
       this.vel.swap();
-      this.project(pass);
+      // Thin-gap steps replace the velocity field via hsDivergence/hsCycle, so running the old
+      // plate's projection here only compiles and dispatches eleven unused pipelines on the move.
+      if (!carry.thin) this.project(pass);
+      else this.thinLive = true;
     }
     if (carry.phase) {
       this.run(pass, 'carryArea', this.phase.write, [carry.phase], this.arg('carry phase', [carry.n, this.N, 0, 0]));

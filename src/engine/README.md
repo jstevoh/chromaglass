@@ -145,6 +145,9 @@ until it is measured) the same engine runs on the page and each message is a cal
   the renderer the frame draws through (`gpuRenderer`, with the compositor, camera, post
   chain, output and probe passes it builds on `gpu` as the settings ask), handed to
   `startWith`. 28 KB since its draw went to `frame/draw.ts` (50c-7).
+- `regrid.ts`: `makeRegrid(s, gpu, plate, outOfMemory)` (`StagedRegrid`): builds the next
+  grid's solver and plate targets beside the active solver across frames, faults them in
+  slice by slice, and swaps in one frame once ready (PLAN 47p-7c-2t).
 - `frame/draw.ts`: `makeDraw(canvas, s, plate, gpu, refs)` (`DrawRefs`): the renderer's
   `drawFrame` for one device, made once in `startDevice` and called every frame: the beads,
   mark and film uploaded (fenced), the camera, post chain and projector built on `gpu` when

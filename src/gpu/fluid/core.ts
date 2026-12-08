@@ -593,7 +593,13 @@ export class FluidCore {
   protected squeezeGain = 0;
   protected lastDt = 1 / 60;
 
-  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean }) {
+  /** True once staged regrid slices cleared this solver, so attachGpu's clear() skips redoing the pass. */
+  protected preCleared = false;
+
+  /** Mark this solver already cleared by staged regrid slices before attachGpu calls clear(). */
+  markPreCleared(): void { this.preCleared = true; }
+
+  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean }) {
     this.N = physicalSize;
     this.L = logicalSize;
     this.M = Math.max(32, Math.round(physicalSize / 2));
@@ -720,7 +726,7 @@ export class FluidCore {
     const bytes = this.rbRow * this.L;
     this.rbRings = { dye: new ReadbackRing(device, this.disposer, bytes, 2, 'dye readback'), vel: new ReadbackRing(device, this.disposer, bytes, 2, 'vel readback') };
 
-    this.clear();
+    if (!opts.skipClear) this.clear();
   }
 
   // ── Plumbing ──────────────────────────────────────────────────────
@@ -876,6 +882,7 @@ export class FluidCore {
 
   /** Wipe the plate: no dye, no motion, the gap at rest. */
   clear(): void {
+    if (this.preCleared) { this.preCleared = false; return; }
     this.heatSeconds = 0;
     // A wiped plate has no print: it is rebuilt from the dye and the reaction
     // on the next deposit, and until then the plate shows the (empty) dye.
@@ -898,16 +905,6 @@ export class FluidCore {
     if (this.velScratch) this.fill(pass, this.velScratch, [0, 0, 0, 0], this.N);
     this.glassFlow = [0, 0];
     for (const t of [this.div, this.divRaw]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.liquidsLive = false;
-    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
-    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
-    this.mixLive = false;
-    this.rxnLive = false;
-    this.liesLive = false;
     // At the dome's own shape, not flat: a plate filled flat then sprung
     // toward the dome pumps its liquid inward until the two agree.
     for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));

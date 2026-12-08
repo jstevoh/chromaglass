@@ -226,6 +226,8 @@ export class WebGPUPlate {
   readonly focus: PlateFocus;
 
   private layers: LayerTargets[] = [];
+  private stagedLayers: { size: number; layers: LayerTargets[] } | null = null;
+  private stagedOilBuf: { bytes: number; buf: GPUBuffer } | null = null;
   /**
    * Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9).
    * With the textures it was packed from: a solver hands over another texture with no write to count
@@ -438,6 +440,69 @@ export class WebGPUPlate {
 
   // ── What the frame is drawn from ──────────────────────────────────
 
+  private makeLayerTargets(i: number, size: number): LayerTargets {
+    const tex = (label: string, format: GPUTextureFormat, usage: number) => this.disposer.track(this.device.createTexture({
+      label: `${label} ${i}`, size: [size, size], format, usage,
+    }));
+    return {
+      size,
+      dye: tex('packed dye', 'rgba8unorm', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING),
+      vel: tex('packed velocity', PACKED_VEL_FORMAT, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
+      // COPY_SRC so npm run derive can read where the slopes were found.
+      derived: tex('derived', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
+      // COPY_SRC so npm run caustics can read the path the trace was handed.
+      path: tex('traced path', 'r32float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
+    };
+  }
+
+  private releaseStagedLayers(): void {
+    if (this.stagedLayers) {
+      for (const l of this.stagedLayers.layers) {
+        for (const t of [l.dye, l.vel, l.derived, l.path]) this.disposer.release(t);
+      }
+      this.stagedLayers = null;
+    }
+    if (this.stagedOilBuf) {
+      this.disposer.release(this.stagedOilBuf.buf);
+      this.stagedOilBuf = null;
+    }
+  }
+
+  /**
+   * Pre-allocate the next grid's packed layer targets (and oil pack buffer when
+   * oil bodies are live) beside the active ones so a staged regrid swaps them in
+   * on the move frame without allocating.
+   */
+  prepareLayers(count: number, size: number, oilBodies = false): void {
+    if (count <= 0 || size <= 0) return;
+    const sameActive = this.layers.length === count && this.layers.every((l) => l.size === size);
+    if (!sameActive) {
+      if (!this.stagedLayers || this.stagedLayers.size !== size || this.stagedLayers.layers.length !== count) {
+        if (this.stagedLayers) {
+          for (const l of this.stagedLayers.layers) {
+            for (const t of [l.dye, l.vel, l.derived, l.path]) this.disposer.release(t);
+          }
+          this.stagedLayers = null;
+        }
+        const layers: LayerTargets[] = [];
+        for (let i = 0; i < count; i++) layers.push(this.makeLayerTargets(i, size));
+        this.stagedLayers = { size, layers };
+      }
+    }
+    if (oilBodies) {
+      const oilBytes = Math.max(16, (4 + count * OIL_PACK_WORDS * size * size) * 4);
+      if ((!this.oilBuf || this.oilBufBytes < oilBytes) && (!this.stagedOilBuf || this.stagedOilBuf.bytes < oilBytes)) {
+        if (this.stagedOilBuf) this.disposer.release(this.stagedOilBuf.buf);
+        this.stagedOilBuf = {
+          bytes: oilBytes,
+          buf: this.disposer.track(this.device.createBuffer({
+            label: 'oil dye pack', size: oilBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+          })),
+        };
+      }
+    }
+  }
+
   /** Targets for `count` layers at grid `size`, reallocated when either changes. */
   private ensureLayers(count: number, size: number): void {
     while (this.layers.length > count) {
@@ -445,23 +510,19 @@ export class WebGPUPlate {
       for (const t of [l.dye, l.vel, l.derived, l.path]) this.disposer.release(t);
       this.packedState.pop();
     }
+    if (this.stagedLayers && this.stagedLayers.size === size && this.stagedLayers.layers.length === count) {
+      for (const l of this.layers) for (const t of [l.dye, l.vel, l.derived, l.path]) this.disposer.release(t);
+      this.layers = this.stagedLayers.layers;
+      this.stagedLayers = null;
+      this.packedState.fill(null);
+      return;
+    }
     for (let i = 0; i < count; i++) {
       const have = this.layers[i];
       if (have && have.size === size) continue;
       if (have) for (const t of [have.dye, have.vel, have.derived, have.path]) this.disposer.release(t);
       this.packedState[i] = null;
-      const tex = (label: string, format: GPUTextureFormat, usage: number) => this.disposer.track(this.device.createTexture({
-        label: `${label} ${i}`, size: [size, size], format, usage,
-      }));
-      this.layers[i] = {
-        size,
-        dye: tex('packed dye', 'rgba8unorm', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING),
-        vel: tex('packed velocity', PACKED_VEL_FORMAT, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
-        // COPY_SRC so npm run derive can read where the slopes were found.
-        derived: tex('derived', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
-        // COPY_SRC so npm run caustics can read the path the trace was handed.
-        path: tex('traced path', 'r32float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
-      };
+      this.layers[i] = this.makeLayerTargets(i, size);
     }
   }
 
@@ -627,11 +688,17 @@ export class WebGPUPlate {
     const oilBytes = oilWords * 4;
     if (oilKey && (!this.oilBuf || this.oilBufBytes < oilBytes)) {
       if (this.oilBuf) this.disposer.release(this.oilBuf);
-      this.oilBuf = this.disposer.track(this.device.createBuffer({
-        label: 'oil dye pack', size: Math.max(16, oilBytes),
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-      }));
-      this.oilBufBytes = Math.max(16, oilBytes);
+      if (this.stagedOilBuf && this.stagedOilBuf.bytes >= oilBytes) {
+        this.oilBuf = this.stagedOilBuf.buf;
+        this.oilBufBytes = this.stagedOilBuf.bytes;
+        this.stagedOilBuf = null;
+      } else {
+        this.oilBuf = this.disposer.track(this.device.createBuffer({
+          label: 'oil dye pack', size: Math.max(16, oilBytes),
+          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        }));
+        this.oilBufBytes = Math.max(16, oilBytes);
+      }
       this.oilKey = '';
     }
     const oilLayoutDirty = !!oilKey && oilKey !== this.oilKey;
@@ -1034,6 +1101,7 @@ export class WebGPUPlate {
   }
 
   dispose(): void {
+    this.releaseStagedLayers();
     this.disposer.dispose();
     this.sources.clear();
     this.layers = [];

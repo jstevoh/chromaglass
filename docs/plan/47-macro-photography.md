@@ -940,7 +940,22 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       them (the Clock moves three times in its first minute). Find what the 0.7 s is (pipelines
       rebuilt for the new size, the regrid copy, textures allocated) with `npm run framecost`'s trace
       across a pinned move, and make a move cost a frame: build the new grid's resources beside the
-      old one and swap. Bar: no gap over 2 refreshes at a move.
+      old one and swap. Bar: no gap over 2 refreshes at a move. **Built (this PR):** (1) skipped
+      the redundant `takeOver -> project` on thin solves (`FieldCarry.thin`, which had compiled 11
+      un-prepared old-plate projection pipelines synchronously on the move frame); (2) removed the
+      double constructor/`attachGpu` clear (`skipClear: true` / `markPreCleared`) and duplicate
+      `clear()` fills; (3) added `makeRegrid` (`src/engine/regrid.ts`), `WebGPUFluid.prewarmFrom` +
+      `clearSlice` (`src/gpu/fluid/wet.ts`), and `WebGPUPlate.prepareLayers` (`src/gpu/plate.ts`)
+      to warm any missing carry/view pipelines asynchronously, allocate + OOM-scope the next grid
+      and packed layers beside the active solver, clear them in 5 slices across frames (~1–2 ms GPU
+      each), wait for `onSubmittedWorkDone()`, and swap on a single frame. **Measured (60 Hz
+      Air):** pinned `lava-lamp` `256²→384²` (`gaps=9` max `81.5 ms` → `gaps=0`, `onFrame` pipelines
+      `11→0`, move submit `27.7→7.2 ms`), `chemical-clock` `384²→512²` (`gaps=0`, old-plate `onFrame`
+      pipelines `11→0`, move submit `13.6→6.5 ms`), `lava-lamp` `512²→768²` at `&steps=12` (move frame
+      CPU `12.2→6.6 ms`, move submit `32.5→8.7 ms`, `onFrame` `11→0`); `npm run framecost` quiet 0
+      missed across moves (`classic`, `chemical-clock`, `lava-lamp`). **Owed (MBP + check):**
+      verify `512²→768²` climb on the 120 Hz MBP (<= 2 refreshes gap) and add a pinned-move
+      stutter check under `scripts/` (Claude Code).
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the

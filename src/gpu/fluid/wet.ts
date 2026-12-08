@@ -8,7 +8,7 @@
  * or multicomponent fields, so every existing check and preset runs unchanged.
  */
 
-import { PingPong } from '../kit';
+import { FIELD_USAGE, PingPong } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import type { LiquidBehaviour } from '../../types';
@@ -16,7 +16,7 @@ import { OPEN_RIM } from '../../lib/turntable';
 import { carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
 import { fourPhaseChi } from '../../lib/miscibility';
 import { WATER_DENSITY } from '../wgsl/spikes';
-import { GAP_METRES, OIL_LIFT, PLATE_METRES, R32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
+import { BZ_GRID, GAP_METRES, LIES_B0, LIES_GRID, OIL_LIFT, PLATE_METRES, R32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
 import { FluidCover } from './cover';
 
 /** Drying rate numerator so `wet = 1` reaches `wet < 0.1` at `(1 - 0.1) / 0.95 = 0.947 * dryTime` (within ±10% of `dryTime`). */
@@ -234,6 +234,7 @@ export class FluidWet extends FluidCover {
   }
 
   override clear(): void {
+    if (this.preCleared) { this.preCleared = false; return; }
     super.clear();
     this.oilSpreadLive = false;
     this.multiPhaseLive = false;
@@ -248,6 +249,130 @@ export class FluidWet extends FluidCover {
       pass.end();
       this.submit(enc);
     }
+  }
+
+  /** Which optional pipelines and plate buffers a staged regrid from this solver needs ready. */
+  get regridNeeds(): { thin: boolean; oilBodies: boolean; surface: boolean; solvent: boolean; garden: boolean } {
+    return {
+      thin: this.thinLive,
+      oilBodies: !!(this.oilDye && (this.bodiesWanted || this.mixLive)),
+      surface: !!this.surfaceHeight?.live,
+      solvent: this.speciesLive && this.solventLive,
+      garden: this.gardenLive,
+    };
+  }
+
+  /**
+   * Pre-allocate the lazy GPU resources `old` already uses so a staged regrid
+   * faults them in across frames beside the old solver rather than on the swap frame.
+   */
+  prewarmFrom(old: FluidWet): void {
+    this.coverGap = old.coverGap;
+    this.lastCurve = old.lastCurve;
+    if (old.thinLive || old.hsPrev) this.ensureThinGap();
+    if (old.mixLive) this.mix ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'mix');
+    if (old.oilDye) this.ensureOilDye();
+    if (old.waterShare) this.ensureWaterShare();
+    if (old.oilReach) this.ensureReach();
+    if (old.surfaceHeight?.live) this.ensureSurfaceHeight();
+    if (old.speciesLive) this.species ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'species');
+    if (old.solventLive) {
+      this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent');
+      this.cloudView ??= this.disposer.track(this.device.createTexture({ label: 'cloud view', size: [this.N, this.N], format: 'rgba32float', usage: FIELD_USAGE }));
+    }
+    if (old.gardenLive) {
+      this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden');
+      this.gardenView ??= this.disposer.track(this.device.createTexture({ label: 'garden view', size: [this.N, this.N], format: 'rgba32float', usage: FIELD_USAGE }));
+    }
+    if (old.chemLive || old.reagentLive) this.ensureChem();
+    if (old.rxnLive) this.rxn ??= new PingPong(this.device, this.disposer, [BZ_GRID, BZ_GRID], 'rgba32float', 'rxn');
+    if (old.liesLive) this.lies ??= new PingPong(this.device, this.disposer, [LIES_GRID, LIES_GRID], 'rgba32float', 'liesegang');
+    if (old.carrierWetLive) this.carrierWet ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'carrier wet');
+    if (old.viewTex) this.viewTex ??= this.disposer.track(this.device.createTexture({ label: 'view', size: [this.N, this.N], format: 'rgba32uint', usage: FIELD_USAGE }));
+    if (old.slumpBufs) this.ensureSlump();
+    if (old.velScratch) this.ensureVelScratch();
+    if (old.scratchR) this.scratch();
+    if (old.rimPhi) this.rimRing();
+  }
+
+  /**
+   * Clear and fault in a slice of this solver's textures and buffers, keeping each
+   * frame's extra GPU work under a couple of milliseconds. Returns true when done.
+   */
+  clearSlice(slice: number): boolean {
+    if (slice === 0) {
+      this.simF[0] = this.N;
+      this.simF[1] = this.L;
+      this.simF[51] = this.coverGap;
+      this.device.queue.writeBuffer(this.sim, 0, this.simData);
+      const enc = this.device.createCommandEncoder({ label: 'regrid warm 0' });
+      const pass = enc.beginComputePass({ label: 'regrid warm 0' });
+      for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
+      if (this.grain) {
+        const id = this.arg('grain identity', [0, 0, 0, 0]);
+        this.run(pass, 'seedGrain', this.grain.a, [this.grain.b], id);
+        this.run(pass, 'seedGrain', this.grain.b, [this.grain.a], id);
+      }
+      pass.end();
+      enc.clearBuffer(this.press);
+      enc.clearBuffer(this.spress);
+      if (this.hsPour) enc.clearBuffer(this.hsPour);
+      if (this.hsLiftPsi) enc.clearBuffer(this.hsLiftPsi);
+      if (this.hsSealPsi) enc.clearBuffer(this.hsSealPsi);
+      if (this.hsStirPsi) enc.clearBuffer(this.hsStirPsi);
+      if (this.hsFlow) enc.clearBuffer(this.hsFlow);
+      if (this.hsP) enc.clearBuffer(this.hsP);
+      if (this.hsP2) enc.clearBuffer(this.hsP2);
+      if (this.hsGap) enc.clearBuffer(this.hsGap);
+      this.submit(enc);
+      return false;
+    }
+    if (slice === 1) {
+      const enc = this.device.createCommandEncoder({ label: 'regrid warm 1' });
+      const pass = enc.beginComputePass({ label: 'regrid warm 1' });
+      for (const t of [this.cur.a, this.cur.b, this.curP.a, this.curP.b, this.curDiv, this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b, this.swirlDiv]) {
+        this.fill(pass, t, [0, 0, 0, 0], this.M);
+      }
+      for (const t of [this.div, this.divRaw, this.scratchA, this.scratchB]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      pass.end();
+      this.submit(enc);
+      return false;
+    }
+    if (slice === 2) {
+      const enc = this.device.createCommandEncoder({ label: 'regrid warm 2' });
+      const pass = enc.beginComputePass({ label: 'regrid warm 2' });
+      for (const t of [this.dye.a, this.dye.b, this.vel.a, this.vel.b, this.velForced]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      pass.end();
+      this.submit(enc);
+      return false;
+    }
+    if (slice === 3) {
+      const enc = this.device.createCommandEncoder({ label: 'regrid warm 3' });
+      const pass = enc.beginComputePass({ label: 'regrid warm 3' });
+      for (const t of [this.liquids0.a, this.liquids0.b, this.liquids1.a, this.liquids1.b, this.phase.a, this.phase.b]) {
+        this.fill(pass, t, [0, 0, 0, 0], this.N);
+      }
+      if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      pass.end();
+      this.submit(enc);
+      return !(this.species || this.solvent || this.garden || this.chem || this.rxn || this.lies || this.carrierWet || this.waterShare || this.hsPrev || this.hsMid);
+    }
+    const enc = this.device.createCommandEncoder({ label: 'regrid warm 4' });
+    const pass = enc.beginComputePass({ label: 'regrid warm 4' });
+    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.solvent) for (const t of [this.solvent.a, this.solvent.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.garden) for (const t of [this.garden.a, this.garden.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
+    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
+    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+    if (this.waterShare) for (const t of [this.waterShare.a, this.waterShare.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.hsPrev) this.fill(pass, this.hsPrev, [0, 0, 0, 0], this.N);
+    if (this.hsMid) this.fill(pass, this.hsMid, [0, 0, 0, 0], this.N);
+    pass.end();
+    this.submit(enc);
+    return true;
   }
 
   /** Pre-compile list for the RM-D/RM-F kernels in `WebGPUFluid.prepare`. */
