@@ -12,7 +12,7 @@ import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
-import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
+import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, CARRY_PAIRS, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
@@ -175,6 +175,7 @@ export class FluidCover extends FluidReads {
       this.lastCurve = p.plateCurve;
       this.hsPrimed = false;
       this.phaseGapPrimed = false;
+      this.mixGapPrimed = false;
     } else if (this.lastCurve !== p.plateCurve || this.coverGap !== this.coverLaid) {
       this.run(pass, 'gapReshape', this.squeeze.write, [this.squeeze.read],
         this.arg('gap reshape', [this.lastCurve, p.plateCurve, this.coverLaid, this.coverGap]));
@@ -189,6 +190,7 @@ export class FluidCover extends FluidReads {
       if (this.lastCurve !== p.plateCurve) {
         this.hsPrimed = false;
         this.phaseGapPrimed = false;
+      this.mixGapPrimed = false;
       }
       this.lastCurve = p.plateCurve;
     }
@@ -454,5 +456,18 @@ export class FluidCover extends FluidReads {
         this.hsRun(pass, 'hsLiftRelax', `stirRelax:${parity}`, this.arg(`stir relax ${parity}`, [m, parity, omega, carry ? CARRY_OMEGA : 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
       }
     }
+  }
+
+  private readonly mixArgBufs: GPUBuffer[] = [];
+  private readonly mixArgNames = Array.from({ length: 1 + 2 * CARRY_PAIRS }, (_, i) => `mix advect thin @${i}`);
+
+  /** Per-substep uniform arguments for `mixAdvectSub` volume carry (substep index in `A.a.y`, primed flag in `A.a.z`). */
+  protected mixArgs(sealed: number, disp: number, vol: boolean): GPUBuffer[] {
+    const v = this.argScratch;
+    for (let i = 0; i < this.mixArgNames.length; i++) {
+      v[0] = sealed; v[1] = i; v[2] = vol ? 1 : 0; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
+      this.mixArgBufs[i] = this.argWrite(this.mixArgNames[i]);
+    }
+    return this.mixArgBufs;
   }
 }

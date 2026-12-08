@@ -553,6 +553,8 @@ export class FluidCore {
    */
   protected phaseGap: GPUBuffer | null = null;
   protected phaseGapPrimed = false;
+  protected mixGap: GPUBuffer | null = null;
+  protected mixGapPrimed = false;
   protected mazeReady = false;
   /** The air edge's wet fraction (PLAN 38r-16): 1 liquid, 0 air, lazy until air enters under the cover. */
   protected wet: PingPong | null = null;
@@ -915,6 +917,7 @@ export class FluidCore {
     // The gap the ferrofluid last saw is from before the clear: the next
     // step must carry it by area until phaseGapSeen has read the new one.
     this.phaseGapPrimed = false;
+    this.mixGapPrimed = false;
     this.wetStarted = false;
     this.wetDirty = false;
     this.airOutLive = false;

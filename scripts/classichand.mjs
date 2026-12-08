@@ -88,6 +88,10 @@ const REAL = `real shows ${Math.min(...REAL_SHOWS.map((x) => x.own))}–${Math.m
 const KEPT = 2.5;    // points of the oil in the middle third over 5 s; the glass lost 1.7, the old discs 23
 const PUMPED = 10;
 const COLOUR = 0.9;
+const SETTLE_SECS = 20;
+const SETTLE_WINDOW = 10;
+const SETTLE_DRIFT = 1;     // points of middle-third oil over the last 10 s (PLAN 38w-37)
+const TOTAL_DRIFT = 0.005;  // total oil kept within 0.5% over 20 s
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'classichand', 'app.mjs');
@@ -130,14 +134,14 @@ function layLook(settings) {
  * kick presses, at 120 bpm (a beat every 30 steps at 60 a second), the bass
  * a kick usually reads (0.8). `press` is 'glass', 'sheet' or 'discs'.
  */
-function handOf(settings, press) {
+function handOf(settings, press, secs = SECONDS) {
   const R = settings.plateRock ?? 0, SQ = settings.beatSqueeze ?? 0;
   const nu = app.thinGapViscosity(settings.gapThickness);
   const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, press !== 'sheet');
   let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const rock = app.restingHand();
   const hand = [];
-  for (let k = 0; k < SECONDS * 60; k++) {
+  for (let k = 0; k < secs * 60; k++) {
     let kick = null;
     if (k % 30 === 0) {
       if (R > 0) app.kickRock(rock, 0.8, 1);
@@ -153,24 +157,28 @@ function handOf(settings, press) {
 }
 
 /** One run: the look's dish under a hand, rendered (or not) and read. */
-async function run(settings, press, render, label) {
+async function run(settings, press, render, label, secs = SECONDS) {
   const { P, lay } = layLook(settings);
-  const { hand, nu, kp } = handOf(settings, press);
-  console.log(`${label}: Beat Squeeze ${settings.beatSqueeze}, Plate Rock ${settings.plateRock}, the kick ${press} (${kp.radii.join('/')} of 128), ${SECONDS} s at ${N}²`);
+  const { hand, nu, kp } = handOf(settings, press, secs);
+  console.log(`${label}: Beat Squeeze ${settings.beatSqueeze}, Plate Rock ${settings.plateRock}, the kick ${press} (${kp.radii.join('/')} of 128), ${secs} s at ${N}²`);
   const { page, close } = await openLab();
   try {
-    await page.evaluate(async ({ N, P, lay }) => {
+    const total0 = await page.evaluate(async ({ N, P, lay }) => {
       await lab.create(N, N);
       await lab.step(1, { ...P, dt: 1e-6 });
       const sv = lab.solver();
       for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });
       lab.addDye(lay.water); lab.addOilDye(lay.oil); lab.flush();
+      const m = await lab.chemistry('mix');
+      let all = 0;
+      for (let k = 0; k < m.data.length; k += 4) all += m.data[k];
+      return all;
     }, { N, P, lay });
-    const phys = physicsAcc(), design = [], pacc = paletteAcc(), oil = [], gaps = [];
+    const phys = physicsAcc(), design = [], pacc = paletteAcc(), oil = [], totals = [], gaps = [];
     let least = null, glass = null;
     const t0 = Date.now();
     const per = 60 / RATE;
-    for (let f = 0; f < SECONDS * RATE; f++) {
+    for (let f = 0; f < secs * RATE; f++) {
       const got = await page.evaluate(async ({ P, hand, nu, from, n, W, s, press, render, read, bottom, curve, down }) => {
         for (let k = from; k < from + n; k++) {
           const h = hand[k];
@@ -193,12 +201,13 @@ async function run(settings, press, render, label) {
           await lab.step(1, { ...P, rockX: h.rockX, rockY: h.rockY, rockGain: h.rockGain }, true);
         }
         const px = render ? Array.from(await lab.render(W, s, { zoom: 1, macroAmount: 0 })) : null;
-        let inner = null, gap = null;
+        let inner = null, allOil = null, gap = null;
         if (read) {
           // The oil's share inside the middle third of the dish (r < 1/3 of the width), of all of it.
           const m = await lab.chemistry('mix'); const M = m.n; let all = 0, mid = 0;
           for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const c = m.data[(i + j * M) * 4]; if (Math.hypot((i + 0.5) / M - 0.5, (j + 0.5) / M - 0.5) < 1 / 3) mid += c; all += c; }
           inner = 100 * mid / all;
+          allOil = all;
           // And the gap there, which a glass that came back up where it went down leaves at rest.
           const q = await lab.squeeze(); let gm = 0, gn = 0;
           if (q) for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3) { gm += q.gap[i + j * q.n]; gn++; }
@@ -210,9 +219,9 @@ async function run(settings, press, render, label) {
           const q = await lab.squeeze();
           if (q) { least = 1; for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3) least = Math.min(least, q.gap[i + j * q.n]); }
         }
-        return { px, inner, gap, least, glass: lab.glassState() };
+        return { px, inner, allOil, gap, least, glass: lab.glassState() };
       }, { P, hand, nu, from: f * per, n: per, W, s: settings, press, render, read: f % RATE === RATE - 1, bottom: f === Math.round(0.2 * RATE) - 1, curve: P.plateCurve ?? 0, down: process.env.DOWN ? Number(process.env.DOWN) : undefined });
-      if (got.inner != null) { oil.push(got.inner); gaps.push(got.gap); }
+      if (got.inner != null) { oil.push(got.inner); totals.push(got.allOil); gaps.push(got.gap); }
       if (got.least != null) least = got.least;
       glass = got.glass;
       if (got.px) {
@@ -223,7 +232,7 @@ async function run(settings, press, render, label) {
         if (FRAMES) { mkdirSync(FRAMES, { recursive: true }); writeFileSync(join(FRAMES, `${label}-${String(f).padStart(3, '0')}.rgb`), rgb); }
       }
     }
-    const res = { oil, gaps, least, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
+    const res = { oil, total0, totals, gaps, least, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
     if (render) {
       const ds = designSummary(design, pacc);
       const ps = physicsSummary(phys, { rate: RATE, cut: design.map(() => false), W, scale: ds.scaleX?.med ?? null });
@@ -232,7 +241,8 @@ async function run(settings, press, render, label) {
       Object.assign(res, { colours: col.length, own: ps.own.med, whole: ps.wholeShare, turnover: ps.turnover, speed: ps.speed.med, colourStart: mean(col.slice(0, RATE)), colourEnd: mean(col.slice(-RATE)) });
     }
     const r = (x, d = 2) => (x == null || !Number.isFinite(x) ? '-' : x.toFixed(d));
-    console.log(`  oil in the middle third ${oil.map((x) => x.toFixed(1)).join(' → ')} %, the gap there ${gaps.map((x) => (x ?? 0).toFixed(5)).join(' → ')}` + (render ? `; own ${r(res.own)} %/s, turnover ${r(res.turnover)} s, whole ${r(res.whole)}, colourfulness ${r(res.colourStart, 1)} → ${r(res.colourEnd, 1)}` : '') + ` (${res.seconds.toFixed(0)} s)`);
+    const totalPct = total0 > 0 && totals.length ? 100 * (totals.at(-1) - total0) / total0 : 0;
+    console.log(`  oil in the middle third ${oil.map((x) => x.toFixed(1)).join(' → ')} % (total ${r(total0, 1)} → ${r(totals.at(-1), 1)}, ${totalPct >= 0 ? '+' : ''}${r(totalPct, 3)}%), the gap there ${gaps.map((x) => (x ?? 0).toFixed(5)).join(' → ')}` + (render ? `; own ${r(res.own)} %/s, turnover ${r(res.turnover)} s, whole ${r(res.whole)}, colourfulness ${r(res.colourStart, 1)} → ${r(res.colourEnd, 1)}` : '') + ` (${res.seconds.toFixed(0)} s)`);
     return res;
   } finally { await close(); }
 }
@@ -287,6 +297,12 @@ check('4. the oil kept in the frame, the glass back at rest between kicks', Math
 check('5. the colour kept', now.colours >= 2 * RATE && now.colourStart > 0 && now.colourEnd >= COLOUR * now.colourStart, `colourfulness ${r(now.colourStart, 1)} → ${r(now.colourEnd, 1)} (at least ${COLOUR * 100}%, ${now.colours} frames read)`);
 const lost = discs.oil[0] - discs.oil.at(-1);
 check('6. the control: the old discs pump the oil out of the frame', lost > PUMPED, `${r(discs.oil[0], 1)} → ${r(discs.oil.at(-1), 1)} % (more than ${PUMPED} points lost)`);
+const settled = await run(shipped, shipped.kickGlass ? 'glass' : 'sheet', false, 'settled', Math.max(SECONDS, SETTLE_SECS));
+const settleDelta = settled.oil.at(-1) - settled.oil.at(-1 - SETTLE_WINDOW);
+const totalDrift = Math.abs(settled.totals.at(-1) - settled.total0) / settled.total0;
+check('7. under full Beat Squeeze over 20 s, middle-third oil settles (< 1 pt in last 10 s) and total oil holds (<= 0.5%)',
+  fin(settleDelta) && Math.abs(settleDelta) < SETTLE_DRIFT && fin(totalDrift) && totalDrift <= TOTAL_DRIFT,
+  `${r(settled.oil.at(-1 - SETTLE_WINDOW), 1)} → ${r(settled.oil.at(-1), 1)} % over last ${SETTLE_WINDOW} s (|Δ| ${r(Math.abs(settleDelta), 2)} < ${SETTLE_DRIFT}), total oil ${r(settled.total0, 1)} → ${r(settled.totals.at(-1), 1)} (${r(totalDrift * 100, 3)}% <= ${TOTAL_DRIFT * 100}%)`);
 const failed = checks.filter((ok) => !ok).length;
 console.log(failed ? `\n${failed} of ${checks.length} FAIL` : `\nall ${checks.length} ok`);
 process.exit(failed ? 1 : 0);

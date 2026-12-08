@@ -230,7 +230,7 @@ export class WebGPUFluid extends FluidWet {
       // The second phase, single-channel, and what it does to the flow.
       ['phaseSplat', [R32], open.phase],
       ['phaseAdvect', [R32], open.phase],
-      ['phaseGapSeen', [R32], open.phase],
+      ['phaseGapSeen', [R32], open.phase || open.mix || open.oil || open.thinGap],
       ['phaseSeparate', [R32], open.phase],
       ['phaseBlur', [R32], open.phase],
       ['phaseCompress', [R32], open.phase],
@@ -532,6 +532,7 @@ export class WebGPUFluid extends FluidWet {
     */
     const flowStale = thin && !this.thinLive && !!this.hsFlow;
     if (!this.phaseLive) this.phaseGapPrimed = false;
+    if (!thin || !this.mixLive) this.mixGapPrimed = false;
     this.thinLive = thin;
     this.coverAdvance(p);
     this.writeSim(p, disp);
@@ -587,6 +588,7 @@ export class WebGPUFluid extends FluidWet {
     // 1. Hele-Shaw squeeze-film flow
     stage('squeeze', (pass) => {
       this.gapShape(pass, p);
+      if (thin && !this.mixGapPrimed) this.runMixGapSeen(pass);
       if (!deltasApplied) {
         // A.a.y the thin gap, for the glass's suction on its way up (PLAN 38l), as the delta's update has it.
         this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze no delta', [0, this.thinLive ? 1 : 0, 0, 0]));
@@ -1416,7 +1418,10 @@ export class WebGPUFluid extends FluidWet {
       const m = mix!;
       if (this.mixLive) {
         // The oil with its colour: in the dye's substeps on a thin gap (carryPlan).
-        if (thin) this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]));
+        if (thin) {
+          this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, this.mixArgs(+sealed, disp, this.mixGapPrimed));
+          this.runMixGapSeen(pass);
+        }
         else {
           this.runPressed(pass, 'mixAdvect', m.write, [m.read, this.velForced], this.arg('mix advect', [0, 0, 0, 0, 0, disp, 1, 0]));
           m.swap();
