@@ -277,8 +277,11 @@ What keeps it there is 19ap-1.
   bay's fold refreshes only cord-ridden keys of an object it has seen, so 0.5 reached the step
   as 0 and the old-stir control could not drain. Set through `chromaglassSettings` (a new
   object, as the app does): 8/8 on the Air (93.2/95.4/92.5% kept; the stir drains to 39%).
-  `spin`, `magnet` and `wash` still write in place: **c-2** move them too (magnet is green
-  today only because no cord is live on its plate).
+  ~~**c-2**~~ `spin`, `magnet` and `wash` wrote in place too (magnet green only because no cord
+  is live on its plate): **shipped**, all three set through `chromaglassSettings` (Air run in the
+  PR). **c-3** (new): `gallery`, `killer`, `flick`, `evolve`, `handpour`, `ferro`, `ferrodrift`,
+  `plates`, `evolving` and `webgpu-smoke` still write `chromaglassDebug().settings` in place: move
+  each with a run of its own (a look with cords live reads them as not written).
   **Open, new since 11-29**: **d** `oilride --plate=air` 98.6% → 97.8% (bar 98.5%), bisected on
   the Air to #1186 (53-2/53-3, the oil un-mixes in real seconds; two clean levels, no noise):
   find whether the leak past a bubble is the real-seconds law or the step it is taken in
@@ -292,8 +295,11 @@ What keeps it there is 19ap-1.
   which slows the wave. **g** `renders` on the Air (first Air run of it this week):
   0.7 App renders a second against 0.5, laptop and phone gamepad sweeps and the phone Perform
   desk; 0.0 on the MBP and GitHub's Mac. Re-run on the Air before calling it the Air's pace.
-  **h** `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
+  ~~**h**~~ `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
   MBP (#1339's grid move or #1342 are the merges since its last green tools run there).
+  **Closed, not a merge**: green on the MBP's own tools shard at e2e9473 (bare 0.547/0.463) and
+  5ae6dfd (0.342/0.426), and on the Air's at 0bf278f (0.265/0.387), all after #1339 and #1342:
+  a one-run dark plate at 8e04983, no bisect.
   **MBP-only, the bar set on the Air (50h-5, the owner's call)**: `thick` "the species riding
   the colour's carry costs under three quarters" 0.90 on the MBP (Air 0.60 on 11-29: the MBP's
   colour carry is 1.0 ms, so the species' fixed cost is a larger share); `jitter --control` at
@@ -328,8 +334,9 @@ What keeps it there is 19ap-1.
   the Air reads 0.08 and 0.18): the MBP's GPU sends the control's wax round. Not a merge: the
   control's physics on Apple's newer GPU, after launch unless 50h-5 says otherwise. **l** `squeeze`
   "every kick reaches the plate": the Air let 2 of 42 go with 1 stall, 1 with none; the MBP at the
-  same commit 43 of 43 and 42 of 42 with 0 stalls. Runner-dependent (the Air, 47p-7c-2h). **m**
+  same commit 43 of 43 and 42 of 42 with 0 stalls. Runner-dependent (the Air, 47p-7c-2h). ~~**m**~~
   `phone` "Play: on a page 600 ms late": a race in the check, red on GitHub's Mac, the Air and the
   MBP, green once (the Press drawn at 4.2 s): when the landing is handled after the finger has
-  lifted (1.2 to 1.8 s against a hold of 0.85 s) no frame falls inside the hold. Next: hold until
-  the landing is handled, then HOLD_MS (the check's input: the owner's call).
+  lifted (1.2 to 1.8 s against a hold of 0.85 s) no frame falls inside the hold. **Shipped**: the
+  hold counts from the landing handled and drawn, then the same 150 + HOLD_MS + 250 ms; HOLD_MS and
+  every read unchanged (Air run in the PR).
