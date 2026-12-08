@@ -159,15 +159,6 @@ is in the project's files).
 - **38w-12. Splodascope and Clock Glass laid at the solver's grid too** (M; Medium). Both still
   lay their dye on the CPU's 192 and carry it up, so their colour edges are a 192 cell soft
   under an oil rim sharp at 768. Lay them through `SolverSeeds` as Classic is.
-- ~~**38w-13. The solver's seed survives a regrid and a lost device**~~ (S; Medium) **shipped**. Classic's
-  dye lives only in the solver's texture: a regrid (Quality) or a device loss rebuilds the
-  solver from the CPU's fields, which never held it, so the dish comes back empty. `SolverSeeds`
-  keeps the laid arrays per captured seed (`WeakMap`) and for unsynced plain lays, resampling
-  to the new grid by area (`resampleRgba`) and replaying oil splats after device loss (`check owed: a regrid keeps Classic's dye`).
-- ~~**38w-14. One seed texture for every capture**~~ (S; Low) **shipped**. SolverSeeds keeps a single seed, so a
-  second Classic captured later (a set list arming it twice with different seeds) overwrites the
-  first. `SolverSeeds` keeps each captured seed's laid arrays in its `WeakMap` and uploads the
-  requested seed before `layShare`.
 - **38w-16. The dye inside Classic's cells lays as soft rounded squares** (S–M; Medium). With the
   rims crisp, the colour inside the bigger cells still shows a soft square-cornered patch where
   the lay put it (`classicCell` in `src/lib/oilLay.ts`). A drop of dyed oil is one colour to
