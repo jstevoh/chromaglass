@@ -150,16 +150,20 @@ export function linesMeasured({ check, ladderAt, QualityGovernor }) {
 
   /*
     What a grid cost is the plate's (`MEMO_DRIFT`): Chemical Clock for two
-    minutes (it tries 1024², measures it over, and comes back, and its retry
-    clock has run out by 111 s), then a look whose step is a third of the
+    and a half minutes, its 768² step read low enough that 1024² prices
+    under the budget by its cells (it takes it, measures it over, and comes
+    back; with 1024² measured over, it takes 120 steps at 768² once its
+    retry clock runs out at 122.5 s), then a look whose step is a third of the
     Clock's on every grid. Its 768² step stays that far from the one kept,
     so every grid's measurement is let go, and its 1024² (3.7 ms a step, 3.1
     a frame) is tried within 25 s of the change and kept. The control is the
     line above: the Clock alone never tries 1024² again in ten minutes.
   */
   const light = { name: 'a lighter look after the Clock', draw: 1.22, grids: { 512: { step: 1.2, lag: 4, misses: 0 }, 768: { step: 1.3, lag: 5, misses: 0 }, 1024: { step: 3.7, lag: 6, misses: 0 } } };
-  const changed = { name: light.name, ...feed({ QualityGovernor, ladder, start, plate: (s) => (s < 120 ? clockQuiet : light), seconds: 240 }) };
+  // The Clock with its 768² step read at 3.0 ms (run1 read 768² at 3.6 to 4.3 a frame), where 1024² prices under the budget by its cells and is taken as before 2r.
+  const clockCheap768 = { ...clockQuiet, name: 'Chemical Clock, 768² at 3.0', grids: { ...clockQuiet.grids, 768: { step: 3.0, lag: 5.9, misses: 0 } } };
+  const changed = { name: light.name, ...feed({ QualityGovernor, ladder, start, plate: (s) => (s < 150 ? clockCheap768 : light), seconds: 270 }) };
   check('47p-7c-2r: a lighter look after Chemical Clock climbs within 25 s to the 1024² the Clock measured over, and stays (the measured costs are the plate\'s)',
-    changed.moves.some((m) => m.at < 120 && m.grid === 1024) && changed.moves.some((m) => m.at > 120 && m.at <= 145 && m.grid === 1024) && changed.g.rung.grid === 1024,
+    changed.moves.some((m) => m.at < 150 && m.grid === 1024) && changed.moves.some((m) => m.at > 150 && m.at <= 175 && m.grid === 1024) && changed.g.rung.grid === 1024,
     text(changed));
 }

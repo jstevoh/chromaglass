@@ -882,8 +882,16 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       in the same PR: on a rung above the opening one, a GPU behind its submits gives back the
       rung it climbed from, not the rate (not for a busy tab, whose rate is still the free thing:
       rungs.mjs's control); replayed as "Chemical Clock, recording, behind at 1024²" (red without
-      it: `dropping 1024²/30`). **Owed:** a second MBP run of the Clock recording; Lava recording
-      at 768² is the 1.6 cap's trade (Lava's 1024² from 768² prices 1.71 the same way).
+      it: `dropping 1024²/30`). **Second MBP run** (b3e78ee, run2): quiet, both end 768²/60 with
+      0 misses (GPU 56% Clock, 68% Lava); the rate never left sixty. Recording, both climbed into
+      the recorder's start (100-140 ms frames for about 3 s) and ended at 512²: the Clock left
+      768² `over` at 36 ms of work, a transient, and then priced 768² at 14.4 ms for the session;
+      Lava tried 1024² from 768² (priced 1.41 of the budget, 4 s at 19.7 ms). Fixed in the same
+      PR: what is kept on leaving a grid is the lowest settled step of the visit (`visitLow`: a
+      transient only makes a step dearer); a drift must hold 5 s, past the recorder's start;
+      and a never-measured grid is tried only from the opening rung (Lava's 512²→768² and
+      768²→1024² price the same 1.4-1.7, so the cells say nothing past one rung). With that the
+      46e-4 mid plate is back on its share (174/174). **Owed:** a third MBP run of the recordings.
     - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
       governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
       3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
