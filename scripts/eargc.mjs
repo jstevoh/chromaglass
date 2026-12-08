@@ -400,12 +400,26 @@ if (!gc) {
         50c-7c-4. Most of that was `AreaHands.step` building each cord's key
         string and act every step (about 500 B a cord): 50c-7c-6 keys the
         list once and writes the acts in place, and it reads 633 to 649 B
-        (2026-12-07, six runs); barred at 800, from 3,320.
+        (2026-12-07, six runs). The rest was the cords' own numbers
+        (50c-7c-8): each look writes its cords as literals with the keys each
+        needs, so a read of `m.depth`, a pour's size, volume and wander, a
+        gain, met a dozen shapes and came back through V8's generic path as a
+        new boxed number every read (`dropperOf`'s volume four times a step
+        on each dropper). The hands read them once a cord list into a
+        Float64Array (areaCords.ts `CORD_NUMS`), the gate takes its reading
+        and numbers as fields, the disc as one object, and the patch bay
+        reads a gain once: 409 to 457 B (2026-12-08, five runs); barred at
+        540, from 800. What is left is the reading handed
+        back through `read` (a number or null, so a box) and the patch bay's
+        own read of it, about 30 B a cord.
       - the music's step on all nine of Poster's hands, the heat cord and
         the three gated ones (the kick's pour, the snare's paddle and the
         kick's bloom) with the five above, a kick every half second and a
         snare between: 1,409 to 1,425 B a step, against 122,829 to 122,962
-        before 50c-7c-6 and 50c-7c-7; barred at 1,700. `lay` handed the
+        before 50c-7c-6 and 50c-7c-7; 527 B after 50c-7c-8's cord numbers
+        above (the gated hands read a threshold, attack and release besides,
+        and the heat's disc four numbers a call), barred at 700 from 1,700.
+        Before 50c-7c-7 `lay` handed the
         heat and the dye a closure that `disc` called for every cell, and
         with two at its one call site V8 inlined neither and boxed every
         weight passed (the heat's 204 cells and the gated pour's thousand a
@@ -430,12 +444,12 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS } from './src/lib/plateAreas.ts';",
+        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeStepMusic, AreaHands, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS } = await import(pathToFileURL(out).href);
+    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily } = await import(pathToFileURL(out).href);
     const poster = PRESETS.find((p) => p.id === 'poster-1969');
     const areas = PRESET_AREAS['poster-1969'];
     const following = poster.settings.sceneMappings.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
@@ -502,20 +516,20 @@ if (!gc) {
     check('50c-7c-4: AreaHands.step makes under 90 B a step with no cords (496 before 50c-7c-4), and it stepped', h.during === 0 && handsB < 90 && Math.abs(hands.t - t0 - 3 * N / 120) < 1e-6,
       `${handsB.toFixed(1)} B a step, ${h.during} collections`);
 
-    const BAR = 800;
+    const BAR = 540;
     const live = await measure(following);
     const liveB = live.kb * 1024 / N;
-    check(`50c-7c-6: on Poster's ${following.length} following cords the music's step makes under ${BAR} B a step (3,209 before 50c-7c-6), reading the note every step, pouring, pressing the plate it plays every step and letting up the other`,
+    check(`50c-7c-6: on Poster's ${following.length} following cords the music's step makes under ${BAR} B a step (3,209 before 50c-7c-6, 649 before 50c-7c-8), reading the note every step, pouring, pressing the plate it plays every step and letting up the other`,
       live.during === 0 && liveB < BAR && following.length === 5 && live.poured === 3 * N && live.colours === 3 * N && live.notes === N && live.pressed === N && live.letUp === N,
       `${liveB.toFixed(0)} B a step, ${live.during} collections; ${live.poured} pours, ${live.colours} colours, ${live.notes} notes read, ${live.pressed} presses, ${live.letUp} let up`);
 
     const hand = poster.settings.sceneMappings.filter((m) => isAreaCord(m) || isPlateHand(m));
     const heats = hand.filter((m) => m.setting === 'areaHeat').length, gates = hand.filter((m) => gated(m)).length;
-    const ALL_BAR = 1700;
+    const ALL_BAR = 700;
     const all = await measure(hand);
     const allB = all.kb * 1024 / N;
     // The heat cord heats its disc every step, the gated pour pours its disc while a kick holds its gate open, the bloom lets go a slug on every kick and the snare's paddle stirs: each lay path ran in the window.
-    check(`50c-7c-6/7: on all ${hand.length} of Poster's hands (its heat cord and its ${gates} gated hands with the ${hand.length - gates - heats} that follow) the music's step makes under ${ALL_BAR.toLocaleString('en-US')} B a step (122,829 before 50c-7c-6/7), heating every step, pouring through a kick's gate, letting go the bloom's drops and stirring on the snare`,
+    check(`50c-7c-6/7: on all ${hand.length} of Poster's hands (its heat cord and its ${gates} gated hands with the ${hand.length - gates - heats} that follow) the music's step makes under ${ALL_BAR.toLocaleString('en-US')} B a step (122,829 before 50c-7c-6/7, 1,425 before 50c-7c-8), heating every step, pouring through a kick's gate, letting go the bloom's drops and stirring on the snare`,
       all.during === 0 && allB < ALL_BAR && hand.length === 9 && heats === 1 && gates === 3 && all.heated >= 100 * N && all.heated % N === 0 && all.poured > 3 * N && all.slugs >= 5 * (N / 60) && all.paddled > 0 && all.pressed === N && all.letUp === N,
       `${allB.toFixed(0)} B a step, ${all.during} collections; ${all.heated / N} cells heated a step, ${all.poured} pours, ${all.slugs} bloom drops on ${N / 60} kicks, ${all.paddled} paddle strokes`);
 
@@ -561,6 +575,121 @@ if (!gc) {
       const hw = worst(laid.heat, heatCord, 1), dw = worst(laid.dye, pourCord, AREA_POUR_SPREAD);
       check('50c-7c-7: the disc laid with Math.sqrt heats and dyes the cells Math.hypot did, each at its hypot weight to 1e-12', hw.want > 50 && dw.want > 50 && hw.err < 1e-12 && dw.err < 1e-12,
         `heat ${laid.heat.size} cells of ${hw.want}, worst ${hw.err.toExponential(1)}; dye ${laid.dye.size} of ${dw.want}, worst ${dw.err.toExponential(1)}`);
+    }
+
+    /*
+      The cords' numbers as the hands read them since 50c-7c-8: once a cord
+      list, into a Float64Array, and the gate handed its reading and numbers
+      as fields (CordGate.stepIn), not read off the cord on every step. Each
+      act's amount and hit must be what a gate stepped the old way gives
+      (CordGate.step, which reads the cord's own threshold, attack and
+      release) times the cord's depth and, gated, its masters, bit for bit on
+      every step: on Poster's nine hands and on four made cords that stress
+      the reads (a gate with no mode and only a release, a threshold past 1
+      with an attack and a negative depth, a gate with all three and a master
+      at 0.73, a follow cord that has a threshold it must not gate on),
+      readings that are sometimes nothing. Then the list is handed again as a
+      new array of new cord objects with other numbers, as an edit or a look
+      fade hands it, and the acts must follow the new numbers, not the ones
+      read for the old list.
+    */
+    {
+      const made = [
+        { source: 'sound', feature: 'mid', setting: 'areaPour', area: 1, depth: 0.37, release: 0.21 },
+        { source: 'sound', feature: 'energy', setting: 'areaStir', area: 0, depth: -0.8, threshold: 1.3, attack: 0.05 },
+        { source: 'sound', feature: 'bass', setting: 'areaPour', area: 2, depth: 0.61, mode: 'gate', threshold: 0.42, attack: 0.013, release: 0.33, masters: ['audioImpact'] },
+        { source: 'sound', feature: 'treble', setting: 'areaHeat', area: 2, depth: 0.29, mode: 'follow', threshold: 0.5 },
+      ];
+      const gains = { audioImpact: 0.73 };
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const run = (cords, h, refs, steps) => {
+        let bad = 0, acts = 0, opened = 0, moved = 0;
+        const reads = new Map();
+        const read = (m) => reads.get(m) ?? null;
+        for (let t = 0; t < steps; t++) {
+          reads.clear();
+          for (const m of cords) { const u = rnd(); reads.set(m, u < 0.1 ? null : u < 0.55 ? u * 1.4 : u * 0.6); }
+          for (const a of h.step(cords, areas, read, 1 / 120, null, gains)) {
+            const m = a.cord;
+            if (m.source === 'hits' && m.feature === 'noteClass') continue;
+            const g = refs.get(m), r = reads.get(m) ?? null;
+            const before = g.fires;
+            const v = g.step(r ?? 0, 1 / 120, m);
+            const k = gated(m) ? masterGain(m, gains) : 1;
+            const hit = m.setting === 'areaPour' && g.fires > before ? Math.abs(m.depth) * Math.max(0, r ?? 0) * k : 0;
+            acts++; if (g.fires > before) opened++; if (a.amount !== 0) moved++;
+            if (a.amount !== v * m.depth * k || a.hit !== hit || a.drop !== Math.min(1, hit)) bad++;
+          }
+        }
+        return { bad, acts, opened, moved };
+      };
+      const cords = [...hand, ...made];
+      const h = new AreaHands();
+      const refs = new Map(cords.map((m) => [m, new CordGate()]));
+      const first = run(cords, h, refs, 600);
+      // Handed again as new objects with new numbers: the old list's numbers must not be read for it.
+      const edited = cords.map((m) => ({ ...m, depth: m.depth * 0.5, ...(m.release !== undefined ? { release: m.release * 2 } : {}), ...(m.threshold !== undefined ? { threshold: m.threshold * 0.8 } : {}) }));
+      const refs2 = new Map(edited.map((m, i) => [m, refs.get(cords[i])]));
+      const second = run(edited, h, refs2, 300);
+      check('50c-7c-8: each hand\'s act, from its cord\'s numbers read once a list, is what the gate read off the cord gives, bit for bit on every step, and follows a list handed again with new numbers',
+        first.bad === 0 && second.bad === 0 && first.acts >= 12 * 600 && first.opened > 50 && first.moved > first.acts / 2 && second.acts >= 12 * 300 && second.opened > 20,
+        `${first.bad} of ${first.acts} acts differ (${first.opened} gates opened, ${first.moved} acts moved), then ${second.bad} of ${second.acts} on the edited list (${second.opened} opened)`);
+    }
+
+    /*
+      And what `lay` reads from those numbers (50c-7c-8 moved its reads of a
+      dropper's volume and drops, a hand's wander and its bottle offset into
+      the array too, and the line above only reads `step`'s acts): two hands
+      stepped on the same readings, one handed the same two droppers all
+      along, the other handed them again after a hundred steps as new objects
+      with other numbers, as an edit hands them. On the following dropper,
+      twice the volume pours exactly twice the drop (a power of two scales
+      every product exactly), Roam's wander moves it off the area's middle
+      where the other lays it exactly at the middle, and a bottle offset of
+      one moves the colour one along the area's family; the gated dropper's
+      `drops` of 6 lets go four or more drops a hit where 1 lets go one. A
+      hand that read any of these as 0, or kept the old list's, is red here.
+    */
+    {
+      const size = 64, dt = 1 / 120;
+      const F = { source: 'sound', feature: 'mid', setting: 'areaPour', area: 1, depth: 0.8, volume: 1 };
+      const G = { source: 'sound', feature: 'bass', setting: 'areaPour', area: 2, depth: 0.9, mode: 'gate', threshold: 0.4, attack: 0.01, release: 0.2, volume: 1, drops: 1 };
+      const before = [F, G];
+      const after = [{ ...F, volume: 2, wander: 0.6, bottle: 1 }, { ...G, drops: 6 }];
+      const fam = areaFamily(areas[1]).length;
+      const vals = { mid: 0, bass: 0 };
+      const read = (m) => vals[m.feature];
+      const colour = (_area, k) => ({ r: k, g: 0, b: 0 });
+      const rec = () => { const out = { follow: [], slugs: 0 }; return { out, sink: { heat() {}, paddle() {}, liquid() {}, dose() {}, dye() {}, drop(x, y, a, c, slug) { if (slug) out.slugs++; else out.follow.push({ x, y, a, k: c.r }); } } }; };
+      const A = new AreaHands(), B = new AreaHands();
+      let twice = 0, follows = 0, moved = 0, offMiddle = 0, shifted = 0, wrongColour = 0, hits = 0, few = 0, aSlugs = 0, bSlugs = 0;
+      const mx = areas[1].x * size, my = areas[1].y * size;
+      for (let t = 0; t < 400; t++) {
+        vals.mid = 0.5 + 0.3 * Math.sin(t / 11);
+        vals.bass = t % 40 === 0 ? 0.9 : 0.05;
+        const listB = t < 100 ? before : after;
+        A.step(before, areas, read, dt, null, undefined); B.step(listB, areas, read, dt, null, undefined);
+        const ra = rec(), rb = rec();
+        A.lay(ra.sink, size, dt, colour); B.lay(rb.sink, size, dt, colour);
+        if (t < 100) continue;
+        aSlugs += ra.out.slugs; bSlugs += rb.out.slugs;
+        if (ra.out.slugs > 0) { hits++; if (ra.out.slugs !== 1 || rb.out.slugs < 4) few++; }
+        const n = Math.min(ra.out.follow.length, rb.out.follow.length);
+        for (let i = 0; i < n; i++) {
+          const a = ra.out.follow[i], b = rb.out.follow[i];
+          follows++;
+          if (b.a === 2 * a.a) twice++;
+          if (a.x !== mx || a.y !== my) offMiddle++;
+          if (b.x !== a.x || b.y !== a.y) moved++;
+          if (b.k !== a.k) shifted++;
+          if (b.k !== (a.k + 1) % fam) wrongColour++;
+        }
+        if (ra.out.follow.length !== rb.out.follow.length) wrongColour++;
+      }
+      check('50c-7c-8: lay follows the numbers of a list handed again: twice the volume pours exactly twice, wander moves the dropper off its middle, a bottle offset moves its colour one along, and drops of 6 lets go four or more drops a hit where 1 lets go one',
+        fam > 1 && follows >= 250 && twice === follows && offMiddle === 0 && moved > follows / 2 && shifted === follows && wrongColour === 0 && hits >= 5 && few === 0,
+        `${twice} of ${follows} following drops twice the other's, ${offMiddle} of the other off the middle, ${moved} moved by wander, ${shifted} a bottle along (family of ${fam}, ${wrongColour} wrong); ${hits} hits, ${aSlugs} drops against ${bSlugs}, ${few} hits short`);
     }
   }
 }

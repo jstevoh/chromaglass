@@ -284,8 +284,9 @@ function sourceReading(
     */
     const boosted = feature === 'bass' && ctx.bassBoost !== undefined;
     let value = boosted ? bassRouteValue(ctx.sound.bass, ctx.bassBoost) : getAudioValue(ctx.sound, feature as AudioFeatureKey);
-    if (m.gain !== undefined && Number.isFinite(m.gain)) {
-      value = Math.min(1, Math.max(0, value * m.gain));
+    const gain = m.gain;
+    if (gain !== undefined && Number.isFinite(gain)) {
+      value = Math.min(1, Math.max(0, value * gain));
     }
     out.value = value;
     out.impact = ctx.soundImpact * (boosted ? bassBoostGain(ctx.bassBoost) : 1);
@@ -309,8 +310,9 @@ function sourceReading(
       if (!NAMED.has(feature)) return false;
       value = sourceValue(reading, feature as SourceName);
     }
-    if (m.gain !== undefined && Number.isFinite(m.gain)) {
-      value = Math.min(1, Math.max(0, value * m.gain));
+    const gain = m.gain;
+    if (gain !== undefined && Number.isFinite(gain)) {
+      value = Math.min(1, Math.max(0, value * gain));
     }
     out.value = value;
     out.impact = ctx.soundImpact;
@@ -324,8 +326,9 @@ function sourceReading(
     // silences it, but turned half down it would read as another note.
     let value = ctx.hits.value(feature);
     const named = isClassFeature(feature);
-    if (!named && m.gain !== undefined && Number.isFinite(m.gain)) {
-      value = Math.min(1, Math.max(0, value * m.gain));
+    const gain = m.gain;
+    if (!named && gain !== undefined && Number.isFinite(gain)) {
+      value = Math.min(1, Math.max(0, value * gain));
     }
     out.value = value;
     out.impact = named ? 1 : ctx.soundImpact;

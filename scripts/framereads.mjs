@@ -159,6 +159,139 @@ try {
   check('thick liquid\'s share is the share it was, to the bit', r.shares[0] > 0 && r.shares.every((v) => v === r.was), `${r.shares.join(', ')} against ${r.was}`);
   check('a share read after the first makes no buffer', r.madeAfter === 0, `${r.madeAfter} made`);
 
+  /*
+    The reads the frame carries (PLAN 46n). Once a frame has drawn a
+    solver (\`armRide\`), its readback is only asked for by \`readbackAsync\`
+    and encoded by the frame, in the stage's own encoder before the picture
+    (\`frameRider\`), collected after the frame's submit; the flash guard's
+    probe rides the same encoder after the picture. Played here as the
+    stage plays it, an encoder labelled 'frame' handed to each rider and
+    submitted by hand, with the queue's submits counted:
+      - asked, the readback submits nothing and reserves nothing; carried,
+        the frame's encoder copies it, it lands, it is taken, and the mirror
+        is the field read straight out;
+      - asked and not carried (no frame drawn), the next ask reads in a
+        submit of its own, as before 46n, and that read lands too;
+      - after \`forgetReadbacks\` (a render's start) a read goes at once in a
+        submit of its own, with no frame between to carry it;
+      - the probe carried by the frame makes no submit of its own and reads
+        the luminance the probe's own measure reads of the same picture.
+    Controls: the reads counted are there to count (the fallback's submit is
+    seen), and the picture the probe reads is lit.
+  */
+  const ride = await page.evaluate(async () => {
+    const p = { thinGap: 1 };
+    const s = lab.solver();
+    const d = s.device, q = d.queue;
+    const settle = async () => { await q.onSubmittedWorkDone(); await new Promise((res) => setTimeout(res, 16)); };
+    let subs = 0;
+    const submit = q.submit.bind(q);
+    q.submit = (b) => { subs++; return submit(b); };
+    const off = async () => {
+      let most = 0;
+      for (const [view, which] of [[s.rbDyeView, 'dye'], [s.rbVelView, 'vel']]) {
+        const f = await s.readField(which);
+        for (let i = 0; i < f.length; i++) most = Math.max(most, Math.abs(f[i] - view[i]));
+      }
+      return most;
+    };
+    /*
+      A mirror equal to the field says nothing if both are dark, or if the
+      mirror is the read before this one and the field has not moved: so each
+      read also says how bright the dye it read is and how far the mirror
+      moved from the copy taken just before it was asked.
+    */
+    const peak = () => { let m = 0; const v = s.rbDyeView; for (let i = 0; i < v.length; i++) m = Math.max(m, Math.abs(v[i])); return m; };
+    const moved = (was) => { let m = 0; const v = s.rbDyeView; for (let i = 0; i < v.length; i++) m = Math.max(m, Math.abs(v[i] - was[i])); return m; };
+    try {
+      for (let k = 0; k < 4; k++) { s.readbackAsync(); await settle(); }
+      s.armRide();
+      lab.dye(0.3, 0.6, 0.1, [0.2, 1.1, 0.4], 3);
+      lab.flush();
+      await lab.step(1, p);
+      await settle();
+      let n0 = subs;
+      const issued0 = s.rbDyeIssued;
+      const was0 = Float32Array.from(s.rbDyeView);
+      s.readbackAsync();
+      const ask = { subs: subs - n0, issued: s.rbDyeIssued - issued0 };
+      const enc = d.createCommandEncoder({ label: 'frame' });
+      s.frameRider.before(enc);
+      submit([enc.finish()]);
+      s.frameRider.submitted();
+      const carried = s.rbDyeIssued - issued0;
+      await settle();
+      const fresh = s.readbackAsync();
+      const carriedOff = await off();
+      const carriedLit = peak(), carriedMoved = moved(was0);
+
+      s.armRide();
+      await lab.step(1, p);
+      await settle();
+      s.readbackAsync();
+      const was1 = Float32Array.from(s.rbDyeView);
+      n0 = subs;
+      s.readbackAsync();
+      const fallback = subs - n0;
+      await settle();
+      const fallbackFresh = s.readbackAsync();
+      const fallbackOff = await off();
+      const fallbackMoved = moved(was1);
+
+      s.armRide();
+      lab.forgetReadbacks();
+      await lab.step(1, p);
+      await settle();
+      n0 = subs;
+      s.readbackAsync();
+      const forgot = subs - n0;
+      await settle();
+      const forgotFresh = s.readbackAsync();
+
+      const tex = d.createTexture({ size: [64, 48], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+      /*
+        Each frame paints its own colour, so the reading carried must be the
+        last frame's picture, painted before the probe in the same encoder,
+        not an earlier frame's or the texture as it was before the paint.
+      */
+      const tints = [0.15, 0.3, 0.5, 0.65, 0.8];
+      const tinted = (e, t) => { const pass = e.beginRenderPass({ colorAttachments: [{ view: tex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: t, g: t * 0.56, b: t * 0.25, a: 1 } }] }); pass.end(); };
+      const probe = lab.probe(d);
+      const measured = async (t) => { const e0 = d.createCommandEncoder(); tinted(e0, t); submit([e0.finish()]); return probe.measureNow(tex); };
+      const first = await measured(tints[0]);
+      const want = await measured(tints[tints.length - 1]);
+      const e1 = d.createCommandEncoder(); tinted(e1, 0); submit([e1.finish()]); await settle();
+      n0 = subs;
+      for (let k = 0; k < 5; k++) {
+        const e = d.createCommandEncoder({ label: 'frame' });
+        tinted(e, tints[k]);
+        probe.arm(0, 1);
+        probe.after(e, tex);
+        submit([e.finish()]);
+        probe.submitted();
+        await settle();
+      }
+      const probeSubs = subs - n0;
+      // The next frame's collect, unarmed: the ring hands a frame's reading back on the frame after it.
+      probe.submitted();
+      const got = probe.luminance;
+      probe.dispose();
+      tex.destroy();
+      return { ask, carried, fresh, carriedOff, carriedLit, carriedMoved, fallback, fallbackFresh, fallbackOff, fallbackMoved, forgot, forgotFresh, first, want, got, probeSubs };
+    } finally { q.submit = submit; }
+  });
+  check('46n: asked once a frame has drawn the solver, the readback submits nothing and reserves nothing; carried by the frame\'s encoder it lands, and the mirror is the field',
+    ride.ask.subs === 0 && ride.ask.issued === 0 && ride.carried === 1 && ride.fresh && ride.carriedOff === 0 && ride.carriedLit > 0.05 && ride.carriedMoved > 0,
+    `${ride.ask.subs} submits and ${ride.ask.issued} slots on the ask; ${ride.carried} copied by the frame, taken ${ride.fresh}, the mirror off by ${ride.carriedOff} (dye up to ${ride.carriedLit.toFixed(3)}, moved ${ride.carriedMoved.toExponential(2)} from the read before)`);
+  check('46n: asked and not carried, the next ask reads in a submit of its own, and it lands (the counting sees a submit)',
+    ride.fallback === 1 && ride.fallbackFresh && ride.fallbackOff === 0 && ride.fallbackMoved > 0,
+    `${ride.fallback} submit, taken ${ride.fallbackFresh}, off by ${ride.fallbackOff}, moved ${ride.fallbackMoved.toExponential(2)} from the read before`);
+  check('46n: after forgetReadbacks (a render\'s start) a read goes at once in a submit of its own, and lands',
+    ride.forgot === 1 && ride.forgotFresh, `${ride.forgot} submit, taken ${ride.forgotFresh}`);
+  check('46n: the flash guard\'s probe carried by the frame makes no submit of its own and reads what its own measure reads of the last frame\'s picture, each frame painting its own (lit)',
+    ride.probeSubs === 0 && typeof ride.got === 'number' && ride.want > 0.1 && Math.abs(ride.want - ride.first) > 0.05 && Math.abs(ride.got - ride.want) < 1e-6,
+    `${ride.probeSubs} submits; carried ${ride.got}, its own of the last frame ${ride.want} (of the first ${ride.first})`);
+
   // H2c-6, H2c-7 and H2c-9, owed until each ships (framereads-owed.mjs).
   await owedLines(page, check);
 } finally { await close(); }
