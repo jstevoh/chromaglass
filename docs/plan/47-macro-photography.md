@@ -854,6 +854,15 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       jitter -- --control` and the full run on the new Mac; if the twin is still over the floor
       there, try the twin at `captureStream(0)` + `requestFrame` per paint, else run that Mac's
       baselines with its display set to 60 Hz and say so on the table.
+      **Audit (2026-12-08, `origin/main` `ae9287e9`):** checked `#1316` (`6b64ea80`) and
+      `scripts/jitter.mjs:278,304,310-312`: `controlPage` still sets `skip = per - 1` and
+      records with `captureStream(60)` by default. On this 60 Hz Mac (`59.5 Hz`, `per = 1`, where
+      `2 × per - 1` is still `1`), `npm run jitter -- --control` passes cleanly (`0.0/min`, 3 of 3
+      planted 1-refresh misses found) and `npm run jittermarks` passes all checks. Left with no
+      code or check edits: `npm run jitter -- --control` is a check in `scripts/checks.json`
+      (`tools` shard), so editing `scripts/jitter.mjs` belongs to Claude Code (`AGENTS.md`,
+      `docs/handoff.md`), and testing `2 × per - 1` or the twin's `captureStream(0)` fallback
+      requires the 120 Hz Mac.
     - **47p-7c-2p** (`V1`, after 2n's Mac reading) On a 120 Hz screen at sixty steps every image is
       drawn twice, and the second draw is half the GPU a heavy look spends (Lava at 1024²: 120 × 2 ms
       of drawing beside 60 × 12.8 of steps). Since 2n a plate whose drawing does not fit 120 times a
