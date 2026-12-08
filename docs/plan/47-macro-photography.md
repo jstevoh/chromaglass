@@ -807,14 +807,19 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       flight, `src/gpu/gpuLag.ts`) steps down past 2 refreshes and blocks a climb past 1.5. `npm run
       rungs` 171/171 (Lava never takes 1024² on the Mac's measured costs, Chemical Clock still
       does; 6 lines red on main); the 120 Hz controls now hold calm plates to their 60 Hz moves up
-      to the first their GPU cannot draw at that refresh. **Owed:** `npm run framecost` on the new
-      Mac (Lava, Chemical Clock, Classic) showing the lag column and Lava's misses gone, under that
-      Mac's own film lock; results name the Mac (50h-5).
+      to the first their GPU cannot draw at that refresh. **Measured** on the new Mac (120.5 Hz panel,
+      1440×900 at one pixel, unpinned): Lava 0 refreshes missed a minute (was 1745), GPU lag 5-8 ms,
+      device 47%; Chemical Clock 0; Classic 512² 0. The debug status now carries the governor's
+      moves and, when the climb clock runs out with nothing taken, why (`trail`; framecost prints
+      it). Both looks hold 512², not the 768² the replay expected: see 47p-7c-2r.
     - **47p-7c-2o** (`V1`, `S`, 2026-12-07) `npm run jitter`'s control on a 120 Hz screen: the take is
       captured at 60 a second, so a planted miss of one 120 Hz refresh is half a captured frame and
       no read can see it (the new Mac found 0 of 3), and the twin control read 22 hitches a minute
       with a 39% clock there. **Built (this PR):** the control reads the page's refresh first and a
-      planted miss leaves one captured frame's refreshes undrawn (two at 120 Hz). **Owed:** `npm run
+      planted miss leaves one captured frame's refreshes undrawn (two at 120 Hz). The new Mac then
+      found 1 of 3 (the clean control clean): two undrawn refreshes at 120 Hz hold the canvas three
+      refreshes, which a 60 a second capture can land either side of; try leaving `2 × per - 1`
+      undrawn (a repeat at either capture phase) before anything else. **Owed:** `npm run
       jitter -- --control` and the full run on the new Mac; if the twin is still over the floor
       there, try the twin at `captureStream(0)` + `requestFrame` per paint, else run that Mac's
       baselines with its display set to 60 Hz and say so on the table.
@@ -825,6 +830,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (the draw gate's ambient pacing, 60 draws a second) before any rung, keeping the pointer and
       camera moves at 120 only where they fit; a governor lever beside the step rate, replayed in
       `npm run rungs` against the 60 Hz moves.
+    - **47p-7c-2r** (`V1`, 2026-12-07, found by 2n's Mac reading) On the new Mac the governor opens
+      Lava and Chemical Clock at 512² and never climbs, though 768² holds for both (pinned, 60 s:
+      0 refreshes missed quiet and while recording; Lava GPU work 4.2-4.8 ms of a 4.48 budget, lag
+      ~10 ms, device 64%; Clock work ~3.0, device 48%). 1024² holds for neither (Lava work 20-26 ms,
+      825 missed a minute; Clock clean quiet but 854 a minute while recording). The gate is the
+      climb's prediction (`workAt`), which scales a step by the cells: from 512², 768² predicted
+      5.61 ms for Lava (step 4.28, draw 0.71) and 5.41 for the Clock (step 3.64, draw 1.22), against
+      measured steps 512→768 ×1.8 (Lava) and ×1.0 (Clock), not ×2.25, and 768→1024 ×5.6 and ×2.7
+      (a big GPU's cost is part fixed per pass and part cache, not cells alone). Fix to build: the
+      governor keeps each grid's measured step and predicts from it where it has one; a never-tried
+      rung may be tried while the GPU's work is well under its budget (a share to set from these
+      runs); and a rung whose settled work comes out well over the budget is left at once as a
+      failure, so a wrong guess costs one settling period and is not retried on the same costs.
+      Replay the Mac's measured costs in `npm run rungs` (Lava and Clock end at 768², neither parks
+      at 1024²) and keep every Air line. Then the same on the Retina and projector displays (2q).
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion
