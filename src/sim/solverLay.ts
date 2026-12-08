@@ -28,13 +28,47 @@ import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
 import { plateLook } from '../presetPlate';
 
-export function layClassicOnSolver(
+type MixSplat = { x: number; y: number; r: number; oil: number };
+type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[] };
+
+/** Area-weighted resample of an `oldN²×4` RGBA array onto `newN²×4` (same overlap math as `carryArea`). */
+export function resampleRgba(src: Float32Array, oldN: number, newN: number): Float32Array {
+  if (oldN === newN) return src;
+  const dst = new Float32Array(newN * newN * 4);
+  const inv = 1 / (oldN * oldN);
+  for (let my = 0; my < newN; my++) {
+    const loY = my * oldN, hiY = loY + oldN;
+    const k0y = Math.floor(loY / newN);
+    const k1y = Math.min(Math.floor((hiY - 1) / newN), oldN - 1);
+    for (let mx = 0; mx < newN; mx++) {
+      const loX = mx * oldN, hiX = loX + oldN;
+      const k0x = Math.floor(loX / newN);
+      const k1x = Math.min(Math.floor((hiX - 1) / newN), oldN - 1);
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let y = k0y; y <= k1y; y++) {
+        const wy = Math.min(hiY, (y + 1) * newN) - Math.max(loY, y * newN);
+        const row = y * oldN;
+        for (let x = k0x; x <= k1x; x++) {
+          const w = (Math.min(hiX, (x + 1) * newN) - Math.max(loX, x * newN)) * wy;
+          const idx = (row + x) * 4;
+          r += w * src[idx]; g += w * src[idx + 1]; b += w * src[idx + 2]; a += w * src[idx + 3];
+        }
+      }
+      const out = (my * newN + mx) * 4;
+      dst[out] = r * inv; dst[out + 1] = g * inv; dst[out + 2] = b * inv; dst[out + 3] = a * inv;
+    }
+  }
+  return dst;
+}
+
+function buildClassicSolverLay(
   gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
   col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
-): { mean: number; mass: number } | null {
+): { mean: number; mass: number; seed: SolverSeed } | null {
   const n = gpu?.N ?? 0;
   if (!gpu?.layDye || !gpu.layShare || !(n > S)) return null;
   const dye = new Float32Array(n * n * 4), oil = new Float32Array(n * n * 4);
+  const mix: MixSplat[] = [];
   const abs: number[][] = [];
   const absOf = (i: number) => {
     if (!abs[i]) { const c = col(i); abs[i] = dyeAbsorbances(c.r, c.g, c.b); }
@@ -44,7 +78,7 @@ export function layClassicOnSolver(
   const put = (to: Float32Array, i: number, d: number, a: readonly number[]) => {
     to[i * 4] += d * a[0]; to[i * 4 + 1] += d * a[1]; to[i * 4 + 2] += d * a[2]; to[i * 4 + 3] += d;
   };
-  layCrowd('classic', n, rand, dyes, (x, y, r, amount) => gpu.addMix?.(x, y, r, { oil: amount }),
+  layCrowd('classic', n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
     (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; },
     (x, y, d, k) => { const a = absOf(k); put(dye, x + y * n, d, a); put(oil, x + y * n, d, a); mass += d; });
   if (!gpu.layDye(dye, oil)) return null;
@@ -57,7 +91,15 @@ export function layClassicOnSolver(
     }
   }
   const cell = (S / n) * (S / n);
-  return { mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell };
+  return { mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix } };
+}
+
+export function layClassicOnSolver(
+  gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
+  col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
+): { mean: number; mass: number } | null {
+  const res = buildClassicSolverLay(gpu, S, rand, dyes, col, dishArea);
+  return res ? { mean: res.mean, mass: res.mass } : null;
 }
 
 /**
@@ -65,18 +107,24 @@ export function layClassicOnSolver(
  * gives it at once. A look change does not lay its seed whole: captureSeed
  * takes the seed's delta and addSeedShare adds it a share at a time over the
  * glide. The four arrays carry a CPU lay's shares; a lay on the solver's grid
- * is not in them, so the seed is marked here and each share goes to the solver
- * too (FluidInputs.layShare). `scale` is the share a lay adds at once: 1 for a
- * plain seedPreset, the weight for seedPresetScaled, none (null) while
- * captureSeed takes a seed to add later.
+ * is not in them, so the laid arrays are kept here per seed (38w-13, 38w-14)
+ * and re-uploaded (resampled if the grid moved) before each share. `scale` is
+ * the share a lay adds at once: 1 for a plain seedPreset, the weight for
+ * seedPresetScaled, none (null) while captureSeed takes a seed to add later.
  */
 export class SolverSeeds {
   private scale: number | null = 1;
   private laid = false;
   /** The dish mean the solver's lays added since `took` last asked (dishSum cannot see them). */
   private mean = 0;
-  private readonly held = new WeakSet<Float32Array[]>();
+  private captured: SolverSeed | null = null;
+  private readonly held = new WeakMap<Float32Array[], SolverSeed>();
   private readonly oilHeld = new WeakMap<Float32Array[], Float32Array>();
+  /** Which seed and grid size is currently loaded onto `gpu`'s `seedDyeTex`. */
+  private uploaded: { gpu: PlateSolver; seed: SolverSeed; n: number } | null = null;
+  private readonly needMixOn = new WeakSet<PlateSolver>();
+  /** Plain (non-captured) solver lay kept until a readback lands, for `dropGpu(true)` recovery. */
+  private plainSeed: (SolverSeed & { scale: number; afterIssued: number; replay: boolean }) | null = null;
 
   /** Run `f` with a lay's share at once `k` (none stays none, inside a capture). */
   scaled<T>(k: number, f: () => T): T {
@@ -88,26 +136,46 @@ export class SolverSeeds {
   /** True outside a capture and a scaled lay: a seed laid whole, at once. */
   plain(): boolean { return this.scale === 1; }
 
+  /** Clear any plain solver seed when a non-captured look lay begins. */
+  beginLay(): void { if (this.scale !== null) this.plainSeed = null; }
+
   /** Run a capture's lay with no share at once; true when it laid on the solver. */
   capture(lay: () => void): boolean {
     const s = this.scale;
     this.scale = null;
     this.laid = false;
+    this.captured = null;
     try { lay(); } finally { this.scale = s; }
     const laid = this.laid;
     this.laid = false;
     return laid;
   }
 
-  /** Mark a captured seed as holding a lay on the solver, and any captured `oilAdd` delta. */
+  /** Keep a captured seed's solver arrays (if laid on the solver) and any captured `oilAdd` delta. */
   keep(seed: Float32Array[], onSolver: boolean, oilDelta?: Float32Array | null): void {
-    if (onSolver) this.held.add(seed);
+    if (onSolver && this.captured) this.held.set(seed, this.captured);
+    this.captured = null;
     if (oilDelta) this.oilHeld.set(seed, oilDelta);
+  }
+
+  private upload(gpu: PlateSolver, entry: SolverSeed): boolean {
+    if (this.needMixOn.has(gpu)) {
+      this.needMixOn.delete(gpu);
+      for (const m of entry.mix) gpu.addMix?.(m.x, m.y, m.r, { oil: m.oil });
+    }
+    if (!this.uploaded || this.uploaded.gpu !== gpu || this.uploaded.seed !== entry || this.uploaded.n !== gpu.N) {
+      const dye = resampleRgba(entry.dye, entry.n, gpu.N);
+      const oil = resampleRgba(entry.oil, entry.n, gpu.N);
+      if (!gpu.layDye?.(dye, oil)) return false;
+      this.uploaded = { gpu, seed: entry, n: gpu.N };
+    }
+    return true;
   }
 
   /** A share of a captured seed: the solver's part of it, and any oil-colour share. */
   share(seed: Float32Array[], gpu: PlateSolver | null, k: number): Float32Array | null {
-    if (this.held.has(seed)) gpu?.layShare?.(k);
+    const entry = this.held.get(seed);
+    if (entry && gpu && k > 0 && this.upload(gpu, entry)) gpu.layShare?.(k);
     return this.oilHeld.get(seed) ?? null;
   }
 
@@ -118,13 +186,52 @@ export class SolverSeeds {
    */
   lay(gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
     col: (i: number) => { r: number; g: number; b: number }, dishArea: number): number {
-    const laid = layClassicOnSolver(gpu, S, rand, dyes, col, dishArea);
-    if (!laid) return 0;
+    const res = buildClassicSolverLay(gpu, S, rand, dyes, col, dishArea);
+    if (!res) return 0;
     this.laid = true;
-    this.mean += laid.mean;
-    if (this.scale !== null) gpu?.layShare?.(this.scale);
-    return laid.mass;
+    this.mean += res.mean;
+    if (gpu) {
+      this.needMixOn.delete(gpu);
+      this.uploaded = { gpu, seed: res.seed, n: res.seed.n };
+    }
+    if (this.scale !== null) {
+      gpu?.layShare?.(this.scale);
+      this.plainSeed = { ...res.seed, scale: this.scale, afterIssued: gpu?.rbDyeIssued ?? 0, replay: false };
+    } else {
+      this.captured = res.seed;
+    }
+    return res.mass;
   }
+
+  /** Wire a newly attached solver: take any owed lay, and replay a plain solver lay after device loss. */
+  onAttach(gpu: PlateSolver, carried: boolean, takeOwed: () => void): void {
+    this.uploaded = null;
+    if (!carried) this.needMixOn.add(gpu);
+    takeOwed();
+    if (this.plainSeed) {
+      if (!carried && this.plainSeed.replay && this.upload(gpu, this.plainSeed)) {
+        gpu.layShare?.(this.plainSeed.scale);
+      }
+      this.plainSeed.replay = false;
+      this.plainSeed.afterIssued = gpu.rbDyeIssued ?? 0;
+    }
+  }
+
+  /** Drop the kept plain solver lay once a readback issued after it has landed. */
+  landed(gpu: PlateSolver): void {
+    if (this.plainSeed && !this.plainSeed.replay && (gpu.rbDyeLanded ?? -1) > this.plainSeed.afterIssued) {
+      this.plainSeed = null;
+    }
+  }
+
+  /** Mark an unsynced plain solver lay to replay on the next attach after a device loss or OOM. */
+  keepOnDrop(gpu: PlateSolver): boolean {
+    if (!this.plainSeed || (gpu.rbDyeLanded ?? -1) > this.plainSeed.afterIssued) return false;
+    this.plainSeed.replay = true;
+    return true;
+  }
+
+  clearPlain(): void { this.plainSeed = null; }
 
   /** The dish mean laid on the solver since the last ask, and zero after. */
   took(): number {
@@ -309,6 +416,26 @@ export function scaledWithOil<T>(
   return out;
 }
 
+/** Release a GPU solver on device loss or OOM while keeping any unsynced plain solver seed. */
+export function dropFromGpu(
+  seeds: SolverSeeds, gpu: PlateSolver | null, keepPlate: boolean, landed: boolean,
+  restoreReadback: () => boolean, restoreSeed: () => boolean, clearCpu: () => void,
+): boolean {
+  let kept = false;
+  if (gpu && keepPlate) {
+    if (seeds.keepOnDrop(gpu)) {
+      if (!restoreSeed()) clearCpu();
+      kept = true;
+    } else {
+      kept = landed ? restoreReadback() : restoreSeed();
+    }
+  } else if (!keepPlate) {
+    seeds.clearPlain();
+  }
+  gpu?.dispose();
+  return kept;
+}
+
 /** Zero CPU dye and flow arrays when a fresh GPU solver took them at its own resolution (`9z`). */
 export function clearCarriedArrays(dye: Float32Array[], flow: Float32Array[]): void {
   for (const a of dye) a.fill(0);
@@ -342,6 +469,27 @@ export function layNightSeaPlankton(gpu: PlateSolver | null, rand: () => number)
     const r = 0.12 + rand() * 0.10;
     gpu.pour(x, y, r, 1.0, null, false, { plankton: 0.75 + rand() * 0.5 });
   }
+}
+
+/** Seed Clock Glass, Splodascope or Classic: on the solver's grid for Classic when available, else on CPU arrays. */
+export function layOilCrowdPreset(
+  presetId: 'clock-glass' | 'splodascope' | 'classic',
+  seeds: SolverSeeds, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
+  col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
+  waitLay: (x: number, y: number, r: number, what: { oil: number }) => void,
+  addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
+  addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
+): number {
+  const g = presetId === 'classic' ? seeds.lay(gpu, S, rand, dyes, col, dishArea) : 0;
+  if (g) return g;
+  const water = col(0);
+  const put = presetId === 'classic'
+    ? (x: number, y: number, r: number, oil: number) => gpu?.addMix?.(x, y, r, { oil })
+    : (x: number, y: number, r: number, oil: number) => waitLay(x, y, r, { oil });
+  layCrowd(presetId, S, rand, dyes, put,
+    (x, y, d) => addWater(x, y, d, water.r, water.g, water.b),
+    (x, y, d, dye) => { const c = col(dye); addOil(x, y, d, c.r, c.g, c.b); });
+  return 0;
 }
 
 /** Seed a plain preset's dye blobs plus Night Sea's initial plankton patches. */
