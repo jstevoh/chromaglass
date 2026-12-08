@@ -562,3 +562,13 @@ blur.
   holds the lock, then writes a deploy-style mark (`kind: reelreader`) that `maclock` and
   every harness's browser launch wait for (macdeploy.mjs), held while the job's worker
   lives. `npm run macguard` holds it (10 lines).
+- ~~**47p-7c-2h-1**~~ shipped (2026-12-07): installed on the Air, `hold.sh` named the
+  versioned Cellar node (`process.execPath`), which the next `brew upgrade` removes; it now
+  names `/opt/homebrew/bin/node` where there is one (`nodeFor`, `npm run macguard` 11/11).
+- ~~**47p-7c-2k**~~ shipped (2026-12-07): `viewTex` (`src/gpu/fluid/passes.ts` `packView`)
+  was created with `STORAGE_BINDING | TEXTURE_BINDING` without `COPY_SRC`, so
+  `lab-plateframes.ts` `freeze` failed WebGPU validation on `copyTextureToTexture` for
+  `"view"` and invalidated the whole `"plateframes freeze"` command buffer (leaving all
+  four frozen textures at 0 non-zero bytes). Using `FIELD_USAGE` on `viewTex` clears the
+  validation error (`freeze validation error: null`) and copies all four fields
+  (`npm run framereads` 23/23).
