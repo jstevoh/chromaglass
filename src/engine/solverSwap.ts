@@ -53,6 +53,8 @@ export interface SolverSwap {
   drop(fluid?: FluidSimulation): void;
   /** Whether a solver is being built for `fluid` (for `?debug`). */
   building(fluid: FluidSimulation): number;
+  /** Moves made beside so far (`?debug`'s `gridMoves`, which `npm run gridmove` asks for). */
+  readonly made: number;
 }
 
 /**
@@ -66,6 +68,7 @@ export function makeSolverSwap(
   failed: (grid: number, why: string) => void,
 ): SolverSwap {
   let b: Building | null = null;
+  let made = 0;
   const letGo = () => { if (b) { b.solver.dispose(); b = null; } };
   return {
     move(fluid, grid) {
@@ -78,12 +81,13 @@ export function makeSolverSwap(
         b = null;
         fluid.detachGpu();
         fluid.attachGpu(solver);
+        made++;
         return true;
       }
-      const made = build(grid);
-      const here: Building = { fluid, grid, solver: made.solver, ready: false };
+      const built = build(grid);
+      const here: Building = { fluid, grid, solver: built.solver, ready: false };
       b = here;
-      void Promise.all([made.oom, device.queue.onSubmittedWorkDone()]).then(([oom]) => {
+      void Promise.all([built.oom, device.queue.onSubmittedWorkDone()]).then(([oom]) => {
         if (b !== here) return;
         if (!oom) { here.ready = true; return; }
         letGo();
@@ -97,5 +101,6 @@ export function makeSolverSwap(
     building(fluid) {
       return b?.fluid === fluid ? b.grid : 0;
     },
+    get made() { return made; },
   };
 }

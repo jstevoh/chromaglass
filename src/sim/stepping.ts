@@ -73,10 +73,15 @@ export const PREPARE_OFF = (() => {
  * `?swap=0`: make a grid move as it was made before PLAN 47p-7c-2t, the old
  * solver let go and the new one built on the frame, with the move's pipelines
  * left to that frame (`gpu/fluid/move.ts`): `npm run gridmove`'s control.
+ * `?swap=beside` turns off only the build beside (the move's pipelines still
+ * built behind the show), the control for what the build beside takes away.
  * Diagnostic only, from the query string alone.
  */
-export const SWAP_OFF = (() => {
-  try { return new URLSearchParams(window.location.search).get('swap') === '0'; } catch { return false; }
+export const SWAP_OFF: '' | 'all' | 'beside' = (() => {
+  try {
+    const v = new URLSearchParams(window.location.search).get('swap');
+    return v === '0' ? 'all' : v === 'beside' ? 'beside' : '';
+  } catch { return ''; }
 })();
 
 /**

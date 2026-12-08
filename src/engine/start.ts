@@ -44,7 +44,7 @@ import { WebGPUStage } from '../gpu/stage';
 import { WebGPUFluid } from '../gpu/fluid';
 import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
 import { GpuLag } from '../gpu/gpuLag';
-import { moveWay } from '../gpu/fluid/move';
+import { TAKE_OVER_KEYS, moveWay } from '../gpu/fluid/move';
 import { makeSolverSwap } from './solverSwap';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
@@ -144,8 +144,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     // measures the freeze it guards against as well as its absence.
     // The thin gap's pipelines too, which otherwise wait for nothing but
     // build behind the old plate (WebGPUFluid.buildAhead says why).
-    // `?swap=0`: a grid move as it was made before PLAN 47p-7c-2t, `npm run gridmove`'s control.
-    if (SWAP_OFF) { moveWay.ahead = false; moveWay.beside = false; }
+    // `?swap=0`: a grid move as it was made before PLAN 47p-7c-2t, `npm run gridmove`'s control; `?swap=beside`, only the build beside it off.
+    if (SWAP_OFF) { moveWay.ahead = SWAP_OFF === 'beside'; moveWay.beside = false; }
     if (PREPARE_OFF) { WebGPUFluid.buildAhead = false; return s; }
     /*
       Never the reason the show does not open. The builds themselves cannot
@@ -462,6 +462,9 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       debug: () => ({
         // The carries' fastest face and capped steps (PLAN 53-2), for 53-2c's Mac check and 54r-1a's soak.
         carry: carryOf(fluidsRef.current) && { ...carryNow },
+        // Grid moves made beside the show on this device (PLAN 47p-7c-2t), for `npm run gridmove`.
+        gridMoves: swap.made,
+        gridMoveKeys: [...TAKE_OVER_KEYS],
         webgpu: gpu.stage && {
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
           timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,

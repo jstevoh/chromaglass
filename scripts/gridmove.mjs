@@ -24,25 +24,30 @@
  * it presented another frame: the stop `gpu/prepare.ts` was written to take
  * out of the opening, put back at the first move of every show.
  *
- * What this asks, per look, after the show has opened and built everything
- * it builds behind it (prepare's progress done), with the grid pinned through
- * the Grid setting (`simResolution`, as a desk pins it) so that the governor
- * is not choosing:
+ * What this asks. First in the lab, on any adapter (labHalf below): with the
+ * show's own lists built, a move up and back down builds nothing on the
+ * frame, where the control (the move's list left off) builds the eleven.
  *
- *   1. the grid moves up, then back down, and the solver reports each grid
+ * Then in the app, on a Mac only (software WebGPU's frames are seconds long
+ * and say nothing about a stop), per look: opened on the first grid (`?sim=`,
+ * the Grid setting pinned, so the governor is not choosing and the move below
+ * is the show's first), once everything it builds behind the show is in the
+ * cache (none timed out, the move's own among them):
+ *
+ *   1. the grid moves up, then back down, on the same device, and (as it
+ *      ships) each move is made beside the show (`gridMoves`)
  *   2. no pipeline is built on the frame from a move until two seconds after
  *      the new grid is up (the cache's ledger, `gpu/kit.ts`)
- *   3. on a real GPU only: no gap between animation frames, from the move to
- *      two seconds after it, of more than MAX_REFRESHES of the screen's own
- *      refresh (read off the second before the move). Software WebGPU takes
- *      hundreds of ms a step and its frames say nothing about a stop, so off
- *      a Mac the gap is printed and not judged.
+ *   3. no gap between animation frames, from the move to two seconds after
+ *      the new grid is up, of more than MAX_REFRESHES of the screen's own
+ *      refresh (the median frame in the second before the move)
  *
- * The control (`--query swap=0`, which `scripts/checks.json` does not run) is
- * the move as main made it before this: the old solver let go, the new one
- * built in its place on the frame, and the move's pipelines left to the
- * frame. On the Air it should fail 2 on the first move and 3 on both, which
- * is what says the instruments can see the stop.
+ * The controls (`--query swap=0` and `--query swap=beside`, which
+ * `scripts/checks.json` does not run): `swap=0` is the move as main made it
+ * before this, the new solver built in the old one's place on the frame and
+ * the move's pipelines left to that frame, and should fail 2 on the first
+ * move and 3; `swap=beside` keeps the pipelines built behind and makes the
+ * move in place, which is what the build beside is measured against.
  *
  * Writes `<out>/gridmove.json` (`--out`, default scratch/gridmove).
  */
@@ -65,12 +70,8 @@ const TRACE = has('trace');
 /** Software WebGPU (`PW_WEBGPU=1` off a Mac, scripts/chromium.mjs): the frames are not judged. */
 const SOFTWARE = process.platform !== 'darwin' && !!process.env.PW_WEBGPU;
 /*
-  The two grids. On software WebGPU 256² and 320²: the ladder's one rung and
-  a grid a little over it, as small as a move can be and still rebuild every
-  texture, because a SwiftShader step at 384² is most of a second and the
-  wait for each grid to come up is counted in steps. On a Mac the move the
-  owner's report was about, 512² to 768²; the Air's own climb is 384² to
-  512², `--grids 384,512`.
+  The app half's two grids: the move the owner's report was about, 512² to
+  768², by default; the Air's own climb is 384² to 512², `--grids 384,512`.
 */
 const GRIDS_ARG = arg('grids', '');
 /** A gap this many refreshes long is the most a move may make (one refresh missed, PLAN 47p-7c-2t's bar). */
@@ -134,7 +135,7 @@ function traceTop(events, from, to) {
   return [...by.entries()].sort((x, y) => y[1].ms - x[1].ms).slice(0, 25).map(([k, r]) => ({ task: k, ms: +r.ms.toFixed(1), n: r.n, max: +r.max.toFixed(1) }));
 }
 
-if (has('self')) {
+{
   // The gap reader on made-up frames: 60 Hz, then one 120 ms hole.
   const f = []; let t = 0;
   for (let i = 0; i < 120; i++) { f.push(t); t += 1000 / 60; }
@@ -143,7 +144,7 @@ if (has('self')) {
   check('gapRead finds a 120 ms hole at 60 Hz as about seven refreshes', Math.abs(r.refresh - 16.67) < 0.1 && Math.abs(r.gap - 116.7) < 0.5 && Math.round(r.refreshes) === 7, JSON.stringify(r));
   const q = gapRead(f.slice(0, 120), 1500, 1990);
   check('and a steady stretch as one', Math.round(q.refreshes) === 1, JSON.stringify(q));
-  process.exit(results.every((x) => x.ok) ? 0 : 1);
+  if (has('self')) process.exit(results.every((x) => x.ok) ? 0 : 1);
 }
 
 /*
@@ -193,7 +194,7 @@ async function labHalf() {
 
 await labHalf();
 if (process.platform !== 'darwin' && !has('app')) {
-  // The app half judges frames, and software WebGPU's are seconds long; its devices are lost besides (`A valid external Instance reference no longer exists`, 2026-12-08). Mac only.
+  // The app half judges frames, and software WebGPU's are seconds long: Mac only.
   console.log('\nthe app half (frames across a move) is the Mac\'s: not run here');
   const failedLab = results.filter((r) => !r.ok).length;
   console.log(`\n${results.length - failedLab}/${results.length} ok`);
@@ -210,16 +211,26 @@ const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-us
 const report = { query: EXTRA, looks: [] };
 try {
   for (const look of LOOKS) {
+    const grids = (GRIDS_ARG || '512,768').split(',').map(Number);
     const row = { look, moves: [], problems: [] };
     report.looks.push(row);
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     page.on('pageerror', (e) => row.problems.push(`page error: ${e.message.slice(0, 160)}`));
     // What the page says about its own GPU (a rebuilt stage, a lost device, a solver that would not start): printed with its time.
-    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' || /ChromaGlass/.test(m.text())) console.log(`  [page ${m.type()}] ${m.text().slice(0, 240)}`); });
+    page.on('console', (m) => {
+      if (m.type() === 'error' || m.type() === 'warning' || /ChromaGlass/.test(m.text())) console.log(`  [page ${m.type()}] ${m.text().slice(0, 240)}`);
+      if (/device lost/i.test(m.text())) row.problems.push(`device lost: ${m.text().slice(0, 160)}`);
+    });
     await withBand(page);
     await page.addInitScript(HOOKS);
-    await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
+    /*
+      Opened on the first grid (`?sim=`, App.tsx), so the move measured below
+      is the show's first: a move made while the show opened (the governor's
+      climb, or a pin) would put the move's pipelines in the cache before
+      anything judged it, and the old way would pass (the check-skeptic).
+    */
+    await page.goto(`http://localhost:${PORT}/?debug&tier=local&sim=${grids[0]}&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
     await page.waitForTimeout(6000);
     /*
       Running: on a GPU the loop's heartbeat steady for two seconds
@@ -243,7 +254,12 @@ try {
       for (;;) {
         const p = window.chromaglassDebug?.()?.pipelines?.();
         const all = p?.progress ?? [];
-        if (all.length && all.every((x) => x.done)) return { ok: true, s: (performance.now() - t0) / 1000, builds: all.reduce((a, x) => a + x.settled, 0) };
+        if (all.length && all.every((x) => x.done)) {
+          // Done is "settled, built or not": every one in the cache and none timed out, and the move's own among them.
+          const done = p.prepares ?? [];
+          const keys = done.flatMap((x) => x.keys ?? []);
+          return { ok: done.length > 0 && done.every((x) => x.ready === x.asked && !x.timedOut), keys, s: (performance.now() - t0) / 1000, builds: all.reduce((a, x) => a + x.settled, 0) };
+        }
         if (performance.now() - t0 > 240000) return { ok: false, s: (performance.now() - t0) / 1000 };
         await new Promise((r) => setTimeout(r, 500));
       }
@@ -251,17 +267,15 @@ try {
     const info = await page.evaluate(() => { const d = window.chromaglassDebug?.(); return { grid: d?.status?.grid ?? 0, gpu: d?.webgpu?.label ?? d?.status?.renderer ?? '', gpuClass: d?.webgpu?.gpuClass ?? d?.status?.gpu ?? '', fallback: !!d?.webgpu?.fallback }; });
     const software = SOFTWARE || info.gpuClass === 'software' || info.fallback || /swiftshader/i.test(info.gpu);
     row.gpu = info.gpu; row.software = software;
-    const grids = (GRIDS_ARG || (software ? '256,320' : '512,768')).split(',').map(Number);
+    // A Mac whose page got a software adapter would judge no frames and say nothing about it.
+    if (software && process.platform === 'darwin') { check(`${look}: a hardware adapter on the Mac`, false, info.gpu); await context.close(); continue; }
+    const moveKeys = await page.evaluate(() => window.chromaglassDebug?.()?.gridMoveKeys ?? null);
     console.log(`\n${look}: ${info.gpu || 'no adapter'} (${software ? 'software, frames not judged' : 'hardware'}), opened at ${info.grid}²; running ${running.ok}, behind the show ${behind.ok ? `done after ${behind.s.toFixed(1)} s (${behind.builds} builds)` : 'not done'}`);
+    const ownKeys = (moveKeys ?? []).map((k) => `fluid/${k}`);
+    const swapOff = /(^|&)swap=0(&|$)/.test(EXTRA);
+    if (!swapOff) check(`${look}: the move's ${ownKeys.length} pipelines were built behind the show`, ownKeys.length > 0 && ownKeys.every((k) => behind.keys?.includes(k)), ownKeys.filter((k) => !behind.keys?.includes(k)).join(', ') || 'all');
+    check(`${look}: opened on ${grids[0]}²`, info.grid === grids[0], `${info.grid}²`);
     if (!running.ok || !behind.ok || !info.grid) { row.problems.push('the show never ran steadily, or its builds behind never finished'); check(`${look}: opened and finished building`, false); await context.close(); continue; }
-    await page.evaluate((g) => window.chromaglassSettings?.({ simResolution: g }), grids[0]);
-    const first = await page.evaluate(async (g) => {
-      const t0 = performance.now();
-      while (window.chromaglassDebug?.()?.status?.grid !== g && performance.now() - t0 < 60000) await new Promise((r) => setTimeout(r, 100));
-      await new Promise((r) => setTimeout(r, 3000));
-      return window.chromaglassDebug?.()?.status?.grid;
-    }, grids[0]);
-    if (first !== grids[0]) { check(`${look}: pinned to ${grids[0]}²`, false, `reads ${first}`); await context.close(); continue; }
     const cdp = TRACE ? await context.newCDPSession(page) : null;
     for (const to of [grids[1], grids[0]]) {
       const events = [];
@@ -272,14 +286,21 @@ try {
       }
       const m = await page.evaluate(async ({ to, after }) => {
         // By time and not by count: each entry is stamped with performance.now() as it is built (gpu/kit.ts).
-        const ledger = () => window.chromaglassDebug?.()?.pipelines?.()?.ledger?.onFrame ?? [];
+        const ledger = () => {
+          const l = window.chromaglassDebug?.()?.pipelines?.()?.ledger?.onFrame;
+          if (!Array.isArray(l)) throw new Error('no pipeline ledger on chromaglassDebug().pipelines()');
+          return l;
+        };
+        const devices = () => window.chromaglassDebug?.()?.pipelines?.()?.ledger?.devices;
+        const moves = () => window.chromaglassDebug?.()?.gridMoves;
+        const dev0 = devices(), moves0 = moves();
         const at = performance.now();
         const before = ledger().filter((e) => e.at >= at - 10000).map((e) => `${e.name}@${Math.round(e.at - at)}d${e.device}`);
         window.chromaglassSettings?.({ simResolution: to });
         while (window.chromaglassDebug?.()?.status?.grid !== to && performance.now() - at < 60000) await new Promise((r) => setTimeout(r, 20));
         const up = performance.now();
         await new Promise((r) => setTimeout(r, after * 1000));
-        return { at, up, before, grid: window.chromaglassDebug?.()?.status?.grid, onFrame: ledger().filter((e) => e.at >= Math.floor(at)).map((e) => `${e.name}@${Math.round(e.at - at)}d${e.device}`), frames: window.__gm.frames.filter((t) => t > at - 1500) };
+        return { at, up, before, devices: [dev0, devices()], moves: [moves0, moves()], grid: window.chromaglassDebug?.()?.status?.grid, onFrame: ledger().filter((e) => e.at >= Math.floor(at)).map((e) => `${e.name}@${Math.round(e.at - at)}d${e.device}`), frames: window.__gm.frames.filter((t) => t > at - 2500) };
       }, { to, after: AFTER_S });
       let top = null;
       if (cdp) {
@@ -292,22 +313,25 @@ try {
       }
       const g = gapRead(m.frames, m.at, m.up + AFTER_S * 1000);
       /*
-        And the plate's own gaps in the two seconds before the move, in the
-        same refreshes: a machine that already drops a frame now and then (a
-        GitHub Mac VM, a busy Air) is asked only that the move adds no gap
-        longer than those, as well as none over MAX_REFRESHES.
+        And the plate's own longest gap in the two seconds before the move,
+        printed beside it, so a machine that already drops frames (a GitHub
+        Mac VM, a busy Air) is seen to; not a bar, which a hitch before the
+        move would raise past the stop it is there to catch (the skeptic:
+        a 729 ms stop passed after one equal hitch).
       */
       const pre = gapRead(m.frames, m.at - 2000, m.at - 1);
-      const bar = Math.max(MAX_REFRESHES + BAR_SLACK, pre.gap / g.refresh + BAR_SLACK);
+      const bar = MAX_REFRESHES + BAR_SLACK;
       if (m.before.length) console.log(`  built on the frame in the ten seconds before the move (not the move's): ${m.before.join(' ')}`);
       const move = { to, grid: m.grid, before: m.before, preRefreshes: +(pre.gap / g.refresh).toFixed(2), bar: +bar.toFixed(2), upMs: +(m.up - m.at).toFixed(1), onFrame: m.onFrame, refreshMs: +g.refresh.toFixed(2), gapMs: +g.gap.toFixed(1), gapAtMs: +(g.at - m.at).toFixed(1), refreshes: +g.refreshes.toFixed(2), trace: top };
       row.moves.push(move);
       console.log(`  to ${to}²: up in ${move.upMs} ms; longest frame gap ${move.gapMs} ms (${move.refreshes} refreshes of ${move.refreshMs} ms), ${move.gapAtMs} ms after the move; built on the frame: ${m.onFrame.length ? m.onFrame.join(' ') : 'none'}`);
       if (top) for (const t of top.all.slice(0, 12)) console.log(`     ${t.ms} ms (${t.n}, max ${t.max}) ${t.task}`);
-      check(`${look}: moved to ${to}²`, m.grid === to, `reads ${m.grid}²`);
+      check(`${look}: moved to ${to}² on the same device${swapOff || /swap=beside/.test(EXTRA) ? '' : ', beside the show'}`,
+        m.grid === to && m.devices[0] === m.devices[1] && !row.problems.length && (swapOff || /swap=beside/.test(EXTRA) || m.moves[1] === m.moves[0] + 1),
+        `reads ${m.grid}²; devices ${m.devices.join('→')}; moves beside ${m.moves.join('→')}${row.problems.length ? `; ${row.problems.join('; ')}` : ''}`);
       check(`${look} → ${to}²: nothing built on the frame`, m.onFrame.length === 0, m.onFrame.length ? `${m.onFrame.length}: ${m.onFrame.join(', ')}` : 'none');
       if (!software) {
-        check(`${look} → ${to}²: no frame gap over ${MAX_REFRESHES} refreshes, nor over the plate's own before the move`, g.refreshes <= bar, `${move.gapMs} ms, ${move.refreshes} refreshes of ${move.refreshMs} ms; the longest in the two seconds before ${move.preRefreshes}; bar ${move.bar}`);
+        check(`${look} → ${to}²: no frame gap over ${MAX_REFRESHES} refreshes`, g.refreshes <= bar, `${move.gapMs} ms, ${move.refreshes} refreshes of ${move.refreshMs} ms; the longest in the two seconds before ${move.preRefreshes}; bar ${move.bar}`);
       }
       await page.waitForTimeout(3000);
     }

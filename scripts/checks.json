@@ -5246,6 +5246,22 @@
       ]
     },
     {
+      "name": "A grid move keeps the plate moving",
+      "shard": "open",
+      "run": "npm run gridmove",
+      "timeout": 12,
+      "why": [
+        "A governor's grid move does not stop the plate (PLAN 47p-7c-2t): in the",
+        "lab, with the show's own lists built ahead and behind, a move up and",
+        "back down builds no pipeline on the frame, against a control that",
+        "builds the carried flow's projection there; in the app on Metal,",
+        "Classic's 512² to 768² and back builds nothing on the frame and makes",
+        "no frame gap over two refreshes (nor over the plate's own before the",
+        "move). In the open shard, beside regrid, which asks the same move what",
+        "it carries."
+      ]
+    },
+    {
       "name": "The wall's test pattern",
       "shard": "open",
       "run": "npm run wallpattern",
