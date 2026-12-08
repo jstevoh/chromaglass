@@ -295,6 +295,19 @@ What keeps it there is 19ap-1.
   which slows the wave. **g** `renders` on the Air (first Air run of it this week):
   0.7 App renders a second against 0.5, laptop and phone gamepad sweeps and the phone Perform
   desk; 0.0 on the MBP and GitHub's Mac. Re-run on the Air before calling it the Air's pace.
+  **Found** (`renders` now names the App's state hooks that moved in each App render): not the
+  Air's pace and not Air-only (the MBP read it at 5ae6dfd). On the Air from this branch, 3 runs,
+  37/40, 39/40, 38/40: every red window holds the same two App renders, both of state #212, the
+  engine status (useBench): `steppedDown` false → true as the governor steps down from 512², then
+  the label and grid 512 → 384 when the new grid swaps in (#1339 builds it behind). Two renders of
+  the whole App (about 530 components on the laptop) in one three-second window read 0.7 against
+  0.5; the run where the step-down fell across two windows, or before the first, was green. The
+  ear's beat label (#159/#160) renders it too, inside the band's own allowance. **g-2** (next,
+  V1): the engine status as a store its three readers subscribe to (the header via the desk,
+  RunLocallyCard, Stage settings), as the ear's view is (46f), so a grid move renders those
+  three and not the whole shell on the frame it is already slowest; one publish per step-down
+  rather than two. It changes the Desk's and SettingsPanel's props (an edge between `src/app`
+  and `src/components`), so its own PR. The check's bar stays.
   ~~**h**~~ `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
   MBP (#1339's grid move or #1342 are the merges since its last green tools run there).
   **Closed, not a merge**: green on the MBP's own tools shard at e2e9473 (bare 0.547/0.463) and
@@ -339,4 +352,4 @@ What keeps it there is 19ap-1.
   MBP, green once (the Press drawn at 4.2 s): when the landing is handled after the finger has
   lifted (1.2 to 1.8 s against a hold of 0.85 s) no frame falls inside the hold. **Shipped**: the
   hold counts from the landing handled and drawn, then the same 150 + HOLD_MS + 250 ms; HOLD_MS and
-  every read unchanged (Air run in the PR).
+  every read unchanged (Air 12-08 from the branch: phone 404/404 twice, the slow page's landing handled 1.24 s late and the dropper drawn first; magnet 16/16, spin all).
