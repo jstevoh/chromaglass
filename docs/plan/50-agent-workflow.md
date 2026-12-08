@@ -135,6 +135,18 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `thick`'s species carry share (0.90 on the MBP, 0.60 on the Air: the M5's colour carry is
     1.0 ms, so a fixed cost is a larger share) and `jitter --control` at 120 Hz (also red on
     GitHub's Mac). Both wait on the owner's card for a per-Mac bar.
+    **Per-Mac bars shipped (50h-5 PR, the owner's card 2026-12-08 7:56 AM PST):**
+    `scripts/macbars.mjs` reads the chip (M4 the Air, M5 Max the MacBook Pro, a virtual Mac
+    GitHub's) and holds a check to that Mac's row; a Mac without one gets the bars as set, so
+    the Air's and GitHub's are unchanged (`npm run macbars`, logic shard). The MacBook Pro's
+    rows, from its own runs (2026-12-08): `thick`'s species share under 0.95 (read 0.84 to
+    0.88 in seven runs; main failed 4 of 4 at 0.75), and `jitter --control` plants three
+    refreshes, finds a miss from 12.5 to 41.6 ms and sets the recorder's one-refresh wobble
+    (8.3 to 10.0 ms, up to 300 a minute) aside, counted and printed (main's control failed 5
+    of 5 there; the row's first cut passed 4 of 5, the fifth a plant read with a wobble beside
+    it at 34.5 ms, which is what the 41.6 ms ceiling is for). Still open in 50h-5: every Mac shard's and maclock run's report naming
+    its machine (both checks now print theirs), and the baselines re-shot on the MacBook Pro.
+    GitHub's Mac is still red on `jitter --control` (its own cause, not this row).
   - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.

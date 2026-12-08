@@ -294,7 +294,7 @@ What keeps it there is 19ap-1.
   desk; 0.0 on the MBP and GitHub's Mac. Re-run on the Air before calling it the Air's pace.
   **h** `wall` (tools, MBP, first seen 8e04983): every bare read dark, 20 of 20; re-run on the
   MBP (#1339's grid move or #1342 are the merges since its last green tools run there).
-  **MBP-only, the bar set on the Air (50h-5, the owner's call)**: `thick` "the species riding
+  **MBP-only, the bar set on the Air (50h-5, the owner's call; per-Mac bars shipped, 50h-5 PR)**: `thick` "the species riding
   the colour's carry costs under three quarters" 0.90 on the MBP (Air 0.60 on 11-29: the MBP's
   colour carry is 1.0 ms, so the species' fixed cost is a larger share); `jitter --control` at
   120 Hz (27 hitches a minute in 12 s, worst 9.7 ms; the planted one-refresh gaps are 8 ms and

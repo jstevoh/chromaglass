@@ -476,8 +476,12 @@ try {
   // miss must be over a refresh and a half. scripts/macbars.mjs says why.
   console.log(barLine('jitterControl', whichMac()));
   const tol = 3 / 60;
-  const isMiss = h => h.kind === 'gap' && h.ms >= JC.missMs && h.ms <= JITTER.worstMs;
-  const wobble = h => h.kind === 'gap' && h.ms < JC.wobbleMs;
+  const isMiss = h => h.kind === 'gap' && h.ms >= JC.missMs && h.ms <= (JC.missMaxMs ?? JITTER.worstMs);
+  // Only on the app's own capture (`timer`): captured at each submit, every
+  // refresh is a frame and a real drop is one refresh, which the wobble
+  // would excuse (the review of this PR).
+  const wobbleMs = CAPTURE === 'timer' ? JC.wobbleMs : 0;
+  const wobble = h => h.kind === 'gap' && h.ms < wobbleMs;
   for (const t of planted.planted) {
     const hit = plantedDrops?.hitches.find(h => Math.abs(h.t - t) <= tol && isMiss(h));
     line(!!hit, `the read finds the miss planted at ${t.toFixed(2)} s: a one-refresh gap within ${(tol * 1000).toFixed(0)} ms`, hit ? `${hit.kind} at ${hit.t.toFixed(3)} s, ${n1(hit.ms)} ms${hit.folded ? ', a skip folded in' : ''}` : `found ${plantedDrops?.hitches.map(h => `${h.kind} ${h.t.toFixed(3)}`).join(', ') || 'nothing'}`);
@@ -493,11 +497,14 @@ try {
   // set aside and counted beside, never more than the read listed: a read
   // past its list (estimated) is held to its whole count.
   const allowed = floor ? Math.max(1, Math.floor(JITTER.floorMax * floor.seconds / 60)) : 0;
+  // And no more of them than the Mac's row says a minute: a recorder whose
+  // wobble grew past what was measured is not the one the bar was set on.
   const wobbles = floor && !floor.estimated ? floor.hitches.filter(wobble).length : 0;
   const counted = floor ? floor.count - wobbles : 0;
-  line(!!floor && counted <= allowed && floor.worstMs <= JITTER.worstMs,
-    `the clean control is clean: at most ${allowed} hitch${allowed > 1 ? 'es' : ''} in its ${CONTROL_SECONDS} s${JC.wobbleMs ? ` past the recorder's own wobble (gaps under ${JC.wobbleMs} ms)` : ''}, none over ${JITTER.worstMs} ms (this machine's recorder can be trusted)`,
-    floor ? `${counted}${JC.wobbleMs ? ` (and ${wobbles} wobble${wobbles === 1 ? '' : 's'} set aside)` : ''} of ${floor.count} (${n1(floor.perMin)}/min), worst ${n1(floor.worstMs)} ms` : `not read: ${cleanRead?.error}`);
+  const wobbleMax = wobbleMs && floor ? Math.floor(JC.wobblePerMin * floor.seconds / 60) : 0;
+  line(!!floor && counted <= allowed && wobbles <= wobbleMax && floor.worstMs <= JITTER.worstMs,
+    `the clean control is clean: at most ${allowed} hitch${allowed > 1 ? 'es' : ''} in its ${CONTROL_SECONDS} s${wobbleMs ? ` past the recorder's own wobble (at most ${wobbleMax} gaps under ${wobbleMs} ms set aside)` : ''}, none over ${JITTER.worstMs} ms (this machine's recorder can be trusted)`,
+    floor ? `${counted}${wobbleMs ? ` (and ${wobbles} wobble${wobbles === 1 ? '' : 's'} set aside)` : ''} of ${floor.count} (${n1(floor.perMin)}/min), worst ${n1(floor.worstMs)} ms` : `not read: ${cleanRead?.error}`);
   if (CONTROL_ONLY) {
     if (!has('keep')) for (const f of [clean.file, planted.file]) fs.rmSync(f, { force: true });
   } else {

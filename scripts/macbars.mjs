@@ -27,7 +27,7 @@
  *     and the clean take's clock wobbles by one refresh (intervals of 16.6
  *     and 24.9 ms; reelreader's cadence read calls 24.9 a gap of 8.3 ms).
  *     The clean control read 8 to 27 such gaps in 12 s, none over 9.7 ms,
- *     against a bar of one; and a planted miss two refreshes long can be
+ *     against a bar of one (on its own runs 0 to 49, up to 10.0 ms); and a planted miss two refreshes long can be
  *     one of those same 24.9 ms intervals, so it was found in one run of
  *     two. On the Air's 60 Hz screen a paint is a captured frame and none of
  *     this happens.
@@ -94,8 +94,11 @@ export const BARS = Object.freeze({
     as a share of what its own stage costs carried alone. Three quarters was
     set on GitHub's Mac (0.50 read there, #299). The MacBook Pro's readings:
     0.89 on CI (main 8e04983, 2026-12-08), and the runs listed in the PR that
-    set this. 0.95 still asks that the pair save something (a pair that saved
-    nothing reads 1, and the readings' spread run to run is about 0.02).
+    set this. Measured on the MacBook Pro itself (2026-12-08, main 0bf278f
+    and this branch, seven runs): 0.85, 0.85, 0.84, 0.85, 0.85, 0.85, 0.88,
+    each the quickest of three, the stage alone 1.014 to 1.018 ms. 0.95
+    still asks that the pair save something (a pair that saved nothing reads
+    1), 0.06 over the highest reading.
   */
   speciesShare: { default: 0.75, mbp: 0.95 },
   /*
@@ -105,16 +108,29 @@ export const BARS = Object.freeze({
     gap the read must find at a planted miss, and the least a clean take's
     gap counts against it; 8 is the Air's (one 60 Hz frame's half, the
     clock's own rounding). On the MacBook Pro the limiter's one-refresh
-    wobble reads 8.3 to 9.7 ms, so a miss is asked to be over a refresh and
+    wobble reads 8.3 to 10.0 ms, so a miss is asked to be over a refresh and
     a half (12.5 ms), and the plant is three refreshes, so the paints either
     side of it are four apart (33.2 ms) and no capture can land inside the
     hole: always a whole captured frame missing, 16.6 ms over the period.
     `wobbleMs`: a clean take's gap shorter than this is the recorder's own
     wobble, set aside (counted and printed) rather than held against the
     clean control or taken for a stray beside a plant; 0, nothing set aside,
-    as it was set.
+    as it was set; only on the app's own capture (`--capture timer`). And
+    `wobblePerMin`, the most it sets aside a minute: past that the recorder
+    is not the one the bar was set on. `missMaxMs`, the longest gap that is
+    still the planted miss (null: the look bar's 34 ms, as set).
+    Measured on the MacBook Pro (2026-12-08, five runs of main and five of
+    this row, timer capture): the clean take's gaps were all one refresh,
+    8.3 to 10.0 ms, 0 to 49 in 12 s (the most, 250 a minute, at a 47% clock;
+    the seven reports since 12-07 the same, 0 to 27); the three-refresh
+    plants were found at 16.3 to 26.7 ms, and twice the plant took a wobble
+    beside it and read as two captured frames (33.4, 34.5 ms), which the
+    look bar's 34 ms cut off once. So a miss there may run to two captured
+    frames and a half (41.6 ms: reelreader rounds a gap by the period), and
+    the wobble set aside to 300 a minute. Main's own control there, two
+    refreshes planted and nothing set aside, failed 5 runs of 5.
   */
-  jitterControl: { default: { plantRefreshes: null, missMs: 8, wobbleMs: 0 }, mbp: { plantRefreshes: 3, missMs: 12.5, wobbleMs: 12.5 } },
+  jitterControl: { default: { plantRefreshes: null, missMs: 8, missMaxMs: null, wobbleMs: 0, wobblePerMin: 0 }, mbp: { plantRefreshes: 3, missMs: 12.5, missMaxMs: 41.6, wobbleMs: 12.5, wobblePerMin: 300 } },
 });
 
 /** A bar for this Mac (or `mac`): `{ value, mac, own }`, `own` when the Mac has a row of its own. */
@@ -147,7 +163,7 @@ function selftest() {
   for (const mac of ['air', 'github', 'other']) {
     check(barFor('speciesShare', mac).value === 0.75 && !barFor('speciesShare', mac).own, `${mac}: the species share bar is three quarters, as set`);
     const j = barFor('jitterControl', mac).value;
-    check(j.plantRefreshes === null && j.missMs === 8 && j.wobbleMs === 0, `${mac}: the jitter control plants, finds and sets aside as before`, JSON.stringify(j));
+    check(j.plantRefreshes === null && j.missMs === 8 && j.missMaxMs === null && j.wobbleMs === 0 && j.wobblePerMin === 0, `${mac}: the jitter control plants, finds and sets aside as before`, JSON.stringify(j));
   }
   check(barFor('speciesShare', 'mbp').own && barFor('speciesShare', 'mbp').value < 1, "the MacBook Pro's own species bar still asks the pair to save something", barFor('speciesShare', 'mbp').value);
   // The MacBook Pro's jitter row against its screen: the wobble is a refresh
@@ -155,7 +171,8 @@ function selftest() {
   // whole captured frame's 16.6 ms, and the plant must leave a captured frame
   // missing whatever the limiter took (paints either side four refreshes apart, over two sixtieths).
   const j = barFor('jitterControl', 'mbp').value, refresh = 1000 / 120.5, frame = 1000 / 60;
-  check(j.missMs > 9.7 && j.missMs < frame - 1, 'the MacBook Pro finds a miss above its recorder\'s worst wobble (9.7 ms) and below a captured frame', j.missMs);
+  check(j.missMs > 10 && j.missMs < frame - 1, 'the MacBook Pro finds a miss above its recorder\'s worst wobble (10.0 ms) and below a captured frame', j.missMs);
+  check(j.missMaxMs >= 34.5 && j.missMaxMs <= 2.5 * frame, 'a plant read with a wobble beside it (34.5 ms measured) is still found, and nothing past two captured frames and a half is', j.missMaxMs);
   check(j.wobbleMs <= j.missMs && j.wobbleMs > refresh + 1.4, 'what it sets aside as wobble is a refresh and its slop, never a gap it would call a miss', j.wobbleMs);
   check((j.plantRefreshes + 1) * refresh >= 2 * frame - 0.5, "its plant leaves a whole captured frame missing at 120.5 Hz", `${((j.plantRefreshes + 1) * refresh).toFixed(1)} ms between paints`);
   let unknown = false; try { barFor('nothing'); } catch { unknown = true; }
