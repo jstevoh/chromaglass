@@ -353,3 +353,31 @@ What keeps it there is 19ap-1.
   lifted (1.2 to 1.8 s against a hold of 0.85 s) no frame falls inside the hold. **Shipped**: the
   hold counts from the landing handled and drawn, then the same 150 + HOLD_MS + 250 ms; HOLD_MS and
   every read unchanged (Air 12-08 from the branch: phone 404/404 twice, the slow page's landing handled 1.24 s late and the dropper drawn first; magnet 16/16, spin all).
+  **d, e, f, i (plan run 12-08 1:17 PM)**. ~~**f**~~ **Shipped**: not the physics of either PR but
+  the step it met. #1197 (38s) has the clear film drag as mineral oil over the plate's own carrier
+  (about twice the default clear liquid's viscosity) where it was a fixed fifty times water's; put
+  that 50 back and lace 2 passes (0.88, 1.47), so the split is #1197, not #1201 (whose heat laws
+  are 1 at room temperature). Real physics, and the flow under a film now runs at the plate's
+  speed: the dye went 11.8 cells in the three seconds where it went 1.0. The film was carried in
+  two fixed substeps clamped at 0.45 of a cell (on the reasoning that its grid is a third of the
+  dye's, untrue at 384² and under, where it is the solver's), so a kick's first steps out-ran it
+  and the bump fell behind the flow that carries it. Now the film takes the colour's planned
+  substeps (`filmAdvectPlan` on carryPlan's pairs, `src/gpu/fluid/filmCarry.ts`): lace 2 0.88 and
+  1.55 (want 0.96 and 1.44 within 12%; main 0.60 and 0.96), the same as eight fixed substeps.
+  **d** found: the real-seconds law's amount at 192², not the step it is taken in (the Air,
+  maclock, 0bf278f): main 97.7%; the Cahn–Hilliard amount from before #1186 98.6%; the same amount
+  as main in four smaller substeps instead of three 97.7% to the digit; main at 384² (the looks'
+  grid, where the law gives the old amount) 98.8%. At 192² the 53-3g floor holds the edge at
+  256²'s relaxation a second, and a bubble strains it harder than that: the fix is 53-3h (the hold
+  read off the flow's strain), which its own audit found passes this line (98.6%) and waits on
+  53-3d. A check change (384², or a bar) is the owner's call. **e** found: #1255 (56-1a, the thin
+  gap carries momentum again; bisected in the cloud from 50c6ba4, 0.00024, to cafc970, 0.00051).
+  With `inertia: 0` on main 0.00024; at 120 steps a second 0.00055 against 0.00051 at 60, so not
+  the step: the liquid's own inertia, which the check's premise (Stokes's reversible flow, the
+  zero-inertia limit) leaves out. A read with the momentum off for the carry's ratchet, the bar
+  unchanged, is the owner's call. **i** read written (lands with the owner's card): line 6 reads the gap's drag itself, kΔt = 1/r −
+  1 from a kick's per-step decay r (the implicit drag; the projection does not depend on k for one
+  viscosity): cold drag times 0.3338 s and 0.0149 s against the gap's 12ν/h² (0.3333, 0.0149); cold
+  over warm at +30 K water 1.833 against Vogel's 1.841 (the tables' 1.0016/0.5465 = 1.833), the 0.45
+  carrier 3.658 against its law's 3.668; heat 15/15. Its bar (5% of the poured liquid's law in place
+  of 1.4 to 1.8, which water's own 1.84 fails) is the owner's.

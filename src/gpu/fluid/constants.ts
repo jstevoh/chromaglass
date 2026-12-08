@@ -623,7 +623,9 @@ export const FILM_PUSH = 1.5;
   (2 / M(64σ + 8·wall) is 2.6e-4 at the film's stiffest, see filmUpdate), so
   a second takes 0.15 / 2.2e-4 ≈ 680 substeps, twelve a frame at 60 frames;
   a slow frame takes no more than FILM_SUBSTEPS and the film runs slower
-  rather than unstable. FILM_CARRY substeps carry it with the flow.
+  rather than unstable. On a thin gap the flow carries it in the colour's
+  planned substeps (fluid/filmCarry.ts, PLAN 19ak-43f); FILM_CARRY substeps
+  only on a plate with no plan.
 */
 export const FILM_GRID = 384;
 export const FILM_MAX = 0.86;
