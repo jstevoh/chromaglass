@@ -126,7 +126,17 @@ const run = async (name, over) => {
       if (await page.evaluate(() => !!window.chromaglassDebug?.().fluids?.[0]?.gpu && window.chromaglassDebug().fluids[0].readbacks > 0)) break;
       await page.waitForTimeout(500);
     }
-    await page.evaluate((o) => Object.assign(window.chromaglassDebug().settings, o), over);
+    /*
+      Through the app's own setter, a new settings object, not written into
+      the one the frame already holds (PLAN 19ak-43). Since 53-13-1 (#1278)
+      the patch bay's fold keeps its copy of a settings object it has seen
+      and refreshes only the keys a cord rode, so a value written in place
+      never reached the step on a look with cords live (Velvet Underground
+      has three): Turbulence 0.5 read 0 on every run, and the old stir's
+      control could no longer drain a pool. The app only ever hands the fold
+      a new object (setSettings), which is what this does now.
+    */
+    await page.evaluate((o) => window.chromaglassSettings(o), over);
     const read = (keep) => page.evaluate(([areas, keep]) => {
       const d = window.chromaglassDebug(), f = d.fluids[0];
       const a = f.readDensity, S = f.size;

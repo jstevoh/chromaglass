@@ -302,3 +302,23 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   callback with a switch, or the loop written per target) and add the heat cord and the gated
   cords to `eargc`'s line; `Math.sqrt(dx * dx + dy * dy)` can differ from `Math.hypot` in the
   last bit, so check the dye laid matches before. (S/M)
+- ~~**50c-7c-8. Found along the way: what the music's step still makes on Poster's hands.**~~
+  After 50c-7c-6/7, `eargc` reads 633 to 649 B a step on Poster's five following cords
+  against about 200 with none, and 1,409 to 1,425 on all nine: about 90 B a following cord
+  and 190 a heat or gated hand, at up to 120 steps a second (170 KB a second on Poster).
+  Not yet traced: likely the readings handed through `read(m, s.band)` and the sink's
+  calls when V8 does not inline them (a double passed to a call it does not inline is boxed),
+  and `CordGate.step`. Find it with `--trace-deopt`/allocation sampling on `eargc`'s
+  all-hands line, then lower its bar. (S)
+  **Shipped (2026-12-08).** Traced with V8's allocation sampling and its optimized code: a
+  cord's own numbers. Each look writes its cords as literals with the keys each needs, so
+  every read of `m.depth`, a pour's `size`, `volume` and `wander`, a gate's `threshold`,
+  `attack` and `release` and a cord's `gain` met a dozen shapes and came back through V8's
+  generic path as a new boxed number (`dropperOf`'s volume four times a step a dropper). The
+  hands now read them once a cord list into a Float64Array (`CORD_NUMS`, `AreaAct.slot`), the
+  gate takes its reading and numbers as fields (`CordGate.stepIn`), the disc goes to
+  `discHeat`/`discDye` as one object, and the patch bay reads a gain once. `eargc`: Poster's five
+  following cords 649 → 409 B a step (bar 800 → 540), all nine 1,425 → 527 (bar 1,700 → 700),
+  and a new line holds each act bit for bit against the gate read off the cord (0 of 10,800
+  differ, and a list handed again with new numbers is followed). `areacords` 32/32,
+  `musiccords`, `kickbloom`, `musicforce` green.

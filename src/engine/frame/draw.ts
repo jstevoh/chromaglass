@@ -420,7 +420,29 @@ export function makeDraw(
         lead.depositBubbleRims(bubblesRef.current.packed, live);
       }
     }
+    /*
+      What the frame carries besides the picture (PLAN 46n): each solver's
+      readback asked since the last frame, encoded before the paint, and
+      the flash guard's probe after it, in the frame's own encoder and
+      submit rather than one each. A solver is armed once a frame has drawn
+      it, so the first frame after a start, a rung's new solver or a
+      render's `forgetReadbacks` reads as it always did, in a submit of its
+      own (fluid/reads.ts says when else). The list is let go after the
+      frame, so a harness's `grabFrame` carries none of it.
+    */
+    const riders = gpu.stage?.riders;
+    if (riders) {
+      riders.length = 0;
+      for (const f of fluids) if (f.gpu instanceof WebGPUFluid) riders.push(f.gpu.frameRider);
+      if (view.outputCfg.flashGuard) {
+        gpu.probe ??= new WebGPUFrameProbe(s.device);
+        gpu.probe.arm(s.screenGamut, s.screenTop);
+        riders.push(gpu.probe);
+      }
+    }
     const frame = gpu.stage?.frame();
+    if (riders) riders.length = 0;
+    if (frame) for (const f of fluids) if (f.gpu instanceof WebGPUFluid) f.gpu.armRide();
     gpu.cpuMs += (performance.now() - t0 - gpu.cpuMs) * 0.1;
 
     // ── What a pad on Draw sees ──────────────────────────
@@ -465,11 +487,8 @@ export function makeDraw(
     // screen shows it this frame (P3 or sRGB, and how bright its top is,
     // 52-3). The reading goes back rather than the verdict: the loop folds
     // it into the gain that reaches the next frame's view.
-    if (view.outputCfg.flashGuard && frame) {
-      if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
-      gpu.probe.measure(frame, s.screenGamut, s.screenTop);
-      return gpu.probe.tiles;
-    }
+    // Measured in the frame's own submit above (PLAN 46n); what has landed is read here.
+    if (view.outputCfg.flashGuard && frame && gpu.probe) return gpu.probe.tiles;
     if (gpu.probe) { gpu.probe.dispose(); gpu.probe = null; }
     return null;
   });

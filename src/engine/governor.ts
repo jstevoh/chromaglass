@@ -30,9 +30,65 @@
  */
 import type { Box } from './types';
 import type { PlateRenderer } from '../sim/frameTypes';
-import { QualityGovernor } from '../lib/governor';
+import { QualityGovernor, type StepMemo } from '../lib/governor';
+import { SOLVER_BUILD } from '../lib/appVersion';
 import { effectiveLadderTier, qualityLadder, type PlatformTier } from '../lib/platform';
 import { PINNED_RUNG } from '../sim/stepping';
+
+const STEP_MEMO_KEY = 'chromaglass-governor-steps';
+const MAX_MEMO_ENTRIES = 64;
+
+interface StoredMemoEntry {
+  stepAt: Record<number, number>;
+  leftAt: Record<number, number>;
+  at: number;
+}
+
+interface StoredStepMemos {
+  build: string;
+  entries: Record<string, StoredMemoEntry>;
+}
+
+const memoKey = (gpu: string, look: string) => `${gpu}\0${look}`;
+
+function readMemoStore(): StoredStepMemos {
+  const empty: StoredStepMemos = { build: SOLVER_BUILD, entries: {} };
+  if (typeof localStorage === 'undefined') return empty;
+  try {
+    const raw = localStorage.getItem(STEP_MEMO_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<StoredStepMemos>;
+    if (!parsed || typeof parsed !== 'object' || parsed.build !== SOLVER_BUILD || !parsed.entries || typeof parsed.entries !== 'object') {
+      // Solver build changed (or schema mismatch): drop stale measurements so the new solver measures once.
+      localStorage.removeItem(STEP_MEMO_KEY);
+      return empty;
+    }
+    return { build: SOLVER_BUILD, entries: { ...parsed.entries } };
+  } catch {
+    return empty;
+  }
+}
+
+function readStepMemo(gpu: string, look: string): StepMemo | null {
+  const entry = readMemoStore().entries[memoKey(gpu, look)];
+  return entry ? { stepAt: entry.stepAt, leftAt: entry.leftAt } : null;
+}
+
+function saveStepMemo(gpu: string, look: string, memo: StepMemo): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const store = readMemoStore();
+    store.entries[memoKey(gpu, look)] = { stepAt: memo.stepAt, leftAt: memo.leftAt, at: Date.now() };
+    const keys = Object.keys(store.entries);
+    if (keys.length > MAX_MEMO_ENTRIES) {
+      keys.sort((a, b) => (store.entries[a]?.at ?? 0) - (store.entries[b]?.at ?? 0));
+      for (const old of keys.slice(0, keys.length - MAX_MEMO_ENTRIES)) delete store.entries[old];
+    }
+    localStorage.setItem(STEP_MEMO_KEY, JSON.stringify(store));
+  } catch {
+    // Private browsing / quota errors leave in-memory measurements untouched.
+  }
+}
 
 /** The boxes the feed reads and writes, each the component's ref of the same name, and the effect's tier. */
 export interface GovernorRefs {
@@ -41,15 +97,21 @@ export interface GovernorRefs {
   gridCapRef: Box<number>;
   /** The effect's `const tier = detectTier()`. */
   tier: PlatformTier;
+  /** The look currently on the plate (`livePresetRef`), for per-look step memory (PLAN 47p-7c-2s). */
+  livePresetRef?: Box<string>;
+  /** Non-null while a look crossfade is handing over, so transition frames do not wipe the incoming look's memo. */
+  handoffRef?: Box<unknown>;
 }
 
 export interface GovernorFeed {
   /** Give the governor the ladder for the canvas's target; `fresh` when the renderer has just started. */
   govern: (r: PlateRenderer, fresh: boolean) => void;
+  /** Keep the governor's step memory matched to the live look and crossfade state; zero allocations on steady frames. */
+  syncLook: () => void;
 }
 
 export function makeGovernor(refs: GovernorRefs): GovernorFeed {
-  const { governorRef, stageRef, gridCapRef, tier } = refs;
+  const { governorRef, stageRef, gridCapRef, tier, livePresetRef, handoffRef } = refs;
 
   /*
     The governor, on the ladder for what the canvas is drawn for: the
@@ -75,7 +137,11 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     wall changes every rung, so those still open at the start.
   */
   let ladderKey = '';
+  let currentGpu = '';
+  let currentLook = livePresetRef?.current || 'classic';
   const govern = (r: PlateRenderer, fresh: boolean) => {
+    currentGpu = r.info.renderer || r.info.gpuClass;
+    currentLook = livePresetRef?.current || 'classic';
     const ladderTier = effectiveLadderTier(tier);
     const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
     const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
@@ -83,11 +149,25 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     ladderKey = key;
     const was = fresh ? null : governorRef.current?.rung;
     const keep = was ? ladder.rungs.findIndex((x) => x.grid === was.grid && x.dpr === was.dpr) : -1;
-    governorRef.current = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
+    const g = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
+    governorRef.current = g;
+    if (PINNED_RUNG === null && (fresh || !was)) {
+      g.loadMemo(readStepMemo(currentGpu, currentLook));
+      g.onMemo = (memo) => saveStepMemo(currentGpu, currentLook, memo);
+    }
     // Below whatever ran out of memory before.
-    const g = governorRef.current;
     while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
   };
 
-  return { govern };
+  const syncLook = () => {
+    const g = governorRef.current;
+    if (!g || PINNED_RUNG !== null) return;
+    g.setHandover(Boolean(handoffRef?.current));
+    const look = livePresetRef?.current || 'classic';
+    if (look === currentLook) return;
+    currentLook = look;
+    g.loadMemo(currentGpu ? readStepMemo(currentGpu, look) : null);
+  };
+
+  return { govern, syncLook };
 }

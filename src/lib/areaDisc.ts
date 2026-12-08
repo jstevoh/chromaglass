@@ -23,8 +23,17 @@ import { areaWeight, type AreaSink } from './areaCords.ts';
   fall-off of that distance, so a last-bit change moves a weight by about
   1e-16 of itself, and `npm run eargc`'s dye line holds that the heat and dye
   laid match hypot's to 1e-12.
+
+
+  The disc handed as one object the hands own and write in place (PLAN
+  50c-7c-8), not five numbers: a fraction passed to a call V8 does not
+  inline is a new boxed number, and these two are called once a cord a step
+  (four boxes a call, 64 B a step on Poster's heat cord alone).
 */
-export function discHeat(sink: AreaSink, cx: number, cy: number, R: number, size: number, k: number): void {
+export interface Disc { cx: number; cy: number; R: number; size: number; k: number }
+
+export function discHeat(sink: AreaSink, d: Disc): void {
+  const cx = d.cx, cy = d.cy, R = d.R, size = d.size, k = d.k;
   const x0 = Math.max(1, Math.floor(cx - R)), x1 = Math.min(size - 2, Math.ceil(cx + R));
   const y0 = Math.max(1, Math.floor(cy - R)), y1 = Math.min(size - 2, Math.ceil(cy + R));
   for (let y = y0; y <= y1; y++) {
@@ -37,7 +46,8 @@ export function discHeat(sink: AreaSink, cx: number, cy: number, R: number, size
   }
 }
 
-export function discDye(sink: AreaSink, cx: number, cy: number, R: number, size: number, k: number, rgb: { r: number; g: number; b: number }): void {
+export function discDye(sink: AreaSink, d: Disc, rgb: { r: number; g: number; b: number }): void {
+  const cx = d.cx, cy = d.cy, R = d.R, size = d.size, k = d.k;
   const x0 = Math.max(1, Math.floor(cx - R)), x1 = Math.min(size - 2, Math.ceil(cx + R));
   const y0 = Math.max(1, Math.floor(cy - R)), y1 = Math.min(size - 2, Math.ceil(cy + R));
   for (let y = y0; y <= y1; y++) {

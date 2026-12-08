@@ -12,6 +12,18 @@ import { requestGpu, type Gpu, type GpuFailure, isGpuFailure } from './device';
 import { Disposer, GpuProfiler, PipelineCache } from './kit';
 import { chooseScreenRange, halfPixels, probeScreen, SDR_SCREEN, sdrHeld, type ScreenRange } from '../lib/screenRange';
 
+/**
+ * Work that rides in the frame's own encoder and submit (PLAN 46n): a
+ * solver's readback before the paint, the flash guard's probe after it,
+ * each told once the submit has gone (a readback ring maps its slot then;
+ * mapped before the submit that copies into it, the submit fails).
+ */
+export interface FrameRider {
+  before?(encoder: GPUCommandEncoder): void;
+  after?(encoder: GPUCommandEncoder, target: GPUTexture): void;
+  submitted?(): void;
+}
+
 export class WebGPUStage {
   readonly context: GPUCanvasContext;
   readonly format: GPUTextureFormat;
@@ -37,6 +49,12 @@ export class WebGPUStage {
   paint: ((encoder: GPUCommandEncoder, target: GPUTextureView) => boolean) | null = null;
   /** Whether the last frame's painter actually put a picture in the target. */
   painted = false;
+  /**
+   * What the next frame carries besides the picture (PLAN 46n). Each was a
+   * submit of its own a frame: the solvers' readbacks and the probe. The
+   * draw writes the list every frame (engine/frame/draw.ts), in place.
+   */
+  readonly riders: FrameRider[] = [];
   private disposed = false;
   /**
    * What the screen can show (PLAN 52-3, lib/screenRange.ts), decided once,
@@ -169,6 +187,8 @@ export class WebGPUStage {
     const device = this.gpu.device;
     const target = this.context.getCurrentTexture();
     const encoder = device.createCommandEncoder({ label: 'frame' });
+    const riders = this.riders;
+    for (let i = 0; i < riders.length; i++) riders[i].before?.(encoder);
     if (paint) {
       // `=== true` rather than a truthiness test: a painter that forgets to
       // say is a painter that has not said, and guessing is what this is for.
@@ -182,8 +202,10 @@ export class WebGPUStage {
       });
       pass.end();
     }
+    for (let i = 0; i < riders.length; i++) riders[i].after?.(encoder, target);
     this.profiler.resolveInto(encoder);
     device.queue.submit([encoder.finish()]);
+    for (let i = 0; i < riders.length; i++) riders[i].submitted?.();
     this.profiler.afterSubmit();
     this.frames++;
     return target;

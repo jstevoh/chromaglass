@@ -350,6 +350,14 @@ export interface GovernorMove {
   predictedMs: number | null;
 }
 
+/** Per-grid GPU step measurements kept across sessions for one GPU, look and solver build (PLAN 47p-7c-2s). */
+export interface StepMemo {
+  /** Grid size → measured solver step time (ms). */
+  stepAt: Record<number, number>;
+  /** Grid size → work/budget ratio when a climb to it was undone (`over` or `LAG_BEHIND`). */
+  leftAt: Record<number, number>;
+}
+
 export class QualityGovernor {
   private index: number;
   private start: number;
@@ -391,6 +399,10 @@ export class QualityGovernor {
   private driftSince: number | null = null;
   /** How far over the budget each grid was when a climb to it was undone (`SUSPECT_OVER`). */
   private readonly leftAt = new Map<number, number>();
+  /** True while a look crossfade is handing over, so partial transition steps do not clear the incoming look's memo. */
+  private handover = false;
+  /** Called only when `stepAt` or `leftAt` changes, so `engine/governor.ts` can persist it without per-frame work. */
+  onMemo: ((memo: StepMemo) => void) | null = null;
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   /**
@@ -531,6 +543,9 @@ export class QualityGovernor {
     next.carries.copyFrom(from.carries);
     // What each grid's step cost is the plate's too (PLAN 47p-7c-2r): a wall coming does not make a grid cheaper.
     for (const [grid, ms] of from.stepAt) next.stepAt.set(grid, ms);
+    for (const [grid, ratio] of from.leftAt) next.leftAt.set(grid, ratio);
+    next.handover = from.handover;
+    next.onMemo = from.onMemo;
     return next;
   }
 
@@ -1059,8 +1074,11 @@ export class QualityGovernor {
         const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid
           && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER)
           && here < EXPLORE_UNDER * budget && byCells < EXPLORE_OVER * budget;
+        // A grid previously left (`failedAt` this session, or `leftAt` kept across sessions, PLAN 47p-7c-2s)
+        // is retaken only well under budget (`RETAKE`), unless `untried` says its reading was a transient.
+        const left = failedAt !== undefined || (above >= 0 && this.leftAt.has(this.rungs[above].grid));
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
-          && (price < (failedAt === undefined ? 1 : RETAKE) * budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
+          && (price < (left ? RETAKE : 1) * budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
           this.index = above;
           return this.moved(now, 'fast', price);
@@ -1244,6 +1262,41 @@ export class QualityGovernor {
     this.emaDraw += (draw - this.emaDraw) * 0.1;
   }
 
+  /** Snapshot of the per-grid step measurements kept by this governor (PLAN 47p-7c-2s). */
+  memo(): StepMemo {
+    const stepAt: Record<number, number> = {};
+    const leftAt: Record<number, number> = {};
+    for (const [g, ms] of this.stepAt) if (Number.isFinite(ms) && ms > 0) stepAt[g] = ms;
+    for (const [g, ratio] of this.leftAt) if (Number.isFinite(ratio) && ratio > 0) leftAt[g] = ratio;
+    return { stepAt, leftAt };
+  }
+
+  /** Replace per-grid measurements from a persisted memo for this GPU, look and solver build (PLAN 47p-7c-2s). */
+  loadMemo(memo: StepMemo | null | undefined): void {
+    this.stepAt.clear();
+    this.leftAt.clear();
+    this.driftSince = null;
+    if (!memo) return;
+    for (const [k, v] of Object.entries(memo.stepAt ?? {})) {
+      const g = Number(k);
+      if (Number.isFinite(g) && g > 0 && typeof v === 'number' && Number.isFinite(v) && v > 0) this.stepAt.set(g, v);
+    }
+    for (const [k, v] of Object.entries(memo.leftAt ?? {})) {
+      const g = Number(k);
+      if (Number.isFinite(g) && g > 0 && typeof v === 'number' && Number.isFinite(v) && v > 0) this.leftAt.set(g, v);
+    }
+  }
+
+  /** Pause `MEMO_DRIFT` while a look crossfade is blending two looks so the outgoing look does not wipe the incoming look's memo. */
+  setHandover(on: boolean): void {
+    this.handover = on;
+    if (on) this.driftSince = null;
+  }
+
+  private emitMemo(): void {
+    this.onMemo?.(this.memo());
+  }
+
   /**
    * Keep the step of the grid the plate has settled on (`stepAt`, PLAN
    * 47p-7c-2r). Kept once a visit, when the settling ends, and again as it
@@ -1255,11 +1308,11 @@ export class QualityGovernor {
    */
   private remember(now: number, leaving = false): void {
     // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
-    if (!(this.emaStep > 0) || (!leaving && this.costRung !== this.rung)) return;
+    if (!(this.emaStep > 0) || (!leaving && (this.handover || this.costRung !== this.rung))) return;
     const grid = this.costRung.grid;
-    if (leaving) { this.stepAt.set(grid, this.emaStep); return; }
+    if (leaving) { this.stepAt.set(grid, this.emaStep); this.emitMemo(); return; }
     const kept = this.stepAt.get(grid);
-    if (kept === undefined) { this.stepAt.set(grid, this.emaStep); return; }
+    if (kept === undefined) { this.stepAt.set(grid, this.emaStep); this.emitMemo(); return; }
     if (Math.abs(this.emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return; }
     this.driftSince ??= now;
     if (now - this.driftSince < MEMO_DRIFT_S) return;
@@ -1267,6 +1320,7 @@ export class QualityGovernor {
     this.leftAt.clear();
     this.stepAt.set(grid, this.emaStep);
     this.driftSince = null;
+    this.emitMemo();
   }
 
   /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */

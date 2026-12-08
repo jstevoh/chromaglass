@@ -810,16 +810,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       has no `validation` error scope or byte check and `scripts/framereads-owed.mjs:188` asserts
       neither (nor is `viewTex` in `scripts/mutants.json`). Left with no code or check edits because
       adding/editing checks in `scripts/` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
-    - ~~**47p-7c-2l** (was a second 2j) On main in a cloud session (2026-12-07): `npm run frameuploads` 12/14 (a
-      kick's press "wrote nothing") and `npm run encode` 19/22 (a dispatch 224 B over 192; 192
-      dispatches a thin step against at most 191 and 184). Not this PR's; find which merge moved
-      them. **frameuploads fixed (19ak-40c):** #1234; `encode` waits on the owner's card (19ak-40d).~~
-      **Already shipped:** `frameuploads` bisected to `#1234` and fixed in `#1303` (`19ak-40c`,
-      now `14/14 checks passed` on `origin/main` `bcc8020c`); `encode` (`H2c-1` indirect
-      dispatches in the dispatch-byte denominator and `56-1a` `#1255` `phaseMomentum` `TAIL_TOTAL`
-      197 → 198) shipped in `#1307` (`19ak-40d`). See `47p-7c-2l-2` for the newer `193` vs `192`
-      indirect dispatch count on `origin/main` (`bcc8020c`). (Note: `47p-7c-2l` above at line 735
-      is a separate open item for the Air `npm run jitter` reading.)
     - **47p-7c-2l-2** On `origin/main` (`bcc8020c`), `npm run encode -- --owed=h2c2` reads
       `21/22` (`112 B` per dispatch, `128 direct and 65 indirect dispatches a step`): `FAIL H2c-3`
       reads `193 dispatches a thin step against at most 192` (`65` indirect dispatches instead of
@@ -827,6 +817,19 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       slot on every thin step). Claude Code / the owner's card decides whether `scripts/encode-solve.mjs`
       `TAIL_TOTAL` moves `198 → 199` (check-owned) or whether `carryClamped` avoids an indirect
       dispatch when no face exceeds the clamp.
+      **Audit (2026-12-08, `origin/main` `ae9287e9`):** `npm run encode -- --owed=h2c2` still
+      reads `21/22 checks passed` (`128 direct and 65 indirect dispatches a step`, `107 B a dispatch`),
+      `FAIL H2c-3` (`193 dispatches a thin step against at most 192`). `clampCarried`
+      (`src/gpu/fluid/fields.ts:209-218`, called by `planCarry` at `src/gpu/fluid/passes.ts:1125`)
+      records `pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * CARRY_PAIRS)` on the CPU in
+      the same compute pass right after `carryPlan`, before `carryCourant`/`carryPlan` execute on
+      the GPU (it executes `(0, 0, 1)` workgroups when `clamps` is false, and cannot be skipped
+      on the CPU without a mid-step GPU readback stall, while `#1309` already showed in `npm run
+      thick` that checking the clamp inside the planned carries is slower). Because `scripts/encode.mjs:136-143`
+      counts every `dispatchWorkgroupsIndirect` call, resolving `H2c-3` requires updating
+      `scripts/encode-solve.mjs:84` (`TAIL_TOTAL` `198 → 199`) or how `scripts/encode.mjs`
+      counts 0-workgroup indirect dispatches. Left with no source or check edits because
+      changing checks in `scripts/` belongs to Claude Code / the owner's card (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2n** (`V1`, `S`, 2026-12-07) Lava Lamp stuttered on the owner's new 120 Hz Mac: the
       governor took 1024² at sixty steps and held it with frames done 47.5 ms after their submit (p50,
       five and a half refreshes), the GPU 94% busy and 1745 refreshes a minute missed, while its
@@ -854,6 +857,15 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       jitter -- --control` and the full run on the new Mac; if the twin is still over the floor
       there, try the twin at `captureStream(0)` + `requestFrame` per paint, else run that Mac's
       baselines with its display set to 60 Hz and say so on the table.
+      **Audit (2026-12-08, `origin/main` `ae9287e9`):** checked `#1316` (`6b64ea80`) and
+      `scripts/jitter.mjs:278,304,310-312`: `controlPage` still sets `skip = per - 1` and
+      records with `captureStream(60)` by default. On this 60 Hz Mac (`59.5 Hz`, `per = 1`, where
+      `2 × per - 1` is still `1`), `npm run jitter -- --control` passes cleanly (`0.0/min`, 3 of 3
+      planted 1-refresh misses found) and `npm run jittermarks` passes all checks. Left with no
+      code or check edits: `npm run jitter -- --control` is a check in `scripts/checks.json`
+      (`tools` shard), so editing `scripts/jitter.mjs` belongs to Claude Code (`AGENTS.md`,
+      `docs/handoff.md`), and testing `2 × per - 1` or the twin's `captureStream(0)` fallback
+      requires the 120 Hz Mac.
     - **47p-7c-2p** (`V1`, after 2n's Mac reading) On a 120 Hz screen at sixty steps every image is
       drawn twice, and the second draw is half the GPU a heavy look spends (Lava at 1024²: 120 × 2 ms
       of drawing beside 60 × 12.8 of steps). Since 2n a plate whose drawing does not fit 120 times a
@@ -861,6 +873,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (the draw gate's ambient pacing, 60 draws a second) before any rung, keeping the pointer and
       camera moves at 120 only where they fit; a governor lever beside the step rate, replayed in
       `npm run rungs` against the 60 Hz moves.
+      **Blocked on check ownership & cross-domain seam (2026-12-08 audit on `ae9287e9`):** no
+      source or check code changed here. (1) `npm run rungs` (`176/176`) has no red or `--owed`
+      check for `47p-7c-2p`; instead, `scripts/rungs-120.mjs` (`fitsShare`, `upToFit`, lines
+      230–237, 282–285, 350–358, 406–415, 455–458) asserts the `47p-7c-2n` rule that `light`
+      at 120 Hz stops at `512²@1` (120 steps/s) rather than climbing to `512²@2` at 60 draws/s
+      and `mid` stays under the 4.5 ms 120 Hz share, and `replayAt` (`scripts/rungs-120.mjs:130–165`)
+      does not wire any governor draw-pacing lever into `DrawGate`. Claude Code must write/update
+      the `scripts/rungs-120.mjs` checks first (`AGENTS.md`, `docs/handoff.md`). (2) Wiring a
+      new draw-pacing export from `QualityGovernor` (`src/lib/governor.ts`) to `DrawGate`
+      (`src/lib/drawGate.ts`) crosses into `src/components/LiquidVisualizer.tsx` (`drawGate` at
+      `:2037`, `:2070`, `:3818`; `governorRef` at `:1086`, `:3592`) and `src/engine/debug.ts`,
+      and needs a decision on how pointer/camera moves hold 120 Hz where they fit alongside
+      `47p-7c-2r` (`#1328`, where Lava's `1024²` step measured `24 ms` on the MBP so `1024²`
+      no longer fits even at 60 draws/s, making Retina/4K/draw-bound plates like `47p-7c-2q` the
+      primary target).
     - **47p-7c-2r** (`V1`, 2026-12-07, found by 2n's Mac reading) On the new Mac the governor opens
       Lava and Chemical Clock at 512² and never climbs, though 768² holds for both (pinned, 60 s:
       0 refreshes missed quiet and while recording; Lava GPU work 4.2-4.8 ms of a 4.48 budget, lag
@@ -934,6 +961,17 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
       dropped when the app's build changes the solver, so the try is once per machine, not per show;
       or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
+      **Built (this PR):** `QualityGovernor` (`src/lib/governor.ts`) exposes `StepMemo` (`stepAt`,
+      `leftAt`), `memo`, `loadMemo`, `setHandover` (pausing `MEMO_DRIFT` during a crossfade so an
+      outgoing look does not wipe the incoming look's memo), and `onMemo` (called only when `stepAt`
+      or `leftAt` changes, zero work on steady frames); `rungFree` also applies `RETAKE` when a grid
+      was previously left (`leftAt.has(grid)`). `src/engine/governor.ts` persists entries per
+      `(gpu, look)` in `localStorage` (`chromaglass-governor-steps`, listed in `LEFT_OUT` of
+      `src/lib/showKit.ts`), keyed by `SOLVER_BUILD` (`src/lib/appVersion.ts`, SHA-256 of
+      `src/gpu/**/*.ts` defined in `vite.config.ts`) so solver-changing builds drop old entries, and
+      `syncLook` swaps memos when `livePresetRef` changes. **Check owed:** add the two-session
+      `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
+      costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
     - **47p-7c-2t** (`V1`, 2026-12-08, found by 2r's MBP run) A rung change freezes the plate: Lava Lamp's
       climb 512²→768² on the new Mac was a 724 ms gap (one 729 ms animation frame, the GPU's work done
       745 ms after its submit), 87 refreshes in one go. Every rung move pays it, and 2r makes more of
@@ -941,6 +979,34 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       rebuilt for the new size, the regrid copy, textures allocated) with `npm run framecost`'s trace
       across a pinned move, and make a move cost a frame: build the new grid's resources beside the
       old one and swap. Bar: no gap over 2 refreshes at a move.
+      **Built (this PR, `npm run gridmove`):** the 0.7 s was compiles first. A move carries the plate
+      with `takeOver`, which projects the carried flow with the old plate's projection; a thin plate
+      (every look) never runs it in a step, so `prepare` stopped building it for a thin opening, and
+      the first move of every show compiled eleven pipelines on its frame (the lab: the old way builds
+      all eleven at the first move, the Air's app the same, 11 on every first move under `?swap=0`).
+      Now they are built behind the show (`gpu/fluid/move.ts`), and the new solver is built beside the
+      playing one and the plate carried across once the GPU has made it (`engine/solverSwap.ts`, one
+      layer at a time; an allocation that fails leaves the old solver playing). Physics unchanged.
+      **Measured on the Air** (d49bf81, Lava Lamp and Classic, 60 Hz): 256²↔384² every move 1.01
+      refreshes, nothing built on the frame, 25/25 (the old way builds the 11 there, gaps 1.01 on a warm
+      shader cache: the stop is the cold-cache case the new Mac hit); 384²↔512² cannot be judged on
+      the Air, which does not hold 512² (settled gaps 3 to 6 refreshes, the GPU process waiting on a
+      full queue, `WaitForCommandsToBeScheduled`), and the check fails naming the grid rather than
+      pass. Owed: 47p-7c-2t-b.
+    - **47p-7c-2t-b** (`V1`, 2026-12-08, from 2t) The new Mac's own move, 512²→768² at 120 Hz, with
+      `npm run gridmove -- --grids 512,768 --looks lava-lamp,chemical-clock` and `--query swap=0`
+      beside it: the bar (no gap over 2 refreshes at the move) on the machine that reported 724 ms.
+      The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
+      the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
+      build beside saves is only seen where a solver is hundreds of megabytes.
+    - **47p-7c-2t-c** (`V1`, 2026-12-08, from the closed Antigravity PR 1341 on 2t) If 2t-b still
+      finds a gap at the swap frame, three costs that PR named are left on it: `attachGpu` clears a
+      solver the constructor already cleared (and that the build beside already waited on); `clear()`
+      fills mix, liquids and species twice (drop the first block only: rxn and lies, and their Live
+      flags, are reset only there, which that PR's trim lost); and the new grid's textures fault in
+      on first use (its idea: clear them in slices across frames before the swap). Its other idea,
+      skipping `project()` on a Thin Gap carry, changes the carried flow: only with a check that the
+      thin solve's first step leaves the same field.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the

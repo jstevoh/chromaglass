@@ -53,8 +53,9 @@ export const DYE_INDEX_WGSL = /* wgsl */ `
   .w only on its own view, which writes the dye's path whole.
 
   One path for the rim in focus and the lines out of it (PLAN 18e-2): the
-  derive pass's .z is |grad OPL| from the same taps, so oplPupilLoss bends
-  by this index too. Before 38u-10 both read a stand-in, 0.06 per unit of
+  derive pass's .z is |grad OPL| from the same taps (the dye's share
+  steepened by Glossiness, 18e-13c), so oplPupilLoss bends by this index
+  too. Before 38u-10 both read a stand-in, 0.06 per unit of
   density (retuned in 18e-2 so a dye's rim in focus kept its old weight),
   and .w took it again times max(1, 3 times Boundary Contrast). That gain
   is gone with it: the index has one dial, Dye Index Boost, and Boundary
