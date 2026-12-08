@@ -91,6 +91,20 @@ function decide({ runners, older, all, raw }) {
  * read with the run's own token. null when there is no run or no token (by
  * hand, or a read refused), so a busy runner stays busy.
  */
+/**
+ * Which older deploy runs to read the jobs of: every run on main older than
+ * this one that has not completed. Not the API's `status=in_progress` filter,
+ * which is what the first version asked (50h-9c, 2026-12-08): a run with one
+ * job queued reads `queued` as a whole even while its other jobs run, and a
+ * deploy whose five Mac shards share two runners always has one queued. So
+ * at 07:06:20Z the probe of run 48007055085 found no older run in progress,
+ * while run 48004139261 held owner-mac and owner-mac-b (cancelled at 07:06:41Z)
+ * with three of its shards queued, and the run's own status read `queued`.
+ */
+function olderUnfinished(runs, run) {
+  return runs.filter((r) => r.id < run && r.status !== 'completed').map((r) => r.id);
+}
+
 function olderDeployRunners() {
   const run = Number(process.env.GITHUB_RUN_ID);
   const token = process.env.RUN_TOKEN;
@@ -99,10 +113,10 @@ function olderDeployRunners() {
   process.env.GH_TOKEN = token;
   try {
     const api = `https://api.github.com/repos/${repo}/actions`;
-    const runs = JSON.parse(ghCurlSync(`${api}/workflows/deploy.yml/runs?branch=main&status=in_progress&per_page=20`)).workflow_runs;
+    const runs = JSON.parse(ghCurlSync(`${api}/workflows/deploy.yml/runs?branch=main&per_page=20`)).workflow_runs;
     const names = [];
-    for (const r of runs.filter((r) => r.id < run)) {
-      const jobs = JSON.parse(ghCurlSync(`${api}/runs/${r.id}/jobs?filter=latest&per_page=100`)).jobs;
+    for (const id of olderUnfinished(runs, run)) {
+      const jobs = JSON.parse(ghCurlSync(`${api}/runs/${id}/jobs?filter=latest&per_page=100`)).jobs;
       for (const j of jobs) if (j.status === 'in_progress' && j.runner_name) names.push(j.runner_name);
     }
     return names;
@@ -132,14 +146,30 @@ function selftest() {
     ['OWNER_MAC_SHARDS 2', { runners: night, older: ['owner-mac'], raw: '2' }, ['open', 'tools']],
     ['OWNER_MAC_SHARDS not a count', { runners: night, older: ['owner-mac'], raw: 'all' }, []],
   ];
-  let bad = 0;
+  // Which runs are read (50h-9c): the deploys on main at 07:06:20Z on
+  // 2026-12-08, as the API listed them, from the probe of run 48007055085.
+  const listed = [
+    { id: 48007055085, status: 'queued' }, // this run
+    { id: 48004139261, status: 'queued' }, // two shards running on the Macs, three queued
+    { id: 48002579507, status: 'completed' },
+    { id: 47982992034, status: 'completed' },
+  ];
+  const wantRuns = [48004139261];
+  const gotRuns = olderUnfinished(listed, 48007055085);
+  const okRuns = JSON.stringify(gotRuns) === JSON.stringify(wantRuns);
+  console.log(`${okRuns ? 'ok  ' : 'FAIL'} the older deploy reads queued while its shards run: reads ${JSON.stringify(gotRuns)}`);
+  // The control: the first version's filter finds nothing in progress there.
+  const firstVersion = listed.filter((r) => r.id < 48007055085 && r.status === 'in_progress').map((r) => r.id);
+  console.log(`${firstVersion.length === 0 ? 'ok  ' : 'FAIL'} control: status=in_progress finds ${JSON.stringify(firstVersion)} at that moment`);
+  let bad = (okRuns ? 0 : 1) + (firstVersion.length === 0 ? 0 : 1);
   for (const [name, input, want] of cases) {
     const got = decide({ all, raw: '', ...input });
     const ok = JSON.stringify(got.shards) === JSON.stringify(want);
     if (!ok) bad++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(got.shards)} (${got.why})`);
   }
-  console.log(bad ? `FAIL macrunner: ${bad} of ${cases.length} wrong` : `ok macrunner: ${cases.length} of ${cases.length}`);
+  const n = cases.length + 2;
+  console.log(bad ? `FAIL macrunner: ${bad} of ${n} wrong` : `ok macrunner: ${n} of ${n}`);
   process.exit(bad ? 1 : 0);
 }
 

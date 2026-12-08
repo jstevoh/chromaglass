@@ -156,6 +156,13 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     run's `checks` cancelled a minute later). A runner busy with a job of an older deploy run on
     main now counts as free (`scripts/macrunner.mjs`, `--selftest` 8 of 8 with the old answer
     as control; the probe job gets `actions: read`).
+  - ~~**50h-9c**~~ **Shipped (50h-9c PR).** *50h-9's first version read no older run.* It
+    asked the API for deploys with `status=in_progress`, but a run with a job queued reads
+    `queued` as a whole while its other jobs run, and a deploy's five Mac shards on two
+    runners always leave some queued: the first probe after the merge (run 48007055085,
+    07:06:20Z 2026-12-08) found the Macs busy with run 48004139261 and sent its shards to
+    GitHub. It now reads every older run on main that has not completed (`--selftest` 10 of
+    10, the old filter as control).
   - **50h-9b** *Did the queued shards wait only the minute?* Read the next close pair of merges'
     deploys: the Mac shards should start on owner-mac/owner-mac-b within about two minutes of
     the probe, and no watchdog move. If a cancelled job's cleanup holds a runner longer, the
