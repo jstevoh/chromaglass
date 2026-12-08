@@ -278,8 +278,8 @@ What keeps it there is 19ap-1.
   as 0 and the old-stir control could not drain. Set through `chromaglassSettings` (a new
   object, as the app does): 8/8 on the Air (93.2/95.4/92.5% kept; the stir drains to 39%).
   ~~**c-2**~~ `spin`, `magnet` and `wash` wrote in place too (magnet green only because no cord
-  is live on its plate): **shipped**, all three set through `chromaglassSettings` (Air run in the
-  PR). **c-3** (new): `gallery`, `killer`, `flick`, `evolve`, `handpour`, `ferro`, `ferrodrift`,
+  is live on its plate): **shipped**, all three set through `chromaglassSettings` (Air 12-08 from
+  the branch: magnet 16/16, spin all 16). **c-3** (new): `gallery`, `killer`, `flick`, `evolve`, `handpour`, `ferro`, `ferrodrift`,
   `plates`, `evolving` and `webgpu-smoke` still write `chromaglassDebug().settings` in place: move
   each with a run of its own (a look with cords live reads them as not written).
   **Open, new since 11-29**: **d** `oilride --plate=air` 98.6% → 97.8% (bar 98.5%), bisected on
