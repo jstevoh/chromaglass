@@ -55,6 +55,13 @@ Mac is free, and on GitHub's machines as before when it is not.
   reads the run's jobs; when a shard has been queued for the owner's Mac for 15 minutes with
   none running, it starts `deploy.yml` again with `hosted` set (every shard on GitHub's
   Macs) and cancels the stalled run, which the new one replaces in the queue.
+- **Busy with the deploy this one replaces is free** (PLAN.md 50h-9). A deploy's checks
+  cancel the older deploy's, but only once the probe has answered, so on two merges close
+  together the probe used to find both runners busy with shards it was about to end, and
+  sent the newest tree to GitHub's Macs (three times on the evening of 2026-12-07). When
+  every runner is busy, the probe now reads the jobs of older deploys still running on main
+  with the run's own token; a runner busy with one of those counts as free, and the shards
+  queue the minute the cancel takes. `node scripts/macrunner.mjs --selftest`.
 - **The same move for a Mac busy with other work** (PLAN.md 19ah-9). The probe can only see
   whether the runner is idle, not whether a session, a build queue or the ChromaGlass app
   is drawing with the GPU; two deploys of 2026-11-08 ran beside such work three times
