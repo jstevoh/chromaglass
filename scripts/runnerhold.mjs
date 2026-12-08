@@ -24,7 +24,11 @@
  * What a part does, at the hook:
  *
  *   1. Wait while a film holds the lock (a live, unexpired holder, as
- *      `maclock status` judges it). A film never has a part start beside it.
+ *      `maclock status` judges it) or waits in `maclock`'s queue (`maclock
+ *      status` `queue`, live pids only). Neither a running film nor an
+ *      already queued film has a part start ahead of it (PLAN 47p-7c-2h-3:
+ *      on 12-07 a part started twice in the gap between queued films,
+ *      making timing runs wait 41 and 43 min).
  *   2. Write a mark in ~/.chromaglass-runner/deploy-<runner>.json, the shape
  *      macbusy.sh writes for a deploy shard, with `kind: "reelreader"` and the
  *      job's Runner.Worker as its worker. `macdeploy.holder()` reads it, so
@@ -36,14 +40,15 @@
  *      installed (it would need the runners restarted to read a new .env).
  *      LONGEST_S (30 min) caps a mark whose worker is somehow never seen to
  *      exit; a part takes three to ten.
- *   3. Settle (three seconds), then look at the lock again. A film's
- *      `maclock` checks for a mark once before it takes the lock and once
- *      after, and gives the lock back if a mark came in between; a film that
- *      passed its second look just before the mark was written keeps it, and
- *      this sees that lock still held after the settle. Then the part takes
- *      its mark away and waits again (1). Without this the two would wait on
- *      each other: the film, holding the lock, at its browser launch for the
- *      mark, and the part for the film's lock.
+ *   3. Settle (three seconds), then look at the lock and queue again. A
+ *      film's `maclock` checks for a mark once before it takes the lock and
+ *      once after, and gives the lock back if a mark came in between; a film
+ *      that passed its second look (holding the lock) or was already in
+ *      `maclock`'s queue just before the mark was written keeps the Mac, and
+ *      this sees that lock or live queue entry still there after the settle.
+ *      Then the part takes its mark away and waits again (1). Without this
+ *      the two would wait on each other: the film, holding the lock or
+ *      waiting in the queue behind the new mark, and the part for the film.
  *
  * Why wait in the hook and not cancel the part: a cancelled Mac part reads
  * red on reelreader's pull request, and GitHub sends the next one to the same
@@ -86,10 +91,22 @@ const safe = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
 export const markPath = (runner) => join(marksDir(), `deploy-${safe(runner)}.json`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function activeLock(s) {
+  const l = s?.lock;
+  return l && !l.stale && l.alive !== false ? l : null;
+}
+
 /** Does a film hold the lock now: a lock that is not stale and whose holder is not known dead. */
 export function filmHolds() {
-  const l = filmLockStatus().lock;
-  return l && !l.stale && l.alive !== false ? l : null;
+  return activeLock(filmLockStatus());
+}
+
+/** Does a film hold the lock or wait in maclock's queue now? */
+function filmBusy() {
+  const s = filmLockStatus();
+  const lock = activeLock(s);
+  const queue = Array.isArray(s?.queue) ? s.queue : [];
+  return lock || queue.length ? { lock, queue } : null;
 }
 
 /** The job's Runner.Worker among this process's ancestors (as macbusy.sh's workerpid finds it), or null. */
@@ -128,11 +145,16 @@ export async function hold({ runner, worker, say = console.log, maxWait = MAX_WA
   let waited = false, withdrawn = 0, said = 0;
   for (;;) {
     const over = (Date.now() - t0) / 1000 >= maxWait;
-    const l = over ? null : filmHolds();
-    if (l) {
+    const busy = over ? null : filmBusy();
+    if (busy) {
       waited = true;
       if (Date.now() - said >= 60e3) {
-        say(`a film holds the owner's Mac (${l.label || l.line1 || 'film.lock'}, ${Math.round(l.ageSec ?? 0)}s); this part waits for it, so neither times the other (ChromaGlass PLAN 47p-7c-2h)`);
+        if (busy.lock) {
+          say(`a film holds the owner's Mac (${busy.lock.label || busy.lock.line1 || 'film.lock'}, ${Math.round(busy.lock.ageSec ?? 0)}s); this part waits for it, so neither times the other (ChromaGlass PLAN 47p-7c-2h)`);
+        } else {
+          const [q] = busy.queue;
+          say(`a film is queued in maclock (${q.label || `pid ${q.pid}`}, ${Math.round(q.waitedSec ?? 0)}s; ${busy.queue.length} queued); this part waits for it, so neither starts ahead of it (ChromaGlass PLAN 47p-7c-2h-3)`);
+        }
         said = Date.now();
       }
       await sleep(poll);
@@ -142,8 +164,8 @@ export async function hold({ runner, worker, say = console.log, maxWait = MAX_WA
     const mark = writeMark(runner, worker);
     if (over) return { waited, withdrawn, over, mark };
     await sleep(settle * 1000);
-    if (filmHolds()) {
-      // A film took the lock past its last look for a mark: it keeps the Mac.
+    if (filmBusy()) {
+      // A film took the lock (or entered maclock's queue) past its last look for a mark: it keeps the Mac.
       try { unlinkSync(markPath(runner)); } catch { /* already gone */ }
       withdrawn++;
       continue;
