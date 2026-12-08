@@ -60,6 +60,99 @@ const WORK_BUDGET_MS = 9;
 const LAG_BEHIND = 2;
 const LAG_CLIMB = 1.5;
 /**
+ * A grid's step, measured, instead of guessed from its cells (PLAN 47p-7c-2r,
+ * `stepAt`, `workAt`).
+ *
+ * What was reported: on the owner's new Mac (120.5 Hz, 12-07) Lava Lamp and
+ * Chemical Clock both hold 768² with no refresh missed, pinned there, quiet
+ * and recording; the governor kept both at 512². It priced 768² as 512²'s
+ * step times the cells, 2.25, and that came to 5.61 ms a frame for Lava
+ * (5.41 for the Clock) against a budget of 4.48. What the Mac measured was
+ * 1.8 times for Lava and 1.0 for the Clock: at 512² the solver on that GPU is
+ * mostly the cost of starting its passes, not of their cells, so a bigger
+ * grid costs far less than its cells say. And from 768² to 1024² it costs far
+ * more (5.6 and 2.7 times for 1.78 times the cells, the textures no longer
+ * fitting the cache). No ratio of cells is right at both ends, on one GPU,
+ * let alone every GPU; what each grid costs is a measurement.
+ *
+ * So each grid's step, as it stood once the plate had settled there, is kept
+ * (`stepAt`), and a grid that has been measured is priced at what it cost.
+ * One that has never been run is still priced by its cells, and tried anyway
+ * when the plate has room to spare (`EXPLORE_UNDER` of the budget) and the
+ * cells do not say it is far over (`EXPLORE_OVER`). A bigger grid runs the
+ * same passes over more cells, so it cannot cost less than this one: the
+ * try's floor is the work now, and the room is what a wrong guess has to
+ * spend before it is seen. The Mac's readings (run5, 12-07, the governor's
+ * own trail at 512²): Lava's work 2.7 to 3.0 ms of 4.48 quiet and 3.4 to 3.9
+ * recording (the recorder's copy is drawing), the Clock's 2.8 to 3.2 and 3.0
+ * to 3.3, so 0.9 lets both try while recording too; 768² priced at 5.0 to
+ * 8.3 ms (1.12 to 1.85 of the budget: Lava's own 512² step read 3.6 ms in
+ * one run and 6.2 in another, 12-08 run5, where 1.6 held it at 512² for
+ * 200 s of a quiet run it held 768² in every other), so 2 lets them. Only
+ * the one rung above the opening one is tried this way (below), so Lava's
+ * 1024², priced the same 1.4 to 1.7 from 768², never is. A
+ * try that settles well over the budget (`LEAVE_OVER`) goes back, and its
+ * measured step keeps it from being tried again: Lava at 768² measured 4.6
+ * ms quiet and recording (1.03 of the budget) and stays, the Clock's 1024²
+ * (6.8 ms quiet, 1.52; 14.4 recording) does not.
+ *
+ * A step measured on another plate is not this one's. A look's layers are
+ * the step, so when the step on the grid the plate is on stays more than
+ * `MEMO_DRIFT` from what was kept for it for `MEMO_DRIFT_S`, the plate has
+ * changed (a new look, a layer on, a GPU gone hot) and every grid's
+ * measurement is let go: Lava's 768² step is about 7.8 ms and the Clock's
+ * 4.0, so a change of look is seen. Held for seconds, because the average
+ * is noisy: on one plate the Mac's read 3.6 to 5.0 ms at 512² over a minute
+ * (up to 17% from its mean), and one hitch of 25 ms in the GPU's timing
+ * moves it 25% for a few frames (the check-skeptic: a jump of one frame
+ * cleared the memory, and the Clock went back to a 1024² it had measured
+ * over). Five seconds, not three: starting the recorder on the Mac slows
+ * every pass for about three (long frames of 100 to 140 ms, 12-08 run2).
+ *
+ * And only one rung of curiosity, from the rung the plate opened on. Past
+ * that the cells say nothing either way:
+ * on the Mac Lava's 512²→768² and its 768²→1024² both price at 1.4 to 1.7
+ * of the budget, and the first holds (4.6 ms) while the second costs 24 ms a
+ * step and misses 824 refreshes a minute (it was tried once in run2's
+ * recording, 4 s at 19.7 ms of work). A rung further up is taken only where
+ * its price, measured or by its cells, is under the budget, as before 2r.
+ * That one rung is tried by its cells' price even once it has been measured,
+ * when its retry clock (90 s, doubling) runs out: a reading taken in a
+ * transient would otherwise shut it for the session. On the Mac (12-08
+ * run2) the Clock climbed to 768² as the recorder started, the start's three
+ * seconds read its step at about 26 ms, it left `over`, and 768² was priced
+ * at 14.4 ms a frame for the rest of the session, a grid it holds at 3 to 4.
+ * (Keeping the visit's lowest step instead, run3, priced the Clock's 1024²
+ * at 4.18 ms of 4.48, its first seconds there, where it left at 6.3: the
+ * Clock's cost there grows over the visit, so the lowest would have it back
+ * at every retry.)
+ */
+const EXPLORE_UNDER = 0.9;
+const EXPLORE_OVER = 2;
+const LEAVE_OVER = 1.2;
+const MEMO_DRIFT = 0.35;
+const MEMO_DRIFT_S = 5;
+/**
+ * A measured grid this plate has left is taken again only where it prices
+ * under `RETAKE` of the budget, and the one rung above the opening one is
+ * tried again on its cells' price only if it was left more than
+ * `SUSPECT_OVER` times over the budget (PLAN 47p-7c-2r).
+ *
+ * Every move costs the picture a freeze while the solver is rebuilt (100 to
+ * 700 ms on the owner's new Mac, 47p-7c-2t), so a retry has to be worth one.
+ * Chemical Clock's 1024² there costs about 7.7 ms a step for its first
+ * seconds and 12 by the time it leaves (12-08 run4): measured on leaving,
+ * priced with that moment's drawing, it came to 4.41 ms of 4.48, under the
+ * budget, and it was taken again at the retry clock and left again, with
+ * a 217 ms frame and 83 refreshes missed. At 0.85 that is not retaken.
+ * And a rung left a little over (Lava recording, 768² left at 5.4 ms, 1.2)
+ * is not a transient: what was measured stands. One left far over is (the
+ * Clock's 768² left at 36 ms of work as the recorder started, 8 times): its
+ * reading is suspect, so it is priced again by its cells.
+ */
+const RETAKE = 0.85;
+const SUSPECT_OVER = 2;
+/**
  * A missed step: a frame interval that owes a step and a half or more, or a
  * frame that drew two steps (one the audience never saw). Either way the
  * liquid stops and then jumps (PLAN.md 14aa-3).
@@ -248,7 +341,7 @@ const MOVE_LOG = 64;
 export interface GovernorMove {
   /** Seconds, on the clock the governor is fed. */
   at: number;
-  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry';
+  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry' | 'over';
   rung: number;
   stepRate: number;
   post: PostLevel;
@@ -290,6 +383,14 @@ export class QualityGovernor {
   private emaDraw = 0;
   /** The rung those two were measured on: a move scales them to the new one before it measures again. */
   private costRung: QualityRung;
+  /** Each grid's step as measured once the plate had settled on it (ms, PLAN 47p-7c-2r, `MEMO_DRIFT`). */
+  private readonly stepAt = new Map<number, number>();
+  /** Since when a rung above the opening one has cost more than `LEAVE_OVER` of the budget. */
+  private overSince: number | null = null;
+  /** Since when the step on this grid has been more than `MEMO_DRIFT` from the one kept for it. */
+  private driftSince: number | null = null;
+  /** How far over the budget each grid was when a climb to it was undone (`SUSPECT_OVER`). */
+  private readonly leftAt = new Map<number, number>();
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
   private missShare = 0;
   /**
@@ -428,6 +529,8 @@ export class QualityGovernor {
     next.ambientOwn = from.ambientOwn;
     // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
     next.carries.copyFrom(from.carries);
+    // What each grid's step cost is the plate's too (PLAN 47p-7c-2r): a wall coming does not make a grid cheaper.
+    for (const [grid, ms] of from.stepAt) next.stepAt.set(grid, ms);
     return next;
   }
 
@@ -707,6 +810,7 @@ export class QualityGovernor {
     // Taken every frame, so a capped step from before a move or inside its settling is not acted on after it.
     const capped = this.carries.takeCapped();
     if (now < this.settleUntil) return false;
+    this.remember(now);
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();
 
     /*
@@ -817,6 +921,35 @@ export class QualityGovernor {
       half would not cap the carries, else the grid, and at the floor the next
       rung.
     */
+    /*
+      A rung above the one the plate opened on, settled well over the budget
+      (PLAN 47p-7c-2r, `LEAVE_OVER`): back to the rung it climbed from, the
+      grid and not the step rate. The climb was a bet on room, priced by the
+      cells or tried untried (`EXPLORE_UNDER`), and the rung below is the
+      one this machine was holding when it was made. Without this, a grid
+      that costs more than it was priced but misses no refresh yet sits on
+      the GPU's edge, and on the first miss the rules below give up the step
+      rate, half the motion, to keep a picture that was never earned: the
+      Clock at 1024² on the owner's new Mac, 6.1 ms a frame of 4.48, missed
+      854 refreshes a minute recording. Held a second and a half, as the
+      other verdicts are, so one collection pause in the JavaScript (a 30 ms
+      frame is 3 ms on the average) does not undo a climb. Its measured step
+      (`stepAt`) then prices it over the budget, so it is not tried again
+      while the plate is the same plate.
+    */
+    if (this.index < this.start && this.emaWork > LEAVE_OVER * this.budget()) {
+      this.overSince ??= now;
+      if (now - this.overSince >= DOWN_AFTER_S) {
+        this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
+        this.counted('rung', this.index, held);
+        this.leftAt.set(this.rung.grid, this.emaWork / this.budget());
+        this.index += 1;
+        return this.moved(now, 'over');
+      }
+    } else {
+      this.overSince = null;
+    }
+
     const behind = this.emaLag > LAG_BEHIND * this.screenMs();
     const floor = this.steps >= STEP_RATES.length - 1;
     const share = floor ? this.refreshMissShare : this.missShare;
@@ -829,13 +962,19 @@ export class QualityGovernor {
       if (now - this.droppingSince >= DOWN_AFTER_S || this.steps < SIXTY) {
         // Half the rate would cap the carries (PLAN 53-2): a smaller grid goes instead, where there is one to give.
         // At the floor there is no half rate: the next rung, whatever it gives up.
-        const grid = floor ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
+        // Above the rung it opened on, the rung it climbed from (PLAN 47p-7c-2r): the owner's new Mac, Chemical Clock recording,
+        // tried 1024² and fell behind, gave up sixty steps for it here, and held 1024² at thirty for 33 s, 143 refreshes a minute missed.
+        // Only on the GPU's own word that it is behind (`LAG_BEHIND`): a tab that takes the machine for a while misses refreshes
+        // too, and there the rate is still the free thing to give (rungs.mjs, "a busy tab"). And not at 120 steps: sixty is the same picture.
+        const climbed = behind && this.index < this.start && this.steps >= SIXTY;
+        const grid = floor || climbed ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
         if (grid > 0) {
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
+          if (climbed) this.leftAt.set(this.rung.grid, this.emaWork / this.budget());
           this.index = grid;
-          this.everSteppedDown = true;
-          return this.moved(now, floor ? 'dropping' : 'carry');
+          if (grid > this.start) this.everSteppedDown = true;
+          return this.moved(now, floor || climbed ? 'dropping' : 'carry');
         }
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
@@ -908,11 +1047,23 @@ export class QualityGovernor {
         const above = this.index - 1;
         const failedAt = this.failed.get(above);
         // And never to a grid where the carries' peak would cap them (PLAN 53-2).
+        // Or, a grid never measured, while this one leaves room well to spare and its cells do not price it far over (PLAN 47p-7c-2r, `EXPLORE_UNDER`).
+        const price = above >= 0 ? this.workAt(this.rungs[above], this.stepRate) : Infinity;
+        // The room is read off the step and the drawing (`workAt`'s own sum for this rung), not the average frame, which at sixty steps on a 120 Hz screen swings ±0.3 ms between frames with a step and frames without.
+        const here = this.emaStep > 0 ? this.emaDraw + this.emaStep * this.stepRate * this.emaFrame * 0.001 : this.emaWork;
+        // The one rung above the opening one is priced by its cells for this, measured or not, so a reading taken in a transient
+        // (the recorder's start) does not shut it for the session: its retry clock, doubling, is what holds it off (`EXPLORE_UNDER`).
+        const byCells = above >= 0 && this.emaStep > 0
+          ? this.emaDraw * (this.rungs[above].dpr / this.costRung.dpr) ** 2 + this.emaStep * (this.rungs[above].grid / this.costRung.grid) ** 2 * this.stepRate * this.emaFrame * 0.001
+          : price;
+        const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid
+          && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER)
+          && here < EXPLORE_UNDER * budget && byCells < EXPLORE_OVER * budget;
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
-          && this.workAt(this.rungs[above], this.stepRate) < budget && this.carries.fits(this.rungs[above].grid, this.stepRate);
+          && (price < (failedAt === undefined ? 1 : RETAKE) * budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
           this.index = above;
-          return this.moved(now, 'fast', this.workAt(this.rungs[above], this.stepRate));
+          return this.moved(now, 'fast', price);
         }
         const better = this.post - 1;
         const postFailedAt = this.postFailed.get(better);
@@ -948,7 +1099,7 @@ export class QualityGovernor {
         }
         if (rungFree) {
           this.index = above;
-          return this.moved(now, 'fast', this.workAt(this.rungs[above], this.stepRate));
+          return this.moved(now, 'fast', price);
         }
         /*
           And above sixty, after everything else (46e-4): only a whole picture,
@@ -968,7 +1119,7 @@ export class QualityGovernor {
         }
         this.fastSince = now;   // nothing to climb to; keep the clock fresh
         // Why not, for the debug page (`trail`): on the 120 Hz Mac the plate sat at its opening rung with every frame on time, and nothing said which gate held it.
-        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${this.workAt(this.rungs[above], this.stepRate).toFixed(2)} of ${budget.toFixed(2)} ms, carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms`;
+        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${price.toFixed(2)} of ${budget.toFixed(2)} ms (${this.stepAt.has(this.rungs[above].grid) ? 'measured' : 'by its cells'}), carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms`;
       }
       return false;
     }
@@ -1066,8 +1217,9 @@ export class QualityGovernor {
     if (!(this.emaStep > 0)) return this.emaWork;
     // From the rung the two were measured on, which is this one once a frame
     // with timings has landed since the last move, and the last one until then.
+    // A grid measured once settled is priced at what it cost (PLAN 47p-7c-2r, `stepAt`); the cells are the guess for one never run.
     const from = this.costRung;
-    const step = this.emaStep * (rung.grid / from.grid) ** 2;
+    const step = rung.grid === from.grid ? this.emaStep : this.stepAt.get(rung.grid) ?? this.emaStep * (rung.grid / from.grid) ** 2;
     const draw = this.emaDraw * (rung.dpr / from.dpr) ** 2;
     return Math.max(this.emaWork, draw + step * rate * this.emaFrame * 0.001);
   }
@@ -1077,7 +1229,8 @@ export class QualityGovernor {
     if (!(stepMs > 0)) return;
     const cur = this.rung;
     if (cur !== this.costRung) {
-      this.emaStep *= (cur.grid / this.costRung.grid) ** 2;
+      // Carried over at what the new grid was measured to cost, where it has been, else by its cells.
+      this.emaStep = cur.grid === this.costRung.grid ? this.emaStep : this.stepAt.get(cur.grid) ?? this.emaStep * (cur.grid / this.costRung.grid) ** 2;
       this.emaDraw *= (cur.dpr / this.costRung.dpr) ** 2;
       this.costRung = cur;
     }
@@ -1089,6 +1242,31 @@ export class QualityGovernor {
     }
     this.emaStep += (stepMs - this.emaStep) * 0.1;
     this.emaDraw += (draw - this.emaDraw) * 0.1;
+  }
+
+  /**
+   * Keep the step of the grid the plate has settled on (`stepAt`, PLAN
+   * 47p-7c-2r). Kept once a visit, when the settling ends, and again as it
+   * leaves (`moved`), and not every frame: a value that followed the step
+   * frame by frame could never be seen to change. Measured against it, a
+   * step that has stayed more than `MEMO_DRIFT` away for `MEMO_DRIFT_S` is a
+   * different plate, and every grid's measurement goes with the one that
+   * changed. Leaving, the step is kept as it stands, with no verdict on it.
+   */
+  private remember(now: number, leaving = false): void {
+    // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
+    if (!(this.emaStep > 0) || (!leaving && this.costRung !== this.rung)) return;
+    const grid = this.costRung.grid;
+    if (leaving) { this.stepAt.set(grid, this.emaStep); return; }
+    const kept = this.stepAt.get(grid);
+    if (kept === undefined) { this.stepAt.set(grid, this.emaStep); return; }
+    if (Math.abs(this.emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return; }
+    this.driftSince ??= now;
+    if (now - this.driftSince < MEMO_DRIFT_S) return;
+    this.stepAt.clear();
+    this.leftAt.clear();
+    this.stepAt.set(grid, this.emaStep);
+    this.driftSince = null;
   }
 
   /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */
@@ -1119,7 +1297,11 @@ export class QualityGovernor {
   }
 
   private moved(now: number, why: GovernorMove['why'], predictedMs: number | null = null): boolean {
+    // What the rung it leaves cost, settled (`stepAt`): measured on it since the last move and past that move's settling.
+    if (now >= this.settleUntil) this.remember(now, true);
+    this.driftSince = null;
     this.lastMoveAt = now;
+    this.overSince = null;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });
     if (this.moveLog.length > MOVE_LOG) this.moveLog.splice(0, this.moveLog.length - MOVE_LOG);
     this.settleUntil = now + SETTLE_S;
