@@ -259,14 +259,7 @@ is in the project's files).
   so its shear is the breathing and little stays; the 1969 hand also slid and turned the second
   glass, not only pressed it. Find what the period hand did besides (the films), model that,
   and raise the check's bars to the real shows'.
-- **38w-37. The oil still drifts outward under the rigid glass** (S; High). With the gap back
-  at rest to five places after every kick, Lava Pop's oil in the middle third still loses about
-  0.3 points a second at full Beat Squeeze (none under the rock alone), an eighth of the old
-  discs' pump, and it had not settled in 20 s (65.6 → 59.7%, `node scripts/classichand.mjs
-  --hand=look --oil` with SECS=20). Stokes flow round a reciprocal stroke should return it: find
-  whether it is mixing toward an even dish (the lay starts two thirds of its oil in the middle
-  third), the solver's inertia (the drag time h²/12ν is 0.3 s in 2 mm of water, as long as a
-  kick), the advection's diffusion or Cahn–Hilliard.
+- ~~**38w-37. The oil still drifts outward under the rigid glass**~~ (S; High — **Cause found & fixed, open PR for review**). *Cause:* `mix.r` is oil volume fraction (`0..1`) rather than amount per plate area, yet `mixAdvectSub` (and `driftShift` mode `'mix'`) carried it by area (`c_new = c - ∇·(u c) Δt`) while `hsDivergence` enforces `∇·(h u) = -∂h/∂t`. On every downstroke of Beat Squeeze (`div(u) > 0`), body interiors diluted (`1.0 → ~0.83`), smearing edges into Cahn–Hilliard / Film Hold dissipation (`65.8 → 62.5 %` at 20 s on `8e04983a`). *Fix:* `mixAdvectSub` now carries `mix.r` as volume (`(c·h_t0 - ∇·(h_f u_eff c) Δt) / h_t1`, CFL-clamped in `h(t)` units) via pre-step gap snapshot `mixGap`, and `driftShift` (`mixVol`, mode 3) shifts `.r` by `sq` volume (`65.9 → 65.0 %` over 20 s, `|Δ| 0.35 < 1` over the last 10 s, total oil `+0.025%`). See PR comment for `classichand` check 6 (`discs` `65.0 → 60.5 %`) and `substeps` (`largest 17`).
 - **38w-38. oilride's hand is 60x the app's** (S; Low, a note from 38w-28's probe). oilride.mjs
   passes Beat Squeeze's dial (0.6) as lab.sheetPress's amount; the app passes kickDepth × share
   (about 0.01). Hand it the app's amount and re-read its numbers. Red on main meanwhile

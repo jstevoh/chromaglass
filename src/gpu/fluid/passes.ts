@@ -319,18 +319,7 @@ export class FluidPasses extends FluidFields {
 
   /** The gap as the phase has now seen it (phaseGapSeen), every step the phase moves, whichever solver. */
   protected runPhaseGapSeen(pass: GPUComputePassEncoder): void {
-    const pipe = this.pipeline('phaseGapSeen', R32);
-    if (!pipe) return;
-    const key = `phaseGapSeen:${this.squeeze.read.label}`;
-    let group = this.groups.get(key);
-    if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, this.arg('none', [0, 0, 0, 0]), this.squeeze.read, this.ensurePhaseGap()]);
-      this.groups.set(key, group);
-    }
-    pass.setPipeline(pipe);
-    pass.setBindGroup(0, group);
-    const w = Math.ceil(this.N / 8);
-    pass.dispatchWorkgroups(w, w);
+    this.runGapSeen(pass, 'phaseGapSeen', this.ensurePhaseGap());
     this.phaseGapPrimed = true;
   }
 
@@ -1098,9 +1087,9 @@ export class FluidPasses extends FluidFields {
    * cells (driftShift), after its carry rode the flow less the drift.
    * Nothing when there is none.
    */
-  protected shiftCarried(pass: GPUComputePassEncoder, field: PingPong, what: 'amount' | 'mix' | 'volume' = 'amount'): void {
+  protected shiftCarried(pass: GPUComputePassEncoder, field: PingPong, what: 'amount' | 'mix' | 'volume' | 'mixVol' = 'amount'): void {
     if (!this.riding) return;
-    const mode = what === 'mix' ? 1 : what === 'volume' ? 2 : 0;
+    const mode = what === 'mixVol' ? 3 : what === 'mix' ? 1 : what === 'volume' ? 2 : 0;
     this.run(pass, 'driftShift', field.write, [field.read, this.squeeze.read], this.arg(`drift shift ${what}`, [...this.driftCells, mode, 0, 0, 0]));
     field.swap();
   }
@@ -1175,7 +1164,7 @@ export class FluidPasses extends FluidFields {
     const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;
     if (!onPipe) return;
     this.carryRuns++;
-    if (!airPipe) argsAt = undefined;
+    if (!airPipe && name !== 'mixAdvect') argsAt = undefined;
     else if (name === 'bodyAdvectSharp' || split) this.sharpAirCarries++;
     const ride = this.ride();
     const air = airPipe ? this.airPair() : null;
@@ -1186,9 +1175,10 @@ export class FluidPasses extends FluidFields {
       if (whole) at = this.groupAt(at, whole);
       at = this.groupAt(this.groupAt(at, this.squeeze.read), ride);
       if (air) at = this.groupAt(at, air[0]);
+      if (name === 'mixAdvect') at = this.groupAt(at, this.ensureMixGap());
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? []), ...(name === 'mixAdvect' ? [this.ensureMixGap()] : [])]);
         at.group = g;
       }
       return g;
@@ -1234,7 +1224,7 @@ export class FluidPasses extends FluidFields {
     }
     // And the rest of the way with the glass's drift.
     if (split) { this.shiftShares(pass, field, also!); return; }
-    this.shiftCarried(pass, field, name === 'mixAdvect' ? 'mix' : 'amount');
+    this.shiftCarried(pass, field, name === 'mixAdvect' ? (this.mixGapPrimed ? 'mixVol' : 'mix') : 'amount');
     if (also) this.shiftCarried(pass, also);
   }
 

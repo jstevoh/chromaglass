@@ -660,6 +660,7 @@ export class FluidInputs extends FluidPasses {
    */
   private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true): void {
     this.foldDye(pass, true, fullRes);
+    if (this.thinLive && !this.mixGapPrimed) this.runMixGapSeen(pass);
     if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
     else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
     this.squeeze.swap();
@@ -1409,6 +1410,7 @@ export class FluidInputs extends FluidPasses {
       this.run(pass, 'carryArea', m.write, [carry.mix], this.arg('carry mix', [carry.n, this.N, 0, 0]));
       m.swap();
       this.mixLive = true;
+      this.mixGapPrimed = false;
       this.oilPoured = carry.oilPoured;
       this.oilSigma = carry.oilSigma;
       this.oilNuPoured = carry.oilNuPoured;
@@ -1674,6 +1676,7 @@ export class FluidInputs extends FluidPasses {
     this.thinLive = s.thinLive;
     this.hsPrimed = s.hsPrimed;
     this.phaseGapPrimed = s.phaseGapPrimed;
+    this.mixGapPrimed = false;
     this.glassFlow = [s.glassFlow[0], s.glassFlow[1]];
     this.printLive = false;
     this.videoPending = false;

@@ -519,7 +519,56 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst2, p, max(textureLoad(src2, p, 0) - d2, vec4f(0.0)));
 }`;
 KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectPairSubAir', 'A.a.x * sub[0]');
-KERNELS.mixAdvectSub = prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub');
+/*
+  The oil's share carried as a volume under a moving glass (PLAN 38w-37).
+
+  What was reported: under Beat Squeeze 1, Lava Pop's oil in the middle third
+  drifted steadily outward and had not settled after 20 s (65.8 -> 62.5%,
+  losing 1.6 points in the last 10 s, `SECS=20 node scripts/classichand.mjs
+  --hand=look --oil`), whereas under Plate Rock alone it held (65.9 -> 65.8%).
+
+  Why: mix.r is the oil's volume fraction of the column (0..1), not an amount
+  per unit plate area as dye is, yet mixAdvectSub carried it by area
+  (c_new = c - div(u c) dt) while hsDivergence satisfies div(h u) = -dh/dt.
+  On each downstroke of the rigid glass, div(u) > 0 diluted c inside every
+  oil body (1.0 -> ~0.83 at step 9 of one kick, halving body cells 11,758 ->
+  6,849 and doubling interface cells 4,216 -> 12,384); on the lift, Cahn-
+  Hilliard, Film Hold and advection across the smeared profile failed to
+  return the oil symmetrically, growing haze (512 -> 25,469 cells over 20 s)
+  and pumping oil outward. Carrying mix.r by volume across each substep
+  (c_new = (c h_t0 - div(h u c) dt) / h_t1, matching phaseAdvect in phase.ts)
+  keeps c = 1 inside every body throughout the squeeze and settles the dish.
+*/
+function mixVolumed(src: string): string {
+  return src
+    .replace('@group(0) @binding(8) var<storage, read> mob: array<f32>;',
+      `@group(0) @binding(8) var<storage, read> mob: array<f32>;
+@group(0) @binding(9) var<storage, read> mixGap: array<f32>;
+fn mixGapAt(q: vec2i, n: i32, t: f32) -> f32 {
+  let qc = clamp(q, vec2i(0), vec2i(n - 1));
+  return mix(max(mixGap[qc.x + qc.y * n], 0.004), max(textureLoad(sq, qc, 0).r, 0.004), t) / A.b.w;
+}`)
+    .replace('  return vec3f(select(f.r, 0.0, lipHolds(a, e, c, n)), f.g, f.b);',
+      `  var rFlux = f.r;
+  if (A.a.z > 0.5) {
+    let hf0 = 0.5 * (mixGapAt(a, n, A.a.y * sub[0]) + mixGapAt(b, n, A.a.y * sub[0]));
+    let hf1 = 0.5 * (tfGap(a) + tfGap(b));
+    let co = clamp(ve * A.b.y * sub[0] * f32(n) * hf1 / hf0, -0.45, 0.45);
+    var ro: f32;
+    if (co >= 0.0) {
+      let s = sb(mx(a, n).r - mx(a - e, n).r, mx(b, n).r - mx(a, n).r);
+      ro = mx(a, n).r + 0.5 * (1.0 - co) * s;
+    } else {
+      let s = sb(mx(b, n).r - mx(a, n).r, mx(b + e, n).r - mx(b, n).r);
+      ro = mx(b, n).r - 0.5 * (1.0 + co) * s;
+    }
+    rFlux = hf0 * co * ro;
+  }
+  return vec3f(select(rFlux, 0.0, lipHolds(a, e, c, n)), f.g, f.b);`)
+    .replace('  let m = here.rgb - d;',
+      '  let m = select(here.rgb - d, vec3f((here.r * mixGapAt(p, n, A.a.y * sub[0]) - d.r) / mixGapAt(p, n, (A.a.y + 1.0) * sub[0]), here.g - d.g, here.b - d.b), A.a.z > 0.5);');
+}
+KERNELS.mixAdvectSub = mixVolumed(prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub'));
 /*
   The oil's colour carried as the oil is (PLAN 38w-29): bodyAdvect with the
   oil's own limiter, superbee (mixAdvect's for the oil, and why), and none of

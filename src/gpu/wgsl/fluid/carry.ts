@@ -708,7 +708,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
          gap is what moves, and what lands is divided by the gap it lands
          in, so where the gap varies (a press, a kick) the drift keeps the
          ferrofluid's volume as the carry it stands in for did.
-    \`sq\` is the gap, read only by 2.
+    `3` is `mix`'s volume mode (`mixAdvect`'s `.r` moved as volume under `sq`, `.gb` as amounts).
+    `sq` is the gap, read by 2 and 3.
   */
   driftShift: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -737,7 +738,11 @@ fn at(q0: vec2i, n: i32) -> vec4f {
   let sy = sources(q.y, i32(round(A.a.y)), n);
   var sum = vec4f(0.0);
   for (var y = sy.x; y <= sy.y; y++) {
-    for (var x = sx.x; x <= sx.y; x++) { sum += textureLoad(src, vec2i(x, y), 0) * gapAt(vec2i(x, y)); }
+    for (var x = sx.x; x <= sx.y; x++) {
+      let v = textureLoad(src, vec2i(x, y), 0);
+      let g = gapAt(vec2i(x, y));
+      sum += select(v * g, vec4f(v.r * g, v.gba), A.b.x > 2.5);
+    }
   }
   return sum;
 }
@@ -785,7 +790,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // Summed in the order the old kernel summed them: on SwiftShader the field is the same to the bit.
   let moved = here - (fx.o - fx.i + fy.o - fy.i);
   var out = max(moved, vec4f(0.0));
-  if (A.b.x > 1.5) { out = max(moved / gapAt(p), vec4f(0.0)); }
+  if (A.b.x > 2.5) { out = vec4f(moved.r / gapAt(p), max(moved.g, 0.0), moved.b, textureLoad(src, p, 0).a); }
+  else if (A.b.x > 1.5) { out = max(moved / gapAt(p), vec4f(0.0)); }
   else if (A.b.x > 0.5) { out = vec4f(moved.r, max(moved.g, 0.0), moved.b, textureLoad(src, p, 0).a); }
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
