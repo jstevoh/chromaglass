@@ -1425,7 +1425,7 @@ export class FluidPasses extends FluidFields {
     const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S), this.capHist ? 1 : 0, spreadOf(S * slow)]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
-    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last], args);
+    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
     this.run(pass, 'capSpread', this.capS!, [now], args);
     this.run(pass, 'capFace', now, [this.capS!, soft, rim, last], args);
     this.capK = now;

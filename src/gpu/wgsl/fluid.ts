@@ -22,6 +22,7 @@ import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
+import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
@@ -64,6 +65,8 @@ export const KERNELS: Record<string, string> = {
   ...GARDEN_KERNELS,
   // Clear carrier wetting/drying, Harkins oil spreading, and pairwise Flory-Huggins phases (RM-D, RM-F): see wgsl/fluid/wet.ts.
   ...WET_KERNELS,
+  // Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2): see wgsl/fluid/filmDrain.ts.
+  ...FILM_DRAIN_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,
   // The plate as a Hele-Shaw cell (PLAN §18a): see wgsl/thinGap.ts.

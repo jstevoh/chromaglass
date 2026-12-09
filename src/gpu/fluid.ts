@@ -53,8 +53,8 @@ import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
-import { FluidFilmCarry } from './fluid/filmCarry';
-import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, mixCHPlan, phaseTiltDrive, planStandingPatches, writeExtraMagnets } from './fluid/phase';
+import { FluidFilmDrain } from './fluid/filmDrain';
+import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, phaseTiltDrive, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
@@ -64,7 +64,7 @@ import { OPEN_RIM } from '../lib/turntable';
 export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, BODY_INSIDE, DISPLACE_INSIDE } from './fluid/constants';
 export type { FieldStats } from './fluid/constants';
 
-export class WebGPUFluid extends FluidFilmCarry {
+export class WebGPUFluid extends FluidFilmDrain {
   /**
    * For `npm run swirlcost` (PLAN 22k): the same plate with the swirl held
    * off, to read what it costs, and how many steps ran it of how many were
@@ -269,6 +269,7 @@ export class WebGPUFluid extends FluidFilmCarry {
       ['capFace', [RGBA32], open.capFaces],
       // Film Hold's push, inside the mix force: waited for where that runs at once with it on (Opening.filmHold).
       ['mixFilm', [VEL], open.filmHold],
+      ...FluidFilmDrain.filmDrainBuilds(open.filmHold),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
       ['depositChem', [dye], open.chemistry],
@@ -791,7 +792,7 @@ export class WebGPUFluid extends FluidFilmCarry {
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
       // Film Hold's push between two drops (mixFilm).
       if (film) {
-        this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth], this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));
+        this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mix!.read, smooth, this.drainTex()], this.arg('mix film', [pull * FILM_PUSH * hold, cells, 0, 0]));
         this.vel.swap();
       }
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
@@ -1419,40 +1420,7 @@ export class WebGPUFluid extends FluidFilmCarry {
       so a plate asking for it gets an empty mix to read.
     */
     stage('mix', (pass) => {
-      const m = mix!;
-      if (this.mixLive) {
-        // The oil with its colour: in the dye's substeps on a thin gap (carryPlan).
-        if (thin) this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]));
-        else {
-          this.runPressed(pass, 'mixAdvect', m.write, [m.read, this.velForced], this.arg('mix advect', [0, 0, 0, 0, 0, disp, 1, 0]));
-          m.swap();
-        }
-        for (let k = 0; k < PHASE_RELAX; k++) {
-          this.run(pass, 'mixUpdate', m.write, [m.read], this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, 0]));
-          m.swap();
-        }
-        /*
-          M dt under the explicit limit (0.0147 with the deep well, OIL_WELL),
-          in real seconds and cells (mixCHPlan, PLAN 53-3: in as many substeps
-          as the step's seconds and the grid need): the flow smears the oil's
-          edge every step and the separation has to win it back as fast.
-          Surfactant diffuses at its own molecular rate and is kept (soapPlan,
-          PLAN 38c); acidity diffuses slowly. Only the first substep diffuses
-          those two, so their rates do not depend on how many the oil takes.
-        */
-        const ch = mixCHPlan(p.magnetSeconds, N, this.mixNums);
-        const subs = oil > 0 ? Math.max(1, ch[0]) : 1;
-        // Film Hold: the water film between two drops pushes back (FILM_WGSL).
-        const film = oil > 0 ? this.arg('mix mu', [FILM_MU * Math.max(0, Math.min(1, p.filmHold ?? 0)), 0, 0, 0]) : none;
-        for (let k = 0; k < subs; k++) {
-          this.run(pass, 'mixMu', m.write, [m.read], film);
-          m.swap();
-          this.run(pass, 'mixUpdate', m.write, [m.read], k === 0
-            ? this.arg('mix update', [ch[1] * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
-            : this.arg('mix update oil', [ch[1], 0, 0, 0, 1, +sealed]));
-          m.swap();
-        }
-      }
+      if (this.mixLive) this.stepMixStage(pass, p, mix!, disp, thin, sealed, oil, sp, soapRim, this.mixNums);
     }, !!mix && this.mixLive);
 
     /*
