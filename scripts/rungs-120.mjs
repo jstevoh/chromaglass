@@ -213,9 +213,10 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   /*
     What the GPU can give a plate on a screen of `hz` (PLAN 47p-7c-2n): the
     drawing every refresh and `rate` steps a second, as a share of the GPU's
-    time, held to the share the 60 Hz budget is of a 60 Hz frame (9 ms of
-    16.7, 54 %). The controls below were first written to the 60 Hz budget
-    in milliseconds, so a calm plate made its 60 Hz moves on every screen:
+    time, held to the share the 60 Hz budget was of a 60 Hz frame (9 ms of
+    16.7, 54 %; the governor's `FAST_SCREEN_SHARE` since 53-5b-2 raised the
+    60 Hz budget to 11 ms and kept the faster screens' share). The controls
+    below were first written to the 60 Hz budget in milliseconds, so a calm plate made its 60 Hz moves on every screen:
     light climbed to 512²@2 on a 120 Hz screen, 6 ms of drawing 120 times a
     second and 2.5 ms of step 60 times, 870 ms of GPU a second. This replay
     holds the loop for a frame's cost and no more, a shortcut it names (the
@@ -229,6 +230,7 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   */
   const fitsShare = (machine, rung, rate, hz) => {
     const m = machine(rung, rate, 0);
+    // 9 × 60 / hz is FAST_SCREEN_SHARE (0.54) of the refresh: upToFit is asked only of screens faster than 60 Hz.
     return m.draw + m.step * rate / hz < 9 * Math.min(1, 60 / hz);
   };
   const upToFit = (moves, machine, hz) => {
