@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Do the tools in the hand, Evolve and the music's air lay as much a second
- * at 120 steps a second as at sixty?
+ * at 120 steps a second, and at thirty, as at sixty?
  *
  *   npm run toolrate        (node only: the real step parts on a counting plate)
  *
@@ -34,6 +34,14 @@
  * frame loop hands the plate a second, which is what 46e-7 owed. Run against
  * main before 46e-7 the tool lines read 120/60 about 2 (each tool's own
  * number is printed), and the sixty column is the same on both builds.
+ *
+ * PLAN 46e-7b: and thirty. A step there is two sixtieths, but what it laid
+ * and pushed was held at one, so on main before 46e-7b every tool line read
+ * 30/60 about 0.5 (the Spray's colour 0.506, the Pour's push 0.499), the
+ * Speed that sizes Evolve's drop and the chemistry's deposit read twice
+ * sixty's (Acid Trip 0.27 against 0.13), a finger's stir mixed 0.971 of
+ * sixty's and the old plate's Turbulence pushed a sixtieth's a step. Every
+ * line now holds thirty to sixty as it holds 120.
  */
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
@@ -148,6 +156,8 @@ function holdTool(tool, rate, thin, seconds, settings = {}, bottle = undefined) 
 }
 
 const SECONDS = 10;
+// The rates held to sixty's: 120 (46e-7) and thirty (46e-7b), the governor's other two (STEP_RATES).
+const RATES = [120, 30];
 const TOOLS = [
   { tool: 'spray', reads: ['dye', 'heat'], thin: ['pours', 'volume', 'dye', 'heat'] },
   { tool: 'splatter', reads: ['dye'], thin: ['pours', 'volume', 'dye'] },
@@ -157,35 +167,43 @@ const TOOLS = [
 for (const { tool, reads, thin } of TOOLS) {
   for (const onThin of [false, true]) {
     const keys = onThin ? thin : reads;
-    const a = holdTool(tool, 60, onThin, SECONDS), b = holdTool(tool, 120, onThin, SECONDS);
-    const off = keys.filter((k) => !within(b[k], a[k]));
-    const idle = keys.filter((k) => !(a[k] > 0));
-    check(`${tool} ${onThin ? 'on a thin gap' : 'off a thin gap'}: a second at 120 lays what a second at sixty does (within 5 %)`,
-      off.length === 0 && idle.length === 0,
-      keys.map((k) => `${k} ${(a[k] / SECONDS).toPrecision(4)}/s at 60, 120/60 ${ratio(b[k], a[k]).toFixed(3)}`).join('; ') + (idle.length ? `; never laid: ${idle.join(', ')}` : ''));
+    const a = holdTool(tool, 60, onThin, SECONDS);
+    for (const rate of RATES) {
+      const b = holdTool(tool, rate, onThin, SECONDS);
+      const off = keys.filter((k) => !within(b[k], a[k]));
+      const idle = keys.filter((k) => !(a[k] > 0));
+      check(`${tool} ${onThin ? 'on a thin gap' : 'off a thin gap'}: a second at ${rate} lays what a second at sixty does (within 5 %)`,
+        off.length === 0 && idle.length === 0,
+        keys.map((k) => `${k} ${(a[k] / SECONDS).toPrecision(4)}/s at 60, ${rate}/60 ${ratio(b[k], a[k]).toFixed(3)}`).join('; ') + (idle.length ? `; never laid: ${idle.join(', ')}` : ''));
+    }
   }
 }
 {
   // A bottle in the hand: its liquid (`liquid.deposit`, amount × the seconds it stands for) a second, each tool, on a thin gap and off one.
   const water = DEFAULT_LIQUID_TYPES.find((l) => l.behaviour) ?? DEFAULT_LIQUID_TYPES[0];
-  const rows = [];
-  for (const tool of ['spray', 'splatter', 'streak', 'pour', 'drop']) for (const onThin of [false, true]) {
-    const set = tool === 'drop' ? { dropHeight: 1 } : {};
-    const a = holdTool(tool, 60, onThin, SECONDS, set, water), b = holdTool(tool, 120, onThin, SECONDS, set, water);
-    rows.push({ name: `${tool}${onThin ? ' thin' : ''}`, a: a.liquid, b: b.liquid });
+  for (const rate of RATES) {
+    const rows = [];
+    for (const tool of ['spray', 'splatter', 'streak', 'pour', 'drop']) for (const onThin of [false, true]) {
+      const set = tool === 'drop' ? { dropHeight: 1 } : {};
+      const a = holdTool(tool, 60, onThin, SECONDS, set, water), b = holdTool(tool, rate, onThin, SECONDS, set, water);
+      rows.push({ name: `${tool}${onThin ? ' thin' : ''}`, a: a.liquid, b: b.liquid });
+    }
+    const off = rows.filter((r) => !(r.a > 0) || !within(r.b, r.a));
+    check(`a bottle's liquid (${water.name ?? water.id}) a second at ${rate} is sixty's, every tool on a thin gap and off one (within 5 %)`,
+      off.length === 0, rows.map((r) => `${r.name} ${ratio(r.b, r.a).toFixed(3)}`).join(', '));
   }
-  const off = rows.filter((r) => !(r.a > 0) || !within(r.b, r.a));
-  check(`a bottle's liquid (${water.name ?? water.id}) a second at 120 is sixty's, every tool on a thin gap and off one (within 5 %)`,
-    off.length === 0, rows.map((r) => `${r.name} ${ratio(r.b, r.a).toFixed(3)}`).join(', '));
 }
 {
   // The held dropper with Drop Height up: a drop every DROP_EVERY sixtieths, six a second.
-  const a = holdTool('drop', 60, false, SECONDS, { dropHeight: 1 }), b = holdTool('drop', 120, false, SECONDS, { dropHeight: 1 });
-  check('the held dropper lets go of as many drops a second at 120 as at sixty, with as much colour',
-    a.drops > 0 && a.dye > 0 && within(b.drops, a.drops) && within(b.dye, a.dye),
-    `drops ${a.drops / SECONDS}/s at 60, ${b.drops / SECONDS}/s at 120; colour on the plate ${(a.dye / SECONDS).toPrecision(4)}/s at 60, 120/60 ${ratio(b.dye, a.dye).toFixed(3)}`);
-  check('the gesture readout reports as often a second at 120 as at sixty (~15 Hz)',
-    a.gestures > 0 && within(b.gestures, a.gestures), `${a.gestures / SECONDS}/s at 60, ${b.gestures / SECONDS}/s at 120`);
+  const a = holdTool('drop', 60, false, SECONDS, { dropHeight: 1 });
+  for (const rate of RATES) {
+    const b = holdTool('drop', rate, false, SECONDS, { dropHeight: 1 });
+    check(`the held dropper lets go of as many drops a second at ${rate} as at sixty, with as much colour`,
+      a.drops > 0 && a.dye > 0 && within(b.drops, a.drops) && within(b.dye, a.dye),
+      `drops ${a.drops / SECONDS}/s at 60, ${b.drops / SECONDS}/s at ${rate}; colour on the plate ${(a.dye / SECONDS).toPrecision(4)}/s at 60, ${rate}/60 ${ratio(b.dye, a.dye).toFixed(3)}`);
+    check(`the gesture readout reports as often a second at ${rate} as at sixty (~15 Hz)`,
+      a.gestures > 0 && within(b.gestures, a.gestures), `${a.gestures / SECONDS}/s at 60, ${b.gestures / SECONDS}/s at ${rate}`);
+  }
 }
 
 /** Evolve at full rate for `seconds` at `rate` steps a second, on one counting plate. */
@@ -211,24 +229,27 @@ function evolve(rate, seconds) {
 {
   // Long enough for the rarest of them, the stroke, to be counted in the hundreds.
   const T = 200000;
-  const a = evolve(60, T), b = evolve(120, T);
+  const a = evolve(60, T);
   const keys = ['injects', 'injected', 'blows', 'bubbles', 'thinned', 'stroked', 'strokeCells'];
-  const off = keys.filter((k) => !within(b[k], a[k]));
-  check(`Evolve drops, breathes, blows bubbles, thins and strokes as much a second at 120 as at sixty (within 5 %, ${T} s each)`,
-    off.length === 0 && keys.every((k) => a[k] > 0),
-    keys.map((k) => `${k} ${(a[k] / T).toPrecision(3)}/s 120/60 ${ratio(b[k], a[k]).toFixed(3)}`).join('; '));
+  for (const rate of RATES) {
+    const b = evolve(rate, T);
+    const off = keys.filter((k) => !within(b[k], a[k]));
+    check(`Evolve drops, breathes, blows bubbles, thins and strokes as much a second at ${rate} as at sixty (within 5 %, ${T} s each)`,
+      off.length === 0 && keys.every((k) => a[k] > 0),
+      keys.map((k) => `${k} ${(a[k] / T).toPrecision(3)}/s ${rate}/60 ${ratio(b[k], a[k]).toFixed(3)}`).join('; '));
+  }
 }
 {
   // The music's air (sim/musicAir.ts, the roll stepDish.ts makes): ten minutes at full Bubbles and Drive, at 60 and 120.
   const roll = (rate) => { setShowSeed(467); const d = stream('plate.music'); let n = 0; for (let k = 0; k < 600 * rate; k++) if (musicAirRolls(d, 1, 1, 1 / rate)) n++; return n; };
-  const r60 = roll(60), r120 = roll(120);
+  const r60 = roll(60), r120 = roll(120), r30 = roll(30);
   // And the dish rolls it with the step's seconds: the line is the dish's, or this measures a function nothing calls.
   const dish = readFileSync('src/engine/frame/stepDish.ts', 'utf8');
   const rolled = /musicAirRolls\(DICE\.music, bubbleAmt, drive, simStepS\)/.test(dish);
   const { chanceIn } = stepping;
-  check('the music\'s air lets go as often a second at 120 as at sixty (within 2 %), on the roll the dish makes, sixty\'s chance at sixty',
-    rolled && r60 > 0 && within(r120, r60, 0.02) && chanceIn(0.45, 1 / 60) === 0.45,
-    `${(r60 / 600).toFixed(2)}/s at 60, ${(r120 / 600).toFixed(2)}/s at 120${rolled ? '' : '; stepDish.ts does not roll musicAirRolls with simStepS'}`);
+  check('the music\'s air lets go as often a second at 120 and at thirty as at sixty (within 2 %), on the roll the dish makes, sixty\'s chance at sixty',
+    rolled && r60 > 0 && within(r120, r60, 0.02) && within(r30, r60, 0.02) && chanceIn(0.45, 1 / 60) === 0.45,
+    `${(r60 / 600).toFixed(2)}/s at 60, ${(r120 / 600).toFixed(2)}/s at 120, ${(r30 / 600).toFixed(2)}/s at 30${rolled ? '' : '; stepDish.ts does not roll musicAirRolls with simStepS'}`);
 }
 {
   // everyDue at sixty is `clock % k === 0`, and at 120 the twentieth step is not lost to floating point.
@@ -237,16 +258,42 @@ function evolve(rate, seconds) {
   const due120 = []; for (let c = 0; c < 61; c++) if (everyDue(c, 10 * SIM_STEP, 1 / 120)) due120.push(c);
   check('a clock of k sixtieths is every k-th step at sixty, and every 2k-th at 120', mism === 0 && due120.join() === '0,20,40,60',
     `at 120 a drop on steps ${due120.join(', ')}`);
+  // And how many fall due a step (dueCount, 46e-7b): one or none at sixty and above as everyDue says, two sixtieths' throws a step at thirty, a drop every fifth step there.
+  const { dueCount } = stepping;
+  let agree = 0; for (let c = 0; c < 600; c++) for (const [k, st] of [[1, 1 / 60], [4, 1 / 60], [1, 1 / 120], [10, 1 / 120]]) if ((dueCount(c, k * SIM_STEP, st) > 0) !== everyDue(c, k * SIM_STEP, st) || dueCount(c, k * SIM_STEP, st) > 1) agree++;
+  let throws30 = 0; for (let c = 0; c < 30; c++) throws30 += dueCount(c, SIM_STEP, 1 / 30);
+  const drops30 = []; for (let c = 0; c < 31; c++) if (everyDue(c, 10 * SIM_STEP, 1 / 30)) drops30.push(c);
+  check('a sixtieth\'s throw falls due twice a step at thirty (sixty a second), once or not at all at sixty and 120, and a drop of ten sixtieths every fifth step at thirty',
+    agree === 0 && throws30 === 60 && drops30.join() === '0,5,10,15,20,25,30',
+    `${throws30} throws in thirty's second; at 30 a drop on steps ${drops30.join(', ')}${agree ? `; ${agree} steps where dueCount and everyDue disagree` : ''}`);
 }
 {
   // The look's Speed (chemDt, evolveDt): a step's dt over its own share, the same at 120 as at sixty.
   const { speedShare, chemDtOf } = stepping;
   const noise = (x, y) => Math.sin(x * 1.7 + 0.3) * Math.cos(y * 1.3 - 0.8);
-  const at = (s, rate) => { const sim = new FluidSimulation(48, 0, 0, 0.1); sim.dtSeconds = 1 / rate; sim.step({ ...s, layerCount: 1 }, 0, noise); return speedShare(sim.dt, sim.dtSeconds) + chemDtOf(true, sim, 1); };
+  const solved = (s, rate) => { const sim = new FluidSimulation(48, 0, 0, 0.1); sim.dtSeconds = 1 / rate; sim.step({ ...s, layerCount: 1 }, 0, noise); return sim; };
+  const at = (s, rate) => { const sim = solved(s, rate); return speedShare(sim.dt, sim.dtSeconds) + chemDtOf(true, sim, 1); };
   const looks = [...PRESETS.slice(0, 12).map((p) => ({ ...DEFAULT_SETTINGS, ...(p.settings ?? p) })), { ...DEFAULT_SETTINGS, globalSpeed: 0.4 }];
   const off = looks.filter((s) => Math.abs(at(s, 120) - at(s, 60)) > 1e-9);
   check('the look\'s Speed that sizes an Evolve drop and the chemistry\'s deposit reads the same at 120 as at sixty',
     off.length === 0, `${looks.length} looks; e.g. ${at(looks[0], 60).toFixed(4)} at 60, ${at(looks[0], 120).toFixed(4)} at 120`);
+  /*
+    And at thirty (46e-7b), every look in the app and two Speeds of the
+    default, but only where thirty's step is under its ceiling: `dt` may be
+    at most 0.05 a step at any rate below sixty (fineShare), so a look fast
+    enough to reach it at thirty runs half as far a second there, and its
+    Speed reads half with it. That is the plate's own pace, not the tools',
+    and it is PLAN 46e-7e; those looks are counted and named, not held. The
+    fastest of the rest must be fast enough to show a doubled Speed: on a
+    slow look the drop's floor (0.08) and the chemistry's (0.05) hide one.
+  */
+  const all = [...PRESETS.map((p) => ({ name: p.name, s: { ...DEFAULT_SETTINGS, ...(p.settings ?? p) } })), { name: 'Speed 0.2', s: { ...DEFAULT_SETTINGS, globalSpeed: 0.2 } }, { name: 'Speed 0.4', s: { ...DEFAULT_SETTINGS, globalSpeed: 0.4 } }];
+  const under = all.filter((l) => solved(l.s, 30).dt < 0.05 - 1e-12), ceiling = all.filter((l) => !under.includes(l));
+  const off30 = under.filter((l) => Math.abs(at(l.s, 30) - at(l.s, 60)) > 1e-9);
+  const fast = under.reduce((m, l) => (at(l.s, 60) > at(m.s, 60) ? l : m), under[0]);
+  check('the look\'s Speed that sizes an Evolve drop and the chemistry\'s deposit reads the same at thirty as at sixty, every look under thirty\'s ceiling',
+    under.length >= PRESETS.length && off30.length === 0 && at(fast.s, 60) > 0.3,
+    `${under.length} looks, ${off30.length} off${off30.length ? ` (${off30.map((l) => l.name).join(', ')})` : ''}; the fastest, ${fast.name}, ${at(fast.s, 60).toFixed(4)} at 60, ${at(fast.s, 30).toFixed(4)} at 30; at thirty's ceiling (46e-7e): ${ceiling.map((l) => l.name).join(', ') || 'none'}`);
 }
 {
   // The finger's stir through the real `fingerDrag` (off a thin gap, its own carries): a tenth of a second of a hand held across two liquids that refuse each other, at 60 and 120.
@@ -259,23 +306,31 @@ function evolve(rate, seconds) {
     for (let i = 0; i < sim.liquid.weight.length; i++) w += Math.abs(sim.liquid.weight[i] - mid);
     return w;
   };
-  const still = spread(60, 0), a = spread(60, 6), b = spread(120, 12);
-  check('a tenth of a second of a finger\'s stir mixes as far at 120 as at sixty (within 2 %), and does mix',
-    a < still * 0.95 && Math.abs((still - b) / (still - a) - 1) < 0.02,
-    `spread ${still.toFixed(3)} unstirred, ${a.toFixed(3)} after 60's six steps, ${b.toFixed(3)} after 120's twelve (mixed ${((still - b) / (still - a)).toFixed(3)} of sixty's)`);
+  const still = spread(60, 0), a = spread(60, 6), b = spread(120, 12), c = spread(30, 3);
+  /*
+    Thirty within 5 %, as the tools: the stir pulls each cell toward the mean
+    under the finger, and that mean is read again each step, so three steps
+    of a tenth of a second land 3 % short of six (0.971 on main and on
+    46e-7b alike) as twelve land 1.4 % over. The stir was a second's at
+    thirty before 46e-7b too (LiquidPhase.stir takes the step's seconds):
+    this row keeps it so, it did not find anything.
+  */
+  check('a tenth of a second of a finger\'s stir mixes as far at 120 as at sixty (within 2 %) and at thirty (within 5 %), and does mix',
+    a < still * 0.95 && Math.abs((still - b) / (still - a) - 1) < 0.02 && Math.abs((still - c) / (still - a) - 1) < 0.05,
+    `spread ${still.toFixed(3)} unstirred, ${a.toFixed(3)} after 60's six steps, ${b.toFixed(3)} after 120's twelve (mixed ${((still - b) / (still - a)).toFixed(3)} of sixty's), ${c.toFixed(3)} after thirty's three (${((still - c) / (still - a)).toFixed(3)})`);
 }
 {
-  // The old plate's Turbulence: a push a step, half of it at 120; on a thin gap a stream function, left alone.
+  // The old plate's Turbulence: a velocity the step adds, which the old plate keeps for that step alone, so a speed, the same at every rate (46e-7b; it was halved at 120 by 46e-7, and `npm run pushrate` measured that rule's flow); on a thin gap a stream function, left alone.
   const noise = (x, y) => Math.sin(x * 1.7 + 0.3) * Math.cos(y * 1.3 - 0.8);
   const turb = (s, rate) => { const sim = new FluidSimulation(48, 0, 0, 0.1); sim.dtSeconds = 1 / rate; sim.step({ ...s, layerCount: 1 }, 0, noise); return sim.lastStep; };
   const old = { ...DEFAULT_SETTINGS, turbulenceScale: 0.5, thinGap: 0 };
-  const p60 = turb(old, 60), p120 = turb(old, 120);
-  const oldOk = p60.turbScale > 0 && Math.abs(p120.turbScale * 2 - p60.turbScale) < 1e-9 && !((p60.thinGap ?? 0) > 0.5);
+  const p60 = turb(old, 60), p120 = turb(old, 120), p30 = turb(old, 30);
+  const oldOk = p60.turbScale > 0 && p120.turbScale === p60.turbScale && p30.turbScale === p60.turbScale && !((p60.thinGap ?? 0) > 0.5);
   const thinLook = PRESETS.map((p) => ({ ...DEFAULT_SETTINGS, ...(p.settings ?? p) })).find((s) => (turb(s, 60).thinGap ?? 0) > 0.5 && turb(s, 60).turbScale > 0);
-  const t60 = thinLook ? turb(thinLook, 60) : null, t120 = thinLook ? turb(thinLook, 120) : null;
-  check('the old plate\'s Turbulence pushes half as hard a step at 120, and a thin gap\'s stir is left as it is',
-    oldOk && t60 && t60.turbScale === t120.turbScale,
-    `old plate ${p60.turbScale.toFixed(4)} at 60, ${p120.turbScale.toFixed(4)} at 120; thin gap ${t60?.turbScale.toFixed(4)} at both`);
+  const t60 = thinLook ? turb(thinLook, 60) : null, t120 = thinLook ? turb(thinLook, 120) : null, t30 = thinLook ? turb(thinLook, 30) : null;
+  check('the old plate\'s Turbulence is the same speed a step at 120 and at thirty as at sixty, and a thin gap\'s stir is left as it is',
+    oldOk && t60 && t60.turbScale === t120.turbScale && t60.turbScale === t30.turbScale,
+    `old plate ${p60.turbScale.toFixed(4)} at 60, ${p120.turbScale.toFixed(4)} at 120, ${p30.turbScale.toFixed(4)} at 30; thin gap ${t60?.turbScale.toFixed(4)} at all three`);
 }
 
 const passed = checks.filter(Boolean).length;

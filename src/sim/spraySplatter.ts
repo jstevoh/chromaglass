@@ -262,7 +262,7 @@ export function layStreak(
  * Jug/stream horizontal impact momentum (`18a-20`): when pouring while dragging
  * the hand (`dx, dy`), the stream lands with horizontal momentum scaled by
  * stream rate and fall speed (height × tilt aimed by drag), throwing liquid along the drag.
- * A push a step, so `share` of it (the step's share of a sixtieth, PLAN 46e-7).
+ * A push a step, so `share` of it (the step's share of a sixtieth: PLAN 46e-7 above sixty, 46e-7b at thirty).
  */
 export function streamMomentum(
   sim: FluidSimulation,
@@ -294,7 +294,7 @@ export function streamMomentum(
  * Shared held/replayed bottle pour (`18c-5`, `18c-11`, `18a-20`): volume stream
  * via `layStream` plus horizontal impact momentum from hand drag & height.
  * `share` is the step's share of a sixtieth, for the push a step (the stream
- * holds its own per second): a held pour passes `fineShare` (PLAN 46e-7), a
+ * holds its own per second): a held pour passes `stepShare` (PLAN 46e-7b), a
  * replayed gesture, laid once an event, 1.
  */
 export function layPour(

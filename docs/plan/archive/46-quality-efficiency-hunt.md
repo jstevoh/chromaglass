@@ -188,3 +188,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   pressure's checkerboard) made once a step, so a fixed share a step holds the same balance at
   any rate (a share a second would let the checkerboard grow twice as fast as it is taken out
   at 120).
+- **46e-7b · Thirty's amounts and pushes (shipped 2026-12-09).** At thirty a step is two
+  sixtieths but `fineShare` never passed one, so the Streak's, Spray's and Splatter's throws, the
+  Pour's push, a stream's colour and heat, a press's count toward its rim and the dampings laid
+  half a second what sixty does (the Air steps at thirty under the band), and since 46e-7 rolled
+  Evolve's dice twice a step there, a fast look's Evolve drop and the chemistry's deposit were
+  twice the dye a second (`speedShare` read twice the Speed). `stepShare` (two at thirty) sizes
+  them now; a sixtieth's throw is thrown twice a step at thirty (`dueCount`), the first where the
+  hand was half a step before. Judged on the lab's GPU solver (`npm run pushrate`): a hand's
+  push on a thin gap is momentum the glass takes in real seconds, and doubled it flows 0.995 of
+  sixty's at thirty (0.498 before). The solver's own pushes (confinement, Vibration, Rain Drip,
+  the old plate's Turbulence) are not pushes but speeds (`hsPrep` reads them over the step's
+  real seconds, and the old plate keeps a velocity one step), so they are held at every rate:
+  46e-4 had halved them at 120, where Vibration flowed 0.49 of sixty's on a thin gap and 0.52
+  on the old plate (held, 1.01 and 1.01; Rain Drip 0.52, held 1.00). `npm run toolrate` 31/31 and `halfstep` 9/9 hold
+  thirty beside 120.

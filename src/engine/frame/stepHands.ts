@@ -40,7 +40,7 @@ import { toolPourFactor } from '../../lib/liquidProps';
 import { handPress } from '../../sim/pressLay';
 import { layRing, ringDue } from '../../sim/ringsLay';
 import { freshLaid, type DropLaid, syncBoilHolds, LAYING_TOOLS, bottleDye, bottleReach, DROP_EVERY } from '../../sim/tools';
-import { SIM_STEP, fineShare, everyDue } from '../../sim/stepping';
+import { SIM_STEP, stepShare, everyDue, dueCount } from '../../sim/stepping';
 import type { VisualizerSettings } from '../../types';
 
 /** The hands' step: made once in `makeStep`, called once a solver step, first of the parts. */
@@ -65,19 +65,32 @@ export function makeStepHands(refs: StepRefs) {
 
         - a throw (the spray's and splatter's drops, the streak's brush
           along the stroke) is thrown once a sixtieth of a second, standing
-          for that sixtieth (its `seconds`): on every step at sixty and
-          thirty as before, every other one at 120, so the drops a second,
+          for that sixtieth (its `seconds`): on every step at sixty, every
+          other one at 120, and twice a step at thirty, the first where the
+          hand was half the step before (46e-7b). So the drops a second,
           each drop's size, the streak's length and the colour, liquid and
-          push a second are sixty's;
+          push a second are sixty's at every rate the governor steps at;
         - a push laid with a held stream every step (the pour's throw along
-          the hand) is a step's share of a sixtieth's (`share`, fineShare);
+          the hand) is a step's share of a sixtieth's (`share`, stepShare):
+          half at 120, twice at thirty: momentum the thin gap carries and
+          lets go of in real seconds, an impulse (stepShare says how that
+          was measured on the solver);
         - a clock (the held dropper's drop, the readout) counts seconds.
 
-      Thirty stays as it was for the amounts and pushes (fineShare is never
-      above one): twice a step's share there is a larger push a step, a
-      stability question of its own (46e-7b). Its clocks count seconds too.
+      Thirty laid half a second what sixty did until 46e-7b: the share was
+      held at one there, for fear that a larger push a step was a stability
+      question. It is not one the solver has: why is at stepShare.
     */
-    const share = fineShare(simStepS);
+    const share = stepShare(simStepS);
+    /*
+      A sixtieth's throw, `i` of the `n` due this step: where the hand was
+      that sixtieth, back along the step's stroke, so thirty's two throws
+      lay the path sixty's two steps did, not one spot twice.
+    */
+    const throwAt = (n: number, i: number, x: number, y: number, dx: number, dy: number) => {
+      const back = n > 1 ? (n - 1 - i) / n : 0;
+      return { tx: x - dx * back, ty: y - dy * back };
+    };
     // ── Manual injection ───────────────────────────────────
     /*
       The dropper's clock: the steps a hand has held it, 0 on the step
@@ -264,10 +277,16 @@ export function makeStepHands(refs: StepRefs) {
 
         } else if (tool === 'spray') {
           // A sixtieth's throw, once a sixtieth (see `share` above): the drops a second, their size and their colour are sixty's at any rate.
-          if (everyDue(hand.clock, SIM_STEP, simStepS)) laySpray(af, x, y, 10 * GRID_SCALE * kSoft, 0.4 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 1.5 * GRID_SCALE), k, k, heat, simStepS / share);
+          for (let n = dueCount(hand.clock, SIM_STEP, simStepS), i = 0; i < n; i++) {
+            const { tx, ty } = throwAt(n, i, x, y, strokeDx, strokeDy);
+            laySpray(af, tx, ty, 10 * GRID_SCALE * kSoft, 0.4 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 1.5 * GRID_SCALE), k, k, heat, SIM_STEP);
+          }
 
         } else if (tool === 'splatter') {
-          if (everyDue(hand.clock, SIM_STEP, simStepS)) laySplatter(af, x, y, Math.max(1, Math.round(5 * k)), 3, 15, 1.5 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 3 * GRID_SCALE), k, k, simStepS / share);
+          for (let n = dueCount(hand.clock, SIM_STEP, simStepS), i = 0; i < n; i++) {
+            const { tx, ty } = throwAt(n, i, x, y, strokeDx, strokeDy);
+            laySplatter(af, tx, ty, Math.max(1, Math.round(5 * k)), 3, 15, 1.5 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, bottleReach(liq, 3 * GRID_SCALE), k, k, SIM_STEP);
+          }
 
         } else if (tool === 'pour') {
           const conc = poured.dose * (bottleDye(liq) / 0.8);
@@ -287,11 +306,12 @@ export function makeStepHands(refs: StepRefs) {
           }
 
         } else if (tool === 'streak') {
-          // A sixtieth's streak once a sixtieth, as the spray's throw, over the stroke a sixtieth makes (this step's over `share`).
-          if (everyDue(hand.clock, SIM_STEP, simStepS)) {
-            const mvLen = Math.hypot(strokeDx, strokeDy) / share;
+          // A sixtieth's streak once a sixtieth, as the spray's throw, over the stroke a sixtieth makes (this step's over its sixtieths: half at 120, two at thirty).
+          for (let n = dueCount(hand.clock, SIM_STEP, simStepS), i = 0; i < n; i++) {
+            const { tx, ty } = throwAt(n, i, x, y, strokeDx, strokeDy);
+            const mvLen = Math.hypot(strokeDx, strokeDy) / (simStepS / SIM_STEP);
             const streakLen = Math.min(12 * GRID_SCALE, Math.max(3, mvLen * 2));
-            layStreak(af, x, y, mvLen > 0 ? strokeDx : 1, mvLen > 0 ? strokeDy : 0, streakLen, 0.6 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, true, liq?.behaviour, bottleReach(liq, 2 * GRID_SCALE), k, k, kSoft, simStepS / share);
+            layStreak(af, tx, ty, mvLen > 0 ? strokeDx : 1, mvLen > 0 ? strokeDy : 0, streakLen, 0.6 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, true, liq?.behaviour, bottleReach(liq, 2 * GRID_SCALE), k, k, kSoft, SIM_STEP);
           }
 
         } else if ((currentSettings.dropHeight ?? 0) > 0.02) {
