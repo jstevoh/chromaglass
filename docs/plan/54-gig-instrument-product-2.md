@@ -146,7 +146,7 @@ in any order, two or three to a PR. What could move it:
   and no release goes out between the candidate and the show (since 2026-12-08: 12-23 to
   12-30). So that release is either before 12-23 or 12-31 at the earliest, after 54n-2,
   with the hand-over tried on a throwaway copy before 01-07 (the gate is now about 01-10,
-  for the launch show of 01-19). If the file cannot be written by Electron on its
+  for the launch show of 01-23). If the file cannot be written by Electron on its
   way out (an update that replaces the app before it runs once more), the fallback is the
   native app reading Chromium's storage itself, which is L and would move the gate.
 - **Row 8, signing on macOS 26.** `desktop.yml` builds on `macos-15`; the native app needs

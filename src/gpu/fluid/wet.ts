@@ -48,7 +48,7 @@ export class FluidWet extends FluidCover {
         const own = enc.beginComputePass({ label: 'carrier wet init' });
         this.simF[0] = this.N;
         this.simF[1] = this.L;
-        this.device.queue.writeBuffer(this.sim, 0, this.simData);
+        this.simWrite();
         for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(own, t, [1, 0, 0, 1], this.N);
         own.end();
         this.submit(enc);
@@ -104,7 +104,7 @@ export class FluidWet extends FluidCover {
     const pass = enc.beginComputePass({ label: 'fill oil spread' });
     this.simF[0] = this.N;
     this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     for (const t of [s.a, s.b]) this.fill(pass, t, [cov, cov * s0, 0, 0], this.N);
     pass.end();
     this.submit(enc);
@@ -129,7 +129,7 @@ export class FluidWet extends FluidCover {
     const pass = enc.beginComputePass({ label: 'pour oil spread' });
     this.simF[0] = this.N;
     this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     if (!this.oilSpreadLive) {
       for (const t of [s.a, s.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     }
@@ -225,7 +225,7 @@ export class FluidWet extends FluidCover {
       const pass = enc.beginComputePass({ label: 'carrier wet pour' });
       this.simF[0] = this.N;
       this.simF[1] = this.L;
-      this.device.queue.writeBuffer(this.sim, 0, this.simData);
+      this.simWrite();
       this.run(pass, 'wetSplat', this.carrierWet.write, [this.carrierWet.read], this.arg('wet splat', [x, y, radius, take]));
       this.carrierWet.swap();
       pass.end();
@@ -242,7 +242,7 @@ export class FluidWet extends FluidCover {
       const pass = enc.beginComputePass({ label: 'clear wet extras' });
       this.simF[0] = this.N;
       this.simF[1] = this.L;
-      this.device.queue.writeBuffer(this.sim, 0, this.simData);
+      this.simWrite();
       if (this.oilSpread) for (const t of [this.oilSpread.a, this.oilSpread.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       if (this.multiPhase) for (const t of [this.multiPhase.a, this.multiPhase.b]) this.fill(pass, t, [1, 0, 0, 0], this.N);
       pass.end();

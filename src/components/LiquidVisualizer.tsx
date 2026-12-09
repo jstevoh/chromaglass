@@ -8,6 +8,8 @@ import { makeClocks } from '../engine/clocks';
 import { makeGpuState, releaseGrabs } from '../engine/gpuState';
 import { startDevice } from '../engine/start';
 import { makeStep } from '../engine/frame/step';
+import { makeFold } from '../engine/frame/fold';
+import { makeMagnetFor } from '../engine/frame/magnet';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
 import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
@@ -21,8 +23,6 @@ import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } fr
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
 import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
-import { magnetRadiusAt } from '../lib/magnetSize';
-import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
 import { PALETTE, PALETTE_RGB, hexToRgb, getAudioValue, type AudioFeatureKey, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
 import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
 import { magnetsOnPlate } from '../gpu/plateUniforms';
@@ -46,9 +46,8 @@ import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
 import { ChemistryField, TURING_PRODUCT, turingInk } from '../lib/chemistry';
 import { SCENE_LATTICE, type SceneReading } from '../lib/sceneSense';
-import { PatchBay, type PatchContext } from '../lib/sceneMap';
+import { PatchBay } from '../lib/sceneMap';
 import { AreaHands, musicDyeIn, type AreaSink, type LayOptions, type MasterGains } from '../lib/areaCords';
-import { setMasters } from '../lib/musicCords';
 import { clearDrops, dropsLive } from '../lib/dropImpact';
 import { BackLook } from '../lib/backLook';
 import { type SoundBinding } from '../lib/midi';
@@ -56,7 +55,7 @@ import { SoundLearn } from '../lib/soundLearn';
 import { SongShape, type SongEvent } from '../lib/songShape';
 import { HitSource, beatAt } from '../lib/hitSource';
 import { MelodyWalk, melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
-import { makeNoteVoices, readNoteFeature, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
+import { makeNoteVoices, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
 import { BarGrid, Accent, tellBar } from '../lib/barGrid';
 import { ROOM_STALE_MS, RoomStir } from '../lib/roomStir';
 import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
@@ -2134,227 +2133,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       const rendering = renderingRef.current;
       const stepRate = rendering?.stepRate ?? PINNED_STEP_RATE ?? governorRef.current?.stepRate ?? 60;
       const simStepS = 1 / stepRate;
-      // A render sets the frame's reading itself (`step`); the live show asks.
-      if (!rendering) {
-        audioDataRef.current = liveHeard();
-        const h = hearingRef.current;
-        h.frames++;
-        if (audioDataRef.current !== h.last) { h.fresh++; h.last = audioDataRef.current; }
-        // Taken on this very frame, not the one before (the order of two loops).
-        if (plateTsRef.current !== null && audioDataRef.current?.frameTs === plateTsRef.current) h.ownFrame++;
-      }
-      const currentAudioData = audioDataRef.current;
-      /*
-        And the hands on the faders, this frame (PLAN.md §14f): React hears
-        about a ride ten times a second, the plate on every frame. Put where
-        every reader in the loop reads, so none of them is a tenth of a second
-        behind the rest (the fold below reads the Impacts from it, the magnet
-        its size, the ferrofluid its amount). A render's settings are its own:
-        it steps on the fixed clock, and a live fader is not part of the film.
-      */
-      if (!rendering) {
-        const lay = rideRef.current;
-        settingsRef.current = lay ? lay(settingsPropRef.current) : settingsPropRef.current;
-        ridingRef.current.frames++;
-        ridingRef.current.drawn = settingsRef.current;
-        if (settingsRef.current !== settingsPropRef.current) ridingRef.current.laid++;
-      }
-      // ── The room, on the settings ─────────────────────────────
-      // A scene mapping is a feature, a setting and a depth, the same shape
-      // the music has used all along. Applied here, once, so everything
-      // downstream reads a settings object that already has the room in it and
-      // nothing has to learn about the camera.
-      //
-      // One object, reused: a copy per frame of a hundred-key settings object
-      // is sixty allocations a second for a show that runs for hours.
-      const patch = patchRef.current!;
-      // Kept for the area cords (lib/areaCords.ts), which read the same sources the same way below.
-      const cordGains = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
-      if (currentAudioData) cordGains.audioImpact = (cordGains.audioImpact ?? 0) * tempoMulRef.current;
-      const patchCtx: PatchContext = {
-        room: clockIsFixed() ? null : sceneRef?.current ?? null,
-        film: clockIsFixed() ? null : filmSenseRef?.current ?? null,
-        sound: currentAudioData,
-        shape: modRef.current,
-        hits: hitSourceRef.current,
-        notes: { value: (f) => readNoteFeature(noteVoicesRef.current, f) },
-        roomImpact: settingsRef.current.sceneImpact ?? 0,
-        filmImpact: settingsRef.current.filmImpact ?? 0,
-        soundImpact: settingsRef.current.soundImpact ?? 1,
-        shapeImpact: settingsRef.current.shapeImpact ?? 1,
-        // One object, reused (CORD_MASTERS in lib/areaCords.ts).
-        masters: cordGains,
-        bassBoost: settingsRef.current.bassBoost,
-      };
-      const patchNow = showNow();
-      patch.fold(settingsRef.current, patchCtx, settingsRef.current.layerCount ?? 1, patchNow,
-      // Sound learn's mappings: the rig's, not the look's, folded the same way.
-      soundLearnRef.current.patchesOf(soundBindingsRef.current),
-      // The back plate's own look, when it has one (§16a): its base, which
-      // the patches then ride. Null, which is every show that never sends it
-      // one, leaves the fold exactly as it was.
-      (platesScratchRef.current[1] = backLookRef.current.base(settingsRef.current, showNow()), platesScratchRef.current));
-      // The picture. Everything aimed at one plate reaches it through
-      // `patch.layer(i)` where the solver is stepped, and nowhere else: a
-      // setting the render pass reads is global whatever it was aimed at,
-      // which is why the panel will not let you aim one at a layer.
-      const currentSettings = patch.global;
-      // Again on the folded settings: an LFO or a sound cord on Sound Drive or
-      // Kick Bloom reaches the music's hands, and Tempo Sync paces those cords (38u-6).
-      {
-        const g = setMasters(cordMastersRef.current, currentSettings, currentAudioData);
-        if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
-      }
-      /*
-        Where the magnet is this frame.
-
-        A hand on it wins: the Magnet tool (or the phone pad, or a replay)
-        puts it where the pointer is, at no less than a firm pull, for as long
-        as the hand keeps touching it (a quarter of a second of grace).
-
-        And where the hand lets go of it, it stays. It used to go back to the
-        look's own place a quarter of a second after the last touch, which on
-        almost every look is the middle of the plate (magnetX and magnetY are
-        0.5 unless a look says otherwise, and none does), so the ferrofluid
-        the hand had just dragged to a corner flowed back to the centre on its
-        own. Reported by the owner: "I don't like how the magnet draws the
-        ferrofluid back to the center automatically. I want to just control
-        it with the mouse." A magnet set down under a dish stays where it was
-        put, so this one does too: at the look's own strength and height once
-        released (the firm, low pull is the hand pressing it up to the glass),
-        and not walking, since a walk is the magnet moving on its own.
-
-        What takes it back from the hand is the look placing its magnet
-        somewhere: Magnet Across or Up moved (the slider, a MIDI fader, a
-        patch), seen as the lead plate's magnetX or magnetY changing from one
-        frame to the next. Evolve no longer drifts those two (lib/drift.ts),
-        so the automation cannot do it behind the performer's back. A new look
-        that keeps the magnet where the last one had it leaves the hand's
-        placement alone.
-
-        With no hand ever on it and the automation on, a look with ferrofluid
-        on it gets a magnet that walks: a slow figure around where the look
-        put it, faster when the music is. A magnet that sits still under a
-        still plate is a photograph of ferrofluid, not ferrofluid. Every other
-        look is handed its settings untouched.
-      */
-      const magnetFor = <T extends Partial<VisualizerSettings>>(look: T): T => {
-        const now = showNow();
-        const lead = fluidsRef.current[0];
-        if (lead) { lead.extraMagnets = []; lead.magnetRadius = MAGNET_RADIUS; }
-        const hand = magnetHandRef.current;
-        const held = hand !== null && now - hand.at < 250;
-        const lookX = look.magnetX ?? 0.5, lookY = look.magnetY ?? 0.5;
-        const seen = magnetLookRef.current;
-        magnetLookRef.current = { x: lookX, y: lookY };
-        if (!held && hand && seen && (Math.abs(lookX - seen.x) > 1e-4 || Math.abs(lookY - seen.y) > 1e-4)) {
-          magnetHandRef.current = null;
-        }
-        // Let go of, and left where the hand put it.
-        const placed = !held && magnetHandRef.current !== null;
-        const strength = look.magnetStrength ?? 0;
-        // The walk is a look setting, so a look (or a test) that places its
-        // magnet keeps it there. Random Evolve walks it on any ferrofluid
-        // look: at once, gently, and from then on its drift wanders the
-        // setting itself (lib/drift.ts), which is what the slider shows.
-        const walk = Math.max(look.magnetWalk ?? 0, isAutomatedRef.current ? 0.35 : 0);
-        const walks = !held && !placed && walk > 0 && isActiveRef.current
-          && strength > 0 && (look.phaseAmount ?? 0) > 0.002;
-        // Ferrofluid field strength follows the look or its cords (9j, 9af); never amplified by audio outside cords.
-        const field = look.ferroLabyrinth ?? 0;
-        /*
-          A hand bringing a magnet to a look that has none: the look takes
-          it, at the strength the Magnet tool has always given such a look,
-          so that let go it is set down under the glass where the hand left
-          it (placed, below) rather than taken away with the hand.
-
-          Read from the settings as the app holds them, not the folded look:
-          the app answers from its own Magnet Strength, and a sound-learn
-          patch riding the folded one must not decide whether the look has
-          a magnet. And asked again a few times a second for as long as the
-          hand holds it, rather than once a hold: a look fade that lands
-          during the hold sets the strength back to the target look's, and
-          a hold told only once would then set down a magnet with none. The
-          app ignores a call when the look already has its magnet.
-        */
-        /*
-          And no ferrofluid of its own. From 9x the first touch on a plate
-          with none laid a pool under the hand, as big as Magnet Size, so a
-          magnet over a bare plate did something; the owner, 2026-10-04: "Why
-          does the magnet add ferrofluid? It should only work on ferrofluid
-          that is already there." A magnet is a field. It moves the
-          ferrofluid that was poured, and over a dish with none it moves
-          nothing, which is what a real one does. The ferrofluid comes from
-          the bottle (the Ferrofluid liquid with a laying tool) or the look.
-
-          What the hold still tells the app is whether there is any in the
-          solver to draw (phaseIsLive: something laid it and nothing has
-          cleared it since), so Ferrofluid is turned up only over ferrofluid
-          that is there. Turned up over none, the frame loop's "turned up on
-          a bare plate" pour would lay the look's ring, which is the magnet
-          adding ferrofluid again by the back door.
-        */
-        const ferroThere = !!(lead?.gpu as { phaseIsLive?: boolean } | undefined)?.phaseIsLive;
-        const told = settingsRef.current;
-        if (held && ((told.magnetStrength ?? 0) <= 0 || (ferroThere && (told.phaseAmount ?? 0) <= 0.002)) && now - magnetToldRef.current > 250) {
-          magnetToldRef.current = now;
-          onMagnetInHandRef.current?.(ferroThere);
-        }
-        if (!held && !placed && !walks) {
-          // Said as it is, so the harness does not read the last held magnet
-          // as still held once the hand has gone stale.
-          lastMagnetRef.current = { x: lookX, y: lookY, strength, height: look.magnetHeight ?? 0.25, radius: MAGNET_RADIUS, held: false, field };
-          return look;
-        }
-        let mx: number, my: number, ms = strength, mh = look.magnetHeight ?? 0.25;
-        if (held) {
-          // A magnet in the hand is pressed up under the glass: low and
-          // strong, so it grabs what is near it and drags it along, where a
-          // look's own magnet is held further off and gathers broadly.
-          mx = hand.x; my = hand.y; ms = Math.max(strength, 0.9) * toolAmountRef.current; mh = Math.min(mh, 0.15);
-        } else if (placed) {
-          mx = hand?.x ?? lookX; my = hand?.y ?? lookY;
-        } else {
-          const last = magnetWalkAtRef.current || now;
-          magnetWalkAtRef.current = now;
-          magnetWalkRef.current += Math.min(0.1, (now - last) / 1000) * 0.35 * (0.6 + 0.6 * walk);
-          const t = magnetWalkRef.current;
-          mx = (look.magnetX ?? 0.5) + 0.34 * walk * Math.sin(t * 0.9);
-          my = (look.magnetY ?? 0.5) + 0.28 * walk * Math.sin(t * 1.3 + 1.1);
-        }
-        /*
-          The magnet's size (Magnet Size, lib/magnetSize.ts): held or set
-          down it is the same magnet, k times as wide with its face
-          where it was, its height and strength as they were (PLAN.md 9v).
-          Not the walk's: that is the look's own magnet, which nobody's hand
-          chose. Read from the folded look, so a patch (a fader's LFO, the
-          room, the sound) aimed at Magnet Size moves it as it moves any
-          other setting.
-        */
-        const radius = held || placed ? magnetRadiusAt(look.magnetSize ?? settingsRef.current.magnetSize) : MAGNET_RADIUS;
-        if (lead) lead.magnetRadius = radius;
-        lastMagnetRef.current = { x: Math.max(0.05, Math.min(0.95, mx)), y: Math.max(0.05, Math.min(0.95, my)), strength: ms, height: mh, radius, held, field };
-        // The other fingers' magnets, while the first is held (see the hands
-        // loop): each finger that held one within the same quarter second.
-        if (lead) {
-          const extras: { x: number; y: number }[] = [];
-          if (held) {
-            for (const h of extraHandsRef.current.values()) {
-              if (extras.length < 3 && h.magnetAt !== undefined && now - h.magnetAt < 250) {
-                extras.push({ x: Math.max(0.05, Math.min(0.95, h.x / GRID_SIZE)), y: Math.max(0.05, Math.min(0.95, h.y / GRID_SIZE)) });
-              }
-            }
-          }
-          lead.extraMagnets = extras;
-        }
-        return Object.assign(magnetStepRef.current, look, {
-          magnetX: Math.max(0.05, Math.min(0.95, mx)),
-          magnetY: Math.max(0.05, Math.min(0.95, my)),
-          magnetStrength: ms,
-          magnetHeight: mh,
-          ferroLabyrinth: field,
-        }) as T;
-      };
+      // The frame's sound, the faders' ride and the patch bay's fold, before the steps: in
+      // src/engine/frame/fold.ts since PLAN 50c-7d, as they were. The magnet the steps hand each
+      // look (`magnetFor`) is made once per effect run beside it (frame/magnet.ts).
+      const { currentAudioData, patch, patchCtx, patchNow, currentSettings } = foldFrame(rendering);
 
       if (fluidsRef.current.length > 0 && canvas.width > 0 && canvas.height > 0) {
         const now = showEpochS();
@@ -3875,6 +3657,19 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // The governor's feed and per-look step memory (src/engine/governor.ts, PLAN 50c, 47p-7c-2s).
     const { govern, syncLook } = makeGovernor({ governorRef, stageRef, gridCapRef, tier, livePresetRef, handoffRef });
     reladderRef.current = () => { if (gpu.renderer && !gpu.cancelled) govern(gpu.renderer, false); };
+
+    // The frame's fold before the steps and the magnet the steps hand each look, moved to the
+    // engine as they were (src/engine/frame/fold.ts and magnet.ts, PLAN 50c-7d). The component's
+    // own refs as they are, made once per effect run; the fold's frame value its argument.
+    const foldFrame = makeFold({
+      sceneRef, filmSenseRef, backLookRef, platesScratchRef, modRef, patchRef, cordMastersRef, audioDataRef,
+      liveHeard, hearingRef, ridingRef, plateTsRef, settingsPropRef, settingsRef, rideRef, tempoMulRef,
+      soundLearnRef, hitSourceRef, noteVoicesRef, soundBindingsRef,
+    });
+    const magnetFor = makeMagnetFor({
+      fluidsRef, settingsRef, toolAmountRef, isAutomatedRef, isActiveRef, extraHandsRef, magnetHandRef,
+      magnetLookRef, magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, onMagnetInHandRef, magnetToldRef,
+    });
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
     // PLAN 50c-7b): every input, tool, sound and look hand on each layer, then each layer's step.

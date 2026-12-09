@@ -58,6 +58,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
+    **The first stage, the fold before the steps, moved (2026-12-09):** the frame's sound
+    reading, the faders' ride and the patch bay's fold to `src/engine/frame/fold.ts`
+    (`makeFold(refs)`, its five values back in one object made once), and `magnetFor` to
+    `frame/magnet.ts` (`makeMagnetFor(refs)`, made once per effect run instead of a closure a
+    frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
+    230,759 → 218,722 bytes; glassstill and bassboost read the loop through
+    `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
+    `stepsThisFrame`), the drain and clear, the grid and the governor's rung, the room and film
+    readings, then after the steps the layers' look, the macro camera, the digest and the draw.
+  - **50c-7d-1. Found along the way: the fold still makes three objects a frame.** The patch
+    bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
+    `fold.ts` on every frame, sixty to a hundred and twenty times a second for a show that runs
+    for hours; the masters beside them are already one object, reused. Made once in `makeFold`
+    and refilled, as `out` is, they leave the frame (`npm run eargc` style line to hold it).
+    A change, so its own PR. (S)
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
@@ -150,41 +165,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.
-  - ~~**50h-7**~~ **Shipped (50h-7..9 PR).** *`macrunner-setup.sh` starts the wrong runner's check* (found 2026-12-07 on the
-    Air). Step 5 asks `./svc.sh status | grep -q Started`, but `svc.sh status` for `owner-mac`
-    also lists `owner-mac-2` (the launchd search matches the name as a prefix), so with the
-    second runner loaded the script took `owner-mac` as started and never ran `svc.sh start`;
-    it had to be started by hand. Match the exact service label, or a process id on that one
-    line.
-  - ~~**50h-8**~~ **Shipped (50h-7..9 PR).** *A runner GitHub dropped cannot be set up again by the script.* The Air's
-    `owner-mac` sat offline from 2026-11-30 and GitHub deleted its registration ("The runner
-    registration has been deleted from the server"); `svc.sh start` then does nothing, and the
-    script skips `config.sh` while `.runner` exists. It took `./svc.sh stop && ./config.sh
-    remove --local` before the script would register it again. The script should notice a
-    registration GitHub no longer has (the runner list, or that line in `_diag`) and redo it.
-    Shipped with 50h-7: step 5 matches its own LaunchAgent label (read from `svc.sh`'s
-    `SVC_NAME`) in launchctl's third column and reads the process id; step 3 looks the id in
-    `.runner` up in GitHub's list (or, with no answer, the newest `_diag` log) and runs
-    `config.sh remove --local` and registers again. `--dry` says what each step would do and
-    changes nothing. `npm run macsetup` runs it on a pretend Mac: 7 of 7, main's script 2 of 7.
-  - ~~**50h-9**~~ **Shipped (50h-7..9 PR).** *The deploy probe sends the newest tree to GitHub's
-    Macs when merges come close together* (found 2026-12-07: the 8:04 PM PST deploy's probe read
-    owner-mac and owner-mac-b "online, busy" with the older deploy's shards, which that same
-    run's `checks` cancelled a minute later). A runner busy with a job of an older deploy run on
-    main now counts as free (`scripts/macrunner.mjs`, `--selftest` 8 of 8 with the old answer
-    as control; the probe job gets `actions: read`).
-  - ~~**50h-9c**~~ **Shipped (50h-9c PR).** *50h-9's first version read no older run.* It
-    asked the API for deploys with `status=in_progress`, but a run with a job queued reads
-    `queued` as a whole while its other jobs run, and a deploy's five Mac shards on two
-    runners always leave some queued: the first probe after the merge (run 48007055085,
-    07:06:20Z 2026-12-08) found the Macs busy with run 48004139261 and sent its shards to
-    GitHub. It now reads every older run on main that has not completed (`--selftest` 10 of
-    10, the old filter as control).
-  - ~~**50h-9b**~~ *Did the queued shards wait only the minute?* **Confirmed 12-08** (19ak-43): main 8e04983's deploy (48022314295, its Build and deploy done 08:47:42 UTC) started show and open on owner-mac and tools, fifth and plate on owner-mac-b at 08:48:27, under a minute, no watchdog move; each Mac ran its shards one after another (the Air's open at 09:03, the MBP's fifth 09:04 and plate 09:17). Read the next close pair of merges'
-    deploys: the Mac shards should start on owner-mac/owner-mac-b within about two minutes of
-    the probe, and no watchdog move. If a cancelled job's cleanup holds a runner longer, the
-    watchdog's 15 minutes cover it, but say so here.
-
 - ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:
   `npm run sameapp` sweeps every look and the bug bash's desk and phone (QA-33) on both

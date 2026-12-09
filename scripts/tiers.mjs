@@ -23,7 +23,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { execSync, spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
@@ -36,6 +36,14 @@ const check = (name, ok, detail = '') => {
   checks.push({ name, ok: Boolean(ok), detail });
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
+
+// Whether the store is open (SALES_OPEN in src/lib/checkoutLinks.ts; closed by the owner on
+// 2026-12-09 for the "coming soon" teaser). Open, every Buy below must be the live checkout;
+// closed, the same element must stand in its place with no address on it and say "coming
+// soon", so a Buy that vanished outright fails as surely as one that still sells.
+const SALES_OPEN = /export const SALES_OPEN: boolean = true;/.test(readFileSync(resolve('src/lib/checkoutLinks.ts'), 'utf8'));
+/** A closed Buy: there, marked coming soon, saying so, and holding no address. */
+const shut = (soon, href, text = 'coming soon') => soon === '' && !href && /coming soon/i.test(text);
 
 const PORT = port(5294);
 const DIST = resolve(process.env.TIERS_DIST ?? 'dist-tiers');
@@ -570,6 +578,7 @@ try {
       upsell: await page.locator('[data-cg-pro-upsell="liquids"]').count(),
       buy: (await page.locator('[data-cg-pro-upsell="liquids"] [data-cg-pro-upsell-buy]').textContent().catch(() => null)) ?? '',
       href: (await page.locator('[data-cg-pro-upsell="liquids"] [data-cg-pro-upsell-buy]').getAttribute('href').catch(() => null)) ?? '',
+      soon: await page.locator('[data-cg-pro-upsell="liquids"] [data-cg-pro-upsell-buy]').getAttribute('data-cg-coming-soon').catch(() => null),
       // The button and its hidden input, each: a Load button moved out of the
       // gate fails the line even with the input still inside it.
       load: await page.locator('[data-testid="liquid-load"], [data-testid="liquid-file"]').count(),
@@ -709,6 +718,7 @@ try {
     await page.click('[data-cg-account-open]');
     await waitFor(() => page.locator('[data-cg-account]').isVisible().catch(() => false), 10_000);
     const homeBuyMoire = await page.locator('[data-cg-buy-moire]').getAttribute('href').catch(() => null);
+    const homeMoireSoon = await page.locator('[data-cg-buy-moire]').getAttribute('data-cg-coming-soon').catch(() => null);
     const homeOwnedBefore = await page.locator('[data-cg-moire-pack="owned"]').count();
     await page.click('[data-cg-license-deactivate]');
     await waitFor(async () => (await page.locator('[data-cg-license-tier]').getAttribute('data-cg-license-tier')) === 'free', 10_000);
@@ -725,7 +735,9 @@ try {
     check(
       '14. the moiré pack: locked on Free and Home (the section\'s note; the sheet offers it to Home with the account\'s email, and tells Free where it comes from), open on a Home key that names it',
       freeMoireNote === 1 && freeMoireLine === 1 && homeMoireNote === 1 &&
-        typeof homeBuyMoire === 'string' && homeBuyMoire.includes('lemonsqueezy.com/checkout/buy/') && homeBuyMoire.includes('home%40example.com') &&
+        (SALES_OPEN
+          ? typeof homeBuyMoire === 'string' && homeBuyMoire.includes('lemonsqueezy.com/checkout/buy/') && homeBuyMoire.includes('home%40example.com')
+          : shut(homeMoireSoon, homeBuyMoire)) &&
         homeOwnedBefore === 0 && homeOwnedAfter === 1 && homeBuyAfter === 0 && packMoireNote === 0,
       `note free/home/pack ${freeMoireNote}/${homeMoireNote}/${packMoireNote}, free line ${freeMoireLine}, buy ${homeBuyMoire}, owned ${homeOwnedBefore}→${homeOwnedAfter}, buy after ${homeBuyAfter}`,
     );
@@ -756,11 +768,15 @@ try {
     check(
       '13. making your own liquids is Pro: Free and Home see the Pro note (Get Pro, Upgrade to Pro) and no Design, Edit or Load, keep a liquid made before on the shelf, and a Pro key opens all three (23.19)',
       freeLiquids.design === 0 && freeLiquids.edit === 0 && freeLiquids.load === 0 && freeLiquids.upsell === 1 && freeLiquids.kept &&
-        freeLiquids.buy.includes('Get Pro') && freeLiquids.href.includes('lemonsqueezy.com/checkout/buy/') &&
+        (SALES_OPEN
+          ? freeLiquids.buy.includes('Get Pro') && freeLiquids.href.includes('lemonsqueezy.com/checkout/buy/')
+          : shut(freeLiquids.soon, freeLiquids.href, freeLiquids.buy)) &&
         homeLiquids.design === 0 && homeLiquids.edit === 0 && homeLiquids.load === 0 && homeLiquids.upsell === 1 && homeLiquids.kept &&
-        homeLiquids.buy.includes('Upgrade to Pro') &&
-        // Home pays the difference: its link is the upgrade checkout, not Pro's full price.
-        homeLiquids.href.includes('lemonsqueezy.com/checkout/buy/') && homeLiquids.href !== freeLiquids.href &&
+        (SALES_OPEN
+          ? homeLiquids.buy.includes('Upgrade to Pro') &&
+            // Home pays the difference: its link is the upgrade checkout, not Pro's full price.
+            homeLiquids.href.includes('lemonsqueezy.com/checkout/buy/') && homeLiquids.href !== freeLiquids.href
+          : shut(homeLiquids.soon, homeLiquids.href, homeLiquids.buy)) &&
         proLiquids.design === 1 && proLiquids.edit === 1 && proLiquids.load === 2 && proLiquids.upsell === 0 && proLiquids.kept,
       `free=${JSON.stringify(freeLiquids)} home=${JSON.stringify(homeLiquids)} pro=${JSON.stringify(proLiquids)}`,
     );
@@ -837,6 +853,8 @@ try {
     const nudgeText = (await page.locator('[data-cg-upgrade-pro-nudge]').textContent()) ?? '';
     const nudgeCtaHref =
       (await page.locator('[data-cg-upgrade-pro-cta]').getAttribute('href')) ?? '';
+    const nudgeCtaSoon = await page.locator('[data-cg-upgrade-pro-cta]').getAttribute('data-cg-coming-soon');
+    const nudgeCtaText = (await page.locator('[data-cg-upgrade-pro-cta]').textContent()) ?? '';
     await page.click('[data-testid="open-all-settings"]');
     await waitFor(
       () => page.locator('[data-cg-grid-upgrade-pro]').isVisible().catch(() => false),
@@ -863,7 +881,7 @@ try {
         nudgeText.includes('cloud sync') &&
         !nudgeText.includes('git clone') &&
         !nudgeText.includes('Run it locally') &&
-        nudgeCtaHref.includes('lemonsqueezy.com/checkout/buy/') &&
+        (SALES_OPEN ? nudgeCtaHref.includes('lemonsqueezy.com/checkout/buy/') : shut(nudgeCtaSoon, nudgeCtaHref, nudgeCtaText)) &&
         pro1024Count === 1 &&
         pro1024Disabled === false &&
         free1024Count === 1 &&

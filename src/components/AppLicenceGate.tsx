@@ -50,10 +50,12 @@ import {
   CHECKOUT_HOME_URL,
   CHECKOUT_PRO_URL,
   buildCheckoutUrl,
+  SALES_OPEN,
   getActiveLicenseInfo,
 } from '../lib/tierGates';
 import { isDesktopApp } from '../lib/platform';
 import { MAC_SIGN_IN_PARAM, handoffFromUrl, macAppLicensed, waitForAppToTake } from '../lib/macApp';
+import { BuyLink } from './BuyLink';
 
 const ACCOUNTS = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
 // The variable itself, not ACCOUNTS: only that is folded at build time, so a
@@ -308,27 +310,29 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
             <p className="text-center text-xs leading-snug text-neutral-400">
               {email ? <>Signed in as <span className="text-neutral-200">{email}</span>. </> : null}
               This account has no Home or Pro licence yet. The website stays free; the app is what they add.
+              {SALES_OPEN ? null : ' Home and Pro are coming soon.'}
             </p>
-            <a
+            {/* While the store is closed (SALES_OPEN, the owner's 2026-12-09 teaser) the two
+                stay, priced, as "coming soon" with no checkout behind them; "check again" stays
+                too, for a key given by hand, so a keyholder is never shut out of the app. */}
+            <BuyLink
               href={buildCheckoutUrl(CHECKOUT_HOME_URL, email)}
-              target="_blank"
-              rel="noopener noreferrer"
               data-cg-app-licence-checkout="home"
               className={`${button} flex items-center justify-center border border-white/15 bg-white/10 text-neutral-100 hover:bg-white/15`}
+              closed="Home · $29 once · coming soon"
             >
               Buy Home · $29 once
-            </a>
-            <a
+            </BuyLink>
+            <BuyLink
               href={buildCheckoutUrl(CHECKOUT_PRO_URL, email)}
-              target="_blank"
-              rel="noopener noreferrer"
               data-cg-app-licence-checkout="pro"
               className={`${button} flex items-center justify-center border border-lit bg-lit text-on-lit`}
+              closed="Pro · $199 once · coming soon"
             >
               Buy Pro · $199 once
-            </a>
+            </BuyLink>
             <button type="button" data-cg-app-licence-recheck="" onClick={() => { void check(); }} className={`${button} border border-white/15 bg-white/5 text-neutral-200 hover:bg-white/10`}>
-              {asking ? 'Checking…' : 'I have bought it: check again'}
+              {asking ? 'Checking…' : SALES_OPEN ? 'I have bought it: check again' : 'I have a key: check again'}
             </button>
             <button type="button" onClick={() => { void signOut(); }} className="mt-1 text-center text-[11px] text-neutral-400 underline-offset-2 hover:underline">
               Use another account

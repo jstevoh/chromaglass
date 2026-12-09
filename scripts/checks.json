@@ -1347,7 +1347,8 @@
         "200,000, at 60, 120 and 30 steps a second: the Spray, Splatter, Streak and",
         "Pour's colour, heat, push, drops and a bottle's liquid, the held",
         "dropper's drops, the gesture readout, Evolve's drops, breaths, bubbles,",
-        "thins and strokes within 5 %, the dish's music air, the finger's stir",
+        "thins and strokes within 5 %, the dish's music air (46e-7c: a chance a",
+        "slug of the bloom cord's, played on the real hands), the finger's stir",
         "through fingerDrag, the look's Speed (chemDtOf) and the old plate's",
         "Turbulence. On main the eleven tool and",
         "Evolve lines read 120/60 about 2, the Pour's throw 0; before 46e-7b the",
@@ -3071,7 +3072,10 @@
         "as the boil running (scripts/argnames.mjs). The solver's argWrite watched",
         "from the page on eleven plates, with a planted pair as the control; the",
         "current after one step the same at Depth Drag 0 and 1.5, bit for bit; and",
-        "the boil's rise read on the open plate at Heat 1. About 50 s here."
+        "the boil's rise read on the open plate at Heat 1. And the step's shared",
+        "uniform, sim (46r-1): watched at the queue on four plates through pours, a",
+        "drop, the oil, reads, a gel, chemistry and rawSim, no submit sees two values,",
+        "and it is written once a step (19 writes on main, 11 now). About 2.5 min here."
       ]
     },
     {

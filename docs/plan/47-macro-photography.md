@@ -800,48 +800,10 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       0.00% of pixels differ; `npm run wgsl` 281 shaders. No check reached the blit (a blit
       that drew nothing left `framereads` at 27/27): three lines added, 30/30, and the same
       blank blit fails two of them. Owed: the Air timing of this build (47p-7c-2g-3).
-    - **47p-7c-2g-3** Time #1326's build on the Air as 2g's first part was (alternated pairs,
-      Classic `rung=3&steps=30`, 384², under the film lock): display-pass and step medians, and
-      misses a minute. On a machine that steps every frame (the MacBook Pro at 120 on 120 Hz)
-      the kept picture adds a blit to every frame and saves none: measure that too, and keep the
-      kept path off where steps keep up with the refresh if it costs.
-    - ~~**47p-7c-2h-2**~~ **shipped** (2026-12-07): On 12-07 at 00:35 the three reelreader parts had run 1 h 17 min to 2 h 33 min
-      (a part takes three to ten), and a mark holds at most 30 min (macdeploy LONGEST_S), so a
-      stuck part stops holding while it still runs. Find why parts ran that long on the Air
-      (screen locked overnight, load 36), then decide whether a reelreader mark with a live
-      worker holds longer.
-      **Found:** the Air entered `Clamshell Sleep` on battery at 21:17:00 -0800 on 12-06
-      (despite `caffeinate -is`, which only prevents sleep on AC) and stayed asleep until
-      12:40:02 -0800 on 12-07 when AC returned, waking only for 2–31 s `DarkWake` bursts
-      (345 sleep/wake transitions 21:00–09:00). The three `jstevoh/reelreader` `47754136118`
-      jobs (`05:57:45Z -> 08:31:24Z`, `06:00:16Z -> 08:44:45Z`, `06:35:06Z -> 09:04:53Z`)
-      got only 2 min 28 s to 3 min 31 s of awake CPU time (`ProcessInvokerWrapper` elapsed,
-      whose `.NET Stopwatch` pauses during sleep, so `timeout-minutes: 30` did not fire at
-      30 min wall-clock) until GitHub cancelled them during DarkWakes at `00:31`, `00:44`
-      and `01:01` PST; runnable threads resuming across DarkWakes stacked load. When AC
-      returned at `12:40`, all eight `test-mac` parts passed in 7–14 min each.
-      **Decided & shipped:** yes — in `scripts/macdeploy.mjs`, a `kind: 'reelreader'` mark
-      with a recorded, live `worker` now holds up to `REELREADER_LONGEST_S` (3 h) instead of
-      `LONGEST_S` (30 min), because a sleeping job's `Runner.Worker` stays alive and resumes
-      `node` + `ffmpeg` on wake while dead/cancelled workers still clear immediately via
-      `isAlive(m.worker)` (0 extra wait on normal parts) and `worker == null` stays at 30 min.
-    - **47p-7c-2h-2b** Follow-up to 47p-7c-2h-2. The self-test half **shipped** (2026-12-09):
-      `node scripts/macdeploy.mjs --selftest` 17 → 22 lines (a reelreader mark with a live worker
-      holds past 30 min and not past 3 h, drops at once when its worker exits, keeps the 30 min cap
-      with no worker; a deploy shard keeps it too); with the 3 h rule taken out, 1 line fails.
-      Still open: run `node scripts/runnerhold.mjs --install` on the Air from `main`.
-    - ~~**47p-7c-2h-3**~~ shipped (2026-12-07): `runnerhold.mjs` `hold()` waits only while a film
-      holds the lock, not for films already queued in maclock, so a new reelreader part started
-      ahead of a queued film twice on 12-07 (the timing runs waited 41 and 43 min). A part should
-      also wait while maclock's queue is not empty. **Shipped:** `hold()` now checks `filmBusy()`
-      (`filmLockStatus().lock` and live `filmLockStatus().queue`) both before marking and after
-      the 3 s `settle` (withdrawing its mark and waiting if a film holds the lock or queued in
-      `maclock`). `node scripts/runnerhold.mjs --selftest` 11/11; throwaway queue check 1/4 → 4/4.
-    - **47p-7c-2h-3b** Follow-up to 47p-7c-2h-3. The self-test half **shipped** (2026-12-09):
-      `node scripts/runnerhold.mjs --selftest` 11 → 15 lines (a live queued film is waited for
-      with no mark, a dead-pid ticket is not, a film queuing in the settle has the mark withdrawn);
-      with `hold()` back on `filmHolds()` alone, 3 lines fail. Still open: run
-      `node scripts/runnerhold.mjs --install` on the Air after merge.
+    - **47p-7c-2g-3b** Follow-up to `47p-7c-2g-3`: measure `KEPT_BYPASS_STREAK` (on vs off) on the
+      MacBook Pro at 120 steps on 120 Hz (`--display native`, HDR), and add the `framereads` check
+      (Claude Code) that consecutive step-and-draw frames bypass and release `keptFrame` while a
+      non-step frame resumes it.
     - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
       `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
       buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
