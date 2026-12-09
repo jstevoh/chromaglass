@@ -1,15 +1,16 @@
 /**
  * The Logo Reveal (PLAN 37x-12): a client's logo poured into the liquid as
- * ink, held long enough to read, and then let go on the beat, when eddies
- * kicked into the liquid beside it tear it into streaks the way a stir tears
- * a drop of ink in a glass of water.
+ * ink, held long enough to read, and then let go on the beat, when rods
+ * drawn through it tear it into streaks the way a stir tears a drop of ink
+ * in a glass of water.
  *
  * What was asked (the owner, 2026-12-08): the client of the owner's first
  * show asked for their logo in the light show. The concept the owner
  * approved ("This is what I want. Build it!") was a film from the lab: the
  * logo laid into the dye at the solver's grid, the stir quiet for a few
  * seconds while it reads, then three counter-turning eddies, and from then
- * on nothing but the flow moves it. The Logo melt before it (37x-11) melted
+ * on nothing but the flow moves it (the app's eddies are made by rods, see
+ * the release below). The Logo melt before it (37x-11) melted
  * the wordmark with the title's rinse, clear liquid fingering through a thick
  * pad (Saffman-Taylor), and the owner's first try of a logo that way "looked
  * like mush": fingering splits a letter into many thin tongues at once, so it
@@ -39,11 +40,26 @@
  *    of the ink does it, as it would in a real tray.
  *
  *  - The release. After `beats` beats at the beat clock's period, on the
- *    next kick heard (or one beat later if none comes), three eddies are
- *    pushed into the liquid along the logo's middle, turning against each
- *    other, for a third of a second: momentum, laid as velocity a Lamb-Oseen
- *    vortex has (each a swirl with no source or sink in it, so nothing is
- *    pushed out of the plate or piled up), and then left to the solver.
+ *    next kick heard (or one beat later if none comes), three rods are
+ *    drawn through the logo in loops, as a hand stirs a tray with a stick,
+ *    and the solver carries what they tear (logoRevealRods). Not eddies
+ *    pushed into the liquid, which is what the concept film did on a lab
+ *    plate with no gap: between two glasses a thick liquid moves at its
+ *    share of what any push would move water (Hele-Shaw: the speed is the
+ *    force over the drag, and the drag is the viscosity over the gap
+ *    squared), so the pad that holds the logo against the look's flow held
+ *    it against every push tried for the release too. Measured with
+ *    `npm run logoreveal`, three seconds after the release against a
+ *    control held on: a third of a second of eddies, 0.93 against 0.93;
+ *    a 2.5 s eased stir, 0.55 at best with the pad made thinner (3 to 5
+ *    times the plate), and the thinner pad let the look's own flow smear the
+ *    logo in the hold; a stronger stir broke it less. A rod is not a push.
+ *    It is a solid across the layer, and the liquid it touches goes at its
+ *    speed whatever that liquid's thickness (lib/handSolid.ts: the Finger's
+ *    Brinkman solid, which is what a hand in the tray is). So the pad stays
+ *    as thick as a title's and holds through the hold (0.94 at the end of
+ *    it), and on the kick the rods pull its letters out into long folded
+ *    streaks: 0.40 three seconds later, where the push left 0.85.
  *    The dye is never faded: what was the logo stays as colour in the show.
  *
  * Plain functions over one state object the visualizer keeps inside the ink
@@ -75,18 +91,35 @@ export const LOGO_REVEAL_BEATS_MIN = 1, LOGO_REVEAL_BEATS_MAX = 32;
 /** A beat when the clock has none yet: 120 bpm. */
 export const LOGO_REVEAL_FALLBACK_BEAT_S = 0.5;
 /**
- * The eddies' stir: how long it pushes, how fast it comes in on the kick and
- * dies away, and its strength in the solver's velocity units a second (the
- * swirl's own peak is 0.43 of it; the title wash's stirring is 26). On a
- * thin gap a push does not coast: the glass drags the liquid to a stop in a
- * fraction of a second, so a stir is a force that goes on, like a rod drawn
- * through the tray, and stops when the hand stops. A third of a second of
- * push, the concept film's (whose lab plate had no gap), left the logo
- * reading 0.78 three seconds later, as the control held on did (0.79).
+ * The release's rods (logoRevealRods). They move for LOGO_REVEAL_KICK_S,
+ * coming up to speed over KICK_IN on the kick and easing off over the last
+ * KICK_OUT, and in that time each goes LOGO_REVEAL_TURNS times round a
+ * circle of LOGO_REVEAL_LOOP of the logo's height, centred LOGO_REVEAL_ACROSS
+ * of the height above or below its middle; each is LOGO_REVEAL_ROD of the
+ * height across its radius. Found on the lab's thin gap (`npm run
+ * logoreveal`, a test logo whose red disc is half of it), the logo's read
+ * three seconds after the kick, the control held on at 0.93:
+ *
+ *   loops of 0.3 round the middle, 1.25 turns, rods 0.08:   0.85
+ *   loops of 0.45, 2 turns, rods 0.15:                       0.67
+ *   loops of 0.5 to 0.6 centred 0.4 to 0.5 off the middle:   0.66 to 0.67
+ *   loops of 0.8 centred 0.5 off, 2 to 2.5 turns, rods 0.2:  0.46
+ *   the same, 3 turns, rods 0.25:                            0.40
+ *
+ * A loop round the logo's middle only turned its letters round in place
+ * (a disc spun about its centre is still a disc); a loop that crosses the
+ * logo's edge drags ink out of the logo's shape and back across it, which
+ * is the tearing. Four rods did no better than three (0.46 at 2 turns).
+ * The red disc of the test logo was the last of it to go: the letters were
+ * streaks by 0.6. `strength` is fingerDrag's (the Finger tool's Amount),
+ * which mixes the chemistry under the rod and does not change how fast the
+ * liquid it touches goes, which is the rod's own speed.
  */
 export const LOGO_REVEAL_KICK_S = 2.5;
 const KICK_IN = 0.15, KICK_OUT = 0.8;
-export const LOGO_REVEAL_KICK = 60;
+export const LOGO_REVEAL_TURNS = 3;
+export const LOGO_REVEAL_LOOP = 0.8, LOGO_REVEAL_ACROSS = 0.5, LOGO_REVEAL_ROD = 0.25;
+const ROD_MIX = 0.05;
 /** A colour is a hue when its saturation is over this; under it, or darker than LOGO_REVEAL_DARK, it is a neutral. */
 const SAT = 0.35, DARK = 0.15;
 /** A hue that covers less than this share of the logo is poured with the neutrals: a speck of colour is not worth an ink of its own. */
@@ -163,41 +196,43 @@ export function logoRevealInks(art: LogoArt, width: number, n: number, angle = 0
   return { inks, union, box: cells ? [cells[0] / n, cells[1] / n, (cells[2] + 1) / n, (cells[3] + 1) / n] : [0, 0, 0, 0] };
 }
 
+/** One rod this step: where it is (cells of the L-cell plate), its radius in cells, and how far it moved this step. */
+export interface RevealRod { x: number; y: number; r: number; mx: number; my: number }
+
 /**
- * The release's stir over a step of `seconds`, `since` seconds after it
- * began, added to `velAdd` (L × L × 4, vx, vy as the solver's deltas take
- * them): three Lamb-Oseen eddies along the logo's middle, turning against
- * each other, each u = S (−dy, dx)/r · e^(−ρ²/r²), a swirl whose speed
- * peaks at 0.7 r and dies off outside, with no divergence. Writes only the
- * cells within 2.5 r of an eddy and gives back the rows written ([first,
- * last]), or null once the stir is over.
+ * The rods over a step of `seconds`, `since` seconds after the release
+ * began: three, across the logo, each drawn round a circle of
+ * LOGO_REVEAL_LOOP of the logo's height, the outer two centred above its
+ * middle and the middle one below it and turning against them, so that between two neighbours the liquid is sheared in
+ * one direction on both sides and a letter caught there is pulled out into
+ * a filament. Their speed comes up hard on the kick and eases off at the
+ * end (smoothsteps of the angle's rate), so there is no jolt but the first.
+ * Empty once they have stopped.
  */
-export function logoRevealKick(seconds: number, since: number, box: readonly number[], velAdd: Float32Array, L: number, strength = LOGO_REVEAL_KICK): [number, number] | null {
-  if (!(seconds > 0) || since >= LOGO_REVEAL_KICK_S || box.length < 4 || !(box[2] > box[0])) return null;
-  // In hard on the kick, out over the last KICK_OUT: smoothsteps, so the stir has no jolt but its first one.
+export function logoRevealRods(seconds: number, since: number, box: readonly number[], L: number): RevealRod[] {
+  if (!(seconds > 0) || since >= LOGO_REVEAL_KICK_S || box.length < 4 || !(box[2] > box[0])) return [];
   const ease = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); };
-  const dt = Math.min(seconds, LOGO_REVEAL_KICK_S - since) * ease((since + seconds) / KICK_IN) * ease((LOGO_REVEAL_KICK_S - since) / KICK_OUT);
+  // The angle's rate, shaped; its integral by the midpoint over a few slices of the step, normalised so the whole release turns LOGO_REVEAL_TURNS.
+  const rate = (t: number) => ease(t / KICK_IN) * ease((LOGO_REVEAL_KICK_S - t) / KICK_OUT);
+  const integral = (a: number, b: number) => { let s = 0; const k = 8, h = (b - a) / k; for (let i = 0; i < k; i++) s += rate(a + (i + 0.5) * h) * h; return s; };
+  const whole = integral(0, LOGO_REVEAL_KICK_S);
+  const t1 = Math.min(LOGO_REVEAL_KICK_S, since + seconds);
+  const a0 = 2 * Math.PI * LOGO_REVEAL_TURNS * integral(0, Math.max(0, since)) / whole;
+  const a1 = 2 * Math.PI * LOGO_REVEAL_TURNS * integral(0, t1) / whole;
   const bw = (box[2] - box[0]) * L, bh = (box[3] - box[1]) * L;
-  const r = Math.max(4, 0.42 * Math.max(bh, bw / 4));
+  const rho = LOGO_REVEAL_LOOP * bh, r = Math.max(2, LOGO_REVEAL_ROD * bh);
   const mx = (box[0] + box[2]) / 2 * L, my = (box[1] + box[3]) / 2 * L;
-  // Two beside the middle and one a little below it, turning +, −, +: they hand the letters between them.
-  const eddies = [[mx - bw / 4, my, 1], [mx + bw / 4, my - 0.1 * bh, -1], [mx, my - 0.5 * bh, 1]];
-  const reach = 2.5 * r, k = strength * dt / r;
-  let y0 = L, y1 = -1;
-  for (const [ex, ey, sign] of eddies) {
-    const j0 = Math.max(0, Math.floor(ey - reach)), j1 = Math.min(L - 1, Math.ceil(ey + reach));
-    const i0 = Math.max(0, Math.floor(ex - reach)), i1 = Math.min(L - 1, Math.ceil(ex + reach));
-    for (let j = j0; j <= j1; j++) {
-      const dy = j + 0.5 - ey;
-      for (let i = i0; i <= i1; i++) {
-        const dx = i + 0.5 - ex, q = Math.exp(-(dx * dx + dy * dy) / (r * r)) * k * sign, o = (j * L + i) * 4;
-        velAdd[o] -= dy * q;
-        velAdd[o + 1] += dx * q;
-      }
-    }
-    y0 = Math.min(y0, j0); y1 = Math.max(y1, j1);
+  const rods: RevealRod[] = [];
+  for (let k = 0; k < 3; k++) {
+    const f = (k + 0.5) / 3 - 0.5, sign = k % 2 ? -1 : 1;
+    // Each starts at its own angle, a third of a turn round from the last, so they are not in step.
+    const th0 = (2 * Math.PI * k) / 3;
+    const cx = mx + f * bw, cy = my + sign * LOGO_REVEAL_ACROSS * bh;
+    const p0 = [cx + rho * Math.cos(th0 + sign * a0), cy + rho * Math.sin(th0 + sign * a0)];
+    const p1 = [cx + rho * Math.cos(th0 + sign * a1), cy + rho * Math.sin(th0 + sign * a1)];
+    rods.push({ x: p1[0], y: p1[1], r, mx: p1[0] - p0[0], my: p1[1] - p0[1] });
   }
-  return y1 >= y0 ? [y0, y1] : null;
+  return rods;
 }
 
 /** What of a plate the reveal needs: the ink title's face (InkTitleTarget), the parts it uses. */
@@ -210,6 +245,8 @@ export interface RevealTarget {
   } | null;
   addDensity(x: number, y: number, amount: number, r?: number, g?: number, b?: number): void;
   addVelocity(x: number, y: number, vx: number, vy: number): void;
+  /** A solid drawn through the layer (sim/fluidSimulation.ts): `radius` in the 128-cell units the tools take, `moved` its stroke this step in cells. */
+  fingerDrag?(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
 }
 
 /** The beat as the frame loop has it: the clock's period (ms, 0 while unknown) and whether a kick lands this step. */
@@ -225,11 +262,9 @@ export interface LogoRevealRun {
   /** The hold's length in seconds (set at the pour, from the clock then), and seconds into the current phase. */
   hold: number;
   since: number;
-  /** The push's deltas, L × L × 4, reused step to step. */
-  vel: Float32Array;
 }
 
-export const newLogoRevealRun = (): LogoRevealRun => ({ pending: null, box: null, phase: null, hold: 0, since: 0, vel: new Float32Array(0) });
+export const newLogoRevealRun = (): LogoRevealRun => ({ pending: null, box: null, phase: null, hold: 0, since: 0 });
 
 /** Ask for a reveal of `art`, held `beats` beats: poured at the plate's next step. A new one replaces one being held. */
 export function queueLogoReveal(run: LogoRevealRun, art: LogoArt, beats = LOGO_REVEAL_BEATS): void {
@@ -240,7 +275,7 @@ export function queueLogoReveal(run: LogoRevealRun, art: LogoArt, beats = LOGO_R
 /**
  * One step of the plate (`seconds` long). A reveal waiting is poured; a
  * reveal held counts its beats and waits for a kick; a reveal let go gets
- * the eddies' push for this step. Nothing at all when none is asked for or
+ * the rods' stroke for this step. Nothing at all when none is asked for or
  * on the plate. `gapThickness` is the plate's Thickness (the pad's ink is
  * made up thicker than it), `angle` the plate's own turn.
  */
@@ -256,7 +291,6 @@ export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | 
     if (!inks.length || box[2] <= box[0]) return;
     // The pad goes in with the first ink only, under the whole logo: one thick liquid, every colour in it.
     const carrier = gpu?.pourInk && gpu.thinGapLive ? inkTitleCarrier(thicknessViscosity(gapThickness), inkTitlePad(union, n, box)) : undefined;
-    const TUNE = (globalThis as unknown as { __tune?: { thick: number } }).__tune; if (carrier && TUNE) carrier.lnNu = Math.log(Math.max(1e-7, thicknessViscosity(gapThickness)) * TUNE.thick / 1e-6);
     inks.forEach((ink, k) => {
       if (gpu?.pourInk?.(ink.mask, n, ink.rgb, LOGO_REVEAL_DENSITY, k === 0 ? carrier : undefined)) return;
       // A plate without the WebGPU solver: the CPU's arrays take a colour, at the logical grid.
@@ -282,17 +316,10 @@ export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | 
     if (run.since >= run.hold && (beat.kick || late)) { run.phase = 'kick'; run.since = 0; }
     return;
   }
-  if (run.vel.length !== L * L * 4) run.vel = new Float32Array(L * L * 4);
-  const vel = run.vel;
-  const rows = logoRevealKick(seconds, run.since - seconds, run.box!, vel, L, (globalThis as unknown as { __tune?: { kick: number } }).__tune?.kick ?? LOGO_REVEAL_KICK);
-  if (!rows) { run.phase = null; run.box = null; return; }
-  for (let j = rows[0]; j <= rows[1]; j++) {
-    for (let i = 0; i < L; i++) {
-      const o = (i + j * L) * 4;
-      if (vel[o] !== 0 || vel[o + 1] !== 0) fluid.addVelocity(i, j, vel[o], vel[o + 1]);
-      vel[o] = 0; vel[o + 1] = 0;
-    }
-  }
+  const rods = logoRevealRods(seconds, run.since - seconds, run.box!, L);
+  if (!rods.length) { run.phase = null; run.box = null; return; }
+  // The tools' radii are in cells of a 128-cell plate (GRID_SCALE, sim/constants.ts).
+  for (const rod of rods) if (rod.mx || rod.my) fluid.fingerDrag?.(rod.x, rod.y, rod.r * 128 / L, ROD_MIX, rod.mx, rod.my, true, { x: rod.mx, y: rod.my });
 }
 
 /*

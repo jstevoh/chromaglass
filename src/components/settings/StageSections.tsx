@@ -217,7 +217,7 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
           {/*
             The Logo Reveal (PLAN 37x-12, lib/logoReveal.ts): the mark loaded above,
             poured into the plate as thick ink, held for Logo hold's beats, let go on
-            the next kick by eddies. The same press as the phone's, a MIDI pad's
+            the next kick by rods drawn through it. The same press as the phone's, a MIDI pad's
             (Reveal Logo) and a song show's Reveal the logo.
           */}
           <button

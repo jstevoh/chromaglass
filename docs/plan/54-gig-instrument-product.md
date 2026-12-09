@@ -83,7 +83,11 @@ upgrade after bring-up; no second destination on the night; no change to the liv
 the licence Worker that week; Record is not used beside the stream until 13-recmem lands
 (the service's archive is the recording).
 
-### 54r-0b. The launch show, about 2027-01-10: the first show in the native Mac app (the owner, 2026-11-29)
+### 54r-0b. The launch show, about 2027-01-19: the first show in the native Mac app (the owner, 2026-11-29)
+
+The date: about 2027-01-19, the owner's live performance (2026-12-08); it was about
+2027-01-10. Gate A stays about 2027-01-10, so the week between is the dress rehearsals'
+in the native app, not the gate's.
 
 Asked whether the public launch should wait for a better app, the owner chose: the launch
 show plays in the native Mac app, with Electron gone, and the show of 2026-12-13 becomes

@@ -131,8 +131,7 @@ import { useDeskHandlers } from './app/useDeskHandlers';
 import { useCheckHooks } from './app/useCheckHooks';
 import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
-import { askRingsFire } from './lib/ringsFire';
-import { askLogoReveal } from './lib/logoReveal';
+import { askMoment } from './lib/moments';
 
 export default function App() {
   const [isActive, setIsActive] = useState(true);
@@ -1653,8 +1652,6 @@ export default function App() {
       case 'clear':           clearPlate(); break;
       case 'drain':           drainPlate(); break;
       case 'lucky':           luckyPlate(); break;
-      case 'rings-fire': askRingsFire(); break;
-      case 'logo-reveal': askLogoReveal(); break;
       case 'play-toggle':     setIsActive(v => !v); break;
       case 'automate-toggle': setIsAutomated(v => !v); break;
       case 'overlays-toggle': if (overlaysVisible) hideOverlays(); else setOverlaysVisible(true); break;
@@ -1700,7 +1697,7 @@ export default function App() {
       case 'mix-fade-mark':   fadeRow('mark'); break;
       // Every action, or `tsc` names the one that is missing. A pad wired to
       // an action nobody wrote a case for is a dead pad, and silent.
-      default: unhandled('an action', a);
+      default: if (!askMoment(a)) unhandled('an action', a);
     }
   };
   /**

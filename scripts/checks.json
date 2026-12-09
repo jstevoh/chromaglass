@@ -2917,6 +2917,23 @@
       ]
     },
     {
+      "name": "The Logo Reveal holds a logo, then rods drawn through it on a kick carry it off",
+      "shard": "lab6",
+      "run": "npm run logoreveal",
+      "timeout": 10,
+      "why": [
+        "PLAN 37x-12 (scripts/logoreveal.mjs): a client's logo poured as ink on a thick pad,",
+        "held a number of beats, then let go on the next kick by rods drawn through it. A",
+        "test logo drawn by the check (never a client's) splits into a pale ink and a red one;",
+        "on the lab's thin gap under a lively flow, through the app's own stepInkTitle, it",
+        "lands at 0.8 or better through pourInk, reads 0.7 at the end of its hold, lets go",
+        "on a kick after its beats, reads 0.45 or less three seconds later and 0.2 under a",
+        "control held on, and keeps 90% of its dye. Without a browser: the setting, the song",
+        "show's action, the MIDI pad and the wiring. Two arms of about 7 s of plate, about",
+        "four minutes on SwiftShader's fast tier; in lab6 beside logomelt."
+      ]
+    },
+    {
       "name": "NDI Out's frame read on the GPU is the plate's own pixels",
       "shard": "lab6",
       "run": "npm run ndigrab",

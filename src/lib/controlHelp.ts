@@ -48,7 +48,7 @@ export const CONTROL_HELP: Record<string, string> = {
   faraday2: 'How hard the second tone shakes the dish, in g. Past threshold beside the first tone, squares open into rosettes.',
   faradayRock: 'Slips the strobe off the waves, in Hz, so crests and troughs slowly trade places and the pattern breathes. At 0 it stands still.',
   faradayGain: 'How strongly the waves bend the light on the wall: 1 is real water, higher racks the lens back so a bass pulse reads clearly.',
-  logoRevealBeats: 'How many beats a revealed logo is held still to be read before eddies on the next kick tear it into streaks.',
+  logoRevealBeats: 'How many beats a revealed logo is held still to be read before rods drawn through it on the next kick tear it into streaks.',
   vortexRings: 'Two smoke rings fired head on through the water over the plate, in three dimensions; the Vortex Rings look turns it on.',
   vortexEdge: 'Stretching against the water\'s thickness: low, the rings dim as they meet; high, their cores spin up about three times first.',
   vortexSpeed: 'How hard each ring is fired: faster rings meet sooner and, like a thinner liquid, spin up more. The bass adds to the next ring\'s speed.',

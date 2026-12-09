@@ -22,8 +22,11 @@
  *    at the end of its hold. "Reads" is the best normalised correlation of
  *    the plate's dye against the logo's own coverage over every shift (the
  *    melt check's: a logo slid whole is still the logo).
- *  - The kick, not the look, takes it. Three seconds after the release it
- *    reads 0.45 or less, and at least 0.2 less than a control that is the
+ *  - The kick, not the look, takes it: rods drawn through the logo (the
+ *    Finger's solid, which the target's fingerDrag lays as the app's plate
+ *    does). Three seconds after the release it reads 0.45 or less, under
+ *    what the landed logo turned upside down reads (0.48: the same inks in
+ *    the same blobs, not the logo; printed beside it), and at least 0.2 less than a control that is the
  *    same plate held longer (32 beats, so no release in the window): without
  *    that control a plate that smeared the logo anyway would pass.
  *  - It is let go on a kick: the hold ends on the first kick after its beats,
@@ -91,7 +94,7 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   if (!/hasMark=\{p\.mixer\.hasMark\}/.test(src('src/components/phone/PhoneStage.tsx'))) bad.push('the phone\'s Reveal logo does not know whether a logo is loaded');
   if (!/onReveal=\{\(\) => action\('logo-reveal'\)\}/.test(src('src/components/RemoteControl.tsx'))) bad.push('the remote\'s Reveal logo does not send its action');
   if (!/case 'logo-reveal':\s+askLogoReveal\(\)/.test(src('src/app/useRemote.ts'))) bad.push('the display does not take the remote\'s action');
-  if (!/case 'logo-reveal': askLogoReveal\(\)/.test(src('src/App.tsx'))) bad.push('a MIDI pad\'s Reveal Logo does nothing');
+  if (!/default: if \(!askMoment\(a\)\)/.test(src('src/App.tsx')) || !/'logo-reveal': \(\) => askLogoReveal\(\)/.test(src('src/lib/moments.ts'))) bad.push('a MIDI pad\'s Reveal Logo does nothing');
   if (!/case 'logo': askLogoReveal\(a\.beats\)/.test(src('src/app/useSongScore.ts'))) bad.push('a song show\'s Reveal the logo does nothing');
   check('the frame, the desk, the phone, the remote, a pad and a song show all reach the reveal', bad.length === 0, bad.join('; ') || 'all wired');
 }
@@ -111,9 +114,7 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   ].join('\n'));
   const { page, close } = await openLab({ entry });
   try {
-    const TUNE = process.env.TUNE ? JSON.parse(process.env.TUNE) : null;
-    const arm = (beats, png) => page.evaluate(async ({ beats, png, TUNE }) => {
-      if (TUNE) globalThis.__tune = TUNE;
+    const arm = (beats, png) => page.evaluate(async ({ beats, png }) => {
       // A test logo: black letters over a red disc, on a clear ground, twice as wide as tall.
       const art = new OffscreenCanvas(400, 200), g = art.getContext('2d');
       g.fillStyle = '#d81e28'; g.beginPath(); g.arc(300, 100, 70, 0, Math.PI * 2); g.fill();
@@ -134,7 +135,10 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
         size: L, gpu: solver, meanColor: [0, 0, 0], meanDensity: 0,
         addDensity() { cpu = true; },
         addVelocity(i, j, vx, vy) { const o = (i + j * L) * 4; vel[o] += vx; vel[o + 1] += vy; },
+        // The app's FluidSimulation.fingerDrag on a thin gap: a solid laid for the solve (lib/handSolid.ts), radius in 128-cell units.
+        fingerDrag(x, y, radius, strength, dx, dy, phase, moved) { rods++; lab.finger(x, y, Math.round(radius * L / 128), moved.x, moved.y); },
       };
+      let rods = 0;
       const run = inkRun.newInkTitleRun();
       run.reveal = reveal.newLogoRevealRun();
       reveal.queueLogoReveal(run.reveal, logo, beats);
@@ -158,10 +162,10 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
         const n = bw * bh, vs = Math.sqrt(Math.max(0, svv - sv * sv / n));
         return vs > 0 ? s / (ms * vs) : 0;
       };
-      const read = async () => {
+      const read = async (turned = false) => {
         const f = await lab.field('dye');
         const d = new Float32Array(L * L);
-        for (let i = 0; i < L * L; i++) { d[i] = f[i * 4 + 3]; if (!Number.isFinite(d[i])) throw new Error(`the dye is not finite at cell ${i}: a broken plate, not a revealed logo`); }
+        for (let i = 0; i < L * L; i++) { d[i] = f[(turned ? L * L - 1 - i : i) * 4 + 3]; if (!Number.isFinite(d[i])) throw new Error(`the dye is not finite at cell ${i}: a broken plate, not a revealed logo`); }
         let best = -1, bx = 0, by = 0;
         for (let dy = -y0; dy <= L - bh - y0; dy += 3) for (let dx = -x0; dx <= L - bw - x0; dx += 3) { const v = ncc(d, dx, dy); if (v > best) { best = v; bx = dx; by = dy; } }
         for (let dy = by - 2; dy <= by + 2; dy++) for (let dx = bx - 2; dx <= bx + 2; dx++) { const v = ncc(d, dx, dy); if (v > best) best = v; }
@@ -179,7 +183,7 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
       const SEC = 1 / 60, PERIOD = 500, KICK_EVERY = 30;
       const k = Math.PI / (L / 8), lively = 10;
       const reads = [], shots = [];
-      let poured = 0, releasedAt = null, landed = null, releasedOnKick = null;
+      let poured = 0, releasedAt = null, landed = null, turned = null, releasedOnKick = null;
       const holdS = beats * PERIOD / 1000;
       const end = 4 * PERIOD / 1000 + 3.2;
       for (let s = 1; s <= Math.round(end / SEC); s++) {
@@ -199,14 +203,14 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
         }
         lab.addVel(vel); lab.flush();
         await lab.step(1, over, true);
-        if (s === 1) { poured = (await total()) - before; landed = await read(); shots.push(['landed', await shot()]); }
+        if (s === 1) { poured = (await total()) - before; landed = await read(); turned = await read(true); shots.push(['landed', await shot()]); }
         const t = s * SEC;
         if (s % 30 === 0) reads.push({ t: +t.toFixed(2), r: +(await read()).toFixed(3) });
         if (s === Math.round((4 * PERIOD / 1000 + 0.5) / SEC) || s === Math.round((4 * PERIOD / 1000 + 3) / SEC)) shots.push([`t${t.toFixed(1)}`, await shot()]);
       }
       const after = await total();
-      return { cpu, inks, landed, reads, holdS, releasedAt, releasedOnKick, kept: (after - before) / Math.max(1e-6, poured), poured, shots };
-    }, { beats, png, TUNE });
+      return { rods, turned, cpu, inks, landed, reads, holdS, releasedAt, releasedOnKick, kept: (after - before) / Math.max(1e-6, poured), poured, shots };
+    }, { beats, png });
     const A = await arm(4, !!pngDir);
     const B = await arm(32, !!pngDir);
     if (pngDir) {
@@ -226,8 +230,8 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
     check('the hold lets go on a kick, after its beats', A.releasedAt !== null && A.releasedAt >= holdEnd - 1e-6 && A.releasedOnKick === true,
       `released at ${A.releasedAt?.toFixed(2)} s on a kick ${A.releasedOnKick}`);
     const t3 = +(holdEnd + 3).toFixed(2);
-    check('three seconds after the release it reads 0.45 or less, and 0.2 less than the control held on',
-      at(A, t3) <= 0.45 && at(B, t3) - at(A, t3) >= 0.2, `release ${at(A, t3)}, control ${at(B, t3)} at ${t3} s; control ${trace(B)}`);
+    check('three seconds after the release it reads 0.45 or less, under the logo turned upside down, and 0.2 under the control held on',
+      at(A, t3) <= 0.45 && at(A, t3) < A.turned && at(B, t3) - at(A, t3) >= 0.2, `release ${at(A, t3)}, control ${at(B, t3)} at ${t3} s (the landed logo turned upside down, the same inks in the same blobs, reads ${A.turned.toFixed(3)}); release ${trace(A)}; control ${trace(B)}`);
     check('the control is never let go in the window', B.releasedAt === null, `released at ${B.releasedAt}`);
     check('90% of the poured dye is still on the plate: carried off, never faded', A.kept >= 0.9, A.kept.toFixed(3));
   } finally {
