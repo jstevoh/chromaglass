@@ -1549,7 +1549,7 @@ try {
 
       const stageTool = () => page.evaluate(() => window.chromaglassDebug().tool());
       const toolBefore = await stageTool();
-      // In one touchstart, as Play's pair: two dispatches let a busy runner land B past CHORD_MS (19ak-44d).
+      // One touchstart, as Play's: two let a busy runner land B past CHORD_MS (19ak-44d); the window is nativefingers'.
       await touch('touchStart', [{ ...A, id: 1 }, { ...B, id: 2 }]);
       await settle(150);
       const two = await hands();

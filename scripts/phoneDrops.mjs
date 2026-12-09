@@ -15,7 +15,10 @@
   does not grade the app's clock with the app's clock. The rate is the
   solver's own (`chromaglassDebug().solver().stepRate`), read at landing and
   at lift: if it moved under the hold neither rate's count can be asked, and
-  the line fails and says so rather than guess.
+  the line fails and says so rather than guess. At 60 a second the old
+  per-step clock and the per-second one give the same count, so a green run
+  at 60 proves only the count; the rate itself is `npm run toolrate`'s (the
+  held dropper at 60 against 120), and the line says so when it runs at 60.
 */
 export function heldDrops(steps, rate) {
   // Steps between drops, kept to a millionth as the clock keeps it, so at a rate
@@ -30,6 +33,7 @@ export function heldDropsRead(laid, rate0, rate1) {
   const wanted = heldDrops(laid.steps, rate0);
   return {
     counted: laid.steps >= 10 && rate0 === rate1 && laid.drops === wanted,
-    words: `${laid.drops} drops over ${laid.steps} steps at ${rate0}${rate1 !== rate0 ? ` then ${rate1} (the rate moved under the hold)` : ''} a second (${wanted} wanted)`,
+    words: `${laid.drops} drops over ${laid.steps} steps at ${rate0}${rate1 !== rate0 ? ` then ${rate1} (the rate moved under the hold)` : ''} a second (${wanted} wanted)`
+      + (rate0 === 60 && rate1 === 60 ? '; at 60 six a second and one every ten steps agree, so this run cannot tell them apart (toolrate holds the rate)' : ''),
   };
 }
