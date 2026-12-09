@@ -190,6 +190,20 @@ fn capDye(d: vec4f) -> vec4f {
 }
 `;
 
+/**
+ * Shared WGSL reader for `drainT` (`r32float`, or 1x1 blank when inactive).
+ * Returns the effective hold fraction in [0, 1]: 1 while draining, ramping
+ * smoothly to 0 over u in [0.95, 1.0] so rupture completes without flicker.
+ */
+export const FILM_DRAIN_READ_WGSL = /* wgsl */ `
+fn filmDrainFactor(drainT: texture_2d<f32>, p: vec2i) -> f32 {
+  let dims = vec2i(textureDimensions(drainT));
+  if (dims.x <= 1) { return 1.0; }
+  let u = textureLoad(drainT, clamp(p, vec2i(0), dims - 1), 0).r;
+  return 1.0 - smoothstep(0.92, 0.99, u);
+}
+`;
+
 /** Ashima/McEwan simplex noise, as the GLSL has it (`NOISE` in gpuFluid.ts). */
 export const NOISE_WGSL = /* wgsl */ `
 fn mod289v3(x: vec3f) -> vec3f { return x - floor(x * (1.0 / 289.0)) * 289.0; }

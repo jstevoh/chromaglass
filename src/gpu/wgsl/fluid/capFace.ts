@@ -65,7 +65,7 @@
  * with a rim cell on either side carries one.
  */
 
-import { HEAD, W } from './shared';
+import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
 
@@ -336,15 +336,32 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     a real disjoining pressure does. A lone round drop is convex everywhere
     and reads no film, so it is untouched to the bit (\`npm run filmhold\`).
   */
-  capCurve: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${FILM_WGSL}${MID_WGSL}
+  capCurve: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${FILM_WGSL}${FILM_DRAIN_READ_WGSL}${MID_WGSL}
 @group(0) @binding(2) var soft: texture_2d<f32>;
 @group(0) @binding(3) var sq: texture_2d<f32>;
 @group(0) @binding(4) var mix: texture_2d<f32>;
 @group(0) @binding(5) var prevK: texture_2d<f32>;
 @group(0) @binding(6) var prevF: texture_2d<f32>;
-@group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(8) var dstK: texture_storage_2d<r32float, write>;
+@group(0) @binding(7) var drainT: texture_2d<f32>;
+@group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(9) var dstK: texture_storage_2d<r32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
+fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
+  if (gl <= 0.004) { return filmDrainFactor(drainT, p); }
+  let dir = -g / gl;
+  var f = select(1.0, filmDrainFactor(drainT, p), cc(p, n) < 0.5);
+  var inWater = cc(p, n) < 0.5;
+  for (var k = 1; k <= 5; k++) {
+    let q = clampP(vec2i(round(vec2f(p) + dir * f32(k))), n);
+    if (cc(q, n) < 0.5) {
+      inWater = true;
+      f = min(f, filmDrainFactor(drainT, q));
+    } else if (inWater) {
+      break;
+    }
+  }
+  return f;
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -362,12 +379,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
   // A film is read and laid as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
-  let film = A.a.z > 0.0 && filmSqueeze(p, n) > 0.01;
+  let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
+  let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   var k = capPull(tw, k0);
-  if (film) { k -= A.a.z * min(kappa, 0.0); }
+  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step

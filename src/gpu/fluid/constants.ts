@@ -31,6 +31,8 @@ export interface FieldCarry extends SolverCarry {
   readonly vel: GPUTexture | null;
   readonly phase: GPUTexture | null;
   readonly mix: GPUTexture | null;
+  /** Contact film drainage progress (PLAN 47z-3 / 28k-2), carried alongside `mix`. */
+  readonly filmDrain?: GPUTexture | null;
   readonly oilDye: GPUTexture | null;
   readonly rxn: GPUTexture | null;
   readonly lies: GPUTexture | null;

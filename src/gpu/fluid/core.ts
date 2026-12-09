@@ -225,6 +225,9 @@ export class FluidCore {
     never pours any pays nothing.
   */
   protected mix: PingPong | null = null;
+  /** Contact water-film drainage progress u in [0, 1] (PLAN 47z-3 / 28k-2), lazy on first active Film Hold. */
+  protected filmDrain: PingPong | null = null;
+  protected filmDrainLive = false;
   /*
     The clear film (PLAN §20b): thickness and solvent, on its own grid
     (FILM_GRID, at most the solver's), and its pressure, made the first step
@@ -943,6 +946,8 @@ export class FluidCore {
     this.glassFlow = [0, 0];
     for (const t of [this.div, this.divRaw]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.filmDrainLive = false;
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.liquidsLive = false;
@@ -987,6 +992,8 @@ export class FluidCore {
     }
     // The mix and the reactions go with the plate they were poured on.
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.filmDrainLive = false;
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.liquidsLive = false;
