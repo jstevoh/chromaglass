@@ -18,7 +18,7 @@
  * heat, the push, the drops and the liquid poured), off a thin gap and on
  * one, with no bottle and with one, and holds each count a second at 120 to
  * sixty's within 5 %. And the rest: the dish's roll for a music drop's air
- * (`musicAirRolls`, and that stepDish.ts rolls it with the step's seconds),
+ * (`musicAirRolls`, a chance a slug of the bloom's, 46e-7c),
  * the dropper's clock (`everyDue`), the chemistry's and Evolve's Speed
  * (`speedShare`, `chemDtOf`, on the real solver), the finger's stir through
  * the real `fingerDrag`, and the old plate's Turbulence push (`perSecond`).
@@ -71,6 +71,8 @@ await build({
       "export { freshLaid } from './src/sim/tools';",
       "export { stream, setShowSeed } from './src/lib/rng';",
       "export { musicAirRolls } from './src/sim/musicAir';",
+      "export { AreaHands, plateArea } from './src/lib/areaCords';",
+      "export { cordReading } from './src/lib/sceneMap';",
       "export { DEFAULT_LIQUID_TYPES } from './src/bottles';",
       "export { makeDropQueue } from './src/lib/dropImpact';",
     ].join('\n'),
@@ -79,7 +81,7 @@ await build({
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
 const M = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
-const { makeStepHands, makeStepEvolve, stepping, FluidSimulation, LiquidPhase, PRESETS, DEFAULT_SETTINGS, GRID_SIZE, freshLaid, stream, setShowSeed, musicAirRolls, DEFAULT_LIQUID_TYPES, makeDropQueue } = M;
+const { makeStepHands, makeStepEvolve, stepping, FluidSimulation, LiquidPhase, PRESETS, DEFAULT_SETTINGS, GRID_SIZE, freshLaid, stream, setShowSeed, musicAirRolls, AreaHands, plateArea, cordReading, DEFAULT_LIQUID_TYPES, makeDropQueue } = M;
 const N = GRID_SIZE;
 const ratio = (a, b) => (b > 0 ? a / b : NaN);
 const within = (a, b, tol = 0.05) => b > 0 && Math.abs(a / b - 1) <= tol;
@@ -240,16 +242,51 @@ function evolve(rate, seconds) {
   }
 }
 {
-  // The music's air (sim/musicAir.ts, the roll stepDish.ts makes): ten minutes at full Bubbles and Drive, at 60 and 120.
-  const roll = (rate) => { setShowSeed(467); const d = stream('plate.music'); let n = 0; for (let k = 0; k < 600 * rate; k++) if (musicAirRolls(d, 1, 1, 1 / rate)) n++; return n; };
-  const r60 = roll(60), r120 = roll(120), r30 = roll(30);
-  // And the dish rolls it with the step's seconds: the line is the dish's, or this measures a function nothing calls.
+  /*
+    The music's air (sim/musicAir.ts, the roll stepDish.ts makes), PLAN
+    46e-7c: a chance a slug. The dish rolls on the steps a slug of dye fell
+    (`stepMusic.ts` empties `musicDropsRef` at each step's start, the bloom
+    cord's sink fills it), so the slugs a second are what is held: here the
+    real hands (lib/areaCords.ts) play Classic's bloom cords, the kick's hit
+    gated on a dropper, for two minutes of a 120 BPM band (the hit up for
+    the first 50 ms of each half second) at 30, 60 and 120 steps a second,
+    and each step a slug fell is rolled as the dish rolls it. 46e-7 held the
+    roll to a chance a sixtieth, reading it as made every step: run that way
+    the air a second read 0.51 of sixty's at 120 and 1.98 at thirty, the
+    slugs a second the same at all three.
+  */
+  const cords = PRESETS.find((p) => p.id === 'classic').settings.sceneMappings.filter((m) => m.role === 'bloom');
+  const masters = { audioImpact: 1, kickBloom: 1 };
+  const T = 120;
+  const air = (rate) => {
+    setShowSeed(467);
+    const d = stream('plate.music'), old = stream('plate.music.46e-7');
+    const hands = new AreaHands();
+    const plate = plateArea(5);
+    const dice = stream('plate.music.lay');
+    let fell = false, slugs = 0, released = 0, sixtieth = 0;
+    const sink = { heat() {}, dye() {}, paddle() {}, dose() {}, drop(x, y, a, c, slug) { if (slug) fell = true; } };
+    for (let k = 0; k < T * rate; k++) {
+      const v = (k / rate) % 0.5 < 0.05 ? 0.8 : 0;
+      const ctx = { sound: { features: {} }, shape: null, room: null, film: null, hits: { value: () => v }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
+      fell = false;
+      hands.step(cords, null, (m, band) => cordReading(ctx, m, 0, band), 1 / rate, plate, masters);
+      hands.lay(sink, 192, 1 / rate, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => dice.float(), plate });
+      if (fell) { slugs++; if (musicAirRolls(d, 1, 1)) released++; if (old.float() < stepping.chanceIn(0.45, 1 / rate)) sixtieth++; }
+    }
+    return { slugs, released, sixtieth };
+  };
+  const a60 = air(60), a120 = air(120), a30 = air(30);
+  // And the dish rolls it on the steps a slug fell, with no step's seconds, and the list holds only this step's: the lines are the dish's and the music's.
   const dish = readFileSync('src/engine/frame/stepDish.ts', 'utf8');
-  const rolled = /musicAirRolls\(DICE\.music, bubbleAmt, drive, simStepS\)/.test(dish);
-  const { chanceIn } = stepping;
-  check('the music\'s air lets go as often a second at 120 and at thirty as at sixty (within 2 %), on the roll the dish makes, sixty\'s chance at sixty',
-    rolled && r60 > 0 && within(r120, r60, 0.02) && within(r30, r60, 0.02) && chanceIn(0.45, 1 / 60) === 0.45,
-    `${(r60 / 600).toFixed(2)}/s at 60, ${(r120 / 600).toFixed(2)}/s at 120, ${(r30 / 600).toFixed(2)}/s at 30${rolled ? '' : '; stepDish.ts does not roll musicAirRolls with simStepS'}`);
+  const music = readFileSync('src/engine/frame/stepMusic.ts', 'utf8');
+  const rolled = /room && hasDrops && musicAirRolls\(DICE\.music, bubbleAmt, drive\)/.test(dish) && /musicDropsRef\.current\.length = 0;/.test(music);
+  const kicks = T * 2;
+  // The control: 46e-7's chance a sixtieth on the same slugs, which this must see off at 120 and at thirty, or it could not see the fix.
+  const blind = !(a120.sixtieth < a60.sixtieth * 0.7 && a30.sixtieth > a60.sixtieth * 1.4);
+  check('the music\'s air: the bloom\'s slugs fall once a kick at 30, 60 and 120, and let go air as often a second at each (within 10 %), on the roll the dish makes',
+    rolled && !blind && [a30, a60, a120].every((a) => a.slugs === kicks) && within(a120.released, a60.released, 0.1) && within(a30.released, a60.released, 0.1) && a60.released / a60.slugs > 0.35 && a60.released / a60.slugs < 0.55,
+    `slugs ${a30.slugs}/${a60.slugs}/${a120.slugs} of ${kicks} kicks at 30/60/120; air ${(a30.released / T).toFixed(2)}/${(a60.released / T).toFixed(2)}/${(a120.released / T).toFixed(2)} a second (${(a60.released / a60.slugs).toFixed(3)} a slug at sixty, odds 0.45); a chance a sixtieth would read ${(a30.sixtieth / T).toFixed(2)}/${(a60.sixtieth / T).toFixed(2)}/${(a120.sixtieth / T).toFixed(2)}${blind ? ' (the control does not differ: blind)' : ''}${rolled ? '' : '; stepDish.ts does not roll musicAirRolls on hasDrops alone, or stepMusic.ts keeps the drops'}`);
 }
 {
   // everyDue at sixty is `clock % k === 0`, and at 120 the twentieth step is not lost to floating point.

@@ -58,6 +58,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
+    **The first stage, the fold before the steps, moved (2026-12-09):** the frame's sound
+    reading, the faders' ride and the patch bay's fold to `src/engine/frame/fold.ts`
+    (`makeFold(refs)`, its five values back in one object made once), and `magnetFor` to
+    `frame/magnet.ts` (`makeMagnetFor(refs)`, made once per effect run instead of a closure a
+    frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
+    230,759 → 218,722 bytes; glassstill and bassboost read the loop through
+    `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
+    `stepsThisFrame`), the drain and clear, the grid and the governor's rung, the room and film
+    readings, then after the steps the layers' look, the macro camera, the digest and the draw.
+  - **50c-7d-1. Found along the way: the fold still makes three objects a frame.** The patch
+    bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
+    `fold.ts` on every frame, sixty to a hundred and twenty times a second for a show that runs
+    for hours; the masters beside them are already one object, reused. Made once in `makeFold`
+    and refilled, as `out` is, they leave the frame (`npm run eargc` style line to hold it).
+    A change, so its own PR. (S)
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

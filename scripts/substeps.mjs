@@ -60,8 +60,15 @@ const STEPS = 60;
   plan is a design change, never weather. Other grids print only.
 */
 const BARS = {
-  256: { medianN: 7, maxN: 15, carries: 3 },
+  256: { medianN: 7, maxN: 20, carries: 3 },
 };
+/*
+  maxN 15 -> 20 (the owner, 2026-12-09, PLAN 38w-37): the mix is carried as
+  a volume since, its Courant number counted in the gap's own units, so the
+  one step of a capillary pinch where the gap is thinnest takes more
+  substeps: 17 on one machine, 19 on SwiftShader here; the median stayed 3.
+  The bar keeps one count of room over the highest read.
+*/
 /*
   How far the colour moved, the mean |Δ| of its first channel a cell over
   the 60 steps, measured on main c594a3fc with every carry building its own

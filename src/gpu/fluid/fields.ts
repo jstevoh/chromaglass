@@ -301,6 +301,36 @@ export class FluidFields extends FluidCore {
     return this.phaseGap;
   }
 
+  /** The gap the oil has seen, made zero (unprimed) the first time. */
+  protected ensureMixGap(): GPUBuffer {
+    if (!this.mixGap) {
+      this.mixGap = this.disposer.track(this.device.createBuffer({ label: 'mix gap seen', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
+    }
+    return this.mixGap;
+  }
+
+  /** Snapshot `squeeze.read` into a gap-seen storage buffer (`phaseGap` or `mixGap`) for the next step's volume carry. */
+  protected runGapSeen(pass: GPUComputePassEncoder, prefix: string, buf: GPUBuffer): void {
+    const pipe = this.pipeline('phaseGapSeen', R32);
+    if (!pipe) return;
+    const key = `${prefix}:${this.squeeze.read.label}`;
+    let group = this.groups.get(key);
+    if (!group) {
+      group = bindGroup(this.device, pipe, [this.sim, this.arg('none', [0, 0, 0, 0]), this.squeeze.read, buf]);
+      this.groups.set(key, group);
+    }
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    const w = Math.ceil(this.N / 8);
+    pass.dispatchWorkgroups(w, w);
+  }
+
+  /** Record `sq` into `mixGap` before `squeezeUpdate` or after `mixAdvectSub` so oil volume carry sees the true pre-step gap. */
+  protected runMixGapSeen(pass: GPUComputePassEncoder): void {
+    this.runGapSeen(pass, 'mixGapSeen', this.ensureMixGap());
+    this.mixGapPrimed = true;
+  }
+
   /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
   protected ensurePhaseFaces(): GPUBuffer {
     if (!this.phaseFaces) {
@@ -434,7 +464,7 @@ export class FluidFields extends FluidCore {
     const enc = this.device.createCommandEncoder({ label: 'liesegang fill' });
     const pass = enc.beginComputePass();
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     for (const t of [this.lies!.a, this.lies!.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     pass.end();
     this.submit(enc);
