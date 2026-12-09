@@ -804,6 +804,13 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       MacBook Pro at 120 steps on 120 Hz (`--display native`, HDR), and add the `framereads` check
       (Claude Code) that consecutive step-and-draw frames bypass and release `keptFrame` while a
       non-step frame resumes it.
+      **Audit (2026-12-09, `origin/main` `3b040aa9`):** `47p-7c-2g-3` shipped in `#1381`
+      (`2a2814a5`, `src/gpu/plate.ts:127,911-945,1131-1139`, `KEPT_BYPASS_STREAK = 8` and
+      `releaseKept()`) and `npm run framereads` passes `30/30` on Metal. Left with no source or
+      check edits for two blockers: (1) this machine is the 60 Hz MacBook Air (`Mac16,12`, M4,
+      `2560 x 1664 Retina`), not the 120 Hz ProMotion HDR MacBook Pro needed to measure 120 steps
+      on 120 Hz (`--display native`, HDR); and (2) adding the `framereads` check in
+      `scripts/framereads-owed.mjs` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
       `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
       buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
