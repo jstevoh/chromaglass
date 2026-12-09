@@ -1001,9 +1001,9 @@ export class GpuProfiler {
     const t = new BigInt64Array(data);
     const seen = new Set<string>();
     labels.forEach((label, i) => {
-      seen.add(label);
       const ms = Number(t[i * 2 + 1] - t[i * 2]) / 1e6;
       if (!(ms >= 0 && ms < 1000)) return;
+      seen.add(label);
       const prev = this.ms.get(label);
       this.ms.set(label, prev === undefined ? ms : prev + (ms - prev) * 0.1);
     });

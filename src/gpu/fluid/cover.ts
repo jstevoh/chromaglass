@@ -138,6 +138,11 @@ export class FluidCover extends FluidReads {
     return true;
   }
 
+  /** Whether `gapShape` will dispatch anything on this step (47p-7c-2g-2: avoid opening an empty `squeeze` pass). */
+  protected gapNeedsShape(p: GpuStepParams): boolean {
+    return this.lastCurve === null || this.lastCurve !== p.plateCurve || this.coverGap !== this.coverLaid;
+  }
+
   /** The gap's shape: laid on a new plate, shifted on a new curve (the squeeze stage's first job). */
   protected gapShape(pass: GPUComputePassEncoder, p: GpuStepParams): void {
     /*
