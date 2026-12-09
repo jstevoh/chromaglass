@@ -206,3 +206,28 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   line 7 holds the bytes to the CPU's clamp texel by texel at two sizes; `npm run
   macshell` part 3b says the canvas's format and requires a half-float canvas's frames
   drawn into BGRA. Carrying the half floats to the wall is 13.8e.
+- ~~**13-native-speed-3**~~ *(shipped 2026-12-09: measured on the MacBook Pro, M5 Max 40-core
+  GPU, on power, 07:35 to 07:55 PST, the benches at 67db275)*. Per dispatch of the same chain:
+  Metal serial 8.45 µs at 768² and 13.9 at 1024², Metal concurrent 8.69 and 14.1, WebKit 8.64
+  and 14.1, Chromium 8.74 and 14.2: **all four within 3%**, and the concurrent encoder gains
+  nothing. A dispatch costs about a third of the Air's, so the step is the kernels' own work,
+  not the cost between them: the real step (`stages`, two runs each) is 11.7 to 12.1 ms at
+  768² and 25.9 to 27.5 at 1024², of which advect dye, mix, surfaceHeight and carry heat are
+  68% and 75%, WGSL work the portable fixes of V2 cut on every machine. The native app against
+  Chromium on Classic (two runs each, alternating): GPU ms a step 4.97 against 4.65 at 512²,
+  17.3 against 16.4 at 768², 37.8 against 35.8 at 1024² (5 to 7% dearer, inside the tenth),
+  steps a second even, CPU lower in the native app (page and GPU processes 40% against 57% at
+  512²). MetalFX on the M5 Max: 1080p to 4K 0.36 ms spatial, 1.92 temporal; 1440p to 4K 0.29
+  and 2.01. So 13-native-10 is not built, and the projector at 4K is drawn at 1080p and
+  brought up by MetalFX for under 2 ms.
+- ~~**13-native-10**~~ *(not built: 13-native-speed-3 measured every door within 3% a
+  dispatch on the M5 Max)*: the hottest kernels as Metal compute on a concurrent encoder.
+  Comes back only if a later machine shows the cost between dispatches past about 15% of a
+  step.
+
+Order (dates a guess): 13-native-120 and 13-native-6a this week; 50c-7d onward and 50d (V1) then
+13-native-6b and 13-native-6 to about 01-06; Gate B, the display clock and the soak to 01-13;
+the go or no-go on 01-13; rehearsals 01-14 to 01-20. Gate A's rows keep first call on the
+threads and the MacBook Pro: a Metal step that would hold Gate A waits.
+
+Found on the way:
