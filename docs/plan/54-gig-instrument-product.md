@@ -27,7 +27,7 @@ the instrument's timing, then the Mac app's hand-over and the store, then the id
 light), 55-9 (quitting asks while the show is out), 55-6 (no upgrade card mid-show), 55-20 (a
 long GPU loss talks to the performer), 55-22 (an unplugged projector in Electron), 55-40 (the show's actions in one group).*
 
-### 54r-0. The online live show, about 2026-12-13 (the owner, 2026-11-29)
+### 54r-0. The online live show, 2026-12-30 (the owner, 2026-11-29; moved from about 2026-12-13 on 2026-12-08)
 
 The first show on the owner's new Mac, streamed, with no room. Since the owner's choice of
 2026-11-29 it is played unlisted, at full length, as the rehearsal for the launch show
@@ -35,6 +35,18 @@ The first show on the owner's new Mac, streamed, with no room. Since the owner's
 show teaches nothing. Everything here is from a
 pre-mortem of 2026-11-29 that assumed the show had failed and worked backward through the
 code. The calls it settles:
+
+**Moved, 2026-12-08.** The owner moved the show from 12-13 to 12-30. What it plays, decided
+the same day (reversible): **a fresh Electron candidate cut 2026-12-23, not 1.3.2360.**
+1.3.2360 (published 2026-12-06 to be the 12-13 build, since no 12-04 candidate was cut)
+predates the fixes the new Mac needed: the governor's budget as a share of the 120 Hz refresh
+(47p-7c-2n, PR #1316: Lava Lamp on the new Mac from 1745 missed refreshes a minute to 0),
+the climb to 768² (47p-7c-2r, #1328), the grid move built beside the plate (47p-7c-2t,
+#1339) and the ear on the audio clock (54i-3, #1317: kick spread 15 to 5 ms). Not the native
+app: Gate A owes 20 of its 36 rows and its stream has run 600 s, so a rehearsal in it would
+test the gate's gaps, not the show; it gets its own two rehearsals after the gate (54r-0b).
+The 12-23 cut leaves a week for its soak and three dress days; 1.3.2360 stays the way back
+if the candidate fails its soak.
 
 - **It plays in the Electron app.** Only it can stream: the RTMPS client is
   `desktop/live.js`, and the native app still owes `live` (13-native-5). It takes system
@@ -46,8 +58,9 @@ code. The calls it settles:
   on the service, 37x-4h-3), else 1080p30. Music played from files in the app where the
   licence allows, which needs no system grant. The Stack source or a neutral Wall, since
   the Plate source carries the wall's keystone, mirror and masks (`src/lib/liveFrame.ts`).
-- **One release candidate,** cut 2026-12-04, soaked, and nothing released after it. The
-  Air, on the same candidate, is the rehearsed fallback rig.
+- **One release candidate,** cut 2026-12-23 (it was 2026-12-04 for the show's first date;
+  none was cut), soaked, and nothing released after it until the show. The Air, on the same
+  candidate, is the rehearsed fallback rig.
 - **The fallback path:** OBS on the same Mac capturing the wall window and system audio,
   tried once.
 
@@ -67,27 +80,27 @@ code. The calls it settles:
 | 12-05 | Rehearsal 2 on the candidate to the service; the owner judges it on a phone and a TV. Freeze | owner, the Air | The service's second compression flattens swirls and dark gradients (37x-4h) |
 | 12-06 | The bring-up card written, the set exported (54n-2), OBS tried, 54r-3 measured with a stream on, the crash drill timed ("quit, reopen, Go live"). The selling pages live ("Now" line 4) | threads | A GPU loss mid-stream has never been watched (guess); `desktop/keys.js`: stream keys open only with that Mac's Keychain |
 | 12-07 to 12-09 | The owner practises on the Air. If the new Mac is here: the card on day one, then an hour for the governor to settle at 60 Hz with the stream on, the grid then fixed by hand, and a three-hour soak on mains | owner | `WORK_BUDGET_MS`, `src/lib/governor.ts`: the governor has never seen this machine |
-| 12-10 | Dress rehearsal on the Air, whatever has arrived | owner | It is the fallback rig |
-| 12-11 to 12-12 | Dress rehearsal on the new Mac; full dress at show hour on the show's own link, unlisted. Config fixes only | owner | A sagging uplink stalls for up to 7.5 s, then sends keyframes only (37x-4c) |
-| 12-13 | Go or no-go by 54r-6's check, then the show. Mains, lid open, Ethernet, auto-update off | owner | |
-| 12-14 | What the rehearsal taught, written as items; a short cut of it for the owner's eyes (37f's video is cut from the launch show, 54r-0b); the crash-free count read (54r-2) | threads | |
+| 12-10 to 12-22 | *Rows from here rewritten 2026-12-08 for the show's new date.* Both Macs work the plan (no holds). Whatever of the rows above is still owed runs here: rehearsal 1 to the service, 54r-1a's first soak, 54r-3 with a stream on and the crash drill, OBS tried once, the new Mac's governor settled with the stream on. Releases may still go out | threads, the Macs | The new Mac arrived 12-07; its fixes (47p-7c-2n, 2r, 2t) are on main, not in 1.3.2360 |
+| 12-23 | The candidate cut from main (a Mac app release), then 54r-1a's three-hour soak on it on the new Mac, the stream on, to the local listener. Freeze: no release after it until the show | threads, the new Mac | 54r-1: nothing today runs longer than 14 s a rung |
+| 12-26 | Dress rehearsal on the Air, on the candidate | owner, the Air | It is the fallback rig |
+| 12-28 to 12-29 | Dress rehearsal on the new Mac; 12-29 is the full dress at show hour on the show's own link, unlisted. Config fixes only | owner, the new Mac | A sagging uplink stalls for up to 7.5 s, then sends keyframes only (37x-4c) |
+| 12-30 | Go or no-go by 54r-6's check, then the show. Mains, lid open, Ethernet, auto-update off | owner | |
+| 12-31 | What the rehearsal taught, written as items; a short cut of it for the owner's eyes (37f's video is cut from the launch show, 54r-0b); the crash-free count read (54r-2) | threads | |
 
-**If the new Mac arrives on 12-11:** the card and an overnight soak that day, the dress
-rehearsal on 12-12. Any reload, any grid move after settling, any skew or drop there means
-the Air plays the show.
+The plan runs read the hold days from `mac-lanes.json` (the new Mac 12-23 and 12-28 to
+12-30, the Air 12-26) and start no GPU thread on a Mac on those days. If the candidate
+fails its soak on 12-23, the fix is cut as the candidate by 12-26 and the dress days stay;
+past 12-26, 1.3.2360 plays. Any reload, any grid move after settling, any skew or drop at
+the 12-29 dress means the Air plays the show.
 
 **Not before the show:** no switch to the native app; no solver or frame-loop change in the
-candidate after 12-03 (53-1b and 50c's moves go on main only); no release after the
-candidate; no runner, agent lanes or rays work on the new Mac; no system or Electron
+candidate after its cut (12-23; 53-1b and 50c's moves go on main only); no release after the
+candidate; no runner, agent-lane or rays work on the new Mac on its hold days; no system or Electron
 upgrade after bring-up; no second destination on the night; no change to the live store or
 the licence Worker that week; Record is not used beside the stream until 13-recmem lands
 (the service's archive is the recording).
 
-### 54r-0b. The launch show, about 2027-01-19: the first show in the native Mac app (the owner, 2026-11-29)
-
-The date: about 2027-01-19, the owner's live performance (2026-12-08); it was about
-2027-01-10. Gate A stays about 2027-01-10, so the week between is the dress rehearsals'
-in the native app, not the gate's.
+### 54r-0b. The launch show, 2027-01-19: the first show in the native Mac app (the owner, 2026-11-29; the date 2026-12-08)
 
 Asked whether the public launch should wait for a better app, the owner chose: the launch
 show plays in the native Mac app, with Electron gone, and the show of 2026-12-13 becomes
@@ -105,12 +118,12 @@ was played in.
 |---|---|---|---|
 | ~~by 12-06~~ **done 11-29** | Gate A's parity list written (54n's row 1, now 54n-A in part 2): every thing a Pro buyer has in the Electron download, each with the check that proves it in the native app. 36 rows, 22 owed; four new items (54n-8 to 54n-11); the 01-03 estimate held | threads | NDI, OSC, Art-Net, Link, record and stream, system audio, updates and 14s are known rows; four native PRs wrote twelve new items, so the list will grow |
 | 12-01 to 12-24 | 13-native-5 first (record and stream: `desktop/live*.js` run in the helper, the keys in the Keychain), then 13-native-4 (updates, never during a show), 13.3-7 (NDI), 14s (the second song in WebKit), 54n-1 (a version gate on the hand-over). On main, in the Mac app's own code, outside the rehearsal's candidate | threads; the Air after the rehearsals' calls | `mac/README.md`: the native app owes `live` and `updates`; 13-native-speed: its engine against Chromium on the same looks |
-| 12-14 to 12-20 | What the rehearsal show taught, fixed where both apps share it; the same soak script (54r-1a) run on the native app with the stream on | threads | Nothing has streamed from the native app yet (guess: its first long run finds something) |
-| by 01-03 | Gate A: `npm run desktop`'s proofs pass on the native app and the owner has played a set on it; the hand-over proven on a throwaway copy (13-native-handover: `show.json`, `license.json` and the page's storage carry over), then the download changes | threads, owner | The page's storage belongs to Chromium's profile today: the open question of the hand-over |
-| 01-03 to 01-08 | Two full-length unlisted rehearsals in the native app on the new Mac; one candidate cut, soaked and frozen, as 54r-0 did | owner | |
-| about 01-10 | Go or no-go by 54r-6's check, then the launch show. The cut for 37f comes from this show | owner | |
+| 12-10 to 12-22, then 12-31 to 01-06 | The same soak script (54r-1a) run on the native app with the stream on, before the rehearsal's candidate; after the rehearsal show (moved to 12-30), what it taught, fixed where both apps share it | threads | Nothing has streamed from the native app yet (guess: its first long run finds something) |
+| by about 01-10 | Gate A: `npm run desktop`'s proofs pass on the native app and the owner has played a set on it; the hand-over proven on a throwaway copy (13-native-handover: `show.json`, `license.json` and the page's storage carry over), then the download changes | threads, owner | The page's storage belongs to Chromium's profile today: the open question of the hand-over |
+| 01-11 to 01-16 | Two full-length unlisted rehearsals in the native app on the new Mac; one candidate cut, soaked and frozen, as 54r-0 did | owner | |
+| 01-19 | Go or no-go by 54r-6's check, then the launch show. The cut for 37f comes from this show | owner | |
 
-**If the gate is not passed by 01-03,** the date moves a week at a time, to 01-17 and on,
+**If the gate is not passed by about 01-10,** the date moves a week at a time, to 01-26 and on,
 and the owner is told the day it is known. The gate does not move: the choice was the
 app, not the day. The rehearsal show's Electron candidate stays installed on both Macs
 until the launch show is played, as a way back for a rehearsal, never for the launch.

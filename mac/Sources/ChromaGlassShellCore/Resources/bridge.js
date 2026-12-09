@@ -260,6 +260,16 @@
       rays: (tier, lamp) => invoke('metal-projector', { op: 'rays', tier: String(tier), lamp: String(lamp) }),
       onChange: on('metal-projector', (fn, p) => fn(p)),
     }),
+    // The Mac's touch screen on the plate (PLAN 13-native-touch, src/engine/nativeFingers.ts):
+    // the page says where its plates are, in CSS pixels, and the app's gesture recognizer
+    // (Fingers.swift) catches the fingers that land there and sends them back on this
+    // channel, `{ phase, fingers: [{ id, x, y }] }`. Electron's preload has the member too,
+    // answering nothing: no web engine on the Mac hands a page a touch.
+    fingers: Object.freeze({
+      touch: true,
+      region: (rects) => { send('fingers', { op: 'region', rects: Array.isArray(rects) ? rects.slice(0, 16) : [] }); },
+      onTouch: on('fingers', (fn, p) => fn(p)),
+    }),
   };
   Object.defineProperty(window, '__CHROMAGLASS_NATIVE__', {
     value: Object.freeze(api),

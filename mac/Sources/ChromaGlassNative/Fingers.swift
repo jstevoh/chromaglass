@@ -1,0 +1,130 @@
+import AppKit
+import WebKit
+import ChromaGlassShellCore
+
+/// The Mac's touch screen on the plate (PLAN 13-native-touch; the owner asked on
+/// 2026-12-08, the day the touch-screen MacBook Pro was set up).
+///
+/// What was measured on it (macOS 27.2, a probe page in Chrome, Safari and a bare
+/// WKWebView): no web engine hands a page a touch. A finger is the one mouse pointer,
+/// two moving are a scroll, a pinch is WebKit's gesture events, and
+/// `navigator.maxTouchPoints` is 0. AppKit has every finger: a gesture recognizer for
+/// direct touches on the web view got up to six at once, each its own, about 6 ms after
+/// it met the glass and then every 8 ms. So this recognizer catches the fingers that
+/// land on the page's plate (`FingerRegion`, which the page keeps current) and sends
+/// them to the page on the bridge's `fingers` channel, where
+/// `src/engine/nativeFingers.ts` plays them to the plate as a phone's fingers.
+///
+/// Three things the probe found, each a line below:
+///  - WebKit has recognizers of its own on the web view (a pan, a press, a deferring
+///    one). Left to themselves they take a finger's moves from this one after its first
+///    touch. So they are made to wait for this one to fail
+///    (`shouldBeRequiredToFailBy`), which it does not while fingers are on the plate.
+///  - A finger that lands anywhere else is refused (`shouldReceive` false) and stays
+///    what macOS makes of it, a click, so the desk's buttons work by touch as before.
+///  - It is on the web view only while the page has a plate to touch: an attached
+///    direct-touch recognizer changes the mouse AppKit makes of touches for the whole
+///    view, so with no plate there is none.
+final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
+    private weak var web: WKWebView?
+    /// Where the page's plates are, in its CSS pixels (bridge.js `fingers.region`).
+    private(set) var region = FingerRegion()
+    /// The fingers this recognizer took (`shouldReceive` true), each with a number for as
+    /// long as it is down. NSTouch's identity is an object that AppKit says to compare with
+    /// isEqual, not by address (a later event may carry a copy), so a short list searched
+    /// that way and not a dictionary keyed by the object. Ten fingers at most: a list is
+    /// no slower. Only these fingers are sent: an event also carries the touches AppKit
+    /// kept as mouse clicks (a finger on a desk button), and those must not reach the plate
+    /// as well as the button.
+    private var taken: [(identity: NSObjectProtocol, id: Int)] = []
+    private var nextId = 1
+    private func idOf(_ touch: NSTouch) -> Int? {
+        taken.first { $0.identity.isEqual(touch.identity) }?.id
+    }
+
+    init(web: WKWebView) {
+        self.web = web
+        super.init(target: nil, action: nil)
+        allowedTouchTypes = [.direct]
+        delaysPrimaryMouseButtonEvents = false
+        if #available(macOS 27.0, *) { isCancellableByScrollGesture = false }
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// The page's word on where its plates are. On the web view while there is one.
+    func setRegion(_ next: FingerRegion) {
+        region = next
+        guard let web else { return }
+        let attached = web.gestureRecognizers.contains { $0 === self }
+        if next.isEmpty, attached { web.removeGestureRecognizer(self) }
+        if !next.isEmpty, !attached { web.addGestureRecognizer(self) }
+    }
+
+    private func point(_ touch: NSTouch, in web: WKWebView) -> (x: Double, y: Double) {
+        // The web view's points are the page's CSS pixels: the app never zooms the page.
+        let p = touch.location(in: web)
+        return (Double(p.x), FingerRegion.topDown(y: Double(p.y), height: Double(web.bounds.height), flipped: web.isFlipped))
+    }
+
+    // MARK: Which fingers are the plate's
+
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer, shouldReceive touch: NSTouch) -> Bool {
+        guard touch.type == .direct, let web else { return false }
+        let p = point(touch, in: web)
+        guard region.contains(x: p.x, y: p.y) else { return false }
+        if idOf(touch) == nil { taken.append((identity: touch.identity, id: nextId)); nextId += 1 }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer, shouldBeRequiredToFailBy other: NSGestureRecognizer) -> Bool {
+        true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer, shouldRecognizeSimultaneouslyWith other: NSGestureRecognizer) -> Bool {
+        false
+    }
+
+    // MARK: The fingers, to the page
+
+    private func send(_ event: NSEvent, _ phase: NSTouch.Phase, _ name: String) {
+        guard let web else { return }
+        var fingers: [(id: Int, x: Double, y: Double)] = []
+        for touch in event.touches(matching: phase, in: web) {
+            guard let id = idOf(touch) else { continue }
+            let p = point(touch, in: web)
+            fingers.append((id: id, x: p.x, y: p.y))
+            if phase == .ended || phase == .cancelled { taken.removeAll { $0.id == id } }
+        }
+        if fingers.isEmpty { return }
+        web.evaluateJavaScript(Bridge.emit(channel: "fingers", payload: FingerRegion.batch(phase: name, fingers: fingers)), completionHandler: nil)
+    }
+
+    override func touchesBegan(with event: NSEvent) {
+        send(event, .began, "start")
+        if state == .possible { state = .began }
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        send(event, .moved, "move")
+        if state == .began || state == .changed { state = .changed }
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        send(event, .ended, "end")
+        // The last finger off: ended, so AppKit starts the next gesture afresh rather than
+        // holding this one open until it gives up on it.
+        if taken.isEmpty { state = .ended }
+    }
+
+    override func touchesCancelled(with event: NSEvent) {
+        send(event, .cancelled, "cancel")
+        state = .cancelled
+    }
+
+    override func reset() {
+        super.reset()
+        taken.removeAll()
+    }
+}

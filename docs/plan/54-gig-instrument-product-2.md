@@ -143,9 +143,10 @@ the rehearsal show's Air days (12-01, 12-04's soak, 12-05, 12-10); the S rows go
 in any order, two or three to a PR. What could move it:
 
 - **Row 30, the storage.** Its route needs a last Electron release that writes the file,
-  and no release goes out between the candidate (12-04) and the show (12-13). So that
-  release is 12-14 at the earliest, after 54n-2 (due before 12-04) and with the hand-over
-  tried on a throwaway copy before 12-24. If the file cannot be written by Electron on its
+  and no release goes out between the candidate and the show (since 2026-12-08: 12-23 to
+  12-30). So that release is either before 12-23 or 12-31 at the earliest, after 54n-2,
+  with the hand-over tried on a throwaway copy before 01-07 (the gate is now about 01-10,
+  for the launch show of 01-19). If the file cannot be written by Electron on its
   way out (an update that replaces the app before it runs once more), the fallback is the
   native app reading Chromium's storage itself, which is L and would move the gate.
 - **Row 8, signing on macOS 26.** `desktop.yml` builds on `macos-15`; the native app needs
@@ -236,7 +237,8 @@ Decided 2026-11-29 (the plan's calls at the owner's word; all reversible): Strip
   "open" used in two senses.
 - **54h-8. Who plays the gig, and when: answered** (the owner, 2026-11-29). The new Mac is
   the default show rig from its arrival, with the Air as the fallback, and the first show
-  is the online one of about 2026-12-13 (54r-0), which is stage R's deadline.
+  is the online one of 2026-12-30 (54r-0; about 2026-12-13 until the owner moved it on
+  2026-12-08), which is stage R's deadline.
 
 ## Ideas for later, ranked by impact for the cost
 

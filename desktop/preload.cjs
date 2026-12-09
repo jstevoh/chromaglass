@@ -146,6 +146,19 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
     rays: () => Promise.resolve({ available: false, chosen: false, open: false }),
     onChange: () => () => {},
   },
+  /*
+    The Mac's touch screen on the plate (PLAN 13-native-touch) is the native
+    app's (mac/, Fingers.swift): measured on the touch-screen MacBook Pro
+    (2026-12-08), Chromium hands a page no touch on a Mac, only the one mouse
+    pointer, and Electron is Chromium. The member keeps the two bridges one
+    contract (`npm run macshell`); here no finger ever comes.
+  */
+  fingers: {
+    // false: the page attaches nothing here (`touch` is true only in the native bridge).
+    touch: false,
+    region: () => {},
+    onTouch: () => () => {},
+  },
   ndi: {
     set: (on) => ipcRenderer.invoke('chromaglass:ndi-set', on === true),
     state: () => ipcRenderer.invoke('chromaglass:ndi-state'),

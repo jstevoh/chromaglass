@@ -341,6 +341,14 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   (APC40 MKII, LAUNCHPAD…) and the "Output" and "Controller" headings are set in spaced capitals
   where every other label is in sentence case. **Fix:** sentence case, the maker's own spelling
   for model names.
+- **55-46** *(M, Claude; 13-native-touch)* *Controls a fingertip can hit on the touch-screen
+  Mac.* The owner's 14-inch MacBook Pro takes touch on its screen (13-native-touch), and the
+  desks were sized for a mouse pointer: a fingertip's contact is about 7 to 10 mm across, and
+  Apple's floor for a touch target is 44 points. Asked by the owner 2026-12-08. **Fix:** every
+  control on every desk tab measured in points at the owner's window size (`layoutProbe`), each
+  under 44 given a hit area of 44 without moving its neighbours where it can, or a larger drawn
+  size where it cannot; nothing for a mouse gets worse. Pass mark: a check names every control
+  under 44 points on the native app's desks, and the list is empty or written down as owed.
 
 ## Chosen on 2026-12-05, and what is parked
 

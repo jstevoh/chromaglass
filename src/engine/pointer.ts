@@ -24,6 +24,7 @@
  * the desk are moved together.
  */
 import { attachCoverPinch, pinchSpan, applyZoomPinch } from './coverPinch';
+import { attachNativeFingers, fingersBusy, type Chord, type Grab } from './nativeFingers';
 import type { Box } from './types';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { VisualizerSettings } from '../types';
@@ -31,9 +32,21 @@ import type { MacroShot } from '../lib/macroCamera';
 import type { BlowDir } from '../lib/blowAim';
 import type { SpinHand } from '../lib/turntable';
 import { pointerOnPlate } from '../lib/pointerPlate';
-import { showNow } from '../lib/showClock';
+import { showNow, clockIsFixed } from '../lib/showClock';
 import { macroZoomOf, macroAmountOf, GRID_SIZE } from '../sim/constants';
 import { type DropLaid, freshLaid, LAYING_TOOLS } from '../sim/tools';
+
+/*
+  A five-finger grab's tip of the flat dish, as fractions of the plate's shorter
+  side the hand's middle has slid on each axis: under GRAB_TILT_DEAD it is a hand
+  resting (level), at GRAB_TILT_FULL it is the phone's full tip (1, lib/handTilt.ts).
+  The tip of the flat dish and not Gravity: past a thousandth of the way up the
+  solver takes the plate for a sealed bottle standing on a lamp (Lava Lamp's
+  picture), and a hand tipping a dish of liquid on the projector is the other one,
+  the colour's weight down the tipped thin gap (Darcy's g·sinθ·Δρ·h²/12μ).
+*/
+export const GRAB_TILT_DEAD = 0.03;
+export const GRAB_TILT_FULL = 0.3;
 
 // As the component's own module-level helper (LiquidVisualizer.tsx).
 const c01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -70,6 +83,8 @@ export interface PointerRefs {
   spinHandsRef: Box<SpinHand[]>;
   onAimRef: Box<((x: number, y: number) => void) | undefined>;
   onPinchZoomRef: Box<((zoom: number) => void) | undefined>;
+  /** The hand's tip of the flat dish (lib/handTilt.ts): the remote phone's, and a five-finger grab's on the Mac's touch screen. */
+  externalTiltRef?: Box<{ x: number; y: number; at: number }>;
   // Written: the hands the step reads.
   isMouseDownRef: Box<boolean>;
   mousePosRef: Box<{ x: number; y: number }>;
@@ -160,13 +175,13 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
     the middle is what the dish is asked to turn at (lib/turntable.ts,
     SpinHand).
   */
-  const spinHand = (id: string, clientX: number, clientY: number, landing: boolean) => {
+  const spinHand = (id: string, clientX: number, clientY: number, landing: boolean, amount = toolAmountRef.current) => {
     const p = fluidPointAt(clientX, clientY, drawnRect());
     const fx = p.x / GRID_SIZE - 0.5, fy = p.y / GRID_SIZE - 0.5;
     const a = rotationAnglesRef.current[activeLayerRef.current] || 0;
     const dx = fx * Math.cos(a) - fy * Math.sin(a), dy = fx * Math.sin(a) + fy * Math.cos(a);
     const hand = spinHandOf(activeLayerRef.current);
-    if (landing) hand.down(id, dx, dy, showNow(), toolAmountRef.current); else hand.move(id, dx, dy, showNow(), toolAmountRef.current);
+    if (landing) hand.down(id, dx, dy, showNow(), amount); else hand.move(id, dx, dy, showNow(), amount);
   };
   const spinLetGo = (id?: string) => {
     for (const h of spinHandsRef.current) { if (!h) continue; if (id === undefined) h.clear(); else h.up(id); }
@@ -200,6 +215,8 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
   };
 
   const handleMouseMove = (e: MouseEvent) => {
+    // The Mac's touch screen: the mouse WebKit makes of a finger the native app already handed over (nativeFingers.ts).
+    if (fingersBusy()) return;
     if (aimDragRef.current) { panAim(e); return; }
     const rect = drawnRect();
     const { x, y } = getTransformedMousePos(e.clientX, e.clientY, rect);
@@ -210,6 +227,7 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
   };
 
   const handleMouseDown = (e: MouseEvent) => {
+    if (fingersBusy()) return;
     const probe = aimProbeRef.current;
     probe.downs++; if (e.altKey) probe.altDowns++;
     probe.zoom = macroShotRef.current.zoom; probe.hasAim = !!onAimRef.current;
@@ -231,6 +249,8 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
     if (activeToolRef.current === 'spin') spinHand('mouse', e.clientX, e.clientY, true);
   };
   const handleMouseUp = (e: MouseEvent) => {
+    // Not the let-go of a finger's stroke: the finger's own touchend is.
+    if (fingersBusy()) return;
     const drag = aimDragRef.current;
     if (drag) {
       aimDragRef.current = null;
@@ -389,8 +409,77 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
   canvas.addEventListener('touchend', handleTouchEnd);
   canvas.addEventListener('touchcancel', handleTouchEnd);
   canvas.addEventListener('touchmove', handleTouchMove);
+  /*
+    The Mac's touch screen (nativeFingers.ts): its fingers arrive as touch events on
+    this canvas, after the touch listeners above, and how many land together picks
+    the tool they play (the owner, 2026-12-08): one the selected tool, two Finger,
+    three Blow, four Press. The tool is lent to the hand for as long as it is on the
+    glass and handed back when it lifts, unless the desk picked another meanwhile.
+    Five fingers grab the plate itself: the hand's turn turns the dish through the
+    Spin tool's own turntable hand (a hand on the rim, so the dish has its drag and
+    inertia as under any hand), and its slide tips the flat dish that way, as the
+    remote phone's tilt does (externalTiltRef, lib/handTilt.ts).
+  */
+  const CHORD_TOOL: Partial<Record<Chord, string>> = { finger: 'finger', blow: 'blow', press: 'press' };
+  let lent: { tool: string; was: string } | null = null;
+  let tiltHeld = 0;
+  const handTilt = (g: Grab) => {
+    const ext = refs.externalTiltRef?.current;
+    if (!ext || clockIsFixed()) return;
+    window.clearInterval(tiltHeld); tiltHeld = 0;
+    // Let go: the dish is set down level, as the phone's tilt ends (the tip's age past its hold, lib/handTilt.ts).
+    if (g.phase === 'end') { ext.x = 0; ext.y = 0; ext.at = -1e9; return; }
+    const span = Math.max(1, Math.min(g.rect.width, g.rect.height));
+    const tip = (d: number) => {
+      const f = d / span, m = Math.abs(f);
+      return m < GRAB_TILT_DEAD ? 0 : Math.sign(f) * Math.min(1, (m - GRAB_TILT_DEAD) / (GRAB_TILT_FULL - GRAB_TILT_DEAD));
+    };
+    // The screen's signs, as handTilt's: slid right, the right edge dips; slid up (y down the page), the top edge dips.
+    const sx = tip(g.dx), sy = tip(-g.dy);
+    /*
+      The hand is on the stage's glass, not the dish's: the five fingers also
+      turn the dish, and many looks spin it, so a tip handed over as the
+      screen has it would run the colour toward wherever the dish's right has
+      turned to. The phone's own tip takes no turn (lib/handTilt.ts, 18a-13e),
+      so it is turned here, as tipPlate turns the Tilt knobs', by the dish's
+      angle now; and again every tenth of a second while the hand is held,
+      since the dish goes on turning under a still hand. That renewal also
+      keeps the tip from fading after a second and a half (the tip's age).
+    */
+    const put = () => {
+      const a = rotationAnglesRef.current[activeLayerRef.current] || 0, c = Math.cos(a), s = Math.sin(a);
+      ext.x = sx * c + sy * s; ext.y = -sx * s + sy * c;
+      ext.at = showNow() * 0.001;
+    };
+    put();
+    tiltHeld = window.setInterval(put, 100);
+  };
+  const handTurn = (g: Grab) => {
+    if (g.phase === 'end') { spinLetGo('grab'); return; }
+    // A hand on the dish's rim, turned as the grabbing hand turns: the turntable reads its angle round the middle.
+    const r = drawnRect();
+    const R = 0.4 * Math.min(r.width, r.height);
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    // At strength 1, a hand of its own (turntable.ts): not the selected tool's Amount, which at Pour's 0.1 turned the dish a tenth as fast.
+    spinHand('grab', cx + R * Math.cos(g.twist), cy + R * Math.sin(g.twist), g.phase === 'start', 1);
+  };
+  const nativeFingers = attachNativeFingers(canvas, {
+    chord: (c) => {
+      const tool = CHORD_TOOL[c];
+      if (!tool) return;
+      lent = { tool, was: activeToolRef.current };
+      activeToolRef.current = tool;
+    },
+    release: () => {
+      if (lent && activeToolRef.current === lent.tool) activeToolRef.current = lent.was;
+      lent = null;
+    },
+    grab: (g) => { handTurn(g); handTilt(g); },
+  });
 
   const detach = () => {
+    nativeFingers.detach();
+    window.clearInterval(tiltHeld);
     coverPinch.detach();
     canvas.removeEventListener('mousemove', handleMouseMove);
     canvas.removeEventListener('mousedown', handleMouseDown);
