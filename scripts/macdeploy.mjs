@@ -25,6 +25,19 @@
 // never ran cannot hold the Mac for good), and a mark whose runner worker has
 // exited holds nothing at all: a cancelled job leaves no lock behind.
 //
+// Why a reelreader mark with a live worker holds up to REELREADER_LONGEST_S (3 h,
+// PLAN 47p-7c-2h-2): on 2026-12-06/07 three reelreader test parts ran 1 h 17 min
+// to 2 h 44 min wall-clock overnight while the Air was in Clamshell Sleep on
+// battery (despite `caffeinate -is`, which only prevents sleep on AC), getting
+// 2.5-3.5 min of awake CPU time across 2-31 s DarkWake bursts until GitHub
+// cancelled them. Because .NET's Stopwatch / `timeout-minutes: 30` pauses
+// during sleep, a sleeping job's Runner.Worker stays alive across wake and
+// resumes `node` + `ffmpeg`; expiring its mark at 30 min would let a film run
+// beside the resuming part. Once the worker exits or is cancelled, `isAlive`
+// clears the mark immediately (0 extra wait on normal 3-14 min parts), while
+// the 3 h cap still prevents a wedged worker or recycled PID from holding for
+// good (and a mark with no recorded worker stays capped at LONGEST_S).
+//
 // Why a grace after a shard ends: the shards of one deploy run one after
 // another on one runner, and between two of them the Mac is free for the
 // seconds the next takes to set up and check out. A harness started in that
@@ -47,6 +60,7 @@ import { spawnSync } from 'node:child_process';
 const marksDir = () => process.env.MAC_DEPLOY_MARKS || join(homedir(), '.chromaglass-runner');
 export const GRACE_S = 120;
 export const LONGEST_S = 30 * 60;
+export const REELREADER_LONGEST_S = 3 * 60 * 60;
 
 const alive = (pid) => {
   if (!pid) return false;
@@ -55,14 +69,17 @@ const alive = (pid) => {
 
 /**
  * Does this mark hold the Mac at `now` (seconds)? While its shard runs (its
- * worker alive, or none recorded, and younger than LONGEST_S), and for
- * GRACE_S after it ended, unless it gave up on the Mac.
+ * worker alive, or none recorded, and younger than LONGEST_S — or
+ * REELREADER_LONGEST_S for a reelreader mark whose recorded worker is still
+ * alive), and for GRACE_S after it ended, unless it gave up on the Mac.
  */
 export function holds(m, now, isAlive = alive) {
   if (!m || typeof m.began !== 'number') return false;
   if (m.ended != null) return !m.gaveUp && now - m.ended < GRACE_S;
+  const workerAlive = m.worker != null && isAlive(m.worker);
+  if (m.kind === 'reelreader' && workerAlive) return now - m.began < REELREADER_LONGEST_S;
   if (now - m.began >= LONGEST_S) return false;
-  return m.worker == null || isAlive(m.worker);
+  return m.worker == null || workerAlive;
 }
 
 /** The first mark that holds the Mac now, or null. */

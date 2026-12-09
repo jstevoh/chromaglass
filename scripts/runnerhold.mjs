@@ -34,8 +34,10 @@
  *      starts a new worker for every job, and it exits when the job ends,
  *      cancelled or not. So no job-completed hook is needed, and none is
  *      installed (it would need the runners restarted to read a new .env).
- *      LONGEST_S (30 min) caps a mark whose worker is somehow never seen to
- *      exit; a part takes three to ten.
+ *      REELREADER_LONGEST_S (3 h, macdeploy.mjs) caps a mark with a live
+ *      worker (e.g. a part paused across sleep that resumes on wake);
+ *      LONGEST_S (30 min) caps one with no worker recorded; a part normally
+ *      takes three to fourteen minutes on AC.
  *   3. Settle (three seconds), then look at the lock again. A film's
  *      `maclock` checks for a mark once before it takes the lock and once
  *      after, and gives the lock back if a mark came in between; a film that
