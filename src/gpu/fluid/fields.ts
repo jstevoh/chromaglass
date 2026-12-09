@@ -464,7 +464,7 @@ export class FluidFields extends FluidCore {
     const enc = this.device.createCommandEncoder({ label: 'liesegang fill' });
     const pass = enc.beginComputePass();
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     for (const t of [this.lies!.a, this.lies!.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     pass.end();
     this.submit(enc);
