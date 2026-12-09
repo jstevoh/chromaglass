@@ -28,10 +28,11 @@
  * key taken out, and must fail.
  */
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PINNABLE } from '../src/lib/deskPins.ts';
 import { PANEL_BY_ID } from '../src/lib/deskLayout.ts';
+import { SETTINGS_SECTIONS } from '../src/lib/settingsMap.ts';
 import {
   MIXER_SETTING_KEYS, PHONE_STAGE_SETTING_KEYS, SECTION_SETTING_KEYS,
   samePhoneStageSettings, sameSettingsBut, sectionBodyEqual, sectionOwnKeys,
@@ -167,6 +168,143 @@ check('the Sequences panel is memoised on its whole status (stage, progress bar)
 check('embedded sections redraw on a licence change (Simulation\'s 1024² lock)',
   /\bd\.licenseTick\b/.test(embedDeps) && /\blicenseTick\b/.test(readFileSync('src/App.tsx', 'utf8').match(/const \[([^\]]*)\] = useState\(0\);\s*\n\s*useEffect\(\(\) => \{\s*\n\s*const onLicense/)?.[1] ?? ''),
   embedDeps ? 'embedDeps' : 'embedDeps not found');
+
+// ── 5. Every Settings section reads nothing its embed list leaves out ──────
+//
+// `sameSettingsBut` skips any setting claimed by another panel (`CLAIMED`), so
+// a section whose markup shows or greys a control on a different section's
+// knob (directly or through `settingDisabledReason` in `lib/settingGate.ts`)
+// redraws late unless that knob is named in `SECTION_EMBED_KEYS` in
+// `deskEqual.ts` (PLAN 46h-2).
+// Strings are matched first and kept, so a `/*` inside one (`accept="image/*"` in
+// the Mark section's logo picker) is not read as a comment's start: the plain
+// `/\*[\s\S]*?\*\//` took Mark's four sliders out of the scan up to the next JSX
+// comment's end (found by the check-skeptic read of 2026-12-09). A string is
+// held to one line, so an apostrophe in JSX text can only keep a comment in,
+// which reads more, never less.
+const stripComments = src => src
+  .replace(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1|\/\*[\s\S]*?\*\//g, m => (m.startsWith('/*') ? '' : m))
+  .replace(/^\s*\/\/.*$/gm, '');
+const readGateReads = () => {
+  const gateSrc = stripComments(readFileSync('src/lib/settingGate.ts', 'utf8'));
+  const sw = gateSrc.slice(gateSrc.indexOf('switch (key) {'));
+  const map = new Map();
+  let curKeys = [];
+  let collecting = false;
+  let buf = '';
+  const flush = () => {
+    if (!curKeys.length) return;
+    const reads = new Set();
+    for (const m of buf.matchAll(/(?:live|corded)\(\s*settings\s*,\s*'([A-Za-z0-9_]+)'/g)) reads.add(m[1]);
+    for (const m of buf.matchAll(/\bsettings\.([A-Za-z0-9_]+)/g)) reads.add(m[1]);
+    const code = buf.replace(/'[^']*'/g, '');
+    if (/\btwoLayers\b/.test(code)) reads.add('layerCount');
+    if (/\bcamera\b/.test(code)) { reads.add('renderStyle'); reads.add('macroZoom'); }
+    for (const k of curKeys) map.set(k, reads);
+    curKeys = [];
+    buf = '';
+  };
+  for (const line of sw.split('\n')) {
+    const cm = line.match(/^\s*case\s+'([^']+)':/);
+    if (cm) {
+      if (collecting) { flush(); collecting = false; }
+      curKeys.push(cm[1]);
+      continue;
+    }
+    if (/^\s*default:/.test(line)) { flush(); collecting = false; break; }
+    if (curKeys.length) { collecting = true; buf += '\n' + line; }
+  }
+  flush();
+  return map;
+};
+
+const gateReads = readGateReads();
+const sectionFiles = readdirSync('src/components/settings')
+  .filter(f => /\.tsx$/.test(f))
+  .sort();
+const sectionReads = new Map();
+let sectionFilesWithSections = 0;
+for (const f of sectionFiles) {
+  const src = readFileSync(`src/components/settings/${f}`, 'utf8');
+  const parts = src.split(/(?=^export const \w+Section\b)/m).slice(1);
+  if (parts.length > 0) sectionFilesWithSections++;
+  for (const rawPart of parts) {
+    const id = rawPart.match(/data-section="([^"]+)"/)?.[1];
+    if (!id || sectionReads.has(id)) continue;
+    const part = stripComments(rawPart);
+    const reads = new Set();
+    for (const m of part.matchAll(/\bsettings\??\.([A-Za-z0-9_]+)/g)) {
+      if (claimed.has(m[1])) reads.add(m[1]);
+    }
+    for (const m of part.matchAll(/\bsettingDisabledReason\(\s*'([A-Za-z0-9_]+)'\s*,\s*settings\b/g)) {
+      for (const gk of gateReads.get(m[1]) ?? []) {
+        if (claimed.has(gk)) reads.add(gk);
+      }
+    }
+    if (/\bphysicalLight\(\s*settings\b/.test(part) && claimed.has('lightModel')) reads.add('lightModel');
+    if (/\braysTier\(\s*settings\b/.test(part) && claimed.has('rays')) reads.add('rays');
+    if (/\braysLamp\(\s*settings\b/.test(part) && claimed.has('raysLamp')) reads.add('raysLamp');
+    sectionReads.set(id, reads);
+  }
+}
+
+const expectedSectionIds = SETTINGS_SECTIONS.map(s => s.id);
+const missingSections = expectedSectionIds.filter(id => !sectionReads.has(id));
+const totalSectionReads = [...sectionReads.values()].reduce((n, s) => n + s.size, 0);
+const unlistedWith = (ownOf) => {
+  const out = [];
+  for (const [id, reads] of sectionReads) {
+    const own = ownOf(id);
+    for (const k of reads) {
+      if (!own.has(k)) out.push(`${id}:${k}`);
+    }
+  }
+  return out;
+};
+const sectionUnlisted = unlistedWith(sectionOwnKeys);
+
+check('the scan maps every Settings section and sees claimed reads (not measuring nothing)',
+  missingSections.length === 0 && gateReads.size >= 15 && totalSectionReads >= 100
+    && !!sectionReads.get('macro')?.has('frameSway')
+    && !!sectionReads.get('oil')?.has('lampGround')
+    && !!sectionReads.get('look')?.has('stock')
+    && !!sectionReads.get('mark')?.has('markX'),
+  missingSections.length
+    ? `missing sections: ${missingSections.join(', ')}`
+    : `${sectionReads.size}/${expectedSectionIds.length} sections, ${totalSectionReads} claimed reads across ${sectionFilesWithSections} files`);
+check('every claimed setting a Settings section reads is in its sectionOwnKeys',
+  sectionUnlisted.length === 0,
+  sectionUnlisted.length
+    ? `${sectionUnlisted.length} unlisted: ${sectionUnlisted.join(', ')}`
+    : `0 unlisted across ${sectionReads.size} sections (${totalSectionReads} reads)`);
+// The control runs the same loop the check above runs, on embed lists with one
+// read taken out each: Frame Sway from Macro (a plain `settings.frameSway` read)
+// and Film Stock from Look (a read that only arrives through Grain Fineness's
+// `settingDisabledReason` gate), so both the markup path and the gate path must
+// find exactly what was taken out; and the comparator must then skip a Film
+// Stock change on Look, the stale draw the list exists to stop.
+const without = (sec, key) => (id) => (id === sec
+  ? new Set([...sectionOwnKeys(id)].filter(k => k !== key)) : sectionOwnKeys(id));
+const sectionControl = [...unlistedWith(without('macro', 'frameSway')), ...unlistedWith(without('look', 'stock'))];
+const lookWithout = without('look', 'stock')('look');
+check('control: the section scan fails with Frame Sway taken out of Macro\'s list and Film Stock out of Look\'s',
+  sectionControl.join() === 'macro:frameSway,look:stock' && sameSettingsBut(base, bump(base, 'stock'), lookWithout),
+  sectionControl.join(', ') || 'passed: the scan measures nothing');
+
+const crossReadMiss = [];
+for (const [id, reads] of sectionReads) {
+  const own = sectionOwnKeys(id);
+  for (const k of reads) {
+    if (sameSettingsBut(base, bump(base, k), own)) crossReadMiss.push(`${id}:${k}`);
+  }
+}
+check('every claimed setting a Settings section reads redraws its comparator (cross-section gates too)',
+  crossReadMiss.length === 0,
+  crossReadMiss.length ? crossReadMiss.join(', ') : `${totalSectionReads}/${totalSectionReads}`);
+check('phone with Light Show Look on a tab redraws on Film Stock (Look gates Grain Fineness on stock)',
+  !samePhoneStageSettings(base, bump(base, 'stock'), ['look']), 'stock');
+check('phone without Light Show Look still skips Film Stock',
+  samePhoneStageSettings(base, bump(base, 'stock'), []), 'stock');
 
 console.log('');
 const failed = checks.filter(c => !c.ok);
