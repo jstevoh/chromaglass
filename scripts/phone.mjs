@@ -47,12 +47,13 @@ import { mkdirSync } from 'node:fs';
 import { launchChromium, port } from './chromium.mjs';
 import { coveredControls, legibility } from './layoutProbe.mjs';
 import { wantsPhoneLayout, tiltReading, phoneScreen } from '../src/lib/phone.ts';
-import { playHand, DRAG_PX, HOLD_MS } from '../src/lib/playGesture.ts';
+import { CHORD_MS } from '../src/engine/nativeFingers.ts';
+import { playHandLines, playChordLines } from './phoneChords.mjs';
 import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
 import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
 import { TOOLS, heldRings } from './phoneTools.mjs';
-import { fingerDownLines, lateReadLines, slowPageDrag } from './phoneSlowDrag.mjs';
+import { fingerDownLines, slowPageDrag } from './phoneSlowDrag.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -87,19 +88,7 @@ const check = (name, ok, detail = '') => {
   check('/play is Play whatever was chosen', phoneScreen({ query: '', path: '/play', stored: 'stage' }) === 'play');
   check('?play=0 is the full layout, ?play is Play', phoneScreen({ query: '?play=0', path: '/play' }) === 'stage' && phoneScreen({ query: '?play', path: '/', stored: 'stage' }) === 'play');
 
-  // Play's hands (lib/playGesture.ts): the hint over the tray, held to its words.
-  const f = (travel, ms) => ({ travel, ms });
-  check('Play: a tap drops', playHand('dropper', 'dropper', [f(2, 120)]) === 'dropper');
-  check('a drag streaks', playHand('dropper', 'dropper', [f(DRAG_PX, 200)]) === 'streak');
-  check('two fingers blow', playHand('dropper', 'dropper', [f(0, 30), f(0, 0)]) === 'blow');
-  check('a still hold presses', playHand('dropper', 'dropper', [f(3, HOLD_MS)]) === 'press' && playHand('dropper', 'dropper', [f(3, HOLD_MS - 50)]) === 'dropper');
-  check('a press that drifts stays a press', playHand('dropper', 'press', [f(60, 900)]) === 'press');
-  lateReadLines(check);
-  check('one of two blowing fingers lifted still blows', playHand('dropper', 'blow', [f(0, 400)]) === 'blow');
-  check('a second finger on a streak blows', playHand('dropper', 'streak', [f(80, 400), f(0, 0)]) === 'blow');
-  check('every finger off is a dropper again', playHand('dropper', 'press', []) === 'dropper');
-  check('on the closeup two fingers are the camera, not a breath', playHand('dropper', 'dropper', [f(0, 30), f(0, 0)], true) === 'dropper');
-  check('Blow or Press on the tray is that hand for every touch', playHand('blow', 'dropper', [f(80, 900)]) === 'blow' && playHand('press', 'dropper', [f(0, 30), f(0, 0)]) === 'press');
+  playHandLines(check);
 
   const level = { beta: 45, gamma: 0 };
   const at = (beta, gamma, angle = 0) => tiltReading({ beta, gamma }, level, angle);
@@ -1449,8 +1438,9 @@ try {
         const twoTool = await tool();
         const twoHands = await hands();
         await touch('touchEnd', []); await page.waitForTimeout(150);
-        check('Play: two fingers blow, as two hands on the glass', twoTool === 'blow' && twoHands.hands.length === 2 && !twoHands.pinch,
+        check('Play: two fingers stir (Finger), as two hands on the glass', twoTool === 'finger' && twoHands.hands.length === 2 && !twoHands.pinch,
           `${twoTool}, ${twoHands.hands.length} hands, pinch ${twoHands.pinch}`);
+        await playChordLines(page, touch, tool, hands, A, B, check);
         // On the closeup the pair is the camera, and is left to be it.
         await page.evaluate(() => window.chromaglassSettings({ macroZoom: 3, macroMode: true }));
         await page.waitForTimeout(400);
@@ -1458,7 +1448,7 @@ try {
         const zoomTool = await tool();
         const zoomHands = await hands();
         await touch('touchEnd', []); await page.waitForTimeout(150);
-        check('Play: on the closeup two fingers pinch, and the hand is not turned to Blow', zoomHands.pinch && zoomTool !== 'blow', `pinch ${zoomHands.pinch}, ${zoomTool}`);
+        check('Play: on the closeup two fingers pinch, and the hand stays Drop (no chord lent to the camera\'s pair)', zoomHands.pinch && zoomTool === 'dropper', `pinch ${zoomHands.pinch}, ${zoomTool}`);
         await page.evaluate(() => window.chromaglassSettings({ macroZoom: 1, macroMode: false }));
         await page.waitForTimeout(300);
         await tap(page, 'play-tool-press');
@@ -1556,10 +1546,15 @@ try {
       const same = (h, r) => !!h && !!r && Math.abs(h.x - r.x) <= 1 && Math.abs(h.y - r.y) <= 1;
       const fmt = (hs) => hs.map(h => `(${h.x}, ${h.y})`).join(' ');
 
+      const stageTool = () => page.evaluate(() => window.chromaglassDebug().tool());
+      const toolBefore = await stageTool();
       await touch('touchStart', [{ ...A, id: 1 }]);
       await touch('touchStart', [{ ...A, id: 1 }, { ...B, id: 2 }]);
       await settle(150);
       const two = await hands();
+      const twoTool = await stageTool();
+      // Landing together, they are counted as a chord first (PLAN 13-native-touch-d): two are fingertips, Finger.
+      check('two fingers landing together are the Finger chord on the full layout too', twoTool === 'finger' && toolBefore !== 'finger', `${toolBefore} → ${twoTool}`);
       check('two fingers on the plate are two hands', two.hands.length === 2, fmt(two.hands));
       check('each where that finger alone would be', same(two.hands[0], ref.A) && same(two.hands[1], ref.B),
         `${fmt(two.hands)} against ${fmt([ref.A, ref.B])}`);
@@ -1576,6 +1571,7 @@ try {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...B2, id: 2 }] });
       await settle(150);
       check('and lifting it too lets go', (await hands()).hands.length === 0);
+      check('and gives the selected tool back', (await stageTool()) === toolBefore, `${await stageTool()} (was ${toolBefore})`);
       /*
         The Press under a finger, held and let go (lib/squish.ts): nothing
         lifts while the finger is down, and once it comes off the plate lays
@@ -1717,6 +1713,13 @@ try {
       const plateSteps = () => page.evaluate(() => window.chromaglassDebug().fluids[0].stepCount);
       const s0 = await plateSteps();
       await touch('touchStart', [{ ...DA, id: 1 }]);
+      /*
+        The second finger after the first has been counted (CHORD_MS): two landing
+        together are the Finger chord since PLAN 13-native-touch-d, fingertips that
+        lay no dye of the bottle's. A finger joining a held one is a hand of the
+        selected tool, which is what this asks of each finger.
+      */
+      await page.waitForTimeout(CHORD_MS + 50);
       await touch('touchStart', [{ ...DA, id: 1 }, { ...DB, id: 2 }]);
       const s1 = await plateSteps();
       await settle(1200);
@@ -1957,7 +1960,9 @@ try {
         the solver, fails here.
       */
       await tap(page, 'phone-tool-magnet');
+      // Two landing together would be the Finger chord (PLAN 13-native-touch-d): the second joins the held first.
       await touch('touchStart', [{ ...A, id: 1 }]);
+      await settle(CHORD_MS + 50);
       await touch('touchStart', [{ ...A, id: 1 }, { ...B, id: 2 }]);
       await settle(400);
       const magnets = () => page.evaluate(() => {

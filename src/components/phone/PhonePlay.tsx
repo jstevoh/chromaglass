@@ -40,9 +40,11 @@ import { LookPicture } from '../ui/LookChip';
  *                and Shuffle, Clear plate and Share clip; Save at the top
  *
  * With Drop on the tray a touch picks its own hand, the way a hand reads a
- * dish (lib/playGesture.ts): a tap drops, a drag streaks, two fingers blow
- * (or pinch the cover glass once their span changes past PINCH_SPAN), a still
- * hold presses. The hint over the tray says so on the first visits.
+ * dish (lib/playGesture.ts): a tap drops, a drag streaks, a still hold
+ * presses, two fingers are fingertips in the liquid (or pinch the cover glass
+ * once their span changes past PINCH_SPAN), three blow, four press the glass
+ * and five turn and tip the dish (the touch Mac's chords, PLAN
+ * 13-native-touch-d). The hint over the tray says so on the first visits.
  *
  * It is the same app underneath, as PhoneStage is: every control here calls
  * the handler the desks and the full phone layout call, so a look picked or
@@ -250,6 +252,8 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
       before that, so the tap drops and lifts.
     */
     let landing = false;
+    // How many fingers this touch landed with: two Finger, three Blow, four Press (lib/playGesture.ts).
+    let most = 0;
     const apply = () => {
       const now = performance.now();
       let span = 1;
@@ -258,14 +262,15 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
         if (d0 === 0) d0 = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
         span = Math.hypot(a.x - b.x, a.y - b.y) / d0;
       }
-      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: landing ? 0 : now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span);
+      const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: landing ? 0 : now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span, most);
       if (next !== hand) { hand = next; onToolRef.current(next === 'pinch' ? pickedRef.current : next); }
     };
     const onStart = (e: TouchEvent) => {
       if (!(e.target instanceof Element) || e.target.id !== 'liquid-canvas') return;
       const now = stamp(e);
       // A new touch starts from the tray's hand, which is the app's at rest.
-      if (down.size === 0) hand = pickedRef.current;
+      // The count is the first touchstart's: the plate plays a chord's fingers as one (engine/nativeFingers.ts).
+      if (down.size === 0) { hand = pickedRef.current; most = e.changedTouches.length; }
       for (const t of Array.from(e.changedTouches)) down.set(t.identifier, { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: now, travel: 0 });
       setTouched(true);
       landing = true;
@@ -476,8 +481,10 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
           </div>
         )}
         {showHint && (
-          <div className={`mb-2 rounded-full px-3 py-1 text-[12px] text-text-2 ${GLASS_PILL}`} data-testid="play-hint">
-            {zoom > 1.05 ? 'tap drops · drag streaks · pinch zooms · hold presses' : 'tap drops · drag streaks · two fingers blow · pinch squeezes · hold presses'}
+          <div className={`mb-2 rounded-2xl px-3 py-1 text-center text-[12px] leading-snug text-text-2 ${GLASS_PILL}`} data-testid="play-hint">
+            {zoom > 1.05 ? 'tap drops · drag streaks · pinch zooms · hold presses' : 'tap drops · drag streaks · pinch squeezes · hold presses'}
+            {/* The chords, the same on every glass (lib/playGesture.ts, PLAN 13-native-touch-d): a line of their own. */}
+            <br />{zoom > 1.05 ? 'fingers: 3 blow · 4 press · 5 turn the dish' : 'fingers: 2 stir · 3 blow · 4 press · 5 turn the dish'}
           </div>
         )}
         {!sheet ? (
