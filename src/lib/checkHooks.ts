@@ -51,6 +51,8 @@ declare global {
     chromaglassDebug?: () => unknown;
     /** The ride's counters themselves, read every frame by `npm run renders` (the report is too much to build per frame). */
     __cgRiding?: unknown;
+    /** The Mac touch screen's finger counts (engine/nativeFingers.ts, `npm run nativefingers`). */
+    __cgNativeFingers?: () => import('../engine/nativeFingers').FingerStats;
     /** Turn the plates to given angles in radians, to reproduce a report's plate exactly. */
     chromaglassRotation?: (angles: number[]) => void;
     /** The video pour and the film's video, for `npm run myvideo`. */

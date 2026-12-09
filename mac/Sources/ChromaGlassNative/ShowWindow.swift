@@ -53,6 +53,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private var metalChoice: MetalProjectorChoice?
     /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
     private(set) var live: LiveHost!
+    /// The Mac's touch screen on the plate (Fingers.swift, PLAN 13-native-touch): on the web view once the page says where its plate is.
+    private var fingers: Fingers!
 
     init(port: Int, license: [String: Any], launch: Launch, host: ShowHost, finish: @escaping (Int32) -> Void) throws {
         self.port = port
@@ -125,6 +127,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             self.web.evaluateJavaScript(Bridge.emit(channel: "live-event", payload: payload), completionHandler: nil)
         }
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
+        fingers = Fingers(web: web)
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
         web.navigationDelegate = self
@@ -360,6 +363,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // The stream: the show's window alone, as only Electron's show window hears it.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
             live.handle(body, reply: replyHandler)
+        case "fingers":
+            // Where the plate is, for the touch screen's fingers: the show's window alone has them.
+            guard message.webView === web, let region = FingerRegion.parse(body) else { replyHandler(false, nil); return }
+            fingers.setRegion(region)
+            replyHandler(true, nil)
         case "fill-projector":
             replyHandler(projectors.fillNewest(), nil)
         case "screens":

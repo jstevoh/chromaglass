@@ -3934,10 +3934,10 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     window.addEventListener('resize', resize);
     resize();
 
-    // The pointer and the fingers, moved to the engine as they were (src/engine/pointer.ts, PLAN 50c).
+    // The pointer and the fingers (src/engine/pointer.ts, PLAN 50c).
     const pointer = attachPointer(canvas, {
       stageRef, frameRef, macroShotRef, settingsRef, rotationAnglesRef, layer1ViewRef, activeLayerRef,
-      activeToolRef, toolAmountRef, fluidsRef, spinHandsRef, onAimRef, onPinchZoomRef,
+      activeToolRef, toolAmountRef, fluidsRef, spinHandsRef, onAimRef, onPinchZoomRef, externalTiltRef,
       isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, dropClockRef, dropLaidRef,
       primaryTouchRef, extraHandsRef, pinchRef, aimDragRef, aimProbeRef,
       drawnRectRef, plateAtRef, wallPointRef, spinHandOf,

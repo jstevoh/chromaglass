@@ -16,6 +16,9 @@
 	<string>26.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<!-- The app handles the touch screen's fingers itself on the plate (Fingers.swift, PLAN 13-native-touch); the probe that measured them ran with this set. -->
+	<key>NSIsTouchNative</key>
+	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ChromaGlass listens to the music so the show can move with it. The sound stays on this Mac.</string>
 	<key>NSCameraUsageDescription</key>
