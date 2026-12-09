@@ -49,6 +49,8 @@ export type PlateFrameOptions = {
    * write to the second.
    */
   two?: boolean;
+  /** The master dimmer's gain this frame (1 by default): a word the display reads, changed with no write (47p-7c-2g's kept picture). */
+  dimmer?: number;
   /** Settings over the defaults, for a frame that asks for a pass the defaults leave off (Projector Focus's caustic trace, 47p-7c-2g). */
   settings?: Partial<VisualizerSettings>;
 };
@@ -59,20 +61,20 @@ const FROZEN = -1;
 export function plateFrames(get: () => LabState) {
   let kept: WebGPUPlate | null = null;
   let frozen: { dye: GPUTexture; velForced: GPUTexture; view: GPUTexture; species: GPUTexture } | null = null;
-  const view = (l: LabState, settings: VisualizerSettings): PlateView => ({
+  const view = (l: LabState, settings: VisualizerSettings, dimmer = 1): PlateView => ({
     settings, time: l.time,
     shot: { cx: 0.5, cy: 0.5, zoom: 1 }, macroAmount: 0, isDarkBlend: false,
     flowRate: CELL_TRAVEL, cellClock: l.cellClock,
     rotations: [0, 0], harmony: [0, 1, 2, 3], lamp: { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: l.magnets, gelAngle: 0,
     kaleidoPhase: 0, layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: 0 },
-    bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) }, dimmerGain: 1,
+    bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) }, dimmerGain: dimmer,
     filmLevel: 0.05, filmGain: 3, mark: null, film: { kind: 'none', video: null },
   });
   const draw = async (plate: WebGPUPlate, size: number, o: PlateFrameOptions): Promise<number[] | null> => {
     const l = get();
     const device = l.solver['device'] as GPUDevice;
     fillPlateUniforms(plate.pack, {
-      view: view(l, { ...DEFAULT_SETTINGS, ...(o.settings ?? {}) } as VisualizerSettings), fluids: o.two ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }],
+      view: view(l, { ...DEFAULT_SETTINGS, ...(o.settings ?? {}) } as VisualizerSettings, o.dimmer ?? 1), fluids: o.two ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }],
       width: size, height: size, derived: true, grid: l.N, cameraOn: !!o.camera,
     });
     const s = l.solver as unknown as { fields: { dye: GPUTexture; view: GPUTexture; species: GPUTexture }; velForced: GPUTexture; fieldWrites?: number };
@@ -133,6 +135,10 @@ export function plateFrames(get: () => LabState) {
       frozen = { dye: copy(s.fields.dye), velForced: copy(s.velForced), view: copy(s.fields.view), species: copy(s.fields.species) };
       device.queue.submit([enc.finish()]);
       await device.queue.onSubmittedWorkDone();
+    },
+    /** Build the canvas's kept-picture blit, as a show's opening does, so the next draws may take it (47p-7c-2g). */
+    async prepareKept(): Promise<boolean> {
+      return WebGPUPlate.prepareKept(get().solver['device'] as GPUDevice, 'rgba8unorm');
     },
     /** The kept plate, for what it says about itself (`auxTarget`). */
     get plate(): WebGPUPlate | null { return kept; },

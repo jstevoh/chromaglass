@@ -275,8 +275,42 @@ export async function owedLines(page, check) {
       const plain = await f.draw(size, { writes: true, read: true });
       const focused = await f.draw(size, { ...oc, read: true });
       const caustic = { traces, derives: cDerives, steps: cSteps, stepped: cStepped, still: cStill, moved: same(plain, focused), boost: cBoost, boostMoved };
+      /*
+        The canvas's kept picture (47p-7c-2g): a frame with no write and no
+        word the display reads changed draws the last frame's picture again
+        through a blit instead of running the display. The canvas takes that
+        path only once the blit is built, which a show's opening does behind
+        the show and nothing in the lab did, so every check above drew the
+        display and none reached the blit (measured 2026-12-09: a blit that
+        drew nothing left framereads at 27/27). Built here as the opening
+        builds it; the picture before it is built is the display's own, which
+        the blit must give back, and the count of kept frames says the path
+        was taken. Then a step, and a word the display reads (the master
+        dimmer) moved with no write: each must draw the display again.
+      */
+      const ok1 = { writes: true };
+      await lab.step(1, p);
+      const direct = await f.draw(size, { ...ok1, read: true, fresh: true });
+      const built = await f.prepareKept();
+      await f.draw(size, ok1);
+      const k0 = f.plate.fieldRate.kept;
+      const reused = await f.draw(size, { ...ok1, read: true });
+      const keptStill = f.plate.fieldRate.kept - k0;
+      await lab.step(1, p);
+      const k1 = f.plate.fieldRate.kept;
+      const afterStep = await f.draw(size, { ...ok1, read: true });
+      const keptAfterStep = f.plate.fieldRate.kept - k1;
+      const undimmed = await f.draw(size, { ...ok1, read: true, fresh: true });
+      const k2 = f.plate.fieldRate.kept;
+      const dimKept = await f.draw(size, { ...ok1, dimmer: 0.4, read: true });
+      const keptOnDim = f.plate.fieldRate.kept - k2;
+      const dimFresh = await f.draw(size, { ...ok1, dimmer: 0.4, read: true, fresh: true });
+      const keptView = {
+        built, still: keptStill, stillOff: same(reused, direct), afterStep: keptAfterStep, stepped: same(afterStep, undimmed),
+        onDim: keptOnDim, dimOff: same(dimKept, dimFresh), dimMoved: same(dimFresh, undimmed),
+      };
       f.dispose();
-      const pack = { derives, caustic, packing, packs, steps, stepped, stillOff: still.off, poured, pourMoved: same(still.kept, firstPour.fresh), swap, pixels: still.kept.length / 4, writes: typeof s.fieldWrites };
+      const pack = { derives, caustic, keptView, packing, packs, steps, stepped, stillOff: still.off, poured, pourMoved: same(still.kept, firstPour.fresh), swap, pixels: still.kept.length / 4, writes: typeof s.fieldWrites };
       return { ring, aux, pack };
     } finally {
       for (const undo of hooks.reverse()) undo();
@@ -333,4 +367,13 @@ export async function owedLines(page, check) {
     c.stepped === 0 && c.still === 0, `${c.stepped} and ${c.still} pixels differ`);
   check('47p-7c-2g: a uniform the derive reads, changed with no write (Dye Index Boost), is drawn as a fresh plate draws it',
     c.boost === 0 && c.boostMoved > 0, `${c.boost} pixels differ from the fresh plate's; the boost moved the picture by ${c.boostMoved}`);
+  const kv = pack.keptView;
+  check('47p-7c-2g: with the blit built, a frame with no write draws the kept picture, and it is the display\'s own picture',
+    kv.built && kv.still === 1 && kv.stillOff === 0,
+    `blit ${kv.built ? 'built' : 'not built'}, ${kv.still} kept frame (want 1), ${kv.stillOff} pixels differ from the display's`);
+  check('47p-7c-2g: the frame after a step draws the display again, as a fresh plate does',
+    kv.afterStep === 0 && kv.stepped === 0, `${kv.afterStep} kept frames (want 0), ${kv.stepped} pixels differ from the fresh plate's`);
+  check('47p-7c-2g: a word the display reads, moved with no write (the master dimmer), draws the display again',
+    kv.onDim === 0 && kv.dimOff === 0 && kv.dimMoved > 0,
+    `${kv.onDim} kept frames (want 0), ${kv.dimOff} pixels differ from the fresh plate's; the dimmer moved the picture by ${kv.dimMoved}`);
 }
