@@ -159,11 +159,19 @@ is in the project's files).
 - **38w-12. Splodascope and Clock Glass laid at the solver's grid too** (M; Medium). Both still
   lay their dye on the CPU's 192 and carry it up, so their colour edges are a 192 cell soft
   under an oil rim sharp at 768. Lay them through `SolverSeeds` as Classic is.
-- **38w-16. The dye inside Classic's cells lays as soft rounded squares** (S–M; Medium). With the
+- ~~**38w-16. The dye inside Classic's cells lays as soft rounded squares**~~ **shipped** (already shipped via `#923` / `38w-8` `layDiscs` at the solver grid and `#926` / `38w-21` `OwedLay` + `38w-23` `edgeRelief = 0`; S–M; Medium). With the
   rims crisp, the colour inside the bigger cells still shows a soft square-cornered patch where
   the lay put it (`classicCell` in `src/lib/oilLay.ts`). A drop of dyed oil is one colour to
   its rim. Lay each cell's oil dye to fill its disc, and measure the dye's spread inside each
   cell (its coefficient of variation) in classicdish.
+  *Already shipped (measured at 768² on `origin/main` `e6cfe0f4`):* `layDiscs` (`src/lib/oilLay.ts`)
+  and `discCell` (`classicCell`) already lay `CLASSIC_BODY_DYE * oil` flat across each disc at the
+  solver's grid (`buildClassicSolverLay`, `OwedLay`), and `edgeRelief` is `0` (`#926`). Straight
+  after the lay at 768² (seed 1, 227 discs of radius ≥ 8 solver cells): `oilDye` and `dye` inner-90%
+  CV median `0.000000` (max `0.000000`), `oil` (`mix.r`) CV median `0.000000`, `OwedLay` (230 discs)
+  CV median `0.000000`, outer ring (80–100% radius) / centre median `0.9646` on `oilDye` (`0.9823`
+  on `dye`), and rendered luma CV median `0.008646` (114 visible discs). Check owed: classicdish
+  in-cell dye CV.
 - ~~**38w-17. A darker mottled network in Classic's water**~~ **shipped** (`npm run classicdish`; S; Medium). Measured on seed 1 (1024 px, ≥4 cells from any rim): `main` spread `p95 − p5` was `20.76` levels with `15.87%` of water pixels >6 levels below median; relief shading off gave the same `20.76` / `15.87%` (`edgeRelief` is already 0); clearing the wash's dye read `1.21` / `0.00%`. `classicWash` in `src/lib/oilLay.ts` laid four Gaussian pours (`0.55–2× CLASSIC_WASH`), darkening the water in blotches; laying flat `CLASSIC_WASH` as `classicCell` and `splodascope` do drops seed 1 spread to `9.87` levels (seed 2: `4.79`) and `0.0%` >6 levels below median in `npm run classicdish`.
   - ~~**38w-17b. Pale `filmSqueeze` pocket halos in Classic's water**~~ **shipped** (`npm run classicdish`; S; Low, found with 38w-17). Even with flat `CLASSIC_WASH`, 300 solver steps raised `p95` from `47.8` to `56.4` on seed 1 (`51.3` on seed 2) at open pockets ~6 cells across (`FILM_REACH = 6`): isolating `mixMu` vs `mixFilm` showed `mixFilm`'s `floor(q)` raycast, hard `h <= 6` cutoff and water-tail push churned edge eddies (`p95 = 58.8` even without `mixMu`'s `filmSqueeze`), while `filmReach`'s `0.135 -> 0` jump at `d = 6` added a step in `μ` (`53.8` without its taper). Normalising `filmReach` to vanish continuously at `FILM_REACH`, bilinearly sampling `oilAt` in `mixFilm`, tapering `mixFilm` over `[FILM_REACH - 2, FILM_REACH]` and gating it to the interface (`smoothstep(0.10, 0.35, c)`) drops 300-step `waterWeb` `p95` to `48.9` (spread `2.36`) on seed 1 and `48.5` (spread `2.00`) on seed 2 with `0.0%` `< med - 6` (clear-wash control `1.21`, `0` dark px), pocket `mix.r` `p95` `0.0107` (seed 1) / `0.0083` (seed 2) `<= OIL_PURE` (`0.0121`) at `>= 4` cells from rims, total oil drift `0.00%`, and `npm run filmhold` `6/6` (`35 -> 33` bodies).
 - **38w-18. The oil/water interface sharp in the solver** (L; Low). 38w-15 draws the rim sharp
