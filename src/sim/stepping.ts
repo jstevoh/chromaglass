@@ -195,15 +195,56 @@ export const SIM_STEP = 1 / 60;
  *
  * On a 120 Hz screen the governor may ask for 120 steps a second
  * (lib/governor.ts, `SIXTY`). The solver's `dt` follows the step, so the
- * liquid travels as far a second; what a step does once that was tuned at
- * sixty, a decay by a fixed factor or a fixed push, would do it twice as
- * often. Never above one, so sixty and thirty step byte for byte as they did:
- * thirty's own per-step constants (twice a step's share of a second, the
- * other way) are PLAN 46e-7, judged on their own, since a larger factor a
- * step is a stability question a smaller one is not.
+ * liquid travels as far a second. Never above one, because what reads it now
+ * is a ceiling: the step's `dt` may be at most 0.05 a sixtieth, a Courant
+ * bound on how far a step may carry (`dtCeiling`), and a step at thirty may
+ * not carry twice as far as one at sixty however long it is. No look in the
+ * app reaches it at thirty (the fastest, Lacing Run, steps 0.037 there),
+ * though the Speed dial can (46e-7e). What a step lays or
+ * pushes, a share of a second, is `stepShare` (46e-7b).
  */
 export const fineShare = (dtSeconds: number): number =>
   Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(1, dtSeconds / SIM_STEP) : 1;
+
+/**
+ * The most a solver step's `dt` may be (FluidSimulation's step): 0.05 a step
+ * at sixty, half that at 120 (46e-4), and sixty's 0.05 at thirty, where a
+ * step is two sixtieths, so a look past Speed 0.125 (the dial goes to 0.3) runs there at
+ * that ceiling, half as far a second as at sixty (PLAN 46e-7e, a Courant
+ * question for the thin gap's carries, which substep to it).
+ */
+export const dtCeiling = (dtSeconds: number): number => 0.05 * fineShare(dtSeconds);
+
+/**
+ * A step's share of a sixtieth of a second, for what it lays and pushes: one
+ * at sixty, a half at 120, two at thirty (PLAN 46e-7b).
+ *
+ * Everything a step does once that was tuned at sixty, a decay by a fixed
+ * factor, a push of a fixed size, a dose of colour, is a sixtieth's worth.
+ * Above sixty (46e-4, 46e-7) a step does its share of it, so 120 lays what
+ * sixty does a second. Below sixty it was held at one, sixty's own step, on
+ * the reasoning that a larger push a step is a stability question a smaller
+ * one is not, so thirty laid half a second what sixty does: the Spray's,
+ * Splatter's and Streak's throws, the Pour's push, a stream's colour and
+ * heat, the dampings held as a sixtieth's, a press's count toward its rim,
+ * the Speed Evolve sizes a drop by (twice, the other way). The Air steps at thirty
+ * whenever the governor is under its band, so the same hand on the same look
+ * poured half as hard there as on the MacBook Pro.
+ *
+ * Two sixtieths in one step is what sixty does in two: a factor squared, a
+ * dose doubled, a hand's push doubled. A hand's push is laid before the step
+ * (applyDeltas), so on a thin gap it is momentum the gap carries and lets go
+ * of against the glass in real seconds: an impulse, and twice the impulse
+ * in a step of twice the length is the same flow a second (the lab's GPU
+ * solver: a held hand's flow at thirty 0.99 of sixty's, 0.50 before). What
+ * the solver adds within a step it reads as a speed, so those are held at
+ * every rate instead (perSecond says how that was measured). Held at two,
+ * thirty's, below thirty: the governor never steps slower (STEP_RATES), and
+ * `?steps=` below it is a crawl by hand, where six sixtieths' push in one
+ * step would be a question nobody has asked.
+ */
+export const stepShare = (dtSeconds: number): number =>
+  Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(2, dtSeconds / SIM_STEP) : 1;
 
 /**
  * A chance a step, from the chance a sixtieth of a second it was tuned at
@@ -243,9 +284,20 @@ export function chanceIn(p: number, dtSeconds: number): number {
  * and the twentieth step is not missed.
  */
 export function everyDue(clock: number, seconds: number, stepSeconds: number): boolean {
-  if (clock <= 0) return true;
+  return clock <= 0 || dueCount(clock, seconds, stepSeconds) > 0;
+}
+
+/**
+ * How many times a once-every-`seconds` thing falls due on step `clock` of a
+ * hand held (PLAN 46e-7b): `everyDue`'s count. One or none at sixty and above,
+ * as everyDue; at thirty a throw of a sixtieth is due twice a step, so the
+ * Spray, Splatter and Streak throw two sixtieths' drops in one step, as
+ * sixty throws them in two. The first step counts back over the one before
+ * the press, so it throws as many as every other step does.
+ */
+export function dueCount(clock: number, seconds: number, stepSeconds: number): number {
   const every = Math.round((seconds / Math.max(1e-6, stepSeconds)) * 1e6) / 1e6;
-  return Math.floor(clock / every) > Math.floor((clock - 1) / every);
+  return Math.floor(Math.max(0, clock) / every) - Math.floor((Math.max(0, clock) - 1) / every);
 }
 
 /**
@@ -259,45 +311,68 @@ export function everyDue(clock: number, seconds: number, stepSeconds: number): b
  * 0.05 × fineShare), so at 120 the same Speed read half: an Evolve drop,
  * rolled per second now, was half the dye at 120, and the chemistry's
  * deposit, already a frame's sixtieths, was halved again. Over the step's
- * own share it is Speed's again. At sixty and thirty the share is one, so
- * nothing there moves.
+ * own share it is Speed's again. At thirty it read twice the Speed, and
+ * since 46e-7 rolls Evolve's dice twice as often a step there, a fast look's
+ * drop was twice the dye a second (Acid Trip 0.27 against sixty's 0.13):
+ * over `stepShare` (46e-7b) it is Speed's at thirty too.
  */
-export const speedShare = (dt: number, dtSeconds: number): number => dt / (0.05 * fineShare(dtSeconds));
+export const speedShare = (dt: number, dtSeconds: number): number => dt / (0.05 * stepShare(dtSeconds));
 
 /** The chemistry's deposit on a seeded reef, by Speed and the room the dye has left (the frame loop's `chemDt`, 46e-7: `speedShare`, not the step's `dt`). */
 export const chemDtOf = (seededReef: boolean, lead: { dt: number; dtSeconds: number }, room: number): number =>
   seededReef ? Math.min(1, Math.max(0.05, speedShare(lead.dt, lead.dtSeconds))) * room : 1;
 
 /**
- * The step's parameters held per second above sixty (46e-4), in place: no
- * new object in the step. The read of every per-step constant (46e-4, in the
- * plan) found these in what `deriveStep` hands the GPU solver as it is:
+ * The step's parameters held per second, in place: no new object in the
+ * step. The read of every per-step constant (46e-4, in the plan) found these
+ * in what `deriveStep` hands the GPU solver as it is:
  *
  *   - the old plate's velocity damping and the current's damping, factors a
- *     step: raised to the share, so the momentum's memory is as long a second;
- *   - vorticity confinement and the old plate's Vibration and Rain Drip,
- *     pushes a step against those dampings: times the share, the same push a
- *     second (the drip's settled speed is its push over its friction, which
- *     is already `exp(-friction · dt)`).
+ *     step: raised to the step's share of a sixtieth, so the momentum's
+ *     memory is as long a second (a square root at 120, squared at thirty);
+ *   - vorticity confinement, Vibration, Rain Drip and the old plate's
+ *     Turbulence: each a velocity the step adds, which are left as they are
+ *     at every rate, because the solver reads each as a speed and not as a
+ *     push (46e-7b).
+ *
+ * The second was a push a step, times the share, until 46e-7b: half at 120
+ * (46e-4, 46e-7) and, by the same rule, twice at thirty. Measured on the
+ * real solver (`npm run pushrate`, the lab's GPU solver, two seconds of a
+ * hand going round), it is the wrong rule on both plates, for two reasons
+ * the solver's own comments give:
+ *
+ *   - on a thin gap, every look's plate, `hsPrep` (wgsl/thinGap.ts) reads
+ *     what the step's forces add as the speed they drive the liquid to
+ *     against the glass, and applies it as a force over the step's real
+ *     seconds: the time is in it already. Vibration's flow at 120 was 0.49
+ *     of sixty's, and doubled at thirty it was 2.03; held, 0.99 and 1.01;
+ *   - on the old plate a velocity lasts the step it is laid in (`decayVel`
+ *     clamps it, wgsl/thinGap.ts says why that went), so a push a step is a
+ *     speed a step and the longer step at thirty carries it twice as far by
+ *     itself: Vibration held reads 0.98 at 30 and 1.01 at 120, times the
+ *     share 1.94 and 0.52. Rain Drip's heavy colour on a thin gap, the body
+ *     forces' path: held 1.00 and 1.00, times the share 1.58 and 0.52.
+ *
+ * Confinement is the one that grows with itself, and the measure is less
+ * clean (on a thin gap it adds 4% to a hand's flow at the dial's top): held,
+ * 0.94 at thirty and 1.07 at 120; times the share, 1.00 and 0.72. Held, as
+ * the others, it is never further than 6% out on a thin gap. What does take
+ * the share is what a hand lays before the step (`stepShare`, in the
+ * hands' step, engine/frame/stepHands.ts): that is momentum the thin gap
+ * carries and lets go of in real seconds, an impulse, and a second of them
+ * at thirty reads 0.99 of sixty's.
+ *
+ * Held, the drip's friction, `exp(-friction · dt)` with the friction read
+ * off `drip`, is per second too: scaled with the share it had been the
+ * share squared.
  *
  * `npm run halfstep` holds every look to it at 30, 60 and 120.
  */
 export function perSecond(p: GpuStepParams, dtSeconds: number): GpuStepParams {
-  const share = fineShare(dtSeconds);
+  const share = stepShare(dtSeconds);
   if (share === 1) return p;
   p.damping **= share;
   p.currentDamp **= share;
-  if (p.vorticity) p.vorticity *= share;
-  p.vibIntensity *= share;
-  p.drip *= share;
-  /*
-    The old plate's Turbulence (PLAN 46e-7): forcesB adds the stir's curl to
-    the velocity a step, against the damping above, so it is a push a step
-    like confinement. On a thin gap the same number is the closed stir's
-    stream function, a velocity the gap's solve takes (stirFlow), not added
-    to a step's, so it is left as it is there.
-  */
-  if (!((p.thinGap ?? 0) > 0.5)) p.turbScale *= share;
   return p;
 }
 

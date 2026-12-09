@@ -457,6 +457,7 @@
     "musicstir": "node scripts/musicstir.mjs",
     "halfstep": "node scripts/halfstep.mjs",
     "toolrate": "node scripts/toolrate.mjs",
+    "pushrate": "node scripts/pushrate.mjs",
     "glassstill": "node scripts/glassstill.mjs",
     "soundpatch": "esbuild scripts/soundpatch.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/soundpatch.mjs && node node_modules/.cache/soundpatch.mjs",
     "melody": "esbuild scripts/melody.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/melody.mjs && node node_modules/.cache/melody.mjs",

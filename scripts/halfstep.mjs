@@ -16,20 +16,32 @@
  *   - the old plate's velocity damping and the current's damping, 0.99 and
  *     about that a step: at 120 the momentum's memory was half as long;
  *   - vorticity confinement, the Vibration and Rain Drip pushes: a push a
- *     step, twice the push a second;
+ *     step, twice the push a second (so 46e-4 read them; 46e-7b measured
+ *     them as speeds, below);
  *   - the step's dt ceiling, 0.05 a step: a fast look's ceiling a second was
  *     doubled, so it ran faster at 120;
  *   - the dye regulator's evaporation, scaled to cancel `dt`: on a seeded
  *     look a fixed share a step.
  *
- * Each is now held per second above sixty (`fineShare`, a factor raised to
- * the step's share of a sixtieth, a push times it) and left exactly as it was
- * at sixty and at thirty. So, for every look in the app:
+ * Each factor is now held per second (`stepShare`, raised to the step's
+ * share of a sixtieth) and left exactly as it was at sixty. The pushes were
+ * held per second too, times the share, until 46e-7b found on the real
+ * solver that the solver reads each as a speed and not a push (the thin
+ * gap's `hsPrep` takes it over the step's real seconds; the old plate's
+ * velocity lasts one step): Vibration's flow at 120 was 0.49 of sixty's on a
+ * thin gap (`npm run pushrate`). So, for every look in the app:
  *
- *   1. at thirty every one of those parameters is what it is at sixty, as
- *      before (they never depended on the rate there);
- *   2. at 120, two steps' worth is one step at sixty: a factor squared, a push
- *      doubled, a `dt` doubled, the evaporation squared, to a part in 10⁹.
+ *   1. at thirty (46e-7b) one step is two at sixty: a factor squared, the
+ *      evaporation squared, `dt` doubled under its ceiling of 0.05 a step,
+ *      which thirty keeps as sixty's (`fineShare`, 46e-7e), and confinement,
+ *      Vibration and Rain Drip the same speed as at sixty;
+ *   2. at 120, two steps' worth is one step at sixty: a factor squared, a
+ *      `dt` doubled, the evaporation squared, to a part in 10⁹; and the
+ *      pushes the same speed.
+ *
+ * Before 46e-7b thirty held every factor at sixty's, a sixtieth's damping in
+ * a step of two sixtieths, and line 1 reads red on that build for the
+ * damping on every look; line 2 reads red on 46e-4's rule for the pushes.
  *
  * And outside the step, the room's and the film's stir (lib/roomStir.ts), a
  * push a step at sixty: a second of a steady flow at 120 adds what a second
@@ -40,7 +52,8 @@
  * 45; and a stream off a thin gap (`layStream`) lays the same colour and heat
  * a second. The check-skeptic's pass found the room's cap and the stream's
  * heat still a step's at sixty (120/60 = 1.59 and 2.0); both lines are red
- * on that build.
+ * on that build. And each of those at thirty too (46e-7b): the press counted
+ * 15 sixtieths in half a second there, and the stream laid half.
  *
  * On main (before 46e-4) the second line fails on every look for the
  * damping and on the fast looks for `dt`, and the room adds twice as much a
@@ -92,24 +105,32 @@ const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.a
 
 const at = looks.map(({ id, s }) => ({ id, p60: derived(s, 60), p30: derived(s, 30), p120: derived(s, 120) }));
 // The dye regulator evaporates only on a seeded look (`seedMean`, what the look laid); unseeded its factor is 1 at every rate and says nothing.
-const seeded = looks.map(({ id, s }) => ({ id, p60: derived(s, 60, 0.2), p120: derived(s, 120, 0.2) }));
+const seeded = looks.map(({ id, s }) => ({ id, p60: derived(s, 60, 0.2), p120: derived(s, 120, 0.2), p30: derived(s, 30, 0.2) }));
 check('every look derived a step at 30, 60 and 120 steps a second', at.length > 10 && at.every((r) => r.p60 && r.p30 && r.p120), `${at.length} looks`);
 
 {
-  const moved = [];
-  for (const r of at) for (const k of [...FACTORS, ...PUSHES]) if (!Object.is(r.p30[k], r.p60[k])) moved.push(`${r.id}: ${k} ${r.p60[k]} at 60, ${r.p30[k]} at 30`);
-  check('at thirty steps a second the damping, the current\'s damping, confinement, Vibration and Rain Drip are what they are at sixty, as they were',
-    moved.length === 0, moved.slice(0, 4).join('; ') || `${at.length} looks, ${FACTORS.length + PUSHES.length} parameters each`);
+  const off = [];
+  for (const r of at) {
+    for (const k of FACTORS) if (!near(r.p60[k] ** 2, r.p30[k])) off.push(`${r.id}: ${k} ${r.p60[k]}² at 60 against ${r.p30[k]} at 30`);
+    for (const k of PUSHES) if (!near(r.p60[k], r.p30[k])) off.push(`${r.id}: ${k} ${r.p60[k]} at 60 against ${r.p30[k]} at 30`);
+  }
+  const dtOff = at.filter((r) => !near(Math.min(0.05, r.p60.dt * 2), r.p30.dt)).map((r) => `${r.id}: dt 2×${r.p60.dt} (at most 0.05) against ${r.p30.dt}`);
+  const atCeiling = at.filter((r) => near(r.p30.dt, 0.05)).map((r) => r.id);
+  // The evaporation is a share of the plate's own time (dt over DT_FULL), so a look at thirty's dt ceiling dries at the pace it flows there, half a second's (46e-7e): held where dt is.
+  const evapOff = seeded.filter((r) => !near(r.p30.dt, 0.05) && !near(r.p60.evapFactor ** 2, r.p30.evapFactor)).map((r) => `${r.id}: evaporation ${r.p60.evapFactor}² against ${r.p30.evapFactor}`);
+  check('at thirty one step is two at sixty: the dampings squared, the evaporation squared, dt doubled under its ceiling, and confinement, Vibration and Rain Drip the same speed',
+    // Only the fast stand-in may sit at thirty's ceiling: a shipped look there would be skipped by the evaporation's line, so it fails instead.
+    off.length + dtOff.length + evapOff.length === 0 && atCeiling.every((id) => id === 'Speed 0.4'), [...off, ...dtOff, ...evapOff].slice(0, 4).join('; ') || `${at.length} looks, ${FACTORS.length + PUSHES.length} parameters each; dt at thirty's ceiling (46e-7e): ${atCeiling.join(', ') || 'none'}`);
 }
 {
   const off = [];
   for (const r of at) {
     for (const k of FACTORS) if (!near(r.p120[k] ** 2, r.p60[k])) off.push(`${r.id}: ${k} ${r.p120[k]}² against ${r.p60[k]}`);
-    for (const k of PUSHES) if (!near(r.p120[k] * 2, r.p60[k])) off.push(`${r.id}: ${k} 2×${r.p120[k]} against ${r.p60[k]}`);
+    for (const k of PUSHES) if (!near(r.p120[k], r.p60[k])) off.push(`${r.id}: ${k} ${r.p120[k]} at 120 against ${r.p60[k]}`);
   }
   // Each push must be on in some look, or its line holds 0 = 2 × 0 and measures nothing; a factor of 1 likewise.
   const idle = [...PUSHES.filter((k) => !at.some((r) => r.p60[k] > 0)), ...FACTORS.filter((k) => !at.some((r) => r.p60[k] < 1))];
-  check('at 120 two steps\' damping is one step\'s at sixty, and two steps\' confinement, Vibration and Rain Drip one step\'s',
+  check('at 120 two steps\' damping is one step\'s at sixty, and confinement, Vibration and Rain Drip the same speed as at sixty',
     off.length === 0 && idle.length === 0, off.slice(0, 4).join('; ') || (idle.length ? `never on in any look: ${idle.join(', ')}`
       : `every look; on in ${[...FACTORS, ...PUSHES].map((k) => `${k} ${at.filter((r) => k in r.p60 && (FACTORS.includes(k) ? r.p60[k] < 1 : r.p60[k] > 0)).length}`).join(', ')}`));
 }
@@ -134,8 +155,8 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
     return sim.squishSteps;
   };
   const c60 = counted(60), c120 = counted(120), c30 = counted(30);
-  check('half a second of a press counts the same sixtieths at 120 as at sixty (the rim\'s 45)', c60 === 30 && near(c120, c60),
-    `60: ${c60}, 120: ${c120}, 30: ${c30} (thirty is 46e-7's)`);
+  check('half a second of a press counts the same sixtieths at 120 and at thirty as at sixty (the rim\'s 45)', c60 === 30 && near(c120, c60) && near(c30, c60),
+    `60: ${c60}, 120: ${c120}, 30: ${c30}`);
 }
 {
   // A stream held off a thin gap for a second: the colour and heat it lays a second.
@@ -147,10 +168,10 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
     let heat = 0; for (let i = 0; i < sim.temp.length; i++) heat += sim.temp[i];
     return { laid, heat };
   };
-  const s60 = second(60), s120 = second(120);
-  check('a second of a stream off a thin gap lays the same colour and heat at 120 as at sixty',
-    s60.laid > 0 && s60.heat > 0 && near(s120.laid, s60.laid) && Math.abs(s120.heat / s60.heat - 1) < 1e-6,
-    `colour ${s60.laid.toFixed(4)} at 60, ${s120.laid.toFixed(4)} at 120; heat ${s60.heat.toFixed(4)} at 60, ${s120.heat.toFixed(4)} at 120`);
+  const s60 = second(60), s120 = second(120), s30 = second(30);
+  check('a second of a stream off a thin gap lays the same colour and heat at 120 and at thirty as at sixty',
+    s60.laid > 0 && s60.heat > 0 && near(s120.laid, s60.laid) && Math.abs(s120.heat / s60.heat - 1) < 1e-6 && near(s30.laid, s60.laid) && Math.abs(s30.heat / s60.heat - 1) < 1e-6,
+    `colour ${s60.laid.toFixed(4)} at 60, ${s120.laid.toFixed(4)} at 120, ${s30.laid.toFixed(4)} at 30; heat ${s60.heat.toFixed(4)} at 60, ${s120.heat.toFixed(4)} at 120, ${s30.heat.toFixed(4)} at 30`);
 }
 {
   // A steady room: one direction everywhere, the stir's lattice at its own size.
@@ -164,13 +185,13 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
     return sum;
   };
   const s60 = second(60), s120 = second(120), s30 = second(30);
-  check('a second of the room\'s stir at 120 adds what a second at sixty does (within 2 %), and a nonzero amount',
-    s60 > 0 && Math.abs(s120 / s60 - 1) < 0.02, `120/60 = ${(s120 / s60).toFixed(4)}, 30/60 = ${(s30 / s60).toFixed(4)} (thirty is 46e-7's)`);
+  check('a second of the room\'s stir at 120 and at thirty adds what a second at sixty does (within 2 %), and a nonzero amount',
+    s60 > 0 && Math.abs(s120 / s60 - 1) < 0.02 && Math.abs(s30 / s60 - 1) < 0.02, `120/60 = ${(s120 / s60).toFixed(4)}, 30/60 = ${(s30 / s60).toFixed(4)}`);
   // And a strong room, 0.5 a cell (0.45 a step at full drive, over `ROOM_MAX`'s 0.25): every cell at the cap, which must be a step's share too.
   reading.flowX.fill(0.5); reading.flowY.fill(0);
-  const c60 = second(60), c120 = second(120);
-  check('a strong room, every cell at its cap, adds as much a second at 120 as at sixty (within 2 %)',
-    c60 > 0 && Math.abs(c120 / c60 - 1) < 0.02, `120/60 = ${(c120 / c60).toFixed(4)}`);
+  const c60 = second(60), c120 = second(120), c30 = second(30);
+  check('a strong room, every cell at its cap, adds as much a second at 120 and at thirty as at sixty (within 2 %)',
+    c60 > 0 && Math.abs(c120 / c60 - 1) < 0.02 && Math.abs(c30 / c60 - 1) < 0.02, `120/60 = ${(c120 / c60).toFixed(4)}, 30/60 = ${(c30 / c60).toFixed(4)}`);
 }
 
 const passed = checks.filter(Boolean).length;

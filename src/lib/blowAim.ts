@@ -91,7 +91,7 @@ export function blowStep(dir: BlowDir | undefined, x: number, y: number, dx: num
   /*
     Still under 0.75 cells a sixtieth of a second, 45 cells a second, at any
     step rate (PLAN 46e-7): `share` is the step's share of a sixtieth when
-    the move is a step's (the hands' step passes `fineShare`), 1 when it is a
+    the move is a step's (the hands' step passes `stepShare`, two at thirty), 1 when it is a
     pointer event's. It was 0.75 a step, so on a 120 Hz screen a hand going
     at 60 cells a second read as held: the Pour lost its throw along the
     hand and a slow Blow turned into the straw.

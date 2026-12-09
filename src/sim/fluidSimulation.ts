@@ -51,7 +51,7 @@ import { showNow } from '../lib/showClock';
 import { squeezeStep } from '../lib/pressRing';
 import { dyeAbsorbances } from '../lib/dye';
 import { macroAmountOf, GRID_SIZE, GRID_SCALE, TURB_SPEED, CUR_BUOY, CUR_GRAV, BLOW_SWIRL, FINGER_SWIRL, FILM_POUR, BODY_DROP, BODY_COVER, GRID_AREA, SHARP_FLOOR } from './constants';
-import { SIM_STEP, stepCurrentCpu, pressSheetKick, perSecond, fineShare } from './stepping';
+import { SIM_STEP, stepCurrentCpu, pressSheetKick, perSecond, dtCeiling, stepShare } from './stepping';
 import { SpeciesPoller } from './speciesPoll';
 import { DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
 import { layDrop, stepPlateDrops } from './dropSplash';
@@ -1980,7 +1980,7 @@ export class FluidSimulation {
     // piles up as a bright rim (the reference's bright finger ends, round
     // now on a press, at the fingers' tips on a splash). Counted per press
     // so a held press does not keep piling.
-    // The pile belongs to one press, counted in solver steps: only the
+    // The pile belongs to one press, counted in sixtieths: only the
     // outermost of the tool's nested radii piles (the Mac's seventh look
     // found the three radii tiling the palm with a blob), and a press is one
     // press while it keeps coming, even as a finger drifts across grid
@@ -1988,7 +1988,7 @@ export class FluidSimulation {
     const nowMs = showNow();
     if (nowMs - this.squishLastAt > 150) { this.squishSteps = 0; this.squishLastStep = -1; }
     this.squishLastAt = nowMs;
-    if (pileTips && this.stepIndex !== this.squishLastStep) { this.squishLastStep = this.stepIndex; this.squishSteps += fineShare(this.dtSeconds); }
+    if (pileTips && this.stepIndex !== this.squishLastStep) { this.squishLastStep = this.stepIndex; this.squishSteps += stepShare(this.dtSeconds); }
     const pile = pileTips && fingering > 0 && this.squishSteps <= 45 ? 0.02 * fingering * Math.min(1, amount * 250) : 0;
     if (pileTips && stroke === 'press') this.pressLift.press(who, x, y, radius, amount, fingering, nowMs);
     layPress(this.size, x, y, radius, amount, fingering, stroke, pile, this.thinGap, fine, who, this.squishCell, this.pressedCells, this.pressedDepth);
@@ -2495,12 +2495,11 @@ export class FluidSimulation {
 
       How far the liquid travels in a second is `steps per second × dt`: the
       loop sets the first (`dtSeconds`, one step's seconds, from the governor
-      it never sees) and this scales the second. The ceiling is a step's at
-      sixty, half a step's at 120 (46e-4, `fineShare`).
+      it never sees) and this scales the second. The ceiling: `dtCeiling`.
     */
     const wantDt = dynamicSpeed * 0.2 * (this.dtSeconds / SIM_STEP);
     // Finite first, then clamped: a clamp cannot catch a NaN, it carries one.
-    this.dt = Number.isFinite(wantDt) ? Math.min(Math.max(wantDt, DT_FLOOR), 0.05 * fineShare(this.dtSeconds)) : DT_FLOOR;
+    this.dt = Number.isFinite(wantDt) ? Math.min(Math.max(wantDt, DT_FLOOR), dtCeiling(this.dtSeconds)) : DT_FLOOR;
     this.stepIndex++;
     this.liftStep();
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
@@ -2800,7 +2799,7 @@ export class FluidSimulation {
     */
     // PLAN 18g: Kept as a named safety cap until PLAN 18c-2 (pours add volume): prevents
     // runaway saturation on looks where colour is injected without added volume.
-    const regStepScale = this.seedMean !== null ? 1 / Math.max(0.08, Math.min(1, Math.max(0, this.dt) / fineShare(this.dtSeconds) / 0.05)) : 1;
+    const regStepScale = this.seedMean !== null ? 1 / Math.max(0.08, Math.min(1, Math.max(0, this.dt) / stepShare(this.dtSeconds) / 0.05)) : 1;
     const regulatorEvap = Math.min(0.28, Math.min(0.12, over * over * 0.6) * regStepScale);
     /*
       Only ever upward. H6 made it symmetric to win back the dye a bubble's

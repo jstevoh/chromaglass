@@ -80,12 +80,20 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 - **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
   refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
   a miss counted in the opening. Costs no picture and no step; find which frame it is.
-- **46e-7b · Found (46e-7, 2026-12-08): thirty's amounts and pushes.** At thirty a step is two
-  sixtieths but `fineShare` never passes one, so the Streak's, Spray's and Splatter's throws,
-  the Pour's push, the stream off a thin gap and the solver's per-step pushes lay half a second
-  what sixty does (the Air steps at thirty under the band). The clocks and dice count seconds
-  there now (46e-7); these are a larger push a step, a stability question: judge each at twice
-  a step's share on the Air before raising it.
+- **46e-7e · Found (46e-7b, 2026-12-09): thirty's dt ceiling.** `dtCeiling` keeps a step's dt at
+  0.05 at thirty as at sixty, so past Speed 0.125 (the dial goes to 0.3) a plate stepping at
+  thirty runs at that ceiling, half as far a second as at sixty, and dries at that pace. No
+  shipped look comes near it (the fastest, Lacing Run, steps 0.037 at thirty); a performer
+  turning Speed up on the Air does. Raising it is a Courant question for the thin gap's carries
+  (CARRY_COURANT, CARRY_SUBSTEPS; 53-2 steps the grid down when they cap): measure `carrycap`
+  on Speed 0.3 at thirty before and after.
+- **46e-7f · Found (46e-7b, 2026-12-09): a hand's push on the old plate.** Off a thin gap a
+  velocity lasts the step it is laid in, so a hand's push there is a speed, not momentum: sized
+  by the step's share it flows 1.79 of sixty's at thirty and 0.60 at 120 (the lab, 46e-7b's
+  probe). No look runs the old plate (Thin Gap is on in every one), so the hands keep the thin
+  gap's rule; if the old plate is kept, lay its pushes at sixty's size every step at any rate
+  (throws included), and hold confinement there to a measure of its own (held, 0.78 at thirty
+  and 1.27 at 120: it grows with itself).
 - **46e-7c · Found (46e-7, 2026-12-08): the music's air rolls every step, not on a kick.**
   `stepDish.ts`'s `kickAir` rolls while `musicDropsRef` holds any drop, and nothing takes a drop
   off it but a show reset (`clocks.ts`), so after the first slug drop the dish rolls 0.45 a

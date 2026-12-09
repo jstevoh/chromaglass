@@ -1329,10 +1329,12 @@
       "why": [
         "PLAN 46e-4: on a 120 Hz screen the governor may ask for 120 solver",
         "steps a second. Every look's step params at 30, 60 and 120: the",
-        "damping, the current's damping, confinement, Vibration, Rain Drip, the",
-        "dt ceiling and the regulator's evaporation are per second at 120 (two",
-        "steps one step at sixty) and unchanged at 30 and 60; and a second of",
-        "the room's stir at 120 adds what one at sixty does. Main fails four of six."
+        "damping, the current's damping, the dt ceiling and the regulator's",
+        "evaporation are per second at 120 and at thirty (46e-7b; two steps at",
+        "sixty one at thirty, dt under its ceiling), and confinement, Vibration",
+        "and Rain Drip the same speed at every rate (46e-7b, npm run pushrate);",
+        "a press's count, a stream's colour and heat and the room's stir a",
+        "second at 120 and thirty are sixty's. Main fails four of nine."
       ]
     },
     {
@@ -1340,15 +1342,18 @@
       "shard": "logic",
       "run": "npm run toolrate",
       "why": [
-        "PLAN 46e-7: the real hands' and Evolve's step parts on a plate that",
+        "PLAN 46e-7 and 46e-7b: the real hands' and Evolve's step parts on a plate that",
         "counts what it is handed, a hand held for ten seconds and Evolve for",
-        "200,000, at 60 and 120 steps a second: the Spray, Splatter, Streak and",
+        "200,000, at 60, 120 and 30 steps a second: the Spray, Splatter, Streak and",
         "Pour's colour, heat, push, drops and a bottle's liquid, the held",
         "dropper's drops, the gesture readout, Evolve's drops, breaths, bubbles,",
         "thins and strokes within 5 %, the dish's music air, the finger's stir",
         "through fingerDrag, the look's Speed (chemDtOf) and the old plate's",
         "Turbulence. On main the eleven tool and",
-        "Evolve lines read 120/60 about 2, the Pour's throw 0."
+        "Evolve lines read 120/60 about 2, the Pour's throw 0; before 46e-7b the",
+        "eight tool lines read 30/60 about 0.5 and thirty's Speed twice sixty's",
+        "(the stir, Evolve, the music air, the bottle's liquid, the dropper and",
+        "the readout were a second's at thirty already, and are held there)."
       ]
     },
     {
@@ -4173,6 +4178,22 @@
         "stress moves the liquid at τh/2μ, slower in a thick one, stops with",
         "the breath, and carries the colour, the ferrofluid and the oil along",
         "by the flow alone, none lost; the old push alone moved nothing."
+      ]
+    },
+    {
+      "name": "The plate flows as fast a second at thirty and 120 as at sixty",
+      "shard": "plate",
+      "run": "npm run pushrate",
+      "timeout": 20,
+      "why": [
+        "PLAN 46e-7b: the lab's GPU solver for two seconds of a hand going",
+        "round at 30, 60 and 120 steps a second. On a thin gap the hand's push",
+        "(momentum the glass's drag takes in real seconds) sized by stepShare",
+        "flows as fast a second as sixty's within 10 %; Vibration and Rain",
+        "Drip, which the solver reads as speeds, held at every rate add sixty's",
+        "flow within 10 % on a thin gap and the old plate. Each with the old rule",
+        "as its control: thirty's sixtieth push reads half, 46e-4's halved",
+        "Vibration at 120 0.49, doubled at thirty 2.03."
       ]
     },
     {

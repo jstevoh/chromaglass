@@ -207,8 +207,8 @@ export function layStream(sim: FluidSimulation, x: number, y: number, R: number,
   const per = pours ? dropColumnDye(N) * dye * pourShare(rc / N, k, sim.dtSeconds, g!.coverMetres) : 0;
   if (pours) g!.pour!((x + 0.5) / N, (y + 0.5) / N, rc / N, pourShare(rc / N, k, sim.dtSeconds, g!.coverMetres), what ? speciesOf(what) : null, true, what);
   let laid = 0;
-  // Off a thin gap `amount` and `heat` are a step's at sixty, so above sixty a step lays its share of them (46e-4).
-  const share = Math.min(1, sim.dtSeconds * 60);
+  // Off a thin gap `amount` and `heat` are a sixtieth's, so a step lays its share of them: half at 120 (46e-4), twice at thirty (46e-7b). sim/stepping.ts's `stepShare`, written out: stepping reaches the GPU's modules, which a node harness bundling this one (nativefingers) has none of.
+  const share = Number.isFinite(sim.dtSeconds) && sim.dtSeconds > 0 ? Math.min(2, sim.dtSeconds * 60) : 1;
   const E = Math.ceil(Math.max(R, rc));
   for (let dy = -E; dy <= E; dy++)
     for (let dx = -E; dx <= E; dx++) {
