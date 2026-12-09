@@ -29,7 +29,39 @@ const SLOW_MS = 22;
  */
 const FAST_MS = 18.5;
 const HOLD_MS = 20;
-const WORK_BUDGET_MS = 9;
+/**
+ * The GPU's budget for a frame of a 60 Hz screen (ms), measured (PLAN 53-5b,
+ * 2026-12-06): on the owner's Air, headed Metal Chromium, Classic at sixty
+ * steps so that every frame carries one step and the frame's work is the
+ * step and the drawing, binned a second at a time under the load of other
+ * jobs. Missed refreshes were 2.8 % of the seconds at 11 ms of work (4.6 %
+ * by the step and the drawing timed apart), 6.2 % at 12, past `MISS_SHARE`,
+ * and 15 % at 13; cool and alone it held none missed up to 13.9 ms. So 11 ms
+ * is the most a 60 Hz frame holds with the Mac busy, 66 % of the refresh,
+ * the rest the compositor's and the timestamps' under-count. It was 9 from
+ * the first governor, a guess with room; 53-5b-2 raised it, and on a faster
+ * screen kept the share 9 was (`FAST_SCREEN_SHARE`).
+ */
+const WORK_BUDGET_MS = 11;
+/**
+ * The share of a faster screen's refresh the GPU's work may take (PLAN
+ * 47p-7c-2n): 4.5 ms of a 120 Hz refresh, measured on the owner's 120 Hz Mac
+ * and not raised with the 60 Hz budget (53-5b-2), for a reason in the
+ * frames. Sixty steps on a 120 Hz screen is a step every other frame: the
+ * budget is held against the average frame, and the frame with the step in
+ * it costs the average and half a step more. Chemical Clock at 1024² there
+ * is priced at 4.3 ms a frame and 7.4 for its stepping frames, of the 8.3
+ * (it held, 2 missed a minute); Lava Lamp at 1024² at 6.4 and 11.5 (it
+ * stepped at 12.8 in fact, and missed 1745 a minute). At 66 % of the
+ * refresh `npm run rungs`, which replays those measured costs, has Lava take
+ * 1024² and Chemical Clock settle on it: five of its 120 Hz lines go red
+ * (46e-4, 47p-7c-2n, 47p-7c-2r). At sixty steps on a 60 Hz screen every
+ * frame steps and the average is the stepping frame, which is what 53-5b
+ * measured. At thirty on a 60 Hz screen it is not: the average is half a
+ * step under the stepping frame there too, and holding that frame itself to
+ * the budget, on every screen, is PLAN 53-5b-3.
+ */
+const FAST_SCREEN_SHARE = 0.54;
 /**
  * How far behind its submits the GPU may run, in refreshes of the plate's
  * screen, before the plate is over its GPU whatever the timestamps say
@@ -1158,9 +1190,10 @@ export class QualityGovernor {
   }
 
   /**
-   * The GPU's budget for a frame: the share of the frame's time that
-   * `WORK_BUDGET_MS` is of a 60 Hz one (54 %), in milliseconds of the frames
-   * the plate is drawing, never more than `WORK_BUDGET_MS` (PLAN 47p-7c-2n).
+   * The GPU's budget for a frame: `WORK_BUDGET_MS` on a 60 Hz screen (or a
+   * slower one), and on a faster one `FAST_SCREEN_SHARE` of its refresh, in
+   * milliseconds of the frames the plate is drawing (PLAN 47p-7c-2n, 53-5b-2;
+   * the share is the 9 ms of 16.7 the 60 Hz budget was when 2n measured it).
    *
    * It was `WORK_BUDGET_MS` at sixty steps and below whatever the screen, and
    * the same share of a 120 Hz refresh only above sixty (46e-4). But the
@@ -1173,7 +1206,7 @@ export class QualityGovernor {
    * `workAt` warns of) was taken and never given back. As a share it is
    * 4.5 ms of a 120 Hz frame: 1024² is not offered there, and Chemical
    * Clock's 1024² (1.2 + 3.5 × 1.78 × ½ = 4.3 ms) still is, as the same Mac
-   * holds it (2 misses a minute). On a 60 Hz screen it is 9 ms, as it was.
+   * holds it (2 misses a minute). On a 60 Hz screen it is `WORK_BUDGET_MS`.
    *
    * The frame's time is the screen's refresh (`screenS`), as 46e-4's was,
    * and not the average frame: a plate missing refreshes at random has
@@ -1183,11 +1216,11 @@ export class QualityGovernor {
    * budget, which is what it is then drawing.) Until the refresh is judged,
    * the average frame stands in. Within 2 % of 60 Hz it is 60 Hz: Chrome's
    * stamps are rounded to 0.1 ms, so a 60 Hz median reads 16.6 as often as
-   * 16.7, and the 60 Hz budget is 9 ms exactly, as it always was.
+   * 16.7, and the 60 Hz budget is `WORK_BUDGET_MS` exactly.
    */
   private budget(): number {
-    const share = (this.screenS > 0 ? this.screenS : this.emaFrame * 0.001) * STEP_RATES[SIXTY];
-    return share >= 0.98 ? WORK_BUDGET_MS : WORK_BUDGET_MS * share;
+    const frameS = this.screenS > 0 ? this.screenS : this.emaFrame * 0.001;
+    return frameS * STEP_RATES[SIXTY] >= 0.98 ? WORK_BUDGET_MS : FAST_SCREEN_SHARE * frameS * 1000;
   }
 
   /** The plate's screen refresh in ms (`screenS`), a 60 Hz one until it is judged. */
@@ -1230,6 +1263,16 @@ export class QualityGovernor {
    *
    * Never less than the frame costs now, which also covers an engine that
    * gives no split (WebGL: there it is the JavaScript time, as it was).
+   *
+   * The frame is the screen's refresh (`screenMs`), the frame `budget` is
+   * held to, and not the average frame (53-5b-2). With the average, a plate
+   * on a 120 Hz screen drawing at sixty with one refresh in eight missed
+   * (Poster, 512²: 4.0 ms of drawing, an 8.2 ms step, `npm run rungs`'s 46e
+   * replay) averages frames well short of 16.7 ms; the cadence judges that
+   * screen a 60 Hz one, so the budget is a 60 Hz frame's, and sixty steps
+   * were priced between 9 and 11 ms when on that frame they cost 12.2. Under 9
+   * that never mattered; under 11 Poster climbed to sixty and fell back four
+   * seconds later, steps skipped each time (`npm run rungs`, 46e).
    */
   private workAt(rung: QualityRung, rate: number): number {
     if (!(this.emaStep > 0)) return this.emaWork;
@@ -1239,7 +1282,7 @@ export class QualityGovernor {
     const from = this.costRung;
     const step = rung.grid === from.grid ? this.emaStep : this.stepAt.get(rung.grid) ?? this.emaStep * (rung.grid / from.grid) ** 2;
     const draw = this.emaDraw * (rung.dpr / from.dpr) ** 2;
-    return Math.max(this.emaWork, draw + step * rate * this.emaFrame * 0.001);
+    return Math.max(this.emaWork, draw + step * rate * this.screenMs() * 0.001);
   }
 
   /** Fold one frame's step and drawing costs in, first carried over to the rung it is now on. */

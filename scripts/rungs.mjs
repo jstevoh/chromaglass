@@ -828,7 +828,7 @@ for (const devicePx of [1, 1.5, 2, 3]) {
       A plate over the budget with its frames on time: Classic's frame costs
       on the owner's Mac (5.8 ms of drawing, a 7.1 ms step, read at 256² and
       one pixel, set here on 512² for the replay's opening rung), so sixty
-      steps cost 12.9 ms a frame, over the 9 that a climb needs and under a
+      steps cost 12.9 ms a frame, over the 11 that a climb needs and under a
       refresh. Nothing is being dropped, so nothing is given up. Whether
       Classic itself keeps or regains sixty is the Mac's to say
       (`npm run stutter`).
