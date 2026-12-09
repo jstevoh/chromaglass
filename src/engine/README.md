@@ -35,7 +35,11 @@ A PR moves one block of the effect, and nothing else:
    the frame's path, came in as a setter beside it (was `setThrowFrames(n)` for
    `throwFrames = n`, 50c-2; removed when 50c-2a moved those four fields to `faults.ts`)
    and the `let` stayed in the effect, where the rest of the loop
-   read it as before. Those are the only text changes allowed, each listed in the PR. A
+   read it as before. Those are the only text changes allowed, each listed in the PR,
+   with two more since 50c-7d: a piece that hands several values back to the frame returns
+   them in one object it makes once and refills (a fresh one a frame would be garbage the
+   loop did not make), and a closure the frame made each frame that reads nothing of the
+   frame's is made once per effect run beside the other pieces' makes. A
    piece that owns such state, or counts on it every frame (`x++`, `x--` in the frame),
    waits until that state has a home in the engine: a setter a frame is ceremony in the
    frame, and state the loop counts on wants one owner, not two. The GPU's state has that
@@ -65,7 +69,8 @@ Changing a piece is a later PR, never the same one.
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
 | The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fourteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
-| The rest of the frame, by stage | `renderFrame` (about 1,700 lines left): the sound's cords and the fold before the steps, the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
+| The fold before the steps | the frame's sound reading, the faders' ride, the patch bay's fold and `magnetFor` (221 lines) | `frame/fold.ts`, `frame/magnet.ts` | moved (50c-7d): `makeFold(refs)` and `makeMagnetFor(refs)`, made once per effect run; the frame calls `foldFrame(rendering)` and takes its five values back from one reused object, and hands the steps the one `magnetFor` |
+| The rest of the frame, by stage | `renderFrame` (about 1,270 lines left): the frame's clocks and step count, the drain and clear, the grid and rung, the room and film readings before the steps; the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -194,6 +199,18 @@ until it is measured) the same engine runs on the page and each message is a cal
   step, with the frame values that part reads as positional arguments; the kick a frame
   owes its first step is taken from the beat clock here, before the loop, and handed to
   the music and the dish. 14 KB, from 71.
+- `frame/fold.ts`: `makeFold(refs)` (`FoldRefs`) returns `(rendering) => Folded`: the stage
+  before the steps. The live show asks the ear for this frame's reading and lays the
+  faders' ride over React's settings (a render keeps its own); the patch bay folds the
+  room, film, sound, LFOs, hits, note voices, sound learn and the back plate's look into
+  each plate's settings; the cords' masters are set on the folded ones. Returns
+  `currentAudioData`, `patch`, `patchCtx`, `patchNow`, `currentSettings` in one object it
+  refills each frame. The reading is typed `PatchContext['sound']` (the engine may not
+  import hooks/). 10 KB.
+- `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
+  the steps call on the lead plate's look: the hand's magnet held, set down where it was
+  let go, or the look's own walking, with its size and the other fingers' magnets. Made
+  once per effect run (it was a closure a frame and read nothing of the frame's). 11 KB.
 - `frame/stepRefs.ts`: `StepRefs`, the 90 refs and helpers and `c01` the component hands
   `makeStep`, each under its own name there; one shape for the loop and all its parts, in
   a module of its own so they do not import each other.
