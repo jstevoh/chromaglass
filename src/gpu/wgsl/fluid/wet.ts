@@ -192,4 +192,238 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let out = select(here, raw / s, s > 1e-6);
   textureStore(dst, p, select(here, out, finite4(out)));
 }`,
+
+  /*
+    Marangoni pour film kernels (PLAN 38w-3):
+    Tracks poured drop coverage (.r), local surface-tension lowering Δσ (.g),
+    Marangoni spreading reserve (.b), and variable-mobility surface pressure (.a).
+  */
+  pourFilmSplat: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+fn rimRoughness(th: f32, seed: f32) -> f32 {
+  var s = 0.0;
+  for (var k = 5; k <= 27; k += 2) {
+    let fk = f32(k);
+    let ph = fract(sin(fk * 12.9898 + seed * 78.233) * 43758.5453) * 6.2831853;
+    s += sin(fk * th + ph) / sqrt(fk);
+  }
+  return s * 0.025;
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let old = textureLoad(src, p, 0);
+  let d = uvOf(id) - A.a.xy;
+  let r = length(d);
+  let th = atan2(d.y, d.x);
+  let rad = max(A.a.z, 1e-5) * (1.0 + rimRoughness(th, A.b.z));
+  let soft = max(1.2 / S.n, 0.14 * rad);
+  let disc = 1.0 - smoothstep(rad - soft, rad + soft, r);
+  let take = clamp(A.a.w * disc, 0.0, 1.0);
+  let add = take * (1.0 - old.r);
+  let newR = clamp(old.r + add, 0.0, 1.0);
+  let dSig = A.b.x;
+  let newG = clamp(old.g + add * dSig, 0.0, 0.15);
+  let newB = clamp(old.b + take * (1.0 - 0.5 * old.b), 0.0, 1.5);
+  let out = vec4f(newR, newG, newB, old.a);
+  textureStore(dst, p, select(old, out, finite4(out)));
+}`,
+
+  pourFilmRelax: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+fn pfMob(g: f32, beta: f32) -> f32 {
+  return 1.0 + beta * smoothstep(0.14, 0.48, g);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = S.n;
+  let c = textureLoad(src, p, 0);
+  let r = textureLoad(src, clampP(p + vec2i(1, 0), n), 0);
+  let l = textureLoad(src, clampP(p + vec2i(-1, 0), n), 0);
+  let u = textureLoad(src, clampP(p + vec2i(0, 1), n), 0);
+  let d = textureLoad(src, clampP(p + vec2i(0, -1), n), 0);
+  let ru = textureLoad(src, clampP(p + vec2i(1, 1), n), 0);
+  let lu = textureLoad(src, clampP(p + vec2i(-1, 1), n), 0);
+  let rd = textureLoad(src, clampP(p + vec2i(1, -1), n), 0);
+  let ld = textureLoad(src, clampP(p + vec2i(-1, -1), n), 0);
+  let beta = A.a.x;
+  let mc = pfMob(c.r, beta);
+  let mr = 0.5 * (mc + pfMob(r.r, beta)) * (4.0 / 6.0);
+  let ml = 0.5 * (mc + pfMob(l.r, beta)) * (4.0 / 6.0);
+  let mu = 0.5 * (mc + pfMob(u.r, beta)) * (4.0 / 6.0);
+  let md = 0.5 * (mc + pfMob(d.r, beta)) * (4.0 / 6.0);
+  let mru = 0.5 * (mc + pfMob(ru.r, beta)) * (1.0 / 6.0);
+  let mlu = 0.5 * (mc + pfMob(lu.r, beta)) * (1.0 / 6.0);
+  let mrd = 0.5 * (mc + pfMob(rd.r, beta)) * (1.0 / 6.0);
+  let mld = 0.5 * (mc + pfMob(ld.r, beta)) * (1.0 / 6.0);
+  let rhs = mr * r.a + ml * l.a + mu * u.a + md * d.a + mru * ru.a + mlu * lu.a + mrd * rd.a + mld * ld.a;
+  let sumM = mr + ml + mu + md + mru + mlu + mrd + mld;
+  let dSig = clamp(c.g / max(c.r, 0.02), 0.0, 0.12);
+  let srcTerm = A.a.z * (dSig / 0.03) * smoothstep(0.25, 0.55, c.b) * (1.0 - 0.68 * smoothstep(0.82, 0.98, c.r));
+  let gs = (rhs + srcTerm) / (sumM + A.a.y);
+  let np = clamp(mix(c.a, gs, A.a.w), 0.0, 4.0);
+  let out = vec4f(c.r, c.g, c.b, select(c.a, np, finite1(np)));
+  textureStore(dst, p, out);
+}`,
+
+  pourFilmVel: `${HEAD}
+@group(0) @binding(2) var film: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+fn pfvMob(g: f32, beta: f32) -> f32 {
+  return 1.0 + beta * smoothstep(0.14, 0.48, g);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  let c = textureLoad(film, p, 0);
+  let r = textureLoad(film, clampP(p + vec2i(1, 0), S.n), 0);
+  let u = textureLoad(film, clampP(p + vec2i(0, 1), S.n), 0);
+  let beta = A.a.y;
+  let capU = A.a.z;
+  let dSigC = clamp(c.g / max(c.r, 0.02), 0.0, 0.12);
+  let dSigR = clamp(r.g / max(r.r, 0.02), 0.0, 0.12);
+  let dSigU = clamp(u.g / max(u.r, 0.02), 0.0, 0.12);
+  let dSigX = max(dSigC, dSigR) * smoothstep(0.005, 0.05, 0.5 * (c.r + r.r));
+  let dSigY = max(dSigC, dSigU) * smoothstep(0.005, 0.05, 0.5 * (c.r + u.r));
+  let mr = 0.5 * (pfvMob(c.r, beta) + pfvMob(r.r, beta));
+  let mu = 0.5 * (pfvMob(c.r, beta) + pfvMob(u.r, beta));
+  let ux = select(clamp(-A.a.x * dSigX * mr * (r.a - c.a), -capU, capU), 0.0, p.x >= n - 1);
+  let uy = select(clamp(-A.a.x * dSigY * mu * (u.a - c.a), -capU, capU), 0.0, p.y >= n - 1);
+  let out = vec4f(ux, uy, 0.0, 0.0);
+  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
+}`,
+
+  pourMarangoniForce: `${HEAD}
+@group(0) @binding(2) var velIn: texture_2d<f32>;
+@group(0) @binding(3) var film: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+fn pmfMob(g: f32, beta: f32) -> f32 {
+  return 1.0 + beta * smoothstep(0.14, 0.48, g);
+}
+fn pmfSig(v: vec4f) -> f32 { return clamp(v.g / max(v.r, 0.02), 0.0, 0.12); }
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let v = textureLoad(velIn, p, 0);
+  let c = textureLoad(film, p, 0);
+  let r = textureLoad(film, clampP(p + vec2i(1, 0), S.n), 0);
+  let l = textureLoad(film, clampP(p + vec2i(-1, 0), S.n), 0);
+  let u = textureLoad(film, clampP(p + vec2i(0, 1), S.n), 0);
+  let d = textureLoad(film, clampP(p + vec2i(0, -1), S.n), 0);
+  let beta = A.a.y;
+  let mc = pmfMob(c.r, beta);
+  let sc = pmfSig(c);
+  let hr = 0.5 * (mc + pmfMob(r.r, beta)) * 0.04 * max(sc, pmfSig(r));
+  let hl = 0.5 * (mc + pmfMob(l.r, beta)) * 0.04 * max(sc, pmfSig(l));
+  let hu = 0.5 * (mc + pmfMob(u.r, beta)) * 0.04 * max(sc, pmfSig(u));
+  let hd = 0.5 * (mc + pmfMob(d.r, beta)) * 0.04 * max(sc, pmfSig(d));
+  let fx = -A.a.x * 0.5 * (hr * (r.r - c.r) + hl * (c.r - l.r)) * smoothstep(0.1, 0.4, c.b);
+  let fy = -A.a.x * 0.5 * (hu * (u.r - c.r) + hd * (c.r - d.r)) * smoothstep(0.1, 0.4, c.b);
+  let df = clamp(vec2f(fx, fy), vec2f(-A.a.z), vec2f(A.a.z));
+  let out = vec4f(v.xy + select(vec2f(0.0), df, finite2(df)), v.zw);
+  textureStore(dst, p, out);
+}`,
+
+  pourFilmCarry: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var fvel: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+fn pfMM4(a: vec4f, b: vec4f) -> vec4f {
+  let ok = (a * b) > vec4f(0.0);
+  let small = select(b, a, abs(a) < abs(b));
+  return select(vec4f(0.0), small, ok);
+}
+fn pfLd(p: vec2i) -> vec4f { return max(textureLoad(src, clampP(p, S.n), 0), vec4f(0.0)); }
+fn pfFaceX(lx: i32, y: i32, n: i32) -> vec4f {
+  if (lx < 0 || lx >= n - 1) { return vec4f(0.0); }
+  let u = textureLoad(fvel, vec2i(lx, y), 0).x;
+  let c = pfLd(vec2i(lx, y));
+  let r = pfLd(vec2i(lx + 1, y));
+  if (u >= 0.0) {
+    let l = pfLd(vec2i(lx - 1, y));
+    let up = pfLd(vec2i(lx, y + 1));
+    let dn = pfLd(vec2i(lx, y - 1));
+    let vy = 0.5 * (textureLoad(fvel, vec2i(lx, y), 0).y + textureLoad(fvel, clampP(vec2i(lx, y - 1), S.n), 0).y);
+    let cy = clamp(vy, -0.3, 0.3);
+    let dy = 0.5 * cy * select(up - c, c - dn, cy >= 0.0);
+    let s = pfMM4(r - c, c - l);
+    return u * clamp(c + 0.5 * (1.0 - u) * s - dy, vec4f(0.0), 1.5 * c);
+  }
+  let rr = pfLd(vec2i(lx + 2, y));
+  let rup = pfLd(vec2i(lx + 1, y + 1));
+  let rdn = pfLd(vec2i(lx + 1, y - 1));
+  let vy = 0.5 * (textureLoad(fvel, vec2i(lx + 1, y), 0).y + textureLoad(fvel, clampP(vec2i(lx + 1, y - 1), S.n), 0).y);
+  let cy = clamp(vy, -0.3, 0.3);
+  let dy = 0.5 * cy * select(rup - r, r - rdn, cy >= 0.0);
+  let s = pfMM4(rr - r, r - c);
+  return u * clamp(r - 0.5 * (1.0 + u) * s - dy, vec4f(0.0), 1.5 * r);
+}
+fn pfFaceY(x: i32, ly: i32, n: i32) -> vec4f {
+  if (ly < 0 || ly >= n - 1) { return vec4f(0.0); }
+  let u = textureLoad(fvel, vec2i(x, ly), 0).y;
+  let c = pfLd(vec2i(x, ly));
+  let up = pfLd(vec2i(x, ly + 1));
+  if (u >= 0.0) {
+    let dn = pfLd(vec2i(x, ly - 1));
+    let r = pfLd(vec2i(x + 1, ly));
+    let l = pfLd(vec2i(x - 1, ly));
+    let vx = 0.5 * (textureLoad(fvel, vec2i(x, ly), 0).x + textureLoad(fvel, clampP(vec2i(x - 1, ly), S.n), 0).x);
+    let cx = clamp(vx, -0.3, 0.3);
+    let dx = 0.5 * cx * select(r - c, c - l, cx >= 0.0);
+    let s = pfMM4(up - c, c - dn);
+    return u * clamp(c + 0.5 * (1.0 - u) * s - dx, vec4f(0.0), 1.5 * c);
+  }
+  let uu = pfLd(vec2i(x, ly + 2));
+  let ur = pfLd(vec2i(x + 1, ly + 1));
+  let ul = pfLd(vec2i(x - 1, ly + 1));
+  let vx = 0.5 * (textureLoad(fvel, vec2i(x, ly + 1), 0).x + textureLoad(fvel, clampP(vec2i(x - 1, ly + 1), S.n), 0).x);
+  let cx = clamp(vx, -0.3, 0.3);
+  let dx = 0.5 * cx * select(ur - up, up - ul, cx >= 0.0);
+  let s = pfMM4(uu - up, up - c);
+  return u * clamp(up - 0.5 * (1.0 + u) * s - dx, vec4f(0.0), 1.5 * up);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  let raw = textureLoad(src, p, 0);
+  let div = pfFaceX(p.x, p.y, n) - pfFaceX(p.x - 1, p.y, n) + pfFaceY(p.x, p.y, n) - pfFaceY(p.x, p.y - 1, n);
+  let adv = max(vec4f(0.0), raw - div);
+  if (A.a.w < 0.5) {
+    textureStore(dst, p, select(raw, adv, finite4(adv)));
+    return;
+  }
+  // Film mode: Olsson-Kreiss interface compression on .r + capillary smoothing scaled by liquid σ
+  let eps = A.a.x;
+  let r = textureLoad(src, clampP(p + vec2i(1, 0), S.n), 0).r;
+  let l = textureLoad(src, clampP(p + vec2i(-1, 0), S.n), 0).r;
+  let u = textureLoad(src, clampP(p + vec2i(0, 1), S.n), 0).r;
+  let d = textureLoad(src, clampP(p + vec2i(0, -1), S.n), 0).r;
+  let ru = textureLoad(src, clampP(p + vec2i(1, 1), S.n), 0).r;
+  let lu = textureLoad(src, clampP(p + vec2i(-1, 1), S.n), 0).r;
+  let rd = textureLoad(src, clampP(p + vec2i(1, -1), S.n), 0).r;
+  let ld = textureLoad(src, clampP(p + vec2i(-1, -1), S.n), 0).r;
+  let c0 = raw.r;
+  let gxR = r - c0; let gxL = c0 - l; let gyU = u - c0; let gyD = c0 - d;
+  let nR = length(vec2f(gxR, 0.25 * ((ru - rd) + (u - d))));
+  let nL = length(vec2f(gxL, 0.25 * ((u - d) + (lu - ld))));
+  let nU = length(vec2f(0.25 * ((ru - lu) + (r - l)), gyU));
+  let nD = length(vec2f(0.25 * ((r - l) + (rd - ld)), gyD));
+  let cR = select(0.0, eps * 0.5 * (c0 + r) * (1.0 - 0.5 * (c0 + r)) * (gxR / nR), nR > 1e-5 && p.x < n - 1);
+  let cL = select(0.0, eps * 0.5 * (c0 + l) * (1.0 - 0.5 * (c0 + l)) * (gxL / nL), nL > 1e-5 && p.x > 0);
+  let cU = select(0.0, eps * 0.5 * (c0 + u) * (1.0 - 0.5 * (c0 + u)) * (gyU / nU), nU > 1e-5 && p.y < n - 1);
+  let cD = select(0.0, eps * 0.5 * (c0 + d) * (1.0 - 0.5 * (c0 + d)) * (gyD / nD), nD > 1e-5 && p.y > 0);
+  let lap = (4.0 * (r + l + u + d) + ru + lu + rd + ld - 20.0 * c0) / 6.0;
+  let dSig = clamp(adv.g / max(adv.r, 0.02), 0.0, 0.12);
+  let sigScale = select(0.0, clamp((0.068 - dSig) / max(dSig, 1e-4), 0.1, 2.0), dSig > 1e-5);
+  let newR = clamp(adv.r - (cR - cL + cU - cD) + A.a.y * sigScale * lap, 0.0, 1.0);
+  let newB = clamp(adv.b * A.a.z, 0.0, 1.5);
+  let newG = clamp(adv.g * (newR / max(adv.r, 1e-5)), 0.0, 0.15);
+  let out = vec4f(newR, newG, newB, raw.a);
+  textureStore(dst, p, select(raw, out, finite4(out)));
+}`,
 };

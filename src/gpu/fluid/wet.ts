@@ -13,11 +13,15 @@ import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import type { LiquidBehaviour } from '../../types';
 import { OPEN_RIM } from '../../lib/turntable';
+import { carrierTension } from '../../lib/cover';
 import { carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
 import { fourPhaseChi } from '../../lib/miscibility';
 import { WATER_DENSITY } from '../wgsl/spikes';
-import { GAP_METRES, OIL_LIFT, PLATE_METRES, R32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
+import { GAP_METRES, LIQUID_DENSITY, OIL_LIFT, PLATE_METRES, R32, REST_GAP_METRES, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
 import { FluidCover } from './cover';
+
+const DYED_DROP_SIGMA = 0.038;
+const POUR_MARANGONI_DEPTH = REST_GAP_METRES * 0.045;
 
 /** Drying rate numerator so `wet = 1` reaches `wet < 0.1` at `(1 - 0.1) / 0.95 = 0.947 * dryTime` (within ±10% of `dryTime`). */
 export const WET_DRY_SPAN = 0.95;
@@ -34,6 +38,10 @@ export class FluidWet extends FluidCover {
   protected multiPhaseMuTex: GPUTexture | null = null;
   protected multiPhaseLive = false;
   protected multiPhaseChi: [number, number, number, number, number, number] = fourPhaseChi();
+  protected pourFilm: PingPong | null = null;
+  protected pourVel: GPUTexture | null = null;
+  protected pourFilmLive = false;
+  protected pendingMarangoniPours: { x: number; y: number; r: number; take: number; sigma: number | null; plateSigma?: number }[] = [];
 
   /** Allocate and fill the clear carrier `wet` mask to `1` (full clear liquid) on first use. */
   protected ensureCarrierWetField(pass?: GPUComputePassEncoder): PingPong {
@@ -208,7 +216,7 @@ export class FluidWet extends FluidCover {
     return { n: this.N, data: await this.readTexRGBA32(this.multiPhase.read) };
   }
 
-  /** Re-wet a poured disc when aqueous liquid is poured onto a drying/dry plate (PLAN RM-F). */
+  /** Re-wet a poured disc when aqueous liquid is poured onto a drying/dry plate (PLAN RM-F) and queue Marangoni edge stress (PLAN 38w-3). */
   override pour(
     x: number,
     y: number,
@@ -220,6 +228,15 @@ export class FluidWet extends FluidCover {
     plateSigma?: Parameters<FluidCover['pour']>[7],
   ): void {
     super.pour(x, y, radius, take, sp, volume, what, plateSigma);
+    if (volume && radius > 0 && take > 0 && this.pendingMarangoniPours.length < 32) {
+      const explicitTension = what?.tension ?? sp?.tension;
+      const sigma = explicitTension && explicitTension > 0
+        ? explicitTension * 1e-3
+        : (sp === null && !what ? null : -1);
+      if (sigma === null || sigma >= 0) {
+        this.pendingMarangoniPours.push({ x, y, r: radius, take, sigma, plateSigma });
+      }
+    }
     if (this.carrierWetLive && this.carrierWet && radius > 0 && take > 0) {
       const enc = this.device.createCommandEncoder({ label: 'carrier wet pour' });
       const pass = enc.beginComputePass({ label: 'carrier wet pour' });
@@ -233,11 +250,83 @@ export class FluidWet extends FluidCover {
     }
   }
 
+  override applyDeltas(...args: Parameters<FluidCover['applyDeltas']>): void {
+    super.applyDeltas(...args);
+    const dyeAdd = args[0];
+    const L = this.L;
+    for (let k = this.pendingMarangoniPours.length - 1; k >= 0; k--) {
+      const q = this.pendingMarangoniPours[k];
+      if (q.sigma !== null) continue;
+      const cx = Math.max(0, Math.min(L - 1, Math.round(q.x * L)));
+      const cy = Math.max(0, Math.min(L - 1, Math.round(q.y * L)));
+      let dyed = false;
+      for (let dy = -1; dy <= 1 && !dyed; dy++) {
+        for (let dx = -1; dx <= 1 && !dyed; dx++) {
+          const px = Math.max(0, Math.min(L - 1, cx + dx));
+          const py = Math.max(0, Math.min(L - 1, cy + dy));
+          if (dyeAdd[(py * L + px) * 4 + 3] > 1e-6) dyed = true;
+        }
+      }
+      if (dyed) q.sigma = DYED_DROP_SIGMA;
+      else this.pendingMarangoniPours.splice(k, 1);
+    }
+  }
+
+  private ensurePourFilm(pass: GPUComputePassEncoder): PingPong {
+    const f = (this.pourFilm ??= new PingPong(this.device, this.disposer, [this.N, this.N], RGBA32, 'pour film'));
+    this.pourVel ??= this.disposer.track(this.device.createTexture({
+      label: 'pour vel',
+      size: [this.N, this.N],
+      format: RGBA32,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING,
+    }));
+    if (!this.pourFilmLive) {
+      for (const t of [f.a, f.b, this.pourVel]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    }
+    return f;
+  }
+
+  private flushPendingMarangoniPours(pass: GPUComputePassEncoder, p: GpuStepParams): void {
+    if (this.pendingMarangoniPours.length === 0) return;
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    const carrierSig = carrierTension(nu);
+    for (let k = 0; k < this.pendingMarangoniPours.length; k++) {
+      const q = this.pendingMarangoniPours[k];
+      if (q.sigma === null || q.sigma < 0) continue;
+      const plateSig = q.plateSigma && q.plateSigma > 0 ? Math.max(q.plateSigma, carrierSig) : carrierSig;
+      const dSigma = plateSig - q.sigma;
+      if (dSigma <= 1e-4) continue;
+      const f = this.ensurePourFilm(pass);
+      const seed = Math.round(q.x * 997) * 31 + Math.round(q.y * 991);
+      this.run(pass, 'pourFilmSplat', f.write, [f.read], this.arg('pour film splat', [q.x, q.y, q.r, q.take, dSigma, plateSig, seed, 0]));
+      f.swap();
+      this.pourFilmLive = true;
+    }
+    this.pendingMarangoniPours = this.pendingMarangoniPours.filter((q) => q.sigma === null);
+  }
+
+  protected override wetPrepPass(pass: GPUComputePassEncoder, p: GpuStepParams, disp: number): void {
+    super.wetPrepPass(pass, p, disp);
+    this.flushPendingMarangoniPours(pass, p);
+    if (!this.pourFilmLive || !this.pourFilm || !this.thinLive) return;
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    const mu = LIQUID_DENSITY * nu;
+    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
+    const dx = PLATE_METRES / this.N;
+    const invDispN = 1 / Math.max(disp * this.N, 1e-6);
+    const kBaroSol = (POUR_MARANGONI_DEPTH / mu) * (seconds / (dx * dx)) * 0.25 * invDispN;
+    const args = this.arg('pour marangoni force', [kBaroSol, 110, 0.25 * invDispN, 0]);
+    this.run(pass, 'pourMarangoniForce', this.vel.write, [this.vel.read, this.pourFilm.read], args);
+    this.vel.swap();
+  }
+
   override clear(): void {
     super.clear();
     this.oilSpreadLive = false;
     this.multiPhaseLive = false;
-    if (this.oilSpread || this.multiPhase) {
+    this.pourFilmLive = false;
+    if (this.pendingMarangoniPours) this.pendingMarangoniPours.length = 0;
+    if (this.oilSpread || this.multiPhase || this.pourFilm) {
       const enc = this.device.createCommandEncoder({ label: 'clear wet extras' });
       const pass = enc.beginComputePass({ label: 'clear wet extras' });
       this.simF[0] = this.N;
@@ -245,12 +334,14 @@ export class FluidWet extends FluidCover {
       this.simWrite();
       if (this.oilSpread) for (const t of [this.oilSpread.a, this.oilSpread.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       if (this.multiPhase) for (const t of [this.multiPhase.a, this.multiPhase.b]) this.fill(pass, t, [1, 0, 0, 0], this.N);
+      if (this.pourFilm) for (const t of [this.pourFilm.a, this.pourFilm.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      if (this.pourVel) this.fill(pass, this.pourVel, [0, 0, 0, 0], this.N);
       pass.end();
       this.submit(enc);
     }
   }
 
-  /** Pre-compile list for the RM-D/RM-F kernels in `WebGPUFluid.prepare`. */
+  /** Pre-compile list for the RM-D/RM-F/38w-3 kernels in `WebGPUFluid.prepare`. */
   static wetBuilds(dye: GPUTextureFormat): [string, GPUTextureFormat[], boolean][] {
     return [
       ['wetSplat', [R32], false],
@@ -259,6 +350,11 @@ export class FluidWet extends FluidCover {
       ['oilSpreadFlux', [dye, RGBA32], false],
       ['multiPhaseMu', [RGBA32], false],
       ['multiPhaseStep', [RGBA32], false],
+      ['pourFilmSplat', [RGBA32], false],
+      ['pourFilmRelax', [RGBA32], false],
+      ['pourFilmVel', [RGBA32], false],
+      ['pourMarangoniForce', [VEL], false],
+      ['pourFilmCarry', [dye, RGBA32], false],
     ];
   }
 
@@ -301,7 +397,7 @@ export class FluidWet extends FluidCover {
   }
 
   protected carrierWetWanted(p: GpuStepParams): boolean {
-    return ((p.dryTime ?? 0) > 0) || this.oilSpreadLive || this.multiPhaseLive;
+    return ((p.dryTime ?? 0) > 0) || this.oilSpreadLive || this.multiPhaseLive || this.pourFilmLive || this.pendingMarangoniPours.length > 0;
   }
 
   protected stepCarrierWet(pass: GPUComputePassEncoder, p: GpuStepParams, thin: boolean): void {
@@ -312,6 +408,31 @@ export class FluidWet extends FluidCover {
       const delta = (WET_DRY_SPAN * seconds) / dryTime;
       this.run(pass, 'wetDry', w.write, [w.read], this.arg('wet dry', [delta, 0, 0, 0]));
       w.swap();
+    }
+    if (this.pendingMarangoniPours.length > 0) this.flushPendingMarangoniPours(pass, p);
+    if (this.pourFilmLive && this.pourFilm && this.pourVel && thin && seconds > 0) {
+      const subs = 3;
+      const dtSub = seconds / subs;
+      const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+      const mu = LIQUID_DENSITY * nu;
+      const dx = PLATE_METRES / this.N;
+      const kM = (POUR_MARANGONI_DEPTH / (2 * mu)) * (dtSub / (dx * dx)) * 0.045;
+      const beta = 110;
+      const relaxArgs = this.arg('pour relax', [beta, 0.04, 1.6, 1.0]);
+      const velArgs = this.arg('pour vel', [kM, beta, 0.16, 0]);
+      const dyeCarryArgs = this.arg('pour dye carry', [0, 0, 1, 0]);
+      const filmCarryArgs = this.arg('pour film carry', [0.08, 0.00012, Math.exp(-dtSub / 0.85), 1]);
+      for (let s = 0; s < subs; s++) {
+        for (let it = 0; it < 12; it++) {
+          this.run(pass, 'pourFilmRelax', this.pourFilm.write, [this.pourFilm.read], relaxArgs);
+          this.pourFilm.swap();
+        }
+        this.run(pass, 'pourFilmVel', this.pourVel, [this.pourFilm.read], velArgs);
+        this.run(pass, 'pourFilmCarry', this.dye.write, [this.dye.read, this.pourVel], dyeCarryArgs);
+        this.dye.swap();
+        this.run(pass, 'pourFilmCarry', this.pourFilm.write, [this.pourFilm.read, this.pourVel], filmCarryArgs);
+        this.pourFilm.swap();
+      }
     }
     if (this.oilSpreadLive && this.oilSpread && seconds > 0) {
       const hc = this.coverGap * GAP_METRES;
