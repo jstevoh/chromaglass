@@ -281,6 +281,36 @@ if (electronApi && nativeApi) {
     offA(); offB();
     check('a listener that throws does not silence the next one', !threw && heard.length === 1 && heard[0] === true);
   }
+  // The touch screen's fingers (PLAN 13-native-touch): the page says where its plates are, the
+  // app reads that with its own parser (`cgshell-probe fingers`, FingerRegion.swift) and catches
+  // only fingers that land there, and the fingers come back on the "fingers" channel as the
+  // app's own emit. A rectangle with no area, a Bool or a string for a coordinate is dropped,
+  // never read as zero: a zero would catch fingers at the window's corner.
+  {
+    const before = page.posted.length;
+    nativeApi.fingers.region([{ x: 10, y: 20, w: 100, h: 50 }, { x: 1, y: 2, w: 0, h: 5 }, { x: true, y: 0, w: 10, h: 10 }, { x: '5', y: 0, w: 10, h: 10 }]);
+    const sent = page.posted.slice(before);
+    const body = sent[0]?.body;
+    const read = probeSays('fingers', JSON.stringify(body ?? null), '10,20', '110,70', '110.5,70', '5,5');
+    let parsed = null; try { parsed = JSON.parse(read.stdout); } catch { /* reported below */ }
+    check('fingers: the page\'s plate rectangles reach the app, which keeps only the real ones and catches fingers on them, edges in',
+      sent.length === 1 && sent[0].name === 'fingers' && body?.op === 'region'
+        && JSON.stringify(parsed?.rects) === JSON.stringify([{ h: 50, w: 100, x: 10, y: 20 }])
+        && JSON.stringify(parsed?.hits) === JSON.stringify([true, true, false, false]),
+      `${JSON.stringify(sent.map((m) => m.name))} ${read.stdout.trim()}`);
+    check('fingers: a finger 10 points down a flipped view is 10 down the page, and 90 down in an unflipped view of 100 (AppKit counts up)', JSON.stringify(parsed?.flip) === '[10,90]', JSON.stringify(parsed?.flip));
+    check('fingers: anything but a region is refused', probeSays('fingers', '{"op":"other","rects":[]}').stdout.trim() === 'nil'
+      && probeSays('fingers', '[1,2]').stdout.trim() === 'nil');
+    check('fingers: the batch the app sends is rounded to a hundredth', JSON.stringify(parsed?.batch) === JSON.stringify({ fingers: [{ id: 3, x: 10.12, y: 20.46 }], phase: 'move' }), JSON.stringify(parsed?.batch));
+    // Compared with keys in order: the app's emit writes them in whatever order its dictionary keeps.
+    const plain = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+    const heard = [];
+    const off = nativeApi.fingers.onTouch((b) => heard.push(plain(b)));
+    speak('fingers', parsed?.batch);
+    off();
+    speak('fingers', parsed?.batch);
+    check('fingers: the page hears the app\'s batch on "fingers", and stops when removed', heard.length === 1 && heard[0] === plain(parsed?.batch) && !!parsed?.batch, JSON.stringify(heard));
+  }
   const stranger = nativePage({ hostname: 'example.com' });
   check('a page that is not the app\'s own gets no bridge', !stranger.threw && stranger.window.__CHROMAGLASS_NATIVE__ === undefined && stranger.posted.length === 0);
 }

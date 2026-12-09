@@ -4483,6 +4483,23 @@
       ]
     },
     {
+      "name": "Fingers on the Mac's touch screen reach the liquid",
+      "shard": "logic",
+      "run": "npm run nativefingers",
+      "why": [
+        "PLAN 13-native-touch (scripts/nativefingers.mjs): no web engine on a touch Mac hands a",
+        "page touch events (a finger is one mouse pointer), so the native app catches the",
+        "screen's direct touches and replays them on the plate as the phone's touch events.",
+        "The page tells the app where the plate is (once, then on a move); one finger keeps",
+        "the selected tool, two lend Finger, three Blow, four Press, and the tool comes back",
+        "on lift; movement inside the 70 ms count is kept; the mouse WebKit still sends for a",
+        "claimed finger is ignored, mouseup included; five fingers paint nothing and turn the",
+        "dish by the hand's twist and tip it by the hand's slide, level again on release; a",
+        "tap over a chip clicks it and a drag does not. Off the native app nothing attaches.",
+        "Node only, the real pointer code, a few seconds, no build."
+      ]
+    },
+    {
       "name": "The ferrofluid maze's period from the Bond number",
       "shard": "logic",
       "run": "npm run bondmaze",

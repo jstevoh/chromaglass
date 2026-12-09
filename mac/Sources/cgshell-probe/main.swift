@@ -85,7 +85,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|bridge|emit|ours|door|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live …")
+    out("usage: cgshell-probe serve|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live …")
     exit(64)
 }
 args.removeFirst()
@@ -237,6 +237,23 @@ case "screens", "opens", "place":
         case .stay: out(json(["stay": true]))
         }
     }
+case "fingers":
+    // The touch screen's region as the app reads it (FingerRegion.swift): args[0] is the
+    // body the page posts, each later "x,y" a finger asked about; prints the rectangles kept,
+    // which fingers land on them, and one batch as the page would hear it; "nil" for a body
+    // that is not a region.
+    let body = args.first.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+    guard let region = FingerRegion.parse(body) else { out("nil"); break }
+    let hits = args.dropFirst().map { point -> Bool in
+        let xy = point.split(separator: ",").compactMap { Double($0) }
+        return xy.count == 2 && region.contains(x: xy[0], y: xy[1])
+    }
+    out(json([
+        "rects": region.rects.map { ["x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h] },
+        "hits": hits,
+        "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
+        "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
+    ]))
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)

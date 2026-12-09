@@ -101,7 +101,19 @@ until it is measured) the same engine runs on the page and each message is a cal
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin
   tool's hands, the closeup's Alt-drag and two-finger camera; publishes `drawnRectRef`,
-  `plateAtRef`, `wallPointRef`. Returns `detach`.
+  `plateAtRef`, `wallPointRef`. Returns `detach`. Takes an optional `externalTiltRef` (the
+  flat dish's tip, `lib/handTilt.ts`'s phone path) for the five-finger grab, turned into the
+  dish by its angle as the Tilt knobs' is. Exports `GRAB_TILT_DEAD`, `GRAB_TILT_FULL`: the
+  share of the plate's short side a grabbing hand slides before the dish tips, and to tip it
+  fully (13-native-touch).
+- `nativeFingers.ts`: `attachNativeFingers(canvas, hooks)`, `takeFingers`, `fingersBusy`,
+  `chordOf`, `fingerStats`: the Mac touch screen's fingers. No web engine on a touch Mac hands
+  a page touch events, so the native app catches the screen's direct touches on the plates
+  the page names (bridge `fingers.region`) and sends them back (`fingers.onTouch`); this
+  replays them on the plate as the phone's touch events, counts a chord over `CHORD_MS`
+  (1 the tool, 2 Finger, 3 Blow, 4 Press, 5 the grab: `hooks.chord`, `release`, `grab`) and
+  hushes the mouse WebKit still sends for a claimed finger. Attaches nothing off the native
+  app. Check: `npm run nativefingers` (13-native-touch).
 - `coverPinch.ts`: `attachCoverPinch`, `pinchSpan`, `applyZoomPinch`: the cover glass's
   pinch outside the closeup and the camera's pinch on it (moved from `components/`).
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
