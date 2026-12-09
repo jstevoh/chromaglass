@@ -37,14 +37,15 @@ estimates, its coverage of the sources) and rebuilt from what they found. Once t
 named the first show's date it was read twice more, as a pre-mortem of that show and from
 a buyer's seat, and "Now" was rebuilt around the date. What it says:
 
-- **The first deadline is a show.** An online live show about 2026-12-13, on the owner's
-  new Mac, which arrives between nine and two days before it. It plays in the Electron app,
-  the only one of the three that can stream today, from one release candidate cut on
-  2026-12-04, soaked and then frozen; the Air is the rehearsed fallback. The pages that
+- **The first deadline is a show.** An online live show on 2026-12-30 (moved from about
+  2026-12-13 by the owner, 2026-12-08), on the owner's new Mac, which arrived 2026-12-07. It
+  plays in the Electron app, the only one of the three that can stream today, from one
+  release candidate cut on 2026-12-23, soaked and then frozen; the Air is the rehearsed
+  fallback. The pages that
   take the money are made true and buyable before it. 54r-0 is the dated list. It is
   played unlisted, as the full-length rehearsal: **the public launch show is the first one
-  in the native Mac app, with Electron gone, about 2027-01-10** (the owner, 2026-11-29;
-  54r-0b), so Gate A is worked from now, beside the rehearsal.
+  in the native Mac app, with Electron gone, on 2027-01-19** (the owner, 2026-11-29, the
+  date 2026-12-08; 54r-0b), so Gate A is worked from now, beside the rehearsal.
 
 - **The show cannot stop comes first again.** In the week of 2026-11-23, 111 of 219 merges
   were for the picture and 2 for the gig. Every item still open in Wave 1 (nothing at a
@@ -156,7 +157,7 @@ Mac app replaces the Electron one as the download.
 "Let's focus on launch critical items for now. I want to especially focus on the visual
 quality of the visuals (no latency/jitter, and really realistic visuals). Other important
 fixes can happen as well, but the visuals are the most important thing." Until the launch
-show (54r-0b, about 2027-01-10) is played, the plan is worked from the set below and nothing
+show (54r-0b, 2027-01-19) is played, the plan is worked from the set below and nothing
 else. Why: the plan held about 980 open items, about ten closed a day and about 135 were added
 in eight days, so working it whole would never reach the launch; this cuts it to what the
 launch is judged on.
@@ -166,8 +167,8 @@ launch is judged on.
   right (V2), then light and liquid that read as a photograph (V3). The physics stays real (the
   owner's standing rule): a tier is never met by a shortcut that only imitates the look; a
   shortcut taken for speed is named in its PR with an item to replace it.
-- **Kept to their dates:** the rehearsal show (54r-0, about 2026-12-13), Gate A for the launch
-  show (54r-0b: the gate by about 2027-01-03), the move to Stripe (54p-1, the switch about
+- **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A for the launch
+  show (54r-0b: the gate by about 2027-01-10), the move to Stripe (54p-1, the switch about
   2027-01-12) and the show's reliability. Tiers S, G and P are picked after the picture, except
   that an item whose date needs a thread this week takes one first. A rehearsal's candidate is
   frozen, so picture work lands on main and reaches the launch show, not the rehearsal.
@@ -199,23 +200,25 @@ here, in a PR, and nowhere else:
 
 **Standing, ahead of the list:** the launch focus above decides what is picked; a red on main that blocks a merge is fixed first, and
 work already built is landed before new work starts (50p's list of open PRs, one thread
-at a time). **Until the rehearsal show (about 2026-12-13):** the Air's first call is the show's
-rehearsals and soaks; main keeps merging, but no Mac app release is cut after the show's
-candidate (2026-12-04) except to fix the show, since the Electron app serves its own
+at a time). **Until the rehearsal show (2026-12-30):** each Mac's first call on its hold days
+(`mac-lanes.json`: the new Mac 12-23 and 12-28 to 12-30, the Air 12-26) is the show's
+candidate soak and dress rehearsals; main keeps merging, but no Mac app release is cut after
+the show's candidate (2026-12-23) except to fix the show, since the Electron app serves its own
 frozen copy of the site and so plays exactly what was rehearsed.
 
 The list holds **seven lines and no more**. Each line is one thread and one PR at a time.
 Lines that need the Air take it in this order. When a line closes, the first line of "Next
 in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
 
-1. **54r-0: the online live show, about 2026-12-13, unlisted: the full-length rehearsal
-   for the launch show (54r-0b).** The dated list in §54r: three calls
+1. **54r-0: the online live show, 2026-12-30 (moved from 12-13 by the owner, 2026-12-08),
+   unlisted: the full-length rehearsal for the launch show (54r-0b).** It plays a fresh
+   Electron candidate cut 2026-12-23, not 1.3.2360 (why: §54r-0, "Moved"). The dated list in §54r: three calls
    that are the owner's by 2026-11-30 (the streaming service, the music and its licence
    under 37x-1, live switched on for the channel, which takes a day), two full-length
    unlisted rehearsals, the candidate, the new Mac's bring-up, the dress rehearsals and the
    go or no-go.
-2. **54r-0b: Gate A, so that the launch show plays in the native Mac app, about
-   2027-01-10** (L; the owner, 2026-11-29). The parity list is written (54n-A, 2026-11-29):
+2. **54r-0b: Gate A, so that the launch show plays in the native Mac app on
+   2027-01-19** (L; the owner, 2026-11-29, the date 2026-12-08; the gate by about 01-10). The parity list is written (54n-A, 2026-11-29):
    36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed (20 since 54n-8 and 54n-9, 2026-12-05),
    and the gate's date of about 01-03 rechecked against it and held, with two risks named
    there (the page's storage at the hand-over, and signing on macOS 26). Then ~~13-native-5~~ (record and stream: shipped 2026-12-05,
@@ -242,7 +245,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    the set, the maps and the room reach the new Mac from a file, and a one-page card covers
    the licence key, the stream keys, the screen-recording grant, the phone's link and MIDI.
    This is 50h's first half; its runner lanes (50h-1 to 50h-3: one runner and one maclock lane on
-   each Mac, one pause switch) go live 2026-12-10, held 12-11 to 12-13 for the show.
+   each Mac, one pause switch) go live 2026-12-10, each Mac held on its show days (the new
+   Mac 12-23 and 12-28 to 12-30, the Air 12-26; until 2026-12-08 they were 12-10 to 12-13).
 7. **54p-1: the move to Stripe's Managed Payments.** Prepared 2026-11-29 (the events and
    signatures mapped, the build cut into 54p-1a to 54p-1h in §54p); the build (L) starts the day
    the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
@@ -267,6 +271,10 @@ knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-
 step-time gate) · 54i-2 (every input stamped where it starts) · 53-4 (the smear, measured)
 · 37a and 37b, with the launch show's 60 to 90 second cut as 37f's video. After these, each
 stage's next step in "The order from here".
+
+**Moved on 2026-12-08** (the owner): the rehearsal show from about 12-13 to 2026-12-30;
+the launch show to 2027-01-19, with Gate A by about 01-10 and the native rehearsals 01-11 to
+01-16. The rehearsal plays a fresh Electron candidate cut 12-23, not 1.3.2360 (§54r-0).
 
 **Decided on 2026-11-29.** *By the owner:* an online live show about 2026-12-13, played on
 the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
@@ -307,8 +315,8 @@ are in the file named.
 
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
-| **R** | *Launch: S.* The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is about 2026-12-13 (54r-0), the launch show about 2027-01-10 (54r-0b) |
-| **M** | *Launch: G (Gate A) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-03, a guess until its list is written (by 2026-12-06) |
+| **R** | *Launch: S.* The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is 2026-12-30 (54r-0), the launch show 2027-01-19 (54r-0b) |
+| **M** | *Launch: G (Gate A) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), then the plate on the app's own Metal surface (Gate B); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -8 after it), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-10, for the launch show of 2027-01-19 (the owner, 2026-12-08) |
 | **A** | *Launch: V2.* Fix the flow, and see where we are | §53 steps 1 to 7 | 38w-28, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
 | **I** | *Launch: V1 for 54i-1, 54i-2, 54i-3 and 14k; the rest after launch.* The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor and a labelled Send to wall in Preview, chosen 2026-12-05) | as "Next in" reaches it |
 | **B** | *Launch: V2.* The step cheap and right | §53 steps 8 to 11 | Wave 4's ~~H2c-1b~~ (shipped 2026-12-07) and H2c-2 (tried 2026-12-08, misses its residual bar; H2c-2b is the owner's call); §46's 46s and 46e-7; 52-13a-2c | after Gate 1 |
@@ -318,7 +326,7 @@ are in the file named.
 | **F** | *Launch: V3.* Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | as threads free; filmed on the M5 Max |
 | **G** | *After launch.* Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
 | **H** | *After launch, but §52's rays (V3) and 50h (S).* The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 50h (the M5 Max's bring-up), 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival |
-| **L** | *After launch (the owner's go).* Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show about 2027-01-10 (54r-0b) |
+| **L** | *After launch (the owner's go).* Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show on 2027-01-19 (54r-0b) |
 
 Running beside the stages, as before, and after launch unless a tier of the launch focus names the item: the owner's physics queue of 2026-11-27 in its own
 order (its built PRs land first; §53 has the table of which batches a step also carries),
@@ -787,7 +795,7 @@ style (§31).
   (shipped together), ~~**13-native-2b**~~ displays followed, the projector placed and parked, files saved and a covered plate kept drawing (shipped; 13-native-2c the minimised show's wall, 13-native-2d a real second display), then
   **13-native-4** Sparkle and the release, ~~**13-native-5**~~ record and stream (shipped: the stream measured on the Air, the take's length 2026-12-05; 13-native-5a the Electron app's keys at the hand-over, 13-native-5c a take's Cues), gate A (the hand-over), then with the
   Metal work **13-native-6** the plate on a Metal surface, **13-native-7** display-clock pacing and HDR, **13-native-8**
-  Syphon and NDI from the surface; **13-popup** the Electron dialog the owner saw. ~~**13-native-touch**~~ the touch-screen Mac's fingers on the plate (asked by the owner 2026-12-08; shipped: no web engine on a touch Mac hands a page touch events, Chrome, Safari, WKWebView and so Electron included, measured on the owner's Mac, so only the native app can; it catches the screen's direct touches on the plates the page names, up to six measured, 6 ms from glass to app, and the page plays them as the phone's fingers; chords: 1 the selected tool, 2 Finger, 3 Blow, 4 Press, 5 grab the dish, turned by the hand's twist and tipped by its slide, `npm run nativefingers`, `npm run macshell`'s fingers lines); open: **13-native-touch-b** tune the 70 ms chord count on the owner's hand (a one-finger pour starts that late), **13-native-touch-c** the owner's further ideas (a finger held still warms the liquid, a flick throws it, a flat palm), ~~**13-native-touch-d**~~ the same chords on the phone and iPad (asked by the owner 2026-12-08; shipped: their own touch events on a plate are stopped at the window's capture phase and counted by the Mac's code, so every glass has one count, one set of chords and one replay; Play reads two, three and four as Finger, Blow and Press, a pair that opens or closes still squeezes the glass and the hint says the counts; on the closeup a pair is the camera, three and four still blow and press; a finger joining a held one is a hand of the selected tool, so two magnets are a held one joined; `npm run nativefingers`' phone lines, `npm run phone`), **13-native-touch-j** a phone's first touch now waits the 70 ms count too (every glass's, -b): measure it on the owner's phone and iPad against a tap's own latency, **13-native-touch-k** iPad's four- and five-finger system gestures take the hand unless Settings → Multitasking & Gestures turns them off (the guide says so; the iPad app's first run should, -f's twin), **13-native-touch-e** a `pointerType: 'touch'` path the day a Mac browser hands pages touch, **13-native-touch-f** the touch screen's own 3- and 4-finger system gestures take the hand unless turned off in System Settings > Touch: say so in the app's first run, or ask macOS for the hand (`NSIsTouchNative` is set; whether it keeps the system's gestures off the plate is unmeasured), **13-native-touch-g** the phone tilt path (`externalTiltRef`) is not turned into the dish (18a-13e) while the grab's is: one rule for both; **13-native-touch-h** measure on the Mac whether WebKit's mousedown for a finger the app took can reach the page before the app's own start (the page hushes the mouse only from that start, so it would paint a stroke of the selected tool for the count's 70 ms); **13-native-touch-i** a lent Finger, Blow or Press plays at the selected tool's Amount, not its own (a choice for now: the one Amount dial the performer sees); **55-46** the desks' touch targets on the 14-inch touch Mac: every control measured at the owner's window size against a fingertip (about 44 points), the small ones enlarged (asked 2026-12-08, next).
+  Syphon and NDI from the surface; **13-popup** the Electron dialog the owner saw. ~~**13-native-touch**~~ the touch-screen Mac's fingers on the plate (asked by the owner 2026-12-08; shipped: no web engine on a touch Mac hands a page touch events, Chrome, Safari, WKWebView and so Electron included, measured on the owner's Mac, so only the native app can; it catches the screen's direct touches on the plates the page names, up to six measured, 6 ms from glass to app, and the page plays them as the phone's fingers; chords: 1 the selected tool, 2 Finger, 3 Blow, 4 Press, 5 grab the dish, turned by the hand's twist and tipped by its slide, `npm run nativefingers`, `npm run macshell`'s fingers lines); open: **13-native-touch-b** tune the 70 ms chord count on the owner's hand (a one-finger pour starts that late), **13-native-touch-c** the owner's further ideas (a finger held still warms the liquid, a flick throws it, a flat palm), ~~**13-native-touch-d**~~ the same chords on the phone and iPad (asked by the owner 2026-12-08; shipped: their own touch events on a plate are stopped at the window's capture phase and counted by the Mac's code, so every glass has one count, one set of chords and one replay; Play reads two, three and four as Finger, Blow and Press, a pair that opens or closes still squeezes the glass and the hint says the counts; on the closeup a pair is the camera, three and four still blow and press; a finger joining a held one is a hand of the selected tool, so two magnets are a held one joined; `npm run nativefingers`' phone lines, `npm run phone`), **13-native-touch-l** a phone's first touch now waits the 70 ms count too (every glass's, -b): measure it on the owner's phone and iPad against a tap's own latency, **13-native-touch-m** iPad's four- and five-finger system gestures take the hand unless Settings → Multitasking & Gestures turns them off (the guide says so; the iPad app's first run should, -f's twin), **13-native-touch-e** a `pointerType: 'touch'` path the day a Mac browser hands pages touch, **13-native-touch-f** the touch screen's own 3- and 4-finger system gestures take the hand unless turned off in System Settings > Touch: say so in the app's first run, or ask macOS for the hand (`NSIsTouchNative` is set; whether it keeps the system's gestures off the plate is unmeasured), **13-native-touch-g** the phone tilt path (`externalTiltRef`) is not turned into the dish (18a-13e) while the grab's is: one rule for both; **13-native-touch-h** measure on the Mac whether WebKit's mousedown for a finger the app took can reach the page before the app's own start (the page hushes the mouse only from that start, so it would paint a stroke of the selected tool for the count's 70 ms); **13-native-touch-i** a lent Finger, Blow or Press plays at the selected tool's Amount, not its own (a choice for now: the one Amount dial the performer sees); **13-native-touch-j** *(after launch: lower priority, the owner 2026-12-08)* a pen display's pen (asked by the owner 2026-12-08 about Wacom's Cintiq Pro): pressure and tilt reach any page as `pointerType: 'pen'` pointer events, website and Electron included, so pressure can set how hard a tool pours or presses and tilt lean its stream, the graded force a finger lacks; **13-native-touch-k** *(after launch: lower priority, the owner 2026-12-08)* external touch screens: macOS 27 passes direct touch from some external displays and from an iPad in Sidecar; try Sidecar on the owner's iPad first (no new code if its touches are `.direct`), and a Cintiq's fingers only once Wacom's driver supports macOS 27; **55-46** the desks' touch targets on the 14-inch touch Mac: every control measured at the owner's window size against a fingertip (about 44 points), the small ones enlarged (asked 2026-12-08, next).
 - **7.3** Many plates (§16): **16d** (after 2.3), **16e**, then **R2**, **R5**, **R4**.
 - **7.4** **§17** hear the set ahead (after 1.7): **17a–17f** shipped (2026-11-14; `npm run hearahead`, no `--owed`; `17e`'s Web Audio player waits with **17g**), then **17g** (its desk and phone check first), **17h**. **R6** watching a real rig. **H4**, **H5**.
 - **7.5** Accounts first (the owner, 2026-10-11, ahead of Wave 1): **23.9** and **23.13**
@@ -986,7 +994,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | | QA list: what the owner found playing it | [`qa.md`](docs/plan/qa.md) | ~~QA-33b-1~~ (Lens gating & Tank help) **shipped (this PR)**; QA-33b-2 **shipped (#1040)**; QA-33b-5 **shipped (this PR)**; ~~QA-33b-3~~ (Magnet Garden flattened) **shipped (re-carried #1119)**, QA-33b-3b and 3c open | 5 |
 | 53 | Speed, then visuals: one order for the solver and the picture (asked 2026-11-29) | [`53-speed-then-visuals.md`](docs/plan/53-speed-then-visuals.md) | The sizes, the three budgets, stages A to C (steps 53-1 to 53-13b: fix the flow and measure, the step cheap and right, every machine's grid); 53-2 and 53-3 shipped 2026-11-29; 53-5 P1, P2 (`53-5d`), and P4 (`53-5f`) measured 2026-12-06 (53-5e open); 53-5b measured 2026-12-06 (53-5b-2 open for `WORK_BUDGET_MS` 9 → 11); 53-8's scalar state (`52-13a-2`), surface carry (`52-13a-2b`), and ferrofluid faces (`52-13a-6` `phaseFaces`) shipped 2026-12-06 (`52-13a-2c` check, `52-13a-5` counter trace, and pass fusion / half precision open); 53-13 `fillPlateUniforms` (`46j`) shipped (`53-13-1` shipped (#1278), `53-13-1b` `BandRange.read` shipped, `53-13-1c` `eargc` owed; `53-13-2` shipped (#1289), `53-13-2b` open; `53-13-3..4` open) | 21 |
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
-| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, about 2026-12-13, dated), 54r-0b (the launch show in the native app, about 2027-01-10), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
+| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, 2026-12-30, dated; moved from 12-13 on 2026-12-08), 54r-0b (the launch show in the native app, 2027-01-19), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
 | 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-46 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing and 55-10, 55-33, 55-34 chosen (the owner, 2026-12-05); 55-35 parked | 36 |
 | 56 | Vortex rings: smoke rings in the liquid, a tool on every look then a look of its own (asked 2026-12-06; the owner's go puts it ahead of the launch focus) | [`56-vortex-rings.md`](docs/plan/56-vortex-rings.md) | 56-1a the Rings tool and 56-1b the Vortex Rings look shipped, then **on hold** (the owner, 2026-12-06): 56-1k took the look out of the app (#1267) and the tool too **(this PR)**; 56-1c to 56-1j wait | 8 |

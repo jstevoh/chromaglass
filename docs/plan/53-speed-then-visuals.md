@@ -105,9 +105,10 @@ per-tile pass counts were measured 2026-12-06 under `53-5d` below.)
 
 **Gate 1** opens when steps 1, 2, 3, 5 (P1, P2, P4), 5b and 6 have printed. Their builds
 take hours, so the date is the Air's queue: about 14 Mac-hours, which at two to three hours
-a day was about 2026-12-10 to 12-14. The first show (54r-0, about 2026-12-13) has first
-call on the Air until it is played, so steps 2 and 3 land before it and the gate moves
-behind it, to about 2026-12-17 to 12-21 (guess). Probe P3 (it needs a projector), the overnight 4096² run
+a day was about 2026-12-10 to 12-14. The first show (54r-0) was about 2026-12-13 and
+had first call on the Air, so the gate was moved behind it, to about 2026-12-17 to 12-21.
+Since 2026-12-08 the show is 2026-12-30 and the new Mac takes a GPU lane, so the gate goes
+back to about 2026-12-10 to 12-14 (guess) and lands well before the show's candidate (12-23). Probe P3 (it needs a projector), the overnight 4096² run
 and step 7 do not hold the gate.
 
 | # | Step | Decides or changes | Size | Air h | Needs | Carries |
