@@ -386,12 +386,29 @@ projector; NDI and Record copy the same way. Only the plate leaving the page (13
 removes all of those at once, so 13-native-6 moves up from "after the launch show" to now,
 built beside Gate A and never in its way.
 
-- **13-native-speed-3** *(S, the MacBook Pro; asked 2026-12-08, waits on the owner's Allow)*:
-  the same benches on the M5 Max, and the native app against Chromium at 512², 768² and
-  1024² (`run.sh` beside the benches). Decides two things: whether 13-native-10 is worth
-  building (the cost between dispatches more than about 15% of the step at the show's grid),
-  and whether the web view's step trails Chromium's by more than a tenth there (then 13-native-6
-  is the show's speed, not only its plumbing).
+- ~~**13-native-speed-3**~~ *(shipped 2026-12-09: measured on the MacBook Pro, M5 Max 40-core
+  GPU, on power, 07:35 to 07:55 PST, the benches at 67db275)*. Per dispatch of the same chain:
+  Metal serial 8.45 µs at 768² and 13.9 at 1024², Metal concurrent 8.69 and 14.1, WebKit 8.64
+  and 14.1, Chromium 8.74 and 14.2: **all four within 3%**, and the concurrent encoder gains
+  nothing. A dispatch costs about a third of the Air's, so the step is the kernels' own work,
+  not the cost between them: the real step (`stages`, two runs each) is 11.7 to 12.1 ms at
+  768² and 25.9 to 27.5 at 1024², of which advect dye, mix, surfaceHeight and carry heat are
+  68% and 75%, WGSL work the portable fixes of V2 cut on every machine. The native app against
+  Chromium on Classic (two runs each, alternating): GPU ms a step 4.97 against 4.65 at 512²,
+  17.3 against 16.4 at 768², 37.8 against 35.8 at 1024² (5 to 7% dearer, inside the tenth),
+  steps a second even, CPU lower in the native app (page and GPU processes 40% against 57% at
+  512²). MetalFX on the M5 Max: 1080p to 4K 0.36 ms spatial, 1.92 temporal; 1440p to 4K 0.29
+  and 2.01. So 13-native-10 is not built, and the projector at 4K is drawn at 1080p and
+  brought up by MetalFX for under 2 ms.
+- **13-native-120** *(S, Gate A, found 2026-12-09 by 13-native-speed-3)*: the native app's
+  page draws at 60 frames a second on the MacBook Pro's 120 Hz screen where Chromium draws at
+  120 (both runs at 512² and 768², the step rate even), so the laptop's own screen gets half
+  the frames in the app the launch show plays in. The likeliest cause is WebKit's own
+  preference for page updates near 60 a second (a Safari feature flag; a guess until it is
+  read in the app); the window was also unfocused in those runs, which is to be ruled out
+  first. Find whether the web view can be told to follow the display, with a line in
+  `npm run macshell` reading frames a second on a 120 Hz screen; if it cannot, the laptop's
+  120 comes with 13-native-7's display clock. The projector, at 60, is not affected.
 - **13-native-6a** *(M, now, on the MacBook Pro)*: the road out of the page, proven on one
   look before any engine move leans on it. The engine's WGSL runs in the app's own Node helper
   (13-native-node) on Dawn, Chromium's own WebGPU, so the shaders compile as they do in the
@@ -427,13 +444,14 @@ built beside Gate A and never in its way.
   MediaRecorder: a take with its length and its cues written by the system (13-native-5's
   WebM had neither), and the encoder off the show's frame.
 - **13.8b** after 13-native-6: MetalFX's temporal upscaler fed the solver's own velocity
-  (in the same device by then), so a projector at 4K is drawn at 1080p to 1440p (3.2 to 4.6 ms
-  on the Air).
-- **13-native-10** *(L, after the launch, only on 13-native-speed-3's numbers)*: the hottest
-  kernels as Metal compute on a concurrent encoder in the Mac host, the WGSL staying the
-  reference and Gate B holding the picture equal.
+  (in the same device by then), so a projector at 4K is drawn at 1080p to 1440p (1.9 to 2.0 ms
+  on the M5 Max, 3.2 to 4.6 on the Air).
+- ~~**13-native-10**~~ *(not built: 13-native-speed-3 measured every door within 3% a
+  dispatch on the M5 Max)*: the hottest kernels as Metal compute on a concurrent encoder.
+  Comes back only if a later machine shows the cost between dispatches past about 15% of a
+  step.
 
-Order (dates a guess): 13-native-speed-3 and 13-native-6a this week; 50c-7d onward and 50d (V1) then
+Order (dates a guess): 13-native-120 and 13-native-6a this week; 50c-7d onward and 50d (V1) then
 13-native-6b and 13-native-6 to about 01-06; Gate B, the display clock and the soak to 01-13;
 the go or no-go on 01-13; rehearsals 01-14 to 01-20. Gate A's rows keep first call on the
 threads and the MacBook Pro: a Metal step that would hold Gate A waits.
