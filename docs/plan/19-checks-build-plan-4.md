@@ -375,9 +375,9 @@ What keeps it there is 19ap-1.
   With `inertia: 0` on main 0.00024; at 120 steps a second 0.00055 against 0.00051 at 60, so not
   the step: the liquid's own inertia, which the check's premise (Stokes's reversible flow, the
   zero-inertia limit) leaves out. A read with the momentum off for the carry's ratchet, the bar
-  unchanged, is the owner's call. **i** read written (lands with the owner's card): line 6 reads the gap's drag itself, kΔt = 1/r −
+  unchanged, is the owner's call; ~~**e**~~ **Shipped** (the owner's card, 12-08: heat and ferrokick, oilride stays red): line 2 asks with `inertia: 0`, the momentum's drift printed (2/2, 0.00024; with it 0.00050). ~~**i**~~ **Shipped** (the same card): line 6 reads the gap's drag itself, kΔt = 1/r −
   1 from a kick's per-step decay r (the implicit drag; the projection does not depend on k for one
   viscosity): cold drag times 0.3338 s and 0.0149 s against the gap's 12ν/h² (0.3333, 0.0149); cold
   over warm at +30 K water 1.833 against Vogel's 1.841 (the tables' 1.0016/0.5465 = 1.833), the 0.45
-  carrier 3.658 against its law's 3.668; heat 15/15. Its bar (5% of the poured liquid's law in place
-  of 1.4 to 1.8, which water's own 1.84 fails) is the owner's.
+  carrier 3.658 against its law's 3.668; heat 15/15. Bar 5% of the poured liquid's law (was 1.4 to 1.8,
+  which water's own 1.84 fails). **d** stays red until 53-3h (the owner's choice).
