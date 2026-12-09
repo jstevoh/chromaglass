@@ -41,6 +41,7 @@
 import fs from 'node:fs';
 import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -125,7 +126,8 @@ check('the kick detector hears the same kicks at every setting', rows[1].kicks >
     roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, bassBoost: boost }, { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.5 }, 0);
   const one = read(60, 1), two = read(60, 2), three = read(60, 3);
   const press = (PRESETS.find(p => p.id === 'classic').settings.sceneMappings ?? []).find(m => m.role === 'press');
-  const src = fs.readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d.
+  const src = frameLoopSource();
   check('a cord on the bass takes Bass Boost as a gain: its level unpinned at 2x and 3x, its impact the boost; the loop hands the bay the slider',
     Math.abs(two / one - 2) < 1e-9 && Math.abs(three / one - 3) < 1e-9 && read(60, undefined) === 0.6
       && press?.feature === 'bass' && src.includes('bassBoost: settingsRef.current.bassBoost,'),
