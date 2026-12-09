@@ -9,7 +9,7 @@
  */
 
 import { OPEN_RIM, DISH_GAP_FIELD_UV } from '../../../lib/turntable';
-import { HEAD, W } from './shared';
+import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS, OIL_THERMAL_DSIGMA, OIL_TENSION_SIGMA, SEALED_TENSION } from '../../fluid/constants';
 
@@ -421,9 +421,10 @@ export const CAPILLARY_KERNELS: Record<string, string> = {
     And, with Film Hold (A.a.x), the water film between two bodies of oil
     pushes back as it thins: FILM_WGSL says what that is and why.
   */
-  mixMu: `${HEAD}${FILM_WGSL}
+  mixMu: `${HEAD}${FILM_WGSL}${FILM_DRAIN_READ_WGSL}
 @group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(3) var drainT: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(src, clampP(p, n), 0).r; }
 ${RIM_SIDE}
 // ∇c·n = 0 at the open rim (RIM_SIDE in oil.ts says why): a neighbour across it reads as this cell.
@@ -443,7 +444,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var mu = select(well, -well, c > 0.5) - lap;
   // In the water only: an edge cell on the oil's side sees its own oil
   // both ways along the edge's tangent, and is not in a film.
-  if (A.a.x > 0.0 && c < 0.5) { mu += A.a.x * filmSqueeze(p, n) * (1.0 - smoothstep(0.15, 0.5, c)); }
+  if (A.a.x > 0.0 && c < 0.5) { mu += A.a.x * filmDrainFactor(drainT, p) * filmSqueeze(p, n) * (1.0 - smoothstep(0.15, 0.5, c)); }
   let outVal = vec4f(m.rgb, mu);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
 }`,
@@ -745,11 +746,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     blur makes in a film is taken back where the pull itself is laid
     (capFace's take-back on the open thin gap, PLAN 38e-2).
   */
-  mixFilm: `${HEAD}${CAPILLARY}
+  mixFilm: `${HEAD}${CAPILLARY}${FILM_DRAIN_READ_WGSL}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var mix: texture_2d<f32>;
 @group(0) @binding(4) var soft: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var drainT: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba16float, write>;
 fn oilCell(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
 fn oilAt(q: vec2f, n: f32) -> f32 {
   let g = q - 0.5;
@@ -778,9 +780,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       else if (c > 0.5) { h = d; break; }
     }
     if (h > 0.0) {
+      let lo = vec2f(0.0);
+      let hi = vec2f(n - 1.0);
+      let f1 = filmDrainFactor(drainT, vec2i(clamp(floor(here - into * (0.35 * h)), lo, hi)));
+      let f2 = filmDrainFactor(drainT, vec2i(clamp(floor(here - into * (0.50 * h)), lo, hi)));
+      let f3 = filmDrainFactor(drainT, vec2i(clamp(floor(here - into * (0.65 * h)), lo, hi)));
+      let drainF = min(filmDrainFactor(drainT, p), min(f1, min(f2, f3)));
       let cp = oilCell(p, n);
       let taper = smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2.0).toFixed(1)}, h);
-      let wFilm = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.0, 0.10, cp);
+      let wFilm = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.0, 0.10, cp) * drainF;
       var f = A.a.x * wFilm * g;
       let l = length(f);
       if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }
