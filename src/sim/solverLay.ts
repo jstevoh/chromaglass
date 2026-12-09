@@ -1,19 +1,21 @@
 /*
-  Lava Pop's dish laid at the solver's own grid (PLAN 38w-8), moved out of
-  fluidSimulation.ts, which is at its size ceiling.
+  Clock Glass, Splodascope and Lava Pop laid at the solver's own grid
+  (PLAN 38w-8, 38w-12), moved out of fluidSimulation.ts, which is at its
+  size ceiling.
 
   What was reported: Classic was "pixelated" and "mush" beside the 1960s
-  stills (the owner, 2026-11-21: "complexity and clarity"). What was measured:
-  the cells were laid into the CPU's 192² arrays and the solver carried them up
-  to its own N² (about 768 in the app) by a bilinear upsample, so every cell's
-  rim was four solver cells of ramp and a cell under about six CPU cells across
-  could not be laid at all. A real dish's rim is a meniscus a fraction of a
-  millimetre wide, and the dye on either side of it does not mix in the minutes
-  a show lasts (diffusion of a dye in water is about 1e-9 m²/s, a few tenths of
-  a millimetre in a minute). So the rim belongs to the oil, at the solver's
-  grid, and the dye's edge with it.
+  stills (the owner, 2026-11-21: "complexity and clarity"), and Clock Glass
+  and Splodascope still laid their dye on the CPU's 192² arrays while their
+  oil rims ran at the solver's grid (768² in the app). What was measured:
+  the cells were laid into the CPU's 192² arrays and the solver carried them
+  up to its own N² by a bilinear upsample, so every colour edge was about
+  six solver cells wide under an oil rim sharp at 768. A real dish's rim is
+  a meniscus a fraction of a millimetre wide, and the dye on either side of
+  it does not mix in the minutes a show lasts (diffusion of a dye in water
+  is about 1e-9 m²/s, a few tenths of a millimetre in a minute). So the rim
+  belongs to the oil, at the solver's grid, and the dye's edge with it.
 
-  layClassicOnSolver lays the same crowd layCrowd lays on the CPU (its oil
+  buildCrowdSolverLay lays the same crowd layCrowd lays on the CPU (its oil
   through addMix, which is already at the solver's grid; the water's wash; each
   cell's colour in its oil, the oil's share kept apart as layOilShare keeps it)
   but on N², and hands both to the solver whole (FluidInputs.layDye). It
@@ -61,8 +63,10 @@ export function resampleRgba(src: Float32Array, oldN: number, newN: number): Flo
   return dst;
 }
 
-function buildClassicSolverLay(
-  gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
+export type CrowdPresetId = 'clock-glass' | 'splodascope' | 'classic';
+
+function buildCrowdSolverLay(
+  presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
   col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
 ): { mean: number; mass: number; seed: SolverSeed } | null {
   const n = gpu?.N ?? 0;
@@ -78,7 +82,7 @@ function buildClassicSolverLay(
   const put = (to: Float32Array, i: number, d: number, a: readonly number[]) => {
     to[i * 4] += d * a[0]; to[i * 4 + 1] += d * a[1]; to[i * 4 + 2] += d * a[2]; to[i * 4 + 3] += d;
   };
-  layCrowd('classic', n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
+  layCrowd(presetId, n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
     (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; },
     (x, y, d, k) => { const a = absOf(k); put(dye, x + y * n, d, a); put(oil, x + y * n, d, a); mass += d; });
   if (!gpu.layDye(dye, oil)) return null;
@@ -98,7 +102,7 @@ export function layClassicOnSolver(
   gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
   col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
 ): { mean: number; mass: number } | null {
-  const res = buildClassicSolverLay(gpu, S, rand, dyes, col, dishArea);
+  const res = buildCrowdSolverLay('classic', gpu, S, rand, dyes, col, dishArea);
   return res ? { mean: res.mean, mass: res.mass } : null;
 }
 
@@ -113,6 +117,8 @@ export function layClassicOnSolver(
  * seedPresetScaled, none (null) while captureSeed takes a seed to add later.
  */
 export class SolverSeeds {
+  private readonly owed?: OwedLay;
+  constructor(owed?: OwedLay) { this.owed = owed; }
   private scale: number | null = 1;
   private laid = false;
   /** The dish mean the solver's lays added since `took` last asked (dishSum cannot see them). */
@@ -180,13 +186,13 @@ export class SolverSeeds {
   }
 
   /**
-   * Classic's lay on the solver's grid (layClassicOnSolver), with its share at
-   * once: the mass laid, 0 where the solver could not take it. The dish mean
+   * Crowd look's lay on the solver's grid (buildCrowdSolverLay), with its share
+   * at once: the mass laid, 0 where the solver could not take it. The dish mean
    * waits for `took`, so seedPreset's sum of the CPU arrays can add it.
    */
-  lay(gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
+  lay(presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
     col: (i: number) => { r: number; g: number; b: number }, dishArea: number): number {
-    const res = buildClassicSolverLay(gpu, S, rand, dyes, col, dishArea);
+    const res = buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea);
     if (!res) return 0;
     this.laid = true;
     this.mean += res.mean;
@@ -219,9 +225,16 @@ export class SolverSeeds {
 
   /** Drop the kept plain solver lay once a readback issued after it has landed. */
   landed(gpu: PlateSolver): void {
+    this.owed?.landed();
     if (this.plainSeed && !this.plainSeed.replay && (gpu.rbDyeLanded ?? -1) > this.plainSeed.afterIssued) {
       this.plainSeed = null;
     }
+  }
+
+  /** Clear or restore any owed lay when dropping a solver without readback. */
+  dropOwed(keep: boolean, landed: boolean): void {
+    if (!keep) this.owed?.clear();
+    else if (!landed) this.owed?.keepOnDrop();
   }
 
   /** Mark an unsynced plain solver lay to replay on the next attach after a device loss or OOM. */
@@ -293,27 +306,38 @@ export function scaleSince(arrays: Float32Array[], before: Float32Array[], k: nu
   solver it already has, so it never saw this.
 
   So a plain lay of one of these looks with no solver is remembered with what
-  it put in the four dye arrays, and the first solver attached that carries no
-  plate across has that taken back out and the look laid again on it, oil and
-  all. Clock Glass, Splodascope and Lava Lamp keep their oil splats directly in
-  `mixWait` (`src/sim/mixWait.ts`, PLAN 27f-9m); this holds the two looks that
-  lay onto the solver's own grid (`layDye`, `layOil`).
+  it put in the four dye arrays (and `oilAdd`), and the first solver attached
+  that carries no plate across has that taken back out and the look laid again
+  on it, oil and all. Lava Lamp keeps its oil splats directly in `mixWait`
+  (`src/sim/mixWait.ts`, PLAN 27f-9m); this holds the looks that lay onto the
+  solver's own grid (`layDye`, `layOil`: Classic, Clock Glass, Splodascope,
+  Foam Cells).
 */
-export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'foam-cells', 'foam-light']);
+export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light']);
 
 type Noise = (x: number, y: number) => number;
+type OwedEntry = { look: string; noise: Noise; dyes: readonly number[] | null; delta: Float32Array[]; oilDelta: Float32Array | null; draws: number[] };
 
 export class OwedLay {
-  private owed: { look: string; noise: Noise; dyes: readonly number[] | null; delta: Float32Array[] } | null = null;
+  private owed: OwedEntry | null = null;
+  private reattach: OwedEntry | null = null;
+  private activeRand: (() => number) | null = null;
   get pending(): boolean { return this.owed !== null; }
+  /** Float draw for crowd/foam lays: records during a free lay and replays at attach so re-lay draws the same bodies. */
+  get rand(): () => number { return this.activeRand ?? this.baseRand; }
 
-  /** `arrays` hands over the four dye arrays as they are now (a resize makes new ones). */
-  constructor(private readonly arrays: () => Float32Array[]) {}
+  /** `arrays` hands over the four dye arrays as they are now; `getOil`/`setOil` track `oilAdd`. */
+  constructor(
+    private readonly arrays: () => Float32Array[],
+    private readonly getOil: () => Float32Array | null = () => null,
+    private readonly setOil: (v: Float32Array | null) => void = () => {},
+    private readonly baseRand: () => number = () => 0,
+  ) {}
 
   /**
    * Run a lay `f` of `look`. When `free` (no solver attached, a plain seed)
    * and the look lays its oil on the solver, keep what `f` put in the dye
-   * arrays, to take back and lay again at the attach.
+   * arrays, `oilAdd`, and its RNG draws, to take back and lay again at the attach.
    */
   lay<T>(free: boolean, look: string, noise: Noise, f: () => T, dyes: readonly number[] | null = null): T {
     /*
@@ -324,30 +348,45 @@ export class OwedLay {
       plate shows from here is the new lay, so nothing older is owed.
     */
     this.owed = null;
+    this.reattach = null;
     const arrays = this.arrays();
-    const before = free && SOLVER_OIL_LOOKS.has(plateLook(look)) ? arrays.map(a => a.slice()) : null;
-    const out = f();
+    const track = free && SOLVER_OIL_LOOKS.has(plateLook(look));
+    const before = track ? arrays.map(a => a.slice()) : null;
+    const beforeOil = track ? (this.getOil()?.slice() ?? null) : null;
+    const draws: number[] = [];
+    if (track) this.activeRand = () => { const v = this.baseRand(); draws.push(v); return v; };
+    let out: T;
+    try { out = f(); } finally { this.activeRand = null; }
     if (before) {
       const delta = arrays.map((a, c) => {
         const d = new Float32Array(a.length), b = before[c];
         for (let i = 0; i < a.length; i++) d[i] = a[i] - b[i];
         return d;
       });
-      this.owed = { look, noise, dyes: dyes?.length ? [...dyes] : null, delta };
+      const curOil = this.getOil();
+      let oilDelta: Float32Array | null = null;
+      if (curOil) {
+        oilDelta = new Float32Array(curOil.length);
+        for (let i = 0; i < curOil.length; i++) oilDelta[i] = curOil[i] - (beforeOil ? beforeOil[i] : 0);
+      }
+      this.owed = { look, noise, dyes: dyes?.length ? [...dyes] : null, delta, oilDelta, draws };
     }
     return out;
   }
 
-  clear(): void { this.owed = null; }
+  clear(): void { this.owed = null; this.reattach = null; }
+  landed(): void { this.reattach = null; }
+  keepOnDrop(): void { if (this.reattach) { this.owed = this.reattach; this.reattach = null; } }
 
   /**
    * At an attach: nothing is owed after it. With `relay` (no plate carried
-   * across), the owed lay's dye is taken back out of the arrays and `lay` is
+   * across), the owed lay's dye (and `oilAdd`) is taken back out and `lay` is
    * handed its look, noise and pinned dyes to lay them on the solver.
    */
   take(relay: boolean, lay: (look: string, noise: Noise, dyes: readonly number[] | null) => void): void {
     const o = this.owed;
     this.owed = null;
+    this.reattach = null;
     if (!o || !relay) return;
     const arrays = this.arrays();
     if (arrays.some((a, c) => a.length !== o.delta[c].length)) return; // resized since: the delta no longer lines up
@@ -355,7 +394,22 @@ export class OwedLay {
       const a = arrays[c], d = o.delta[c];
       for (let i = 0; i < a.length; i++) a[i] = Math.max(0, a[i] - d[i]);
     }
-    lay(o.look, o.noise, o.dyes);
+    if (o.oilDelta) {
+      const curOil = this.getOil();
+      if (curOil && curOil.length === o.oilDelta.length) {
+        let any = false;
+        for (let i = 0; i < curOil.length; i++) {
+          const v = Math.max(0, curOil[i] - o.oilDelta[i]);
+          curOil[i] = v;
+          if (v > 0) any = true;
+        }
+        if (!any) this.setOil(null);
+      }
+    }
+    let idx = 0;
+    if (o.draws.length) this.activeRand = () => (idx < o.draws.length ? o.draws[idx++] : this.baseRand());
+    try { lay(o.look, o.noise, o.dyes); } finally { this.activeRand = null; }
+    this.reattach = o;
   }
 }
 
@@ -428,9 +482,11 @@ export function dropFromGpu(
       kept = true;
     } else {
       kept = landed ? restoreReadback() : restoreSeed();
+      if (kept) seeds.dropOwed(true, landed);
     }
   } else if (!keepPlate) {
     seeds.clearPlain();
+    seeds.dropOwed(false, landed);
   }
   gpu?.dispose();
   return kept;
@@ -471,20 +527,21 @@ export function layNightSeaPlankton(gpu: PlateSolver | null, rand: () => number)
   }
 }
 
-/** Seed Clock Glass, Splodascope or Classic: on the solver's grid for Classic when available, else on CPU arrays. */
+/** Seed Clock Glass, Splodascope or Classic: on the solver's grid when available, else on CPU arrays. */
 export function layOilCrowdPreset(
-  presetId: 'clock-glass' | 'splodascope' | 'classic',
+  presetId: CrowdPresetId,
   seeds: SolverSeeds, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
   col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
   waitLay: (x: number, y: number, r: number, what: { oil: number }) => void,
   addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
   addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
 ): number {
-  const g = presetId === 'classic' ? seeds.lay(gpu, S, rand, dyes, col, dishArea) : 0;
+  const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea);
   if (g) return g;
   const water = col(0);
-  const put = presetId === 'classic'
-    ? (x: number, y: number, r: number, oil: number) => gpu?.addMix?.(x, y, r, { oil })
+  // Plain lays with no solver yet are re-laid by OwedLay at attach; captureSeed or attached fallback uses waitLay.
+  const put = !gpu && seeds.plain()
+    ? () => {}
     : (x: number, y: number, r: number, oil: number) => waitLay(x, y, r, { oil });
   layCrowd(presetId, S, rand, dyes, put,
     (x, y, d) => addWater(x, y, d, water.r, water.g, water.b),
