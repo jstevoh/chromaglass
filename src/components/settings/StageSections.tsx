@@ -226,7 +226,7 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
             disabled={!markLoaded}
             data-testid="logo-reveal"
             title={markLoaded ? 'Pour the logo into the liquid, hold it for the beats below, then let the flow carry it away on the next kick' : 'Load a logo above first'}
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12px] text-text-2 hover:bg-white/10 disabled:opacity-50"
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] font-medium text-text-2 hover:bg-white/10 disabled:opacity-65"
           >
             Reveal logo
           </button>

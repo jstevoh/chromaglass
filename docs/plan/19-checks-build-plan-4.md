@@ -381,3 +381,24 @@ What keeps it there is 19ap-1.
   over warm at +30 K water 1.833 against Vogel's 1.841 (the tables' 1.0016/0.5465 = 1.833), the 0.45
   carrier 3.658 against its law's 3.668; heat 15/15. Bar 5% of the poured liquid's law (was 1.4 to 1.8,
   which water's own 1.84 fails). **d** stays red until 53-3h (the owner's choice).
+- **19ak-44. Main's new reds from the Logo Reveal (#1359) and the touch chords (#1362)** (plan run
+  12-08 10:17 PM; main 29e0841, deploy 48232703693, its Build and deploy green; read against
+  542b947's run by FAIL lines). **Shipped**: ~~**a**~~ `rig` "docs/osc.md: its actions are the
+  protocol's": #1359 added the `logo-reveal` remote action and the OSC page lacked it; the page
+  now lists it. ~~**b**~~ `readable` "desk Settings › mark: Reveal logo 0.50": the new button
+  drew `disabled:opacity-50` with no logo loaded; now 65% and 13 px medium, as the other buttons in
+  that section. ~~**c**~~ `assistant` "the relay's room keys are the page's": #1359 put
+  `logoRevealBeats` in `RIG_KEYS`; `server/assistant-room-keys.json` rewritten with
+  `node scripts/assistant.mjs --write`. ~~**d**~~ `phone` "two fingers landing together are the
+  Finger chord on the full layout too" (dropper → dropper, the Air): the pair was landed in two
+  CDP dispatches, and on the Air's busy page the second came past the count's 70 ms, a late hand
+  of the selected tool, which is the app's rule. Both now land in one touchstart, as Play's pair
+  is. ~~**e**~~ `phone` "a finger holding Drop with Drop Height up ... one every
+  ten steps after": 6 drops over 27 steps on the Air. The app is right: since 46e-7 (#1352) the
+  tools pour six drops a second at any step rate, and the Air's plate steps at 30, so one every
+  fifth step. The line asked for ten steps, six a second only at 60; it was green before because
+  the show shard ran on the MBP. Now asked as one as it lands and one every rate/6 steps of the
+  finger's clock, the rate read from the solver at landing and lift (a rate that moves under the
+  hold fails). **Not new**: `offthread` quarter (19ak-27c, the owner's bar), `squeeze` "every kick
+  reaches the plate" (19ak-43l, Air-only, the fifth shard on the Air this time), `rimhold`
+  (38e-2d), the fifth's clean-take gaps at 3.0 and 6.0 s (the Air's machine, a note only).
