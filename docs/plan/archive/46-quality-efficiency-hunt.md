@@ -203,6 +203,30 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   46e-4 had halved them at 120, where Vibration flowed 0.49 of sixty's on a thin gap and 0.52
   on the old plate (held, 1.01 and 1.01; Rain Drip 0.52, held 1.00). `npm run toolrate` 31/31 and `halfstep` 9/9 hold
   thirty beside 120.
+- **46r-1 · The step's shared uniform written once (shipped 2026-12-09).** The solver's `sim`
+  uniform is one buffer every dispatch binds, and 31 places wrote all of `simF` to it: the
+  step's own write (`writeSim`), a lab check's `rawSim` written again on top, and every pour,
+  fill and read, which set the grid's sizes (a pour its `dt`) and wrote it whole. Watched at the
+  queue in the lab (`npm run argnames`, its three `sim` lines; four plates, ten steps each with
+  pours at the step's dt and another, a liquid drop, the oil, a species read, a field read, a
+  gel, a chemistry step and a `rawSim`), no submit on main saw two different values but
+  `rawSim`'s, which is meant to win: nothing read a stale value. Each other write either left the
+  step's numbers as they were or went out with its own submit before the next. The hazard was
+  structural, so it is closed the way `argWrite` closed 46r's: one path, `simWrite` (core.ts),
+  which writes only when the bits differ from what the buffer holds, and `rawSim` folded into the
+  step's one write. Writes on the watch's plates 19 → 11 (one a step, one for the pour at another
+  dt). Cost: a 60-word compare a call; saved, eight `writeBuffer` calls of 240 bytes in that run
+  (in the show, every read rider's and fill's). `fluid.ts` 101,135 → 101,085 bytes.
+- **46e-7c · The music's air a chance a slug (shipped 2026-12-09).** Found as "the air rolls
+  every step, not on a kick" (46e-7, 2026-12-08), and that was a misread: `stepMusic.ts` empties
+  `musicDropsRef` at every step's start (since #1258), so the dish sees drops only on the step a
+  slug of the bloom cord fell, one a kick's hit. What was wrong was 46e-7's own fix, made on the
+  every-step reading: a chance a sixtieth (`chanceIn`) on an event that comes once a hit at any
+  step rate, so the air a slug was 0.45 at sixty, 0.225 at 120 and 0.9 at thirty. Now
+  `musicAirRolls` is 0.45 × Bubbles × Drive a slug, sixty's draws unchanged. `npm run toolrate`'s
+  air line plays Classic's bloom cords on the real hands (lib/areaCords.ts) for two minutes at
+  120 BPM: 240 slugs at 30, 60 and 120, air 0.93 a second at each (0.467 a slug); 46e-7's roll on
+  the same slugs reads 1.82 / 0.91 / 0.42, the line's control.
 
 ## The audit of 2026-11-13: where a frame's CPU and GPU go, measured and read
 

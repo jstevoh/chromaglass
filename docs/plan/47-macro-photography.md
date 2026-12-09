@@ -800,11 +800,10 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       0.00% of pixels differ; `npm run wgsl` 281 shaders. No check reached the blit (a blit
       that drew nothing left `framereads` at 27/27): three lines added, 30/30, and the same
       blank blit fails two of them. Owed: the Air timing of this build (47p-7c-2g-3).
-    - **47p-7c-2g-3** Time #1326's build on the Air as 2g's first part was (alternated pairs,
-      Classic `rung=3&steps=30`, 384², under the film lock): display-pass and step medians, and
-      misses a minute. On a machine that steps every frame (the MacBook Pro at 120 on 120 Hz)
-      the kept picture adds a blit to every frame and saves none: measure that too, and keep the
-      kept path off where steps keep up with the refresh if it costs.
+    - **47p-7c-2g-3b** Follow-up to `47p-7c-2g-3`: measure `KEPT_BYPASS_STREAK` (on vs off) on the
+      MacBook Pro at 120 steps on 120 Hz (`--display native`, HDR), and add the `framereads` check
+      (Claude Code) that consecutive step-and-draw frames bypass and release `keptFrame` while a
+      non-step frame resumes it.
     - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
       `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
       buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a

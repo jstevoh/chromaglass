@@ -216,8 +216,8 @@ export function makeStepDish(refs: StepRefs) {
         const drops = musicDropsRef.current;
         const hasDrops = drops.length > 0;
         if (currentAudioData && room && (hasDrops || (drive === 0 && onset))) mb.chances++;
-        // A chance a sixtieth of a second, rolled a step (sim/musicAir.ts, PLAN 46e-7): it was a step's, so twice the air a second at 120.
-        const kickAir = !!currentAudioData && room && hasDrops && musicAirRolls(DICE.music, bubbleAmt, drive, simStepS);
+        // A chance a slug (its drops are this step's alone, stepMusic.ts), not a sixtieth's: 46e-7's sixtieth halved the air at 120 (sim/musicAir.ts, PLAN 46e-7c).
+        const kickAir = !!currentAudioData && room && hasDrops && musicAirRolls(DICE.music, bubbleAmt, drive);
         if (kickAir) {
           mb.kicks++;
           const drop = DICE.music.pick(drops)!;

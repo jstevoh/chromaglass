@@ -69,6 +69,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -232,7 +233,8 @@ console.log('\n4. Pull the cord and the glass stops');
 
 console.log('\n5. The app hands the cord its LFOs');
 {
-  const lv = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d.
+  const lv = frameLoopSource();
   const ctx = lv.match(/const patchCtx: PatchContext = \{[\s\S]*?\};/)?.[0] ?? '';
   check('the frame loop\'s patch context carries `shape: modRef.current` and the LFOs\' share', /shape:\s*modRef\.current,/.test(ctx) && /shapeImpact:\s*settingsRef\.current\.shapeImpact\s*\?\?\s*1/.test(ctx),
     ctx ? 'found' : 'no patchCtx');

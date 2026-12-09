@@ -116,6 +116,17 @@ const DERIVE_WORDS: Uint32Array = (() => {
 })();
 
 /**
+ * Consecutive canvas frames that redrew the display without reusing `keptFrame`
+ * before the kept path turns off (47p-7c-2g-3). When steps keep up with the
+ * refresh (60 on 60 Hz, 120 on 120 Hz) or a display-side clock moves on every
+ * frame, every frame misses the cache and `blitKept` only adds a blit pass
+ * and a screen-sized texture while saving zero display passes. After this many
+ * misses in a row we drop `keptFrame` and draw straight to `target`, still
+ * comparing inputs so the first unchanged frame turns the kept path back on.
+ */
+const KEPT_BYPASS_STREAK = 8;
+
+/**
  * Which uniforms the canvas display reads (47p-7c-2g): fields that can change
  * on non-step frames when nothing in the look reads them keep `displayKept`
  * from redrawing an unchanged picture. Tags: 1 never read in WGSL, 2 clock/LED
@@ -372,6 +383,7 @@ export class WebGPUPlate {
   private keptFrame: GPUTexture | null = null;
   private keptSize: [number, number] = [0, 0];
   private keptFormat: GPUTextureFormat | null = null;
+  private keptMissStreak = 0;
   private keptState: {
     pipeName: string; sourceVer: number;
     causticLight: GPUBuffer | null; surfaceBuf: GPUBuffer | null; oilBuf: GPUBuffer | null; hasOil: boolean; foamBuf: GPUBuffer | null;
@@ -894,33 +906,42 @@ export class WebGPUPlate {
       ? this.pipelines.renderPipeline(blitName(format), blitRecipe(this.device, format))
       : null;
     if (blitPipe) {
-      if (!this.keptFrame || this.keptSize[0] !== size.width || this.keptSize[1] !== size.height || this.keptFormat !== format) {
-        if (this.keptFrame) this.disposer.release(this.keptFrame);
-        this.keptFrame = this.disposer.track(this.device.createTexture({
-          label: 'plate kept', size: [size.width, size.height], format,
-          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-        }));
-        this.keptSize = [size.width, size.height];
-        this.keptFormat = format;
-        if (this.keptState) this.keptState.valid = false;
-      }
       const pipeName = this.displayNameFor(this.pack.bytes, false, format, false).name;
-      if (this.displayKept(pipeName, fields, packLayer.some(Boolean) || dropWanted, derivedAny)) {
-        this.fieldRate.kept++;
-        this.blitKept(encoder, target, blitPipe, timestamps);
-        return;
+      const inputsSame = this.displayKept(pipeName, fields, packLayer.some(Boolean) || dropWanted, derivedAny);
+      const texMatches = !!this.keptFrame && this.keptSize[0] === size.width && this.keptSize[1] === size.height && this.keptFormat === format;
+      if (inputsSame) {
+        this.keptMissStreak = 0;
+        if (texMatches && this.keptState?.valid) {
+          lastDisplay = pipeName;
+          this.fieldRate.kept++;
+          this.blitKept(encoder, target, blitPipe, timestamps);
+          return;
+        }
+      } else {
+        this.keptMissStreak = Math.min(KEPT_BYPASS_STREAK, this.keptMissStreak + 1);
       }
-      if (this.display(encoder, viewOf(this.keptFrame), null, this.uniformBuffer, this.pack.bytes, fields, timestamps, false, format)) {
-        if (this.keptState) this.keptState.valid = true;
-        this.blitKept(encoder, target, blitPipe);
-        return;
+      if (inputsSame || this.keptMissStreak < KEPT_BYPASS_STREAK) {
+        if (!texMatches) {
+          if (this.keptFrame) this.disposer.release(this.keptFrame);
+          this.keptFrame = this.disposer.track(this.device.createTexture({
+            label: 'plate kept', size: [size.width, size.height], format,
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+          }));
+          this.keptSize = [size.width, size.height];
+          this.keptFormat = format;
+          if (this.keptState) this.keptState.valid = false;
+        }
+        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, timestamps, false, format)) {
+          if (this.keptState) this.keptState.valid = true;
+          this.blitKept(encoder, target, blitPipe);
+          return;
+        }
+      } else {
+        this.releaseKept();
       }
-    } else if (this.keptFrame) {
-      this.disposer.release(this.keptFrame);
-      this.keptFrame = null;
-      this.keptSize = [0, 0];
-      this.keptFormat = null;
-      if (this.keptState) this.keptState.valid = false;
+    } else {
+      this.keptMissStreak = 0;
+      this.releaseKept();
     }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
   }
@@ -1072,7 +1093,7 @@ export class WebGPUPlate {
     const skip7 = this.pack.scalar('moireAmount') <= 0.001;
     const skip8 = this.pack.scalar('kaleido') < 2;
     const w = this.packWords;
-    let same = !packedAny && !derivedAny && st.valid && !this.beads.pending
+    let same = !packedAny && !derivedAny && !this.beads.pending
       && st.pipeName === pipeName && st.sourceVer === this.sourceVer
       && st.causticLight === this.causticLight && st.surfaceBuf === this.surfaceBuf
       && st.hasOil === hasOil && st.oilBuf === oilBuf && st.foamBuf === this.foam.buf && st.soap === soap
@@ -1090,7 +1111,7 @@ export class WebGPUPlate {
         || (tag === 5 && skip5) || (tag === 6 && skip6) || (tag === 7 && skip7) || (tag === 8 && skip8)) continue;
       same = st.words[k] === w[k];
     }
-    if (same) { lastDisplay = pipeName; return true; }
+    if (same) return true;
     st.pipeName = pipeName; st.sourceVer = this.sourceVer;
     st.causticLight = this.causticLight; st.surfaceBuf = this.surfaceBuf;
     st.hasOil = hasOil; st.oilBuf = oilBuf; st.foamBuf = this.foam.buf; st.soap = soap;
@@ -1105,6 +1126,16 @@ export class WebGPUPlate {
     st.words.set(w);
     st.valid = false;
     return false;
+  }
+
+  private releaseKept(): void {
+    if (this.keptFrame) {
+      this.disposer.release(this.keptFrame);
+      this.keptFrame = null;
+    }
+    this.keptSize = [0, 0];
+    this.keptFormat = null;
+    if (this.keptState) this.keptState.valid = false;
   }
 
   private blitKept(encoder: GPUCommandEncoder, target: GPUTextureView, pipe: GPURenderPipeline, timestamps?: GPURenderPassTimestampWrites): void {
@@ -1253,5 +1284,6 @@ export class WebGPUPlate {
     this.keptState = null;
     this.keptSize = [0, 0];
     this.keptFormat = null;
+    this.keptMissStreak = 0;
   }
 }

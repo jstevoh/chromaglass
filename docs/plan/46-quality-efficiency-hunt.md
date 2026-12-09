@@ -72,11 +72,6 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   scatter nobody has measured: at ±0.1 ms main's governor all but passes. A browser keeps a
   frame or two in flight and a ProMotion panel changes its own rate. Record the rAF stamps
   on the owner's 120 Hz screen (`npm run stutter`, 46c) and replay those.
-- **46r-1 · Found (with 46r, 2026-11-13):** the solver's shared `sim` uniform is one buffer
-  written more than once between submits (the step's own write, `rawSim`'s, and
-  `speciesShare`'s in `reads.ts`), the same last-write-wins as an args name given two
-  values. `npm run argnames` watches the names only. Read whether any pair differs in a
-  field a dispatch of the earlier write reads, and watch `sim` the same way if one does.
 - **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
   refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
   a miss counted in the opening. Costs no picture and no step; find which frame it is.
@@ -94,12 +89,6 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   gap's rule; if the old plate is kept, lay its pushes at sixty's size every step at any rate
   (throws included), and hold confinement there to a measure of its own (held, 0.78 at thirty
   and 1.27 at 120: it grows with itself).
-- **46e-7c · Found (46e-7, 2026-12-08): the music's air rolls every step, not on a kick.**
-  `stepDish.ts`'s `kickAir` rolls while `musicDropsRef` holds any drop, and nothing takes a drop
-  off it but a show reset (`clocks.ts`), so after the first slug drop the dish rolls 0.45 a
-  sixtieth (about 27 a second at full) for as long as the show runs, held only by the bubble
-  room. Its comment says a kick releases the air. Read whether it should roll on `onset`, and
-  what the kickbubbles and mirror checks hold it to.
 - **46-1 · Found:** 19d-lazy (the first load's script, 527 KB gzipped) waits on 14h's precache
   and its offline line, so it is not in this hunt yet.
 

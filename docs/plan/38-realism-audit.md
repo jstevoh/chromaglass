@@ -114,18 +114,13 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     the look's magnet against the coil needs (38d-1's first cut, at the wide period, saw the
     grid-unit capillarity let an 18 mT magnet gather the maze into one blob in 40 s).
 
-- **38e. Oil's surface tension in newtons a metre, and no cap at the moment it matters**
-  (S, nil; Medium-High: every oil look's rounding and break-up). Sharpens **18c-4** and
-  **18d-1**. *Now:* the oil's tension is a 0–1 dial times `OIL_TENSION` 4e-4 plate widths,
-  "set in the lab so each effect is plainly there at full" (`constants.ts:134-150`,
-  `fluid.ts:785`), and the capillary force is capped at 0.5 cells a step (`OIL_CELLS`,
-  `wgsl/fluid/capillary.ts:283-288`), which the comment says bites when a fresh pour is
-  breaking up: the Rayleigh–Plateau moment, the one a viewer watches. *Real:* in a thin gap
-  a curved interface moves at u = h²σκ/(12μ), with σ for oil on water 0.02–0.05 N/m from
-  the bottle (bottles carry σ since 18d-1). *Build:* the dial becomes σ/σ_ref from the
-  bottle; the cap becomes CFL sub-steps, as the carries already do. *Measure:* a thread's
-  break-up time against Rayleigh–Plateau in a gap, and a drop's rounding time against
-  h²σ/(12μR) for two oils.
+- ~~**38e. Oil's surface tension in newtons a metre, and no cap at the moment it matters**~~
+  (**shipped** via **38e-1** #1035, **38e-2** #1076, **38e-2b** #1093, **38e-2c** #1126;
+  `npm run gap`, `npm run droplaw`, `npm run pinch`; story in `docs/plan-shipped.md` §38e-1
+  and `docs/plan/archive/38-realism-audit.md`). `oilTensionOf` / `oilMobility` reads σ in N/m
+  from each bottle (`oilSigma`, default `OIL_TENSION_SIGMA` 23.88 mN/m), and on the open thin
+  gap `capFace.ts` lays every capillary pull unclipped at the solve's faces on a semi-implicit
+  step (no `OIL_CELLS` cap). What it left open:
   38v (2026-11-21): the ferrofluid's own rounding runs by steps, with no seconds and no grid
   size in its Cahn–Hilliard mobility (`fluid.ts:1393-1401`): 9ae.
   - **38e-3** A lava lamp's wax at a measured σ of its own (paraffin against water, about

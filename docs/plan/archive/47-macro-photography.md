@@ -582,6 +582,30 @@ blur.
   197 → 198) shipped in `#1307` (`19ak-40d`). See `47p-7c-2l-2` for the newer `193` vs `192`
   indirect dispatch count on `origin/main` (`bcc8020c`). (Note: `47p-7c-2l` above at line 735
   is a separate open item for the Air `npm run jitter` reading.)
+- ~~**47p-7c-2g-3**~~ **shipped** (2026-12-09): Time #1326's build on the Air as 2g's first part was (alternated pairs,
+  Classic `rung=3&steps=30`, 384², under the film lock): display-pass and step medians, and
+  misses a minute. On a machine that steps every frame (the MacBook Pro at 120 on 120 Hz)
+  the kept picture adds a blit to every frame and saves none: measure that too, and keep the
+  kept path off where steps keep up with the refresh if it costs.
+  **Air timing (`f59090e2` vs `655b8762`, 3 alternated pairs, Classic `rung=3&steps=30`, AC, under `maclock`):**
+  GPU per stepping frame `21.4 → 19.6 ms` (p50, mean of 3: `18.5→18.2`, `23.6→19.3`, `22.1→21.2`),
+  GPU per drawing frame `13.4 → 8.5 ms` (`10.2→7.3`, `15.8→8.2`, `14.1→10.1`), whole-GPU busy
+  `81.7 → 75.0%` (`76→72`, `85→75`, `84→78`). Display pass: `GpuProfiler` `plate`
+  `2.85 → 0.11 ms/frame`, `--allpasses` `*plate @ frame` `3.51 ms/call` (`126.6 ms/s`) →
+  `0.42 ms/call` (`8.38 ms/s`) + `*plate blit @ frame` `0.22 ms/call` (`3.57 ms/s`). Step:
+  `solver stages` sum `16.40 → 13.99 ms/step`, `squeeze` `0.17 → 0.002 ms/step` (empty pass skipped).
+  Misses/min: quiet `22.4 → 21.3/min` (`3.5→0.0`, `63.8→0.0`, `0.0→64.0`); recording `350.8 → 168.1/min`
+  (`109.2→50.3`, `460.6→133.2`, `482.5→320.9`).
+  **Every-frame stepping (Air, 60 Hz, `steps=60`):** at `256²/60` (`1440×900`, 2 alternated pairs,
+  kept ON vs OFF), Classic `plate` `5.00 → 4.22 ms` (`gpuDone` `14.00 vs 14.20 ms`, GPU `83.0 vs 82.5%`);
+  Lava Lamp `plate` `5.44 vs 5.74 ms` (`gpuDone` `16.95 vs 16.85 ms`, GPU `84.5 vs 84.0%`). At native
+  `2940×1670 rgba16float` (`512²/60`, 1 pair), an isolated `*plate blit @ frame` read `~0.71 ms/call`
+  (`max 1.5 ms`) plus a `keptFrame` texture. Added `KEPT_BYPASS_STREAK = 8` in `src/gpu/plate.ts`:
+  after 8 consecutive `displayKept` misses, `releaseKept()` drops `keptFrame` and draws straight to
+  `target`, resuming on the first unchanged frame. With bypass (`256²/60`): Classic `gpuDone` `13.10 ms`,
+  GPU `80%`, `0` unlabelled `plate blit` (`11` `*plate blit` around `37` zero-step frames); Lava Lamp
+  `gpuDone` `14.20 ms`, GPU `81%`, `21` `plate blit` (down from `273–274`); `384²/30` keeps `*plate blit`
+  (`132` passes/8s).
 - ~~**47p-7c-2h-2**~~ **shipped** (2026-12-07): On 12-07 at 00:35 the three reelreader parts had run 1 h 17 min to 2 h 33 min
   (a part takes three to ten), and a mark holds at most 30 min (macdeploy LONGEST_S), so a
   stuck part stops holding while it still runs. Find why parts ran that long on the Air

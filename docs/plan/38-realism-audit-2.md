@@ -159,11 +159,6 @@ is in the project's files).
 - **38w-12. Splodascope and Clock Glass laid at the solver's grid too** (M; Medium). Both still
   lay their dye on the CPU's 192 and carry it up, so their colour edges are a 192 cell soft
   under an oil rim sharp at 768. Lay them through `SolverSeeds` as Classic is.
-- **38w-16. The dye inside Classic's cells lays as soft rounded squares** (S–M; Medium). With the
-  rims crisp, the colour inside the bigger cells still shows a soft square-cornered patch where
-  the lay put it (`classicCell` in `src/lib/oilLay.ts`). A drop of dyed oil is one colour to
-  its rim. Lay each cell's oil dye to fill its disc, and measure the dye's spread inside each
-  cell (its coefficient of variation) in classicdish.
 - **38w-18. The oil/water interface sharp in the solver** (L; Low). 38w-15 draws the rim sharp
   from the solver's tanh band; the solver still carries the band (Cahn–Hilliard's width is set
   by the grid). A conservative level set or a volume-of-fluid interface would carry the step
@@ -257,14 +252,6 @@ is in the project's files).
   so its shear is the breathing and little stays; the 1969 hand also slid and turned the second
   glass, not only pressed it. Find what the period hand did besides (the films), model that,
   and raise the check's bars to the real shows'.
-- **38w-37. The oil still drifts outward under the rigid glass** (S; High). With the gap back
-  at rest to five places after every kick, Lava Pop's oil in the middle third still loses about
-  0.3 points a second at full Beat Squeeze (none under the rock alone), an eighth of the old
-  discs' pump, and it had not settled in 20 s (65.6 → 59.7%, `node scripts/classichand.mjs
-  --hand=look --oil` with SECS=20). Stokes flow round a reciprocal stroke should return it: find
-  whether it is mixing toward an even dish (the lay starts two thirds of its oil in the middle
-  third), the solver's inertia (the drag time h²/12ν is 0.3 s in 2 mm of water, as long as a
-  kick), the advection's diffusion or Cahn–Hilliard.
 - **38w-38. oilride's hand is 60x the app's** (S; Low, a note from 38w-28's probe). oilride.mjs
   passes Beat Squeeze's dial (0.6) as lab.sheetPress's amount; the app passes kickDepth × share
   (about 0.01). Hand it the app's amount and re-read its numbers. Red on main meanwhile
