@@ -69,6 +69,17 @@
  * the pieces span what the library has: electronica that pulses, an
  * orchestral swell, a slow drone. The 1920s films stay on the channel as they
  * were; they are no longer what the page or the TV app shows.
+ *
+ * Two pieces changed looks in the December refresh (PLAN.md 34a-9, the owner,
+ * 2026-12-09: "update the videos with all the new great work"). Hymn to the
+ * Dawn had Solar Flare, which drains to an empty plate in a song film (34a-6i,
+ * still open), so its film never went up; it is now the Lava Lamp, whose wax
+ * rises and sinks on the lamp's heat in real seconds over the length of an
+ * orchestral swell. Permafrost had Aurora Borealis, which the looks grid still
+ * shows; it is now the Chemical Clock, the Belousov-Zhabotinsky spirals keeping
+ * their own time under a slow neoclassical piece. The TV app's samples
+ * (tvFilms.ts) are their own files in the tv-films-1 release and keep the
+ * looks they were filmed with until a TV build carries new ones (34a-6e).
  */
 
 /** A piece of music a film plays, and where it was taken from. */
@@ -126,7 +137,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'hymn-to-the-dawn', look: 'solar-flare', lookName: 'Solar Flare', kind: 'Orchestral ambient, 2022', seed: 1, loopAt: 180, youtube: null,
+    id: 'hymn-to-the-dawn', look: 'lava-lamp', lookName: 'Lava Lamp', kind: 'Orchestral ambient, 2022', seed: 1, loopAt: 180, youtube: null,
     music: {
       title: 'Hymn to the Dawn', artist: 'Scott Buckley', year: 2022, page: 'https://www.scottbuckley.com.au/library/hymn-to-the-dawn/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2022/11/HymnToTheDawn.mp3',
@@ -142,7 +153,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'permafrost', look: 'aurora-borealis', lookName: 'Aurora Borealis', kind: 'Neoclassical ambient, 2022', seed: 1, loopAt: 150, youtube: 'EaETAQuSdS0',
+    id: 'permafrost', look: 'chemical-clock', lookName: 'Chemical Clock', kind: 'Neoclassical ambient, 2022', seed: 1, loopAt: 150, youtube: null,
     music: {
       title: 'Permafrost', artist: 'Scott Buckley', year: 2022, page: 'https://www.scottbuckley.com.au/library/permafrost/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2022/08/Permafrost.mp3',

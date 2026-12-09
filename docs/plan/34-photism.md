@@ -107,6 +107,24 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34a-6e. Open: a TV build with the new films.** The Android TV app names its sample films
     in `Sample.java`; a TV on build 24 or older keeps playing the 1920s films (they stay in the
     `tv-films-1` release) until the next build reaches Play.
+- **34a-9. The site's films and pictures refreshed with the December work.** *(The owner,
+  2026-12-09: "update the videos with all the new great work that's been happening here (and
+  images)"; the site turns into a coming-soon teaser in its own thread, which owns the words.)*
+  Everything the landing shows is shot again from main on the MacBook Pro, the Mac a visitor's
+  fast laptop is closest to: the six channel films (`SITEFILMS_SIM=768 npm run sitefilms`, the
+  grid pinned at the 768² the MBP holds live, 47p-7c-2r), the hero and the music clip cut from
+  them (`npm run landingclips`), and the looks grid (`npm run landinglooks`) with three looks
+  built since it was shot: Lava Lamp, Foam Light and Chemical Garden. Hymn to the Dawn moves from
+  Solar Flare (still draining, 34a-6i) to the Lava Lamp, which closes 34a-6g's wait; Permafrost
+  moves from Aurora Borealis (still in the grid) to the Chemical Clock. The hero opens on the
+  Chemical Clock and the Lava Lamp. Each film is read with reelreader before it goes up; the
+  new films go up on the channel and their ids replace the old ones, the old films stay up.
+  Vortex Rings stay off the site (held, 56-1). Checks: `npm run landinghero`, `npm run landingfilms`.
+  - **34a-9a. Open: a Logo Reveal teaser.** The ChromaGlass logo poured and let go by the rods
+    (37x-12) as a short film for the teaser page and the channel; never a client's logo.
+  - **34a-9b. Open: the native app and touch on the page.** A still of the Perform desk in the
+    native Mac app and a hand on the MBP's touch screen, once the native app is the download
+    (Gate A) so the page shows what a buyer gets.
 - ~~**34a-7**~~ **Shipped (#572).** **A page for pros (`/pro`).** *(S. The owner, 2026-10-29: a part of the site for VJs,
   synth people, producers and artists, who need the technical capabilities before they pay.)*
   `public/pro.html`, a static page like the Terms (no engine, no Firebase, read whole by a search
