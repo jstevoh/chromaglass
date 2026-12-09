@@ -1329,10 +1329,12 @@
       "why": [
         "PLAN 46e-4: on a 120 Hz screen the governor may ask for 120 solver",
         "steps a second. Every look's step params at 30, 60 and 120: the",
-        "damping, the current's damping, confinement, Vibration, Rain Drip, the",
-        "dt ceiling and the regulator's evaporation are per second at 120 (two",
-        "steps one step at sixty) and unchanged at 30 and 60; and a second of",
-        "the room's stir at 120 adds what one at sixty does. Main fails four of six."
+        "damping, the current's damping, the dt ceiling and the regulator's",
+        "evaporation are per second at 120 and at thirty (46e-7b; two steps at",
+        "sixty one at thirty, dt under its ceiling), and confinement, Vibration",
+        "and Rain Drip the same speed at every rate (46e-7b, npm run pushrate);",
+        "a press's count, a stream's colour and heat and the room's stir a",
+        "second at 120 and thirty are sixty's. Main fails four of nine."
       ]
     },
     {
@@ -1340,15 +1342,18 @@
       "shard": "logic",
       "run": "npm run toolrate",
       "why": [
-        "PLAN 46e-7: the real hands' and Evolve's step parts on a plate that",
+        "PLAN 46e-7 and 46e-7b: the real hands' and Evolve's step parts on a plate that",
         "counts what it is handed, a hand held for ten seconds and Evolve for",
-        "200,000, at 60 and 120 steps a second: the Spray, Splatter, Streak and",
+        "200,000, at 60, 120 and 30 steps a second: the Spray, Splatter, Streak and",
         "Pour's colour, heat, push, drops and a bottle's liquid, the held",
         "dropper's drops, the gesture readout, Evolve's drops, breaths, bubbles,",
         "thins and strokes within 5 %, the dish's music air, the finger's stir",
         "through fingerDrag, the look's Speed (chemDtOf) and the old plate's",
         "Turbulence. On main the eleven tool and",
-        "Evolve lines read 120/60 about 2, the Pour's throw 0."
+        "Evolve lines read 120/60 about 2, the Pour's throw 0; before 46e-7b the",
+        "eight tool lines read 30/60 about 0.5 and thirty's Speed twice sixty's",
+        "(the stir, Evolve, the music air, the bottle's liquid, the dropper and",
+        "the readout were a second's at thirty already, and are held there)."
       ]
     },
     {
@@ -2917,6 +2922,23 @@
       ]
     },
     {
+      "name": "The Logo Reveal holds a logo, then rods drawn through it on a kick carry it off",
+      "shard": "lab6",
+      "run": "npm run logoreveal",
+      "timeout": 10,
+      "why": [
+        "PLAN 37x-12 (scripts/logoreveal.mjs): a client's logo poured as ink on a thick pad,",
+        "held a number of beats, then let go on the next kick by rods drawn through it. A",
+        "test logo drawn by the check (never a client's) splits into a pale ink and a red one;",
+        "on the lab's thin gap under a lively flow, through the app's own stepInkTitle, it",
+        "lands at 0.8 or better through pourInk, reads 0.7 at the end of its hold, lets go",
+        "on a kick after its beats, reads 0.45 or less three seconds later and 0.2 under a",
+        "control held on, and keeps 90% of its dye. Without a browser: the setting, the song",
+        "show's action, the MIDI pad and the wiring. Two arms of about 7 s of plate, about",
+        "four minutes on SwiftShader's fast tier; in lab6 beside logomelt."
+      ]
+    },
+    {
       "name": "NDI Out's frame read on the GPU is the plate's own pixels",
       "shard": "lab6",
       "run": "npm run ndigrab",
@@ -4159,6 +4181,22 @@
       ]
     },
     {
+      "name": "The plate flows as fast a second at thirty and 120 as at sixty",
+      "shard": "plate",
+      "run": "npm run pushrate",
+      "timeout": 20,
+      "why": [
+        "PLAN 46e-7b: the lab's GPU solver for two seconds of a hand going",
+        "round at 30, 60 and 120 steps a second. On a thin gap the hand's push",
+        "(momentum the glass's drag takes in real seconds) sized by stepShare",
+        "flows as fast a second as sixty's within 10 %; Vibration and Rain",
+        "Drip, which the solver reads as speeds, held at every rate add sixty's",
+        "flow within 10 % on a thin gap and the old plate. Each with the old rule",
+        "as its control: thirty's sixtieth push reads half, 46e-4's halved",
+        "Vibration at 120 0.49, doubled at thirty 2.03."
+      ]
+    },
+    {
       "name": "The forces are forces",
       "shard": "plate",
       "run": "npm run forces",
@@ -4495,7 +4533,11 @@
         "on lift; movement inside the 70 ms count is kept; the mouse WebKit still sends for a",
         "claimed finger is ignored, mouseup included; five fingers paint nothing and turn the",
         "dish by the hand's twist and tip it by the hand's slide, level again on release; a",
-        "tap over a chip clicks it and a drag does not. Off the native app nothing attaches.",
+        "tap over a chip clicks it and a drag does not. Off the native app no bridge is asked.",
+        "13-native-touch-d: a phone's or an iPad's own touch events are heard at the window's",
+        "capture phase (passive), stopped there for a plate's touches only, counted into the",
+        "same chords and replayed with their own stamps; on the closeup a pair is the camera",
+        "and three are still Blow; a touch begun off the plate is left alone.",
         "Node only, the real pointer code, a few seconds, no build."
       ]
     },

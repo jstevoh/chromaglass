@@ -53,11 +53,14 @@ the component.
 - `spraySplatter.ts`: real-volume pouring helpers `layVolumeDisc`, `laySpray`, `laySplatter`, `layStreak`, `layPour`, and `streamMomentum` (jug/stream horizontal impact momentum aimed by hand drag, PLAN 18a-20), replacing curl-free radial velocity kicks with volume sources and log-normal `dropRadius` droplets (PLAN 18c-3b, 18k).
 - `stepping.ts`: the step's pinned grid, timings, `?prepare=0`, `?debug` (`DEBUG_PAGE`) and recovery switches,
   `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap),
-  `fineShare` and `perSecond` (a step's share of a sixtieth, and the step's per-step damping and
-  pushes held per second above sixty steps a second, PLAN 46e-4; `npm run halfstep`), and the
-  frame loop's own laws a second (PLAN 46e-7, `npm run toolrate`): `chanceIn` (a chance a
-  sixtieth, rolled a step), `everyDue` (a clock of sixtieths on a hand's step count),
-  `speedShare` and `chemDtOf` (the look's Speed with the step's length taken out).
+  `fineShare` and `dtCeiling` (a step's share of a sixtieth never above one, and the most a step's
+  dt may be: 0.05 at sixty and thirty, half at 120), `stepShare` (the share for what a step lays
+  and a hand pushes: two at thirty, PLAN 46e-7b) and `perSecond` (the step's dampings held per
+  second at every rate; the solver's own pushes held as the speeds it reads them as, 46e-7b;
+  `npm run halfstep`, `npm run pushrate`), and the frame loop's own laws a second (PLAN 46e-7,
+  `npm run toolrate`): `chanceIn` (a chance a sixtieth, rolled a step), `everyDue` and
+  `dueCount` (a clock of sixtieths on a hand's step count, and how many fall due a step: two
+  throws at thirty), `speedShare` and `chemDtOf` (the look's Speed with the step's length taken out).
 - `musicAir.ts`: `musicAirRolls`, the dish's roll for a music drop's air, a chance a sixtieth (PLAN 46e-7).
 - `sloshStep.ts`: `stepPlateSlosh` and `DishKick`: steps the tilted slosh dish and glass cover rock into reusable scratches for `FluidSimulation.stepSlosh` (PLAN 53-13-2).
 - `ringsLay.ts`: the Rings tool's lay (PLAN 56-1a; on hold since 56-1k, when `layRing` lays nothing): `layRing` (a vortex pair through `lib/vortexPair.ts` into the velocity deltas, and the bottle's dye as its slug), `ringShape`, `ringDue` (a held hand's cadence), `RING_B`, `RING_CORE`, `RING_SPEED`, `RINGS_EVERY`. Called from `engine/frame/stepHands.ts` and the visualizer's `performGesture`.

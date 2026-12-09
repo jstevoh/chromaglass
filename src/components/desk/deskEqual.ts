@@ -56,7 +56,7 @@ const ROOM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 ];
 
 const MARK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'showWarning',
+  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
 ];
 
 const SIMULATION_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -66,6 +66,32 @@ const SIMULATION_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 const LAYERS_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
   'layerCount', 'ledPlatform', 'ledMode', 'ledColor', 'ledSpeed',
   'centerGravity', 'cometSpeed', 'cometAngle', 'gooeyEffect', 'blendMode', 'twoProjectors',
+];
+
+// Cross-section reads: controls a section shows or greys on another section's
+// claimed knob (directly or via `settingDisabledReason`, PLAN 46h-2).
+const LOOK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'stock', 'layerCount', 'renderStyle', 'macroZoom', 'gooeyEffect',
+];
+
+const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'layerCount',
+];
+
+const CAMERA_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'renderStyle', 'macroZoom', 'iridescence',
+];
+
+const MACRO_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'frameSway',
+];
+
+const SPIN_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'layerCount',
+];
+
+const OIL_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'lampGround',
 ];
 
 export function sameSettingsKeys(
@@ -102,7 +128,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',
   'plateUpright', 'tiltDirection', 'plateTiltX', 'plateTiltY', 'plateSpring', 'slosh',
-  'inkTitle', 'logoMelt', 'showWarning',
+  'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
   'automateRate', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
@@ -160,6 +186,12 @@ const SECTION_EMBED_KEYS: Record<string, readonly (keyof VisualizerSettings)[]> 
   simulation: SIMULATION_EMBED_KEYS,
   layers: LAYERS_EMBED_KEYS,
   projectors: MIXER_SETTING_KEYS,
+  look: LOOK_EMBED_KEYS,
+  show: SHOW_EMBED_KEYS,
+  camera: CAMERA_EMBED_KEYS,
+  macro: MACRO_EMBED_KEYS,
+  spin: SPIN_EMBED_KEYS,
+  oil: OIL_EMBED_KEYS,
 };
 const sectionOwn = new Map<string, ReadonlySet<string>>();
 export function sectionOwnKeys(id: string): ReadonlySet<string> {

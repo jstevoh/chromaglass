@@ -12,11 +12,24 @@
  *   a tap          a drop of dye where it lands (the dropper)
  *   a drag         a streak: dye smeared along the finger's path and
  *                  carried with it, the bottle's liquid laid under it
- *   two fingers    a breath on the surface under each (Blow, the real breath
- *                  of PLAN 15g), or a pinch (Pinch) once the pair's span
- *                  crosses `PINCH_SPAN` either way: together presses the cover
- *                  glass (`+`), apart lifts (`-`) via `pinchHand(scale)`
  *   a still hold   the cover glass pressed down under the finger (Press)
+ *   two fingers    fingertips in the liquid (Finger), or a pinch (Pinch) once
+ *                  the pair's span crosses `PINCH_SPAN` either way: together
+ *                  presses the cover glass (`+`), apart lifts (`-`) via
+ *                  `pinchHand(scale)`
+ *   three          a breath on the surface under each (Blow, the real breath
+ *                  of PLAN 15g)
+ *   four           a flat hand on the cover glass (Press)
+ *   five           the dish itself, turned and tipped (the plate's grab,
+ *                  engine/nativeFingers.ts; it plays no touches, so Play
+ *                  never reads one)
+ *
+ * The counts are the touch Mac's chords (the owner, 2026-12-08: "three fingers
+ * blows, 4 fingers is the press on the glass"), the same on every glass
+ * (PLAN 13-native-touch-d): the plate counts the fingers that land together
+ * before it plays them, and lends that tool on every screen, so Play reads the
+ * count the same way or the two would hand the plate different tools. Two
+ * fingers blew here before the chords; a breath is three now, as on the Mac.
  *
  * Each is one of the tools the plate already has (with `pinch` driving
  * `FluidSimulation.coverHand` rather than laying dye or wind). It only says
@@ -28,24 +41,29 @@
  * and not a streak, lifting one of two blowing fingers does not turn the
  * other into a dropper halfway through a breath, and once a pair has become a
  * pinch it stays a pinch even if the span returns near 1 or one finger lifts.
- * A second finger landing is the exception, turning anything into a blow (or
- * pinch once its span changes past `PINCH_SPAN`), and so is a press the page
+ * Fingers landing together are the exception, a Finger, Blow or Press by their count (or
+ * pinch once its span changes past `PINCH_SPAN`; three Blow, four Press, read
+ * from the count the touch landed with, so one of three lifting does not turn
+ * a breath back into fingertips, and a finger joining later changes nothing
+ * but a pinch), and so is a press the page
  * read late: a finger whose moves, by their own stamps, went `DRAG_PX` before
  * `HOLD_MS` is a streak, even when the hold's timer ran first (`dragMs`).
  *
- * Blow or Press picked on the tray is that hand for every touch, as on the
- * full layout: the reading is only Drop's.
+ * Blow or Press picked on the tray is that hand for every one-finger touch, as
+ * on the full layout: the tap, drag and hold reading is only Drop's. The counts
+ * of two and more are every tray's, as the plate's chords are; the pinch only
+ * Drop's, as before.
  *
- * On the closeup two fingers are the camera instead (`pinches`): the plate
- * reads a pair there as a pinch, zoom and aim, and lets go of both hands, so
- * a breath handed to it then blows nothing. The hint says "pinch zooms"
- * there, as the design's notes have it.
+ * On the closeup a pair is the camera instead (`pinches`): the plate reads a
+ * pair there as a pinch, zoom and aim, and lets go of both hands, so a tool
+ * handed to it then does nothing. The hint says "pinch zooms" there, as the
+ * design's notes have it. Three and four are still Blow and Press there.
  *
  * Pure, so `npm run phone` holds it to the hint without a plate.
  */
 
 export type PlayTool = 'dropper' | 'blow' | 'press';
-export type PlayHand = PlayTool | 'streak' | 'pinch';
+export type PlayHand = PlayTool | 'streak' | 'pinch' | 'finger';
 
 /**
  * Factor by which a two-finger pair's span must widen or narrow from its
@@ -110,8 +128,17 @@ export interface Finger {
 /**
  * The hand for the fingers now down, given the hand the touch already is
  * (`was`, 'dropper' when a touch begins), what the tray has picked, whether the
- * plate is in closeup zoom (`pinches`), and for a pair, the current span
- * over the landing span (`span`, defaulting to 1).
+ * plate is in closeup zoom (`pinches`), for a pair the current span over the
+ * landing span (`span`, defaulting to 1), and the touch's count (`most`: how
+ * many fingers landed together in its first touchstart, which is the plate's
+ * chord, since the plate plays a chord's fingers as one touchstart; defaulting
+ * to those down now).
+ *
+ * The count and not every finger the touch ever had: a finger that joins later is
+ * one more hand of the tool the plate already lent, as on the Mac, so reading it
+ * here as a new count handed the plate a tool it had not lent (found in review).
+ * The pinch is the exception, as it was: a pair, however it landed, whose span
+ * opens or closes past `PINCH_SPAN` is the cover glass's.
  */
 export function playHand(
   picked: PlayTool,
@@ -119,15 +146,18 @@ export function playHand(
   fingers: readonly Finger[],
   pinches = false,
   span = 1,
+  most = fingers.length,
 ): PlayHand {
+  if (fingers.length === 0) return picked;
+  // A pinch stays a pinch until every finger is off.
+  if (was === 'pinch') return 'pinch';
+  const n = most;
+  const pair = fingers.length === 2 && n <= 2;
+  // On the closeup a pair is the camera, and the plate lets go of both hands for it.
+  if (pair && pinches) return was;
+  if (pair && picked === 'dropper' && span > 0 && (span >= PINCH_SPAN || span <= 1 / PINCH_SPAN)) return 'pinch';
+  if (n >= 2) return n === 2 ? 'finger' : n === 3 ? 'blow' : 'press';
   if (picked !== 'dropper') return picked;
-  if (fingers.length === 0) return 'dropper';
-  // On the closeup two fingers are the camera, and the plate lets go of both hands for it.
-  if (fingers.length >= 2) {
-    if (pinches) return was;
-    if (was === 'pinch' || (span > 0 && (span >= PINCH_SPAN || span <= 1 / PINCH_SPAN))) return 'pinch';
-    return 'blow';
-  }
   const [f] = fingers;
   // A press the page read before it read the moves that had already made the
   // touch a drag (`Finger.dragMs`): the finger went before the hold was due,

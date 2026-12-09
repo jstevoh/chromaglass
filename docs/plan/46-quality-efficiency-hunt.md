@@ -80,12 +80,20 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 - **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
   refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
   a miss counted in the opening. Costs no picture and no step; find which frame it is.
-- **46e-7b · Found (46e-7, 2026-12-08): thirty's amounts and pushes.** At thirty a step is two
-  sixtieths but `fineShare` never passes one, so the Streak's, Spray's and Splatter's throws,
-  the Pour's push, the stream off a thin gap and the solver's per-step pushes lay half a second
-  what sixty does (the Air steps at thirty under the band). The clocks and dice count seconds
-  there now (46e-7); these are a larger push a step, a stability question: judge each at twice
-  a step's share on the Air before raising it.
+- **46e-7e · Found (46e-7b, 2026-12-09): thirty's dt ceiling.** `dtCeiling` keeps a step's dt at
+  0.05 at thirty as at sixty, so past Speed 0.125 (the dial goes to 0.3) a plate stepping at
+  thirty runs at that ceiling, half as far a second as at sixty, and dries at that pace. No
+  shipped look comes near it (the fastest, Lacing Run, steps 0.037 at thirty); a performer
+  turning Speed up on the Air does. Raising it is a Courant question for the thin gap's carries
+  (CARRY_COURANT, CARRY_SUBSTEPS; 53-2 steps the grid down when they cap): measure `carrycap`
+  on Speed 0.3 at thirty before and after.
+- **46e-7f · Found (46e-7b, 2026-12-09): a hand's push on the old plate.** Off a thin gap a
+  velocity lasts the step it is laid in, so a hand's push there is a speed, not momentum: sized
+  by the step's share it flows 1.79 of sixty's at thirty and 0.60 at 120 (the lab, 46e-7b's
+  probe). No look runs the old plate (Thin Gap is on in every one), so the hands keep the thin
+  gap's rule; if the old plate is kept, lay its pushes at sixty's size every step at any rate
+  (throws included), and hold confinement there to a measure of its own (held, 0.78 at thirty
+  and 1.27 at 120: it grows with itself).
 - **46e-7c · Found (46e-7, 2026-12-08): the music's air rolls every step, not on a kick.**
   `stepDish.ts`'s `kickAir` rolls while `musicDropsRef` holds any drop, and nothing takes a drop
   off it but a show reset (`clocks.ts`), so after the first slug drop the dish rolls 0.45 a
@@ -138,12 +146,38 @@ again ten times a second for three meters and a percentage.
   three stale panels (Songs/Sequences clocks, Simulation's tier lock, the phone's settings
   list and Tabs) by turning section and phone comparators round: a body skips a render
   only for a setting another panel claims (`sameSettingsBut`), held by `npm run deskmemo`.
-- **46h-2 · A settings section that reads another section's knob can still go stale** (S).
+- ~~**46h-2 · A settings section that reads another section's knob can still go stale** (S).
   `sameSettingsBut` skips a setting claimed by another panel, so a control a section shows
   or greys on a *different* section's knob (a cross-section gate) redraws late unless that
   knob is in the section's embed list in `deskEqual.ts`. `npm run deskmemo` scans the
   phone's files for this but not `src/components/settings/*Sections.tsx`: extend the scan
-  to map each section's markup to its id and fail on an unlisted claimed read.
+  to map each section's markup to its id and fail on an unlisted claimed read.~~ **shipped**
+  (`scripts/deskmemo.mjs`, `src/components/desk/deskEqual.ts`): extended `deskmemo` to map
+  all 30 Settings section components to their `data-section` ids and scan both direct
+  `settings.*` reads and cross-section `settingDisabledReason` gates (`src/lib/settingGate.ts`)
+  plus `physicalLight`/`raysTier`/`raysLamp`; found 12 unlisted claimed reads across 6 sections
+  on `main` (`oil:lampGround`, `look:stock`, `look:layerCount`, `look:renderStyle`,
+  `look:macroZoom`, `look:gooeyEffect`, `show:layerCount`, `camera:renderStyle`,
+  `camera:iridescence`, `camera:macroZoom`, `macro:frameSway`, `spin:layerCount`) and added
+  them to `SECTION_EMBED_KEYS` (`LOOK_EMBED_KEYS`, `SHOW_EMBED_KEYS`, `CAMERA_EMBED_KEYS`,
+  `MACRO_EMBED_KEYS`, `SPIN_EMBED_KEYS`, `OIL_EMBED_KEYS`). `npm run deskmemo` `28/28 checks passed`
+  (`30/30 sections, 275 claimed reads across 11 files`, `0 unlisted`).
+  Landed 2026-12-09 with the Claude pass: on the main of that day the scan found one more,
+  `mark:logoRevealBeats` (the Logo Reveal slider, added after the branch), now in
+  `MARK_EMBED_KEYS`; the comment stripper no longer reads `accept="image/*"` as a comment's
+  start (it had taken the Mark section's four sliders out of the scan: 276 → 280 reads); and
+  the control now runs the unlisted loop itself, on the markup path (Macro without Frame
+  Sway) and the gate path (Look without Film Stock), and shows the comparator then skips
+  Film Stock on Look.
+- **46h-2b · What the section scan still cannot see** (S, after launch). From the check-skeptic
+  read of 2026-12-09, none a miss on today's tree: reads in child components and helpers in
+  other files (`TipPad`, `HandControls`, `MixerPanel`, `featuresFor`); destructured or aliased
+  `settings`, `settings[...]` and a variable gate key; a gate key `settingGate.ts`'s parser does
+  not know yields no reads silently, and `twoLayers`/`camera` are mapped by hand; the
+  "redraws its comparator" line cannot fail once the unlisted line passes (compare through
+  `sectionBodyEqual` instead). Best route: render each section with react-dom/server under a
+  few settings states and log the `settings` fields it touches (the skeptic's throwaway run
+  agreed with the regex on all 29 non-mixer sections).
 - **46i · State nobody reads, set many times a second** (S, partly shipped in 50g): ~~`useFilmSense` sets
   `{energy, ms}` every 150 ms though the App reads only its ref~~ (shipped, 50g); `useSceneCamera` sets its
   readout every 120 ms though only Settings' Room section shows it; ~~`ControllerSurface`

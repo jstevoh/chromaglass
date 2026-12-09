@@ -587,6 +587,10 @@ export class WebGPUFluid extends FluidFilmCarry {
     const none = this.arg('none', [0, 0, 0, 0]);
 
     // 1. Hele-Shaw squeeze-film flow
+    // Only open the pass when at least one dispatch runs (47p-7c-2g-2): on a thin
+    // gap whose deltas already ran `squeezeUpdate` and whose cover shape is
+    // unchanged, opening an empty pass under stageTimings left a stale Metal
+    // timestamp (12-17 ms) frozen in the profiler because `seen` kept it from decaying.
     stage('squeeze', (pass) => {
       this.gapShape(pass, p);
       if (!deltasApplied) {
@@ -641,7 +645,7 @@ export class WebGPUFluid extends FluidFilmCarry {
         pass.dispatchWorkgroups(Math.ceil(this.N / 8), Math.ceil(this.N / 8));
         this.vel.swap();
       }
-    });
+    }, !thin || !deltasApplied || this.gapNeedsShape(p));
 
     // 3. Viscous diffusion of momentum (xy) and heat (z)
     const n2 = (N - 2) * (N - 2);

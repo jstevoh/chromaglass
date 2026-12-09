@@ -553,6 +553,33 @@ rest is routine and the owner's calls.
     "Glass" in white; a dye is an absorbance, so white is no dye, and the logo pours in
     one teal. "Glass" could pour as a pale tint of the look's own dye beside it.
   - *Owed:* nothing. The owner's look at the Mac's film (docs/judging.md §119): not judged, taken as shipped 2026-11-29 (54h-2).
+- **37x-12. The Logo Reveal: a client's logo poured into the liquid, held, then carried off on
+  the beat.** *(shipped by this PR; asked 2026-12-08 for the owner's live performance about
+  2027-01-19, whose client asked for their logo in the show.)* Settings → Stage → Logo &
+  Titles → **Reveal logo** and **Logo hold** (1 to 32 beats, 8 by default), the phone's
+  Title card, a MIDI pad (*Reveal Logo*, and a fader on Logo Hold) and a song show's
+  *Reveal the logo* step. The loaded logo (the Mixer's mark) is split into a pale ink for
+  its neutrals (a black letter is an absorbance that vanishes on dark glass) and an ink
+  for each hue, poured at the solver's grid on the title's thick pad (37x-10g), held the
+  beats on the beat clock, and let go on the next kick by three rods drawn through it in
+  loops (the Finger's Brinkman solid, lib/handSolid.ts): a push of any strength moved the
+  pad at its share of what it moves water (Hele-Shaw), so eddies pushed into the liquid,
+  the concept film's way, left it reading 0.85 to 0.93; the rods leave 0.40 three seconds
+  after the kick, the control held on 0.93, and keep 99% of the dye. `npm run logoreveal`
+  (lab6). The client's art never enters the repository. Found building it:
+  - **37x-12a. The pad as the shear-thinning gum it stands for.** *(M.)* A gum-thickened
+    ink (xanthan, guar) is thick at rest and thins where it is sheared (a power law,
+    n about 0.3): the pad is a Newtonian liquid twenty times the plate's. Made shear-thinning
+    in hsPrep (the species field's spare channel as the power), the look's flow would
+    still go round a logo at rest and the rods' shear would thin it where they pass. Needs
+    a solver change and the Mac's checks.
+  - **37x-12b. The rods' reach on a wide logo.** *(S.)* The loops reach 1.3 of the logo's
+    height above and below its middle; a logo much taller than 2:1 wide is laid at the
+    same width and its loops reach further. Hold the loops inside the wall's view
+    (about 0.15 to 0.85 of the plate) and measure the read for a square logo.
+  - **37x-12c. The Mac's film of the reveal with the client's logo, for the owner.** *(S.)*
+    On the show Mac, with the logo loaded from the project's own files (never committed),
+    a Record take of Reveal logo on two looks, for the owner's judgment on a phone page.
 
 ## Who does what
 

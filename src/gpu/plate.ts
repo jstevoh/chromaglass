@@ -115,6 +115,65 @@ const DERIVE_WORDS: Uint32Array = (() => {
   return Uint32Array.from(words);
 })();
 
+/**
+ * Which uniforms the canvas display reads (47p-7c-2g): fields that can change
+ * on non-step frames when nothing in the look reads them keep `displayKept`
+ * from redrawing an unchanged picture. Tags: 1 never read in WGSL, 2 clock/LED
+ * (`lumia`, `ledPlatform`, `thinFilm`), 3 lamp direction (`photo`), 4 `beatPhase`,
+ * 5 `layerDrift1` (`layerCount > 1 && layerZoom1 > 1.001`), 6 `gelAngle`
+ * (`gelWheel`), 7 `moireTurn` (`moireAmount`), 8 `kaleidoPhase` (`kaleido`).
+ */
+const DISPLAY_WORD_TAGS: Uint8Array = (() => {
+  const tags = new Uint8Array(PLATE_LAYOUT.size / 4);
+  const sorted = [...PLATE_LAYOUT.fields].sort((a, b) => a.offset - b.offset);
+  const tagOf = new Map<string, number>([
+    ['pitchClass', 1], ['brightness', 1],
+    ['time', 2], ['ledAngle', 2],
+    ['lamp', 3], ['lamp2', 3],
+    ['beatPhase', 4],
+    ['layerDrift1', 5],
+    ['gelAngle', 6],
+    ['moireTurn', 7],
+    ['kaleidoPhase', 8],
+  ]);
+  for (let k = 0; k < sorted.length; k++) {
+    const tag = tagOf.get(sorted[k].name);
+    if (!tag) continue;
+    const start = sorted[k].offset / 4;
+    const end = (k + 1 < sorted.length ? sorted[k + 1].offset : PLATE_LAYOUT.size) / 4;
+    // `.w` on `lamp` and `lamp2` is the lamp falloff (`bubblesDrops.ts`), always compared.
+    const cap = tag === 3 ? Math.min(start + 3, end) : end;
+    for (let w = start; w < cap; w++) tags[w] = tag;
+  }
+  return tags;
+})();
+
+const BLIT_WGSL = /* wgsl */ `
+@group(0) @binding(0) var kept: texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  var p = array<vec2f, 6>(
+    vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
+    vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
+  );
+  return vec4f(p[i], 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  return textureLoad(kept, vec2i(pos.xy), 0);
+}
+`;
+
+const blitName = (format: GPUTextureFormat): string => `plate blit ${format}`;
+
+function blitRecipe(device: GPUDevice, format: GPUTextureFormat): RenderRecipe {
+  return (module) => ({
+    label: blitName(format),
+    layout: device.createPipelineLayout({ bindGroupLayouts: [layoutFromWgsl(device, BLIT_WGSL, 'plate blit', GPUShaderStage.FRAGMENT)] }),
+    vertex: { module: module(BLIT_WGSL), entryPoint: 'vs' },
+    fragment: { module: module(BLIT_WGSL), entryPoint: 'fs', targets: [{ format }] },
+    primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
+  });
+}
+
 function deriveLayout(device: GPUDevice): GPUBindGroupLayout {
   const entries = layoutEntries(DERIVE_WGSL, GPUShaderStage.FRAGMENT)
     .map((e) => (e.binding === 4 || e.binding === 6 || e.binding === 8 ? { ...e, texture: { sampleType: 'unfilterable-float' as GPUTextureSampleType } } : e));
@@ -306,8 +365,22 @@ export class WebGPUPlate {
   private causticCount = 0;
   private causticPath0: GPUTexture | null = null;
   private causticPath1: GPUTexture | null = null;
-  /** Checks only: how many layers this plate derived, and caustic traces it ran, since it was made (npm run framereads, 47p-7c-2g). */
-  readonly fieldRate = { derives: 0, traces: 0 };
+  /** Checks only: how many layers this plate derived, caustic traces it ran, and frames it drew from the kept picture, since it was made (npm run framereads, 47p-7c-2g). */
+  readonly fieldRate = { derives: 0, traces: 0, kept: 0 };
+  /** The last finished canvas picture kept across non-step frames (47p-7c-2g). */
+  private sourceVer = 0;
+  private keptFrame: GPUTexture | null = null;
+  private keptSize: [number, number] = [0, 0];
+  private keptFormat: GPUTextureFormat | null = null;
+  private keptState: {
+    pipeName: string; sourceVer: number;
+    causticLight: GPUBuffer | null; surfaceBuf: GPUBuffer | null; oilBuf: GPUBuffer | null; hasOil: boolean; foamBuf: GPUBuffer | null;
+    soap: GPUBuffer | null; airGeoData: GPUBuffer | null; faradayEta: GPUBuffer | null; glowLight: GPUBuffer | null;
+    ringArgs: GPUBuffer | null; ringBeads: GPUBuffer | null; ringTiles: GPUBuffer | null;
+    count: number; dyes: GPUTexture[]; vels: GPUTexture[]; deriveds: GPUTexture[];
+    grains: (GPUTexture | null)[]; parts: (GPUTexture | null)[]; airs: (GPUTexture | null)[]; views: (GPUTexture | null)[];
+    words: Uint32Array; valid: boolean;
+  } | null = null;
   // Each layer's surface under Light = Physical (PLAN 52-4, surface.ts), null under Classic.
   private readonly surface: PlateSurface;
   private surfaceBuf: GPUBuffer | null = null;
@@ -322,6 +395,16 @@ export class WebGPUPlate {
    * canvas's format for the camera and the projector and the post chain's
    * half floats for film stock (`picture`).
    */
+  /**
+   * The kept picture's blit for `format`, built now (47p-7c-2g). The opening
+   * builds it behind the show (`prepare`), and the canvas only takes the kept
+   * path once it is there, so a harness that never opens a show never reaches
+   * it: `npm run framereads` builds it with this, then draws.
+   */
+  static prepareKept(device: GPUDevice, format: GPUTextureFormat): Promise<boolean> {
+    return PipelineCache.for(device, 'plate').prepareRender(blitName(format), blitRecipe(device, format));
+  }
+
   static prepare(device: GPUDevice, format: GPUTextureFormat, picture: GPUTextureFormat, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'plate');
     /*
@@ -377,6 +460,7 @@ export class WebGPUPlate {
       ...[...new Set([format, picture])].map((f) => cache.renderPrep(displayName(f, true, false), displayRecipe(device, f, true, false),
         !(f === picture && open.stock && !open.camera))),
       cache.renderPrep(displayName(format, true, true), displayRecipe(device, format, true, true), !open.camera),
+      ...[...new Set([format, picture])].map((f) => cache.renderPrep(blitName(f), blitRecipe(device, f), true)),
     ];
   }
 
@@ -478,7 +562,7 @@ export class WebGPUPlate {
     if (name === 'beads') this.beads.cancel();
     if (!image || width <= 0 || height <= 0) {
       const have = this.sources.get(name);
-      if (have) { this.disposer.release(have.texture); this.sources.delete(name); }
+      if (have) { this.disposer.release(have.texture); this.sources.delete(name); this.sourceVer++; }
       return;
     }
     this.device.queue.copyExternalImageToTexture(
@@ -486,6 +570,7 @@ export class WebGPUPlate {
       { texture: this.sourceAt(name, width, height) },
       [width, height],
     );
+    this.sourceVer++;
   }
 
   /**
@@ -498,6 +583,7 @@ export class WebGPUPlate {
   setBeads(field: BeadField): void {
     const [width, height] = this.beads.set(field);
     this.sourceAt('beads', width, height);
+    this.sourceVer++;
   }
 
   /** The texture a source is kept in, made again when its size changes. */
@@ -520,7 +606,7 @@ export class WebGPUPlate {
   /** Draw the beads' mask if a list is waiting: once a frame, before anything samples it. */
   private drawBeads(encoder: GPUCommandEncoder): void {
     const mask = this.sources.get('beads');
-    if (this.beads.pending && mask) this.beads.draw(encoder, mask.texture);
+    if (this.beads.pending && mask) { this.beads.draw(encoder, mask.texture); this.sourceVer++; }
   }
 
   private source(name: string): GPUTexture {
@@ -802,6 +888,40 @@ export class WebGPUPlate {
       this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus', this.projFocusScratch), glints);
       return;
     }
+    const blitPipe = !toTexture && !aux && fields.every((f) => f.writes !== undefined)
+      && this.pack.scalar('particles') <= 0.001 && this.pack.scalar('foamOptics') <= 0.001
+      && this.pipelines.hasRender(blitName(format), true)
+      ? this.pipelines.renderPipeline(blitName(format), blitRecipe(this.device, format))
+      : null;
+    if (blitPipe) {
+      if (!this.keptFrame || this.keptSize[0] !== size.width || this.keptSize[1] !== size.height || this.keptFormat !== format) {
+        if (this.keptFrame) this.disposer.release(this.keptFrame);
+        this.keptFrame = this.disposer.track(this.device.createTexture({
+          label: 'plate kept', size: [size.width, size.height], format,
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+        }));
+        this.keptSize = [size.width, size.height];
+        this.keptFormat = format;
+        if (this.keptState) this.keptState.valid = false;
+      }
+      const pipeName = this.displayNameFor(this.pack.bytes, false, format, false).name;
+      if (this.displayKept(pipeName, fields, packLayer.some(Boolean) || dropWanted, derivedAny)) {
+        this.fieldRate.kept++;
+        this.blitKept(encoder, target, blitPipe, timestamps);
+        return;
+      }
+      if (this.display(encoder, viewOf(this.keptFrame), null, this.uniformBuffer, this.pack.bytes, fields, timestamps, false, format)) {
+        if (this.keptState) this.keptState.valid = true;
+        this.blitKept(encoder, target, blitPipe);
+        return;
+      }
+    } else if (this.keptFrame) {
+      this.disposer.release(this.keptFrame);
+      this.keptFrame = null;
+      this.keptSize = [0, 0];
+      this.keptFormat = null;
+      if (this.keptState) this.keptState.valid = false;
+    }
     this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
   }
 
@@ -914,6 +1034,92 @@ export class WebGPUPlate {
     drawRings(this.device, this.pipelines, encoder, target, size, toTexture, format, list, count, view, this.trackBuf);
   }
 
+  /**
+   * Whether the canvas picture kept from an earlier frame still matches every
+   * input `display` reads (47p-7c-2g); on a miss, snapshots those inputs so the
+   * next non-step frame can reuse `keptFrame` through `blitKept`.
+   */
+  private displayKept(
+    pipeName: string,
+    fields: { dye: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null }[],
+    packedAny: boolean,
+    derivedAny: boolean,
+  ): boolean {
+    let st = this.keptState;
+    if (!st) {
+      st = {
+        pipeName: '', sourceVer: -1, causticLight: null, surfaceBuf: null, oilBuf: null, hasOil: false, foamBuf: null,
+        soap: null, airGeoData: null, faradayEta: null, glowLight: null, ringArgs: null, ringBeads: null, ringTiles: null,
+        count: 0, dyes: [], vels: [], deriveds: [], grains: [], parts: [], airs: [], views: [],
+        words: new Uint32Array(this.packWords.length), valid: false,
+      };
+      this.keptState = st;
+    }
+    const rings = this.beads.rings;
+    const hasOil = !!this.oilBuf && fields.some((f) => !!f.oilDye && !!f.mix && f.oilDye.width === f.dye.width && f.mix.width === f.dye.width);
+    const oilBuf = hasOil ? this.oilBuf : null;
+    const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
+    const airGeoData = fields[0].airGeo?.data ?? null;
+    const faradayEta = fields[0].faraday?.eta ?? null;
+    const glowLight = fields[0].glow?.light ?? null;
+    const ringArgs = rings?.args ?? null, ringBeads = rings?.beads ?? null, ringTiles = rings?.tiles ?? null;
+    const n = fields.length;
+    const skip2 = this.pack.scalar('lumia') <= 0.001 && this.pack.scalar('ledPlatform') === 0 && this.pack.scalar('thinFilm') <= 0.001;
+    const skip3 = this.pack.scalar('photo') <= 0.5;
+    const skip4 = this.pack.scalar('kaleido') < 2 || this.pack.scalar('beatSway') === 0;
+    const skip5 = n <= 1 || this.pack.scalar('layerZoom1') <= 1.001;
+    const skip6 = this.pack.scalar('gelWheel') <= 0.001;
+    const skip7 = this.pack.scalar('moireAmount') <= 0.001;
+    const skip8 = this.pack.scalar('kaleido') < 2;
+    const w = this.packWords;
+    let same = !packedAny && !derivedAny && st.valid && !this.beads.pending
+      && st.pipeName === pipeName && st.sourceVer === this.sourceVer
+      && st.causticLight === this.causticLight && st.surfaceBuf === this.surfaceBuf
+      && st.hasOil === hasOil && st.oilBuf === oilBuf && st.foamBuf === this.foam.buf && st.soap === soap
+      && st.airGeoData === airGeoData && st.faradayEta === faradayEta && st.glowLight === glowLight
+      && st.ringArgs === ringArgs && st.ringBeads === ringBeads && st.ringTiles === ringTiles
+      && st.count === n;
+    for (let i = 0; same && i < n; i++) {
+      const f = fields[i], l = this.layers[i];
+      same = st.dyes[i] === l.dye && st.vels[i] === l.vel && st.deriveds[i] === l.derived
+        && st.grains[i] === f.grain && st.parts[i] === f.particles && st.airs[i] === f.air && st.views[i] === f.view;
+    }
+    for (let k = 0; same && k < w.length; k++) {
+      const tag = DISPLAY_WORD_TAGS[k];
+      if (tag === 1 || (tag === 2 && skip2) || (tag === 3 && skip3) || (tag === 4 && skip4)
+        || (tag === 5 && skip5) || (tag === 6 && skip6) || (tag === 7 && skip7) || (tag === 8 && skip8)) continue;
+      same = st.words[k] === w[k];
+    }
+    if (same) { lastDisplay = pipeName; return true; }
+    st.pipeName = pipeName; st.sourceVer = this.sourceVer;
+    st.causticLight = this.causticLight; st.surfaceBuf = this.surfaceBuf;
+    st.hasOil = hasOil; st.oilBuf = oilBuf; st.foamBuf = this.foam.buf; st.soap = soap;
+    st.airGeoData = airGeoData; st.faradayEta = faradayEta; st.glowLight = glowLight;
+    st.ringArgs = ringArgs; st.ringBeads = ringBeads; st.ringTiles = ringTiles;
+    st.count = n;
+    for (let i = 0; i < n; i++) {
+      const f = fields[i], l = this.layers[i];
+      st.dyes[i] = l.dye; st.vels[i] = l.vel; st.deriveds[i] = l.derived;
+      st.grains[i] = f.grain; st.parts[i] = f.particles; st.airs[i] = f.air; st.views[i] = f.view;
+    }
+    st.words.set(w);
+    st.valid = false;
+    return false;
+  }
+
+  private blitKept(encoder: GPUCommandEncoder, target: GPUTextureView, pipe: GPURenderPipeline, timestamps?: GPURenderPassTimestampWrites): void {
+    if (!this.keptFrame) return;
+    const pass = encoder.beginRenderPass({
+      label: 'plate blit',
+      colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+      timestampWrites: timestamps,
+    });
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, groupOf(this.device, pipe, [this.keptFrame]));
+    pass.draw(6);
+    pass.end();
+  }
+
   private display(
     encoder: GPUCommandEncoder,
     target: GPUTextureView,
@@ -927,11 +1133,11 @@ export class WebGPUPlate {
     format: GPUTextureFormat,
     /** The display a pass chose (`sceneDisplayFor`), and the focus pass's share of the wall for B. */
     share?: { view?: GPUTextureView; pipe: GPURenderPipeline },
-  ): void {
+  ): boolean {
     const aux = auxView !== null;
     const shareView = share?.view;
     const display = share ? share.pipe : this.displayFor(bytes, toTexture, format, aux);
-    if (!display) return;
+    if (!display) return false;
     const one = this.layers[0];
     const two = this.layers[1] ?? one;
     const grain = (i: number) => fields[i]?.grain ?? this.blank;
@@ -989,6 +1195,7 @@ export class WebGPUPlate {
     ]));
     pass.draw(6);
     pass.end();
+    return true;
   }
 
   /**
@@ -1021,14 +1228,18 @@ export class WebGPUPlate {
    * opening shows a few seconds late, not a compile on the frame), and the
    * whole one is asked for, so `npm run startup` sees a look reach past it.
    */
-  private displayFor(bytes: ArrayBuffer, toTexture: boolean, format: GPUTextureFormat, aux: boolean): GPURenderPipeline | null {
+  private displayNameFor(bytes: ArrayBuffer, toTexture: boolean, format: GPUTextureFormat, aux: boolean): { name: string; recipe: RenderRecipe } {
     const lean = !toTexture && !aux ? leans.get(this.device) : undefined;
-    let name: string;
-    let recipe: RenderRecipe;
-    if (!lean || lean.format !== format) { name = displayName(format, toTexture, aux); recipe = displayRecipe(this.device, format, toTexture, aux); }
-    else if (lean.mode === 'forced' || leanCovers(lean.mask, displayNeeds(bytes))
-      || (lean.mode === 'behind' && !this.pipelines.hasRender(lean.wholeName, true) && this.pipelines.hasRender(lean.name))) { name = lean.name; recipe = lean.recipe; }
-    else { name = lean.wholeName; recipe = displayRecipe(this.device, format, false, false); }
+    if (!lean || lean.format !== format) return { name: displayName(format, toTexture, aux), recipe: displayRecipe(this.device, format, toTexture, aux) };
+    if (lean.mode === 'forced' || leanCovers(lean.mask, displayNeeds(bytes))
+      || (lean.mode === 'behind' && !this.pipelines.hasRender(lean.wholeName, true) && this.pipelines.hasRender(lean.name))) {
+      return { name: lean.name, recipe: lean.recipe };
+    }
+    return { name: lean.wholeName, recipe: displayRecipe(this.device, format, false, false) };
+  }
+
+  private displayFor(bytes: ArrayBuffer, toTexture: boolean, format: GPUTextureFormat, aux: boolean): GPURenderPipeline | null {
+    const { name, recipe } = this.displayNameFor(bytes, toTexture, format, aux);
     lastDisplay = name;
     return this.pipelines.renderPipeline(name, recipe);
   }
@@ -1038,5 +1249,9 @@ export class WebGPUPlate {
     this.sources.clear();
     this.layers = [];
     this.packedState = [];
+    this.keptFrame = null;
+    this.keptState = null;
+    this.keptSize = [0, 0];
+    this.keptFormat = null;
   }
 }

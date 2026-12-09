@@ -33,7 +33,12 @@
  *             lifts where it landed, and not if it was dragged
  *   the mouse while fingers are down, and just after, the mouse WebKit makes of
  *             them is not a second hand (`fingersBusy`)
- *   elsewhere off the native app (no `fingers` on the bridge) nothing is attached
+ *   elsewhere off the native app (no `fingers` on the bridge) nothing is asked of a bridge
+ *   phone     a phone's or an iPad's own touch events (PLAN 13-native-touch-d): heard at
+ *             the window's capture phase, passive, stopped there for a plate's touches
+ *             only, counted into the same chords, replayed with the fingers' own stamps;
+ *             on the closeup a pair is the camera and three are still Blow; a touch
+ *             that began elsewhere is left alone; and the door closes with the last plate
  */
 import { attachPointer, GRAB_TILT_FULL, GRAB_TILT_DEAD } from '../src/engine/pointer.ts';
 import { takeFingers, fingersBusy, chordOf, CHORD_MS, MOUSE_HUSH_MS, fingerStats } from '../src/engine/nativeFingers.ts';
@@ -54,7 +59,7 @@ class Canvas extends EventTarget {
   getBoundingClientRect() { return RECT; }
   dispatchEvent(ev) {
     if (ev.type.startsWith('touch')) {
-      this.played.push({ type: ev.type, changed: ev.changedTouches.map((t) => [t.identifier, t.clientX, t.clientY]), target: ev.targetTouches.map((t) => t.identifier) });
+      this.played.push({ type: ev.type, changed: ev.changedTouches.map((t) => [t.identifier, t.clientX, t.clientY]), target: ev.targetTouches.map((t) => t.identifier), stamp: ev.timeStamp, ev });
     }
     return super.dispatchEvent(ev);
   }
@@ -316,13 +321,149 @@ check('detach: the listener is taken off the bridge with the last plate', listen
   const other = new Canvas();
   const p2 = attachPointer(other, { ...refs, primaryTouchRef: box(null), extraHandsRef: box(new Map()) });
   await sleep(600);
-  check('elsewhere: in Electron (its bridge\'s inert fingers) nothing is attached', calls === 0 && win.__cgNativeFingers === undefined, `${calls} calls`);
+  check('elsewhere: in Electron (its bridge\'s inert fingers) the bridge is never asked', calls === 0, `${calls} calls`);
   p2.detach();
   delete win.__CHROMAGLASS_NATIVE__;
   const before = regions.length;
   const p3 = attachPointer(new Canvas(), { ...refs, primaryTouchRef: box(null), extraHandsRef: box(new Map()) });
-  check('elsewhere: with no bridge nothing is attached', listener === null && regions.length === before && win.__cgNativeFingers === undefined);
+  check('elsewhere: with no bridge no bridge is asked', listener === null && regions.length === before);
   p3.detach();
+}
+
+// ── phone: a phone's or an iPad's own touch events (PLAN 13-native-touch-d) ──
+/*
+  No bridge: the browser hands the page its fingers itself. The stand-in window keeps
+  what is added to it, so the door is asked as a browser would ask it: the window's
+  capture listener first, and the event goes on to the plate's own listeners only if
+  that listener let it.
+*/
+{
+  delete win.__CHROMAGLASS_NATIVE__;
+  const heard = [];
+  const add = win.addEventListener.bind(win), remove = win.removeEventListener.bind(win);
+  win.addEventListener = (type, fn, opts) => { if (type.startsWith('touch')) heard.push({ type, fn, opts }); add(type, fn, opts); };
+  win.removeEventListener = (type, fn, opts) => { const i = heard.findIndex((h) => h.type === type && h.fn === fn); if (i >= 0) heard.splice(i, 1); remove(type, fn, opts); };
+  const phone = new Canvas();
+  const pr = { ...refs, activeToolRef: box('magnet'), primaryTouchRef: box(null), extraHandsRef: box(new Map()), pinchRef: box(null), isMouseDownRef: box(false), externalTiltRef: box({ x: 0, y: 0, at: -1e9 }) };
+  const pp = attachPointer(phone, pr);
+  check('phone: the door is on the window, in the capture phase, passive, for all four touch events',
+    ['touchstart', 'touchmove', 'touchend', 'touchcancel'].every((t) => heard.some((h) => h.type === t && h.opts?.capture === true && h.opts?.passive === true)), heard.map((h) => h.type).join());
+  // A browser's touch event: through the window's capture listener first, then to its target if not stopped.
+  let clock = 5000;
+  const real = (type, target, ...touches) => {
+    clock += 4;
+    const ev = { type, target, timeStamp: clock, changedTouches: touches.map(([identifier, clientX, clientY]) => ({ identifier, clientX, clientY })), stopped: false, stopImmediatePropagation() { this.stopped = true; } };
+    for (const h of heard.filter((x) => x.type === type)) h.fn(ev);
+    return ev;
+  };
+  const playedOn = (c) => c.played.map((e) => e.type).join();
+
+  // One finger: the selected tool, after the count, stamped when it landed.
+  phone.played.length = 0;
+  const first = real('touchstart', phone, [1, 400, 300]);
+  check('phone: a touch on the plate is stopped at the door, not handed on as it came', first.stopped && phone.played.length === 0);
+  real('touchmove', phone, [1, 412, 300]);
+  await sleep(CHORD_MS + 30);
+  {
+    const s = phone.played[0];
+    check('phone: one finger is one touchstart once counted, where it is by then', playedOn(phone) === 'touchstart' && JSON.stringify(s.changed) === '[[1,412,300]]', JSON.stringify(phone.played.map(({ ev, ...r }) => r)));
+    check('phone: the replay carries the landing\'s own stamp, not the count\'s', s.stamp === first.timeStamp, `${s.stamp} vs ${first.timeStamp}`);
+    check('phone: one finger keeps the selected tool', pr.activeToolRef.current === 'magnet' && pr.primaryTouchRef.current === 1);
+    // The replay goes back through nothing: a replayed event at the door is let through untouched.
+    const n0 = fingerStats.batches;
+    for (const h of heard.filter((x) => x.type === 'touchstart')) h.fn(s.ev);
+    check('phone: a replayed event is not taken again', fingerStats.batches === n0);
+  }
+  const mv = real('touchmove', phone, [1, 430, 300]);
+  check('phone: a move after the count is played with its own stamp', phone.played.at(-1).type === 'touchmove' && phone.played.at(-1).stamp === mv.timeStamp);
+  check('phone: the mouse a phone makes of the touch is hushed while it is down', fingersBusy());
+  real('touchend', phone, [1, 430, 300]);
+  check('phone: lifted, played as touchend', phone.played.at(-1).type === 'touchend' && pr.isMouseDownRef.current === false);
+  await sleep(MOUSE_HUSH_MS + 20);
+
+  // Two, three and four landing a few milliseconds apart, each in its own touchstart, as a phone sends them.
+  for (const [n, tool] of [[2, 'finger'], [3, 'blow'], [4, 'press']]) {
+    phone.played.length = 0;
+    const fs = Array.from({ length: n }, (_, i) => [100 * n + i, 300 + 60 * i, 300]);
+    for (const f of fs) { real('touchstart', phone, f); await sleep(6); }
+    await sleep(CHORD_MS);
+    const s = phone.played.filter((e) => e.type === 'touchstart');
+    check(`phone: ${n} fingers are one touchstart of ${n}, lending ${tool}`, s.length === 1 && s[0].changed.length === n && pr.activeToolRef.current === tool && pr.extraHandsRef.current.size === n - 1,
+      `${JSON.stringify(s.map((e) => e.changed.length))} ${pr.activeToolRef.current} ${pr.extraHandsRef.current.size} hands`);
+    real('touchend', phone, ...fs);
+    check(`phone: lifting gives the selected tool back (${n})`, pr.activeToolRef.current === 'magnet', pr.activeToolRef.current);
+    await sleep(MOUSE_HUSH_MS + 20);
+  }
+
+  // A held finger joined later by a second: two hands of the selected tool, as before the chords.
+  phone.played.length = 0;
+  real('touchstart', phone, [30, 300, 300]);
+  await sleep(CHORD_MS + 20);
+  real('touchstart', phone, [31, 500, 300]);
+  check('phone: a second finger after the count joins as a hand of the selected tool', pr.activeToolRef.current === 'magnet' && pr.extraHandsRef.current.has(31), `${pr.activeToolRef.current}`);
+  real('touchend', phone, [30, 300, 300], [31, 500, 300]);
+  await sleep(MOUSE_HUSH_MS + 20);
+
+  // Five: the dish grabbed, nothing painted.
+  phone.played.length = 0; spun.length = 0;
+  real('touchstart', phone, ...hand(0));
+  check('phone: five fingers grab the dish and paint nothing', phone.played.length === 0 && pr.isMouseDownRef.current === false && spun.some((x) => x[0] === 'down' && x[1] === 'grab'));
+  real('touchmove', phone, ...hand(0, slid, 0));
+  check('phone: and the slide tips it', pr.externalTiltRef.current.x > 0.3, JSON.stringify(pr.externalTiltRef.current));
+  real('touchend', phone, ...hand(0, slid, 0));
+  check('phone: let go, level', pr.externalTiltRef.current.at < 0 && spun.some((x) => x[0] === 'up' && x[1] === 'grab'));
+  await sleep(MOUSE_HUSH_MS + 20);
+
+  // The closeup: a pair is the camera, three are still Blow.
+  pr.settingsRef = box({ ...DEFAULT_SETTINGS, macroZoom: 3, macroMode: true });
+  pp.detach();
+  const zooms = [];
+  const pz = attachPointer(phone, { ...pr, onPinchZoomRef: box((z) => zooms.push(z)) });
+  real('touchstart', phone, [40, 300, 300], [41, 400, 300]);
+  await sleep(CHORD_MS + 20);
+  check('phone: on the closeup a pair landing together is the camera', pr.pinchRef.current !== null && pr.extraHandsRef.current.size === 0, `pinch ${pr.pinchRef.current !== null}`);
+  real('touchmove', phone, [40, 280, 300], [41, 440, 300]);
+  check('phone: and spreading it zooms', zooms.length > 0 && zooms.at(-1) > 3, JSON.stringify(zooms));
+  real('touchend', phone, [40, 280, 300], [41, 440, 300]);
+  await sleep(MOUSE_HUSH_MS + 20);
+  real('touchstart', phone, [50, 300, 300], [51, 360, 300], [52, 420, 300]);
+  await sleep(CHORD_MS + 20);
+  check('phone: on the closeup three are still Blow, three hands and no camera', pr.pinchRef.current === null && pr.activeToolRef.current === 'blow' && pr.extraHandsRef.current.size === 2,
+    `pinch ${pr.pinchRef.current !== null}, ${pr.activeToolRef.current}, ${pr.extraHandsRef.current.size} hands`);
+  real('touchend', phone, [50, 300, 300], [51, 360, 300], [52, 420, 300]);
+  await sleep(MOUSE_HUSH_MS + 20);
+
+  /*
+    Play's pinch: a pair landing together is counted as Finger and lent it before its
+    touchstart is played, but the cover glass's pinch is Drop's, so it must read the tool
+    from before the lend. Read after it, a spreading pair on Play painted two streaks and
+    never lifted the glass (found in review): coverHand stayed 0 with both hands down.
+  */
+  pz.detach();
+  pr.settingsRef = box({ ...DEFAULT_SETTINGS });
+  pr.activeToolRef.current = 'dropper';
+  const glass = { coverHand: 0 };
+  const playDoc = document.querySelector;
+  document.querySelector = (sel) => (String(sel).includes('play-screen') ? {} : null);
+  const pg = attachPointer(phone, { ...pr, fluidsRef: box([glass]) });
+  real('touchstart', phone, [70, 300, 300], [71, 400, 300]);
+  await sleep(CHORD_MS + 20);
+  real('touchmove', phone, [70, 250, 300], [71, 450, 300]);
+  check('phone: on Play a pair that spreads lifts the cover glass, and lets go of both hands', glass.coverHand < 0 && pr.extraHandsRef.current.size === 0 && pr.isMouseDownRef.current === false,
+    `coverHand ${glass.coverHand}, ${pr.extraHandsRef.current.size} extra hands, down ${pr.isMouseDownRef.current}`);
+  real('touchend', phone, [70, 250, 300], [71, 450, 300]);
+  check('phone: and the glass is let go with the fingers, the tool given back', glass.coverHand === 0 && pr.activeToolRef.current === 'dropper', `coverHand ${glass.coverHand}, ${pr.activeToolRef.current}`);
+  document.querySelector = playDoc;
+  await sleep(MOUSE_HUSH_MS + 20);
+
+  // A touch that began on something else is that thing's.
+  const button = new EventTarget();
+  const off = real('touchstart', button, [60, 10, 10]);
+  real('touchend', button, [60, 10, 10]);
+  check('phone: a touch that began off the plate is left alone', !off.stopped && !fingersBusy());
+
+  pg.detach();
+  check('phone: the door closes with the last plate', heard.length === 0, heard.map((h) => h.type).join());
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nall ok');

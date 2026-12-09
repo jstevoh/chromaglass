@@ -249,6 +249,20 @@ not merely the laptop's own display. It sits below the house dimmer, so a
 blackout leaves the mark on the wall; its own opacity is the control for
 taking it off.
 
+**Reveal logo** (under the logo, on the phone's Title card, a MIDI pad taught
+*Reveal Logo*, or a song show's *Reveal the logo* step) pours that same logo
+into the liquid for a moment, as a client's logo in a show: the plate takes it
+as thick ink laid on a pad of gum-thickened liquid, so the look's own flow goes
+round it and it holds still to be read; **Logo hold** (1 to 32 beats, 8 by
+default, counted on the beat clock) says how long. On the first kick after the
+hold, three rods are drawn through it in loops, as a hand stirs a tray, and
+pull the letters out into long folded streaks that the liquid then carries.
+Nothing fades it: what was the logo stays as colour in the show. A dye takes
+light away, so a black letter would vanish on the dark glass: a logo's black,
+grey and white parts are poured as one pale ink, and each colour in it as an
+ink of its own. Load a logo with a transparent background; the corner mark's
+own opacity can stay at 0 if only the reveal should show it.
+
 ## Timecode
 
 A festival or a theatre runs to a timeline, and a visual on its own timer
@@ -581,6 +595,7 @@ with.
 | Control | Description |
 |---------|-------------|
 | Play/Pause | Start or stop the simulation from the desk bar or phone bar |
+| Fingers on the glass | On a touch screen (a phone, an iPad, a touch-screen PC, and the touch MacBook Pro in the Mac app), how many fingers land together says what the hand does: **one** the selected tool, **two** fingertips in the liquid (Finger), **three** a breath on it (Blow), **four** a flat hand pressing the cover glass (Press), **five** grab the dish, so turning the hand turns it and sliding the hand tips it that way, level again when you let go. The fingers are counted 70 ms after the first lands; a finger that joins a hand already down is one more hand of the same tool, so a held Magnet joined by a second finger is two magnets. On the closeup two fingers are the camera (spread to zoom, move together to aim); three and four still blow and press. On Play, one finger still reads itself (tap drops, drag streaks, hold presses) and a pair whose span opens or closes squeezes the cover glass. On an iPad, four- and five-finger swipes and pinches belong to iPadOS until its own gestures are turned off (the iPad's Settings app, under Multitasking & Gestures); on the Mac, in the Touch pane of System Settings |
 | Microphone / Another tab / Your file | Pick audio input in the Sound panel (or `Settings → Feed → Sound`) |
 | Randomise / Random look | **`Randomise`** (on the **Recipe** panel, phone Motion / Play / Draw screens, and the remote) rolls a random setting combination; **`Random look`** (on the phone's Looks sheet) picks a random shipped look, taking moiré sheets off unless picked for the moiré pack |
 | Ben-Day Dots | Settings → Look → Light Show Look (also MIDI, the desks, the remote, and the phone's Looks sheet while a look prints): the finished plate printed as a comic, in flat red, yellow and blue inks with a black outline and the pale washes as even dots; 0 by default, and only Roy, 1963 turns it up |
