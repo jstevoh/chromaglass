@@ -19,6 +19,7 @@ import WebKit
 ///    `getScreenDetails` of its own;
 ///  - a file the page hands over is saved (`Saver`);
 ///  - the plate keeps drawing while its window is covered (`KeepDrawing`);
+///  - its frames come at the screen's own rate, 120 on a ProMotion panel (`FollowDisplay`);
 ///  - when the web engine's process for the page dies, the page is loaded again and
 ///    nothing is shown. In Electron that is a dialog; here it is a line in the log.
 ///
@@ -67,6 +68,9 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         // Timers and the process kept at full speed with the window covered; the
         // windows the page opens inherit these preferences (KeepDrawing says why).
         KeepDrawing.preferences(config.preferences)
+        // Animation frames at the screen's own rate, 120 on a ProMotion panel, not
+        // WebKit's default near 60 (FollowDisplay says why); inherited the same way.
+        FollowDisplay.preferences(config.preferences)
         // A check's launch starts from a page that has never run: what the page keeps
         // (Link wanted, its settings) would otherwise carry from one check's run into
         // the next, as WebKit's default store keeps it on disk for the bundle id. The

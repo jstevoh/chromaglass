@@ -395,6 +395,20 @@ built beside Gate A and never in its way.
   first. Find whether the web view can be told to follow the display, with a line in
   `npm run macshell` reading frames a second on a 120 Hz screen; if it cannot, the laptop's
   120 comes with 13-native-7's display clock. The projector, at 60, is not affected.
+  **Built 2026-12-09** (`mac/Sources/ChromaGlassNative/FollowDisplay.swift`): read in WebKit's
+  source, the flag is `PreferPageRenderingUpdatesNear60FPSEnabled`, on by default everywhere but
+  visionOS, with no setter of its own; it is turned off through WebKit's feature list
+  (`+[WKPreferences _features]`, `_setEnabled:forFeature:`) before the show's web view is made,
+  so the windows the page opens inherit it. WebKit bug 294338 (a public switch for embedders,
+  open) has the same flag off giving about 120 in a WKWebView. The window's focus is not among
+  WebKit's reasons for slowing a page, and `npm run macshell` now reads the rate both ways: the
+  flag read back off, and the show's frames a second focused and with the app in the background,
+  beside a bare web view at the engine's defaults, held to 80% of the screen's rate on a screen
+  above 100 Hz (a note on the Air's 60 Hz). Owed: that reading on the MacBook Pro, before and
+  after, at 512² and 768².
+  - **13-native-120b** *(S, after launch unless the MacBook Pro reading needs it)*: if the flag
+    alone does not give 120 there, bug 294338's other road is the plate drawn from an
+    `OffscreenCanvas` in a worker (`transferControlToOffscreen`), which is 50d's move anyway.
 - **13-native-6a** *(M, now, on the MacBook Pro)*: the road out of the page, proven on one
   look before any engine move leans on it. The engine's WGSL runs in the app's own Node helper
   (13-native-node) on Dawn, Chromium's own WebGPU, so the shaders compile as they do in the

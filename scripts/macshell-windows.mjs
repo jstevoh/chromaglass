@@ -33,7 +33,10 @@
 // page opens one, then filled; a wall plugged in (made up, told to the pages through
 // the app's own door) heard by the page, with the app's rule saying it goes there; a
 // file handed over saved; and the show's window covered and minimised beside a bare
-// web view treated the same way (scripts/desktop.mjs "not throttled", on this app).
+// web view treated the same way (scripts/desktop.mjs "not throttled", on this app); and
+// the rate the show's frames come at on a screen above 60 Hz, focused and in the
+// background, beside a bare web view's (13-native-120: WebKit holds a page near 60
+// unless told otherwise, FollowDisplay.swift).
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -240,6 +243,17 @@ export const windowsQuestion = `
         for (;;) { w.saved = await app('check-saved'); if ((w.saved && w.saved.length) || performance.now() > end) break; await sleep(200); }
         w.savedBytes = new TextEncoder().encode(text).length;
 
+        // The rate (13-native-120): the show's own frames focused and with the app in the
+        // background, then a bare web view's (the engine's defaults) on the same screen.
+        w.rate = {};
+        for (const focus of [true, false]) {
+          const said = await app('check-rate', { focus });
+          w.rate[focus ? 'focused' : 'background'] = { ...said, show: await frames() };
+        }
+        await app('check-rate', { focus: true });
+        const bare = await app('check-control', 'plain');
+        w.rate.control = bare ? JSON.parse(bare) : null;
+
         // Not throttled: the show covered and minimised, beside a bare web view.
         w.control = {}; w.show = {};
         for (const how of ['covered', 'minimised']) {
@@ -308,6 +322,23 @@ export function judgeWindows(answer, { check, note }) {
     // made "_" and the core drops leading dots, so on the owner's Air (2026-11-29) it arrived as "_macshell check.txt".
     w.saved?.length === 1 && !file.error && /\/cg-macshell-app-[^/]+\/Downloads\/[^/.][^/]*macshell check\.txt$/.test(file.path) && file.bytes === w.savedBytes,
     JSON.stringify(w.saved ?? null));
+
+  // The rate (13-native-120). WebKit holds a page near 60 frames a second unless told to follow
+  // the display (mac/Sources/ChromaGlassNative/FollowDisplay.swift says why and how). On a screen
+  // above 100 Hz the show must count at least 80% of the screen's rate, focused and with the app in
+  // the background: a page held near 60 counts 60 or 61, so the bar parts the two cases with room for
+  // a busy plate's late frames, and the bare web view beside it (the engine's defaults) says what the
+  // same screen gives without the flag. On a 60 Hz screen (the Air) there is no rate above 60 to see.
+  const r = w.rate ?? {};
+  const fps = (x) => (x?.show ? `${x.show.fps.toFixed(0)} frames/s (${x.show.vis}; window key ${x.key}, app active ${x.active})` : 'no reading');
+  check('the engine took the flag that holds a page near 60 frames a second, off (FollowDisplay.swift)', r.focused?.near60 === false,
+    `PreferPageRenderingUpdatesNear60FPSEnabled reads ${JSON.stringify(r.focused?.near60 ?? null)}`);
+  const hz = r.focused?.screenMax ?? 0;
+  const rates = `${r.focused?.screen || 'the show\'s screen'} at ${hz} Hz: focused ${fps(r.focused)}; in the background ${fps(r.background)}; a bare web view ${r.control ? `${r.control.fps.toFixed(0)} frames/s` : 'no reading'}`;
+  if (hz >= 100) {
+    check('the show draws at its screen\'s own rate above 60, its window focused', (r.focused?.show?.fps ?? 0) >= 0.8 * hz && r.focused?.key === true, rates);
+    check('and with the app in the background', (r.background?.show?.fps ?? 0) >= 0.8 * hz && r.background?.active === false, rates);
+  } else note(`the rate: no screen above 60 Hz here, so nothing above 60 to see. ${rates}`);
 
   const awake = w.before?.awake ?? {};
   const missing = Object.entries(awake).filter(([, v]) => v !== false).map(([k, v]) => `${k}=${v}`);
