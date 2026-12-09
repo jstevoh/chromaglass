@@ -54,9 +54,10 @@ import { WebGPUPadGrab } from '../../gpu/padGrab';
 import { WebGPUPostChain, stockOf } from '../../gpu/post';
 import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
 import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
-import { liveFrameSize } from '../../lib/liveFrame';
+import { liveFrameSize, liveFrameWanted } from '../../lib/liveFrame';
 import { frameCopiesWanted } from '../../lib/frameTaps';
-import { screenDirect } from '../../lib/screenRange';
+import { tvFeedWanted } from '../../lib/tvFeed';
+import { screenDirect, sdrHeld } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
 import { outputIsIdentity, sourcesAskedFor, type SurfaceSource } from '../../lib/outputConfig';
 import { sourceSettings } from '../../lib/plateSources';
@@ -198,6 +199,15 @@ export function makeDraw(
       // range only when the finish goes straight into its canvas and nothing
       // is copying the picture; the stage reconfigures on the frame that changes.
       s.screenFor(screenDirect(!!out, !!cam, !!post, isDraftRef.current, frameCopiesWanted()));
+      gpu.screenMask = !s.screen.hdr || s.hdrNow ? 0 : (
+        (out ? (stackSize ? 1 : 2) : 0) |
+        (cam && !post ? 4 : 0) |
+        (isDraftRef.current ? 8 : 0) |
+        (liveFrameWanted('plate') ? 16 : 0) |
+        (tvFeedWanted() ? 32 : 0) |
+        (ndiWanted() ? 64 : 0) |
+        (sdrHeld() ? 128 : 0)
+      );
       fillPlateUniforms(plate.pack, {
         view, fluids,
         width: canvas.width, height: canvas.height,

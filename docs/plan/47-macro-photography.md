@@ -1082,6 +1082,16 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       copy wanted) holds the show SDR on the owner's own screen, so 52-3's highlights never reach it.
       Expose which in `chromaglassDebug().webgpu.screen` (a `why`), read it on the MBP, fix the
       cause; bar: `now` true on all three looks in the quiet phase of `framecost --display native`.
+      **Partly shipped (2026-12-09):** exposed the frame's SDR-hold reason in
+      `chromaglassDebug().webgpu.screen.why` (`gpuState.ts`, `frame/draw.ts`, `start.ts`), reproduced
+      `"SDR now: TV feed"` (`now: false`) on all three looks with `?screen=hdr`, and fixed
+      `tvFeedWanted()` (`src/lib/tvFeed.ts`) to require `sender !== null && sender.tapping`
+      (`useRemote` keeps `TvFeedSender` registered for the whole session even with no TV watching).
+      Verified on this Mac (`28E850`, 60 Hz) with `--query screen=hdr`: `framecost --display native`
+      reads `rgba16float HDR now` (`now: true`, `top: 2`) on Classic, Chemical Clock and Lava Lamp.
+      **Open:** confirm `now` true on all three looks in `framecost --display native` (without
+      `?screen=hdr`) on the owner's MBP XDR panel, and add the check owed for `tvFeedWanted()` and
+      `screen.why`.
     - **47p-7c-2q-b** (`V1`, 2026-12-08) At the Retina's 2x the governor holds 512² where the 1x page
       held 768² (Lava's 768² priced 4.95-5.9 of 4.48 ms, the Clock's 6.8-7.1), and Lava and the Clock
       draw the plate at 1x (their takes 1512×771) while Classic draws 2x at 4.2-4.3 of 4.48 ms (one run
