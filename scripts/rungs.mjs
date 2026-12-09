@@ -732,8 +732,8 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     const stream = (seed) => { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; }; };
     const { rungs: ladder, start } = ladderAt('local', 'strong', 2);
     /** Replay `seconds` of a look; `slowFrom`/`slowFor` hold every frame at two refreshes for a while (another tab). */
-    const replay = (machine, { seconds = 180, seed = 1, slowFrom = Infinity, slowFor = 0 } = {}) => {
-      const g = new QualityGovernor(ladder, start, 0);
+    const replay = (machine, { seconds = 180, seed = 1, slowFrom = Infinity, slowFor = 0, rungs = ladder, open = start } = {}) => {
+      const g = new QualityGovernor(rungs, open, 0);
       const next = stream(seed);
       let t = 0, last = 0, owed = 0, frames = 0, twoAfterOpening = 0;
       const moves = [];
@@ -837,6 +837,31 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     const held = replay(busy, { seconds: 120 });
     check('a plate over the climb budget with every frame on time keeps sixty, and moves nowhere',
       held.moves.length === 0 && held.g.stepRate === 60, `${held.moves.length} moves, at ${held.g.stepRate}/s`);
+
+    /*
+      Thirty steps on a 60 Hz screen keep the 9 ms budget (PLAN 53-5b-2).
+      The 11 ms of a 60 Hz frame is what 53-5b measured with every frame
+      stepping; at thirty the frame with the step costs the average and half
+      a step more. The Air read it on 12-09 (`npm run framecost`, one run a
+      build): with 11 at thirty, Chemical Clock held a 384² that 9 had left,
+      its stepping frames done 16.6 ms after submit at p90, and missed 50
+      refreshes in a second before it fell back. Replayed here at the Air's
+      grids, opening on 256² (4.2 ms of drawing, the Clock's), sixty missing
+      one refresh in four as the Air's does, and nothing missed at thirty so
+      that only the budget decides: a 7 ms step at 256² is 15.75 at 384²,
+      an average of 12.1 ms (over 9's leave line, 10.8, and under 11's,
+      13.2) and a stepping frame of 20, past the refresh. It must not end there.
+      The control is a 4 ms step (8.7 ms average, 13.2 stepping), which must
+      climb to 384² and stay, so the line is not "never climb at thirty".
+    */
+    const airGrids = [512, 384, 256].map((grid) => ({ grid, dpr: 1 }));
+    const clockAt = (step256) => (rung, rate) => ({ draw: 4.2, step: step256 * (rung.grid / 256) ** 2, miss: rate === 60 ? 0.25 : 0 });
+    const airRun = (step256) => replay(clockAt(step256), { seconds: 180, rungs: airGrids, open: 2 });
+    const overRun = airRun(7), fitRun = airRun(4);
+    const airText = (r) => `ends ${airGrids[r.g.rungIndex].grid}² ${r.g.stepRate}/s; ${r.moves.map((m) => `${m.at.toFixed(1)}s ${airGrids[m.index].grid}² ${m.stepRate}/s`).join(' → ') || 'no moves'}`;
+    check('53-5b-2: at thirty on a 60 Hz screen a 384² whose stepping frame is past the refresh is not kept, one that fits is',
+      airGrids[overRun.g.rungIndex].grid === 256 && airGrids[fitRun.g.rungIndex].grid === 384 && fitRun.g.stepRate === 30,
+      `7 ms step: ${airText(overRun)} | control, 4 ms step: ${airText(fitRun)}`);
 
     /*
       Classic on the owner's Air (PLAN 47p-7c-2f): at the floor of thirty, a

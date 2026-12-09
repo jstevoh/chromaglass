@@ -63,6 +63,20 @@ const WORK_BUDGET_MS = 11;
  */
 const FAST_SCREEN_SHARE = 0.54;
 /**
+ * The budget for a 60 Hz frame while the plate steps thirty times a second
+ * (ms), which stays the 9 it was (53-5b-2). At thirty the frames alternate
+ * like sixty on a 120 Hz screen, and the frame with the step costs the
+ * average and half a step more; 53-5b measured only frames that all step.
+ * The Air read it (`npm run framecost`, 12-09, one run a build, on power):
+ * at 11 Chemical Clock at thirty held 384², which 9 had left (its average
+ * 8.4 to 10.5 ms, under 11 and over 9), its stepping frames done 13.0 ms
+ * after submit at p50 and 16.6 at p90, and it missed 50 refreshes in one
+ * second before it fell to 256²; on main it held 256² with none missed.
+ * Classic and Lava Lamp missed none on either. Holding the stepping frame
+ * itself to the budget, on every screen, is PLAN 53-5b-3.
+ */
+const THIRTY_BUDGET_MS = 9;
+/**
  * How far behind its submits the GPU may run, in refreshes of the plate's
  * screen, before the plate is over its GPU whatever the timestamps say
  * (`lagMs`, PLAN 47p-7c-2n): read off `queue.onSubmittedWorkDone()`, the
@@ -1143,7 +1157,7 @@ export class QualityGovernor {
         const pictureWhole = this.index <= this.start && !rungWaiting && this.post === 0;
         const fasterWork = faster >= SIXTY ? this.workAt(this.rung, STEP_RATES[faster]) : 0;
         if (faster >= SIXTY && pictureWhole && (stepsFailedAt === undefined || now - stepsFailedAt >= this.retryAfter('steps', faster))
-          && fasterWork < budget) {
+          && fasterWork < this.budget(STEP_RATES[faster])) {
           this.steps = faster;
           return this.moved(now, 'fast', fasterWork);
         }
@@ -1190,8 +1204,9 @@ export class QualityGovernor {
   }
 
   /**
-   * The GPU's budget for a frame: `WORK_BUDGET_MS` on a 60 Hz screen (or a
-   * slower one), and on a faster one `FAST_SCREEN_SHARE` of its refresh, in
+   * The GPU's budget for a frame at `rate` steps a second: `WORK_BUDGET_MS`
+   * on a 60 Hz screen (or a slower one) at sixty, `THIRTY_BUDGET_MS` there
+   * at thirty, and on a faster one `FAST_SCREEN_SHARE` of its refresh, in
    * milliseconds of the frames the plate is drawing (PLAN 47p-7c-2n, 53-5b-2;
    * the share is the 9 ms of 16.7 the 60 Hz budget was when 2n measured it).
    *
@@ -1218,9 +1233,10 @@ export class QualityGovernor {
    * stamps are rounded to 0.1 ms, so a 60 Hz median reads 16.6 as often as
    * 16.7, and the 60 Hz budget is `WORK_BUDGET_MS` exactly.
    */
-  private budget(): number {
+  private budget(rate = this.stepRate): number {
     const frameS = this.screenS > 0 ? this.screenS : this.emaFrame * 0.001;
-    return frameS * STEP_RATES[SIXTY] >= 0.98 ? WORK_BUDGET_MS : FAST_SCREEN_SHARE * frameS * 1000;
+    if (frameS * STEP_RATES[SIXTY] < 0.98) return FAST_SCREEN_SHARE * frameS * 1000;
+    return rate >= STEP_RATES[SIXTY] ? WORK_BUDGET_MS : THIRTY_BUDGET_MS;
   }
 
   /** The plate's screen refresh in ms (`screenS`), a 60 Hz one until it is judged. */
