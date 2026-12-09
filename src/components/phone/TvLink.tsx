@@ -11,7 +11,8 @@
 
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { claimTvCode, formatTvCodeInput, normalizeTvCode, type TvClaimResult } from '../../lib/tvCode';
-import { CHECKOUT_HOME_URL, buildCheckoutUrl } from '../../lib/checkoutLinks';
+import { CHECKOUT_HOME_URL, COMING_SOON, buildCheckoutUrl } from '../../lib/checkoutLinks';
+import { BuyLink } from '../BuyLink';
 
 type Phase = 'checking' | 'signin' | 'code' | 'sending' | 'done';
 
@@ -147,14 +148,14 @@ export default function TvLink(): React.ReactElement {
               <p className="mt-2 text-sm text-amber-300" role="alert">{messageFor(result)}</p>
             )}
             {result?.state === 'no-licence' && (
-              <a
+              <BuyLink
                 className="mt-2 block text-center text-sm underline text-neutral-200"
                 href={buildCheckoutUrl(CHECKOUT_HOME_URL, email)}
-                target="_blank"
-                rel="noopener noreferrer"
+                data-cg-tv-buy-home=""
+                closed={`ChromaGlass Home is ${COMING_SOON}`}
               >
                 Get ChromaGlass Home
-              </a>
+              </BuyLink>
             )}
             <button
               type="submit"

@@ -31,6 +31,15 @@
   imported, because this page is a static file with no build step; they are
   CHECKOUT_HOME_URL and CHECKOUT_PRO_URL in src/lib/checkoutLinks.ts, and
   `npm run presskit` fails if the two ever differ.
+
+  Closed on 2026-12-09: the owner asked for the site to be a teaser, "coming
+  soon", with the prices kept and no way to order. While SALES_OPEN in
+  src/lib/checkoutLinks.ts is false this page carries no checkout address at
+  all; each Buy button became a span, class "btn soon" and data-cg-pro-soon
+  naming its tier, that says the price and "coming soon". `npm run presskit`
+  holds the page to the switch both ways: no checkout link while it is false,
+  the tagged Buy buttons above while it is true. To reopen, set the switch and
+  put the anchors back (the PR that closed it shows them).
 -->
 <html lang="en">
 <head>
@@ -89,6 +98,7 @@
   .btn.primary:hover { opacity: .9; }
   .btn.ghost { border: 1px solid var(--border-strong); color: var(--text-2); }
   .btn.ghost:hover { background: rgba(255,255,255,.05); }
+  .btn.soon { border: 1px dashed var(--border-strong); color: var(--text-2); cursor: default; }
   .jump { margin: 22px 0 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
   .jump a { display: inline-flex; min-height: 36px; align-items: center; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; color: var(--muted); text-decoration: none; background: rgba(10,10,11,.5); }
   .jump a:hover { color: var(--text); border-color: var(--border-strong); }
@@ -175,10 +185,10 @@
     <div class="inner">
       <p class="kicker">For VJs, synth players, producers and artists</p>
       <h1>A liquid light show that plugs into your rig.</h1>
-      <p class="lede">What ChromaGlass listens to, what it syncs with, how it goes on a projector and what it records. Everything on this page ships today unless it says <em>on the way</em>.</p>
+      <p class="lede">What ChromaGlass listens to, what it syncs with, how it goes on a projector and what it records. Everything on this page is in the app today unless it says <em>on the way</em>; Home and Pro go on sale soon.</p>
       <div class="ctas">
-        <a class="btn primary" href="https://chromaglass.lemonsqueezy.com/checkout/buy/39f941ed-fc84-45b4-b188-2049f14def50" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="pro">Buy Pro, $199</a>
-        <a class="btn ghost" href="/show">Try it free in Chrome</a>
+        <a class="btn primary" href="/show">Try it free in Chrome</a>
+        <span class="btn soon" data-cg-pro-soon="pro">Pro, $199: coming soon</span>
       </div>
       <ul class="jump" aria-label="On this page">
         <li><a href="#sync">Sync and control</a></li>
@@ -439,11 +449,11 @@
       </tbody>
     </table>
     <div class="ctas">
-      <a class="btn primary" href="https://chromaglass.lemonsqueezy.com/checkout/buy/39f941ed-fc84-45b4-b188-2049f14def50" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="pro">Buy Pro, $199</a>
-      <a class="btn ghost" href="https://chromaglass.lemonsqueezy.com/checkout/buy/87144c33-66fc-4a34-bb34-d85cd023901d" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="home">Buy Home, $29</a>
+      <span class="btn soon" data-cg-pro-soon="pro">Pro, $199: coming soon</span>
+      <span class="btn soon" data-cg-pro-soon="home">Home, $29: coming soon</span>
     </div>
-    <p class="note">The store opens in a new tab. Buy with the email you will sign in with, so the app finds your licence; the Mac app's download is on the front page and in Profile &amp; Store. Already on Home? Move to Pro for $170 from Profile &amp; Store. Refunds within 14 days.</p>
-    <p class="note">Still to come, in the public plan without dates, so buy for what is in this table today: Syphon out and several projector outputs with edge blending for Pro, patch inputs, and the Bridge plugin for Live and Logic as a signed download for Home and Pro.</p>
+    <p class="note">Home and Pro are not on sale yet: they are coming soon, at these prices, and Home to Pro will be the $170 difference. Until then the whole plate is free in Chrome.</p>
+    <p class="note">Still to come, in the public plan without dates, so judge it by what is in this table today: Syphon out and several projector outputs with edge blending for Pro, patch inputs, and the Bridge plugin for Live and Logic as a signed download for Home and Pro.</p>
   </div>
 </section>
 
@@ -499,7 +509,7 @@
   <h2>Open it and pour something.</h2>
   <div class="ctas">
     <a class="btn primary" href="/show">Try it free in Chrome</a>
-    <a class="btn ghost" href="https://chromaglass.lemonsqueezy.com/checkout/buy/39f941ed-fc84-45b4-b188-2049f14def50" target="_blank" rel="noopener noreferrer" data-cg-pro-buy="pro">Buy Pro, $199</a>
+    <span class="btn soon" data-cg-pro-soon="pro">Pro, $199: coming soon</span>
   </div>
 </div>
 

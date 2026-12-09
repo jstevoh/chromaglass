@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { cloudSync, cloudSyncBuilt, useCloudSyncStatus } from '../lib/cloudSyncApp';
-import { buildCheckoutUrl, CHECKOUT_PRO_URL, CHECKOUT_UPGRADE_URL } from '../lib/tierGates';
+import { buildCheckoutUrl, CHECKOUT_PRO_URL, CHECKOUT_UPGRADE_URL, COMING_SOON } from '../lib/tierGates';
+import { BuyLink } from './BuyLink';
 import type { SyncStatus } from '../lib/cloudSync';
 
 /**
@@ -77,14 +78,15 @@ export const CloudSyncCard: React.FC<{ tier: 'free' | 'home' | 'pro'; email: str
           Pro keeps your saved looks, sequences, set lists, song shows, MIDI map, desk tabs and settings the same in every
           browser and Mac app you sign in to.
         </p>
-        <a
+        <BuyLink
           href={buildCheckoutUrl(tier === 'home' ? CHECKOUT_UPGRADE_URL : CHECKOUT_PRO_URL, email)}
-          target="_blank"
           rel="noreferrer"
+          data-cg-cloud-sync-buy=""
+          closed={`Pro ${COMING_SOON}`}
           className="mt-1 inline-flex min-h-10 pointer-coarse:min-h-12 items-center text-[13px] font-medium text-accent-text hover:text-text"
         >
           {tier === 'home' ? 'Upgrade to Pro' : 'Get Pro'}
-        </a>
+        </BuyLink>
       </div>
     );
   }
