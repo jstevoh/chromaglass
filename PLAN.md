@@ -166,8 +166,8 @@ launch is judged on.
   much as possible").** Tier N, picked right after V1, whose engine moves (50c, 50d) it
   shares: the plate leaves the web view for the app's own Metal surface (13-native-6, moved up
   from after the launch), with the projector, the display's clock, Record and NDI on it. Measured
-  first (the Air): up to 768² the GPU's work costs the same through the native app's web view
-  as through Metal itself, so the gain is the plumbing around the GPU (when a frame is drawn, and the picture's
+  first (the Air, then the M5 Max): the GPU's work costs the same through the native app's web
+  view as through Metal itself (on the M5 Max within 3% at 768² and 1024²), so the gain is the plumbing around the GPU (when a frame is drawn, and the picture's
   copies out of the page), not a faster solver. It plays the launch show only by its go or
   no-go on 01-13 (13-native-6g); Gate A never waits for it. The plan and its numbers:
   `docs/plan/13-vj-software.md`, "The Mac app on Metal".
@@ -198,7 +198,7 @@ here, in a PR, and nowhere else:
 
 <!-- launch-set -->
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-c` `47p-7c-2u`
-- **N** the Mac app on Metal (after V1): `13-native-speed-3` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13-native-9` `13.8b` `13.8d` `13.8e`
+- **N** the Mac app on Metal (after V1): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13-native-9` `13.8b` `13.8d` `13.8e`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `38w-28` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16`
 - **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10` `37x-12`
@@ -235,8 +235,8 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    the take's length the last of it), 13-native-4 (updates, never during a
    show), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
    rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
-   Beside it, never in its way: the Mac app on Metal (tier N; 13-native-speed-3 and
-   13-native-6a this week, the plate on the app's own Metal surface by its go or no-go on
+   Beside it, never in its way: the Mac app on Metal (tier N; 13-native-120, the page held at 60
+   on the 120 Hz laptop, and 13-native-6a this week, the plate on the app's own Metal surface by its go or no-go on
    01-13, 13-native-6g).
 3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
    run; the script shipped 2026-11-29 as `npm run soak`, its first Air run owed), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
