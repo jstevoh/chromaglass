@@ -100,7 +100,7 @@ upgrade after bring-up; no second destination on the night; no change to the liv
 the licence Worker that week; Record is not used beside the stream until 13-recmem lands
 (the service's archive is the recording).
 
-### 54r-0b. The launch show, 2027-01-19: the first show in the native Mac app (the owner, 2026-11-29; the date 2026-12-08)
+### 54r-0b. The launch show, 2027-01-23: the first show in the native Mac app (the owner, 2026-11-29; the date 2026-12-09)
 
 Asked whether the public launch should wait for a better app, the owner chose: the launch
 show plays in the native Mac app, with Electron gone, and the show of 2026-12-13 becomes
@@ -120,10 +120,11 @@ was played in.
 | 12-01 to 12-24 | 13-native-5 first (record and stream: `desktop/live*.js` run in the helper, the keys in the Keychain), then 13-native-4 (updates, never during a show), 13.3-7 (NDI), 14s (the second song in WebKit), 54n-1 (a version gate on the hand-over). On main, in the Mac app's own code, outside the rehearsal's candidate | threads; the Air after the rehearsals' calls | `mac/README.md`: the native app owes `live` and `updates`; 13-native-speed: its engine against Chromium on the same looks |
 | 12-10 to 12-22, then 12-31 to 01-06 | The same soak script (54r-1a) run on the native app with the stream on, before the rehearsal's candidate; after the rehearsal show (moved to 12-30), what it taught, fixed where both apps share it | threads | Nothing has streamed from the native app yet (guess: its first long run finds something) |
 | by about 01-10 | Gate A: `npm run desktop`'s proofs pass on the native app and the owner has played a set on it; the hand-over proven on a throwaway copy (13-native-handover: `show.json`, `license.json` and the page's storage carry over), then the download changes | threads, owner | The page's storage belongs to Chromium's profile today: the open question of the hand-over |
-| 01-11 to 01-16 | Two full-length unlisted rehearsals in the native app on the new Mac; one candidate cut, soaked and frozen, as 54r-0 did | owner | |
-| 01-19 | Go or no-go by 54r-6's check, then the launch show. The cut for 37f comes from this show | owner | |
+| 01-13 | The Metal plate's go or no-go (13-native-6g): it plays the launch show only if Gate B (`npm run sameapp`), a three-hour soak and a set the owner plays on it all pass; otherwise the show plays the web view's plate and the Metal plate ships after it. If it is close, the owner is asked whether to take the week he offered (2026-12-09) | threads, owner | `docs/plan/13-vj-software.md`, "The Mac app on Metal" |
+| 01-14 to 01-20 | Two full-length unlisted rehearsals in the native app on the new Mac, on the plate 01-13 chose; one candidate cut, soaked and frozen, as 54r-0 did | owner | |
+| 01-23 | Go or no-go by 54r-6's check, then the launch show. The cut for 37f comes from this show | owner | |
 
-**If the gate is not passed by about 01-10,** the date moves a week at a time, to 01-26 and on,
+**If the gate is not passed by about 01-10,** the date moves a week at a time, to 01-30 and on,
 and the owner is told the day it is known. The gate does not move: the choice was the
 app, not the day. The rehearsal show's Electron candidate stays installed on both Macs
 until the launch show is played, as a way back for a rehearsal, never for the launch.
