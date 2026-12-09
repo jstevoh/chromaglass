@@ -160,7 +160,7 @@ export class FluidInputs extends FluidPasses {
       this.uploads.write(q, this.cpuSheetTex!, sheet, 4, null, this.L);
     }
     this.simF[0] = this.N; this.simF[1] = this.L; this.simF[2] = dt;
-    q.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     // The presses' bowls since the last flush, as records (pressBowl).
     const bowls = !this.bowls.empty;
     if (bowls) this.splatRecords(this.bowls);
@@ -205,7 +205,7 @@ export class FluidInputs extends FluidPasses {
     const q = this.device.queue;
     this.splatRecords(list);
     this.simF[0] = this.N; this.simF[1] = this.L; this.simF[2] = dt;
-    q.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.writeSplatArgs(list.count);
     const enc = this.device.createCommandEncoder({ label: 'splats' });
     const pass = enc.beginComputePass({ label: 'splats' });
@@ -292,7 +292,7 @@ export class FluidInputs extends FluidPasses {
     rec[13] = opts.flipY === false ? 0 : 1;
     this.oneRecord(rec);
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.writeSplatArgs(1);
 
     const enc = this.device.createCommandEncoder({ label: 'pour image' });
@@ -357,7 +357,7 @@ export class FluidInputs extends FluidPasses {
     rec.set([rgb[0] * density, rgb[1] * density, rgb[2] * density, density], 4);
     this.oneRecord(rec);
     this.simF[0] = this.N; this.simF[1] = this.L;
-    d.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.writeSplatArgs(1);
     const enc = d.createCommandEncoder({ label: 'pour ink' });
     const pass = enc.beginComputePass({ label: 'pour ink' });
@@ -446,7 +446,7 @@ export class FluidInputs extends FluidPasses {
     if (!this.seedDyeTex || !(k > 0)) return;
     const d = this.device;
     this.simF[0] = this.N; this.simF[1] = this.L;
-    d.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     const enc = d.createCommandEncoder({ label: 'lay share' });
     const pass = enc.beginComputePass({ label: 'lay share' });
     const share = this.arg('lay share', [k, 0, 0, 0]);
@@ -675,7 +675,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'add reagent' });
     const pass = enc.beginComputePass({ label: 'add reagent' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'addReagent', chem.write, [chem.read],
       this.arg('reagent splat', [x, y, radius, amount, pattern_val, 0, 0, 0]), this.N);
     chem.swap();
@@ -690,7 +690,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'seed chemistry' });
     const pass = enc.beginComputePass({ label: 'seed chemistry' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'seedChem', chem.write, [chem.read],
       this.arg('seedChem splat', [x, y, radius, 0, 0, 0, 0, 0]), this.N);
     chem.swap();
@@ -735,7 +735,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'step chemistry' });
     const pass = enc.beginComputePass({ label: 'step chemistry' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     // bath: the reagent the whole plate stands in (grayScott), 0 when only pours feed it.
     // drift: how far the feed/kill map wanders (grayScott), at `clock` seconds on the reaction's slow clock.
     const args = this.arg('chem rates', [du, dv, feed, kill, bath, 1 / sub, drift, clock]);
@@ -851,7 +851,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'pour' });
     const pass = enc.beginComputePass({ label: 'pour' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     const push = volume && !!this.hsPour;
     if (sp) {
       if (!this.species) this.species = new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'species');
@@ -1002,7 +1002,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'add liesegang' });
     const pass = enc.beginComputePass({ label: 'add liesegang' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'gridSplat', l.write, [l.read], this.arg('lies splat', [x, y, radius, LIES_GRID, amount, 0, 0, 0]), LIES_GRID);
     l.swap();
     pass.end();
@@ -1055,7 +1055,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'add liquid drop' });
     const pass = enc.beginComputePass({ label: 'add liquid drop' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'liquidSplat0', this.liquids0.write, [this.liquids0.read],
       this.arg('liquid splat 0', [x, y, radius, take, soap, body, repel, Math.max(0, weight)]));
     this.liquids0.swap();
@@ -1077,7 +1077,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'add mix' });
     const pass = enc.beginComputePass({ label: 'add mix' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'mixSplat', m.write, [m.read],
       this.arg('mix splat', [x, y, radius, 1, what.oil ?? 0, what.soap ?? 0, what.acid ?? 0, 0]));
     if ((what.oil ?? 0) > 0) {
@@ -1185,7 +1185,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'press dye' });
     const pass = enc.beginComputePass({ label: 'press dye' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'dyePress', this.dye.write, [this.dye.read], this.arg('dye press', [x, y, radius, take, share, 0, outer, 1]));
     this.dye.swap();
     pass.end();
@@ -1199,7 +1199,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'carry mix' });
     const pass = enc.beginComputePass({ label: 'carry mix' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'mixCarry', m.write, [m.read], this.arg('mix carry', args));
     m.swap();
     pass.end();
@@ -1221,7 +1221,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'carry phase' });
     const pass = enc.beginComputePass({ label: 'carry phase' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'phaseCarry', this.phase.write, [this.phase.read],
       this.arg('phase carry', [x, y, radius, Math.min(1, take), outward ? 0 : ux / len, outward ? 0 : uy / len, hop, outward ? 1 : 0]));
     this.phase.swap();
@@ -1235,7 +1235,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'add rxn' });
     const pass = enc.beginComputePass({ label: 'add rxn' });
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     this.run(pass, 'gridSplat', r.write, [r.read],
       this.arg('rxn splat', [x, y, radius, BZ_GRID, what.bz ?? 0, what.bzWake ?? 0, 0, 0]), BZ_GRID);
     r.swap();
@@ -1386,7 +1386,7 @@ export class FluidInputs extends FluidPasses {
     const carry = c as FieldCarry;
     if (carry.device !== this.device || this.disposed) return false;
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'take over' });
     const pass = enc.beginComputePass({ label: 'take over' });
     if (carry.dye) {
@@ -1691,7 +1691,7 @@ export class FluidInputs extends FluidPasses {
     this.gardenFresh = false;
     if (this.solventLive || this.gardenLive) {
       this.simF[0] = this.N; this.simF[1] = this.L;
-      this.device.queue.writeBuffer(this.sim, 0, this.simData);
+      this.simWrite();
       const enc = this.device.createCommandEncoder({ label: 'undo cloud view' });
       const pass = enc.beginComputePass({ label: 'undo cloud view' });
       if (this.solventLive) this.writeCloudView(pass);
@@ -1712,7 +1712,7 @@ export class FluidInputs extends FluidPasses {
     this.printLive = false;
     const pull = Math.pow(t, 0.4) * 4.0;
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'drain' });
     const pass = enc.beginComputePass({ label: 'drain' });
     this.run(pass, 'drainVel', this.vel.write, [], this.arg('drain', [pull, t, 0, 0]));

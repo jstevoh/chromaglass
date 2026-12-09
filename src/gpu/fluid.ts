@@ -467,7 +467,9 @@ export class WebGPUFluid extends FluidFilmCarry {
       (PLAN 18d-6), so it rides the padding past the heat's radiation.
     */
     f[57] = phaseWellOf(p.phaseSharp ?? 0.35);
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
+    p.rawSim?.(f);
+    this.simWrite();
   }
 
   /** One solver step. Call applyDeltas first when there is anything to add. */
@@ -537,10 +539,6 @@ export class WebGPUFluid extends FluidFilmCarry {
     this.thinLive = thin;
     this.coverAdvance(p);
     this.writeSim(p, disp);
-    if (p.rawSim) {
-      p.rawSim(this.simF);
-      this.device.queue.writeBuffer(this.sim, 0, this.simData);
-    }
     const enc = this.device.createCommandEncoder({ label: 'step' });
     if (flowStale) enc.clearBuffer(this.hsFlow!);
 

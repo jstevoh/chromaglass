@@ -203,3 +203,53 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   46e-4 had halved them at 120, where Vibration flowed 0.49 of sixty's on a thin gap and 0.52
   on the old plate (held, 1.01 and 1.01; Rain Drip 0.52, held 1.00). `npm run toolrate` 31/31 and `halfstep` 9/9 hold
   thirty beside 120.
+- **46r-1 · The step's shared uniform written once (shipped 2026-12-09).** The solver's `sim`
+  uniform is one buffer every dispatch binds, and 31 places wrote all of `simF` to it: the
+  step's own write (`writeSim`), a lab check's `rawSim` written again on top, and every pour,
+  fill and read, which set the grid's sizes (a pour its `dt`) and wrote it whole. Watched at the
+  queue in the lab (`npm run argnames`, its three `sim` lines; four plates, ten steps each with
+  pours at the step's dt and another, a liquid drop, the oil, a species read, a field read, a
+  gel, a chemistry step and a `rawSim`), no submit on main saw two different values but
+  `rawSim`'s, which is meant to win: nothing read a stale value. Each other write either left the
+  step's numbers as they were or went out with its own submit before the next. The hazard was
+  structural, so it is closed the way `argWrite` closed 46r's: one path, `simWrite` (core.ts),
+  which writes only when the bits differ from what the buffer holds, and `rawSim` folded into the
+  step's one write. Writes on the watch's plates 19 → 11 (one a step, one for the pour at another
+  dt). Cost: a 60-word compare a call; saved, eight `writeBuffer` calls of 240 bytes in that run
+  (in the show, every read rider's and fill's). `fluid.ts` 101,135 → 101,085 bytes.
+- **46e-7c · The music's air a chance a slug (shipped 2026-12-09).** Found as "the air rolls
+  every step, not on a kick" (46e-7, 2026-12-08), and that was a misread: `stepMusic.ts` empties
+  `musicDropsRef` at every step's start (since #1258), so the dish sees drops only on the step a
+  slug of the bloom cord fell, one a kick's hit. What was wrong was 46e-7's own fix, made on the
+  every-step reading: a chance a sixtieth (`chanceIn`) on an event that comes once a hit at any
+  step rate, so the air a slug was 0.45 at sixty, 0.225 at 120 and 0.9 at thirty. Now
+  `musicAirRolls` is 0.45 × Bubbles × Drive a slug, sixty's draws unchanged. `npm run toolrate`'s
+  air line plays Classic's bloom cords on the real hands (lib/areaCords.ts) for two minutes at
+  120 BPM: 240 slugs at 30, 60 and 120, air 0.93 a second at each (0.467 a slug); 46e-7's roll on
+  the same slugs reads 1.82 / 0.91 / 0.42, the line's control.
+
+## The audit of 2026-11-13: where a frame's CPU and GPU go, measured and read
+
+- ~~**46h-2 · A settings section that reads another section's knob can still go stale** (S).
+  `sameSettingsBut` skips a setting claimed by another panel, so a control a section shows
+  or greys on a *different* section's knob (a cross-section gate) redraws late unless that
+  knob is in the section's embed list in `deskEqual.ts`. `npm run deskmemo` scans the
+  phone's files for this but not `src/components/settings/*Sections.tsx`: extend the scan
+  to map each section's markup to its id and fail on an unlisted claimed read.~~ **shipped**
+  (`scripts/deskmemo.mjs`, `src/components/desk/deskEqual.ts`): extended `deskmemo` to map
+  all 30 Settings section components to their `data-section` ids and scan both direct
+  `settings.*` reads and cross-section `settingDisabledReason` gates (`src/lib/settingGate.ts`)
+  plus `physicalLight`/`raysTier`/`raysLamp`; found 12 unlisted claimed reads across 6 sections
+  on `main` (`oil:lampGround`, `look:stock`, `look:layerCount`, `look:renderStyle`,
+  `look:macroZoom`, `look:gooeyEffect`, `show:layerCount`, `camera:renderStyle`,
+  `camera:iridescence`, `camera:macroZoom`, `macro:frameSway`, `spin:layerCount`) and added
+  them to `SECTION_EMBED_KEYS` (`LOOK_EMBED_KEYS`, `SHOW_EMBED_KEYS`, `CAMERA_EMBED_KEYS`,
+  `MACRO_EMBED_KEYS`, `SPIN_EMBED_KEYS`, `OIL_EMBED_KEYS`). `npm run deskmemo` `28/28 checks passed`
+  (`30/30 sections, 275 claimed reads across 11 files`, `0 unlisted`).
+  Landed 2026-12-09 with the Claude pass: on the main of that day the scan found one more,
+  `mark:logoRevealBeats` (the Logo Reveal slider, added after the branch), now in
+  `MARK_EMBED_KEYS`; the comment stripper no longer reads `accept="image/*"` as a comment's
+  start (it had taken the Mark section's four sliders out of the scan: 276 → 280 reads); and
+  the control now runs the unlisted loop itself, on the markup path (Macro without Frame
+  Sway) and the gate path (Look without Film Stock), and shows the comparator then skips
+  Film Stock on Look.

@@ -167,6 +167,10 @@ export class FluidCore {
   protected readonly simData = new ArrayBuffer(SIM_FLOATS * 4);
   protected readonly simF = new Float32Array(this.simData);
   protected readonly simI = new Int32Array(this.simData);
+  /** What the `sim` buffer was last given, as bits (`simWrite`), and whether it has been given anything. */
+  private readonly simBits = new Uint32Array(this.simData);
+  private readonly simHeld = new Uint32Array(SIM_FLOATS);
+  private simWritten = false;
   /** One small uniform for each call site that needs its own numbers within a step. */
   private readonly args = new Map<string, { buf: GPUBuffer; last: Float32Array; bits: Uint32Array; written: boolean }>();
   protected readonly sampler: GPUSampler;
@@ -777,6 +781,44 @@ export class FluidCore {
     return a.buf;
   }
 
+  /**
+   * The step's shared uniform (`sim`) as `simF` holds it now, written only
+   * when it differs from what the buffer was last given (PLAN 46r-1).
+   *
+   * Every dispatch of the solver binds the one `sim` buffer, and a
+   * `writeBuffer` lands ahead of the next submit, so a submit's passes all
+   * read whatever was written to it last: the same last-write-wins as an
+   * args name given two values (`arg` above, PLAN 46r). Thirty-one places
+   * wrote it, each the whole of `simF`: the step's own write (`writeSim`), a
+   * lab check's `rawSim` written again on top of it, and every pour, fill
+   * and read, which set the grid's sizes (and a pour its `dt`) and wrote it
+   * all again. Watched in the lab (`npm run argnames`, its `sim` lines) no
+   * submit on main ever saw two different values: each of those writes
+   * leaves the step's numbers where they were, or is submitted with its own
+   * passes before the next one. So nothing read a stale value, and the
+   * hazard was only waiting for one write to change a slot another submit's
+   * passes were encoded for. Now the step writes once (`rawSim` folded in
+   * before the write) and the rest write nothing when they change nothing:
+   * on the watch's plates (ten steps with two pours, a liquid drop, the oil,
+   * a species read, a field read, a gel and a chemistry step) 19 writes
+   * became 12, one a step and one for each pour whose `dt` was not the
+   * buffer's: `rawSim`'s second write on two steps, and five that changed
+   * nothing (the drop's, the oil's, the reads' and the fills', which set the sizes the buffer
+   * already held) gone. Each was
+   * 240 bytes through the queue's staging, so the saving is the calls, not
+   * the bandwidth: small, and the point is the one write. Compared as bits, as `argWrite` does, so a
+   * NaN or a -0 written by a check is still written.
+   */
+  protected simWrite(): void {
+    const v = this.simBits, held = this.simHeld;
+    let same = this.simWritten;
+    for (let i = 0; same && i < SIM_FLOATS; i++) same = v[i] === held[i];
+    if (same) return;
+    held.set(v);
+    this.simWritten = true;
+    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+  }
+
   protected readonly argScratch = new Float32Array(8);
   private readonly argScratchBits = new Uint32Array(this.argScratch.buffer);
 
@@ -892,7 +934,7 @@ export class FluidCore {
     // first clear runs before any step has written it, and laid the gap at
     // the floor, which npm run ferrorest read as the drop's Σc·h growing 650%.
     this.simF[0] = this.N; this.simF[1] = this.L; this.simF[51] = this.coverGap;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     for (const t of [this.dye.a, this.dye.b, this.scratchA, this.scratchB]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     for (const t of [this.vel.a, this.vel.b, this.velForced]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.velScratch) this.fill(pass, this.velScratch, [0, 0, 0, 0], this.N);
