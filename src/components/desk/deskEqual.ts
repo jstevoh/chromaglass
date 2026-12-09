@@ -56,7 +56,7 @@ const ROOM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 ];
 
 const MARK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'showWarning',
+  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
 ];
 
 const SIMULATION_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [

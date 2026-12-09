@@ -146,6 +146,15 @@ function selftest() {
   ok(!holds({ began: now - 600, ended: now - GRACE_S - 1, worker: 42 }, now, dead), 'and not past the grace');
   ok(!holds({ began: now - 200, ended: now - 5, gaveUp: true, worker: 42 }, now, live), 'a shard that gave up on the Mac gets no grace');
   ok(!holds(null, now) && !holds({}, now), 'no mark, or a torn one, holds nothing');
+  // A reelreader part's mark with a live worker holds past LONGEST_S, up to
+  // REELREADER_LONGEST_S (PLAN 47p-7c-2h-2: a part paused across the Air's
+  // sleep resumes on wake), and still drops at once when its worker is gone.
+  const rr = (age, worker) => ({ kind: 'reelreader', began: now - age, ended: null, worker });
+  ok(holds(rr(LONGEST_S + 60, 42), now, live), `a reelreader mark with a live worker holds past ${LONGEST_S / 60} minutes`);
+  ok(!holds(rr(REELREADER_LONGEST_S + 1, 42), now, live), `but not past ${REELREADER_LONGEST_S / 3600} hours (a wedged worker or a recycled pid)`);
+  ok(!holds(rr(60, 42), now, dead), 'a reelreader mark whose worker exited holds nothing, however young');
+  ok(!holds(rr(LONGEST_S + 60, null), now, dead), `a reelreader mark with no worker recorded keeps the ${LONGEST_S / 60}-minute cap`);
+  ok(!holds({ began: now - LONGEST_S - 60, ended: null, worker: 42 }, now, live), 'and a deploy shard\'s mark keeps it too, its worker alive or not');
 
   // macbusy.sh's own marks, read back here: the two halves agree on the file.
   const dir = mkdtempSync(join(tmpdir(), 'macdeploy-'));

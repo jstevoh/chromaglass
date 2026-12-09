@@ -309,6 +309,52 @@ async function selftest() {
     ok(nodeFor(cellar, (p) => p === '/opt/homebrew/bin/node') === '/opt/homebrew/bin/node'
       && nodeFor(cellar, (p) => p === '/usr/local/bin/node') === '/usr/local/bin/node'
       && nodeFor(cellar, () => false) === cellar, 'hold.sh names the stable node link where there is one, this node where there is none');
+
+    // 10-12. maclock's queue (PLAN 47p-7c-2h-3): a film already waiting in the
+    // queue keeps its turn ahead of a part, as a film holding the lock does.
+    // A ticket is the file maclock's enqueue writes (`<15 digits>-<pid>.json`).
+    const qDir = join(dirname(lock), 'film.queue');
+    const ticket = (pid, label) => {
+      mkdirSync(qDir, { recursive: true });
+      const f = join(qDir, `${String(Date.now()).padStart(15, '0')}-${pid}.json`);
+      writeFileSync(f, `${JSON.stringify({ pid, label, cwd: tmp, cmd: label, enqueuedAt: new Date().toISOString() })}\n`);
+      return f;
+    };
+    rmSync(process.env.MAC_DEPLOY_MARKS, { recursive: true, force: true });
+    const queued = live();
+    const tq = ticket(queued.pid, 'jitter queued');
+    t = Date.now();
+    during = 'unread';
+    setTimeout(() => { during = macdeploy.holder(now(), process.env.MAC_DEPLOY_MARKS); }, 600);
+    setTimeout(() => { try { unlinkSync(tq); } catch {} }, 1200);
+    r = await hold({ runner: 'r10', worker: worker.pid, ...quick });
+    ok(r.waited && Date.now() - t >= 1200 && during === null && macdeploy.holder(now(), process.env.MAC_DEPLOY_MARKS)?.runner === 'r10',
+      `a live film queued in maclock (no lock): the part waited ${Date.now() - t} ms with no mark, then marked once the queue emptied`);
+    ok(lines.some((l) => /a film is queued in maclock \(jitter queued/.test(l)), 'and said whose queued film it waited for');
+    queued.kill();
+
+    rmSync(process.env.MAC_DEPLOY_MARKS, { recursive: true, force: true });
+    const ghost = live(); const ghostPid = ghost.pid; ghost.kill(); await sleep(200);
+    const tg = ticket(ghostPid, 'gone');
+    t = Date.now();
+    r = await hold({ runner: 'r11', worker: worker.pid, ...quick });
+    ok(!r.waited && Date.now() - t < 2000, 'a queue ticket whose film is dead is not waited for');
+    try { unlinkSync(tg); } catch {}
+
+    rmSync(process.env.MAC_DEPLOY_MARKS, { recursive: true, force: true });
+    const lateQ = live();
+    let tl = null;
+    const watchQ = setInterval(() => {
+      if (tl === null && macdeploy.holder(now(), process.env.MAC_DEPLOY_MARKS)) {
+        tl = ticket(lateQ.pid, 'late queue'); // the film queues right after the mark
+        setTimeout(() => { try { unlinkSync(tl); } catch {} }, 900);
+      }
+    }, 20);
+    r = await hold({ runner: 'r12', worker: worker.pid, ...quick });
+    clearInterval(watchQ);
+    ok(r.withdrawn === 1 && macdeploy.holder(now(), process.env.MAC_DEPLOY_MARKS)?.runner === 'r12',
+      `a film that queues in the settle: the mark is taken away and written again once the queue empties (withdrawn ${r.withdrawn})`);
+    lateQ.kill();
   } finally {
     worker.kill();
     rmSync(tmp, { recursive: true, force: true });

@@ -176,7 +176,15 @@ check('embedded sections redraw on a licence change (Simulation\'s 1024² lock)'
 // knob (directly or through `settingDisabledReason` in `lib/settingGate.ts`)
 // redraws late unless that knob is named in `SECTION_EMBED_KEYS` in
 // `deskEqual.ts` (PLAN 46h-2).
-const stripComments = src => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+// Strings are matched first and kept, so a `/*` inside one (`accept="image/*"` in
+// the Mark section's logo picker) is not read as a comment's start: the plain
+// `/\*[\s\S]*?\*\//` took Mark's four sliders out of the scan up to the next JSX
+// comment's end (found by the check-skeptic read of 2026-12-09). A string is
+// held to one line, so an apostrophe in JSX text can only keep a comment in,
+// which reads more, never less.
+const stripComments = src => src
+  .replace(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1|\/\*[\s\S]*?\*\//g, m => (m.startsWith('/*') ? '' : m))
+  .replace(/^\s*\/\/.*$/gm, '');
 const readGateReads = () => {
   const gateSrc = stripComments(readFileSync('src/lib/settingGate.ts', 'utf8'));
   const sw = gateSrc.slice(gateSrc.indexOf('switch (key) {'));
@@ -243,19 +251,24 @@ for (const f of sectionFiles) {
 const expectedSectionIds = SETTINGS_SECTIONS.map(s => s.id);
 const missingSections = expectedSectionIds.filter(id => !sectionReads.has(id));
 const totalSectionReads = [...sectionReads.values()].reduce((n, s) => n + s.size, 0);
-const sectionUnlisted = [];
-for (const [id, reads] of sectionReads) {
-  const own = sectionOwnKeys(id);
-  for (const k of reads) {
-    if (!own.has(k)) sectionUnlisted.push(`${id}:${k}`);
+const unlistedWith = (ownOf) => {
+  const out = [];
+  for (const [id, reads] of sectionReads) {
+    const own = ownOf(id);
+    for (const k of reads) {
+      if (!own.has(k)) out.push(`${id}:${k}`);
+    }
   }
-}
+  return out;
+};
+const sectionUnlisted = unlistedWith(sectionOwnKeys);
 
 check('the scan maps every Settings section and sees claimed reads (not measuring nothing)',
   missingSections.length === 0 && gateReads.size >= 15 && totalSectionReads >= 100
     && !!sectionReads.get('macro')?.has('frameSway')
     && !!sectionReads.get('oil')?.has('lampGround')
-    && !!sectionReads.get('look')?.has('stock'),
+    && !!sectionReads.get('look')?.has('stock')
+    && !!sectionReads.get('mark')?.has('markX'),
   missingSections.length
     ? `missing sections: ${missingSections.join(', ')}`
     : `${sectionReads.size}/${expectedSectionIds.length} sections, ${totalSectionReads} claimed reads across ${sectionFilesWithSections} files`);
@@ -264,10 +277,18 @@ check('every claimed setting a Settings section reads is in its sectionOwnKeys',
   sectionUnlisted.length
     ? `${sectionUnlisted.length} unlisted: ${sectionUnlisted.join(', ')}`
     : `0 unlisted across ${sectionReads.size} sections (${totalSectionReads} reads)`);
-const macroWithout = new Set([...sectionOwnKeys('macro')].filter(k => k !== 'frameSway'));
-const sectionControl = [...(sectionReads.get('macro') ?? [])].filter(k => !macroWithout.has(k));
-check('control: the section scan fails with Frame Sway taken out of macro\'s embed list',
-  sectionControl.includes('frameSway'),
+// The control runs the same loop the check above runs, on embed lists with one
+// read taken out each: Frame Sway from Macro (a plain `settings.frameSway` read)
+// and Film Stock from Look (a read that only arrives through Grain Fineness's
+// `settingDisabledReason` gate), so both the markup path and the gate path must
+// find exactly what was taken out; and the comparator must then skip a Film
+// Stock change on Look, the stale draw the list exists to stop.
+const without = (sec, key) => (id) => (id === sec
+  ? new Set([...sectionOwnKeys(id)].filter(k => k !== key)) : sectionOwnKeys(id));
+const sectionControl = [...unlistedWith(without('macro', 'frameSway')), ...unlistedWith(without('look', 'stock'))];
+const lookWithout = without('look', 'stock')('look');
+check('control: the section scan fails with Frame Sway taken out of Macro\'s list and Film Stock out of Look\'s',
+  sectionControl.join() === 'macro:frameSway,look:stock' && sameSettingsBut(base, bump(base, 'stock'), lookWithout),
   sectionControl.join(', ') || 'passed: the scan measures nothing');
 
 const crossReadMiss = [];
