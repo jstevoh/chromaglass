@@ -1007,14 +1007,24 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
       the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
       build beside saves is only seen where a solver is hundreds of megabytes.
-    - **47p-7c-2t-c** (`V1`, 2026-12-08, from the closed Antigravity PR 1341 on 2t) If 2t-b still
-      finds a gap at the swap frame, three costs that PR named are left on it: `attachGpu` clears a
-      solver the constructor already cleared (and that the build beside already waited on); `clear()`
-      fills mix, liquids and species twice (drop the first block only: rxn and lies, and their Live
-      flags, are reset only there, which that PR's trim lost); and the new grid's textures fault in
-      on first use (its idea: clear them in slices across frames before the swap). Its other idea,
-      skipping `project()` on a Thin Gap carry, changes the carried flow: only with a check that the
-      thin solve's first step leaves the same field.
+    - ~~**47p-7c-2t-c**~~ *(shipped 2026-12-09)* (`V1`, 2026-12-08, from the closed Antigravity PR
+      1341 on 2t) Built the three non-physics swap-frame fixes: (1) `FluidCore` tracks
+      `plateClean` (reset on `submit()`, direct texture writes, and `coverGap` change) so
+      `attachGpu`'s `gpu.clear()` skips re-clearing a solver the constructor or `clearSlice`
+      already cleared (`attachGpu` 1 submit / 31 dispatches → 0 / 0); (2) dropped the duplicate
+      first block in `FluidCore.clear()`, keeping `rxn`, `lies`, `mix`, `filmDrain`, `liquids0`,
+      `liquids1`, `species`, and their Live flags reset once in the second block (`clear()` on a
+      rich solver 54 → 40 dispatches); (3) `FluidWet.prewarmFrom` + `clearSlice` (`skipClear`
+      in `FluidCore`), `WebGPUPlate.prepareLayers`, and `makeSolverSwap` pre-allocate active
+      lazy fields and packed plate targets beside the playing solver and clear/fault them across
+      4–5 frames in slices before `onSubmittedWorkDone()` and the swap (`384²→512²` swap+step+draw
+      9 → 4 submits, 415 → 376 dispatches, 50 → 24 textures created, 250 → 169 buffers created,
+      carried fields bit-for-bit/4-decimal-place identical). **Owed:** 47p-7c-2t-d.
+    - **47p-7c-2t-d** (`V1`, 2026-12-09, split from 47p-7c-2t-c) Only if 47p-7c-2t-b on the
+      120 Hz MacBook Pro still finds a gap at the swap frame: skipping `project()` on a Thin Gap
+      carry (`takeOver`), which changes the carried flow and requires a Claude check asserting
+      that the thin solve's first step leaves the same field (and updating `gridmove`'s lab
+      expectation).
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two
