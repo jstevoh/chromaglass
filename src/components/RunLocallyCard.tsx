@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Sparkles, X } from 'lucide-react';
 import type { EngineStatus } from '../lib/platform';
+import { BuyLink } from './BuyLink';
 import {
   CHECKOUT_PRO_URL,
   CHECKOUT_UPGRADE_URL,
@@ -97,15 +98,14 @@ export const RunLocallyCard = memo(function RunLocallyCard({ status }: { status:
           : ', plus cloud sync of your looks, sets and MIDI map.'}
       </p>
       <div className="mb-3 flex items-center gap-2">
-        <a
+        <BuyLink
           href={checkoutHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-cg-upgrade-pro-cta
+          data-cg-upgrade-pro-cta=""
+          closed={isHome ? 'Pro · $170 · coming soon' : 'Pro · $199 · coming soon'}
           className="flex-1 rounded-xl border border-amber-300/40 bg-amber-400/20 px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-amber-100 hover:bg-amber-400/30"
         >
           {isHome ? 'Upgrade to Pro · $170' : 'Upgrade to Pro · $199'}
-        </a>
+        </BuyLink>
         <button
           type="button"
           data-cg-upgrade-pro-account

@@ -1,4 +1,5 @@
 import { CHECKOUT_MOIRE_URL, buildCheckoutUrl, hasLicensePack } from '../lib/tierGates';
+import { BuyLink } from './BuyLink';
 
 /**
  * The moiré pack in the account sheet's store (PLAN.md 45a-2). The owner chose on
@@ -32,10 +33,8 @@ export function MoirePackBuy({ tier, email }: { tier: 'free' | 'home' | 'pro'; e
   }
   if (!CHECKOUT_MOIRE_URL) return null;
   return (
-    <a
+    <BuyLink
       href={buildCheckoutUrl(CHECKOUT_MOIRE_URL, email)}
-      target="_blank"
-      rel="noopener noreferrer"
       data-cg-buy-moire=""
       className="mt-2 flex flex-col rounded-lg border border-border-strong bg-elevated p-3 text-left transition-colors hover:bg-hover"
     >
@@ -46,6 +45,6 @@ export function MoirePackBuy({ tier, email }: { tier: 'free' | 'home' | 'pro'; e
       <p className="mt-1 text-[12px] leading-snug text-muted">
         Ten printed sheets for the stage and seven looks: turn one over the other and the liquid draws itself into the fringes.
       </p>
-    </a>
+    </BuyLink>
   );
 }

@@ -246,6 +246,26 @@ const anchors = [...proPage.matchAll(/<a [^>]*href="(https:\/\/[^"]*lemonsqueezy
 const heroEnd = proPage.indexOf('<main>');
 const tiersAt = proPage.indexOf('id="tiers"');
 const tiersEnd = proPage.indexOf('id="faq"');
+// While the store is closed (SALES_OPEN false in checkoutLinks.ts: the owner's 2026-12-09
+// teaser, "coming soon", prices kept, nobody orders) the page must hold no checkout address at
+// all, and each place to pay keeps its price as a tagged "coming soon" (data-cg-pro-soon): the
+// hero's Pro and the tier table's Home and Pro, each saying its own tier's landing price. Open,
+// the Buy buttons below are held as before. Either way one branch is checked, never neither.
+const salesOpen = /export const SALES_OPEN: boolean = true;/.test(checkout);
+const salesClosed = /export const SALES_OPEN: boolean = false;/.test(checkout);
+check('checkoutLinks.ts says whether the store is open', salesOpen !== salesClosed, salesOpen ? 'open' : salesClosed ? 'closed' : 'no SALES_OPEN line');
+const soons = [...proPage.matchAll(/<span [^>]*data-cg-pro-soon="(\w+)"[^>]*>([^<]*)</g)];
+const soonIn = (tier, from, to) => soons.some((s) => s.index > from && s.index < to && s[1] === tier);
+if (salesClosed) {
+  check('/pro links no checkout while the store is closed', anchors.length === 0 && !/lemonsqueezy\.com\/checkout/.test(proPage), `${anchors.length}`);
+  for (const s of soons) {
+    const t = s[1] === 'home' ? homeTier : s[1] === 'pro' ? proTier : null;
+    check(`/pro's "${s[2]}" says coming soon at the landing's ${s[1]} price`,
+      !!t && /coming soon/i.test(s[2]) && new RegExp(`${escapeRe(t.price || '?')}(?![\\d.,])`).test(s[2]), s[0]);
+  }
+  check('/pro\'s hero says Pro is coming soon', heroEnd > 0 && soonIn('pro', 0, heroEnd));
+  check('/pro\'s tier table says Home and Pro are coming soon', tiersAt > 0 && tiersEnd > tiersAt && soonIn('home', tiersAt, tiersEnd) && soonIn('pro', tiersAt, tiersEnd));
+} else {
 check('/pro links a checkout', anchors.length > 0, `${anchors.length}`);
 for (const a of anchors) {
   const tier = (a[0].match(/data-cg-pro-buy="(\w+)"/) || [])[1];
@@ -256,6 +276,7 @@ for (const a of anchors) {
 const buyIn = (tier, from, to) => anchors.some((a) => a.index > from && a.index < to && a[0].includes(`data-cg-pro-buy="${tier}"`));
 check('/pro\'s hero has a Buy Pro button', heroEnd > 0 && buyIn('pro', 0, heroEnd));
 check('/pro\'s tier table has a Buy Home and a Buy Pro button', tiersAt > 0 && tiersEnd > tiersAt && buyIn('home', tiersAt, tiersEnd) && buyIn('pro', tiersAt, tiersEnd));
+}
 
 // 5. The store listings.
 const md = fs.readFileSync(LISTINGS, 'utf8');

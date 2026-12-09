@@ -4,6 +4,7 @@ import { getCachedEmail } from '../lib/authFlag';
 import CloudSyncCard from './CloudSyncCard';
 import { MacAppCard } from './MacAppCard';
 import { MoirePackBuy } from './MoirePackBuy';
+import { BuyLink } from './BuyLink';
 import { TIER_LOCK_SPECS, TierLockBadge, clearTierLock, useTierLock } from './TierLock';
 import { isDesktopApp } from '../lib/platform';
 import { cloudSync } from '../lib/cloudSyncApp';
@@ -24,6 +25,7 @@ import {
   CHECKOUT_PRO_URL,
   CHECKOUT_UPGRADE_URL,
   buildCheckoutUrl,
+  SALES_OPEN,
   getActiveLicenseInfo,
   getEffectiveTier,
   getMarketingOptIn,
@@ -424,10 +426,8 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
             <div data-cg-account-store="" className={section}>
               <div className={label}>{currentTier === 'home' ? 'Upgrade' : 'Get the full app'}</div>
               {currentTier === 'home' ? (
-                <a
+                <BuyLink
                   href={buildCheckoutUrl(CHECKOUT_UPGRADE_URL, checkoutEmail)}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   data-cg-buy-upgrade=""
                   className="mt-2 flex flex-col rounded-lg border border-accent-border bg-accent-bg p-3 text-left transition-colors hover:bg-accent/30"
                 >
@@ -438,31 +438,30 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                   <p className="mt-1 text-[12px] leading-snug text-text-2">
                     Pay the difference for OSC, Art-Net, the 1024² grid and cloud sync.
                   </p>
-                </a>
+                  {!SALES_OPEN && <span className="mt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">Coming soon</span>}
+                </BuyLink>
               ) : (
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <a
+                  <BuyLink
                     href={buildCheckoutUrl(CHECKOUT_HOME_URL, checkoutEmail)}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     data-cg-buy-home=""
                     className="flex flex-col rounded-lg border border-border-strong bg-elevated p-3 text-left transition-colors hover:bg-hover"
                   >
                     <span className="text-[13px] font-medium text-text">Home</span>
                     <span className="text-[12px] text-muted"><span className="font-mono font-medium text-text-2">$29</span> once</span>
                     <span className="mt-1.5 text-[12px] leading-snug text-muted">Full-length recording, 4K renders, system audio, phone remote, Live Show.</span>
-                  </a>
-                  <a
+                    {!SALES_OPEN && <span className="mt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">Coming soon</span>}
+                  </BuyLink>
+                  <BuyLink
                     href={buildCheckoutUrl(CHECKOUT_PRO_URL, checkoutEmail)}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     data-cg-buy-pro=""
                     className="flex flex-col rounded-lg border border-accent-border bg-accent-bg p-3 text-left transition-colors hover:bg-accent/30"
                   >
                     <span className="text-[13px] font-medium text-text">Pro</span>
                     <span className="text-[12px] text-muted"><span className="font-mono font-medium text-accent-text">$199</span> once</span>
                     <span className="mt-1.5 text-[12px] leading-snug text-text-2">All of Home, plus OSC, Art-Net, the 1024² grid and cloud sync.</span>
-                  </a>
+                    {!SALES_OPEN && <span className="mt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">Coming soon</span>}
+                  </BuyLink>
                 </div>
               )}
               <MoirePackBuy tier={currentTier} email={checkoutEmail} />
