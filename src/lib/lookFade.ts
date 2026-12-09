@@ -55,6 +55,8 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   'inkTitle', 'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
   // The logo melted at the start of a film (PLAN 37x-11): the show's too.
   'logoMelt',
+  // The Logo Reveal's hold (PLAN 37x-12): the show's, like the logo it reveals.
+  'logoRevealBeats',
   // The photosensitivity warning at a show's start (PLAN 14r-7): the show's, and a look that switched it off would take it off every show after.
   'showWarning',
   // Keep full (PLAN 18a-22): the operator's hand on the dropper, left running, not a look's.

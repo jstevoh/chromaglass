@@ -1,4 +1,6 @@
-import { SwitchPill } from '../ui';
+import { Slider, SwitchPill } from '../ui';
+import { readSetting } from '../../lib/readout';
+import { askLogoReveal, LOGO_REVEAL_BEATS, LOGO_REVEAL_BEATS_MAX, LOGO_REVEAL_BEATS_MIN } from '../../lib/logoReveal';
 import type { VisualizerSettings } from '../../types';
 
 /**
@@ -13,14 +15,21 @@ import type { VisualizerSettings } from '../../types';
  * never forks). Under it, the Logo melt switch (`logoMelt`, PLAN 37x-11):
  * the logo poured at the start of a stream or a recording. And under that the
  * Show warning switch (`showWarning`, PLAN 14r-7): the photosensitivity card
- * at the same two moments.
+ * at the same two moments. Between them, the Logo Reveal (PLAN 37x-12): the
+ * loaded logo poured as thick ink, held Logo hold's beats, then let go on a
+ * kick; the desk's Reveal logo and Logo hold (Settings → Logo & Titles).
  */
-export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 'phone-ink-title' }: {
-  settings: Partial<Pick<VisualizerSettings, 'inkTitle' | 'logoMelt' | 'showWarning'>> | null | undefined;
+export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 'phone-ink-title', hasMark = false, onReveal = askLogoReveal }: {
+  settings: Partial<Pick<VisualizerSettings, 'inkTitle' | 'logoMelt' | 'logoRevealBeats' | 'showWarning'>> | null | undefined;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   disabled?: boolean;
   testId?: string;
+  /** Whether a logo is loaded (the Mixer's mark): without one there is nothing to reveal. */
+  hasMark?: boolean;
+  /** Reveal the logo: on the show's own screen at once, from a remote through its action. */
+  onReveal?: () => void;
 }) {
+  const beats = settings?.logoRevealBeats ?? LOGO_REVEAL_BEATS;
   const on = !!settings?.inkTitle;
   const melt = !!settings?.logoMelt;
   // On unless the show says off: a phone reading a display from before the switch sees it as the display draws it.
@@ -58,6 +67,22 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
         </span>
         <SwitchPill on={melt} />
       </button>
+      {/* The Logo Reveal (PLAN 37x-12): the desk's Reveal logo and Logo hold. */}
+      <button
+        type="button"
+        onClick={() => onReveal()}
+        disabled={disabled || !hasMark}
+        data-testid={`${testId}-reveal`}
+        className="min-h-11 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-[13px] text-text-2 active:bg-active disabled:opacity-65"
+      >
+        <span className="flex flex-col">
+          <span className="font-semibold text-text">Reveal logo</span>
+          <span className="text-[12px] text-dim">{hasMark ? 'Poured into the liquid, held, then carried off on the next kick' : 'Load a logo on the desk first (Logo & Titles)'}</span>
+        </span>
+      </button>
+      <Slider label="Logo hold" value={beats} min={LOGO_REVEAL_BEATS_MIN} max={LOGO_REVEAL_BEATS_MAX} step={1}
+        display={readSetting('logoRevealBeats', beats, LOGO_REVEAL_BEATS_MIN, LOGO_REVEAL_BEATS_MAX)} midiKey="setting:logoRevealBeats"
+        onChange={(x) => onSetting({ logoRevealBeats: x })} touch testId={`${testId}-hold`} />
       {/* The photosensitivity warning at a show's start (PLAN 14r-7): the desk's "Show warning". */}
       <button
         type="button"

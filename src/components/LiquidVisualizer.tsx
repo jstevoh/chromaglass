@@ -3885,7 +3885,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids, pourIntoArea,
       layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, bubblesRef, beadsRef, rockRef,
       coverRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,
-      platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, injectStyleRef,
+      platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, markRef, injectStyleRef,
       plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
       settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
       isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,

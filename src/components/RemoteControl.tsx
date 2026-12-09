@@ -1182,7 +1182,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
           {/* Song titles in a live set (PLAN 37x-10), the phone's Title switch. */}
           <div className="mb-6">
-            <PhoneInkTitle settings={settings} onSetting={patch} disabled={!connected} testId="remote-ink-title" />
+            <PhoneInkTitle settings={settings} onSetting={patch} disabled={!connected} testId="remote-ink-title" hasMark={!!state?.markLoaded} onReveal={() => action('logo-reveal')} />
           </div>
 
           {/*

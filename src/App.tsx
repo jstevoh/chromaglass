@@ -132,6 +132,7 @@ import { useCheckHooks } from './app/useCheckHooks';
 import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
 import { askRingsFire } from './lib/ringsFire';
+import { askLogoReveal } from './lib/logoReveal';
 
 export default function App() {
   const [isActive, setIsActive] = useState(true);
@@ -1653,6 +1654,7 @@ export default function App() {
       case 'drain':           drainPlate(); break;
       case 'lucky':           luckyPlate(); break;
       case 'rings-fire': askRingsFire(); break;
+      case 'logo-reveal': askLogoReveal(); break;
       case 'play-toggle':     setIsActive(v => !v); break;
       case 'automate-toggle': setIsAutomated(v => !v); break;
       case 'overlays-toggle': if (overlaysVisible) hideOverlays(); else setOverlaysVisible(true); break;

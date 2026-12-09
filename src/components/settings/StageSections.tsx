@@ -10,6 +10,7 @@ import { isFreeTierGated, isTierGatingEnforced } from '../../lib/tierGates';
 import { TierLockBanner } from '../TierLock';
 import { Slider, PinChips } from './controls';
 import { GpuPassReadout } from './GpuPassReadout';
+import { askLogoReveal, LOGO_REVEAL_BEATS } from '../../lib/logoReveal';
 import type { SectionCtx } from './props';
 
 /*
@@ -213,6 +214,31 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
           {/* The logo melted at the start of a film (PLAN 37x-11, lib/logoMelt.ts): the same ink and rinse as a title. */}
           <Toggle label="Logo melt" on={!!settings.logoMelt} onChange={(v) => onUpdate({ logoMelt: v })} testId="logo-melt-switch"
             title="When the Live Show goes on air or a recording starts, the ChromaGlass logo is poured big across the plate as ink, then melts into the show" />
+          {/*
+            The Logo Reveal (PLAN 37x-12, lib/logoReveal.ts): the mark loaded above,
+            poured into the plate as thick ink, held for Logo hold's beats, let go on
+            the next kick by eddies. The same press as the phone's, a MIDI pad's
+            (Reveal Logo) and a song show's Reveal the logo.
+          */}
+          <button
+            type="button"
+            onClick={() => askLogoReveal()}
+            disabled={!markLoaded}
+            data-testid="logo-reveal"
+            title={markLoaded ? 'Pour the logo into the liquid, hold it for the beats below, then let the flow carry it away on the next kick' : 'Load a logo above first'}
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12px] text-text-2 hover:bg-white/10 disabled:opacity-50"
+          >
+            Reveal logo
+          </button>
+          <Slider
+            label="Logo hold"
+            value={settings.logoRevealBeats ?? LOGO_REVEAL_BEATS}
+            min={1}
+            max={32}
+            step={1}
+            onChange={(v: number) => onUpdate({ logoRevealBeats: v })}
+            settingKey="logoRevealBeats"
+          />
           {/* The photosensitivity warning at a show's start (PLAN 14r-7, lib/showWarning.ts): on the same two edges as the logo. */}
           <Toggle label="Show warning" on={settings.showWarning !== false} onChange={(v) => onUpdate({ showWarning: v })} testId="show-warning-switch"
             title="When the Live Show goes on air or a recording starts, a photosensitivity warning goes up across the top of the picture for nine seconds, on the screen and in the stream" />

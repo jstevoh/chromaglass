@@ -59,6 +59,7 @@ const WHAT_KINDS: [ActionWhat['do'], string][] = [
   ['title', 'Pour the title'], ['burst', 'Burst'], ['zoom', 'Zoom'], ['kaleidoscope', 'Kaleidoscope'], ['dyes', 'Next dyes'],
   ['look', 'Switch look'], ['drain', 'Drain'], ['clear', 'Clear'], ['seed', 'Lay the look again'],
   ['blackout', 'Fade to black'], ['lights-up', 'Lights up'], ['signoff', 'Show the name'],
+  ['logo', 'Reveal the logo'],
 ];
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -85,6 +86,7 @@ function defaultWhat(d: ActionWhat['do'], looks: LookChoice[]): ActionWhat {
     case 'zoom': return { do: 'zoom', zoom: 4, over: 3 };
     case 'kaleidoscope': return { do: 'kaleidoscope', folds: 6 };
     case 'blackout': return { do: 'blackout', over: 4 };
+    case 'logo': return { do: 'logo', beats: 8 };
     case 'lights-up': return { do: 'lights-up', over: 2 };
     case 'set': return { do: 'set', key: 'globalSpeed', value: 0.018, over: 2 };
     default: return { do: d } as ActionWhat;
@@ -484,6 +486,13 @@ function ActionRow({ action, looks, index, count, onChange, onRemove, onMove, lo
         <select className={inputCls} value={a.folds} onChange={(e) => onChange({ what: { ...a, folds: Number(e.target.value) } })}>
           <option value={0}>off</option><option value={2}>2 folds</option><option value={4}>4 folds</option><option value={6}>6 folds</option><option value={8}>8 folds</option>
         </select>
+      )}
+      {a.do === 'logo' && (
+        <>
+          <span className="text-[12px] text-dim">held</span>
+          <input className={`${inputCls} w-12`} type="number" min={1} max={32} value={a.beats} onChange={(e) => onChange({ what: { ...a, beats: Math.round(num(e.target.value, 1, 32, 8)) } })} />
+          <span className="text-[12px] text-dim">beats</span>
+        </>
       )}
       {(a.do === 'blackout' || a.do === 'lights-up') && (
         <>
