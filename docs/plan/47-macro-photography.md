@@ -815,10 +815,18 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       `REELREADER_LONGEST_S`, clearing when `isAlive` is false, and capping at `LONGEST_S`
       when `worker` is null; and run `node scripts/runnerhold.mjs --install` on the Air from
       `main` after merge.
-    - **47p-7c-2h-3** `runnerhold.mjs` `hold()` waits only while a film holds the lock, not
-      for films already queued in maclock, so a new reelreader part started ahead of a queued
-      film twice on 12-07 (the timing runs waited 41 and 43 min). A part should also wait while
-      maclock's queue is not empty.
+    - ~~**47p-7c-2h-3**~~ shipped (2026-12-07): `runnerhold.mjs` `hold()` waits only while a film
+      holds the lock, not for films already queued in maclock, so a new reelreader part started
+      ahead of a queued film twice on 12-07 (the timing runs waited 41 and 43 min). A part should
+      also wait while maclock's queue is not empty. **Shipped:** `hold()` now checks `filmBusy()`
+      (`filmLockStatus().lock` and live `filmLockStatus().queue`) both before marking and after
+      the 3 s `settle` (withdrawing its mark and waiting if a film holds the lock or queued in
+      `maclock`). `node scripts/runnerhold.mjs --selftest` 11/11; throwaway queue check 1/4 → 4/4.
+    - **47p-7c-2h-3b** Add `scripts/runnerhold.mjs --selftest` coverage (Claude Code) for
+      `hold()` waiting while `maclock`'s queue has a live entry, ignoring dead-pid queue
+      entries, and withdrawing during `settle` if a film queues; run
+      `node scripts/runnerhold.mjs --install` on the Air after merge so
+      `~/.chromaglass-runner/hold/runnerhold.mjs` picks up the change.
     - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
       `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
       buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
