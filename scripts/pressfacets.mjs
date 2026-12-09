@@ -143,7 +143,13 @@ try {
   const trial = async (radius, amount, ox = 0, oy = 0) => {
     const a = await read();
     if (!a) return null;
-    if (amount > 0) await page.evaluate(([cx, cy, r, am]) => window.chromaglassDebug().fluids[0].applySquish(cx, cy, r, am, 0, false), [L / 2 + ox + FX, L / 2 + oy + FY, radius, amount]);
+    // The solver's step count as the press is laid, read in the same call so
+    // no step can fall between the two (see the wait below).
+    const pressedAt = await page.evaluate(([cx, cy, r, am]) => {
+      const f = window.chromaglassDebug().fluids[0];
+      if (am > 0) f.applySquish(cx, cy, r, am, 0, false);
+      return f.stepCount;
+    }, [L / 2 + ox + FX, L / 2 + oy + FY, radius, amount]);
     // The glass springs back within a few hundred ms of one press (measured:
     // the bowl reads 4.8e-4 30 ms after a press of 3.6e-4 and is gone by
     // 250 ms), and that relaxation is itself a diffusion that rounds the
@@ -154,6 +160,22 @@ try {
     // creases, and the bowl-depth check catches a read taken before the
     // press reached the GPU.
     await page.waitForTimeout(30);
+    /*
+      ...and then until the solver has stepped at least once since the press.
+      The bowl is queued on the CPU (pressBowl) and reaches the glass at the
+      next step's flush, so a read taken before that step reads no bowl at
+      all: 0.00e+0 to the last digit, with the gap untouched (3.00e-2 to
+      3.00e-2). 30 ms holds two to four steps at sixty and 120, but on the
+      Air, which steps at thirty (33 ms a step), it is a coin toss: main's
+      deploys of b9fc735 (12-08, before 46e-7b) and e91d7aa (12-09) read
+      exactly that on one of the four presses, the other three, and every
+      run between, 6.23e-4 for the same press. So the wait is for the step,
+      not more milliseconds: a fast machine reads at 30 ms as before, a
+      thirty-step one a few ms later, after one step's relaxation, as a held
+      press would show it there. The bowl-depth line still fails a press
+      that never reached the GPU, now with a step behind it.
+    */
+    await page.waitForFunction((s) => window.chromaglassDebug().fluids[0].stepCount > s, pressedAt, { timeout: 3000 }).catch(() => {});
     const b = await read();
     const n = a.n, s = n / L;
     const d = new Float64Array(n * n);
