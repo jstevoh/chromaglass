@@ -790,6 +790,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       build flipped between 0.13 ms and 9.8 ms (those frames ran 35–47 ms); survey run 8 read
       12.8. Find which it is, then cut the stage's cost without changing the physics; mix
       (2.9), surface height (2.9) and dye advection (2.9–3.7) follow it.
+      **Second part shipped (2026-12-09, from Antigravity's #1326, landed with a Claude review):**
+      the canvas keeps its finished picture and a frame with no write and no display word
+      changed draws it through a blit instead of the display (`keptFrame`, `displayKept`,
+      plate.ts); the squeeze stage is not opened when it has nothing to dispatch (the stale
+      12–17 ms Metal reading: an empty pass's timestamps, and the profiler now marks a label
+      seen only on a valid reading); `filmReach`/`filmSqueeze`, the oil's 5×5 hand-over scan and
+      `mixSmooth` (a shared tile) do the same sums with less work. `npm run samelook`: 6 looks,
+      0.00% of pixels differ; `npm run wgsl` 281 shaders. No check reached the blit (a blit
+      that drew nothing left `framereads` at 27/27): three lines added, 30/30, and the same
+      blank blit fails two of them. Owed: the Air timing of this build (47p-7c-2g-3).
+    - **47p-7c-2g-3** Time #1326's build on the Air as 2g's first part was (alternated pairs,
+      Classic `rung=3&steps=30`, 384², under the film lock): display-pass and step medians, and
+      misses a minute. On a machine that steps every frame (the MacBook Pro at 120 on 120 Hz)
+      the kept picture adds a blit to every frame and saves none: measure that too, and keep the
+      kept path off where steps keep up with the refresh if it costs.
     - ~~**47p-7c-2h-2**~~ **shipped** (2026-12-07): On 12-07 at 00:35 the three reelreader parts had run 1 h 17 min to 2 h 33 min
       (a part takes three to ten), and a mark holds at most 30 min (macdeploy LONGEST_S), so a
       stuck part stops holding while it still runs. Find why parts ran that long on the Air

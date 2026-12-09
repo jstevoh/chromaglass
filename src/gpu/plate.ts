@@ -365,8 +365,8 @@ export class WebGPUPlate {
   private causticCount = 0;
   private causticPath0: GPUTexture | null = null;
   private causticPath1: GPUTexture | null = null;
-  /** Checks only: how many layers this plate derived, and caustic traces it ran, since it was made (npm run framereads, 47p-7c-2g). */
-  readonly fieldRate = { derives: 0, traces: 0 };
+  /** Checks only: how many layers this plate derived, caustic traces it ran, and frames it drew from the kept picture, since it was made (npm run framereads, 47p-7c-2g). */
+  readonly fieldRate = { derives: 0, traces: 0, kept: 0 };
   /** The last finished canvas picture kept across non-step frames (47p-7c-2g). */
   private sourceVer = 0;
   private keptFrame: GPUTexture | null = null;
@@ -395,6 +395,16 @@ export class WebGPUPlate {
    * canvas's format for the camera and the projector and the post chain's
    * half floats for film stock (`picture`).
    */
+  /**
+   * The kept picture's blit for `format`, built now (47p-7c-2g). The opening
+   * builds it behind the show (`prepare`), and the canvas only takes the kept
+   * path once it is there, so a harness that never opens a show never reaches
+   * it: `npm run framereads` builds it with this, then draws.
+   */
+  static prepareKept(device: GPUDevice, format: GPUTextureFormat): Promise<boolean> {
+    return PipelineCache.for(device, 'plate').prepareRender(blitName(format), blitRecipe(device, format));
+  }
+
   static prepare(device: GPUDevice, format: GPUTextureFormat, picture: GPUTextureFormat, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'plate');
     /*
@@ -896,6 +906,7 @@ export class WebGPUPlate {
       }
       const pipeName = this.displayNameFor(this.pack.bytes, false, format, false).name;
       if (this.displayKept(pipeName, fields, packLayer.some(Boolean) || dropWanted, derivedAny)) {
+        this.fieldRate.kept++;
         this.blitKept(encoder, target, blitPipe, timestamps);
         return;
       }
