@@ -155,9 +155,10 @@ a grid of generic stock thumbnails: ours are the plate itself.
   the browser stays. `npm run presskit` holds `/pro` to the switch both ways, `npm run tiers` and
   `npm run signin` hold the app's Buys to it. Reopening: set the switch true and put `/pro`'s
   anchors back (the PR that closed it shows them).
-  - **34a-9b. The store itself is still open.** The Lemon Squeezy checkout addresses still take an
-    order from anyone who has one (an old link, a bookmark): pausing or hiding the four products in
-    the store's dashboard closes that too. A step in the owner's store account, reversible.
+  - **34a-9b. The store itself closed too.** *Done (2026-12-09, the owner's OK):* the four live
+    products (Home, Home to Pro, Moiré Pack, Pro) were unpublished to Draft in the store's
+    dashboard, so an old checkout link or bookmark now opens the store's 404 (Home and Pro checked).
+    Reopening: publish the four again, then set `SALES_OPEN` true.
   - **34a-9c. The teaser's own page.** If the owner wants the site to be more teaser than
     product page (a launch date, a sign-up for "tell me when it opens", the films first), that is a
     copy and layout change on top of this switch; the films and pictures are being refreshed in
