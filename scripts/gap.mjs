@@ -618,9 +618,11 @@ const wetOf = (s) => (airEdge ? `wet ${(s.wet / A).toFixed(4)} A` : 'no wet in t
     from a breath, at PINCH_SPAN, under a tenth: about 100 Pa, the owner's
     gentle-to-extreme rule). And `playHand`'s fifth argument, the pair's span
     over its landing span: a pair whose span changes past PINCH_SPAN is a
-    pinch, a pair moving together a breath, as before; once a pinch, a pinch
-    until every finger is off; the closeup's pair stays the camera; a tool
-    picked on the tray is that hand. Then the wiring, which only reaches:
+    pinch, a pair moving together fingertips in the liquid (Finger: the touch
+    Mac's chords, two Finger and three Blow, the owner 2026-12-08, on every
+    glass since PLAN 13-native-touch-d; it was a breath before); once a pinch,
+    a pinch until every finger is off; the closeup's pair stays the camera; a
+    tool picked on the tray never pinches. Then the wiring, which only reaches:
     something under src/ hands pinchHand's answer to coverHand, from the
     trackpad's ctrl-wheel and from the touch path. How it feels is the
     Mac's film, not a line.
@@ -639,13 +641,13 @@ const wetOf = (s) => (airEdge ? `wet ${(s.wet / A).toFixed(4)} A` : 'no wet in t
     const reads = [
       PG.playHand('dropper', 'blow', pair, false, 1.4) === 'pinch',
       PG.playHand('dropper', 'blow', pair, false, 0.7) === 'pinch',
-      PG.playHand('dropper', 'blow', [f(90, 300), f(90, 300)], false, 1.05) === 'blow',
-      PG.playHand('dropper', 'dropper', [f(0, 30), f(0, 0)], false, 1) === 'blow',
+      PG.playHand('dropper', 'finger', [f(90, 300), f(90, 300)], false, 1.05) === 'finger',
+      PG.playHand('dropper', 'dropper', [f(0, 30), f(0, 0)], false, 1) === 'finger',
       PG.playHand('dropper', 'pinch', [f(90, 600), f(90, 600)], false, 1) === 'pinch',
       PG.playHand('dropper', 'pinch', [f(90, 600)], false) === 'pinch',
       PG.playHand('dropper', 'pinch', [], false) === 'dropper',
       PG.playHand('dropper', 'dropper', pair, true, 1.5) === 'dropper',
-      PG.playHand('blow', 'dropper', pair, false, 1.5) === 'blow',
+      PG.playHand('blow', 'dropper', pair, false, 1.5) === 'finger',
     ];
     const files = [];
     const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(n) && !p.endsWith('playGesture.ts')) files.push(p); } };
@@ -661,7 +663,7 @@ const wetOf = (s) => (airEdge ? `wet ${(s.wet / A).toFixed(4)} A` : 'no wet in t
     ok = mono && odd && ends && gentle && reads.every(Boolean) && wired;
     detail = `hands ${hands.map((v) => v.toFixed(3)).join(' ')} over spans ${spans.map((x) => x.toFixed(2)).join(' ')}; monotone ${mono}, odd ${odd}, ends ${ends}, at PINCH_SPAN ${PG.PINCH_SPAN} ${g.toFixed(3)}; reads ${reads.map((b) => (b ? 1 : 0)).join('')}; pinchHand called in ${calls.map(([p]) => p).join(', ') || 'no file'}: wheel ${wheel}, touch ${touch}, back to 0 ${release}`;
   }
-  line('pinch', 'a pinch on the trackpad (ctrl-wheel) or two fingers whose span changes sets the glass\'s hand: together presses, apart lifts, gentle at first and full at half or twice the span; a pair moving together still blows', ok, detail, !has);
+  line('pinch', 'a pinch on the trackpad (ctrl-wheel) or two fingers whose span changes sets the glass\'s hand: together presses, apart lifts, gentle at first and full at half or twice the span; a pair moving together stirs (Finger)', ok, detail, !has);
 }
 
 // 24 and 25: the rest gap's other readers (PLAN 38r-17). The glass is not at

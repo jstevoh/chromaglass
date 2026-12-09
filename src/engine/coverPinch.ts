@@ -94,6 +94,8 @@ export function attachCoverPinch(opts: CoverPinchOpts): { detach: () => void; ac
   let picked = 'dropper';
   let hand: PlayHand = 'dropper';
   let d0 = 0;
+  /** How many fingers this touch landed with: Play's count (lib/playGesture.ts). */
+  let most = 0;
 
   const isPlay = () => typeof document !== 'undefined' && document.querySelector('[data-testid="play-screen"]') !== null;
 
@@ -108,7 +110,7 @@ export function attachCoverPinch(opts: CoverPinchOpts): { detach: () => void; ac
     const playPicked: PlayTool = picked === 'dropper' || picked === 'press' ? picked : 'blow';
     const fingers = [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0 }));
     const next = isPlay()
-      ? playHand(playPicked, hand, fingers, opts.isCloseup(), span)
+      ? playHand(playPicked, hand, fingers, opts.isCloseup(), span, most)
       : (fingers.length === 0 ? 'dropper' : hand === 'pinch' ? 'pinch' : playPicked);
     if (next === 'pinch') {
       if (hand !== 'pinch') opts.onPinchEnter();
@@ -123,6 +125,8 @@ export function attachCoverPinch(opts: CoverPinchOpts): { detach: () => void; ac
   const onTouchStart = (e: TouchEvent) => {
     const now = performance.now();
     if (down.size === 0) {
+      // The count is the first touchstart's: a chord's fingers are played as one (nativeFingers.ts).
+      most = e.changedTouches.length;
       picked = opts.getTool();
       hand = picked === 'dropper' || picked === 'blow' || picked === 'press' ? picked : 'blow';
     }

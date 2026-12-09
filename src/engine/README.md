@@ -106,14 +106,18 @@ until it is measured) the same engine runs on the page and each message is a cal
   dish by its angle as the Tilt knobs' is. Exports `GRAB_TILT_DEAD`, `GRAB_TILT_FULL`: the
   share of the plate's short side a grabbing hand slides before the dish tips, and to tip it
   fully (13-native-touch).
-- `nativeFingers.ts`: `attachNativeFingers(canvas, hooks)`, `takeFingers`, `fingersBusy`,
-  `chordOf`, `fingerStats`: the Mac touch screen's fingers. No web engine on a touch Mac hands
+- `nativeFingers.ts`: `attachNativeFingers(canvas, hooks)`, `takeFingers(batch, on?)`, `takeTouch`,
+  `fingersBusy`, `chordOf`, `fingerStats`: fingers counted into chords, the Mac touch screen's
+  and, since 13-native-touch-d, a phone's or an iPad's own touch events (stopped at the
+  window's capture phase for a plate's touches only, `takeTouch`, and replayed with their
+  own stamps, `FingerBatch.at`). The Mac touch screen's fingers: No web engine on a touch Mac hands
   a page touch events, so the native app catches the screen's direct touches on the plates
   the page names (bridge `fingers.region`) and sends them back (`fingers.onTouch`); this
   replays them on the plate as the phone's touch events, counts a chord over `CHORD_MS`
   (1 the tool, 2 Finger, 3 Blow, 4 Press, 5 the grab: `hooks.chord`, `release`, `grab`) and
-  hushes the mouse WebKit still sends for a claimed finger. Attaches nothing off the native
-  app. Check: `npm run nativefingers` (13-native-touch).
+  hushes the mouse WebKit still sends for a claimed finger. Off the native app only the
+  browser's own touches are heard. Check: `npm run nativefingers` (13-native-touch, its
+  `phone` lines for -d), and `npm run phone` with `PW_WEBGPU=1` for the running plate.
 - `coverPinch.ts`: `attachCoverPinch`, `pinchSpan`, `applyZoomPinch`: the cover glass's
   pinch outside the closeup and the camera's pinch on it (moved from `components/`).
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys

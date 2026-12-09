@@ -4512,7 +4512,11 @@
         "on lift; movement inside the 70 ms count is kept; the mouse WebKit still sends for a",
         "claimed finger is ignored, mouseup included; five fingers paint nothing and turn the",
         "dish by the hand's twist and tip it by the hand's slide, level again on release; a",
-        "tap over a chip clicks it and a drag does not. Off the native app nothing attaches.",
+        "tap over a chip clicks it and a drag does not. Off the native app no bridge is asked.",
+        "13-native-touch-d: a phone's or an iPad's own touch events are heard at the window's",
+        "capture phase (passive), stopped there for a plate's touches only, counted into the",
+        "same chords and replayed with their own stamps; on the closeup a pair is the camera",
+        "and three are still Blow; a touch begun off the plate is left alone.",
         "Node only, the real pointer code, a few seconds, no build."
       ]
     },

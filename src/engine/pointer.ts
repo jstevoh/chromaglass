@@ -215,7 +215,7 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
   };
 
   const handleMouseMove = (e: MouseEvent) => {
-    // The Mac's touch screen: the mouse WebKit makes of a finger the native app already handed over (nativeFingers.ts).
+    // The mouse a browser makes of a finger already handed over: WebKit's on the touch Mac, a phone's after a tap (nativeFingers.ts).
     if (fingersBusy()) return;
     if (aimDragRef.current) { panAim(e); return; }
     const rect = drawnRect();
@@ -305,10 +305,18 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
       painting two drops instead (npm run phone found it on a slow plate).
     */
     const asked = macroZoomOf(settingsRef.current);
-    if (e.targetTouches.length >= 2 && onPinchZoomRef.current && asked > 1.05) {
+    /*
+      A pair, not three or four: fingers are counted into chords before they reach
+      here (nativeFingers.ts), and three landing together are Blow and four Press on
+      the closeup too, as everywhere (the owner, 2026-12-08). A finger that joins a
+      pair already pinching is the camera's (the early return above), as before.
+    */
+    if (e.targetTouches.length === 2 && onPinchZoomRef.current && asked > 1.05) {
       // The second finger of a pair on the closeup: the camera, not a brush.
-      // Whatever the first finger had started is let go of.
+      // Whatever the first finger had started is let go of, and a chord's lent
+      // Finger handed back: the pair is the camera's, no tool's.
       letGo();
+      if (lent && activeToolRef.current === lent.tool) { activeToolRef.current = lent.was; lent = null; }
       const span = pinchSpan(e);
       const shot = macroShotRef.current;
       pinchRef.current = { d0: Math.max(10, span.d), mx0: span.mx, my0: span.my, zoom0: asked, aimX: shot.cx, aimY: shot.cy, sent: 0, last: null, panned: false };
@@ -397,7 +405,13 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
   const coverPinch = attachCoverPinch({
     canvas,
     isCloseup: () => macroZoomOf(settingsRef.current) > 1.05,
-    getTool: () => activeToolRef.current,
+    /*
+      The tool from before a chord's lend: the count lends Finger to a pair before it
+      plays the pair's touchstart, and the cover glass's pinch is Drop's (Play's
+      tray), so read after the lend a spreading pair on Play never squeezed the glass
+      and painted two streaks instead (found in review, `npm run nativefingers`).
+    */
+    getTool: () => (lent ? lent.was : activeToolRef.current),
     getFluids: () => fluidsRef.current,
     getLayer: () => activeLayerRef.current,
     onPinchEnter: letGo,
@@ -410,8 +424,10 @@ export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { d
   canvas.addEventListener('touchcancel', handleTouchEnd);
   canvas.addEventListener('touchmove', handleTouchMove);
   /*
-    The Mac's touch screen (nativeFingers.ts): its fingers arrive as touch events on
-    this canvas, after the touch listeners above, and how many land together picks
+    Fingers counted into chords (nativeFingers.ts): the touch Mac's, sent by the
+    native app, and a phone's or an iPad's own touch events, stopped at the window
+    and counted first (PLAN 13-native-touch-d). Either way they arrive as touch
+    events on this canvas, to the touch listeners above, and how many land together picks
     the tool they play (the owner, 2026-12-08): one the selected tool, two Finger,
     three Blow, four Press. The tool is lent to the hand for as long as it is on the
     glass and handed back when it lifts, unless the desk picked another meanwhile.

@@ -55,12 +55,24 @@
  * is down, and for a moment after the last lifts, `fingersBusy()` is true and the
  * plate's mouse handlers ignore what comes (`pointer.ts`), so one finger is not also
  * a mouse drop.
+ *
+ * The phone and the iPad count the same way (PLAN 13-native-touch-d, the owner asked
+ * 2026-12-08). Their browsers hand the page every finger already, so there is nothing
+ * to catch: their touch events on a plate are stopped at the window's door
+ * (`takeTouch`) and go through the same count, the same chords and the same replay, so
+ * one set of rules decides what a hand on the glass is wherever the glass is. Before
+ * this a phone's fingers were each a hand of the selected tool however many landed.
+ * The same hush covers the mouse a phone's browser makes of a tap after its touchend.
  */
 
 /** A finger as the app sends it: its own id for as long as it is down, where it is in CSS pixels. */
 export interface NativeFinger { id: number; x: number; y: number }
 export type FingerPhase = 'start' | 'move' | 'end' | 'cancel';
-export interface FingerBatch { phase: FingerPhase; fingers: NativeFinger[] }
+export interface FingerBatch {
+  phase: FingerPhase; fingers: NativeFinger[];
+  /** When the fingers did this, on `performance.now()`'s clock: a browser's touch event's own stamp. The app sends none. */
+  at?: number;
+}
 
 /** What a count of fingers is: the selected tool, or a tool of the hand's own. */
 export type Chord = 'tool' | 'finger' | 'blow' | 'press' | 'grab';
@@ -116,6 +128,8 @@ const elsewhere = new Map<number, { el: Element; x0: number; y0: number; far: bo
 /** From the first finger on a plate to the last off it. */
 let hand: {
   canvas: HTMLCanvasElement; chord: Chord | null; timer: ReturnType<typeof setTimeout> | null;
+  /** When the first finger landed, by the browser's stamp (none from the app): the chord's touchstart carries it. */
+  at0?: number;
   grab: { cx: number; cy: number; angles: Map<number, number>; last: number; dx: number; dy: number } | null;
 } | null = null;
 let lastLift = -Infinity;
@@ -132,7 +146,8 @@ function door(): FingersDoor | null {
   const w = window as unknown as { __CHROMAGLASS_NATIVE__?: { fingers?: Partial<FingersDoor> } };
   const f = w.__CHROMAGLASS_NATIVE__?.fingers;
   // Electron's preload carries the same members, inert (the two bridges are held equal by
-  // `npm run macshell`): `touch` says which one this is, so Electron attaches nothing.
+  // `npm run macshell`): `touch` says which one this is, so Electron's bridge is never asked
+  // (its own touch events, on a touch-screen PC, come through the window's door like any browser's).
   return f && f.touch === true && typeof f.onTouch === 'function' && typeof f.region === 'function' ? (f as FingersDoor) : null;
 }
 
@@ -149,7 +164,7 @@ function touchOf(id: number, x: number, y: number, target: EventTarget): FingerT
 }
 
 /** Play one touch event on `canvas`, as a phone's browser would have. */
-function play(type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', canvas: HTMLCanvasElement, changed: FingerTouch[]) {
+function play(type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', canvas: HTMLCanvasElement, changed: FingerTouch[], at?: number) {
   if (changed.length === 0) return;
   const target: FingerTouch[] = [];
   for (const [id, f] of onPlate) if (f.canvas === canvas) target.push(touchOf(id, f.x, f.y, canvas));
@@ -160,6 +175,15 @@ function play(type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel', can
     changedTouches: { value: changed }, targetTouches: { value: target }, touches: { value: every },
     altKey: { value: false }, ctrlKey: { value: false }, metaKey: { value: false }, shiftKey: { value: false },
   });
+  /*
+    The finger's own time, where the browser gave one. Play reads a drag from a hold
+    by the touch events' stamps, not by when its handler ran (lib/playGesture.ts,
+    `Finger.dragMs`: a page late drawing a frame runs the hold's timer before the
+    moves queued behind it). A replayed event would otherwise carry the moment it
+    was replayed, the count's 70 ms late for a landing.
+  */
+  if (at !== undefined && Number.isFinite(at)) Object.defineProperty(ev, 'timeStamp', { value: at });
+  replayed.add(ev);
   canvas.dispatchEvent(ev);
 }
 
@@ -237,7 +261,7 @@ function decide() {
   }
   const changed: FingerTouch[] = [];
   for (const [id, f] of onPlate) if (f.canvas === canvas) changed.push(touchOf(id, f.x, f.y, canvas));
-  play('touchstart', canvas, changed);
+  play('touchstart', canvas, changed, hand.at0);
 }
 
 function letGoIfDone() {
@@ -250,19 +274,23 @@ function letGoIfDone() {
   }
 }
 
-/** One batch from the app (exported for the check, which plays batches without a Mac). */
-export function takeFingers(batch: FingerBatch): void {
+/**
+ * One batch of fingers: from the app, or from the browser's own touch events on a
+ * plate (`on`, the canvas they began on, so no hit test is asked). Exported for the
+ * checks, which play batches without a Mac or a phone.
+ */
+export function takeFingers(batch: FingerBatch, on?: HTMLCanvasElement): void {
   fingerStats.batches++;
   const fingers = Array.isArray(batch?.fingers) ? batch.fingers.filter(f => f && Number.isFinite(f.x) && Number.isFinite(f.y)) : [];
   if (batch.phase === 'start') {
     const late: FingerTouch[] = [];
     for (const f of fingers) {
       if (onPlate.has(f.id) || elsewhere.has(f.id)) continue;
-      const { canvas, over } = plateAt(f.x, f.y);
+      const { canvas, over } = on ? { canvas: on, over: null } : plateAt(f.x, f.y);
       if (canvas && (!hand || hand.canvas === canvas)) {
         onPlate.set(f.id, { canvas, x: f.x, y: f.y });
         fingerStats.starts++;
-        if (!hand) hand = { canvas, chord: null, timer: setTimeout(decide, CHORD_MS), grab: null };
+        if (!hand) hand = { canvas, chord: null, timer: setTimeout(decide, CHORD_MS), grab: null, at0: batch.at };
         else if (hand.chord && hand.chord !== 'grab') late.push(touchOf(f.id, f.x, f.y, canvas));
       } else if (over && !canvas) {
         elsewhere.set(f.id, { el: over, x0: f.x, y0: f.y, far: false });
@@ -271,7 +299,7 @@ export function takeFingers(batch: FingerBatch): void {
     fingerStats.maxDown = Math.max(fingerStats.maxDown, onPlate.size);
     if (hand?.chord === 'grab') rebaseGrab();
     if (hand && !hand.chord && onPlate.size >= 5) decide();
-    if (hand && late.length) play('touchstart', hand.canvas, late);
+    if (hand && late.length) play('touchstart', hand.canvas, late, batch.at);
     return;
   }
   if (batch.phase === 'move') {
@@ -288,7 +316,7 @@ export function takeFingers(batch: FingerBatch): void {
       if (e && Math.hypot(f.x - e.x0, f.y - e.y0) > TAP_SLOP_PX) e.far = true;
     }
     if (hand?.chord === 'grab') grabNow('move');
-    else if (hand?.chord) play('touchmove', hand.canvas, moved);
+    else if (hand?.chord) play('touchmove', hand.canvas, moved, batch.at);
     return;
   }
   /*
@@ -300,7 +328,7 @@ export function takeFingers(batch: FingerBatch): void {
   */
   if (hand && !hand.chord && fingers.some(f => onPlate.get(f.id)?.canvas === hand!.canvas)) {
     decide();
-    nextFrame(() => takeFingers(batch));
+    nextFrame(() => takeFingers(batch, on));
     return;
   }
   const lifted: FingerTouch[] = [];
@@ -319,8 +347,58 @@ export function takeFingers(batch: FingerBatch): void {
     }
   }
   if (hand?.chord === 'grab') { if (!middleOf(hand.canvas)) grabNow('end'); else rebaseGrab(); }
-  else if (hand) play(batch.phase === 'end' ? 'touchend' : 'touchcancel', hand.canvas, lifted);
+  else if (hand) play(batch.phase === 'end' ? 'touchend' : 'touchcancel', hand.canvas, lifted, batch.at);
   letGoIfDone();
+}
+
+/*
+  A phone's, an iPad's or a touch-screen PC's own fingers (PLAN 13-native-touch-d;
+  the owner asked 2026-12-08, "can the iphone/ipad take advantage of this control
+  scheme as well?"). Those browsers hand the page every finger as a touch event, so
+  nothing has to catch them for the page: the count has to sit in front of the
+  plate's touch listeners instead. One listener on the window, in the capture phase,
+  hears a touch on a plate before anything else on the page does (the plate's own
+  listeners, the cover glass's pinch, Play's reading of the hand on the window),
+  stops it there and hands its fingers to `takeFingers`, as the Mac app's are; what
+  reaches those listeners is then the replay, counted and lent its tool, exactly as
+  on the Mac. Why not count inside the plate's own handlers: Play reads the same
+  touches on the window to pick its hand (lib/playGesture.ts), and the cover glass
+  reads them for its pinch, so a count made in one handler would leave the other two
+  reading the uncounted fingers; stopping the event once at the door gives all three
+  the same hand, in the same order as before.
+
+  Why the window's capture phase and not the canvas's own: at the canvas the
+  plate's listeners and this one would be in the same phase at the same target,
+  where the order capture-before-bubble is newer than some of the phones that open
+  the site; the window's capture runs first in every engine. The listener is
+  passive (it never cancels the touch: the canvas's `touch-action: none` is what
+  keeps the page from scrolling under a finger), so it costs the page's scrolling
+  nothing elsewhere. Only touches whose target is an attached plate are taken: the
+  target of a touch is where it began, so a thumb on a tool button stays the
+  button's, and a finger that began on the plate stays the plate's wherever it goes.
+  A replayed event (`replayed`) is let through untouched.
+*/
+const replayed = new WeakSet<Event>();
+const TOUCH_TYPES = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const;
+const PHASE_OF: Record<string, FingerPhase> = { touchstart: 'start', touchmove: 'move', touchend: 'end', touchcancel: 'cancel' };
+/** Exported for the check, which hands it events without a browser. */
+export function takeTouch(e: TouchEvent): void {
+  if (replayed.has(e)) return;
+  const canvas = e.target as HTMLCanvasElement;
+  if (!hooksOf.has(canvas)) return;
+  e.stopImmediatePropagation();
+  const fingers: NativeFinger[] = [];
+  for (const t of Array.from(e.changedTouches)) fingers.push({ id: t.identifier, x: t.clientX, y: t.clientY });
+  takeFingers({ phase: PHASE_OF[e.type], fingers, at: e.timeStamp }, canvas);
+}
+let touchHeard = false;
+function hearTouches(on: boolean) {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function' || on === touchHeard) return;
+  touchHeard = on;
+  for (const type of TOUCH_TYPES) {
+    if (on) window.addEventListener(type, takeTouch as EventListener, { capture: true, passive: true });
+    else window.removeEventListener(type, takeTouch as EventListener, { capture: true });
+  }
 }
 
 /** Tell the app where the plates are, in CSS pixels, when that changes. */
@@ -339,23 +417,27 @@ function sendRegion() {
 }
 
 /**
- * Let the app's fingers reach `canvas`, with what the plate does with a chord. Nothing
- * happens off the native app (no `fingers` on the bridge): the website, a phone and the
- * Electron app keep their own touch, if any, exactly as before. Returns what undoes it.
+ * Let fingers reach `canvas` counted into chords, with what the plate does with a
+ * chord: the native Mac app's (sent on its bridge) and the browser's own touch events
+ * (a phone, an iPad, a touch-screen PC). Where neither comes (a desktop browser with
+ * a mouse) nothing is ever played. Returns what undoes it.
  */
 export function attachNativeFingers(canvas: HTMLCanvasElement, hooks: FingerHooks = {}): { detach: () => void } {
+  if (typeof window === 'undefined') return { detach: () => {} };
   const d = door();
-  if (!d) return { detach: () => {} };
   hooksOf.set(canvas, hooks);
-  if (!unlisten) unlisten = d.onTouch(takeFingers);
-  /*
-    Where the plate is moves with the layout (a panel opened, the window resized, a
-    desk changed), not only with the canvas's own size, so it is read twice a
-    second and sent only when it changed: one getBoundingClientRect per plate, off
-    the frame.
-  */
-  if (regionTimer === null) regionTimer = setInterval(sendRegion, 500);
-  sendRegion();
+  hearTouches(true);
+  if (d) {
+    if (!unlisten) unlisten = d.onTouch(takeFingers);
+    /*
+      Where the plate is moves with the layout (a panel opened, the window resized, a
+      desk changed), not only with the canvas's own size, so it is read twice a
+      second and sent only when it changed: one getBoundingClientRect per plate, off
+      the frame.
+    */
+    if (regionTimer === null) regionTimer = setInterval(sendRegion, 500);
+    sendRegion();
+  }
   window.__cgNativeFingers = () => ({ ...fingerStats, chords: [...fingerStats.chords] });
   return {
     detach: () => {
@@ -363,12 +445,13 @@ export function attachNativeFingers(canvas: HTMLCanvasElement, hooks: FingerHook
       for (const [id, f] of onPlate) if (f.canvas === canvas) onPlate.delete(id);
       if (hand?.canvas === canvas) { if (hand.timer !== null) clearTimeout(hand.timer); hand = null; }
       if (hooksOf.size === 0) {
+        hearTouches(false);
         unlisten?.(); unlisten = null;
         if (regionTimer !== null) clearInterval(regionTimer);
         regionTimer = null;
         sentRegion = '';
       }
-      sendRegion();
+      if (d) sendRegion();
     },
   };
 }
