@@ -1034,6 +1034,18 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       carries the same wobble before the app adds any. Try capture at each kept paint
       (`captureStream(0)` + `requestFrame` on every second refresh, by the refresh clock), or
       capture at the screen's own rate, and read the control's clock under 5% on that Mac.
+      **Audit (2026-12-09, `origin/main` `3b040aa9`):** no source or check code changed here.
+      (1) `feed-COMMON.txt` freezes Record ("never touch desktop/, mac/, the stream or Record").
+      (2) `scripts/macshell-live.mjs:169` (`npm run macshell -- --core` in `scripts/checks.json`)
+      requires `src/hooks/useRecorder.ts:309` to call `captureStream(fps)`, and `controlPage`
+      (`scripts/jitter.mjs:292`, `npm run jitter -- --control`) is check/harness code under
+      `scripts/` owned by Claude Code (`AGENTS.md`, `docs/handoff.md`). (3) Driving
+      `track.requestFrame()` from kept WebGPU paints requires a cross-domain export between
+      `src/hooks/useRecorder.ts` and `src/lib/frameTaps.ts` / `LiquidVisualizer` (`#1308` note
+      under `47p-7c-2l`), while capturing at 120 Hz instead of `options.fps = 60` changes
+      output frame rate semantics (an owner decision). (4) This Mac is the 60 Hz Air (`M4`,
+      `59.5 Hz` measured; `npm run jitter -- --control` clock `4.4%`, `674.2/min`, worst
+      `18.3 ms`), not the 120 Hz MacBook Pro (`M5 Max`) needed to read the `< 5%` clock bar.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the

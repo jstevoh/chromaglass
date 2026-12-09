@@ -28,9 +28,10 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  buildCheckoutUrl, CHECKOUT_PRO_URL, CHECKOUT_UPGRADE_URL, getActiveLicenseInfo, getEffectiveTier, type EffectiveTier,
+  buildCheckoutUrl, CHECKOUT_PRO_URL, COMING_SOON, CHECKOUT_UPGRADE_URL, getActiveLicenseInfo, getEffectiveTier, type EffectiveTier,
 } from '../lib/tierGates';
 import { TierLockBadge, openTierLock } from './TierLock';
+import { BuyLink } from './BuyLink';
 
 const LICENCE_EVENTS = ['chromaglass:license-changed', 'cg-license-changed'] as const;
 
@@ -68,11 +69,12 @@ export function ProMakerUpsell({ id, what, children }: { id: string; what: strin
       </div>
       <p className="text-[12px] text-amber-100/90 leading-snug mt-1">Unlocked by ChromaGlass Pro. {children}</p>
       <div className="flex flex-wrap items-center gap-2 mt-2">
-        <a href={buildCheckoutUrl(tier === 'home' ? CHECKOUT_UPGRADE_URL : CHECKOUT_PRO_URL, email)}
-          target="_blank" rel="noreferrer" data-cg-pro-upsell-buy
+        <BuyLink href={buildCheckoutUrl(tier === 'home' ? CHECKOUT_UPGRADE_URL : CHECKOUT_PRO_URL, email)}
+          rel="noreferrer" data-cg-pro-upsell-buy=""
+          closed={`Pro ${COMING_SOON}`}
           className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center rounded-full border border-amber-400/40 bg-amber-400/20 px-3 text-[12px] font-medium text-amber-100 hover:bg-amber-400/30">
           {tier === 'home' ? 'Upgrade to Pro' : 'Get Pro'}
-        </a>
+        </BuyLink>
         <button
           type="button"
           onClick={() => openTierLock(id === 'liquids' ? 'liquids' : 'pro-io', { itemName: what })}

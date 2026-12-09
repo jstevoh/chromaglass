@@ -143,6 +143,26 @@ a grid of generic stock thumbnails: ours are the plate itself.
     another program's address onto ours, and its range (0 to 1 from Resolume) onto the setting's own, so
     Resolume's own addresses, or a scaled one, reach the plate without a bridge. *Measure:* `npm run rig`
     sends the mapped address and reads the setting at the scaled value. Server change, so its own PR.
+- **34a-9. The site as a coming-soon teaser (the owner, 2026-12-09).** "Let's not make Chromaglass
+  for sale yet - lets say coming soon. The prices can stay, but don't let people actually order.
+  Let's make it more of a teaser website." *Shipped (2026-12-09):* one switch, `SALES_OPEN` in
+  `src/lib/checkoutLinks.ts`, set false; every Buy (the landing's cards and Moiré Pack, the account
+  sheet's tiles and pack, the Mac app's licence door, the Pro upsells, the grid nudge, the phone's
+  TV link) goes through `components/BuyLink.tsx`, which while closed draws the same box with its
+  price and "coming soon" and no address. The landing says "Coming soon" on its first screen, offers
+  no Mac download while there is no key to buy (a keyholder keeps it in Profile & Store), and drops
+  the refund line; `/pro` has no checkout address and says each price "coming soon". Free play in
+  the browser stays. `npm run presskit` holds `/pro` to the switch both ways, `npm run tiers` and
+  `npm run signin` hold the app's Buys to it. Reopening: set the switch true and put `/pro`'s
+  anchors back (the PR that closed it shows them).
+  - **34a-9b. The store itself closed too.** *Done (2026-12-09, the owner's OK):* the four live
+    products (Home, Home to Pro, Moiré Pack, Pro) were unpublished to Draft in the store's
+    dashboard, so an old checkout link or bookmark now opens the store's 404 (Home and Pro checked).
+    Reopening: publish the four again, then set `SALES_OPEN` true.
+  - **34a-9c. The teaser's own page.** If the owner wants the site to be more teaser than
+    product page (a launch date, a sign-up for "tell me when it opens", the films first), that is a
+    copy and layout change on top of this switch; the films and pictures are being refreshed in
+    their own thread.
 - **34b. A looks browser with live previews.** *(M.)* A grid of the presets playing
   (paused until hovered or tapped, as Photism's browser does), picked from before the
   desk is opened. Previews run the real shader at a small size and one at a time, so

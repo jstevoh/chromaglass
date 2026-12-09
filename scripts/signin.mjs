@@ -118,6 +118,11 @@ import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import licenseWorker from '../server/license-worker.js';
+// Whether the store is open (SALES_OPEN in src/lib/checkoutLinks.ts; closed by the owner on
+// 2026-12-09 for the "coming soon" teaser). Closed, each Buy the lines below look for must still
+// be there, a thumb's height, marked data-cg-coming-soon, saying "coming soon", and hold no
+// address at all; open, it must be the live store's checkout in a new tab, as before.
+const SALES_OPEN = /export const SALES_OPEN: boolean = true;/.test(readFileSync(resolve('src/lib/checkoutLinks.ts'), 'utf8'));
 import { signLicenseKey } from '../server/license-key.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from '../server/signin-handoff.js';
 import { isLaptop } from '../server/laptop.js';
@@ -618,20 +623,21 @@ try {
     await p.goto(ON);
     const up = await waitFor(() => landingShown(p), 30_000);
     await p.waitForTimeout(500);
-    const f = up ? await p.evaluate(() => {
+    const f = up ? await p.evaluate((open) => {
       const W = innerWidth;
       const box = document.querySelector('[data-cg-landing]');
+      const wrongBuy = (a) => a.getBoundingClientRect().height < 44 || (open
+        ? a.target !== '_blank' || !/^https:\/\/chromaglass\.lemonsqueezy\.com\/checkout\/buy\/[0-9a-f-]{36}$/.test(a.getAttribute('href') || '')
+        : a.hasAttribute('href') || a.getAttribute('data-cg-coming-soon') !== '' || !/coming soon/i.test(a.textContent || ''));
       const b = document.querySelector('[data-cg-landing-play]').getBoundingClientRect();
       // The Buy buttons on the Home and Pro cards (PLAN 34a-4b): the live store's checkout, in a new tab.
       const buys = [...document.querySelectorAll('[data-cg-landing-buy]')];
-      const buyBad = buys.filter((a) => a.getBoundingClientRect().height < 44 || a.target !== '_blank'
-        || !/^https:\/\/chromaglass\.lemonsqueezy\.com\/checkout\/buy\/[0-9a-f-]{36}$/.test(a.getAttribute('href') || '')).length;
+      const buyBad = buys.filter(wrongBuy).length;
       // The moiré pack's card under them (PLAN 45a-2): its own Buy, held to the same rules, and
       // its four pictures each loaded from a file that exists (a lazy image is asked for here by
       // scrolling the card into view, and naturalWidth is 0 for a file that 404s).
       const pack = [...document.querySelectorAll('[data-cg-landing-pack]')];
-      const packBad = pack.filter((a) => a.getBoundingClientRect().height < 44 || a.target !== '_blank'
-        || !/^https:\/\/chromaglass\.lemonsqueezy\.com\/checkout\/buy\/[0-9a-f-]{36}$/.test(a.getAttribute('href') || '')).length;
+      const packBad = pack.filter(wrongBuy).length;
       const card = document.querySelector('[data-cg-landing-moire]');
       // The YouTube channel link in the header (PLAN 34a-8): on the first
       // screen at every size, not pushed off a phone's width by Sign in beside
@@ -645,7 +651,7 @@ try {
         : y.height < 44 ? `${Math.round(y.height)} px tall`
         : y.left < -0.5 || y.right > W + 0.5 || y.bottom > innerHeight || y.top < 0 ? 'off the first screen' : '';
       return { over: document.documentElement.scrollWidth > W + 1 || box.scrollWidth > W + 1, h: b.height, outside: b.left < -0.5 || b.right > W + 0.5, buys: buys.length, buyBad, pack: pack.length, packBad, card: !!card, ytBad };
-    }) : null;
+    }, SALES_OPEN) : null;
     let pics = -1;
     if (f?.card) {
       pics = await p.evaluate(async () => {
@@ -1010,7 +1016,9 @@ try {
         await p.waitForTimeout(2000);
         plateBehind = await appUp(p);
       }
-      const links = await p.evaluate(() => [...document.querySelectorAll('[data-cg-app-licence-checkout]')].map((a) => a.getAttribute('data-cg-app-licence-checkout') + (a.getAttribute('href')?.includes('lemonsqueezy.com/checkout') ? '' : ':no-store-link')).join(',')).catch(() => '');
+      const links = await p.evaluate((open) => [...document.querySelectorAll('[data-cg-app-licence-checkout]')].map((a) => a.getAttribute('data-cg-app-licence-checkout') + (open
+        ? (a.getAttribute('href')?.includes('lemonsqueezy.com/checkout') ? '' : ':no-store-link')
+        : (!a.hasAttribute('href') && a.getAttribute('data-cg-coming-soon') === '' && /coming soon/i.test(a.textContent || '') ? '' : ':not-coming-soon'))).join(','), SALES_OPEN).catch(() => '');
       check('22. the Mac app signed out shows the sign-in; a free account gets Confirm, then Buy Home or Pro, and never the plate', signin && confirm && buy && links === 'home,pro' && !plateBehind,
         `sign-in ${signin}, confirm ${confirm}, buy ${buy} (${links || 'no checkout links'}), plate ${plateBehind ? 'UP behind it' : 'not started'}; at the end the screen says ${await step(p)}`);
 

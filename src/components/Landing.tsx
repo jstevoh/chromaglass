@@ -4,7 +4,8 @@ import { introOut } from '../lib/intro';
 import { SiteFilms, anyFilmOpens } from './LandingFilms';
 import { HeroLoop, MusicClip } from './LandingMotion';
 import { LANDING_LOOKS, LANDING_LOOK_SIZE } from '../lib/landingMedia';
-import { CHECKOUT_HOME_URL, CHECKOUT_MOIRE_URL, CHECKOUT_PRO_URL } from '../lib/checkoutLinks';
+import { CHECKOUT_HOME_URL, CHECKOUT_MOIRE_URL, CHECKOUT_PRO_URL, SALES_OPEN } from '../lib/checkoutLinks';
+import { BuyLink } from './BuyLink';
 
 /*
  * The channel the looks are filmed for (PLAN 34a-8). The owner asked, on
@@ -134,6 +135,10 @@ const TIERS: { id: string; name: string; price: string; lines: string[]; buy?: s
 
 const btnPrimary =
   'inline-flex min-h-[48px] items-center justify-center rounded-lg bg-primary px-6 text-[15px] font-medium text-on-primary transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-bg),0_0_0_4px_var(--color-accent)]';
+// A Buy while the store is closed (SALES_OPEN): the button's size, so the cards keep their
+// shape, but a dashed outline and no fill, so it reads as a notice and not a thing to press.
+const btnSoon =
+  'inline-flex min-h-[48px] items-center justify-center rounded-lg border border-dashed border-border-strong px-6 text-[15px] font-medium text-text-2';
 const btnGhost =
   'inline-flex min-h-[48px] items-center justify-center rounded-lg border border-border-strong px-6 text-[15px] font-medium text-text-2 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-bg),0_0_0_4px_var(--color-accent)]';
 
@@ -195,6 +200,13 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
         </header>
 
         <div className="mx-auto my-auto flex w-full max-w-[1120px] flex-col px-4 py-12 sm:px-8 sm:py-16">
+          {/* The teaser (the owner, 2026-12-09): the store is not open yet, and the first
+              screen says so before anyone scrolls to a price. */}
+          {!SALES_OPEN && (
+            <p data-cg-landing-soon="" className="mb-4 w-fit rounded-full border border-border-strong bg-black/30 px-3 py-1 text-[12px] font-medium uppercase tracking-[0.12em] text-text-2 backdrop-blur-sm">
+              Coming soon
+            </p>
+          )}
           <h1 className="max-w-[16ch] text-[clamp(38px,9vw,72px)] font-semibold leading-[1.04] tracking-[-0.025em]">
             A liquid light show you play to your music.
           </h1>
@@ -306,11 +318,14 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
 
       {/* Free and paid */}
       <section className="mx-auto w-full max-w-[1120px] px-4 py-16 sm:px-8 sm:py-24">
-        <h2 className="text-[26px] font-semibold tracking-[-0.015em] sm:text-[32px]">Free to play. Pay for the app.</h2>
+        <h2 className="text-[26px] font-semibold tracking-[-0.015em] sm:text-[32px]">{SALES_OPEN ? 'Free to play. Pay for the app.' : 'Free to play. The app is coming soon.'}</h2>
         <p className="mt-2 max-w-[36rem] text-[15px] leading-relaxed text-muted">
           The whole plate is free in your browser, and it stays free: this is not a trial. Home and Pro add the Mac app and what a show needs:
           full-length recordings with no mark, the phone remote, streaming, and NDI, Link, OSC and Art-Net for a rig. Pay once, no subscription. Start with Home and move to
-          Pro later for the $170 difference. The store opens in a new tab: buy with the email you will sign in with, so the app finds your licence.
+          Pro later for the $170 difference.{' '}
+          {SALES_OPEN
+            ? 'The store opens in a new tab: buy with the email you will sign in with, so the app finds your licence.'
+            : 'Home and Pro are not on sale yet: they are coming soon, at these prices.'}
         </p>
         <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-3">
           {TIERS.map((t) => (
@@ -324,15 +339,14 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
               </ul>
               <div className="mt-auto pt-6">
                 {t.buy ? (
-                  <a
+                  <BuyLink
                     href={t.buy}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     data-cg-landing-buy={t.id}
-                    className={`${btnPrimary} w-full`}
+                    className={`${SALES_OPEN ? btnPrimary : btnSoon} w-full`}
+                    closed={<>{t.name}, {t.price}: coming soon</>}
                   >
                     Buy {t.name}, {t.price}
-                  </a>
+                  </BuyLink>
                 ) : (
                   <button type="button" data-cg-landing-tier-play="" onClick={onPlay} className={`${btnGhost} w-full`}>Play free</button>
                 )}
@@ -352,7 +366,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
           <p className="mt-2 max-w-[44rem] text-[14px] leading-snug text-muted">
             Seven looks with two printed transparencies on the light, stacked the way a light show crew stacks them on the overhead:
             their lines cross into fringes that turn, slide and breathe with the song, and every drop of liquid under them bends the pattern.
-            Buy it with the email your Home key is under and it joins that key; Pro has it already. Anyone can try it for a minute in the app.
+            {' '}{SALES_OPEN ? 'Buy it with the email your Home key is under and it joins that key; Pro has it already.' : 'It will be $15 on top of Home, and Pro has it already.'} Anyone can try it for a minute in the app.
           </p>
           <ul className="-mx-5 mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 min-[560px]:mx-0 min-[560px]:grid min-[560px]:grid-cols-2 min-[560px]:gap-4 min-[560px]:overflow-visible min-[560px]:px-0 lg:grid-cols-4">
             {MOIRE.map((l) => (
@@ -374,15 +388,14 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             ))}
           </ul>
           {CHECKOUT_MOIRE_URL && (
-            <a
+            <BuyLink
               href={CHECKOUT_MOIRE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
               data-cg-landing-pack="moire"
-              className={`${btnGhost} mt-5 w-full sm:w-auto`}
+              className={`${SALES_OPEN ? btnGhost : btnSoon} mt-5 w-full sm:w-auto`}
+              closed="The Moiré Pack, $15: coming soon"
             >
               Buy the Moiré Pack, $15
-            </a>
+            </BuyLink>
           )}
         </div>
         {/* What a rig needs to know, on a page of its own (PLAN.md 34a-7). */}
@@ -394,7 +407,11 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             23.17d: the owner chose Home too, 2026-10-26). On a phone or a PC
             there is nothing here to run, so it says where to get it. */}
         <p data-cg-landing-mac="" className="mt-4 text-[13px] leading-relaxed text-muted">
-          {mac ? (
+          {/* While the store is closed there is no key to open the app with, so the page offers
+              no download; a keyholder still has it in Profile & Store. */}
+          {!SALES_OPEN ? (
+            <>The Mac app, with Home and Pro, is coming soon.</>
+          ) : mac ? (
             <>On Home or Pro? <a href={MAC_DOWNLOAD_URL} className="underline underline-offset-2 hover:text-text-2">Download the Mac app</a> (Apple silicon).{!MAC_APP_NOTARISED && <> {MAC_FIRST_OPEN}</>}</>
           ) : (
             <>The Mac app comes with Home and Pro. Download it on your Mac from this page or from Profile &amp; Store.</>
@@ -423,7 +440,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
         </div>
         <footer className="mx-auto w-full max-w-[1120px] px-4 pb-[max(32px,env(safe-area-inset-bottom))] sm:px-8">
           <p className="text-[12px] leading-relaxed text-dim">
-            Refunds within 14 days of buying: write to <a href="mailto:support@chromaglass.art" className="underline underline-offset-2 hover:text-text-2">support@chromaglass.art</a> or ask the store.{' '}
+            {SALES_OPEN && <>Refunds within 14 days of buying: write to <a href="mailto:support@chromaglass.art" className="underline underline-offset-2 hover:text-text-2">support@chromaglass.art</a> or ask the store.{' '}</>}
             <a href="/terms.html" className="underline underline-offset-2 hover:text-text-2">Terms</a>
             {' · '}
             <a href="/privacy.html" className="underline underline-offset-2 hover:text-text-2">Privacy</a>
