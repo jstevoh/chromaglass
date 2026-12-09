@@ -1579,7 +1579,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           {p.mixer && (
             <>
               <SectionLabel>Titles &amp; Logo</SectionLabel>
-              <PhoneInkTitle settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
+              <PhoneInkTitle settings={p.mixer.settings} onSetting={p.mixer.onSetting} hasMark={p.mixer.hasMark} />
             </>
           )}
           <SectionLabel>Show &amp; Tools</SectionLabel>

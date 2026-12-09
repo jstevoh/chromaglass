@@ -57,6 +57,7 @@ export type ActionWhat =
   | { do: 'set'; key: keyof VisualizerSettings; value: number; over: number } // any setting, glided
   | { do: 'title' }                                   // pour the song's title into the plate
   | { do: 'signoff' }                                 // ChromaGlass in the corner caption (poured as ink until 37x-10m)
+  | { do: 'logo'; beats: number }                     // the loaded logo poured as ink, held `beats` beats, let go on a kick (PLAN 37x-12)
   | { do: 'pour'; color: string; amount: number; x?: number; y?: number; wall?: true }; // a drop of this dye, at a point (the middle if none; `wall`: the point is the wall's, as the picture shows it)
 
 export interface SongAction {
@@ -130,6 +131,7 @@ export function describeWhat(a: ActionWhat, lookName: (l: SongLook) => string = 
     case 'set': return `${String(a.key)} → ${a.value}${a.over > 0 ? ` over ${a.over} s` : ''}`;
     case 'title': return 'Pour the title';
     case 'signoff': return 'Show the ChromaGlass name';
+    case 'logo': return `Reveal the logo, held ${a.beats} ${a.beats === 1 ? 'beat' : 'beats'}`;
     case 'pour': return `Pour ${a.color}${a.x !== undefined && a.y !== undefined ? ` at ${Math.round(a.x * 100)}%, ${Math.round(a.y * 100)}%` : ''}`;
   }
 }
@@ -285,6 +287,7 @@ function parseWhat(raw: unknown): ActionWhat | null {
     case 'zoom': return { do: 'zoom', zoom: num(a.zoom, 1, 16, 4), over: num(a.over, 0, 30, 3) };
     case 'kaleidoscope': return { do: 'kaleidoscope', folds: Math.round(num(a.folds, 0, 12, 6)) };
     case 'blackout': return { do: 'blackout', over: num(a.over, 0, 30, 4) };
+    case 'logo': return { do: 'logo', beats: Math.round(num(a.beats, 1, 32, 8)) };
     case 'lights-up': return { do: 'lights-up', over: num(a.over, 0, 30, 2) };
     case 'set': return typeof a.key === 'string' && typeof a.value === 'number'
       ? { do: 'set', key: a.key as keyof VisualizerSettings, value: a.value, over: num(a.over, 0, 60, 0) } : null;

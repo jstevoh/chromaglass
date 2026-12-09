@@ -102,7 +102,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',
   'plateUpright', 'tiltDirection', 'plateTiltX', 'plateTiltY', 'plateSpring', 'slosh',
-  'inkTitle', 'logoMelt', 'showWarning',
+  'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
   'automateRate', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',

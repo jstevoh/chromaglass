@@ -121,6 +121,8 @@ const UNITS: Record<string, (v: number) => string> = {
   // Vortex Rings (PLAN 56-1b): Edge as the Reynolds number it sets for a ring at Ring Speed 1.
   vortexEdge: v => `Re ${Math.round(10 ** (2.5 + 2.5 * v)).toLocaleString('en-US')}`,
   vortexSpeed: v => `${v.toFixed(2)}×`,
+  // The Logo Reveal's hold (PLAN 37x-12), in whole beats.
+  logoRevealBeats: v => `${Math.round(v)} ${Math.round(v) === 1 ? 'beat' : 'beats'}`,
   vortexAngle: v => `${Math.round(v)}°`,
   vortexHueA: v => `${Math.round(v)}°`,
   vortexHueB: v => `${Math.round(v)}°`,

@@ -1,0 +1,344 @@
+/**
+ * The Logo Reveal (PLAN 37x-12): a client's logo poured into the liquid as
+ * ink, held long enough to read, and then let go on the beat, when rods
+ * drawn through it tear it into streaks the way a stir tears a drop of ink
+ * in a glass of water.
+ *
+ * What was asked (the owner, 2026-12-08): the client of the owner's first
+ * show asked for their logo in the light show. The concept the owner
+ * approved ("This is what I want. Build it!") was a film from the lab: the
+ * logo laid into the dye at the solver's grid, the stir quiet for a few
+ * seconds while it reads, then three counter-turning eddies, and from then
+ * on nothing but the flow moves it (the app's eddies are made by rods, see
+ * the release below). The Logo melt before it (37x-11) melted
+ * the wordmark with the title's rinse, clear liquid fingering through a thick
+ * pad (Saffman-Taylor), and the owner's first try of a logo that way "looked
+ * like mush": fingering splits a letter into many thin tongues at once, so it
+ * blurs before it breaks. An eddy does something else. It shears: it draws a
+ * letter out into one long filament that folds round the eddy's core, and a
+ * folded filament of ink is the picture everyone knows from a stirred glass.
+ *
+ * So the reveal has three parts, each a real thing a liquid does:
+ *
+ *  - The pour. The logo is rasterised once at the solver's grid and laid as
+ *    ink through `pourInk`, the title's way in. A dye in this plate is an
+ *    absorbance (lib/dye.ts), so a logo's colours cannot all be poured as
+ *    they are drawn: a black letter is an ink that takes all the light, and
+ *    on the dark glass a dark letter is no letter at all. A logo is split
+ *    into its neutrals (black, grey and white: lettering, outlines) and its
+ *    hues. The neutrals are poured as a pale ink, made up dense, which is
+ *    what reads on any field; each hue is poured as an ink of its own colour.
+ *    For the logo the owner sent, black letters and a red pick, that is pale
+ *    letters and a red pick, the concept film's.
+ *
+ *  - The hold. On a thin gap (every look opens on one) the ink is made up
+ *    thick, on a pad of gum-thickened liquid under its shape (37x-10g,
+ *    `inkTitleCarrier`): the look's own flow has to go round a liquid a
+ *    hundred times thicker than itself, so the logo holds still while the
+ *    liquid moves round it. The film quieted the whole stir for the hold;
+ *    the app does not reach into the look's forces for that, the thickness
+ *    of the ink does it, as it would in a real tray.
+ *
+ *  - The release. After `beats` beats at the beat clock's period, on the
+ *    next kick heard (or one beat later if none comes), three rods are
+ *    drawn through the logo in loops, as a hand stirs a tray with a stick,
+ *    and the solver carries what they tear (logoRevealRods). Not eddies
+ *    pushed into the liquid, which is what the concept film did on a lab
+ *    plate with no gap: between two glasses a thick liquid moves at its
+ *    share of what any push would move water (Hele-Shaw: the speed is the
+ *    force over the drag, and the drag is the viscosity over the gap
+ *    squared), so the pad that holds the logo against the look's flow held
+ *    it against every push tried for the release too. Measured with
+ *    `npm run logoreveal`, three seconds after the release against a
+ *    control held on: a third of a second of eddies, 0.93 against 0.93;
+ *    a 2.5 s eased stir, 0.55 at best with the pad made thinner (3 to 5
+ *    times the plate), and the thinner pad let the look's own flow smear the
+ *    logo in the hold; a stronger stir broke it less. A rod is not a push.
+ *    It is a solid across the layer, and the liquid it touches goes at its
+ *    speed whatever that liquid's thickness (lib/handSolid.ts: the Finger's
+ *    Brinkman solid, which is what a hand in the tray is). So the pad stays
+ *    as thick as a title's and holds through the hold (0.94 at the end of
+ *    it), and on the kick the rods pull its letters out into long folded
+ *    streaks: 0.40 three seconds later, where the push left 0.85.
+ *    The dye is never faded: what was the logo stays as colour in the show.
+ *
+ * Plain functions over one state object the visualizer keeps inside the ink
+ * title's run, so the frame loop makes the one call it already made for
+ * everything poured as ink (CLAUDE.md, "No ceremony in the frame").
+ */
+import { dyeAbsorbances } from './dye';
+import { inkBox, inkCanvas, inkTitleCarrier, inkTitlePad } from './inkTitle';
+import { thicknessViscosity } from './turntable';
+import type { LogoArt } from './logoMelt';
+
+/** How wide the logo lands, as a fraction of the plate: the concept film's. The wall shows about 0.15 to 0.85 of the grid, so this keeps a margin. */
+export const LOGO_REVEAL_WIDTH = 0.56;
+/**
+ * How much ink a cell under the logo gets, in dye units. The plate's colour
+ * where two dyes meet is their absorbances summed over their depths, so an
+ * ink poured onto a coloured field is a mixture: at one unit (a title's) the
+ * pale letters over a look's three-quarter-unit blobs were a faint tint of
+ * the blob, and at 14 in the concept film they read as cream with the blob's
+ * hue showing through. Twelve keeps that read; the hues are poured as deep.
+ */
+export const LOGO_REVEAL_DENSITY = 12;
+/** The pale ink a logo's neutrals are poured in: off-white, a little warm, so it has a band to absorb and is a dye and not clear liquid (lib/dye.ts `isClear`). */
+export const LOGO_REVEAL_PALE: readonly [number, number, number] = [0.95, 0.93, 0.9];
+/** The hold's default length, in beats: two bars of four. */
+export const LOGO_REVEAL_BEATS = 8;
+/** The setting's range, in beats. */
+export const LOGO_REVEAL_BEATS_MIN = 1, LOGO_REVEAL_BEATS_MAX = 32;
+/** A beat when the clock has none yet: 120 bpm. */
+export const LOGO_REVEAL_FALLBACK_BEAT_S = 0.5;
+/**
+ * The release's rods (logoRevealRods). They move for LOGO_REVEAL_KICK_S,
+ * coming up to speed over KICK_IN on the kick and easing off over the last
+ * KICK_OUT, and in that time each goes LOGO_REVEAL_TURNS times round a
+ * circle of LOGO_REVEAL_LOOP of the logo's height, centred LOGO_REVEAL_ACROSS
+ * of the height above or below its middle; each is LOGO_REVEAL_ROD of the
+ * height across its radius. Found on the lab's thin gap (`npm run
+ * logoreveal`, a test logo whose red disc is half of it), the logo's read
+ * three seconds after the kick, the control held on at 0.93:
+ *
+ *   loops of 0.3 round the middle, 1.25 turns, rods 0.08:   0.85
+ *   loops of 0.45, 2 turns, rods 0.15:                       0.67
+ *   loops of 0.5 to 0.6 centred 0.4 to 0.5 off the middle:   0.66 to 0.67
+ *   loops of 0.8 centred 0.5 off, 2 to 2.5 turns, rods 0.2:  0.46
+ *   the same, 3 turns, rods 0.25:                            0.40
+ *
+ * A loop round the logo's middle only turned its letters round in place
+ * (a disc spun about its centre is still a disc); a loop that crosses the
+ * logo's edge drags ink out of the logo's shape and back across it, which
+ * is the tearing. Four rods did no better than three (0.46 at 2 turns).
+ * The red disc of the test logo was the last of it to go: the letters were
+ * streaks by 0.6. `strength` is fingerDrag's (the Finger tool's Amount),
+ * which mixes the chemistry under the rod and does not change how fast the
+ * liquid it touches goes, which is the rod's own speed.
+ */
+export const LOGO_REVEAL_KICK_S = 2.5;
+const KICK_IN = 0.15, KICK_OUT = 0.8;
+export const LOGO_REVEAL_TURNS = 3;
+export const LOGO_REVEAL_LOOP = 0.8, LOGO_REVEAL_ACROSS = 0.5, LOGO_REVEAL_ROD = 0.25;
+const ROD_MIX = 0.05;
+/** A colour is a hue when its saturation is over this; under it, or darker than LOGO_REVEAL_DARK, it is a neutral. */
+const SAT = 0.35, DARK = 0.15;
+/** A hue that covers less than this share of the logo is poured with the neutrals: a speck of colour is not worth an ink of its own. */
+const SPECK = 0.02;
+
+/** One ink of a logo: where it lies (coverage 0..1, n × n, row 0 the plate's bottom) and its absorbances a unit. */
+export interface RevealInk { mask: Float32Array; rgb: [number, number, number]; share: number }
+
+/**
+ * The logo rasterised once and split into inks: its neutrals as the pale ink
+ * and each hue that covers more than a speck as its own. `union` is every
+ * ink's coverage together (the pad is laid under it), `box` the logo's
+ * extent [x0, y0, x1, y1] in plate fractions. Six hue bins of sixty degrees:
+ * a logo's colours are few and far apart, and a bin's ink is the mean of
+ * what falls in it, so two reds of one logo pour as one red.
+ */
+export function logoRevealInks(art: LogoArt, width: number, n: number, angle = 0): { inks: RevealInk[]; union: Float32Array; box: [number, number, number, number] } {
+  const union = new Float32Array(n * n);
+  const g = inkCanvas(n);
+  const w = Math.min(0.88, Math.max(0.1, width)) * n, h = w / Math.max(0.05, art.aspect);
+  if (!g || !(w > 0) || !(h > 0)) return { inks: [], union, box: [0, 0, 0, 0] };
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, n, n);
+  g.translate(n / 2, n / 2);
+  if (angle) g.rotate(angle);
+  g.drawImage(art.source, -w / 2, -h / 2, w, h);
+  const px = g.getImageData(0, 0, n, n).data;
+  // Bin 0 the neutrals, 1..6 the hues; each with its mask and its colour summed by coverage.
+  const masks: Float32Array[] = [], sums: number[][] = [];
+  for (let b = 0; b < 7; b++) { masks.push(new Float32Array(n * n)); sums.push([0, 0, 0, 0]); }
+  for (let j = 0; j < n; j++) {
+    // A canvas counts its rows down and the plate up: turned over, so the logo reads upright on the wall.
+    const src = (n - 1 - j) * n * 4, dst = j * n;
+    for (let i = 0; i < n; i++) {
+      const o = src + i * 4, a = px[o + 3] / 255;
+      if (a < 0.02) continue;
+      // The canvas hands back colour not premultiplied; 0..1.
+      const r = px[o] / 255, gg = px[o + 1] / 255, b = px[o + 2] / 255;
+      const hi = Math.max(r, gg, b), lo = Math.min(r, gg, b);
+      let bin = 0;
+      if (hi >= DARK && (hi - lo) / hi >= SAT) {
+        const d = hi - lo;
+        let hue = hi === r ? ((gg - b) / d) % 6 : hi === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
+        if (hue < 0) hue += 6;
+        bin = 1 + Math.min(5, Math.floor(hue));
+      }
+      masks[bin][dst + i] = a;
+      union[dst + i] = a;
+      const s = sums[bin]; s[0] += r * a; s[1] += gg * a; s[2] += b * a; s[3] += a;
+    }
+  }
+  let total = 0;
+  for (const s of sums) total += s[3];
+  if (!(total > 0)) return { inks: [], union, box: [0, 0, 0, 0] };
+  // A speck of a hue goes in with the neutrals.
+  for (let b = 1; b < 7; b++) {
+    if (sums[b][3] > 0 && sums[b][3] / total < SPECK) {
+      const m = masks[b], z = masks[0];
+      for (let k = 0; k < n * n; k++) z[k] += m[k];
+      sums[0][3] += sums[b][3];
+      sums[b][3] = 0;
+    }
+  }
+  const inks: RevealInk[] = [];
+  if (sums[0][3] > 0) inks.push({ mask: masks[0], rgb: dyeAbsorbances(...LOGO_REVEAL_PALE), share: sums[0][3] / total });
+  for (let b = 1; b < 7; b++) {
+    const s = sums[b];
+    if (!(s[3] > 0)) continue;
+    // The bin's mean colour, brought up to full value: a dye is named by the colour one unit of it lets through.
+    const c = [s[0] / s[3], s[1] / s[3], s[2] / s[3]], hi = Math.max(...c, 1e-3);
+    inks.push({ mask: masks[b], rgb: dyeAbsorbances(c[0] / hi, c[1] / hi, c[2] / hi), share: s[3] / total });
+  }
+  const cells = inkBox(union, n);
+  return { inks, union, box: cells ? [cells[0] / n, cells[1] / n, (cells[2] + 1) / n, (cells[3] + 1) / n] : [0, 0, 0, 0] };
+}
+
+/** One rod this step: where it is (cells of the L-cell plate), its radius in cells, and how far it moved this step. */
+export interface RevealRod { x: number; y: number; r: number; mx: number; my: number }
+
+/**
+ * The rods over a step of `seconds`, `since` seconds after the release
+ * began: three, across the logo, each drawn round a circle of
+ * LOGO_REVEAL_LOOP of the logo's height, the outer two centred above its
+ * middle and the middle one below it and turning against them, so that between two neighbours the liquid is sheared in
+ * one direction on both sides and a letter caught there is pulled out into
+ * a filament. Their speed comes up hard on the kick and eases off at the
+ * end (smoothsteps of the angle's rate), so there is no jolt but the first.
+ * Empty once they have stopped.
+ */
+export function logoRevealRods(seconds: number, since: number, box: readonly number[], L: number): RevealRod[] {
+  if (!(seconds > 0) || since >= LOGO_REVEAL_KICK_S || box.length < 4 || !(box[2] > box[0])) return [];
+  const ease = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); };
+  // The angle's rate, shaped; its integral by the midpoint over a few slices of the step, normalised so the whole release turns LOGO_REVEAL_TURNS.
+  const rate = (t: number) => ease(t / KICK_IN) * ease((LOGO_REVEAL_KICK_S - t) / KICK_OUT);
+  const integral = (a: number, b: number) => { let s = 0; const k = 8, h = (b - a) / k; for (let i = 0; i < k; i++) s += rate(a + (i + 0.5) * h) * h; return s; };
+  const whole = integral(0, LOGO_REVEAL_KICK_S);
+  const t1 = Math.min(LOGO_REVEAL_KICK_S, since + seconds);
+  const a0 = 2 * Math.PI * LOGO_REVEAL_TURNS * integral(0, Math.max(0, since)) / whole;
+  const a1 = 2 * Math.PI * LOGO_REVEAL_TURNS * integral(0, t1) / whole;
+  const bw = (box[2] - box[0]) * L, bh = (box[3] - box[1]) * L;
+  const rho = LOGO_REVEAL_LOOP * bh, r = Math.max(2, LOGO_REVEAL_ROD * bh);
+  const mx = (box[0] + box[2]) / 2 * L, my = (box[1] + box[3]) / 2 * L;
+  const rods: RevealRod[] = [];
+  for (let k = 0; k < 3; k++) {
+    const f = (k + 0.5) / 3 - 0.5, sign = k % 2 ? -1 : 1;
+    // Each starts at its own angle, a third of a turn round from the last, so they are not in step.
+    const th0 = (2 * Math.PI * k) / 3;
+    const cx = mx + f * bw, cy = my + sign * LOGO_REVEAL_ACROSS * bh;
+    const p0 = [cx + rho * Math.cos(th0 + sign * a0), cy + rho * Math.sin(th0 + sign * a0)];
+    const p1 = [cx + rho * Math.cos(th0 + sign * a1), cy + rho * Math.sin(th0 + sign * a1)];
+    rods.push({ x: p1[0], y: p1[1], r, mx: p1[0] - p0[0], my: p1[1] - p0[1] });
+  }
+  return rods;
+}
+
+/** What of a plate the reveal needs: the ink title's face (InkTitleTarget), the parts it uses. */
+export interface RevealTarget {
+  size: number;
+  gpu: {
+    readonly N: number;
+    readonly thinGapLive?: boolean;
+    pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array }): boolean;
+  } | null;
+  addDensity(x: number, y: number, amount: number, r?: number, g?: number, b?: number): void;
+  addVelocity(x: number, y: number, vx: number, vy: number): void;
+  /** A solid drawn through the layer (sim/fluidSimulation.ts): `radius` in the 128-cell units the tools take, `moved` its stroke this step in cells. */
+  fingerDrag?(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
+}
+
+/** The beat as the frame loop has it: the clock's period (ms, 0 while unknown) and whether a kick lands this step. */
+export interface RevealBeat { periodMs: number; kick: boolean }
+
+export interface LogoRevealRun {
+  /** A reveal asked for and not yet poured: the picture and the hold in beats. */
+  pending: { art: LogoArt; beats: number } | null;
+  /** Where it lies on the plate while it is held or let go; null when no reveal is on. */
+  box: number[] | null;
+  /** 'hold' until the beats have passed and a kick comes, then 'kick' for the push. */
+  phase: 'hold' | 'kick' | null;
+  /** The hold's length in seconds (set at the pour, from the clock then), and seconds into the current phase. */
+  hold: number;
+  since: number;
+}
+
+export const newLogoRevealRun = (): LogoRevealRun => ({ pending: null, box: null, phase: null, hold: 0, since: 0 });
+
+/** Ask for a reveal of `art`, held `beats` beats: poured at the plate's next step. A new one replaces one being held. */
+export function queueLogoReveal(run: LogoRevealRun, art: LogoArt, beats = LOGO_REVEAL_BEATS): void {
+  const b = Number.isFinite(beats) ? Math.min(LOGO_REVEAL_BEATS_MAX, Math.max(LOGO_REVEAL_BEATS_MIN, Math.round(beats))) : LOGO_REVEAL_BEATS;
+  run.pending = { art, beats: b };
+}
+
+/**
+ * One step of the plate (`seconds` long). A reveal waiting is poured; a
+ * reveal held counts its beats and waits for a kick; a reveal let go gets
+ * the rods' stroke for this step. Nothing at all when none is asked for or
+ * on the plate. `gapThickness` is the plate's Thickness (the pad's ink is
+ * made up thicker than it), `angle` the plate's own turn.
+ */
+export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | undefined, gapThickness: number, seconds: number, angle: number, beat: RevealBeat): void {
+  if (!fluid || (!run.pending && !run.phase)) return;
+  const L = fluid.size;
+  if (run.pending) {
+    const { art, beats } = run.pending;
+    run.pending = null;
+    const gpu = fluid.gpu;
+    const n = gpu?.pourInk ? gpu.N : L;
+    const { inks, union, box } = logoRevealInks(art, LOGO_REVEAL_WIDTH, n, angle);
+    if (!inks.length || box[2] <= box[0]) return;
+    // The pad goes in with the first ink only, under the whole logo: one thick liquid, every colour in it.
+    const carrier = gpu?.pourInk && gpu.thinGapLive ? inkTitleCarrier(thicknessViscosity(gapThickness), inkTitlePad(union, n, box)) : undefined;
+    inks.forEach((ink, k) => {
+      if (gpu?.pourInk?.(ink.mask, n, ink.rgb, LOGO_REVEAL_DENSITY, k === 0 ? carrier : undefined)) return;
+      // A plate without the WebGPU solver: the CPU's arrays take a colour, at the logical grid.
+      const m = n === L ? ink.mask : logoRevealInks(art, LOGO_REVEAL_WIDTH, L, angle).inks[k]?.mask;
+      if (!m) return;
+      const c = ink.rgb.map((a) => Math.exp(-a));
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+        const v = m[i + j * L];
+        if (v > 0.004) fluid.addDensity(i, j, v * LOGO_REVEAL_DENSITY, c[0], c[1], c[2]);
+      }
+    });
+    run.box = box;
+    run.phase = 'hold';
+    run.hold = beats * (beat.periodMs > 0 ? beat.periodMs / 1000 : LOGO_REVEAL_FALLBACK_BEAT_S);
+    // The pour's own step counts as held: a hold of two seconds lets go on the kick at two seconds, not the one after.
+    run.since = seconds;
+    return;
+  }
+  run.since += seconds;
+  if (run.phase === 'hold') {
+    // Let go on the first kick after the beats have passed, or a beat later without one: the release lands on the music.
+    const late = run.since >= run.hold + (beat.periodMs > 0 ? beat.periodMs / 1000 : LOGO_REVEAL_FALLBACK_BEAT_S);
+    if (run.since >= run.hold && (beat.kick || late)) { run.phase = 'kick'; run.since = 0; }
+    return;
+  }
+  const rods = logoRevealRods(seconds, run.since - seconds, run.box!, L);
+  if (!rods.length) { run.phase = null; run.box = null; return; }
+  // The tools' radii are in cells of a 128-cell plate (GRID_SCALE, sim/constants.ts).
+  for (const rod of rods) if (rod.mx || rod.my) fluid.fingerDrag?.(rod.x, rod.y, rod.r * 128 / L, ROD_MIX, rod.mx, rod.my, true, { x: rod.mx, y: rod.my });
+}
+
+/*
+  The ask, from any of the ways in: the desk's Reveal button, the phone's, a
+  MIDI pad taught it, the remote's, or a song show's action. A press is a
+  moment, not a setting (as Fire Rings, lib/ringsFire.ts): never saved with a
+  look, a take or a song. `beats` is the song show's when it names one; a
+  press holds for the Logo hold setting.
+*/
+let asked: { beats?: number } | null = null;
+
+/** Reveal the loaded logo at the next frame, held `beats` beats (the setting's when left out). */
+export function askLogoReveal(beats?: number): void {
+  asked = beats === undefined ? {} : { beats };
+}
+
+/** The reveal asked since the last frame took one; taking it clears it. */
+export function takeLogoReveal(): { beats?: number } | null {
+  const was = asked;
+  asked = null;
+  return was;
+}

@@ -88,6 +88,8 @@ export interface StepRefs {
   layOptsRef: Box<LayOptions>;
   musicSink: (af: FluidSimulation, base: AreaSink) => AreaSink;
   inkTitleRef: Box<InkTitleRun>;
+  /** The loaded logo (the Mixer's mark, Settings → Logo & Titles): what the Logo Reveal pours (PLAN 37x-12). */
+  markRef: Box<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>;
   injectStyleRef: Box<string[]>;
   plateLiquidsRef: Box<string[]>;
   areasRef: Box<PlateArea[] | null>;

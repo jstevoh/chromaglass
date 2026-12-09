@@ -412,6 +412,15 @@ export interface VisualizerSettings {
   */
   logoMelt: boolean;
   /*
+    The Logo Reveal's hold, in beats (PLAN 37x-12, lib/logoReveal.ts): a
+    press of Reveal logo (the desk's, the phone's, a MIDI pad's, the
+    remote's) pours the loaded logo into the plate as thick ink, holds it
+    this many beats at the beat clock's tempo, and lets it go on the next
+    kick with three eddies that tear it into streaks. A song show's Reveal
+    action names its own. 1 to 32; nothing happens until it is pressed.
+  */
+  logoRevealBeats: number;
+  /*
     The photosensitivity warning at the start of a show (PLAN 14r-7,
     lib/showWarning.ts): when the Live Show goes on air or the Record button
     starts a take, a short card over the top of the picture, on the screen
@@ -1241,6 +1250,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   inkTitleY: 0.5,
   inkTitleSweep: 0.5,
   logoMelt: false,
+  logoRevealBeats: 8,
   showWarning: true,
   keepFull: false,
   beatPrediction: 0.7,

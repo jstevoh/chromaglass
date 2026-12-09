@@ -18,6 +18,7 @@ import { PALETTE_RGB } from '../constants';
 import { inkTitleMask, inkTitleInk, inkTitleWash, inkHex, INK_TITLE_DENSITY, inkTitlePad, inkTitleCarrier, inkTitleRinse, inkTitleRinseRadius, INK_TITLE_RINSE_POINTS, type InkRow } from './inkTitle';
 import { thicknessViscosity } from './turntable';
 import { logoMeltMask, LOGO_MELT_COLOUR, LOGO_MELT_SWEEP, LOGO_MELT_WIDTH, type LogoArt } from './logoMelt';
+import { stepLogoReveal, type LogoRevealRun, type RevealBeat } from './logoReveal';
 
 /** What of a plate a title needs: FluidSimulation's face. */
 export interface InkTitleTarget {
@@ -64,6 +65,13 @@ export interface InkTitleRun {
   logo?: InkTitleRun;
   /** The wash's dial when it is not the Title Sweep setting's: the logo's. */
   sweep?: number;
+  /**
+   * The Logo Reveal's run (PLAN 37x-12, `logoReveal.ts`), made on the first
+   * reveal: poured, held for its beats and let go on a kick by eddies, not
+   * washed. Kept in here for the same reason as the melted logo's run: one
+   * call a step for everything poured as ink.
+   */
+  reveal?: LogoRevealRun;
 }
 
 export const newInkTitleRun = (): InkTitleRun => ({ pending: null, box: null, since: 0, vel: new Float32Array(0), rinse: new Float32Array(INK_TITLE_RINSE_POINTS * 3) });
@@ -88,6 +96,9 @@ export function queueInkTitle(run: InkTitleRun, rows: readonly InkRow[], opts?: 
   if (rows.some((r) => r.text.trim())) run.pending = { rows: rows.map((r) => ({ ...r })), colour: o.colour };
 }
 
+/** No beat clock: the reveal holds at the fallback tempo and lets go without a kick. */
+const NO_BEAT: RevealBeat = { periodMs: 0, kick: false };
+
 const lum = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 /** The ink's colour, 0..1: the asked-for colour, the setting's, or the look's first (`palette` its dye numbers). */
@@ -108,10 +119,12 @@ function inkColour(asked: string | undefined, setting: string, fluid: InkTitleTa
  * plate without the WebGPU solver); a title on the plate gets the wash's
  * push for this step, on the rows it lies in only. Nothing at all when no
  * title is asked for or up, which is every step of a show without titles.
- * `palette` is the look's dye numbers, `angle` the plate's own turn.
+ * `palette` is the look's dye numbers, `angle` the plate's own turn, `beat`
+ * the beat clock's period and this step's kick (the Logo Reveal's release).
  */
-export function stepInkTitle(run: InkTitleRun, fluid: InkTitleTarget | null | undefined, s: InkTitleSettings, seconds: number, palette: readonly number[], angle: number): void {
+export function stepInkTitle(run: InkTitleRun, fluid: InkTitleTarget | null | undefined, s: InkTitleSettings, seconds: number, palette: readonly number[], angle: number, beat: RevealBeat = NO_BEAT): void {
   if (run.logo) stepInkTitle(run.logo, fluid, s, seconds, palette, angle);
+  if (run.reveal) stepLogoReveal(run.reveal, fluid, s.gapThickness ?? 0.45, seconds, angle, beat);
   if (!fluid || (!run.pending && !run.box)) return;
   const L = fluid.size;
   if (run.pending) {

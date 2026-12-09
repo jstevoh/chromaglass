@@ -3878,14 +3878,14 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
     // PLAN 50c-7b): every input, tool, sound and look hand on each layer, then each layer's step.
-    // The component's own refs and helpers, passed as they are; the frame's values are its arguments.
+    // The component's own refs and helpers as they are; the frame's values its arguments.
     const stepPlate = makeStep({
       c01, fluidsRef, noise2D, lastSeedCount, seedCountRef, drainFrameRef, harmonyRef,
       harmonyLockRef, presetContractRef, journeyRef, backDyesRef, backHandoffRef, harmonyOf,
       stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids, pourIntoArea,
       layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, bubblesRef, beadsRef, rockRef,
       coverRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,
-      platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, injectStyleRef,
+      platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, markRef, injectStyleRef,
       plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
       settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
       isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,

@@ -249,6 +249,20 @@ not merely the laptop's own display. It sits below the house dimmer, so a
 blackout leaves the mark on the wall; its own opacity is the control for
 taking it off.
 
+**Reveal logo** (under the logo, on the phone's Title card, a MIDI pad taught
+*Reveal Logo*, or a song show's *Reveal the logo* step) pours that same logo
+into the liquid for a moment, as a client's logo in a show: the plate takes it
+as thick ink laid on a pad of gum-thickened liquid, so the look's own flow goes
+round it and it holds still to be read; **Logo hold** (1 to 32 beats, 8 by
+default, counted on the beat clock) says how long. On the first kick after the
+hold, three rods are drawn through it in loops, as a hand stirs a tray, and
+pull the letters out into long folded streaks that the liquid then carries.
+Nothing fades it: what was the logo stays as colour in the show. A dye takes
+light away, so a black letter would vanish on the dark glass: a logo's black,
+grey and white parts are poured as one pale ink, and each colour in it as an
+ink of its own. Load a logo with a transparent background; the corner mark's
+own opacity can stay at 0 if only the reveal should show it.
+
 ## Timecode
 
 A festival or a theatre runs to a timeline, and a visual on its own timer

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useMemo, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { askLogoReveal } from '../lib/logoReveal';
 import { type SongAction, type SongLook, type SongShow, titleRows, showFor, type ActionWhen, type ActionWhat, newId, pourGesture } from '../lib/songShows';
 import { setSongCueSink } from './songCue';
 import { publishSongs, setSongsDoor, showBrief } from './songShowNow';
@@ -89,6 +90,8 @@ export function useSongScore({
       // until the owner shelved the poured words (37x-10m): on a busy look the
       // flow smeared the word before it could be read, as it did the titles.
       case 'signoff': showSongCaption({ artist: '', title: 'ChromaGlass' }); break;
+      // The Logo Reveal (PLAN 37x-12, lib/logoReveal.ts): the loaded logo, held the action's beats; with no logo loaded the frame lets it go.
+      case 'logo': askLogoReveal(a.beats); break;
       // A drop of this dye, as a pad's Drop lays it (lib/songShows.ts pourGesture).
       case 'pour': v?.applyGesture(pourGesture(a, (x, y) => v.wallToPlate(x, y, 0, true))); break;
       // A show that names something this build cannot do says so, rather

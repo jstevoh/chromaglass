@@ -191,7 +191,7 @@ here, in a PR, and nowhere else:
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-c` `47p-7c-2u`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `38w-28` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16`
-- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10`
+- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10` `37x-12`
 - **G** Gate A, so the launch show plays in the native app: `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7`
 - **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l` `55-34` `55-33`
 <!-- /launch-set -->
@@ -279,8 +279,8 @@ the launch show to 2027-01-19, with Gate A by about 01-10 and the native rehears
 **Decided on 2026-11-29.** *By the owner:* an online live show about 2026-12-13, played on
 the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
 R's deadline (54r-0), and 54h-8 is answered. The public launch show is the first one in
-the native Mac app, with Electron gone, about 2027-01-10 (between 01-03 and 01-17, a guess
-until Gate A's list is written); the show of 2026-12-13 is played unlisted as its
+the native Mac app, with Electron gone, about 2027-01-19 (the owner, 2026-12-08; it was
+about 01-10, a guess until Gate A's list was written; Gate A stays about 01-10); the show of 2026-12-13 is played unlisted as its
 full-length rehearsal, and Gate A enters "Now" (54r-0b; chosen over waiting for the plate
 on the app's own Metal surface, about March, and over a public show in Electron). The store's move starts the day its migration tools arrive (the
 provider's date is 2026-12-02), with the preparation done before. The plate on the app's
@@ -828,7 +828,9 @@ style (§31).
   2026-11-08 and pours through 37x-10's ink. **37x-10m** shelved the poured-ink titles
   2026-11-12: every title, the phone's box and `pour_text` included, is the corner
   caption; **37x-10n** (take the dormant ink settings out) open. **37x-11**, the logo melted at the start
-  of a film or a stream, shipped 2026-11-10 (`npm run logomelt`); 37x-11a to 11d open.
+  of a film or a stream, shipped 2026-11-10 (`npm run logomelt`); 37x-11a to 11d open. **37x-12**, the
+  Logo Reveal (a client's logo poured as ink, held in beats, torn on a kick by rods drawn through
+  it), shipped 2026-12-09 (`npm run logoreveal`); 37x-12a to 12c open.
 
 ### One home for work written twice
 

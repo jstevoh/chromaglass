@@ -49,6 +49,8 @@ export type RemoteAction =
   | 'seq-stop'
   /** The Vortex Rings look's Fire (PLAN 56-1b): two rings head on, now. */
   | 'rings-fire'
+  /** The Logo Reveal (PLAN 37x-12): the loaded logo poured as ink, held, then let go on a kick. */
+  | 'logo-reveal'
   /** Step through the display's preset list. */
   | 'preset-next'
   | 'preset-prev'
