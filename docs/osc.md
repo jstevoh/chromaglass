@@ -58,6 +58,7 @@ them is played, in order.
 | `overlays-off`, `overlays-on` | Hide everything over the plate for a clean projected frame |
 | `seq-play`, `seq-pause`, `seq-next`, `seq-prev`, `seq-stop` | The Sequence's transport |
 | `rings-fire` | The Vortex Rings look's Fire: two smoke rings head on, now (does nothing on any other look) |
+| `logo-reveal` | The Logo Reveal: the logo loaded in Settings › Stage › Logo & Titles poured into the liquid as ink, held for Logo hold beats, then carried off on a kick (does nothing with no logo loaded) |
 | `record-toggle` | Record the show to a video file, and stop |
 | `performance-toggle` | Record a performance: what is painted, with the song |
 | `mix-fade-led`, `mix-fade-gel`, `mix-fade-lumia`, `mix-fade-front`, `mix-fade-back`, `mix-fade-film`, `mix-fade-mark` | A Mixer row's take button: out over its fade, or back in |
