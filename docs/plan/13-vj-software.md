@@ -341,7 +341,7 @@ phone. In this order, one PR each:
   copies update into it by themselves (**13-native-handover**: proven on a throwaway copy
   first; `show.json`, `license.json` and the page's storage must all carry over, and the
   storage is the open question, since it belongs to Chromium's profile today).
-- **13-native-6**: the plate on a Metal surface, outside the page. Waits on the engine
+- **13-native-6**: the plate on a Metal surface, outside the page (moved up to now, 2026-12-08: see "The Mac app on Metal" below). Waits on the engine
   leaving the page (50c, 50d, 52-12) and decides, with the Metal thread, how the engine's
   own code runs without a browser. The desks stay in the web view and speak the 50d
   message shape.
@@ -349,6 +349,112 @@ phone. In this order, one PR each:
 - **13-native-8**: Syphon and NDI published from the surface, replacing the frame copies
   in the two Electron PRs (13.2, 13.3). Syphon's half reuses #723's add-on (13.2-1).
 - **Gate B**: `npm run sameapp` passes between the native plate and the website's.
+
+**The Mac app on Metal, as much as possible (the owner, 2026-12-08: "I want things running
+locally on metal as much as possible").** Re-planned the same night, with the launch show
+moved to 2027-01-23 (the owner, 2026-12-09) and about a week more offered for Metal, held in
+reserve. What was measured first, on the Air (M4), 2026-12-08, by scratch benches that use
+no app code, kept beside the plan's notes (`~/cg-scratch/metal-replan/` on the Air): a chain of
+dependent 5-point sweeps over a square grid, 100 and then 400 dispatches, timed on the GPU's
+own clock and fitted as a fixed part plus a cost per dispatch.
+
+| µs a dispatch | 256² | 512² | 768² | 1024² |
+|---|---|---|---|---|
+| Metal, serial encoder (what WebGPU's Metal back ends use) | 14.1 | 22.4 | 25.5 | 46.1 |
+| Metal, concurrent encoder with barriers | 8.4 | 14.9 | 27.9 | 48.8 |
+| Chromium's WebGPU (Dawn: the Electron app) | 14.6 | 20.1 | 28.2 | 51.6 |
+| WebKit's WebGPU (the native app's web view) | 1.4 | 12.9 | 25.5 | 57.7 |
+
+A step of about 370 dispatches at 768² comes to 9.4 ms in Metal, 9.5 in WebKit and 12.6 in
+Chromium (measured, this chain, not the solver). WebKit's 1.4 µs at 256² reads below Metal's
+own and is not believed until it is rechecked (its fixed part came out at 1.3 ms, so it may
+time the pass differently). MetalFX on the same M4, GPU ms a frame (measured): 1920×1080 to 3840×2160
+spatial 1.75, temporal 3.15; 2560×1440 to 4K 1.78 and 4.64; half the laptop's Retina to all of
+it 1.26 and 2.10.
+
+So: **up to 768², the grids the Air plays, a dispatch costs the same through every door
+within about a tenth**, because the step is limited by memory, not by who sends it; Chromium
+adds about 2 to 3 ms a pass on top, and the native app's web view runs at Metal's own price.
+On the Air a solver ported to Metal buys no speed. At 1024² the web view's dispatch (57.7 µs)
+is a quarter above Metal's (46.1), about 4 ms a step of this chain: that is the M5 Max's
+grid, so its rows decide 13-native-10. What the browser does cost is the plumbing around the GPU, and
+that is where "on Metal" pays: when a frame is drawn (the page's animation clock, shared with
+the desks), and the picture leaving the page. The Metal projector (13-native-1b) gets each
+frame by a read through the CPU: on the Air 33 to 94 ms to map, 57 ms from paint to light,
+28 to 39 frames a second presented (13-native-1b, -1f), worse than the web view's own
+projector; NDI and Record copy the same way. Only the plate leaving the page (13-native-6)
+removes all of those at once, so 13-native-6 moves up from "after the launch show" to now,
+built beside Gate A and never in its way.
+
+- ~~**13-native-speed-3**~~ *(shipped 2026-12-09: measured on the MacBook Pro, M5 Max 40-core
+  GPU, on power, 07:35 to 07:55 PST, the benches at 67db275)*. Per dispatch of the same chain:
+  Metal serial 8.45 µs at 768² and 13.9 at 1024², Metal concurrent 8.69 and 14.1, WebKit 8.64
+  and 14.1, Chromium 8.74 and 14.2: **all four within 3%**, and the concurrent encoder gains
+  nothing. A dispatch costs about a third of the Air's, so the step is the kernels' own work,
+  not the cost between them: the real step (`stages`, two runs each) is 11.7 to 12.1 ms at
+  768² and 25.9 to 27.5 at 1024², of which advect dye, mix, surfaceHeight and carry heat are
+  68% and 75%, WGSL work the portable fixes of V2 cut on every machine. The native app against
+  Chromium on Classic (two runs each, alternating): GPU ms a step 4.97 against 4.65 at 512²,
+  17.3 against 16.4 at 768², 37.8 against 35.8 at 1024² (5 to 7% dearer, inside the tenth),
+  steps a second even, CPU lower in the native app (page and GPU processes 40% against 57% at
+  512²). MetalFX on the M5 Max: 1080p to 4K 0.36 ms spatial, 1.92 temporal; 1440p to 4K 0.29
+  and 2.01. So 13-native-10 is not built, and the projector at 4K is drawn at 1080p and
+  brought up by MetalFX for under 2 ms.
+- **13-native-120** *(S, Gate A, found 2026-12-09 by 13-native-speed-3)*: the native app's
+  page draws at 60 frames a second on the MacBook Pro's 120 Hz screen where Chromium draws at
+  120 (both runs at 512² and 768², the step rate even), so the laptop's own screen gets half
+  the frames in the app the launch show plays in. The likeliest cause is WebKit's own
+  preference for page updates near 60 a second (a Safari feature flag; a guess until it is
+  read in the app); the window was also unfocused in those runs, which is to be ruled out
+  first. Find whether the web view can be told to follow the display, with a line in
+  `npm run macshell` reading frames a second on a 120 Hz screen; if it cannot, the laptop's
+  120 comes with 13-native-7's display clock. The projector, at 60, is not affected.
+- **13-native-6a** *(M, now, on the MacBook Pro)*: the road out of the page, proven on one
+  look before any engine move leans on it. The engine's WGSL runs in the app's own Node helper
+  (13-native-node) on Dawn, Chromium's own WebGPU, so the shaders compile as they do in the
+  Electron app and the website, and draws into IOSurfaces the app shows on its own
+  `CAMetalLayer` with no copy (a small addon importing the IOSurface into Dawn's device as
+  shared texture memory; the library in `native/metal` already takes IOSurfaces). Measured
+  against the web view on the same look: frame and step time, paint to light, and
+  `npm run sameapp`. If the hand-off cannot be made without a copy, the second road is Deno's
+  WebGPU presenting on a window surface (another WGSL compiler, so the picture is checked
+  harder). Not taken: a Swift port of the engine with its WGSL compiled to Metal ahead of time
+  (two engines to keep equal, for no measured speed; the owner's rule since 2026-11-29 is one
+  shared engine).
+- **13-native-6b** *(L, with 50c-7d onward and 50d)*: one engine, two hosts. 50d's message
+  shape is served by the page's worker on the web and by the app's helper on the Mac; the desks
+  stay in the web view and send the same messages; what lives in the page today (the ear, the
+  hands, MIDI) crosses as messages stamped where it started (54i-2). 50c and 50d are already
+  the launch's V1 (frames on time), so this is the same work pointed at two hosts.
+- **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
+- **13-native-6g** *(the owner's, 2027-01-13)*: the Metal plate plays the launch show only if
+  Gate B, a three-hour soak (54r-1a) and a set the owner plays on it all pass by then.
+  Otherwise the show plays the web view's plate, with Gate A unchanged, and the Metal plate
+  ships after it. If it is close, the owner is asked then whether to take the week he offered.
+- **13-native-1h** *(S, before Gate A)*: the projector the launch show uses. The Metal
+  projector against the web view's own on the MacBook Pro and the show's projector (4K at
+  60): frames presented a second, paint to light, frames dropped (with 13-native-1c, -1e,
+  -1g). The show takes whichever measures better; until 13-native-6 the Metal one pays a read
+  through the CPU each frame.
+- **13-native-7** and **13-native-8** follow 13-native-6 at once rather than after the launch
+  (the display's clock at 120 Hz on the laptop and 60 on the projector, EDR and P3 with 13.8e;
+  Syphon and NDI from the surface; 13.3-7 already takes the Metal wall's frames).
+- **13-native-9** *(M, after 13-native-6)*: Record and the stream encoded by the Mac's own
+  video encoder (VideoToolbox through AVFoundation) from the surface, in place of the page's
+  MediaRecorder: a take with its length and its cues written by the system (13-native-5's
+  WebM had neither), and the encoder off the show's frame.
+- **13.8b** after 13-native-6: MetalFX's temporal upscaler fed the solver's own velocity
+  (in the same device by then), so a projector at 4K is drawn at 1080p to 1440p (1.9 to 2.0 ms
+  on the M5 Max, 3.2 to 4.6 on the Air).
+- ~~**13-native-10**~~ *(not built: 13-native-speed-3 measured every door within 3% a
+  dispatch on the M5 Max)*: the hottest kernels as Metal compute on a concurrent encoder.
+  Comes back only if a later machine shows the cost between dispatches past about 15% of a
+  step.
+
+Order (dates a guess): 13-native-120 and 13-native-6a this week; 50c-7d onward and 50d (V1) then
+13-native-6b and 13-native-6 to about 01-06; Gate B, the display clock and the soak to 01-13;
+the go or no-go on 01-13; rehearsals 01-14 to 01-20. Gate A's rows keep first call on the
+threads and the MacBook Pro: a Metal step that would hold Gate A waits.
 
 Found on the way:
 

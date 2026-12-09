@@ -32,7 +32,7 @@ export class FluidReads extends FluidInputs {
     this.shareRead ??= new RimRead(this.device, this.disposer, 'species share');
     const share = await this.shareRead.read(this.L, this.rbRow, this.readTarget, (enc) => {
       this.simF[0] = this.N; this.simF[1] = this.L;
-      this.device.queue.writeBuffer(this.sim, 0, this.simData);
+      this.simWrite();
       const pass = enc.beginComputePass();
       this.run(pass, 'downsample', this.readTarget, [this.speciesLive ? this.species!.read : this.blank('rgba')], this.arg('none', [0, 0, 0, 0]), this.L);
       pass.end();
@@ -464,7 +464,7 @@ export class FluidReads extends FluidInputs {
     const dyeBuf = rings.dye.reserve()!;
     const velBuf = rings.vel.reserve()!;
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     const none = this.arg('none', [0, 0, 0, 0]);
     for (let k = 0; k < 2; k++) {
       const dye = k === 0;
@@ -644,7 +644,7 @@ export class FluidReads extends FluidInputs {
       : which === 'garden' ? (this.gardenLive ? this.garden?.read : this.blank('rgba')) : this.grain?.read;
     if (!src) throw new Error(`no ${which} field`);
     this.simF[0] = this.N; this.simF[1] = this.L;
-    this.device.queue.writeBuffer(this.sim, 0, this.simData);
+    this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'read field' });
     const pass = enc.beginComputePass();
     this.run(pass, 'downsample', this.readTarget, [src], this.arg('none', [0, 0, 0, 0]), this.L);

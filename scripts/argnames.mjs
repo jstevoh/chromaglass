@@ -123,6 +123,69 @@ try {
       rows.push({ name, thin: s.thinGapLive, names: w.names.size, submits: w.submits, current: [...w.names].filter((n) => /current|swirl/.test(n)), clashes: [...w.clashes].map(([n, [a, b]]) => `'${n}' [${a.slice(0, 4).join(', ')}] and [${b.slice(0, 4).join(', ')}]`) });
     }
 
+    /*
+      sim (PLAN 46r-1): the one uniform every dispatch binds, watched at the
+      queue, since its writers reach it from everywhere (a read's, a fill's,
+      a pour's) and a submit is not always the solver's own (RimRead's). In a
+      window between two submits, every write to it and its bits; a window
+      that holds two different values is one whose passes read the second.
+    */
+    const simWatch = (s) => {
+      const q = s.device.queue;
+      const wb = q.writeBuffer, sub = q.submit;
+      let win = [];
+      const w = { writes: 0, clashes: [], restore: () => { q.writeBuffer = wb; q.submit = sub; } };
+      q.writeBuffer = function (buf, off, data, ...rest) {
+        if (buf === s.sim) { w.writes++; win.push(new Uint32Array(data instanceof ArrayBuffer ? data.slice(0) : data.buffer.slice(0))); }
+        return wb.call(q, buf, off, data, ...rest);
+      };
+      q.submit = function (list) {
+        for (let k = 1; k < win.length; k++) {
+          const a = win[k - 1], b = win[k], slots = [];
+          for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) slots.push(i);
+          if (slots.length) w.clashes.push(`${list.map((c) => c.label || '?').join('+')} slots ${slots.join(',')}`);
+        }
+        win = [];
+        return sub.call(q, list);
+      };
+      return w;
+    };
+    const simPlanted = await (async () => {
+      const s = await lay(30);
+      const w = simWatch(s);
+      try {
+        s.simF[20] = 0.123;
+        s.device.queue.writeBuffer(s.sim, 0, s.simData);
+        await lab.step(1, upright);
+      } finally { w.restore(); }
+      return w.clashes;
+    })();
+    const simRows = [];
+    for (const [name, over] of plates.filter(([n]) => /^(open plate|thin gap|thin gap, oil|open plate, Depth Drag and Heat)$/.test(n))) {
+      const s = await lay(30);
+      await lab.step(1, { ...upright, ...over });
+      const w = simWatch(s);
+      let steps = 0, err = '';
+      const go = async (n, more = {}) => { await lab.step(n, { ...upright, ...over, ...more }); steps += n; };
+      try {
+        // Everything that writes it between steps: pours at the step's dt and another, a liquid drop, the oil, the reads, a gel and the chemistry's fills, and a check's rawSim.
+        lab.dye(0.3, 0.3, 0.1, [0.2, 1, 1], 1); lab.flush(0.004);
+        await go(2);
+        s.addLiquidDrop(0.55, 0.5, 0.1, { soap: 1, body: 1, repel: 1, weight: 1, polarity: 1 }, 1);
+        s.addMix(0.4, 0.5, 0.1, { oil: 1, soap: 0.5 });
+        await go(2);
+        lab.dye(0.6, 0.3, 0.1, [1, 0.2, 1], 1); lab.flush(0.02);
+        await go(2, { dt: 0.01 });
+        await s.speciesShare();
+        await s.readField('dye');
+        s.addLiesegang(0.5, 0.5, 0.1, 1);
+        s.stepChemistry(2);
+        await go(2, { rawSim: (f) => { f[10] = 0.5; } });
+        await go(2);
+      } catch (e) { err = String(e?.message ?? e).slice(0, 120); } finally { w.restore(); }
+      simRows.push({ name, thin: s.thinGapLive, steps, writes: w.writes, clashes: w.clashes, err });
+    }
+
     // drag and boil: the current after one step, read whole on its own grid.
     const current = async (over, kelvin = 30) => {
       const s = await lay(kelvin);
@@ -148,7 +211,7 @@ try {
     const capped = await current({ maxCurrent: CAP }, 70);
     const boiled = await current({ maxCurrent: CAP, heat: 1, dimmer: 1 }, 70);
     return {
-      planted, rows, drew: lab.adapter(),
+      planted, rows, simPlanted, simRows, drew: lab.adapter(),
       open: !d0.thin && !d15.thin && !h0.thin && !h15.thin && !capped.thin && !boiled.thin,
       reach: differ(cold.data, d0.data), top: d0.top,
       heat0: differ(d0.data, d15.data), heat1: differ(h0.data, h15.data),
@@ -182,6 +245,23 @@ try {
   const clashed = r.rows.filter((x) => x.clashes.length);
   check(`names: no name is given two values in one submit (${PLATES.length} plates, three steps each)`, !clashed.length,
     clashed.length ? clashed.map((x) => `${x.name}: ${x.clashes.join('; ')}`).join(' | ') : 'none');
+
+  /*
+    sim (PLAN 46r-1). One write a step, and otherwise only the pour whose dt
+    is not the buffer's (0.02 against 0.004): the reads, fills, drop and oil set nothing the
+    buffer does not hold, and `rawSim` rides the step's own write. On main
+    before 46r-1 the same run wrote 19 times on each plate (rawSim's second
+    write twice, five that changed nothing), and its only two-value windows
+    were rawSim's: a check's numbers laid over the step's, meant to win.
+  */
+  check('sim: the watch catches two different values planted in one submit', r.simPlanted.length > 0,
+    r.simPlanted.length ? r.simPlanted.slice(0, 2).join('; ') : 'nothing caught');
+  check(`sim: no submit sees two different values of the step's uniform (${r.simRows.length} plates, pours, a drop, the oil, reads, a gel, chemistry, rawSim)`,
+    r.simRows.length === 4 && r.simRows.every((x) => !x.err && x.steps === 10 && !x.clashes.length),
+    r.simRows.map((x) => `${x.name}${x.thin ? ' (thin)' : ''}: ${x.steps} steps, ${x.writes} writes${x.clashes.length ? `, ${x.clashes.join('; ')}` : ''}${x.err ? `, ${x.err}` : ''}`).join(' | '));
+  check('sim: one write a step, and one more only for the pour whose dt the buffer did not hold (11 writes for 10 steps)',
+    r.simRows.length === 4 && r.simRows.every((x) => x.writes === x.steps + 1),
+    r.simRows.map((x) => `${x.name}: ${x.writes}`).join(', '));
 
   check('drag: the plates are open ones, and the warm spot drives the current (Buoyancy 0.45 against 0)',
     r.open && r.reach.n > 0 && r.top > 0, `${r.reach.n} values differ, the current's fastest ${r.top.toExponential(2)}${r.open ? '' : ', a plate ran thin'}`);

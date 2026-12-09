@@ -61,7 +61,7 @@ the component.
   `npm run toolrate`): `chanceIn` (a chance a sixtieth, rolled a step), `everyDue` and
   `dueCount` (a clock of sixtieths on a hand's step count, and how many fall due a step: two
   throws at thirty), `speedShare` and `chemDtOf` (the look's Speed with the step's length taken out).
-- `musicAir.ts`: `musicAirRolls`, the dish's roll for a music drop's air, a chance a sixtieth (PLAN 46e-7).
+- `musicAir.ts`: `musicAirRolls`, the dish's roll for a slug's air, a chance a slug at any step rate (PLAN 46e-7c; it took the step's seconds until then).
 - `sloshStep.ts`: `stepPlateSlosh` and `DishKick`: steps the tilted slosh dish and glass cover rock into reusable scratches for `FluidSimulation.stepSlosh` (PLAN 53-13-2).
 - `ringsLay.ts`: the Rings tool's lay (PLAN 56-1a; on hold since 56-1k, when `layRing` lays nothing): `layRing` (a vortex pair through `lib/vortexPair.ts` into the velocity deltas, and the bottle's dye as its slug), `ringShape`, `ringDue` (a held hand's cadence), `RING_B`, `RING_CORE`, `RING_SPEED`, `RINGS_EVERY`. Called from `engine/frame/stepHands.ts` and the visualizer's `performGesture`.
 - `vortexRingsLayer.ts`: the Vortex Rings look's layer (PLAN 56-1b): `VortexRingsLayer` (`fire`, `fade`, `step(seconds, settings, fire, kick, bass01)` through a `RingsPhase` of idle, run and after, `paint(sink, seconds, settings)` the cores' crossings and the dye near the sheet into a `DyeSink`, `segments(out, settings)` for the GPU's ring pass), `RingsLayerSettings`, `nuOfEdge` (Edge as the water's viscosity, Re 316 to 100,000), `TIME_RATE`, `MAX_G_DT`, `PLATE_PER_UNIT`, `hueRgb`. Run from `engine/frame/stepRings.ts`.
