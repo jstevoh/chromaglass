@@ -54,6 +54,7 @@ import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
 import { TOOLS, heldRings } from './phoneTools.mjs';
 import { fingerDownLines, slowPageDrag } from './phoneSlowDrag.mjs';
+import { heldDropsRead } from './phoneDrops.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -1548,7 +1549,7 @@ try {
 
       const stageTool = () => page.evaluate(() => window.chromaglassDebug().tool());
       const toolBefore = await stageTool();
-      await touch('touchStart', [{ ...A, id: 1 }]);
+      // One touchstart, as Play's: two let a busy runner land B past CHORD_MS (19ak-44d); the window is nativefingers'.
       await touch('touchStart', [{ ...A, id: 1 }, { ...B, id: 2 }]);
       await settle(150);
       const two = await hands();
@@ -1896,12 +1897,10 @@ try {
 
       /*
         With Drop Height up a held Drop lets go of a drop as it lands and
-        then one every tenth step (DROP_EVERY), each carrying ten steps'
-        dye. Its clock was counted up only past a frame's first step until it
-        had started, so on frames of one step each, which is a plate stepping
-        at the display's rate, it stayed at 0 and a drop fell on every step:
-        ten times the dye and a splash a step. Asked of the finger's own
-        count, at one instant, so a slow runner's fewer steps change nothing.
+        then six a second (phoneDrops.mjs, 46e-7). Its clock was counted up
+        only past a frame's first step until it had started, so on frames of
+        one step each it stayed at 0 and a drop fell on every step. Asked of
+        the finger's own count at the solver's step rate.
       */
       await settings({ dropHeight: 0.9 });
       // Until the plate has it: the setting reaches the frame loop through
@@ -1911,6 +1910,8 @@ try {
       const dropBefore = await snap();
       const rbD0 = await readbacks();
       const d0 = await plateSteps(), f0 = await page.evaluate(() => window.chromaglassDebug().frames), t0 = Date.now();
+      const rateNow = () => page.evaluate(() => window.chromaglassDebug().solver().stepRate);
+      const rate0 = await rateNow();
       await touch('touchStart', [{ ...DA, id: 7 }]);
       await settle(1000);
       const { dropping, d1, f1 } = await page.evaluate(() => {
@@ -1918,6 +1919,7 @@ try {
         return { dropping: d.hands().hands[0]?.laid ?? null, d1: d.fluids[0].stepCount, f1: d.frames };
       });
       const heldMs = Date.now() - t0;
+      const rate1 = await rateNow();
       await touch('touchEnd', [{ ...DA, id: 7 }]);
       await settle(700);
       const dropAfter = await snap();
@@ -1940,11 +1942,11 @@ try {
         };
         const landed = rbD1 - rbD0 >= 3 && spot ? dyeAt(spot) : null;
         const mirrors = landed !== null ? controlsOf(spot).filter(c => Math.hypot(c.x - spot.x, c.y - spot.y) > 2.5 * R).map(dyeAt) : [];
-        const counted = !!dropping && dropping.steps >= 10 && dropping.drops === Math.ceil(dropping.steps / 10);
+        const { counted, words } = heldDropsRead(dropping, rate0, rate1);
         const onPlate = landed === null ? !NEED_GPU : landed > 5 && mirrors.length >= 2 && landed > 3 * Math.max(0, ...mirrors);
-        check('a finger holding Drop with Drop Height up lets go of a drop as it lands and one every ten steps after',
+        check('a finger holding Drop with Drop Height up lets go of a drop as it lands and six a second after, at the plate\'s step rate',
           counted && onPlate,
-          (dropping ? `${dropping.drops} drops over ${dropping.steps} steps (${Math.ceil(dropping.steps / 10)} wanted)` : 'no hand, or chromaglassDebug().hands()[0].laid is gone')
+          words
             + `; the plate stepped ${d1 - d0} times over ${f1 - f0} frames in ${heldMs} ms`
             + (landed === null ? `; ${rbD1 - rbD0} readbacks, the plate not read` : `; ${landed.toFixed(0)} dye under it against ${mirrors.map(v => v.toFixed(0)).join('/') || 'no clear mirror'}`));
       } else {

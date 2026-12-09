@@ -146,12 +146,38 @@ again ten times a second for three meters and a percentage.
   three stale panels (Songs/Sequences clocks, Simulation's tier lock, the phone's settings
   list and Tabs) by turning section and phone comparators round: a body skips a render
   only for a setting another panel claims (`sameSettingsBut`), held by `npm run deskmemo`.
-- **46h-2 · A settings section that reads another section's knob can still go stale** (S).
+- ~~**46h-2 · A settings section that reads another section's knob can still go stale** (S).
   `sameSettingsBut` skips a setting claimed by another panel, so a control a section shows
   or greys on a *different* section's knob (a cross-section gate) redraws late unless that
   knob is in the section's embed list in `deskEqual.ts`. `npm run deskmemo` scans the
   phone's files for this but not `src/components/settings/*Sections.tsx`: extend the scan
-  to map each section's markup to its id and fail on an unlisted claimed read.
+  to map each section's markup to its id and fail on an unlisted claimed read.~~ **shipped**
+  (`scripts/deskmemo.mjs`, `src/components/desk/deskEqual.ts`): extended `deskmemo` to map
+  all 30 Settings section components to their `data-section` ids and scan both direct
+  `settings.*` reads and cross-section `settingDisabledReason` gates (`src/lib/settingGate.ts`)
+  plus `physicalLight`/`raysTier`/`raysLamp`; found 12 unlisted claimed reads across 6 sections
+  on `main` (`oil:lampGround`, `look:stock`, `look:layerCount`, `look:renderStyle`,
+  `look:macroZoom`, `look:gooeyEffect`, `show:layerCount`, `camera:renderStyle`,
+  `camera:iridescence`, `camera:macroZoom`, `macro:frameSway`, `spin:layerCount`) and added
+  them to `SECTION_EMBED_KEYS` (`LOOK_EMBED_KEYS`, `SHOW_EMBED_KEYS`, `CAMERA_EMBED_KEYS`,
+  `MACRO_EMBED_KEYS`, `SPIN_EMBED_KEYS`, `OIL_EMBED_KEYS`). `npm run deskmemo` `28/28 checks passed`
+  (`30/30 sections, 275 claimed reads across 11 files`, `0 unlisted`).
+  Landed 2026-12-09 with the Claude pass: on the main of that day the scan found one more,
+  `mark:logoRevealBeats` (the Logo Reveal slider, added after the branch), now in
+  `MARK_EMBED_KEYS`; the comment stripper no longer reads `accept="image/*"` as a comment's
+  start (it had taken the Mark section's four sliders out of the scan: 276 → 280 reads); and
+  the control now runs the unlisted loop itself, on the markup path (Macro without Frame
+  Sway) and the gate path (Look without Film Stock), and shows the comparator then skips
+  Film Stock on Look.
+- **46h-2b · What the section scan still cannot see** (S, after launch). From the check-skeptic
+  read of 2026-12-09, none a miss on today's tree: reads in child components and helpers in
+  other files (`TipPad`, `HandControls`, `MixerPanel`, `featuresFor`); destructured or aliased
+  `settings`, `settings[...]` and a variable gate key; a gate key `settingGate.ts`'s parser does
+  not know yields no reads silently, and `twoLayers`/`camera` are mapped by hand; the
+  "redraws its comparator" line cannot fail once the unlisted line passes (compare through
+  `sectionBodyEqual` instead). Best route: render each section with react-dom/server under a
+  few settings states and log the `settings` fields it touches (the skeptic's throwaway run
+  agreed with the regex on all 29 non-mixer sections).
 - **46i · State nobody reads, set many times a second** (S, partly shipped in 50g): ~~`useFilmSense` sets
   `{energy, ms}` every 150 ms though the App reads only its ref~~ (shipped, 50g); `useSceneCamera` sets its
   readout every 120 ms though only Settings' Room section shows it; ~~`ControllerSurface`
