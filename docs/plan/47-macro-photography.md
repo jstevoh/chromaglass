@@ -658,17 +658,17 @@ The physics, in the order to build (each its own thread and PR):
   This is **28k-2** (Reynolds' drainage, μR²/(gap·σ)-scaled, and a rupture drawn from it).
   *Measure:* after a stir, the count halves over a time that scales with R² within 30% across
   two drop sizes, not at once and not never.
-- **47z-4. Each drop a lens.** A drop's curved meniscus bends the light: the projected drop
+- ~~**47z-4. Each drop a lens.**~~ (**shipped**, this PR): A drop's curved meniscus bends the light: the projected drop
   has a bright core and a thin dark rim where light is turned out of the lens's aperture.
   That is **47y**'s rims, **18c-4** (lens or film by the spreading coefficient), **47j**
-  (caustics) and **38h**'s shadowgraph; our edges are 1.7 to 2.4 times softer on the drop
+  (caustics) and **38h**'s shadowgraph; our edges were 1.7 to 2.4 times softer on the drop
   looks (Macro Bead's beads already read 1.04%). *Measure:* edge width on Splodascope's take
-  under 1.6% of the width, from the optics, never a drawn outline. Found in 47z-1: the look's
-  dark rims today are two stand-ins, the boundary line (Boundary Contrast, a colour step drawn as
+  under 1.6% of the width, from the optics, never a drawn outline (`edgeWidth` 2.518% -> 1.285% at 192², 2.399% -> 1.328% at 384² on 320 px; 1.045% / 1.036% on 512 px; flat-meniscus control 0 dark rim px; Macro Bead 0.795% at 320 px / 0.691% at 512 px). Found in 47z-1: the look's
+  dark rims today were two stand-ins, the boundary line (Boundary Contrast, a colour step drawn as
   a deflection, though a dye moves water's index by almost nothing) and Edge Relief's slope line,
   each four or five of the solver's cells wide at a drop's rim; with both off a red drop's rim in
-  cobalt is no darker than the water (`npm run dropcolour`). This build replaces them at an oil
-  rim with the oil's own index step (18e-2's deflection by ∇OPL). **18e-5** (2026-11-13) took the boundary line off every look, since two dyes in one liquid bend nothing; Edge Relief's slope line is what is left at a drop's rim until this ships.
+  cobalt is no darker than the water (`npm run dropcolour`). This build replaces Edge Relief's slope
+  line at an oil rim with two-interface Snell refraction across the half-round meniscus (`n_oil = 1.47`, `n_water = 1.333`, `DROP_NA = 0.25`) through `edgePass` (`plateInterface.ts`, `plateTransmit.ts`), and turns on `crispEdges: 1` and `edgeRelief: 1` on `splodascope`. **18e-5** (2026-11-13) took the boundary line off every look, since two dyes in one liquid bend nothing; `check owed: drop lens edge width`.
 
 Two more recordings the owner sent the same evening, both macro films from Cosmodernism's
 page, add one build and a note:
@@ -1176,7 +1176,7 @@ lighting term on the bend the plate already computes, the biggest change to the 
 its size) and 47j (caustics, which the films watched over time showed to be most of the
 picture, and which 47b's dark field shows best), 47c, 47d (with 38q; 47d-1 shipped), 47a, 47e (its glitter half shipped; 47e-1, 47e-2), 47f, 47k; 47b-2 and 47b-3 after 47b-1; 47g,
 47h, 47i and 47n when wanted; reelreader's own items, 47q-2 to 47q-7 among them, in its repository's PLAN.md (47p-7a); 47q-8 and 47q-9 (the plate's side of the fringe) before the next foam look is judged; 47w-3, 47v-4, 47v-7 and 47v-8 whenever the watch tool is next touched; 47y
-as each of its bullets' items comes up; 47z-1, 47z-2, 47z-3, 47z-4 in that order (the owner asked
+as each of its bullets' items comes up; ~~47z-1~~, 47z-2, 47z-3, ~~47z-4~~ in that order (the owner asked
 for the drops' physics and their colour, 2026-11-12; ~~47z-5~~ shipped early, 2026-11-13, as Foam
 Cells), then 47z-7 after 47z-3, 47z-8 and 47z-6 after 28k-2 (a). Each its own thread
 and PR.

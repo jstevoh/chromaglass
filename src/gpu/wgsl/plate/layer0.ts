@@ -118,6 +118,9 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   }
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
+  rimPos0 = rim0;
+  rimPx0 = px0;
+  rimGap0 = view.gap;
   let phasePx = px0;
   gapScale = mix(1.0, clamp(view.gap / 0.03, 0.3, 3.0), clamp(U.thickOptics, 0.0, 1.0));
   /*

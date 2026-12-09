@@ -1889,6 +1889,8 @@ export const PRESETS: Preset[] = [
       airVelocity: 0.02,
       vibrationFrequency: 0.05,
       audioImpact: 0.5,
+      edgeRelief: 1,             // full Snell meniscus pupil loss at the drop rim (47z-4)
+      crispEdges: 1,             // crisp oil/water boundary, matching Classic (47z-4)
       boundaryContrast: 0.3,
       saturationBoost: 1.3,      // at 1.6 the hot pink read as a second red
       dyeBudget: 0.8,

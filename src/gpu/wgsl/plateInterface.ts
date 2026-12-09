@@ -112,6 +112,9 @@ export const INTERFACE_WGSL = /* wgsl */ `
 */
 var<private> crispCover: f32 = 0.0;
 var<private> crispShare: f32 = 0.0;
+var<private> rimPos0: vec2f = vec2f(0.0);
+var<private> rimPx0: f32 = 0.0;
+var<private> rimGap0: f32 = 0.03;
 const CRISP_BAND = 2.2;
 fn oilTexel(p: vec2i) -> f32 {
   let d = vec2i(textureDimensions(view0)) - 1;
@@ -124,6 +127,110 @@ fn oilAt(uv: vec2f) -> f32 {
   let f = q - floor(q);
   return mix(mix(oilTexel(i), oilTexel(i + vec2i(1, 0)), f.x),
              mix(oilTexel(i + vec2i(0, 1)), oilTexel(i + vec2i(1, 1)), f.x), f.y);
+}
+// Signed distance inside the oil/water rim and effective meniscus width in plate uv.
+// Returns x = d, y = rEff, z = mode (0 inside oil rim, -2 away from oil, -1 in water inside derive's oil bleed;
+// in mode -1, z-1 or outward normal isn't needed if caller samples pure water 3.5 cells away via oilOutward).
+var<private> oilOutward: vec2f = vec2f(0.0);
+fn oilEdgeDist(p: vec2f, rm: f32) -> vec3f {
+  if (U.meniscus > 0.001) { return vec3f(0.0, rm, -2.0); }
+  let dims = textureDimensions(view0);
+  if (dims.x <= 1u) { return vec3f(0.0, rm, -2.0); }
+  let h = 1.0 / vec2f(dims);
+  let s = oilAt(p);
+  if (s <= 0.004) {
+    let r = 3.2 * h.x;
+    let oxp = oilAt(p + vec2f(r, 0.0));
+    let oxm = oilAt(p - vec2f(r, 0.0));
+    let oyp = oilAt(p + vec2f(0.0, r));
+    let oym = oilAt(p - vec2f(0.0, r));
+    let oNear = max(max(oxp, oxm), max(oyp, oym));
+    if (oNear > 0.04) {
+      let away = vec2f(oxm - oxp, oym - oyp);
+      let al = length(away);
+      oilOutward = select(vec2f(1.0, 0.0), away / al, al > 1e-4);
+      return vec3f(-1.0, rm, -1.0);
+    }
+    return vec3f(-2.0, rm, -2.0);
+  }
+  if (s < 0.988) {
+    let g = vec2f(oilAt(p + vec2f(h.x, 0.0)) - oilAt(p - vec2f(h.x, 0.0)),
+                  oilAt(p + vec2f(0.0, h.y)) - oilAt(p - vec2f(0.0, h.y))) / (2.0 * h);
+    let gl = length(g);
+    if (gl >= 1e-3) {
+      let dir = g / gl;
+      oilOutward = -dir;
+      var d = (2.0 * s * (1.0 - s) / gl) * (0.5 * log(s / (1.0 - s)));
+      if (s >= 0.65) {
+        // Beyond s = 0.65 central diffs clip on the oil plateau and underestimate d; bisect along -dir.
+        var lo = 0.0;
+        var hi = min(rm + h.x, 4.0 * h.x);
+        var sLo = s;
+        var sHi = oilAt(p - dir * hi);
+        if (sHi < 0.5) {
+          for (var it = 0; it < 3; it++) {
+            let mid = 0.5 * (lo + hi);
+            let sm = oilAt(p - dir * mid);
+            if (sm < 0.5) { hi = mid; sHi = sm; } else { lo = mid; sLo = sm; }
+          }
+          d = lo + (hi - lo) * clamp((sLo - 0.5) / max(1e-3, sLo - sHi), 0.0, 1.0);
+        } else {
+          d = rm + 1.0;
+        }
+      }
+      let pRim = p - dir * d;
+      var rEff = rm;
+      let sFar = oilAt(pRim + dir * (2.0 * rm));
+      if (sFar < 0.5) {
+        let sMid = oilAt(pRim + dir * rm);
+        if (sMid >= 0.5) {
+          rEff = clamp(0.5 * (rm + (sMid - 0.5) / max(1e-3, sMid - sFar) * rm), 1e-5, rm);
+        } else {
+          let sQ = oilAt(pRim + dir * (0.5 * rm));
+          let wQ = select(0.25 * rm, 0.5 * rm + (sQ - 0.5) / max(1e-3, sQ - sMid) * (0.5 * rm), sQ >= 0.5);
+          rEff = clamp(0.5 * wQ, 1e-5, rm);
+        }
+      }
+      return vec3f(d, rEff, 0.0);
+    }
+  }
+  var dMin = rm + 1.0;
+  var dirMin = vec2f(1.0, 0.0);
+  for (var k = 0; k < 8; k++) {
+    let a = f32(k) * 0.78539816;
+    let dir = vec2f(cos(a), sin(a));
+    let sFull = oilAt(p + dir * rm);
+    let sHalf = oilAt(p + dir * (0.5 * rm));
+    if (sFull < 0.5 || sHalf < 0.5) {
+      var lo = select(0.5 * rm, 0.0, sHalf < 0.5);
+      var hi = select(rm, 0.5 * rm, sHalf < 0.5);
+      var sLo = select(sHalf, s, sHalf < 0.5);
+      var sHi = select(sFull, sHalf, sHalf < 0.5);
+      for (var it = 0; it < 3; it++) {
+        let mid = 0.5 * (lo + hi);
+        let sm = oilAt(p + dir * mid);
+        if (sm < 0.5) { hi = mid; sHi = sm; } else { lo = mid; sLo = sm; }
+      }
+      let dk = lo + (hi - lo) * clamp((sLo - 0.5) / max(1e-3, sLo - sHi), 0.0, 1.0);
+      if (dk < dMin) { dMin = dk; dirMin = dir; }
+    }
+  }
+  if (dMin > rm) { return vec3f(rm + 1.0, rm, 1.0); }
+  oilOutward = dirMin;
+  let pRim = p + dirMin * dMin;
+  var rEff = rm;
+  let sFar = oilAt(pRim - dirMin * (2.0 * rm));
+  if (sFar < 0.5) {
+    let sMid = oilAt(pRim - dirMin * rm);
+    if (sMid >= 0.5) {
+      rEff = clamp(0.5 * (rm + (sMid - 0.5) / max(1e-3, sMid - sFar) * rm), 1e-5, rm);
+    } else {
+      let sQ = oilAt(pRim - dirMin * (0.5 * rm));
+      let wQ = select(0.25 * rm, 0.5 * rm + (sQ - 0.5) / max(1e-3, sQ - sMid) * (0.5 * rm), sQ >= 0.5);
+      rEff = clamp(0.5 * wQ, 1e-5, rm);
+    }
+  }
+  return vec3f(dMin, rEff, 0.0);
 }
 // The point to read the plate at for a pixel at p, px plate units wide.
 fn crispInterface(p: vec2f, px: f32) -> vec2f {

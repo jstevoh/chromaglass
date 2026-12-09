@@ -409,8 +409,61 @@ fn oplTheta(oplGrad: f32, dyeGrad: vec2f, normal0: vec3f) -> f32 {
   let grad = abs(oplGrad) * select(1.0, gMod / (gRaw * gain), gRaw > 1e-4);
   return grad * ${DISH_REST_GAP} * U.logicalGrid;
 }
+/*
+  The oil meniscus slope sin(alpha) across [0, halfWidth] inside the contact line
+  (0 where flat against the glass, 1 where vertical at the outline).
+*/
+fn oilMeniscusSlope(d: f32, halfWidth: f32) -> f32 {
+  if (d <= 0.0 || d >= halfWidth) { return 0.0; }
+  return clamp(1.0 - d / halfWidth, 0.0, 1.0);
+}
+/*
+  Two-interface Snell refraction through an oil meniscus of slope u = sin(alpha)
+  in water, returning the exiting ray's deflection sin(theta_air) in aperture
+  radii (DROP_NA), with total internal reflection past the critical angle.
+*/
+fn oilMeniscusBend(u: f32) -> f32 {
+  if (u <= 0.0) { return 0.0; }
+  if (u >= 1.0) { return 1e3; }
+  let alpha = asin(u);
+  let r1 = asin((N_WATER / N_OIL) * u);
+  let i2 = 2.0 * alpha - r1;
+  let s2 = (N_OIL / N_WATER) * sin(i2);
+  if (s2 >= 1.0) { return 1e3; }
+  let r2 = asin(s2);
+  return abs(N_WATER * sin(r2 - alpha)) / DROP_NA;
+}
 fn oplPupilLoss(oplGrad: f32, dyeGrad: vec2f, normal0: vec3f, plateOn: bool, plateAmt: f32) -> f32 {
   if (!plateOn || U.edgeRelief <= 0.005) { return 1.0; }
+  let rm = 0.5 * ${DISH_REST_GAP} * select(1.0, clamp(rimGap0 / ${DISH_REST_GAP}, 0.3, 3.0), rimGap0 > 0.001);
+  let ed = oilEdgeDist(rimPos0, rm);
+  if (ed.z > -1.5) {
+    let d = ed.x;
+    let rEff = ed.y;
+    let px = max(rimPx0, 1e-4);
+    var sumPass = 1.0;
+    if (ed.z < 0.5 && d > -0.5 * px && d < rEff + 0.5 * px) {
+      sumPass = 0.0;
+      for (var k = 0; k < 4; k++) {
+        let dk = d + (f32(k) - 1.5) * 0.25 * px;
+        let u = oilMeniscusSlope(dk, rEff);
+        sumPass += edgePass(oilMeniscusBend(u), 0.0);
+      }
+      sumPass *= 0.25;
+    } else if (d < -0.5 * px) {
+      let distOut = select(2.5 / U.logicalGrid, max(0.0, -d), ed.z > -0.5);
+      let shift = max(0.0, 3.6 / U.logicalGrid - distOut);
+      let shifted = tex2(derived0, clamp(rimPos0 + oilOutward * shift, vec2f(0.001), vec2f(0.999))).z;
+      let waterGrad = select(abs(oplGrad), min(abs(oplGrad), abs(shifted)), shift > 1e-5);
+      let thetaW = waterGrad * ${DISH_REST_GAP} * U.logicalGrid;
+      let uw = clamp(thetaW / (2.0 * DROP_NA), 0.0, 1.0);
+      sumPass = 1.0 - smoothstep(0.0, 1.0, uw);
+    } else if (ed.z > 0.5) {
+      // Deep core past rEff: internal dye slopes still refract weakly.
+      sumPass = edgePass(dyeBend(normal0), 0.0);
+    }
+    return 1.0 - clamp((1.0 - sumPass) * U.edgeRelief * plateAmt, 0.0, 0.85);
+  }
   let theta = oplTheta(oplGrad, dyeGrad, normal0);
   if (theta <= 1e-5 * ${DISH_REST_GAP} * U.logicalGrid) { return 1.0; }
   let u = clamp(theta / (2.0 * DROP_NA), 0.0, 1.0);
