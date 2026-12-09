@@ -82,7 +82,7 @@ app.setShowSeed(1);
 const sim = new app.FluidSimulation(192, 0, 0, 0.1);
 let t = 0;
 for (let k = 0; k < 120; k++) { t += 1 / 60; sim.step(look, t, () => 0); }
-const P = {};
+let P = {};
 for (const [k, v] of Object.entries(sim.lastStep)) if (typeof v !== 'object' || Array.isArray(v)) P[k] = v;
 const amount = app.kickDepth(1, 0.8, 1);
 
@@ -121,9 +121,26 @@ const run = (kick) => page.evaluate(async ({ N, P, amount, kick, X, R, STEPS }) 
   return { start, deepest, end: await centres(), glass: lab.glassState() };
 }, { N, P, amount, kick, X, R, STEPS });
 
+/*
+  The press without the liquid's own momentum (PLAN 19ak-43e). Since 56-1a
+  (#1255) the thin gap carries the liquid's momentum again, ρ u·∇u, and a
+  press and its release are then not Stokes's reversible pair: the liquid's
+  inertia leaves the pool a little further in, at any step (main 12-08,
+  cloud: 0.00051 at 60 steps a second, 0.00055 at 120, 0.00024 with the
+  momentum off). That is physics this check never asked about. What it asks
+  is whether the ferrofluid's rim carry ratchets (29c-8, 29c-13), so the
+  question is put on the plate with the momentum off (\`inertia: 0\`, as
+  \`npm run rings\` takes its control), and the momentum's own drift is
+  printed beside it.
+*/
+const stokes = { ...P, inertia: 0 };
+const PK = P;
 try {
+  P = stokes;
   const still = await run(false);
   const kicked = await run(true);
+  P = PK;
+  const withMomentum = (await run(true)).end.ferro - (await run(false)).end.ferro;
   const f = (o) => `ferro ${o.ferro.toFixed(5)} red ${o.red.toFixed(5)} green ${o.green.toFixed(5)}`;
   console.log(`  unkicked: start ${f(still.start)}; end ${f(still.end)}`);
   console.log(`  kicked:   start ${f(kicked.start)}; deepest ${f(kicked.deepest)}; end ${f(kicked.end)}`);
@@ -132,7 +149,7 @@ try {
     `out ${reach.toFixed(4)} at the deepest (at least ${KICK_REACH}), kicks ${kicked.glass?.kicks ?? 0}`);
   const moved = kicked.end.ferro - still.end.ferro;
   check('the pool comes back where it was', Math.abs(moved) <= KICK_BAR,
-    `${moved >= 0 ? 'out' : 'in'} ${Math.abs(moved).toFixed(5)} against the unkicked plate (within ${KICK_BAR}); dye red ${(kicked.end.red - still.end.red).toFixed(5)}, green ${(kicked.end.green - still.end.green).toFixed(5)}`);
+    `${moved >= 0 ? 'out' : 'in'} ${Math.abs(moved).toFixed(5)} against the unkicked plate (within ${KICK_BAR}), the momentum off; with it ${withMomentum >= 0 ? 'out' : 'in'} ${Math.abs(withMomentum).toFixed(5)} (the liquid's inertia, not asked); dye red ${(kicked.end.red - still.end.red).toFixed(5)}, green ${(kicked.end.green - still.end.green).toFixed(5)}`);
 } finally {
   await close();
 }

@@ -13,8 +13,8 @@
  *      plate warm liquid forms an upward plume along S.up
  *   5. Linear Boussinesq: thermal buoyancy is linear in temperature (tanh removed),
  *      doubling temperature doubles the plume acceleration
- *   6. Temperature-dependent viscosity: water viscosity drops ~2%/K, so thin-gap
- *      terminal speed under gravity rises with heat (~1.5x at 30°C)
+ *   6. Temperature-dependent viscosity: the gap's drag (read off a kick's decay) falls
+ *      with heat by the poured liquid's own law, water's Vogel and a carrier's own
  *   7. Oil density: mix layer (oil, rho ~ 0.85) is lighter than water, so oil experiences
  *      upward buoyancy on an upright plate while heavy wax sinks, and level plate has zero
  *   8. Per-channel spectral absorption: dark dye absorbs significantly more heat than pale dye
@@ -31,6 +31,7 @@
  *         4·κ·t with the sandwich's κ, and the same at Double Diffusion 0 and 1
  */
 import { openLab } from './lab.mjs';
+import { WATER_NU, glycerineThermalViscRatio, waterThermalViscRatio } from '../src/lib/liquidProps.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -228,36 +229,94 @@ try {
     `T=15 vy ${linearity.vy1.toFixed(5)}, T=30 vy ${linearity.vy2.toFixed(5)}, ratio ${linearity.ratio.toFixed(3)} (tanh would be 1.10)`
   );
 
-  // ── 6: Water viscosity drops ~2%/K (thin-gap mobility rises with heat) ──
-  const tempVisc = await page.evaluate(async () => {
+  // ── 6: Heat thins the poured liquid by its own law, read off the gap's drag ──
+  /*
+    What this asks: between two glasses the liquid's mobility is the gap's
+    drag, k = 12ν/h² (Darcy), and warming the liquid lowers its viscosity,
+    so a warm plate's drag is lower by the liquid's own law, μ(T)/μ(20 °C):
+    water's by Vogel's equation, a glycerine–water carrier's by its own,
+    steeper one (PLAN 18f-4, 38v; lib/liquidProps.ts).
+
+    What it read before (PLAN 19ak-43i), and why that read was wrong: the
+    speed at the middle 30 steps after a dye was laid, cold against warm, on
+    Thickness 0.45, with a bar of 1.4 to 1.8 written for water's 2% a
+    kelvin. Thickness 0.45 is a carrier 22 times water's viscosity, whose law
+    since #1258 mixes toward glycerine's (+30 °C thins it 3.7 times, not
+    1.8), and with plain water poured the same read gave 1.29, under
+    water's own 1.84, because 30 steps of water are not drag-limited (its
+    drag time at the 2 mm gap is a third of a second, 20 steps): the speed
+    read was the push's history, not the drag.
+
+    The read now is the drag itself. A kick laid once and left alone is
+    taken back by the drag alone (a flow of one viscosity everywhere: the
+    pressure that keeps it free of divergence does not depend on k), and
+    the step takes it implicitly, u ← u/(1 + kΔt), so each step's speed at
+    the middle over the one before, r, gives kΔt = 1/r − 1 exactly. Read
+    after the first two steps (the kick's own divergence taken out) over
+    the next eight. Asked, for water and for the 0.45 carrier:
+      a. cold, the drag is the gap's 12ν/h² at the rest gap (the drag time
+         lab.dragSeconds gives) within 3%: the read is the drag, absolutely;
+      b. warm (30 K at the middle, Heat Decay 1 so it stays), cold drag
+         over warm is the liquid's own μ(20)/μ(20 + ΔT) at the probe's
+         temperature within 5%;
+      c. and water's law agrees with the tables (μ 1.0016 mPa·s at 20 °C,
+         0.5465 at 50 °C, CRC Handbook) within 1% at +30 K, so the law the
+         solver is held to is water's, not only the code's.
+    Measured while writing it (lab, 128²): water's drag time 0.333 s,
+    cold/warm 1.829 against Vogel's 1.84 (tables 1.833); the 0.45 carrier
+    3.649 against its law's 3.66. The bar (5% of the law, in place of 1.4 to
+    1.8) is the owner's call.
+  */
+  const DT6 = 1 / 60, WARM6 = 30;
+  const tempVisc = await page.evaluate(async ({ DT6, WARM6 }) => {
     const N = 128;
     const probe = (Math.floor(N * 0.5) + Math.floor(N * 0.5) * N) * 4;
-
-    // Cold plate (T = 0)
-    await lab.create(N, N);
-    lab.dye(0.5, 0.5, 0.15, [1, 1, 1], 1.0);
-    lab.flush();
-    await lab.step(30, { thinGap: 1, gapThickness: 0.45, air: 0.5, plateUpright: 0, dt: 1 / 60 });
-    const vCold = await lab.field('vel');
-    const speedCold = Math.abs(vCold[probe + 1]);
-
-    // Warm plate (T = 30°C across plate)
-    await lab.create(N, N);
-    lab.dye(0.5, 0.5, 0.15, [1, 1, 1], 1.0);
-    lab.vel(0.5, 0.5, 2.0, [0, 0, 30.0, 0]);
-    lab.flush();
-    await lab.step(30, { thinGap: 1, gapThickness: 0.45, air: 0.5, plateUpright: 0, dt: 1 / 60, heatDecay: 1.0 });
-    const vWarm = await lab.field('vel');
-    const speedWarm = Math.abs(vWarm[probe + 1]);
-
-    return { speedCold, speedWarm, ratio: speedWarm / Math.max(speedCold, 1e-6) };
-  });
-
-  check(
-    'thin-gap mobility rises with heat as water viscosity drops ~2%/K',
-    tempVisc.ratio > 1.4 && tempVisc.ratio < 1.8,
-    `cold speed ${tempVisc.speedCold.toFixed(5)}, warm speed (30°C) ${tempVisc.speedWarm.toFixed(5)}, ratio ${tempVisc.ratio.toFixed(3)}`
-  );
+    const drag = async (thick, T) => {
+      await lab.create(N, N);
+      const o = { thinGap: 1, gapThickness: thick, plateUpright: 0, dt: DT6, heatDecay: 1.0 };
+      if (T) { lab.vel(0.5, 0.5, 2.0, [0, 0, T, 0]); lab.flush(); }
+      await lab.step(2, o);
+      lab.vel(0.5, 0.5, 0.15, [0, 0.2, 0, 0]);
+      lab.flush();
+      const s = [];
+      let temp = 0;
+      for (let k = 0; k < 10; k++) {
+        await lab.step(1, o);
+        const v = await lab.field('vel');
+        s.push(v[probe + 1]);
+        temp = v[probe + 2];
+      }
+      const r = Math.pow(s[9] / s[1], 1 / 8);
+      return { kdt: 1 / r - 1, temp, first: s[1] };
+    };
+    const out = {};
+    for (const th of [0, 0.45]) out[th] = { cold: await drag(th, 0), warm: await drag(th, WARM6), seconds: lab.dragSeconds(th) };
+    return out;
+  }, { DT6, WARM6 });
+  {
+    const glyc = Math.log(1000);
+    // The poured liquid's own law: water's at Thickness 0, a carrier's mixing water's and glycerine's by its ln ν over glycerine's 1000 (as hsPrep's fClear).
+    const lawOf = (th, dT) => {
+      const t = Math.min(1, Math.log(1e-6 * 10 ** (3 * th) / WATER_NU) / glyc);
+      return Math.exp((1 - t) * Math.log(waterThermalViscRatio(dT)) + t * Math.log(glycerineThermalViscRatio(dT)));
+    };
+    const tables = 1.0016 / 0.5465;
+    const vogel = 1 / waterThermalViscRatio(30);
+    const parts = [], oks = [];
+    for (const th of ['0', '0.45']) {
+      const r = tempVisc[th];
+      const absolute = (DT6 / r.seconds) / r.cold.kdt;
+      const ratio = r.cold.kdt / r.warm.kdt, law = 1 / lawOf(Number(th), r.warm.temp);
+      oks.push(Math.abs(absolute - 1) < 0.03 && Math.abs(ratio / law - 1) < 0.05 && r.cold.first > 1e-4);
+      parts.push(`Thickness ${th}: drag time ${(DT6 / r.cold.kdt).toFixed(4)} s (the gap's ${r.seconds.toFixed(4)}), cold/warm ${ratio.toFixed(3)} against its law's ${law.toFixed(3)} at ${r.warm.temp.toFixed(1)} K`);
+    }
+    oks.push(Math.abs(vogel / tables - 1) < 0.01);
+    check(
+      'heat thins the poured liquid by its own law: the gap\'s drag falls with water\'s Vogel law and the carrier\'s own',
+      oks.every(Boolean),
+      `${parts.join('; ')}; water's law +30 K ${vogel.toFixed(3)} against the tables' ${tables.toFixed(3)}`
+    );
+  }
 
   // ── 7: Oil density (rho_oil ~ 0.85 < rho_water = 1.0) ──
   const oilForces = await page.evaluate(async () => {
