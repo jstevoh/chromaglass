@@ -376,6 +376,7 @@
     "finedye": "node scripts/finedye.mjs",
     "stillcloseup": "node scripts/stillcloseup.mjs",
     "turing": "node scripts/turing.mjs",
+    "rxntheory": "node scripts/rxntheory.mjs",
     "royopen": "node scripts/royopen.mjs",
     "lamp": "node scripts/lamp.mjs",
     "lampzero": "node scripts/lampzero.mjs",

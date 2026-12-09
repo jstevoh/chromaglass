@@ -265,7 +265,7 @@ full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-
 (Record streams to disk) · 13-native-6 after Gate A and the launch show · 53-1b · 54i-10 (the first
 five minutes of a new visitor) with the UI red team's first-visit items (55-4 the first-visit
 hint and the No sound chip, 55-7 WebGPU asked before the sign-in; 55-33 the starter desk and
-55-34 play before the sign-in, both chosen by the owner 2026-12-05) · 53-5 (probes P1, P2/`53-5d`, and P4/`53-5f` measured 2026-12-06; P3 as 53-5e) with 53-5b (measured 2026-12-06; 11 ms sustainable budget; `WORK_BUDGET_MS` 9 → 11 split to 53-5b-2) · 14h (the site works offline) · 53-6 (shipped 2026-12-06: 41-look pace/form/spectrum + 30 s drops alive, `53-16a` and `53-6c` found, The Well split to `53-6b`; Gate 1 closes
+55-34 play before the sign-in, both chosen by the owner 2026-12-05) · 53-5 (probes P1, P2/`53-5d`, and P4/`53-5f` measured 2026-12-06; P3 as 53-5e) with 53-5b (measured 2026-12-06; 11 ms sustainable budget; `WORK_BUDGET_MS` 9 → 11 split to 53-5b-2) · 14h (the site works offline) · 53-6 (shipped 2026-12-06: 41-look pace/form/spectrum + 30 s drops alive, `53-16a` and `53-6c` found, The Well split to `53-6b`, whose reaction-diffusion linear-theory first part shipped `npm run rxntheory`, leaving GPU checks, shear flow, Rayleigh-Bénard & Well data open; Gate 1 closes
 here) · 54i-3 (the ear in an AudioWorklet, shipped 2026-12-07; 54i-3b WebKit owed on the Mac) · 14t with 54i-4 (the bar from what already
 knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-5c (a
 step-time gate) · 54i-2 (every input stamped where it starts) · 53-4 (the smear, measured)
