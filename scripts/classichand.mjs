@@ -86,7 +86,15 @@ const TURN_MAX = 5;
 const WHOLE_MAX = 0.3;
 const REAL = `real shows ${Math.min(...REAL_SHOWS.map((x) => x.own))}–${Math.max(...REAL_SHOWS.map((x) => x.own))} %/s, ${Math.min(...REAL_SHOWS.map((x) => x.turnover))}–${Math.max(...REAL_SHOWS.map((x) => x.turnover))} s, ${Math.min(...REAL_SHOWS.map((x) => x.wholeShare))}–${Math.max(...REAL_SHOWS.map((x) => x.wholeShare))}`;
 const KEPT = 2.5;    // points of the oil in the middle third over 5 s; the glass lost 1.7, the old discs 23
-const PUMPED = 10;
+/*
+  The control's bar is check 4's own (the owner, 2026-12-09, PLAN 38w-37). It
+  was 10 when the old discs lost 23 points in 5 s, but 11 or more of those
+  were the mix carried by area: every downstroke diluted the oil inside its
+  bodies, and the haze it left drifted out. Carried as a volume, the old discs
+  lose 5.0 (65.0 -> 60.0 %, total oil kept to 0.001%), still twice what check
+  4 lets the glass lose, so the control still shows that check catching them.
+*/
+const PUMPED = KEPT;
 const COLOUR = 0.9;
 const SETTLE_SECS = 20;
 const SETTLE_WINDOW = 10;
