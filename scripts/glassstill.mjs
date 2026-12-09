@@ -233,10 +233,11 @@ console.log('\n4. Pull the cord and the glass stops');
 
 console.log('\n5. The app hands the cord its LFOs');
 {
-  // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d.
+  // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d,
+  // made once there and its fields written each frame since 50c-7d-1, so the lines read are the frame's writes.
   const lv = frameLoopSource();
   const ctx = lv.match(/const patchCtx: PatchContext = \{[\s\S]*?\};/)?.[0] ?? '';
-  check('the frame loop\'s patch context carries `shape: modRef.current` and the LFOs\' share', /shape:\s*modRef\.current,/.test(ctx) && /shapeImpact:\s*settingsRef\.current\.shapeImpact\s*\?\?\s*1/.test(ctx),
+  check('the frame loop\'s patch context carries `shape: modRef.current` and the LFOs\' share', !!ctx && /patchCtx\.shape\s*=\s*modRef\.current;/.test(lv) && /patchCtx\.shapeImpact\s*=\s*settingsRef\.current\.shapeImpact\s*\?\?\s*1;/.test(lv),
     ctx ? 'found' : 'no patchCtx');
   check('and the frame loop steps the LFOs', /modRef\.current\.step\(/.test(lv));
   /*
