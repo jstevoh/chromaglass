@@ -255,16 +255,13 @@ const shots = await page.evaluate(async (controls) => {
   const all = { film, mark, backPlate: true, backRotation: Math.PI };
   const shot = (set, cam = all) => lab.render(S, { ...base, ...set }, cam);
   /*
-    The front plate alone, for the grades (section 3), at Transmission 0.5:
-    the picture their bars were measured on. With the dye's depth drawn
-    (Transmission 1, the default since PLAN 18l) the thin dye on this plate
-    goes pale and the picture brightens (its brightest tenth 146 -> 198 of
-    255), and contrast at 1.8 about mid-grey then carries that tenth into
-    white, where the screen and not the control caps the spread: 1.30 times
-    against 1.50 at 0.5, measured. The grades are the mixer's; how deep a
-    dye draws is not theirs to answer for (PLAN 18l-6).
+    The front plate alone, for the grades (section 3), at Transmission 1 (the
+    default since PLAN 18l; PLAN 18l-6 dropped the temporary 0.5 pin). With
+    linear light and the current decode, the lab's front plate has headroom at
+    Transmission 1 (brightest tenth 158.4 -> 192.5 under 1.8x contrast, well
+    below 255) and spread 50.9 -> 68.8 (1.35x against the bar's 1.3).
   */
-  const GRADED = { layerCount: 1, filmMix: 0, markMix: 0, transmission: 0.5 };
+  const GRADED = { layerCount: 1, filmMix: 0, markMix: 0 };
   const out = {
     S,
     def: await shot({}),
