@@ -21,8 +21,8 @@
  * the bars catch a change).
  */
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const arg = (name, fallback) => {
@@ -40,10 +40,50 @@ const OVER = JSON.parse(arg('over', '{}'));
 const SPEED = Number(arg('speed', 2.5));
 const CAMS = JSON.parse(arg('cams', '[{"name":"plate","cam":{}},{"name":"closeup","cam":{"zoom":3,"cx":0.45,"cy":0.55}}]'));
 
+/**
+ * Hash the actual file bytes on disk of every input that contributed to the
+ * lab's esbuild output (`bytesInOutput > 0`). Hashing bytes (rather than
+ * byte lengths) catches same-length edits such as changing a constant, and
+ * throwing on empty or missing outputs prevents passing on nothing.
+ */
+function bundleInputHashes(metafile, root) {
+  const outputs = Object.values(metafile?.outputs ?? {});
+  if (outputs.length === 0) throw new Error('samelook-scenes: esbuild metafile has no outputs');
+  const files = new Set();
+  for (const o of outputs) {
+    for (const [k, v] of Object.entries(o.inputs ?? {})) {
+      if ((v?.bytesInOutput ?? 0) > 0) files.add(k);
+    }
+  }
+  if (files.size === 0) throw new Error('samelook-scenes: esbuild metafile lists no inputs');
+  const realRoot = realpathSync(root);
+  const inputs = {};
+  for (const f of [...files].sort()) {
+    const abs = isAbsolute(f) ? f : resolve(realRoot, f);
+    const rel = relative(realRoot, realpathSync(abs)).replace(/\\/g, '/');
+    if (rel.startsWith('..') || isAbsolute(rel)) {
+      throw new Error(`samelook-scenes: metafile input escapes tree: ${f}`);
+    }
+    inputs[rel] = createHash('sha256').update(readFileSync(abs)).digest('hex');
+  }
+  return inputs;
+}
+
 process.chdir(tree);
 const { openLab } = await import(pathToFileURL(join(tree, 'scripts/lab.mjs')).href);
-const { page, js, close } = await openLab({ tag: arg('tag', 'samelook') });
+const { page, js, metafile: labMeta, close } = await openLab({ tag: arg('tag', 'samelook') });
 const bundle = createHash('sha256').update(js).digest('hex').slice(0, 16);
+// Older commits compared with --ref (including origin/main before 46-4) return
+// no metafile from openLab yet; load esbuild only after process.chdir(tree)
+// so esbuild never caches ROOT as its working directory for dir/scripts/lab.mjs.
+let metafile = labMeta;
+if (!metafile) {
+  const { build } = await import('esbuild');
+  metafile = (await build({
+    entryPoints: ['scripts/lab-entry.ts'], bundle: true, format: 'esm', write: false, metafile: true, logLevel: 'silent', absWorkingDir: tree,
+  })).metafile;
+}
+const inputs = bundleInputHashes(metafile, tree);
 const t0 = Date.now();
 try {
   const shots = await page.evaluate(async ({ GRID, SIZE, RENDER, STEPS, LOOKS, OVER, CAMS, SPEED }) => {
@@ -107,7 +147,7 @@ try {
     }
     return shots;
   }, { GRID, SIZE, RENDER, STEPS, LOOKS, OVER, CAMS, SPEED });
-  const meta = { tree, bundle, grid: GRID, size: SIZE, render: RENDER, steps: STEPS, over: OVER, seconds: (Date.now() - t0) / 1000 };
+  const meta = { tree, bundle, inputs, grid: GRID, size: SIZE, render: RENDER, steps: STEPS, over: OVER, seconds: (Date.now() - t0) / 1000 };
   if (out) writeFileSync(out, JSON.stringify({ meta, shots }));
   else console.log(JSON.stringify(meta), shots.length, 'shots');
 } finally {

@@ -13,7 +13,7 @@ import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 /**
  * `entry` swaps the page's script for one that imports lab-entry.ts and adds
@@ -27,12 +27,15 @@ import { readFileSync } from 'node:fs';
  * `js` is the bundle's text, for a check to see that its control really is
  * another program (`npm run lampzero`: a plugin whose filter matched no file
  * would hand back the plain shader, and two plain labs agree on any GPU).
+ * `metafile` is esbuild's build metafile (also written to `${out}.meta.json`),
+ * listing the inputs that actually entered the lab bundle (`npm run samelook`).
  */
 export async function openLab({ entry = 'scripts/lab-entry.ts', plugins = [], tag = '', software = false } = {}) {
   const base = entry === 'scripts/lab-entry.ts' ? 'lab-page'
     : `lab-page-${entry.replace(/^.*\//, '').replace(/\.[^.]+$/, '')}`;
   const out = `node_modules/.cache/${base}${tag ? `-${tag}` : ''}.js`;
-  await build({ entryPoints: [entry], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', plugins });
+  const result = await build({ entryPoints: [entry], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', metafile: true, absWorkingDir: process.cwd(), plugins });
+  writeFileSync(`${out}.meta.json`, JSON.stringify(result.metafile));
   const js = readFileSync(out, 'utf8');
   const server = createServer((req, res) => {
     if (req.url === '/page.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(js); return; }
@@ -57,5 +60,5 @@ export async function openLab({ entry = 'scripts/lab-entry.ts', plugins = [], ta
   page.on('pageerror', (e) => console.log('  [lab error]', e.message.slice(0, 300)));
   await page.goto(`http://localhost:${port}/`);
   await page.waitForFunction(() => window.labReady === true);
-  return { page, js, close: async () => { await browser.close(); server.close(); } };
+  return { page, js, metafile: result.metafile, close: async () => { await browser.close(); server.close(); } };
 }
