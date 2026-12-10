@@ -139,17 +139,23 @@ const rig = ({ oom = null, workDone = true } = {}) => {
   const dir = new URL('../src/gpu/fluid/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]);
   const bodies = files.flatMap(([f, src]) => [...src.matchAll(/(?:override )?clear\(\): void \{\n([\s\S]*?)\n  \}\n/g)].map((m) => [f, m[1]]));
-  const onClean = bodies.filter(([, b]) => /plateClean\)\s*return/.test(b)).map(([f]) => f);
-  const wet = files.find(([f]) => f === 'wet.ts')[1];
-  const core = files.find(([f]) => f === 'core.ts')[1];
-  const sets = files.flatMap(([f, src]) => [...src.matchAll(/slicedFresh = true/g)].map(() => f));
+  // Any early way out of a clear (a return, a skip test on a flag or helper) outside FluidWet's one slicedFresh line.
+  const SKIP_LINE = /^\s*if \(this\.slicedFresh\) \{ this\.slicedFresh = false; return; \}$/m;
+  const exits = bodies.filter(([f, b]) => /\breturn\b/.test(f === 'wet.ts' ? b.replace(SKIP_LINE, '') : b) || /if \([^)]*(plateClean|[Cc]lean\()/.test(b)).map(([f]) => f);
   const wetClear = bodies.find(([f]) => f === 'wet.ts')?.[1] ?? '';
-  const consumed = /^\s*\/\/[^\n]*\n\s*if \(this\.slicedFresh\) \{ this\.slicedFresh = false; return; \}/.test(wetClear);
+  const consumed = SKIP_LINE.test(wetClear);
+  const named = bodies.filter(([, b]) => /slicedFresh/.test(b)).map(([f]) => f);
+  const core = files.find(([f]) => f === 'core.ts')[1];
   const submitDrops = /protected submit\(enc: GPUCommandEncoder\): void \{[^}]*this\.slicedFresh = false;/.test(core);
-  const inSlice = (wet.match(/clearSlice\(slice: number\)[\s\S]*?\n  \}\n/) ?? [''])[0];
+  // Every place the clean flag is dropped drops the slice flag beside it (within the same statement or the next line).
+  const unpaired = files.flatMap(([f, src]) => [...src.matchAll(/this\.plateClean = false;/g)]
+    .filter((m) => !/slicedFresh = false;/.test(src.slice(m.index, m.index + 120))).map(() => f));
+  const sets = files.flatMap(([f, src]) => [...src.matchAll(/slicedFresh = true/g)].map(() => f));
+  const wet = files.find(([f]) => f === 'wet.ts')[1];
+  const inSlice = ((wet.match(/clearSlice\(slice: number\)[\s\S]*?\n  \}\n/) ?? [''])[0].match(/slicedFresh = true/g) ?? []).length;
   check('clear() never skips on plateClean; only the one clear after the last slice does',
-    bodies.length >= 4 && onClean.length === 0 && consumed && submitDrops && sets.length === 2 && sets.every((f) => f === 'wet.ts') && (inSlice.match(/slicedFresh = true/g) ?? []).length === 2,
-    `${bodies.length} clear() bodies, ${onClean.length} returning on plateClean${onClean.length ? ` (${onClean.join(', ')})` : ''}; FluidWet.clear consumes slicedFresh ${consumed}; submit drops it ${submitDrops}; set ${sets.length}x, inside clearSlice ${(inSlice.match(/slicedFresh = true/g) ?? []).length}x`);
+    bodies.length >= 4 && exits.length === 0 && consumed && named.join() === 'wet.ts' && submitDrops && unpaired.length === 0 && sets.length === 2 && inSlice === 2,
+    `${bodies.length} clear() bodies, ${exits.length} with another way out${exits.length ? ` (${exits.join(', ')})` : ''}; FluidWet.clear consumes slicedFresh ${consumed}, named in ${named.join(', ') || 'none'}; submit drops it ${submitDrops}; ${unpaired.length} plateClean drops without it${unpaired.length ? ` (${unpaired.join(', ')})` : ''}; set ${sets.length}x, inside clearSlice ${inSlice}x`);
 }
 
 const failed = checks.filter((c) => !c.ok).length;

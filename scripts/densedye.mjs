@@ -22,7 +22,11 @@
  *
  *   1. control: the amounts that no cap reaches (0.5, 1, 2.5) are each
  *      darker than the last in green and blue, so the check sees density
- *   2. from 2.5 up (5, 10, 20) no channel brightens: each at most the one
+ *   2. past the old cap the dye is still drawn deeper: blue falls from 2.5 to
+ *      5 units (the depth the decode draws stops at 4 units, 18l-3, so past
+ *      5 a flat level is that floor, not a cap; this line is what tells a
+ *      pack clamped near the old cap from the floor)
+ *   3. from 2.5 up (5, 10, 20) no channel brightens: each at most the one
  *      before it (a drawn level is a whole number, so equal is allowed)
  */
 import { openLab } from './lab.mjs';
@@ -59,6 +63,8 @@ try {
   const low = pairs(LOW).every(([a, b]) => drawn[b][1] < drawn[a][1] && drawn[b][2] < drawn[a][2]);
   check('control: below the old cap each amount is darker than the last in green and blue', low,
     LOW.map((a) => `${a}: ${drawn[a].slice(1).join('/')}`).join(' → '));
+  check('past the old cap the dye is drawn deeper: blue falls from 2.5 to 5 units', drawn[5][2] < drawn[2.5][2] - 10,
+    `blue ${drawn[2.5][2]} → ${drawn[5][2]} (at least 10 levels)`);
   const bright = pairs(HIGH).flatMap(([a, b]) => [0, 1, 2].filter((c) => drawn[b][c] > drawn[a][c]).map((c) => `${'rgb'[c]} ${drawn[a][c]} → ${drawn[b][c]} at ${a} → ${b}`));
   check('from 2.5 up no channel brightens as the dye thickens', bright.length === 0,
     bright.length ? bright.join('; ') : HIGH.map((a) => `${a}: ${drawn[a].join('/')}`).join(' → '));

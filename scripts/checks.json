@@ -4330,7 +4330,7 @@
       "name": "A dye that thickens never lets light back in",
       "shard": "lab27",
       "run": "npm run densedye",
-      "timeout": 10,
+      "timeout": 4,
       "why": [
         "PLAN 18l-2 (scripts/densedye.mjs): the plate's packed dye was 8 bits capped at an",
         "absorbance of 8, so a cobalt laid at 5, 10 and 20 units drew brighter blue (65, 68, 68)",
