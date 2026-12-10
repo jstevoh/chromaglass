@@ -324,6 +324,24 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       carry (`takeOver`), which changes the carried flow and requires a Claude check asserting
       that the thin solve's first step leaves the same field (and updating `gridmove`'s lab
       expectation).
+      - *Audit (2026-12-10, `origin/main` `6ea7eb51`; no source or check code changed — awaits
+        `47p-7c-2t-b` MBP reading and Claude Code check/brief):* (1) *Prerequisite gate
+        unmet:* `47p-7c-2t-b` (`npm run gridmove -- --grids 512,768 --looks
+        lava-lamp,chemical-clock` on the 120 Hz MacBook Pro) is still open (`#1404` `Left:`
+        and lines above); this machine is the 60 Hz MacBook Air (`Mac16,12`, `M4`,
+        `1920 x 1080 @ 60.00Hz`), which cannot hold `512²`/`768²` at refresh. (2) *Check
+        ownership & missing red check (`AGENTS.md`, `docs/handoff.md`):* `takeOver`
+        (`src/gpu/fluid/inputs.ts:1393-1408`) unconditionally runs `this.project(pass)` after
+        `carryArea` on `carry.vel` (`FieldCarry` at `inputs.ts:1346-1371` does not carry
+        `thinLive`, and `FluidCore.clear()` leaves `this.thinLive = false` before `takeOver` in
+        `src/sim/fluidSimulation.ts:611-612`). Skipping `this.project(pass)` on a Thin Gap
+        carry changes the carried velocity field before the first thin step (`thinProject` in
+        `src/gpu/fluid.ts:945`), has no red Claude check on `origin/main` asserting that the
+        thin solve's first step leaves the same field, and directly breaks
+        `scripts/gridmove.mjs:216-221` (`labHalf`), whose control asserts that `moveWay.ahead`
+        false builds all 11 `TAKE_OVER_KEYS` (`src/gpu/fluid/move.ts:26-30`) projection
+        pipelines on the first move's frame and that the show asks for 11 more pipelines than
+        the control.
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two
