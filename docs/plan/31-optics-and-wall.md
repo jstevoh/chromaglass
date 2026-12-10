@@ -114,18 +114,7 @@ the picker scale those quantities from very gentle to past nature (the owner's r
 2026-10-30 and 10-31). Every type is MIDI-learnable, on both desks, in presets, and on the
 phone's remote, in the same PR. Lens flares and light leaks stay out (Not copied, below).
 
-- **31f-1. One lens model (after 31a).** A pure module beside the camera code
-  (`src/lib/lens.ts` or `src/gpu/lens.ts`, plain functions over numbers) that turns a Lens
-  Type and its dials into uniforms, read by both the plate's projector path and the camera
-  pass, so nothing downstream is told two things about one lens. 31a's thin-lens disc blur
-  per dish is its focus term. In the camera pass, the blur's distance becomes a real one
-  (the solver's surface height, the drops' domes in the gap, at 38r's real millimetres)
-  instead of the painted `h`, the `chromatic` dial becomes the glass's V (a dial past real
-  dispersion allowed), and the fixed 0.6 vignette becomes the lens's own falloff.
-  *Measure:* in the lab, a sharp disc's blur width against focus and f-number within 10 %
-  of the thin-lens prediction; a grid's distortion within half a pixel of the
-  Brown–Conrady mapping; the corner-to-centre ratio within 2 % of cos⁴θ times the pupil;
-  and the default type the same picture to the bit as today.
+- ~~**31f-1. One lens model (after 31a).**~~ **shipped (this PR)**: `src/lib/lens.ts` turns a Lens Type and its dials into uniforms read by both `src/gpu/plateUniforms.ts` (`lensToPlateUniforms`, carrying 31a/51b's `focusBoxPx`, `lensStop`, and `cameraOn`) and `src/gpu/camera.ts` (`lensToCameraUniforms`). In the camera pass (`src/gpu/wgsl/camera.ts`, `cameraFields.ts`), non-classic lenses compute thin-lens CoC from real liquid height in millimetres (`SurfaceHeight`, drops' domes in the 2 mm gap, ferrofluid spikes up to 4 mm encoded in `aux.z` when `cameraOn > 1`), map `chromatic` to glass Abbe number `V`, apply Brown–Conrady distortion / rectilinear or equidistant mapping, and replace the fixed `0.6` vignette with linear-light `cos^4(theta)` times cat's-eye pupil overlap; the default `'classic'` type preserves today's pixels bit for bit. (Check owed: permanent `npm run` check for thin-lens blur width, Brown–Conrady distortion, `cos^4(theta)` × pupil falloff, and `'classic'` bit identity; verified in `scratch/lens-check.mjs` 7/7.)
 - **31f-2. Projector Lens Types.** On the projected show:
   **Classic overhead** (a typical overhead projector's head lens, the default, today's
   look); **Fast** (a wide aperture, so 31a's two dishes cannot both be sharp and riding
