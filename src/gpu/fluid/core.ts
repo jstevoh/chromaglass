@@ -604,6 +604,17 @@ export class FluidCore {
 
   /** True once `clear()` or all `clearSlice()` passes finished and nothing wrote to the solver since. */
   protected plateClean = false;
+  /*
+    True from the moment a regrid's last `clearSlice` finishes until the next
+    submit or clear: the one clear it may skip is the very next, which is
+    `attachGpu`'s on the swap frame (PLAN 47p-7c-2t-c). Only that one. The
+    PR that brought the slices (#1389) skipped every clear while
+    `plateClean` was set, and that flag is not dropped by every writer
+    (`surfaceHeight.setFromHost` submits on its own), so a Clear or a look's
+    load after such a write could have left it on the plate. A solver just
+    sliced clean and attached has had nothing between.
+  */
+  protected slicedFresh = false;
 
   constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean }) {
     this.N = physicalSize;
@@ -978,21 +989,6 @@ export class FluidCore {
     this.grainAge = 0;
   }
 
-  /*
-    The skip is asked for by name, and only by `attachGpu`, never inside
-    `clear()` itself. The flag is dropped by this class's own submits and its
-    direct texture writes, but not by every submodule that keeps a field and
-    submits on its own (`surfaceHeight.setFromHost` writes its staging and
-    submits outside `submit()`): a Clear button or a look's load that found
-    the flag still set from before such a write would have left the plate
-    holding it. A solver just built and cleared, then attached, has had no
-    such write between, which is the one case the skip is for.
-  */
-  clearUnlessFresh(): void {
-    if (this.plateClean) return;
-    this.clear();
-  }
-
   /** Wipe the plate: no dye, no motion, the gap at rest. */
   clear(): void {
     this.resetClearFlags();
@@ -1107,6 +1103,7 @@ export class FluidCore {
   /** A submit that may change a field: counted, so the next readback reads it. */
   protected submit(enc: GPUCommandEncoder): void {
     this.plateClean = false;
+    this.slicedFresh = false;
     this.device.queue.submit([enc.finish()]);
     this.reads.wroteOne();
   }

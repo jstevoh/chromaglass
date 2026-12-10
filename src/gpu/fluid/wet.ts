@@ -81,6 +81,7 @@ export class FluidWet extends FluidCover {
       this.device.queue.writeTexture({ texture: tex }, data, { bytesPerRow: n * 4 }, [n, n]);
     }
     this.plateClean = false;
+    this.slicedFresh = false;
     this.carrierWetLive = true;
     this.reads.wroteOne();
   }
@@ -198,6 +199,7 @@ export class FluidWet extends FluidCover {
       this.device.queue.writeTexture({ texture: tex }, data, { bytesPerRow: n * 16 }, [n, n]);
     }
     this.plateClean = false;
+    this.slicedFresh = false;
     this.multiPhaseLive = true;
     this.reads.wroteOne();
   }
@@ -236,7 +238,8 @@ export class FluidWet extends FluidCover {
   }
 
   override clear(): void {
-    if (this.plateClean) return;
+    // The one clear a sliced regrid may skip: attachGpu's, next after the last slice (core.ts, slicedFresh).
+    if (this.slicedFresh) { this.slicedFresh = false; return; }
     super.clear();
     this.oilSpreadLive = false;
     this.multiPhaseLive = false;
@@ -397,6 +400,7 @@ export class FluidWet extends FluidCover {
         || this.psi || this.surfaceHeight || this.oilSpread || this.multiPhase);
       if (!hasTail) {
         this.plateClean = true;
+        this.slicedFresh = true;
         return true;
       }
       return false;
@@ -425,6 +429,7 @@ export class FluidWet extends FluidCover {
     pass.end();
     this.submit(enc);
     this.plateClean = true;
+    this.slicedFresh = true;
     return true;
   }
 

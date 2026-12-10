@@ -78,7 +78,7 @@ export class FluidCover extends FluidReads {
     });
     const prevCover = this.coverGap;
     this.coverGap = h / DISH_GAP_FIELD_METRES;
-    if (this.coverGap !== prevCover) this.plateClean = false;
+    if (this.coverGap !== prevCover) { this.plateClean = false; this.slicedFresh = false; }
     this.rimIsAir = this.cover.wet < COVER_AREA * (1 - 1e-7);
     const dvCover = (h - hBefore) * COVER_AREA;
     const dvBead = Math.max(0, this.cover.plate - plateBefore);

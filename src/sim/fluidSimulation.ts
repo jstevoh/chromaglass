@@ -608,8 +608,7 @@ export class FluidSimulation {
   attachGpu(gpu: PlateSolver) {
     if (this.gpu) this.releaseGpu();      // resolution change: carry the field across
     this.gpu = gpu;
-    // A solver built and cleared beside the show is not cleared again here (PLAN 47p-7c-2t-c).
-    if (gpu.clearUnlessFresh) gpu.clearUnlessFresh(); else gpu.clear();
+    gpu.clear();
     this.carried = !!this.carry && !!gpu.takeOver?.(this.carry);
     this.wait.play(gpu);
     this.seeds.onAttach(gpu, this.carried, () => this.owed.take(!this.carried, (l, n, d) => this.layLook(l, n, d)));

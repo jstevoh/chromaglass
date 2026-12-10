@@ -13,8 +13,8 @@
  * liquids and the species twice, and the new grid's textures were first
  * touched on the frame they took over. #1389 clears the new solver in
  * slices (`clearSlice`) on the frames before the swap, builds the plate's
- * targets for the new grid beside the old (`prepareLayers`), and attaches
- * with `clearUnlessFresh`, so the swap frame does none of it.
+ * targets for the new grid beside the old (`prepareLayers`), and lets
+ * the attach skip its clear once, so the swap frame does none of it.
  *
  * The timing is `npm run gridmove`'s, on the Mac. This asks the order of
  * things in `makeSolverSwap` (src/engine/solverSwap.ts), which no lab run
@@ -33,11 +33,13 @@
  *   5. an out-of-memory build is let go: disposed, the staged plate targets
  *      dropped, `failed` told the grid, and the fluid keeps its old solver
  *   6. `drop` while slicing lets the new solver and the staged targets go
- *   7. `attachGpu` asks a solver that offers it to clear only if it is not
- *      fresh (src/sim/fluidSimulation.ts), and `clear()` itself never skips
- *      (the source says so: a Clear or a look's load must always empty it)
+ *   7. no `clear()` in the solver's chain skips on `plateClean` (a Clear or a
+ *      look's load must always empty it); only the one clear right after a
+ *      regrid's last slice (`attachGpu`'s on the swap frame) may, by a flag
+ *      set inside `clearSlice` and dropped by every submit (read from the
+ *      source: there is no GPU here)
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { makeSolverSwap } from '../src/engine/solverSwap.ts';
 
 const checks = [];
@@ -126,13 +128,28 @@ const rig = ({ oom = null, workDone = true } = {}) => {
     `disposed ${b.s.disposed}, staged dropped ${r.dropped}`);
 }
 {
-  const sim = readFileSync(new URL('../src/sim/fluidSimulation.ts', import.meta.url), 'utf8');
-  const core = readFileSync(new URL('../src/gpu/fluid/core.ts', import.meta.url), 'utf8');
-  const attach = sim.slice(sim.indexOf('attachGpu(gpu'), sim.indexOf('attachGpu(gpu') + 600);
-  const clearBody = core.slice(core.indexOf('  clear(): void {'), core.indexOf('  clear(): void {') + 400);
-  check('attachGpu asks for clearUnlessFresh, and clear() itself never skips',
-    /gpu\.clearUnlessFresh\)\s*gpu\.clearUnlessFresh\(\);\s*else gpu\.clear\(\)/.test(attach) && !/plateClean\)\s*return/.test(clearBody) && /clearUnlessFresh\(\): void \{\s*if \(this\.plateClean\) return;\s*this\.clear\(\);/.test(core),
-    'attachGpu, FluidCore.clear and clearUnlessFresh read from the source');
+  /*
+    The skip, read from the source (no GPU here): every clear() in the solver's
+    chain wipes, except that the outermost (FluidWet's, the one callers reach)
+    lets one clear go right after a regrid's last slice. That flag is set only
+    where clearSlice finishes, consumed by that one clear, and dropped by every
+    submit and direct write. The PR's own form, a clear() that returned while
+    plateClean was set, is what this rules out.
+  */
+  const dir = new URL('../src/gpu/fluid/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]);
+  const bodies = files.flatMap(([f, src]) => [...src.matchAll(/(?:override )?clear\(\): void \{\n([\s\S]*?)\n  \}\n/g)].map((m) => [f, m[1]]));
+  const onClean = bodies.filter(([, b]) => /plateClean\)\s*return/.test(b)).map(([f]) => f);
+  const wet = files.find(([f]) => f === 'wet.ts')[1];
+  const core = files.find(([f]) => f === 'core.ts')[1];
+  const sets = files.flatMap(([f, src]) => [...src.matchAll(/slicedFresh = true/g)].map(() => f));
+  const wetClear = bodies.find(([f]) => f === 'wet.ts')?.[1] ?? '';
+  const consumed = /^\s*\/\/[^\n]*\n\s*if \(this\.slicedFresh\) \{ this\.slicedFresh = false; return; \}/.test(wetClear);
+  const submitDrops = /protected submit\(enc: GPUCommandEncoder\): void \{[^}]*this\.slicedFresh = false;/.test(core);
+  const inSlice = (wet.match(/clearSlice\(slice: number\)[\s\S]*?\n  \}\n/) ?? [''])[0];
+  check('clear() never skips on plateClean; only the one clear after the last slice does',
+    bodies.length >= 4 && onClean.length === 0 && consumed && submitDrops && sets.length === 2 && sets.every((f) => f === 'wet.ts') && (inSlice.match(/slicedFresh = true/g) ?? []).length === 2,
+    `${bodies.length} clear() bodies, ${onClean.length} returning on plateClean${onClean.length ? ` (${onClean.join(', ')})` : ''}; FluidWet.clear consumes slicedFresh ${consumed}; submit drops it ${submitDrops}; set ${sets.length}x, inside clearSlice ${(inSlice.match(/slicedFresh = true/g) ?? []).length}x`);
 }
 
 const failed = checks.filter((c) => !c.ok).length;
