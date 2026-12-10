@@ -350,8 +350,12 @@ try {
       `poster at ${arrived?.at ?? '—'} ms, first loop request at ${videos[0]?.at ?? '—'} ms (${videos[0]?.p ?? 'none'}), ${loop ? `playing ${loop.src.split('/').pop()}${loop.muted ? ' muted' : ' WITH SOUND'}` : 'not playing'}`);
     check('4. nothing of the music clip is asked for before it is scrolled to', !asked(log, /^\/landing\/music\//).length, asked(log, /^\/landing\/music\//).map((e) => e.p).join(', '));
     const credit = await page.locator('[data-cg-music-credit]').innerText().catch(() => '');
-    check('4. the music credit names the track, the artist and the licence, with links',
+    // The link's words are the composer's own site, read from its address: until 34a-9 they were
+    // written into the page as Scott Buckley's, and a clip of another composer's piece credited
+    // his site while linking to the right one.
+    check('4. the music credit names the track, the artist, the licence and the composer\'s site, with links',
       credit.includes(LANDING_MUSIC.artist) && credit.includes(LANDING_MUSIC.title) && credit.includes(LANDING_MUSIC.licence.name)
+        && credit.includes(new URL(LANDING_MUSIC.page).hostname.replace(/^www\./, ''))
         && (await page.locator(`[data-cg-music-credit] a[href="${LANDING_MUSIC.licence.url}"]`).count()) === 1
         && (await page.locator(`[data-cg-music-credit] a[href="${LANDING_MUSIC.page}"]`).count()) === 1,
       credit.replace(/\s+/g, ' ').slice(0, 160));

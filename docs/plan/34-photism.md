@@ -125,7 +125,9 @@ a grid of generic stock thumbnails: ours are the plate itself.
   *Shot 2026-12-09 on the MBP (#1383):* the six films at 768² (engine label checked before and
   after each), the cards' loops cut where each film is busiest (Permafrost from 40 s, Hymn to the
   Dawn from 85 s), the hero from Permafrost 40 s, Hymn 360 s, Effervescence 90 s and Undertow 40 s,
-  the music clip still Undertow from 60 s until the owner picks a beat clip (34a-9c), and the 15
+  the music clip still Undertow from 60 s until the owner picks a beat clip (34a-9c; *picked
+  2026-12-09 8:43 PM PST: Werq by Kevin MacLeod played by Splodascope, 127 s to 147 s of the
+  channel's film `yAlIvN8Pm1A`, cut by `LANDINGCLIPS_FILMS=<NAS>/site-2026-12/youtube-uploads`*), and the 15
   looks cards with the grid pinned at 768² as the films are (`LANDINGLOOKS_SIM=768`). The whole
   Effervescence film floods white after 2:25 (34a-9g; a second seed did the same), so the channel
   keeps its old film; the card and hero cut from the good first half. The other five go up on

@@ -89,3 +89,17 @@ seconds of silence, which is cut.
 | 7 | Cylinder Seven | Lava Lamp | https://archive.org/download/Cylinders-15736/Chris_Zabriskie_-_07_-_Cylinder_Seven.mp3 | `b065596eeca06a82aabc6a46cd7446e56d62ff5fa761abf92d8147a3c3adde96` | 532.2 s |
 | 8 | Cylinder Eight | Galaxy | https://archive.org/download/Cylinders-15736/Chris_Zabriskie_-_08_-_Cylinder_Eight.mp3 | `4f980cf97608dd9f0c7dbed8a9742d0083584767b2e8338ac50514ca0700129a` | 338.9 s |
 | 9 | Cylinder Nine | Aurora Borealis | https://archive.org/download/Cylinders-15736/Chris_Zabriskie_-_09_-_Cylinder_Nine.mp3 | `108c6a8babb1d088787d59442412a5bb50506c787892e5f8099a2b714dc659b7` | 308.5 s |
+
+## Kevin MacLeod: the webpage's music clip
+
+The "It plays to your music" clip (`LANDING_MUSIC` in `src/lib/landingMedia.ts`, `npm run
+landingclips`, PLAN 34a-9) is twenty seconds, from 127 s, of a Song film of Kevin MacLeod's
+*Werq* played whole by Splodascope. The owner picked it on 2026-12-09 from six electronic films
+(34a-9). Kevin MacLeod releases his incompetech library under CC BY 4.0, and the credit he asks for
+is "Werq" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0
+License, http://creativecommons.org/licenses/by/4.0/. The whole film is on the channel as
+`yAlIvN8Pm1A` with that credit.
+
+| Piece | Look | Page | SHA-256 of the file played | Clip |
+|---|---|---|---|---|
+| Werq | Splodascope | https://incompetech.com/music/royalty-free/ | `c399417277011c1f91dea30659116d37522350468b3054b0514e6affd9d307f0` | 127 s to 147 s of the film |
