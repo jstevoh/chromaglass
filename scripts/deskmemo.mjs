@@ -35,7 +35,7 @@ import { PANEL_BY_ID } from '../src/lib/deskLayout.ts';
 import { SETTINGS_SECTIONS } from '../src/lib/settingsMap.ts';
 import {
   MIXER_SETTING_KEYS, PHONE_STAGE_SETTING_KEYS, SECTION_SETTING_KEYS,
-  samePhoneStageSettings, sameSettingsBut, sectionBodyEqual, sectionOwnKeys,
+  samePhoneStageSettings, sameSettingsBut, sectionBodyEqual, sectionOwnKeys, patchesEmbedEqual,
 } from '../src/components/desk/deskEqual.ts';
 
 const checks = [];
@@ -305,6 +305,28 @@ check('phone with Light Show Look on a tab redraws on Film Stock (Look gates Gra
   !samePhoneStageSettings(base, bump(base, 'stock'), ['look']), 'stock');
 check('phone without Light Show Look still skips Film Stock',
   samePhoneStageSettings(base, bump(base, 'stock'), []), 'stock');
+
+// PLAN 53-13-2b (#1403's re-carry): the docked Patches panel skips the ear's and the
+// engine's ticks, but must redraw when a pin moves. App builds `pins` afresh every render,
+// so the comparator reads what it holds; the control is #1403's own list, which left the
+// pins out and kept a pinned LFO's chip dark.
+const fn = () => {};
+const noDesign = [];
+const pinsOf = perform => ({ perform, design: noDesign, onPin: fn });
+const patchesP = (extra = {}) => ({
+  embed: 'patches', settings: base, onUpdate: fn, onGoTo: fn, readEar: fn, lookId: 'classic',
+  focusSection: null, phone: false, pins: pinsOf(noPins), ...extra,
+});
+const noPins = [], lfoPinned = ['lfo1Bars'];
+const tick = patchesEmbedEqual(patchesP({ earView: { a: 1 }, musicTime: 1 }), patchesP({ earView: { a: 2 }, musicTime: 2, pins: pinsOf(noPins) }));
+const pinMoved = patchesEmbedEqual(patchesP(), patchesP({ pins: pinsOf(lfoPinned) }));
+const ownMoved = patchesEmbedEqual(patchesP(), patchesP({ settings: bump(base, 'lfo1Bars') }));
+const oldList = (a, b) => a.lookId === b.lookId && a.focusSection === b.focusSection && a.phone === b.phone
+  && a.onUpdate === b.onUpdate && a.onGoTo === b.onGoTo && sameSettingsBut(a.settings, b.settings, sectionOwnKeys('patches'));
+check('docked Patches skips a meter tick (a fresh pins object holding the same lists) and redraws on a pin and on its own setting',
+  tick && !pinMoved && !ownMoved, `tick skipped ${tick}, pin redraws ${!pinMoved}, LFO 1 Bars redraws ${!ownMoved}`);
+check('control: #1403\'s list (no pins) skips the pin move this line exists for',
+  oldList(patchesP(), patchesP({ pins: pinsOf(lfoPinned) })), 'passed: the pin line measures nothing');
 
 console.log('');
 const failed = checks.filter(c => !c.ok);

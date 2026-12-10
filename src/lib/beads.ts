@@ -1042,7 +1042,7 @@ let holeList = new Int32Array(0);
   straight wall) and which side of it is this drop's (+1 inside the arc's
   circle, when this is the smaller drop; -1 outside).
 */
-export function dropWall(R: number, Rj: number, D: number): { apex: number; rho: number; side: number } {
+export function dropWall(R: number, Rj: number, D: number, out?: { apex: number; rho: number; side: number }): { apex: number; rho: number; side: number } {
   const lo = Math.max(1, 0.35 * R), hi = D - Math.max(1, 0.35 * Rj);
   const t = (D * D + R * R - Rj * Rj) / (2 * D);
   const small = Math.min(R, Rj), big = Math.max(R, Rj);
@@ -1055,7 +1055,9 @@ export function dropWall(R: number, Rj: number, D: number): { apex: number; rho:
     apex = t + side * sag;
   }
   apex = lo <= hi ? Math.min(hi, Math.max(lo, apex)) : (lo + hi) / 2;
-  return { apex, rho: side === 0 ? 0 : rho, side };
+  const wallRho = side === 0 ? 0 : rho;
+  if (out) { out.apex = apex; out.rho = wallRho; out.side = side; return out; }
+  return { apex, rho: wallRho, side };
 }
 
 export function rasterDrops(beads: readonly Bead[], grid: number, S: number, out: Uint8ClampedArray, own: Float32Array, ids: Int32Array, amount = 1): void {
