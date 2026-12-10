@@ -168,10 +168,32 @@ a grid of generic stock thumbnails: ours are the plate itself.
     (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
     1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find
     which pass draws the rim and fix it at the interface, not with a blur.
-  - **34a-9g. Open: Splodascope floods white after ~2:25 in a song film.** Effervescence at 768²
+  - **34a-9g. Splodascope floods white after ~2:25 in a song film.** Effervescence at 768²
     (2026-12-09): a crowd of coloured drops to 2:20, then the plate washes out (mean brightness
     55-90 rising to 162-182), the drops are gone and thin dye streaks with comb stripes remain
     (also seen on Acid Trip, 34a-9e). 34a-6j's dark check cannot see a white flood either.
+    *Done (2026-12-10):* the thin gap carries heat as h·T and h and divides them back; in the
+    nearly empty strip at the open rim the two carried amounts drift apart (each channel has its
+    own limiter, a floor at 0 and half-float storage), so the divide made temperatures no cell
+    had held, up to 960 K at 384² by 112 s of Werq. The music's presses carried that heat inward
+    and the boil drove the water and the dye out of the dish by ~2:28. The unpack now keeps the
+    carried temperature between the coldest and warmest cell the carry could have drawn from (a
+    mix is an average: it makes no new temperature). `scripts/floodprobe.mjs` (Mac) reads it:
+    Werq × Splodascope 384², 200 s: hottest cell 960 K → 5.8 K, no white flood, dye mean held
+    0.47-0.50. `npm run heat` line 13 (evenly warm plate, pressed, bubbled and blown through):
+    warmest 2.18 K → 2.000 K. Not a clamp to a number: a cell can still heat past any bound by
+    its own lamp.
+  - **34a-9g-2. Open: the bound clips heat carried faster than two cells a step.** The 5×5
+    window covers the carry's reach today (each substep moves at most 0.45 cell); a faster carry
+    needs a wider window or the bound read from the carry's own donor cells.
+  - **34a-9g-3. Open: Splodascope's temperature still creeps** to ~3 K by 200 s of Werq under the
+    lamp and the heat cord after 34a-9g. Probably real heating; check that the decay balances it
+    over a whole song.
+  - **34a-9i. Open: Cyberpunk Neon floods flat magenta after ~50 s in a song film** (Cyborg Ninja,
+    2026-12-09): the separate neons mix into one violet-magenta and the dark gaps fill (30% of
+    the frame flat at 20 s, 60% at 32 s, ~95% from 65 s). Suspect: two additive layers ('lighter')
+    with dye fed faster than the regulator takes it out. Probe with `scripts/floodprobe.mjs`,
+    song against silent.
   - **34a-9h. Open: reelreader reads "skipped" frames in deterministic Song films** (Werq ×
     Splodascope 24, Effervescence 5, a music-move take 21). A Song film renders every frame at a
     fixed step, so either reelreader mistakes a sudden change (a drop landing) for a skip or

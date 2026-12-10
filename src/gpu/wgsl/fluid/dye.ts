@@ -370,7 +370,45 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (A.a.y > 0.5) {
     let v = textureLoad(vel, p, 0);
     let c = textureLoad(aux, p, 0);
-    let t = (c.x - c.y) / max(c.z, 1e-6);
+    var t = (c.x - c.y) / max(c.z, 1e-6);
+    /*
+      Mixing never makes a temperature its parcels did not have (PLAN
+      34a-9g). The liquid in a cell after the carry is parcels of the
+      liquid the step began with, from this cell and the cells its faces
+      reach, and its temperature is their mean weighted by how much of
+      each: it lies between the coldest and the warmest of them. So the
+      temperature is held to that range, the step's own temperatures
+      (\`vel\` here is the velocity before the carry, its z the heat every
+      hand and the lamp have already laid) over the cells two away, which
+      is as far as the carry's substeps reach on any look but the fastest
+      (each substep moves at most 0.45 of a cell).
+
+      Why it is needed although the ratio is the mean on paper. h·T and h
+      are carried as separate amounts, each through the colour's own
+      limiter (minmod, channel by channel, bodyAdvect) and its floor at
+      zero, each stored as a half float; and where the liquid has nearly
+      all gone (the open rim's strip of glass the liquid has drained from,
+      a bubble's core) h is a few thousandths and the ratio of two
+      amounts each rounded or limited on its own is anything. Measured on
+      the Mac (\`scripts/floodprobe.mjs\`, Splodascope playing Werq, 384
+      grid): a strip of nearly empty cells at the rim read 50 K over the
+      room at 64 s and 100 to 240 K by 100 s, a black plate under a
+      kilowatt with no fan settling at 49; the next presses carried it in
+      with the liquid, the middle passed 30 K at 144 s, and the plate's
+      water ran out of the dish over the next eight seconds (the "floods
+      white after 2:25" of the site's films). Silent, nothing pressed the
+      liquid out to the rim, and the hottest cell never passed 4 K.
+    */
+    var lo = 1e9;
+    var hi = -1e9;
+    let n = i32(S.n);
+    for (var dy = -2; dy <= 2; dy++) {
+      for (var dx = -2; dx <= 2; dx++) {
+        let z = textureLoad(vel, clamp(p + vec2i(dx, dy), vec2i(0), vec2i(n - 1)), 0).z;
+        if (finite1(z)) { lo = min(lo, z); hi = max(hi, z); }
+      }
+    }
+    if (hi >= lo) { t = clamp(t, lo, hi); }
     textureStore(dst, p, vec4f(v.xy, select(v.z, nearestHalf(t), c.z > 1e-3 && finite1(t)), v.w));
     return;
   }

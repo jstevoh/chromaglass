@@ -6,7 +6,7 @@
  * song, Cyberpunk Neon going flat magenta inside a minute).
  *
  *   node scripts/floodprobe.mjs --look splodascope --song ~/x.wav --secs 200 \
- *     [--sim 384] [--seed 1] [--patch '{"heatDecay":0.9}'] [--silent] [--size 640x360] [--out dir]
+ *     [--sim 384] [--seed 1] [--patch '{"heatDecay":0.9}'] [--strip areaHeat,bloom] [--silent] [--size 640x360] [--out dir]
  *
  * It renders the song (looped and cut to --secs) as the site's films are rendered
  * (window.chromaglassRender, 640 × 360 unless --size says, 30 fps) and, while it renders,
@@ -32,6 +32,8 @@ const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return 
 const LOOK = arg('look', 'splodascope'), SONG = arg('song'), SECS = Number(arg('secs', 200));
 const SIM = arg('sim'), SEED = Number(arg('seed', 1)), PATCH = JSON.parse(arg('patch', '{}'));
 const SILENT = process.argv.includes('--silent');
+// Cords to pull out before the render, by setting or role (`--strip areaHeat,bloom`): which of the music's hands a flood needs.
+const STRIP = (arg('strip', '') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const OUT = path.resolve(arg('out', `scratch/floodprobe/${LOOK}${SILENT ? '-silent' : ''}`));
 const [W, H] = (arg('size', '640x360')).split('x').map(Number), FPS = 30;
 const PORT = port(4363, 'FLOODPROBE_PORT');
@@ -64,6 +66,15 @@ for (let i = 0; i < 60 && !isGpuEngine(engine); i++) { await page.waitForTimeout
 if (!isGpuEngine(engine)) { console.error('floodprobe: no GPU solver (needs a Mac)'); process.exit(1); }
 if (!(await untilRunning(page)).ok) { console.error('floodprobe: the loop never ran steadily'); process.exit(1); }
 if (Object.keys(PATCH).length) await page.evaluate((p) => window.chromaglassSettings(p), PATCH);
+if (STRIP.length) {
+  const left = await page.evaluate((strip) => {
+    const maps = window.chromaglassSettings().sceneMappings ?? [];
+    const keep = maps.filter((m) => !strip.includes(m.setting) && !strip.includes(m.role));
+    window.chromaglassSettings({ sceneMappings: keep });
+    return `${maps.length - keep.length} of ${maps.length} cords pulled`;
+  }, STRIP);
+  console.log(`floodprobe: ${left} (${STRIP.join(', ')})`);
+}
 
 const bytes = fs.readFileSync(wav);
 await page.evaluate((n) => { window.__probeSong = new Uint8Array(n); }, bytes.length);
@@ -97,17 +108,19 @@ const result = await page.evaluate(async ({ w, h, fps, seed, secs }) => {
       if (g?.rbDyeView && g?.rbVelView) {
         const dye = g.rbDyeView, vel = g.rbVelView, S = Math.round(Math.sqrt(dye.length / 4));
         const acc = { mid: [0, 0, 0, 0, 0, 0], rim: [0, 0, 0, 0, 0, 0] };
-        let tmax = -1e9;
+        let tmax = -1e9, at = -1, hot = 0;
         for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
           const k = i + j * S, r = Math.hypot((i + 0.5) / S - 0.5, (j + 0.5) / S - 0.5);
           const zone = r < 0.125 ? acc.mid : r > 0.4 && r < 0.5 ? acc.rim : null;
           const tmp = vel[k * 4 + 2];
-          if (Number.isFinite(tmp) && r < 0.5) tmax = Math.max(tmax, tmp);
+          if (Number.isFinite(tmp) && r < 0.5) { if (tmp > tmax) { tmax = tmp; at = k; } if (tmp > 20) hot++; }
           if (!zone) continue;
           zone[0] += dye[k * 4]; zone[1] += dye[k * 4 + 1]; zone[2] += dye[k * 4 + 2]; zone[3] += dye[k * 4 + 3]; zone[4] += tmp; zone[5]++;
         }
         const avg = (z) => z.slice(0, 5).map((v) => +(v / Math.max(1, z[5])).toFixed(3));
-        row.mid = avg(acc.mid); row.rim = avg(acc.rim); row.tmax = +tmax.toFixed(2);
+        row.mid = avg(acc.mid); row.rim = avg(acc.rim); row.tmax = +tmax.toFixed(2); row.hot = hot;
+        // Where the hottest cell is (its distance from the middle, a share of the dish's half-width) and the dye it holds.
+        if (at >= 0) { const i = at % S, j = (at - i) / S; row.hotAt = { r: +(Math.hypot((i + 0.5) / S - 0.5, (j + 0.5) / S - 0.5) / 0.5).toFixed(2), a: +dye[at * 4 + 3].toFixed(3), nbrT: +((vel[((i + 1) % S + j * S) * 4 + 2] + vel[((i + S - 1) % S + j * S) * 4 + 2]) / 2).toFixed(2) }; }
       }
       rows.push(row);
     }
@@ -143,11 +156,11 @@ for (let s = 0; (s + 1) * per <= raw.length; s++) {
   light.push({ s, white: +(white / (160 * 90)).toFixed(3), magenta: +(magenta / (160 * 90)).toFixed(3) });
 }
 fs.writeFileSync(path.join(OUT, 'probe.json'), JSON.stringify({ look: LOOK, seed: SEED, sim: SIM, patch: PATCH, silent: SILENT, rows: result.rows, light }, null, 1));
-console.log('t     white magenta | plate0 mean  colour            | mid rgb,a,T          | rim rgb,a,T          | tmax  bubbles');
+console.log('t     white magenta | plate0 mean  colour            | mid rgb,a,T          | rim rgb,a,T          | tmax  bubbles  hot(>20K) hottest(r, dye, its row neighbours T)');
 for (const row of result.rows) {
   const l = light[Math.floor(row.t)] ?? { white: '-', magenta: '-' };
   const p = row.plates[0] ?? { mean: '-', colour: [] };
-  console.log(`${String(row.t).padStart(5)} ${String(l.white).padStart(5)} ${String(l.magenta).padStart(5)} | ${p.mean} ${JSON.stringify(p.colour)} | ${JSON.stringify(row.mid)} | ${JSON.stringify(row.rim)} | ${row.tmax} ${row.bubbles}`);
+  console.log(`${String(row.t).padStart(5)} ${String(l.white).padStart(5)} ${String(l.magenta).padStart(5)} | ${p.mean} ${JSON.stringify(p.colour)} | ${JSON.stringify(row.mid)} | ${JSON.stringify(row.rim)} | ${row.tmax} ${row.bubbles} ${row.hot ?? ''} ${row.hotAt ? JSON.stringify(row.hotAt) : ''}`);
 }
 console.log(`floodprobe: wrote ${OUT}/probe.json and film.mp4`);
 process.exit(0);
