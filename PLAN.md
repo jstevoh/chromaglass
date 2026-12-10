@@ -1018,6 +1018,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
 | 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-46 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing and 55-10, 55-33, 55-34 chosen (the owner, 2026-12-05); 55-35 parked | 36 |
 | 56 | Vortex rings: smoke rings in the liquid, a tool on every look then a look of its own (asked 2026-12-06; the owner's go puts it ahead of the launch focus) | [`56-vortex-rings.md`](docs/plan/56-vortex-rings.md) | 56-1a the Rings tool and 56-1b the Vortex Rings look shipped, then **on hold** (the owner, 2026-12-06): 56-1k took the look out of the app (#1267) and the tool too **(this PR)**; 56-1c to 56-1j wait | 8 |
+| 57 | The liquid rides the music: hands on the beat, every look answering it (asked 2026-12-10) | [`57-ride-the-music.md`](docs/plan/57-ride-the-music.md) | 57-1 to 57-3 shipped (this PR); 57-4 the beat-lock check, 57-5 to 57-10 the weak hands, 57-11 the fade bar on gated cords | 8 |
 
 ## Not doing
 

@@ -42,6 +42,7 @@ import { DEFAULT_SETTINGS, type AudioFeature, type CordMaster, type MusicRole, t
 import { areasForBand, PRESET_AREAS, type PlateArea } from './plateAreas.ts';
 import { musicHands } from './soundLevels.ts';
 import type { MasterGains } from './areaCords.ts';
+import type { HitFeature } from './hitSource.ts';
 
 /** The music's hands' masters: Sound Drive; the bloom rides Kick Bloom as well. */
 const DRIVE: CordMaster[] = ['audioImpact'];
@@ -74,6 +75,78 @@ const BLOOM: CordMaster[] = ['audioImpact', 'kickBloom'];
 */
 const PULSE_VOL = 0.6, STREAM_VOL = 1.44, SWELL_VOL = 1.44, BLOOM_VOL = 3.2, BLOOM_DROPS = 8;
 const DEPTH = 0.5;
+
+/*
+  The hands land on the beat (PLAN 57-1, 2026-12-10).
+
+  What was reported. The reel "Ways the music moves the liquid" (PLAN 34a-9,
+  2026-12-09) filmed ten real light-show hands to electronic tracks and read
+  how tightly the picture's motion locks to the kicks: over a whole song the
+  built-in looks barely tracked the beat (Splodascope as shipped 0.23, Classic
+  0.13), and the takes that read best were the ones with the always-on pours
+  pulled out and a short, hard hit on the kick or the snare in their place.
+  Its first lesson: a hand that follows its reading adds motion that is not on
+  the beat, and drowns the hands that are.
+
+  Why, in the liquid's own terms. Three of the music's hands followed a level,
+  not a hit. The press held the glass down as deep as the bass was loud; the
+  pulse and the stream and swell poured as long as their band sounded. In
+  dance music the bass is loud for most of every bar, so the glass sat pressed
+  and the droppers ran. But the flow a pressed glass makes is the squeeze-film
+  flow, Reynolds' and Stefan's: the liquid under a glass at height h runs out
+  from under it at a speed of r/(2h) times dh/dt, the rate the glass comes
+  down, and not its depth (lib/squish.ts BassPress lays each step's change of
+  depth for exactly that reason). A glass that follows a smoothed envelope
+  moves a little every step and the liquid oozes; held down, nothing moves at
+  all. A projectionist's palm comes down on the kick in a few hundredths of a
+  second and lets up over a quarter, so the whole of the press's flow lands in
+  the beat, out on the hit and back on the release. A pipette is the same: a
+  squeeze on the hit, a drop that lands and spreads in its own capillary time
+  (lib/dropImpact.ts), not a tap left open.
+
+  So the press and the pulse are gates on the route's onset now, the hit the
+  ear finds where the band attacks (lib/hitSource.ts): the kick for a bass,
+  energy or volume route, the snare for the mids, the timbre or complexity,
+  the hats for the treble. The press is the reel's squeeze (open in 0.02 s,
+  let up over 0.25), the pulse a squirt at the middle (no attack, a tenth of
+  a second's release) of the same drops a second as before at a kick every
+  half second. The stream and swell still roam and feed the plate its colour
+  between the hits, as a projectionist tops a dish up, but at STREAM_SHARE of
+  their old pour, so the dish is fed and does not churn off the beat.
+
+  The pulse lands on the same hit as the drops already there: the kick's
+  bloom on every look (lib/kickBloom.ts) and, on a look with a bottle, its
+  dose. On the hit it is a second dropper beside them, not the dish's main
+  squirt, so it is laid at PULSE_SHARE of the old depth: a drop at the middle
+  on each hit, beside the bloom's slug. That also keeps a change of look
+  smooth: the desk crosses each patch's depth over in a second
+  (lib/lookFade.ts), and the drops on one hit add, so a look with the bloom
+  alone beside one with the bloom, a dose and a full pulse (1.45 of a depth)
+  turned the kick's pour up 0.07 a tick, past the 0.03 `npm run desk` holds
+  a fade to; at a quarter the most is 0.575 apart, 0.029 a tick.
+*/
+/** The squeeze: how fast the palm comes down and lets up, and the hit it waits for. */
+export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
+/** The pipette's squirt: let go at once, the gate shut a tenth of a second later. */
+export const PULSE_RELEASE_S = 0.1;
+/** The roaming pours' share of their old depth: fed, not churned. */
+export const STREAM_SHARE = 0.4;
+/** The pulse's share of its old depth, a drop beside the hit's own (above). */
+export const PULSE_SHARE = 0.25;
+
+/** The onset a route's hand lands on (see above). */
+export function hitOfRoute(f: AudioFeature): HitFeature | 'none' {
+  switch (f) {
+    case 'none': return 'none';
+    case 'mid': case 'timbre': case 'complexity': return 'snareHit';
+    case 'treble': return 'hatsHit';
+    default: return 'kickHit';
+  }
+}
+/** The route a hit hand reads back as, on the desk's coarse wiring (the hit's own band). */
+export function routeOfHit(f: string): AudioFeature {
+  return f === 'kickHit' ? 'bass' : f === 'snareHit' ? 'mid' : f === 'hatsHit' ? 'treble' : 'none';
+}
 
 /** The look's wiring, read as the block read it (an absent route is the default's). */
 function routes(s: Partial<VisualizerSettings>): { density: AudioFeature; velocity: AudioFeature; color: AudioFeature } {
@@ -113,20 +186,20 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
     ({ source: 'sound', feature, setting, depth: DEPTH, mode: 'follow', masters: DRIVE, role, ...more });
 
   if (r.density !== 'none') {
-    spread(bass, sound(r.density, 'areaPour', 'pulse', { volume: PULSE_VOL, size: areas ? 1 : 0.12 }));
+    spread(bass, pulseCord(r.density, areas !== null));
     const heat = sound(r.density, 'areaHeat', 'heat', { depth: 0.05, size: areas ? 0.3 : 0.1 });
     out.push(areas && bass.length ? { ...heat, area: bass[0] } : heat);
   }
   if (r.velocity !== 'none') {
-    const press = sound(r.velocity, 'areaPress', 'press', { gain: round(r.velocity === 'energy' ? 1 / 0.85 : 100 / 85), size: areas ? 1 : 0.42 });
+    const press = pressCord(r.velocity, areas !== null);
     out.push(areas && bass.length ? { ...press, area: bass[0] } : press);
   }
   spread(bass, {
     source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: DEPTH, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1,
     volume: BLOOM_VOL, drops: BLOOM_DROPS, size: areas ? 0.6 : 0.3, bottle: 2, masters: BLOOM, role: 'bloom',
   });
-  spread(mid, sound('mid', 'areaPour', 'stream', { volume: STREAM_VOL, gain: round(100 / 70), size: 0.2, wander: areas ? 0.8 : 0.6, bottle: 1 }));
-  spread(mid, sound('energy', 'areaPour', 'swell', { volume: SWELL_VOL, size: 0.2, wander: areas ? 0.6 : 0.56, bottle: 3 }));
+  spread(mid, sound('mid', 'areaPour', 'stream', { depth: round(DEPTH * STREAM_SHARE), volume: STREAM_VOL, gain: round(100 / 70), size: 0.2, wander: areas ? 0.8 : 0.6, bottle: 1 }));
+  spread(mid, sound('energy', 'areaPour', 'swell', { depth: round(DEPTH * STREAM_SHARE), volume: SWELL_VOL, size: 0.2, wander: areas ? 0.6 : 0.56, bottle: 3 }));
   /*
     The Color route: the bottle each hand pours from, one cord on the whole
     plate, which every hand reads wherever its area has no Bottle cord of its
@@ -156,6 +229,50 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
 }
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
+
+/** The press on the route's onset: the reel's squeeze (see PRESS_ATTACK_S). */
+function pressCord(route: AudioFeature, inArea: boolean): SceneMapping {
+  return {
+    source: 'hits', feature: hitOfRoute(route), setting: 'areaPress', depth: DEPTH, mode: 'gate',
+    threshold: HIT_THRESHOLD, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: inArea ? 1 : 0.42, masters: DRIVE, role: 'press',
+  };
+}
+/** The pulse on the route's onset: a pipette's squirt of PULSE_VOL drops at the middle. */
+function pulseCord(route: AudioFeature, inArea: boolean): SceneMapping {
+  return {
+    source: 'hits', feature: hitOfRoute(route), setting: 'areaPour', depth: round(DEPTH * PULSE_SHARE), mode: 'gate',
+    threshold: HIT_THRESHOLD, attack: 0, release: PULSE_RELEASE_S, volume: PULSE_VOL, drops: 1, size: inArea ? 1 : 0.12, masters: DRIVE, role: 'pulse',
+  };
+}
+
+/** Is this a hand that follows a level where it now lands on a hit (a look laid or saved before PLAN 57-1)? */
+const followsLevel = (m: SceneMapping): boolean => (m.role === 'press' || m.role === 'pulse') && m.source === 'sound' && m.mode !== 'gate';
+
+/**
+ * A look's music cords moved onto the beat (PLAN 57-1, lib/userPresets.ts
+ * PRESET_VERSION 5): a press or pulse that followed its route's level becomes
+ * the gate on that route's onset, keeping its area, reach and masters and its
+ * depth (a pulse's at PULSE_SHARE of it, as a look is laid), so a hand the
+ * owner turned keeps its turn, and a stream or swell is cut to STREAM_SHARE of
+ * what it was. A look with none of the old hands is left as
+ * it is, and one read twice changes once.
+ */
+export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  if (!maps.some(followsLevel)) return settings;
+  return {
+    ...settings,
+    sceneMappings: maps.map((m) => {
+      if (followsLevel(m)) {
+        const route = (m.feature ?? 'none') as AudioFeature;
+        const now = m.role === 'press' ? pressCord(route, m.area !== undefined) : pulseCord(route, m.area !== undefined);
+        return { ...now, depth: m.role === 'pulse' ? round(m.depth * PULSE_SHARE) : m.depth, ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.masters ? { masters: m.masters } : {}), ...(m.role === 'pulse' && m.volume !== undefined ? { volume: m.volume } : {}) };
+      }
+      if ((m.role === 'stream' || m.role === 'swell') && m.source === 'sound') return { ...m, depth: round(m.depth * STREAM_SHARE) };
+      return m;
+    }),
+  };
+}
 
 /** Is this cord one of the music's hands? */
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
@@ -218,8 +335,12 @@ export const ROUTE_ROLES: Record<'density' | 'velocity' | 'color', readonly Musi
 /** What a coarse route reads now: its first cord's feature, 'none' with none. */
 export function musicRouteOf(maps: readonly SceneMapping[] | null | undefined, route: keyof typeof ROUTE_ROLES): AudioFeature {
   const roles = ROUTE_ROLES[route];
-  const m = (maps ?? []).find(c => c.role !== undefined && roles.includes(c.role) && c.source === 'sound');
-  return m ? (m.feature as AudioFeature) : 'none';
+  const list = (maps ?? []).filter(c => c.role !== undefined && roles.includes(c.role));
+  const m = list.find(c => c.source === 'sound');
+  if (m) return m.feature as AudioFeature;
+  // A hand on the beat (PLAN 57-1) reads back as its onset's band: the kick's bass, the snare's mids, the hats' treble.
+  const h = list.find(c => c.source === 'hits');
+  return h ? routeOfHit(h.feature) : 'none';
 }
 
 /**
@@ -231,7 +352,7 @@ export function withMusicRoute(settings: Partial<VisualizerSettings>, route: key
   const roles = ROUTE_ROLES[route];
   const maps = settings.sceneMappings ?? [];
   if (maps.some(m => m.role !== undefined && roles.includes(m.role))) {
-    return maps.map(m => (m.role !== undefined && roles.includes(m.role) ? { ...m, feature } : m));
+    return maps.map(m => (m.role !== undefined && roles.includes(m.role) ? { ...m, feature: m.source === 'hits' ? hitOfRoute(feature) : feature } : m));
   }
   if (feature === 'none') return [...maps];
   const am = { ...(settings.audioMappings ?? { velocity: 'bass', density: 'bass', color: 'treble', rotation: 'none' }), [route]: feature } as VisualizerSettings['audioMappings'];

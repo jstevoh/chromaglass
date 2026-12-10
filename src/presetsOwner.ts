@@ -1,6 +1,7 @@
 import type { Preset } from './presets';
 import { DEFAULT_SETTINGS } from './types';
 import { stirCordDepth, withMusicStir } from './lib/stir';
+import { withBeatHandsOnce } from './lib/musicCords';
 
 /**
  * The owner's three saved looks, shipped to everyone (PLAN 34b-7).
@@ -499,6 +500,10 @@ export function layOwnerLooks(looks: Preset[]): void {
       the stir cord's depth is the one the look's own Turbulence and Sound
       Drive call for (lib/stir.ts `stirCordDepth`). Saved, each carried 0.33,
       the depth for the dial it was saved beside, not the one it has now.
+    - The music's hands land on the beat (PLAN 57-1, lib/musicCords.ts
+      `withBeatHandsOnce`): saved before it, each look's press and pulse
+      followed their route's level; they become gates on its onset with the
+      depths the owner left them at, as a saved look read from a file does.
 
   Done here, from the rules' own functions, rather than by editing the
   numbers above: the looks stay as they were read off the Mac, and a look
@@ -511,5 +516,6 @@ function houseRules(s: Preset['settings']): Preset['settings'] {
   s.granulation = 0;
   s.sceneMappings = withMusicStir(s.sceneMappings, stirCordDepth(
     s.turbulenceScale ?? DEFAULT_SETTINGS.turbulenceScale, s.audioImpact ?? DEFAULT_SETTINGS.audioImpact));
+  s.sceneMappings = withBeatHandsOnce(s).sceneMappings;
   return s;
 }
