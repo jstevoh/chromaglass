@@ -33,3 +33,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   goes stale on the wall clock; a lid-shut film ran on past its lock and overlapped another
   thread's framecost for eight minutes. It now checks the wall clock every few seconds. The
   copies in `~/cg-scratch/bin` on both Macs need the new file after merge.
+- ~~**57-14** Splodascope's press back to 0.5~~ **shipped (this PR)**: 57-3 laid it at 0.6 for
+  the kick's squeeze; on the level's press (57-12) 0.6 measured beat lock 0.08 on the MacBook
+  Pro, 0.5 measured 0.23 (its lock before 57-1). Taken out of `BEAT_LOOKS`.

@@ -47,13 +47,16 @@ import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
   Their stir cord is laid from the Sound Drive they now have, as every look's
   is (lib/stir.ts, one rule for every look).
 
-  Three looks take the hand that read best on them, at the reel's own numbers
-  where they held (MOVES-DONE.md of 2026-12-09):
-    - Splodascope: the press, harder (0.6 of its travel, on the bass's level
-      as every look's press is since PLAN 57-12; the reel
-      read 0.8 best, but a look with no press beside it would cross 0.8 of a
-      depth in a one-second change, past what `npm run desk` holds a fade to,
-      the same bar that sets Night Sea's shake below).
+  Two looks take the hand that read best on them, at the reel's own numbers
+  where they held (MOVES-DONE.md of 2026-12-09). Splodascope took a third,
+  its squeeze pressed harder (0.6), and gives it back (PLAN 57-14): the reel
+  read the harder press on the kick's gate, and since 57-12 every look's press
+  follows the bass's level, where 0.6 drowns its own beat. On the MacBook Pro
+  (Raving Energy at 122 bpm, seed 1) Splodascope's beat lock was 0.08 at 0.6
+  on the level and 0.23 at the 0.5 every look is laid with, its lock before
+  57-1. Why the deeper level press loses the beat is not measured yet; the
+  likely reading is that a press half again as deep holds the glass low
+  through the bar, so less of its travel is left for the kicks.
     - Night Sea: the dish on its speaker shaken on the kick (Faraday's
       standing waves, lib/faraday.ts: a burst of drive past threshold grows
       them for the few cycles the gate is open, and the liquid's own damping
@@ -107,7 +110,6 @@ interface BeatLook {
 }
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
-  splodascope: { press: 0.6 },
   'night-sea': {
     set: { faradayGain: 6 },
     drop: [{ setting: 'faraday', feature: 'bass' }],

@@ -42,3 +42,8 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   the pulse at a quarter. A gated cord only acts on its hit, so its depth between hits draws
   nothing; whether the bar should read a gate's depth at its hits rather than per tick is the
   owner's call (a check's bar), with the reel's 0.8 squeeze and 1 g shake waiting on it.
+- **57-15** Night Sea is still under its lock before 57-1 (0.24 against 0.33; Faraday Gain 1
+  measured 0.22, so the brighter waves are not it). Left untested of #1399's changes on it: the
+  kick shake (0.6 g gate) together with the level press, and the pulse moved to the snare.
+  Film those two, one at a time, on the MacBook Pro.
+
