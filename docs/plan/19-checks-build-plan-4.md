@@ -438,3 +438,15 @@ What keeps it there is 19ap-1.
   change: a numeric `lastNow`, live cords' values in Float64Arrays, skipping the 1x tempo
   multiply; `now`/`dt` through fields read 358 B (worse). The rest is the patch bay's own
   fold (50c-7d-2): find the boxing there before any bar moves (the bar is the owner's call).
+  **e** (open, 12-10, for a fresh thread) The Mac app job's `npm run desktop` "NDI out" line
+  fails off and on for PRs that touch nothing near it (#1380 and #1396 on 12-09, #1404 twice on
+  12-10; green on #1368 and #1406). Every red run reads the same way, and every green one the
+  other way: red, the page's engine label is empty (`the page ()`), the plate draws 38-47/s
+  with NDI off (no solver running), the picture is "not a picture" (0 of 64 cells moved),
+  the readback takes 1.5-2.3 s a frame and the receiver gets 0-1 frames in 3 s; green, the
+  label reads `WebGPU · 512² · 1.0x of the wall`, the plate draws 3/s with NDI off (the
+  solver on the VM), 0.25 s a readback, 20 frames. So on the red runs the plate's engine never
+  came up in the take's window on GitHub's VM, and NDI sent the still it had. Not #1375's
+  `painted` guard in `grabNdiFrame`: the 12-09 reds came before it merged (07:01Z 12-10).
+  Find why the engine label is empty there (no adapter, a lost device, or the intro still
+  holding), from the job's own page log, before any bar or wait moves.
