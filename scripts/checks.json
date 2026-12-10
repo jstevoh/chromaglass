@@ -4327,6 +4327,19 @@
       ]
     },
     {
+      "name": "The closed momentum carry keeps a thin band's shear past the lift grid",
+      "shard": "lab11",
+      "run": "npm run combcarry",
+      "timeout": 15,
+      "why": [
+        "Acid Trip's comb (PLAN 34a-9e): on a 768² film every thin stretched band",
+        "showed teeth two lift cells apart; with Turbulence up the momentum carry",
+        "was closed on the 256² lift grid from four samples a lift cell, and all",
+        "finer shear dropped. Now the lift cell's mean curl and the fine part laid",
+        "open inside the rim: 30.9% of the carry off at 512², now 15.8%."
+      ]
+    },
+    {
       "name": "The comet's pull keeps the dish's dye",
       "shard": "lab27",
       "run": "npm run rimstir -- --part=comet",

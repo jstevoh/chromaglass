@@ -64,8 +64,21 @@
  * oil's lift and the seal: exact on an even gap.
  */
 
-import { BILERP_N, HEAD, W } from './shared';
+import { HEAD, W } from './shared';
 import { LIFT_GRID } from '../thinGap';
+import { OPEN_RIM } from '../../../lib/turntable';
+
+/*
+  How much of a plate cell at offset d (in plate cells, from a lift cell's
+  middle) lies inside that lift cell, r plate cells wide, along one axis:
+  the overlap of [d − ½, d + ½] with [−r/2, r/2]. 1 inside, a share at the
+  edges (r = 1.5 at 384²), 0 past them; the product of two is the cell's
+  share of the square. stirSource's mean curl and stirFlow's fine remainder
+  share it, so the part Φ holds and the part laid open add to the carry.
+*/
+const LIFT_BOX = /* wgsl */ `
+fn liftBox(d: f32, r: f32) -> f32 { return clamp(0.5 * r + 0.5 - abs(d), 0.0, 1.0); }
+`;
 
 /*
   The stirring stick's wake stream function ψ at a point p of the plate, in its
@@ -127,10 +140,10 @@ export const STIR_KERNELS: Record<string, string> = {
     lift cell apart, ω = ∂v/∂x − ∂u/∂y, in the units stirFlow's ∇⊥ undoes.
     A.a = (m, carry on, 0, 0).
   */
-  stirSource: `${HEAD}${STIR_PSI}${BILERP_N}
+  stirSource: `${HEAD}${STIR_PSI}
 @group(0) @binding(2) var carry: texture_2d<f32>;
 @group(0) @binding(3) var<storage, read_write> src: array<vec2f>;
-${LIFT_GRID}
+${LIFT_GRID}${LIFT_BOX}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(A.a.x);
   let k = i32(id.x);
@@ -143,11 +156,39 @@ ${LIFT_GRID}
           - stirPsi(p + vec2f(0.0, h)) - stirPsi(p - vec2f(0.0, h));
   var c = 0.0;
   if (A.a.y > 0.5) {
-    let e = 1.0 / f32(m);
-    let uv = (vec2f(q) + 0.5) * e;
-    let dv = bilerpN(carry, uv + vec2f(e, 0.0), S.n).y - bilerpN(carry, uv - vec2f(e, 0.0), S.n).y;
-    let du = bilerpN(carry, uv + vec2f(0.0, e), S.n).x - bilerpN(carry, uv - vec2f(0.0, e), S.n).x;
-    c = 0.5 * h * (dv - du);
+    /*
+      The lift cell's mean curl, from every plate cell under it (liftBox's
+      weights), not four bilinear samples a lift cell apart. Past LIFT_MOST
+      a lift cell covers r = n/m plate cells (3 at 768², 2 at 512²), and the
+      four samples saw only every r-th cell's shear: a dye band a few cells
+      thick, stretched and sheared, put its carry's curl between them, read
+      folded onto the lift grid's own scales (PLAN 34a-9e, Acid Trip's comb:
+      teeth 15 px apart at 1920 wide on a 768² film, two lift cells). The
+      mean of the plate's curl over the cell is the cell's circulation over
+      its area (Stokes), what Φ's grid can hold of it. At r = 1 (n ≤ 256)
+      it is the one cell's centred difference, the sum the samples made.
+    */
+    let n = i32(S.n);
+    let r = f32(n) / f32(m);
+    let mid = (vec2f(q) + 0.5) * r - 0.5;
+    let c0 = vec2i(round(mid));
+    let R = i32(ceil(0.5 * r + 0.5));
+    var sw = 0.0;
+    var sc = 0.0;
+    for (var dy = -R; dy <= R; dy++) {
+      for (var dx = -R; dx <= R; dx++) {
+        let f = c0 + vec2i(dx, dy);
+        let w = liftBox(f32(f.x) - mid.x, r) * liftBox(f32(f.y) - mid.y, r);
+        if (w <= 0.0) { continue; }
+        let g = clamp(f, vec2i(0), vec2i(n - 1));
+        let dv = textureLoad(carry, min(g + vec2i(1, 0), vec2i(n - 1)), 0).y - textureLoad(carry, max(g - vec2i(1, 0), vec2i(0)), 0).y;
+        let du = textureLoad(carry, min(g + vec2i(0, 1), vec2i(n - 1)), 0).x - textureLoad(carry, max(g - vec2i(0, 1), vec2i(0)), 0).x;
+        sc += w * (dv - du);
+        sw += w;
+      }
+    }
+    // h²ω: half the plate cells' centred sum is hf·ω, and h = r·hf.
+    c = 0.5 * h * r * sc / max(sw, 1e-6);
   }
   src[k] = vec2f(select(0.0, lap, finite1(lap)), select(0.0, c, finite1(c)));
 }`,
@@ -165,7 +206,8 @@ ${LIFT_GRID}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var<storage, read> psi: array<vec2f>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
-${LIFT_GRID}
+@group(0) @binding(5) var carry: texture_2d<f32>;
+${LIFT_GRID}${LIFT_BOX}
 fn phiAtCell(q: vec2i, m: i32) -> f32 {
   if (!liftIn(q, m)) { return 0.0; }
   return dot(psi[q.x + q.y * m], vec2f(A.a.y * S.turbScale * (0.5 / 3.0), A.a.z));
@@ -189,6 +231,36 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let dx = (phiAt(uv + vec2f(e, 0.0), m) - phiAt(uv - vec2f(e, 0.0), m)) * (0.5 * f32(m)) / S.l;
   let dy = (phiAt(uv + vec2f(0.0, e), m) - phiAt(uv - vec2f(0.0, e), m)) * (0.5 * f32(m)) / S.l;
   v = vec4f(v.xy + vec2f(dy, -dx), v.z, v.w);
+  /*
+    With the carry (A.a.z), the part of its change finer than a lift cell
+    goes in as it was carried, inside the rim's band (liftIn's, at the
+    plate's own cells): Φ's grid holds only the carry's lift-cell means
+    (stirSource), so past LIFT_MOST closing the whole of it dropped every
+    finer shear a band carries, step after step, and what Φ made of the
+    rest was folded onto the lift grid (34a-9e, the comb). The fine part
+    changes no volume at the rim, where the closing is for (its mean over
+    a lift cell is nought), and the gap's solve takes its divergence inside
+    as it takes the rest. Nothing at r = 1: the box is the cell itself.
+  */
+  if (A.a.z > 0.5) {
+    let n = i32(S.n);
+    let r = f32(n) / f32(m);
+    if (r > 1.0001 && length(uv - vec2f(0.5)) < ${OPEN_RIM.toFixed(2)} - 3.0 / f32(m)) {
+      let R = i32(ceil(0.5 * r + 0.5));
+      var s = vec2f(0.0);
+      var sw = 0.0;
+      for (var by = -R; by <= R; by++) {
+        for (var bx = -R; bx <= R; bx++) {
+          let w = liftBox(f32(bx), r) * liftBox(f32(by), r);
+          if (w <= 0.0) { continue; }
+          s += w * textureLoad(carry, clamp(q + vec2i(bx, by), vec2i(0), vec2i(n - 1)), 0).xy;
+          sw += w;
+        }
+      }
+      let fine = textureLoad(carry, q, 0).xy - s / max(sw, 1e-6);
+      v = vec4f(v.xy + fine * A.a.z, v.z, v.w);
+    }
+  }
   textureStore(dst, q, safeVel(v));
 }`,
 };

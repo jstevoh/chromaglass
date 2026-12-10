@@ -162,8 +162,20 @@ a grid of generic stock thumbnails: ours are the plate itself.
     looks ship Sound Drive 0 and answer nothing. Proposal: a hard kick press and kick shake as
     default cords, the continuous pours turned down; measured with the same beat lock on the
     six films before and after. Needs 34a-9c's winning cords first.
-  - **34a-9e. Open: Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
-    2026-12-09, now on the channel as it is).
+  - **34a-9e. Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
+    2026-12-09, now on the channel as it is). *Found (2026-12-10, the owner's Mac):* teeth
+    across every long thin band, 15-16 px apart at 1920 wide (two lift cells at 768²), never
+    on the swirls; Turbulence 0 took them away, Vibration 0 and Surfactant Flow 0 did not.
+    With Turbulence up the momentum carry is closed on the 256² lift grid (19ak-40c), whose
+    cell read the curl from four samples a lift cell apart and dropped all finer shear. Now
+    the lift cell's mean curl, and the part finer than a lift cell laid in open inside the
+    rim (wgsl/fluid/stir.ts). `npm run combcarry` (512²): closed against open 30.9% of the
+    carry → 15.8%. Owed: the 768² film after it.
+  - **34a-9e-2. Open: the lift grid's round trip keeps (kh/2)·cot(kh/2) of a wave.** Curl,
+    Φ and ∇⊥Φ by centred differences lose 11% of a band 5.5 lift cells across and all of
+    one at two (combcarry's 15.8%; sixty sweeps change nothing). Close only the rim's share
+    (Φ − Φ with no rim, the same operators) or close on the plate's own grid once its cost
+    is timed on the owner's Mac.
   - **34a-9f. Open: Lava Lamp's wax edges carry a sawtooth.** In the 768² Hymn to the Dawn film
     (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
     1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find

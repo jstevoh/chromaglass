@@ -169,6 +169,7 @@
     "draught": "node scripts/draught.mjs",
     "rimdye": "node scripts/rimdye.mjs",
     "rimstir": "node scripts/rimstir.mjs",
+    "combcarry": "node scripts/combcarry.mjs",
     "ouzo": "node scripts/ouzo.mjs",
     "garden": "node scripts/garden.mjs",
     "gardenpump": "node scripts/gardenpump.mjs",

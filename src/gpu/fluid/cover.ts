@@ -418,7 +418,7 @@ export class FluidCover extends FluidReads {
     }
     this.run(pass, 'phaseMomentum', this.carryTex(), [this.vel.read, this.phase.read], this.arg('momentum change', [mom[0], mom[1], mom[2], 1]));
     this.stirRelax(pass, true);
-    this.hsRun(pass, 'stirFlow', `carryFlow:${this.vel.read.label}`, this.arg('carry flow', [this.liftN, 0, 1, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.hsRun(pass, 'stirFlow', `carryFlow:${this.vel.read.label}`, this.arg('carry flow', [this.liftN, 0, 1, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write, this.carryTex()]);
     this.vel.swap();
     this.stirRelaxed = true;
   }
@@ -445,7 +445,7 @@ export class FluidCover extends FluidReads {
     if (!this.stirWanted(p)) return;
     if (!this.stirRelaxed) this.stirRelax(pass, false);
     this.stirRelaxed = false;
-    this.hsRun(pass, 'stirFlow', `stirFlow:${this.vel.read.label}`, this.arg('stir flow', [this.liftN, 1, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.hsRun(pass, 'stirFlow', `stirFlow:${this.vel.read.label}`, this.arg('stir flow', [this.liftN, 1, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write, this.carryTex()]);
     this.vel.swap();
   }
   protected stirRelaxed = false;
