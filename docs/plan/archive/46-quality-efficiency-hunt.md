@@ -253,3 +253,32 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the control now runs the unlisted loop itself, on the markup path (Macro without Frame
   Sway) and the gate path (Look without Film Stock), and shows the comparator then skips
   Film Stock on Look.
+- ~~**46w · `encode`'s H2c-5 line is red on main** (S; seen 2026-11-29, main c594a3f): "503
+  dispatches with a liquid poured (at most 500)", with the velocity's corrections and carries
+  as asked, so the open plate's poured step grew by 3 since the bar was set. Find which pass
+  (the liquids' or the slump's) and re-base or fix.~~ **resolved (no code changed; already green on main via `H2c-1b`)**:
+  no wasted pass exists on the poured open-plate step, and `H2c-5` already passes on `main`
+  (`8c55b676`: `229` dispatches against `<= 500`, bar untouched). Measured per pass (`512²`,
+  `lab.step(4, { thinGap: 0, holdApart: 0.5 })` after `addLiquidDrop`, `scripts/encode.mjs`):
+
+  | Pass / stage | `471b52e4` (H2c-5 green) | `c594a3f` (46w filed) | `8c55b676` (`main`) | Source / change |
+  |---|---:|---:|---:|---|
+  | `stepLiquids` (`soapThin`, `liquidForces`) | 2 | 2 | 2 | `15e-1` (`liquidsLive`) |
+  | `squeeze` (`squeezeUpdate`, `squeezeRedBlack` ×10, `squeezeVelBuf`) | 12 | 12 | 12 | `1 + 10 + 1` |
+  | `viscosity` (`scaleDye`, `jacobi` ×4) | 5 | 5 | 5 | `1 + 4` |
+  | `project 1` + `project 2` (`divergence`, `divTiles`/`Fold`/`Centre`, `mgZero`, `pressureRedBlack`, `mgRestrict0`, `mgSmooth`, `mgRestrict`, `mgTail`, `mgProlong`, `gradientSubtractBuf`) | 448 | 448 | 174 | `e348a4c2` (`H2c-1b`, `mgTail`: `-30` `mgZero`, `-224` `mgSmooth`, `-12` `mgRestrict`, `-12` `mgProlong`, `+4` `mgTail` = `-274`) |
+  | `advect velocity` (`advect:rgba16float`) | 1 | 1 | 1 | `H2c-5` first-order carry |
+  | `current` (`currentForces`, `curDivergence`, `curPressure` ×10, `curGradient`) | 13 | 13 | 13 | `1 + 1 + 10 + 1` |
+  | `forces` (`holdSoft` ×4, `holdStress` ×1, `forcesB` ×1) | 1 | 6 | 6 | `73eea682` (`18d-6` `holdSoftStep`, `+5` real physics for `holdApart: 0.5`) |
+  | `dye disperse` (`dyeDisperse`) | 1 | 1 | 1 | `BASE.diff > 0` |
+  | `advect dye` + liquids (`advect:rgba32float` ×6, `macCormack:rgba32float` ×1, `macCormack:rgba16float` ×2) | 9 | 9 | 9 | `3` dye + `6` liquids |
+  | `dye grid` (`dampGridCurv`, `dampGridLimit`, `dampGrid`) | 3 | 3 | 3 | open-plate `GRID_DAMP` |
+  | `grain` (`grainStep` → `advect:rgba32float`) | 1 | 1 | 1 | `c90ff977` (`19ak-24a`, `+0` net in window) |
+  | `slump` (`stepSlump`) | 0 | 0 | 0 | `thin`-only (`slump` null on open plate) |
+  | `decay` + `packView` | 2 | 2 | 2 | `1 + 1` |
+  | **Total (open poured)** | **498** | **503** | **229** | Bare open: `490` → `495` → `221` |
+
+  Between `471b52e4` (`498`, last tree green on `H2c-5`) and `c594a3f` (`503`), the `+5` growth
+  came from `holdSoftStep` (`73eea682`, `git log -S holdSoftStep`), real surface-tension physics for
+  `holdApart: 0.5`; neither liquids (`8`) nor slump (`0`) grew. Then `e348a4c2` (`H2c-1b`, `git log -S mgTail`)
+  cut `274` dispatches, bringing the poured open-plate step to `229` (`<= 500`).

@@ -70,7 +70,7 @@
  * front is slower still. An implicit spread, or the burst as a similarity
  * solution laid ahead of the explicit one, is the way to the real speed.
  */
-import { PLATE_METRES } from './constants';
+import { PLATE_METRES, REST_GAP_METRES } from './constants';
 
 /** A surfactant monomer's diffusivity in water, m²/s (SDS about 7.7e-10; dish soap's mixed ones 4–8e-10). */
 export const SOAP_D = 5e-10;
@@ -94,6 +94,27 @@ export const SOAP_CELLS = 0.24;
 export const SOAP_SPREAD_CELLS = 0.12;
 /** The most substeps a step may take for the soap. */
 export const SOAP_SUBSTEPS = 8;
+/**
+ * The dye's carry under the soap (PLAN 34a-9e). The dye is dissolved
+ * through the liquid's depth, so a surface flow cannot heap it: where the
+ * flow converges the liquid it brings goes down and back underneath, and a
+ * column fills toward the liquid that arrives and never past it
+ * (marangoniFlux in ../wgsl/fluid/oil.ts says it at length). Between two
+ * columns that both hold dye, what the surface carries one way the return
+ * flow carries back, and what is left is the exchange between them, which
+ * reaches across the layer's own depth (the roll a surface stress drives in
+ * a layer is as deep as the layer): a mixing of D = u·H, with u the surface
+ * speed and H the rest gap. Written per face as the share
+ * min(1, (H/dx)·(1 − ρ_into/ρ_from)) of the giver's column, which is that D
+ * on a smooth field and the whole column onto clear water. Explicitly it is
+ * monotone (no column pushed past its giver) only while each face moves
+ * under a quarter of that, so the dye takes SOAP_DYE_PASSES of its own per
+ * soap substep, each with a share of the substep's speed. Before this the
+ * share was the receiver's shortfall alone, a mixing of u·dx: the same
+ * burst spread its dye 1.75 times as far on a grid half as fine
+ * (`npm run soap`).
+ */
+export const SOAP_EXCHANGE_METRES = REST_GAP_METRES;
 
 /**
  * The first-order loss rate k (1/s) in dΓ/dt = −k Γ for Soap Breakdown (PLAN
@@ -112,7 +133,9 @@ export function soapBreakdownRate(dial: number): number {
  *   [0] substeps, [1] k (cells a substep per unit θ across a face),
  *   [2] the face speed's cap in cells a substep, [3] the self-spread's cap in
  *   cells² a substep, [4] the molecular diffusion in cells² for the step,
- *   [5] the step's retention exp(−k·seconds) for Soap Breakdown (1 at 0).
+ *   [5] the step's retention exp(−k·seconds) for Soap Breakdown (1 at 0),
+ *   [6] the dye's passes per soap substep, [7] the exchange's reach in cells
+ *   (SOAP_EXCHANGE_METRES over dx), both for the dye's carry (PLAN 34a-9e).
  * `dial` is Soap Bursts (0..1, the share of Δσ), `seconds` the step's time
  * (a 60th when a caller has none, as the solver's step without real seconds
  * is), `n` the grid's edge, `breakdown` Soap Breakdown (0..1; none when left
@@ -133,5 +156,9 @@ export function soapPlan(dial: number, seconds: number | undefined, n: number, o
   out[3] = Math.min(SOAP_SPREAD_CELLS, SOAP_SPREAD_MAX * h / (dx * dx));
   out[4] = SOAP_D * s / (dx * dx);
   out[5] = breakdown > 0 ? Math.exp(-soapBreakdownRate(breakdown) * s) : 1;
+  if (out.length > 7) {
+    out[7] = SOAP_EXCHANGE_METRES / dx;
+    out[6] = Math.max(1, Math.ceil(4 * out[2] * out[7] - 1e-9));
+  }
   return out;
 }

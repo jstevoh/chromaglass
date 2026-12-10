@@ -407,6 +407,31 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the surface carries (θ upwind), never the micelles under it, so a strong
     pool feeds its front at the rate the surface draws it off.
 
+    The dye is not the soap: it is dissolved through the liquid's depth,
+    and a flow of the liquid it is dissolved in cannot concentrate it.
+    Carried at the surface speed whatever the column it landed in already
+    held (as it was until 2026-12-10), the dye heaped wherever the surface
+    flow converged (in the clean water between two soapy bands, at a
+    burst's front) into lines a cell or two thick, three to six times as
+    dense as it was poured; and on a tipped plate a line that dense is
+    heavy over clear water and drips Rayleigh–Taylor fingers, which were
+    the comb on Acid Trip's music film (PLAN 34a-9e, `npm run soapheap`).
+    Nothing physical set the line's width, only the carry's own numerical
+    diffusion, which is why the teeth's spacing went with the grid. In a
+    real layer the liquid a converging surface flow brings goes down and
+    back underneath, so a column fills toward the liquid that arrives and
+    never past it. So a face carries the share min(1, H/dx · (1 − ρ_into /
+    ρ_from)) of the giver's column (ρ the dye's density, .a; the colour in
+    the giver's own proportions): all of it onto clear water, as before,
+    and between two dyed columns the exchange of the roll the surface stress
+    drives, which is as deep as the layer (H, the rest gap, A.b.y in cells):
+    a mixing of D = u·H, the same on every grid. It is why soap no longer
+    blows a hole in an even pool of colour: the columns either side of the
+    hole hold the same, and the return flow brings back what the surface
+    takes (the owner chose dissolved colour, 2026-12-10). Monotone only
+    while u·H·dt is under a quarter of a cell², so the dye takes its own
+    passes per soap substep (soapPlan's [6], SOAP_EXCHANGE_METRES).
+
     A.a.x = k (face speed per unit of θ across it, in cells a substep);
     A.a.y = 1 when what is moved is the mix itself (the soap's own spread);
     A.a.z = the face speed's cap, cells a substep; A.a.w = the self-spread's
@@ -414,6 +439,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
     face across it carries, since the trough beyond holds the same soapy
     overflow and there is no clean surface there to pull toward.
+    A.b.y = the dye's exchange reach, H over dx (the dye's pass only).
   */
   marangoniFlux: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -440,7 +466,7 @@ fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
     let rb = max(textureLoad(src, b, 0).a, 0.0);
     let giver = select(rb, ra, c >= 0.0);
     let taker = select(ra, rb, c >= 0.0);
-    f *= select(1.0, clamp(1.0 - taker / giver, 0.0, 1.0), giver > 1e-6);
+    f *= select(1.0, clamp(A.b.y * (1.0 - taker / giver), 0.0, 1.0), giver > 1e-6);
   }
   return f;
 }

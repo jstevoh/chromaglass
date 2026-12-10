@@ -2724,7 +2724,8 @@
         "The mix's soap is conserved and spreads in metres and seconds (PLAN 38c,",
         "scripts/soap.mjs): a closed plate keeps it to 1% over a minute, a drop on",
         "a plate already soaped does next to nothing against the same drop on",
-        "clean water, the spread is the same at 128 and 256 and is what its caps",
+        "clean water, a drop into an even pool of dissolved colour opens no hole",
+        "(34a-9e), the spread is the same at 128 and 256 and is what its caps",
         "in m/s and m²/s say, and the thin gap's rim takes only what is past it.",
         "The lab alone, about five minutes on SwiftShader, so it is here and not",
         "on the Mac. In `lab3` (`lab15` since 19ak-40), with soapbreak, since lab2 ran 24:18 of its 25",
@@ -2735,7 +2736,7 @@
     },
     {
       "name": "Soap never heaps a dissolved dye",
-      "shard": "lab15",
+      "shard": "lab14",
       "run": "npm run soapheap",
       "timeout": 8,
       "why": [
@@ -2744,8 +2745,9 @@
         "plate their weight dripped Rayleigh-Taylor teeth at a spacing only the carry's",
         "numerical diffusion set. Three lab runs at 256² (now, no soap, the old flux as",
         "control), about four minutes on SwiftShader with the builds: never heaped past",
-        "what was laid, no teeth beyond the no-soap plate's, the soap still carries a",
-        "dense stripe's colour onto the poorer band, and the old flux fails 1 and 2."
+        "what was laid, no teeth, the dye kept, the soap still carries a dense stripe's",
+        "colour onto the poorer band, and the old flux fails 1 and 2. In lab14 beside",
+        "glow alone: lab15's timeouts already add to 28 of its 25 minutes."
       ]
     },
     {
