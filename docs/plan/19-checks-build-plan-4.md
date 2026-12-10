@@ -438,7 +438,7 @@ What keeps it there is 19ap-1.
   change: a numeric `lastNow`, live cords' values in Float64Arrays, skipping the 1x tempo
   multiply; `now`/`dt` through fields read 358 B (worse). The rest is the patch bay's own
   fold (50c-7d-2): find the boxing there before any bar moves (the bar is the owner's call).
-  **e** (open, 12-10, for a fresh thread) The Mac app job's `npm run desktop` "NDI out" line
+  ~~**e**~~ (**shipped** in #1427, 19ak-46e: guard `askFrame` on `gpu.renderer` in `src/components/LiquidVisualizer.tsx` and wait for `governorUp` before `ndiLine` in `scripts/desktop.mjs`) The Mac app job's `npm run desktop` "NDI out" line
   fails off and on for PRs that touch nothing near it (#1380 and #1396 on 12-09, #1404 twice on
   12-10; green on #1368 and #1406). Every red run reads the same way, and every green one the
   other way: red, the page's engine label is empty (`the page ()`), the plate draws 38-47/s
