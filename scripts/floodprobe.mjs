@@ -8,7 +8,7 @@
  *   node scripts/floodprobe.mjs --look splodascope --song ~/x.wav --secs 200 \
  *     [--sim 384] [--seed 1] [--patch '{"heatDecay":0.9}'] [--silent] [--out dir]
  *
- * It renders the song (cut to --secs) as the site's films are rendered
+ * It renders the song (looped and cut to --secs) as the site's films are rendered
  * (window.chromaglassRender, 640 × 360 here, 30 fps) and, while it renders,
  * reads the plate every two seconds of the film's clock: each layer's mean
  * dye and colour (the solver's own readback), and from the same readback
@@ -42,7 +42,7 @@ const run = (cmd, args) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', '
 
 const wav = path.join(OUT, 'song.wav');
 if (SILENT) run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', String(SECS), '-c:a', 'pcm_s16le', wav]);
-else run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', SONG, '-t', String(SECS), '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', wav]);
+else run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-stream_loop', '-1', '-i', SONG, '-t', String(SECS), '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', wav]);
 
 if (!fs.existsSync(path.join(DIST, 'index.html')) || process.argv.includes('--build')) {
   console.log('floodprobe: building with no sign-in…');
