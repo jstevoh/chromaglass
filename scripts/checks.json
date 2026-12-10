@@ -4581,6 +4581,20 @@
       ]
     },
     {
+      "name": "Reaction-diffusion linear-stability growth rates and wavelengths",
+      "shard": "logic",
+      "run": "npm run rxntheory",
+      "why": [
+        "PLAN 53-6b (first part, scripts/rxntheory.mjs): analytic linear-stability",
+        "growth rates and dominant spectral peak bins for the CPU reference of",
+        "Gray-Scott (`grayScott` in src/gpu/wgsl/fluid/reactions.ts, used by",
+        "turing-print and chemistryPattern looks; plus Du/Dv = 1 control where",
+        "the Turing peak vanishes) and the Oregonator BZ (`rxnStep`, used by",
+        "chemical-clock, which is oscillatory/excitable at k* = 0 rather than",
+        "Gray-Scott). Node only, under a second."
+      ]
+    },
+    {
       "name": "The ferrofluid maze's detail",
       "shard": "plate",
       "run": "npm run maze",
