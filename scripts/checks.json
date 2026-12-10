@@ -4327,6 +4327,18 @@
       ]
     },
     {
+      "name": "A dye that thickens never lets light back in",
+      "shard": "lab27",
+      "run": "npm run densedye",
+      "timeout": 4,
+      "why": [
+        "PLAN 18l-2 (scripts/densedye.mjs): the plate's packed dye was 8 bits capped at an",
+        "absorbance of 8, so a cobalt laid at 5, 10 and 20 units drew brighter blue (65, 68, 68)",
+        "as it thickened. Half floats (#1375) hold it: no channel brightens from 2.5 units up,",
+        "with each amount below the old cap darker than the last as the control."
+      ]
+    },
+    {
       "name": "The comet's pull keeps the dish's dye",
       "shard": "lab27",
       "run": "npm run rimstir -- --part=comet",
@@ -4505,6 +4517,17 @@
       "why": [
         "The ferrofluid is drawn with an edge: a line at any zoom, black all",
         "through, a thin film still visible, the glint fixed as the plate turns."
+      ]
+    },
+    {
+      "name": "A grid move clears its new solver in slices before it swaps",
+      "shard": "logic",
+      "run": "npm run swapslices",
+      "why": [
+        "PLAN 47p-7c-2t-c (scripts/swapslices.mjs): a move built beside the show clears the",
+        "new solver one slice a frame and swaps only once the GPU says that work is done;",
+        "an out-of-memory build or a drop lets it and the plate's staged targets go; and",
+        "attachGpu skips its clear only for a fresh solver (clear() itself never skips)."
       ]
     },
     {

@@ -33,11 +33,20 @@
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { WebGPUFluid } from '../gpu/fluid';
 
+export interface SwapBuildOpts {
+  skipClear?: boolean;
+  prewarmFrom?: WebGPUFluid;
+  layerCount?: number;
+}
+
 interface Building {
   fluid: FluidSimulation;
   grid: number;
   solver: WebGPUFluid;
-  /** The GPU has done the build's work and no allocation failed. */
+  oom: Promise<GPUError | null>;
+  slice: number;
+  clearingDone: boolean;
+  /** The GPU has done all clear slices and no allocation failed. */
   ready: boolean;
 }
 
@@ -45,10 +54,10 @@ export interface SolverSwap {
   /**
    * For a fluid that has a solver on another grid: true when the move is
    * made on this frame (the plate now on `grid`), false while the fluid
-   * stays on its old grid for now (the new one building, or another
+   * stays on its old grid for now (the new one building/clearing, or another
    * layer's building first).
    */
-  move(fluid: FluidSimulation, grid: number): boolean;
+  move(fluid: FluidSimulation, grid: number, layerCount?: number): boolean;
   /** Let a building solver go: the device went, or the fluid is on the grid it is on. */
   drop(fluid?: FluidSimulation): void;
   /** Whether a solver is being built for `fluid` (for `?debug`). */
@@ -64,19 +73,38 @@ export interface SolverSwap {
  */
 export function makeSolverSwap(
   device: GPUDevice,
-  build: (grid: number) => { solver: WebGPUFluid; oom: Promise<GPUError | null> },
+  build: (grid: number, opts?: SwapBuildOpts) => { solver: WebGPUFluid; oom: Promise<GPUError | null> },
   failed: (grid: number, why: string) => void,
+  dropStaged?: () => void,
 ): SolverSwap {
   let b: Building | null = null;
   let made = 0;
-  const letGo = () => { if (b) { b.solver.dispose(); b = null; } };
+  const letGo = () => {
+    if (b) { b.solver.dispose(); b = null; }
+    dropStaged?.();
+  };
   return {
-    move(fluid, grid) {
+    move(fluid, grid, layerCount = 1) {
       // A layer taken away while its solver was building: nothing will ask for it.
       if (b && b.fluid !== fluid && !b.fluid.gpu) letGo();
       if (b && b.fluid === fluid && b.grid !== grid) letGo();
       if (b) {
-        if (b.fluid !== fluid || !b.ready) return false;
+        if (b.fluid !== fluid) return false;
+        if (!b.clearingDone) {
+          const here = b;
+          const done = here.solver.clearSlice(here.slice++);
+          if (done) {
+            here.clearingDone = true;
+            void Promise.all([here.oom, device.queue.onSubmittedWorkDone()]).then(([oom]) => {
+              if (b !== here) return;
+              if (!oom) { here.ready = true; return; }
+              letGo();
+              failed(grid, oom.message);
+            }, () => { if (b === here) letGo(); });
+          }
+          return false;
+        }
+        if (!b.ready) return false;
         const { solver } = b;
         b = null;
         fluid.detachGpu();
@@ -84,12 +112,22 @@ export function makeSolverSwap(
         made++;
         return true;
       }
-      const built = build(grid);
-      const here: Building = { fluid, grid, solver: built.solver, ready: false };
+      /*
+        The playing solver, when it is one this can prewarm from. Asked of the
+        solver's shape, not `instanceof`: a value import of the GPU solver
+        would pull the whole of it into this module, which the node harness
+        (`npm run swapslices`) loads without a GPU.
+      */
+      const playing = fluid.gpu as Partial<WebGPUFluid> | null;
+      const old = playing && typeof playing.prewarmFrom === 'function' && playing.regridNeeds ? playing as WebGPUFluid : undefined;
+      const built = build(grid, { skipClear: true, prewarmFrom: old, layerCount });
+      const here: Building = {
+        fluid, grid, solver: built.solver, oom: built.oom,
+        slice: 0, clearingDone: false, ready: false,
+      };
       b = here;
-      void Promise.all([built.oom, device.queue.onSubmittedWorkDone()]).then(([oom]) => {
-        if (b !== here) return;
-        if (!oom) { here.ready = true; return; }
+      void built.oom.then((oom) => {
+        if (b !== here || !oom) return;
         letGo();
         failed(grid, oom.message);
       }, () => { if (b === here) letGo(); });
